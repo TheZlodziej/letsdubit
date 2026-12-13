@@ -12,7 +12,7 @@ use dubparty_codec_json::JsonCodec;
 use dubparty_core::host::HostSession;
 use dubparty_core::player::PlayerSession;
 use dubparty_core::ports::ProfileStore;
-use dubparty_core::profile::{new_computer_id, save_profile, SaveError};
+use dubparty_core::profile::{new_computer_id, save_profile, Profile, SaveError};
 use dubparty_core::session::Session;
 use dubparty_os_random::OsRandom;
 use dubparty_profile_file::ProfileFile;
@@ -34,24 +34,41 @@ struct AppState {
     player_view: Arc<Mutex<PlayerJson>>,
 }
 
-/// Where browser players open the join page, set when building the app
-/// (DUBPARTY_WEB_URL). Debug builds default to the local web client; a release
-/// built without it links to the relay's server when the relay sits under /relay.
+/// Copy browser link's default base, set when building the app
+/// (DUBPARTY_WEB_URL); Settings can change it. Debug builds default to the
+/// local web client; a release built without it links to the relay's server
+/// when the relay sits under /relay.
 const WEB_URL: &str = match option_env!("DUBPARTY_WEB_URL") {
     Some(url) => url,
     None if cfg!(debug_assertions) => "http://localhost:8080",
     None => "",
 };
 
+/// The profile with the build's link base filled in when none was saved.
+fn with_default_web(mut p: Profile) -> Profile {
+    if p.web_url.is_empty() {
+        p.web_url = WEB_URL.trim_end_matches('/').into();
+    }
+    p
+}
+
 #[tauri::command]
 fn profile_load(state: State<AppState>) -> Result<Option<ProfileDto>, String> {
-    state.profiles.load().map(|p| p.map(ProfileDto::from)).map_err(|e| e.to_string())
+    state.profiles.load().map(|p| p.map(|p| with_default_web(p).into())).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 fn profile_save(state: State<AppState>, draft: DraftDto) -> Result<ProfileDto, String> {
-    match save_profile(&state.profiles, &mut OsRandom, &draft.name, &draft.relay_url, dto::theme_from(&draft.theme)) {
-        Ok(p) => Ok(p.into()),
+    match save_profile(&state.profiles, &mut OsRandom, &draft.name, &draft.relay_url, &draft.web_url, dto::theme_from(&draft.theme)) {
+        Ok(p) => {
+            let p = with_default_web(p);
+            let web = p.web_url.clone();
+            state.host.act(move |s| {
+                s.set_web_url(web);
+                vec![]
+            });
+            Ok(p.into())
+        }
         Err(SaveError::Invalid(e)) => Err(format!("{e:?}")),
         Err(SaveError::Io(e)) => Err(format!("Can't save your settings: {e}")),
     }
@@ -60,7 +77,7 @@ fn profile_save(state: State<AppState>, draft: DraftDto) -> Result<ProfileDto, S
 #[tauri::command]
 fn profile_new_id(state: State<AppState>) -> Result<ProfileDto, String> {
     match new_computer_id(&state.profiles, &mut OsRandom) {
-        Ok(p) => Ok(p.into()),
+        Ok(p) => Ok(with_default_web(p).into()),
         Err(SaveError::Invalid(e)) => Err(format!("{e:?}")),
         Err(SaveError::Io(e)) => Err(format!("Can't save your settings: {e}")),
     }
@@ -68,9 +85,9 @@ fn profile_new_id(state: State<AppState>) -> Result<ProfileDto, String> {
 
 #[tauri::command]
 fn host_start(state: State<AppState>) -> Result<(), String> {
-    let p = state.profiles.load().map_err(|e| e.to_string())?.ok_or("Set up a profile first")?;
+    let p = with_default_web(state.profiles.load().map_err(|e| e.to_string())?.ok_or("Set up a profile first")?);
     state.host.act(move |s| {
-        let mut fresh = HostSession::new(p.install_id, p.relay_url, p.name, JsonCodec).with_web_url(WEB_URL.into());
+        let mut fresh = HostSession::new(p.install_id, p.relay_url, p.name, JsonCodec).with_web_url(p.web_url);
         let fx = fresh.host();
         // Only start over when no party is running; host() is a no-op otherwise.
         if !fx.is_empty() {

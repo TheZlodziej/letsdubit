@@ -7,6 +7,8 @@ export type Device = "desktop" | "browser";
 export interface Profile {
   name: string;
   relayUrl: string;
+  /** Where browser players open the join page; "" = the relay's server when it ends in /relay. */
+  webUrl: string;
   theme: Theme;
   /** Made on first launch, e.g. "dp-7f3a-91c2-e04b". */
   installId: string;
@@ -15,6 +17,7 @@ export interface Profile {
 export interface ProfileDraft {
   name: string;
   relayUrl: string;
+  webUrl: string;
   theme: Theme;
 }
 

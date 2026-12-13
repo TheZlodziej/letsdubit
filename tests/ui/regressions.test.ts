@@ -163,7 +163,7 @@ describe("Settings sections: title on the left, the fields under it on the right
     const sections = [...container.querySelectorAll("section.set-group")];
     expect(sections.map((s) => s.querySelector("h2")?.textContent)).toEqual(["Profile", "Connection", "Audio", "Appearance"]);
     expect(sections.map((s) => [...s.querySelectorAll(".set-fields > div > .ilb")].map((l) => l.textContent))).toEqual(
-      [["Name", "Computer ID"], ["Relay server"], ["Microphone"], ["Theme"]]);
+      [["Name", "Computer ID"], ["Relay server", "Browser link base"], ["Microphone"], ["Theme"]]);
     expect(container.querySelector(".set-table, .set-desc")).toBeNull();
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\.set-group\{[^}]*display:grid;grid-template-columns:\d+px/);
@@ -278,5 +278,21 @@ describe("Copying the code keeps the lobby layout; the status bar says Copied (D
   it("buttons never wrap their label", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\.btn\{[^}]*white-space:nowrap/);
+  });
+});
+
+describe("Copy browser link's base is a setting, filled in from the build (DUB-15)", () => {
+  it("shows the build's web app address and saves a new one", async () => {
+    const d = desktop();
+    render(createElement(App, { platform: d.platform }));
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    const web = screen.getByLabelText("Browser link base") as HTMLInputElement;
+    expect(web.value).toBe("http://localhost:8080");
+    fireEvent.change(web, { target: { value: "ws://localhost:7777" } });
+    expect(screen.getByText("Use an address that starts with http:// or https://")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(web, { target: { value: "https://party.example.net" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(d.profile.saved.at(-1)?.webUrl).toBe("https://party.example.net"));
   });
 });

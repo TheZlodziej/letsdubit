@@ -9,7 +9,7 @@ export class FakeProfile implements ProfilePort {
   async load() { return this.current; }
   async save(d: ProfileDraft) {
     this.saved.push(d);
-    this.current = { ...d, name: d.name.trim(), relayUrl: d.relayUrl.trim(), installId: this.current?.installId ?? "dp-7f3a-91c2-e04b" };
+    this.current = { ...d, name: d.name.trim(), relayUrl: d.relayUrl.trim(), webUrl: d.webUrl.trim(), installId: this.current?.installId ?? "dp-7f3a-91c2-e04b" };
     return this.current;
   }
   newIds = 0;
@@ -54,7 +54,7 @@ export class FakeWindow implements WindowPort {
   close() { this.calls.push("close"); }
 }
 
-export const JAKUB: Profile = { name: "Jakub", relayUrl: "wss://dub.example.net/relay", theme: "dark", installId: "dp-7f3a-91c2-e04b" };
+export const JAKUB: Profile = { name: "Jakub", relayUrl: "wss://dub.example.net/relay", webUrl: "http://localhost:8080", theme: "dark", installId: "dp-7f3a-91c2-e04b" };
 
 export class FakeRelay implements RelayWatch {
   watching: string[] = [];

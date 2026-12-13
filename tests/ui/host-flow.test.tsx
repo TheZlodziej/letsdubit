@@ -14,7 +14,7 @@ describe("first launch (H0)", () => {
     fireEvent.change(screen.getByLabelText("Relay server"), { target: { value: "ws://localhost:7777" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByRole("heading", { name: "Projects" });
-    expect(d.profile.saved).toEqual([{ name: " Jakub ", relayUrl: "ws://localhost:7777", theme: "system" }]);
+    expect(d.profile.saved).toEqual([{ name: " Jakub ", relayUrl: "ws://localhost:7777", webUrl: "", theme: "system" }]);
   });
 
   it("keeps Continue off and says why while a field is wrong", async () => {
@@ -69,7 +69,7 @@ describe("Home (H1)", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Light" }));
     expect(d.profile.saved).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(d.profile.saved.at(-1)).toEqual({ name: "Kuba", relayUrl: JAKUB.relayUrl, theme: "light" }));
+    await waitFor(() => expect(d.profile.saved.at(-1)).toEqual({ name: "Kuba", relayUrl: JAKUB.relayUrl, webUrl: JAKUB.webUrl, theme: "light" }));
     expect(screen.getByText(JAKUB.installId)).toBeTruthy();
   });
 });

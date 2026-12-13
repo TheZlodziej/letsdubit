@@ -38,4 +38,5 @@ Each fails when its fix is undone (checked by breaking each fix).
 | Computer ID should be a UUID | core profile "first_save_makes_a_computer_id_and_later_saves_keep_it" (v4 UUID) |
 | Settings needed Save and a warning before leaving unsaved changes | regressions "Settings has a Save button and asks before leaving" (screens/leave-dialog-dark.png) |
 | Copying the code broke the lobby layout | regressions "Copying the code keeps the lobby layout; the status bar says Copied" (screens/lobby-copied-dark.png) |
+| Browser link base should be a setting, defaulting to the web app on dev | regressions "Copy browser link base is a setting, filled in from the build"; core_profile "browser_link_bases_follow_the_shared_cases"; core_host "changing_the_link_base_updates_an_open_party" (screens/settings-linkbase-*.png; link http://localhost:8080/j/UVD-225) |
 | Lobby layout, statuses, URL, removing, host tab, join layout, settings mic | tests/ui/ui-feedback.test.tsx |

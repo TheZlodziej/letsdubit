@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Profile, ProfileDraft, Theme } from "../../ports";
-import { checkName, checkRelay, nameMessage, relayMessage } from "../profile/rules";
+import { checkName, checkRelay, checkWeb, nameMessage, relayMessage, webMessage } from "../profile/rules";
 import { MicField } from "../join/JoinScreen";
 import type { Mic } from "../player";
 
@@ -23,12 +23,14 @@ export function SettingsView({ profile, save, newId, mic, onDirty }: {
 }) {
   const [name, setName] = useState(profile.name);
   const [relay, setRelay] = useState(profile.relayUrl);
+  const [web, setWeb] = useState(profile.webUrl);
   const [theme, setTheme] = useState(profile.theme);
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
   const nameErr = checkName(name);
   const relayErr = checkRelay(relay);
-  const dirty = name.trim() !== profile.name || relay.trim() !== profile.relayUrl || theme !== profile.theme;
+  const webErr = checkWeb(web);
+  const dirty = name.trim() !== profile.name || relay.trim() !== profile.relayUrl || web.trim() !== profile.webUrl || theme !== profile.theme;
 
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
@@ -36,12 +38,13 @@ export function SettingsView({ profile, save, newId, mic, onDirty }: {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!dirty || nameErr || relayErr) return;
+    if (!dirty || nameErr || relayErr || webErr) return;
     setSaving(true);
     try {
-      await save({ name: name.trim(), relayUrl: relay.trim(), theme });
+      await save({ name: name.trim(), relayUrl: relay.trim(), webUrl: web.trim(), theme });
       setName(name.trim());
       setRelay(relay.trim());
+      setWeb(web.trim());
       setStatus("Saved");
     } catch (err) {
       setStatus(`Couldn't save: ${String(err)}`);
@@ -85,6 +88,12 @@ export function SettingsView({ profile, save, newId, mic, onDirty }: {
               aria-invalid={!!relayErr || undefined} onChange={(e) => setRelay(e.target.value)} />
             {relayErr && <span className="err">{relayMessage[relayErr]}</span>}
           </div>
+          <div>
+            <label className="ilb" htmlFor="s-web">Browser link base</label>
+            <input id="s-web" className="fld mono" type="url" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={web}
+              placeholder="https://dub.example.net" aria-invalid={!!webErr || undefined} onChange={(e) => setWeb(e.target.value)} />
+            {webErr && <span className="err">{webMessage[webErr]}</span>}
+          </div>
         </Group>
         {mic && (
           <Group id="g-mic" title="Audio">
@@ -104,7 +113,7 @@ export function SettingsView({ profile, save, newId, mic, onDirty }: {
       </div>
       <footer className="footer">
         <div role="status" className="footer-status">{status}</div>
-        <button type="submit" className="btn pri" disabled={!dirty || !!nameErr || !!relayErr || saving}>Save</button>
+        <button type="submit" className="btn pri" disabled={!dirty || !!nameErr || !!relayErr || !!webErr || saving}>Save</button>
       </footer>
     </form>
   );

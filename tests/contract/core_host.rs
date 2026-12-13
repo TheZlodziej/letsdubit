@@ -191,3 +191,11 @@ fn a_bare_relay_gives_no_browser_link_unless_built_with_a_join_page() {
         assert_eq!(s.view().join_link.as_deref(), link);
     }
 }
+
+/// Changing the browser link base in Settings updates a party that is open.
+#[test]
+fn changing_the_link_base_updates_an_open_party() {
+    let mut s = open_session();
+    s.set_web_url("http://localhost:8080".into());
+    assert_eq!(s.view().join_link.as_deref(), Some("http://localhost:8080/j/KXR-428"));
+}

@@ -116,5 +116,34 @@
       "code": "KXR428",
       "link": "https://party.example.net/j/KXR-428"
     }
+  ],
+  "webs": [
+    {
+      "input": "",
+      "ok": true
+    },
+    {
+      "input": "http://localhost:8080",
+      "ok": true
+    },
+    {
+      "input": "https://party.example.net/",
+      "ok": true
+    },
+    {
+      "input": "ws://localhost:8080",
+      "ok": false,
+      "error": "scheme"
+    },
+    {
+      "input": "localhost:8080",
+      "ok": false,
+      "error": "scheme"
+    },
+    {
+      "input": "http://",
+      "ok": false,
+      "error": "no_host"
+    }
   ]
 }

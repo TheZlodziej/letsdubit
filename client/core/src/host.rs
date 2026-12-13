@@ -54,6 +54,11 @@ impl<C: Codec> HostSession<C> {
         self
     }
 
+    /// The link base changed in Settings: an open party's link follows it.
+    pub fn set_web_url(&mut self, web_url: String) {
+        self.web_url = web_url;
+    }
+
     pub fn view(&self) -> LobbyView {
         LobbyView {
             status: self.status,

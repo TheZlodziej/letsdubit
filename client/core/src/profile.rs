@@ -16,6 +16,9 @@ pub enum Theme {
 pub struct Profile {
     pub name: String,
     pub relay_url: String,
+    /// Copy browser link's base, where browser players open the join page
+    /// ("" = the relay's server, when it ends in /relay).
+    pub web_url: String,
     pub theme: Theme,
     /// A random UUID, made on first launch (Settings can make a new one).
     pub install_id: String,
@@ -29,11 +32,19 @@ pub enum RelayError {
     NoHost,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WebError {
+    /// Not http:// or https://.
+    Scheme,
+    NoHost,
+}
+
 /// Every field that is wrong, so the UI can mark them all at once.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProfileError {
     pub name: Option<NameError>,
     pub relay: Option<RelayError>,
+    pub web: Option<WebError>,
 }
 
 /// The name as it will be shown.
@@ -66,8 +77,29 @@ pub fn check_relay(raw: &str) -> Result<String, RelayError> {
     Ok(url.to_string())
 }
 
+/// The browser link base, trimmed and without a trailing slash; "" is allowed.
+pub fn check_web(raw: &str) -> Result<String, WebError> {
+    let url = raw.trim();
+    if url.is_empty() {
+        return Ok(String::new());
+    }
+    let lower = url.get(..8).unwrap_or(url).to_ascii_lowercase();
+    let rest = if lower.starts_with("https://") {
+        &url[8..]
+    } else if lower.starts_with("http://") {
+        &url[7..]
+    } else {
+        return Err(WebError::Scheme);
+    };
+    let host = rest.split('/').next().unwrap_or("");
+    if host.is_empty() || host.chars().any(char::is_whitespace) {
+        return Err(WebError::NoHost);
+    }
+    Ok(url.trim_end_matches('/').to_string())
+}
+
 /// The link browser players open to join, if there is a web client to open:
-/// the join page address the app was built with (DUBPARTY_WEB_URL), else the relay's own server when the
+/// the browser link base when one is set, else the relay's own server when the
 /// relay sits under `/relay` (the HTTPS setup serves both from one domain).
 /// A bare relay (ws://host:7777) has no web client, so there is no link.
 pub fn join_link(relay_url: &str, web_url: &str, code: &str) -> Option<String> {
@@ -95,10 +127,10 @@ pub fn new_install_id(random: &mut impl Random) -> String {
 }
 
 impl Profile {
-    pub fn new(name: &str, relay_url: &str, theme: Theme, install_id: String) -> Result<Self, ProfileError> {
-        match (check_name(name), check_relay(relay_url)) {
-            (Ok(name), Ok(relay_url)) => Ok(Self { name, relay_url, theme, install_id }),
-            (n, r) => Err(ProfileError { name: n.err(), relay: r.err() }),
+    pub fn new(name: &str, relay_url: &str, web_url: &str, theme: Theme, install_id: String) -> Result<Self, ProfileError> {
+        match (check_name(name), check_relay(relay_url), check_web(web_url)) {
+            (Ok(name), Ok(relay_url), Ok(web_url)) => Ok(Self { name, relay_url, web_url, theme, install_id }),
+            (n, r, w) => Err(ProfileError { name: n.err(), relay: r.err(), web: w.err() }),
         }
     }
 }
@@ -115,13 +147,14 @@ pub fn save_profile(
     random: &mut impl Random,
     name: &str,
     relay_url: &str,
+    web_url: &str,
     theme: Theme,
 ) -> Result<Profile, SaveError> {
     let install_id = match store.load().map_err(SaveError::Io)? {
         Some(p) => p.install_id,
         None => new_install_id(random),
     };
-    let profile = Profile::new(name, relay_url, theme, install_id).map_err(SaveError::Invalid)?;
+    let profile = Profile::new(name, relay_url, web_url, theme, install_id).map_err(SaveError::Invalid)?;
     store.save(&profile).map_err(SaveError::Io)?;
     Ok(profile)
 }
@@ -163,16 +196,16 @@ mod tests {
     #[test]
     fn first_save_makes_a_computer_id_and_later_saves_keep_it() {
         let store = Memory(RefCell::new(None));
-        let p = save_profile(&store, &mut Fixed(0xab), "Jakub", "ws://localhost:7777", Theme::System).unwrap();
+        let p = save_profile(&store, &mut Fixed(0xab), "Jakub", "ws://localhost:7777", "", Theme::System).unwrap();
         assert_eq!(p.install_id, "abababab-abab-4bab-abab-abababababab");
-        let p = save_profile(&store, &mut Fixed(0x01), "Kuba", "ws://localhost:7777", Theme::Dark).unwrap();
+        let p = save_profile(&store, &mut Fixed(0x01), "Kuba", "ws://localhost:7777", "", Theme::Dark).unwrap();
         assert_eq!((p.name.as_str(), p.install_id.as_str()), ("Kuba", "abababab-abab-4bab-abab-abababababab"));
     }
 
     #[test]
     fn regenerate_gives_a_new_computer_id_and_keeps_the_rest() {
         let store = Memory(RefCell::new(None));
-        save_profile(&store, &mut Fixed(0xab), "Jakub", "ws://localhost:7777", Theme::Dark).unwrap();
+        save_profile(&store, &mut Fixed(0xab), "Jakub", "ws://localhost:7777", "", Theme::Dark).unwrap();
         let p = new_computer_id(&store, &mut Fixed(0x12)).unwrap();
         assert_eq!((p.name.as_str(), p.install_id.as_str(), p.theme), ("Jakub", "12121212-1212-4212-9212-121212121212", Theme::Dark));
         assert_eq!(store.load().unwrap(), Some(p));
@@ -181,7 +214,7 @@ mod tests {
     #[test]
     fn an_invalid_profile_is_not_saved() {
         let store = Memory(RefCell::new(None));
-        assert!(matches!(save_profile(&store, &mut Fixed(1), "", "ws://x", Theme::System), Err(SaveError::Invalid(_))));
+        assert!(matches!(save_profile(&store, &mut Fixed(1), "", "ws://x", "", Theme::System), Err(SaveError::Invalid(_))));
         assert_eq!(store.load().unwrap(), None);
     }
 }
