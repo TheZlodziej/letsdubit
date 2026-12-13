@@ -1,0 +1,158 @@
+//! Who this computer is: the host's or player's name, the relay to use,
+//! the theme, and a random computer ID made on first launch.
+
+use crate::ports::{ProfileStore, Random};
+use dubparty_protocol::{display_code, validate_name, NameError};
+use std::io;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Theme {
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Profile {
+    pub name: String,
+    pub relay_url: String,
+    pub theme: Theme,
+    /// Made once, on first launch ("dp-7f3a-91c2-e04b").
+    pub install_id: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RelayError {
+    Empty,
+    /// Not ws:// or wss://.
+    Scheme,
+    NoHost,
+}
+
+/// Every field that is wrong, so the UI can mark them all at once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfileError {
+    pub name: Option<NameError>,
+    pub relay: Option<RelayError>,
+}
+
+/// The name as it will be shown.
+pub fn check_name(raw: &str) -> Result<String, NameError> {
+    validate_name(raw)
+}
+
+fn split_scheme(url: &str) -> Option<(bool, &str)> {
+    let lower = url.get(..6).unwrap_or(url).to_ascii_lowercase();
+    if lower.starts_with("wss://") {
+        Some((true, &url[6..]))
+    } else if lower.starts_with("ws://") {
+        Some((false, &url[5..]))
+    } else {
+        None
+    }
+}
+
+/// The relay address, trimmed, if it is a ws:// or wss:// URL with a host.
+pub fn check_relay(raw: &str) -> Result<String, RelayError> {
+    let url = raw.trim();
+    if url.is_empty() {
+        return Err(RelayError::Empty);
+    }
+    let (_, rest) = split_scheme(url).ok_or(RelayError::Scheme)?;
+    let host = rest.split('/').next().unwrap_or("");
+    if host.is_empty() || host.chars().any(char::is_whitespace) {
+        return Err(RelayError::NoHost);
+    }
+    Ok(url.to_string())
+}
+
+/// The web address players open to join: same server as the relay, `/relay`
+/// swapped for `/j/<code>` (the HTTPS setup serves both from one domain).
+pub fn join_link(relay_url: &str, code: &str) -> String {
+    let url = relay_url.trim();
+    let (secure, rest) = split_scheme(url).unwrap_or((true, url));
+    let (host, path) = rest.split_once('/').map(|(h, p)| (h, format!("/{p}"))).unwrap_or((rest, String::new()));
+    let path = path.trim_end_matches('/');
+    let path = path.strip_suffix("/relay").unwrap_or(path);
+    let scheme = if secure { "https" } else { "http" };
+    format!("{scheme}://{host}{path}/j/{}", display_code(code))
+}
+
+/// A fresh computer ID: "dp-" and three groups of four hex digits.
+pub fn new_install_id(random: &mut impl Random) -> String {
+    let mut b = [0u8; 6];
+    random.fill(&mut b);
+    format!("dp-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}", b[0], b[1], b[2], b[3], b[4], b[5])
+}
+
+impl Profile {
+    pub fn new(name: &str, relay_url: &str, theme: Theme, install_id: String) -> Result<Self, ProfileError> {
+        match (check_name(name), check_relay(relay_url)) {
+            (Ok(name), Ok(relay_url)) => Ok(Self { name, relay_url, theme, install_id }),
+            (n, r) => Err(ProfileError { name: n.err(), relay: r.err() }),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum SaveError {
+    Invalid(ProfileError),
+    Io(io::Error),
+}
+
+/// Checks and saves the profile, keeping the computer ID or making one on first save.
+pub fn save_profile(
+    store: &impl ProfileStore,
+    random: &mut impl Random,
+    name: &str,
+    relay_url: &str,
+    theme: Theme,
+) -> Result<Profile, SaveError> {
+    let install_id = match store.load().map_err(SaveError::Io)? {
+        Some(p) => p.install_id,
+        None => new_install_id(random),
+    };
+    let profile = Profile::new(name, relay_url, theme, install_id).map_err(SaveError::Invalid)?;
+    store.save(&profile).map_err(SaveError::Io)?;
+    Ok(profile)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    struct Memory(RefCell<Option<Profile>>);
+    impl ProfileStore for Memory {
+        fn load(&self) -> io::Result<Option<Profile>> {
+            Ok(self.0.borrow().clone())
+        }
+        fn save(&self, p: &Profile) -> io::Result<()> {
+            *self.0.borrow_mut() = Some(p.clone());
+            Ok(())
+        }
+    }
+
+    struct Fixed(u8);
+    impl Random for Fixed {
+        fn fill(&mut self, buf: &mut [u8]) {
+            buf.fill(self.0);
+        }
+    }
+
+    #[test]
+    fn first_save_makes_a_computer_id_and_later_saves_keep_it() {
+        let store = Memory(RefCell::new(None));
+        let p = save_profile(&store, &mut Fixed(0xab), "Jakub", "ws://localhost:7777", Theme::System).unwrap();
+        assert_eq!(p.install_id, "dp-abab-abab-abab");
+        let p = save_profile(&store, &mut Fixed(0x01), "Kuba", "ws://localhost:7777", Theme::Dark).unwrap();
+        assert_eq!((p.name.as_str(), p.install_id.as_str()), ("Kuba", "dp-abab-abab-abab"));
+    }
+
+    #[test]
+    fn an_invalid_profile_is_not_saved() {
+        let store = Memory(RefCell::new(None));
+        assert!(matches!(save_profile(&store, &mut Fixed(1), "", "ws://x", Theme::System), Err(SaveError::Invalid(_))));
+        assert_eq!(store.load().unwrap(), None);
+    }
+}
