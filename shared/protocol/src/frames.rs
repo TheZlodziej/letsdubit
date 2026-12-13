@@ -1,0 +1,223 @@
+//! Frames between clients and the relay. Every frame is `[VERSION][kind][fields]`.
+
+use crate::wire::{Reader, Writer};
+
+/// Bumped whenever the frame layout changes.
+pub const VERSION: u8 = 1;
+/// Largest frame accepted: one 256 KB file piece plus headers.
+pub const MAX_FRAME: usize = crate::chunk::CHUNK_SIZE + 4096;
+
+/// A connection inside a lobby. The host is always peer 0.
+pub type PeerId = u32;
+pub const HOST: PeerId = 0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecodeError {
+    /// The frame was made by another protocol version.
+    Version(u8),
+    TooLarge,
+    Malformed,
+}
+
+/// Where the relay should forward a payload.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Route {
+    Host,
+    Peer(PeerId),
+    AllPlayers,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ErrorCode {
+    VersionMismatch = 1,
+    Malformed = 2,
+    TooLarge = 3,
+    NoSuchLobby = 4,
+    NameTaken = 5,
+    NameInvalid = 6,
+    LobbyFull = 7,
+    NotHost = 8,
+    BadToken = 9,
+    NotInLobby = 10,
+    NoSuchPeer = 11,
+}
+
+impl ErrorCode {
+    fn from_u8(v: u8) -> Result<Self, DecodeError> {
+        use ErrorCode::*;
+        Ok(match v {
+            1 => VersionMismatch,
+            2 => Malformed,
+            3 => TooLarge,
+            4 => NoSuchLobby,
+            5 => NameTaken,
+            6 => NameInvalid,
+            7 => LobbyFull,
+            8 => NotHost,
+            9 => BadToken,
+            10 => NotInLobby,
+            11 => NoSuchPeer,
+            _ => return Err(DecodeError::Malformed),
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayerInfo {
+    pub peer: PeerId,
+    pub name: String,
+    pub connected: bool,
+}
+
+/// Client to relay.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ClientFrame {
+    CreateLobby { install_id: String },
+    ResumeHost { code: String, host_token: String },
+    Join { code: String, name: String },
+    Send { to: Route, payload: Vec<u8> },
+    Kick { peer: PeerId },
+    Leave,
+}
+
+/// Relay to client.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RelayFrame {
+    LobbyCreated { code: String, host_token: String },
+    HostResumed { code: String, players: Vec<PlayerInfo> },
+    Joined { peer: PeerId, rejoined: bool },
+    PeerJoined { peer: PeerId, name: String, rejoined: bool },
+    PeerLeft { peer: PeerId },
+    HostAway,
+    HostBack,
+    LobbyClosed,
+    Kicked,
+    Deliver { from: PeerId, payload: Vec<u8> },
+    Error(ErrorCode),
+}
+
+fn start(kind: u8) -> Writer {
+    Writer::default().u8(VERSION).u8(kind)
+}
+
+fn open(bytes: &[u8]) -> Result<(u8, Reader<'_>), DecodeError> {
+    if bytes.len() > MAX_FRAME {
+        return Err(DecodeError::TooLarge);
+    }
+    let mut r = Reader::new(bytes);
+    let version = r.u8()?;
+    if version != VERSION {
+        return Err(DecodeError::Version(version));
+    }
+    Ok((r.u8()?, r))
+}
+
+fn write_route(w: Writer, to: Route) -> Writer {
+    match to {
+        Route::Host => w.u8(0),
+        Route::Peer(p) => w.u8(1).u32(p),
+        Route::AllPlayers => w.u8(2),
+    }
+}
+
+fn read_route(r: &mut Reader) -> Result<Route, DecodeError> {
+    Ok(match r.u8()? {
+        0 => Route::Host,
+        1 => Route::Peer(r.u32()?),
+        2 => Route::AllPlayers,
+        _ => return Err(DecodeError::Malformed),
+    })
+}
+
+fn read_bool(r: &mut Reader) -> Result<bool, DecodeError> {
+    match r.u8()? {
+        0 => Ok(false),
+        1 => Ok(true),
+        _ => Err(DecodeError::Malformed),
+    }
+}
+
+impl ClientFrame {
+    pub fn encode(&self) -> Vec<u8> {
+        match self {
+            Self::CreateLobby { install_id } => start(1).str(install_id),
+            Self::ResumeHost { code, host_token } => start(2).str(code).str(host_token),
+            Self::Join { code, name } => start(3).str(code).str(name),
+            Self::Send { to, payload } => write_route(start(4), *to).bytes(payload),
+            Self::Kick { peer } => start(5).u32(*peer),
+            Self::Leave => start(6),
+        }
+        .done()
+    }
+
+    pub fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
+        let (kind, mut r) = open(bytes)?;
+        let frame = match kind {
+            1 => Self::CreateLobby { install_id: r.str()? },
+            2 => Self::ResumeHost { code: r.str()?, host_token: r.str()? },
+            3 => Self::Join { code: r.str()?, name: r.str()? },
+            4 => Self::Send { to: read_route(&mut r)?, payload: r.bytes()? },
+            5 => Self::Kick { peer: r.u32()? },
+            6 => Self::Leave,
+            _ => return Err(DecodeError::Malformed),
+        };
+        r.end()?;
+        Ok(frame)
+    }
+}
+
+impl RelayFrame {
+    pub fn encode(&self) -> Vec<u8> {
+        match self {
+            Self::LobbyCreated { code, host_token } => start(1).str(code).str(host_token),
+            Self::HostResumed { code, players } => {
+                let mut w = start(2).str(code).u32(players.len() as u32);
+                for p in players {
+                    w = w.u32(p.peer).str(&p.name).u8(p.connected as u8);
+                }
+                w
+            }
+            Self::Joined { peer, rejoined } => start(3).u32(*peer).u8(*rejoined as u8),
+            Self::PeerJoined { peer, name, rejoined } => start(4).u32(*peer).str(name).u8(*rejoined as u8),
+            Self::PeerLeft { peer } => start(5).u32(*peer),
+            Self::HostAway => start(6),
+            Self::HostBack => start(7),
+            Self::LobbyClosed => start(8),
+            Self::Kicked => start(9),
+            Self::Deliver { from, payload } => start(10).u32(*from).bytes(payload),
+            Self::Error(code) => start(11).u8(*code as u8),
+        }
+        .done()
+    }
+
+    pub fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
+        let (kind, mut r) = open(bytes)?;
+        let frame = match kind {
+            1 => Self::LobbyCreated { code: r.str()?, host_token: r.str()? },
+            2 => {
+                let code = r.str()?;
+                let n = r.u32()?;
+                if n as usize > crate::MAX_PLAYERS * 4 {
+                    return Err(DecodeError::Malformed);
+                }
+                let mut players = Vec::with_capacity(n as usize);
+                for _ in 0..n {
+                    players.push(PlayerInfo { peer: r.u32()?, name: r.str()?, connected: read_bool(&mut r)? });
+                }
+                Self::HostResumed { code, players }
+            }
+            3 => Self::Joined { peer: r.u32()?, rejoined: read_bool(&mut r)? },
+            4 => Self::PeerJoined { peer: r.u32()?, name: r.str()?, rejoined: read_bool(&mut r)? },
+            5 => Self::PeerLeft { peer: r.u32()? },
+            6 => Self::HostAway,
+            7 => Self::HostBack,
+            8 => Self::LobbyClosed,
+            9 => Self::Kicked,
+            10 => Self::Deliver { from: r.u32()?, payload: r.bytes()? },
+            11 => Self::Error(ErrorCode::from_u8(r.u8()?)?),
+            _ => return Err(DecodeError::Malformed),
+        };
+        r.end()?;
+        Ok(frame)
+    }
+}

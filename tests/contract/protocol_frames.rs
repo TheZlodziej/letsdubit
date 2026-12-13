@@ -9,7 +9,7 @@ fn client_frames() -> Vec<ClientFrame> {
         ClientFrame::Join { code: "K7QP2M".into(), name: "Zoë".into() },
         ClientFrame::Send { to: Route::Host, payload: vec![] },
         ClientFrame::Send { to: Route::Peer(7), payload: vec![1, 2, 3] },
-        ClientFrame::Send { to: Route::AllPlayers, payload: vec![0; 300_000] },
+        ClientFrame::Send { to: Route::AllPlayers, payload: vec![0; 200_000] },
         ClientFrame::Kick { peer: 3 },
         ClientFrame::Leave,
     ]

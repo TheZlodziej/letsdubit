@@ -90,3 +90,11 @@ fn a_chunk_payload_fits_in_one_frame() {
     let frame = ClientFrame::Send { to: Route::AllPlayers, payload: Payload::Chunk(c).encode() };
     assert!(ClientFrame::decode(&frame.encode()).is_ok());
 }
+
+#[test]
+fn a_piece_with_an_inconsistent_count_is_refused() {
+    let mut c = split(1, &file(10)).remove(0);
+    c.count = u32::MAX;
+    let mut asm = Assembler::new(&c);
+    assert_eq!(asm.add(c), Err(AssembleError::BadPiece));
+}
