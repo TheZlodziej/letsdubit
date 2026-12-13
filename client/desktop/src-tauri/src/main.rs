@@ -152,7 +152,11 @@ fn spawn<S: Session + Send + 'static, V: serde::Serialize + Clone + Send + 'stat
 fn main() {
     let app = tauri::Builder::default()
         .setup(|app| {
-            let data = app.path().app_data_dir()?;
+            // DUBPARTY_DATA_DIR keeps test runs away from your own profile.
+            let data = match std::env::var_os("DUBPARTY_DATA_DIR") {
+                Some(dir) => dir.into(),
+                None => app.path().app_data_dir()?,
+            };
             let idle_host = HostSession::new(String::new(), String::new(), String::new(), JsonCodec);
             let (host, lobby) = spawn(app.handle(), idle_host, "lobby", |s: &Host| LobbyJson::from(&s.view()));
             let idle_player = PlayerSession::new(String::new(), String::new(), String::new(), Device::Desktop, JsonCodec);

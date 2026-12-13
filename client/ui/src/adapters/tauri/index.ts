@@ -3,13 +3,18 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { browserRelayWatch } from "../browser/relay";
-import type { HostPort, LobbyView, Platform, PlayerPort, PlayerView, ProfilePort, WindowPort } from "../../ports";
+import type { HostPort, Profile, LobbyView, Platform, PlayerPort, PlayerView, ProfilePort, WindowPort } from "../../ports";
 import { browserClipboard, browserMic, browserMicChoice } from "../browser";
 
+/** The Rust side may be older than this UI: fill in fields it does not send. */
+function withWeb(p: Profile | null): Profile | null {
+  return p && { ...p, webUrl: p.webUrl ?? "" };
+}
+
 const profile: ProfilePort = {
-  load: () => invoke("profile_load"),
-  save: (draft) => invoke("profile_save", { draft }),
-  newComputerId: () => invoke("profile_new_id"),
+  load: async () => withWeb(await invoke<Profile | null>("profile_load")),
+  save: async (draft) => withWeb(await invoke<Profile>("profile_save", { draft }))!,
+  newComputerId: async () => withWeb(await invoke<Profile>("profile_new_id"))!,
 };
 
 const host: HostPort = {

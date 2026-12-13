@@ -23,14 +23,17 @@ export function SettingsView({ profile, save, newId, mic, onDirty }: {
 }) {
   const [name, setName] = useState(profile.name);
   const [relay, setRelay] = useState(profile.relayUrl);
-  const [web, setWeb] = useState(profile.webUrl);
+  // Older profiles (and older desktop builds) have no link base.
+  const [web, setWeb] = useState(profile.webUrl ?? "");
+  // What was last saved: leaving right after Save never asks.
+  const [kept, setKept] = useState(() => ({ name: profile.name, relayUrl: profile.relayUrl, webUrl: profile.webUrl ?? "", theme: profile.theme }));
   const [theme, setTheme] = useState(profile.theme);
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
   const nameErr = checkName(name);
   const relayErr = checkRelay(relay);
   const webErr = checkWeb(web);
-  const dirty = name.trim() !== profile.name || relay.trim() !== profile.relayUrl || web.trim() !== profile.webUrl || theme !== profile.theme;
+  const dirty = name.trim() !== kept.name || relay.trim() !== kept.relayUrl || web.trim() !== kept.webUrl || theme !== kept.theme;
 
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
@@ -41,7 +44,9 @@ export function SettingsView({ profile, save, newId, mic, onDirty }: {
     if (!dirty || nameErr || relayErr || webErr) return;
     setSaving(true);
     try {
-      await save({ name: name.trim(), relayUrl: relay.trim(), webUrl: web.trim(), theme });
+      const draft = { name: name.trim(), relayUrl: relay.trim(), webUrl: web.trim(), theme };
+      await save(draft);
+      setKept(draft);
       setName(name.trim());
       setRelay(relay.trim());
       setWeb(web.trim());

@@ -296,3 +296,49 @@ describe("Copy browser link's base is a setting, filled in from the build (DUB-1
     await waitFor(() => expect(d.profile.saved.at(-1)?.webUrl).toBe("https://party.example.net"));
   });
 });
+
+describe("Settings opens even when the saved profile has no browser link base (DUB-15)", () => {
+  it("treats a missing link base as empty instead of crashing", async () => {
+    const d = desktop();
+    const { webUrl: _, ...old } = JAKUB;
+    d.profile.current = old as typeof JAKUB;
+    render(createElement(App, { platform: d.platform }));
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    expect((await screen.findByLabelText("Browser link base") as HTMLInputElement).value).toBe("");
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("Leaving Settings right after Save does not ask (DUB-15)", () => {
+  it("leaves without asking once the changes are saved", async () => {
+    const d = desktop();
+    render(createElement(App, { platform: d.platform }));
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Kuba" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Saved");
+    fireEvent.click(screen.getByRole("link", { name: "Projects" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("does not ask even if the app hands back a field it did not keep", async () => {
+    const d = desktop();
+    const save = d.profile.save.bind(d.profile);
+    d.profile.save = async (draft) => ({ ...(await save(draft)), webUrl: "" });
+    render(createElement(App, { platform: d.platform }));
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    fireEvent.change(screen.getByLabelText("Browser link base"), { target: { value: "https://party.example.net" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Saved");
+    fireEvent.click(screen.getByRole("link", { name: "Projects" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+describe("The leave dialog leaves the title bar free, so the window can still be moved (DUB-15)", () => {
+  it("starts the dim layer below the title bar", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    const bar = css.match(/\.titlebar\{[^}]*height:(\d+)px/)![1];
+    expect(css).toMatch(new RegExp(`\\.overlay\\{[^}]*inset:${bar}px 0 0`));
+  });
+});

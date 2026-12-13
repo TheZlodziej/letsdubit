@@ -118,7 +118,7 @@ h1.phd,h2.phd{margin:0}
 .page p{margin:0;color:var(--text-2)}
 .form-page{flex:1;display:flex;flex-direction:column;min-height:0}
 .form-page .page{flex:1}
-.overlay{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 70%,transparent)}
+.overlay{position:fixed;inset:36px 0 0;z-index:10;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 70%,transparent)}
 .dialog{width:min(380px,calc(100vw - 32px));padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px color-mix(in srgb,var(--text) 18%,transparent)}
 .dialog-h{margin:0;font-size:15px;font-weight:600}
 .dialog-p{margin:8px 0 20px;color:var(--text-2)}
