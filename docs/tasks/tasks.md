@@ -5,4 +5,16 @@ The next key is the highest key below plus one. Keys are never reused.
 | Key | Task | Status | Branch | Docs |
 | --- | --- | --- | --- | --- |
 | DUB-1 | Project skeleton | Phase 3 | feat/DUB-1-project-skeleton | [project-skeleton/](project-skeleton/) |
-| DUB-2 | Relay skeleton: relay, server compose, HTTPS, setup guide | Not started | | |
+| DUB-2 | Relay skeleton: relay in Docker, server compose, HTTPS, setup guide | Not started | | |
+| DUB-3 | Shared protocol: messages, envelope, 256 KB chunking | Not started | | |
+| DUB-4 | Host creates a lobby and gets a code (desktop host) | Not started | | |
+| DUB-5 | Players join by code with a unique name, rejoin keeps the place (desktop and browser) | Not started | | |
+| DUB-6 | Import a video and make the playback proxy | Not started | | |
+| DUB-7 | Detect lines and characters (speech-to-text, speakers) | Not started | | |
+| DUB-8 | Line editor | Not started | | |
+| DUB-9 | Assign characters to players | Not started | | |
+| DUB-10 | Send line clips to players, My lines screen | Not started | | |
+| DUB-11 | Record a line: countdown, pre-roll, auto-stop, keep or retry | Not started | | |
+| DUB-12 | Send takes to the host, progress for everyone | Not started | | |
+| DUB-13 | Export with ducking, export folder, subtitles | Not started | | |
+| DUB-14 | Share the result with every player, watch-result screen | Not started | | |
