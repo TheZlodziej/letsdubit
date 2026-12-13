@@ -1,25 +1,49 @@
-//! Contract: any relay Connection gets "pong" for "ping" and survives unknown input.
-//! Runs against the in-memory fake here; tests/integration/relay_ws.rs runs the same
-//! checks against the real WebSocket adapter.
+//! Contract: the relay runtime over any Connection answers "ping", answers
+//! protocol frames, and survives garbage. Runs on the in-memory fake here;
+//! tests/integration runs the same over real WebSockets.
 
-use dubparty_relay::adapters::fake::FakeConnection;
+use dubparty_protocol::{ClientFrame, ErrorCode, RelayFrame};
+use dubparty_relay::adapters::fake::{FakeConnection, FakeListener, SentLog};
+use dubparty_relay::adapters::random::OsRandom;
 use dubparty_relay::ports::{Incoming, Outgoing};
-use dubparty_relay::rooms::serve_connection;
+use dubparty_relay::rooms::{Hub, HOST_AWAY_LIMIT};
+use dubparty_relay::serve;
+use std::time::Duration;
 
-#[tokio::test]
-async fn answers_ping_with_pong() {
-    let mut conn = FakeConnection::new(vec![Incoming::Text("ping".into())]);
-    serve_connection(&mut conn).await;
-    assert_eq!(conn.sent(), &[Outgoing::Text("pong".into())]);
+async fn run(input: Vec<Incoming>, expect: usize) -> Vec<Outgoing> {
+    let (conn, sent): (FakeConnection, SentLog) = FakeConnection::open(input);
+    tokio::spawn(serve(FakeListener::new(vec![conn]), Hub::new(OsRandom, HOST_AWAY_LIMIT)));
+    for _ in 0..200 {
+        if sent.lock().unwrap().len() >= expect {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    sent.lock().unwrap().clone()
+}
+
+fn relay_frame(o: &Outgoing) -> RelayFrame {
+    match o {
+        Outgoing::Binary(b) => RelayFrame::decode(b).unwrap(),
+        other => panic!("expected a binary frame, got {other:?}"),
+    }
 }
 
 #[tokio::test]
-async fn ignores_unknown_messages_and_keeps_serving() {
-    let mut conn = FakeConnection::new(vec![
-        Incoming::Text("hello?".into()),
-        Incoming::Binary(vec![1, 2, 3]),
-        Incoming::Text("ping".into()),
-    ]);
-    serve_connection(&mut conn).await;
-    assert_eq!(conn.sent(), &[Outgoing::Text("pong".into())]);
+async fn answers_ping_with_pong() {
+    assert_eq!(run(vec![Incoming::Text("ping".into())], 1).await, vec![Outgoing::Text("pong".into())]);
+}
+
+#[tokio::test]
+async fn answers_garbage_with_an_error_and_keeps_serving() {
+    let sent = run(vec![Incoming::Text("hello?".into()), Incoming::Binary(vec![1, 2, 3]), Incoming::Text("ping".into())], 2).await;
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert!(sent.contains(&Outgoing::Text("pong".into())));
+    assert!(sent.iter().any(|o| matches!(o, Outgoing::Binary(_)) && relay_frame(o) == RelayFrame::Error(ErrorCode::Malformed)));
+}
+
+#[tokio::test]
+async fn creates_a_lobby() {
+    let sent = run(vec![Incoming::Binary(ClientFrame::CreateLobby { install_id: "i".into() }.encode())], 1).await;
+    assert!(matches!(relay_frame(&sent[0]), RelayFrame::LobbyCreated { .. }));
 }

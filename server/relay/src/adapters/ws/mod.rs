@@ -5,7 +5,9 @@ use futures_util::{SinkExt, StreamExt};
 use std::io;
 use std::net::SocketAddr;
 use tokio::net::{TcpListener, TcpStream, ToSocketAddrs};
-use tokio_tungstenite::{accept_async, tungstenite::Message, WebSocketStream};
+use dubparty_protocol::MAX_FRAME;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use tokio_tungstenite::{accept_async_with_config, tungstenite::Message, WebSocketStream};
 
 pub struct WsListener {
     tcp: TcpListener,
@@ -46,7 +48,9 @@ impl WsConnection {
     async fn ws(&mut self) -> Option<&mut WebSocketStream<TcpStream>> {
         if let State::Handshake(stream) = &mut self.state {
             let stream = stream.take()?;
-            self.state = match accept_async(stream).await {
+            // Frames larger than the protocol allows are refused by the library.
+            let config = WebSocketConfig::default().max_message_size(Some(MAX_FRAME)).max_frame_size(Some(MAX_FRAME));
+            self.state = match accept_async_with_config(stream, Some(config)).await {
                 Ok(ws) => State::Open(Box::new(ws)),
                 Err(_) => State::Closed,
             };

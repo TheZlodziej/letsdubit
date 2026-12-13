@@ -3,7 +3,8 @@
 //! Subcommands for the container: `health` checks the local relay answers,
 //! `whoami` prints the numeric user id (the image has no shell).
 
-use dubparty_relay::adapters::ws::WsListener;
+use dubparty_relay::adapters::{random::OsRandom, ws::WsListener};
+use dubparty_relay::rooms::{Hub, HOST_AWAY_LIMIT};
 use std::net::TcpStream;
 use std::process::ExitCode;
 
@@ -53,7 +54,7 @@ async fn main() -> ExitCode {
     };
     println!("relay: listening on {}", listener.local_addr());
     tokio::select! {
-        _ = dubparty_relay::serve(listener) => {}
+        _ = dubparty_relay::serve(listener, Hub::new(OsRandom, HOST_AWAY_LIMIT)) => {}
         _ = tokio::signal::ctrl_c() => println!("relay: stopping"),
     }
     ExitCode::SUCCESS
