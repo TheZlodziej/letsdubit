@@ -110,3 +110,18 @@ describe("microphone preview: record and play back, or hear yourself live (DUB-1
     await waitFor(() => expect(screen.getByRole("button", { name: "Play back" })).toBeTruthy());
   });
 });
+
+describe("no mic sound plays unless you start it (DUB-15)", () => {
+  it("opens with Hear myself off and nothing playing, and leaving the page turns it off", async () => {
+    const b = browser("KXR-428");
+    const { unmount } = render(createElement(App, { platform: b.platform }));
+    const live = await screen.findByRole("switch", { name: "Hear myself" });
+    expect(live.getAttribute("aria-checked")).toBe("false");
+    expect(b.mic.monitoring).toBe(false);
+    expect(b.mic.played).toBe(0);
+    fireEvent.click(live);
+    expect(b.mic.monitoring).toBe(true);
+    unmount();
+    expect(b.mic.monitoring).toBe(false);
+  });
+});

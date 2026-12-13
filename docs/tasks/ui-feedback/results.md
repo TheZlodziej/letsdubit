@@ -26,4 +26,5 @@ Each fails when its fix is undone (checked by breaking each fix).
 | Host showed Connected, not Mic ready | tests/contract/core_player.rs "starting_a_new_join_keeps_the_mic_status" (logic moved from the desktop root into PlayerSession::start) |
 | Host-away message at the top of the browser lobby | regressions "connection problems show at the bottom, not the top" (screens/away-browser-dark.png) |
 | No way to hear your mic | regressions "microphone preview: record and play back, or hear yourself live" (screens/desk-testmic-*.png; recorded 2 s and played it back in the desktop app and in Edge) |
+| A test beep kept playing (my test browser had Hear myself on) | regressions "no mic sound plays unless you start it" |
 | Lobby layout, statuses, URL, removing, host tab, join layout, settings mic | tests/ui/ui-feedback.test.tsx |
