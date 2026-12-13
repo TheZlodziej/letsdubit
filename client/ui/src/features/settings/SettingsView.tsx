@@ -6,24 +6,13 @@ import type { Mic } from "../player";
 
 const THEMES: [Theme, string][] = [["system", "System"], ["light", "Light"], ["dark", "Dark"]];
 
-/** A titled group of settings: title and what it is for, then its rows in a table. */
-function Group({ id, title, desc, children }: { id: string; title: string; desc: string; children: ReactNode }) {
+/** A section: its title on the left, its fields on the right. */
+function Group({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="set-group">
       <h2 id={id} className="set-h">{title}</h2>
-      <p className="set-desc">{desc}</p>
-      <div className="set-table">{children}</div>
+      <div className="set-fields">{children}</div>
     </section>
-  );
-}
-
-/** One setting: its label on the left, the control on the right. */
-function Row({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
-  return (
-    <div className="set-row">
-      {htmlFor ? <label className="set-label" htmlFor={htmlFor}>{label}</label> : <span className="set-label">{label}</span>}
-      <div>{children}</div>
-    </div>
   );
 }
 
@@ -49,40 +38,44 @@ export function SettingsView({ profile, save, newId, mic }:
     <>
       <h1 className="phd">Settings</h1>
       <div className="set-page">
-        <Group id="g-profile" title="Profile" desc="How you show up in a party, and this computer's ID.">
-          <Row label="Name" htmlFor="s-name">
+        <Group id="g-profile" title="Profile">
+          <div>
+            <label className="ilb" htmlFor="s-name">Name</label>
             <input id="s-name" className="fld" autoComplete="nickname" maxLength={24} value={name}
               aria-invalid={!!nameErr || undefined} onChange={(e) => setName(e.target.value)} onBlur={saveFields} />
             {nameErr && <span className="err">{nameMessage[nameErr]}</span>}
-          </Row>
-          <Row label="Computer ID">
+          </div>
+          <div>
+            <span className="ilb">Computer ID</span>
             <span className="set-value">
               <span className="mono">{profile.installId}</span>
               <button type="button" className="btn" onClick={() => void newId()}>Regenerate</button>
             </span>
-          </Row>
+          </div>
         </Group>
-        <Group id="g-conn" title="Connection" desc="The relay server your parties run through.">
-          <Row label="Relay server" htmlFor="s-relay">
+        <Group id="g-conn" title="Connection">
+          <div>
+            <label className="ilb" htmlFor="s-relay">Relay server</label>
             <input id="s-relay" className="fld mono" type="url" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={relay}
               aria-invalid={!!relayErr || undefined} onChange={(e) => setRelay(e.target.value)} onBlur={saveFields} />
             {relayErr && <span className="err">{relayMessage[relayErr]}</span>}
-          </Row>
+          </div>
         </Group>
         {mic && (
-          <Group id="g-mic" title="Audio" desc="The microphone you record your lines with.">
-            <Row label="Microphone" htmlFor="mic"><MicField mic={mic} label={false} /></Row>
+          <Group id="g-mic" title="Audio">
+            <MicField mic={mic} />
           </Group>
         )}
-        <Group id="g-look" title="Appearance" desc="How DubParty looks on this computer.">
-          <Row label="Theme">
-            <span role="radiogroup" aria-label="Theme" className="seg">
+        <Group id="g-look" title="Appearance">
+          <div>
+            <span className="ilb" id="s-theme">Theme</span>
+            <span role="radiogroup" aria-labelledby="s-theme" className="seg">
               {THEMES.map(([id, label]) => (
                 <button key={id} type="button" role="radio" aria-checked={id === profile.theme}
                   onClick={() => void save(draft(id))}>{label}</button>
               ))}
             </span>
-          </Row>
+          </div>
         </Group>
       </div>
     </>

@@ -155,15 +155,19 @@ describe("Join a party is a short list of fields with no section names (DUB-15)"
   });
 });
 
-describe("Settings is laid out like a table: label on the left, control on the right (DUB-15)", () => {
-  it("puts each setting in a row with its label", async () => {
+describe("Settings sections: title on the left, the fields under it on the right (DUB-15)", () => {
+  it("lists each section's fields in order", async () => {
     const d = desktopPlayer();
     const { container } = render(createElement(App, { platform: d.platform }));
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    const rows = [...container.querySelectorAll(".set-row")];
-    expect(rows.map((r) => r.querySelector(".set-label")?.textContent)).toEqual(["Name", "Computer ID", "Relay server", "Microphone", "Theme"]);
+    const sections = [...container.querySelectorAll("section.set-group")];
+    expect(sections.map((s) => s.querySelector("h2")?.textContent)).toEqual(["Profile", "Connection", "Audio", "Appearance"]);
+    expect(sections.map((s) => [...s.querySelectorAll(".set-fields > div > .ilb")].map((l) => l.textContent))).toEqual(
+      [["Name", "Computer ID"], ["Relay server"], ["Microphone"], ["Theme"]]);
+    expect(container.querySelector(".set-table, .set-desc")).toBeNull();
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.set-row\{[^}]*display:grid;grid-template-columns:\d+px/);
+    expect(css).toMatch(/\.set-group\{[^}]*display:grid;grid-template-columns:\d+px/);
+    expect(css).toMatch(/\.set-h\{[^}]*font-weight:600/);
   });
 
   it("shows the computer ID as text you can't edit, with Regenerate", async () => {
@@ -198,22 +202,4 @@ describe("Copy browser link never copies the relay's websocket address (DUB-15)"
     expect(screen.queryByRole("button", { name: /Copy browser link/ })).toBeNull();
   });
 
-});
-
-describe("Settings sections stand out, with their settings in a table under each title (DUB-15)", () => {
-  it("gives each section a title and description, then a bordered table of rows", async () => {
-    const d = desktopPlayer();
-    const { container } = render(createElement(App, { platform: d.platform }));
-    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    const sections = [...container.querySelectorAll("section.set-group")];
-    expect(sections.map((s) => s.querySelector("h2")?.textContent)).toEqual(["Profile", "Connection", "Audio", "Appearance"]);
-    for (const s of sections) {
-      expect(s.querySelector(".set-desc")?.textContent).toBeTruthy();
-      expect(s.querySelectorAll(".set-table > .set-row").length).toBeGreaterThan(0);
-    }
-    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.set-h\{[^}]*font-size:1[5-9]px/);
-    expect(css).toMatch(/\.set-table\{[^}]*border:1px solid var\(--line\)/);
-    expect(css).toMatch(/\.set-table>\.set-row\+\.set-row\{[^}]*border-top/);
-  });
 });
