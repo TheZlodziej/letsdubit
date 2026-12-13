@@ -15,5 +15,6 @@ dist/
 .DS_Store
 Thumbs.db
 
-# Build output
-/dist/
+
+# Tauri generated
+client/desktop/src-tauri/gen/
