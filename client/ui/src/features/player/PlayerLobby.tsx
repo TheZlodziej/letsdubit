@@ -6,14 +6,12 @@ import type { Mic } from "./useMic";
 const PEOPLE_COLS = { gridTemplateColumns: "16px minmax(0, 1fr) 80px" };
 const CAST_COLS = { gridTemplateColumns: "36px 56px minmax(0, 1.4fr) 60px minmax(0, 1.4fr)" };
 
-function Banner({ view }: { view: PlayerView }) {
+/** A connection problem, shown in the footer's status area instead of "Waiting for …". */
+function problem(view: PlayerView): string | null {
   const host = view.hostName ?? "The host";
-  const text =
-    view.status === "reconnecting" ? "Connection lost. Reconnecting…"
+  return view.status === "reconnecting" ? "Connection lost. Reconnecting…"
     : view.hostAway ? `${host} lost connection. Waiting for them to come back.`
     : null;
-  if (!text) return null;
-  return <div role="alert" className="banner"><span className="banner-dot" />{text}</div>;
 }
 
 /** P2 Lobby for a player: you play, microphone, people, cast; or why the party ended. */
@@ -38,7 +36,6 @@ export function PlayerLobby({ view, mic, onAgain }: { view: PlayerView; mic: Mic
   ];
   return (
     <>
-      <Banner view={view} />
       <div className="lobby">
         <main className="lobby-main">
           <div className="phd"><span>Cast</span></div>
@@ -70,10 +67,14 @@ export function PlayerLobby({ view, mic, onAgain }: { view: PlayerView; mic: Mic
       </div>
       <footer className="footer">
         <div role="status" className="footer-status">
+          {problem(view)
+            ? <><span className="banner-dot" /><span>{problem(view)}</span></>
+            : <>
           <svg className="spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" strokeWidth="2.4" aria-hidden="true">
             <circle cx="12" cy="12" r="7" opacity=".3" /><path d="M12 5a7 7 0 0 1 7 7" />
           </svg>
           <span>Waiting for {host} to start</span>
+            </>}
         </div>
       </footer>
     </>

@@ -57,3 +57,22 @@ describe("the web app's mic meter moves (DUB-15)", () => {
     expect(resumes.length).toBe(2);
   });
 });
+
+import { createElement } from "react";
+import { render, screen } from "@testing-library/react";
+import { PlayerLobby } from "../../client/ui/src/features/player";
+
+describe("connection problems show at the bottom, not the top (DUB-15)", () => {
+  const mic = { state: "allowed" as const, devices: [], device: null, choose: () => {}, level: 0 };
+  const base = { status: "joined" as const, error: null, ended: null, code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [] };
+
+  it.each([
+    [{ ...base, hostAway: true }, "Jakub lost connection. Waiting for them to come back."],
+    [{ ...base, hostAway: false, status: "reconnecting" as const }, "Connection lost. Reconnecting…"],
+  ])("puts the message in the footer's status area", (view, text) => {
+    render(createElement(PlayerLobby, { view, mic, onAgain: () => {} }));
+    const msg = screen.getByText(text);
+    expect(msg.closest("footer")).toBeTruthy();
+    expect(screen.queryByText("Waiting for Jakub to start")).toBeNull();
+  });
+});

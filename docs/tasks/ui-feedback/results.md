@@ -24,4 +24,5 @@ Each fails when its fix is undone (checked by breaking each fix).
 | Empty lists not centred or greyed | regressions "empty lists are centred and greyed out" |
 | Web app mic meter still | regressions "the web app's mic meter moves" |
 | Host showed Connected, not Mic ready | tests/contract/core_player.rs "starting_a_new_join_keeps_the_mic_status" (logic moved from the desktop root into PlayerSession::start) |
+| Host-away message at the top of the browser lobby | regressions "connection problems show at the bottom, not the top" (screens/away-browser-dark.png) |
 | Lobby layout, statuses, URL, removing, host tab, join layout, settings mic | tests/ui/ui-feedback.test.tsx |
