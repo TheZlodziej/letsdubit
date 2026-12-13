@@ -1,14 +1,18 @@
 [workspace]
 resolver = "3"
 members = [
+    "client/adapters/codec-json",
     "client/adapters/os-random",
     "client/adapters/profile-file",
     "client/adapters/relay-ws",
     "client/core",
     "client/desktop/src-tauri",
+    "client/runtime",
+    "client/wasm",
     "server/relay",
     "shared/protocol",
     "tests/architecture",
+    "tests/bot",
 ]
 
 [workspace.package]

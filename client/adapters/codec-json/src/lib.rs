@@ -1,0 +1,119 @@
+//! `Codec` as JSON, and the JSON shapes of the views the UI gets. The shapes
+//! live here, so core types stay free of serde.
+//!
+//! `{"type":"lobby_state","hostName":"Jakub","players":[{"peer":1,"name":"Ola","device":"browser","connected":true,"micReady":false}]}`
+//! `{"type":"player_status","micReady":true}`
+
+use dubparty_core::game::{GameMessage, Person};
+use dubparty_core::ports::Codec;
+use dubparty_protocol::Device;
+use serde::{Deserialize, Serialize};
+
+pub mod views;
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonJson {
+    pub peer: u32,
+    pub name: String,
+    pub device: DeviceJson,
+    pub connected: bool,
+    pub mic_ready: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum DeviceJson {
+    Desktop,
+    Browser,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum MessageJson {
+    #[serde(rename_all = "camelCase")]
+    LobbyState { host_name: String, players: Vec<PersonJson> },
+    #[serde(rename_all = "camelCase")]
+    PlayerStatus { mic_ready: bool },
+}
+
+impl From<Device> for DeviceJson {
+    fn from(d: Device) -> Self {
+        match d {
+            Device::Desktop => Self::Desktop,
+            Device::Browser => Self::Browser,
+        }
+    }
+}
+
+impl From<DeviceJson> for Device {
+    fn from(d: DeviceJson) -> Self {
+        match d {
+            DeviceJson::Desktop => Self::Desktop,
+            DeviceJson::Browser => Self::Browser,
+        }
+    }
+}
+
+impl From<&Person> for PersonJson {
+    fn from(p: &Person) -> Self {
+        Self { peer: p.peer, name: p.name.clone(), device: p.device.into(), connected: p.connected, mic_ready: p.mic_ready }
+    }
+}
+
+impl From<PersonJson> for Person {
+    fn from(p: PersonJson) -> Self {
+        Self { peer: p.peer, name: p.name, device: p.device.into(), connected: p.connected, mic_ready: p.mic_ready }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct JsonCodec;
+
+impl Codec for JsonCodec {
+    fn encode(&self, m: &GameMessage) -> Vec<u8> {
+        let json = match m {
+            GameMessage::LobbyState { host_name, players } => {
+                MessageJson::LobbyState { host_name: host_name.clone(), players: players.iter().map(Into::into).collect() }
+            }
+            GameMessage::PlayerStatus { mic_ready } => MessageJson::PlayerStatus { mic_ready: *mic_ready },
+        };
+        serde_json::to_vec(&json).expect("game messages always serialize")
+    }
+
+    fn decode(&self, bytes: &[u8]) -> Option<GameMessage> {
+        Some(match serde_json::from_slice(bytes).ok()? {
+            MessageJson::LobbyState { host_name, players } => {
+                GameMessage::LobbyState { host_name, players: players.into_iter().map(Into::into).collect() }
+            }
+            MessageJson::PlayerStatus { mic_ready } => GameMessage::PlayerStatus { mic_ready },
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn messages_round_trip_in_the_documented_shape() {
+        let state = GameMessage::LobbyState {
+            host_name: "Jakub".into(),
+            players: vec![Person { peer: 1, name: "Ola".into(), device: Device::Browser, connected: true, mic_ready: false }],
+        };
+        let bytes = JsonCodec.encode(&state);
+        assert_eq!(
+            String::from_utf8(bytes.clone()).unwrap(),
+            r#"{"type":"lobby_state","hostName":"Jakub","players":[{"peer":1,"name":"Ola","device":"browser","connected":true,"micReady":false}]}"#
+        );
+        assert_eq!(JsonCodec.decode(&bytes), Some(state));
+        let status = GameMessage::PlayerStatus { mic_ready: true };
+        assert_eq!(JsonCodec.decode(&JsonCodec.encode(&status)), Some(status));
+    }
+
+    #[test]
+    fn unknown_or_broken_messages_are_none() {
+        assert_eq!(JsonCodec.decode(b"{\"type\":\"dance\"}"), None);
+        assert_eq!(JsonCodec.decode(b"\x00\x01"), None);
+    }
+}

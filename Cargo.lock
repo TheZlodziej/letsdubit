@@ -654,6 +654,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "dubparty-bot"
+version = "0.1.0"
+dependencies = [
+ "dubparty-codec-json",
+ "dubparty-core",
+ "dubparty-protocol",
+ "dubparty-relay-ws",
+ "dubparty-runtime",
+ "tokio",
+]
+
+[[package]]
+name = "dubparty-codec-json"
+version = "0.1.0"
+dependencies = [
+ "dubparty-core",
+ "dubparty-protocol",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "dubparty-core"
 version = "0.1.0"
 dependencies = [
@@ -665,11 +687,13 @@ dependencies = [
 name = "dubparty-desktop"
 version = "0.1.0"
 dependencies = [
+ "dubparty-codec-json",
  "dubparty-core",
  "dubparty-os-random",
  "dubparty-profile-file",
  "dubparty-protocol",
  "dubparty-relay-ws",
+ "dubparty-runtime",
  "serde",
  "tauri",
  "tauri-build",
@@ -719,6 +743,30 @@ dependencies = [
  "rustls",
  "tokio",
  "tokio-tungstenite",
+]
+
+[[package]]
+name = "dubparty-runtime"
+version = "0.1.0"
+dependencies = [
+ "dubparty-codec-json",
+ "dubparty-core",
+ "dubparty-protocol",
+ "dubparty-relay",
+ "dubparty-relay-ws",
+ "tokio",
+]
+
+[[package]]
+name = "dubparty-wasm"
+version = "0.1.0"
+dependencies = [
+ "dubparty-codec-json",
+ "dubparty-core",
+ "dubparty-protocol",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]

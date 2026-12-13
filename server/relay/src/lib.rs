@@ -84,6 +84,9 @@ async fn serve_connection<C: Connection>(id: ConnId, mut conn: C, events: mpsc::
     if events.send(Event::Open(id, tx)).is_err() {
         return;
     }
+    // A client that leaves may hang up right after its last frame. Writing to
+    // it then fails, but what it sent is still waiting to be read: keep reading.
+    let mut writable = true;
     loop {
         let incoming = match next.take() {
             Some(m) => m,
@@ -91,9 +94,7 @@ async fn serve_connection<C: Connection>(id: ConnId, mut conn: C, events: mpsc::
                 m = tokio::time::timeout(SILENCE_LIMIT, conn.recv()) => m.ok().flatten(),
                 o = outbox.recv() => {
                     let Some(o) = o else { break };
-                    if conn.send(o).await.is_err() {
-                        break;
-                    }
+                    writable = writable && conn.send(o).await.is_ok();
                     continue;
                 }
             },
@@ -102,9 +103,9 @@ async fn serve_connection<C: Connection>(id: ConnId, mut conn: C, events: mpsc::
             None => break,
             Some(Incoming::Text(t)) => {
                 if let Some(answer) = rooms::reply_text(&t)
-                    && conn.send(Outgoing::Text(answer)).await.is_err()
+                    && writable
                 {
-                    break;
+                    writable = conn.send(Outgoing::Text(answer)).await.is_ok();
                 }
             }
             Some(Incoming::Binary(b)) => {
