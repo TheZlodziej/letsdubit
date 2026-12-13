@@ -28,6 +28,7 @@ fn relay_frames() -> Vec<RelayFrame> {
         RelayFrame::Joined { peer: 4, rejoined: true },
         RelayFrame::PeerJoined { peer: 4, name: "Marta".into(), device: Device::Desktop, rejoined: false },
         RelayFrame::PeerLeft { peer: 4 },
+        RelayFrame::PeerAway { peer: 5 },
         RelayFrame::HostAway,
         RelayFrame::HostBack,
         RelayFrame::LobbyClosed,
@@ -35,6 +36,7 @@ fn relay_frames() -> Vec<RelayFrame> {
         RelayFrame::Deliver { from: 0, payload: vec![9; 1024] },
         RelayFrame::Error(ErrorCode::NameTaken),
         RelayFrame::Error(ErrorCode::VersionMismatch),
+        RelayFrame::Error(ErrorCode::AlreadyInLobby),
     ]
 }
 

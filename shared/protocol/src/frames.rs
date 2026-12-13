@@ -40,6 +40,7 @@ pub enum ErrorCode {
     BadToken = 9,
     NotInLobby = 10,
     NoSuchPeer = 11,
+    AlreadyInLobby = 12,
 }
 
 impl ErrorCode {
@@ -57,6 +58,7 @@ impl ErrorCode {
             9 => BadToken,
             10 => NotInLobby,
             11 => NoSuchPeer,
+            12 => AlreadyInLobby,
             _ => return Err(DecodeError::Malformed),
         })
     }
@@ -103,7 +105,10 @@ pub enum RelayFrame {
     HostResumed { code: String, players: Vec<PlayerInfo> },
     Joined { peer: PeerId, rejoined: bool },
     PeerJoined { peer: PeerId, name: String, device: Device, rejoined: bool },
+    /// The player left for good (Leave or kicked); their name is free again.
     PeerLeft { peer: PeerId },
+    /// The player's connection dropped; their place is kept for a rejoin.
+    PeerAway { peer: PeerId },
     HostAway,
     HostBack,
     LobbyClosed,
@@ -202,6 +207,7 @@ impl RelayFrame {
             Self::Kicked => start(9),
             Self::Deliver { from, payload } => start(10).u32(*from).bytes(payload),
             Self::Error(code) => start(11).u8(*code as u8),
+            Self::PeerAway { peer } => start(12).u32(*peer),
         }
         .done()
     }
@@ -231,6 +237,7 @@ impl RelayFrame {
             9 => Self::Kicked,
             10 => Self::Deliver { from: r.u32()?, payload: r.bytes()? },
             11 => Self::Error(ErrorCode::from_u8(r.u8()?)?),
+            12 => Self::PeerAway { peer: r.u32()? },
             _ => return Err(DecodeError::Malformed),
         };
         r.end()?;
