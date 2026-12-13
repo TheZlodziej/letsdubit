@@ -701,6 +701,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dubparty-ffmpeg"
+version = "0.1.0"
+dependencies = [
+ "dubparty-core",
+]
+
+[[package]]
 name = "dubparty-os-random"
 version = "0.1.0"
 dependencies = [
@@ -710,6 +717,15 @@ dependencies = [
 
 [[package]]
 name = "dubparty-profile-file"
+version = "0.1.0"
+dependencies = [
+ "dubparty-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "dubparty-project-folder"
 version = "0.1.0"
 dependencies = [
  "dubparty-core",
@@ -755,6 +771,13 @@ dependencies = [
  "dubparty-relay",
  "dubparty-relay-ws",
  "tokio",
+]
+
+[[package]]
+name = "dubparty-system-clock"
+version = "0.1.0"
+dependencies = [
+ "dubparty-core",
 ]
 
 [[package]]

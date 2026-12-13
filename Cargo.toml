@@ -2,9 +2,12 @@
 resolver = "3"
 members = [
     "client/adapters/codec-json",
+    "client/adapters/ffmpeg",
     "client/adapters/os-random",
     "client/adapters/profile-file",
+    "client/adapters/project-folder",
     "client/adapters/relay-ws",
+    "client/adapters/system-clock",
     "client/core",
     "client/desktop/src-tauri",
     "client/runtime",

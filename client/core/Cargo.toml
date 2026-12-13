@@ -23,3 +23,7 @@ path = "../../tests/contract/core_profile.rs"
 [[test]]
 name = "core_player"
 path = "../../tests/contract/core_player.rs"
+
+[[test]]
+name = "core_project"
+path = "../../tests/contract/core_project.rs"

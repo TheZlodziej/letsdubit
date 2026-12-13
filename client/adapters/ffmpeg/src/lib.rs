@@ -1,0 +1,145 @@
+//! The core's `Media` with the FFmpeg command-line tools.
+//!
+//! The playback proxy is H.264 + AAC in MP4, at most 720 pixels high, with the
+//! index at the front, so every webview and browser can play and stream it.
+
+use dubparty_core::ports::Media;
+use std::io::{self, BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+pub struct Ffmpeg {
+    /// Folder holding ffmpeg and ffprobe; empty = find them on PATH.
+    dir: PathBuf,
+}
+
+impl Ffmpeg {
+    pub fn new(dir: impl Into<PathBuf>) -> Self {
+        Self { dir: dir.into() }
+    }
+
+    fn tool(&self, name: &str) -> Command {
+        let mut c = Command::new(if self.dir.as_os_str().is_empty() { PathBuf::from(name) } else { self.dir.join(name) });
+        c.stdin(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console flashes
+        }
+        c
+    }
+}
+
+/// `out_time_us=12345678` lines from `-progress`, as a percentage of `length_ms`.
+fn percent(line: &str, length_ms: u64) -> Option<u8> {
+    let us: u64 = line.strip_prefix("out_time_us=")?.trim().parse().ok()?;
+    Some(((us / 1000).saturating_mul(100) / length_ms.max(1)).min(99) as u8)
+}
+
+impl Media for Ffmpeg {
+    fn available(&self) -> bool {
+        let ok = |n: &str| self.tool(n).arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        ok("ffmpeg") && ok("ffprobe")
+    }
+
+    fn length_ms(&self, video: &Path) -> Option<u64> {
+        let out = self
+            .tool("ffprobe")
+            .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "format=duration", "-of", "csv=p=0"])
+            .arg(video)
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let secs: f64 = String::from_utf8_lossy(&out.stdout).trim().parse().ok()?;
+        (secs > 0.0).then(|| (secs * 1000.0).round() as u64)
+    }
+
+    fn make_proxy(&self, video: &Path, out: &Path, length_ms: u64, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+        progress(0);
+        let mut child = self
+            .tool("ffmpeg")
+            .args(["-y", "-v", "error", "-nostats", "-progress", "pipe:1", "-i"])
+            .arg(video)
+            .args([
+                "-map", "0:v:0", "-map", "0:a:0?",
+                "-vf", "scale=-2:'min(720,ih)'",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "128k", "-ac", "2",
+                "-movflags", "+faststart",
+            ])
+            .arg(out)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let mut last = 0;
+        for line in BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
+            if let Some(p) = percent(&line, length_ms).filter(|p| *p > last) {
+                last = p;
+                progress(p);
+            }
+        }
+        if child.wait()?.success() {
+            progress(100);
+            Ok(())
+        } else {
+            let _ = std::fs::remove_file(out);
+            Err(io::Error::other("ffmpeg could not convert the video"))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_progress_lines() {
+        assert_eq!(percent("out_time_us=6500000", 13_000), Some(50));
+        assert_eq!(percent("out_time_us=99000000", 13_000), Some(99));
+        assert_eq!(percent("out_time_us=N/A", 13_000), None);
+        assert_eq!(percent("frame=12", 13_000), None);
+    }
+
+    /// Needs FFmpeg on PATH; skipped without it.
+    #[test]
+    fn makes_a_720p_h264_proxy_from_a_real_video() {
+        let ff = Ffmpeg::new("");
+        if !ff.available() {
+            eprintln!("FFmpeg not found: skipped");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("dubparty-ff-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("in.mkv");
+        let made = ff
+            .tool("ffmpeg")
+            .args(["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=1920x1080:rate=25:duration=2", "-f", "lavfi", "-i", "sine=duration=2", "-shortest", "-c:v", "mpeg4"])
+            .arg(&src)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let len = ff.length_ms(&src).unwrap();
+        assert!((1900..=2100).contains(&len), "{len}");
+        let out = dir.join("proxy.mp4");
+        let mut seen = vec![];
+        ff.make_proxy(&src, &out, len, &mut |p| seen.push(p)).unwrap();
+        assert_eq!((seen.first(), seen.last()), (Some(&0), Some(&100)));
+        let probe = ff
+            .tool("ffprobe")
+            .args(["-v", "error", "-show_entries", "stream=codec_name,height", "-of", "csv=p=0"])
+            .arg(&out)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&probe.stdout);
+        assert!(text.contains("h264,720") && text.contains("aac"), "{text}");
+        // Index at the front: the moov box comes before mdat.
+        let bytes = std::fs::read(&out).unwrap();
+        let at = |tag: &[u8]| bytes.windows(4).position(|w| w == tag).unwrap();
+        assert!(at(b"moov") < at(b"mdat"));
+        assert!(ff.length_ms(&dir.join("nothing.txt")).is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

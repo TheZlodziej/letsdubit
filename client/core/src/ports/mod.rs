@@ -3,9 +3,11 @@
 
 use crate::game::GameMessage;
 use crate::profile::Profile;
+use crate::project::Project;
 use dubparty_protocol::{ClientFrame, RelayFrame};
 use std::future::Future;
 use std::io;
+use std::path::{Path, PathBuf};
 
 /// Keeps the profile between launches.
 pub trait ProfileStore {
@@ -40,4 +42,29 @@ pub trait Codec {
     fn encode(&self, message: &GameMessage) -> Vec<u8>;
     /// `None` for bytes that are not a message this version knows.
     fn decode(&self, bytes: &[u8]) -> Option<GameMessage>;
+}
+
+/// Keeps projects, one folder each.
+pub trait ProjectStore {
+    fn list(&self) -> io::Result<Vec<Project>>;
+    fn save(&self, project: &Project) -> io::Result<()>;
+    /// Deletes the project and every file in its folder.
+    fn remove(&self, id: &str) -> io::Result<()>;
+    /// Copies the picked video into the project's folder; returns where it went.
+    fn copy_in(&self, id: &str, source: &Path) -> io::Result<PathBuf>;
+    fn proxy_path(&self, id: &str) -> PathBuf;
+}
+
+/// Reads and converts videos (FFmpeg).
+pub trait Media {
+    fn available(&self) -> bool;
+    /// `None` when the file is not a video it can read.
+    fn length_ms(&self, video: &Path) -> Option<u64>;
+    /// Writes the playback copy, calling `progress` with 0 to 100.
+    fn make_proxy(&self, video: &Path, out: &Path, length_ms: u64, progress: &mut dyn FnMut(u8)) -> io::Result<()>;
+}
+
+/// The current time, as milliseconds since 1970.
+pub trait Clock {
+    fn now_ms(&self) -> u64;
 }
