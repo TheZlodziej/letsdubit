@@ -31,4 +31,4 @@ None.
 
 ## Open questions
 
-- None. Names are compared ignoring case ("Jakub" and "jakub" are the same player). Codes are 6 characters without look-alikes (no 0, O, 1, I).
+- None. Names are compared ignoring case ("Jakub" and "jakub" are the same player). Codes are three letters and three digits, shown as KXR-428 like the design canvas's lobby screen, without look-alikes (no I, O, 0, 1).

@@ -1,6 +1,6 @@
 //! AC7, AC8: names and lobby codes.
 
-use dubparty_protocol::{name_key, normalize_code, validate_name, NameError, CODE_LEN, MAX_PLAYERS};
+use dubparty_protocol::{display_code, name_key, normalize_code, validate_name, NameError, CODE_LEN, MAX_PLAYERS};
 
 #[test]
 fn names_are_trimmed_and_limited() {
@@ -21,17 +21,20 @@ fn names_compare_ignoring_case() {
 
 #[test]
 fn codes_ignore_case_and_spaces() {
-    assert_eq!(normalize_code(" k7q p2m "), Some("K7QP2M".to_string()));
+    assert_eq!(normalize_code(" kxr 428 "), Some("KXR428".to_string()));
+    assert_eq!(normalize_code("kxr-428"), Some("KXR428".to_string()));
+    assert_eq!(display_code("KXR428"), "KXR-428");
     assert_eq!(CODE_LEN, 6);
 }
 
 #[test]
 fn invalid_codes_are_refused() {
-    assert_eq!(normalize_code("K7QP2"), None);
-    assert_eq!(normalize_code("K7QP2MM"), None);
-    assert_eq!(normalize_code("K0QP2M"), None, "0 is a look-alike");
-    assert_eq!(normalize_code("KIQP2M"), None, "I is a look-alike");
-    assert_eq!(normalize_code("K7QP2!"), None);
+    assert_eq!(normalize_code("KXR42"), None);
+    assert_eq!(normalize_code("KXR4288"), None);
+    assert_eq!(normalize_code("KXR408"), None, "0 is a look-alike");
+    assert_eq!(normalize_code("KIR428"), None, "I is a look-alike");
+    assert_eq!(normalize_code("428KXR"), None, "letters come first");
+    assert_eq!(normalize_code("KXR42!"), None);
 }
 
 #[test]
