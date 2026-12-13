@@ -25,4 +25,10 @@ Summary: a std-only lobby hub in the relay, a std-only host session and profile 
 Interfaces: as above; all use core or protocol types only.
 New dependencies: getrandom 0.3 (relay, os-random adapter), serde/serde_json (profile adapter, desktop DTOs), tokio-tungstenite (relay-ws adapter), @tauri-apps/api (UI Tauri adapter).
 Commit order: 1. relay hub 2. core profile and host 3. adapters 4. UI screens 5. desktop wiring.
-Deviations: (filled in during phase 6)
+Deviations:
+- The relay hub also does join, rejoin, routing and kick now, because it is one module; DUB-5 builds the player side on it.
+- Keepalive added: clients send "ping" every 10 s; the relay and the desktop client treat 30 s of silence as a lost connection. Without it a dead network looked like a live connection forever.
+- `client/adapters/relay-ws` brings its own TLS provider (rustls with ring) so wss:// works.
+- Settings save on leaving a field (the canvas has no Save button); Regenerate computer ID is left out (it would orphan host tokens).
+- The Home footer (speech model) and the Join view's Join button wait for DUB-7 and DUB-5.
+- Leaving a party = closing the app (the canvas has no Leave button).
