@@ -17,7 +17,7 @@ pub struct Profile {
     pub name: String,
     pub relay_url: String,
     pub theme: Theme,
-    /// Made once, on first launch ("dp-7f3a-91c2-e04b").
+    /// A random UUID, made on first launch (Settings can make a new one).
     pub install_id: String,
 }
 
@@ -84,11 +84,14 @@ pub fn join_link(relay_url: &str, web_url: &str, code: &str) -> Option<String> {
     Some(format!("{scheme}://{host}{path}/j/{code}"))
 }
 
-/// A fresh computer ID: "dp-" and three groups of four hex digits.
+/// A fresh computer ID: a random (version 4) UUID.
 pub fn new_install_id(random: &mut impl Random) -> String {
-    let mut b = [0u8; 6];
+    let mut b = [0u8; 16];
     random.fill(&mut b);
-    format!("dp-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}", b[0], b[1], b[2], b[3], b[4], b[5])
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
+    format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..])
 }
 
 impl Profile {
@@ -161,9 +164,9 @@ mod tests {
     fn first_save_makes_a_computer_id_and_later_saves_keep_it() {
         let store = Memory(RefCell::new(None));
         let p = save_profile(&store, &mut Fixed(0xab), "Jakub", "ws://localhost:7777", Theme::System).unwrap();
-        assert_eq!(p.install_id, "dp-abab-abab-abab");
+        assert_eq!(p.install_id, "abababab-abab-4bab-abab-abababababab");
         let p = save_profile(&store, &mut Fixed(0x01), "Kuba", "ws://localhost:7777", Theme::Dark).unwrap();
-        assert_eq!((p.name.as_str(), p.install_id.as_str()), ("Kuba", "dp-abab-abab-abab"));
+        assert_eq!((p.name.as_str(), p.install_id.as_str()), ("Kuba", "abababab-abab-4bab-abab-abababababab"));
     }
 
     #[test]
@@ -171,7 +174,7 @@ mod tests {
         let store = Memory(RefCell::new(None));
         save_profile(&store, &mut Fixed(0xab), "Jakub", "ws://localhost:7777", Theme::Dark).unwrap();
         let p = new_computer_id(&store, &mut Fixed(0x12)).unwrap();
-        assert_eq!((p.name.as_str(), p.install_id.as_str(), p.theme), ("Jakub", "dp-1212-1212-1212", Theme::Dark));
+        assert_eq!((p.name.as_str(), p.install_id.as_str(), p.theme), ("Jakub", "12121212-1212-4212-9212-121212121212", Theme::Dark));
         assert_eq!(store.load().unwrap(), Some(p));
     }
 

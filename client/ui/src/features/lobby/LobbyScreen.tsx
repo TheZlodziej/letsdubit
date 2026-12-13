@@ -13,12 +13,14 @@ interface Props {
 const PEOPLE_COLS = { gridTemplateColumns: "16px minmax(0, 1fr) 80px 30px" };
 const CAST_COLS = { gridTemplateColumns: "36px 56px minmax(0, 1.4fr) 60px minmax(0, 1.6fr) minmax(0, 1.2fr)" };
 
-function CodePanel({ view, profile, clipboard, onHost }: Props) {
-  const [copied, setCopied] = useState("");
-  useEffect(() => setCopied(""), [view.code]);
+function CodePanel({ view, profile, clipboard, onHost, onCopied }: Props & { onCopied: (said: string) => void }) {
   const copy = async (text: string, said: string) => {
-    await clipboard.write(text);
-    setCopied(said);
+    try {
+      await clipboard.write(text);
+      onCopied(said);
+    } catch {
+      onCopied("Couldn't copy. Select the code and copy it yourself.");
+    }
   };
 
   if (view.status === "unreachable") {
@@ -46,7 +48,6 @@ function CodePanel({ view, profile, clipboard, onHost }: Props) {
       <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
         <button type="button" className="btn" aria-label="Copy lobby code" onClick={() => copy(view.code!, "Code copied")}><Icon name="copy" size={14} />Copy code</button>
         {view.joinLink && <button type="button" className="btn" title="A link for players joining from a browser" onClick={() => copy(view.joinLink!, "Link copied")}><Icon name="link" size={14} />Copy browser link</button>}
-        <span role="status" className="lbl" style={{ color: "var(--ok)" }}>{copied}</span>
       </span>
     </div>
   );
@@ -55,6 +56,14 @@ function CodePanel({ view, profile, clipboard, onHost }: Props) {
 /** H4 Lobby: the cast on the left, the lobby (code, people) in a right side panel. */
 export function LobbyScreen(props: Props) {
   const { view, profile, onRemove } = props;
+  // "Code copied" and the like go in the status bar for a few seconds.
+  const [copied, setCopied] = useState("");
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(""), 3000);
+    return () => clearTimeout(t);
+  }, [copied]);
+  useEffect(() => setCopied(""), [view.code]);
   const people = [
     { key: "host", peer: null, name: `${profile.name} (you, host)`, device: "Desktop", connected: true },
     ...view.players.map((p) => ({
@@ -75,7 +84,7 @@ export function LobbyScreen(props: Props) {
         </main>
         <aside className="lobby-side" aria-label="Lobby">
           <div className="phd"><span>Lobby code</span></div>
-          <CodePanel {...props} />
+          <CodePanel {...props} onCopied={setCopied} />
           <div className="phd"><span>People</span><span className="lbl mono" style={{ fontWeight: 400 }}>{people.length}</span></div>
           <div className="th" style={PEOPLE_COLS}><span /><span>Name</span><span>Device</span><span /></div>
           {people.map((p) => (
@@ -94,7 +103,9 @@ export function LobbyScreen(props: Props) {
       </div>
       <footer className="footer">
         <div role="status" className="footer-status">
-          <span style={{ fontSize: 12, color: "var(--muted)" }}>✕ No project picked</span>
+          {copied
+            ? <span style={{ fontSize: 12, color: copied.startsWith("Couldn't") ? "var(--rec-text)" : "var(--ok)" }}>{copied}</span>
+            : <span style={{ fontSize: 12, color: "var(--muted)" }}>✕ No project picked</span>}
         </div>
         <button type="button" className="btn pri" disabled>Start recording</button>
       </footer>

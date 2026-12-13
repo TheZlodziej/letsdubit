@@ -60,14 +60,15 @@ describe("Home (H1)", () => {
     expect(d.window.calls).toEqual(["minimise", "toggleMaximise", "close"]);
   });
 
-  it("settings save as soon as a field is valid and left", async () => {
+  it("settings save when you press Save", async () => {
     const d = desktop();
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     const name = await screen.findByLabelText("Name");
     fireEvent.change(name, { target: { value: "Kuba" } });
-    fireEvent.blur(name);
     fireEvent.click(screen.getByRole("radio", { name: "Light" }));
+    expect(d.profile.saved).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(d.profile.saved.at(-1)).toEqual({ name: "Kuba", relayUrl: JAKUB.relayUrl, theme: "light" }));
     expect(screen.getByText(JAKUB.installId)).toBeTruthy();
   });

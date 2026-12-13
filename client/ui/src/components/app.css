@@ -42,7 +42,7 @@ a{color:var(--primary)}a:hover{color:var(--link-hover)}
 .wc{display:inline-flex;align-items:center;justify-content:center;width:44px;height:36px;background:transparent;border:0;border-radius:0;color:var(--text-2);cursor:pointer}
 .wc:hover{background:var(--raised);color:var(--text)}
 .wc.x:hover{background:#E5303F;color:#FFFFFF}
-.btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;background:var(--raised);color:var(--text);border:1px solid var(--line);border-radius:4px;font:500 13px var(--font-sans);cursor:pointer;text-decoration:none;box-sizing:border-box}
+.btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;background:var(--raised);color:var(--text);border:1px solid var(--line);border-radius:4px;font:500 13px var(--font-sans);cursor:pointer;text-decoration:none;box-sizing:border-box;white-space:nowrap}
 .btn:hover{border-color:var(--line-strong);color:var(--text)}
 .pri{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
 .pri:hover{border-color:var(--primary);color:var(--on-primary);filter:brightness(1.08)}
@@ -118,3 +118,8 @@ h1.phd,h2.phd{margin:0}
 .page p{margin:0;color:var(--text-2)}
 .form-page{flex:1;display:flex;flex-direction:column;min-height:0}
 .form-page .page{flex:1}
+.overlay{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 70%,transparent)}
+.dialog{width:min(380px,calc(100vw - 32px));padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px color-mix(in srgb,var(--text) 18%,transparent)}
+.dialog-h{margin:0;font-size:15px;font-weight:600}
+.dialog-p{margin:8px 0 20px;color:var(--text-2)}
+.dialog-actions{display:flex;justify-content:flex-end;gap:8px}

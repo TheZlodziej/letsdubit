@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Profile, ProfileDraft, Theme } from "../../ports";
 import { checkName, checkRelay, nameMessage, relayMessage } from "../profile/rules";
 import { MicField } from "../join/JoinScreen";
@@ -16,40 +16,65 @@ function Group({ id, title, children }: { id: string; title: string; children: R
   );
 }
 
-/** H1 Settings: saves a field when it is valid and you leave it; the theme saves on click. */
-export function SettingsView({ profile, save, newId, mic }:
-  { profile: Profile; save: (d: ProfileDraft) => Promise<void>; newId: () => Promise<void>; mic?: Mic }) {
+/** H1 Settings: edit, then Save. Leaving with unsaved changes asks first (see App). */
+export function SettingsView({ profile, save, newId, mic, onDirty }: {
+  profile: Profile; save: (d: ProfileDraft) => Promise<void>; newId: () => Promise<void>; mic?: Mic;
+  onDirty: (dirty: boolean) => void;
+}) {
   const [name, setName] = useState(profile.name);
   const [relay, setRelay] = useState(profile.relayUrl);
+  const [theme, setTheme] = useState(profile.theme);
+  const [status, setStatus] = useState("");
+  const [saving, setSaving] = useState(false);
   const nameErr = checkName(name);
   const relayErr = checkRelay(relay);
+  const dirty = name.trim() !== profile.name || relay.trim() !== profile.relayUrl || theme !== profile.theme;
 
-  const draft = (theme: Theme): ProfileDraft => ({
-    name: nameErr ? profile.name : name.trim(),
-    relayUrl: relayErr ? profile.relayUrl : relay.trim(),
-    theme,
-  });
-  const saveFields = () => {
-    const d = draft(profile.theme);
-    if (d.name !== profile.name || d.relayUrl !== profile.relayUrl) void save(d);
-  };
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
+  useEffect(() => { if (dirty) setStatus(""); }, [dirty]);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!dirty || nameErr || relayErr) return;
+    setSaving(true);
+    try {
+      await save({ name: name.trim(), relayUrl: relay.trim(), theme });
+      setName(name.trim());
+      setRelay(relay.trim());
+      setStatus("Saved");
+    } catch (err) {
+      setStatus(`Couldn't save: ${String(err)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function regenerate() {
+    try {
+      await newId();
+      setStatus("New computer ID made");
+    } catch (err) {
+      setStatus(`Couldn't make a new computer ID: ${String(err)}`);
+    }
+  }
 
   return (
-    <>
-      <h1 className="phd">Settings</h1>
+    <form className="form-page" aria-labelledby="settings-h" onSubmit={submit}>
+      <h1 id="settings-h" className="phd">Settings</h1>
       <div className="set-page">
         <Group id="g-profile" title="Profile">
           <div>
             <label className="ilb" htmlFor="s-name">Name</label>
             <input id="s-name" className="fld" autoComplete="nickname" maxLength={24} value={name}
-              aria-invalid={!!nameErr || undefined} onChange={(e) => setName(e.target.value)} onBlur={saveFields} />
+              aria-invalid={!!nameErr || undefined} onChange={(e) => setName(e.target.value)} />
             {nameErr && <span className="err">{nameMessage[nameErr]}</span>}
           </div>
           <div>
             <span className="ilb">Computer ID</span>
             <span className="set-value">
               <span className="mono">{profile.installId}</span>
-              <button type="button" className="btn" onClick={() => void newId()}>Regenerate</button>
+              <button type="button" className="btn" onClick={() => void regenerate()}>Regenerate</button>
             </span>
           </div>
         </Group>
@@ -57,7 +82,7 @@ export function SettingsView({ profile, save, newId, mic }:
           <div>
             <label className="ilb" htmlFor="s-relay">Relay server</label>
             <input id="s-relay" className="fld mono" type="url" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={relay}
-              aria-invalid={!!relayErr || undefined} onChange={(e) => setRelay(e.target.value)} onBlur={saveFields} />
+              aria-invalid={!!relayErr || undefined} onChange={(e) => setRelay(e.target.value)} />
             {relayErr && <span className="err">{relayMessage[relayErr]}</span>}
           </div>
         </Group>
@@ -71,13 +96,16 @@ export function SettingsView({ profile, save, newId, mic }:
             <span className="ilb" id="s-theme">Theme</span>
             <span role="radiogroup" aria-labelledby="s-theme" className="seg">
               {THEMES.map(([id, label]) => (
-                <button key={id} type="button" role="radio" aria-checked={id === profile.theme}
-                  onClick={() => void save(draft(id))}>{label}</button>
+                <button key={id} type="button" role="radio" aria-checked={id === theme} onClick={() => setTheme(id)}>{label}</button>
               ))}
             </span>
           </div>
         </Group>
       </div>
-    </>
+      <footer className="footer">
+        <div role="status" className="footer-status">{status}</div>
+        <button type="submit" className="btn pri" disabled={!dirty || !!nameErr || !!relayErr || saving}>Save</button>
+      </footer>
+    </form>
   );
 }

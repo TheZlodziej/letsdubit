@@ -13,7 +13,9 @@ export class FakeProfile implements ProfilePort {
     return this.current;
   }
   newIds = 0;
+  failNewId = false;
   async newComputerId() {
+    if (this.failNewId) throw "Command profile_new_id not found";
     this.newIds++;
     this.current = { ...this.current!, installId: "dp-0000-1111-2222" };
     return this.current;

@@ -34,4 +34,8 @@ Each fails when its fix is undone (checked by breaking each fix).
 | Computer ID looked editable, no Regenerate | regressions "shows the computer ID as text you can't edit, with Regenerate"; core profile "regenerate_gives_a_new_computer_id_and_keeps_the_rest" |
 | Join a party had section names it did not need | regressions "Join a party is a short list of fields with no section names" (screens/join-plain-light.png) |
 | Settings section titles did not stand out, fields too spread out | regressions "Settings sections: title on the left, the fields under it on the right" (screens/settings-sections-*.png); copy checked with the avoid-ai-writing detector (score 0) |
+| Regenerate did nothing (old exe without the command; the error was swallowed) | regressions "Regenerate says what went wrong instead of doing nothing"; checked in a rebuilt app: new ID shown, "New computer ID made" in the status bar |
+| Computer ID should be a UUID | core profile "first_save_makes_a_computer_id_and_later_saves_keep_it" (v4 UUID) |
+| Settings needed Save and a warning before leaving unsaved changes | regressions "Settings has a Save button and asks before leaving" (screens/leave-dialog-dark.png) |
+| Copying the code broke the lobby layout | regressions "Copying the code keeps the lobby layout; the status bar says Copied" (screens/lobby-copied-dark.png) |
 | Lobby layout, statuses, URL, removing, host tab, join layout, settings mic | tests/ui/ui-feedback.test.tsx |

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import "./tokens/tokens.css";
 import "./components/app.css";
 import type { LobbyView, Platform, PlayerView, Profile, ProfileDraft, RelayState, RelayWatch, Theme } from "./ports";
@@ -8,6 +8,7 @@ import { TitleBar } from "./components/TitleBar";
 import { Sidebar, type Connection, type Place } from "./components/Sidebar";
 import { ProjectsView, VideosView } from "./features/home/LibraryViews";
 import { SettingsView } from "./features/settings/SettingsView";
+import { LeaveDialog } from "./features/settings/LeaveDialog";
 import { LobbyScreen } from "./features/lobby/LobbyScreen";
 import { JoinScreen } from "./features/join/JoinScreen";
 import { PlayerLobby, inLobby, useMic, usePlayer } from "./features/player";
@@ -62,6 +63,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const mic = useMic(micOn ? platform.mic : undefined, (r) => platform.player?.setMicReady(r), platform.micChoice);
 
   const relay = useRelay(platform.relay, profile?.relayUrl);
+  const [unsaved, setUnsaved] = useState(false);
+  const [leavingTo, setLeavingTo] = useState<Place | null>(null);
+  const onDirty = useCallback((d: boolean) => setUnsaved(d), []);
   useEffect(() => { platform.profile.load().then(setProfile); }, [platform]);
   useEffect(() => platform.host?.subscribe(setLobby), [platform]);
   useEffect(() => {
@@ -98,15 +102,23 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       content = <JoinScreen code={player.status === "refused" ? player.code : ""} name={profile.name} view={player} mic={mic}
         onJoin={(code, name) => void platform.player?.join(code, name)} />;
       break;
-    case "settings": content = <main className="main"><SettingsView profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} /></main>; break;
+    case "settings": content = <main className="main"><SettingsView profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onDirty={onDirty} /></main>; break;
     default: content = <main className="main"><ProjectsView /></main>;
   }
 
+  const goNow = (p: Place) => (p !== "host" ? setPlace(p) : hosting ? setPlace("lobby") : host());
+  // Settings with unsaved changes asks before you leave it.
+  const go = (p: Place) => (place === "settings" && unsaved && p !== "settings" ? setLeavingTo(p) : goNow(p));
+
   return (
-    <Shell title={place === "lobby" && party ? `Lobby ${party}` : ""} window={platform} onHome={() => setPlace("projects")}
-      sidebar={<Sidebar current={place} go={(p) => (p !== "host" ? setPlace(p) : hosting ? setPlace("lobby") : host())} party={party}
+    <Shell title={place === "lobby" && party ? `Lobby ${party}` : ""} window={platform} onHome={() => go("projects")}
+      sidebar={<Sidebar current={place} go={go} party={party}
         connection={playing ? playerConnection(player) : inSession(lobby?.status) ? hostConnection(lobby) : relayConnection(relay)} />}>
       {content}
+      {leavingTo && (
+        <LeaveDialog onStay={() => setLeavingTo(null)}
+          onLeave={() => { const p = leavingTo; setLeavingTo(null); setUnsaved(false); goNow(p); }} />
+      )}
     </Shell>
   );
 }

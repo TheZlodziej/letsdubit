@@ -77,7 +77,7 @@ describe("connection problems show at the bottom, not the top (DUB-15)", () => {
   });
 });
 
-import { act, fireEvent, waitFor } from "@testing-library/react";
+import { act, fireEvent, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
 import { browser, desktopPlayer } from "./fakes/platform";
 
@@ -202,4 +202,81 @@ describe("Copy browser link never copies the relay's websocket address (DUB-15)"
     expect(screen.queryByRole("button", { name: /Copy browser link/ })).toBeNull();
   });
 
+});
+
+describe("Settings has a Save button and asks before leaving with unsaved changes (DUB-15)", () => {
+  it("enables Save only after a change, and says Saved in the status bar", async () => {
+    const d = desktop();
+    const { container } = render(createElement(App, { platform: d.platform }));
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Kuba" } });
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+    await waitFor(() => expect(container.querySelector("footer [role=status]")?.textContent).toBe("Saved"));
+    expect(d.profile.saved.at(-1)?.name).toBe("Kuba");
+  });
+
+  it("asks before leaving with unsaved changes", async () => {
+    const d = desktop();
+    render(createElement(App, { platform: d.platform }));
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Kuba" } });
+    fireEvent.click(screen.getByRole("link", { name: "Projects" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Leave without saving?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Kuba");
+    fireEvent.click(screen.getByRole("link", { name: "Projects" }));
+    fireEvent.click(screen.getByRole("button", { name: "Leave without saving" }));
+    expect(await screen.findByText("No projects yet")).toBeTruthy();
+    expect(d.profile.saved).toEqual([]);
+  });
+
+  it("leaves without asking when nothing changed", async () => {
+    render(createElement(App, { platform: desktop().platform }));
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("link", { name: "Projects" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+describe("Regenerate says what went wrong instead of doing nothing (DUB-15)", () => {
+  it("shows the error in the status bar", async () => {
+    const d = desktop();
+    d.profile.failNewId = true;
+    const { container } = render(createElement(App, { platform: d.platform }));
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    await waitFor(() => expect(container.querySelector("footer [role=status]")?.textContent)
+      .toBe("Couldn't make a new computer ID: Command profile_new_id not found"));
+  });
+});
+
+describe("Copying the code keeps the lobby layout; the status bar says Copied (DUB-15)", () => {
+  it("shows Code copied in the footer, not beside the buttons", async () => {
+    const clipboard = new FakeClipboard();
+    const { container } = render(createElement(LobbyScreen, {
+      view: { status: "open", code: "KXR-428", joinLink: "http://localhost:8080/j/KXR-428", players: [] },
+      profile: JAKUB, clipboard, onHost: () => {}, onRemove: () => {} }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy lobby code" }));
+    await waitFor(() => expect(container.querySelector("footer [role=status]")?.textContent).toContain("Code copied"));
+    expect(container.querySelector(".code-box")?.textContent).not.toContain("copied");
+  });
+
+  it("says in the status bar when copying fails", async () => {
+    const clipboard = new FakeClipboard();
+    clipboard.write = async () => { throw new Error("Document is not focused"); };
+    const { container } = render(createElement(LobbyScreen, {
+      view: { status: "open", code: "KXR-428", joinLink: null, players: [] },
+      profile: JAKUB, clipboard, onHost: () => {}, onRemove: () => {} }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy lobby code" }));
+    await waitFor(() => expect(container.querySelector("footer [role=status]")?.textContent).toContain("Couldn't copy"));
+  });
+
+  it("buttons never wrap their label", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.btn\{[^}]*white-space:nowrap/);
+  });
 });
