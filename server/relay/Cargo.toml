@@ -1,0 +1,24 @@
+[package]
+name = "dubparty-relay"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# rooms/ and ports/ use the standard library only (tests/architecture checks it).
+# Third-party crates are for adapters/ and main.rs.
+[dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+tokio-tungstenite = "0.30"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time"] }
+
+[[test]]
+name = "relay_ws"
+path = "../../tests/integration/relay_ws.rs"
+
+[[test]]
+name = "relay_connection_contract"
+path = "../../tests/contract/relay_connection.rs"

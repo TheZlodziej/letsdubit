@@ -1,0 +1,50 @@
+//! AC1, AC2 over a real WebSocket: start the relay on a free port and talk to it.
+
+use dubparty_relay::adapters::ws::WsListener;
+use dubparty_relay::serve;
+use futures_util::{SinkExt, StreamExt};
+use std::time::Duration;
+use tokio_tungstenite::{connect_async, tungstenite::Message};
+
+async fn start_relay() -> String {
+    let listener = WsListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr();
+    tokio::spawn(serve(listener));
+    format!("ws://{addr}")
+}
+
+async fn next_text(ws: &mut (impl StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin)) -> String {
+    let msg = tokio::time::timeout(Duration::from_secs(5), ws.next())
+        .await
+        .expect("reply within 5 s")
+        .expect("connection open")
+        .expect("valid frame");
+    msg.into_text().expect("text frame").to_string()
+}
+
+#[tokio::test]
+async fn ping_gets_pong() {
+    let (mut ws, _) = connect_async(start_relay().await).await.expect("connect");
+    ws.send(Message::text("ping")).await.unwrap();
+    assert_eq!(next_text(&mut ws).await, "pong");
+}
+
+#[tokio::test]
+async fn unknown_message_keeps_connection_open() {
+    let (mut ws, _) = connect_async(start_relay().await).await.expect("connect");
+    ws.send(Message::text("what is this")).await.unwrap();
+    ws.send(Message::binary(vec![0u8, 1, 2])).await.unwrap();
+    ws.send(Message::text("ping")).await.unwrap();
+    assert_eq!(next_text(&mut ws).await, "pong");
+}
+
+#[tokio::test]
+async fn serves_several_clients_at_once() {
+    let url = start_relay().await;
+    let (mut a, _) = connect_async(&url).await.expect("connect a");
+    let (mut b, _) = connect_async(&url).await.expect("connect b");
+    b.send(Message::text("ping")).await.unwrap();
+    a.send(Message::text("ping")).await.unwrap();
+    assert_eq!(next_text(&mut a).await, "pong");
+    assert_eq!(next_text(&mut b).await, "pong");
+}

@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "client/core",
     "client/desktop/src-tauri",
+    "server/relay",
     "tests/architecture",
 ]
 
