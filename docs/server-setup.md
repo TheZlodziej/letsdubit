@@ -49,6 +49,11 @@ Port 80 is needed for the HTTPS certificate and redirects to 443.
 3. Start the web client with HTTPS: `docker compose --profile https up -d --build`.
 4. Open the ports: `sudo ufw allow 80/tcp && sudo ufw allow 443/tcp`. Close 7777 if only browsers and `wss://` clients connect: `sudo ufw delete allow 7777/tcp`.
 5. Check it: `https://<domain>` opens the player page. The certificate is issued on first visit and renewed automatically.
+6. In the desktop app, set the relay server to `wss://<domain>/relay`. The app's Copy link then gives players `https://<domain>/j/<code>`.
+
+## Connection drops
+
+Clients send a small keepalive every 10 seconds. The relay drops a client it has not heard from for 30 seconds, so a player whose network died shows as disconnected. A host who drops keeps the lobby for 5 minutes and the app takes it back on its own.
 
 ## Change the port
 
@@ -69,7 +74,7 @@ cd deploy/server && docker compose up -d --build
 cd ../web && docker compose --profile https up -d --build
 ```
 
-Lobbies running at that moment end; players rejoin with the same code and name once the host creates the lobby again.
+Lobbies live only in the relay's memory, so lobbies running at that moment end. The host's app says "This lobby closed"; the host hosts a new party and shares the new code.
 
 ## Stop
 
