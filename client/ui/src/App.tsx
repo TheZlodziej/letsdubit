@@ -6,7 +6,8 @@ import { StartScreen } from "./features/start/StartScreen";
 import { WelcomeScreen } from "./features/welcome/WelcomeScreen";
 import { TitleBar } from "./components/TitleBar";
 import { Sidebar, type Connection, type Place } from "./components/Sidebar";
-import { ProjectsView, VideosView, JoinView } from "./features/home/LibraryViews";
+import { ProjectsView, VideosView } from "./features/home/LibraryViews";
+import { HostView } from "./features/home/HostView";
 import { SettingsView } from "./features/settings/SettingsView";
 import { LobbyScreen } from "./features/lobby/LobbyScreen";
 import { JoinScreen } from "./features/join/JoinScreen";
@@ -39,11 +40,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [place, setPlace] = useState<Place>("projects");
   const [lobby, setLobby] = useState<LobbyView | null>(null);
-  /** Set while P1 is open: the code from Join a party. */
-  const [joinCode, setJoinCode] = useState<string | null>(null);
   const player = usePlayer(platform.player);
   const playing = inLobby(player);
-  const mic = useMic(joinCode !== null || playing ? platform.mic : undefined, (r) => platform.player?.setMicReady(r));
+  const micOn = place === "join" || place === "settings" || (place === "lobby" && playing);
+  const mic = useMic(micOn ? platform.mic : undefined, (r) => platform.player?.setMicReady(r), platform.micChoice);
 
   useEffect(() => { platform.profile.load().then(setProfile); }, [platform]);
   useEffect(() => platform.host?.subscribe(setLobby), [platform]);
@@ -51,24 +51,13 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     if (profile) document.documentElement.style.colorScheme = SCHEME[profile.theme];
   }, [profile]);
   useEffect(() => {
-    if (player.status === "joined" && joinCode !== null) {
-      setJoinCode(null);
-      setPlace("lobby");
-    }
-  }, [player.status, joinCode]);
+    if (player.status === "joined") setPlace((p) => (p === "join" ? "lobby" : p));
+  }, [player.status]);
 
   const save = async (d: ProfileDraft) => setProfile(await platform.profile.save(d));
 
   if (profile === undefined) return null;
   if (profile === null) return <WelcomeScreen onDone={save} window={platform.window} />;
-
-  if (joinCode !== null) {
-    return (
-      <JoinScreen code={joinCode} name={profile.name} view={player} mic={mic} window={platform.window}
-        onJoin={(code, name) => void platform.player?.join(code, name)}
-        onHome={() => { if (player.status !== "connecting") setJoinCode(null); }} />
-    );
-  }
 
   const host = () => {
     void platform.host?.start();
@@ -81,15 +70,22 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   switch (place) {
     case "lobby":
       content = playing
-        ? <PlayerLobby view={player} mic={mic} onAgain={() => setJoinCode("")} />
+        ? <PlayerLobby view={player} mic={mic} onAgain={() => setPlace("join")} />
         : hosting
-          ? <LobbyScreen view={hosting} profile={profile} clipboard={platform.clipboard} onHost={host} />
-          : <main className="main"><ProjectsView onHost={host} /></main>;
+          ? <LobbyScreen view={hosting} profile={profile} clipboard={platform.clipboard} onHost={host}
+              onRemove={(peer) => void platform.host?.remove(peer)} />
+          : <main className="main"><HostView hosting={false} onHost={host} onOpen={() => setPlace("lobby")} /></main>;
+      break;
+    case "host":
+      content = <main className="main"><HostView hosting={!!hosting} onHost={host} onOpen={() => setPlace("lobby")} /></main>;
       break;
     case "videos": content = <main className="main"><VideosView /></main>; break;
-    case "join": content = <main className="main"><JoinView onJoin={setJoinCode} /></main>; break;
-    case "settings": content = <main className="main"><SettingsView profile={profile} save={save} /></main>; break;
-    default: content = <main className="main"><ProjectsView onHost={host} /></main>;
+    case "join":
+      content = <JoinScreen code={player.status === "refused" ? player.code : ""} name={profile.name} view={player} mic={mic}
+        onJoin={(code, name) => void platform.player?.join(code, name)} />;
+      break;
+    case "settings": content = <main className="main"><SettingsView profile={profile} save={save} mic={platform.mic ? mic : undefined} /></main>; break;
+    default: content = <main className="main"><ProjectsView /></main>;
   }
 
   return (
@@ -114,24 +110,23 @@ function Shell({ title, window, onHome, sidebar, children }:
   );
 }
 
-/** Browser player: P1 Join, then P2 Lobby. */
+/** Browser player: Join a party, then the lobby. */
 function BrowserApp({ platform }: { platform: Platform }) {
   const { player: port, names } = platform;
   const view = usePlayer(port);
-  const mic = useMic(platform.mic, (r) => port?.setMicReady(r));
+  const mic = useMic(platform.mic, (r) => port?.setMicReady(r), platform.micChoice);
   const [screen, setScreen] = useState<"join" | "lobby">("join");
   useEffect(() => { if (view.status === "joined") setScreen("lobby"); }, [view.status]);
+  const joining = screen === "join" || !inLobby(view);
 
-  if (screen === "join" || !inLobby(view)) {
-    return (
-      <JoinScreen code={view.code || (platform.joinCode ?? "")} name={view.name || (names?.load() ?? "")} view={view} mic={mic}
-        onJoin={(code, name) => { names?.save(name); void port?.join(code, name); }} />
-    );
-  }
   return (
-    <Shell title={`Lobby ${view.code}`} window={platform}
-      sidebar={<Sidebar current="lobby" go={() => {}} party={view.code} connection={playerConnection(view)} library={false} />}>
-      <PlayerLobby view={view} mic={mic} onAgain={() => setScreen("join")} />
+    <Shell title={joining ? "Join a party" : `Lobby ${view.code}`} window={platform}
+      sidebar={<Sidebar current={joining ? "join" : "lobby"} go={() => {}} party={joining ? null : view.code}
+        connection={playerConnection(view)} library={false} />}>
+      {joining
+        ? <JoinScreen code={view.code || (platform.joinCode ?? "")} name={view.name || (names?.load() ?? "")} view={view} mic={mic}
+            onJoin={(code, name) => { names?.save(name); void port?.join(code, name); }} />
+        : <PlayerLobby view={view} mic={mic} onAgain={() => setScreen("join")} />}
     </Shell>
   );
 }

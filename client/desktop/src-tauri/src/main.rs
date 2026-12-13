@@ -64,6 +64,11 @@ fn host_start(state: State<AppState>) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn host_remove(state: State<AppState>, peer: u32) {
+    state.host.act(move |s| s.remove(peer));
+}
+
+#[tauri::command]
 fn host_view(state: State<AppState>) -> LobbyJson {
     state.lobby.lock().unwrap().clone()
 }
@@ -133,6 +138,7 @@ fn main() {
             profile_save,
             host_start,
             host_view,
+            host_remove,
             player_join,
             player_leave,
             player_mic,

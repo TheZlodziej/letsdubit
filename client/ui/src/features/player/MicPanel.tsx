@@ -22,12 +22,12 @@ export function MicPicker({ mic, id, label, meterHeight }: { mic: Mic; id?: stri
   if (mic.state !== "allowed") return <span role="alert" className="lbl">{MIC_HELP[mic.state]}</span>;
   return (
     <>
-      <select id={id} aria-label={label} className="fld" style={{ height: id ? 36 : undefined }} value={mic.device ?? ""}
+      <select id={id} aria-label={label} className="fld" style={{ height: 36 }} value={mic.device ?? ""}
         onChange={(e) => mic.choose(e.target.value)}>
         {mic.devices.length === 0 && <option value="">Default microphone</option>}
         {mic.devices.map((d) => <option key={d.id} value={d.id}>{d.label || "Microphone"}</option>)}
       </select>
-      <Meter level={mic.level} label={id ? "Input level" : "Microphone level"} height={meterHeight} />
+      <Meter level={mic.level} label="Input level" height={meterHeight} />
     </>
   );
 }

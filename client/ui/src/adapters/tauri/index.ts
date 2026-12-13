@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { HostPort, LobbyView, Platform, PlayerPort, PlayerView, ProfilePort, WindowPort } from "../../ports";
-import { browserClipboard, browserMic } from "../browser";
+import { browserClipboard, browserMic, browserMicChoice } from "../browser";
 
 const profile: ProfilePort = {
   load: () => invoke("profile_load"),
@@ -12,6 +12,7 @@ const profile: ProfilePort = {
 
 const host: HostPort = {
   start: () => invoke("host_start"),
+  remove: (peer) => invoke("host_remove", { peer }),
   subscribe(listener) {
     let stopped = false;
     const unlisten = listen<LobbyView>("lobby", (e) => listener(e.payload));
@@ -39,5 +40,5 @@ const windowControls: WindowPort = {
 };
 
 export function tauriPlatform(): Platform {
-  return { device: "desktop", clipboard: browserClipboard, profile, host, player, mic: browserMic(), window: windowControls };
+  return { device: "desktop", clipboard: browserClipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), window: windowControls };
 }

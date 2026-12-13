@@ -7,9 +7,10 @@ interface Props {
   profile: Profile;
   clipboard: ClipboardPort;
   onHost: () => void;
+  onRemove: (peer: number) => void;
 }
 
-const PEOPLE_COLS = { gridTemplateColumns: "16px minmax(0, 1fr) 90px 110px" };
+const PEOPLE_COLS = { gridTemplateColumns: "16px minmax(0, 1fr) 80px 30px" };
 const CAST_COLS = { gridTemplateColumns: "36px 56px minmax(0, 1.4fr) 60px minmax(0, 1.6fr) minmax(0, 1.2fr)" };
 
 function CodePanel({ view, profile, clipboard, onHost }: Props) {
@@ -44,41 +45,25 @@ function CodePanel({ view, profile, clipboard, onHost }: Props) {
       <span id="code" className="mono code">{view.code}</span>
       <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
         <button type="button" className="btn" aria-label="Copy lobby code" onClick={() => copy(view.code!, "Code copied")}><Icon name="copy" size={14} />Copy code</button>
-        <button type="button" className="btn" aria-label="Copy join link" onClick={() => copy(view.joinLink ?? "", "Link copied")}><Icon name="link" size={14} />Copy link</button>
+        <button type="button" className="btn" title="A link for players joining from a browser" onClick={() => copy(view.joinLink ?? "", "Link copied")}><Icon name="link" size={14} />Copy browser link</button>
         <span role="status" className="lbl" style={{ color: "var(--ok)" }}>{copied}</span>
       </span>
-      {view.joinLink && <span className="lbl mono">{view.joinLink.replace(/^https?:\/\//, "")}</span>}
     </div>
   );
 }
 
-/** H4 Lobby: code, people, cast (cast arrives with projects, DUB-6 and DUB-9). */
+/** H4 Lobby: the cast on the left, the lobby (code, people) in a right side panel. */
 export function LobbyScreen(props: Props) {
-  const { view, profile } = props;
+  const { view, profile, onRemove } = props;
   const people = [
-    { key: "host", name: `${profile.name} (you, host)`, device: "Desktop", status: "Ready", connected: true },
+    { key: "host", peer: null, name: `${profile.name} (you, host)`, device: "Desktop", connected: true },
     ...view.players.map((p) => ({
-      key: String(p.peer), name: p.name, device: p.device === "browser" ? "Browser" : "Desktop",
-      status: !p.connected ? "Disconnected" : p.micReady ? "Mic ready" : "Connected", connected: p.connected,
+      key: String(p.peer), peer: p.peer, name: p.name, device: p.device === "browser" ? "Browser" : "Desktop", connected: p.connected,
     })),
   ];
   return (
     <>
       <div className="lobby">
-        <aside className="lobby-side">
-          <div className="phd"><span>Lobby code</span></div>
-          <CodePanel {...props} />
-          <div className="phd"><span>People</span><span className="lbl mono" style={{ fontWeight: 400 }}>{people.length}</span></div>
-          <div className="th" style={PEOPLE_COLS}><span /><span>Name</span><span>Device</span><span>Status</span></div>
-          {people.map((p) => (
-            <div key={p.key} className="person" style={PEOPLE_COLS}>
-              <span className="person-dot" style={p.connected ? { background: "var(--ok)" } : { border: "1.5px solid var(--muted)" }} />
-              <span style={{ fontWeight: 500, color: p.connected ? "var(--text)" : "var(--muted)" }}>{p.name}</span>
-              <span className="lbl">{p.device}</span>
-              <span style={{ fontSize: 12, color: p.connected ? "var(--ok)" : "var(--muted)" }}>{p.status}</span>
-            </div>
-          ))}
-        </aside>
         <main className="lobby-main">
           <div className="phd"><span>Cast</span></div>
           <div className="toolbar">
@@ -88,6 +73,24 @@ export function LobbyScreen(props: Props) {
           <div className="th" style={CAST_COLS}><span>#</span><span>Colour</span><span>Character</span><span>Lines</span><span>Played by</span><span>Clips sent</span></div>
           <div className="empty"><span>Pick a project to see its characters here.</span></div>
         </main>
+        <aside className="lobby-side" aria-label="Lobby">
+          <div className="phd"><span>Lobby code</span></div>
+          <CodePanel {...props} />
+          <div className="phd"><span>People</span><span className="lbl mono" style={{ fontWeight: 400 }}>{people.length}</span></div>
+          <div className="th" style={PEOPLE_COLS}><span /><span>Name</span><span>Device</span><span /></div>
+          {people.map((p) => (
+            <div key={p.key} className="person" style={PEOPLE_COLS}>
+              <span className="person-dot" style={p.connected ? { background: "var(--ok)" } : { border: "1.5px solid var(--muted)" }}
+                title={p.connected ? "Connected" : "Disconnected"} />
+              <span style={{ fontWeight: 500, color: p.connected ? "var(--text)" : "var(--muted)" }}>{p.name}</span>
+              <span className="lbl">{p.device}</span>
+              {p.peer !== null
+                ? <button type="button" className="tp" aria-label={`Remove ${p.name}`} title={`Remove ${p.name} from the party`}
+                    onClick={() => onRemove(p.peer!)} style={{ width: 26, height: 26 }}><Icon name="close" size={14} /></button>
+                : <span />}
+            </div>
+          ))}
+        </aside>
       </div>
       <footer className="footer">
         <div role="status" className="footer-status">

@@ -1,11 +1,13 @@
 import { useState } from "react";
 import type { Profile, ProfileDraft, Theme } from "../../ports";
 import { checkName, checkRelay, nameMessage, relayMessage } from "../profile/rules";
+import { MicField } from "../join/JoinScreen";
+import type { Mic } from "../player";
 
 const THEMES: [Theme, string][] = [["system", "System"], ["light", "Light"], ["dark", "Dark"]];
 
 /** H1 Settings: saves a field when it is valid and you leave it; the theme saves on click. */
-export function SettingsView({ profile, save }: { profile: Profile; save: (d: ProfileDraft) => Promise<void> }) {
+export function SettingsView({ profile, save, mic }: { profile: Profile; save: (d: ProfileDraft) => Promise<void>; mic?: Mic }) {
   const [name, setName] = useState(profile.name);
   const [relay, setRelay] = useState(profile.relayUrl);
   const nameErr = checkName(name);
@@ -48,6 +50,12 @@ export function SettingsView({ profile, save }: { profile: Profile; save: (d: Pr
               {relayErr && <span className="err">{relayMessage[relayErr]}</span>}
             </div>
           </section>
+          {mic && (
+            <section aria-labelledby="g-mic" className="set-group">
+              <h2 id="g-mic" className="set-h">Audio</h2>
+              <MicField mic={mic} />
+            </section>
+          )}
           <section aria-labelledby="g-look" className="set-group" style={{ borderBottom: 0 }}>
             <h2 id="g-look" className="set-h">Appearance</h2>
             <div>

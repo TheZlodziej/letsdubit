@@ -74,6 +74,15 @@ impl<C: Codec> HostSession<C> {
         }
     }
 
+    /// Removes a player from the party (the relay tells them and frees the name).
+    pub fn remove(&mut self, peer: u32) -> Vec<Effect> {
+        if self.status == Status::Open && self.players.iter().any(|p| p.peer == peer) {
+            vec![Effect::Send(ClientFrame::Kick { peer })]
+        } else {
+            vec![]
+        }
+    }
+
     /// Tells every player who is in the lobby.
     fn broadcast(&self) -> Vec<Effect> {
         let state = GameMessage::LobbyState { host_name: self.host_name.clone(), players: self.players.clone() };

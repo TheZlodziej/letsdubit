@@ -1,7 +1,7 @@
 import { useState, type MouseEvent } from "react";
 import { Icon, type IconName } from "./Icon";
 
-export type Place = "projects" | "videos" | "join" | "settings" | "lobby" | "record" | "result";
+export type Place = "projects" | "videos" | "host" | "join" | "settings" | "lobby" | "record" | "result";
 
 export interface Connection {
   label: string;
@@ -46,6 +46,7 @@ export function Sidebar({ current, go, party, connection, library = true }: Prop
           <div className="sbh"><span hidden={!open}>Library</span></div>
           <Item place="projects" label="Projects" icon="projects" {...common} />
           <Item place="videos" label="Dubbed videos" icon="videos" {...common} />
+          <Item place="host" label="Host a party" icon="mic" {...common} />
           <Item place="join" label="Join a party" icon="join" {...common} />
         </>
       )}

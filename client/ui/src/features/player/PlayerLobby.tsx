@@ -3,7 +3,7 @@ import { Icon } from "../../components/Icon";
 import { MicPicker } from "./MicPanel";
 import type { Mic } from "./useMic";
 
-const PEOPLE_COLS = { gridTemplateColumns: "16px minmax(0, 1fr) 110px" };
+const PEOPLE_COLS = { gridTemplateColumns: "16px minmax(0, 1fr) 80px" };
 const CAST_COLS = { gridTemplateColumns: "36px 56px minmax(0, 1.4fr) 60px minmax(0, 1.4fr)" };
 
 function Banner({ view }: { view: PlayerView }) {
@@ -28,11 +28,11 @@ export function PlayerLobby({ view, mic, onAgain }: { view: PlayerView; mic: Mic
   }
   const host = view.hostName ?? "the host";
   const people = [
-    { key: "host", name: `${host} (host)`, status: view.hostAway ? "Disconnected" : "Ready", connected: !view.hostAway },
+    { key: "host", name: `${host} (host)`, device: "Desktop", connected: !view.hostAway },
     ...view.people.map((p) => ({
       key: String(p.peer),
       name: p.peer === view.me ? `${p.name} (you)` : p.name,
-      status: !p.connected ? "Disconnected" : p.micReady ? "Mic ready" : "Connected",
+      device: p.device === "browser" ? "Browser" : "Desktop",
       connected: p.connected,
     })),
   ];
@@ -40,7 +40,12 @@ export function PlayerLobby({ view, mic, onAgain }: { view: PlayerView; mic: Mic
     <>
       <Banner view={view} />
       <div className="lobby">
-        <aside className="lobby-side">
+        <main className="lobby-main">
+          <div className="phd"><span>Cast</span></div>
+          <div className="th" style={CAST_COLS}><span>#</span><span>Colour</span><span>Character</span><span>Lines</span><span>Played by</span></div>
+          <div className="empty"><span>The cast shows up here once {host} picks a project.</span></div>
+        </main>
+        <aside className="lobby-side" aria-label="Lobby">
           <div className="phd"><span>You play</span></div>
           <div style={{ padding: "14px 12px", borderBottom: "1px solid var(--line)" }}>
             <span className="lbl">The host picks characters before starting.</span>
@@ -55,17 +60,13 @@ export function PlayerLobby({ view, mic, onAgain }: { view: PlayerView; mic: Mic
           <div className="phd"><span>People</span><span className="lbl mono" style={{ fontWeight: 400 }}>{people.length}</span></div>
           {people.map((p) => (
             <div key={p.key} className="person" style={PEOPLE_COLS}>
-              <span className="person-dot" style={p.connected ? { background: "var(--ok)" } : { border: "1.5px solid var(--muted)" }} />
+              <span className="person-dot" style={p.connected ? { background: "var(--ok)" } : { border: "1.5px solid var(--muted)" }}
+                title={p.connected ? "Connected" : "Disconnected"} />
               <span style={{ fontWeight: 500, color: p.connected ? "var(--text)" : "var(--muted)" }}>{p.name}</span>
-              <span style={{ fontSize: 12, color: p.connected ? "var(--ok)" : "var(--muted)" }}>{p.status}</span>
+              <span className="lbl">{p.device}</span>
             </div>
           ))}
         </aside>
-        <main className="lobby-main">
-          <div className="phd"><span>Cast</span></div>
-          <div className="th" style={CAST_COLS}><span>#</span><span>Colour</span><span>Character</span><span>Lines</span><span>Played by</span></div>
-          <div className="empty"><span>The cast shows up here once {host} picks a project.</span></div>
-        </main>
       </div>
       <footer className="footer">
         <div role="status" className="footer-status">

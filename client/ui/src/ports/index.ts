@@ -48,6 +48,8 @@ export interface LobbyView {
 export interface HostPort {
   /** Host a party; also Try again and Host a new party. */
   start(): Promise<void>;
+  /** Removes a player from the party. */
+  remove(peer: number): Promise<void>;
   /** Calls back now and on every change; returns an unsubscribe function. */
   subscribe(listener: (view: LobbyView) => void): () => void;
 }
@@ -110,6 +112,12 @@ export interface MicPort {
   close(): void;
 }
 
+/** The microphone picked last time (Settings, Join a party). */
+export interface MicChoice {
+  load(): string | null;
+  save(deviceId: string): void;
+}
+
 /** The name a browser player used last time. */
 export interface NameStore {
   load(): string;
@@ -125,6 +133,7 @@ export interface Platform {
   player?: PlayerPort;
   mic?: MicPort;
   names?: NameStore;
+  micChoice?: MicChoice;
   /** From a join link (/j/KXR-428). */
   joinCode?: string;
 }
