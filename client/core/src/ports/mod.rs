@@ -1,6 +1,7 @@
 //! Interfaces the core needs. Each library sits behind one of these,
 //! implemented in its own folder under `client/adapters/`.
 
+use crate::game::GameMessage;
 use crate::profile::Profile;
 use dubparty_protocol::{ClientFrame, RelayFrame};
 use std::future::Future;
@@ -32,4 +33,11 @@ pub trait FrameSender: Send + 'static {
 pub trait FrameReceiver: Send + 'static {
     /// The next frame, or `None` once the connection is gone.
     fn recv(&mut self) -> impl Future<Output = Option<RelayFrame>> + Send;
+}
+
+/// Turns game messages into bytes and back (JSON on every platform).
+pub trait Codec {
+    fn encode(&self, message: &GameMessage) -> Vec<u8>;
+    /// `None` for bytes that are not a message this version knows.
+    fn decode(&self, bytes: &[u8]) -> Option<GameMessage>;
 }

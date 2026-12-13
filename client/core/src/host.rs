@@ -1,10 +1,12 @@
 //! The host's side of a lobby, as a state machine without any I/O: the
-//! desktop app feeds it events and carries out the `Effect`s it returns.
+//! runner feeds it events and carries out the `Effect`s it returns.
 
-use dubparty_protocol::{display_code, ClientFrame, ErrorCode, PlayerInfo, RelayFrame};
-use std::time::Duration;
+use dubparty_protocol::{display_code, ClientFrame, ErrorCode, Payload, RelayFrame, Route, HOST};
 
+use crate::game::{GameMessage, Person};
+use crate::ports::Codec;
 use crate::profile::join_link;
+use crate::session::{backoff, Effect, Session};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
@@ -18,15 +20,6 @@ pub enum Status {
     Closed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Effect {
-    Connect(String),
-    Send(ClientFrame),
-    /// Call `retry_due` after this long.
-    RetryAfter(Duration),
-    Disconnect,
-}
-
 /// What the UI shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LobbyView {
@@ -34,25 +27,24 @@ pub struct LobbyView {
     /// As players see it: "KXR-428".
     pub code: Option<String>,
     pub join_link: Option<String>,
-    pub players: Vec<PlayerInfo>,
+    pub players: Vec<Person>,
 }
 
-/// Waits between reconnect attempts.
-const BACKOFF_SECS: [u64; 5] = [1, 2, 4, 8, 15];
-
-pub struct HostSession {
+pub struct HostSession<C: Codec> {
     install_id: String,
     relay_url: String,
+    host_name: String,
+    codec: C,
     status: Status,
     /// Code and host token once the relay made the lobby.
     lobby: Option<(String, String)>,
-    players: Vec<PlayerInfo>,
+    players: Vec<Person>,
     attempt: usize,
 }
 
-impl HostSession {
-    pub fn new(install_id: String, relay_url: String) -> Self {
-        Self { install_id, relay_url, status: Status::Idle, lobby: None, players: Vec::new(), attempt: 0 }
+impl<C: Codec> HostSession<C> {
+    pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
+        Self { install_id, relay_url, host_name, codec, status: Status::Idle, lobby: None, players: Vec::new(), attempt: 0 }
     }
 
     pub fn view(&self) -> LobbyView {
@@ -82,7 +74,30 @@ impl HostSession {
         }
     }
 
-    pub fn connected(&mut self) -> Vec<Effect> {
+    /// Tells every player who is in the lobby.
+    fn broadcast(&self) -> Vec<Effect> {
+        let state = GameMessage::LobbyState { host_name: self.host_name.clone(), players: self.players.clone() };
+        let payload = Payload::Message(self.codec.encode(&state)).encode();
+        vec![Effect::Send(ClientFrame::Send { to: Route::AllPlayers, payload })]
+    }
+
+    fn player_message(&mut self, from: u32, payload: &[u8]) -> Vec<Effect> {
+        let Ok(Payload::Message(bytes)) = Payload::decode(payload) else { return vec![] };
+        match self.codec.decode(&bytes) {
+            Some(GameMessage::PlayerStatus { mic_ready }) => match self.players.iter_mut().find(|p| p.peer == from) {
+                Some(p) => {
+                    p.mic_ready = mic_ready;
+                    self.broadcast()
+                }
+                None => vec![],
+            },
+            _ => vec![],
+        }
+    }
+}
+
+impl<C: Codec> Session for HostSession<C> {
+    fn connected(&mut self) -> Vec<Effect> {
         match (self.status, &self.lobby) {
             (Status::Connecting, _) => vec![Effect::Send(ClientFrame::CreateLobby { install_id: self.install_id.clone() })],
             (Status::Reconnecting, Some((code, token))) => {
@@ -92,38 +107,50 @@ impl HostSession {
         }
     }
 
-    pub fn frame(&mut self, frame: RelayFrame) -> Vec<Effect> {
+    fn frame(&mut self, frame: RelayFrame) -> Vec<Effect> {
         match frame {
             RelayFrame::LobbyCreated { code, host_token } if self.status == Status::Connecting => {
                 self.lobby = Some((code, host_token));
                 self.status = Status::Open;
+                vec![]
             }
             RelayFrame::HostResumed { players, .. } if self.status == Status::Reconnecting => {
-                self.players = players;
+                // Mic status comes again from each player when they hear HostBack.
+                self.players = players
+                    .into_iter()
+                    .map(|p| Person { peer: p.peer, name: p.name, device: p.device, connected: p.connected, mic_ready: false })
+                    .collect();
                 self.status = Status::Open;
                 self.attempt = 0;
+                self.broadcast()
             }
             RelayFrame::PeerJoined { peer, name, device, .. } => {
                 self.players.retain(|p| p.peer != peer);
-                self.players.push(PlayerInfo { peer, name, device, connected: true });
+                self.players.push(Person { peer, name, device, connected: true, mic_ready: false });
                 self.players.sort_by_key(|p| p.peer);
+                self.broadcast()
             }
             RelayFrame::PeerAway { peer } => {
                 if let Some(p) = self.players.iter_mut().find(|p| p.peer == peer) {
                     p.connected = false;
+                    p.mic_ready = false;
                 }
+                self.broadcast()
             }
-            RelayFrame::PeerLeft { peer } => self.players.retain(|p| p.peer != peer),
+            RelayFrame::PeerLeft { peer } => {
+                self.players.retain(|p| p.peer != peer);
+                self.broadcast()
+            }
+            RelayFrame::Deliver { from, payload } if from != HOST => self.player_message(from, &payload),
             RelayFrame::LobbyClosed | RelayFrame::Error(ErrorCode::NoSuchLobby | ErrorCode::BadToken) => {
                 self.reset(Status::Closed);
-                return vec![Effect::Disconnect];
+                vec![Effect::Disconnect]
             }
-            _ => {}
+            _ => vec![],
         }
-        vec![]
     }
 
-    pub fn connection_lost(&mut self) -> Vec<Effect> {
+    fn connection_lost(&mut self) -> Vec<Effect> {
         match self.status {
             Status::Connecting => {
                 self.status = Status::Unreachable;
@@ -131,15 +158,15 @@ impl HostSession {
             }
             Status::Open | Status::Reconnecting => {
                 self.status = Status::Reconnecting;
-                let wait = BACKOFF_SECS[self.attempt.min(BACKOFF_SECS.len() - 1)];
+                let wait = backoff(self.attempt);
                 self.attempt += 1;
-                vec![Effect::RetryAfter(Duration::from_secs(wait))]
+                vec![Effect::RetryAfter(wait)]
             }
             _ => vec![],
         }
     }
 
-    pub fn retry_due(&mut self) -> Vec<Effect> {
+    fn retry_due(&mut self) -> Vec<Effect> {
         match self.status {
             Status::Reconnecting => vec![Effect::Connect(self.relay_url.clone())],
             _ => vec![],
@@ -147,7 +174,7 @@ impl HostSession {
     }
 
     /// The host ends the party (the app is closing).
-    pub fn leave(&mut self) -> Vec<Effect> {
+    fn leave(&mut self) -> Vec<Effect> {
         match self.status {
             Status::Connecting | Status::Open | Status::Reconnecting => {
                 self.reset(Status::Idle);
