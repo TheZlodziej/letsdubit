@@ -34,6 +34,7 @@ RUN --mount=type=cache,id=dubparty-pnpm,target=/root/.local/share/pnpm/store \
 COPY Cargo.toml Cargo.lock ./
 COPY client client
 COPY shared shared
+COPY server server
 COPY tests/architecture tests/architecture
 
 FROM toolchain-windows AS source-windows
@@ -50,6 +51,7 @@ RUN --mount=type=cache,id=dubparty-pnpm,target=/root/.local/share/pnpm/store \
 COPY Cargo.toml Cargo.lock ./
 COPY client client
 COPY shared shared
+COPY server server
 COPY tests/architecture tests/architecture
 
 FROM source-linux AS build-linux

@@ -5,7 +5,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | Key | Task | Status | Branch | Docs |
 | --- | --- | --- | --- | --- |
 | DUB-1 | Project skeleton | Ready to merge | feat/DUB-1-project-skeleton | [project-skeleton/](project-skeleton/) |
-| DUB-2 | Relay skeleton: relay in Docker, server compose, HTTPS, setup guide | Phase 6 | feat/DUB-2-relay-skeleton | [relay-skeleton/](relay-skeleton/) |
+| DUB-2 | Relay skeleton: relay in Docker, server compose, HTTPS, setup guide | Ready to merge | feat/DUB-2-relay-skeleton | [relay-skeleton/](relay-skeleton/) |
 | DUB-3 | Shared protocol: messages, envelope, 256 KB chunking | Not started | | |
 | DUB-4 | Host creates a lobby and gets a code (desktop host) | Not started | | |
 | DUB-5 | Players join by code with a unique name, rejoin keeps the place (desktop and browser) | Not started | | |
