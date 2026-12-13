@@ -4,18 +4,27 @@
 #   docker build -f deploy/desktop-build/Dockerfile --target windows --output type=local,dest=dist/desktop/windows .
 # --output writes files only: no image or container is created.
 
-FROM rust:1-bookworm AS toolchain
+# Linux build on Debian 12, so the AppImage runs on older distributions too.
+FROM rust:1-bookworm AS toolchain-linux
 RUN apt-get update && apt-get install -y --no-install-recommends \
       libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
       build-essential file xdg-utils \
-      nsis lld llvm clang \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=node:22-bookworm-slim /usr/local/bin/node /usr/local/bin/node
-COPY --from=node:22-bookworm-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
+
+# Windows cross-build on Debian 13: Tauri's installer script needs NSIS 3.09 or newer.
+FROM rust:1-trixie AS toolchain-windows
+RUN apt-get update && apt-get install -y --no-install-recommends nsis lld llvm clang \
+    && rm -rf /var/lib/apt/lists/*
+RUN rustup target add x86_64-pc-windows-msvc \
+    && cargo install --locked cargo-xwin
+
+FROM node:22-bookworm-slim AS node
+
+FROM toolchain-linux AS source-linux
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/corepack/dist/corepack.js /usr/local/bin/corepack && corepack enable
 WORKDIR /repo
-
-FROM toolchain AS source
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY client/ui/package.json client/ui/
 COPY client/web/package.json client/web/
@@ -27,7 +36,23 @@ COPY client client
 COPY shared shared
 COPY tests/architecture tests/architecture
 
-FROM source AS build-linux
+FROM toolchain-windows AS source-windows
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s ../lib/node_modules/corepack/dist/corepack.js /usr/local/bin/corepack && corepack enable
+WORKDIR /repo
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY client/ui/package.json client/ui/
+COPY client/web/package.json client/web/
+COPY client/desktop/package.json client/desktop/
+RUN --mount=type=cache,id=dubparty-pnpm,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile --filter @dubparty/desktop...
+COPY Cargo.toml Cargo.lock ./
+COPY client client
+COPY shared shared
+COPY tests/architecture tests/architecture
+
+FROM source-linux AS build-linux
 ENV APPIMAGE_EXTRACT_AND_RUN=1
 RUN --mount=type=cache,id=dubparty-cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=dubparty-target-linux,target=/repo/target \
@@ -35,10 +60,8 @@ RUN --mount=type=cache,id=dubparty-cargo-registry,target=/usr/local/cargo/regist
     && mkdir /out \
     && cp target/release/bundle/appimage/*.AppImage target/release/bundle/deb/*.deb /out/
 
-FROM source AS build-windows
-RUN rustup target add x86_64-pc-windows-msvc \
-    && cargo install --locked cargo-xwin
-RUN --mount=type=cache,id=dubparty-cargo-registry,target=/usr/local/cargo/registry \
+FROM source-windows AS build-windows
+RUN --mount=type=cache,id=dubparty-cargo-registry-windows,target=/usr/local/cargo/registry \
     --mount=type=cache,id=dubparty-xwin,target=/root/.cache/cargo-xwin \
     --mount=type=cache,id=dubparty-target-windows,target=/repo/target \
     pnpm --filter @dubparty/desktop exec tauri build --runner cargo-xwin \
