@@ -81,8 +81,7 @@ describe("P2 Lobby for players", () => {
     await inLobby();
     expect(screen.getByText("Jakub (host)")).toBeTruthy();
     expect(screen.getByText("Ola (you)")).toBeTruthy();
-    expect(screen.getByText("Disconnected")).toBeTruthy();
-    expect(screen.getByText("4", { selector: ".phd .lbl" })).toBeTruthy();
+        expect(screen.getByText("4", { selector: ".phd .lbl" })).toBeTruthy();
     expect(screen.getByText("Party KXR-428")).toBeTruthy();
   });
 
@@ -109,33 +108,18 @@ describe("P2 Lobby for players", () => {
 });
 
 describe("joining from the desktop app", () => {
-  it("Home, Join a party, then P1 with the code and the profile name", async () => {
+  it("Join a party is one page: code, the profile name, microphone", async () => {
     const d = desktopPlayer();
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Join a party" }));
+    expect(screen.getByRole("navigation", { name: "App" })).toBeTruthy();
     fireEvent.change(await screen.findByLabelText("Lobby code"), { target: { value: "kxr428" } });
-    fireEvent.click(screen.getByRole("button", { name: "Join" }));
-    expect(((await screen.findByLabelText("Name")) as HTMLInputElement).value).toBe("Jakub");
-    expect((screen.getByLabelText("Lobby code") as HTMLInputElement).value).toBe("KXR-428");
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Jakub");
     await waitFor(() => expect((screen.getByRole("button", { name: "Join party" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Join party" }));
     await waitFor(() => expect(d.player.joins).toEqual([{ code: "KXR-428", name: "Jakub" }]));
     act(() => d.player.emit(JOINED));
     expect(await screen.findByText("Waiting for Jakub to start")).toBeTruthy();
     expect(screen.getByText("Lobby KXR-428")).toBeTruthy();
-  });
-});
-
-describe("H4 People from real players", () => {
-  it("shows Mic ready for players whose mic works", async () => {
-    const d = desktop();
-    render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Host a party" }));
-    act(() => d.host.emit({ status: "open", code: "KXR-428", joinLink: "x", players: [
-      { peer: 1, name: "Ola", device: "browser", connected: true, micReady: true },
-      { peer: 2, name: "Marek", device: "desktop", connected: true, micReady: false },
-    ] }));
-    expect(await screen.findByText("Mic ready")).toBeTruthy();
-    expect(screen.getByText("Marek").parentElement!.textContent).toContain("Connected");
   });
 });

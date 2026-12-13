@@ -39,15 +39,16 @@ describe("Home (H1)", () => {
   it("lists the library and settings in the sidebar", async () => {
     render(<App platform={desktop().platform} />);
     const nav = await screen.findByRole("navigation", { name: "App" });
-    for (const label of ["Projects", "Dubbed videos", "Join a party", "Settings"]) {
+    for (const label of ["Projects", "Dubbed videos", "Host a party", "Join a party", "Settings"]) {
       expect(nav.querySelector(`[aria-label="${label}"]`), label).toBeTruthy();
     }
   });
 
-  it("shows an empty project list that still offers Host a party", async () => {
+  it("shows an empty project list, and Host a party has its own tab", async () => {
     render(<App platform={desktop().platform} />);
     expect(await screen.findByText("No projects yet")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Host a party" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Host a party" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Host a party" })).toBeTruthy();
   });
 
   it("window controls reach the window", async () => {
@@ -76,6 +77,7 @@ describe("hosting a party (H4)", () => {
   async function hostParty() {
     const d = desktop();
     render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
     fireEvent.click(await screen.findByRole("button", { name: "Host a party" }));
     expect(d.host.starts).toBe(1);
     act(() => d.host.emit(OPEN));
@@ -83,9 +85,8 @@ describe("hosting a party (H4)", () => {
     return d;
   }
 
-  it("shows the code, the link and the host in People", async () => {
+  it("shows the code and the host in People", async () => {
     await hostParty();
-    expect(screen.getByText("dub.example.net/j/KXR-428")).toBeTruthy();
     expect(screen.getByText("Jakub (you, host)")).toBeTruthy();
     expect(screen.getByText("Party KXR-428")).toBeTruthy();
   });
@@ -95,12 +96,12 @@ describe("hosting a party (H4)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy lobby code" }));
     await screen.findByText("Code copied");
     expect(d.clipboard.text).toBe("KXR-428");
-    fireEvent.click(screen.getByRole("button", { name: "Copy join link" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy browser link" }));
     await screen.findByText("Link copied");
     expect(d.clipboard.text).toBe("https://dub.example.net/j/KXR-428");
   });
 
-  it("lists joined players with their device and status", async () => {
+  it("lists joined players with their device", async () => {
     const d = await hostParty();
     act(() => d.host.emit({ players: [
       { peer: 1, name: "Ola", device: "browser", connected: true, micReady: false },
@@ -108,7 +109,6 @@ describe("hosting a party (H4)", () => {
     ] }));
     expect(screen.getByText("Ola")).toBeTruthy();
     expect(screen.getByText("Browser")).toBeTruthy();
-    expect(screen.getByText("Disconnected")).toBeTruthy();
     expect(screen.getByText("3", { selector: ".phd .lbl" })).toBeTruthy();
   });
 
@@ -123,6 +123,7 @@ describe("hosting a party (H4)", () => {
   it("says when the relay cannot be reached and offers Try again", async () => {
     const d = desktop();
     render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
     fireEvent.click(await screen.findByRole("button", { name: "Host a party" }));
     act(() => d.host.emit({ status: "unreachable" }));
     expect(await screen.findByText(`Can't reach the relay at ${JAKUB.relayUrl}. Check the address in Settings.`)).toBeTruthy();

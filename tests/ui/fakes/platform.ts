@@ -1,6 +1,6 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
-  ClipboardPort, HostPort, LobbyView, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
+  ClipboardPort, HostPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
   ProfilePort, WindowPort,
 } from "../../../client/ui/src/ports";
 
@@ -19,9 +19,11 @@ export const IDLE: LobbyView = { status: "idle", code: null, joinLink: null, pla
 
 export class FakeHost implements HostPort {
   starts = 0;
+  removed: number[] = [];
   private listeners = new Set<(v: LobbyView) => void>();
   view: LobbyView = IDLE;
   async start() { this.starts++; }
+  async remove(peer: number) { this.removed.push(peer); }
   subscribe(cb: (v: LobbyView) => void) {
     this.listeners.add(cb);
     cb(this.view);
@@ -97,9 +99,15 @@ export class MemoryNames implements NameStore {
   save(n: string) { this.name = n; }
 }
 
+export class MemoryMicChoice implements MicChoice {
+  constructor(public id: string | null = null) {}
+  load() { return this.id; }
+  save(id: string) { this.id = id; }
+}
+
 /** A browser player opening the join link (or the start page when code is undefined). */
 export function browser(code?: string, lastName = "") {
-  const p = { player: new FakePlayer(), mic: new FakeMic(), clipboard: new FakeClipboard(), names: new MemoryNames(lastName) };
+  const p = { player: new FakePlayer(), mic: new FakeMic(), clipboard: new FakeClipboard(), names: new MemoryNames(lastName), micChoice: new MemoryMicChoice() };
   const platform: Platform = { device: "browser", joinCode: code, ...p };
   return { platform, ...p };
 }
@@ -109,6 +117,7 @@ export function desktopPlayer(profile: Profile | null = JAKUB) {
   const d = desktop(profile);
   const player = new FakePlayer();
   const mic = new FakeMic();
-  const platform: Platform = { ...d.platform, player, mic };
-  return { ...d, platform, player, mic };
+  const micChoice = new MemoryMicChoice();
+  const platform: Platform = { ...d.platform, player, mic, micChoice };
+  return { ...d, platform, player, mic, micChoice };
 }

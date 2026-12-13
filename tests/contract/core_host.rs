@@ -168,3 +168,13 @@ fn a_player_reporting_mic_ready_shows_and_is_shared() {
     // Garbage from a player changes nothing.
     assert_eq!(s.frame(RelayFrame::Deliver { from: 1, payload: vec![9, 9] }), vec![]);
 }
+
+#[test]
+fn the_host_can_remove_a_player_who_is_there() {
+    let mut s = open_session();
+    s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    assert_eq!(s.remove(2), vec![Effect::Send(ClientFrame::Kick { peer: 2 })]);
+    assert_eq!(s.remove(9), vec![], "nobody with that peer");
+    s.frame(RelayFrame::PeerLeft { peer: 2 });
+    assert_eq!(s.view().players, vec![]);
+}
