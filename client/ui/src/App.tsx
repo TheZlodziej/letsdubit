@@ -7,7 +7,6 @@ import { WelcomeScreen } from "./features/welcome/WelcomeScreen";
 import { TitleBar } from "./components/TitleBar";
 import { Sidebar, type Connection, type Place } from "./components/Sidebar";
 import { ProjectsView, VideosView } from "./features/home/LibraryViews";
-import { HostView } from "./features/home/HostView";
 import { SettingsView } from "./features/settings/SettingsView";
 import { LobbyScreen } from "./features/lobby/LobbyScreen";
 import { JoinScreen } from "./features/join/JoinScreen";
@@ -92,10 +91,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         : hosting
           ? <LobbyScreen view={hosting} profile={profile} clipboard={platform.clipboard} onHost={host}
               onRemove={(peer) => void platform.host?.remove(peer)} />
-          : <main className="main"><HostView hosting={false} onHost={host} onOpen={() => setPlace("lobby")} /></main>;
-      break;
-    case "host":
-      content = <main className="main"><HostView hosting={!!hosting} onHost={host} onOpen={() => setPlace("lobby")} /></main>;
+          : <main className="main"><h1 className="phd">Lobby</h1><div className="page"><p role="status">Starting your party…</p></div></main>;
       break;
     case "videos": content = <main className="main"><VideosView /></main>; break;
     case "join":
@@ -108,7 +104,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
 
   return (
     <Shell title={place === "lobby" && party ? `Lobby ${party}` : ""} window={platform} onHome={() => setPlace("projects")}
-      sidebar={<Sidebar current={place} go={setPlace} party={party}
+      sidebar={<Sidebar current={place} go={(p) => (p !== "host" ? setPlace(p) : hosting ? setPlace("lobby") : host())} party={party}
         connection={playing ? playerConnection(player) : inSession(lobby?.status) ? hostConnection(lobby) : relayConnection(relay)} />}>
       {content}
     </Shell>

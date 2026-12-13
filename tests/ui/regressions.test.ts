@@ -125,3 +125,42 @@ describe("no mic sound plays unless you start it (DUB-15)", () => {
     expect(b.mic.monitoring).toBe(false);
   });
 });
+
+import { desktop } from "./fakes/platform";
+
+describe("the Host a party tab hosts straight away (DUB-15)", () => {
+  it("starts a party on click, with no button to press, and opens its lobby", async () => {
+    const d = desktop();
+    render(createElement(App, { platform: d.platform }));
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    expect(d.host.starts).toBe(1);
+    expect(screen.queryByRole("button", { name: "Host a party" })).toBeNull();
+    expect(screen.getByText("Starting your party…")).toBeTruthy();
+    act(() => d.host.emit({ status: "open", code: "KXR-428" }));
+    expect(screen.getByRole("link", { name: "Lobby" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByText("KXR-428")).toBeTruthy();
+  });
+});
+
+describe("Join a party matches Settings, with no gaps between inputs (DUB-15)", () => {
+  it("groups its fields the way Settings does and reserves no space for errors", async () => {
+    const b = browser("KXR-428");
+    const { container } = render(createElement(App, { platform: b.platform }));
+    await screen.findByRole("button", { name: "Join party" });
+    const groups = [...container.querySelectorAll("form section.set-group")];
+    expect(groups.map((g) => g.querySelector("h2")?.textContent)).toEqual(["Party", "You", "Audio"]);
+    for (const id of ["code", "name"]) {
+      const field = container.querySelector(`#${id}`) as HTMLInputElement;
+      expect(field.style.height).toBe("");
+      expect(container.querySelector(`#${id}-msg`)).toBeNull();
+    }
+  });
+});
+
+describe("the microphone picker is as tall as the other fields (DUB-15)", () => {
+  it("has no height of its own", async () => {
+    render(createElement(App, { platform: browser("KXR-428").platform }));
+    const pick = await screen.findByRole("combobox", { name: "Microphone" });
+    expect((pick as HTMLElement).style.height).toBe("");
+  });
+});

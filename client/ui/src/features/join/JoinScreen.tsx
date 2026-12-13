@@ -57,28 +57,36 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, on
   return (
     <form className="form-page main" aria-labelledby="join-h" onSubmit={submit}>
       <h1 id="join-h" className="phd">Join a party</h1>
-      <div className="page">
-        <div>
-          <label className="ilb" htmlFor="code">Lobby code</label>
-          <span style={{ display: "flex", gap: 6 }}>
-            <input id="code" className="fld mono" placeholder="KXR-428" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
-              enterKeyHint="next" required value={code} onChange={(e) => setCode(e.target.value)}
-              onBlur={() => formatted && setCode(formatted)}
-              aria-invalid={!!codeMsg || undefined} aria-describedby="code-msg"
-              style={{ height: 36, letterSpacing: "0.08em", borderColor: codeMsg ? "var(--rec)" : undefined }} />
-            <button type="button" className="btn" onClick={paste} style={{ height: 36 }}><Icon name="paste" size={14} />Paste</button>
-          </span>
-          <span id="code-msg" role="status" className="err" style={{ minHeight: 16 }}>{codeMsg}</span>
-        </div>
-        <div>
-          <label className="ilb" htmlFor="name">Name</label>
-          <input id="name" className="fld" name="nickname" autoComplete="nickname" enterKeyHint="go" required maxLength={24}
-            value={name} onChange={(e) => setName(e.target.value)}
-            aria-invalid={!!nameMsg || undefined} aria-describedby="name-msg"
-            style={{ height: 36, borderColor: nameMsg ? "var(--rec)" : undefined }} />
-          <span id="name-msg" role="status" className="err" style={{ minHeight: 16 }}>{nameMsg}</span>
-        </div>
-        <MicField mic={mic} />
+      <div className="set-page">
+        <section aria-labelledby="j-party" className="set-group">
+          <h2 id="j-party" className="set-h">Party</h2>
+          <div>
+            <label className="ilb" htmlFor="code">Lobby code</label>
+            <span style={{ display: "flex", gap: 6 }}>
+              <input id="code" className="fld mono" placeholder="KXR-428" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
+                enterKeyHint="next" required value={code} onChange={(e) => setCode(e.target.value)}
+                onBlur={() => formatted && setCode(formatted)}
+                aria-invalid={!!codeMsg || undefined} aria-describedby={codeMsg ? "code-msg" : undefined}
+                style={{ letterSpacing: "0.08em" }} />
+              <button type="button" className="btn" onClick={paste}><Icon name="paste" size={14} />Paste</button>
+            </span>
+            {codeMsg && <span id="code-msg" role="alert" className="err">{codeMsg}</span>}
+          </div>
+        </section>
+        <section aria-labelledby="j-you" className="set-group">
+          <h2 id="j-you" className="set-h">You</h2>
+          <div>
+            <label className="ilb" htmlFor="name">Name</label>
+            <input id="name" className="fld" name="nickname" autoComplete="nickname" enterKeyHint="go" required maxLength={24}
+              value={name} onChange={(e) => setName(e.target.value)}
+              aria-invalid={!!nameMsg || undefined} aria-describedby={nameMsg ? "name-msg" : undefined} />
+            {nameMsg && <span id="name-msg" role="alert" className="err">{nameMsg}</span>}
+          </div>
+        </section>
+        <section aria-labelledby="j-mic" className="set-group" style={{ borderBottom: 0 }}>
+          <h2 id="j-mic" className="set-h">Audio</h2>
+          <MicField mic={mic} />
+        </section>
       </div>
       <footer className="footer">
         <div role="status" className="footer-status">{status}</div>

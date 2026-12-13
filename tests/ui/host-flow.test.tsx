@@ -78,7 +78,6 @@ describe("hosting a party (H4)", () => {
     const d = desktop();
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Host a party" }));
     expect(d.host.starts).toBe(1);
     act(() => d.host.emit(OPEN));
     await screen.findByText("KXR-428", { selector: "#code" });
@@ -124,7 +123,6 @@ describe("hosting a party (H4)", () => {
     const d = desktop();
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Host a party" }));
     act(() => d.host.emit({ status: "unreachable" }));
     expect(await screen.findByText(`Can't reach the relay at ${JAKUB.relayUrl}. Check the address in Settings.`)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));

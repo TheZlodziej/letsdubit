@@ -28,4 +28,6 @@ Each fails when its fix is undone (checked by breaking each fix).
 | No way to hear your mic | regressions "microphone preview: record and play back, or hear yourself live" (screens/desk-testmic-*.png; recorded 2 s and played it back in the desktop app and in Edge) |
 | A test beep kept playing (my test browser had Hear myself on) | regressions "no mic sound plays unless you start it" |
 | Sidebar said Offline until a lobby was made | tests/ui/relay-status.test.tsx (the app pings the relay from launch; checked on desktop and in Edge: Connected at launch, Offline when the relay stopped, Connected when it came back) |
+| Join a party did not match the app, too much space between inputs | regressions "Join a party matches Settings" and "the microphone picker is as tall as the other fields" (screens/join-dark.png, join-web-light.png) |
+| Host a party tab needed a button press | regressions "the Host a party tab hosts straight away" (screens/host-tab-dark.png) |
 | Lobby layout, statuses, URL, removing, host tab, join layout, settings mic | tests/ui/ui-feedback.test.tsx |

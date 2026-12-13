@@ -23,7 +23,7 @@ export function MicPicker({ mic, id, label, meterHeight, test = false }: { mic: 
   if (mic.state !== "allowed") return <span role="alert" className="lbl">{MIC_HELP[mic.state]}</span>;
   return (
     <>
-      <select id={id} aria-label={label} className="fld" style={{ height: 36 }} value={mic.device ?? ""}
+      <select id={id} aria-label={label} className="fld" value={mic.device ?? ""}
         onChange={(e) => mic.choose(e.target.value)}>
         {mic.devices.length === 0 && <option value="">Default microphone</option>}
         {mic.devices.map((d) => <option key={d.id} value={d.id}>{d.label || "Microphone"}</option>)}

@@ -12,7 +12,6 @@ async function hosting() {
   const d = desktopPlayer();
   render(<App platform={d.platform} />);
   fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Host a party" }));
   act(() => d.host.emit({ status: "open", code: "KXR-428", joinLink: "https://dub.example.net/j/KXR-428", players: PLAYERS }));
   await screen.findByText("KXR-428", { selector: "#code" });
   return d;

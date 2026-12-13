@@ -26,8 +26,8 @@ export function SettingsView({ profile, save, mic }: { profile: Profile; save: (
   return (
     <>
       <h1 className="phd">Settings</h1>
-      <div style={{ overflow: "auto", padding: "0 24px" }}>
-        <div style={{ maxWidth: 560 }}>
+      <div className="set-page">
+        <div>
           <section aria-labelledby="g-profile" className="set-group">
             <h2 id="g-profile" className="set-h">Profile</h2>
             <div>

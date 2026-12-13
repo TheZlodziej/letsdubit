@@ -87,6 +87,10 @@ h1.phd,h2.phd{margin:0}
 .empty strong{color:var(--text);font-weight:600}
 .set-group{display:flex;flex-direction:column;gap:14px;padding:16px 0 20px;border-bottom:1px solid var(--line-soft)}
 .set-h{margin:0;font-size:13px;font-weight:600}
+.set-page{flex:1;overflow:auto;padding:0 24px}
+.set-page>*{max-width:560px}
+.set-page>.set-group{max-width:560px}
+.set-page .fld[aria-invalid]{border-color:var(--rec)}
 .seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:4px;background:var(--bg)}
 .seg>button{border:0;border-radius:3px;padding:4px 12px;font:13px var(--font-sans);cursor:pointer;background:transparent;color:var(--text-2)}
 .seg>button[aria-checked="true"]{background:var(--primary);color:var(--on-primary)}
