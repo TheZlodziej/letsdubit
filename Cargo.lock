@@ -666,8 +666,14 @@ name = "dubparty-desktop"
 version = "0.1.0"
 dependencies = [
  "dubparty-core",
+ "dubparty-os-random",
+ "dubparty-profile-file",
+ "dubparty-protocol",
+ "dubparty-relay-ws",
+ "serde",
  "tauri",
  "tauri-build",
+ "tokio",
 ]
 
 [[package]]

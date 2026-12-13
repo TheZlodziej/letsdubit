@@ -11,4 +11,10 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 dubparty-core = { path = "../../core" }
+dubparty-protocol = { path = "../../../shared/protocol" }
+dubparty-os-random = { path = "../../adapters/os-random" }
+dubparty-profile-file = { path = "../../adapters/profile-file" }
+dubparty-relay-ws = { path = "../../adapters/relay-ws" }
+serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = [] }
+tokio = { version = "1", features = ["macros", "sync", "time"] }

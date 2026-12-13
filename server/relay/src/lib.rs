@@ -18,6 +18,9 @@ use tokio::sync::mpsc;
 /// (64 file pieces, about 16 MB).
 const OUTBOX_FRAMES: usize = 64;
 
+/// Clients say something (at least "ping") every 10 s; one silent this long is gone.
+pub const SILENCE_LIMIT: Duration = Duration::from_secs(30);
+
 enum Event {
     Open(ConnId, mpsc::Sender<Outgoing>),
     Frame(ConnId, Vec<u8>),
@@ -77,7 +80,7 @@ async fn serve_connection<C: Connection>(id: ConnId, mut conn: C, events: mpsc::
     let (tx, mut outbox) = mpsc::channel(OUTBOX_FRAMES);
     // The first read completes the WebSocket handshake; after that, reads can
     // be raced against the outbox safely.
-    let mut next = Some(conn.recv().await);
+    let mut next = Some(tokio::time::timeout(SILENCE_LIMIT, conn.recv()).await.ok().flatten());
     if events.send(Event::Open(id, tx)).is_err() {
         return;
     }
@@ -85,7 +88,7 @@ async fn serve_connection<C: Connection>(id: ConnId, mut conn: C, events: mpsc::
         let incoming = match next.take() {
             Some(m) => m,
             None => tokio::select! {
-                m = conn.recv() => m,
+                m = tokio::time::timeout(SILENCE_LIMIT, conn.recv()) => m.ok().flatten(),
                 o = outbox.recv() => {
                     let Some(o) = o else { break };
                     if conn.send(o).await.is_err() {

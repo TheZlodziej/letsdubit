@@ -12,7 +12,7 @@ dubparty-protocol = { path = "../../../shared/protocol" }
 # One TLS crypto provider (ring), so wss:// works without setup code.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
-tokio = { version = "1", features = ["net"] }
+tokio = { version = "1", features = ["net", "rt", "sync", "time"] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 
 [dev-dependencies]
