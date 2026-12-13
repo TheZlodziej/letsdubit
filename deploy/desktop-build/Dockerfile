@@ -58,6 +58,9 @@ COPY tests/bot tests/bot
 
 FROM source-linux AS build-linux
 ENV APPIMAGE_EXTRACT_AND_RUN=1
+# Where Copy browser link points (the web client); empty = the relay's server.
+ARG DUBPARTY_WEB_URL=""
+ENV DUBPARTY_WEB_URL=${DUBPARTY_WEB_URL}
 RUN --mount=type=cache,id=dubparty-cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=dubparty-target-linux,target=/repo/target \
     pnpm --filter @dubparty/desktop exec tauri build --bundles appimage,deb \
@@ -65,6 +68,8 @@ RUN --mount=type=cache,id=dubparty-cargo-registry,target=/usr/local/cargo/regist
     && cp target/release/bundle/appimage/*.AppImage target/release/bundle/deb/*.deb /out/
 
 FROM source-windows AS build-windows
+ARG DUBPARTY_WEB_URL=""
+ENV DUBPARTY_WEB_URL=${DUBPARTY_WEB_URL}
 RUN --mount=type=cache,id=dubparty-cargo-registry-windows,target=/usr/local/cargo/registry \
     --mount=type=cache,id=dubparty-xwin,target=/root/.cache/cargo-xwin \
     --mount=type=cache,id=dubparty-target-windows,target=/repo/target \

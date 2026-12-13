@@ -25,7 +25,7 @@ export function WelcomeScreen({ onDone, window }: { onDone: (d: ProfileDraft) =>
     setSaving(true);
     setFailure("");
     try {
-      await onDone({ name, relayUrl: relay, webUrl: "", theme: "system" });
+      await onDone({ name, relayUrl: relay, theme: "system" });
     } catch (err) {
       setFailure(String(err));
       setSaving(false);

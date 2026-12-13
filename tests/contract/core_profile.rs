@@ -1,6 +1,6 @@
 //! DUB-4 AC2: profile rules, checked against the same cases as the UI.
 
-use dubparty_core::profile::{check_name, check_relay, check_web, join_link, Profile, ProfileError, RelayError, Theme, WebError};
+use dubparty_core::profile::{check_name, check_relay, join_link, Profile, ProfileError, RelayError, Theme};
 use dubparty_protocol::NameError;
 use serde_json::Value;
 
@@ -52,21 +52,8 @@ fn join_links_follow_the_shared_cases() {
 
 #[test]
 fn a_profile_is_built_from_checked_fields() {
-    let p = Profile::new(" Jakub ", " wss://dub.example.net/relay ", "", Theme::System, "install-1".into()).unwrap();
+    let p = Profile::new(" Jakub ", " wss://dub.example.net/relay ", Theme::System, "install-1".into()).unwrap();
     assert_eq!((p.name.as_str(), p.relay_url.as_str()), ("Jakub", "wss://dub.example.net/relay"));
-    let bad = Profile::new("", "https://x", "ws://x", Theme::Dark, "install-1".into()).unwrap_err();
-    assert_eq!(bad, ProfileError { name: Some(NameError::Empty), relay: Some(RelayError::Scheme), web: Some(WebError::Scheme) });
-}
-
-/// Jakub: "Copy browser link" pointed at the relay (ws://…:7777) instead of a page.
-#[test]
-fn join_page_addresses_follow_the_shared_cases() {
-    for c in cases()["webs"].as_array().unwrap() {
-        let got = check_web(c["input"].as_str().unwrap());
-        match c["error"].as_str() {
-            None => assert!(got.is_ok(), "{c}"),
-            Some("scheme") => assert_eq!(got, Err(WebError::Scheme), "{c}"),
-            Some(_) => assert_eq!(got, Err(WebError::NoHost), "{c}"),
-        }
-    }
+    let bad = Profile::new("", "https://x", Theme::Dark, "install-1".into()).unwrap_err();
+    assert_eq!(bad, ProfileError { name: Some(NameError::Empty), relay: Some(RelayError::Scheme) });
 }

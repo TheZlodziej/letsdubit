@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 pub struct ProfileDto {
     name: String,
     relay_url: String,
-    web_url: String,
     theme: &'static str,
     install_id: String,
 }
@@ -18,8 +17,6 @@ pub struct ProfileDto {
 pub struct DraftDto {
     pub name: String,
     pub relay_url: String,
-    #[serde(default)]
-    pub web_url: String,
     pub theme: String,
 }
 
@@ -38,6 +35,6 @@ impl From<Profile> for ProfileDto {
             Theme::Light => "light",
             Theme::Dark => "dark",
         };
-        Self { name: p.name, relay_url: p.relay_url, web_url: p.web_url, theme, install_id: p.install_id }
+        Self { name: p.name, relay_url: p.relay_url, theme, install_id: p.install_id }
     }
 }

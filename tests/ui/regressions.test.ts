@@ -142,18 +142,40 @@ describe("the Host a party tab hosts straight away (DUB-15)", () => {
   });
 });
 
-describe("Join a party matches Settings, with no gaps between inputs (DUB-15)", () => {
-  it("groups its fields the way Settings does and reserves no space for errors", async () => {
+describe("Join a party is a short list of fields with no section names (DUB-15)", () => {
+  it("has no section headings and reserves no space for errors", async () => {
     const b = browser("KXR-428");
     const { container } = render(createElement(App, { platform: b.platform }));
     await screen.findByRole("button", { name: "Join party" });
-    const groups = [...container.querySelectorAll("form section.set-group")];
-    expect(groups.map((g) => g.querySelector("h2")?.textContent)).toEqual(["Party", "You", "Audio"]);
+    expect(container.querySelectorAll("form h2").length).toBe(0);
     for (const id of ["code", "name"]) {
-      const field = container.querySelector(`#${id}`) as HTMLInputElement;
-      expect(field.style.height).toBe("");
+      expect((container.querySelector(`#${id}`) as HTMLInputElement).style.height).toBe("");
       expect(container.querySelector(`#${id}-msg`)).toBeNull();
     }
+  });
+});
+
+describe("Settings is laid out like a table: label on the left, control on the right (DUB-15)", () => {
+  it("puts each setting in a row with its label", async () => {
+    const d = desktopPlayer();
+    const { container } = render(createElement(App, { platform: d.platform }));
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    const rows = [...container.querySelectorAll(".set-row")];
+    expect(rows.map((r) => r.querySelector(".set-label")?.textContent)).toEqual(["Name", "Computer ID", "Relay server", "Microphone", "Theme"]);
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.set-row\{[^}]*display:grid;grid-template-columns:\d+px/);
+  });
+
+  it("shows the computer ID as text you can't edit, with Regenerate", async () => {
+    const d = desktop();
+    render(createElement(App, { platform: d.platform }));
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    const id = screen.getByText(JAKUB.installId);
+    expect(id.closest("input, [contenteditable]")).toBeNull();
+    expect(id.classList.contains("fld")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    expect(await screen.findByText("dp-0000-1111-2222")).toBeTruthy();
+    expect(d.profile.newIds).toBe(1);
   });
 });
 
@@ -176,15 +198,4 @@ describe("Copy browser link never copies the relay's websocket address (DUB-15)"
     expect(screen.queryByRole("button", { name: /Copy browser link/ })).toBeNull();
   });
 
-  it("lets you set the browser join page in Settings", async () => {
-    const d = desktop();
-    render(createElement(App, { platform: d.platform }));
-    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    const web = screen.getByLabelText("Browser join page");
-    fireEvent.change(web, { target: { value: "ws://localhost:7777" } });
-    expect(screen.getByText("Use an address that starts with http:// or https://")).toBeTruthy();
-    fireEvent.change(web, { target: { value: "http://localhost:8080" } });
-    fireEvent.blur(web);
-    await waitFor(() => expect(d.profile.saved.at(-1)?.webUrl).toBe("http://localhost:8080"));
-  });
 });

@@ -85,11 +85,15 @@ h1.phd,h2.phd{margin:0}
 .toolbar{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line)}
 .empty{padding:40px 16px;display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center;color:var(--text-2);opacity:.6}
 .empty strong{color:var(--text);font-weight:600}
-.set-group{display:flex;flex-direction:column;gap:14px;padding:16px 0 20px;border-bottom:1px solid var(--line-soft)}
-.set-h{margin:0;font-size:13px;font-weight:600}
+.set-group{display:flex;flex-direction:column;padding:14px 0 8px;border-bottom:1px solid var(--line-soft)}
+.set-h{margin:0 0 4px;font-size:13px;font-weight:600}
 .set-page{flex:1;overflow:auto;padding:0 24px}
-.set-page>*{max-width:560px}
-.set-page>.set-group{max-width:560px}
+.set-page>*{max-width:720px}
+.set-row{display:grid;grid-template-columns:160px minmax(0,1fr);gap:16px;align-items:start;padding:7px 0}
+.set-label{font-size:13px;color:var(--text-2);line-height:30px}
+.set-value{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:30px}
+.join-fields{flex:1;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:20px 24px;max-width:560px}
+.join-fields .fld[aria-invalid]{border-color:var(--rec)}
 .set-page .fld[aria-invalid]{border-color:var(--rec)}
 .seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:4px;background:var(--bg)}
 .seg>button{border:0;border-radius:3px;padding:4px 12px;font:13px var(--font-sans);cursor:pointer;background:transparent;color:var(--text-2)}

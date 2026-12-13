@@ -56,7 +56,9 @@ Full server guide (requirements, ports, HTTPS, changing ports): [docs/server-set
 Windows (PowerShell): `./tools/build-desktop.ps1 [-Linux] [-Windows]`
 Linux: `tools/build-desktop.sh [--linux] [--windows]`
 
-No flag builds both. Installers land in `dist/desktop/linux/` (AppImage, .deb) and `dist/desktop/windows/` (NSIS setup .exe). The build leaves no container or image behind; Docker keeps a build cache so the next build is faster (`docker builder prune` clears it). macOS builds need a Mac.
+`-WebUrl` / `--web-url` sets where "Copy browser link" points (your web client, e.g. `https://dub.example.net`). Without it, links use the relay's server when the relay address ends in `/relay`; debug builds (`pnpm dev:desktop`) use `http://localhost:8080`.
+
+No OS flag builds both. Installers land in `dist/desktop/linux/` (AppImage, .deb) and `dist/desktop/windows/` (NSIS setup .exe). The build leaves no container or image behind; Docker keeps a build cache so the next build is faster (`docker builder prune` clears it). macOS builds need a Mac.
 
 ## Branches
 

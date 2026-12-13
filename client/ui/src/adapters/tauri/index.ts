@@ -9,6 +9,7 @@ import { browserClipboard, browserMic, browserMicChoice } from "../browser";
 const profile: ProfilePort = {
   load: () => invoke("profile_load"),
   save: (draft) => invoke("profile_save", { draft }),
+  newComputerId: () => invoke("profile_new_id"),
 };
 
 const host: HostPort = {
