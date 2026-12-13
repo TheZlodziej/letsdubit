@@ -9,4 +9,6 @@
 | client/ui features | lobby side panel right, PlayerLobby same, JoinScreen in the app layout, Host a party page, Settings Microphone group |
 | client/ui components | Sidebar Host a party tab, .empty centred and greyed |
 
-Deviations: (filled in during phase 6)
+Deviations:
+- The Settings group is called Audio (its field is Microphone), so the page has one "Microphone" label.
+- The split-screen P1 is gone; SplitForm.css stays for H0 First launch only.
