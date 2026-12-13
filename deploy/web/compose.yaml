@@ -13,6 +13,10 @@ services:
     image: dubparty-web
     ports:
       - "${DUBPARTY_WEB_PORT:-8080}:80"
+    environment:
+      DUBPARTY_RELAY_UPSTREAM: ${DUBPARTY_RELAY_UPSTREAM:-host.docker.internal:7777}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
   https:
