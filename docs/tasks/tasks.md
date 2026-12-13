@@ -18,3 +18,4 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-12 | Send takes to the host, progress for everyone | Not started | | |
 | DUB-13 | Export with ducking, export folder, subtitles | Not started | | |
 | DUB-14 | Share the result with every player, watch-result screen | Not started | | |
+| DUB-15 | UI feedback: settings mic, lobby side panel, remove players, host tab, join layout | Phase 1 | feat/DUB-15-ui-feedback | [ui-feedback/](ui-feedback/) |
