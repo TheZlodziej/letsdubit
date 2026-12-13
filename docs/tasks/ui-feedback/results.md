@@ -13,3 +13,15 @@ Run 2026-12-13 on Windows 11: relay and web client in Docker, host and desktop p
 | Settings microphone | AC5 | pass | meter lit to 20 of 20 on the fake device's beeps (screens/fb-settings-*) |
 | Browser meter | AC6 | not verified | headless Edge's fake mic gives silence, so the meter could not move there. The fix resumes audio on the first click or key, as browsers require |
 | Empty states | AC7 | pass | screens/fb-projects-*: centred, greyed |
+
+## Regression tests for mistakes Jakub pointed out
+
+Each fails when its fix is undone (checked by breaking each fix).
+
+| Mistake | Test |
+| --- | --- |
+| Primary buttons grey | tests/ui/regressions.test.ts "primary buttons are blue" |
+| Empty lists not centred or greyed | regressions "empty lists are centred and greyed out" |
+| Web app mic meter still | regressions "the web app's mic meter moves" |
+| Host showed Connected, not Mic ready | tests/contract/core_player.rs "starting_a_new_join_keeps_the_mic_status" (logic moved from the desktop root into PlayerSession::start) |
+| Lobby layout, statuses, URL, removing, host tab, join layout, settings mic | tests/ui/ui-feedback.test.tsx |

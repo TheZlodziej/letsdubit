@@ -9,4 +9,5 @@ Full workflow: https://claude.ai/artifact/EYY2QZgULihfN4H5LrBs7v . Stack: https:
 - Tasks: key DUB-n, next = highest in docs/tasks/tasks.md + 1. Branch `feat/DUB-n-slug` from `dev`. First commit `docs(DUB-n): add design` with docs/tasks/<slug>/design.md. Commits `type(DUB-n): summary` (feat, fix, test, docs, refactor, chore, ci).
 - Phases: design.md, core.md (G1), failing tests + tests.md, gameplay-tests.md, plan.md (G2), implement, CI, gameplay test (G3, merge).
 - Never commit to main or dev directly. Ask before pushing or merging.
+- Every mistake Jakub points out gets a regression test that fails without the fix (CSS issues: test the stylesheet rule).
 - Tests: Rust unit tests inline (`#[cfg(test)]`); everything else under `tests/`. `pnpm test` must pass before a commit that claims a phase.

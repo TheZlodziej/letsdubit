@@ -10,7 +10,7 @@ use dto::{DraftDto, ProfileDto};
 use dubparty_codec_json::views::{LobbyJson, PlayerJson};
 use dubparty_codec_json::JsonCodec;
 use dubparty_core::host::HostSession;
-use dubparty_core::player::{PlayerSession, PlayerStatus};
+use dubparty_core::player::PlayerSession;
 use dubparty_core::ports::ProfileStore;
 use dubparty_core::profile::{save_profile, SaveError};
 use dubparty_core::session::Session;
@@ -76,15 +76,7 @@ fn host_view(state: State<AppState>) -> LobbyJson {
 #[tauri::command]
 fn player_join(state: State<AppState>, code: String, name: String) -> Result<(), String> {
     let p = state.profiles.load().map_err(|e| e.to_string())?.ok_or("Set up a profile first")?;
-    state.player.act(move |s| match s.view().status {
-        PlayerStatus::Connecting | PlayerStatus::Joined | PlayerStatus::Reconnecting => vec![],
-        _ => {
-            let mic = s.mic_ready();
-            *s = PlayerSession::new(p.relay_url, code, name, Device::Desktop, JsonCodec);
-            s.set_mic_ready(mic);
-            s.join()
-        }
-    });
+    state.player.act(move |s| s.start(p.relay_url, code, name));
     Ok(())
 }
 

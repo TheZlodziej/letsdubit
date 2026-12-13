@@ -46,7 +46,7 @@ pub struct PlayerView {
     pub people: Vec<Person>,
 }
 
-pub struct PlayerSession<C: Codec> {
+pub struct PlayerSession<C: Codec + Clone> {
     relay_url: String,
     code: Option<String>,
     typed_code: String,
@@ -62,7 +62,7 @@ pub struct PlayerSession<C: Codec> {
     attempt: usize,
 }
 
-impl<C: Codec> PlayerSession<C> {
+impl<C: Codec + Clone> PlayerSession<C> {
     pub fn new(relay_url: String, code: String, name: String, device: Device, codec: C) -> Self {
         Self {
             relay_url,
@@ -112,6 +112,18 @@ impl<C: Codec> PlayerSession<C> {
         }
     }
 
+    /// Joins another party with this session (keeping the mic status), unless
+    /// it is in one already.
+    pub fn start(&mut self, relay_url: String, code: String, name: String) -> Vec<Effect> {
+        if matches!(self.status, PlayerStatus::Connecting | PlayerStatus::Joined | PlayerStatus::Reconnecting) {
+            return vec![];
+        }
+        let mic = self.mic_ready;
+        *self = Self::new(relay_url, code, name, self.device, self.codec.clone());
+        self.mic_ready = mic;
+        self.join()
+    }
+
     pub fn mic_ready(&self) -> bool {
         self.mic_ready
     }
@@ -147,7 +159,7 @@ impl<C: Codec> PlayerSession<C> {
     }
 }
 
-impl<C: Codec> Session for PlayerSession<C> {
+impl<C: Codec + Clone> Session for PlayerSession<C> {
     fn connected(&mut self) -> Vec<Effect> {
         match (self.status, &self.code) {
             (PlayerStatus::Connecting | PlayerStatus::Reconnecting, Some(code)) => {
