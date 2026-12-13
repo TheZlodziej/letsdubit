@@ -667,6 +667,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dubparty-protocol"
+version = "0.1.0"
+
+[[package]]
 name = "dubparty-relay"
 version = "0.1.0"
 dependencies = [
