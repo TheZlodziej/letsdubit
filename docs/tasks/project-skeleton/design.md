@@ -8,7 +8,7 @@ Problem: there is no code yet. Every later task needs one place to add domain lo
 1. A developer clones the repo on Windows, macOS or Linux, installs the toolchain from the README and runs one command for the desktop app. A window opens with the DubParty wordmark on the app background, in light or dark to match the OS.
 2. The same developer runs one command for the browser player. The same screen opens in a browser tab, from the same UI code.
 3. Someone with only Docker installed starts the web client with one Docker Compose command and opens it in a browser on a port they can change in one place.
-4. A developer runs one build script and gets the desktop app built for their own OS.
+4. A developer with only Docker runs one build script. The desktop app is built inside a container, and the Linux and Windows builds land in one output folder on their machine.
 5. The developer runs one command for all tests. It passes on a clean checkout.
 6. A developer adds a third-party library to the client core or a shared library. The tests fail and say which rule broke.
 7. A push to the remote (once there is one) runs the same tests on Windows, macOS and Linux.
@@ -44,7 +44,8 @@ Approved by Jakub on 2026-12-13: `client/` (core, adapters, ui, desktop, web), `
 - HTTPS for the web client: comes with the relay compose and Caddy in DUB-2. On localhost, browsers allow the microphone over plain HTTP.
 - WebAssembly player core: arrives with the first player feature.
 - Any real screen from the design sheet besides the wordmark.
-- Installers, signing, release builds.
+- macOS build: Docker cannot produce one; it needs a Mac or a macOS CI runner later.
+- MSI installers, signing, release builds.
 
 ## Open questions
 
