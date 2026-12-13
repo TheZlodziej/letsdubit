@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import "./tokens/tokens.css";
 import "./components/app.css";
-import type { LobbyView, Platform, PlayerView, Profile, ProfileDraft, Theme } from "./ports";
+import type { LobbyView, Platform, PlayerView, Profile, ProfileDraft, RelayState, RelayWatch, Theme } from "./ports";
 import { StartScreen } from "./features/start/StartScreen";
 import { WelcomeScreen } from "./features/welcome/WelcomeScreen";
 import { TitleBar } from "./components/TitleBar";
@@ -35,6 +35,23 @@ function playerConnection(v: PlayerView): Connection {
   }
 }
 
+/** Outside a lobby, the sidebar shows whether the relay answers its pings. */
+function useRelay(relay: RelayWatch | undefined, url: string | undefined): RelayState | null {
+  const [state, setState] = useState<RelayState | null>(null);
+  useEffect(() => (relay && url ? relay.watch(url, setState) : undefined), [relay, url]);
+  return state;
+}
+
+function relayConnection(s: RelayState | null): Connection {
+  switch (s) {
+    case "online": return { label: "Connected", dot: "var(--ok)" };
+    case "connecting": return { label: "Connecting", dot: "var(--warn)" };
+    default: return OFFLINE;
+  }
+}
+
+const inSession = (s: string | undefined) => s === "connecting" || s === "open" || s === "joined" || s === "reconnecting";
+
 /** Desktop app: first launch, then Home, hosting and joining. */
 function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform, "profile">> }) {
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
@@ -45,6 +62,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const micOn = place === "join" || place === "settings" || (place === "lobby" && playing);
   const mic = useMic(micOn ? platform.mic : undefined, (r) => platform.player?.setMicReady(r), platform.micChoice);
 
+  const relay = useRelay(platform.relay, profile?.relayUrl);
   useEffect(() => { platform.profile.load().then(setProfile); }, [platform]);
   useEffect(() => platform.host?.subscribe(setLobby), [platform]);
   useEffect(() => {
@@ -91,7 +109,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   return (
     <Shell title={place === "lobby" && party ? `Lobby ${party}` : ""} window={platform} onHome={() => setPlace("projects")}
       sidebar={<Sidebar current={place} go={setPlace} party={party}
-        connection={playing ? playerConnection(player) : hostConnection(lobby)} />}>
+        connection={playing ? playerConnection(player) : inSession(lobby?.status) ? hostConnection(lobby) : relayConnection(relay)} />}>
       {content}
     </Shell>
   );
@@ -114,6 +132,7 @@ function Shell({ title, window, onHome, sidebar, children }:
 function BrowserApp({ platform }: { platform: Platform }) {
   const { player: port, names } = platform;
   const view = usePlayer(port);
+  const relay = useRelay(platform.relay, platform.relayUrl);
   const mic = useMic(platform.mic, (r) => port?.setMicReady(r), platform.micChoice);
   const [screen, setScreen] = useState<"join" | "lobby">("join");
   useEffect(() => { if (view.status === "joined") setScreen("lobby"); }, [view.status]);
@@ -122,7 +141,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
   return (
     <Shell title={joining ? "Join a party" : `Lobby ${view.code}`} window={platform}
       sidebar={<Sidebar current={joining ? "join" : "lobby"} go={() => {}} party={joining ? null : view.code}
-        connection={playerConnection(view)} library={false} />}>
+        connection={inSession(view.status) ? playerConnection(view) : relayConnection(relay)} library={false} />}>
       {joining
         ? <JoinScreen code={view.code || (platform.joinCode ?? "")} name={view.name || (names?.load() ?? "")} view={view} mic={mic}
             onJoin={(code, name) => { names?.save(name); void port?.join(code, name); }} />

@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { browserRelayWatch } from "../browser/relay";
 import type { HostPort, LobbyView, Platform, PlayerPort, PlayerView, ProfilePort, WindowPort } from "../../ports";
 import { browserClipboard, browserMic, browserMicChoice } from "../browser";
 
@@ -40,5 +41,5 @@ const windowControls: WindowPort = {
 };
 
 export function tauriPlatform(): Platform {
-  return { device: "desktop", clipboard: browserClipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), window: windowControls };
+  return { device: "desktop", clipboard: browserClipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), window: windowControls, relay: browserRelayWatch() };
 }

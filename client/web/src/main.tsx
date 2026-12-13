@@ -9,10 +9,11 @@ import init, { PlayerClient } from "./wasm/dubparty_wasm.js";
 import { relayUrl } from "./relay";
 
 await init();
-const player = wasmPlayer((relay, code, name) => new PlayerClient(relay, code, name), relayUrl());
+const relay = relayUrl();
+const player = wasmPlayer((url, code, name) => new PlayerClient(url, code, name), relay);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App platform={browserPlatform(player)} />
+    <App platform={browserPlatform(player, relay)} />
   </StrictMode>,
 );

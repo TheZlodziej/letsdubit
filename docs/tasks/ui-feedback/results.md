@@ -27,4 +27,5 @@ Each fails when its fix is undone (checked by breaking each fix).
 | Host-away message at the top of the browser lobby | regressions "connection problems show at the bottom, not the top" (screens/away-browser-dark.png) |
 | No way to hear your mic | regressions "microphone preview: record and play back, or hear yourself live" (screens/desk-testmic-*.png; recorded 2 s and played it back in the desktop app and in Edge) |
 | A test beep kept playing (my test browser had Hear myself on) | regressions "no mic sound plays unless you start it" |
+| Sidebar said Offline until a lobby was made | tests/ui/relay-status.test.tsx (the app pings the relay from launch; checked on desktop and in Edge: Connected at launch, Offline when the relay stopped, Connected when it came back) |
 | Lobby layout, statuses, URL, removing, host tab, join layout, settings mic | tests/ui/ui-feedback.test.tsx |

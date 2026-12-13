@@ -1,8 +1,7 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
   ClipboardPort, HostPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort,
-} from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -49,8 +48,19 @@ export class FakeWindow implements WindowPort {
 
 export const JAKUB: Profile = { name: "Jakub", relayUrl: "wss://dub.example.net/relay", theme: "dark", installId: "dp-7f3a-91c2-e04b" };
 
+export class FakeRelay implements RelayWatch {
+  watching: string[] = [];
+  on: ((s: RelayState) => void) | null = null;
+  stopped = 0;
+  watch(url: string, on: (s: RelayState) => void) {
+    this.watching.push(url);
+    this.on = on;
+    return () => { this.stopped++; this.on = null; };
+  }
+}
+
 export function desktop(profile: Profile | null = JAKUB) {
-  const p = { profile: new FakeProfile(profile), host: new FakeHost(), clipboard: new FakeClipboard(), window: new FakeWindow() };
+  const p = { profile: new FakeProfile(profile), host: new FakeHost(), clipboard: new FakeClipboard(), window: new FakeWindow(), relay: new FakeRelay() };
   const platform: Platform = { device: "desktop", ...p };
   return { platform, ...p };
 }
@@ -120,8 +130,8 @@ export class MemoryMicChoice implements MicChoice {
 
 /** A browser player opening the join link (or the start page when code is undefined). */
 export function browser(code?: string, lastName = "") {
-  const p = { player: new FakePlayer(), mic: new FakeMic(), clipboard: new FakeClipboard(), names: new MemoryNames(lastName), micChoice: new MemoryMicChoice() };
-  const platform: Platform = { device: "browser", joinCode: code, ...p };
+  const p = { player: new FakePlayer(), mic: new FakeMic(), clipboard: new FakeClipboard(), names: new MemoryNames(lastName), micChoice: new MemoryMicChoice(), relay: new FakeRelay() };
+  const platform: Platform = { device: "browser", joinCode: code, relayUrl: "ws://party.test/relay", ...p };
   return { platform, ...p };
 }
 

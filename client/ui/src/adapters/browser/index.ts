@@ -1,4 +1,5 @@
 // Browser platform: web APIs only (also used by the desktop WebView for the mic).
+import { browserRelayWatch } from "./relay";
 import type { ClipboardPort, MicChoice, MicClip, MicPort, NameStore, Platform, PlayerPort } from "../../ports";
 
 export const browserClipboard: ClipboardPort = {
@@ -135,7 +136,7 @@ export function joinCodeFrom(path: string): string | undefined {
   return m ? decodeURIComponent(m[1]) : undefined;
 }
 
-export function browserPlatform(player?: PlayerPort): Platform {
+export function browserPlatform(player?: PlayerPort, relayUrl?: string): Platform {
   return {
     device: "browser",
     clipboard: browserClipboard,
@@ -144,5 +145,7 @@ export function browserPlatform(player?: PlayerPort): Platform {
     names: browserNames(),
     micChoice: browserMicChoice(),
     joinCode: joinCodeFrom(location.pathname),
+    relay: browserRelayWatch(),
+    relayUrl,
   };
 }

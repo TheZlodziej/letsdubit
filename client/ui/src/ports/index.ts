@@ -136,6 +136,13 @@ export interface NameStore {
   save(name: string): void;
 }
 
+/** Whether the relay answers, checked from launch (ping and pong). */
+export type RelayState = "connecting" | "online" | "offline";
+export interface RelayWatch {
+  /** Watches the relay at url until the returned function is called. */
+  watch(url: string, on: (state: RelayState) => void): () => void;
+}
+
 export interface Platform {
   device: Device;
   clipboard: ClipboardPort;
@@ -146,6 +153,9 @@ export interface Platform {
   mic?: MicPort;
   names?: NameStore;
   micChoice?: MicChoice;
+  relay?: RelayWatch;
+  /** The relay a browser uses (desktop takes it from the profile). */
+  relayUrl?: string;
   /** From a join link (/j/KXR-428). */
   joinCode?: string;
 }
