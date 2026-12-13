@@ -199,3 +199,21 @@ describe("Copy browser link never copies the relay's websocket address (DUB-15)"
   });
 
 });
+
+describe("Settings sections stand out, with their settings in a table under each title (DUB-15)", () => {
+  it("gives each section a title and description, then a bordered table of rows", async () => {
+    const d = desktopPlayer();
+    const { container } = render(createElement(App, { platform: d.platform }));
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    const sections = [...container.querySelectorAll("section.set-group")];
+    expect(sections.map((s) => s.querySelector("h2")?.textContent)).toEqual(["Profile", "Connection", "Audio", "Appearance"]);
+    for (const s of sections) {
+      expect(s.querySelector(".set-desc")?.textContent).toBeTruthy();
+      expect(s.querySelectorAll(".set-table > .set-row").length).toBeGreaterThan(0);
+    }
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.set-h\{[^}]*font-size:1[5-9]px/);
+    expect(css).toMatch(/\.set-table\{[^}]*border:1px solid var\(--line\)/);
+    expect(css).toMatch(/\.set-table>\.set-row\+\.set-row\{[^}]*border-top/);
+  });
+});
