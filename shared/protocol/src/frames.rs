@@ -62,10 +62,26 @@ impl ErrorCode {
     }
 }
 
+/// What a player joined from, shown in the host's People list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Device {
+    Desktop = 0,
+    Browser = 1,
+}
+
+fn read_device(r: &mut Reader) -> Result<Device, DecodeError> {
+    match r.u8()? {
+        0 => Ok(Device::Desktop),
+        1 => Ok(Device::Browser),
+        _ => Err(DecodeError::Malformed),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlayerInfo {
     pub peer: PeerId,
     pub name: String,
+    pub device: Device,
     pub connected: bool,
 }
 
@@ -74,7 +90,7 @@ pub struct PlayerInfo {
 pub enum ClientFrame {
     CreateLobby { install_id: String },
     ResumeHost { code: String, host_token: String },
-    Join { code: String, name: String },
+    Join { code: String, name: String, device: Device },
     Send { to: Route, payload: Vec<u8> },
     Kick { peer: PeerId },
     Leave,
@@ -86,7 +102,7 @@ pub enum RelayFrame {
     LobbyCreated { code: String, host_token: String },
     HostResumed { code: String, players: Vec<PlayerInfo> },
     Joined { peer: PeerId, rejoined: bool },
-    PeerJoined { peer: PeerId, name: String, rejoined: bool },
+    PeerJoined { peer: PeerId, name: String, device: Device, rejoined: bool },
     PeerLeft { peer: PeerId },
     HostAway,
     HostBack,
@@ -142,7 +158,7 @@ impl ClientFrame {
         match self {
             Self::CreateLobby { install_id } => start(1).str(install_id),
             Self::ResumeHost { code, host_token } => start(2).str(code).str(host_token),
-            Self::Join { code, name } => start(3).str(code).str(name),
+            Self::Join { code, name, device } => start(3).str(code).str(name).u8(*device as u8),
             Self::Send { to, payload } => write_route(start(4), *to).bytes(payload),
             Self::Kick { peer } => start(5).u32(*peer),
             Self::Leave => start(6),
@@ -155,7 +171,7 @@ impl ClientFrame {
         let frame = match kind {
             1 => Self::CreateLobby { install_id: r.str()? },
             2 => Self::ResumeHost { code: r.str()?, host_token: r.str()? },
-            3 => Self::Join { code: r.str()?, name: r.str()? },
+            3 => Self::Join { code: r.str()?, name: r.str()?, device: read_device(&mut r)? },
             4 => Self::Send { to: read_route(&mut r)?, payload: r.bytes()? },
             5 => Self::Kick { peer: r.u32()? },
             6 => Self::Leave,
@@ -173,12 +189,12 @@ impl RelayFrame {
             Self::HostResumed { code, players } => {
                 let mut w = start(2).str(code).u32(players.len() as u32);
                 for p in players {
-                    w = w.u32(p.peer).str(&p.name).u8(p.connected as u8);
+                    w = w.u32(p.peer).str(&p.name).u8(p.device as u8).u8(p.connected as u8);
                 }
                 w
             }
             Self::Joined { peer, rejoined } => start(3).u32(*peer).u8(*rejoined as u8),
-            Self::PeerJoined { peer, name, rejoined } => start(4).u32(*peer).str(name).u8(*rejoined as u8),
+            Self::PeerJoined { peer, name, device, rejoined } => start(4).u32(*peer).str(name).u8(*device as u8).u8(*rejoined as u8),
             Self::PeerLeft { peer } => start(5).u32(*peer),
             Self::HostAway => start(6),
             Self::HostBack => start(7),
@@ -202,12 +218,12 @@ impl RelayFrame {
                 }
                 let mut players = Vec::with_capacity(n as usize);
                 for _ in 0..n {
-                    players.push(PlayerInfo { peer: r.u32()?, name: r.str()?, connected: read_bool(&mut r)? });
+                    players.push(PlayerInfo { peer: r.u32()?, name: r.str()?, device: read_device(&mut r)?, connected: read_bool(&mut r)? });
                 }
                 Self::HostResumed { code, players }
             }
             3 => Self::Joined { peer: r.u32()?, rejoined: read_bool(&mut r)? },
-            4 => Self::PeerJoined { peer: r.u32()?, name: r.str()?, rejoined: read_bool(&mut r)? },
+            4 => Self::PeerJoined { peer: r.u32()?, name: r.str()?, device: read_device(&mut r)?, rejoined: read_bool(&mut r)? },
             5 => Self::PeerLeft { peer: r.u32()? },
             6 => Self::HostAway,
             7 => Self::HostBack,

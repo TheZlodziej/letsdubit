@@ -1,12 +1,12 @@
 //! AC1-AC3: every frame round-trips; bad input is an error, never a panic.
 
-use dubparty_protocol::{ClientFrame, DecodeError, ErrorCode, PlayerInfo, RelayFrame, Route, MAX_FRAME, VERSION};
+use dubparty_protocol::{ClientFrame, DecodeError, Device, ErrorCode, PlayerInfo, RelayFrame, Route, MAX_FRAME, VERSION};
 
 fn client_frames() -> Vec<ClientFrame> {
     vec![
         ClientFrame::CreateLobby { install_id: "0b9c3c2e-6d1f-4a7e-9f43-0a1b2c3d4e5f".into() },
-        ClientFrame::ResumeHost { code: "K7QP2M".into(), host_token: "a".repeat(32) },
-        ClientFrame::Join { code: "K7QP2M".into(), name: "Zoë".into() },
+        ClientFrame::ResumeHost { code: "KXR428".into(), host_token: "a".repeat(32) },
+        ClientFrame::Join { code: "KXR428".into(), name: "Zoë".into(), device: Device::Browser },
         ClientFrame::Send { to: Route::Host, payload: vec![] },
         ClientFrame::Send { to: Route::Peer(7), payload: vec![1, 2, 3] },
         ClientFrame::Send { to: Route::AllPlayers, payload: vec![0; 200_000] },
@@ -17,16 +17,16 @@ fn client_frames() -> Vec<ClientFrame> {
 
 fn relay_frames() -> Vec<RelayFrame> {
     vec![
-        RelayFrame::LobbyCreated { code: "K7QP2M".into(), host_token: "b".repeat(32) },
+        RelayFrame::LobbyCreated { code: "KXR428".into(), host_token: "b".repeat(32) },
         RelayFrame::HostResumed {
-            code: "K7QP2M".into(),
+            code: "KXR428".into(),
             players: vec![
-                PlayerInfo { peer: 1, name: "Marta".into(), connected: true },
-                PlayerInfo { peer: 2, name: "Ola".into(), connected: false },
+                PlayerInfo { peer: 1, name: "Marta".into(), device: Device::Desktop, connected: true },
+                PlayerInfo { peer: 2, name: "Ola".into(), device: Device::Browser, connected: false },
             ],
         },
         RelayFrame::Joined { peer: 4, rejoined: true },
-        RelayFrame::PeerJoined { peer: 4, name: "Marta".into(), rejoined: false },
+        RelayFrame::PeerJoined { peer: 4, name: "Marta".into(), device: Device::Desktop, rejoined: false },
         RelayFrame::PeerLeft { peer: 4 },
         RelayFrame::HostAway,
         RelayFrame::HostBack,

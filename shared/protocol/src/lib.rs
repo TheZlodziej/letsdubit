@@ -8,7 +8,7 @@ mod rules;
 mod sha256;
 mod wire;
 
-pub use frames::{ClientFrame, DecodeError, ErrorCode, PeerId, PlayerInfo, RelayFrame, Route, HOST, MAX_FRAME, VERSION};
+pub use frames::{ClientFrame, DecodeError, Device, ErrorCode, PeerId, PlayerInfo, RelayFrame, Route, HOST, MAX_FRAME, VERSION};
 pub use payload::Payload;
 pub use rules::{display_code, name_key, normalize_code, validate_name, NameError, CODE_DIGITS, CODE_LEN, CODE_LETTERS, MAX_NAME_CHARS, MAX_PLAYERS};
 pub use sha256::{sha256, Sha256};
