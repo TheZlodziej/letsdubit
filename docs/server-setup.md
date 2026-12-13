@@ -51,6 +51,10 @@ Port 80 is needed for the HTTPS certificate and redirects to 443.
 5. Check it: `https://<domain>` opens the player page. The certificate is issued on first visit and renewed automatically.
 6. In the desktop app, set the relay server to `wss://<domain>/relay`. The app's Copy link then gives players `https://<domain>/j/<code>`.
 
+## Browser players on one computer
+
+The web client passes /relay on to the relay, so browsers find it on the web client's own address. To try it without a domain: start both compose files, set the desktop app's relay server to `ws://localhost:8080/relay`, then Copy link gives `http://localhost:8080/j/<code>`. If the relay is not on this computer, set `DUBPARTY_RELAY_UPSTREAM` in `deploy/web/.env` to its address, for example `relay.example.net:7777`.
+
 ## Connection drops
 
 Clients send a small keepalive every 10 seconds. The relay drops a client it has not heard from for 30 seconds, so a player whose network died shows as disconnected. A host who drops keeps the lobby for 5 minutes and the app takes it back on its own.

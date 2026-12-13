@@ -8,7 +8,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-2 | Relay skeleton: relay in Docker, server compose, HTTPS, setup guide | Ready to merge | feat/DUB-2-relay-skeleton | [relay-skeleton/](relay-skeleton/) |
 | DUB-3 | Shared protocol: messages, envelope, 256 KB chunking | Ready to merge | feat/DUB-3-shared-protocol | [shared-protocol/](shared-protocol/) |
 | DUB-4 | Host creates a lobby and gets a code (desktop host) | Ready to merge | feat/DUB-4-host-lobby | [host-lobby/](host-lobby/) |
-| DUB-5 | Players join by code with a unique name, rejoin keeps the place (desktop and browser) | Phase 6 | feat/DUB-5-player-join | [player-join/](player-join/) |
+| DUB-5 | Players join by code with a unique name, rejoin keeps the place (desktop and browser) | Ready to merge | feat/DUB-5-player-join | [player-join/](player-join/) |
 | DUB-6 | Import a video and make the playback proxy | Not started | | |
 | DUB-7 | Detect lines and characters (speech-to-text, speakers) | Not started | | |
 | DUB-8 | Line editor | Not started | | |
