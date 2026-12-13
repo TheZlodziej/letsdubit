@@ -15,6 +15,8 @@ interface Props {
   /** "KXR-428" while in a party. */
   party: string | null;
   connection: Connection;
+  /** Library and Settings: desktop only. */
+  library?: boolean;
 }
 
 function Item({ place, label, icon, current, go, open, disabled = false }:
@@ -29,7 +31,7 @@ function Item({ place, label, icon, current, go, open, disabled = false }:
 }
 
 /** App sidebar from the canvas (H1, H4): library, the current party, status, settings. */
-export function Sidebar({ current, go, party, connection }: Props) {
+export function Sidebar({ current, go, party, connection, library = true }: Props) {
   const [open, setOpen] = useState(true);
   const common = { current, go, open };
   const toggle = open ? "Collapse sidebar" : "Expand sidebar";
@@ -39,10 +41,14 @@ export function Sidebar({ current, go, party, connection }: Props) {
         style={{ color: "var(--muted)" }}>
         <Icon name="sidebar" /><span hidden={!open}>Collapse</span>
       </button>
-      <div className="sbh"><span hidden={!open}>Library</span></div>
-      <Item place="projects" label="Projects" icon="projects" {...common} />
-      <Item place="videos" label="Dubbed videos" icon="videos" {...common} />
-      <Item place="join" label="Join a party" icon="join" {...common} />
+      {library && (
+        <>
+          <div className="sbh"><span hidden={!open}>Library</span></div>
+          <Item place="projects" label="Projects" icon="projects" {...common} />
+          <Item place="videos" label="Dubbed videos" icon="videos" {...common} />
+          <Item place="join" label="Join a party" icon="join" {...common} />
+        </>
+      )}
       {party && (
         <>
           <div className="sbh"><span hidden={!open}>Party {party}</span></div>
@@ -56,7 +62,7 @@ export function Sidebar({ current, go, party, connection }: Props) {
         <span className="sb-dot-box"><span className="sb-dot" style={{ background: connection.dot }} /></span>
         <span hidden={!open} style={{ color: "var(--text-2)" }}>{connection.label}</span>
       </div>
-      <Item place="settings" label="Settings" icon="settings" {...common} />
+      {library && <Item place="settings" label="Settings" icon="settings" {...common} />}
     </nav>
   );
 }

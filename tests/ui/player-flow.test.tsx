@@ -117,8 +117,12 @@ describe("joining from the desktop app", () => {
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
     expect(((await screen.findByLabelText("Name")) as HTMLInputElement).value).toBe("Jakub");
     expect((screen.getByLabelText("Lobby code") as HTMLInputElement).value).toBe("KXR-428");
+    await waitFor(() => expect((screen.getByRole("button", { name: "Join party" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Join party" }));
     await waitFor(() => expect(d.player.joins).toEqual([{ code: "KXR-428", name: "Jakub" }]));
+    act(() => d.player.emit(JOINED));
+    expect(await screen.findByText("Waiting for Jakub to start")).toBeTruthy();
+    expect(screen.getByText("Lobby KXR-428")).toBeTruthy();
   });
 });
 
@@ -132,6 +136,6 @@ describe("H4 People from real players", () => {
       { peer: 2, name: "Marek", device: "desktop", connected: true, micReady: false },
     ] }));
     expect(await screen.findByText("Mic ready")).toBeTruthy();
-    expect(screen.getByText("Joined")).toBeTruthy();
+    expect(screen.getByText("Marek").parentElement!.textContent).toContain("Connected");
   });
 });

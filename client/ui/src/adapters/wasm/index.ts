@@ -1,0 +1,124 @@
+// Browser player: the Rust PlayerSession compiled to WebAssembly (client/wasm)
+// decides; this adapter owns the WebSocket and the timers and carries out
+// the effects it returns. The composition root passes in the wasm class, so
+// this file does not depend on the generated package.
+import type { PlayerPort, PlayerView } from "../../ports";
+
+/** The wasm `PlayerClient`: every call returns effects as JSON. */
+export interface PlayerCore {
+  join(): string;
+  connected(): string;
+  frame(bytes: Uint8Array): string;
+  connectionLost(): string;
+  retryDue(): string;
+  leave(): string;
+  setMicReady(ready: boolean): string;
+  view(): string;
+  free(): void;
+}
+
+export type MakeCore = (relayUrl: string, code: string, name: string) => PlayerCore;
+
+type Effect = { connect: string } | { send: number[] } | { retryAfterMs: number } | { disconnect: true };
+
+const PING_MS = 10_000;
+const SILENCE_MS = 30_000;
+const CONNECT_MS = 10_000;
+
+const IDLE: PlayerView = {
+  status: "idle", error: null, ended: null, code: "", name: "", me: null, hostAway: false, hostName: null, people: [],
+};
+
+export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
+  let core: PlayerCore | null = null;
+  let ws: WebSocket | null = null;
+  let micReady = false;
+  let view = IDLE;
+  const listeners = new Set<(v: PlayerView) => void>();
+  type Timer = ReturnType<typeof setTimeout> | undefined;
+  const timers: Record<"retry" | "ping" | "silence" | "connect", Timer> = { retry: undefined, ping: undefined, silence: undefined, connect: undefined };
+
+  const clear = (k: keyof typeof timers) => { clearTimeout(timers[k]); clearInterval(timers[k]); timers[k] = undefined; };
+
+  function hangUp() {
+    const old = ws;
+    ws = null;
+    clear("ping"); clear("silence"); clear("connect");
+    if (old) {
+      old.onopen = old.onmessage = old.onclose = old.onerror = null;
+      old.close();
+    }
+  }
+
+  function heard() {
+    clear("silence");
+    timers.silence = setTimeout(lost, SILENCE_MS);
+  }
+
+  function lost() {
+    hangUp();
+    if (core) apply(core.connectionLost());
+  }
+
+  function connect(url: string) {
+    hangUp();
+    let socket: WebSocket;
+    try {
+      socket = new WebSocket(url);
+    } catch {
+      return void queueMicrotask(lost);
+    }
+    ws = socket;
+    socket.binaryType = "arraybuffer";
+    timers.connect = setTimeout(lost, CONNECT_MS);
+    socket.onopen = () => {
+      clear("connect");
+      timers.ping = setInterval(() => socket.send("ping"), PING_MS);
+      heard();
+      if (core) apply(core.connected());
+    };
+    socket.onmessage = (e) => {
+      heard();
+      if (e.data instanceof ArrayBuffer && core) apply(core.frame(new Uint8Array(e.data)));
+    };
+    socket.onclose = socket.onerror = () => { if (ws === socket) lost(); };
+  }
+
+  function apply(json: string) {
+    for (const fx of JSON.parse(json) as Effect[]) {
+      if ("connect" in fx) connect(fx.connect);
+      else if ("send" in fx) ws?.send(new Uint8Array(fx.send));
+      else if ("retryAfterMs" in fx) {
+        clear("retry");
+        timers.retry = setTimeout(() => core && apply(core.retryDue()), fx.retryAfterMs);
+      } else hangUp();
+    }
+    if (core) view = JSON.parse(core.view()) as PlayerView;
+    for (const cb of listeners) cb(view);
+  }
+
+  return {
+    async join(code, name) {
+      if (view.status === "connecting" || view.status === "joined" || view.status === "reconnecting") return;
+      clear("retry");
+      hangUp();
+      core?.free();
+      core = make(relayUrl, code, name);
+      core.setMicReady(micReady);
+      apply(core.join());
+    },
+    async leave() {
+      clear("retry");
+      if (core) apply(core.leave());
+    },
+    setMicReady(ready) {
+      micReady = ready;
+      if (core) apply(core.setMicReady(ready));
+    },
+    subscribe(cb) {
+      listeners.add(cb);
+      cb(view);
+      return () => listeners.delete(cb);
+    },
+  };
+}

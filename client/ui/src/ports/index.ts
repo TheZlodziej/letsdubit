@@ -27,11 +27,13 @@ export interface ProfilePort {
 
 export type LobbyStatus = "idle" | "connecting" | "open" | "reconnecting" | "unreachable" | "closed";
 
+/** Someone in a lobby other than the host. */
 export interface Player {
   peer: number;
   name: string;
   device: Device;
   connected: boolean;
+  micReady: boolean;
 }
 
 export interface LobbyView {
@@ -61,10 +63,68 @@ export interface ClipboardPort {
   write(text: string): Promise<void>;
 }
 
+export type PlayerStatus = "idle" | "connecting" | "joined" | "reconnecting" | "unreachable" | "refused" | "ended";
+export type JoinError = "name_taken" | "name_invalid" | "no_such_lobby" | "lobby_full" | "outdated";
+export type EndReason = "lobby_closed" | "kicked";
+
+/** A player's side of a lobby. */
+export interface PlayerView {
+  status: PlayerStatus;
+  /** Set when status is "refused". */
+  error: JoinError | null;
+  /** Set when status is "ended". */
+  ended: EndReason | null;
+  /** "KXR-428". */
+  code: string;
+  name: string;
+  /** This player's peer id once joined. */
+  me: number | null;
+  hostAway: boolean;
+  hostName: string | null;
+  /** Everyone but the host, this player included. */
+  people: Player[];
+}
+
+/** Joining a lobby as a player (desktop and browser). */
+export interface PlayerPort {
+  join(code: string, name: string): Promise<void>;
+  leave(): Promise<void>;
+  /** Tells the host whether this player's mic works. */
+  setMicReady(ready: boolean): void;
+  /** Calls back now and on every change; returns an unsubscribe function. */
+  subscribe(listener: (view: PlayerView) => void): () => void;
+}
+
+export type MicState = "allowed" | "blocked" | "missing";
+
+export interface MicDevice {
+  id: string;
+  label: string;
+}
+
+export interface MicPort {
+  /** Opens a mic (null: the default one) and reports its level, 0 to 1, until close. */
+  open(deviceId: string | null, onLevel: (level: number) => void): Promise<MicState>;
+  /** The mics there are; labels only once allowed. */
+  devices(): Promise<MicDevice[]>;
+  close(): void;
+}
+
+/** The name a browser player used last time. */
+export interface NameStore {
+  load(): string;
+  save(name: string): void;
+}
+
 export interface Platform {
   device: Device;
   clipboard: ClipboardPort;
   profile?: ProfilePort;
   host?: HostPort;
   window?: WindowPort;
+  player?: PlayerPort;
+  mic?: MicPort;
+  names?: NameStore;
+  /** From a join link (/j/KXR-428). */
+  joinCode?: string;
 }

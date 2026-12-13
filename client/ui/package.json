@@ -6,7 +6,8 @@
     "./App": "./src/App.tsx",
     "./tokens.css": "./src/tokens/tokens.css",
     "./adapters/tauri": "./src/adapters/tauri/index.ts",
-    "./adapters/browser": "./src/adapters/browser/index.ts"
+    "./adapters/browser": "./src/adapters/browser/index.ts",
+    "./adapters/wasm": "./src/adapters/wasm/index.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.2.0",

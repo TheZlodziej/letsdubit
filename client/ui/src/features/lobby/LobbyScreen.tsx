@@ -59,7 +59,7 @@ export function LobbyScreen(props: Props) {
     { key: "host", name: `${profile.name} (you, host)`, device: "Desktop", status: "Ready", connected: true },
     ...view.players.map((p) => ({
       key: String(p.peer), name: p.name, device: p.device === "browser" ? "Browser" : "Desktop",
-      status: p.connected ? "Connected" : "Disconnected", connected: p.connected,
+      status: !p.connected ? "Disconnected" : p.micReady ? "Mic ready" : "Connected", connected: p.connected,
     })),
   ];
   return (

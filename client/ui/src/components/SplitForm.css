@@ -1,8 +1,8 @@
-/* H0 First launch, from the canvas's inline styles. */
-.welcome{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;min-height:0}
-.welcome-left{display:flex;flex-direction:column;justify-content:center;align-items:center;padding:0 56px;background:var(--surface);border-right:1px solid var(--line)}
-.welcome-fields{display:flex;flex-direction:column;gap:16px;width:100%;max-width:400px}
-.welcome-title{margin:0 0 8px;font-size:22px;font-weight:600;letter-spacing:-0.01em}
-.welcome-art-box{background-color:var(--bg);background-image:radial-gradient(color-mix(in oklab, var(--text) 9%, transparent) 1px, transparent 1px);background-size:20px 20px;display:flex;align-items:center;justify-content:center;overflow:hidden}
-.welcome-art{max-width:88%;height:auto}
-.welcome-footer{grid-column:1 / -1}
+/* Split form screens (H0 First launch, P1 Join): form left, art right. From the canvas. */
+.split{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;min-height:0}
+.split-left{display:flex;flex-direction:column;justify-content:center;align-items:center;padding:0 56px;background:var(--surface);border-right:1px solid var(--line)}
+.split-fields{display:flex;flex-direction:column;gap:16px;width:100%;max-width:400px}
+.split-title{margin:0 0 8px;font-size:22px;font-weight:600;letter-spacing:-0.01em}
+.split-art{background-color:var(--bg);background-image:radial-gradient(color-mix(in oklab, var(--text) 9%, transparent) 1px, transparent 1px);background-size:20px 20px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.split-art>svg{max-width:88%;height:auto}
+.split-footer{grid-column:1 / -1}

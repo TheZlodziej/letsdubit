@@ -1,5 +1,8 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
-import type { ClipboardPort, HostPort, LobbyView, Platform, Profile, ProfileDraft, ProfilePort, WindowPort } from "../../../client/ui/src/ports";
+import type {
+  ClipboardPort, HostPort, LobbyView, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
+  ProfilePort, WindowPort,
+} from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -50,7 +53,6 @@ export function desktop(profile: Profile | null = JAKUB) {
   return { platform, ...p };
 }
 
-import type { MicDevice, MicPort, MicState, PlayerPort, PlayerView, NameStore } from "../../../client/ui/src/ports";
 
 export const PLAYER_IDLE: PlayerView = {
   status: "idle", error: null, ended: null, code: "", name: "", me: null, hostAway: false, hostName: null, people: [],
