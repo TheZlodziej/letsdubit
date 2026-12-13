@@ -1,0 +1,10 @@
+[workspace]
+resolver = "3"
+members = [
+    "tests/architecture",
+]
+
+[workspace.package]
+edition = "2024"
+license = "UNLICENSED"
+publish = false

@@ -1,0 +1,10 @@
+[package]
+name = "architecture-tests"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Checks the dependency rule: client/core and shared/* use no third-party crates.
+[dependencies]
+serde_json = "1"
