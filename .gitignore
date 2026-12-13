@@ -1,0 +1,16 @@
+# Rust
+target/
+
+# Node
+node_modules/
+dist/
+
+# Environment
+.env
+!.env.example
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
