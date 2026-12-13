@@ -1,0 +1,38 @@
+// Same rules as client/core's profile module (both are tested against
+// tests/fixtures/profile-cases.json). The UI checks as you type; core checks on save.
+
+export type NameError = "empty" | "too_long" | "bad_character";
+export type RelayError = "empty" | "scheme" | "no_host";
+
+const MAX_NAME_CHARS = 24;
+
+export function checkName(raw: string): NameError | null {
+  const name = raw.trim();
+  if (name === "") return "empty";
+  if ([...name].length > MAX_NAME_CHARS) return "too_long";
+  // Same as Rust's char::is_control: C0 and C1 control characters.
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(name)) return "bad_character";
+  return null;
+}
+
+export function checkRelay(raw: string): RelayError | null {
+  const url = raw.trim();
+  if (url === "") return "empty";
+  const m = /^wss?:\/\//i.exec(url);
+  if (!m) return "scheme";
+  const host = url.slice(m[0].length).split("/")[0];
+  if (host === "" || /\s/.test(host)) return "no_host";
+  return null;
+}
+
+export const nameMessage: Record<NameError, string> = {
+  empty: "Type a name",
+  too_long: "Use 24 characters or fewer",
+  bad_character: "Use letters, numbers and spaces",
+};
+
+export const relayMessage: Record<RelayError, string> = {
+  empty: "Type the relay server address",
+  scheme: "Use an address that starts with ws:// or wss://",
+  no_host: "Add the server name after ws:// or wss://",
+};

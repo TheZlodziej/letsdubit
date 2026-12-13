@@ -1,10 +1,11 @@
-// Composition root for the desktop build: picks the adapters, then renders the shared UI.
+// Composition root for the desktop build: picks the Tauri adapters, then renders the shared UI.
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "@dubparty/ui/App";
+import { tauriPlatform } from "@dubparty/ui/adapters/tauri";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <App platform={tauriPlatform()} />
   </StrictMode>,
 );

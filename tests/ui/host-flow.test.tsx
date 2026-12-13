@@ -19,7 +19,9 @@ describe("first launch (H0)", () => {
 
   it("keeps Continue off and says why while a field is wrong", async () => {
     render(<App platform={desktop(null).platform} />);
-    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "" } });
+    const name = await screen.findByLabelText("Name");
+    fireEvent.change(name, { target: { value: "J" } });
+    fireEvent.change(name, { target: { value: "" } });
     fireEvent.change(screen.getByLabelText("Relay server"), { target: { value: "https://dub.example.net" } });
     expect((screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Type a name")).toBeTruthy();

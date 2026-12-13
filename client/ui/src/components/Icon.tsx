@@ -1,0 +1,45 @@
+// Line icons from the design canvas (Icons artboard): 24x24, square caps, mitred joins.
+
+const paths = {
+  minimise: <path d="M6 12h12" />,
+  maximise: <rect x="6" y="6" width="12" height="12" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  sidebar: (<><rect x="3" y="4" width="18" height="16" /><path d="M9 4v16" /></>),
+  projects: (<><rect x="3" y="5" width="18" height="14" /><path d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4" /></>),
+  videos: (<><rect x="3" y="5" width="18" height="14" /><path d="M10 9v6l5-3z" /></>),
+  join: <path d="M14 4h6v16h-6M10 8l4 4-4 4M14 12H3" />,
+  lobby: (<><circle cx="9" cy="9" r="3.5" /><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6" /><path d="M16 5.5a3.5 3.5 0 0 1 0 7M18 14c2 .8 3 2.8 3 6" /></>),
+  mic: (<><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></>),
+  result: (<><path d="M4 4h16v12H4zM8 20h8M12 16v4" /><path d="M10 7.5v5l4.5-2.5z" /></>),
+  settings: (<><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>),
+  search: (<><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></>),
+  plus: <path d="M12 5v14M5 12h14" />,
+  copy: (<><rect x="8" y="8" width="12" height="12" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>),
+  link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
+};
+
+export type IconName = keyof typeof paths;
+
+/** Window-control icons use a thinner stroke, as in the canvas's title bar. */
+export function Icon({ name, size = 16, thin = false }: { name: IconName; size?: number; thin?: boolean }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={thin ? 1.5 : 1.8}
+      strokeLinecap="square" strokeLinejoin="miter" aria-hidden="true">
+      {paths[name]}
+    </svg>
+  );
+}
+
+/** The DubParty mark: speech bubble with level bars (Brand artboard). */
+export function LogoMark({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+      <path fill="var(--primary)" d="M3 5h26v19H15l-6.5 5v-5H3z" />
+      <g fill="var(--on-primary)">
+        <rect x="9.5" y="11.5" width="3" height="6" />
+        <rect x="14.5" y="9" width="3" height="11" />
+        <rect x="19.5" y="12.5" width="3" height="4" />
+      </g>
+    </svg>
+  );
+}

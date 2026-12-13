@@ -6,7 +6,7 @@
     "dev:desktop": "pnpm --filter @dubparty/desktop dev",
     "dev:web": "pnpm --filter @dubparty/web dev",
     "test": "cargo test --workspace && vitest run --project unit",
-    "test:e2e": "vitest run --project e2e"
+    "test:e2e": "vitest run --project e2e --no-file-parallelism"
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.0",

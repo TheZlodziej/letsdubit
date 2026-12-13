@@ -10,5 +10,5 @@
     "resolveJsonModule": true,
     "types": ["node", "vitest/globals"]
   },
-  "include": ["tests", "vitest.config.ts"]
+  "include": ["tests", "client/ui/src", "vitest.config.ts"]
 }

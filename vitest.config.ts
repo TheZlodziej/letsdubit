@@ -23,7 +23,6 @@ export default defineConfig({
           globals: true,
           testTimeout: 60 * 60 * 1000,
           hookTimeout: 10 * 60 * 1000,
-          fileParallelism: false,
         },
       },
     ],
