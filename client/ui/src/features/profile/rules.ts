@@ -3,6 +3,7 @@
 
 export type NameError = "empty" | "too_long" | "bad_character";
 export type RelayError = "empty" | "scheme" | "no_host";
+export type WebError = "scheme" | "no_host";
 
 const MAX_NAME_CHARS = 24;
 
@@ -25,6 +26,17 @@ export function checkRelay(raw: string): RelayError | null {
   return null;
 }
 
+/** The browser join page address; empty is fine. */
+export function checkWeb(raw: string): WebError | null {
+  const url = raw.trim();
+  if (url === "") return null;
+  const m = /^https?:\/\//i.exec(url);
+  if (!m) return "scheme";
+  const host = url.slice(m[0].length).split("/")[0];
+  if (host === "" || /\s/.test(host)) return "no_host";
+  return null;
+}
+
 export const nameMessage: Record<NameError, string> = {
   empty: "Type a name",
   too_long: "Use 24 characters or fewer",
@@ -35,4 +47,9 @@ export const relayMessage: Record<RelayError, string> = {
   empty: "Type the relay server address",
   scheme: "Use an address that starts with ws:// or wss://",
   no_host: "Add the server name after ws:// or wss://",
+};
+
+export const webMessage: Record<WebError, string> = {
+  scheme: "Use an address that starts with http:// or https://",
+  no_host: "Add the server name after http:// or https://",
 };

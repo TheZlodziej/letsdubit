@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Profile, ProfileDraft, Theme } from "../../ports";
-import { checkName, checkRelay, nameMessage, relayMessage } from "../profile/rules";
+import { checkName, checkRelay, checkWeb, nameMessage, relayMessage, webMessage } from "../profile/rules";
 import { MicField } from "../join/JoinScreen";
 import type { Mic } from "../player";
 
@@ -10,17 +10,20 @@ const THEMES: [Theme, string][] = [["system", "System"], ["light", "Light"], ["d
 export function SettingsView({ profile, save, mic }: { profile: Profile; save: (d: ProfileDraft) => Promise<void>; mic?: Mic }) {
   const [name, setName] = useState(profile.name);
   const [relay, setRelay] = useState(profile.relayUrl);
+  const [web, setWeb] = useState(profile.webUrl);
+  const webErr = checkWeb(web);
   const nameErr = checkName(name);
   const relayErr = checkRelay(relay);
 
   const draft = (theme: Theme): ProfileDraft => ({
     name: nameErr ? profile.name : name.trim(),
     relayUrl: relayErr ? profile.relayUrl : relay.trim(),
+    webUrl: webErr ? profile.webUrl : web.trim(),
     theme,
   });
   const saveFields = () => {
     const d = draft(profile.theme);
-    if (d.name !== profile.name || d.relayUrl !== profile.relayUrl) void save(d);
+    if (d.name !== profile.name || d.relayUrl !== profile.relayUrl || d.webUrl !== profile.webUrl) void save(d);
   };
 
   return (
@@ -48,6 +51,15 @@ export function SettingsView({ profile, save, mic }: { profile: Profile; save: (
               <input id="s-relay" className="fld mono" type="url" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={relay}
                 aria-invalid={!!relayErr || undefined} onChange={(e) => setRelay(e.target.value)} onBlur={saveFields} />
               {relayErr && <span className="err">{relayMessage[relayErr]}</span>}
+            </div>
+            <div>
+              <label className="ilb" htmlFor="s-web">Browser join page</label>
+              <input id="s-web" className="fld mono" type="url" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={web}
+                placeholder="https://dub.example.net" aria-describedby="s-web-help"
+                aria-invalid={!!webErr || undefined} onChange={(e) => setWeb(e.target.value)} onBlur={saveFields} />
+              {webErr
+                ? <span className="err">{webMessage[webErr]}</span>
+                : <span id="s-web-help" className="lbl" style={{ display: "block", marginTop: 6 }}>Where browser players open the party, for Copy browser link. Leave empty if the relay address ends in /relay.</span>}
             </div>
           </section>
           {mic && (

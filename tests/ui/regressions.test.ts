@@ -164,3 +164,27 @@ describe("the microphone picker is as tall as the other fields (DUB-15)", () => 
     expect((pick as HTMLElement).style.height).toBe("");
   });
 });
+
+import { LobbyScreen } from "../../client/ui/src/features/lobby/LobbyScreen";
+import { FakeClipboard, JAKUB } from "./fakes/platform";
+
+describe("Copy browser link never copies the relay's websocket address (DUB-15)", () => {
+  const open = { status: "open" as const, code: "KXR-428", players: [] };
+
+  it("offers no browser link when the app doesn't know where the web client is", () => {
+    render(createElement(LobbyScreen, { view: { ...open, joinLink: null }, profile: JAKUB, clipboard: new FakeClipboard(), onHost: () => {}, onRemove: () => {} }));
+    expect(screen.queryByRole("button", { name: /Copy browser link/ })).toBeNull();
+  });
+
+  it("lets you set the browser join page in Settings", async () => {
+    const d = desktop();
+    render(createElement(App, { platform: d.platform }));
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    const web = screen.getByLabelText("Browser join page");
+    fireEvent.change(web, { target: { value: "ws://localhost:7777" } });
+    expect(screen.getByText("Use an address that starts with http:// or https://")).toBeTruthy();
+    fireEvent.change(web, { target: { value: "http://localhost:8080" } });
+    fireEvent.blur(web);
+    await waitFor(() => expect(d.profile.saved.at(-1)?.webUrl).toBe("http://localhost:8080"));
+  });
+});

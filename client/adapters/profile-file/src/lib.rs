@@ -21,6 +21,9 @@ impl ProfileFile {
 struct Stored {
     name: String,
     relay_url: String,
+    /// Older files have none.
+    #[serde(default)]
+    web_url: String,
     theme: String,
     install_id: String,
 }
@@ -50,14 +53,14 @@ impl ProfileStore for ProfileFile {
         };
         // A damaged file counts as no profile: the app asks again (first launch).
         let Ok(s) = serde_json::from_str::<Stored>(&text) else { return Ok(None) };
-        Ok(Profile::new(&s.name, &s.relay_url, theme_from(&s.theme), s.install_id).ok())
+        Ok(Profile::new(&s.name, &s.relay_url, &s.web_url, theme_from(&s.theme), s.install_id).ok())
     }
 
     fn save(&self, p: &Profile) -> io::Result<()> {
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let s = Stored { name: p.name.clone(), relay_url: p.relay_url.clone(), theme: theme_name(p.theme).into(), install_id: p.install_id.clone() };
+        let s = Stored { name: p.name.clone(), relay_url: p.relay_url.clone(), web_url: p.web_url.clone(), theme: theme_name(p.theme).into(), install_id: p.install_id.clone() };
         // Write then rename, so a crash never leaves half a file.
         let tmp = self.path.with_extension("json.tmp");
         std::fs::write(&tmp, serde_json::to_vec_pretty(&s).map_err(io::Error::other)?)?;
@@ -84,7 +87,7 @@ mod tests {
     fn saves_and_loads_a_profile() {
         let dir = temp_dir("roundtrip");
         let store = ProfileFile::in_folder(&dir);
-        let p = Profile::new("Zoë", "wss://dub.example.net/relay", Theme::Light, "dp-0000-1111-2222".into()).unwrap();
+        let p = Profile::new("Zoë", "wss://dub.example.net/relay", "http://localhost:8080", Theme::Light, "dp-0000-1111-2222".into()).unwrap();
         store.save(&p).unwrap();
         assert_eq!(store.load().unwrap(), Some(p));
         std::fs::remove_dir_all(dir).unwrap();

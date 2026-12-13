@@ -33,6 +33,7 @@ pub struct LobbyView {
 pub struct HostSession<C: Codec> {
     install_id: String,
     relay_url: String,
+    web_url: String,
     host_name: String,
     codec: C,
     status: Status,
@@ -44,14 +45,25 @@ pub struct HostSession<C: Codec> {
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, host_name, codec, status: Status::Idle, lobby: None, players: Vec::new(), attempt: 0 }
+        Self { install_id, relay_url, web_url: String::new(), host_name, codec, status: Status::Idle, lobby: None, players: Vec::new(), attempt: 0 }
+    }
+
+    /// Where browser players open the join page (see profile::join_link).
+    pub fn with_web_url(mut self, web_url: String) -> Self {
+        self.web_url = web_url;
+        self
+    }
+
+    /// The join page changed in Settings: an open party's link follows it.
+    pub fn set_web_url(&mut self, web_url: String) {
+        self.web_url = web_url;
     }
 
     pub fn view(&self) -> LobbyView {
         LobbyView {
             status: self.status,
             code: self.lobby.as_ref().map(|(c, _)| display_code(c)),
-            join_link: self.lobby.as_ref().map(|(c, _)| join_link(&self.relay_url, c)),
+            join_link: self.lobby.as_ref().and_then(|(c, _)| join_link(&self.relay_url, &self.web_url, c)),
             players: self.players.clone(),
         }
     }

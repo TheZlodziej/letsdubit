@@ -41,8 +41,15 @@ fn profile_load(state: State<AppState>) -> Result<Option<ProfileDto>, String> {
 
 #[tauri::command]
 fn profile_save(state: State<AppState>, draft: DraftDto) -> Result<ProfileDto, String> {
-    match save_profile(&state.profiles, &mut OsRandom, &draft.name, &draft.relay_url, dto::theme_from(&draft.theme)) {
-        Ok(p) => Ok(p.into()),
+    match save_profile(&state.profiles, &mut OsRandom, &draft.name, &draft.relay_url, &draft.web_url, dto::theme_from(&draft.theme)) {
+        Ok(p) => {
+            let web = p.web_url.clone();
+            state.host.act(move |s| {
+                s.set_web_url(web);
+                vec![]
+            });
+            Ok(p.into())
+        }
         Err(SaveError::Invalid(e)) => Err(format!("{e:?}")),
         Err(SaveError::Io(e)) => Err(format!("Can't save your settings: {e}")),
     }
@@ -52,7 +59,7 @@ fn profile_save(state: State<AppState>, draft: DraftDto) -> Result<ProfileDto, S
 fn host_start(state: State<AppState>) -> Result<(), String> {
     let p = state.profiles.load().map_err(|e| e.to_string())?.ok_or("Set up a profile first")?;
     state.host.act(move |s| {
-        let mut fresh = HostSession::new(p.install_id, p.relay_url, p.name, JsonCodec);
+        let mut fresh = HostSession::new(p.install_id, p.relay_url, p.name, JsonCodec).with_web_url(p.web_url);
         let fx = fresh.host();
         // Only start over when no party is running; host() is a no-op otherwise.
         if !fx.is_empty() {

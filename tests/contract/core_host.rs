@@ -178,3 +178,17 @@ fn the_host_can_remove_a_player_who_is_there() {
     s.frame(RelayFrame::PeerLeft { peer: 2 });
     assert_eq!(s.view().players, vec![]);
 }
+
+/// Jakub: "Copy browser link" gave the relay's websocket address. A bare relay
+/// has no web client, so there is no link until the join page is set, and
+/// setting it updates a party that is already open.
+#[test]
+fn a_bare_relay_gives_no_browser_link_until_the_join_page_is_set() {
+    let mut s = session("ws://localhost:7777");
+    s.host();
+    s.connected();
+    s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
+    assert_eq!(s.view().join_link, None);
+    s.set_web_url("http://localhost:8080".into());
+    assert_eq!(s.view().join_link.as_deref(), Some("http://localhost:8080/j/KXR-428"));
+}

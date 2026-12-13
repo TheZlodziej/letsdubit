@@ -45,7 +45,7 @@ function CodePanel({ view, profile, clipboard, onHost }: Props) {
       <span id="code" className="mono code">{view.code}</span>
       <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
         <button type="button" className="btn" aria-label="Copy lobby code" onClick={() => copy(view.code!, "Code copied")}><Icon name="copy" size={14} />Copy code</button>
-        <button type="button" className="btn" title="A link for players joining from a browser" onClick={() => copy(view.joinLink ?? "", "Link copied")}><Icon name="link" size={14} />Copy browser link</button>
+        {view.joinLink && <button type="button" className="btn" title="A link for players joining from a browser" onClick={() => copy(view.joinLink!, "Link copied")}><Icon name="link" size={14} />Copy browser link</button>}
         <span role="status" className="lbl" style={{ color: "var(--ok)" }}>{copied}</span>
       </span>
     </div>
