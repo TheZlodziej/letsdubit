@@ -7,19 +7,21 @@ Core sentence: A developer can clone the repo and run the desktop app, the brows
 AC1 Given a clean checkout with the toolchain installed, when the developer runs the desktop dev command, then a desktop window opens showing the DubParty wordmark.
 AC2 Given the same checkout, when the developer runs the web dev command, then a browser page shows the same wordmark from the same UI code.
 AC3 Given the OS is in dark (or light) mode, when the start screen opens, then its background and wordmark use the design sheet's dark (or light) tokens.
-AC4 Given a clean checkout, when the developer runs the test command, then all Rust and UI tests pass.
-AC5 Given a third-party crate is added to the domain crate, when the tests run, then they fail with a message naming the domain crate and the rule.
-AC6 Given UI code outside the adapters folder imports the desktop shell library, when the tests run, then they fail with a message naming the file and the rule.
-AC7 Given the CI config, when it runs on Windows, macOS and Linux, then it runs the same test command on each (checked once a remote exists).
+AC4 Given only Docker is installed, when the developer runs the web client's compose command, then the wordmark page is served on the port set in its .env file (8080 by default).
+AC5 Given the toolchain is installed, when the developer runs the desktop build script on Windows, macOS or Linux, then it produces the desktop app for that OS and prints where it is.
+AC6 Given a clean checkout, when the developer runs the test command, then all Rust and UI tests pass.
+AC7 Given a third-party crate is added to the client core or a shared library, when the tests run, then they fail with a message naming the crate and the rule.
+AC8 Given UI code outside the UI adapters folder imports the desktop shell library, when the tests run, then they fail with a message naming the file and the rule.
+AC9 Given the CI config, when it runs on Windows, macOS and Linux, then it runs the same test command on each (checked once a remote exists).
 
 ## In scope
 
-Rust workspace with an empty domain crate, desktop shell, React UI with design tokens and the wordmark screen, browser entry point, the two dependency-rule checks, CI config, LF line endings, CLAUDE.md with the short workflow.
+Rust and pnpm workspaces, an empty client core, desktop shell, React UI with design tokens and the wordmark screen, browser entry point, web client Docker image and its compose file, desktop build script (PowerShell and shell), the two dependency-rule checks, CI config, LF line endings, README run instructions, CLAUDE.md with the short workflow.
 
 ## Deferred to backlog
 
-Relay, Docker and server guide (first M2 task). WebAssembly player core (first player task). Release builds and signing.
+Relay, its compose file, Caddy/HTTPS and the server setup guide (DUB-2). WebAssembly player core (first player task). Installers, signing, release builds.
 
 ## Modules touched (rough)
 
-Workspace root, crates/domain, ui, apps/desktop, apps/web, .github/workflows, docs.
+Workspace root, client/core, client/ui, client/desktop, client/web, deploy/web, tools, .github/workflows, docs.

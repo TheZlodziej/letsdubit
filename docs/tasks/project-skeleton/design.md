@@ -7,12 +7,15 @@ Problem: there is no code yet. Every later task needs one place to add domain lo
 
 1. A developer clones the repo on Windows, macOS or Linux, installs the toolchain from the README and runs one command for the desktop app. A window opens with the DubParty wordmark on the app background, in light or dark to match the OS.
 2. The same developer runs one command for the browser player. The same screen opens in a browser tab, from the same UI code.
-3. The developer runs one command for all tests. It passes on a clean checkout.
-4. A developer adds a third-party library to the domain code. The tests fail and say which rule broke.
-5. A push to the remote (once there is one) runs the same tests on Windows, macOS and Linux.
+3. Someone with only Docker installed starts the web client with one Docker Compose command and opens it in a browser on a port they can change in one place.
+4. A developer runs one build script and gets the desktop app built for their own OS.
+5. The developer runs one command for all tests. It passes on a clean checkout.
+6. A developer adds a third-party library to the client core or a shared library. The tests fail and say which rule broke.
+7. A push to the remote (once there is one) runs the same tests on Windows, macOS and Linux.
 
 Edge flows:
-- Missing toolchain piece (no Rust, no pnpm): the README lists versions; the command fails with the tool's own message. No custom checks.
+- Missing toolchain piece (no Rust, no pnpm, no Docker): the README lists versions; the command fails with the tool's own message. No custom checks.
+- The chosen web port is taken: Compose fails with its own message; the README says how to change the port.
 - OS in light vs dark mode: the window follows it.
 
 ## Screens and states
@@ -28,12 +31,17 @@ No new components, colours, icons or font sizes. The token set is taken from the
 - Project data: none.
 - Network messages: none.
 - Adapters: none yet. The interface folders exist but are empty; the first feature that needs a port adds it with its adapter and fake.
-- Platform specifics: the desktop window on all three OSes; line endings kept as LF on Windows so diffs stay clean.
-- Providers: the desktop shell and the UI build tool, both already chosen in the stack doc. They sit only in the composition roots, not in domain code.
+- Platform specifics: the desktop window and build script on all three OSes; line endings kept as LF on Windows so diffs stay clean.
+- Providers: the desktop shell, the UI build tool and the static web server in the web client image. They sit only in composition roots and deploy files, never in the client core or shared libraries.
+
+## Folder layout
+
+Approved by Jakub on 2026-12-13: `client/` (core, adapters, ui, desktop, web), `server/` (relay), `shared/` (libraries both use, no third-party libraries), `tests/` (contract, integration, e2e, fixtures), `deploy/` (one compose per runnable part), `tools/`, `docs/`. Unit tests sit inside each Rust file; everything that crosses modules goes in `tests/`. Folders are created only when a task needs them.
 
 ## Non-goals
 
-- Relay server, Docker images and server setup guide: arrive with the first relay task (M2), when there is something to run.
+- Relay server, its Docker Compose file and the server setup guide: task DUB-2, so the compose file has a real server to run.
+- HTTPS for the web client: comes with the relay compose and Caddy in DUB-2. On localhost, browsers allow the microphone over plain HTTP.
 - WebAssembly player core: arrives with the first player feature.
 - Any real screen from the design sheet besides the wordmark.
 - Installers, signing, release builds.
