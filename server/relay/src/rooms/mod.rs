@@ -13,10 +13,10 @@ fn reply(msg: &Incoming) -> Option<Outgoing> {
 /// Serves one client until it disconnects.
 pub async fn serve_connection<C: Connection>(conn: &mut C) {
     while let Some(msg) = conn.recv().await {
-        if let Some(answer) = reply(&msg) {
-            if conn.send(answer).await.is_err() {
-                return;
-            }
+        if let Some(answer) = reply(&msg)
+            && conn.send(answer).await.is_err()
+        {
+            return;
         }
     }
 }

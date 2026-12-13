@@ -1,0 +1,18 @@
+# DubParty relay server. Run from this folder:
+#   cp .env.example .env    (optional, to change the port)
+#   docker compose up -d --build
+# See docs/server-setup.md.
+name: dubparty-server
+
+services:
+  relay:
+    build:
+      context: ../..
+      dockerfile: server/relay/Dockerfile
+    image: dubparty-relay
+    ports:
+      - "${DUBPARTY_RELAY_PORT:-7777}:7777"
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true

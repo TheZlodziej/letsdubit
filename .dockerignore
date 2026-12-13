@@ -4,3 +4,4 @@
 **/gen
 .git
 deploy/**/.env
+dist
