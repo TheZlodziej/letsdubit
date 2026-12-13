@@ -96,7 +96,7 @@ export function MicField({ mic }: { mic: Mic }) {
         <label htmlFor="mic">Microphone</label>
         {mic.state === "allowed" && <span style={{ color: "var(--ok)" }}>Allowed</span>}
       </span>
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}><MicPicker mic={mic} id="mic" /></div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}><MicPicker mic={mic} id="mic" test /></div>
     </div>
   );
 }

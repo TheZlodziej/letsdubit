@@ -76,3 +76,37 @@ describe("connection problems show at the bottom, not the top (DUB-15)", () => {
     expect(screen.queryByText("Waiting for Jakub to start")).toBeNull();
   });
 });
+
+import { act, fireEvent, waitFor } from "@testing-library/react";
+import { App } from "../../client/ui/src/App";
+import { browser, desktopPlayer } from "./fakes/platform";
+
+describe("microphone preview: record and play back, or hear yourself live (DUB-15)", () => {
+  it.each([
+    ["browser Join a party", () => { const b = browser("KXR-428"); render(createElement(App, { platform: b.platform })); return b.mic; }],
+    ["desktop Settings", () => {
+      const d = desktopPlayer();
+      render(createElement(App, { platform: d.platform }));
+      void screen.findByRole("link", { name: "Settings" }).then((l) => fireEvent.click(l));
+      return d.mic;
+    }],
+  ])("%s", async (_where, open) => {
+    const mic = open();
+    fireEvent.click(await screen.findByRole("button", { name: "Test mic" }));
+    expect(mic.recording).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Play back" }));
+    expect(mic.played).toBe(1);
+    expect(screen.getByText(/0:00 \/ 0:03/)).toBeTruthy();
+    act(() => mic.ended?.());
+    expect(await screen.findByRole("button", { name: "Record again" })).toBeTruthy();
+
+    const live = screen.getByRole("switch", { name: "Hear myself" });
+    fireEvent.click(live);
+    expect(mic.monitoring).toBe(true);
+    expect(live.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(live);
+    expect(mic.monitoring).toBe(false);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Play back" })).toBeTruthy());
+  });
+});

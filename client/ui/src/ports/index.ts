@@ -110,6 +110,18 @@ export interface MicPort {
   /** The mics there are; labels only once allowed. */
   devices(): Promise<MicDevice[]>;
   close(): void;
+  /** Test mic: records the open mic until stopRecording. */
+  startRecording(): void;
+  stopRecording(): Promise<MicClip>;
+  /** Hear yourself live (headphones advised). */
+  monitor(on: boolean): void;
+}
+
+/** A test recording, kept in memory only. */
+export interface MicClip {
+  seconds: number;
+  /** Plays it; returns a function that stops playing. */
+  play(onEnd: () => void): () => void;
 }
 
 /** The microphone picked last time (Settings, Join a party). */

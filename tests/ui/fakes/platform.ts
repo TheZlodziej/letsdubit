@@ -90,7 +90,20 @@ export class FakeMic implements MicPort {
     return this.state;
   }
   async devices() { return this.state === "allowed" ? this.list : []; }
-  close() { this.level = null; }
+  close() { this.level = null; this.monitoring = false; }
+  recording = false;
+  played = 0;
+  ended: (() => void) | null = null;
+  monitoring = false;
+  startRecording() { this.recording = true; }
+  async stopRecording() {
+    this.recording = false;
+    return {
+      seconds: 3,
+      play: (onEnd: () => void) => { this.played++; this.ended = onEnd; return () => { this.ended = null; }; },
+    };
+  }
+  monitor(on: boolean) { this.monitoring = on; }
 }
 
 export class MemoryNames implements NameStore {

@@ -9,6 +9,8 @@ export interface Mic {
   choose: (id: string) => void;
   /** 0 to 1. */
   level: number;
+  /** For Test mic and Hear myself. */
+  port?: MicPort;
 }
 
 /** Keeps a mic open while `port` is given, tells `onReady` whether it works, and remembers the pick. */
@@ -39,5 +41,5 @@ export function useMic(port: MicPort | undefined, onReady: (ready: boolean) => v
     choice?.save(id);
     setDevice(id);
   };
-  return { state, devices, device, choose, level };
+  return { state, devices, device, choose, level, port };
 }

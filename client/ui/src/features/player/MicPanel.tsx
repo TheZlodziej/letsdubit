@@ -1,4 +1,5 @@
 import type { Mic } from "./useMic";
+import { TestMic } from "./TestMic";
 
 const SEGMENTS = 20;
 
@@ -18,7 +19,7 @@ export const MIC_HELP: Record<Exclude<Mic["state"], "allowed">, string> = {
 };
 
 /** Device picker and level meter (P1 and P2). */
-export function MicPicker({ mic, id, label, meterHeight }: { mic: Mic; id?: string; label?: string; meterHeight?: number }) {
+export function MicPicker({ mic, id, label, meterHeight, test = false }: { mic: Mic; id?: string; label?: string; meterHeight?: number; test?: boolean }) {
   if (mic.state !== "allowed") return <span role="alert" className="lbl">{MIC_HELP[mic.state]}</span>;
   return (
     <>
@@ -28,6 +29,7 @@ export function MicPicker({ mic, id, label, meterHeight }: { mic: Mic; id?: stri
         {mic.devices.map((d) => <option key={d.id} value={d.id}>{d.label || "Microphone"}</option>)}
       </select>
       <Meter level={mic.level} label="Input level" height={meterHeight} />
+      {test && mic.port && <TestMic port={mic.port} />}
     </>
   );
 }

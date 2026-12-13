@@ -1,5 +1,5 @@
 // Browser platform: web APIs only (also used by the desktop WebView for the mic).
-import type { ClipboardPort, MicChoice, MicPort, NameStore, Platform, PlayerPort } from "../../ports";
+import type { ClipboardPort, MicChoice, MicClip, MicPort, NameStore, Platform, PlayerPort } from "../../ports";
 
 export const browserClipboard: ClipboardPort = {
   write: (text) => navigator.clipboard.writeText(text),
@@ -10,6 +10,10 @@ export function browserMic(): MicPort {
   let stream: MediaStream | null = null;
   let audio: AudioContext | null = null;
   let frame = 0;
+  let source: MediaStreamAudioSourceNode | null = null;
+  let recorder: MediaRecorder | null = null;
+  let monitoring = false;
+  let pending: ((r: { seconds: number; blob: Blob }) => void) | null = null;
   // Browsers start audio suspended until the page is used; resume on the first click or key.
   const wake = () => { void audio?.resume(); };
 
@@ -17,6 +21,10 @@ export function browserMic(): MicPort {
     cancelAnimationFrame(frame);
     removeEventListener("pointerdown", wake);
     removeEventListener("keydown", wake);
+    if (recorder?.state === "recording") recorder.stop();
+    recorder = null;
+    source = null;
+    monitoring = false;
     stream?.getTracks().forEach((t) => t.stop());
     void audio?.close();
     stream = null;
@@ -43,7 +51,9 @@ export function browserMic(): MicPort {
       }
       const analyser = audio.createAnalyser();
       analyser.fftSize = 1024;
-      audio.createMediaStreamSource(stream).connect(analyser);
+      source = audio.createMediaStreamSource(stream);
+      source.connect(analyser);
+      if (monitoring) source.connect(audio.destination);
       const samples = new Float32Array(analyser.fftSize);
       const tick = () => {
         analyser.getFloatTimeDomainData(samples);
@@ -62,6 +72,44 @@ export function browserMic(): MicPort {
         .map((d) => ({ id: d.deviceId, label: d.label }));
     },
     close,
+    startRecording() {
+      if (!stream) return;
+      void audio?.resume();
+      recorder = new MediaRecorder(stream);
+      const parts: Blob[] = [];
+      const started = performance.now();
+      recorder.ondataavailable = (e) => parts.push(e.data);
+      recorder.onstop = () => {
+        pending?.({ seconds: (performance.now() - started) / 1000, blob: new Blob(parts, { type: recorder?.mimeType || "audio/webm" }) });
+      };
+      recorder.start();
+    },
+    stopRecording() {
+      return new Promise<MicClip>((done) => {
+        pending = ({ seconds, blob }) => {
+          pending = null;
+          const url = URL.createObjectURL(blob);
+          done({
+            seconds,
+            play(onEnd) {
+              const el = new Audio(url);
+              el.onended = onEnd;
+              void el.play();
+              return () => { el.pause(); el.onended = null; };
+            },
+          });
+        };
+        if (recorder?.state === "recording") recorder.stop();
+        else pending({ seconds: 0, blob: new Blob() });
+      });
+    },
+    monitor(on) {
+      monitoring = on;
+      if (!source || !audio) return;
+      void audio.resume();
+      if (on) source.connect(audio.destination);
+      else try { source.disconnect(audio.destination); } catch { /* was not connected */ }
+    },
   };
 }
 
