@@ -2,7 +2,8 @@
 //!
 //! Rule: every package under `client/core` or `shared/` may depend only on
 //! other packages under `client/core` or `shared/`. Any other dependency
-//! (crates.io, git, or a path elsewhere) breaks the rule.
+//! (crates.io, git, or a path elsewhere) breaks the rule. Dev-dependencies
+//! (tests only) are allowed.
 
 use serde_json::Value;
 use std::path::Path;
@@ -83,6 +84,10 @@ pub fn violations(metadata: &Value) -> Vec<Violation> {
             continue;
         }
         for dep in pkg["dependencies"].as_array().into_iter().flatten() {
+            // Test-only crates never ship in the app.
+            if dep["kind"].as_str() == Some("dev") {
+                continue;
+            }
             let allowed = dep["path"]
                 .as_str()
                 .map(|p| is_pure(&relative_dir(&format!("{p}/Cargo.toml"), root)))

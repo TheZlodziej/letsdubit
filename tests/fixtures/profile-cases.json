@@ -1,0 +1,29 @@
+{
+  "names": [
+    { "input": "Jakub", "ok": true },
+    { "input": "  Ola  ", "ok": true },
+    { "input": "Zoë", "ok": true },
+    { "input": "", "ok": false, "error": "empty" },
+    { "input": "   ", "ok": false, "error": "empty" },
+    { "input": "xxxxxxxxxxxxxxxxxxxxxxxx", "ok": true },
+    { "input": "xxxxxxxxxxxxxxxxxxxxxxxxx", "ok": false, "error": "too_long" },
+    { "input": "a\u0007b", "ok": false, "error": "bad_character" }
+  ],
+  "relays": [
+    { "input": "ws://localhost:7777", "ok": true },
+    { "input": "wss://dub.example.net/relay", "ok": true },
+    { "input": "  wss://dub.example.net/relay  ", "ok": true },
+    { "input": "WSS://Dub.Example.net/relay", "ok": true },
+    { "input": "", "ok": false, "error": "empty" },
+    { "input": "https://dub.example.net/relay", "ok": false, "error": "scheme" },
+    { "input": "dub.example.net", "ok": false, "error": "scheme" },
+    { "input": "ws://", "ok": false, "error": "no_host" },
+    { "input": "ws:///relay", "ok": false, "error": "no_host" },
+    { "input": "ws://my host:7777", "ok": false, "error": "no_host" }
+  ],
+  "links": [
+    { "relay": "wss://dub.example.net/relay", "code": "KXR428", "link": "https://dub.example.net/j/KXR-428" },
+    { "relay": "ws://192.168.1.20:7777", "code": "KXR428", "link": "http://192.168.1.20:7777/j/KXR-428" },
+    { "relay": "wss://example.org/party/relay/", "code": "ABC234", "link": "https://example.org/party/j/ABC-234" }
+  ]
+}

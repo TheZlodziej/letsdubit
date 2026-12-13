@@ -1,6 +1,7 @@
 //! AC1, AC2 over a real WebSocket: start the relay on a free port and talk to it.
 
-use dubparty_relay::adapters::ws::WsListener;
+use dubparty_relay::adapters::{random::OsRandom, ws::WsListener};
+use dubparty_relay::rooms::{Hub, HOST_AWAY_LIMIT};
 use dubparty_relay::serve;
 use futures_util::{SinkExt, StreamExt};
 use std::time::Duration;
@@ -9,17 +10,22 @@ use tokio_tungstenite::{connect_async, tungstenite::Message};
 async fn start_relay() -> String {
     let listener = WsListener::bind("127.0.0.1:0").await.expect("bind");
     let addr = listener.local_addr();
-    tokio::spawn(serve(listener));
+    tokio::spawn(serve(listener, Hub::new(OsRandom, HOST_AWAY_LIMIT)));
     format!("ws://{addr}")
 }
 
 async fn next_text(ws: &mut (impl StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin)) -> String {
-    let msg = tokio::time::timeout(Duration::from_secs(5), ws.next())
-        .await
-        .expect("reply within 5 s")
-        .expect("connection open")
-        .expect("valid frame");
-    msg.into_text().expect("text frame").to_string()
+    loop {
+        let msg = tokio::time::timeout(Duration::from_secs(5), ws.next())
+            .await
+            .expect("reply within 5 s")
+            .expect("connection open")
+            .expect("valid frame");
+        // Binary frames are protocol answers (an error for the garbage below).
+        if let Message::Text(t) = msg {
+            return t.to_string();
+        }
+    }
 }
 
 #[tokio::test]

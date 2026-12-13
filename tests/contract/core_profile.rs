@@ -1,0 +1,59 @@
+//! DUB-4 AC2: profile rules, checked against the same cases as the UI.
+
+use dubparty_core::profile::{check_name, check_relay, join_link, Profile, ProfileError, RelayError, Theme};
+use dubparty_protocol::NameError;
+use serde_json::Value;
+
+fn cases() -> Value {
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/profile-cases.json")).unwrap();
+    serde_json::from_str(&text).unwrap()
+}
+
+#[test]
+fn names_follow_the_shared_cases() {
+    for c in cases()["names"].as_array().unwrap() {
+        let got = check_name(c["input"].as_str().unwrap());
+        let want = match c["error"].as_str() {
+            None => None,
+            Some("empty") => Some(NameError::Empty),
+            Some("too_long") => Some(NameError::TooLong),
+            Some("bad_character") => Some(NameError::BadCharacter),
+            Some(e) => panic!("unknown error {e}"),
+        };
+        assert_eq!(got.err(), want, "{c}");
+    }
+}
+
+#[test]
+fn relays_follow_the_shared_cases() {
+    for c in cases()["relays"].as_array().unwrap() {
+        let got = check_relay(c["input"].as_str().unwrap());
+        let want = match c["error"].as_str() {
+            None => None,
+            Some("empty") => Some(RelayError::Empty),
+            Some("scheme") => Some(RelayError::Scheme),
+            Some("no_host") => Some(RelayError::NoHost),
+            Some(e) => panic!("unknown error {e}"),
+        };
+        assert_eq!(got.err(), want, "{c}");
+    }
+}
+
+#[test]
+fn join_links_follow_the_shared_cases() {
+    for c in cases()["links"].as_array().unwrap() {
+        assert_eq!(
+            join_link(c["relay"].as_str().unwrap(), c["code"].as_str().unwrap()),
+            c["link"].as_str().unwrap(),
+            "{c}"
+        );
+    }
+}
+
+#[test]
+fn a_profile_is_built_from_checked_fields() {
+    let p = Profile::new(" Jakub ", " wss://dub.example.net/relay ", Theme::System, "install-1".into()).unwrap();
+    assert_eq!((p.name.as_str(), p.relay_url.as_str()), ("Jakub", "wss://dub.example.net/relay"));
+    let bad = Profile::new("", "https://x", Theme::Dark, "install-1".into()).unwrap_err();
+    assert_eq!(bad, ProfileError { name: Some(NameError::Empty), relay: Some(RelayError::Scheme) });
+}

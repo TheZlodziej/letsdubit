@@ -656,6 +656,10 @@ dependencies = [
 [[package]]
 name = "dubparty-core"
 version = "0.1.0"
+dependencies = [
+ "dubparty-protocol",
+ "serde_json",
+]
 
 [[package]]
 name = "dubparty-desktop"
@@ -674,7 +678,9 @@ version = "0.1.0"
 name = "dubparty-relay"
 version = "0.1.0"
 dependencies = [
+ "dubparty-protocol",
  "futures-util",
+ "getrandom 0.3.4",
  "tokio",
  "tokio-tungstenite",
 ]

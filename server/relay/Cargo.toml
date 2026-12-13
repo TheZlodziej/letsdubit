@@ -8,8 +8,10 @@ publish.workspace = true
 # rooms/ and ports/ use the standard library only (tests/architecture checks it).
 # Third-party crates are for adapters/ and main.rs.
 [dependencies]
+dubparty-protocol = { path = "../../shared/protocol" }
+getrandom = "0.3"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
 tokio-tungstenite = "0.30"
 
 [dev-dependencies]
@@ -22,3 +24,7 @@ path = "../../tests/integration/relay_ws.rs"
 [[test]]
 name = "relay_connection_contract"
 path = "../../tests/contract/relay_connection.rs"
+
+[[test]]
+name = "relay_lobby"
+path = "../../tests/integration/relay_lobby.rs"

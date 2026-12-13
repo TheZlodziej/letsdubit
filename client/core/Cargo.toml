@@ -7,3 +7,15 @@ publish.workspace = true
 
 # Domain and interfaces (ports). Standard library only: see tests/architecture.
 [dependencies]
+dubparty-protocol = { path = "../../shared/protocol" }
+
+[dev-dependencies]
+serde_json = "1"
+
+[[test]]
+name = "core_host"
+path = "../../tests/contract/core_host.rs"
+
+[[test]]
+name = "core_profile"
+path = "../../tests/contract/core_profile.rs"

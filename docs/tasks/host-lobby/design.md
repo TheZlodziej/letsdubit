@@ -10,7 +10,7 @@ Problem: before anyone can dub, the host needs a lobby on the relay and a code t
 3. Host a party: the app connects to the relay and asks for a lobby. The Lobby screen (H4) opens with the code in large type (KXR-428), Copy code, Copy link, and the People list with the host as "Jakub (you, host)", Desktop, Ready. The sidebar shows "Party KXR-428" with Lobby, Record and Result.
 4. Host loses the connection: the sidebar status turns to "Reconnecting". The app retries (1, 2, 4 ... up to 15 seconds apart) and takes the lobby back with its host token. Players see "Host is away" and then "Host is back" (DUB-5 shows it on their screens).
 5. Host is away for more than 5 minutes: the relay closes the lobby. The host's app says the lobby closed and offers to host a new one.
-6. Host leaves the party (Leave party in the Lobby footer): the relay closes the lobby at once and tells every player.
+6. Host closes the app: the app says Leave to the relay, which closes the lobby at once and tells every player. (The canvas has no Leave button, so closing the app is how a host ends a party.)
 7. Settings (H1 Settings): change name, relay server, theme (System, Light, Dark); see the computer ID.
 
 Edge flows:

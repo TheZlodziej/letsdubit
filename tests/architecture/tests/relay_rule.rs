@@ -16,8 +16,9 @@ fn rust_files(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// Crate roots a pure module may name in `use` paths.
-const ALLOWED: [&str; 6] = ["std", "core", "alloc", "crate", "super", "self"];
+/// Crate roots a pure module may name in `use` paths. `dubparty_protocol`
+/// is itself std-only (checked by dependency_rule).
+const ALLOWED: [&str; 7] = ["std", "core", "alloc", "crate", "super", "self", "dubparty_protocol"];
 
 fn external_uses(text: &str) -> Vec<String> {
     text.lines()

@@ -57,3 +57,16 @@ fn rule_ignores_packages_outside_core_and_shared() {
     });
     assert!(violations(&metadata).is_empty());
 }
+
+#[test]
+fn rule_allows_test_only_crates() {
+    let metadata = json!({
+        "workspace_root": "/repo",
+        "packages": [{
+            "name": "dubparty-core",
+            "manifest_path": "/repo/client/core/Cargo.toml",
+            "dependencies": [{ "name": "serde_json", "kind": "dev" }]
+        }]
+    });
+    assert!(violations(&metadata).is_empty());
+}
