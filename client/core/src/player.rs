@@ -112,6 +112,10 @@ impl<C: Codec> PlayerSession<C> {
         }
     }
 
+    pub fn mic_ready(&self) -> bool {
+        self.mic_ready
+    }
+
     /// The mic works (or stopped working). Sent to the host once joined.
     pub fn set_mic_ready(&mut self, ready: bool) -> Vec<Effect> {
         self.mic_ready = ready;

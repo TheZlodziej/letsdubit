@@ -36,6 +36,7 @@ COPY client client
 COPY shared shared
 COPY server server
 COPY tests/architecture tests/architecture
+COPY tests/bot tests/bot
 
 FROM toolchain-windows AS source-windows
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
@@ -53,6 +54,7 @@ COPY client client
 COPY shared shared
 COPY server server
 COPY tests/architecture tests/architecture
+COPY tests/bot tests/bot
 
 FROM source-linux AS build-linux
 ENV APPIMAGE_EXTRACT_AND_RUN=1

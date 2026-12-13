@@ -137,6 +137,7 @@ fn mic_status_goes_to_the_host_now_and_after_every_rejoin() {
     let codec = TableCodec::default();
     let mut s = session(&codec);
     assert_eq!(s.set_mic_ready(true), vec![], "not joined yet: remembered only");
+    assert!(s.mic_ready());
     s.join();
     s.connected();
     let fx = s.frame(RelayFrame::Joined { peer: 3, rejoined: false });

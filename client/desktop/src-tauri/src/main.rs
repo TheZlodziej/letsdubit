@@ -74,7 +74,9 @@ fn player_join(state: State<AppState>, code: String, name: String) -> Result<(),
     state.player.act(move |s| match s.view().status {
         PlayerStatus::Connecting | PlayerStatus::Joined | PlayerStatus::Reconnecting => vec![],
         _ => {
+            let mic = s.mic_ready();
             *s = PlayerSession::new(p.relay_url, code, name, Device::Desktop, JsonCodec);
+            s.set_mic_ready(mic);
             s.join()
         }
     });
