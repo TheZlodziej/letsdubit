@@ -335,10 +335,79 @@ describe("Leaving Settings right after Save does not ask (DUB-15)", () => {
   });
 });
 
+describe("Leaving while Save is still in progress does not ask (DUB-15)", () => {
+  it("clicks Save then Projects straight away", async () => {
+    const d = desktop();
+    let finish = () => {};
+    const save = d.profile.save.bind(d.profile);
+    d.profile.save = (draft) => new Promise((done) => { finish = () => done(save(draft)); });
+    render(createElement(App, { platform: d.platform }));
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Kuba" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("link", { name: "Projects" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await act(async () => finish());
+  });
+});
+
 describe("The leave dialog leaves the title bar free, so the window can still be moved (DUB-15)", () => {
   it("starts the dim layer below the title bar", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     const bar = css.match(/\.titlebar\{[^}]*height:(\d+)px/)![1];
     expect(css).toMatch(new RegExp(`\\.overlay\\{[^}]*inset:${bar}px 0 0`));
+  });
+});
+
+describe("After the host removes you, the sidebar shows the relay, not Offline, and no party (DUB-15)", () => {
+  it("desktop player", async () => {
+    const d = desktopPlayer();
+    render(createElement(App, { platform: d.platform }));
+    fireEvent.click(await screen.findByRole("link", { name: "Join a party" }));
+    act(() => d.relay.on?.("online"));
+    act(() => d.player.emit({ status: "joined", code: "YMG-548", name: "Sam" }));
+    act(() => d.player.emit({ status: "ended", ended: "kicked" }));
+    expect(await screen.findByText("The host removed you from the party.")).toBeTruthy();
+    const nav = screen.getByRole("navigation", { name: "App" });
+    expect(nav.textContent).toContain("Connected");
+    expect(nav.textContent).not.toContain("Offline");
+    expect(nav.textContent).not.toContain("Party YMG-548");
+  });
+
+  it("browser player", async () => {
+    const b = browser("YMG-548", "Ola");
+    render(createElement(App, { platform: b.platform }));
+    act(() => b.relay.on?.("online"));
+    act(() => b.player.emit({ status: "joined", code: "YMG-548", name: "Ola" }));
+    act(() => b.player.emit({ status: "ended", ended: "kicked" }));
+    expect(await screen.findByText("The host removed you from the party.")).toBeTruthy();
+    const nav = screen.getByRole("navigation", { name: "App" });
+    expect(nav.textContent).toContain("Connected");
+    expect(nav.textContent).not.toContain("Party YMG-548");
+  });
+});
+
+describe("The browser link base drops a trailing slash when saved, as the app stores it (DUB-15)", () => {
+  it("shows and saves it without the slash", async () => {
+    const d = desktop();
+    render(createElement(App, { platform: d.platform }));
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    fireEvent.change(screen.getByLabelText("Browser link base"), { target: { value: "https://party.example.net/" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Saved");
+    expect(d.profile.saved.at(-1)?.webUrl).toBe("https://party.example.net");
+    expect((screen.getByLabelText("Browser link base") as HTMLInputElement).value).toBe("https://party.example.net");
+  });
+});
+
+describe("The host's status bar says when the connection drops (DUB-15)", () => {
+  it.each([
+    ["reconnecting", "Connection lost. Reconnecting…"],
+    ["unreachable", "Can't reach the relay server. Check it in Settings."],
+  ] as const)("%s", (status, text) => {
+    const { container } = render(createElement(LobbyScreen, {
+      view: { status, code: "KXR-428", joinLink: null, players: [] },
+      profile: JAKUB, clipboard: new FakeClipboard(), onHost: () => {}, onRemove: () => {} }));
+    expect(container.querySelector("footer [role=status]")?.textContent).toBe(text);
   });
 });

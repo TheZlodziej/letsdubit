@@ -105,7 +105,11 @@ export function LobbyScreen(props: Props) {
         <div role="status" className="footer-status">
           {copied
             ? <span style={{ fontSize: 12, color: copied.startsWith("Couldn't") ? "var(--rec-text)" : "var(--ok)" }}>{copied}</span>
-            : <span style={{ fontSize: 12, color: "var(--muted)" }}>✕ No project picked</span>}
+            : view.status === "reconnecting"
+              ? <span style={{ fontSize: 12, color: "var(--warn)" }}>Connection lost. Reconnecting…</span>
+              : view.status === "unreachable"
+                ? <span style={{ fontSize: 12, color: "var(--rec-text)" }}>Can't reach the relay server. Check it in Settings.</span>
+                : <span style={{ fontSize: 12, color: "var(--muted)" }}>✕ No project picked</span>}
         </div>
         <button type="button" className="btn pri" disabled>Start recording</button>
       </footer>

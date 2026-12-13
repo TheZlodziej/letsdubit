@@ -50,6 +50,7 @@ function relayConnection(s: RelayState | null): Connection {
   }
 }
 
+const isLive = (s: string) => s === "joined" || s === "reconnecting";
 const inSession = (s: string | undefined) => s === "connecting" || s === "open" || s === "joined" || s === "reconnecting";
 
 /** Desktop app: first launch, then Home, hosting and joining. */
@@ -59,6 +60,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [lobby, setLobby] = useState<LobbyView | null>(null);
   const player = usePlayer(platform.player);
   const playing = inLobby(player);
+  // Still in the party (not removed or ended): the sidebar shows it and its connection.
+  const live = isLive(player.status);
   const micOn = place === "join" || place === "settings" || (place === "lobby" && playing);
   const mic = useMic(micOn ? platform.mic : undefined, (r) => platform.player?.setMicReady(r), platform.micChoice);
 
@@ -85,7 +88,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     setPlace("lobby");
   };
   const hosting = lobby && lobby.status !== "idle" ? lobby : null;
-  const party = playing ? player.code : hosting?.code ?? null;
+  const party = live ? player.code : hosting?.code ?? null;
 
   let content;
   switch (place) {
@@ -113,7 +116,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   return (
     <Shell title={place === "lobby" && party ? `Lobby ${party}` : ""} window={platform} onHome={() => go("projects")}
       sidebar={<Sidebar current={place} go={go} party={party}
-        connection={playing ? playerConnection(player) : inSession(lobby?.status) ? hostConnection(lobby) : relayConnection(relay)} />}>
+        connection={live ? playerConnection(player) : inSession(lobby?.status) ? hostConnection(lobby) : relayConnection(relay)} />}>
       {content}
       {leavingTo && (
         <LeaveDialog onStay={() => setLeavingTo(null)}
@@ -148,7 +151,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
 
   return (
     <Shell title={joining ? "Join a party" : `Lobby ${view.code}`} window={platform}
-      sidebar={<Sidebar current={joining ? "join" : "lobby"} go={() => {}} party={joining ? null : view.code}
+      sidebar={<Sidebar current={joining ? "join" : "lobby"} go={() => {}} party={joining || !isLive(view.status) ? null : view.code}
         connection={inSession(view.status) ? playerConnection(view) : relayConnection(relay)} library={false} />}>
       {joining
         ? <JoinScreen code={view.code || (platform.joinCode ?? "")} name={view.name || (names?.load() ?? "")} view={view} mic={mic}

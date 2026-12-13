@@ -43,16 +43,18 @@ export function SettingsView({ profile, save, newId, mic, onDirty }: {
     e.preventDefault();
     if (!dirty || nameErr || relayErr || webErr) return;
     setSaving(true);
+    onDirty(false); // Save was pressed: leaving now, mid-save, should not ask
     try {
-      const draft = { name: name.trim(), relayUrl: relay.trim(), webUrl: web.trim(), theme };
+      const draft = { name: name.trim(), relayUrl: relay.trim(), webUrl: web.trim().replace(/\/+$/, ""), theme };
       await save(draft);
       setKept(draft);
       setName(name.trim());
       setRelay(relay.trim());
-      setWeb(web.trim());
+      setWeb(draft.webUrl);
       setStatus("Saved");
     } catch (err) {
       setStatus(`Couldn't save: ${String(err)}`);
+      onDirty(true);
     } finally {
       setSaving(false);
     }

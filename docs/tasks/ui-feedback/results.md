@@ -43,4 +43,5 @@ Each fails when its fix is undone (checked by breaking each fix).
 | Leaving right after Save still asked "Leave without saving?" | regressions "Leaving Settings right after Save does not ask"; e2e desktop-app |
 | The leave dialog covered the title bar, so the window could not be moved | regressions "The leave dialog leaves the title bar free" (screens/leave-dialog-titlebar-dark.png) |
 | Tests never ran the real app | e2e desktop-app: builds the desktop exe, starts it with an older saved profile, opens every tab, saves Settings and leaves, and fails on any page error |
+| Feature test found: link base kept its slash, prompt right after Save, removed player saw Offline and the party, host had no connection status | regressions "trailing slash", "still in progress", "sidebar shows the relay", "host's status bar says when the connection drops"; see feature-test.md |
 | Lobby layout, statuses, URL, removing, host tab, join layout, settings mic | tests/ui/ui-feedback.test.tsx |
