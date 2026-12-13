@@ -20,7 +20,7 @@ PlayerSession, game messages and codec, WASM bridge, browser and desktop player 
 
 ## Deferred to backlog
 
-Cast on P1 before joining; Test mic and playback (DUB-11); Kick button.
+Test mic and playback (DUB-11); Kick button.
 
 ## Modules touched (rough)
 

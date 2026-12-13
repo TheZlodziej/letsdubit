@@ -1,14 +1,28 @@
 //! DUB-4 AC3, AC4, AC6: the host's lobby session, without any network.
 
-use dubparty_core::host::{Effect, HostSession, Status};
-use dubparty_protocol::{ClientFrame, Device, ErrorCode, PlayerInfo, RelayFrame};
+#[path = "support/table_codec.rs"]
+mod table_codec;
+
+use dubparty_core::game::{GameMessage, Person};
+use dubparty_core::host::{HostSession, Status};
+use dubparty_core::session::{Effect, Session};
+use dubparty_protocol::{ClientFrame, Device, ErrorCode, PlayerInfo, RelayFrame, Route};
 use std::time::Duration;
+use table_codec::{deliver, sent_message, TableCodec};
+
+fn session(relay: &str) -> HostSession<TableCodec> {
+    HostSession::new("install-1".into(), relay.into(), "Jakub".into(), TableCodec::default())
+}
+
+fn person(peer: u32, name: &str, device: Device, connected: bool, mic_ready: bool) -> Person {
+    Person { peer, name: name.into(), device, connected, mic_ready }
+}
 
 const CODE: &str = "KXR428";
 const TOKEN: &str = "0123456789abcdef0123456789abcdef";
 
-fn open_session() -> HostSession {
-    let mut s = HostSession::new("install-1".into(), "wss://dub.example.net/relay".into());
+fn open_session() -> HostSession<TableCodec> {
+    let mut s = session("wss://dub.example.net/relay");
     s.host();
     s.connected();
     s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
@@ -17,7 +31,7 @@ fn open_session() -> HostSession {
 
 #[test]
 fn hosting_connects_then_asks_for_a_lobby() {
-    let mut s = HostSession::new("install-1".into(), "ws://localhost:7777".into());
+    let mut s = session("ws://localhost:7777");
     assert_eq!(s.view().status, Status::Idle);
     assert_eq!(s.host(), vec![Effect::Connect("ws://localhost:7777".into())]);
     assert_eq!(s.view().status, Status::Connecting);
@@ -34,7 +48,7 @@ fn the_lobby_opens_with_a_display_code_and_link() {
 
 #[test]
 fn an_unreachable_relay_is_reported_and_can_be_retried() {
-    let mut s = HostSession::new("install-1".into(), "ws://nowhere:1".into());
+    let mut s = session("ws://nowhere:1");
     s.host();
     assert_eq!(s.connection_lost(), vec![]);
     assert_eq!(s.view().status, Status::Unreachable);
@@ -87,10 +101,7 @@ fn players_are_tracked_from_relay_frames() {
     assert!(v.players[0].connected && !v.players[1].connected);
     s.frame(RelayFrame::PeerLeft { peer: 1 });
     s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: true });
-    assert_eq!(
-        s.view().players,
-        vec![PlayerInfo { peer: 2, name: "Sam".into(), device: Device::Desktop, connected: true }]
-    );
+    assert_eq!(s.view().players, vec![person(2, "Sam", Device::Desktop, true, false)]);
 }
 
 #[test]
@@ -101,8 +112,8 @@ fn resuming_replaces_the_player_list() {
     s.retry_due();
     s.connected();
     let players = vec![PlayerInfo { peer: 3, name: "Marek".into(), device: Device::Desktop, connected: true }];
-    s.frame(RelayFrame::HostResumed { code: CODE.into(), players: players.clone() });
-    assert_eq!(s.view().players, players);
+    s.frame(RelayFrame::HostResumed { code: CODE.into(), players });
+    assert_eq!(s.view().players, vec![person(3, "Marek", Device::Desktop, true, false)]);
 }
 
 #[test]
@@ -119,4 +130,41 @@ fn a_late_drop_after_leaving_does_nothing() {
     s.leave();
     assert_eq!(s.connection_lost(), vec![]);
     assert_eq!(s.view().status, Status::Idle);
+}
+
+#[test]
+fn every_change_in_people_is_sent_to_all_players() {
+    let codec = TableCodec::default();
+    let mut s = HostSession::new("install-1".into(), "ws://x".into(), "Jakub".into(), codec.clone());
+    s.host();
+    s.connected();
+    s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
+    let fx = s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+    let [Effect::Send(f)] = &fx[..] else { panic!("{fx:?}") };
+    assert_eq!(
+        sent_message(&codec, f),
+        Some((
+            Route::AllPlayers,
+            GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![person(1, "Ola", Device::Browser, true, false)] }
+        ))
+    );
+    assert_eq!(s.frame(RelayFrame::PeerAway { peer: 1 }).len(), 1);
+    assert_eq!(s.frame(RelayFrame::PeerLeft { peer: 1 }).len(), 1);
+}
+
+#[test]
+fn a_player_reporting_mic_ready_shows_and_is_shared() {
+    let codec = TableCodec::default();
+    let mut s = HostSession::new("install-1".into(), "ws://x".into(), "Jakub".into(), codec.clone());
+    s.host();
+    s.connected();
+    s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+    let fx = s.frame(deliver(&codec, 1, &GameMessage::PlayerStatus { mic_ready: true }));
+    assert!(s.view().players[0].mic_ready);
+    let [Effect::Send(f)] = &fx[..] else { panic!("{fx:?}") };
+    let Some((_, GameMessage::LobbyState { players, .. })) = sent_message(&codec, f) else { panic!() };
+    assert!(players[0].mic_ready);
+    // Garbage from a player changes nothing.
+    assert_eq!(s.frame(RelayFrame::Deliver { from: 1, payload: vec![9, 9] }), vec![]);
 }

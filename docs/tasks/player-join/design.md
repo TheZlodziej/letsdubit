@@ -37,10 +37,9 @@ Edge flows:
 
 ## Non-goals
 
-- Showing the cast on P1 before joining (the canvas shows it): the player has no data from the host before joining. P2 shows it once there are characters (DUB-9).
 - Test mic, play back, hear myself (DUB-11, with recording).
 - Kick button for the host (no place for it on the canvas yet).
 
 ## Open questions
 
-- None. Chosen: the player's browser keeps the last name in local storage.
+- None. Chosen: the player's browser keeps the last name in local storage. In the browser the sidebar has only the party and the status (no library or settings: those are desktop things).

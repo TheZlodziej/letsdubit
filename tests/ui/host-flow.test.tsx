@@ -103,8 +103,8 @@ describe("hosting a party (H4)", () => {
   it("lists joined players with their device and status", async () => {
     const d = await hostParty();
     act(() => d.host.emit({ players: [
-      { peer: 1, name: "Ola", device: "browser", connected: true },
-      { peer: 2, name: "Sam", device: "desktop", connected: false },
+      { peer: 1, name: "Ola", device: "browser", connected: true, micReady: false },
+      { peer: 2, name: "Sam", device: "desktop", connected: false, micReady: false },
     ] }));
     expect(screen.getByText("Ola")).toBeTruthy();
     expect(screen.getByText("Browser")).toBeTruthy();

@@ -49,3 +49,64 @@ export function desktop(profile: Profile | null = JAKUB) {
   const platform: Platform = { device: "desktop", ...p };
   return { platform, ...p };
 }
+
+import type { MicDevice, MicPort, MicState, PlayerPort, PlayerView, NameStore } from "../../../client/ui/src/ports";
+
+export const PLAYER_IDLE: PlayerView = {
+  status: "idle", error: null, ended: null, code: "", name: "", me: null, hostAway: false, hostName: null, people: [],
+};
+
+export class FakePlayer implements PlayerPort {
+  joins: { code: string; name: string }[] = [];
+  leaves = 0;
+  mic: boolean[] = [];
+  private listeners = new Set<(v: PlayerView) => void>();
+  view: PlayerView = PLAYER_IDLE;
+  async join(code: string, name: string) { this.joins.push({ code, name }); this.emit({ status: "connecting", code, name }); }
+  async leave() { this.leaves++; }
+  setMicReady(ready: boolean) { this.mic.push(ready); }
+  subscribe(cb: (v: PlayerView) => void) {
+    this.listeners.add(cb);
+    cb(this.view);
+    return () => this.listeners.delete(cb);
+  }
+  emit(v: Partial<PlayerView>) {
+    this.view = { ...this.view, ...v };
+    for (const cb of this.listeners) cb(this.view);
+  }
+}
+
+export class FakeMic implements MicPort {
+  constructor(public state: MicState = "allowed", public list: MicDevice[] = [{ id: "usb", label: "USB headset microphone" }, { id: "built-in", label: "Built-in microphone" }]) {}
+  level: ((l: number) => void) | null = null;
+  opened: (string | null)[] = [];
+  async open(deviceId: string | null, onLevel: (l: number) => void) {
+    this.opened.push(deviceId);
+    this.level = onLevel;
+    return this.state;
+  }
+  async devices() { return this.state === "allowed" ? this.list : []; }
+  close() { this.level = null; }
+}
+
+export class MemoryNames implements NameStore {
+  constructor(public name = "") {}
+  load() { return this.name; }
+  save(n: string) { this.name = n; }
+}
+
+/** A browser player opening the join link (or the start page when code is undefined). */
+export function browser(code?: string, lastName = "") {
+  const p = { player: new FakePlayer(), mic: new FakeMic(), clipboard: new FakeClipboard(), names: new MemoryNames(lastName) };
+  const platform: Platform = { device: "browser", joinCode: code, ...p };
+  return { platform, ...p };
+}
+
+/** The desktop app with player and mic ports too. */
+export function desktopPlayer(profile: Profile | null = JAKUB) {
+  const d = desktop(profile);
+  const player = new FakePlayer();
+  const mic = new FakeMic();
+  const platform: Platform = { ...d.platform, player, mic };
+  return { ...d, platform, player, mic };
+}
