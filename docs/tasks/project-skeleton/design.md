@@ -8,7 +8,7 @@ Problem: there is no code yet. Every later task needs one place to add domain lo
 1. A developer clones the repo on Windows, macOS or Linux, installs the toolchain from the README and runs one command for the desktop app. A window opens with the DubParty wordmark on the app background, in light or dark to match the OS.
 2. The same developer runs one command for the browser player. The same screen opens in a browser tab, from the same UI code.
 3. Someone with only Docker installed starts the web client with one Docker Compose command and opens it in a browser on a port they can change in one place.
-4. A developer with only Docker runs one build script. The desktop app is built inside a container, and the Linux and Windows builds land in one output folder on their machine.
+4. A developer with only Docker, on Windows or Linux, runs the build script with -Linux, -Windows or both. The desktop app is built inside Docker, and only the finished installers land in dist/desktop/<os>/. Nothing else is left behind: no containers, no intermediate images, no temporary files.
 5. The developer runs one command for all tests. It passes on a clean checkout.
 6. A developer adds a third-party library to the client core or a shared library. The tests fail and say which rule broke.
 7. A push to the remote (once there is one) runs the same tests on Windows, macOS and Linux.
