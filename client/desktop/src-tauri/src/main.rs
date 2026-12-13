@@ -6,19 +6,24 @@
 
 mod dto;
 
-use dto::{DraftDto, ProfileDto};
+use dto::{DraftDto, ProfileDto, ProjectDto};
 use dubparty_codec_json::views::{LobbyJson, PlayerJson};
 use dubparty_codec_json::JsonCodec;
 use dubparty_core::host::HostSession;
 use dubparty_core::player::PlayerSession;
 use dubparty_core::ports::ProfileStore;
 use dubparty_core::profile::{new_computer_id, save_profile, Profile, SaveError};
+use dubparty_core::project::{finish_import, list_projects, remove_project, start_import, ImportError, Project, ProjectState};
+use dubparty_ffmpeg::Ffmpeg;
+use dubparty_project_folder::ProjectFolder;
+use dubparty_system_clock::SystemClock;
 use dubparty_core::session::Session;
 use dubparty_os_random::OsRandom;
 use dubparty_profile_file::ProfileFile;
 use dubparty_protocol::Device;
 use dubparty_relay_ws::WsConnector;
 use dubparty_runtime::{channel, run, Handle};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
@@ -32,6 +37,21 @@ struct AppState {
     lobby: Arc<Mutex<LobbyJson>>,
     player: Handle<Player>,
     player_view: Arc<Mutex<PlayerJson>>,
+    /// Where projects go (Settings, Storage), kept in `projects-folder.txt`.
+    projects_root: Mutex<PathBuf>,
+    data: PathBuf,
+    /// Projects whose playback copy is being made right now.
+    importing: Arc<Mutex<Vec<String>>>,
+}
+
+fn ffmpeg() -> Ffmpeg {
+    Ffmpeg::new(std::env::var_os("DUBPARTY_FFMPEG_DIR").unwrap_or_default())
+}
+
+impl AppState {
+    fn store(&self) -> ProjectFolder {
+        ProjectFolder::new(self.projects_root.lock().unwrap().clone())
+    }
 }
 
 /// Copy browser link's default base, set when building the app
@@ -131,6 +151,81 @@ fn player_view(state: State<AppState>) -> PlayerJson {
     state.player_view.lock().unwrap().clone()
 }
 
+#[tauri::command]
+fn projects_list(state: State<AppState>) -> Result<Vec<ProjectDto>, String> {
+    let running = state.importing.lock().unwrap().clone();
+    let list = list_projects(&state.store(), &running).map_err(|e| format!("Can't read the projects folder: {e}"))?;
+    Ok(list.iter().map(|p| ProjectDto::new(p, None)).collect())
+}
+
+/// Makes the playback copy on its own thread, sending `project` events.
+fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mutex<Vec<String>>>, p: Project) {
+    importing.lock().unwrap().push(p.id.clone());
+    std::thread::spawn(move || {
+        let row = p.clone();
+        let mut last = None;
+        let done = finish_import(&store, &ffmpeg(), &SystemClock, p, &mut |n| {
+            if last != Some(n) {
+                last = Some(n);
+                let _ = app.emit("project", ProjectDto::new(&row, Some(n)));
+            }
+        });
+        importing.lock().unwrap().retain(|id| *id != row.id);
+        let p = match done {
+            Ok(p) => p,
+            Err(_) => Project { state: ProjectState::Unfinished, ..row },
+        };
+        let _ = app.emit("project", ProjectDto::new(&p, None));
+    });
+}
+
+#[tauri::command]
+fn project_create(app: AppHandle, state: State<AppState>, path: String) -> Result<ProjectDto, String> {
+    let store = state.store();
+    let p = match start_import(&store, &ffmpeg(), &SystemClock, &mut OsRandom, std::path::Path::new(&path)) {
+        Ok(p) => p,
+        Err(ImportError::MediaMissing) => return Err("FFmpeg is missing. Install it, then try again.".into()),
+        Err(ImportError::Io(e)) => return Err(format!("Can't create the project: {e}")),
+    };
+    let row = ProjectDto::new(&p, Some(0));
+    import_in_background(app, store, state.importing.clone(), p);
+    Ok(row)
+}
+
+#[tauri::command]
+fn project_retry(app: AppHandle, state: State<AppState>, id: String) -> Result<ProjectDto, String> {
+    if !dubparty_core::ports::Media::available(&ffmpeg()) {
+        return Err("FFmpeg is missing. Install it, then try again.".into());
+    }
+    let store = state.store();
+    let p = list_projects(&store, &[]).map_err(|e| e.to_string())?.into_iter().find(|p| p.id == id).ok_or("That project is gone")?;
+    let row = ProjectDto::new(&Project { state: ProjectState::Copying, ..p.clone() }, Some(0));
+    import_in_background(app, store, state.importing.clone(), p);
+    Ok(row)
+}
+
+#[tauri::command]
+fn project_remove(state: State<AppState>, id: String) -> Result<(), String> {
+    if state.importing.lock().unwrap().contains(&id) {
+        return Err("Wait for the playback copy to finish".into());
+    }
+    remove_project(&state.store(), &id).map_err(|e| format!("Can't remove the project: {e}"))
+}
+
+#[tauri::command]
+fn projects_folder(state: State<AppState>) -> String {
+    state.projects_root.lock().unwrap().display().to_string()
+}
+
+#[tauri::command]
+fn projects_set_folder(state: State<AppState>, path: String) -> Result<String, String> {
+    let dir = PathBuf::from(&path);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Can't use that folder: {e}"))?;
+    std::fs::write(state.data.join("projects-folder.txt"), &path).map_err(|e| format!("Can't save the folder: {e}"))?;
+    *state.projects_root.lock().unwrap() = dir;
+    Ok(path)
+}
+
 /// Runs a session; keeps its latest view for `*_view` and emits it as `event`.
 fn spawn<S: Session + Send + 'static, V: serde::Serialize + Clone + Send + 'static>(
     app: &AppHandle,
@@ -161,9 +256,24 @@ fn main() {
             let (host, lobby) = spawn(app.handle(), idle_host, "lobby", |s: &Host| LobbyJson::from(&s.view()));
             let idle_player = PlayerSession::new(String::new(), String::new(), String::new(), Device::Desktop, JsonCodec);
             let (player, player_view) = spawn(app.handle(), idle_player, "player", |s: &Player| PlayerJson::from(&s.view()));
-            app.manage(AppState { profiles: ProfileFile::in_folder(data), host, lobby, player, player_view });
+            let projects_root = std::fs::read_to_string(data.join("projects-folder.txt"))
+                .ok()
+                .map(|s| PathBuf::from(s.trim()))
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| data.join("projects"));
+            app.manage(AppState {
+                profiles: ProfileFile::in_folder(&data),
+                host,
+                lobby,
+                player,
+                player_view,
+                projects_root: Mutex::new(projects_root),
+                data,
+                importing: Arc::default(),
+            });
             Ok(())
         })
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             profile_load, profile_save, profile_new_id,
             host_start,
@@ -172,7 +282,8 @@ fn main() {
             player_join,
             player_leave,
             player_mic,
-            player_view
+            player_view,
+            projects_list, project_create, project_retry, project_remove, projects_folder, projects_set_folder
         ])
         .build(tauri::generate_context!())
         .expect("failed to start DubParty");

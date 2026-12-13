@@ -1,6 +1,6 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
-  ClipboardPort, HostPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
+  ClipboardPort, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
   ProfilePort, WindowPort, RelayState, RelayWatch } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
@@ -67,8 +67,46 @@ export class FakeRelay implements RelayWatch {
   }
 }
 
+export class FakeProjects implements ProjectsPort {
+  rows: Project[] = [];
+  created: string[] = [];
+  retried: string[] = [];
+  removed: string[] = [];
+  failCreate: string | null = null;
+  where = "C:\\Users\\jakub\\AppData\\Roaming\\DubParty\\projects";
+  listeners: ((p: Project) => void)[] = [];
+  async list() { return [...this.rows]; }
+  async create(path: string) {
+    if (this.failCreate) throw this.failCreate;
+    this.created.push(path);
+    const name = path.split(/[\\/]/).pop()!.replace(/\.[^.]*$/, "");
+    const p: Project = { id: `p${this.created.length}`, name, lengthMs: null, editedMs: Date.now(), state: "copying", percent: 0 };
+    this.rows.unshift(p);
+    return p;
+  }
+  async retry(id: string) { this.retried.push(id); return this.update(id, { state: "copying", percent: 0 }); }
+  async remove(id: string) { this.removed.push(id); this.rows = this.rows.filter((r) => r.id !== id); }
+  subscribe(l: (p: Project) => void) { this.listeners.push(l); return () => { this.listeners = this.listeners.filter((x) => x !== l); }; }
+  async folder() { return this.where; }
+  async setFolder(path: string) { this.where = path; return path; }
+  /** Sends a progress or finished row, as the desktop's events do. */
+  update(id: string, change: Partial<Project>) {
+    const p = { ...this.rows.find((r) => r.id === id)!, ...change };
+    this.rows = this.rows.map((r) => (r.id === id ? p : r));
+    for (const l of this.listeners) l(p);
+    return p;
+  }
+}
+
+export class FakePicker implements PickerPort {
+  next: string | null = "C:\\videos\\space-pirates-ep4.mkv";
+  nextFolder: string | null = "D:\\Dubbing";
+  async video() { return this.next; }
+  async folder() { return this.nextFolder; }
+}
+
 export function desktop(profile: Profile | null = JAKUB) {
-  const p = { profile: new FakeProfile(profile), host: new FakeHost(), clipboard: new FakeClipboard(), window: new FakeWindow(), relay: new FakeRelay() };
+  const p = { profile: new FakeProfile(profile), host: new FakeHost(), clipboard: new FakeClipboard(), window: new FakeWindow(), relay: new FakeRelay(), projects: new FakeProjects(), picker: new FakePicker() };
   const platform: Platform = { device: "desktop", ...p };
   return { platform, ...p };
 }

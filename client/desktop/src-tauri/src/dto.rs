@@ -41,3 +41,28 @@ impl From<Profile> for ProfileDto {
         Self { name: p.name, relay_url: p.relay_url, web_url: p.web_url, theme, install_id: p.install_id }
     }
 }
+
+/// A project row for the UI; `percent` while the playback copy is being made.
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectDto {
+    id: String,
+    name: String,
+    length_ms: Option<u64>,
+    edited_ms: u64,
+    state: &'static str,
+    percent: Option<u8>,
+}
+
+impl ProjectDto {
+    pub fn new(p: &dubparty_core::project::Project, percent: Option<u8>) -> Self {
+        use dubparty_core::project::ProjectState::*;
+        let state = match p.state {
+            Copying => "copying",
+            Ready => "ready",
+            Unreadable => "unreadable",
+            Unfinished => "unfinished",
+        };
+        Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent }
+    }
+}

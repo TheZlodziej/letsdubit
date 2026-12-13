@@ -148,6 +148,37 @@ export interface RelayWatch {
   watch(url: string, on: (state: RelayState) => void): () => void;
 }
 
+export type ProjectState = "copying" | "ready" | "unreadable" | "unfinished";
+
+/** A project row (DUB-6). `percent` while the playback copy is being made. */
+export interface Project {
+  id: string;
+  name: string;
+  lengthMs: number | null;
+  editedMs: number;
+  state: ProjectState;
+  percent: number | null;
+}
+
+/** The host's projects, kept on the desktop. */
+export interface ProjectsPort {
+  list(): Promise<Project[]>;
+  /** Starts importing the video at `path`; the row comes back at once. */
+  create(path: string): Promise<Project>;
+  retry(id: string): Promise<Project>;
+  remove(id: string): Promise<void>;
+  /** Progress and finished rows. */
+  subscribe(listener: (p: Project) => void): () => void;
+  folder(): Promise<string>;
+  setFolder(path: string): Promise<string>;
+}
+
+/** System file and folder pickers; null when cancelled. */
+export interface PickerPort {
+  video(): Promise<string | null>;
+  folder(): Promise<string | null>;
+}
+
 export interface Platform {
   device: Device;
   clipboard: ClipboardPort;
@@ -159,6 +190,8 @@ export interface Platform {
   names?: NameStore;
   micChoice?: MicChoice;
   relay?: RelayWatch;
+  projects?: ProjectsPort;
+  picker?: PickerPort;
   /** The relay a browser uses (desktop takes it from the profile). */
   relayUrl?: string;
   /** From a join link (/j/KXR-428). */
