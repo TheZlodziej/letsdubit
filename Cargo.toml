@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
 members = [
+    "client/adapters/os-random",
+    "client/adapters/profile-file",
+    "client/adapters/relay-ws",
     "client/core",
     "client/desktop/src-tauri",
     "server/relay",
