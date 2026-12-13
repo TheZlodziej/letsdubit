@@ -1,0 +1,76 @@
+# Server setup
+
+The relay connects hosts and players. It keeps lobbies in memory, forwards messages and stores no files. The web client lets players join from a browser. Both run in Docker on one Linux server.
+
+## Requirements
+
+- 64-bit Linux, for example Ubuntu 24.04 or Debian 12.
+- 1 vCPU, 512 MB RAM and 1 GB disk.
+- Docker Engine with the Compose plugin ([install guide](https://docs.docker.com/engine/install/)).
+- A public IP address, or a port forward on your router.
+- For browser players: a domain name (a free dynamic-DNS name works) pointing at the server. Browsers only allow the microphone over HTTPS.
+- Bandwidth: every clip and take passes through the relay once. A 3-second line is about 290 KB.
+
+## Ports
+
+| Setup | Open to the internet | Clients connect to |
+| --- | --- | --- |
+| Desktop players only | 7777/tcp (`DUBPARTY_RELAY_PORT`) | `ws://<server-ip>:7777` |
+| With browser players | 80/tcp and 443/tcp; keep 7777 and 8080 closed | browser: `https://<domain>`, desktop: `wss://<domain>/relay` |
+
+Port 80 is needed for the HTTPS certificate and redirects to 443.
+
+## Start
+
+1. Install Docker Engine and the Compose plugin.
+2. Copy the repository to the server: `git clone <repo> dubparty && cd dubparty`.
+3. Start the relay:
+
+   ```
+   cd deploy/server
+   cp .env.example .env
+   docker compose up -d --build
+   ```
+
+4. Check it: `docker compose ps` shows the relay as `healthy`, and `docker compose logs relay` shows `relay: listening on 0.0.0.0:7777`.
+5. Open the port: `sudo ufw allow 7777/tcp` (or your cloud provider's firewall).
+
+## HTTPS for browser players
+
+1. Point your domain at the server.
+2. Set the domain:
+
+   ```
+   cd deploy/web
+   cp .env.example .env
+   ```
+
+   In `.env`, set `DUBPARTY_DOMAIN=<your domain>`. Leave `DUBPARTY_RELAY_UPSTREAM=host.docker.internal:7777` if the relay runs on the same server; change the port if you changed `DUBPARTY_RELAY_PORT`.
+3. Start the web client with HTTPS: `docker compose --profile https up -d --build`.
+4. Open the ports: `sudo ufw allow 80/tcp && sudo ufw allow 443/tcp`. Close 7777 if only browsers and `wss://` clients connect: `sudo ufw delete allow 7777/tcp`.
+5. Check it: `https://<domain>` opens the player page. The certificate is issued on first visit and renewed automatically.
+
+## Change the port
+
+The relay always listens on 7777 inside its container. `DUBPARTY_RELAY_PORT` in `deploy/server/.env` decides the port on the server.
+
+1. Set `DUBPARTY_RELAY_PORT=9000` in `deploy/server/.env`.
+2. `docker compose up -d` in `deploy/server` (recreates the container on the new port).
+3. `sudo ufw allow 9000/tcp && sudo ufw delete allow 7777/tcp`.
+4. Players use `ws://<server-ip>:9000`. With HTTPS, also set `DUBPARTY_RELAY_UPSTREAM=host.docker.internal:9000` in `deploy/web/.env` and run `docker compose --profile https up -d` there.
+
+The web client's ports work the same way: `DUBPARTY_WEB_PORT`, `DUBPARTY_HTTP_PORT` and `DUBPARTY_HTTPS_PORT` in `deploy/web/.env`.
+
+## Update
+
+```
+git pull
+cd deploy/server && docker compose up -d --build
+cd ../web && docker compose --profile https up -d --build
+```
+
+Lobbies running at that moment end; players rejoin with the same code and name once the host creates the lobby again.
+
+## Stop
+
+`docker compose down --rmi local` in each folder removes the containers and the images it built.

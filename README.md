@@ -41,6 +41,16 @@ docker compose up -d --build
 
 Stop and remove it with `docker compose down --rmi local`.
 
+### Relay server in Docker
+
+```
+cd deploy/server
+cp .env.example .env     # optional: set DUBPARTY_RELAY_PORT (default 7777)
+docker compose up -d --build
+```
+
+Full server guide (requirements, ports, HTTPS, changing ports): [docs/server-setup.md](docs/server-setup.md).
+
 ### Build the desktop app (Docker only)
 
 Windows (PowerShell): `./tools/build-desktop.ps1 [-Linux] [-Windows]`
