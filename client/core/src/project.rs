@@ -93,6 +93,27 @@ pub fn finish_import(
     Ok(p)
 }
 
+#[derive(Debug)]
+pub enum RetryError {
+    MediaMissing,
+    /// Its copy is already being made.
+    Running,
+    Gone,
+    Io(io::Error),
+}
+
+/// The project to copy again, marked as copying (hand it to `finish_import`).
+pub fn retry_import(store: &impl ProjectStore, media: &impl Media, running: &[String], id: &str) -> Result<Project, RetryError> {
+    if !media.available() {
+        return Err(RetryError::MediaMissing);
+    }
+    if running.iter().any(|r| r == id) {
+        return Err(RetryError::Running);
+    }
+    let p = store.list().map_err(RetryError::Io)?.into_iter().find(|p| p.id == id).ok_or(RetryError::Gone)?;
+    Ok(Project { state: ProjectState::Copying, ..p })
+}
+
 /// Every project, newest edit first. A copy no one is running was cut off.
 pub fn list_projects(store: &impl ProjectStore, running: &[String]) -> io::Result<Vec<Project>> {
     let mut list = store.list()?;

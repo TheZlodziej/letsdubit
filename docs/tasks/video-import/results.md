@@ -19,3 +19,29 @@ Deviations:
 - The percentage sits next to the progress bar and "Making playback copy" under the name, so the row needs no wide label.
 - Edit is shown but off until the line editor exists. Host party starts a party without the project for now (DUB-9 adds it).
 - "Long videos take a while" is not shown: the length is only known once the copy starts.
+
+## Retest in the build `pnpm dev:desktop` runs (2026-12-14)
+
+Jakub asked for a thorough test, one feature at a time. Run in `target/debug/dubparty-desktop.exe` (the exe `pnpm dev:desktop` starts) with its own profile folder, driving the real Windows pickers. Videos: a 10-minute 1080p H.264 mp4 (1.1 GB), a silent MPEG-4 avi, a vertical VP9/Opus webm, a text file named .mp4 and a cut-off mp4.
+
+| Feature | Result |
+| --- | --- |
+| New project, picker | Pass after fix 1. Cancel adds nothing |
+| Progress | Pass. Row at once, percent rising 1, 3, 5… while Settings and other tabs stay usable (screens/retest-copying.png) |
+| Finished rows | Pass. 10:00, 0:20 (no sound track) and 0:15 (vertical, proxy 406x720), all with Edit and Host party. Order fixed (fix 2) (screens/retest-ready-*.png) |
+| Bad files | Pass. Text file and cut-off mp4 both say "Can't read this video" with Remove (screens/retest-problems-light.png) |
+| Remove | Pass. Asks first, Cancel keeps the row, Remove project deletes the folder |
+| Closing mid-copy | Pass after fix 3. Restart shows "Playback copy unfinished" with Try again (screens/retest-unfinished-dark.png) |
+| Try again | Pass after fix 4. Shows progress, then the ready row |
+| Restart | Pass. Every project comes back |
+| Storage, Change | Pass. Cancel keeps the folder; a new folder lists empty and new projects go there (screens/retest-storage-dark.png). Projects in the old folder stay there (moving them is a non-goal) |
+| Host party | Pass after fix 5. The lobby shows the project (screens/retest-lobby-project-*.png) |
+
+Fixes, each with a regression test that fails without it:
+1. New project opened another system picker on every click (the picker isn't modal; seven stacked up). Now one at a time, and the button is off while it's open. `tests/ui/projects.test.tsx` "one picker at a time".
+2. A copy that finished stayed where it was in the list, so the order changed after a restart. Rows now always sort newest edited first. "keeps newest-edited first".
+3. Closing the app left FFmpeg running on its own, still writing the playback copy. The app now ends everything it started when it closes (a Windows job). `client/adapters/ffmpeg` "programs_started_by_the_app_end_when_it_closes".
+4. Try again kept showing "Playback copy unfinished" while the copy ran, and a second press started a second FFmpeg on the same file. Moved into core as `retry_import`, which marks the row copying and refuses while a copy runs. `tests/contract/core_project.rs` "trying_again_shows_copying_and_runs_one_copy_at_a_time".
+5. After Host party on a project, the lobby said "No projects yet" and "No project picked". The lobby now lists ready projects with the hosted one picked. "Host party on a project opens the lobby with that project picked".
+
+Not changed: characters and lines stay empty until DUB-7, and Start recording stays off.

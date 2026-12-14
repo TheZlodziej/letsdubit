@@ -68,6 +68,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
 
   const relay = useRelay(platform.relay, profile?.relayUrl);
   const [unsaved, setUnsaved] = useState(false);
+  const [partyProject, setPartyProject] = useState<string | null>(null);
   const [leavingTo, setLeavingTo] = useState<Place | null>(null);
   const onDirty = useCallback((d: boolean) => setUnsaved(d), []);
   useEffect(() => { platform.profile.load().then(setProfile); }, [platform]);
@@ -98,7 +99,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         ? <PlayerLobby view={player} mic={mic} onAgain={() => setPlace("join")} />
         : hosting
           ? <LobbyScreen view={hosting} profile={profile} clipboard={platform.clipboard} onHost={host}
-              onRemove={(peer) => void platform.host?.remove(peer)} />
+              onRemove={(peer) => void platform.host?.remove(peer)}
+              projects={platform.projects} project={partyProject} onProject={setPartyProject} />
           : <main className="main"><h1 className="phd">Lobby</h1><div className="page"><p role="status">Starting your party…</p></div></main>;
       break;
     case "videos": content = <main className="main"><VideosView /></main>; break;
@@ -107,7 +109,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         onJoin={(code, name) => void platform.player?.join(code, name)} />;
       break;
     case "settings": content = <main className="main"><SettingsView profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onDirty={onDirty} projects={platform.projects} picker={platform.picker} /></main>; break;
-    default: content = <main className="main"><ProjectsView projects={platform.projects} picker={platform.picker} onHost={() => (hosting ? setPlace("lobby") : host())} /></main>;
+    default: content = <main className="main"><ProjectsView projects={platform.projects} picker={platform.picker} onHost={(p) => { setPartyProject(p.id); if (hosting) setPlace("lobby"); else host(); }} /></main>;
   }
 
   const goNow = (p: Place) => (p !== "host" ? setPlace(p) : hosting ? setPlace("lobby") : host());

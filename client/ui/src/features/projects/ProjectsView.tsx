@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import type { PickerPort, Project, ProjectsPort } from "../../ports";
@@ -7,11 +7,14 @@ import { edited, length } from "./format";
 const COLS = { gridTemplateColumns: "minmax(0, 2.4fr) 120px 70px 80px 100px 200px" };
 
 /** H1 Projects: New project imports a video; each row shows its playback copy's progress. */
-export function ProjectsView({ projects, picker, onHost }: { projects?: ProjectsPort; picker?: PickerPort; onHost: () => void }) {
+export function ProjectsView({ projects, picker, onHost }: { projects?: ProjectsPort; picker?: PickerPort; onHost: (p: Project) => void }) {
   const [rows, setRows] = useState<Project[] | null>(null);
   const [status, setStatus] = useState("");
   const [query, setQuery] = useState("");
   const [removing, setRemoving] = useState<Project | null>(null);
+  // The system picker is not modal: without this, each click opened another one.
+  const [picking, setPicking] = useState(false);
+  const pickingNow = useRef(false);
 
   useEffect(() => {
     if (!projects) return setRows([]);
@@ -28,7 +31,11 @@ export function ProjectsView({ projects, picker, onHost }: { projects?: Projects
     try { await what(); } catch (e) { setStatus(String(e)); }
   };
   const create = () => run(async () => {
-    const path = await picker?.video();
+    if (pickingNow.current) return;
+    pickingNow.current = true;
+    setPicking(true);
+    let path: string | null | undefined;
+    try { path = await picker?.video(); } finally { pickingNow.current = false; setPicking(false); }
     if (path && projects) put(await projects.create(path));
   });
   const retry = (p: Project) => run(async () => {
@@ -42,7 +49,10 @@ export function ProjectsView({ projects, picker, onHost }: { projects?: Projects
     setStatus(`Removed ${p.name}`);
   });
 
-  const shown = (rows ?? []).filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase()));
+  // Newest edited first, as the saved list comes back after a restart.
+  const shown = (rows ?? [])
+    .filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a, b) => b.editedMs - a.editedMs);
   return (
     <>
       <h1 className="phd">Projects</h1>
@@ -53,7 +63,7 @@ export function ProjectsView({ projects, picker, onHost }: { projects?: Projects
             value={query} onChange={(e) => setQuery(e.target.value)} disabled={!rows?.length} />
         </div>
         <span style={{ flex: 1 }} />
-        <button type="button" className="btn pri" disabled={!projects || !picker} onClick={() => void create()}><Icon name="plus" />New project</button>
+        <button type="button" className="btn pri" disabled={!projects || !picker || picking} onClick={() => void create()}><Icon name="plus" />New project</button>
       </div>
       <div className="th" style={COLS}>
         <span>Name</span><span>Characters</span><span>Lines</span><span>Length</span><span>Edited</span><span />
@@ -65,7 +75,7 @@ export function ProjectsView({ projects, picker, onHost }: { projects?: Projects
             <span>Press New project and pick a video.</span>
           </div>
         )}
-        {shown.map((p) => <Row key={p.id} p={p} onHost={onHost} onRetry={() => void retry(p)} onRemove={() => setRemoving(p)} />)}
+        {shown.map((p) => <Row key={p.id} p={p} onHost={() => onHost(p)} onRetry={() => void retry(p)} onRemove={() => setRemoving(p)} />)}
       </div>
       {status && (
         <footer className="footer">

@@ -30,6 +30,82 @@ impl Ffmpeg {
     }
 }
 
+/// Puts this app in a Windows job that ends every program it started (and
+/// theirs) when it closes, so a playback copy in progress can't keep running
+/// on its own. Call once at startup. Does nothing elsewhere.
+pub fn end_with_app() -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        job::kill_children_on_exit()
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
+mod job {
+    use std::ffi::c_void;
+    use std::io;
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct BasicLimits {
+        per_process_user_time: i64,
+        per_job_user_time: i64,
+        limit_flags: u32,
+        min_working_set: usize,
+        max_working_set: usize,
+        active_process_limit: u32,
+        affinity: usize,
+        priority_class: u32,
+        scheduling_class: u32,
+    }
+    #[repr(C)]
+    #[derive(Default)]
+    struct ExtendedLimits {
+        basic: BasicLimits,
+        io: [u64; 6],
+        process_memory: usize,
+        job_memory: usize,
+        peak_process_memory: usize,
+        peak_job_memory: usize,
+    }
+    const EXTENDED_LIMIT_INFORMATION: i32 = 9;
+    const KILL_ON_JOB_CLOSE: u32 = 0x2000;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreateJobObjectW(attributes: *const c_void, name: *const u16) -> *mut c_void;
+        fn SetInformationJobObject(job: *mut c_void, class: i32, info: *const c_void, len: u32) -> i32;
+        fn AssignProcessToJobObject(job: *mut c_void, process: *mut c_void) -> i32;
+        fn GetCurrentProcess() -> *mut c_void;
+    }
+
+    pub fn kill_children_on_exit() -> io::Result<()> {
+        // SAFETY: plain Win32 calls with valid arguments. The job handle is
+        // left open on purpose: Windows closes it when the app ends, which
+        // ends everything in the job.
+        unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if job.is_null() {
+                return Err(io::Error::last_os_error());
+            }
+            let mut limits = ExtendedLimits::default();
+            limits.basic.limit_flags = KILL_ON_JOB_CLOSE;
+            let len = std::mem::size_of::<ExtendedLimits>() as u32;
+            if SetInformationJobObject(job, EXTENDED_LIMIT_INFORMATION, &limits as *const _ as *const c_void, len) == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            if AssignProcessToJobObject(job, GetCurrentProcess()) == 0 {
+                return Err(io::Error::last_os_error());
+            }
+        }
+        Ok(())
+    }
+}
+
 /// `out_time_us=12345678` lines from `-progress`, as a percentage of `length_ms`.
 fn percent(line: &str, length_ms: u64) -> Option<u8> {
     let us: u64 = line.strip_prefix("out_time_us=")?.trim().parse().ok()?;
@@ -94,6 +170,51 @@ impl Media for Ffmpeg {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Regression: closing the app mid-copy left FFmpeg running on its own.
+    /// This test runs itself again as "the app", which starts a long program
+    /// and quits; the program must be gone right after.
+    #[cfg(windows)]
+    #[test]
+    fn programs_started_by_the_app_end_when_it_closes() {
+        use std::time::{Duration, Instant};
+        if std::env::var_os("DUBPARTY_JOB_CHILD").is_some() {
+            end_with_app().unwrap();
+            let long = Command::new("ping").args(["-n", "60", "127.0.0.1"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+            println!("PID={}", long.id());
+            std::process::exit(0);
+        }
+        // Read the id, then wait for "the app" to exit. (Not output(): the
+        // long program inherits the pipe and would hold it open.)
+        let mut app = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::programs_started_by_the_app_end_when_it_closes", "--nocapture", "--test-threads=1"])
+            .env("DUBPARTY_JOB_CHILD", "1")
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut pid = String::new();
+        for line in BufReader::new(app.stdout.take().unwrap()).lines() {
+            if let Some(p) = line.unwrap().split("PID=").nth(1) {
+                pid = p.trim().to_string();
+                break;
+            }
+        }
+        assert!(!pid.is_empty(), "the app printed its program's id");
+        app.wait().unwrap();
+        let alive = || {
+            let l = Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/NH"]).output().unwrap();
+            String::from_utf8_lossy(&l.stdout).contains("PING")
+        };
+        let start = Instant::now();
+        while alive() && start.elapsed() < Duration::from_secs(3) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let survived = alive();
+        if survived {
+            let _ = Command::new("taskkill").args(["/F", "/PID", &pid]).output();
+        }
+        assert!(!survived, "the program the app started kept running after it closed");
+    }
 
     #[test]
     fn reads_progress_lines() {

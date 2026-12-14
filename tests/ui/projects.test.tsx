@@ -91,6 +91,52 @@ describe("Projects tab (DUB-6)", () => {
     expect(await within(r).findByText("Making playback copy")).toBeTruthy();
   });
 
+  it("New project opens one picker at a time (Jakub's build stacked seven)", async () => {
+    const d = await projects();
+    let answer: (p: string | null) => void = () => {};
+    let asked = 0;
+    d.picker.video = () => { asked++; return new Promise((r) => { answer = r; }); };
+    const button = screen.getByRole("button", { name: "New project" }) as HTMLButtonElement;
+    fireEvent.click(button);
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(asked).toBe(1);
+    expect(button.disabled).toBe(true);
+    await act(async () => answer(null));
+    expect(button.disabled).toBe(false);
+  });
+
+  it("keeps newest-edited first while copies finish, the same order a restart shows", async () => {
+    const d = desktop();
+    d.projects.rows = [
+      { id: "new", name: "short clip", lengthMs: 20_000, editedMs: Date.now() - 1_000, state: "ready", percent: null },
+      { id: "old", name: "long episode", lengthMs: null, editedMs: Date.now() - 60_000, state: "copying", percent: 90 },
+    ];
+    render(<App platform={d.platform} />);
+    await screen.findByText("long episode");
+    act(() => void d.projects.update("old", { state: "ready", percent: null, lengthMs: 600_000, editedMs: Date.now() }));
+    const names = [...document.querySelectorAll("[data-name]")].map((n) => n.textContent);
+    expect(names).toEqual(["long episode", "short clip"]);
+  });
+
+  it("Host party on a project opens the lobby with that project picked, not 'No projects yet'", async () => {
+    const d = desktop();
+    d.projects.rows = [
+      { id: "a", name: "Space Pirates, episode 3", lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null },
+      { id: "b", name: "Cooking show blooper", lengthMs: 192_000, editedMs: Date.now() - 1000, state: "ready", percent: null },
+    ];
+    render(<App platform={d.platform} />);
+    fireEvent.click(within(await waitFor(() => row("Cooking show blooper"))).getByRole("button", { name: "Host party" }));
+    act(() => d.host.emit({ status: "open", code: "TCT-552" }));
+    const pick = (await screen.findByLabelText("Project")) as HTMLSelectElement;
+    await waitFor(() => expect(pick.selectedOptions[0]?.textContent).toBe("Cooking show blooper"));
+    expect([...pick.options].map((o) => o.textContent)).toContain("Space Pirates, episode 3");
+    expect(screen.queryByText("No projects yet")).toBeNull();
+    expect(screen.queryByText("Pick a project to see its characters here.")).toBeNull();
+    expect(screen.queryByText(/No project picked/)).toBeNull();
+    expect(screen.getByText("✕ No characters found yet")).toBeTruthy();
+  });
+
   it("a cancelled picker does nothing", async () => {
     const d = await projects();
     d.picker.next = null;

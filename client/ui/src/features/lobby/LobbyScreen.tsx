@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ClipboardPort, LobbyView, Profile } from "../../ports";
+import type { ClipboardPort, LobbyView, Profile, Project, ProjectsPort } from "../../ports";
 import { Icon } from "../../components/Icon";
 
 interface Props {
@@ -8,6 +8,22 @@ interface Props {
   clipboard: ClipboardPort;
   onHost: () => void;
   onRemove: (peer: number) => void;
+  projects?: ProjectsPort;
+  /** The project the party is for (picked here or with Host party on its row). */
+  project?: string | null;
+  onProject?: (id: string) => void;
+}
+
+/** The ready projects to pick from, newest first. */
+function useReady(projects?: ProjectsPort): Project[] | null {
+  const [ready, setReady] = useState<Project[] | null>(null);
+  useEffect(() => {
+    if (!projects) return setReady([]);
+    let live = true;
+    projects.list().then((l) => live && setReady(l.filter((p) => p.state === "ready")), () => live && setReady([]));
+    return () => { live = false; };
+  }, [projects]);
+  return ready;
 }
 
 const PEOPLE_COLS = { gridTemplateColumns: "16px minmax(0, 1fr) 80px 30px" };
@@ -55,7 +71,9 @@ function CodePanel({ view, profile, clipboard, onHost, onCopied }: Props & { onC
 
 /** H4 Lobby: the cast on the left, the lobby (code, people) in a right side panel. */
 export function LobbyScreen(props: Props) {
-  const { view, profile, onRemove } = props;
+  const { view, profile, onRemove, project, onProject } = props;
+  const ready = useReady(props.projects);
+  const picked = ready?.find((p) => p.id === project) ?? null;
   // "Code copied" and the like go in the status bar for a few seconds.
   const [copied, setCopied] = useState("");
   useEffect(() => {
@@ -77,10 +95,15 @@ export function LobbyScreen(props: Props) {
           <div className="phd"><span>Cast</span></div>
           <div className="toolbar">
             <label className="lbl" htmlFor="proj" style={{ paddingLeft: 4 }}>Project</label>
-            <select id="proj" className="fld" style={{ width: 260 }} disabled><option>No projects yet</option></select>
+            {ready && ready.length > 0
+              ? <select id="proj" className="fld" style={{ width: 260 }} value={picked?.id ?? ""} onChange={(e) => onProject?.(e.target.value)}>
+                  {!picked && <option value="" disabled>Pick a project</option>}
+                  {ready.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              : <select id="proj" className="fld" style={{ width: 260 }} disabled><option>No projects yet</option></select>}
           </div>
           <div className="th" style={CAST_COLS}><span>#</span><span>Colour</span><span>Character</span><span>Lines</span><span>Played by</span><span>Clips sent</span></div>
-          <div className="empty"><span>Pick a project to see its characters here.</span></div>
+          <div className="empty"><span>{picked ? "Characters show here once DubParty finds the lines in the video." : "Pick a project to see its characters here."}</span></div>
         </main>
         <aside className="lobby-side" aria-label="Lobby">
           <div className="phd"><span>Lobby code</span></div>
@@ -109,7 +132,7 @@ export function LobbyScreen(props: Props) {
               ? <span style={{ fontSize: 12, color: "var(--warn)" }}>Connection lost. Reconnecting…</span>
               : view.status === "unreachable"
                 ? <span style={{ fontSize: 12, color: "var(--rec-text)" }}>Can't reach the relay server. Check it in Settings.</span>
-                : <span style={{ fontSize: 12, color: "var(--muted)" }}>✕ No project picked</span>}
+                : <span style={{ fontSize: 12, color: "var(--muted)" }}>{picked ? "✕ No characters found yet" : "✕ No project picked"}</span>}
         </div>
         <button type="button" className="btn pri" disabled>Start recording</button>
       </footer>

@@ -13,7 +13,7 @@ use dubparty_core::host::HostSession;
 use dubparty_core::player::PlayerSession;
 use dubparty_core::ports::ProfileStore;
 use dubparty_core::profile::{new_computer_id, save_profile, Profile, SaveError};
-use dubparty_core::project::{finish_import, list_projects, remove_project, start_import, ImportError, Project, ProjectState};
+use dubparty_core::project::{finish_import, list_projects, remove_project, retry_import, start_import, ImportError, Project, ProjectState, RetryError};
 use dubparty_ffmpeg::Ffmpeg;
 use dubparty_project_folder::ProjectFolder;
 use dubparty_system_clock::SystemClock;
@@ -194,12 +194,16 @@ fn project_create(app: AppHandle, state: State<AppState>, path: String) -> Resul
 
 #[tauri::command]
 fn project_retry(app: AppHandle, state: State<AppState>, id: String) -> Result<ProjectDto, String> {
-    if !dubparty_core::ports::Media::available(&ffmpeg()) {
-        return Err("FFmpeg is missing. Install it, then try again.".into());
-    }
     let store = state.store();
-    let p = list_projects(&store, &[]).map_err(|e| e.to_string())?.into_iter().find(|p| p.id == id).ok_or("That project is gone")?;
-    let row = ProjectDto::new(&Project { state: ProjectState::Copying, ..p.clone() }, Some(0));
+    let running = state.importing.lock().unwrap().clone();
+    let p = match retry_import(&store, &ffmpeg(), &running, &id) {
+        Ok(p) => p,
+        Err(RetryError::MediaMissing) => return Err("FFmpeg is missing. Install it, then try again.".into()),
+        Err(RetryError::Running) => return Err("The playback copy is already being made".into()),
+        Err(RetryError::Gone) => return Err("That project is gone".into()),
+        Err(RetryError::Io(e)) => return Err(format!("Can't read the project: {e}")),
+    };
+    let row = ProjectDto::new(&p, Some(0));
     import_in_background(app, store, state.importing.clone(), p);
     Ok(row)
 }
@@ -245,6 +249,10 @@ fn spawn<S: Session + Send + 'static, V: serde::Serialize + Clone + Send + 'stat
 }
 
 fn main() {
+    // A playback copy in progress must stop when the app closes.
+    if let Err(e) = dubparty_ffmpeg::end_with_app() {
+        eprintln!("can't tie FFmpeg to the app: {e}");
+    }
     let app = tauri::Builder::default()
         .setup(|app| {
             // DUBPARTY_DATA_DIR keeps test runs away from your own profile.

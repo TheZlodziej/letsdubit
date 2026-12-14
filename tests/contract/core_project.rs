@@ -1,7 +1,7 @@
 //! DUB-6: importing a video into a project, with fake disk and video tools.
 
 use dubparty_core::ports::{Clock, Media, ProjectStore, Random};
-use dubparty_core::project::{finish_import, list_projects, name_from_file, remove_project, start_import, ImportError, Project, ProjectState};
+use dubparty_core::project::{finish_import, list_projects, name_from_file, remove_project, retry_import, start_import, ImportError, Project, ProjectState, RetryError};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io;
@@ -142,6 +142,18 @@ fn listing_puts_the_newest_first_and_marks_cut_off_copies() {
     let done = finish_import(&disk, &media, &At(500), unfinished, &mut |_| {}).unwrap();
     assert_eq!((done.id, done.state), (cut.id, ProjectState::Ready));
     assert_eq!(old.state, ProjectState::Ready);
+}
+
+/// Regression (Jakub's build): Try again kept showing "Playback copy
+/// unfinished" while the copy ran, and a second press started a second copy.
+#[test]
+fn trying_again_shows_copying_and_runs_one_copy_at_a_time() {
+    let (disk, media) = (Disk::default(), ffmpeg());
+    let cut = start_import(&disk, &media, &At(1), &mut Same(1), Path::new("cut.mp4")).unwrap();
+    let again = retry_import(&disk, &media, &[], &cut.id).unwrap();
+    assert_eq!((again.id.as_str(), again.state), (cut.id.as_str(), ProjectState::Copying));
+    assert!(matches!(retry_import(&disk, &media, std::slice::from_ref(&cut.id), &cut.id), Err(RetryError::Running)));
+    assert!(matches!(retry_import(&disk, &media, &[], "nope"), Err(RetryError::Gone)));
 }
 
 /// A source file that vanished before the copy: unreadable, not a crash.
