@@ -199,6 +199,10 @@ export interface ProjectsPort {
   reveal(id: string): Promise<void>;
   /** A URL the page can play the playback copy from. */
   videoUrl(id: string): Promise<string>;
+  /** A URL of a small picture from the start of the video (made the first time it's asked for). */
+  pictureUrl(id: string): Promise<string>;
+  /** How loud the video is: one byte (0 to 255) per 1/50 s. */
+  waveform(id: string): Promise<Uint8Array>;
   /** The project's characters and lines (empty when none were saved). */
   script(id: string): Promise<Script>;
   /** Checks and saves them; rejects with a message to show. Resolves with the script as saved (lines sorted). */

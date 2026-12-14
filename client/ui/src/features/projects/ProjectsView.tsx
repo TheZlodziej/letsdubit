@@ -98,7 +98,7 @@ export function ProjectsView({ projects, picker, onHost, onEdit }: {
           </div>
         )}
         {shown.map((p) => (
-          <Row key={p.id} p={p} a={actions}
+          <Row key={p.id} p={p} a={actions} projects={projects}
             onMenu={(x, y) => setMenu({ p, x, y })} />
         ))}
       </div>
@@ -126,7 +126,20 @@ export function ProjectsView({ projects, picker, onHost, onEdit }: {
   );
 }
 
-function Row({ p, a, onMenu }: { p: Project; a: ProjectActions; onMenu: (x: number, y: number) => void }) {
+/** A picture from the start of the video, once there's a playback copy. */
+function Thumb({ p, projects }: { p: Project; projects?: ProjectsPort }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const ready = p.state === "ready";
+  useEffect(() => {
+    if (!ready || !projects) return;
+    let live = true;
+    projects.pictureUrl(p.id).then((u) => live && setSrc(u), () => undefined);
+    return () => { live = false; };
+  }, [ready, projects, p.id]);
+  return src ? <img className="thumb" src={src} alt="" onError={() => setSrc(null)} /> : <span className="thumb" />;
+}
+
+function Row({ p, a, projects, onMenu }: { p: Project; a: ProjectActions; projects?: ProjectsPort; onMenu: (x: number, y: number) => void }) {
   const note = p.state === "copying" ? ["Making playback copy", "var(--muted)"]
     : p.state === "unreadable" ? ["Can't read this video", "var(--rec-text)"]
     : p.state === "unfinished" ? ["Playback copy unfinished", "var(--warn)"] : null;
@@ -136,7 +149,7 @@ function Row({ p, a, onMenu }: { p: Project; a: ProjectActions; onMenu: (x: numb
       onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
       onDoubleClick={(e) => { if (p.state === "ready" && !(e.target as HTMLElement).closest("button")) a.edit(p); }}>
       <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-        <span className="thumb" />
+        <Thumb p={p} projects={projects} />
         <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
           <span data-name style={{ fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</span>
           {note && <span style={{ fontSize: 12, color: note[1] }}>{note[0]}</span>}

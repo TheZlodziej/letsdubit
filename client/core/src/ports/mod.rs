@@ -53,6 +53,8 @@ pub trait ProjectStore {
     /// Copies the picked video into the project's folder; returns where it went.
     fn copy_in(&self, id: &str, source: &Path) -> io::Result<PathBuf>;
     fn proxy_path(&self, id: &str) -> PathBuf;
+    /// Where a file the app can always make again (picture, waveform) goes.
+    fn cache_path(&self, id: &str, name: &str) -> PathBuf;
     /// The project's characters and lines; empty when none were saved.
     fn load_script(&self, id: &str) -> io::Result<crate::script::Script>;
     fn save_script(&self, id: &str, script: &crate::script::Script) -> io::Result<()>;
@@ -65,6 +67,10 @@ pub trait Media {
     fn length_ms(&self, video: &Path) -> Option<u64>;
     /// Writes the playback copy, calling `progress` with 0 to 100.
     fn make_proxy(&self, video: &Path, out: &Path, length_ms: u64, progress: &mut dyn FnMut(u8)) -> io::Result<()>;
+    /// Writes one frame, at `at_ms`, as a small JPEG.
+    fn picture(&self, video: &Path, at_ms: u64, out: &Path) -> io::Result<()>;
+    /// Writes how loud the sound is: one byte (0 to 255) per 1/`per_second` s.
+    fn waveform(&self, video: &Path, per_second: u32, out: &Path) -> io::Result<()>;
 }
 
 /// The current time, as milliseconds since 1970.

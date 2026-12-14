@@ -165,11 +165,65 @@ impl Media for Ffmpeg {
             Err(io::Error::other("ffmpeg could not convert the video"))
         }
     }
+
+    fn picture(&self, video: &Path, at_ms: u64, out: &Path) -> io::Result<()> {
+        let tmp = out.with_extension("tmp.jpg");
+        let ok = self
+            .tool("ffmpeg")
+            .args(["-y", "-v", "error", "-ss", &format!("{:.3}", at_ms as f64 / 1000.0), "-i"])
+            .arg(video)
+            .args(["-frames:v", "1", "-vf", "scale=-2:96", "-q:v", "4"])
+            .arg(&tmp)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()?
+            .success();
+        if !ok || !tmp.exists() {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(io::Error::other("ffmpeg could not take a picture"));
+        }
+        std::fs::rename(tmp, out)
+    }
+
+    fn waveform(&self, video: &Path, per_second: u32, out: &Path) -> io::Result<()> {
+        const RATE: u32 = 8000;
+        let child = self
+            .tool("ffmpeg")
+            .args(["-v", "error", "-i"])
+            .arg(video)
+            .args(["-map", "0:a:0?", "-vn", "-ac", "1", "-ar", &RATE.to_string(), "-f", "s16le", "-"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        // A video without sound gives no samples: an empty (flat) waveform.
+        let raw = child.wait_with_output()?.stdout;
+        let tmp = out.with_extension("tmp");
+        std::fs::write(&tmp, loudness(&raw, (RATE / per_second.max(1)) as usize))?;
+        std::fs::rename(tmp, out)
+    }
+}
+
+/// Peak loudness of each `chunk` samples of 16-bit little-endian audio, as 0 to 255
+/// (square root, so quiet speech still shows).
+fn loudness(raw: &[u8], chunk: usize) -> Vec<u8> {
+    raw.chunks(chunk.max(1) * 2)
+        .map(|c| {
+            let peak = c.chunks_exact(2).map(|s| i16::from_le_bytes([s[0], s[1]]).unsigned_abs()).max().unwrap_or(0);
+            ((peak as f64 / 32768.0).sqrt() * 255.0).round() as u8
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loudness_is_the_peak_of_each_chunk() {
+        let samples: Vec<u8> = [0i16, 100, -32768, 5, 0, 0, 8192, -8192].iter().flat_map(|s| s.to_le_bytes()).collect();
+        assert_eq!(loudness(&samples, 2), vec![14, 255, 0, 128]);
+        assert!(loudness(&[], 160).is_empty());
+    }
 
     /// Regression: closing the app mid-copy left FFmpeg running on its own.
     /// This test runs itself again as "the app", which starts a long program

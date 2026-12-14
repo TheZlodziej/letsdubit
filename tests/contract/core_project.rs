@@ -39,6 +39,9 @@ impl ProjectStore for Disk {
     fn proxy_path(&self, id: &str) -> PathBuf {
         Path::new(id).join("proxy.mp4")
     }
+    fn cache_path(&self, id: &str, name: &str) -> PathBuf {
+        Path::new(id).join(name)
+    }
     fn load_script(&self, id: &str) -> io::Result<Script> {
         Ok(self.scripts.borrow().get(id).cloned().unwrap_or_default())
     }
@@ -66,6 +69,12 @@ impl Media for Ffmpeg {
             progress(p);
         }
         self.made.borrow_mut().push((video.into(), out.into()));
+        Ok(())
+    }
+    fn picture(&self, _: &Path, _: u64, _: &Path) -> io::Result<()> {
+        Ok(())
+    }
+    fn waveform(&self, _: &Path, _: u32, _: &Path) -> io::Result<()> {
         Ok(())
     }
 }

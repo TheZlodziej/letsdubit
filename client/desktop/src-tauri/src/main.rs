@@ -14,7 +14,7 @@ use dubparty_core::player::PlayerSession;
 use dubparty_core::ports::{ProfileStore, ProjectStore};
 use dubparty_core::script::{save_script, SaveScriptError, Script, ScriptError};
 use dubparty_core::profile::{new_computer_id, save_profile, Profile, SaveError};
-use dubparty_core::project::{finish_import, list_projects, remove_project, rename_project, retry_import, start_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
+use dubparty_core::project::{finish_import, list_projects, project_picture, project_waveform, remove_project, rename_project, retry_import, start_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
 use dubparty_ffmpeg::Ffmpeg;
 use dubparty_project_folder::ProjectFolder;
 use dubparty_system_clock::SystemClock;
@@ -185,6 +185,30 @@ fn script_message(e: ScriptError, s: &Script) -> String {
         ScriptError::PastEnd(i) => format!("Line {} ends after the video does", i + 1),
         ScriptError::TextTooLong(i) => format!("Line {}: use 500 letters or fewer", i + 1),
     }
+}
+
+/// A small picture from the start of the project's video (made the first time).
+#[tauri::command]
+async fn project_picture_path(state: State<'_, AppState>, id: String) -> Result<String, String> {
+    let store = state.store();
+    let running = state.importing.lock().unwrap().clone();
+    let p = list_projects(&store, &running).map_err(|e| e.to_string())?.into_iter().find(|p| p.id == id && p.state == ProjectState::Ready).ok_or("Not ready")?;
+    tauri::async_runtime::spawn_blocking(move || project_picture(&store, &ffmpeg(), &p))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(|p| p.display().to_string())
+        .map_err(|e| format!("Can't take a picture: {e}"))
+}
+
+/// How loud the video is, 50 bytes per second (made the first time).
+#[tauri::command]
+async fn project_waveform_bytes(state: State<'_, AppState>, id: String) -> Result<tauri::ipc::Response, String> {
+    let store = state.store();
+    let bytes = tauri::async_runtime::spawn_blocking(move || project_waveform(&store, &ffmpeg(), &id).and_then(std::fs::read))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("Can't read the sound: {e}"))?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 /// The project's characters and lines.
@@ -379,7 +403,7 @@ fn main() {
             player_leave,
             player_mic,
             player_view,
-            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, projects_folder, projects_set_folder
+            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, project_waveform_bytes, projects_folder, projects_set_folder
         ])
         .build(tauri::generate_context!())
         .expect("failed to start DubParty");

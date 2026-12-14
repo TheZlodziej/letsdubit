@@ -6,19 +6,31 @@ export const PALETTE = ["#9270ED", "#E6579F", "#2FBAA4", "#EC8443", "#4F8EF7", "
 export const LINE_MIN_MS = 200;
 export const NEW_LINE_MS = 2000;
 
-export const newId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+export const newId = (): string => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 const sorted = (lines: Line[]) => [...lines].sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 
 /** "Character N" with the first free N, and the first colour nobody has. */
-export function addCharacter(s: Script, id = newId()): [Script, Character] {
+export function addCharacter(s: Script, id: string = newId()): [Script, Character] {
   const taken = (n: string) => s.characters.some((c) => c.name.toLowerCase() === n.toLowerCase());
   let n = 1;
   while (taken(`Character ${n}`)) n++;
   const colour = PALETTE.find((p) => !s.characters.some((c) => c.colour.toUpperCase() === p)) ?? PALETTE[s.characters.length % PALETTE.length];
   const c = { id, name: `Character ${n}`, colour };
   return [{ ...s, characters: [...s.characters, c] }, c];
+}
+
+export function setColour(s: Script, id: string, colour: string): Script {
+  return { ...s, characters: s.characters.map((c) => (c.id === id ? { ...c, colour: colour.toUpperCase() } : c)) };
+}
+
+/** Gives all of `from`'s lines to `into` and removes `from` (two names found for one person). */
+export function mergeCharacters(s: Script, from: string, into: string): Script {
+  return {
+    characters: s.characters.filter((c) => c.id !== from),
+    lines: s.lines.map((l) => (l.character === from ? { ...l, character: into } : l)),
+  };
 }
 
 export function renameCharacter(s: Script, id: string, name: string): Script {
@@ -42,7 +54,7 @@ export function removeCharacter(s: Script, id: string): Script {
 }
 
 /** A 2 s line from the playhead (pulled back so it fits before the end). */
-export function addLine(s: Script, atMs: number, lengthMs: number, character: string | null, id = newId()): [Script, Line] | null {
+export function addLine(s: Script, atMs: number, lengthMs: number, character: string | null, id: string = newId()): [Script, Line] | null {
   if (lengthMs < LINE_MIN_MS) return null;
   const startMs = clamp(Math.round(atMs), 0, Math.max(0, lengthMs - NEW_LINE_MS));
   const l = { id, character, startMs, endMs: Math.min(startMs + NEW_LINE_MS, lengthMs), text: "" };
@@ -77,6 +89,39 @@ export function moveLine(s: Script, id: string, startMs: number, lengthMs: numbe
 
 function timed(s: Script, id: string, f: (l: Line) => Line): Script {
   return { ...s, lines: sorted(s.lines.map((l) => (l.id === id ? f(l) : l))) };
+}
+
+/**
+ * Cuts the line at `atMs` (at least 0.2 s from either end) into two. The words
+ * are shared out by time; the first part keeps the line's id.
+ */
+export function splitLine(s: Script, id: string, atMs: number, newIdent: string = newId()): [Script, Line] | null {
+  const l = s.lines.find((x) => x.id === id);
+  const at = Math.round(atMs);
+  if (!l || at - l.startMs < LINE_MIN_MS || l.endMs - at < LINE_MIN_MS) return null;
+  const words = l.text.split(/\s+/).filter(Boolean);
+  const k = Math.round((words.length * (at - l.startMs)) / (l.endMs - l.startMs));
+  const second = { ...l, id: newIdent, startMs: at, text: words.slice(k).join(" ") };
+  const first = { ...l, endMs: at, text: words.slice(0, k).join(" ") };
+  return [{ ...s, lines: sorted([...s.lines.filter((x) => x.id !== id), first, second]) }, second];
+}
+
+/** Joins the line with the next one: from the earlier In to the later Out, texts one after the other. */
+export function mergeWithNext(s: Script, id: string): Script | null {
+  const i = s.lines.findIndex((x) => x.id === id);
+  const a = s.lines[i], b = s.lines[i + 1];
+  if (!a || !b) return null;
+  const joined = { ...a, character: a.character ?? b.character, endMs: Math.max(a.endMs, b.endMs), text: [a.text, b.text].filter(Boolean).join(" ") };
+  return { ...s, lines: s.lines.filter((x) => x.id !== b.id).map((x) => (x.id === a.id ? joined : x)) };
+}
+
+/** The nearest edge of another line, or the playhead, within `withinMs`; else `ms`. */
+export function snap(s: Script, ms: number, skip: string, playheadMs: number, withinMs: number): number {
+  let best = ms, gap = withinMs;
+  for (const t of [playheadMs, ...s.lines.filter((l) => l.id !== skip).flatMap((l) => [l.startMs, l.endMs])]) {
+    if (Math.abs(t - ms) <= gap) { gap = Math.abs(t - ms); best = t; }
+  }
+  return best;
 }
 
 /** 12400 → "0:12.4"; 3 723 000 → "1:02:03.0". */

@@ -1,101 +1,263 @@
-import { useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Icon } from "../../components/Icon";
+import { Menu, type MenuItem } from "../../components/Menu";
 import type { Character, Line, Script } from "../../ports";
-import { clock } from "./script";
+import { clock, moveLine, setIn, setOut, snap, updateLine } from "./script";
 
-const LABEL = 140;
+export const LABEL = 140;
 const PAD = 12;
+const LANE = 32;
+const ZOOM = { min: 4, max: 400 };
+const SNAP_PX = 8;
+const WAVE_PER_SECOND = 50;
 
-type Drag = { id: string; mode: "move" | "in" | "out"; x: number; line: Line; moved: boolean };
+type Drag = { id: string; mode: "move" | "in" | "out"; x: number; y: number; line: Line; lane: number; moved: boolean };
+type Lane = { id: string | null; name: string; colour: string };
+
+export interface TimelineActions {
+  seek: (ms: number) => void;
+  select: (l: Line) => void;
+  /** A change made by dragging; `f` gets the latest script. */
+  change: (f: (s: Script) => Script) => void;
+  addAt: (character: string | null, ms: number) => void;
+  play: (l: Line) => void;
+  split: (l: Line) => void;
+  mergeNext: (l: Line) => void;
+  remove: (l: Line) => void;
+  renameCharacter: (c: Character) => void;
+  pickColour: (c: Character) => void;
+  mergeCharacter: (from: Character, into: Character) => void;
+}
 
 /**
- * One track per character (and Unassigned), a block per line, and the playhead.
- * Click empty space to move the playhead; click a block to pick it; drag a block
- * to move it, or its edges to change In and Out.
+ * The original sound, one track per character (and Unassigned), a block per line,
+ * and the playhead. Click or drag the ruler to move the playhead; drag a block to
+ * move it (up or down to another character), or its edges to change In and Out;
+ * right-click for more. Ctrl + wheel zooms.
  */
-export function Timeline({ script, lengthMs, timeMs, selected, onSeek, onSelect, onMove, onIn, onOut }: {
-  script: Script; lengthMs: number; timeMs: number; selected: string | null;
-  onSeek: (ms: number) => void; onSelect: (l: Line) => void;
-  onMove: (id: string, startMs: number) => void; onIn: (id: string, ms: number) => void; onOut: (id: string, ms: number) => void;
+export function Timeline({ script, lengthMs, timeMs, selected, waveform, act }: {
+  script: Script; lengthMs: number; timeMs: number; selected: string | null; waveform: Uint8Array | null; act: TimelineActions;
 }) {
   const [zoom, setZoom] = useState(40);
+  const [snapOn, setSnapOn] = useState(true);
+  const [menu, setMenu] = useState<{ x: number; y: number; label: string; items: MenuItem[] } | null>(null);
+  const [view, setView] = useState({ left: 0, width: 800 });
   const drag = useRef<Drag | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const anchor = useRef<{ ms: number; px: number } | null>(null);
   const pps = zoom; // pixels per second
   const width = Math.max(1, (lengthMs / 1000) * pps);
   const x = (ms: number) => (ms / 1000) * pps;
-  const msAt = (e: React.PointerEvent | React.MouseEvent, el: Element) => {
-    const r = el.getBoundingClientRect();
-    return Math.max(0, Math.min(lengthMs, ((e.clientX - r.left) / pps) * 1000));
-  };
-  const step = lengthMs / 1000 > 0 ? [1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find((s) => s * pps >= 70) ?? 600 : 1;
+  const msAt = (clientX: number, el: Element) => Math.max(0, Math.min(lengthMs, ((clientX - el.getBoundingClientRect().left) / pps) * 1000));
+  const step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find((s) => s * pps >= 70) ?? 600;
   const ticks: number[] = [];
   for (let s = 0; s * 1000 <= lengthMs; s += step) ticks.push(s);
 
-  const lanes: { id: string | null; name: string; colour: string }[] = [
-    ...script.characters.map((c: Character) => ({ id: c.id, name: c.name, colour: c.colour })),
+  const lanes: Lane[] = [
+    ...script.characters.map((c) => ({ id: c.id, name: c.name, colour: c.colour })),
     { id: null, name: "Unassigned", colour: "var(--ink-grey)" },
   ];
 
-  const down = (e: React.PointerEvent<HTMLButtonElement>, l: Line) => {
+  // Ctrl + wheel zooms around the pointer (a native listener, so the page doesn't zoom instead).
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const px = e.clientX - el.getBoundingClientRect().left;
+      setZoom((z) => {
+        const next = Math.max(ZOOM.min, Math.min(ZOOM.max, Math.round(z * (e.deltaY < 0 ? 1.25 : 0.8))));
+        anchor.current = { ms: ((el.scrollLeft + px - LABEL) / z) * 1000, px };
+        return next;
+      });
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, []);
+  useLayoutEffect(() => {
+    const el = scroller.current, a = anchor.current;
+    if (el && a) { el.scrollLeft = Math.max(0, LABEL + (a.ms / 1000) * zoom - a.px); anchor.current = null; }
+    if (el) setView({ left: el.scrollLeft, width: el.clientWidth });
+  }, [zoom]);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setView({ left: el.scrollLeft, width: el.clientWidth }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const down = (e: React.PointerEvent<HTMLButtonElement>, l: Line, lane: number) => {
+    if (e.button !== 0) return;
     e.stopPropagation();
     const r = e.currentTarget.getBoundingClientRect();
     const at = e.clientX - r.left;
     const edge = Math.min(6, r.width / 3);
     const mode = at <= edge ? "in" : at >= r.width - edge ? "out" : "move";
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    drag.current = { id: l.id, mode, x: e.clientX, line: l, moved: false };
+    drag.current = { id: l.id, mode, x: e.clientX, y: e.clientY, line: l, lane, moved: false };
   };
   const move = (e: React.PointerEvent) => {
     const d = drag.current;
     if (!d) return;
-    const dx = e.clientX - d.x;
-    if (!d.moved && Math.abs(dx) < 3) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.moved && Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
     d.moved = true;
     const dms = (dx / pps) * 1000;
-    if (d.mode === "move") onMove(d.id, d.line.startMs + dms);
-    else if (d.mode === "in") onIn(d.id, d.line.startMs + dms);
-    else onOut(d.id, d.line.endMs + dms);
+    const within = (SNAP_PX / pps) * 1000;
+    act.change((s) => {
+      const sn = (ms: number) => (snapOn ? snap(s, ms, d.id, timeMs, within) : ms);
+      if (d.mode === "in") return setIn(s, d.id, sn(d.line.startMs + dms));
+      if (d.mode === "out") return setOut(s, d.id, sn(d.line.endMs + dms), lengthMs);
+      // Moving: snap whichever end is nearer something, then change track by how far it went up or down.
+      const len = d.line.endMs - d.line.startMs;
+      const a = sn(d.line.startMs + dms), b = sn(d.line.endMs + dms) - len;
+      const start = Math.abs(a - (d.line.startMs + dms)) <= Math.abs(b - (d.line.startMs + dms)) && a !== d.line.startMs + dms ? a : b;
+      const to = lanes[Math.max(0, Math.min(lanes.length - 1, d.lane + Math.round(dy / LANE)))];
+      return updateLine(moveLine(s, d.id, start, lengthMs), d.id, { character: to.id });
+    });
   };
   const up = (l: Line) => {
     const d = drag.current;
     drag.current = null;
-    if (!d?.moved) onSelect(l);
+    if (!d?.moved) act.select(l);
   };
+
+  const lineMenu = (e: React.MouseEvent, l: Line) => {
+    e.preventDefault();
+    e.stopPropagation();
+    act.select(l);
+    const inside = timeMs - l.startMs >= 200 && l.endMs - timeMs >= 200;
+    const i = script.lines.findIndex((x) => x.id === l.id);
+    setMenu({
+      x: e.clientX, y: e.clientY, label: "Line actions", items: [
+        { label: "Play line", icon: "play", onSelect: () => act.play(l) },
+        { label: "Split at playhead", icon: "split", onSelect: () => act.split(l), disabled: !inside },
+        { label: "Merge with next line", icon: "merge", onSelect: () => act.mergeNext(l), disabled: i >= script.lines.length - 1 },
+        { label: "Remove line", icon: "trash", onSelect: () => act.remove(l), danger: true },
+      ],
+    });
+  };
+  const laneMenu = (e: React.MouseEvent, lane: Lane) => {
+    e.preventDefault();
+    const ms = msAt(e.clientX, e.currentTarget);
+    setMenu({
+      x: e.clientX, y: e.clientY, label: "Timeline actions", items: [
+        { label: `Add line here${lane.id ? ` for ${lane.name}` : ""}`, icon: "plus", onSelect: () => act.addAt(lane.id, ms), disabled: lengthMs < 200 },
+        { label: "Move playhead here", icon: "pin", onSelect: () => act.seek(ms) },
+      ],
+    });
+  };
+  const characterMenu = (e: React.MouseEvent, c: Character) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setMenu({
+      x: r.left, y: r.bottom + 4, label: `Actions for ${c.name}`, items: [
+        { label: "Rename", icon: "edit", onSelect: () => act.renameCharacter(c) },
+        { label: "Change colour", icon: "palette", onSelect: () => act.pickColour(c) },
+        ...script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: `Merge into ${o.name}`, icon: "merge" as const, onSelect: () => act.mergeCharacter(c, o) })),
+      ],
+    });
+  };
+
+  // Scrubbing: press on the ruler and drag.
+  const scrub = useRef(false);
 
   return (
     <section aria-label="Timeline" className="timeline">
       <div className="tl-bar">
         <span style={{ fontWeight: 500 }}>Timeline</span>
         <span style={{ flex: 1 }} />
-        <label className="lbl" htmlFor="tl-zoom">Zoom</label>
-        <input id="tl-zoom" type="range" min={4} max={200} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ width: 120 }} />
+        <label className="lbl" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <input type="checkbox" checked={snapOn} onChange={(e) => setSnapOn(e.target.checked)} />Snap
+        </label>
+        <label className="lbl" htmlFor="tl-zoom" style={{ marginLeft: 8 }}>Zoom</label>
+        <input id="tl-zoom" type="range" min={ZOOM.min} max={ZOOM.max} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ width: 120 }}
+          title="Zoom (Ctrl + wheel on the timeline)" />
       </div>
-      <div className="tl-scroll" tabIndex={0} aria-label="Timeline tracks">
-        <div style={{ position: "relative", width: LABEL + width + PAD, paddingBottom: 6 }}>
-          <div className="tl-ruler" aria-hidden="true">
+      <div className="tl-scroll" ref={scroller} tabIndex={0} aria-label="Timeline tracks" onScroll={(e) => setView({ left: e.currentTarget.scrollLeft, width: e.currentTarget.clientWidth })}>
+        <div data-tracks style={{ position: "relative", width: LABEL + width + PAD, paddingBottom: 6 }}>
+          <div className="tl-ruler">
             <span className="tl-label" />
-            <div className="mono" data-ruler style={{ position: "relative", width, cursor: "pointer" }} onClick={(e) => onSeek(msAt(e, e.currentTarget))}>
-              {ticks.map((s) => <span key={s} className="tl-tick" style={{ left: x(s * 1000) }}>{clock(s * 1000).replace(/\.0$/, "")}</span>)}
+            <div className="mono" data-ruler style={{ position: "relative", width, cursor: "ew-resize", touchAction: "none" }}
+              onPointerDown={(e) => { scrub.current = true; e.currentTarget.setPointerCapture?.(e.pointerId); act.seek(msAt(e.clientX, e.currentTarget)); }}
+              onPointerMove={(e) => { if (scrub.current) act.seek(msAt(e.clientX, e.currentTarget)); }}
+              onPointerUp={() => { scrub.current = false; }}
+              onClick={(e) => act.seek(msAt(e.clientX, e.currentTarget))}>
+              {ticks.map((s) => <span key={s} aria-hidden="true" className="tl-tick" style={{ left: x(s * 1000) }}>{clock(s * 1000).replace(/\.0$/, "")}</span>)}
             </div>
           </div>
-          {lanes.map((lane) => (
-            <div key={lane.id ?? "none"} className="tl-lane" data-lane={lane.name}>
-              <span className="tl-label" style={{ boxShadow: `inset 3px 0 0 ${lane.colour}`, color: lane.colour }}>{lane.name}</span>
-              <div style={{ position: "relative", width, height: 24 }} onClick={(e) => onSeek(msAt(e, e.currentTarget))}>
-                {script.lines.filter((l) => l.character === lane.id).map((l) => (
-                  <button key={l.id} type="button" className="tl-block" aria-pressed={l.id === selected}
-                    aria-label={`Line at ${clock(l.startMs)}${l.text ? `: ${l.text}` : ""}`}
-                    style={{ left: x(l.startMs), width: Math.max(4, x(l.endMs - l.startMs)), ["--c" as string]: lane.colour }}
-                    onClick={(e) => e.stopPropagation()}
-                    onPointerDown={(e) => down(e, l)} onPointerMove={move} onPointerUp={() => up(l)}>
-                    {l.text}
-                  </button>
-                ))}
+          <div className="tl-lane" data-lane="Original">
+            <span className="tl-label" style={{ color: "var(--muted)", fontWeight: 400 }}>Original</span>
+            <Wave data={waveform} pps={pps} view={view} width={width} />
+          </div>
+          {lanes.map((lane, li) => {
+            const c = script.characters.find((x) => x.id === lane.id);
+            return (
+              <div key={lane.id ?? "none"} className="tl-lane" data-lane={lane.name}>
+                <span className="tl-label" style={{ boxShadow: `inset 3px 0 0 ${lane.colour}`, color: lane.colour }}>
+                  <span className="ed-cut" style={{ flex: 1, paddingRight: 0 }}>{lane.name}</span>
+                  {c && (
+                    <button type="button" className="tb tl-more" aria-haspopup="menu" aria-label={`Actions for ${c.name}`} onClick={(e) => characterMenu(e, c)}>
+                      <Icon name="more" />
+                    </button>
+                  )}
+                </span>
+                <div data-track style={{ position: "relative", width, height: 24 }}
+                  onClick={(e) => act.seek(msAt(e.clientX, e.currentTarget))}
+                  onDoubleClick={(e) => act.addAt(lane.id, msAt(e.clientX, e.currentTarget))}
+                  onContextMenu={(e) => laneMenu(e, lane)}>
+                  {script.lines.filter((l) => l.character === lane.id).map((l) => (
+                    <button key={l.id} type="button" className="tl-block" aria-pressed={l.id === selected}
+                      aria-label={`Line at ${clock(l.startMs)}${l.text ? `: ${l.text}` : ""}`}
+                      style={{ left: x(l.startMs), width: Math.max(4, x(l.endMs - l.startMs)), ["--c" as string]: lane.colour }}
+                      onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
+                      onContextMenu={(e) => lineMenu(e, l)}
+                      onPointerDown={(e) => down(e, l, li)} onPointerMove={move} onPointerUp={() => up(l)}>
+                      {l.text}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
           <span aria-hidden="true" data-playhead className="tl-head" style={{ left: LABEL + x(timeMs) }} />
         </div>
       </div>
+      {menu && <Menu label={menu.label} at={menu} items={menu.items} onClose={() => setMenu(null)} />}
     </section>
+  );
+}
+
+/** The original sound's loudness, drawn only for the part in view (a long video is wider than a canvas can be). */
+function Wave({ data, pps, view, width }: { data: Uint8Array | null; pps: number; view: { left: number; width: number }; width: number }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const shown = Math.max(0, Math.min(width, view.width - LABEL));
+  const from = Math.max(0, Math.min(width - shown, view.left));
+  useEffect(() => {
+    const cv = canvas.current;
+    if (!cv || !data?.length) return;
+    let g: CanvasRenderingContext2D | null = null;
+    try { g = cv.getContext("2d"); } catch { /* no canvas (tests) */ }
+    if (!g) return;
+    const dpr = devicePixelRatio || 1;
+    cv.width = Math.max(1, Math.round(shown * dpr));
+    cv.height = Math.round(28 * dpr);
+    g.scale(dpr, dpr);
+    g.clearRect(0, 0, shown, 28);
+    g.fillStyle = getComputedStyle(cv).color;
+    const perPx = WAVE_PER_SECOND / pps;
+    for (let px = 0; px < shown; px++) {
+      const a = Math.floor((from + px) * perPx), b = Math.max(a + 1, Math.floor((from + px + 1) * perPx));
+      let peak = 0;
+      for (let i = a; i < b && i < data.length; i++) peak = Math.max(peak, data[i]);
+      const h = Math.max(1, (peak / 255) * 26);
+      g.fillRect(px, 14 - h / 2, 1, h);
+    }
+  }, [data, pps, from, shown]);
+  return (
+    <div style={{ position: "relative", width, height: 28 }} aria-hidden="true">
+      <canvas ref={canvas} data-wave={data ? data.length : undefined} className="tl-wave" style={{ left: from, width: shown, height: 28 }} />
+    </div>
   );
 }

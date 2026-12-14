@@ -198,19 +198,15 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
     expect(d.projects.removed).toEqual([]);
   });
 
-  it("\"I'm not able to edit project's name\": the editor saves a new name, and asks before leaving it unsaved", async () => {
-    const d = await withRows(ready("a", "Space Pirates"));
+  it("\"I'm not able to edit project's name\": renamed from the row menu; the editor asks before leaving unsaved changes", async () => {
+    await withRows(ready("a", "Space Pirates"));
     fireEvent.click(within(row("Space Pirates")).getByRole("button", { name: "Edit Space Pirates" }));
-    const name = (await screen.findByLabelText("Project name")) as HTMLInputElement;
-    fireEvent.change(name, { target: { value: "Space Pirates, episode 4" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Add character" }));
     expect(screen.getByText("Not saved")).toBeTruthy();
-    fireEvent.click(screen.getByRole("link", { name: "Settings" }) ?? screen.getByText("Settings"));
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     expect(screen.getByRole("alertdialog", { name: "Leave without saving?" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(d.projects.rows[0].name).toBe("Space Pirates, episode 4"));
-    expect(document.querySelector(".titlebar-title")?.textContent).toBe("Space Pirates, episode 4");
-    expect(screen.getByText("Saved")).toBeTruthy();
+    expect(document.querySelector(".titlebar-title")?.textContent).toBe("Space Pirates");
   });
 
   it("Rename from the row menu", async () => {

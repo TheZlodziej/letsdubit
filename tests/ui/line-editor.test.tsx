@@ -97,9 +97,10 @@ describe("Line editor (DUB-8)", () => {
     fireEvent.change(field, { target: { value: "Vela" } });
     fireEvent.keyDown(field, { key: "Enter" });
     expect(chars().map((c) => c.textContent)).toEqual(["1Vela"]);
-    expect(screen.getByText("Vela", { selector: ".tl-label" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Change colour of Vela" }));
-    expect((screen.getByText("Vela", { selector: ".tl-label" }) as HTMLElement).style.color).not.toBe("");
+    const label = () => document.querySelector('[data-lane="Vela"] .tl-label') as HTMLElement;
+    expect(label().textContent).toBe("Vela");
+    fireEvent.change(screen.getByLabelText("Colour of Vela"), { target: { value: "#e6579f" } });
+    expect(label().style.color).toBe("rgb(230, 87, 159)");
     expect(screen.getByText("Not saved")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(d.projects.saved).toHaveLength(1));
@@ -165,10 +166,11 @@ describe("Line editor (DUB-8)", () => {
   it("\"There is no timeline\": a track per character and Unassigned, a block per line, and the playhead", async () => {
     await openEditor(SCRIPT);
     const tl = screen.getByRole("region", { name: "Timeline" });
-    expect([...tl.querySelectorAll("[data-lane]")].map((l) => l.getAttribute("data-lane"))).toEqual(["Vela", "Bolt", "Unassigned"]);
+    expect([...tl.querySelectorAll("[data-lane]")].map((l) => l.getAttribute("data-lane"))).toEqual(["Original", "Vela", "Bolt", "Unassigned"]);
     const lane = (n: string) => tl.querySelector(`[data-lane="${n}"]`) as HTMLElement;
-    expect(within(lane("Bolt")).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Line at 0:04.0: The engines won't take it!"]);
-    const block = within(lane("Vela")).getByRole("button");
+    const blocks = (n: string) => [...lane(n).querySelectorAll(".tl-block")] as HTMLElement[];
+    expect(blocks("Bolt").map((b) => b.getAttribute("aria-label"))).toEqual(["Line at 0:04.0: The engines won't take it!"]);
+    const block = blocks("Vela")[0];
     expect([block.style.left, block.style.width]).toEqual(["40px", "80px"]);
     seekTo(5000);
     expect((tl.querySelector("[data-playhead]") as HTMLElement).style.left).toBe(`${140 + 200}px`);
@@ -179,12 +181,12 @@ describe("Line editor (DUB-8)", () => {
   it("the timeline: click empty space seeks, click a block picks it, drag moves it, drag an edge sets In or Out", async () => {
     await openEditor(SCRIPT);
     const tl = screen.getByRole("region", { name: "Timeline" });
-    const track = (tl.querySelector('[data-lane="Vela"] > div') as HTMLElement);
+    const track = (tl.querySelector('[data-lane="Vela"] [data-track]') as HTMLElement);
     track.getBoundingClientRect = () => ({ left: 100, right: 900, top: 0, bottom: 24, width: 800, height: 24, x: 100, y: 0, toJSON() {} });
     fireEvent.click(track, { clientX: 100 + 300 });
     expect(screen.getByText("0:07.5", { selector: "[data-time]" })).toBeTruthy();
 
-    const block = () => within(tl.querySelector('[data-lane="Vela"]') as HTMLElement).getByRole("button");
+    const block = () => tl.querySelector('[data-lane="Vela"] .tl-block') as HTMLElement;
     const rect = (left: number, width: number) => () => ({ left, right: left + width, top: 0, bottom: 24, width, height: 24, x: left, y: 0, toJSON() {} });
     block().getBoundingClientRect = rect(140, 80);
     fireEvent.pointerDown(block(), { clientX: 180, pointerId: 1 });
@@ -192,6 +194,7 @@ describe("Line editor (DUB-8)", () => {
     expect(block().getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole("heading", { name: "Line 1" })).toBeTruthy();
 
+    fireEvent.click(within(tl).getByLabelText("Snap"));
     fireEvent.pointerDown(block(), { clientX: 180, pointerId: 1 });
     fireEvent.pointerMove(block(), { clientX: 260, pointerId: 1 });
     fireEvent.pointerUp(block(), { clientX: 260, pointerId: 1 });
@@ -245,6 +248,8 @@ describe("Line editor (DUB-8)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText("Saved", undefined, { timeout: 4000 });
     expect(d.projects.saved).toHaveLength(1);
+    // Let the editor tell the app it's saved (an effect) before leaving.
+    await act(async () => {});
     fireEvent.click(screen.getByRole("button", { name: "Projects" }));
     const row = (await screen.findByText("Pilot", { selector: "[data-name]" }, { timeout: 4000 })).closest(".tr") as HTMLElement;
     expect(row.querySelector('[data-count="characters"]')?.textContent).toBe("2");
@@ -266,5 +271,182 @@ describe("Line editor layout (stylesheet rules)", () => {
     expect(stage).toMatch(/flex:0 0 40%/);
     expect(stage).not.toMatch(/aspect-ratio/);
     expect(css).toMatch(/\.ed-side-body\{[^}]*flex:1;min-height:0;overflow-y:auto/);
+  });
+});
+
+describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
+  const tl = () => screen.getByRole("region", { name: "Timeline" });
+  const lane = (n: string) => tl().querySelector(`[data-lane="${n}"]`) as HTMLElement;
+  const rect = (left: number, width: number, top = 0) => () => ({ left, right: left + width, top, bottom: top + 24, width, height: 24, x: left, y: top, toJSON() {} });
+
+  it("\"I dont like project's name edition in lines editor - remove it\"", async () => {
+    await openEditor(SCRIPT);
+    expect(screen.queryByLabelText("Project name")).toBeNull();
+    expect(screen.queryByLabelText("Name")).toBeNull();
+  });
+
+  it("\"No need for rename button for characters\": pressing the name renames it", async () => {
+    await openEditor(SCRIPT);
+    expect(screen.queryByRole("button", { name: "Rename" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Rename Bolt" }));
+    const field = screen.getByLabelText("Character name") as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "Captain Bolt" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(chars()[1].textContent).toContain("Captain Bolt");
+  });
+
+  it("\"I want color picker to change color of character\"", async () => {
+    await openEditor(SCRIPT);
+    const pickr = screen.getByLabelText("Colour of Vela") as HTMLInputElement;
+    expect(pickr.type).toBe("color");
+    fireEvent.change(pickr, { target: { value: "#00ff88" } });
+    expect((lane("Vela").querySelector(".tl-block") as HTMLElement).style.getPropertyValue("--c")).toBe("#00FF88");
+  });
+
+  it("\"no splitters\": the lines panel, characters table and timeline resize by dragging or arrow keys, and stay that size", async () => {
+    await openEditor(SCRIPT);
+    const bar = screen.getByRole("separator", { name: "Resize lines panel" });
+    fireEvent.pointerDown(bar, { clientX: 500, pointerId: 1 });
+    fireEvent.pointerMove(bar, { clientX: 600, pointerId: 1 });
+    fireEvent.pointerUp(bar, { clientX: 600, pointerId: 1 });
+    expect(bar.getAttribute("aria-valuenow")).toBe("620");
+    expect((document.querySelector(".editor-body") as HTMLElement).style.gridTemplateColumns).toBe("620px 3px minmax(0, 1fr)");
+    const timeline = screen.getByRole("separator", { name: "Resize timeline" });
+    fireEvent.keyDown(timeline, { key: "ArrowUp" });
+    expect(timeline.getAttribute("aria-valuenow")).toBe("256");
+    const table = screen.getByRole("separator", { name: "Resize characters table" });
+    fireEvent.keyDown(table, { key: "ArrowUp" });
+    expect(table.getAttribute("aria-valuenow")).toBe("184");
+    expect(JSON.parse(localStorage.getItem("dubparty.editor.sizes")!)).toEqual({ w: 620, ch: 184, tl: 256 });
+    localStorage.removeItem("dubparty.editor.sizes");
+  });
+
+  it("\"no lines merging\": Merge joins a line with the next; Split cuts it at the playhead", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(lines()[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    expect(lines()).toHaveLength(2);
+    expect(lines()[0].textContent).toContain("Hold the course, Bolt. The engines won't take it!");
+    expect((screen.getByLabelText("Out") as HTMLInputElement).value).toBe("0:06.5");
+    seekTo(2000);
+    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+    expect(lines()).toHaveLength(3);
+    expect(lines().map((l) => l.textContent?.slice(1, 7))).toEqual(["0:01.0", "0:02.0", "0:08.0"]);
+  });
+
+  it("\"ctrl+scroll on timeline should change zoom level\"", async () => {
+    await openEditor(SCRIPT);
+    const zoom = within(tl()).getByLabelText("Zoom") as HTMLInputElement;
+    const tracks = within(tl()).getByLabelText("Timeline tracks");
+    fireEvent.wheel(tracks, { deltaY: -100, ctrlKey: true });
+    expect(zoom.value).toBe("50");
+    fireEvent.wheel(tracks, { deltaY: 100, ctrlKey: true });
+    fireEvent.wheel(tracks, { deltaY: 100, ctrlKey: true });
+    expect(zoom.value).toBe("32");
+    fireEvent.wheel(tracks, { deltaY: 100 });
+    expect(zoom.value).toBe("32");
+  });
+
+  it("\"add line ... by clicking on the timeline (custom context menu)\": right-click a track to add a line there; double-click works too", async () => {
+    await openEditor(SCRIPT);
+    const track = lane("Bolt").querySelector("[data-track]") as HTMLElement;
+    track.getBoundingClientRect = rect(100, 800);
+    fireEvent.contextMenu(track, { clientX: 100 + 12 * 40, clientY: 5 });
+    const menu = screen.getByRole("menu");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Add line here for Bolt" }));
+    expect(lines()).toHaveLength(4);
+    expect(lines()[3].textContent).toMatch(/^40:12\.0Bolt/);
+    fireEvent.doubleClick(lane("Unassigned").querySelector("[data-track]") as HTMLElement, { clientX: 0 });
+    expect(lines()).toHaveLength(5);
+  });
+
+  it("right-click a line: Play, Split at playhead, Merge with next, Remove", async () => {
+    await openEditor(SCRIPT);
+    const block = lane("Bolt").querySelector(".tl-block") as HTMLElement;
+    fireEvent.contextMenu(block, { clientX: 300, clientY: 300 });
+    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Play line", "Split at playhead", "Merge with next line", "Remove line"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove line" }));
+    expect(lines()).toHaveLength(2);
+  });
+
+  it("\"…and move them … drag and drop\": dragging a block down onto another track gives the line to that character", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(within(tl()).getByLabelText("Snap"));
+    const block = lane("Vela").querySelector(".tl-block") as HTMLElement;
+    block.getBoundingClientRect = rect(140, 80);
+    fireEvent.pointerDown(block, { clientX: 180, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(block, { clientX: 220, clientY: 132, pointerId: 1 });
+    fireEvent.pointerUp(block, { clientX: 220, clientY: 132, pointerId: 1 });
+    expect([...lane("Bolt").querySelectorAll(".tl-block")].map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Line at 0:02.0: Hold the course, Bolt.", "Line at 0:04.0: The engines won't take it!",
+    ]);
+  });
+
+  it("dragging snaps to other lines' edges when Snap is on", async () => {
+    await openEditor(SCRIPT);
+    const block = lane("Vela").querySelector(".tl-block") as HTMLElement;
+    block.getBoundingClientRect = rect(140, 80);
+    // Out 3.0 s dragged 0.9 s right is 3.9 s: within 8 px (0.2 s) of Bolt's In at 4.0 s.
+    fireEvent.pointerDown(block, { clientX: 219, pointerId: 1 });
+    fireEvent.pointerMove(block, { clientX: 255, pointerId: 1 });
+    fireEvent.pointerUp(block, { clientX: 255, pointerId: 1 });
+    fireEvent.click(lines()[0]);
+    expect((screen.getByLabelText("Out") as HTMLInputElement).value).toBe("0:04.0");
+  });
+
+  it("canvas: the track menu renames, changes colour and merges characters", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(within(tl()).getByRole("button", { name: "Actions for Bolt" }));
+    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename", "Change colour", "Merge into Vela"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Merge into Vela" }));
+    expect(chars().map((c) => c.textContent)).toEqual(["1Vela"]);
+    expect(lane("Vela").querySelectorAll(".tl-block")).toHaveLength(2);
+  });
+
+  it("canvas: the original sound is drawn above the tracks", async () => {
+    const d = desktop();
+    d.projects.rows = [ready("p", "Pilot")];
+    d.projects.loud = new Uint8Array(1000).fill(128);
+    render(<App platform={d.platform} />);
+    fireEvent.click(within((await screen.findByText("Pilot", { selector: "[data-name]" })).closest(".tr") as HTMLElement).getByRole("button", { name: "Edit Pilot" }));
+    await waitFor(() => expect(lane("Original").querySelector("canvas")?.getAttribute("data-wave")).toBe("1000"));
+  });
+
+  it("\"control how loud is the video\": volume and mute, remembered", async () => {
+    await openEditor(SCRIPT);
+    const video = screen.getByLabelText("Pilot video") as HTMLVideoElement;
+    fireEvent.change(screen.getByLabelText("Volume"), { target: { value: "0.4" } });
+    expect(video.volume).toBeCloseTo(0.4);
+    expect(screen.getByText("40%")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Mute" }));
+    expect(video.muted).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
+    expect(localStorage.getItem("dubparty.editor.volume")).toBe("0.4");
+    localStorage.removeItem("dubparty.editor.volume");
+  });
+
+  it("canvas: Loop line plays the selected line round and round", async () => {
+    await openEditor(SCRIPT);
+    const loop = screen.getByRole("button", { name: "Loop line" });
+    fireEvent.click(loop);
+    expect(loop.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("splitters keep their own class: no other stylesheet rule uses theirs (a clash left an empty gap in the editor)", () => {
+    const dir = resolve(__dirname, "../../client/ui/src");
+    const sheets = ["components/app.css", "components/SplitForm.css"].map((f) => readFileSync(resolve(dir, f), "utf8")).join("\n");
+    const cls = readFileSync(resolve(dir, "features/editor/Splitter.tsx"), "utf8").match(/className=\{`([\w-]+)/)![1];
+    const rules = sheets.match(new RegExp(`(^|[},\\s])\\.${cls}(?![\\w-])[^{]*\\{[^}]*\\}`, "gm")) ?? [];
+    expect(rules.length).toBeGreaterThan(0);
+    expect(rules.join(" ")).not.toMatch(/display:\s*grid|flex:\s*1/);
+  });
+
+  it("\"No preview on the dubbed video\": each ready project row shows a picture from its video", async () => {
+    const d = desktop();
+    d.projects.rows = [ready("p", "Pilot"), { ...ready("q", "Copying"), state: "copying", percent: 5 }];
+    render(<App platform={d.platform} />);
+    const row = (n: string) => screen.getByText(n, { selector: "[data-name]" }).closest(".tr") as HTMLElement;
+    await waitFor(() => expect(row("Pilot").querySelector("img.thumb")?.getAttribute("src")).toBe("asset://localhost/p/picture.jpg"));
+    expect(row("Copying").querySelector("img")).toBeNull();
   });
 });

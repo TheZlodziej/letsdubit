@@ -96,6 +96,10 @@ export class FakeProjects implements ProjectsPort {
   }
   async reveal(id: string) { this.revealed.push(id); }
   async videoUrl(id: string) { return `asset://localhost/${id}/proxy.mp4`; }
+  async pictureUrl(id: string) { return `asset://localhost/${id}/picture.jpg`; }
+  /** Loudness the fake video has: 50 per second. */
+  loud = new Uint8Array(0);
+  async waveform() { return this.loud; }
   scripts: Record<string, Script> = {};
   /** Saved scripts, in order. */
   saved: Script[] = [];

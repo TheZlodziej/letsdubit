@@ -202,6 +202,10 @@ impl ProjectStore for ProjectFolder {
     fn proxy_path(&self, id: &str) -> PathBuf {
         self.dir(id).join("proxy.mp4")
     }
+
+    fn cache_path(&self, id: &str, name: &str) -> PathBuf {
+        self.dir(id).join(name)
+    }
 }
 
 #[cfg(test)]

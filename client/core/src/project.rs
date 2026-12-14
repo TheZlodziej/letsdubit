@@ -186,3 +186,29 @@ pub fn list_projects(store: &impl ProjectStore, running: &[String]) -> io::Resul
 pub fn remove_project(store: &impl ProjectStore, id: &str) -> io::Result<()> {
     store.remove(id)
 }
+
+/// Loudness bytes per second of video in `waveform.bin`.
+pub const WAVEFORM_PER_SECOND: u32 = 50;
+
+fn cached(store: &impl ProjectStore, id: &str, name: &str, make: impl FnOnce(&Path, &Path) -> io::Result<()>) -> io::Result<PathBuf> {
+    let out = store.cache_path(id, name);
+    if !out.exists() {
+        let proxy = store.proxy_path(id);
+        if !proxy.exists() {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "the playback copy is missing"));
+        }
+        make(&proxy, &out)?;
+    }
+    Ok(out)
+}
+
+/// A frame from the start of the video, made once (1 s in, past fade-ins, unless the video is shorter).
+pub fn project_picture(store: &impl ProjectStore, media: &impl Media, p: &Project) -> io::Result<PathBuf> {
+    let at = if p.length_ms.unwrap_or(0) > 2000 { 1000 } else { 0 };
+    cached(store, &p.id, "picture.jpg", |v, out| media.picture(v, at, out))
+}
+
+/// The sound's loudness, made once: `WAVEFORM_PER_SECOND` bytes per second.
+pub fn project_waveform(store: &impl ProjectStore, media: &impl Media, id: &str) -> io::Result<PathBuf> {
+    cached(store, id, "waveform.bin", |v, out| media.waveform(v, WAVEFORM_PER_SECOND, out))
+}
