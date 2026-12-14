@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Icon } from "../../components/Icon";
 import type { SpeechPort } from "../../ports";
 
 const mb = (b: number) => `${Math.round(b / 1_000_000)} MB`;
@@ -38,9 +39,9 @@ export function SpeechModel({ speech, onReady }: { speech: SpeechPort; onReady?:
         </span>
       ) : (
         <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span className="mono lbl" data-percent style={{ width: 40 }}>{percent}%</span>
           <progress max={100} value={percent} aria-label="Downloading the lines recognition model" style={{ flex: 1 }} />
-          <span className="mono lbl" style={{ width: 40, textAlign: "right" }}>{percent}%</span>
-          <button type="button" className="btn" onClick={() => speech.stop()}>Stop</button>
+          <button type="button" className="tp" aria-label="Stop the download" title="Stop" onClick={() => speech.stop()}><Icon name="close" /></button>
         </span>
       )}
       {error && <span role="alert" className="err" style={{ margin: 0 }}>{error}</span>}

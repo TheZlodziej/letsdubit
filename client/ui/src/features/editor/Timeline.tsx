@@ -11,14 +11,14 @@ const ZOOM = { min: 4, max: 400 };
 const SNAP_PX = 8;
 const WAVE_PER_SECOND = 50;
 
-type Drag = { id: string; mode: "move" | "in" | "out"; x: number; y: number; line: Line; lane: number; moved: boolean };
+type Drag = { id: string; mode: "move" | "in" | "out"; x: number; y: number; line: Line; lane: number; moved: boolean; key: string };
 type Lane = { id: string | null; name: string; colour: string };
 
 export interface TimelineActions {
   seek: (ms: number) => void;
   select: (l: Line) => void;
-  /** A change made by dragging; `f` gets the latest script. */
-  change: (f: (s: Script) => Script) => void;
+  /** A change made by dragging; `f` gets the latest script. Changes with the same `key` undo as one. */
+  change: (f: (s: Script) => Script, key?: string) => void;
   addAt: (character: string | null, ms: number) => void;
   play: (l: Line) => void;
   split: (l: Line) => void;
@@ -96,9 +96,23 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act }: 
     const edge = Math.min(6, r.width / 3);
     const mode = at <= edge ? "in" : at >= r.width - edge ? "out" : "move";
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    drag.current = { id: l.id, mode, x: e.clientX, y: e.clientY, line: l, lane, moved: false };
+    drag.current = { id: l.id, mode, x: e.clientX, y: e.clientY, line: l, lane, moved: false, key: `drag:${l.id}:${Date.now()}` };
+    // The block can move to another track (and be drawn anew) mid-drag, so the drag follows the
+    // whole window and ends when the button is let go, wherever the pointer is.
+    const onMove = (ev: PointerEvent) => { if (ev.buttons & 1) moveRef.current(ev); else end(); };
+    const end = () => {
+      removeEventListener("pointermove", onMove);
+      removeEventListener("pointerup", end);
+      removeEventListener("pointercancel", end);
+      const d = drag.current;
+      drag.current = null;
+      if (d && !d.moved) selectRef.current(d.line);
+    };
+    addEventListener("pointermove", onMove);
+    addEventListener("pointerup", end);
+    addEventListener("pointercancel", end);
   };
-  const move = (e: React.PointerEvent) => {
+  const move = (e: { clientX: number; clientY: number }) => {
     const d = drag.current;
     if (!d) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
@@ -116,13 +130,12 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act }: 
       const start = Math.abs(a - (d.line.startMs + dms)) <= Math.abs(b - (d.line.startMs + dms)) && a !== d.line.startMs + dms ? a : b;
       const to = lanes[Math.max(0, Math.min(lanes.length - 1, d.lane + Math.round(dy / LANE)))];
       return updateLine(moveLine(s, d.id, start, lengthMs), d.id, { character: to.id });
-    });
+    }, d.key);
   };
-  const up = (l: Line) => {
-    const d = drag.current;
-    drag.current = null;
-    if (!d?.moved) act.select(l);
-  };
+  const moveRef = useRef(move);
+  moveRef.current = move;
+  const selectRef = useRef(act.select);
+  selectRef.current = act.select;
 
   const lineMenu = (e: React.MouseEvent, l: Line) => {
     e.preventDefault();
@@ -213,7 +226,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act }: 
                       style={{ left: x(l.startMs), width: Math.max(4, x(l.endMs - l.startMs)), ["--c" as string]: lane.colour }}
                       onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
                       onContextMenu={(e) => lineMenu(e, l)}
-                      onPointerDown={(e) => down(e, l, li)} onPointerMove={move} onPointerUp={() => up(l)}>
+                      onPointerDown={(e) => down(e, l, li)}>
                       {l.text}
                     </button>
                   ))}

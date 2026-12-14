@@ -99,6 +99,13 @@ export class FakeProjects implements ProjectsPort {
   }
   async reveal(id: string) { this.revealed.push(id); }
   async videoUrl(id: string) { return `asset://localhost/${id}/proxy.mp4`; }
+  /** Paths previewed in New project; files named unreadable.* can't be read. */
+  previewed: string[] = [];
+  async preview(path: string) {
+    this.previewed.push(path);
+    if (/unreadable\./.test(path)) throw "Can't read this video";
+    return { lengthMs: 1_325_000, pictureUrl: `asset://localhost/preview.jpg` };
+  }
   async pictureUrl(id: string) { return `asset://localhost/${id}/picture.jpg`; }
   /** Loudness the fake video has: 50 per second. */
   loud = new Uint8Array(0);

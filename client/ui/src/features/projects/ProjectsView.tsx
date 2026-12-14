@@ -113,7 +113,7 @@ export function ProjectsView({ projects, picker, speech, onHost, onEdit }: {
       )}
       {menu && <Menu label={`${menu.p.name} actions`} at={menu} items={menuItems(menu.p, actions)} onClose={() => setMenu(null)} />}
       {adding && picker && projects && (
-        <NewProjectDialog picker={picker} speech={speech} onClose={() => setAdding(false)}
+        <NewProjectDialog picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined} onClose={() => setAdding(false)}
           create={async (path, name, hints) => { setStatus(""); put(await projects.create(path, name, hints)); }} />
       )}
       {renaming && projects && (
@@ -133,14 +133,20 @@ export function ProjectsView({ projects, picker, speech, onHost, onEdit }: {
 /** A picture from the start of the video, once there's a playback copy. */
 function Thumb({ p, projects }: { p: Project; projects?: ProjectsPort }) {
   const [src, setSrc] = useState<string | null>(null);
-  const ready = p.state === "ready" || p.state === "finding";
+  // Asked again when the state changes: the picture can't be taken until the playback copy is done.
+  const copied = p.state === "ready" || p.state === "finding";
   useEffect(() => {
-    if (!ready || !projects) return;
+    if (!copied || !projects) return;
     let live = true;
     projects.pictureUrl(p.id).then((u) => live && setSrc(u), () => undefined);
     return () => { live = false; };
-  }, [ready, projects, p.id]);
-  return src ? <img className="thumb" src={src} alt="" onError={() => setSrc(null)} /> : <span className="thumb" />;
+  }, [copied, p.state, projects, p.id]);
+  return (
+    <span className="thumb-box" data-loading={busy(p) || undefined}>
+      {src ? <img className="thumb" src={src} alt="" onError={() => setSrc(null)} /> : <span className="thumb" />}
+      {busy(p) && <span className="thumb-spin" aria-hidden />}
+    </span>
+  );
 }
 
 function Row({ p, a, projects, onMenu }: { p: Project; a: ProjectActions; projects?: ProjectsPort; onMenu: (x: number, y: number) => void }) {
@@ -170,8 +176,8 @@ function Row({ p, a, projects, onMenu }: { p: Project; a: ProjectActions; projec
         )}
         {copying && (
           <span style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, maxWidth: 180, color: "var(--primary)" }}>
+            <span className="mono" data-percent style={{ width: 36 }}>{p.percent ?? 0}%</span>
             <progress max={100} value={p.percent ?? 0} aria-label={work ?? ""} style={{ flex: 1 }} />
-            <span className="mono" style={{ width: 36, textAlign: "right" }}>{p.percent ?? 0}%</span>
           </span>
         )}
         {p.state === "unfinished" && (

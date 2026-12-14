@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
-import { VIDEO_EXTENSIONS, type FindHints, type PickerPort, type SpeechPort } from "../../ports";
+import { VIDEO_EXTENSIONS, type FindHints, type PickerPort, type SpeechPort, type VideoPreview } from "../../ports";
+import { length } from "./format";
 import { SpeechModel } from "../speech/SpeechModel";
 import { LANGUAGES } from "../speech/steps";
 
@@ -12,14 +13,16 @@ const isVideo = (path: string) => VIDEO_EXTENSIONS.includes(fileName(path).split
  * (dropped from the file manager or chosen) and hints for finding its lines.
  * Nothing is made until Create project; the lines recognition model must be here first.
  */
-export function NewProjectDialog({ picker, speech, create, onClose }: {
-  picker: PickerPort; speech?: SpeechPort; create: (path: string, name: string | undefined, hints: FindHints) => Promise<void>; onClose: () => void;
+export function NewProjectDialog({ picker, speech, preview, create, onClose }: {
+  picker: PickerPort; speech?: SpeechPort; preview?: (path: string) => Promise<VideoPreview>; create: (path: string, name: string | undefined, hints: FindHints) => Promise<void>; onClose: () => void;
 }) {
   const [model, setModel] = useState<boolean | null>(speech ? null : true);
   const [characters, setCharacters] = useState("");
   const [language, setLanguage] = useState("");
   useEffect(() => { speech?.model().then((m) => setModel(m.ready), () => setModel(false)); }, [speech]);
   const [video, setVideo] = useState<string | null>(null);
+  const [look, setLook] = useState<VideoPreview | null>(null);
+  const [checking, setChecking] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -36,15 +39,29 @@ export function NewProjectDialog({ picker, speech, create, onClose }: {
     return () => removeEventListener("keydown", key);
   }, [onClose]);
 
-  const take = (path: string) => {
+  // Only a video the app can read is taken: a file it can't read keeps the one before.
+  const asked = useRef("");
+  const take = async (path: string) => {
     if (!isVideo(path)) return setError(`${fileName(path)} isn't a video. Use ${VIDEO_EXTENSIONS.map((e) => e.toUpperCase()).join(", ")}.`);
-    setVideo(path);
     setError("");
+    if (!preview) { setVideo(path); return; }
+    asked.current = path;
+    setChecking(true);
+    try {
+      const p = await preview(path);
+      if (asked.current !== path) return;
+      setVideo(path);
+      setLook(p);
+    } catch (e) {
+      if (asked.current === path) setError(`${fileName(path)}: ${String(e)}. Pick another video.`);
+    } finally {
+      if (asked.current === path) setChecking(false);
+    }
   };
   useEffect(() => picker.onFileDrag?.((d) => {
     if (d.kind === "over") setOver(true);
     else setOver(false);
-    if (d.kind === "drop" && d.paths[0]) take(d.paths[0]);
+    if (d.kind === "drop" && d.paths[0]) void take(d.paths[0]);
   }), [picker]);
 
   const pick = async () => {
@@ -53,7 +70,7 @@ export function NewProjectDialog({ picker, speech, create, onClose }: {
     setPicking(true);
     try {
       const path = await picker.video();
-      if (path) take(path);
+      if (path) await take(path);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -81,13 +98,26 @@ export function NewProjectDialog({ picker, speech, create, onClose }: {
         </div>
         <div className="dialog-f" style={{ marginTop: 0 }}>
           <span className="ilb" id="new-v">Video</span>
-          <div className="drop" data-over={over || undefined} aria-labelledby="new-v">
-            <Icon name="video" size={20} />
-            {video
-              ? <span data-video title={video} style={{ minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text)", fontWeight: 500 }}>{fileName(video)}</span>
-              : <span>Drop a video here</span>}
-            <button type="button" className="btn" disabled={picking} onClick={() => void pick()}>{video ? "Choose another" : "Choose video"}</button>
-          </div>
+          {video && look ? (
+            <div className="drop picked" data-over={over || undefined} aria-labelledby="new-v">
+              <span className="picked-pic">
+                {look.pictureUrl ? <img src={look.pictureUrl} alt="" /> : <Icon name="video" size={20} />}
+                <span className="picked-len mono">{length(look.lengthMs)}</span>
+              </span>
+              <span className="picked-info">
+                <span data-video title={video}>{fileName(video)}</span>
+                <button type="button" className="btn" disabled={picking || checking} onClick={() => void pick()}>Replace</button>
+              </span>
+            </div>
+          ) : (
+            <div className="drop" data-over={over || undefined} aria-labelledby="new-v">
+              <Icon name="video" size={20} />
+              {video
+                ? <span data-video title={video} style={{ minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text)", fontWeight: 500 }}>{fileName(video)}</span>
+                : <span>{checking ? "Checking the video…" : "Drop a video here"}</span>}
+              <button type="button" className="btn" disabled={picking || checking} onClick={() => void pick()}>{video ? "Replace" : "Choose video"}</button>
+            </div>
+          )}
         </div>
         <div style={{ display: "flex", gap: 12 }}>
           <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
@@ -110,7 +140,7 @@ export function NewProjectDialog({ picker, speech, create, onClose }: {
         {error && <span role="alert" className="err" style={{ margin: "-8px 0 16px" }}>{error}</span>}
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn pri" disabled={!video || busy || !model}>Create project</button>
+          <button type="submit" className="btn pri" disabled={!video || busy || checking || !model}>Create project</button>
         </div>
       </form>
     </div>

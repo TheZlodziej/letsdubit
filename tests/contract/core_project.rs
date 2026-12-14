@@ -1,7 +1,7 @@
 //! DUB-6: importing a video into a project, with fake disk and video tools.
 
 use dubparty_core::ports::{Clock, Media, ProjectStore, Random};
-use dubparty_core::project::{check_project_name, finish_import, rename_project, ProjectNameError, RenameError, list_projects, name_from_file, remove_project, retry_import, start_import, ImportError, Project, ProjectState, RetryError};
+use dubparty_core::project::{check_project_name, finish_import, rename_project, ProjectNameError, RenameError, list_projects, name_from_file, preview_video, remove_project, retry_import, start_import, ImportError, Project, ProjectState, RetryError};
 use dubparty_core::script::{save_script, Character, Line, SaveScriptError, Script, ScriptError};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -240,4 +240,11 @@ fn a_script_is_checked_saved_and_marks_the_project_edited() {
     assert!(matches!(save_script(&disk, &At(100), "gone", &script), Err(SaveScriptError::Gone)));
     disk.save(&Project { id: "q".into(), state: ProjectState::Copying, length_ms: None, ..p }).unwrap();
     assert!(matches!(save_script(&disk, &At(100), "q", &script), Err(SaveScriptError::NotReady)));
+}
+
+#[test]
+fn a_video_is_previewed_before_it_becomes_a_project_and_other_files_are_refused() {
+    let m = ffmpeg();
+    assert_eq!(preview_video(&m, Path::new("C:/v/ep4.mkv"), Path::new("C:/tmp/p.jpg")), Some((1_300_000, true)));
+    assert_eq!(preview_video(&m, Path::new("C:/v/notes.txt"), Path::new("C:/tmp/p.jpg")), None);
 }

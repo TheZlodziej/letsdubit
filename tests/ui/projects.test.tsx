@@ -25,7 +25,7 @@ async function newProject(name?: string) {
   const dialog = screen.getByRole("dialog", { name: "New project" });
   if (name !== undefined) fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: name } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Choose video" }));
-  await within(dialog).findByRole("button", { name: "Choose another" }).catch(() => undefined);
+  await within(dialog).findByRole("button", { name: "Replace" }).catch(() => undefined);
   fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
 }
 
@@ -343,7 +343,7 @@ describe("Projects feedback, round 2 (Jakub, 14 Dec)", () => {
     expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
     act(() => d.picker.drag({ kind: "drop", paths: ["D:\\Films\\Pilot.MOV"] }));
     expect(dialog.querySelector(".drop")?.hasAttribute("data-over")).toBe(false);
-    expect(within(dialog).getByText("Pilot.MOV")).toBeTruthy();
+    expect(await within(dialog).findByText("Pilot.MOV")).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Pilot, take 2" } });
     await waitFor(() => expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
@@ -384,5 +384,81 @@ describe("formats", () => {
   it("the progress bar uses the primary colour", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/progress\{[^}]*accent-color:var\(--primary\)/);
+  });
+});
+
+describe("Projects feedback, round 4 (Jakub, 14 Dec)", () => {
+  const appCss = () => readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+
+  it("\"When someone picks the video make a little preview … with option to replace it\"", async () => {
+    const d = await projects();
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    const dialog = screen.getByRole("dialog", { name: "New project" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Choose video" }));
+    await within(dialog).findByRole("button", { name: "Replace" });
+    const box = dialog.querySelector(".drop.picked") as HTMLElement;
+    expect(box.querySelector("img")?.getAttribute("src")).toBe("asset://localhost/preview.jpg");
+    expect(within(box).getByText("22:05")).toBeTruthy();
+    expect(within(box).getByText("space-pirates-ep4.mkv")).toBeTruthy();
+    expect(d.projects.previewed).toEqual(["C:\\videos\\space-pirates-ep4.mkv"]);
+  });
+
+  it("\"keeping the same size\": the drop zone and the preview have one fixed height (stylesheet rule)", () => {
+    expect(appCss()).toMatch(/\.drop\{[^}]*height:140px/);
+    expect(appCss()).not.toMatch(/\.drop\.picked\{[^}]*height:/);
+  });
+
+  it("\"Do not allow for picking other formats than the one you can actually use\": a file the app can't read is refused", async () => {
+    const d = await projects();
+    d.picker.next = "C:\\videos\\unreadable.mp4";
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    const dialog = screen.getByRole("dialog", { name: "New project" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Choose video" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("unreadable.mp4: Can't read this video. Pick another video.");
+    expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("\"When loading video there should be indication on the image\", with its status and the percentage on the left", async () => {
+    const d = await projects();
+    await newProject();
+    act(() => void d.projects.update("p1", { percent: 30 }));
+    const r = row("space-pirates-ep4");
+    expect(r.querySelector(".thumb-box[data-loading] .thumb-spin")).toBeTruthy();
+    expect(within(r).getByText("Making playback copy")).toBeTruthy();
+    const bar = r.querySelector("progress")!.parentElement!;
+    expect(bar.firstElementChild?.textContent).toBe("30%");
+    act(() => void d.projects.update("p1", { state: "ready", percent: null, lengthMs: 1_325_000 }));
+    expect(row("space-pirates-ep4").querySelector(".thumb-spin")).toBeNull();
+  });
+
+  it("\"When video loads there is no preview (its grey until i refresh the list)\": the picture is asked for again when the state changes", async () => {
+    const d = await projects();
+    await newProject();
+    const asked: string[] = [];
+    const real = d.projects.pictureUrl.bind(d.projects);
+    let ok = false;
+    d.projects.pictureUrl = async (id: string) => { asked.push(id); if (!ok) throw "Not ready"; return real(id); };
+    act(() => void d.projects.update("p1", { state: "finding", step: "words", percent: 0, lengthMs: 1_325_000 }));
+    await waitFor(() => expect(asked.length).toBe(1));
+    ok = true;
+    act(() => void d.projects.update("p1", { state: "ready", step: null, percent: null }));
+    await waitFor(() => expect(row("space-pirates-ep4").querySelector("img.thumb")).toBeTruthy());
+  });
+
+  it("the model download: percentage on the left, Stop is a × icon", async () => {
+    const d = desktop();
+    d.speech.ready = false;
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("button", { name: "New project" }));
+    const dialog = screen.getByRole("dialog", { name: "New project" });
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Download" }));
+    act(() => d.speech.step(28));
+    const bar = within(dialog).getByRole("progressbar").parentElement!;
+    expect(bar.firstElementChild?.textContent).toBe("28%");
+    const stop = within(dialog).getByRole("button", { name: "Stop the download" });
+    expect(stop.textContent).toBe("");
+    expect(stop.querySelector("svg")).toBeTruthy();
+    fireEvent.click(stop);
+    expect(d.speech.stopped).toBe(1);
   });
 });

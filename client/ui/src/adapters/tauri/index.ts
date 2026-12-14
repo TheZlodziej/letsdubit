@@ -51,6 +51,10 @@ const projects: ProjectsPort = {
   rename: (id, name) => invoke("project_rename", { id, name }),
   reveal: (id) => invoke("project_reveal", { id }),
   videoUrl: async (id) => convertFileSrc(await invoke<string>("project_video", { id })),
+  preview: async (path) => {
+    const p = await invoke<{ lengthMs: number; picture: string | null }>("video_preview", { path });
+    return { lengthMs: p.lengthMs, pictureUrl: p.picture && convertFileSrc(p.picture) };
+  },
   pictureUrl: async (id) => convertFileSrc(await invoke<string>("project_picture_path", { id })),
   waveform: async (id) => new Uint8Array(await invoke<ArrayBuffer>("project_waveform_bytes", { id })),
   script: (id) => invoke("project_script", { id }),

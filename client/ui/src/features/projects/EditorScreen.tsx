@@ -52,8 +52,10 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   const [saving, setSaving] = useState(false);
   const [sizes, setSizes] = useState<Sizes>(loadSizes);
   const player = useRef<HTMLVideoElement>(null);
-  /** Play line / loop: where to stop (or jump back from). */
+  /** Play line: where to stop. */
   const span = useRef<{ from: number; to: number } | null>(null);
+  /** Loop: the picked line, read while playing. */
+  const looping = useRef<Line | null>(null);
 
   const dirty = saved !== null && !sameScript(script, saved);
   const size = (k: keyof Sizes) => (v: number) => setSizes((s) => { const n = { ...s, [k]: v }; localStorage.setItem(SIZES, JSON.stringify(n)); return n; });
@@ -61,7 +63,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   useEffect(() => {
     let live = true;
     projects.videoUrl(project.id).then((u) => live && setVideo(u), (e) => live && setVideoError(String(e)));
-    projects.script(project.id).then((s) => { if (live) { setSaved(s); setScript(s); } }, (e) => live && setError(String(e)));
+    projects.script(project.id).then((s) => { if (live) { setSaved(s); setScript(s); past.current = []; future.current = []; } }, (e) => live && setError(String(e)));
     projects.waveform(project.id).then((w) => live && setWave(w), () => undefined);
     return () => { live = false; };
   }, [projects, project.id]);
@@ -72,6 +74,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   const lines = script.lines;
   const line = lines.find((l) => l.id === selLine) ?? null;
   const at = line ? lines.indexOf(line) : -1;
+  looping.current = loop ? line : null;
 
   // The playhead follows the video smoothly while it plays; a line plays to its Out, or loops.
   useEffect(() => {
@@ -81,18 +84,18 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
       const v = player.current;
       if (v) {
         const ms = v.currentTime * 1000;
-        const sp = span.current;
-        if (sp && ms >= sp.to) {
-          if (loop) v.currentTime = sp.from / 1000;
-          else { v.pause(); span.current = null; }
-        }
+        const sp = span.current, l = looping.current;
+        if (l) {
+          // Loop: keep going round the picked line, wherever the playhead is put.
+          if (ms >= l.endMs || ms < l.startMs - 50) v.currentTime = l.startMs / 1000;
+        } else if (sp && ms >= sp.to) { v.pause(); span.current = null; }
         setTime(v.currentTime * 1000);
       }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [playing, loop]);
+  }, [playing]);
 
   const seek = useCallback((ms: number) => {
     const t = Math.max(0, Math.min(lengthMs, ms));
@@ -103,12 +106,9 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   const togglePlay = useCallback(() => {
     const v = player.current;
     if (!v) return;
-    if (v.paused) {
-      // Looping a line: play keeps going round it.
-      if (loop && line) span.current = { from: line.startMs, to: line.endMs };
-      void v.play()?.catch?.(() => undefined);
-    } else v.pause();
-  }, [loop, line]);
+    if (v.paused) void v.play()?.catch?.(() => undefined);
+    else v.pause();
+  }, []);
   const playLine = (l: Line | null = line) => {
     const v = player.current;
     if (!l || !v) return;
@@ -124,8 +124,32 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
     return lines.map((l, i) => ({ l, n: i + 1 })).filter(({ l }) => !q || l.text.toLowerCase().includes(q) || name(l.character).includes(q));
   }, [lines, search, script.characters]);
 
-  const edit = (s: Script) => { setScript(s); setStatus(""); setError(""); };
-  const change = (f: (s: Script) => Script) => { setScript(f); setStatus(""); setError(""); };
+  // Undo (Ctrl+Z) and redo (Ctrl+Y, Ctrl+Shift+Z). Changes with the same `key` in a row are one
+  // step: a whole drag, or typing in one line's text (until a pause of 1.5 s).
+  const current = useRef(script);
+  current.current = script;
+  const past = useRef<Script[]>([]);
+  const future = useRef<Script[]>([]);
+  const last = useRef({ key: "", at: 0 });
+  const record = (prev: Script, key = "") => {
+    const now = Date.now();
+    const same = key !== "" && key === last.current.key && (key.startsWith("drag") || now - last.current.at < 1500);
+    if (!same) { past.current.push(prev); if (past.current.length > 200) past.current.shift(); }
+    future.current = [];
+    last.current = { key, at: now };
+  };
+  const edit = (s: Script, key?: string) => { record(current.current, key); current.current = s; setScript(s); setStatus(""); setError(""); };
+  const change = (f: (s: Script) => Script, key?: string) => edit(f(current.current), key);
+  const undo = (back: boolean) => {
+    const [from, to] = back ? [past.current, future.current] : [future.current, past.current];
+    const s = from.pop();
+    if (!s) return;
+    to.push(current.current);
+    last.current = { key: "", at: 0 };
+    current.current = s;
+    setScript(s);
+    setStatus("");
+  };
   const pick = (l: Line) => { setSelLine(l.id); if (l.character) setSelChar(l.character); seek(l.startMs); };
   const step = (d: number) => { const l = lines[at + d]; if (l) pick(l); };
 
@@ -171,14 +195,25 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   // Space plays, I and O set In and Out of the selected line.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("[role=dialog],[role=alertdialog],[role=menu]")) return;
-      if (e.key === " ") { e.preventDefault(); togglePlay(); }
+      if (document.querySelector("[role=dialog],[role=alertdialog],[role=menu]")) return;
+      const z = e.key === "z" || e.key === "Z", y = e.key === "y" || e.key === "Y";
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (z || y)) {
+        // The search box keeps its own undo; everywhere else it's the script's.
+        if ((e.target as HTMLElement | null)?.closest?.("input[type=search]")) return;
+        e.preventDefault();
+        (e.target as HTMLElement | null)?.blur?.();
+        undo(z && !e.shiftKey);
+        return;
+      }
+      if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); step(e.key === "ArrowUp" ? -1 : 1); }
+      else if (e.key === " ") { e.preventDefault(); togglePlay(); }
       else if (line && (e.key === "i" || e.key === "I")) change((s) => setIn(s, line.id, time));
       else if (line && (e.key === "o" || e.key === "O")) change((s) => setOut(s, line.id, time, lengthMs));
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
-  }, [line, time, lengthMs, togglePlay]);
+  });
 
   const save = async () => {
     if (!saved) return;
@@ -195,7 +230,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
       setSaving(false);
     }
   };
-  const discard = () => { if (saved) setScript(saved); setError(""); setRenaming(null); };
+  const discard = () => { if (saved) edit(saved); setError(""); setRenaming(null); };
 
   const asked = who(asking);
   const ch = who(selChar);
@@ -280,7 +315,12 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
                 onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
                 onTimeUpdate={(e) => setTime(e.currentTarget.currentTime * 1000)} />
               : <span style={{ color: "#C9CED6", padding: 24 }}>{videoError || "Loading the video…"}</span>}
-            {line?.text && <span className="stage-sub">{line.text}</span>}
+            {/* What would show at this moment; the picked line, when it's one of them, stands out. */}
+            <span className="stage-subs">
+              {lines.filter((l) => l.text && l.startMs <= time && time < l.endMs).map((l) => (
+                <span key={l.id} className="stage-sub" data-picked={l.id === selLine || undefined}>{l.text}</span>
+              ))}
+            </span>
           </div>
           <div className="stage-bar">
             <button type="button" className="tp" aria-label="Previous line" title="Previous line" disabled={at <= 0} onClick={() => step(-1)}><Icon name="prev" /></button>
@@ -298,8 +338,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
           </div>
           <div className="ed-side-body">
             {line ? (
-              <LineForm key={line.id} line={line} n={at + 1} count={lines.length} script={script} time={time} lengthMs={lengthMs}
-                onChange={edit} onStep={step} onPlay={() => playLine()} />
+              <LineForm key={line.id} line={line} script={script} time={time} lengthMs={lengthMs} onChange={edit} />
             ) : (
               <div className="empty">
                 <strong>No line picked</strong>
@@ -349,37 +388,32 @@ function CharacterName({ character, onDone }: { character: { name: string }; onD
   );
 }
 
-/** The selected line: character, text, In, Out. Times are typed (Enter or leaving the field), nudged with ↑ ↓ by 0.1 s, or set to the playhead. */
-function LineForm({ line, n, count, script, time, lengthMs, onChange, onStep, onPlay }: {
-  line: Line; n: number; count: number; script: Script; time: number; lengthMs: number;
-  onChange: (s: Script) => void; onStep: (d: number) => void; onPlay: () => void;
+/** The selected line: character, text, In, Out. Times are typed (Enter or leaving the field), nudged by 0.5 s or with ↑ ↓ by 0.1 s, or set to the playhead. */
+function LineForm({ line, script, time, lengthMs, onChange }: {
+  line: Line; script: Script; time: number; lengthMs: number; onChange: (s: Script, key?: string) => void;
 }) {
+  const who = script.characters.find((c) => c.id === line.character);
   return (
     <section aria-label="Selected line" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <h2 style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>Line {n}</h2><span className="lbl">of {count}</span>
-        <span style={{ flex: 1 }} />
-        <button type="button" className="tb" onClick={onPlay}><Icon name="play" />Play line</button>
-        <button type="button" className="tb" aria-label="Previous line" disabled={n <= 1} onClick={() => onStep(-1)}><Icon name="up" size={14} /></button>
-        <button type="button" className="tb" aria-label="Next line" disabled={n >= count} onClick={() => onStep(1)}><Icon name="down" size={14} /></button>
-      </div>
-      <div style={{ maxWidth: 280 }}>
+      <div>
         <label className="ilb" htmlFor="ln-who">Character</label>
-        <select id="ln-who" className="fld" value={line.character ?? ""} onChange={(e) => onChange(updateLine(script, line.id, { character: e.target.value || null }))}>
-          <option value="">Nobody</option>
-          {script.characters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
+        <span className="who-pick" style={{ ["--c" as string]: who?.colour ?? "transparent" }}>
+          <select id="ln-who" className="fld" value={line.character ?? ""} style={{ color: who?.colour }}
+            onChange={(e) => onChange(updateLine(script, line.id, { character: e.target.value || null }))}>
+            <option value="" style={{ color: "var(--text)" }}>Nobody</option>
+            {script.characters.map((c) => <option key={c.id} value={c.id} style={{ color: c.colour }}>{c.name}</option>)}
+          </select>
+        </span>
       </div>
       <div>
         <label className="ilb" htmlFor="ln-text">Text</label>
         <textarea id="ln-text" className="fld" rows={2} maxLength={500} value={line.text} placeholder="What they say"
           style={{ height: "auto", padding: "8px 10px", fontSize: 15, lineHeight: 1.4, resize: "vertical" }}
-          onChange={(e) => onChange(updateLine(script, line.id, { text: e.target.value }))} />
+          onChange={(e) => onChange(updateLine(script, line.id, { text: e.target.value }), `text:${line.id}`)} />
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) 90px", gap: 14, maxWidth: 640 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 14, maxWidth: 640 }}>
         <TimeField id="ln-in" label="In" ms={line.startMs} onSet={(ms) => onChange(setIn(script, line.id, ms))} playhead={time} />
         <TimeField id="ln-out" label="Out" ms={line.endMs} onSet={(ms) => onChange(setOut(script, line.id, ms, lengthMs))} playhead={time} />
-        <div><span className="ilb">Duration</span><span className="mono" data-duration style={{ display: "flex", alignItems: "center", height: 30, color: "var(--text-2)" }}>{((line.endMs - line.startMs) / 1000).toFixed(1)} s</span></div>
       </div>
     </section>
   );
@@ -399,12 +433,16 @@ function TimeField({ id, label, ms, playhead, onSet }: { id: string; label: stri
     <div>
       <label className="ilb" htmlFor={id}>{label}</label>
       <div style={{ display: "flex", gap: 4 }}>
+        <button type="button" className="btn mono nudge" aria-label={`${label} −0.5 s`} title={`Move ${label} earlier by 0.5 s`}
+          onClick={() => onSet(Math.max(0, ms - 500))}>−0.5</button>
         <input id={id} className="fld mono" value={text} aria-invalid={bad || undefined} aria-describedby={bad ? `${id}-e` : undefined}
           onChange={(e) => { setText(e.target.value); setBad(false); }} onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === "Enter") commit();
             else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); onSet(ms + (e.key === "ArrowUp" ? 100 : -100)); }
           }} />
+        <button type="button" className="btn mono nudge" aria-label={`${label} +0.5 s`} title={`Move ${label} later by 0.5 s`}
+          onClick={() => onSet(ms + 500)}>+0.5</button>
         <button type="button" className="btn" style={{ width: 30, padding: 0, justifyContent: "center", flexShrink: 0 }}
           aria-label={`Set ${label} to playhead`} title={`Set ${label} to playhead (${label[0]})`} onClick={() => onSet(playhead)}><Icon name="pin" /></button>
       </div>

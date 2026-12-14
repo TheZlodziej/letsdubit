@@ -210,6 +210,14 @@ pub fn project_picture(store: &impl ProjectStore, media: &impl Media, p: &Projec
     cached(store, &p.id, "picture.jpg", |v, out| media.picture(v, at, out))
 }
 
+/// A look at a video before it becomes a project: its length and a picture
+/// written to `out`. `None` when it isn't a video the app can read.
+pub fn preview_video(media: &impl Media, video: &Path, out: &Path) -> Option<(u64, bool)> {
+    let length = media.length_ms(video)?;
+    let at = if length > 2000 { 1000 } else { 0 };
+    Some((length, media.picture(video, at, out).is_ok()))
+}
+
 /// The sound's loudness, made once: `WAVEFORM_PER_SECOND` bytes per second.
 pub fn project_waveform(store: &impl ProjectStore, media: &impl Media, id: &str) -> io::Result<PathBuf> {
     cached(store, id, "waveform.bin", |v, out| media.waveform(v, WAVEFORM_PER_SECOND, out))

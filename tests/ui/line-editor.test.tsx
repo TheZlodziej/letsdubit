@@ -116,14 +116,14 @@ describe("Line editor (DUB-8)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add line" }));
     expect(lines().map((l) => l.textContent)).toEqual(["10:12.4BoltNo text"]);
     const form = screen.getByRole("region", { name: "Selected line" });
-    expect(within(form).getByRole("heading", { name: "Line 1" })).toBeTruthy();
+    expect(lines()[0].getAttribute("aria-selected")).toBe("true");
     fireEvent.change(within(form).getByLabelText("Text"), { target: { value: "Captain!" } });
     fireEvent.change(within(form).getByLabelText("Character"), { target: { value: "v" } });
     const out = within(form).getByLabelText("Out") as HTMLInputElement;
     expect(out.value).toBe("0:14.4");
     fireEvent.change(out, { target: { value: "0:15" } });
     fireEvent.keyDown(out, { key: "Enter" });
-    expect(within(form).getByText("2.6 s")).toBeTruthy();
+    expect(form.querySelector("[data-duration]")).toBeNull();
     fireEvent.keyDown(within(form).getByLabelText("In"), { key: "ArrowDown" });
     expect((within(form).getByLabelText("In") as HTMLInputElement).value).toBe("0:12.3");
     fireEvent.change(within(form).getByLabelText("In"), { target: { value: "later" } });
@@ -143,7 +143,7 @@ describe("Line editor (DUB-8)", () => {
     fireEvent.click(lines()[1]);
     expect(video.currentTime).toBe(4);
     expect(screen.getByText("The engines won't take it!", { selector: ".stage-sub" })).toBeTruthy();
-    fireEvent.click(within(screen.getByRole("region", { name: "Selected line" })).getByRole("button", { name: "Next line" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next line" }));
     expect(lines()[2].getAttribute("aria-selected")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Remove line" }));
     expect(lines()).toHaveLength(2);
@@ -192,22 +192,22 @@ describe("Line editor (DUB-8)", () => {
     fireEvent.pointerDown(block(), { clientX: 180, pointerId: 1 });
     fireEvent.pointerUp(block(), { clientX: 180, pointerId: 1 });
     expect(block().getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("heading", { name: "Line 1" })).toBeTruthy();
+    expect(lines()[0].getAttribute("aria-selected")).toBe("true");
 
     fireEvent.click(within(tl).getByLabelText("Snap"));
     fireEvent.pointerDown(block(), { clientX: 180, pointerId: 1 });
-    fireEvent.pointerMove(block(), { clientX: 260, pointerId: 1 });
+    fireEvent.pointerMove(block(), { buttons: 1, clientX: 260, pointerId: 1 });
     fireEvent.pointerUp(block(), { clientX: 260, pointerId: 1 });
     expect((screen.getByLabelText("In") as HTMLInputElement).value).toBe("0:03.0");
     expect((screen.getByLabelText("Out") as HTMLInputElement).value).toBe("0:05.0");
 
     block().getBoundingClientRect = rect(220, 80);
     fireEvent.pointerDown(block(), { clientX: 298, pointerId: 1 });
-    fireEvent.pointerMove(block(), { clientX: 338, pointerId: 1 });
+    fireEvent.pointerMove(block(), { buttons: 1, clientX: 338, pointerId: 1 });
     fireEvent.pointerUp(block(), { clientX: 338, pointerId: 1 });
     expect((screen.getByLabelText("Out") as HTMLInputElement).value).toBe("0:06.0");
     fireEvent.pointerDown(block(), { clientX: 221, pointerId: 1 });
-    fireEvent.pointerMove(block(), { clientX: 181, pointerId: 1 });
+    fireEvent.pointerMove(block(), { buttons: 1, clientX: 181, pointerId: 1 });
     fireEvent.pointerUp(block(), { clientX: 181, pointerId: 1 });
     expect((screen.getByLabelText("In") as HTMLInputElement).value).toBe("0:02.0");
   });
@@ -307,7 +307,7 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     await openEditor(SCRIPT);
     const bar = screen.getByRole("separator", { name: "Resize lines panel" });
     fireEvent.pointerDown(bar, { clientX: 500, pointerId: 1 });
-    fireEvent.pointerMove(bar, { clientX: 600, pointerId: 1 });
+    fireEvent.pointerMove(bar, { buttons: 1, clientX: 600, pointerId: 1 });
     fireEvent.pointerUp(bar, { clientX: 600, pointerId: 1 });
     expect(bar.getAttribute("aria-valuenow")).toBe("620");
     expect((document.querySelector(".editor-body") as HTMLElement).style.gridTemplateColumns).toBe("620px 3px minmax(0, 1fr)");
@@ -375,7 +375,7 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     const block = lane("Vela").querySelector(".tl-block") as HTMLElement;
     block.getBoundingClientRect = rect(140, 80);
     fireEvent.pointerDown(block, { clientX: 180, clientY: 100, pointerId: 1 });
-    fireEvent.pointerMove(block, { clientX: 220, clientY: 132, pointerId: 1 });
+    fireEvent.pointerMove(block, { buttons: 1, clientX: 220, clientY: 132, pointerId: 1 });
     fireEvent.pointerUp(block, { clientX: 220, clientY: 132, pointerId: 1 });
     expect([...lane("Bolt").querySelectorAll(".tl-block")].map((b) => b.getAttribute("aria-label"))).toEqual([
       "Line at 0:02.0: Hold the course, Bolt.", "Line at 0:04.0: The engines won't take it!",
@@ -388,7 +388,7 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     block.getBoundingClientRect = rect(140, 80);
     // Out 3.0 s dragged 0.9 s right is 3.9 s: within 8 px (0.2 s) of Bolt's In at 4.0 s.
     fireEvent.pointerDown(block, { clientX: 219, pointerId: 1 });
-    fireEvent.pointerMove(block, { clientX: 255, pointerId: 1 });
+    fireEvent.pointerMove(block, { buttons: 1, clientX: 255, pointerId: 1 });
     fireEvent.pointerUp(block, { clientX: 255, pointerId: 1 });
     fireEvent.click(lines()[0]);
     expect((screen.getByLabelText("Out") as HTMLInputElement).value).toBe("0:04.0");
@@ -470,3 +470,148 @@ describe("Line editor feedback, round 3 (Jakub, 14 Dec)", () => {
   });
 });
 
+
+describe("Line editor feedback, round 4 (Jakub, 14 Dec)", () => {
+  const subs = () => [...document.querySelectorAll(".stage-sub")].map((s) => [s.textContent, s.hasAttribute("data-picked")]);
+
+  it("\"the preview video should show the subtitle that would normally show up\", and the picked one stands out", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(lines()[0]);
+    seekTo(5000);
+    expect(subs()).toEqual([["The engines won't take it!", false]]);
+    seekTo(7000);
+    expect(subs()).toEqual([]);
+    seekTo(2000);
+    expect(subs()).toEqual([["Hold the course, Bolt.", true]]);
+  });
+
+  it("the picked subtitle has its own colour (stylesheet rule)", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.stage-sub\[data-picked\]\{[^}]*color:/);
+  });
+
+  it("\"adjustment buttons when editing line time (like +0.5s -0.5s)\"", async () => {
+    const d = await openEditor(SCRIPT);
+    fireEvent.click(lines()[0]);
+    fireEvent.click(screen.getByRole("button", { name: "In +0.5 s" }));
+    expect((screen.getByLabelText("In") as HTMLInputElement).value).toBe("0:01.5");
+    fireEvent.click(screen.getByRole("button", { name: "Out −0.5 s" }));
+    expect((screen.getByLabelText("Out") as HTMLInputElement).value).toBe("0:02.5");
+    fireEvent.click(screen.getByRole("button", { name: "Out +0.5 s" }));
+    fireEvent.click(screen.getByRole("button", { name: "Out +0.5 s" }));
+    expect((screen.getByLabelText("Out") as HTMLInputElement).value).toBe("0:03.5");
+    void d;
+  });
+});
+
+describe("Line editor feedback, round 5 (Jakub, 15 Dec)", () => {
+  const form = () => screen.getByRole("region", { name: "Selected line" });
+  const val = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
+
+  it("\"put -0.5s button on the left and +0.5 button on the right side of the input\"", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(lines()[0]);
+    for (const label of ["In", "Out"]) {
+      const row = (screen.getByLabelText(label) as HTMLElement).parentElement!;
+      const order = [...row.children].map((e) => e.getAttribute("aria-label") ?? e.tagName);
+      expect(order.slice(0, 3)).toEqual([`${label} −0.5 s`, "INPUT", `${label} +0.5 s`]);
+    }
+  });
+
+  it("\"remove Duration\" and \"remove the Play line and two buttons … Also remove the Line 12 of 14 label\"", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(lines()[1]);
+    const f = form();
+    expect(f.textContent).not.toMatch(/Duration|Line 2|of 3/);
+    expect(within(f).queryByRole("button", { name: /Play line|Previous line|Next line/ })).toBeNull();
+    expect(within(f).queryByRole("heading")).toBeNull();
+  });
+
+  it("\"Stretch the character input to full line\" and \"add colors to easily tell the characters apart\"", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(lines()[0]);
+    const pick = within(form()).getByLabelText("Character") as HTMLSelectElement;
+    expect(pick.closest("[style*='max-width']")).toBeNull();
+    expect(pick.style.color).toBe("rgb(146, 112, 237)");
+    expect([...pick.options].map((o) => o.style.color)).toEqual(["var(--text)", "rgb(146, 112, 237)", "rgb(230, 87, 159)"]);
+    expect((pick.parentElement as HTMLElement).style.getPropertyValue("--c")).toBe(SCRIPT.characters[0].colour);
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.who-pick select\{[^}]*width:100%/);
+    expect(css).toMatch(/\.who-pick::before\{[^}]*background:var\(--c\)/);
+  });
+
+  it("\"ctrl-z should work to undo\": each change undoes in turn, a burst of typing is one step, Ctrl+Y redoes", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(lines()[0]);
+    const text = within(form()).getByLabelText("Text");
+    fireEvent.change(text, { target: { value: "Hold" } });
+    fireEvent.change(text, { target: { value: "Hold it" } });
+    fireEvent.click(screen.getByRole("button", { name: "In +0.5 s" }));
+    expect(val("In")).toBe("0:01.5");
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(val("In")).toBe("0:01.0");
+    expect((within(form()).getByLabelText("Text") as HTMLTextAreaElement).value).toBe("Hold it");
+    fireEvent.keyDown(within(form()).getByLabelText("Text"), { key: "z", ctrlKey: true });
+    expect((within(form()).getByLabelText("Text") as HTMLTextAreaElement).value).toBe("Hold the course, Bolt.");
+    fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
+    expect((within(form()).getByLabelText("Text") as HTMLTextAreaElement).value).toBe("Hold it");
+    fireEvent.keyDown(document.body, { key: "Z", ctrlKey: true, shiftKey: true });
+    expect(val("In")).toBe("0:01.5");
+  });
+
+  it("\"the dragging once started should end once the LMB is up\", wherever the pointer is; a drag undoes in one step", async () => {
+    await openEditor(SCRIPT);
+    const tl = screen.getByRole("region", { name: "Timeline" });
+    fireEvent.click(within(tl).getByLabelText("Snap"));
+    const block = () => tl.querySelector('[data-lane="Vela"] .tl-block') as HTMLElement;
+    block().getBoundingClientRect = () => ({ left: 140, right: 220, top: 0, bottom: 24, width: 80, height: 24, x: 140, y: 0, toJSON() {} });
+    fireEvent.pointerDown(block(), { clientX: 180, clientY: 100, pointerId: 1 });
+    // Moved over other things, not the block: it still follows.
+    fireEvent.pointerMove(document.body, { clientX: 200, clientY: 100, buttons: 1, pointerId: 1 });
+    fireEvent.pointerMove(document.body, { clientX: 220, clientY: 100, buttons: 1, pointerId: 1 });
+    fireEvent.pointerUp(document.body, { clientX: 220, clientY: 100, pointerId: 1 });
+    fireEvent.click(lines()[0]);
+    expect(val("In")).toBe("0:02.0");
+    // After the button is up, moving does nothing.
+    fireEvent.pointerMove(document.body, { clientX: 400, clientY: 100, buttons: 0, pointerId: 1 });
+    expect(val("In")).toBe("0:02.0");
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(val("In")).toBe("0:01.0");
+  });
+
+  it("\"Loop selected line button … doesnt work\": with Loop on, playing keeps going round the picked line", async () => {
+    await openEditor(SCRIPT);
+    const v = screen.getByLabelText("Pilot video") as HTMLVideoElement;
+    fireEvent.click(lines()[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Loop line" }));
+    let frame: FrameRequestCallback | null = null;
+    const raf = window.requestAnimationFrame;
+    window.requestAnimationFrame = (cb) => { frame = cb; return 1; };
+    try {
+      act(() => { v.dispatchEvent(new Event("play")); });
+      const tick = (s: number) => act(() => { v.currentTime = s; const f = frame!; frame = null; f(0); });
+      tick(2.5);
+      expect(v.currentTime).toBe(2.5);
+      tick(3.1); // past Out (3.0): back to In
+      expect(v.currentTime).toBe(1);
+      tick(7); // the playhead put somewhere else: back to the line
+      expect(v.currentTime).toBe(1);
+    } finally { window.requestAnimationFrame = raf; }
+  });
+
+  it("\"the arrow keys (up down) should switch between lines\"", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(lines()[0]);
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    expect(lines()[1].getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    expect(lines()[2].getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(document.body, { key: "ArrowUp" });
+    expect(lines()[1].getAttribute("aria-selected")).toBe("true");
+    // In a time box ↑ ↓ still nudge the time.
+    fireEvent.keyDown(screen.getByLabelText("In"), { key: "ArrowUp" });
+    expect(lines()[1].getAttribute("aria-selected")).toBe("true");
+    expect(val("In")).toBe("0:04.1");
+  });
+});

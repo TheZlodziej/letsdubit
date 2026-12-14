@@ -14,7 +14,7 @@ use dubparty_core::player::PlayerSession;
 use dubparty_core::ports::{ProfileStore, ProjectStore};
 use dubparty_core::script::{save_script, SaveScriptError, Script, ScriptError};
 use dubparty_core::profile::{new_computer_id, save_profile, Profile, SaveError};
-use dubparty_core::project::{finish_import, list_projects, project_picture, project_waveform, remove_project, rename_project, retry_import, start_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
+use dubparty_core::project::{finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, start_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
 use dubparty_ffmpeg::Ffmpeg;
 use dubparty_project_folder::ProjectFolder;
 use dubparty_system_clock::SystemClock;
@@ -204,12 +204,42 @@ fn script_message(e: ScriptError, s: &Script) -> String {
 async fn project_picture_path(state: State<'_, AppState>, id: String) -> Result<String, String> {
     let store = state.store();
     let running = state.importing.lock().unwrap().clone();
-    let p = list_projects(&store, &running).map_err(|e| e.to_string())?.into_iter().find(|p| p.id == id && p.state == ProjectState::Ready).ok_or("Not ready")?;
+    let p = list_projects(&store, &running).map_err(|e| e.to_string())?.into_iter().find(|p| p.id == id && matches!(p.state, ProjectState::Ready | ProjectState::Finding)).ok_or("Not ready")?;
     tauri::async_runtime::spawn_blocking(move || project_picture(&store, &ffmpeg(), &p))
         .await
         .map_err(|e| e.to_string())?
         .map(|p| p.display().to_string())
         .map_err(|e| format!("Can't take a picture: {e}"))
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PreviewDto {
+    length_ms: u64,
+    picture: Option<String>,
+}
+
+/// A look at a video picked in New project. Errors when it can't be read.
+#[tauri::command]
+async fn video_preview(app: tauri::AppHandle, state: State<'_, AppState>, path: String) -> Result<PreviewDto, String> {
+    let dir = state.data.join("previews");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let _ = app.asset_protocol_scope().allow_directory(&dir, false);
+    let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let out = dir.join(format!("{n}.jpg"));
+    tauri::async_runtime::spawn_blocking(move || {
+        // Only the newest preview is kept.
+        if let Ok(old) = std::fs::read_dir(out.parent().unwrap()) {
+            for f in old.flatten() {
+                let _ = std::fs::remove_file(f.path());
+            }
+        }
+        preview_video(&ffmpeg(), std::path::Path::new(&path), &out)
+            .map(|(length_ms, pic)| PreviewDto { length_ms, picture: pic.then(|| out.display().to_string()) })
+            .ok_or_else(|| "Can't read this video".to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// How loud the video is, 50 bytes per second (made the first time).
@@ -502,7 +532,7 @@ fn main() {
             player_leave,
             player_mic,
             player_view,
-            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, project_waveform_bytes, projects_folder, projects_set_folder,
+            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, project_waveform_bytes, projects_folder, projects_set_folder,
             speech_model, speech_model_download, speech_stop
         ])
         .build(tauri::generate_context!())

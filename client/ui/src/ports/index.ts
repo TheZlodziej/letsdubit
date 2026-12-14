@@ -191,6 +191,8 @@ export interface Script {
 }
 
 /** The host's projects, kept on the desktop. */
+export interface VideoPreview { lengthMs: number; pictureUrl: string | null }
+
 export interface ProjectsPort {
   list(): Promise<Project[]>;
   /**
@@ -207,6 +209,8 @@ export interface ProjectsPort {
   reveal(id: string): Promise<void>;
   /** A URL the page can play the playback copy from. */
   videoUrl(id: string): Promise<string>;
+  /** A look at a video before it becomes a project; rejects with a message when the app can't read it. */
+  preview(path: string): Promise<VideoPreview>;
   /** A URL of a small picture from the start of the video (made the first time it's asked for). */
   pictureUrl(id: string): Promise<string>;
   /** How loud the video is: one byte (0 to 255) per 1/50 s. */

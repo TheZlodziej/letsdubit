@@ -2,6 +2,33 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 15 Dec, line editor round 5
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| −0.5 s button on the left of the time box, +0.5 s on the right | Done | tests/ui/line-editor.test.tsx, round 5 |
+| Remove Duration from the line editor | Done | round 5 test |
+| Character picker stretched to the full line | Done | round 5 test (stylesheet rule too) |
+| Colours in the character picker to tell characters apart | Done | Colour square and coloured names; round 5 test |
+| Ctrl+Z undoes | Done | Ctrl+Y or Ctrl+Shift+Z redoes; a drag or a burst of typing is one step; round 5 test |
+| Timeline drag ends when the mouse button is let go, wherever the pointer is | Done | round 5 test; checked with a real mouse in the app |
+| Loop selected line doesn't work | Done | It only worked when Play was pressed with Loop already on. Now it loops however playback starts; round 5 test, checked in the app |
+| ↑ ↓ keys switch between lines | Done | In a time box they still nudge the time by 0.1 s; round 5 test |
+| Remove Play line, the two up/down buttons and "Line 12 of 14" | Done | round 5 test |
+
+## 14 Dec, late (Projects and editor round 4)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Download progress: percentage on the left, Stop as just a × icon | Done | Same order on the project rows; tests/ui/projects.test.tsx, round 4 |
+| A picked video shows a small preview (picture, length, name) with Replace, at the same size as the drop zone | Done | round 4 tests (stylesheet rule for the size) |
+| Don't allow picking formats the app can't use | Done | The picker only lists MP4, MOV, MKV, WEBM, AVI, M4V, and a file FFmpeg can't read is refused right away. round 4 test |
+| Loading shows on the project's picture in the list | Done | Spinner over the picture; round 4 test |
+| Picture stays grey until the list is refreshed | Done | It was only asked for once, before the copy was done. round 4 test, checked in the app |
+| No status while the video loads, like when voices are found | Done | The row says "Making playback copy", then each step; checked in the app with a 4:42 video. If you still see no status, tell me where |
+| Editor video shows the picked line, not the one playing | Done | It shows what plays now; the picked line is blue when it plays. round 4 test, checked in the app |
+| +0.5 s / −0.5 s buttons for line times | Done | Moved in round 5 |
+
 ## 14 Dec, evening (Find lines round)
 
 | Request | Status | Notes |
