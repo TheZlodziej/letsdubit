@@ -17,6 +17,9 @@ dubparty-os-random = { path = "../../adapters/os-random" }
 dubparty-profile-file = { path = "../../adapters/profile-file" }
 dubparty-project-folder = { path = "../../adapters/project-folder" }
 dubparty-ffmpeg = { path = "../../adapters/ffmpeg" }
+dubparty-http-download = { path = "../../adapters/http-download" }
+dubparty-sherpa = { path = "../../adapters/sherpa" }
+dubparty-whisper = { path = "../../adapters/whisper" }
 dubparty-system-clock = { path = "../../adapters/system-clock" }
 dubparty-relay-ws = { path = "../../adapters/relay-ws" }
 dubparty-runtime = { path = "../../runtime" }

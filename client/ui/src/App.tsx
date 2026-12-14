@@ -113,8 +113,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       break;
     case "settings": content = <main className="main"><SettingsView profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onDirty={onDirty} projects={platform.projects} picker={platform.picker} speech={platform.speech} /></main>; break;
     default: content = editing && platform.projects
-      ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} speech={platform.speech} onDirty={onDirty} onBack={() => go("projects")} />
-      : <main className="main"><ProjectsView projects={platform.projects} picker={platform.picker}
+      ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} onDirty={onDirty} onBack={() => go("projects")} />
+      : <main className="main"><ProjectsView projects={platform.projects} picker={platform.picker} speech={platform.speech}
           onEdit={setEditing}
           onHost={(p) => { setPartyProject(p.id); if (hosting) setPlace("lobby"); else host(); }} /></main>;
   }

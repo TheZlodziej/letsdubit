@@ -5,7 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
-import type { HostPort, Profile, LobbyView, FindStep, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, WindowPort } from "../../ports";
+import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, WindowPort } from "../../ports";
 import { VIDEO_EXTENSIONS } from "../../ports";
 import { browserClipboard, browserMic, browserMicChoice } from "../browser";
 
@@ -45,7 +45,7 @@ const player: PlayerPort = {
 
 const projects: ProjectsPort = {
   list: () => invoke("projects_list"),
-  create: (path, name) => invoke("project_create", { path, name: name ?? null }),
+  create: (path, name, hints) => invoke("project_create", { path, name: name ?? null, characters: hints?.characters ?? null, language: hints?.language ?? null }),
   retry: (id) => invoke("project_retry", { id }),
   remove: (id) => invoke("project_remove", { id }),
   rename: (id, name) => invoke("project_rename", { id, name }),
@@ -89,11 +89,6 @@ const speech: SpeechPort = {
     const ch = new Channel<number>();
     ch.onmessage = progress;
     return invoke("speech_model_download", { progress: ch });
-  },
-  find(id, hints, progress) {
-    const ch = new Channel<{ step: FindStep; percent: number }>();
-    ch.onmessage = (m) => progress(m.step, m.percent);
-    return invoke<Script>("project_find_lines", { id, characters: hints.characters, language: hints.language, progress: ch });
   },
   stop() { void invoke("speech_stop"); },
 };

@@ -89,7 +89,7 @@ describe("Line editor draft (DUB-8)", () => {
 describe("Line editor (DUB-8)", () => {
   it("\"Im not able to add characters\": Add makes Character 1, ready to rename, and the name and colour show everywhere", async () => {
     const d = await openEditor();
-    expect(screen.getByText("No characters yet. Press Add to make one.")).toBeTruthy();
+    expect(screen.getByText("No characters yet")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add character" }));
     const field = screen.getByLabelText("Character name") as HTMLInputElement;
     expect(field.value).toBe("Character 1");
@@ -450,3 +450,23 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     expect(row("Copying").querySelector("img")).toBeNull();
   });
 });
+
+describe("Line editor feedback, round 3 (Jakub, 14 Dec)", () => {
+  it("\"No characters yet\", \"No lines yet\" and \"Pick a line…\" look like \"No projects yet\"", async () => {
+    await openEditor();
+    for (const title of ["No characters yet", "No lines yet", "No line picked"]) {
+      const box = screen.getByText(title).closest(".empty") as HTMLElement;
+      expect(box, title).toBeTruthy();
+      expect(screen.getByText(title).tagName).toBe("STRONG");
+      expect(box.getAttribute("style"), title).toBeNull();
+    }
+    expect(screen.getByText("Pick a line in the list or on the timeline, or press Add under Lines.").closest(".empty")).toBeTruthy();
+  });
+
+  it("\"disable right click on the video\": the video has no context menu", async () => {
+    await openEditor(SCRIPT);
+    const v = screen.getByLabelText("Pilot video");
+    expect(fireEvent.contextMenu(v)).toBe(false);
+  });
+});
+

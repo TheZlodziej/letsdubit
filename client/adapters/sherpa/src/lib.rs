@@ -1,0 +1,62 @@
+//! Speakers with sherpa-onnx offline speaker diarization. Nothing of
+//! sherpa-onnx leaves this crate: the app sees who speaks when.
+
+use dubparty_core::detect::Turn;
+use dubparty_core::ports::{Progress, Speakers};
+use dubparty_core::wav::read_mono16;
+use dubparty_core::work::watched;
+use sherpa_onnx::{OfflineSpeakerDiarization, OfflineSpeakerDiarizationConfig};
+use std::io;
+use std::path::{Path, PathBuf};
+
+pub struct Diarization {
+    segmentation: PathBuf,
+    voice: PathBuf,
+}
+
+impl Diarization {
+    /// `segmentation` is pyannote's model.onnx; `voice` makes the voice prints.
+    pub fn new(segmentation: impl Into<PathBuf>, voice: impl Into<PathBuf>) -> Self {
+        Self { segmentation: segmentation.into(), voice: voice.into() }
+    }
+}
+
+/// How alike two voice prints must be to count as one voice, when the host
+/// doesn't say how many there are. sherpa-onnx's default.
+const SAME_VOICE: f32 = 0.5;
+
+impl Speakers for Diarization {
+    fn turns(&self, wav: &Path, count: Option<u32>, progress: Progress) -> io::Result<Vec<Turn>> {
+        let (samples, rate) = read_mono16(wav)?;
+        let mut c = OfflineSpeakerDiarizationConfig::default();
+        c.segmentation.pyannote.model = Some(self.segmentation.display().to_string());
+        c.embedding.model = Some(self.voice.display().to_string());
+        let threads = std::thread::available_parallelism().map_or(2, |n| n.get()) as i32;
+        c.segmentation.num_threads = threads;
+        c.embedding.num_threads = threads;
+        c.clustering.num_clusters = count.map_or(-1, |n| n as i32);
+        c.clustering.threshold = SAME_VOICE;
+        watched(
+            move |watch| {
+                let d = OfflineSpeakerDiarization::create(&c).ok_or_else(|| io::Error::other("can't load the voice models"))?;
+                if d.sample_rate() as u32 != rate {
+                    return Err(io::Error::new(io::ErrorKind::InvalidData, format!("the sound is {rate} Hz, not {}", d.sample_rate())));
+                }
+                // sherpa-onnx can't stop halfway; Stop leaves it to finish on its own.
+                let r = d
+                    .process_with_callback(&samples, |done, total| watch.set((done.max(0) * 99 / total.max(1)) as u8))
+                    .ok_or_else(|| io::Error::other("can't tell the voices apart"))?;
+                watch.set(100);
+                Ok(r.sort_by_start_time()
+                    .into_iter()
+                    .map(|s| Turn {
+                        start_ms: (s.start.max(0.0) * 1000.0) as u64,
+                        end_ms: (s.end.max(0.0) * 1000.0) as u64,
+                        speaker: s.speaker.max(0) as u32,
+                    })
+                    .collect())
+            },
+            progress,
+        )
+    }
+}

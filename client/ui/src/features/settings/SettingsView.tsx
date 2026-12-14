@@ -143,7 +143,7 @@ export function SettingsView({ profile, save, newId, mic, onDirty, projects, pic
           </Group>
         )}
         {speech && (
-          <Group id="g-model" title="Speech model">
+          <Group id="g-model" title="Lines recognition">
             <SpeechModel speech={speech} />
           </Group>
         )}

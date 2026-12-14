@@ -3,7 +3,8 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { NameDialog } from "../../components/NameDialog";
-import type { PickerPort, Project, ProjectsPort } from "../../ports";
+import type { PickerPort, Project, ProjectsPort, SpeechPort } from "../../ports";
+import { stepName } from "../speech/steps";
 import { edited, length } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
 
@@ -19,9 +20,12 @@ export interface ProjectActions {
   remove: (p: Project) => void;
 }
 
+/** Making the playback copy or finding lines: it can't be edited, renamed or deleted yet. */
+const busy = (p: Project) => p.state === "copying" || p.state === "finding";
+
 export function menuItems(p: Project, a: ProjectActions): MenuItem[] {
   const ready = p.state === "ready";
-  const copying = p.state === "copying";
+  const copying = busy(p);
   return [
     ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p) }, { label: "Host party", icon: "users" as const, onSelect: () => a.host(p) }] : []),
     ...(p.state === "unfinished" ? [{ label: "Try again", icon: "redo" as const, onSelect: () => a.retry(p) }] : []),
@@ -32,8 +36,8 @@ export function menuItems(p: Project, a: ProjectActions): MenuItem[] {
 }
 
 /** H1 Projects: New project imports a video; each row shows its playback copy's progress. */
-export function ProjectsView({ projects, picker, onHost, onEdit }: {
-  projects?: ProjectsPort; picker?: PickerPort; onHost: (p: Project) => void; onEdit: (p: Project) => void;
+export function ProjectsView({ projects, picker, speech, onHost, onEdit }: {
+  projects?: ProjectsPort; picker?: PickerPort; speech?: SpeechPort; onHost: (p: Project) => void; onEdit: (p: Project) => void;
 }) {
   const [rows, setRows] = useState<Project[] | null>(null);
   const [status, setStatus] = useState("");
@@ -109,8 +113,8 @@ export function ProjectsView({ projects, picker, onHost, onEdit }: {
       )}
       {menu && <Menu label={`${menu.p.name} actions`} at={menu} items={menuItems(menu.p, actions)} onClose={() => setMenu(null)} />}
       {adding && picker && projects && (
-        <NewProjectDialog picker={picker} onClose={() => setAdding(false)}
-          create={async (path, name) => { setStatus(""); put(await projects.create(path, name)); }} />
+        <NewProjectDialog picker={picker} speech={speech} onClose={() => setAdding(false)}
+          create={async (path, name, hints) => { setStatus(""); put(await projects.create(path, name, hints)); }} />
       )}
       {renaming && projects && (
         <NameDialog title={`Rename ${renaming.name}`} label="Name" value={renaming.name} yes="Rename" onClose={() => setRenaming(null)}
@@ -129,7 +133,7 @@ export function ProjectsView({ projects, picker, onHost, onEdit }: {
 /** A picture from the start of the video, once there's a playback copy. */
 function Thumb({ p, projects }: { p: Project; projects?: ProjectsPort }) {
   const [src, setSrc] = useState<string | null>(null);
-  const ready = p.state === "ready";
+  const ready = p.state === "ready" || p.state === "finding";
   useEffect(() => {
     if (!ready || !projects) return;
     let live = true;
@@ -140,10 +144,11 @@ function Thumb({ p, projects }: { p: Project; projects?: ProjectsPort }) {
 }
 
 function Row({ p, a, projects, onMenu }: { p: Project; a: ProjectActions; projects?: ProjectsPort; onMenu: (x: number, y: number) => void }) {
-  const note = p.state === "copying" ? ["Making playback copy", "var(--muted)"]
+  const work = p.state === "copying" ? "Making playback copy" : p.state === "finding" ? stepName(p.step) : null;
+  const note = work ? [work, "var(--muted)"]
     : p.state === "unreadable" ? ["Can't read this video", "var(--rec-text)"]
-    : p.state === "unfinished" ? ["Playback copy unfinished", "var(--warn)"] : null;
-  const copying = p.state === "copying";
+    : p.state === "unfinished" ? [p.error || "Unfinished: try again", "var(--warn)"] : null;
+  const copying = busy(p);
   return (
     <div className="tr" style={COLS} data-project={p.id}
       onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
@@ -165,14 +170,14 @@ function Row({ p, a, projects, onMenu }: { p: Project; a: ProjectActions; projec
         )}
         {copying && (
           <span style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, maxWidth: 180, color: "var(--primary)" }}>
-            <progress max={100} value={p.percent ?? 0} aria-label="Making playback copy" style={{ flex: 1 }} />
+            <progress max={100} value={p.percent ?? 0} aria-label={work ?? ""} style={{ flex: 1 }} />
             <span className="mono" style={{ width: 36, textAlign: "right" }}>{p.percent ?? 0}%</span>
           </span>
         )}
         {p.state === "unfinished" && (
           <button type="button" className="tp" aria-label={`Try again ${p.name}`} title="Try again" onClick={() => a.retry(p)}><Icon name="redo" /></button>
         )}
-        <button type="button" className="tp" aria-label={`Delete ${p.name}`} title={copying ? "Delete it once the playback copy is made" : "Delete"}
+        <button type="button" className="tp" aria-label={`Delete ${p.name}`} title={copying ? "Delete it once its lines are found" : "Delete"}
           disabled={copying} onClick={() => a.remove(p)}><Icon name="trash" /></button>
         <button type="button" className="tp" aria-label={`More for ${p.name}`} aria-haspopup="menu" title="More"
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.right - 210, r.bottom + 4); }}><Icon name="more" /></button>

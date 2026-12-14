@@ -1,10 +1,10 @@
-//! DUB-7: downloading the speech model and finding lines, with fake tools.
+//! DUB-7: downloading the speech model and finding lines when a project is made, with fake tools.
 
 use dubparty_core::detect::{Turn, Word};
-use dubparty_core::ports::{Downloader, Media, Progress, ProjectStore, Speakers, SpeechToText};
+use dubparty_core::ports::{Clock, Downloader, Media, Progress, ProjectStore, Speakers, SpeechToText};
 use dubparty_core::project::{Project, ProjectState};
 use dubparty_core::script::Script;
-use dubparty_core::speech::{download_model, find_lines, missing, DetectError, Hints, Step, MODEL};
+use dubparty_core::speech::{download_model, find_and_save, missing, DetectError, Hints, Step, MODEL};
 use std::cell::RefCell;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -16,21 +16,39 @@ fn temp(name: &str) -> PathBuf {
     d
 }
 
+/// Remembers each state saved and the script.
 struct Disk {
     dir: PathBuf,
-    state: ProjectState,
+    states: RefCell<Vec<ProjectState>>,
+    script: RefCell<Option<Script>>,
+}
+impl Disk {
+    fn new(dir: &Path) -> Self {
+        Disk { dir: dir.into(), states: RefCell::default(), script: RefCell::default() }
+    }
+}
+fn project(state: ProjectState) -> Project {
+    Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), state, length_ms: Some(10_000), edited_ms: 0 }
+}
+struct Now;
+impl Clock for Now {
+    fn now_ms(&self) -> u64 { 5 }
 }
 impl ProjectStore for Disk {
-    fn list(&self) -> io::Result<Vec<Project>> {
-        Ok(vec![Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), state: self.state, length_ms: Some(10_000), edited_ms: 0 }])
+    fn list(&self) -> io::Result<Vec<Project>> { unreachable!() }
+    fn save(&self, p: &Project) -> io::Result<()> {
+        self.states.borrow_mut().push(p.state);
+        Ok(())
     }
-    fn save(&self, _: &Project) -> io::Result<()> { Ok(()) }
     fn remove(&self, _: &str) -> io::Result<()> { Ok(()) }
     fn copy_in(&self, _: &str, _: &Path) -> io::Result<PathBuf> { unreachable!() }
     fn proxy_path(&self, _: &str) -> PathBuf { self.dir.join("proxy.mp4") }
     fn cache_path(&self, _: &str, name: &str) -> PathBuf { self.dir.join(name) }
     fn load_script(&self, _: &str) -> io::Result<Script> { Ok(Script::default()) }
-    fn save_script(&self, _: &str, _: &Script) -> io::Result<()> { panic!("Find lines must not save") }
+    fn save_script(&self, _: &str, s: &Script) -> io::Result<()> {
+        *self.script.borrow_mut() = Some(s.clone());
+        Ok(())
+    }
 }
 
 #[derive(Default)]
@@ -82,38 +100,61 @@ fn with_model(dir: &Path) {
 }
 
 #[test]
-fn find_lines_fills_characters_and_lines_without_saving() {
+fn a_new_project_finds_its_characters_and_lines_saves_them_and_is_ready() {
     let dir = temp("find");
     let models = dir.join("models");
     with_model(&models);
-    let disk = Disk { dir: dir.clone(), state: ProjectState::Ready };
+    let disk = Disk::new(&dir);
     let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
     let mut steps = Vec::new();
     let hints = Hints { characters: Some(2), language: Some("en".into()) };
-    let s = find_lines(&disk, &ffmpeg, &whisper, &voices, &models, "p", &hints, &mut |st, n| { steps.push((st, n)); true }).unwrap();
+    let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |st, n| { steps.push((st, n)); true }).unwrap();
+    assert_eq!((p.state, p.edited_ms), (ProjectState::Ready, 5));
+    assert_eq!(*disk.states.borrow(), [ProjectState::Finding, ProjectState::Ready]);
+    let s = disk.script.borrow().clone().unwrap();
     assert_eq!(s.characters.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Voice 1", "Voice 2"]);
     assert_eq!(s.lines.iter().map(|l| (l.character.as_deref(), l.text.as_str())).collect::<Vec<_>>(), [(Some("v1"), "Hold on."), (Some("v2"), "No!")]);
     assert_eq!((whisper.0.borrow().as_deref(), *voices.0.borrow()), (Some("en"), Some(2)));
     assert_eq!(steps.iter().map(|s| s.0).fold(Vec::new(), |mut v, s| { if v.last() != Some(&s) { v.push(s) } v }), [Step::Sound, Step::Words, Step::Voices, Step::Group]);
     // The sound is made once and kept.
-    find_lines(&disk, &ffmpeg, &whisper, &voices, &models, "p", &Hints::default(), &mut |_, _| true).unwrap();
+    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true).unwrap();
     assert_eq!((*ffmpeg.0.borrow(), whisper.0.borrow().clone(), *voices.0.borrow()), (1, None, None));
 }
 
 #[test]
-fn find_lines_needs_the_model_and_a_ready_project_and_can_be_stopped() {
+fn it_needs_the_model_and_the_playback_copy_and_a_stop_leaves_the_project_unfinished() {
     let dir = temp("refuse");
     let models = dir.join("models");
     let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
-    let ready = Disk { dir: dir.clone(), state: ProjectState::Ready };
-    let r = find_lines(&ready, &ffmpeg, &whisper, &voices, &models, "p", &Hints::default(), &mut |_, _| true);
+    let disk = Disk::new(&dir);
+    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true);
     assert!(matches!(r, Err(DetectError::NoModel)), "{r:?}");
     with_model(&models);
-    let copying = Disk { dir: dir.clone(), state: ProjectState::Copying };
-    assert!(matches!(find_lines(&copying, &ffmpeg, &whisper, &voices, &models, "p", &Hints::default(), &mut |_, _| true), Err(DetectError::NotReady)));
-    assert!(matches!(find_lines(&ready, &ffmpeg, &whisper, &voices, &models, "q", &Hints::default(), &mut |_, _| true), Err(DetectError::Gone)));
-    let r = find_lines(&ready, &ffmpeg, &whisper, &voices, &models, "p", &Hints::default(), &mut |st, _| st != Step::Words);
+    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Copying), &Hints::default(), &mut |_, _| true);
+    assert!(matches!(r, Err(DetectError::NotReady)), "{r:?}");
+    assert!(disk.states.borrow().is_empty(), "a refusal changes nothing");
+    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |st, _| st != Step::Words);
     assert!(matches!(r, Err(DetectError::Stopped)), "{r:?}");
+    assert_eq!(*disk.states.borrow(), [ProjectState::Finding, ProjectState::Unfinished]);
+    assert!(disk.script.borrow().is_none());
+}
+
+#[test]
+fn a_video_where_nobody_speaks_is_ready_with_no_lines() {
+    struct Quiet;
+    impl SpeechToText for Quiet {
+        fn words(&self, _: &Path, _: Option<&str>, _: Progress) -> io::Result<Vec<Word>> { Ok(vec![]) }
+    }
+    impl Speakers for Quiet {
+        fn turns(&self, _: &Path, _: Option<u32>, _: Progress) -> io::Result<Vec<Turn>> { Ok(vec![]) }
+    }
+    let dir = temp("quiet");
+    let models = dir.join("models");
+    with_model(&models);
+    let disk = Disk::new(&dir);
+    let p = find_and_save(&disk, &Ffmpeg::default(), &Quiet, &Quiet, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true).unwrap();
+    assert_eq!(p.state, ProjectState::Ready);
+    assert_eq!(disk.script.borrow().clone().unwrap(), Script::default());
 }
 
 struct Net {

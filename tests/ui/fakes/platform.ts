@@ -1,7 +1,7 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechPort, FindHints, FindStep } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechPort, FindHints } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -79,10 +79,13 @@ export class FakeProjects implements ProjectsPort {
   where = "C:\\Users\\jakub\\AppData\\Roaming\\DubParty\\projects";
   listeners: ((p: Project) => void)[] = [];
   async list() { return [...this.rows]; }
-  async create(path: string, given?: string) {
+  /** Hints given to create(), in order. */
+  hints: (FindHints | undefined)[] = [];
+  async create(path: string, given?: string, hints?: FindHints) {
     if (this.failCreate) throw this.failCreate;
     this.created.push(path);
     this.names.push(given);
+    this.hints.push(hints);
     const name = given ?? path.split(/[\\/]/).pop()!.replace(/\.[^.]*$/, "");
     const p: Project = { id: `p${this.created.length}`, name, lengthMs: null, editedMs: Date.now(), state: "copying", percent: 0 };
     this.rows.unshift(p);
@@ -138,25 +141,18 @@ export class FakePicker implements PickerPort {
 
 /** Downloads and Find lines run until the test calls step/finish/fail (or the app calls stop). */
 export class FakeSpeech implements SpeechPort {
-  ready = false;
+  ready = true;
   bytes = 610_596_618;
   downloads = 0;
   stopped = 0;
-  finds: { id: string; hints: FindHints }[] = [];
-  result: Script = { characters: [], lines: [] };
-  private run: { done: () => void; fail: (e: unknown) => void; progress: (...a: never[]) => void } | null = null;
+  private run: { done: () => void; fail: (e: unknown) => void; progress: (p: number) => void } | null = null;
   async model() { return { ready: this.ready, bytes: this.bytes }; }
   download(progress: (p: number) => void) {
     this.downloads++;
-    return new Promise<void>((res, rej) => { this.run = { done: () => { this.ready = true; res(); }, fail: rej, progress: progress as never }; });
-  }
-  find(id: string, hints: FindHints, progress: (s: FindStep, p: number) => void) {
-    this.finds.push({ id, hints });
-    return new Promise<Script>((res, rej) => { this.run = { done: () => res(this.result), fail: rej, progress: progress as never }; });
+    return new Promise<void>((res, rej) => { this.run = { done: () => { this.ready = true; res(); }, fail: rej, progress }; });
   }
   get running() { return this.run !== null; }
-  /** Reports progress: (percent) for a download, (step, percent) for Find lines. */
-  step(...a: unknown[]) { (this.run!.progress as (...x: unknown[]) => void)(...a); }
+  step(percent: number) { this.run!.progress(percent); }
   finish() { const r = this.run!; this.run = null; r.done(); }
   fail(e: string) { const r = this.run!; this.run = null; r.fail(e); }
   stop() { this.stopped++; if (this.run) this.fail("Stopped"); }

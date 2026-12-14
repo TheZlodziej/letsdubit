@@ -56,6 +56,12 @@ pub struct ProjectDto {
     /// Counts from the script; `None` when it wasn't read.
     characters: Option<usize>,
     lines: Option<usize>,
+    /// While finding lines: "sound", "words", "voices" or "group".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    step: Option<&'static str>,
+    /// Why it's unfinished, right after it failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
 }
 
 impl ProjectDto {
@@ -63,11 +69,22 @@ impl ProjectDto {
         use dubparty_core::project::ProjectState::*;
         let state = match p.state {
             Copying => "copying",
+            Finding => "finding",
             Ready => "ready",
             Unreadable => "unreadable",
             Unfinished => "unfinished",
         };
-        Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent, characters: None, lines: None }
+        Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent, characters: None, lines: None, step: None, error: None }
+    }
+
+    pub fn with_error(mut self, error: Option<String>) -> Self {
+        self.error = error;
+        self
+    }
+
+    pub fn with_step(mut self, step: &'static str) -> Self {
+        self.step = Some(step);
+        self
     }
 
     pub fn with_counts(mut self, s: &Script) -> Self {

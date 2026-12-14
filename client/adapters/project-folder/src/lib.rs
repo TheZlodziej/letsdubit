@@ -98,6 +98,7 @@ struct StoredLine {
 fn state_name(s: ProjectState) -> &'static str {
     match s {
         ProjectState::Copying => "copying",
+        ProjectState::Finding => "finding",
         ProjectState::Ready => "ready",
         ProjectState::Unreadable => "unreadable",
         ProjectState::Unfinished => "unfinished",
@@ -109,6 +110,7 @@ fn state_from(s: &str) -> ProjectState {
         "ready" => ProjectState::Ready,
         "unreadable" => ProjectState::Unreadable,
         "copying" => ProjectState::Copying,
+        "finding" => ProjectState::Finding,
         _ => ProjectState::Unfinished,
     }
 }

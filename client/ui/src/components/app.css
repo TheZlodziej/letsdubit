@@ -107,7 +107,7 @@ h1.phd,h2.phd{margin:0}
 .code{font-size:34px;font-weight:500;letter-spacing:0.08em;color:var(--primary)}
 .person{display:grid;align-items:center;height:32px;padding:0 12px;border-bottom:1px solid var(--line-soft)}
 .person-dot{width:8px;height:8px;border-radius:50%;box-sizing:border-box}
-.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--surface)}
+.main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--surface)}
 .meter{display:flex;gap:2px;height:6px}
 .meter>span{flex:1;border-radius:1px;background:var(--line)}
 .meter>span.on{background:var(--ok)}
@@ -134,7 +134,6 @@ progress{accent-color:var(--primary);height:6px}
 .editor{min-height:0}
 .editor-body{flex:1;min-height:0;display:grid;grid-template-columns:520px 3px minmax(0,1fr)}
 .editor-lines{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--surface)}
-.editor-empty{padding:14px 12px;color:var(--muted)}
 .editor-side{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--surface)}
 .ed-tools{display:flex;align-items:center;gap:4px;padding:6px 8px;border-bottom:1px solid var(--line)}
 .ed-chars{flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable}

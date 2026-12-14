@@ -1,17 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
-import { VIDEO_EXTENSIONS, type PickerPort } from "../../ports";
+import { VIDEO_EXTENSIONS, type FindHints, type PickerPort, type SpeechPort } from "../../ports";
+import { SpeechModel } from "../speech/SpeechModel";
+import { LANGUAGES } from "../speech/steps";
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 const isVideo = (path: string) => VIDEO_EXTENSIONS.includes(fileName(path).split(".").pop()?.toLowerCase() ?? "");
 
 /**
- * New project: a name (optional: empty takes the video's name), then the video,
- * dropped from the file manager or chosen. Nothing is made until Create project.
+ * New project: a name (optional: empty takes the video's name), the video
+ * (dropped from the file manager or chosen) and hints for finding its lines.
+ * Nothing is made until Create project; the lines recognition model must be here first.
  */
-export function NewProjectDialog({ picker, create, onClose }: {
-  picker: PickerPort; create: (path: string, name: string | undefined) => Promise<void>; onClose: () => void;
+export function NewProjectDialog({ picker, speech, create, onClose }: {
+  picker: PickerPort; speech?: SpeechPort; create: (path: string, name: string | undefined, hints: FindHints) => Promise<void>; onClose: () => void;
 }) {
+  const [model, setModel] = useState<boolean | null>(speech ? null : true);
+  const [characters, setCharacters] = useState("");
+  const [language, setLanguage] = useState("");
+  useEffect(() => { speech?.model().then((m) => setModel(m.ready), () => setModel(false)); }, [speech]);
   const [video, setVideo] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -58,7 +65,7 @@ export function NewProjectDialog({ picker, create, onClose }: {
     e.preventDefault();
     if (!video) return;
     setBusy(true);
-    try { await create(video, name.trim() || undefined); onClose(); } catch (err) { setError(String(err)); } finally { setBusy(false); }
+    try { await create(video, name.trim() || undefined, { characters: characters ? Number(characters) : null, language: language || null }); onClose(); } catch (err) { setError(String(err)); } finally { setBusy(false); }
   };
 
   return (
@@ -82,10 +89,28 @@ export function NewProjectDialog({ picker, create, onClose }: {
             <button type="button" className="btn" disabled={picking} onClick={() => void pick()}>{video ? "Choose another" : "Choose video"}</button>
           </div>
         </div>
+        <div style={{ display: "flex", gap: 12 }}>
+          <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
+            <label className="ilb" htmlFor="new-chars">Characters</label>
+            <select id="new-chars" className="fld" value={characters} onChange={(e) => setCharacters(e.target.value)}>
+              <option value="">Detect automatically</option>
+              {[2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>Exactly {n}</option>)}
+            </select>
+          </div>
+          <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
+            <label className="ilb" htmlFor="new-lang">Spoken language</label>
+            <select id="new-lang" className="fld" value={language} onChange={(e) => setLanguage(e.target.value)}>
+              {LANGUAGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </div>
+        </div>
+        {speech && model === false && (
+          <div className="dialog-f" style={{ marginTop: 0 }}><SpeechModel speech={speech} onReady={() => setModel(true)} /></div>
+        )}
         {error && <span role="alert" className="err" style={{ margin: "-8px 0 16px" }}>{error}</span>}
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn pri" disabled={!video || busy}>Create project</button>
+          <button type="submit" className="btn pri" disabled={!video || busy || !model}>Create project</button>
         </div>
       </form>
     </div>

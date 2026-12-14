@@ -1,8 +1,8 @@
 //! The speech model (downloaded once) and finding lines in a project's video.
 
 use crate::detect;
-use crate::ports::{Downloader, Media, ProjectStore, Speakers, SpeechToText};
-use crate::project::ProjectState;
+use crate::ports::{Clock, Downloader, Media, ProjectStore, Speakers, SpeechToText};
+use crate::project::{Project, ProjectState};
 use crate::script::Script;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -94,7 +94,7 @@ pub enum Step {
 
 #[derive(Debug)]
 pub enum DetectError {
-    Gone,
+    /// The playback copy isn't made yet.
     NotReady,
     /// The speech model isn't downloaded.
     NoModel,
@@ -106,19 +106,21 @@ fn stopped(e: io::Error) -> DetectError {
     if e.kind() == io::ErrorKind::Interrupted { DetectError::Stopped } else { DetectError::Io(e) }
 }
 
-/// Finds characters and lines in a ready project's video. Nothing is saved: the
-/// editor shows the result as a draft.
-pub fn find_lines(
+/// Runs right after the playback copy is made: finds the characters and lines
+/// in the video and saves them. The project is `Finding` meanwhile and `Ready`
+/// after, even when nobody speaks. If it fails or is stopped, the project is
+/// `Unfinished` (Retry makes it again).
+pub fn find_and_save(
     store: &impl ProjectStore,
     media: &impl Media,
     stt: &impl SpeechToText,
     voices: &impl Speakers,
+    clock: &impl Clock,
     models: &Path,
-    id: &str,
+    mut p: Project,
     hints: &Hints,
     progress: &mut dyn FnMut(Step, u8) -> bool,
-) -> Result<Script, DetectError> {
-    let p = store.list().map_err(DetectError::Io)?.into_iter().find(|p| p.id == id).ok_or(DetectError::Gone)?;
+) -> Result<Project, DetectError> {
     let length = match (p.state, p.length_ms) {
         (ProjectState::Ready, Some(l)) => l,
         _ => return Err(DetectError::NotReady),
@@ -126,13 +128,32 @@ pub fn find_lines(
     if !missing(models).is_empty() {
         return Err(DetectError::NoModel);
     }
+    p.state = ProjectState::Finding;
+    store.save(&p).map_err(DetectError::Io)?;
+    let found = find(store, media, stt, voices, &p.id, length, hints, progress)
+        .and_then(|s| store.save_script(&p.id, &s).map_err(DetectError::Io));
+    p.state = if found.is_ok() { ProjectState::Ready } else { ProjectState::Unfinished };
+    p.edited_ms = clock.now_ms();
+    store.save(&p).map_err(DetectError::Io)?;
+    found.map(|_| p)
+}
+
+fn find(
+    store: &impl ProjectStore,
+    media: &impl Media,
+    stt: &impl SpeechToText,
+    voices: &impl Speakers,
+    id: &str,
+    length: u64,
+    hints: &Hints,
+    progress: &mut dyn FnMut(Step, u8) -> bool,
+) -> Result<Script, DetectError> {
     if !progress(Step::Sound, 0) {
         return Err(DetectError::Stopped);
     }
     let wav: PathBuf = store.cache_path(id, "speech.wav");
     if !wav.exists() {
-        let proxy = store.proxy_path(id);
-        media.speech(&proxy, &wav).map_err(DetectError::Io)?;
+        media.speech(&store.proxy_path(id), &wav).map_err(DetectError::Io)?;
     }
     let words = stt.words(&wav, hints.language.as_deref(), &mut |n| progress(Step::Words, n)).map_err(stopped)?;
     let turns = voices.turns(&wav, hints.characters, &mut |n| progress(Step::Voices, n)).map_err(stopped)?;

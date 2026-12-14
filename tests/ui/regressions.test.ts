@@ -161,9 +161,9 @@ describe("Settings sections: title on the left, the fields under it on the right
     const { container } = render(createElement(App, { platform: d.platform }));
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     const sections = [...container.querySelectorAll("section.set-group")];
-    expect(sections.map((s) => s.querySelector("h2")?.textContent)).toEqual(["Profile", "Connection", "Audio", "Appearance", "Storage", "Speech model"]);
+    expect(sections.map((s) => s.querySelector("h2")?.textContent)).toEqual(["Profile", "Connection", "Audio", "Appearance", "Storage", "Lines recognition"]);
     expect(sections.map((s) => [...s.querySelectorAll(".set-fields > div > .ilb")].map((l) => l.textContent))).toEqual(
-      [["Name", "Computer ID"], ["Relay server", "Browser link base"], ["Microphone"], ["Theme"], ["Projects folder"], ["Model"]]);
+      [["Name", "Computer ID"], ["Relay server", "Browser link base"], ["Microphone"], ["Theme"], ["Projects folder"], ["Lines recognition model"]]);
     expect(container.querySelector(".set-table, .set-desc")).toBeNull();
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\.set-group\{[^}]*display:grid;grid-template-columns:\d+px/);
@@ -409,5 +409,16 @@ describe("The host's status bar says when the connection drops (DUB-15)", () => 
       view: { status, code: "KXR-428", joinLink: null, players: [] },
       profile: JAKUB, clipboard: new FakeClipboard(), onHost: () => {}, onRemove: () => {} }));
     expect(container.querySelector("footer [role=status]")?.textContent).toBe(text);
+  });
+});
+
+describe("\"No scroll in settings (they dont fit on smaller screen)\" (DUB-7)", () => {
+  it("the main area may shrink below its content, so the settings page scrolls instead of being cut off", () => {
+    const list = rules(appCss);
+    const main = list.filter(([sel]) => sel === ".main").map(([, b]) => b).join(";");
+    expect(main).toMatch(/flex-direction:column/);
+    expect(main).toMatch(/min-height:0/);
+    expect(list.find(([sel]) => sel === ".form-page")?.[1]).toMatch(/min-height:0/);
+    expect(list.find(([sel]) => sel === ".set-page")?.[1]).toMatch(/overflow:auto/);
   });
 });

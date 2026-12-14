@@ -1,0 +1,11 @@
+[package]
+name = "dubparty-whisper"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# SpeechToText with whisper.cpp, built from source by whisper-rs (needs CMake and LLVM to build).
+[dependencies]
+dubparty-core = { path = "../../core" }
+whisper-rs = "0.16"

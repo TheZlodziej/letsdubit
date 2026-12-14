@@ -98,7 +98,7 @@ describe("Projects tab (DUB-6)", () => {
     d.projects.rows = [{ id: "a", name: "cut", lengthMs: null, editedMs: Date.now(), state: "unfinished", percent: null }];
     render(<App platform={d.platform} />);
     const r = (await screen.findByText("cut")).closest(".tr") as HTMLElement;
-    expect(within(r).getByText("Playback copy unfinished")).toBeTruthy();
+    expect(within(r).getByText("Unfinished: try again")).toBeTruthy();
     fireEvent.click(within(r).getByRole("button", { name: "Try again cut" }));
     await waitFor(() => expect(d.projects.retried).toEqual(["a"]));
     expect(await within(r).findByText("Making playback copy")).toBeTruthy();
@@ -345,6 +345,7 @@ describe("Projects feedback, round 2 (Jakub, 14 Dec)", () => {
     expect(dialog.querySelector(".drop")?.hasAttribute("data-over")).toBe(false);
     expect(within(dialog).getByText("Pilot.MOV")).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Pilot, take 2" } });
+    await waitFor(() => expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
     await waitFor(() => expect(d.projects.created).toEqual(["D:\\Films\\Pilot.MOV"]));
     expect(d.projects.names).toEqual(["Pilot, take 2"]);

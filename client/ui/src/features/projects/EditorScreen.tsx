@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
-import type { Character, Line, Project, ProjectsPort, Script, SpeechPort } from "../../ports";
-import { FindLinesDialog } from "../speech/FindLinesDialog";
+import type { Character, Line, Project, ProjectsPort, Script } from "../../ports";
 import { Splitter } from "../editor/Splitter";
 import { Timeline } from "../editor/Timeline";
 import {
@@ -28,10 +27,9 @@ function loadSizes(): Sizes {
  * The line editor (canvas: Line editor): characters, lines, the video, the
  * selected line and the timeline. Edits are a draft until Save.
  */
-export function EditorScreen({ project, projects, speech, onDirty, onBack }: {
-  project: Project; projects: ProjectsPort; speech?: SpeechPort; onDirty: (dirty: boolean) => void; onBack: () => void;
+export function EditorScreen({ project, projects, onDirty, onBack }: {
+  project: Project; projects: ProjectsPort; onDirty: (dirty: boolean) => void; onBack: () => void;
 }) {
-  const [finding, setFinding] = useState(false);
   const lengthMs = project.lengthMs ?? 0;
   const [video, setVideo] = useState<string | null>(null);
   const [videoError, setVideoError] = useState("");
@@ -231,7 +229,12 @@ export function EditorScreen({ project, projects, speech, onDirty, onBack }: {
                     )}
                 </div>
               ))}
-              {script.characters.length === 0 && <div className="editor-empty">No characters yet. Press Add to make one.</div>}
+              {script.characters.length === 0 && (
+                <div className="empty">
+                  <strong>No characters yet</strong>
+                  <span>Press Add to make one.</span>
+                </div>
+              )}
             </div>
           </div>
           <Splitter label="Resize characters table" axis="y" value={sizes.ch} min={LIMITS.ch[0]} max={LIMITS.ch[1]} onChange={size("ch")} />
@@ -242,7 +245,6 @@ export function EditorScreen({ project, projects, speech, onDirty, onBack }: {
               <input className="fld" type="search" aria-label="Search lines" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} style={{ paddingLeft: 30 }} />
             </div>
             <span style={{ flex: 1 }} />
-            {speech && <button type="button" className="tb" onClick={() => setFinding(true)} title="Find characters and lines in the video"><Icon name="find" />Find lines</button>}
             <button type="button" className="tb" disabled={!canSplit} onClick={() => split()} title="Split the line at the playhead"><Icon name="split" />Split</button>
             <button type="button" className="tb" disabled={!line || at >= lines.length - 1} onClick={() => mergeNext()} title="Merge the line with the next one"><Icon name="merge" />Merge</button>
             <button type="button" className="tb" onClick={() => addAt(selChar ?? line?.character ?? null, time)} disabled={lengthMs < 200} aria-label="Add line"><Icon name="plus" />Add</button>
@@ -262,7 +264,7 @@ export function EditorScreen({ project, projects, speech, onDirty, onBack }: {
               );
             })}
             {lines.length === 0 && (
-              <div className="empty" style={{ flex: 1 }}>
+              <div className="empty">
                 <strong>No lines yet</strong>
                 <span>Move the playhead to where someone speaks and press Add, or double-click the timeline.</span>
               </div>
@@ -274,6 +276,7 @@ export function EditorScreen({ project, projects, speech, onDirty, onBack }: {
           <div className="stage">
             {video
               ? <video ref={player} src={video} preload="auto" aria-label={`${project.name} video`} onClick={togglePlay}
+                onContextMenu={(e) => e.preventDefault()}
                 onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
                 onTimeUpdate={(e) => setTime(e.currentTarget.currentTime * 1000)} />
               : <span style={{ color: "#C9CED6", padding: 24 }}>{videoError || "Loading the video…"}</span>}
@@ -298,7 +301,10 @@ export function EditorScreen({ project, projects, speech, onDirty, onBack }: {
               <LineForm key={line.id} line={line} n={at + 1} count={lines.length} script={script} time={time} lengthMs={lengthMs}
                 onChange={edit} onStep={step} onPlay={() => playLine()} />
             ) : (
-              <p className="lbl" style={{ margin: 0 }}>Pick a line in the list or on the timeline, or press Add under Lines.</p>
+              <div className="empty">
+                <strong>No line picked</strong>
+                <span>Pick a line in the list or on the timeline, or press Add under Lines.</span>
+              </div>
             )}
           </div>
         </div>
@@ -322,10 +328,6 @@ export function EditorScreen({ project, projects, speech, onDirty, onBack }: {
         <button type="button" className="btn" disabled={!dirty || saving} onClick={discard}>Discard</button>
         <button type="button" className="btn pri" disabled={!dirty || saving} onClick={() => void save()}>Save</button>
       </footer>
-      {finding && speech && (
-        <FindLinesDialog speech={speech} projectId={project.id} lineCount={lines.length} onClose={() => setFinding(false)}
-          onDone={(s) => { edit(s); setSelLine(s.lines[0]?.id ?? null); setSelChar(null); setFinding(false); }} />
-      )}
       {asked && (
         <ConfirmDialog title={`Remove ${asked.name}?`} yes="Remove character" no="Cancel"
           onYes={() => { edit(removeCharacter(script, asked.id)); setSelChar(null); setAsking(null); }} onNo={() => setAsking(null)}>

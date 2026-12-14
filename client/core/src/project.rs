@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 pub enum ProjectState {
     /// Copying the video in and making the playback copy.
     Copying,
+    /// Finding characters and lines in the video (DUB-7); the editor waits for it.
+    Finding,
     Ready,
     /// The file is not a video FFmpeg can read.
     Unreadable,
@@ -175,7 +177,7 @@ fn keep_saved_name(store: &impl ProjectStore, p: &mut Project) -> io::Result<()>
 pub fn list_projects(store: &impl ProjectStore, running: &[String]) -> io::Result<Vec<Project>> {
     let mut list = store.list()?;
     for p in &mut list {
-        if p.state == ProjectState::Copying && !running.contains(&p.id) {
+        if matches!(p.state, ProjectState::Copying | ProjectState::Finding) && !running.contains(&p.id) {
             p.state = ProjectState::Unfinished;
         }
     }

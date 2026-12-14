@@ -148,9 +148,9 @@ export interface RelayWatch {
   watch(url: string, on: (state: RelayState) => void): () => void;
 }
 
-export type ProjectState = "copying" | "ready" | "unreadable" | "unfinished";
+export type ProjectState = "copying" | "finding" | "ready" | "unreadable" | "unfinished";
 
-/** A project row (DUB-6). `percent` while the playback copy is being made. */
+/** A project row (DUB-6). `percent` while the playback copy is made and while lines are found (DUB-7). */
 export interface Project {
   id: string;
   name: string;
@@ -161,6 +161,10 @@ export interface Project {
   /** How many characters and lines its script has; null or missing when not known. */
   characters?: number | null;
   lines?: number | null;
+  /** While finding lines: the step it's on. */
+  step?: FindStep | null;
+  /** Why it's unfinished, when the app knows. */
+  error?: string | null;
 }
 
 /** Someone who speaks in the video. */
@@ -189,8 +193,12 @@ export interface Script {
 /** The host's projects, kept on the desktop. */
 export interface ProjectsPort {
   list(): Promise<Project[]>;
-  /** Starts importing the video at `path`; the row comes back at once. Without a name it takes the file's. */
-  create(path: string, name?: string): Promise<Project>;
+  /**
+   * Starts importing the video at `path`, then finds its characters and lines with
+   * `hints`; the row comes back at once. Without a name it takes the file's.
+   * Rejects when the lines recognition model isn't downloaded.
+   */
+  create(path: string, name?: string, hints?: FindHints): Promise<Project>;
   retry(id: string): Promise<Project>;
   remove(id: string): Promise<void>;
   /** Rejects with a message to show when the name can't be used. */
@@ -235,14 +243,12 @@ export interface FindHints {
   /** A language code like "en"; null detects it. */
   language: string | null;
 }
-/** The speech model (downloaded once) and Find lines (DUB-7). */
+/** The lines recognition model, downloaded once (DUB-7). */
 export interface SpeechPort {
   model(): Promise<{ ready: boolean; bytes: number }>;
   /** Rejects with "Stopped" after stop(). */
   download(progress: (percent: number) => void): Promise<void>;
-  /** Characters and lines found in a ready project's video; nothing is saved. Rejects with "Stopped" after stop(). */
-  find(id: string, hints: FindHints, progress: (step: FindStep, percent: number) => void): Promise<Script>;
-  /** Stops the download or Find lines that is running. */
+  /** Stops the download that is running. */
   stop(): void;
 }
 

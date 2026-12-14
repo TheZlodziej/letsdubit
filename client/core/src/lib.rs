@@ -11,3 +11,5 @@ pub mod project;
 pub mod script;
 pub mod session;
 pub mod speech;
+pub mod wav;
+pub mod work;

@@ -3,7 +3,7 @@ import type { SpeechPort } from "../../ports";
 
 const mb = (b: number) => `${Math.round(b / 1_000_000)} MB`;
 
-/** The speech model: its size, Download (with progress and Stop), then Ready. */
+/** The lines recognition model: Download (with progress and Stop) until it's here. */
 export function SpeechModel({ speech, onReady }: { speech: SpeechPort; onReady?: () => void }) {
   const [model, setModel] = useState<{ ready: boolean; bytes: number } | null>(null);
   const [percent, setPercent] = useState<number | null>(null);
@@ -28,22 +28,17 @@ export function SpeechModel({ speech, onReady }: { speech: SpeechPort; onReady?:
   };
   return (
     <div data-speech-model style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <span className="ilb" style={{ margin: 0 }}>Model</span>
-      <span className="lbl">Whisper large-v3-turbo, for writing down what is said, and a voice model for telling voices apart.</span>
+      <span className="ilb" style={{ margin: 0 }}>Lines recognition model</span>
       {!model ? <span className="lbl">{error ? "" : "Checking…"}</span> : model.ready ? (
-        <span role="status" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--ok)" }} />Ready
-        </span>
+        <span className="lbl">Downloaded ({mb(model.bytes)})</span>
       ) : percent === null ? (
         <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span role="status" style={{ flex: 1, display: "flex", alignItems: "center", gap: 8 }}>
-            <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--warn)" }} />Not downloaded ({mb(model.bytes)})
-          </span>
+          <span className="lbl" style={{ flex: 1 }}>Needed to find the lines in a new project ({mb(model.bytes)})</span>
           <button type="button" className="btn pri" onClick={() => void download()}>Download</button>
         </span>
       ) : (
         <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <progress max={100} value={percent} aria-label="Downloading the speech model" style={{ flex: 1 }} />
+          <progress max={100} value={percent} aria-label="Downloading the lines recognition model" style={{ flex: 1 }} />
           <span className="mono lbl" style={{ width: 40, textAlign: "right" }}>{percent}%</span>
           <button type="button" className="btn" onClick={() => speech.stop()}>Stop</button>
         </span>

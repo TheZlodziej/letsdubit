@@ -1,5 +1,5 @@
 //! Desktop composition root: picks the adapters (profile file, OS random,
-//! WebSocket relay, JSON codec) and answers the UI's ports through Tauri commands.
+//! WebSocket relay, JSON codec, whisper.cpp, sherpa-onnx, HTTP download) and answers the UI's ports through Tauri commands.
 
 // Hide the extra console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -24,9 +24,15 @@ use dubparty_profile_file::ProfileFile;
 use dubparty_protocol::Device;
 use dubparty_relay_ws::WsConnector;
 use dubparty_runtime::{channel, run, Handle};
+use dubparty_core::speech::{download_model, find_and_save, missing, model_bytes, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
+use dubparty_http_download::Http;
+use dubparty_sherpa::Diarization;
+use dubparty_whisper::Whisper;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
 type Host = HostSession<JsonCodec>;
@@ -43,6 +49,8 @@ struct AppState {
     data: PathBuf,
     /// Projects whose playback copy is being made right now.
     importing: Arc<Mutex<Vec<String>>>,
+    /// Set by Stop; the speech model download that is running ends.
+    speech_stop: Arc<AtomicBool>,
 }
 
 fn ffmpeg() -> Ffmpeg {
@@ -52,6 +60,10 @@ fn ffmpeg() -> Ffmpeg {
 impl AppState {
     fn store(&self) -> ProjectFolder {
         ProjectFolder::new(self.projects_root.lock().unwrap().clone())
+    }
+    /// The speech model's files.
+    fn models(&self) -> PathBuf {
+        self.data.join("models")
     }
 }
 
@@ -232,8 +244,9 @@ fn project_script_save(state: State<AppState>, id: String, script: ScriptDto) ->
     }
 }
 
-/// Makes the playback copy on its own thread, sending `project` events.
-fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mutex<Vec<String>>>, p: Project) {
+/// Makes the playback copy, then finds the characters and lines, on its own
+/// thread, sending `project` events.
+fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mutex<Vec<String>>>, models: PathBuf, p: Project, hints: Hints) {
     importing.lock().unwrap().push(p.id.clone());
     std::thread::spawn(move || {
         let row = p.clone();
@@ -244,17 +257,56 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
                 let _ = app.emit("project", ProjectDto::new(&row, Some(n)));
             }
         });
-        importing.lock().unwrap().retain(|id| *id != row.id);
+        let mut error = None;
         let p = match done {
+            Ok(p) if p.state == ProjectState::Ready => {
+                let finding = Project { state: ProjectState::Finding, ..p.clone() };
+                let mut last = None;
+                let stt = Whisper::new(whisper_model(&models));
+                let voices = Diarization::new(segmentation_model(&models), voice_model(&models));
+                let found = find_and_save(&store, &ffmpeg(), &stt, &voices, &SystemClock, &models, p.clone(), &hints, &mut |step, n| {
+                    if last != Some((step, n)) {
+                        last = Some((step, n));
+                        let _ = app.emit("project", ProjectDto::new(&finding, Some(n)).with_step(step_name(step)));
+                    }
+                    true
+                });
+                match found {
+                    Ok(p) => p,
+                    Err(e) => {
+                        error = Some(detect_message(e));
+                        Project { state: ProjectState::Unfinished, ..p }
+                    }
+                }
+            }
             Ok(p) => p,
-            Err(_) => Project { state: ProjectState::Unfinished, ..row },
+            Err(_) => Project { state: ProjectState::Unfinished, ..row.clone() },
         };
-        let _ = app.emit("project", ProjectDto::new(&p, None));
+        importing.lock().unwrap().retain(|id| *id != row.id);
+        let mut done = ProjectDto::new(&p, None).with_error(error);
+        if p.state == ProjectState::Ready {
+            if let Ok(s) = store.load_script(&p.id) {
+                done = done.with_counts(&s);
+            }
+        }
+        let _ = app.emit("project", done);
     });
 }
 
+fn detect_message(e: DetectError) -> String {
+    match e {
+        DetectError::Stopped => "Stopped".into(),
+        DetectError::NotReady => "The playback copy is missing".into(),
+        DetectError::NoModel => "Download the speech model first (Settings, Speech model)".into(),
+        DetectError::Io(e) => format!("Can't find lines: {e}"),
+    }
+}
+
 #[tauri::command]
-fn project_create(app: AppHandle, state: State<AppState>, path: String, name: Option<String>) -> Result<ProjectDto, String> {
+fn project_create(app: AppHandle, state: State<AppState>, path: String, name: Option<String>, characters: Option<u32>, language: Option<String>) -> Result<ProjectDto, String> {
+    if !missing(&state.models()).is_empty() {
+        return Err("Download the speech model first".into());
+    }
     let store = state.store();
     let p = match start_import(&store, &ffmpeg(), &SystemClock, &mut OsRandom, std::path::Path::new(&path), name.as_deref()) {
         Ok(p) => p,
@@ -263,7 +315,7 @@ fn project_create(app: AppHandle, state: State<AppState>, path: String, name: Op
         Err(ImportError::Io(e)) => return Err(format!("Can't create the project: {e}")),
     };
     let row = ProjectDto::new(&p, Some(0));
-    import_in_background(app, store, state.importing.clone(), p);
+    import_in_background(app, store, state.importing.clone(), state.models(), p, Hints { characters, language });
     Ok(row)
 }
 
@@ -278,8 +330,11 @@ fn project_retry(app: AppHandle, state: State<AppState>, id: String) -> Result<P
         Err(RetryError::Gone) => return Err("That project is gone".into()),
         Err(RetryError::Io(e)) => return Err(format!("Can't read the project: {e}")),
     };
+    if !missing(&state.models()).is_empty() {
+        return Err("Download the speech model first".into());
+    }
     let row = ProjectDto::new(&p, Some(0));
-    import_in_background(app, store, state.importing.clone(), p);
+    import_in_background(app, store, state.importing.clone(), state.models(), p, Hints::default());
     Ok(row)
 }
 
@@ -340,6 +395,49 @@ fn projects_set_folder(app: AppHandle, state: State<AppState>, path: String) -> 
     Ok(path)
 }
 
+#[derive(serde::Serialize)]
+struct SpeechModelDto {
+    ready: bool,
+    /// What is left to download, or the whole model once it's here.
+    bytes: u64,
+}
+
+#[tauri::command]
+fn speech_model(state: State<AppState>) -> SpeechModelDto {
+    let left: u64 = missing(&state.models()).iter().map(|f| f.bytes).sum();
+    SpeechModelDto { ready: left == 0, bytes: if left == 0 { model_bytes() } else { left } }
+}
+
+#[tauri::command]
+async fn speech_model_download(state: State<'_, AppState>, progress: Channel<u8>) -> Result<(), String> {
+    let (dir, stop) = (state.models(), state.speech_stop.clone());
+    stop.store(false, Ordering::Relaxed);
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::create_dir_all(&dir)?;
+        download_model(&Http, &dir, &mut |n| {
+            let _ = progress.send(n);
+            !stop.load(Ordering::Relaxed)
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| if e.kind() == std::io::ErrorKind::Interrupted { "Stopped".into() } else { e.to_string() })
+}
+
+fn step_name(s: Step) -> &'static str {
+    match s {
+        Step::Sound => "sound",
+        Step::Words => "words",
+        Step::Voices => "voices",
+        Step::Group => "group",
+    }
+}
+
+#[tauri::command]
+fn speech_stop(state: State<AppState>) {
+    state.speech_stop.store(true, Ordering::Relaxed);
+}
+
 /// Runs a session; keeps its latest view for `*_view` and emits it as `event`.
 fn spawn<S: Session + Send + 'static, V: serde::Serialize + Clone + Send + 'static>(
     app: &AppHandle,
@@ -390,6 +488,7 @@ fn main() {
                 projects_root: Mutex::new(projects_root),
                 data,
                 importing: Arc::default(),
+                speech_stop: Arc::default(),
             });
             Ok(())
         })
@@ -403,7 +502,8 @@ fn main() {
             player_leave,
             player_mic,
             player_view,
-            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, project_waveform_bytes, projects_folder, projects_set_folder
+            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, project_waveform_bytes, projects_folder, projects_set_folder,
+            speech_model, speech_model_download, speech_stop
         ])
         .build(tauri::generate_context!())
         .expect("failed to start DubParty");
