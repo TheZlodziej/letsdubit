@@ -1,11 +1,11 @@
 // Desktop platform: the UI's ports answered by the Rust side through Tauri.
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
-import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, WindowPort } from "../../ports";
+import type { HostPort, Profile, LobbyView, FindStep, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, WindowPort } from "../../ports";
 import { VIDEO_EXTENSIONS } from "../../ports";
 import { browserClipboard, browserMic, browserMicChoice } from "../browser";
 
@@ -83,6 +83,21 @@ const windowControls: WindowPort = {
   close: () => void getCurrentWindow().close(),
 };
 
+const speech: SpeechPort = {
+  model: () => invoke("speech_model"),
+  download(progress) {
+    const ch = new Channel<number>();
+    ch.onmessage = progress;
+    return invoke("speech_model_download", { progress: ch });
+  },
+  find(id, hints, progress) {
+    const ch = new Channel<{ step: FindStep; percent: number }>();
+    ch.onmessage = (m) => progress(m.step, m.percent);
+    return invoke<Script>("project_find_lines", { id, characters: hints.characters, language: hints.language, progress: ch });
+  },
+  stop() { void invoke("speech_stop"); },
+};
+
 export function tauriPlatform(): Platform {
-  return { device: "desktop", clipboard: browserClipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), window: windowControls, relay: browserRelayWatch(), projects, picker };
+  return { device: "desktop", clipboard: browserClipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), window: windowControls, relay: browserRelayWatch(), projects, picker, speech };
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import type { PickerPort, Profile, ProfileDraft, ProjectsPort, Theme } from "../../ports";
+import type { PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort, Theme } from "../../ports";
+import { SpeechModel } from "../speech/SpeechModel";
 import { checkName, checkRelay, checkWeb, nameMessage, relayMessage, webMessage } from "../profile/rules";
 import { MicField } from "../join/JoinScreen";
 import type { Mic } from "../player";
@@ -17,9 +18,9 @@ function Group({ id, title, children }: { id: string; title: string; children: R
 }
 
 /** H1 Settings: edit, then Save. Leaving with unsaved changes asks first (see App). */
-export function SettingsView({ profile, save, newId, mic, onDirty, projects, picker }: {
+export function SettingsView({ profile, save, newId, mic, onDirty, projects, picker, speech }: {
   profile: Profile; save: (d: ProfileDraft) => Promise<void>; newId: () => Promise<void>; mic?: Mic;
-  onDirty: (dirty: boolean) => void; projects?: ProjectsPort; picker?: PickerPort;
+  onDirty: (dirty: boolean) => void; projects?: ProjectsPort; picker?: PickerPort; speech?: SpeechPort;
 }) {
   const [folder, setFolder] = useState("");
   useEffect(() => { projects?.folder().then(setFolder); }, [projects]);
@@ -139,6 +140,11 @@ export function SettingsView({ profile, save, newId, mic, onDirty, projects, pic
                 {picker && <button type="button" className="btn" onClick={() => void changeFolder()}>Change</button>}
               </span>
             </div>
+          </Group>
+        )}
+        {speech && (
+          <Group id="g-model" title="Speech model">
+            <SpeechModel speech={speech} />
           </Group>
         )}
       </div>

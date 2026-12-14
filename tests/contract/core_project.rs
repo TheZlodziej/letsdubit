@@ -76,6 +76,8 @@ impl Media for Ffmpeg {
     }
     fn waveform(&self, _: &Path, _: u32, _: &Path) -> io::Result<()> {
         Ok(())
+    }    fn speech(&self, _: &Path, _: &Path) -> io::Result<()> {
+        Ok(())
     }
 }
 

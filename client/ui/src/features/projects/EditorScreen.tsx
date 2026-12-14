@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
-import type { Character, Line, Project, ProjectsPort, Script } from "../../ports";
+import type { Character, Line, Project, ProjectsPort, Script, SpeechPort } from "../../ports";
+import { FindLinesDialog } from "../speech/FindLinesDialog";
 import { Splitter } from "../editor/Splitter";
 import { Timeline } from "../editor/Timeline";
 import {
@@ -27,9 +28,10 @@ function loadSizes(): Sizes {
  * The line editor (canvas: Line editor): characters, lines, the video, the
  * selected line and the timeline. Edits are a draft until Save.
  */
-export function EditorScreen({ project, projects, onDirty, onBack }: {
-  project: Project; projects: ProjectsPort; onDirty: (dirty: boolean) => void; onBack: () => void;
+export function EditorScreen({ project, projects, speech, onDirty, onBack }: {
+  project: Project; projects: ProjectsPort; speech?: SpeechPort; onDirty: (dirty: boolean) => void; onBack: () => void;
 }) {
+  const [finding, setFinding] = useState(false);
   const lengthMs = project.lengthMs ?? 0;
   const [video, setVideo] = useState<string | null>(null);
   const [videoError, setVideoError] = useState("");
@@ -240,6 +242,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
               <input className="fld" type="search" aria-label="Search lines" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} style={{ paddingLeft: 30 }} />
             </div>
             <span style={{ flex: 1 }} />
+            {speech && <button type="button" className="tb" onClick={() => setFinding(true)} title="Find characters and lines in the video"><Icon name="find" />Find lines</button>}
             <button type="button" className="tb" disabled={!canSplit} onClick={() => split()} title="Split the line at the playhead"><Icon name="split" />Split</button>
             <button type="button" className="tb" disabled={!line || at >= lines.length - 1} onClick={() => mergeNext()} title="Merge the line with the next one"><Icon name="merge" />Merge</button>
             <button type="button" className="tb" onClick={() => addAt(selChar ?? line?.character ?? null, time)} disabled={lengthMs < 200} aria-label="Add line"><Icon name="plus" />Add</button>
@@ -319,6 +322,10 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
         <button type="button" className="btn" disabled={!dirty || saving} onClick={discard}>Discard</button>
         <button type="button" className="btn pri" disabled={!dirty || saving} onClick={() => void save()}>Save</button>
       </footer>
+      {finding && speech && (
+        <FindLinesDialog speech={speech} projectId={project.id} lineCount={lines.length} onClose={() => setFinding(false)}
+          onDone={(s) => { edit(s); setSelLine(s.lines[0]?.id ?? null); setSelChar(null); setFinding(false); }} />
+      )}
       {asked && (
         <ConfirmDialog title={`Remove ${asked.name}?`} yes="Remove character" no="Cancel"
           onYes={() => { edit(removeCharacter(script, asked.id)); setSelChar(null); setAsking(null); }} onNo={() => setAsking(null)}>

@@ -10,7 +10,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-4 | Host creates a lobby and gets a code (desktop host) | Ready to merge | feat/DUB-4-host-lobby | [host-lobby/](host-lobby/) |
 | DUB-5 | Players join by code with a unique name, rejoin keeps the place (desktop and browser) | Ready to merge | feat/DUB-5-player-join | [player-join/](player-join/) |
 | DUB-6 | Import a video and make the playback proxy | Ready to merge | feat/DUB-6-video-import | [video-import/](video-import/) |
-| DUB-7 | Detect lines and characters (speech-to-text, speakers) | Not started | | |
+| DUB-7 | Detect lines and characters (speech-to-text, speakers) | In progress | feat/DUB-7-line-detection | [line-detection/](line-detection/) |
 | DUB-8 | Line editor | In progress | feat/DUB-8-line-editor | [line-editor/](line-editor/) |
 | DUB-9 | Assign characters to players | Not started | | |
 | DUB-10 | Send line clips to players, My lines screen | Not started | | |

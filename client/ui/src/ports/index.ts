@@ -227,6 +227,25 @@ export interface PickerPort {
 /** Extensions New project takes (the system picker's filter, and drops). */
 export const VIDEO_EXTENSIONS = ["mp4", "mov", "mkv", "webm", "avi", "m4v"];
 
+/** The steps of Find lines, in order. */
+export type FindStep = "sound" | "words" | "voices" | "group";
+export interface FindHints {
+  /** Exactly this many characters; null detects them. */
+  characters: number | null;
+  /** A language code like "en"; null detects it. */
+  language: string | null;
+}
+/** The speech model (downloaded once) and Find lines (DUB-7). */
+export interface SpeechPort {
+  model(): Promise<{ ready: boolean; bytes: number }>;
+  /** Rejects with "Stopped" after stop(). */
+  download(progress: (percent: number) => void): Promise<void>;
+  /** Characters and lines found in a ready project's video; nothing is saved. Rejects with "Stopped" after stop(). */
+  find(id: string, hints: FindHints, progress: (step: FindStep, percent: number) => void): Promise<Script>;
+  /** Stops the download or Find lines that is running. */
+  stop(): void;
+}
+
 export interface Platform {
   device: Device;
   clipboard: ClipboardPort;
@@ -240,6 +259,7 @@ export interface Platform {
   relay?: RelayWatch;
   projects?: ProjectsPort;
   picker?: PickerPort;
+  speech?: SpeechPort;
   /** The relay a browser uses (desktop takes it from the profile). */
   relayUrl?: string;
   /** From a join link (/j/KXR-428). */

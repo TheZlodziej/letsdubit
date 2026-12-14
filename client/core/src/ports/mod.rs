@@ -71,6 +71,31 @@ pub trait Media {
     fn picture(&self, video: &Path, at_ms: u64, out: &Path) -> io::Result<()>;
     /// Writes how loud the sound is: one byte (0 to 255) per 1/`per_second` s.
     fn waveform(&self, video: &Path, per_second: u32, out: &Path) -> io::Result<()>;
+    /// The sound as 16 kHz mono WAV, for speech-to-text and telling voices apart.
+    fn speech(&self, video: &Path, out: &Path) -> io::Result<()>;
+}
+
+/// Progress callbacks return `false` to stop; the work then ends with `ErrorKind::Interrupted`.
+pub type Progress<'a> = &'a mut dyn FnMut(u8) -> bool;
+
+/// Writes down what is said, word by word (whisper.cpp).
+pub trait SpeechToText {
+    /// `language` is a code like "en"; `None` detects it.
+    fn words(&self, wav: &Path, language: Option<&str>, progress: Progress) -> io::Result<Vec<crate::detect::Word>>;
+}
+
+/// Tells the voices apart (speaker diarization).
+pub trait Speakers {
+    /// `count` is how many voices there are, when the host knows.
+    fn turns(&self, wav: &Path, count: Option<u32>, progress: Progress) -> io::Result<Vec<crate::detect::Turn>>;
+}
+
+/// Fetches files from the internet.
+pub trait Downloader {
+    /// Downloads `url` into `out`; `progress(done, total)` returns `false` to stop.
+    fn fetch(&self, url: &str, out: &Path, progress: &mut dyn FnMut(u64, u64) -> bool) -> io::Result<()>;
+    /// Unpacks a .zip or .tar.* archive into `dir`.
+    fn unpack(&self, archive: &Path, dir: &Path) -> io::Result<()>;
 }
 
 /// The current time, as milliseconds since 1970.

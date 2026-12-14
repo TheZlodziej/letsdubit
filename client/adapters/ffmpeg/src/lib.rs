@@ -201,6 +201,26 @@ impl Media for Ffmpeg {
         std::fs::write(&tmp, loudness(&raw, (RATE / per_second.max(1)) as usize))?;
         std::fs::rename(tmp, out)
     }
+
+    fn speech(&self, video: &Path, out: &Path) -> io::Result<()> {
+        let tmp = out.with_extension("tmp.wav");
+        let status = self
+            .tool("ffmpeg")
+            .args(["-v", "error", "-y", "-i"])
+            .arg(video)
+            .args(["-map", "0:a:0", "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"])
+            .arg(&tmp)
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .output()?;
+        if !status.status.success() {
+            let _ = std::fs::remove_file(&tmp);
+            let why = String::from_utf8_lossy(&status.stderr);
+            let why = if why.contains("matches no streams") { "the video has no sound".to_string() } else { why.trim().to_string() };
+            return Err(io::Error::other(why));
+        }
+        std::fs::rename(tmp, out)
+    }
 }
 
 /// Peak loudness of each `chunk` samples of 16-bit little-endian audio, as 0 to 255
@@ -268,6 +288,37 @@ mod tests {
             let _ = Command::new("taskkill").args(["/F", "/PID", &pid]).output();
         }
         assert!(!survived, "the program the app started kept running after it closed");
+    }
+
+    /// Needs FFmpeg on PATH (as in development); skipped otherwise.
+    #[test]
+    fn speech_is_16khz_mono_wav_and_a_silent_video_says_so() {
+        let f = Ffmpeg::new("");
+        if !f.available() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("dubparty-ffmpeg-speech-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (with, without) = (dir.join("with.mp4"), dir.join("without.mp4"));
+        let make = |out: &Path, sound: bool| {
+            let mut c = Command::new("ffmpeg");
+            c.args(["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=1"]);
+            if sound {
+                c.args(["-f", "lavfi", "-i", "sine=f=440:d=1", "-shortest"]);
+            }
+            assert!(c.arg(out).status().unwrap().success());
+        };
+        make(&with, true);
+        make(&without, false);
+        let wav = dir.join("speech.wav");
+        f.speech(&with, &wav).unwrap();
+        let b = std::fs::read(&wav).unwrap();
+        assert_eq!(&b[0..4], b"RIFF");
+        assert_eq!(u16::from_le_bytes([b[22], b[23]]), 1, "mono");
+        assert_eq!(u32::from_le_bytes([b[24], b[25], b[26], b[27]]), 16_000);
+        let e = f.speech(&without, &dir.join("silent.wav")).unwrap_err();
+        assert_eq!(e.to_string(), "the video has no sound");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
