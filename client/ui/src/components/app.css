@@ -93,7 +93,7 @@ h1.phd,h2.phd{margin:0}
 @media (max-width:720px){.set-group{grid-template-columns:1fr;gap:12px}}
 .set-page>*{max-width:720px}
 
-.set-value{display:flex;align-items:center;gap:12px;min-height:30px}
+.set-value{display:flex;align-items:center;gap:12px;min-height:30px;min-width:0}
 .join-fields{flex:1;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:20px 24px;max-width:560px}
 .join-fields .fld[aria-invalid]{border-color:var(--rec)}
 .set-page .fld[aria-invalid]{border-color:var(--rec)}
@@ -123,3 +123,5 @@ h1.phd,h2.phd{margin:0}
 .dialog-h{margin:0;font-size:15px;font-weight:600}
 .dialog-p{margin:8px 0 20px;color:var(--text-2)}
 .dialog-actions{display:flex;justify-content:flex-end;gap:8px}
+progress{accent-color:var(--primary);height:6px}
+.thumb{width:48px;height:27px;flex-shrink:0;background:var(--thumb-1)}

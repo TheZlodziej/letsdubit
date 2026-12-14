@@ -6,7 +6,8 @@ import { StartScreen } from "./features/start/StartScreen";
 import { WelcomeScreen } from "./features/welcome/WelcomeScreen";
 import { TitleBar } from "./components/TitleBar";
 import { Sidebar, type Connection, type Place } from "./components/Sidebar";
-import { ProjectsView, VideosView } from "./features/home/LibraryViews";
+import { VideosView } from "./features/home/LibraryViews";
+import { ProjectsView } from "./features/projects/ProjectsView";
 import { SettingsView } from "./features/settings/SettingsView";
 import { LeaveDialog } from "./features/settings/LeaveDialog";
 import { LobbyScreen } from "./features/lobby/LobbyScreen";
@@ -105,8 +106,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       content = <JoinScreen code={player.status === "refused" ? player.code : ""} name={profile.name} view={player} mic={mic}
         onJoin={(code, name) => void platform.player?.join(code, name)} />;
       break;
-    case "settings": content = <main className="main"><SettingsView profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onDirty={onDirty} /></main>; break;
-    default: content = <main className="main"><ProjectsView /></main>;
+    case "settings": content = <main className="main"><SettingsView profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onDirty={onDirty} projects={platform.projects} picker={platform.picker} /></main>; break;
+    default: content = <main className="main"><ProjectsView projects={platform.projects} picker={platform.picker} onHost={() => (hosting ? setPlace("lobby") : host())} /></main>;
   }
 
   const goNow = (p: Place) => (p !== "host" ? setPlace(p) : hosting ? setPlace("lobby") : host());

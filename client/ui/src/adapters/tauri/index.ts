@@ -2,8 +2,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { open } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
-import type { HostPort, Profile, LobbyView, Platform, PlayerPort, PlayerView, ProfilePort, WindowPort } from "../../ports";
+import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, WindowPort } from "../../ports";
 import { browserClipboard, browserMic, browserMicChoice } from "../browser";
 
 /** The Rust side may be older than this UI: fill in fields it does not send. */
@@ -40,6 +41,25 @@ const player: PlayerPort = {
   },
 };
 
+const projects: ProjectsPort = {
+  list: () => invoke("projects_list"),
+  create: (path) => invoke("project_create", { path }),
+  retry: (id) => invoke("project_retry", { id }),
+  remove: (id) => invoke("project_remove", { id }),
+  subscribe(listener) {
+    const unlisten = listen<Project>("project", (e) => listener(e.payload));
+    return () => void unlisten.then((f) => f());
+  },
+  folder: () => invoke("projects_folder"),
+  setFolder: (path) => invoke("projects_set_folder", { path }),
+};
+
+const VIDEO = ["mp4", "mov", "mkv", "webm", "avi", "m4v"];
+const picker: PickerPort = {
+  video: async () => (await open({ title: "Pick a video", filters: [{ name: "Videos", extensions: VIDEO }] })) as string | null,
+  folder: async () => (await open({ title: "Projects folder", directory: true })) as string | null,
+};
+
 const windowControls: WindowPort = {
   minimise: () => void getCurrentWindow().minimize(),
   toggleMaximise: () => void getCurrentWindow().toggleMaximize(),
@@ -47,5 +67,5 @@ const windowControls: WindowPort = {
 };
 
 export function tauriPlatform(): Platform {
-  return { device: "desktop", clipboard: browserClipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), window: windowControls, relay: browserRelayWatch() };
+  return { device: "desktop", clipboard: browserClipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), window: windowControls, relay: browserRelayWatch(), projects, picker };
 }

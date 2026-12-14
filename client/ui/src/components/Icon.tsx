@@ -14,6 +14,7 @@ const paths = {
   settings: (<><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>),
   search: (<><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></>),
   plus: <path d="M12 5v14M5 12h14" />,
+  edit: (<><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13 7l4 4" /></>),
   copy: (<><rect x="8" y="8" width="12" height="12" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>),
   play: <path d="M8 5v14l11-7z" />,
   paste: (<><rect x="6" y="5" width="12" height="16" /><path d="M9 5V3h6v2" /></>),

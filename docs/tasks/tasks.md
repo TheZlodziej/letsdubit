@@ -9,7 +9,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-3 | Shared protocol: messages, envelope, 256 KB chunking | Ready to merge | feat/DUB-3-shared-protocol | [shared-protocol/](shared-protocol/) |
 | DUB-4 | Host creates a lobby and gets a code (desktop host) | Ready to merge | feat/DUB-4-host-lobby | [host-lobby/](host-lobby/) |
 | DUB-5 | Players join by code with a unique name, rejoin keeps the place (desktop and browser) | Ready to merge | feat/DUB-5-player-join | [player-join/](player-join/) |
-| DUB-6 | Import a video and make the playback proxy | Not started | | |
+| DUB-6 | Import a video and make the playback proxy | Ready to merge | feat/DUB-6-video-import | [video-import/](video-import/) |
 | DUB-7 | Detect lines and characters (speech-to-text, speakers) | Not started | | |
 | DUB-8 | Line editor | Not started | | |
 | DUB-9 | Assign characters to players | Not started | | |

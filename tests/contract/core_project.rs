@@ -134,7 +134,7 @@ fn listing_puts_the_newest_first_and_marks_cut_off_copies() {
     let cut = start_import(&disk, &media, &At(300), &mut Same(2), Path::new("cut.mp4")).unwrap();
     let running = start_import(&disk, &media, &At(400), &mut Same(3), Path::new("running.mp4")).unwrap();
 
-    let list = list_projects(&disk, &[running.id.clone()]).unwrap();
+    let list = list_projects(&disk, std::slice::from_ref(&running.id)).unwrap();
     let names: Vec<_> = list.iter().map(|p| (p.name.as_str(), p.state)).collect();
     assert_eq!(names, vec![("running", ProjectState::Copying), ("cut", ProjectState::Unfinished), ("old", ProjectState::Ready)]);
 

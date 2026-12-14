@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import type { Profile, ProfileDraft, Theme } from "../../ports";
+import type { PickerPort, Profile, ProfileDraft, ProjectsPort, Theme } from "../../ports";
 import { checkName, checkRelay, checkWeb, nameMessage, relayMessage, webMessage } from "../profile/rules";
 import { MicField } from "../join/JoinScreen";
 import type { Mic } from "../player";
@@ -17,10 +17,12 @@ function Group({ id, title, children }: { id: string; title: string; children: R
 }
 
 /** H1 Settings: edit, then Save. Leaving with unsaved changes asks first (see App). */
-export function SettingsView({ profile, save, newId, mic, onDirty }: {
+export function SettingsView({ profile, save, newId, mic, onDirty, projects, picker }: {
   profile: Profile; save: (d: ProfileDraft) => Promise<void>; newId: () => Promise<void>; mic?: Mic;
-  onDirty: (dirty: boolean) => void;
+  onDirty: (dirty: boolean) => void; projects?: ProjectsPort; picker?: PickerPort;
 }) {
+  const [folder, setFolder] = useState("");
+  useEffect(() => { projects?.folder().then(setFolder); }, [projects]);
   const [name, setName] = useState(profile.name);
   const [relay, setRelay] = useState(profile.relayUrl);
   // Older profiles (and older desktop builds) have no link base.
@@ -57,6 +59,17 @@ export function SettingsView({ profile, save, newId, mic, onDirty }: {
       onDirty(true);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function changeFolder() {
+    try {
+      const picked = await picker?.folder();
+      if (!picked || !projects) return;
+      setFolder(await projects.setFolder(picked));
+      setStatus("Projects folder changed");
+    } catch (err) {
+      setStatus(`Couldn't change the projects folder: ${String(err)}`);
     }
   }
 
@@ -117,6 +130,17 @@ export function SettingsView({ profile, save, newId, mic, onDirty }: {
             </span>
           </div>
         </Group>
+        {projects && (
+          <Group id="g-storage" title="Storage">
+            <div>
+              <span className="ilb">Projects folder</span>
+              <span className="set-value">
+                <span className="mono" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={folder}>{folder}</span>
+                {picker && <button type="button" className="btn" onClick={() => void changeFolder()}>Change</button>}
+              </span>
+            </div>
+          </Group>
+        )}
       </div>
       <footer className="footer">
         <div role="status" className="footer-status">{status}</div>
