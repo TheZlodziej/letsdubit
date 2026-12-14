@@ -1,6 +1,6 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
-  ClipboardPort, FileDrag, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
+  ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
   ProfilePort, WindowPort, RelayState, RelayWatch } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
@@ -96,6 +96,19 @@ export class FakeProjects implements ProjectsPort {
   }
   async reveal(id: string) { this.revealed.push(id); }
   async videoUrl(id: string) { return `asset://localhost/${id}/proxy.mp4`; }
+  scripts: Record<string, Script> = {};
+  /** Saved scripts, in order. */
+  saved: Script[] = [];
+  failSave: string | null = null;
+  async script(id: string) { return structuredClone(this.scripts[id] ?? { characters: [], lines: [] }); }
+  async saveScript(id: string, s: Script) {
+    if (this.failSave) throw this.failSave;
+    const out = structuredClone({ ...s, lines: [...s.lines].sort((a, b) => a.startMs - b.startMs) });
+    this.scripts[id] = out;
+    this.saved.push(out);
+    this.update(id, { characters: out.characters.length, lines: out.lines.length, editedMs: Date.now() });
+    return structuredClone(out);
+  }
   subscribe(l: (p: Project) => void) { this.listeners.push(l); return () => { this.listeners = this.listeners.filter((x) => x !== l); }; }
   async folder() { return this.where; }
   async setFolder(path: string) { this.where = path; return path; }

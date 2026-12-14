@@ -6,12 +6,13 @@
 
 mod dto;
 
-use dto::{DraftDto, ProfileDto, ProjectDto};
+use dto::{DraftDto, ProfileDto, ProjectDto, ScriptDto};
 use dubparty_codec_json::views::{LobbyJson, PlayerJson};
 use dubparty_codec_json::JsonCodec;
 use dubparty_core::host::HostSession;
 use dubparty_core::player::PlayerSession;
-use dubparty_core::ports::ProfileStore;
+use dubparty_core::ports::{ProfileStore, ProjectStore};
+use dubparty_core::script::{save_script, SaveScriptError, Script, ScriptError};
 use dubparty_core::profile::{new_computer_id, save_profile, Profile, SaveError};
 use dubparty_core::project::{finish_import, list_projects, remove_project, rename_project, retry_import, start_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
 use dubparty_ffmpeg::Ffmpeg;
@@ -155,7 +156,56 @@ fn player_view(state: State<AppState>) -> PlayerJson {
 fn projects_list(state: State<AppState>) -> Result<Vec<ProjectDto>, String> {
     let running = state.importing.lock().unwrap().clone();
     let list = list_projects(&state.store(), &running).map_err(|e| format!("Can't read the projects folder: {e}"))?;
-    Ok(list.iter().map(|p| ProjectDto::new(p, None)).collect())
+    let store = state.store();
+    Ok(list
+        .iter()
+        .map(|p| {
+            let row = ProjectDto::new(p, None);
+            match p.state {
+                ProjectState::Ready => store.load_script(&p.id).map(|s| row.with_counts(&s)).unwrap_or_else(|_| ProjectDto::new(p, None)),
+                _ => row,
+            }
+        })
+        .collect())
+}
+
+/// What to show when a script can't be saved. Lines count from 1, in the order the editor lists them.
+fn script_message(e: ScriptError, s: &Script) -> String {
+    let who = |i: usize| s.characters.get(i).map(|c| c.name.trim().to_string()).unwrap_or_default();
+    match e {
+        ScriptError::TooManyCharacters => "A project can have up to 40 characters".into(),
+        ScriptError::NameEmpty(i) => format!("Character {} needs a name", i + 1),
+        ScriptError::NameTooLong(i) => format!("{}: use 40 letters or fewer", who(i)),
+        ScriptError::NameControl(i) => format!("{}: use one line, without tabs", who(i)),
+        ScriptError::NameTaken(i) => format!("Two characters are called {}", who(i)),
+        ScriptError::Colour(i) => format!("{} needs a colour", who(i)),
+        ScriptError::SameId => "Two items have the same id. Close the editor and open the project again.".into(),
+        ScriptError::UnknownCharacter(i) => format!("Line {} names a character that was removed", i + 1),
+        ScriptError::TooShort(i) => format!("Line {}: Out must be at least 0.2 s after In", i + 1),
+        ScriptError::PastEnd(i) => format!("Line {} ends after the video does", i + 1),
+        ScriptError::TextTooLong(i) => format!("Line {}: use 500 letters or fewer", i + 1),
+    }
+}
+
+/// The project's characters and lines.
+#[tauri::command]
+fn project_script(state: State<AppState>, id: String) -> Result<ScriptDto, String> {
+    state.store().load_script(&id).map(|s| ScriptDto::from(&s)).map_err(|e| format!("Can't read the lines: {e}"))
+}
+
+#[tauri::command]
+fn project_script_save(state: State<AppState>, id: String, script: ScriptDto) -> Result<ScriptDto, String> {
+    if state.importing.lock().unwrap().contains(&id) {
+        return Err("Save once the playback copy is made".into());
+    }
+    let script = Script::from(script);
+    match save_script(&state.store(), &SystemClock, &id, &script) {
+        Ok(s) => Ok(ScriptDto::from(&s)),
+        Err(SaveScriptError::Script(e)) => Err(script_message(e, &script)),
+        Err(SaveScriptError::Gone) => Err("That project is gone".into()),
+        Err(SaveScriptError::NotReady) => Err("Save once the playback copy is made".into()),
+        Err(SaveScriptError::Io(e)) => Err(format!("Can't save the lines: {e}")),
+    }
 }
 
 /// Makes the playback copy on its own thread, sending `project` events.
@@ -329,7 +379,7 @@ fn main() {
             player_leave,
             player_mic,
             player_view,
-            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, projects_folder, projects_set_folder
+            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, projects_folder, projects_set_folder
         ])
         .build(tauri::generate_context!())
         .expect("failed to start DubParty");

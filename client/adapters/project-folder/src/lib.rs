@@ -1,8 +1,9 @@
 //! Projects on disk: `<projects folder>/<id>/` holding `dubparty.json`,
-//! `original.<ext>` and `proxy.mp4`.
+//! `original.<ext>`, `proxy.mp4` and `script.json`.
 
 use dubparty_core::ports::ProjectStore;
 use dubparty_core::project::{Project, ProjectState};
+use dubparty_core::script::{Character, Line, Script};
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -69,6 +70,31 @@ struct Stored {
     state: String,
 }
 
+#[derive(Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct StoredScript {
+    version: u32,
+    characters: Vec<StoredCharacter>,
+    lines: Vec<StoredLine>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredCharacter {
+    id: String,
+    name: String,
+    colour: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredLine {
+    id: String,
+    character: Option<String>,
+    start_ms: u64,
+    end_ms: u64,
+    text: String,
+}
+
 fn state_name(s: ProjectState) -> &'static str {
     match s {
         ProjectState::Copying => "copying",
@@ -88,6 +114,33 @@ fn state_from(s: &str) -> ProjectState {
 }
 
 impl ProjectStore for ProjectFolder {
+    fn load_script(&self, id: &str) -> io::Result<Script> {
+        let text = match std::fs::read_to_string(self.dir(id).join("script.json")) {
+            Ok(t) => t,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Script::default()),
+            Err(e) => return Err(e),
+        };
+        let s: StoredScript = serde_json::from_str(&text).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        Ok(Script {
+            characters: s.characters.into_iter().map(|c| Character { id: c.id, name: c.name, colour: c.colour }).collect(),
+            lines: s.lines.into_iter().map(|l| Line { id: l.id, character: l.character, start_ms: l.start_ms, end_ms: l.end_ms, text: l.text }).collect(),
+        })
+    }
+
+    fn save_script(&self, id: &str, script: &Script) -> io::Result<()> {
+        let s = StoredScript {
+            version: 1,
+            characters: script.characters.iter().map(|c| StoredCharacter { id: c.id.clone(), name: c.name.clone(), colour: c.colour.clone() }).collect(),
+            lines: script.lines.iter().map(|l| StoredLine { id: l.id.clone(), character: l.character.clone(), start_ms: l.start_ms, end_ms: l.end_ms, text: l.text.clone() }).collect(),
+        };
+        let dir = self.dir(id);
+        std::fs::create_dir_all(&dir)?;
+        // Write beside it and rename, so a crash never leaves half a script.
+        let tmp = dir.join("script.json.tmp");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(&s).map_err(io::Error::other)?)?;
+        std::fs::rename(tmp, dir.join("script.json"))
+    }
+
     fn list(&self) -> io::Result<Vec<Project>> {
         let entries = match std::fs::read_dir(&self.root) {
             Ok(e) => e,
@@ -186,6 +239,23 @@ mod tests {
         store.remove("p1").unwrap();
         assert!(!root.join("p1").exists());
         assert!(store.remove("../x").is_err());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn keeps_the_script_beside_the_project() {
+        let root = scratch("script");
+        let store = ProjectFolder::new(&root);
+        assert_eq!(store.load_script("p1").unwrap(), Script::default(), "no script.json is an empty script");
+        let s = Script {
+            characters: vec![Character { id: "c".into(), name: "Zoë".into(), colour: "#4F8EF7".into() }],
+            lines: vec![Line { id: "l".into(), character: Some("c".into()), start_ms: 1, end_ms: 900, text: "Ahoy".into() }, Line { id: "m".into(), character: None, start_ms: 2, end_ms: 800, text: String::new() }],
+        };
+        store.save_script("p1", &s).unwrap();
+        assert_eq!(store.load_script("p1").unwrap(), s);
+        let json = std::fs::read_to_string(root.join("p1").join("script.json")).unwrap();
+        assert!(json.contains("\"startMs\": 1") && json.contains("\"version\": 1"), "{json}");
+        assert!(!root.join("p1").join("script.json.tmp").exists());
         let _ = std::fs::remove_dir_all(root);
     }
 

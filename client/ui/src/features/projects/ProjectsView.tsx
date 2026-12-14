@@ -142,8 +142,8 @@ function Row({ p, a, onMenu }: { p: Project; a: ProjectActions; onMenu: (x: numb
           {note && <span style={{ fontSize: 12, color: note[1] }}>{note[0]}</span>}
         </span>
       </span>
-      <span />
-      <span />
+      <span className="mono" data-count="characters" style={{ color: "var(--text-2)" }}>{p.characters ?? ""}</span>
+      <span className="mono" data-count="lines" style={{ color: "var(--text-2)" }}>{p.lines ?? ""}</span>
       <span className="mono" style={{ color: "var(--text-2)" }}>{length(p.lengthMs)}</span>
       <span style={{ color: "var(--muted)" }}>{copying ? "" : edited(p.editedMs)}</span>
       <span style={{ display: "flex", gap: 6, justifyContent: "flex-end", alignItems: "center" }}>

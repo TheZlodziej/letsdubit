@@ -7,4 +7,5 @@ pub mod player;
 pub mod ports;
 pub mod profile;
 pub mod project;
+pub mod script;
 pub mod session;

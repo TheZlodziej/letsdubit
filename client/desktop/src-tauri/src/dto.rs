@@ -1,6 +1,7 @@
 //! What crosses the Tauri bridge besides the views (those come from codec-json).
 
 use dubparty_core::profile::{Profile, Theme};
+use dubparty_core::script::{Character, Line, Script};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize)]
@@ -52,6 +53,9 @@ pub struct ProjectDto {
     edited_ms: u64,
     state: &'static str,
     percent: Option<u8>,
+    /// Counts from the script; `None` when it wasn't read.
+    characters: Option<usize>,
+    lines: Option<usize>,
 }
 
 impl ProjectDto {
@@ -63,6 +67,53 @@ impl ProjectDto {
             Unreadable => "unreadable",
             Unfinished => "unfinished",
         };
-        Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent }
+        Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent, characters: None, lines: None }
+    }
+
+    pub fn with_counts(mut self, s: &Script) -> Self {
+        self.characters = Some(s.characters.len());
+        self.lines = Some(s.lines.len());
+        self
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct CharacterDto {
+    id: String,
+    name: String,
+    colour: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LineDto {
+    id: String,
+    character: Option<String>,
+    start_ms: u64,
+    end_ms: u64,
+    text: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct ScriptDto {
+    characters: Vec<CharacterDto>,
+    lines: Vec<LineDto>,
+}
+
+impl From<&Script> for ScriptDto {
+    fn from(s: &Script) -> Self {
+        Self {
+            characters: s.characters.iter().map(|c| CharacterDto { id: c.id.clone(), name: c.name.clone(), colour: c.colour.clone() }).collect(),
+            lines: s.lines.iter().map(|l| LineDto { id: l.id.clone(), character: l.character.clone(), start_ms: l.start_ms, end_ms: l.end_ms, text: l.text.clone() }).collect(),
+        }
+    }
+}
+
+impl From<ScriptDto> for Script {
+    fn from(s: ScriptDto) -> Self {
+        Self {
+            characters: s.characters.into_iter().map(|c| Character { id: c.id, name: c.name, colour: c.colour }).collect(),
+            lines: s.lines.into_iter().map(|l| Line { id: l.id, character: l.character, start_ms: l.start_ms, end_ms: l.end_ms, text: l.text }).collect(),
+        }
     }
 }

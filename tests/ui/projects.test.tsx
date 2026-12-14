@@ -191,7 +191,7 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
     fireEvent.click(edit);
     const video = (await screen.findByLabelText("Space Pirates video")) as HTMLVideoElement;
     expect(video.getAttribute("src")).toBe("asset://localhost/a/proxy.mp4");
-    expect(screen.getByRole("region", { name: "Lines" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Characters and lines" })).toBeTruthy();
     expect(document.querySelector(".titlebar-title")?.textContent).toBe("Space Pirates");
     fireEvent.click(screen.getByRole("button", { name: "Projects" }));
     expect(await screen.findByRole("heading", { name: "Projects" })).toBeTruthy();
@@ -201,7 +201,7 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
   it("\"I'm not able to edit project's name\": the editor saves a new name, and asks before leaving it unsaved", async () => {
     const d = await withRows(ready("a", "Space Pirates"));
     fireEvent.click(within(row("Space Pirates")).getByRole("button", { name: "Edit Space Pirates" }));
-    const name = (await screen.findByLabelText("Name")) as HTMLInputElement;
+    const name = (await screen.findByLabelText("Project name")) as HTMLInputElement;
     fireEvent.change(name, { target: { value: "Space Pirates, episode 4" } });
     expect(screen.getByText("Not saved")).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: "Settings" }) ?? screen.getByText("Settings"));

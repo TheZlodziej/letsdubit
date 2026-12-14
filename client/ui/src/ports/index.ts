@@ -158,6 +158,32 @@ export interface Project {
   editedMs: number;
   state: ProjectState;
   percent: number | null;
+  /** How many characters and lines its script has; null or missing when not known. */
+  characters?: number | null;
+  lines?: number | null;
+}
+
+/** Someone who speaks in the video. */
+export interface Character {
+  id: string;
+  name: string;
+  /** #RRGGBB */
+  colour: string;
+}
+
+/** One line: who says what, from In to Out. */
+export interface Line {
+  id: string;
+  /** A character's id; null while nobody says it. */
+  character: string | null;
+  startMs: number;
+  endMs: number;
+  text: string;
+}
+
+export interface Script {
+  characters: Character[];
+  lines: Line[];
 }
 
 /** The host's projects, kept on the desktop. */
@@ -173,6 +199,10 @@ export interface ProjectsPort {
   reveal(id: string): Promise<void>;
   /** A URL the page can play the playback copy from. */
   videoUrl(id: string): Promise<string>;
+  /** The project's characters and lines (empty when none were saved). */
+  script(id: string): Promise<Script>;
+  /** Checks and saves them; rejects with a message to show. Resolves with the script as saved (lines sorted). */
+  saveScript(id: string, script: Script): Promise<Script>;
   /** Progress and finished rows. */
   subscribe(listener: (p: Project) => void): () => void;
   folder(): Promise<string>;

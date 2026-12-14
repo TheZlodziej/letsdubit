@@ -2,6 +2,7 @@
 
 use dubparty_core::ports::{Clock, Media, ProjectStore, Random};
 use dubparty_core::project::{check_project_name, finish_import, rename_project, ProjectNameError, RenameError, list_projects, name_from_file, remove_project, retry_import, start_import, ImportError, Project, ProjectState, RetryError};
+use dubparty_core::script::{save_script, Character, Line, SaveScriptError, Script, ScriptError};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io;
@@ -11,6 +12,7 @@ use std::path::{Path, PathBuf};
 struct Disk {
     projects: RefCell<BTreeMap<String, Project>>,
     files: RefCell<Vec<PathBuf>>,
+    scripts: RefCell<BTreeMap<String, Script>>,
 }
 
 impl ProjectStore for Disk {
@@ -36,6 +38,13 @@ impl ProjectStore for Disk {
     }
     fn proxy_path(&self, id: &str) -> PathBuf {
         Path::new(id).join("proxy.mp4")
+    }
+    fn load_script(&self, id: &str) -> io::Result<Script> {
+        Ok(self.scripts.borrow().get(id).cloned().unwrap_or_default())
+    }
+    fn save_script(&self, id: &str, s: &Script) -> io::Result<()> {
+        self.scripts.borrow_mut().insert(id.into(), s.clone());
+        Ok(())
     }
 }
 
@@ -197,4 +206,27 @@ fn project_names_are_one_line_of_80_characters_at_most() {
     assert_eq!(check_project_name(&"a".repeat(80)), Ok("a".repeat(80)));
     assert_eq!(check_project_name(&"a".repeat(81)), Err(ProjectNameError::TooLong));
     assert_eq!(check_project_name("two\nlines"), Err(ProjectNameError::Control));
+}
+
+// DUB-8: the host's characters and lines are saved with the project.
+#[test]
+fn a_script_is_checked_saved_and_marks_the_project_edited() {
+    let disk = Disk::default();
+    let p = Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), length_ms: Some(20_000), edited_ms: 1, state: ProjectState::Ready };
+    disk.save(&p).unwrap();
+    let cap = Character { id: "c1".into(), name: "Captain".into(), colour: "#4F8EF7".into() };
+    let at = |id: &str, a, b| Line { id: id.into(), character: Some("c1".into()), start_ms: a, end_ms: b, text: "Ahoy".into() };
+    let script = Script { characters: vec![cap], lines: vec![at("2", 5000, 6000), at("1", 1000, 2000)] };
+
+    let saved = save_script(&disk, &At(99), "p", &script).unwrap();
+    assert_eq!(saved.lines[0].id, "1");
+    assert_eq!(disk.load_script("p").unwrap(), saved);
+    assert_eq!(disk.list().unwrap()[0].edited_ms, 99);
+
+    let late = Script { lines: vec![at("3", 19_000, 21_000)], ..script.clone() };
+    assert!(matches!(save_script(&disk, &At(100), "p", &late), Err(SaveScriptError::Script(ScriptError::PastEnd(0)))));
+    assert_eq!(disk.load_script("p").unwrap(), saved, "a refused script leaves the saved one");
+    assert!(matches!(save_script(&disk, &At(100), "gone", &script), Err(SaveScriptError::Gone)));
+    disk.save(&Project { id: "q".into(), state: ProjectState::Copying, length_ms: None, ..p }).unwrap();
+    assert!(matches!(save_script(&disk, &At(100), "q", &script), Err(SaveScriptError::NotReady)));
 }

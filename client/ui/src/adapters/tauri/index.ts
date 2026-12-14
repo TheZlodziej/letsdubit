@@ -51,6 +51,8 @@ const projects: ProjectsPort = {
   rename: (id, name) => invoke("project_rename", { id, name }),
   reveal: (id) => invoke("project_reveal", { id }),
   videoUrl: async (id) => convertFileSrc(await invoke<string>("project_video", { id })),
+  script: (id) => invoke("project_script", { id }),
+  saveScript: (id, script) => invoke("project_script_save", { id, script }),
   subscribe(listener) {
     const unlisten = listen<Project>("project", (e) => listener(e.payload));
     return () => void unlisten.then((f) => f());

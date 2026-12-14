@@ -53,6 +53,9 @@ pub trait ProjectStore {
     /// Copies the picked video into the project's folder; returns where it went.
     fn copy_in(&self, id: &str, source: &Path) -> io::Result<PathBuf>;
     fn proxy_path(&self, id: &str) -> PathBuf;
+    /// The project's characters and lines; empty when none were saved.
+    fn load_script(&self, id: &str) -> io::Result<crate::script::Script>;
+    fn save_script(&self, id: &str, script: &crate::script::Script) -> io::Result<()>;
 }
 
 /// Reads and converts videos (FFmpeg).
