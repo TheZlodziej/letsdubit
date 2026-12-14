@@ -7,7 +7,7 @@ import type { PickerPort, Project, ProjectsPort } from "../../ports";
 import { edited, length } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
 
-const COLS = { gridTemplateColumns: "minmax(0, 2.4fr) 100px 60px 80px 100px 280px" };
+const COLS = { gridTemplateColumns: "minmax(0, 2.4fr) 100px 60px 80px 100px 200px" };
 
 /** What each project offers, for its row, its ⋯ button and right-click. */
 export interface ProjectActions {
@@ -147,17 +147,18 @@ function Row({ p, a, onMenu }: { p: Project; a: ProjectActions; onMenu: (x: numb
       <span className="mono" style={{ color: "var(--text-2)" }}>{length(p.lengthMs)}</span>
       <span style={{ color: "var(--muted)" }}>{copying ? "" : edited(p.editedMs)}</span>
       <span style={{ display: "flex", gap: 6, justifyContent: "flex-end", alignItems: "center" }}>
-        {p.state === "ready" && (<>
-          <button type="button" className="tb" onClick={() => a.edit(p)}><Icon name="edit" />Edit</button>
-          <button type="button" className="btn" style={{ height: 28 }} onClick={() => a.host(p)}><Icon name="users" />Host party</button>
-        </>)}
+        {p.state === "ready" && (
+          <button type="button" className="tp" aria-label={`Edit ${p.name}`} title="Edit" onClick={() => a.edit(p)}><Icon name="edit" /></button>
+        )}
         {copying && (
           <span style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, maxWidth: 180, color: "var(--primary)" }}>
             <progress max={100} value={p.percent ?? 0} aria-label="Making playback copy" style={{ flex: 1 }} />
             <span className="mono" style={{ width: 36, textAlign: "right" }}>{p.percent ?? 0}%</span>
           </span>
         )}
-        {p.state === "unfinished" && <button type="button" className="btn" style={{ height: 28 }} onClick={() => a.retry(p)}>Try again</button>}
+        {p.state === "unfinished" && (
+          <button type="button" className="tp" aria-label={`Try again ${p.name}`} title="Try again" onClick={() => a.retry(p)}><Icon name="redo" /></button>
+        )}
         <button type="button" className="tp" aria-label={`Delete ${p.name}`} title={copying ? "Delete it once the playback copy is made" : "Delete"}
           disabled={copying} onClick={() => a.remove(p)}><Icon name="trash" /></button>
         <button type="button" className="tp" aria-label={`More for ${p.name}`} aria-haspopup="menu" title="More"

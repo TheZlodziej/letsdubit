@@ -46,7 +46,7 @@ export function Sidebar({ current, go, party, connection, library = true }: Prop
           <div className="sbh"><span hidden={!open}>Library</span></div>
           <Item place="projects" label="Projects" icon="projects" {...common} />
           <Item place="videos" label="Dubbed videos" icon="videos" {...common} />
-          <Item place="host" label="Host a party" icon="mic" {...common} />
+          <Item place="host" label="Host a party" icon="users" {...common} />
           <Item place="join" label="Join a party" icon="join" {...common} />
         </>
       )}

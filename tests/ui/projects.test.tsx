@@ -19,14 +19,13 @@ async function projects() {
 
 const row = (name: string) => screen.getByText(name, { selector: "[data-name]" }).closest(".tr") as HTMLElement;
 
-/** New project, Choose video (the fake picker answers), then Create project. */
+/** New project: a name (optional), Choose video (the fake picker answers), then Create project. */
 async function newProject(name?: string) {
   fireEvent.click(screen.getByRole("button", { name: "New project" }));
   const dialog = screen.getByRole("dialog", { name: "New project" });
+  if (name !== undefined) fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: name } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Choose video" }));
-  const field = within(dialog).getByLabelText("Name") as HTMLInputElement;
-  await waitFor(() => expect(field.value).not.toBe(""));
-  if (name !== undefined) fireEvent.change(field, { target: { value: name } });
+  await within(dialog).findByRole("button", { name: "Choose another" }).catch(() => undefined);
   fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
 }
 
@@ -51,8 +50,9 @@ describe("Projects tab (DUB-6)", () => {
     const r = row("space-pirates-ep4");
     expect(within(r).getByText("22:05")).toBeTruthy();
     expect(within(r).getByText("Just now")).toBeTruthy();
-    expect(within(r).getByRole("button", { name: "Edit" })).toBeTruthy();
-    fireEvent.click(within(r).getByRole("button", { name: "Host party" }));
+    expect(within(r).getByRole("button", { name: "Edit space-pirates-ep4" })).toBeTruthy();
+    fireEvent.contextMenu(r);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
     expect(d.host.starts).toBe(1);
   });
 
@@ -71,7 +71,7 @@ describe("Projects tab (DUB-6)", () => {
 
   it("AC4: an unreadable file says so and Delete asks first", async () => {
     const d = await projects();
-    d.picker.next = "C:\\docs\\notes.txt";
+    d.picker.next = "C:\\docs\\notes.mp4";
     await newProject();
     await screen.findByText("notes");
     act(() => void d.projects.update("p1", { state: "unreadable", percent: null }));
@@ -99,7 +99,7 @@ describe("Projects tab (DUB-6)", () => {
     render(<App platform={d.platform} />);
     const r = (await screen.findByText("cut")).closest(".tr") as HTMLElement;
     expect(within(r).getByText("Playback copy unfinished")).toBeTruthy();
-    fireEvent.click(within(r).getByRole("button", { name: "Try again" }));
+    fireEvent.click(within(r).getByRole("button", { name: "Try again cut" }));
     await waitFor(() => expect(d.projects.retried).toEqual(["a"]));
     expect(await within(r).findByText("Making playback copy")).toBeTruthy();
   });
@@ -140,7 +140,8 @@ describe("Projects tab (DUB-6)", () => {
       { id: "b", name: "Cooking show blooper", lengthMs: 192_000, editedMs: Date.now() - 1000, state: "ready", percent: null },
     ];
     render(<App platform={d.platform} />);
-    fireEvent.click(within(await waitFor(() => row("Cooking show blooper"))).getByRole("button", { name: "Host party" }));
+    fireEvent.contextMenu(await waitFor(() => row("Cooking show blooper")));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
     act(() => d.host.emit({ status: "open", code: "TCT-552" }));
     const pick = (await screen.findByLabelText("Project")) as HTMLSelectElement;
     await waitFor(() => expect(pick.selectedOptions[0]?.textContent).toBe("Cooking show blooper"));
@@ -185,7 +186,7 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
 
   it("\"Edit button is still not working\": Edit opens the project with its video, and the title bar names it", async () => {
     const d = await withRows(ready("a", "Space Pirates"));
-    const edit = within(row("Space Pirates")).getByRole("button", { name: "Edit" }) as HTMLButtonElement;
+    const edit = within(row("Space Pirates")).getByRole("button", { name: "Edit Space Pirates" }) as HTMLButtonElement;
     expect(edit.disabled).toBe(false);
     fireEvent.click(edit);
     const video = (await screen.findByLabelText("Space Pirates video")) as HTMLVideoElement;
@@ -199,7 +200,7 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
 
   it("\"I'm not able to edit project's name\": the editor saves a new name, and asks before leaving it unsaved", async () => {
     const d = await withRows(ready("a", "Space Pirates"));
-    fireEvent.click(within(row("Space Pirates")).getByRole("button", { name: "Edit" }));
+    fireEvent.click(within(row("Space Pirates")).getByRole("button", { name: "Edit Space Pirates" }));
     const name = (await screen.findByLabelText("Name")) as HTMLInputElement;
     fireEvent.change(name, { target: { value: "Space Pirates, episode 4" } });
     expect(screen.getByText("Not saved")).toBeTruthy();
@@ -254,10 +255,10 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
     await waitFor(() => expect(d.projects.removed).toEqual(["a"]));
   });
 
-  it("\"I dont like the Host party button icon\": it shows people, not a microphone", async () => {
+  it("\"I dont like the Host party button icon\": Host party shows people, not a microphone", async () => {
     await withRows(ready("a", "Space Pirates"));
-    const host = within(row("Space Pirates")).getByRole("button", { name: "Host party" });
-    expect(host.querySelector("svg")?.getAttribute("data-icon")).toBe("users");
+    fireEvent.contextMenu(row("Space Pirates"));
+    expect(screen.getByRole("menuitem", { name: "Host party" }).querySelector("svg")?.getAttribute("data-icon")).toBe("users");
   });
 
   it("\"New project immediately forces you to import file\": it opens a dialog that explains, and the picker waits for Choose video", async () => {
@@ -268,7 +269,6 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
     const dialog = screen.getByRole("dialog", { name: "New project" });
     expect(asked).toBe(0);
-    expect(dialog.textContent).toContain("A project is one video your party dubs together");
     expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -278,6 +278,85 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
     expect(asked).toBe(1);
     expect(await screen.findByText("Space Pirates, episode 4", { selector: "[data-name]" })).toBeTruthy();
     expect(d.projects.names).toEqual(["Space Pirates, episode 4"]);
+  });
+});
+
+describe("Projects feedback, round 2 (Jakub, 14 Dec)", () => {
+  const ready = (id: string, name: string): Project => ({ id, name, lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null });
+  async function withRows(...rows: Project[]) {
+    const d = desktop();
+    d.projects.rows = rows;
+    render(<App platform={d.platform} />);
+    await screen.findByText(rows[0].name, { selector: "[data-name]" });
+    return d;
+  }
+
+  it("\"Remove labels from the buttons\" and \"Remove host party button\": row buttons are icons with names, Host party only in the menu", async () => {
+    await withRows(ready("a", "Space Pirates"), { ...ready("b", "Cut"), state: "unfinished", lengthMs: null });
+    for (const name of ["Space Pirates", "Cut"]) {
+      for (const b of within(row(name)).getAllByRole("button")) {
+        expect(b.textContent).toBe("");
+        expect(b.getAttribute("aria-label")).toBeTruthy();
+        expect(b.getAttribute("title")).toBeTruthy();
+      }
+    }
+    expect(within(row("Space Pirates")).queryByRole("button", { name: /Host party/ })).toBeNull();
+    fireEvent.contextMenu(row("Space Pirates"));
+    expect(screen.getByRole("menuitem", { name: "Host party" })).toBeTruthy();
+  });
+
+  it("\"Change host party icon on the left\": the sidebar's Host a party shows people", async () => {
+    await withRows(ready("a", "Space Pirates"));
+    expect(screen.getByRole("link", { name: "Host a party" }).querySelector("svg")?.getAttribute("data-icon")).toBe("users");
+  });
+
+  it("\"Reveal in file explorer should not exist in lines editor\"", async () => {
+    await withRows(ready("a", "Space Pirates"));
+    fireEvent.click(within(row("Space Pirates")).getByRole("button", { name: "Edit Space Pirates" }));
+    await screen.findByLabelText("Space Pirates video");
+    expect(screen.queryByText(/Reveal in File Explorer/)).toBeNull();
+  });
+
+  it("New project: no description, Name before Video, and an empty name takes the video's", async () => {
+    const d = desktop();
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("button", { name: "New project" }));
+    const dialog = screen.getByRole("dialog", { name: "New project" });
+    expect(dialog.querySelector("p")).toBeNull();
+    const name = within(dialog).getByLabelText("Name");
+    const video = within(dialog).getByRole("button", { name: "Choose video" });
+    expect(name.compareDocumentPosition(video) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.activeElement).toBe(name);
+    fireEvent.click(video);
+    await within(dialog).findByText("space-pirates-ep4.mkv");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+    expect(await screen.findByText("space-pirates-ep4", { selector: "[data-name]" })).toBeTruthy();
+    expect(d.projects.names).toEqual([undefined]);
+  });
+
+  it("New project: a video dragged in from File Explorer is taken; anything else is refused", async () => {
+    const d = desktop();
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("button", { name: "New project" }));
+    const dialog = screen.getByRole("dialog", { name: "New project" });
+    expect(within(dialog).getByText("Drop a video here")).toBeTruthy();
+    act(() => d.picker.drag({ kind: "over" }));
+    expect(dialog.querySelector(".drop")?.hasAttribute("data-over")).toBe(true);
+    act(() => d.picker.drag({ kind: "drop", paths: ["C:\\docs\\notes.txt"] }));
+    expect(within(dialog).getByRole("alert").textContent).toContain("notes.txt isn't a video");
+    expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
+    act(() => d.picker.drag({ kind: "drop", paths: ["D:\\Films\\Pilot.MOV"] }));
+    expect(dialog.querySelector(".drop")?.hasAttribute("data-over")).toBe(false);
+    expect(within(dialog).getByText("Pilot.MOV")).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Pilot, take 2" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+    await waitFor(() => expect(d.projects.created).toEqual(["D:\\Films\\Pilot.MOV"]));
+    expect(d.projects.names).toEqual(["Pilot, take 2"]);
+  });
+
+  it("the drop zone's highlight uses the primary colour (stylesheet rule)", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.drop\[data-over\]\{[^}]*border-color:var\(--primary\)/);
   });
 });
 

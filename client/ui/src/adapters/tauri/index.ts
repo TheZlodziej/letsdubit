@@ -1,10 +1,12 @@
 // Desktop platform: the UI's ports answered by the Rust side through Tauri.
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
 import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, WindowPort } from "../../ports";
+import { VIDEO_EXTENSIONS } from "../../ports";
 import { browserClipboard, browserMic, browserMicChoice } from "../browser";
 
 /** The Rust side may be older than this UI: fill in fields it does not send. */
@@ -57,10 +59,18 @@ const projects: ProjectsPort = {
   setFolder: (path) => invoke("projects_set_folder", { path }),
 };
 
-const VIDEO = ["mp4", "mov", "mkv", "webm", "avi", "m4v"];
 const picker: PickerPort = {
-  video: async () => (await open({ title: "Pick a video", filters: [{ name: "Videos", extensions: VIDEO }] })) as string | null,
+  video: async () => (await open({ title: "Pick a video", filters: [{ name: "Videos", extensions: VIDEO_EXTENSIONS }] })) as string | null,
   folder: async () => (await open({ title: "Projects folder", directory: true })) as string | null,
+  onFileDrag(listener) {
+    const stop = getCurrentWebview().onDragDropEvent((e) => {
+      const p = e.payload;
+      if (p.type === "enter" || p.type === "over") listener({ kind: "over" });
+      else if (p.type === "drop") listener({ kind: "drop", paths: p.paths });
+      else listener({ kind: "leave" });
+    });
+    return () => void stop.then((f) => f());
+  },
 };
 
 const windowControls: WindowPort = {

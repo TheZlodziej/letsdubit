@@ -179,11 +179,19 @@ export interface ProjectsPort {
   setFolder(path: string): Promise<string>;
 }
 
+/** A file dragged over the window: "over" while it hovers, then "drop" or "leave". */
+export type FileDrag = { kind: "over" } | { kind: "leave" } | { kind: "drop"; paths: string[] };
+
 /** System file and folder pickers; null when cancelled. */
 export interface PickerPort {
   video(): Promise<string | null>;
   folder(): Promise<string | null>;
+  /** Files dragged onto the window from the file manager, until the returned function is called. */
+  onFileDrag?(listener: (d: FileDrag) => void): () => void;
 }
+
+/** Extensions New project takes (the system picker's filter, and drops). */
+export const VIDEO_EXTENSIONS = ["mp4", "mov", "mkv", "webm", "avi", "m4v"];
 
 export interface Platform {
   device: Device;

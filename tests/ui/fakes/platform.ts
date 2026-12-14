@@ -1,6 +1,6 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
-  ClipboardPort, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
+  ClipboardPort, FileDrag, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
   ProfilePort, WindowPort, RelayState, RelayWatch } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
@@ -111,8 +111,12 @@ export class FakeProjects implements ProjectsPort {
 export class FakePicker implements PickerPort {
   next: string | null = "C:\\videos\\space-pirates-ep4.mkv";
   nextFolder: string | null = "D:\\Dubbing";
+  drags: ((d: FileDrag) => void)[] = [];
   async video() { return this.next; }
   async folder() { return this.nextFolder; }
+  onFileDrag(l: (d: FileDrag) => void) { this.drags.push(l); return () => { this.drags = this.drags.filter((x) => x !== l); }; }
+  /** A file dragged in from the file manager. */
+  drag(d: FileDrag) { for (const l of this.drags) l(d); }
 }
 
 export function desktop(profile: Profile | null = JAKUB) {

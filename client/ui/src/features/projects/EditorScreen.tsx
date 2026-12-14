@@ -74,11 +74,6 @@ export function EditorScreen({ project, projects, onRenamed, onDirty, onBack }: 
             <div style={{ display: "flex", gap: 24 }}>
               <div><span className="ilb">Length</span><span className="mono">{length(project.lengthMs)}</span></div>
             </div>
-            <div>
-              <button type="button" className="btn" onClick={() => void projects.reveal(project.id).catch((e) => setStatus(String(e)))}>
-                <Icon name="folder" />Reveal in File Explorer
-              </button>
-            </div>
           </form>
         </div>
       </div>

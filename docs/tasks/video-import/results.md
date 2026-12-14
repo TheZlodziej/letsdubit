@@ -60,3 +60,17 @@ Not changed: characters and lines stay empty until DUB-7, and Start recording st
 Also: Reveal in File Explorer gives explorer backslashes; a folder written as "C:/…/projects" opened Documents instead (project-folder "reveal_gives_explorer_backslashes").
 
 Checked in a copy of the app built from this branch with its own profile: every row above, plus the video playing in the editor (20 s, 640 px) and Reveal opening the projects folder.
+
+## Round 2 (2026-12-14, evening)
+
+| Feedback | Change | Regression test |
+| --- | --- | --- |
+| Remove labels from the buttons | Row buttons are icons (Edit, Try again, Delete, More) with a tooltip and an accessible name (screens/r2-rows-dark.png) | "Remove labels from the buttons" |
+| Remove host party button, keep it under right click | Host party is only in the row menu | same test |
+| Host party icon on the left | Sidebar Host a party shows people | "Change host party icon on the left" |
+| Reveal in file explorer should not exist in lines editor | Removed from the editor; still in the row menu | "Reveal in file explorer should not exist in lines editor" |
+| New project redesign | No description. Name first (focused), then Video: a drop zone for a file dragged from File Explorer, with Choose video. An empty name takes the video's. Files that aren't videos are refused (screens/r2-new-*.png) | "no description, Name before Video…", "a video dragged in from File Explorer…", drop zone stylesheet rule |
+
+Checked in a copy of the app: labels, sidebar icon, focus, the drop zone lighting up and taking a dropped .webm (Tauri drag-drop events sent to the page), the project named after the video, and the editor without Reveal.
+
+Line detection, adding characters and lines yourself, and the timeline are DUB-7 and DUB-8.
