@@ -1,5 +1,5 @@
 // Desktop platform: the UI's ports answered by the Rust side through Tauri.
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -43,9 +43,12 @@ const player: PlayerPort = {
 
 const projects: ProjectsPort = {
   list: () => invoke("projects_list"),
-  create: (path) => invoke("project_create", { path }),
+  create: (path, name) => invoke("project_create", { path, name: name ?? null }),
   retry: (id) => invoke("project_retry", { id }),
   remove: (id) => invoke("project_remove", { id }),
+  rename: (id, name) => invoke("project_rename", { id, name }),
+  reveal: (id) => invoke("project_reveal", { id }),
+  videoUrl: async (id) => convertFileSrc(await invoke<string>("project_video", { id })),
   subscribe(listener) {
     const unlisten = listen<Project>("project", (e) => listener(e.payload));
     return () => void unlisten.then((f) => f());

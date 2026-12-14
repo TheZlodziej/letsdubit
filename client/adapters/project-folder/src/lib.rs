@@ -23,6 +23,36 @@ impl ProjectFolder {
     fn dir(&self, id: &str) -> PathBuf {
         self.root.join(id)
     }
+
+    /// The project's own folder.
+    pub fn folder_of(&self, id: &str) -> PathBuf {
+        self.dir(id)
+    }
+}
+
+/// explorer's "/select," argument. It only takes backslashes, and a folder
+/// given as "C:/x/projects" (as DUBPARTY_DATA_DIR may be) opened Documents.
+#[cfg(windows)]
+fn select_arg(path: &Path) -> String {
+    format!("/select,\"{}\"", path.display().to_string().replace('/', "\\"))
+}
+
+/// Opens the system file manager with `path` selected.
+pub fn reveal(path: &Path) -> io::Result<()> {
+    if !path.exists() {
+        return Err(io::Error::new(io::ErrorKind::NotFound, "the folder is gone"));
+    }
+    #[cfg(windows)]
+    {
+        // explorer wants "/select," and the path as one argument, and exits with 1 even when it worked.
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("explorer").raw_arg(select_arg(path)).spawn()?;
+    }
+    #[cfg(target_os = "macos")]
+    std::process::Command::new("open").arg("-R").arg(path).spawn()?;
+    #[cfg(all(unix, not(target_os = "macos")))]
+    std::process::Command::new("xdg-open").arg(path.parent().unwrap_or(path)).spawn()?;
+    Ok(())
 }
 
 #[derive(Serialize, Deserialize)]
@@ -129,6 +159,12 @@ mod tests {
         let d = std::env::temp_dir().join(format!("dubparty-pf-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reveal_gives_explorer_backslashes() {
+        assert_eq!(select_arg(Path::new("C:/data/projects\\abc")), "/select,\"C:\\data\\projects\\abc\"");
     }
 
     #[test]

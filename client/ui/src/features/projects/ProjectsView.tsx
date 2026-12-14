@@ -1,52 +1,74 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
+import { Menu, type MenuItem } from "../../components/Menu";
+import { NameDialog } from "../../components/NameDialog";
 import type { PickerPort, Project, ProjectsPort } from "../../ports";
 import { edited, length } from "./format";
+import { NewProjectDialog } from "./NewProjectDialog";
 
-const COLS = { gridTemplateColumns: "minmax(0, 2.4fr) 120px 70px 80px 100px 200px" };
+const COLS = { gridTemplateColumns: "minmax(0, 2.4fr) 100px 60px 80px 100px 280px" };
+
+/** What each project offers, for its row, its ⋯ button and right-click. */
+export interface ProjectActions {
+  edit: (p: Project) => void;
+  host: (p: Project) => void;
+  rename: (p: Project) => void;
+  reveal: (p: Project) => void;
+  retry: (p: Project) => void;
+  remove: (p: Project) => void;
+}
+
+export function menuItems(p: Project, a: ProjectActions): MenuItem[] {
+  const ready = p.state === "ready";
+  const copying = p.state === "copying";
+  return [
+    ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p) }, { label: "Host party", icon: "users" as const, onSelect: () => a.host(p) }] : []),
+    ...(p.state === "unfinished" ? [{ label: "Try again", icon: "redo" as const, onSelect: () => a.retry(p) }] : []),
+    { label: "Rename", icon: "edit", onSelect: () => a.rename(p), disabled: copying },
+    { label: "Reveal in File Explorer", icon: "folder", onSelect: () => a.reveal(p) },
+    { label: "Delete", icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
+  ];
+}
 
 /** H1 Projects: New project imports a video; each row shows its playback copy's progress. */
-export function ProjectsView({ projects, picker, onHost }: { projects?: ProjectsPort; picker?: PickerPort; onHost: (p: Project) => void }) {
+export function ProjectsView({ projects, picker, onHost, onEdit }: {
+  projects?: ProjectsPort; picker?: PickerPort; onHost: (p: Project) => void; onEdit: (p: Project) => void;
+}) {
   const [rows, setRows] = useState<Project[] | null>(null);
   const [status, setStatus] = useState("");
   const [query, setQuery] = useState("");
+  const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Project | null>(null);
-  // The system picker is not modal: without this, each click opened another one.
-  const [picking, setPicking] = useState(false);
-  const pickingNow = useRef(false);
+  const [renaming, setRenaming] = useState<Project | null>(null);
+  const [menu, setMenu] = useState<{ p: Project; x: number; y: number } | null>(null);
 
   useEffect(() => {
     if (!projects) return setRows([]);
     let live = true;
-    const put = (p: Project) => setRows((all) => (all ?? []).some((r) => r.id === p.id) ? all!.map((r) => (r.id === p.id ? p : r)) : [p, ...(all ?? [])]);
     const stop = projects.subscribe((p) => live && put(p));
     projects.list().then((l) => live && setRows(l), (e) => live && setStatus(`Can't list projects: ${String(e)}`));
     return () => { live = false; stop(); };
   }, [projects]);
 
-  const put = (p: Project) => setRows((all) => [p, ...(all ?? []).filter((r) => r.id !== p.id)]);
+  const put = (p: Project) => setRows((all) => (all ?? []).some((r) => r.id === p.id) ? all!.map((r) => (r.id === p.id ? p : r)) : [p, ...(all ?? [])]);
   const run = async (what: () => Promise<void>) => {
     setStatus("");
     try { await what(); } catch (e) { setStatus(String(e)); }
   };
-  const create = () => run(async () => {
-    if (pickingNow.current) return;
-    pickingNow.current = true;
-    setPicking(true);
-    let path: string | null | undefined;
-    try { path = await picker?.video(); } finally { pickingNow.current = false; setPicking(false); }
-    if (path && projects) put(await projects.create(path));
-  });
-  const retry = (p: Project) => run(async () => {
-    const row = await projects!.retry(p.id);
-    setRows((all) => all!.map((r) => (r.id === p.id ? row : r)));
-  });
+  const actions: ProjectActions = {
+    edit: onEdit,
+    host: onHost,
+    rename: setRenaming,
+    reveal: (p) => void run(() => projects!.reveal(p.id)),
+    retry: (p) => void run(async () => put(await projects!.retry(p.id))),
+    remove: setRemoving,
+  };
   const remove = (p: Project) => run(async () => {
     setRemoving(null);
     await projects!.remove(p.id);
     setRows((all) => all!.filter((r) => r.id !== p.id));
-    setStatus(`Removed ${p.name}`);
+    setStatus(`Deleted ${p.name}`);
   });
 
   // Newest edited first, as the saved list comes back after a restart.
@@ -63,7 +85,7 @@ export function ProjectsView({ projects, picker, onHost }: { projects?: Projects
             value={query} onChange={(e) => setQuery(e.target.value)} disabled={!rows?.length} />
         </div>
         <span style={{ flex: 1 }} />
-        <button type="button" className="btn pri" disabled={!projects || !picker || picking} onClick={() => void create()}><Icon name="plus" />New project</button>
+        <button type="button" className="btn pri" disabled={!projects || !picker} onClick={() => setAdding(true)}><Icon name="plus" />New project</button>
       </div>
       <div className="th" style={COLS}>
         <span>Name</span><span>Characters</span><span>Lines</span><span>Length</span><span>Edited</span><span />
@@ -72,32 +94,47 @@ export function ProjectsView({ projects, picker, onHost }: { projects?: Projects
         {rows !== null && rows.length === 0 && (
           <div className="empty">
             <strong>No projects yet</strong>
-            <span>Press New project and pick a video.</span>
+            <span>A project is one video your party dubs together. Press New project to start one.</span>
           </div>
         )}
-        {shown.map((p) => <Row key={p.id} p={p} onHost={() => onHost(p)} onRetry={() => void retry(p)} onRemove={() => setRemoving(p)} />)}
+        {shown.map((p) => (
+          <Row key={p.id} p={p} a={actions}
+            onMenu={(x, y) => setMenu({ p, x, y })} />
+        ))}
       </div>
       {status && (
         <footer className="footer">
           <div role="status" className="footer-status">{status}</div>
         </footer>
       )}
+      {menu && <Menu label={`${menu.p.name} actions`} at={menu} items={menuItems(menu.p, actions)} onClose={() => setMenu(null)} />}
+      {adding && picker && projects && (
+        <NewProjectDialog picker={picker} onClose={() => setAdding(false)}
+          create={async (path, name) => { setStatus(""); put(await projects.create(path, name)); }} />
+      )}
+      {renaming && projects && (
+        <NameDialog title={`Rename ${renaming.name}`} label="Name" value={renaming.name} yes="Rename" onClose={() => setRenaming(null)}
+          save={async (name) => { put(await projects.rename(renaming.id, name)); }} />
+      )}
       {removing && (
-        <ConfirmDialog title={`Remove ${removing.name}?`} yes="Remove project" no="Cancel"
+        <ConfirmDialog title={`Delete ${removing.name}?`} yes="Delete project" no="Cancel"
           onYes={() => void remove(removing)} onNo={() => setRemoving(null)}>
-          This deletes the project's folder, with its copy of the video.
+          This deletes the project's folder with its copy of the video. The video you picked stays where it is.
         </ConfirmDialog>
       )}
     </>
   );
 }
 
-function Row({ p, onHost, onRetry, onRemove }: { p: Project; onHost: () => void; onRetry: () => void; onRemove: () => void }) {
+function Row({ p, a, onMenu }: { p: Project; a: ProjectActions; onMenu: (x: number, y: number) => void }) {
   const note = p.state === "copying" ? ["Making playback copy", "var(--muted)"]
     : p.state === "unreadable" ? ["Can't read this video", "var(--rec-text)"]
     : p.state === "unfinished" ? ["Playback copy unfinished", "var(--warn)"] : null;
+  const copying = p.state === "copying";
   return (
-    <div className="tr" style={COLS}>
+    <div className="tr" style={COLS} data-project={p.id}
+      onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
+      onDoubleClick={(e) => { if (p.state === "ready" && !(e.target as HTMLElement).closest("button")) a.edit(p); }}>
       <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
         <span className="thumb" />
         <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
@@ -108,20 +145,23 @@ function Row({ p, onHost, onRetry, onRemove }: { p: Project; onHost: () => void;
       <span />
       <span />
       <span className="mono" style={{ color: "var(--text-2)" }}>{length(p.lengthMs)}</span>
-      <span style={{ color: "var(--muted)" }}>{p.state === "copying" ? "" : edited(p.editedMs)}</span>
+      <span style={{ color: "var(--muted)" }}>{copying ? "" : edited(p.editedMs)}</span>
       <span style={{ display: "flex", gap: 6, justifyContent: "flex-end", alignItems: "center" }}>
         {p.state === "ready" && (<>
-          <button type="button" className="tb" disabled title="The line editor comes with line detection"><Icon name="edit" />Edit</button>
-          <button type="button" className="btn" style={{ height: 28 }} onClick={onHost}><Icon name="mic" />Host party</button>
+          <button type="button" className="tb" onClick={() => a.edit(p)}><Icon name="edit" />Edit</button>
+          <button type="button" className="btn" style={{ height: 28 }} onClick={() => a.host(p)}><Icon name="users" />Host party</button>
         </>)}
-        {p.state === "copying" && (
-          <span style={{ display: "flex", alignItems: "center", gap: 8, width: 180, color: "var(--primary)" }}>
+        {copying && (
+          <span style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, maxWidth: 180, color: "var(--primary)" }}>
             <progress max={100} value={p.percent ?? 0} aria-label="Making playback copy" style={{ flex: 1 }} />
             <span className="mono" style={{ width: 36, textAlign: "right" }}>{p.percent ?? 0}%</span>
           </span>
         )}
-        {p.state === "unfinished" && <button type="button" className="btn" style={{ height: 28 }} onClick={onRetry}>Try again</button>}
-        {(p.state === "unreadable" || p.state === "unfinished") && <button type="button" className="tb" onClick={onRemove}>Remove</button>}
+        {p.state === "unfinished" && <button type="button" className="btn" style={{ height: 28 }} onClick={() => a.retry(p)}>Try again</button>}
+        <button type="button" className="tp" aria-label={`Delete ${p.name}`} title={copying ? "Delete it once the playback copy is made" : "Delete"}
+          disabled={copying} onClick={() => a.remove(p)}><Icon name="trash" /></button>
+        <button type="button" className="tp" aria-label={`More for ${p.name}`} aria-haspopup="menu" title="More"
+          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.right - 210, r.bottom + 4); }}><Icon name="more" /></button>
       </span>
     </div>
   );

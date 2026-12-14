@@ -14,6 +14,13 @@ const paths = {
   settings: (<><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>),
   search: (<><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></>),
   plus: <path d="M12 5v14M5 12h14" />,
+  users: (<><circle cx="9" cy="8" r="3.5" /><path d="M3 20a6 6 0 0 1 12 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.4a6 6 0 0 1 3 5.6" /></>),
+  folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
+  trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
+  more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3} />,
+  video: (<><rect x="3" y="6" width="13" height="12" /><path d="M16 10.5l5-3v9l-5-3" /></>),
+  back: <path d="M15 5l-7 7 7 7" />,
+  redo: (<><path d="M19 4v5h-5" /><path d="M19 9a7.5 7.5 0 1 0 1 6" /></>),
   edit: (<><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13 7l4 4" /></>),
   copy: (<><rect x="8" y="8" width="12" height="12" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>),
   play: <path d="M8 5v14l11-7z" />,
@@ -27,7 +34,7 @@ export type IconName = keyof typeof paths;
 export function Icon({ name, size = 16, thin = false }: { name: IconName; size?: number; thin?: boolean }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={thin ? 1.5 : 1.8}
-      strokeLinecap="square" strokeLinejoin="miter" aria-hidden="true">
+      strokeLinecap="square" strokeLinejoin="miter" aria-hidden="true" data-icon={name}>
       {paths[name]}
     </svg>
   );

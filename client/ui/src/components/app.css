@@ -123,5 +123,19 @@ h1.phd,h2.phd{margin:0}
 .dialog-h{margin:0;font-size:15px;font-weight:600}
 .dialog-p{margin:8px 0 20px;color:var(--text-2)}
 .dialog-actions{display:flex;justify-content:flex-end;gap:8px}
+.dialog-f{margin:16px 0 20px}
+.menu{position:fixed;z-index:20;min-width:210px;padding:4px;background:var(--surface);border:1px solid var(--line-strong);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,0.3)}
+.menu-sep{height:1px;margin:4px 0;background:var(--line)}
+.tp:disabled{color:var(--muted);opacity:.5;cursor:default;background:transparent}
+.mi:disabled{color:var(--muted);cursor:default;background:transparent}
+.mi.danger{color:var(--rec-text)}
 progress{accent-color:var(--primary);height:6px}
 .thumb{width:48px;height:27px;flex-shrink:0;background:var(--thumb-1)}
+.editor{min-height:0}
+.editor-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(320px,1fr) minmax(0,1.2fr);gap:1px;background:var(--line)}
+.editor-lines{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--surface)}
+.editor-empty{padding:14px 12px;color:var(--muted)}
+.editor-side{display:flex;flex-direction:column;gap:1px;min-width:0;min-height:0}
+.stage{background:#000;display:grid;place-items:center;aspect-ratio:16/9;max-height:60%}
+.stage video{width:100%;height:100%;max-height:100%;object-fit:contain;background:#000}
+.editor-project{flex:1;min-height:0;overflow-y:auto;background:var(--surface);padding:14px 16px 16px;display:flex;flex-direction:column;gap:14px}

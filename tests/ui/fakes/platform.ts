@@ -72,20 +72,30 @@ export class FakeProjects implements ProjectsPort {
   created: string[] = [];
   retried: string[] = [];
   removed: string[] = [];
+  revealed: string[] = [];
+  /** Names given to create(), in order (undefined = the file's). */
+  names: (string | undefined)[] = [];
   failCreate: string | null = null;
   where = "C:\\Users\\jakub\\AppData\\Roaming\\DubParty\\projects";
   listeners: ((p: Project) => void)[] = [];
   async list() { return [...this.rows]; }
-  async create(path: string) {
+  async create(path: string, given?: string) {
     if (this.failCreate) throw this.failCreate;
     this.created.push(path);
-    const name = path.split(/[\\/]/).pop()!.replace(/\.[^.]*$/, "");
+    this.names.push(given);
+    const name = given ?? path.split(/[\\/]/).pop()!.replace(/\.[^.]*$/, "");
     const p: Project = { id: `p${this.created.length}`, name, lengthMs: null, editedMs: Date.now(), state: "copying", percent: 0 };
     this.rows.unshift(p);
     return p;
   }
   async retry(id: string) { this.retried.push(id); return this.update(id, { state: "copying", percent: 0 }); }
   async remove(id: string) { this.removed.push(id); this.rows = this.rows.filter((r) => r.id !== id); }
+  async rename(id: string, name: string) {
+    if (!name.trim()) throw "Type a name";
+    return this.update(id, { name: name.trim(), editedMs: Date.now() });
+  }
+  async reveal(id: string) { this.revealed.push(id); }
+  async videoUrl(id: string) { return `asset://localhost/${id}/proxy.mp4`; }
   subscribe(l: (p: Project) => void) { this.listeners.push(l); return () => { this.listeners = this.listeners.filter((x) => x !== l); }; }
   async folder() { return this.where; }
   async setFolder(path: string) { this.where = path; return path; }

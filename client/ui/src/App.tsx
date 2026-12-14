@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import "./tokens/tokens.css";
 import "./components/app.css";
-import type { LobbyView, Platform, PlayerView, Profile, ProfileDraft, RelayState, RelayWatch, Theme } from "./ports";
+import type { LobbyView, Platform, PlayerView, Profile, ProfileDraft, Project, RelayState, RelayWatch, Theme } from "./ports";
 import { StartScreen } from "./features/start/StartScreen";
 import { WelcomeScreen } from "./features/welcome/WelcomeScreen";
 import { TitleBar } from "./components/TitleBar";
 import { Sidebar, type Connection, type Place } from "./components/Sidebar";
 import { VideosView } from "./features/home/LibraryViews";
 import { ProjectsView } from "./features/projects/ProjectsView";
+import { EditorScreen } from "./features/projects/EditorScreen";
 import { SettingsView } from "./features/settings/SettingsView";
 import { LeaveDialog } from "./features/settings/LeaveDialog";
 import { LobbyScreen } from "./features/lobby/LobbyScreen";
@@ -69,6 +70,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const relay = useRelay(platform.relay, profile?.relayUrl);
   const [unsaved, setUnsaved] = useState(false);
   const [partyProject, setPartyProject] = useState<string | null>(null);
+  // The project open in the editor (inside Projects).
+  const [editing, setEditing] = useState<Project | null>(null);
   const [leavingTo, setLeavingTo] = useState<Place | null>(null);
   const onDirty = useCallback((d: boolean) => setUnsaved(d), []);
   useEffect(() => { platform.profile.load().then(setProfile); }, [platform]);
@@ -109,15 +112,22 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         onJoin={(code, name) => void platform.player?.join(code, name)} />;
       break;
     case "settings": content = <main className="main"><SettingsView profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onDirty={onDirty} projects={platform.projects} picker={platform.picker} /></main>; break;
-    default: content = <main className="main"><ProjectsView projects={platform.projects} picker={platform.picker} onHost={(p) => { setPartyProject(p.id); if (hosting) setPlace("lobby"); else host(); }} /></main>;
+    default: content = editing && platform.projects
+      ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} onRenamed={setEditing} onDirty={onDirty} onBack={() => go("projects")} />
+      : <main className="main"><ProjectsView projects={platform.projects} picker={platform.picker}
+          onEdit={setEditing}
+          onHost={(p) => { setPartyProject(p.id); if (hosting) setPlace("lobby"); else host(); }} /></main>;
   }
 
-  const goNow = (p: Place) => (p !== "host" ? setPlace(p) : hosting ? setPlace("lobby") : host());
-  // Settings with unsaved changes asks before you leave it.
-  const go = (p: Place) => (place === "settings" && unsaved && p !== "settings" ? setLeavingTo(p) : goNow(p));
+  const goNow = (p: Place) => {
+    setEditing(null);
+    if (p !== "host") setPlace(p); else if (hosting) setPlace("lobby"); else host();
+  };
+  // Settings or the editor with unsaved changes asks before you leave.
+  const go = (p: Place) => ((place === "settings" || editing) && unsaved && (p !== place || editing) ? setLeavingTo(p) : goNow(p));
 
   return (
-    <Shell title={place === "lobby" && party ? `Lobby ${party}` : ""} window={platform} onHome={() => go("projects")}
+    <Shell title={place === "lobby" && party ? `Lobby ${party}` : place === "projects" && editing ? editing.name : ""} window={platform} onHome={() => go("projects")}
       sidebar={<Sidebar current={place} go={go} party={party}
         connection={live ? playerConnection(player) : inSession(lobby?.status) ? hostConnection(lobby) : relayConnection(relay)} />}>
       {content}

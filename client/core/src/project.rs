@@ -32,7 +32,49 @@ pub struct Project {
 #[derive(Debug)]
 pub enum ImportError {
     MediaMissing,
+    Name(ProjectNameError),
     Io(io::Error),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectNameError {
+    Empty,
+    TooLong,
+    /// Tabs, line breaks and other control characters.
+    Control,
+}
+
+pub const PROJECT_NAME_MAX: usize = 80;
+
+/// A project name as typed: trimmed, 1 to 80 characters, one line.
+pub fn check_project_name(raw: &str) -> Result<String, ProjectNameError> {
+    let name = raw.trim();
+    if name.is_empty() {
+        Err(ProjectNameError::Empty)
+    } else if name.chars().count() > PROJECT_NAME_MAX {
+        Err(ProjectNameError::TooLong)
+    } else if name.chars().any(char::is_control) {
+        Err(ProjectNameError::Control)
+    } else {
+        Ok(name.to_string())
+    }
+}
+
+#[derive(Debug)]
+pub enum RenameError {
+    Name(ProjectNameError),
+    Gone,
+    Io(io::Error),
+}
+
+/// Renames a project (any state; a copy in progress keeps the new name).
+pub fn rename_project(store: &impl ProjectStore, clock: &impl Clock, id: &str, raw: &str) -> Result<Project, RenameError> {
+    let name = check_project_name(raw).map_err(RenameError::Name)?;
+    let mut p = store.list().map_err(RenameError::Io)?.into_iter().find(|p| p.id == id).ok_or(RenameError::Gone)?;
+    p.name = name;
+    p.edited_ms = clock.now_ms();
+    store.save(&p).map_err(RenameError::Io)?;
+    Ok(p)
 }
 
 /// "C:/videos/space-pirates-ep4.mkv" gives "space-pirates-ep4".
@@ -47,13 +89,18 @@ pub fn start_import(
     clock: &impl Clock,
     random: &mut impl Random,
     source: &Path,
+    name: Option<&str>,
 ) -> Result<Project, ImportError> {
+    let name = match name {
+        Some(raw) => check_project_name(raw).map_err(ImportError::Name)?,
+        None => name_from_file(source),
+    };
     if !media.available() {
         return Err(ImportError::MediaMissing);
     }
     let p = Project {
         id: new_install_id(random),
-        name: name_from_file(source),
+        name,
         source: source.into(),
         video: PathBuf::new(),
         length_ms: None,
@@ -73,6 +120,7 @@ pub fn finish_import(
     progress: &mut dyn FnMut(u8),
 ) -> io::Result<Project> {
     p.state = ProjectState::Copying;
+    keep_saved_name(store, &mut p)?;
     store.save(&p)?;
     let done = match store.copy_in(&p.id, &p.source) {
         Err(_) => None,
@@ -89,6 +137,7 @@ pub fn finish_import(
     };
     p.state = if done.is_some() { ProjectState::Ready } else { ProjectState::Unreadable };
     p.edited_ms = clock.now_ms();
+    keep_saved_name(store, &mut p)?;
     store.save(&p)?;
     Ok(p)
 }
@@ -112,6 +161,14 @@ pub fn retry_import(store: &impl ProjectStore, media: &impl Media, running: &[St
     }
     let p = store.list().map_err(RetryError::Io)?.into_iter().find(|p| p.id == id).ok_or(RetryError::Gone)?;
     Ok(Project { state: ProjectState::Copying, ..p })
+}
+
+/// The name may have been changed (Rename) since `p` was read.
+fn keep_saved_name(store: &impl ProjectStore, p: &mut Project) -> io::Result<()> {
+    if let Some(saved) = store.list()?.into_iter().find(|s| s.id == p.id) {
+        p.name = saved.name;
+    }
+    Ok(())
 }
 
 /// Every project, newest edit first. A copy no one is running was cut off.

@@ -45,3 +45,18 @@ Fixes, each with a regression test that fails without it:
 5. After Host party on a project, the lobby said "No projects yet" and "No project picked". The lobby now lists ready projects with the hosted one picked. "Host party on a project opens the lobby with that project picked".
 
 Not changed: characters and lines stay empty until DUB-7, and Start recording stays off.
+
+## Jakub's feedback on the Projects tab (2026-12-14)
+
+| Feedback | Change | Regression test |
+| --- | --- | --- |
+| Edit button is still not working | Edit (or double-click a row) opens the project in the editor (canvas: Line editor). The video plays from the playback copy, the title bar shows the name, and Projects in the footer goes back. Characters and lines stay empty until DUB-7 (screens/feedback-editor-*.png) | "Edit button is still not working" |
+| I'm not able to edit project's name | Name field in the editor with Discard and Save, asking before you leave it unsaved; Rename in the row menu; a name at New project. Core `check_project_name` (1 to 80 characters, one line) and `rename_project` | "I'm not able to edit project's name", "Rename from the row menu", core_project "a_project_can_be_named_at_import_and_renamed_later", "project_names_are_one_line_of_80_characters_at_most" |
+| Context menu for every project | Right-click a row, or its More (⋯) button: Edit, Host party, Rename, Reveal in File Explorer, Delete (Try again on a cut-off copy). Arrow keys move, Escape closes (screens/feedback-menu-dark.png) | "context menu for every project" |
+| Delete button is missing | A Delete (bin) button on every row, asking first; off while a copy is being made (screens/feedback-delete-dark.png) | "Delete button is missing" |
+| Host party icon | People instead of the microphone | "I dont like the Host party button icon" |
+| New project forces you to import a file | New project opens a dialog that says what a project is, with Choose video and a Name you can change; nothing is made until Create project (screens/feedback-new-*.png) | "New project immediately forces you to import file" |
+
+Also: Reveal in File Explorer gives explorer backslashes; a folder written as "C:/…/projects" opened Documents instead (project-folder "reveal_gives_explorer_backslashes").
+
+Checked in a copy of the app built from this branch with its own profile: every row above, plus the video playing in the editor (20 s, 640 px) and Reveal opening the projects folder.

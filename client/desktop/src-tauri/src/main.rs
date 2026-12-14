@@ -13,7 +13,7 @@ use dubparty_core::host::HostSession;
 use dubparty_core::player::PlayerSession;
 use dubparty_core::ports::ProfileStore;
 use dubparty_core::profile::{new_computer_id, save_profile, Profile, SaveError};
-use dubparty_core::project::{finish_import, list_projects, remove_project, retry_import, start_import, ImportError, Project, ProjectState, RetryError};
+use dubparty_core::project::{finish_import, list_projects, remove_project, rename_project, retry_import, start_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
 use dubparty_ffmpeg::Ffmpeg;
 use dubparty_project_folder::ProjectFolder;
 use dubparty_system_clock::SystemClock;
@@ -180,11 +180,12 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
 }
 
 #[tauri::command]
-fn project_create(app: AppHandle, state: State<AppState>, path: String) -> Result<ProjectDto, String> {
+fn project_create(app: AppHandle, state: State<AppState>, path: String, name: Option<String>) -> Result<ProjectDto, String> {
     let store = state.store();
-    let p = match start_import(&store, &ffmpeg(), &SystemClock, &mut OsRandom, std::path::Path::new(&path)) {
+    let p = match start_import(&store, &ffmpeg(), &SystemClock, &mut OsRandom, std::path::Path::new(&path), name.as_deref()) {
         Ok(p) => p,
         Err(ImportError::MediaMissing) => return Err("FFmpeg is missing. Install it, then try again.".into()),
+        Err(ImportError::Name(e)) => return Err(name_message(e).into()),
         Err(ImportError::Io(e)) => return Err(format!("Can't create the project: {e}")),
     };
     let row = ProjectDto::new(&p, Some(0));
@@ -216,16 +217,51 @@ fn project_remove(state: State<AppState>, id: String) -> Result<(), String> {
     remove_project(&state.store(), &id).map_err(|e| format!("Can't remove the project: {e}"))
 }
 
+fn name_message(e: ProjectNameError) -> &'static str {
+    match e {
+        ProjectNameError::Empty => "Type a name",
+        ProjectNameError::TooLong => "Use 80 characters or fewer",
+        ProjectNameError::Control => "Use one line, without tabs",
+    }
+}
+
+#[tauri::command]
+fn project_rename(state: State<AppState>, id: String, name: String) -> Result<ProjectDto, String> {
+    let running = state.importing.lock().unwrap().clone();
+    if running.contains(&id) {
+        return Err("Rename it once the playback copy is made".into());
+    }
+    match rename_project(&state.store(), &SystemClock, &id, &name) {
+        Ok(p) => Ok(ProjectDto::new(&list_projects(&state.store(), &running).ok().and_then(|l| l.into_iter().find(|x| x.id == p.id)).unwrap_or(p), None)),
+        Err(RenameError::Name(e)) => Err(name_message(e).into()),
+        Err(RenameError::Gone) => Err("That project is gone".into()),
+        Err(RenameError::Io(e)) => Err(format!("Can't rename the project: {e}")),
+    }
+}
+
+#[tauri::command]
+fn project_reveal(state: State<AppState>, id: String) -> Result<(), String> {
+    dubparty_project_folder::reveal(&state.store().folder_of(&id)).map_err(|e| format!("Can't show the folder: {e}"))
+}
+
+/// The playback copy, for the editor's player.
+#[tauri::command]
+fn project_video(state: State<AppState>, id: String) -> Result<String, String> {
+    let path = dubparty_core::ports::ProjectStore::proxy_path(&state.store(), &id);
+    if path.exists() { Ok(path.display().to_string()) } else { Err("The playback copy is missing. Try again from Projects.".into()) }
+}
+
 #[tauri::command]
 fn projects_folder(state: State<AppState>) -> String {
     state.projects_root.lock().unwrap().display().to_string()
 }
 
 #[tauri::command]
-fn projects_set_folder(state: State<AppState>, path: String) -> Result<String, String> {
+fn projects_set_folder(app: AppHandle, state: State<AppState>, path: String) -> Result<String, String> {
     let dir = PathBuf::from(&path);
     std::fs::create_dir_all(&dir).map_err(|e| format!("Can't use that folder: {e}"))?;
     std::fs::write(state.data.join("projects-folder.txt"), &path).map_err(|e| format!("Can't save the folder: {e}"))?;
+    let _ = app.asset_protocol_scope().allow_directory(&dir, true);
     *state.projects_root.lock().unwrap() = dir;
     Ok(path)
 }
@@ -269,6 +305,8 @@ fn main() {
                 .map(|s| PathBuf::from(s.trim()))
                 .filter(|p| !p.as_os_str().is_empty())
                 .unwrap_or_else(|| data.join("projects"));
+            // The editor plays each project's proxy.mp4 straight from its folder.
+            let _ = app.asset_protocol_scope().allow_directory(&projects_root, true);
             app.manage(AppState {
                 profiles: ProfileFile::in_folder(&data),
                 host,
@@ -291,7 +329,7 @@ fn main() {
             player_leave,
             player_mic,
             player_view,
-            projects_list, project_create, project_retry, project_remove, projects_folder, projects_set_folder
+            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, projects_folder, projects_set_folder
         ])
         .build(tauri::generate_context!())
         .expect("failed to start DubParty");

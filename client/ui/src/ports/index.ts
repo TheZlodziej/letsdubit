@@ -163,10 +163,16 @@ export interface Project {
 /** The host's projects, kept on the desktop. */
 export interface ProjectsPort {
   list(): Promise<Project[]>;
-  /** Starts importing the video at `path`; the row comes back at once. */
-  create(path: string): Promise<Project>;
+  /** Starts importing the video at `path`; the row comes back at once. Without a name it takes the file's. */
+  create(path: string, name?: string): Promise<Project>;
   retry(id: string): Promise<Project>;
   remove(id: string): Promise<void>;
+  /** Rejects with a message to show when the name can't be used. */
+  rename(id: string, name: string): Promise<Project>;
+  /** Shows the project's folder in the system file manager. */
+  reveal(id: string): Promise<void>;
+  /** A URL the page can play the playback copy from. */
+  videoUrl(id: string): Promise<string>;
   /** Progress and finished rows. */
   subscribe(listener: (p: Project) => void): () => void;
   folder(): Promise<string>;

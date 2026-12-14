@@ -21,6 +21,6 @@ dubparty-system-clock = { path = "../../adapters/system-clock" }
 dubparty-relay-ws = { path = "../../adapters/relay-ws" }
 dubparty-runtime = { path = "../../runtime" }
 serde = { version = "1", features = ["derive"] }
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["protocol-asset"] }
 tokio = { version = "1", features = ["macros", "sync", "time"] }
 tauri-plugin-dialog = "2"
