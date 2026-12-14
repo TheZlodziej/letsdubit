@@ -1,7 +1,7 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechPort, FindHints } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechPort, FindHints, LinkPart } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -79,6 +79,23 @@ export class FakeProjects implements ProjectsPort {
   where = "C:\\Users\\jakub\\AppData\\Roaming\\DubParty\\projects";
   listeners: ((p: Project) => void)[] = [];
   async list() { return [...this.rows]; }
+  /** Links looked up; "vimeo" isn't a YouTube link, "private" can't be opened. */
+  looked: string[] = [];
+  async lookLink(text: string) {
+    this.looked.push(text);
+    if (!/youtu/.test(text)) throw "Paste a link to a YouTube video";
+    if (/private/.test(text)) throw "Can't open that video: Video unavailable";
+    return { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Space Pirates trailer", lengthMs: 212_000, pictureUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg" };
+  }
+  /** Links made into projects, in order. */
+  linked: { part: LinkPart; name: string; hints?: FindHints }[] = [];
+  async createFromLink(part: LinkPart, name: string, hints?: FindHints) {
+    if (this.failCreate) throw this.failCreate;
+    this.linked.push({ part, name, hints });
+    const p: Project = { id: `p${this.rows.length + 1}`, name, lengthMs: null, editedMs: Date.now(), state: "downloading", percent: 0 };
+    this.rows = [p, ...this.rows];
+    return p;
+  }
   /** Hints given to create(), in order. */
   hints: (FindHints | undefined)[] = [];
   async create(path: string, given?: string, hints?: FindHints) {

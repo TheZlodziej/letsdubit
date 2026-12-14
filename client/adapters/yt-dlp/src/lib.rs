@@ -1,0 +1,269 @@
+//! Downloads part of a linked video with the yt-dlp program.
+
+use dubparty_core::ports::{LinkInfo, Progress, VideoSource};
+use std::ffi::OsString;
+use std::io::{self, BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+
+pub struct YtDlp {
+    exe: PathBuf,
+    /// Deno, which yt-dlp needs to solve YouTube's JavaScript challenges.
+    deno: Option<PathBuf>,
+    /// The folder with ffmpeg and ffprobe, for cutting the part and joining sound and picture.
+    ffmpeg_dir: Option<PathBuf>,
+    /// Runs `yt-dlp -U` once and tries again when a download fails (the copy must be writable).
+    update: bool,
+    updated: AtomicBool,
+}
+
+impl YtDlp {
+    pub fn new(exe: impl Into<PathBuf>, deno: Option<PathBuf>, ffmpeg_dir: Option<PathBuf>, update: bool) -> Self {
+        Self { exe: exe.into(), deno, ffmpeg_dir, update, updated: AtomicBool::new(false) }
+    }
+
+    fn command(&self) -> Command {
+        let mut c = Command::new(&self.exe);
+        c.stdin(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        c
+    }
+
+    fn common(&self) -> Vec<OsString> {
+        let mut a: Vec<OsString> = ["--no-playlist", "--no-warnings", "--ignore-config", "--no-cache-dir"].map(OsString::from).to_vec();
+        if let Some(d) = &self.deno {
+            a.push("--js-runtimes".into());
+            let mut v = OsString::from("deno:");
+            v.push(d);
+            a.push(v);
+        }
+        if let Some(f) = &self.ffmpeg_dir {
+            a.push("--ffmpeg-location".into());
+            a.push(f.into());
+        }
+        a
+    }
+
+    /// Runs once; on a failure that wasn't a stop, updates yt-dlp (once per run of the app) and runs again.
+    fn retrying<T>(&self, mut run: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+        match run() {
+            Err(e) if e.kind() != io::ErrorKind::Interrupted && self.update && !self.updated.swap(true, Ordering::SeqCst) => {
+                let ok = self.command().arg("-U").stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
+                if ok { run() } else { Err(e) }
+            }
+            r => r,
+        }
+    }
+
+    fn look_once(&self, url: &str) -> io::Result<LinkInfo> {
+        let out = self.command().args(self.common()).args(["--dump-single-json", "--skip-download", "--", url]).output()?;
+        if !out.status.success() {
+            return Err(io::Error::other(last_error(&String::from_utf8_lossy(&out.stderr))));
+        }
+        parse_info(&out.stdout)
+    }
+
+    fn fetch_once(&self, url: &str, from_ms: Option<u64>, to_ms: Option<u64>, out: &Path, progress: &mut dyn FnMut(u8) -> bool) -> io::Result<()> {
+        if let Some(dir) = out.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let _ = std::fs::remove_file(out);
+        let mut child = self
+            .command()
+            .args(self.common())
+            .args(fetch_args(url, from_ms, to_ms, out))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        // Progress comes on stdout (yt-dlp) and stderr (FFmpeg, when cutting a part); read both.
+        let (tx, rx) = mpsc::channel::<String>();
+        for r in [child.stdout.take().map(|s| Box::new(s) as Box<dyn io::Read + Send>), child.stderr.take().map(|s| Box::new(s) as Box<dyn io::Read + Send>)].into_iter().flatten() {
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                // FFmpeg ends its progress lines with \r.
+                let mut r = BufReader::new(r);
+                let mut buf = vec![];
+                while let Ok(n) = r.read_until(b'\r', &mut buf) {
+                    if n == 0 {
+                        break;
+                    }
+                    for line in String::from_utf8_lossy(&buf).split('\n') {
+                        let _ = tx.send(line.trim().to_string());
+                    }
+                    buf.clear();
+                }
+            });
+        }
+        drop(tx);
+        let part_ms = match (from_ms, to_ms) {
+            (f, Some(t)) => Some(t - f.unwrap_or(0)),
+            _ => None,
+        };
+        let mut failed = String::new();
+        let mut shown = 0u8;
+        if !progress(0) {
+            let _ = child.kill();
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "stopped"));
+        }
+        loop {
+            match rx.recv_timeout(std::time::Duration::from_millis(200)) {
+                Ok(line) => {
+                    if line.starts_with("ERROR:") {
+                        failed = line.clone();
+                    }
+                    if let Some(p) = percent(&line, part_ms) {
+                        // Never go back (sound and picture are downloaded one after the other).
+                        shown = shown.max(p.min(99));
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
+            if !progress(shown) {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = std::fs::remove_file(out);
+                return Err(io::Error::new(io::ErrorKind::Interrupted, "stopped"));
+            }
+        }
+        let status = child.wait()?;
+        if !status.success() || !out.exists() {
+            return Err(io::Error::other(if failed.is_empty() { "yt-dlp could not download it".to_string() } else { last_error(&failed) }));
+        }
+        progress(100);
+        Ok(())
+    }
+}
+
+impl VideoSource for YtDlp {
+    fn look(&self, url: &str) -> io::Result<LinkInfo> {
+        self.retrying(|| self.look_once(url))
+    }
+    fn fetch(&self, url: &str, from_ms: Option<u64>, to_ms: Option<u64>, out: &Path, progress: Progress) -> io::Result<()> {
+        self.retrying(|| self.fetch_once(url, from_ms, to_ms, out, progress))
+    }
+}
+
+/// "12.5" for 12 500 ms.
+fn secs(ms: u64) -> String {
+    let s = format!("{}.{:03}", ms / 1000, ms % 1000);
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// The arguments for one download: at most 1080p, as MP4, only the part asked for.
+fn fetch_args(url: &str, from_ms: Option<u64>, to_ms: Option<u64>, out: &Path) -> Vec<OsString> {
+    let mut a: Vec<OsString> = [
+        "-f", "bv*[height<=1080]+ba/b[height<=1080]/b",
+        "--merge-output-format", "mp4",
+        "--remux-video", "mp4",
+        "--newline",
+        "--progress-template", "download:[progress] %(progress._percent_str)s",
+        "--no-mtime",
+        "--force-overwrites",
+        "--no-part",
+    ]
+    .map(OsString::from)
+    .to_vec();
+    if from_ms.is_some() || to_ms.is_some() {
+        a.push("--download-sections".into());
+        a.push(format!("*{}-{}", secs(from_ms.unwrap_or(0)), to_ms.map(secs).unwrap_or_else(|| "inf".into())).into());
+        a.push("--force-keyframes-at-cuts".into());
+    }
+    a.push("-o".into());
+    a.push(out.into());
+    a.push("--".into());
+    a.push(url.into());
+    a
+}
+
+/// A percentage from a yt-dlp progress line, or from FFmpeg's `time=` when cutting a part of known length.
+fn percent(line: &str, part_ms: Option<u64>) -> Option<u8> {
+    if let Some(rest) = line.strip_prefix("[progress]") {
+        let n: f64 = rest.trim().trim_end_matches('%').trim().parse().ok()?;
+        return Some(n.clamp(0.0, 100.0) as u8);
+    }
+    let part = part_ms.filter(|&p| p > 0)?;
+    let t = line.split("time=").nth(1)?.split_whitespace().next()?;
+    let mut ms = 0f64;
+    for piece in t.split(':') {
+        ms = ms * 60.0 + piece.parse::<f64>().ok()?;
+    }
+    Some(((ms * 1000.0 / part as f64) * 100.0).clamp(0.0, 100.0) as u8)
+}
+
+/// yt-dlp's own words for what went wrong, without "ERROR: [youtube] id:".
+fn last_error(stderr: &str) -> String {
+    let line = stderr.lines().rev().find(|l| l.starts_with("ERROR:")).or_else(|| stderr.lines().rev().find(|l| !l.trim().is_empty())).unwrap_or("yt-dlp failed");
+    let msg = line.trim_start_matches("ERROR:").trim();
+    // "[youtube] dQw4w9WgXcQ: Video unavailable" -> "Video unavailable"
+    let msg = if msg.starts_with('[') { msg.split_once(": ").map(|(_, m)| m).unwrap_or(msg) } else { msg };
+    msg.to_string()
+}
+
+fn parse_info(json: &[u8]) -> io::Result<LinkInfo> {
+    let v: serde_json::Value = serde_json::from_slice(json).map_err(io::Error::other)?;
+    let length_ms = v["duration"].as_f64().filter(|d| *d > 0.0).map(|d| (d * 1000.0).round() as u64);
+    let Some(length_ms) = length_ms else {
+        return Err(io::Error::other(if v["is_live"].as_bool() == Some(true) { "Live streams can't be used" } else { "It has no length" }));
+    };
+    Ok(LinkInfo {
+        title: v["title"].as_str().unwrap_or("").to_string(),
+        length_ms,
+        picture: v["thumbnail"].as_str().filter(|t| t.starts_with("https://")).map(str::to_string),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asks_for_just_the_part_as_mp4_and_ends_options_before_the_link() {
+        let a: Vec<String> = fetch_args("https://www.youtube.com/watch?v=dQw4w9WgXcQ", Some(61_500), Some(90_000), Path::new("p/download.mp4"))
+            .into_iter().map(|s| s.into_string().unwrap()).collect();
+        let at = |k: &str| a[a.iter().position(|x| x == k).unwrap() + 1].clone();
+        assert_eq!(at("--download-sections"), "*61.5-90");
+        assert_eq!(at("--merge-output-format"), "mp4");
+        assert_eq!(at("-o"), "p/download.mp4");
+        assert!(a.contains(&"--force-keyframes-at-cuts".into()));
+        assert_eq!(a[a.len() - 2..], ["--".to_string(), "https://www.youtube.com/watch?v=dQw4w9WgXcQ".to_string()]);
+        let whole: Vec<String> = fetch_args("u", None, None, Path::new("o.mp4")).into_iter().map(|s| s.into_string().unwrap()).collect();
+        assert!(!whole.contains(&"--download-sections".into()));
+        let tail: Vec<String> = fetch_args("u", Some(5000), None, Path::new("o.mp4")).into_iter().map(|s| s.into_string().unwrap()).collect();
+        assert!(tail.contains(&"*5-inf".into()));
+    }
+
+    #[test]
+    fn deno_and_ffmpeg_are_passed_to_yt_dlp() {
+        let y = YtDlp::new("yt-dlp.exe", Some("C:/app/deno.exe".into()), Some("C:/app".into()), false);
+        let a: Vec<String> = y.common().into_iter().map(|s| s.into_string().unwrap()).collect();
+        assert!(a.windows(2).any(|w| w == ["--js-runtimes", "deno:C:/app/deno.exe"]), "{a:?}");
+        assert!(a.windows(2).any(|w| w == ["--ffmpeg-location", "C:/app"]), "{a:?}");
+        assert!(a.contains(&"--ignore-config".into()), "a user's yt-dlp config must not change what the app gets");
+    }
+
+    #[test]
+    fn reads_progress_from_yt_dlp_and_from_ffmpeg() {
+        assert_eq!(percent("[progress]  45.3%", None), Some(45));
+        assert_eq!(percent("[progress] 100.0%", None), Some(100));
+        assert_eq!(percent("frame=  100 fps=0.0 q=-1.0 size=1024kB time=00:00:15.00 bitrate=559.2kbits/s", Some(30_000)), Some(50));
+        assert_eq!(percent("time=00:00:15.00", None), None, "no length, no percentage");
+        assert_eq!(percent("[youtube] Extracting URL", Some(30_000)), None);
+    }
+
+    #[test]
+    fn reads_the_title_length_and_picture_and_says_what_went_wrong() {
+        let i = parse_info(br#"{"title":"Never","duration":212.4,"thumbnail":"https://i.ytimg.com/vi/x/maxresdefault.jpg"}"#).unwrap();
+        assert_eq!(i, LinkInfo { title: "Never".into(), length_ms: 212_400, picture: Some("https://i.ytimg.com/vi/x/maxresdefault.jpg".into()) });
+        assert_eq!(parse_info(br#"{"title":"Live","is_live":true}"#).unwrap_err().to_string(), "Live streams can't be used");
+        assert_eq!(last_error("WARNING: x\nERROR: [youtube] dQw4w9WgXcQ: Video unavailable. This video is private\n"), "Video unavailable. This video is private");
+        assert_eq!(secs(61_500), "61.5");
+        assert_eq!(secs(90_000), "90");
+    }
+}

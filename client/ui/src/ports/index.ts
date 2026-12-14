@@ -148,7 +148,7 @@ export interface RelayWatch {
   watch(url: string, on: (state: RelayState) => void): () => void;
 }
 
-export type ProjectState = "copying" | "finding" | "ready" | "unreadable" | "unfinished";
+export type ProjectState = "downloading" | "copying" | "finding" | "ready" | "unreadable" | "unfinished";
 
 /** A project row (DUB-6). `percent` while the playback copy is made and while lines are found (DUB-7). */
 export interface Project {
@@ -193,6 +193,12 @@ export interface Script {
 /** The host's projects, kept on the desktop. */
 export interface VideoPreview { lengthMs: number; pictureUrl: string | null }
 
+/** A YouTube video, looked up from a pasted link. */
+export interface LinkPreview extends VideoPreview { url: string; title: string }
+
+/** The part of a linked video to keep: null is the start, the end. */
+export interface LinkPart { url: string; lengthMs: number; fromMs: number | null; toMs: number | null }
+
 export interface ProjectsPort {
   list(): Promise<Project[]>;
   /**
@@ -201,6 +207,10 @@ export interface ProjectsPort {
    * Rejects when the lines recognition model isn't downloaded.
    */
   create(path: string, name?: string, hints?: FindHints): Promise<Project>;
+  /** Looks up a pasted YouTube link; rejects with a message to show. */
+  lookLink(text: string): Promise<LinkPreview>;
+  /** Like create, from a link: downloads just the part, then imports it. */
+  createFromLink(part: LinkPart, name: string, hints?: FindHints): Promise<Project>;
   retry(id: string): Promise<Project>;
   remove(id: string): Promise<void>;
   /** Rejects with a message to show when the name can't be used. */

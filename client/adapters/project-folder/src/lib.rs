@@ -2,7 +2,7 @@
 //! `original.<ext>`, `proxy.mp4` and `script.json`.
 
 use dubparty_core::ports::ProjectStore;
-use dubparty_core::project::{Project, ProjectState};
+use dubparty_core::project::{Link, Project, ProjectState};
 use dubparty_core::script::{Character, Line, Script};
 use serde::{Deserialize, Serialize};
 use std::io;
@@ -68,6 +68,19 @@ struct Stored {
     length_ms: Option<u64>,
     edited_ms: u64,
     state: String,
+    /// A project made from a link (DUB-16).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    link: Option<StoredLink>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct StoredLink {
+    url: String,
+    #[serde(default)]
+    from_ms: Option<u64>,
+    #[serde(default)]
+    to_ms: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -97,6 +110,7 @@ struct StoredLine {
 
 fn state_name(s: ProjectState) -> &'static str {
     match s {
+        ProjectState::Downloading => "downloading",
         ProjectState::Copying => "copying",
         ProjectState::Finding => "finding",
         ProjectState::Ready => "ready",
@@ -109,6 +123,7 @@ fn state_from(s: &str) -> ProjectState {
     match s {
         "ready" => ProjectState::Ready,
         "unreadable" => ProjectState::Unreadable,
+        "downloading" => ProjectState::Downloading,
         "copying" => ProjectState::Copying,
         "finding" => ProjectState::Finding,
         _ => ProjectState::Unfinished,
@@ -156,7 +171,8 @@ impl ProjectStore for ProjectFolder {
             let Ok(text) = std::fs::read_to_string(dir.join("dubparty.json")) else { continue };
             let Ok(s) = serde_json::from_str::<Stored>(&text) else { continue };
             let video = if s.video.as_os_str().is_empty() { PathBuf::new() } else { dir.join(&s.video) };
-            out.push(Project { id: s.id, name: s.name, source: s.source, video, length_ms: s.length_ms, edited_ms: s.edited_ms, state: state_from(&s.state) });
+            out.push(Project { id: s.id, name: s.name, source: s.source, video, length_ms: s.length_ms, edited_ms: s.edited_ms, state: state_from(&s.state),
+                link: s.link.map(|l| Link { url: l.url, from_ms: l.from_ms, to_ms: l.to_ms }) });
         }
         Ok(out)
     }
@@ -174,6 +190,7 @@ impl ProjectStore for ProjectFolder {
             length_ms: p.length_ms,
             edited_ms: p.edited_ms,
             state: state_name(p.state).into(),
+            link: p.link.as_ref().map(|l| StoredLink { url: l.url.clone(), from_ms: l.from_ms, to_ms: l.to_ms }),
         };
         let text = serde_json::to_string_pretty(&s).map_err(io::Error::other)?;
         // Write then rename, so a crash never leaves half a file.
@@ -236,7 +253,7 @@ mod tests {
         std::fs::write(&src, b"video").unwrap();
         let video = store.copy_in("p1", &src).unwrap();
         assert_eq!(video, root.join("p1").join("original.mkv"));
-        let p = Project { id: "p1".into(), name: "Zoë".into(), source: src, video, length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready };
+        let p = Project { id: "p1".into(), name: "Zoë".into(), source: src, video, length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None };
         store.save(&p).unwrap();
         assert_eq!(store.list().unwrap(), vec![p.clone()]);
         let json = std::fs::read_to_string(root.join("p1").join("dubparty.json")).unwrap();
@@ -245,6 +262,19 @@ mod tests {
         store.remove("p1").unwrap();
         assert!(!root.join("p1").exists());
         assert!(store.remove("../x").is_err());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_linked_project_keeps_its_link_and_part() {
+        let root = scratch("link");
+        let store = ProjectFolder::new(&root);
+        let link = Link { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), from_ms: Some(1000), to_ms: None };
+        let p = Project { id: "p2".into(), name: "Clip".into(), source: store.cache_path("p2", "download.mp4"), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Downloading, link: Some(link) };
+        store.save(&p).unwrap();
+        assert_eq!(store.list().unwrap(), vec![p]);
+        let json = std::fs::read_to_string(root.join("p2").join("dubparty.json")).unwrap();
+        assert!(json.contains("\"state\": \"downloading\"") && json.contains("\"fromMs\": 1000"), "{json}");
         let _ = std::fs::remove_dir_all(root);
     }
 

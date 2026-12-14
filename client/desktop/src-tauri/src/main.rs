@@ -14,7 +14,7 @@ use dubparty_core::player::PlayerSession;
 use dubparty_core::ports::{ProfileStore, ProjectStore};
 use dubparty_core::script::{save_script, SaveScriptError, Script, ScriptError};
 use dubparty_core::profile::{new_computer_id, save_profile, Profile, SaveError};
-use dubparty_core::project::{finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, start_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
+use dubparty_core::project::{download_link, needs_download, start_link_import, Link, finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, start_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
 use dubparty_ffmpeg::Ffmpeg;
 use dubparty_project_folder::ProjectFolder;
 use dubparty_system_clock::SystemClock;
@@ -28,6 +28,9 @@ use dubparty_core::speech::{download_model, find_and_save, missing, model_bytes,
 use dubparty_http_download::Http;
 use dubparty_sherpa::Diarization;
 use dubparty_whisper::Whisper;
+use dubparty_yt_dlp::YtDlp;
+use dubparty_core::ports::VideoSource;
+use dubparty_core::youtube::{check_part, parse_link, PartError};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -53,8 +56,45 @@ struct AppState {
     speech_stop: Arc<AtomicBool>,
 }
 
+/// The folder the app's own programs ship in (Tauri sidecars sit next to the app's exe).
+/// A debug build also takes yt-dlp and Deno from `src-tauri/binaries` (fetched by `pnpm sidecars`).
+fn bundled(name: &str) -> Option<PathBuf> {
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    let path = std::env::current_exe().ok()?.parent()?.join(file);
+    if path.exists() {
+        return Some(path);
+    }
+    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries").join(format!("{name}-x86_64-pc-windows-msvc{}", std::env::consts::EXE_SUFFIX));
+    (cfg!(debug_assertions) && dev.exists()).then_some(dev)
+}
+
+/// FFmpeg: DUBPARTY_FFMPEG_DIR, else the copy shipped with the app, else PATH.
+fn ffmpeg_dir() -> Option<PathBuf> {
+    match std::env::var_os("DUBPARTY_FFMPEG_DIR") {
+        Some(d) if !d.is_empty() => Some(d.into()),
+        // Only next to the exe: the fetched copies have the target in their names.
+        _ => bundled("ffmpeg").filter(|p| p.file_stem().is_some_and(|n| n == "ffmpeg")).and_then(|p| p.parent().map(PathBuf::from)),
+    }
+}
+
 fn ffmpeg() -> Ffmpeg {
-    Ffmpeg::new(std::env::var_os("DUBPARTY_FFMPEG_DIR").unwrap_or_default())
+    Ffmpeg::new(ffmpeg_dir().unwrap_or_default())
+}
+
+/// yt-dlp. The shipped copy is copied into `<data>/tools` (and kept when it's newer), so it can
+/// update itself when YouTube changes; without a shipped copy, the one on PATH.
+fn yt_dlp(data: &std::path::Path) -> YtDlp {
+    let deno = bundled("deno");
+    let Some(shipped) = bundled("yt-dlp") else { return YtDlp::new("yt-dlp", deno, ffmpeg_dir(), false) };
+    let own = data.join("tools").join(shipped.file_name().unwrap());
+    let modified = |p: &std::path::Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    if !own.exists() || modified(&shipped) > modified(&own) {
+        let _ = std::fs::create_dir_all(own.parent().unwrap());
+        if std::fs::copy(&shipped, &own).is_err() {
+            return YtDlp::new(shipped, deno, ffmpeg_dir(), false);
+        }
+    }
+    YtDlp::new(own, deno, ffmpeg_dir(), true)
 }
 
 impl AppState {
@@ -276,9 +316,33 @@ fn project_script_save(state: State<AppState>, id: String, script: ScriptDto) ->
 
 /// Makes the playback copy, then finds the characters and lines, on its own
 /// thread, sending `project` events.
-fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mutex<Vec<String>>>, models: PathBuf, p: Project, hints: Hints) {
+fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mutex<Vec<String>>>, data: PathBuf, p: Project, hints: Hints) {
     importing.lock().unwrap().push(p.id.clone());
+    let models = data.join("models");
     std::thread::spawn(move || {
+        // A project from a link downloads its part first.
+        let p = if needs_download(&p) {
+            let downloading = Project { state: ProjectState::Downloading, ..p.clone() };
+            let mut last = None;
+            let got = download_link(&store, &yt_dlp(&data), &SystemClock, p.clone(), &mut |n| {
+                if last != Some(n) {
+                    last = Some(n);
+                    let _ = app.emit("project", ProjectDto::new(&downloading, Some(n)));
+                }
+                true
+            });
+            match got {
+                Ok(p) => p,
+                Err(e) => {
+                    importing.lock().unwrap().retain(|id| *id != p.id);
+                    let failed = Project { state: ProjectState::Unfinished, ..p };
+                    let _ = app.emit("project", ProjectDto::new(&failed, None).with_error(Some(format!("Can't download it: {e}"))));
+                    return;
+                }
+            }
+        } else {
+            p
+        };
         let row = p.clone();
         let mut last = None;
         let done = finish_import(&store, &ffmpeg(), &SystemClock, p, &mut |n| {
@@ -345,7 +409,54 @@ fn project_create(app: AppHandle, state: State<AppState>, path: String, name: Op
         Err(ImportError::Io(e)) => return Err(format!("Can't create the project: {e}")),
     };
     let row = ProjectDto::new(&p, Some(0));
-    import_in_background(app, store, state.importing.clone(), state.models(), p, Hints { characters, language });
+    import_in_background(app, store, state.importing.clone(), state.data.clone(), p, Hints { characters, language });
+    Ok(row)
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LinkDto {
+    url: String,
+    title: String,
+    length_ms: u64,
+    picture_url: Option<String>,
+}
+
+/// Looks up a pasted link: only YouTube video links are taken.
+#[tauri::command]
+async fn link_look(state: State<'_, AppState>, text: String) -> Result<LinkDto, String> {
+    let url = parse_link(&text).ok_or("Paste a link to a YouTube video")?;
+    let data = state.data.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let info = yt_dlp(&data).look(&url).map_err(|e| format!("Can't open that video: {e}"))?;
+        Ok(LinkDto { url, title: info.title, length_ms: info.length_ms, picture_url: info.picture })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// New project from a link: downloads From to To (in ms, `None` = start, end), then as `project_create`.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn project_create_link(app: AppHandle, state: State<AppState>, url: String, length_ms: u64, from_ms: Option<u64>, to_ms: Option<u64>, name: String, characters: Option<u32>, language: Option<String>) -> Result<ProjectDto, String> {
+    if !missing(&state.models()).is_empty() {
+        return Err("Download the speech model first".into());
+    }
+    let url = parse_link(&url).ok_or("Paste a link to a YouTube video")?;
+    let (from_ms, to_ms) = check_part(from_ms, to_ms, length_ms).map_err(|e| match e {
+        PartError::FromPastEnd => "From is past the end of the video",
+        PartError::ToPastEnd => "To is past the end of the video",
+        PartError::TooShort => "To must be at least 1 second after From",
+    })?;
+    let store = state.store();
+    let p = match start_link_import(&store, &ffmpeg(), &SystemClock, &mut OsRandom, Link { url, from_ms, to_ms }, &name) {
+        Ok(p) => p,
+        Err(ImportError::MediaMissing) => return Err("FFmpeg is missing. Install it, then try again.".into()),
+        Err(ImportError::Name(e)) => return Err(name_message(e).into()),
+        Err(ImportError::Io(e)) => return Err(format!("Can't create the project: {e}")),
+    };
+    let row = ProjectDto::new(&p, Some(0));
+    import_in_background(app, store, state.importing.clone(), state.data.clone(), p, Hints { characters, language });
     Ok(row)
 }
 
@@ -364,7 +475,7 @@ fn project_retry(app: AppHandle, state: State<AppState>, id: String) -> Result<P
         return Err("Download the speech model first".into());
     }
     let row = ProjectDto::new(&p, Some(0));
-    import_in_background(app, store, state.importing.clone(), state.models(), p, Hints::default());
+    import_in_background(app, store, state.importing.clone(), state.data.clone(), p, Hints::default());
     Ok(row)
 }
 
@@ -532,7 +643,7 @@ fn main() {
             player_leave,
             player_mic,
             player_view,
-            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, project_waveform_bytes, projects_folder, projects_set_folder,
+            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder,
             speech_model, speech_model_download, speech_stop
         ])
         .build(tauri::generate_context!())

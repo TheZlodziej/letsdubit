@@ -21,7 +21,7 @@ export interface ProjectActions {
 }
 
 /** Making the playback copy or finding lines: it can't be edited, renamed or deleted yet. */
-const busy = (p: Project) => p.state === "copying" || p.state === "finding";
+const busy = (p: Project) => p.state === "downloading" || p.state === "copying" || p.state === "finding";
 
 export function menuItems(p: Project, a: ProjectActions): MenuItem[] {
   const ready = p.state === "ready";
@@ -113,7 +113,9 @@ export function ProjectsView({ projects, picker, speech, onHost, onEdit }: {
       )}
       {menu && <Menu label={`${menu.p.name} actions`} at={menu} items={menuItems(menu.p, actions)} onClose={() => setMenu(null)} />}
       {adding && picker && projects && (
-        <NewProjectDialog picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined} onClose={() => setAdding(false)}
+        <NewProjectDialog picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined}
+          lookLink={projects ? (t) => projects.lookLink(t) : undefined}
+          createFromLink={async (part, name, hints) => { setStatus(""); put(await projects!.createFromLink(part, name, hints)); }} onClose={() => setAdding(false)}
           create={async (path, name, hints) => { setStatus(""); put(await projects.create(path, name, hints)); }} />
       )}
       {renaming && projects && (
@@ -150,7 +152,7 @@ function Thumb({ p, projects }: { p: Project; projects?: ProjectsPort }) {
 }
 
 function Row({ p, a, projects, onMenu }: { p: Project; a: ProjectActions; projects?: ProjectsPort; onMenu: (x: number, y: number) => void }) {
-  const work = p.state === "copying" ? "Making playback copy" : p.state === "finding" ? stepName(p.step) : null;
+  const work = p.state === "downloading" ? "Downloading from YouTube" : p.state === "copying" ? "Making playback copy" : p.state === "finding" ? stepName(p.step) : null;
   const note = work ? [work, "var(--muted)"]
     : p.state === "unreadable" ? ["Can't read this video", "var(--rec-text)"]
     : p.state === "unfinished" ? [p.error || "Unfinished: try again", "var(--warn)"] : null;

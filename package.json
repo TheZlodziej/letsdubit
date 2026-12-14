@@ -5,6 +5,7 @@
   "scripts": {
     "dev:desktop": "pnpm --filter @dubparty/desktop dev",
     "dev:web": "pnpm --filter @dubparty/web dev",
+    "sidecars": "node scripts/sidecars.mjs",
     "test": "cargo test --workspace && vitest run --project unit",
     "test:e2e": "vitest run --project e2e --no-file-parallelism"
   },

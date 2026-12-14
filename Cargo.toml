@@ -11,6 +11,7 @@ members = [
     "client/adapters/sherpa",
     "client/adapters/system-clock",
     "client/adapters/whisper",
+    "client/adapters/yt-dlp",
     "client/core",
     "client/desktop/src-tauri",
     "client/runtime",

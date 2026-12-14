@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
-import { VIDEO_EXTENSIONS, type FindHints, type PickerPort, type SpeechPort, type VideoPreview } from "../../ports";
+import { VIDEO_EXTENSIONS, type FindHints, type LinkPart, type LinkPreview, type PickerPort, type SpeechPort, type VideoPreview } from "../../ports";
+import { clock, parseClock } from "../editor/script";
 import { length } from "./format";
 import { SpeechModel } from "../speech/SpeechModel";
 import { LANGUAGES } from "../speech/steps";
@@ -13,8 +14,21 @@ const isVideo = (path: string) => VIDEO_EXTENSIONS.includes(fileName(path).split
  * (dropped from the file manager or chosen) and hints for finding its lines.
  * Nothing is made until Create project; the lines recognition model must be here first.
  */
-export function NewProjectDialog({ picker, speech, preview, create, onClose }: {
-  picker: PickerPort; speech?: SpeechPort; preview?: (path: string) => Promise<VideoPreview>; create: (path: string, name: string | undefined, hints: FindHints) => Promise<void>; onClose: () => void;
+/** From and To as typed: empty is the start or the end. A message when they can't be used. */
+export function partOf(from: string, to: string, lengthMs: number): { fromMs: number | null; toMs: number | null } | string {
+  const f = from.trim() ? parseClock(from) : 0;
+  const t = to.trim() ? parseClock(to) : lengthMs;
+  if (f === null || t === null) return "Type times like 1:23 or 1:23.4";
+  if (f >= lengthMs) return "From is past the end of the video";
+  if (t > lengthMs) return "To is past the end of the video";
+  if (t < f + 1000) return "To must be at least 1 second after From";
+  return { fromMs: f > 0 ? f : null, toMs: t < lengthMs ? t : null };
+}
+
+export function NewProjectDialog({ picker, speech, preview, lookLink, createFromLink, create, onClose }: {
+  picker: PickerPort; speech?: SpeechPort; preview?: (path: string) => Promise<VideoPreview>;
+  lookLink?: (text: string) => Promise<LinkPreview>;
+  createFromLink?: (part: LinkPart, name: string, hints: FindHints) => Promise<void>; create: (path: string, name: string | undefined, hints: FindHints) => Promise<void>; onClose: () => void;
 }) {
   const [model, setModel] = useState<boolean | null>(speech ? null : true);
   const [characters, setCharacters] = useState("");
@@ -24,6 +38,13 @@ export function NewProjectDialog({ picker, speech, preview, create, onClose }: {
   const [look, setLook] = useState<VideoPreview | null>(null);
   const [checking, setChecking] = useState(false);
   const [name, setName] = useState("");
+  const [source, setSource] = useState<"file" | "link">("file");
+  const [linkText, setLinkText] = useState("");
+  const [linked, setLinked] = useState<LinkPreview | null>(null);
+  const [looking, setLooking] = useState(false);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const part = linked ? partOf(from, to, linked.lengthMs) : null;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
@@ -78,12 +99,26 @@ export function NewProjectDialog({ picker, speech, preview, create, onClose }: {
       setPicking(false);
     }
   };
+  const lookUp = async (text = linkText) => {
+    if (!lookLink || !text.trim() || looking) return;
+    setError("");
+    setLooking(true);
+    try { setLinked(await lookLink(text)); setFrom(""); setTo(""); } catch (err) { setError(String(err)); } finally { setLooking(false); }
+  };
+  const hints = (): FindHints => ({ characters: characters ? Number(characters) : null, language: language || null });
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (source === "link") {
+      if (!linked || !createFromLink || typeof part !== "object" || part === null) return;
+      setBusy(true);
+      try { await createFromLink({ url: linked.url, lengthMs: linked.lengthMs, ...part }, name.trim() || linked.title, hints()); onClose(); } catch (err) { setError(String(err)); } finally { setBusy(false); }
+      return;
+    }
     if (!video) return;
     setBusy(true);
-    try { await create(video, name.trim() || undefined, { characters: characters ? Number(characters) : null, language: language || null }); onClose(); } catch (err) { setError(String(err)); } finally { setBusy(false); }
+    try { await create(video, name.trim() || undefined, hints()); onClose(); } catch (err) { setError(String(err)); } finally { setBusy(false); }
   };
+  const ready = source === "link" ? !!linked && typeof part === "object" : !!video && !checking;
 
   return (
     <div className="overlay">
@@ -93,12 +128,43 @@ export function NewProjectDialog({ picker, speech, preview, create, onClose }: {
         <div className="dialog-f">
           <label className="ilb" htmlFor="new-n">Name</label>
           <input id="new-n" ref={nameField} className="fld" value={name} maxLength={80}
-            placeholder={video ? fileName(video).replace(/\.[^.]*$/, "") : "The video's name"}
+            placeholder={source === "link" ? linked?.title || "The video's name" : video ? fileName(video).replace(/\.[^.]*$/, "") : "The video's name"}
             onChange={(e) => { setName(e.target.value); setError(""); }} />
         </div>
         <div className="dialog-f" style={{ marginTop: 0 }}>
-          <span className="ilb" id="new-v">Video</span>
-          {video && look ? (
+          <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <span className="ilb" id="new-v">Video</span>
+            {lookLink && (
+              <span role="radiogroup" aria-label="Where the video comes from" className="seg" style={{ marginBottom: 6 }}>
+                {([["file", "File"], ["link", "YouTube link"]] as const).map(([id, label]) => (
+                  <button key={id} type="button" role="radio" aria-checked={source === id} onClick={() => { setSource(id); setError(""); }}>{label}</button>
+                ))}
+              </span>
+            )}
+          </span>
+          {source === "link" ? (linked ? (
+            <div className="drop picked" aria-labelledby="new-v">
+              <span className="picked-pic">
+                {linked.pictureUrl ? <img src={linked.pictureUrl} alt="" /> : <Icon name="video" size={20} />}
+                <span className="picked-len mono">{length(linked.lengthMs)}</span>
+              </span>
+              <span className="picked-info">
+                <span data-video title={linked.url}>{linked.title}</span>
+                <button type="button" className="btn" onClick={() => { setLinked(null); setError(""); }}>Change link</button>
+              </span>
+            </div>
+          ) : (
+            <div className="drop" aria-labelledby="new-v">
+              <Icon name="link" size={20} />
+              <span style={{ display: "flex", gap: 6, width: "100%", maxWidth: 380 }}>
+                <input className="fld" aria-label="YouTube link" placeholder="https://www.youtube.com/watch?v=…" value={linkText} disabled={looking}
+                  onChange={(e) => { setLinkText(e.target.value); setError(""); }}
+                  onPaste={(e) => { const t = e.clipboardData.getData("text"); if (t) { e.preventDefault(); setLinkText(t); void lookUp(t); } }}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void lookUp(); } }} />
+                <button type="button" className="btn" disabled={looking || !linkText.trim()} onClick={() => void lookUp()}>{looking ? "Looking…" : "Look up"}</button>
+              </span>
+            </div>
+          )) : video && look ? (
             <div className="drop picked" data-over={over || undefined} aria-labelledby="new-v">
               <span className="picked-pic">
                 {look.pictureUrl ? <img src={look.pictureUrl} alt="" /> : <Icon name="video" size={20} />}
@@ -119,6 +185,19 @@ export function NewProjectDialog({ picker, speech, preview, create, onClose }: {
             </div>
           )}
         </div>
+        {source === "link" && linked && (
+          <div style={{ display: "flex", gap: 12 }}>
+            <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
+              <label className="ilb" htmlFor="new-from">From</label>
+              <input id="new-from" className="fld mono" placeholder="0:00.0" value={from} onChange={(e) => setFrom(e.target.value)} />
+            </div>
+            <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
+              <label className="ilb" htmlFor="new-to">To</label>
+              <input id="new-to" className="fld mono" placeholder={clock(linked.lengthMs)} value={to} onChange={(e) => setTo(e.target.value)} />
+            </div>
+          </div>
+        )}
+        {source === "link" && typeof part === "string" && (from.trim() || to.trim()) && <span role="alert" className="err" style={{ margin: "-8px 0 16px" }}>{part}</span>}
         <div style={{ display: "flex", gap: 12 }}>
           <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
             <label className="ilb" htmlFor="new-chars">Characters</label>
@@ -140,7 +219,7 @@ export function NewProjectDialog({ picker, speech, preview, create, onClose }: {
         {error && <span role="alert" className="err" style={{ margin: "-8px 0 16px" }}>{error}</span>}
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn pri" disabled={!video || busy || checking || !model}>Create project</button>
+          <button type="submit" className="btn pri" disabled={!ready || busy || !model}>Create project</button>
         </div>
       </form>
     </div>

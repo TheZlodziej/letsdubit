@@ -75,6 +75,22 @@ pub trait Media {
     fn speech(&self, video: &Path, out: &Path) -> io::Result<()>;
 }
 
+/// What a video link is, before downloading it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkInfo {
+    pub title: String,
+    pub length_ms: u64,
+    /// A picture of it, as an https URL.
+    pub picture: Option<String>,
+}
+
+/// Downloads videos from links (yt-dlp). Links are checked by `youtube::parse_link` first.
+pub trait VideoSource {
+    fn look(&self, url: &str) -> io::Result<LinkInfo>;
+    /// Downloads `from_ms` to `to_ms` (`None` = the start, the end) into `out` as MP4.
+    fn fetch(&self, url: &str, from_ms: Option<u64>, to_ms: Option<u64>, out: &Path, progress: Progress) -> io::Result<()>;
+}
+
 /// Progress callbacks return `false` to stop; the work then ends with `ErrorKind::Interrupted`.
 pub type Progress<'a> = &'a mut dyn FnMut(u8) -> bool;
 

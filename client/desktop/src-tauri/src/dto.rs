@@ -68,6 +68,7 @@ impl ProjectDto {
     pub fn new(p: &dubparty_core::project::Project, percent: Option<u8>) -> Self {
         use dubparty_core::project::ProjectState::*;
         let state = match p.state {
+            Downloading => "downloading",
             Copying => "copying",
             Finding => "finding",
             Ready => "ready",

@@ -958,6 +958,7 @@ dependencies = [
  "dubparty-sherpa",
  "dubparty-system-clock",
  "dubparty-whisper",
+ "dubparty-yt-dlp",
  "serde",
  "tauri",
  "tauri-build",
@@ -1079,6 +1080,14 @@ version = "0.1.0"
 dependencies = [
  "dubparty-core",
  "whisper-rs",
+]
+
+[[package]]
+name = "dubparty-yt-dlp"
+version = "0.1.0"
+dependencies = [
+ "dubparty-core",
+ "serde_json",
 ]
 
 [[package]]

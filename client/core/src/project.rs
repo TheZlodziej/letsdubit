@@ -1,12 +1,14 @@
 //! Projects: a video the host imported, with its playback copy (the proxy).
 
-use crate::ports::{Clock, Media, ProjectStore, Random};
+use crate::ports::{Clock, Media, ProjectStore, Random, VideoSource};
 use crate::profile::new_install_id;
 use std::io;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectState {
+    /// Downloading the part of a linked video (DUB-16).
+    Downloading,
     /// Copying the video in and making the playback copy.
     Copying,
     /// Finding characters and lines in the video (DUB-7); the editor waits for it.
@@ -29,6 +31,16 @@ pub struct Project {
     pub length_ms: Option<u64>,
     pub edited_ms: u64,
     pub state: ProjectState,
+    /// Where it was downloaded from, for a project made from a link.
+    pub link: Option<Link>,
+}
+
+/// A video link (as `youtube::parse_link` gives it) and the part kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Link {
+    pub url: String,
+    pub from_ms: Option<u64>,
+    pub to_ms: Option<u64>,
 }
 
 #[derive(Debug)]
@@ -108,9 +120,68 @@ pub fn start_import(
         length_ms: None,
         edited_ms: clock.now_ms(),
         state: ProjectState::Copying,
+        link: None,
     };
     store.save(&p).map_err(ImportError::Io)?;
     Ok(p)
+}
+
+/// The file a linked video is downloaded to, before it's copied in like a picked file.
+pub const DOWNLOAD_FILE: &str = "download.mp4";
+
+/// Saves a new project from a link that is still downloading, so it can be listed at once.
+/// `name` is the one typed, or the video's title.
+pub fn start_link_import(
+    store: &impl ProjectStore,
+    media: &impl Media,
+    clock: &impl Clock,
+    random: &mut impl Random,
+    link: Link,
+    name: &str,
+) -> Result<Project, ImportError> {
+    let name = check_project_name(name).map_err(ImportError::Name)?;
+    if !media.available() {
+        return Err(ImportError::MediaMissing);
+    }
+    let id = new_install_id(random);
+    let p = Project {
+        source: store.cache_path(&id, DOWNLOAD_FILE),
+        id,
+        name,
+        video: PathBuf::new(),
+        length_ms: None,
+        edited_ms: clock.now_ms(),
+        state: ProjectState::Downloading,
+        link: Some(link),
+    };
+    store.save(&p).map_err(ImportError::Io)?;
+    Ok(p)
+}
+
+/// Whether the project's video must be downloaded (again) before it can be copied in.
+pub fn needs_download(p: &Project) -> bool {
+    p.link.is_some() && !p.video.exists() && !p.source.exists()
+}
+
+/// Downloads a linked project's part (slow: run it off the UI). Gives the project ready for
+/// `finish_import`, or saves it as Unfinished when the download fails or is stopped.
+pub fn download_link(store: &impl ProjectStore, source: &impl VideoSource, clock: &impl Clock, mut p: Project, progress: crate::ports::Progress) -> io::Result<Project> {
+    let link = p.link.clone().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "not a linked project"))?;
+    p.state = ProjectState::Downloading;
+    keep_saved_name(store, &mut p)?;
+    store.save(&p)?;
+    let got = source.fetch(&link.url, link.from_ms, link.to_ms, &p.source, progress);
+    keep_saved_name(store, &mut p)?;
+    match got {
+        Ok(()) => Ok(Project { state: ProjectState::Copying, ..p }),
+        Err(e) => {
+            let _ = std::fs::remove_file(&p.source);
+            p.state = ProjectState::Unfinished;
+            p.edited_ms = clock.now_ms();
+            store.save(&p)?;
+            Err(e)
+        }
+    }
 }
 
 /// Copies the video in and makes the playback copy (slow: run it off the UI).
@@ -138,6 +209,10 @@ pub fn finish_import(
         }
     };
     p.state = if done.is_some() { ProjectState::Ready } else { ProjectState::Unreadable };
+    // A download is only needed until it's copied in.
+    if done.is_some() && p.link.is_some() {
+        let _ = std::fs::remove_file(&p.source);
+    }
     p.edited_ms = clock.now_ms();
     keep_saved_name(store, &mut p)?;
     store.save(&p)?;
@@ -177,7 +252,7 @@ fn keep_saved_name(store: &impl ProjectStore, p: &mut Project) -> io::Result<()>
 pub fn list_projects(store: &impl ProjectStore, running: &[String]) -> io::Result<Vec<Project>> {
     let mut list = store.list()?;
     for p in &mut list {
-        if matches!(p.state, ProjectState::Copying | ProjectState::Finding) && !running.contains(&p.id) {
+        if matches!(p.state, ProjectState::Downloading | ProjectState::Copying | ProjectState::Finding) && !running.contains(&p.id) {
             p.state = ProjectState::Unfinished;
         }
     }

@@ -1,7 +1,7 @@
 //! DUB-6: importing a video into a project, with fake disk and video tools.
 
-use dubparty_core::ports::{Clock, Media, ProjectStore, Random};
-use dubparty_core::project::{check_project_name, finish_import, rename_project, ProjectNameError, RenameError, list_projects, name_from_file, preview_video, remove_project, retry_import, start_import, ImportError, Project, ProjectState, RetryError};
+use dubparty_core::ports::{Clock, LinkInfo, Media, Progress, ProjectStore, Random, VideoSource};
+use dubparty_core::project::{check_project_name, finish_import, rename_project, ProjectNameError, RenameError, list_projects, name_from_file, preview_video, download_link, needs_download, start_link_import, Link, remove_project, retry_import, start_import, ImportError, Project, ProjectState, RetryError};
 use dubparty_core::script::{save_script, Character, Line, SaveScriptError, Script, ScriptError};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -223,7 +223,7 @@ fn project_names_are_one_line_of_80_characters_at_most() {
 #[test]
 fn a_script_is_checked_saved_and_marks_the_project_edited() {
     let disk = Disk::default();
-    let p = Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), length_ms: Some(20_000), edited_ms: 1, state: ProjectState::Ready };
+    let p = Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), length_ms: Some(20_000), edited_ms: 1, state: ProjectState::Ready, link: None };
     disk.save(&p).unwrap();
     let cap = Character { id: "c1".into(), name: "Captain".into(), colour: "#4F8EF7".into() };
     let at = |id: &str, a, b| Line { id: id.into(), character: Some("c1".into()), start_ms: a, end_ms: b, text: "Ahoy".into() };
@@ -247,4 +247,64 @@ fn a_video_is_previewed_before_it_becomes_a_project_and_other_files_are_refused(
     let m = ffmpeg();
     assert_eq!(preview_video(&m, Path::new("C:/v/ep4.mkv"), Path::new("C:/tmp/p.jpg")), Some((1_300_000, true)));
     assert_eq!(preview_video(&m, Path::new("C:/v/notes.txt"), Path::new("C:/tmp/p.jpg")), None);
+}
+
+/// yt-dlp, faked: records what it was asked for; "fail" in the link makes it fail.
+#[derive(Default)]
+struct Tube {
+    asked: RefCell<Vec<(String, Option<u64>, Option<u64>, PathBuf)>>,
+}
+impl VideoSource for Tube {
+    fn look(&self, _: &str) -> io::Result<LinkInfo> {
+        Ok(LinkInfo { title: "Rick".into(), length_ms: 212_000, picture: None })
+    }
+    fn fetch(&self, url: &str, from: Option<u64>, to: Option<u64>, out: &Path, progress: Progress) -> io::Result<()> {
+        self.asked.borrow_mut().push((url.into(), from, to, out.into()));
+        for n in [0, 50, 100] {
+            if !progress(n) {
+                return Err(io::Error::new(io::ErrorKind::Interrupted, "stopped"));
+            }
+        }
+        if url.contains("fail") { Err(io::Error::other("HTTP 403")) } else { Ok(()) }
+    }
+}
+
+fn link(url: &str) -> Link {
+    Link { url: url.into(), from_ms: Some(60_000), to_ms: Some(90_000) }
+}
+
+/// DUB-16: a link project is listed at once as Downloading, downloads just its part, then is copied in like a file.
+#[test]
+fn a_link_downloads_its_part_then_imports_like_a_file() {
+    let (disk, media, tube) = (Disk::default(), ffmpeg(), Tube::default());
+    let p = start_link_import(&disk, &media, &At(1_000), &mut Same(7), link("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), " Rick ").unwrap();
+    assert_eq!((p.name.as_str(), p.state), ("Rick", ProjectState::Downloading));
+    assert_eq!(p.source, Path::new(&p.id).join("download.mp4"));
+    assert!(needs_download(&p));
+    assert_eq!(list_projects(&disk, &[p.id.clone()]).unwrap()[0].state, ProjectState::Downloading);
+    assert_eq!(list_projects(&disk, &[]).unwrap()[0].state, ProjectState::Unfinished, "cut off when the app closed");
+
+    let mut seen = vec![];
+    let got = download_link(&disk, &tube, &At(2_000), p.clone(), &mut |n| { seen.push(n); true }).unwrap();
+    assert_eq!(seen, vec![0, 50, 100]);
+    assert_eq!(tube.asked.borrow()[0], ("https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), Some(60_000), Some(90_000), p.source.clone()));
+    assert_eq!(got.state, ProjectState::Copying);
+    let done = finish_import(&disk, &media, &At(3_000), got, &mut |_| {}).unwrap();
+    assert_eq!((done.state, done.video.clone()), (ProjectState::Ready, Path::new(&p.id).join("original.mp4")));
+    assert_eq!(disk.list().unwrap()[0].link, Some(link("https://www.youtube.com/watch?v=dQw4w9WgXcQ")));
+}
+
+#[test]
+fn a_failed_or_stopped_download_leaves_the_project_unfinished_to_try_again() {
+    let (disk, media, tube) = (Disk::default(), ffmpeg(), Tube::default());
+    let p = start_link_import(&disk, &media, &At(1_000), &mut Same(7), link("https://www.youtube.com/watch?v=fail0000000"), "Clip").unwrap();
+    let e = download_link(&disk, &tube, &At(5_000), p.clone(), &mut |_| true).unwrap_err();
+    assert_eq!(e.to_string(), "HTTP 403");
+    assert_eq!((disk.list().unwrap()[0].state, disk.list().unwrap()[0].edited_ms), (ProjectState::Unfinished, 5_000));
+    let p2 = start_link_import(&disk, &media, &At(1_000), &mut Same(8), link("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), "Clip").unwrap();
+    let e = download_link(&disk, &tube, &At(5_000), p2, &mut |n| n < 50).unwrap_err();
+    assert_eq!(e.kind(), io::ErrorKind::Interrupted);
+    assert!(start_link_import(&disk, &media, &At(1_000), &mut Same(9), link("x"), "  ").is_err(), "a name is needed");
+    let file = Project { link: None, ..p };
+    assert!(!needs_download(&file), "a picked file is never downloaded");
 }

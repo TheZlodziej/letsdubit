@@ -1,0 +1,12 @@
+[package]
+name = "dubparty-yt-dlp"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# VideoSource port: downloads part of a linked video by running the yt-dlp program
+# (bundled with the app, with Deno for YouTube's JavaScript and FFmpeg for cutting).
+[dependencies]
+dubparty-core = { path = "../../core" }
+serde_json = "1"

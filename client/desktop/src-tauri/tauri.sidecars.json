@@ -1,0 +1,6 @@
+{
+  "bundle": {
+    "externalBin": ["binaries/yt-dlp", "binaries/deno", "binaries/ffmpeg", "binaries/ffprobe"],
+    "resources": ["THIRD-PARTY.txt"]
+  }
+}

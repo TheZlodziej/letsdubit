@@ -1,0 +1,90 @@
+// DUB-16: New project from a YouTube link, keeping only the part between From and To.
+// Jakub (14 Dec): "YouTube URL in New project, with start and end marks so only that part downloads".
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { App } from "../../client/ui/src/App";
+import { partOf } from "../../client/ui/src/features/projects/NewProjectDialog";
+import { desktop } from "./fakes/platform";
+
+const LINK = "https://youtu.be/dQw4w9WgXcQ";
+
+async function linkDialog() {
+  const d = desktop();
+  render(<App platform={d.platform} />);
+  fireEvent.click(await screen.findByRole("button", { name: "New project" }));
+  const dialog = screen.getByRole("dialog", { name: "New project" });
+  fireEvent.click(within(dialog).getByRole("radio", { name: "YouTube link" }));
+  return { d, dialog };
+}
+const create = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement;
+
+describe("New project from a YouTube link (DUB-16)", () => {
+  it("a pasted link is looked up and shows the video's picture, length and title; Name defaults to the title", async () => {
+    const { d, dialog } = await linkDialog();
+    expect(create(dialog).disabled).toBe(true);
+    fireEvent.paste(within(dialog).getByLabelText("YouTube link"), { clipboardData: { getData: () => LINK } });
+    await within(dialog).findByText("Space Pirates trailer");
+    expect(d.projects.looked).toEqual([LINK]);
+    const box = dialog.querySelector(".drop.picked") as HTMLElement;
+    expect(box.querySelector("img")?.getAttribute("src")).toBe("https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg");
+    expect(within(box).getByText("3:32")).toBeTruthy();
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).placeholder).toBe("Space Pirates trailer");
+    expect((within(dialog).getByLabelText("To") as HTMLInputElement).placeholder).toBe("3:32.0");
+    fireEvent.click(create(dialog));
+    await waitFor(() => expect(d.projects.linked).toEqual([{
+      part: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", lengthMs: 212_000, fromMs: null, toMs: null },
+      name: "Space Pirates trailer", hints: { characters: null, language: null },
+    }]));
+  });
+
+  it("\"with start and end marks so only that part downloads\": From and To are passed on, and bad ones are refused", async () => {
+    const { d, dialog } = await linkDialog();
+    fireEvent.change(within(dialog).getByLabelText("YouTube link"), { target: { value: LINK } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Look up" }));
+    await within(dialog).findByText("Space Pirates trailer");
+    fireEvent.change(within(dialog).getByLabelText("From"), { target: { value: "1:00" } });
+    fireEvent.change(within(dialog).getByLabelText("To"), { target: { value: "0:30" } });
+    expect(within(dialog).getByRole("alert").textContent).toBe("To must be at least 1 second after From");
+    expect(create(dialog).disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText("To"), { target: { value: "1:30.5" } });
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Trailer, middle" } });
+    fireEvent.click(create(dialog));
+    await waitFor(() => expect(d.projects.linked[0]?.part).toEqual({ url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", lengthMs: 212_000, fromMs: 60_000, toMs: 90_500 }));
+    expect(d.projects.linked[0].name).toBe("Trailer, middle");
+  });
+
+  it("a link that isn't a YouTube video, or can't be opened, says why", async () => {
+    const { dialog } = await linkDialog();
+    fireEvent.change(within(dialog).getByLabelText("YouTube link"), { target: { value: "https://vimeo.com/1" } });
+    fireEvent.keyDown(within(dialog).getByLabelText("YouTube link"), { key: "Enter" });
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("Paste a link to a YouTube video");
+    fireEvent.change(within(dialog).getByLabelText("YouTube link"), { target: { value: "https://youtu.be/private0000" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Look up" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("Can't open that video: Video unavailable");
+    expect(create(dialog).disabled).toBe(true);
+  });
+
+  it("the row says it's downloading, with progress, and can't be edited or deleted until it's done", async () => {
+    const { d, dialog } = await linkDialog();
+    fireEvent.paste(within(dialog).getByLabelText("YouTube link"), { clipboardData: { getData: () => LINK } });
+    await within(dialog).findByText("Space Pirates trailer");
+    fireEvent.click(create(dialog));
+    const name = await screen.findByText("Space Pirates trailer", { selector: "[data-name]" });
+    act(() => void d.projects.update("p1", { percent: 37 }));
+    const r = name.closest(".tr") as HTMLElement;
+    expect(within(r).getByText("Downloading from YouTube")).toBeTruthy();
+    expect((within(r).getByRole("progressbar", { name: "Downloading from YouTube" }) as HTMLProgressElement).value).toBe(37);
+    expect(within(r).queryByRole("button", { name: /^Edit/ })).toBeNull();
+    expect((within(r).getByRole("button", { name: /^Delete/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(r.querySelector(".thumb-spin")).toBeTruthy();
+  });
+
+  it("From and To: empty is the start and the end; the part stays inside the video and lasts at least 1 s", () => {
+    expect(partOf("", "", 60_000)).toEqual({ fromMs: null, toMs: null });
+    expect(partOf("0:10", "", 60_000)).toEqual({ fromMs: 10_000, toMs: null });
+    expect(partOf("", "1:00", 60_000)).toEqual({ fromMs: null, toMs: null });
+    expect(partOf("1:00", "", 60_000)).toBe("From is past the end of the video");
+    expect(partOf("", "1:01", 60_000)).toBe("To is past the end of the video");
+    expect(partOf("soon", "", 60_000)).toBe("Type times like 1:23 or 1:23.4");
+  });
+});

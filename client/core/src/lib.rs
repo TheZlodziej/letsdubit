@@ -12,4 +12,5 @@ pub mod script;
 pub mod session;
 pub mod speech;
 pub mod wav;
+pub mod youtube;
 pub mod work;
