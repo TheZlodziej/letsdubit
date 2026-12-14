@@ -33,7 +33,7 @@ Every request, newest first. Status is one of: **Done** (with the commit), **In 
 
 | Request | Status | Notes |
 | --- | --- | --- |
-| YouTube link in New project, with start and end marks so only that part downloads | Not started | Next after DUB-7. Needs a downloader tool (yt-dlp): I'll ask before adding it. |
+| YouTube link in New project, with start and end marks so only that part downloads | In progress | DUB-16 (feat/DUB-16-youtube-import, commit 17cc006). Built and tested with a fake yt-dlp; yt-dlp, Deno and FFmpeg ship with the app. The real download test waits for the OK to fetch them. |
 | Settings don't scroll on a small screen | Done | DUB-7 branch, regression test in tests/ui/regressions.test.ts |
 | Speech model in Settings: no AI model names, just one plain name; no status | Done | Now "Lines recognition model", shows Downloaded (611 MB) or Download; regression test in tests/ui/find-lines.test.tsx |
 | Keep this log | Done | This file |
