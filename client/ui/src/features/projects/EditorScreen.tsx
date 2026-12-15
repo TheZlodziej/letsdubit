@@ -531,7 +531,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
         <button type="button" className="btn pri" disabled={!unsaved || saving || recutting} onClick={() => void save()}>Save</button>
       </footer>
       {clipping && projects && (
-        <ClipDialog project={project} onClose={() => setClipping(false)}
+        <ClipDialog project={live} onClose={() => setClipping(false)}
           onKeep={async (parts) => { await recut(parts); setClipping(false); }} />
       )}
       {askCut && (

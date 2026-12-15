@@ -1,0 +1,45 @@
+// DUB-18: regression tests for the 15 Dec review findings. Each failed before its fix.
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { App } from "../../client/ui/src/App";
+import type { Project, Script } from "../../client/ui/src/ports";
+import { desktop } from "./fakes/platform";
+
+async function editor(p: Project, script?: Script) {
+  const d = desktop();
+  d.projects.rows = [p];
+  if (script) d.projects.scripts[p.id] = script;
+  render(<App platform={d.platform} />);
+  const name = await screen.findByText(p.name, { selector: "[data-name]" });
+  fireEvent.click(within(name.closest(".tr") as HTMLElement).getByRole("button", { name: `Edit ${p.name}` }));
+  await screen.findByLabelText(`${p.name} video`);
+  await waitFor(() => expect(screen.getByRole("listbox", { name: "Characters" })).toBeTruthy());
+  return d;
+}
+
+const pilot: Project = { id: "p", name: "Pilot", lengthMs: 60_000, editedMs: Date.now(), state: "ready", percent: null };
+
+function cutOnTimeline(from: number, to: number) {
+  const o = document.querySelector("[data-original]") as HTMLElement;
+  o.getBoundingClientRect = () => ({ left: 0, right: 2400, top: 0, bottom: 28, width: 2400, height: 28, x: 0, y: 0, toJSON() {} });
+  const ev = (type: string, x: number) => fireEvent(o, new MouseEvent(type, { bubbles: true, clientX: x, button: 0, buttons: type === "pointerup" ? 0 : 1 }));
+  ev("pointerdown", from * 40);
+  ev("pointermove", to * 40);
+  ev("pointerup", to * 40);
+  fireEvent.click(within(screen.getByRole("region", { name: "Timeline" })).getByRole("button", { name: /^Cut out / }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cut and save" }));
+}
+
+describe("Line editor: cutting (DUB-18 review)", () => {
+  it("#2 Clip shows the parts after a cut, not the ones from when the editor opened", async () => {
+    const d = await editor(pilot);
+    cutOnTimeline(10, 20);
+    await screen.findByText("Making the video without the cut parts");
+    act(() => { d.projects.update("p", { state: "ready", percent: null, lengthMs: 50_000, clip: { sourceMs: 60_000, parts: [[0, 10_000], [20_000, 60_000]] } }); });
+    await waitFor(() => expect(screen.queryByText("Making the video without the cut parts")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Clip" }));
+    const dialog = screen.getByRole("dialog", { name: "Parts of the video to keep" });
+    expect(["Part 1 to", "Part 2 from", "Part 2 to"].map((l) => (within(dialog).getByLabelText(l) as HTMLInputElement).value)).toEqual(["0:10", "0:20", "1:00"]);
+  });
+});
