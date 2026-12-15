@@ -63,14 +63,14 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   const [recutting, setRecutting] = useState(false);
   const recut = async (parts: [number, number][]) => {
     const p = await projects.recut(project.id, parts);
-    setCuts([]);
     setLive(p);
     setRecutting(true);
   };
   useEffect(() => {
     if (!recutting || live.state === "copying") return;
     setRecutting(false);
-    if (live.state === "ready") { setLoads((n) => n + 1); setStatus("Saved; the cut parts are gone"); }
+    // A failed cut sends the old row back, still ready, with the reason: the marks stay to try again.
+    if (live.state === "ready" && !live.error) { setCuts([]); setLoads((n) => n + 1); setStatus("Saved; the cut parts are gone"); }
     else setError(live.error ?? "Couldn't make the video without the cut parts. Try again.");
   }, [recutting, live.state, live.error, setStatus]);
   // Characters ticked for Merge or Remove together, like lines.

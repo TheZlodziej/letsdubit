@@ -156,6 +156,7 @@ function Row({ p, a, projects, onMenu }: { p: Project; a: ProjectActions; projec
   const work = p.state === "downloading" ? "Downloading from YouTube" : p.state === "copying" ? "Making playback copy" : p.state === "finding" ? stepName(p.step) : null;
   const note = work ? [work, "var(--muted)"]
     : p.state === "unreadable" ? ["Can't read this video", "var(--rec-text)"]
+    : p.state === "ready" && p.error ? [p.error, "var(--rec-text)"]
     : p.state === "unfinished" ? [p.error || "Unfinished: try again", "var(--warn)"] : null;
   const copying = busy(p);
   return (

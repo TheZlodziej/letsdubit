@@ -43,3 +43,24 @@ describe("Line editor: cutting (DUB-18 review)", () => {
     expect(["Part 1 to", "Part 2 from", "Part 2 to"].map((l) => (within(dialog).getByLabelText(l) as HTMLInputElement).value)).toEqual(["0:10", "0:20", "1:00"]);
   });
 });
+
+describe("Line editor: a failed cut (DUB-18 review)", () => {
+  it("#3 says the cut failed and keeps the marked parts", async () => {
+    const d = await editor(pilot);
+    cutOnTimeline(10, 20);
+    await screen.findByText("Making the video without the cut parts");
+    // The desktop sends the old row back, still ready, with the error.
+    act(() => { d.projects.update("p", { state: "ready", percent: null, error: "The project's copy of the video is missing" }); });
+    await waitFor(() => expect(screen.queryByText("Making the video without the cut parts")).toBeNull());
+    expect(screen.queryByText("Saved; the cut parts are gone")).toBeNull();
+    expect(screen.getByText("The project's copy of the video is missing")).toBeTruthy();
+    expect(document.querySelectorAll("[data-cut]").length).toBeGreaterThan(0);
+  });
+
+  it("#3 the Projects row shows a failed cut's reason", async () => {
+    const d = desktop();
+    d.projects.rows = [{ ...pilot, error: "Can't cut the video: disk full" }];
+    render(<App platform={d.platform} />);
+    expect(await screen.findByText("Can't cut the video: disk full")).toBeTruthy();
+  });
+});
