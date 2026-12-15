@@ -218,7 +218,11 @@ pub fn finish_import(
     p.state = ProjectState::Copying;
     keep_saved_name(store, &mut p)?;
     store.save(&p)?;
-    let done = match store.copy_in(&p.id, &p.source) {
+    // Try again after the copy was made (cut off while finding lines): the picked file may be
+    // gone, and a download is deleted once copied in, so keep the copy the project has.
+    let copied = !p.video.as_os_str().is_empty() && media.length_ms(&p.video).is_some();
+    let video = if copied { Ok(p.video.clone()) } else { store.copy_in(&p.id, &p.source) };
+    let done = match video {
         Err(_) => None,
         Ok(video) => {
             p.video = video;

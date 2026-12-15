@@ -193,6 +193,29 @@ fn a_source_that_is_gone_is_unreadable() {
     assert_eq!(finish_import(&disk, &media, &At(2), p, &mut |_| {}).unwrap().state, ProjectState::Unreadable);
 }
 
+/// DUB-18 #1 (review): a project cut off while finding lines already has its copy of the
+/// video; Try again used to copy from the picked file (or the deleted download) again and
+/// marked the project "Can't read this video".
+#[test]
+fn trying_again_uses_the_copy_already_in_the_project() {
+    let (disk, media) = (Disk::default(), ffmpeg());
+    let p = start_import(&disk, &media, &At(1), &mut Same(1), Path::new("moved.mp4"), None).unwrap();
+    let done = finish_import(&disk, &media, &At(2), p, &mut |_| {}).unwrap();
+    // The picked file was moved away after the import, and the app closed while finding lines.
+    disk.save(&Project { source: "missing.mp4".into(), state: ProjectState::Finding, ..done.clone() }).unwrap();
+    let again = retry_import(&disk, &media, &[], &done.id).unwrap();
+    let redone = finish_import(&disk, &media, &At(3), again, &mut |_| {}).unwrap();
+    assert_eq!((redone.state, redone.video), (ProjectState::Ready, done.video));
+    // A YouTube project: its download is deleted once copied in.
+    let tube = Tube::default();
+    let l = start_link_import(&disk, &media, &At(1), &mut Same(2), link("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), "Rick").unwrap();
+    let got = download_link(&disk, &tube, &At(2), l, &mut |_| true).unwrap();
+    let done = finish_import(&disk, &media, &At(3), got, &mut |_| {}).unwrap();
+    disk.save(&Project { source: "missing.mp4".into(), state: ProjectState::Finding, ..done.clone() }).unwrap();
+    let again = retry_import(&disk, &media, &[], &done.id).unwrap();
+    assert_eq!(finish_import(&disk, &media, &At(4), again, &mut |_| {}).unwrap().state, ProjectState::Ready);
+}
+
 #[test]
 fn ids_are_uuids() {
     let (disk, media) = (Disk::default(), ffmpeg());
