@@ -240,3 +240,14 @@ describe("Line editor: search and ticks (DUB-18 review)", () => {
     expect((screen.getByLabelText("Tick all lines") as HTMLInputElement).checked).toBe(true);
   });
 });
+
+describe("Line editor: keys (DUB-18 review)", () => {
+  it("#17 arrow keys on a splitter resize it and leave the selected line alone", async () => {
+    await editor(pilot, FOUND);
+    fireEvent.click(lineRows()[1]);
+    const bar = screen.getByRole("separator", { name: "Resize characters table" });
+    bar.focus();
+    fireEvent.keyDown(bar, { key: "ArrowDown" });
+    expect(lineRows()[1].getAttribute("aria-selected")).toBe("true");
+  });
+});

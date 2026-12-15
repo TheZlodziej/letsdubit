@@ -305,6 +305,8 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   // Space plays, I and O set In and Out of the selected line.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      // A splitter (or anything else) that used the key already (DUB-18: ↓ on a splitter also picked the next line).
+      if (e.defaultPrevented) return;
       if (document.querySelector("[role=dialog],[role=alertdialog],[role=menu]")) return;
       const z = e.key === "z" || e.key === "Z", y = e.key === "y" || e.key === "Y";
       if ((e.ctrlKey || e.metaKey) && !e.altKey && (z || y)) {
