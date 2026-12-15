@@ -313,6 +313,8 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
       // A splitter (or anything else) that used the key already (DUB-18: ↓ on a splitter also picked the next line).
       if (e.defaultPrevented) return;
       if (document.querySelector("[role=dialog],[role=alertdialog],[role=menu]")) return;
+      // The lines load again once the new video is made: edits now would be lost (DUB-18).
+      if (recutting || live.state === "copying") return;
       const z = e.key === "z" || e.key === "Z", y = e.key === "y" || e.key === "Y";
       if ((e.ctrlKey || e.metaKey) && !e.altKey && (z || y)) {
         // The search box keeps its own undo; everywhere else it's the script's.

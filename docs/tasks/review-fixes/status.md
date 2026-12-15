@@ -23,3 +23,4 @@
 | 19 | Editor layout breaks in a small window | Fixed | Reproduced at 960×600 (the minimum window): lines list 0 px; now 2 rows, video 400 px ([after](editor-960x600.png)); regression "#19" (tests/ui/review-fixes.test.tsx) |
 | 20 | Duplicate character names only refused at Save; error stays after undo | Fixed | Reproduced: "#20" (tests/ui/review-fixes.test.tsx). Also: renaming to the same name no longer adds an undo step |
 | 21 | Save dialog and red/amber marks miss bits under 1 s that a cut drops | Fixed | Reproduced: `partsWithout` drops a 0.5 s bit that `afterCuts` kept; regression "#21" (tests/ui/review-fixes.test.tsx); the marks now use `effectiveCuts` |
+| 22 | Keyboard edits still work while the new video is made | Fixed | Reproduced: "#22" (tests/ui/review-fixes.test.tsx), ↓ moved the selection under the cover |

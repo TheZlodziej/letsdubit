@@ -320,3 +320,18 @@ describe("Cut preview matches the cut (DUB-18 review)", () => {
     expect(effectiveCuts([[0, 10_000], [40_000, 60_000]], [[5_000, 9_500]])).toEqual([[5_000, 10_000]]);
   });
 });
+
+describe("Line editor: while the new video is made (DUB-18 review)", () => {
+  it("#22 keys don't edit the lines under the Making the video cover", async () => {
+    await editor(pilot, FOUND);
+    fireEvent.click(lineRows()[1]);
+    cutOnTimeline(30, 40);
+    await screen.findByText("Making the video without the cut parts");
+    fireEvent.keyDown(document.body, { key: "o" });
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    expect(lineRows()[1].getAttribute("aria-selected")).toBe("true");
+    // O would have moved line 2's Out to the playhead (0:00).
+    expect(screen.getAllByText("Reactor at ninety.").length).toBeGreaterThan(0);
+    expect(lineRows()).toHaveLength(4);
+  });
+});
