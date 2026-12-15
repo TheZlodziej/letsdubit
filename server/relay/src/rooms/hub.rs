@@ -34,6 +34,9 @@ struct Lobby {
     host_away_since: Option<Instant>,
     players: BTreeMap<PeerId, Player>,
     next_peer: PeerId,
+    /// Names of players removed while they were away: their app rejoins by name when it
+    /// gets through, and is told it was removed instead (once; then the name is free).
+    removed: Vec<String>,
 }
 
 impl Lobby {
@@ -152,7 +155,7 @@ impl<R: Random> Hub<R> {
         let host_token = self.new_token();
         self.lobbies.insert(
             code.clone(),
-            Lobby { host_token: host_token.clone(), host: Some(conn), host_away_since: None, players: BTreeMap::new(), next_peer: 1 },
+            Lobby { host_token: host_token.clone(), host: Some(conn), host_away_since: None, players: BTreeMap::new(), next_peer: 1, removed: Vec::new() },
         );
         self.members.insert(conn, (code.clone(), HOST));
         vec![Out::Send(conn, RelayFrame::LobbyCreated { code, host_token })]
@@ -194,6 +197,10 @@ impl<R: Random> Hub<R> {
         let Some(lobby) = self.lobbies.get_mut(&code) else { return Self::error(conn, ErrorCode::NoSuchLobby) };
         let Ok(name) = validate_name(name) else { return Self::error(conn, ErrorCode::NameInvalid) };
         let key = name_key(&name);
+        if let Some(i) = lobby.removed.iter().position(|k| *k == key) {
+            lobby.removed.remove(i);
+            return vec![Out::Send(conn, RelayFrame::Kicked), Out::Close(conn)];
+        }
         let existing = lobby.players.iter_mut().find(|(_, p)| name_key(&p.name) == key);
         let (peer, rejoined) = match existing {
             Some((_, p)) if p.conn.is_some() => return Self::error(conn, ErrorCode::NameTaken),
@@ -253,6 +260,8 @@ impl<R: Random> Hub<R> {
             self.members.remove(&c);
             out.push(Out::Send(c, RelayFrame::Kicked));
             out.push(Out::Close(c));
+        } else {
+            lobby.removed.push(name_key(&player.name));
         }
         out
     }
@@ -446,6 +455,21 @@ mod tests {
             vec![Out::Send(1, RelayFrame::PeerLeft { peer: 1 }), Out::Send(2, RelayFrame::Kicked), Out::Close(2)]
         );
         assert!(matches!(join(&mut h, 3, &code, "Ola", now)[0], Out::Send(3, RelayFrame::Joined { rejoined: false, .. })));
+    }
+
+    /// DUB-18 #5 (review): a player removed while away rejoined as a new player when their
+    /// connection came back, and never heard they were removed.
+    #[test]
+    fn a_player_removed_while_away_is_told_when_they_come_back() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        join(&mut h, 2, &code, "Ola", now);
+        h.on_disconnect(2, now);
+        assert_eq!(frame(&mut h, 1, ClientFrame::Kick { peer: 1 }, now), vec![Out::Send(1, RelayFrame::PeerLeft { peer: 1 })]);
+        assert_eq!(join(&mut h, 3, &code, "ola", now), vec![Out::Send(3, RelayFrame::Kicked), Out::Close(3)]);
+        // Then the name is free again.
+        assert!(matches!(join(&mut h, 4, &code, "Ola", now)[0], Out::Send(4, RelayFrame::Joined { rejoined: false, .. })));
     }
 
     #[test]
