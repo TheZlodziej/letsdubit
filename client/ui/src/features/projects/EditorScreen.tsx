@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNote } from "../../components/useNote";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
+import { Menu, type MenuItem } from "../../components/Menu";
 import type { Character, Line, Project, ProjectsPort, Script } from "../../ports";
 import { Splitter } from "../editor/Splitter";
 import { Timeline } from "../editor/Timeline";
 import {
-  addCharacter, addLine, clock, mergeCharacters, mergeWithNext, parseClock, removeCharacter, removeLine, renameCharacter, sameScript, setColour, setIn, setOut,
+  addCharacter, addLine, clock, mergeCharacters, mergeLines, mergeWithNext, removeLines, parseClock, removeCharacter, removeLine, renameCharacter, sameScript, setColour, setIn, setOut,
   splitLine, updateLine,
 } from "../editor/script";
 import { length } from "./format";
@@ -28,6 +29,8 @@ function loadSizes(): Sizes {
  * The line editor (canvas: Line editor): characters, lines, the video, the
  * selected line and the timeline. Edits are a draft until Save.
  */
+const LINE_COLS = "24px 32px 88px 100px minmax(0, 1fr)";
+
 export function EditorScreen({ project, projects, onDirty, onBack }: {
   project: Project; projects: ProjectsPort; onDirty: (dirty: boolean) => void; onBack: () => void;
 }) {
@@ -38,6 +41,9 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   const [saved, setSaved] = useState<Script | null>(null);
   const [script, setScript] = useState<Script>(EMPTY);
   const [selLine, setSelLine] = useState<string | null>(null);
+  // Lines ticked for Merge or Remove together (Ctrl+click, Shift+click or the boxes).
+  const [ticked, setTicked] = useState<string[]>([]);
+  const [menu, setMenu] = useState<{ x: number; y: number; label: string; items: MenuItem[] } | null>(null);
   const [selChar, setSelChar] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
@@ -152,6 +158,29 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
     setStatus(back ? "Undone (Ctrl+Y to redo)" : "Redone");
   };
   const pick = (l: Line) => { setSelLine(l.id); if (l.character) setSelChar(l.character); seek(l.startMs); };
+  const tick = (l: Line) => setTicked((t) => {
+    // The selected line joins the first tick, so Ctrl+click on a second line ticks both.
+    const base = t.length === 0 && selLine && selLine !== l.id ? [selLine] : t;
+    return base.includes(l.id) ? base.filter((x) => x !== l.id) : [...base, l.id];
+  });
+  const tickTo = (l: Line) => {
+    const a = lines.findIndex((x) => x.id === selLine), b = lines.indexOf(l);
+    if (a < 0) return tick(l);
+    setTicked(lines.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.id));
+  };
+  const charMenu = (x: number, y: number, c: Character) => setMenu({
+    x, y, label: `Actions for ${c.name}`, items: [
+      { label: "Rename", icon: "edit", onSelect: () => { setSelChar(c.id); setRenaming(c.id); } },
+      { label: "Change colour", icon: "palette", onSelect: () => pickColour(c) },
+      ...script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: `Merge into ${o.name}`, icon: "merge" as const, onSelect: () => mergeChar(c, o) })),
+      { label: "Remove", icon: "trash", danger: true, onSelect: () => onRemoveCharacter(c.id) },
+    ],
+  });
+  const mergeChar = (from: Character, into: Character) => {
+    edit(mergeCharacters(script, from.id, into.id));
+    setSelChar(into.id);
+    setStatus(`Merged ${from.name} into ${into.name}`);
+  };
   const step = (d: number) => { const l = lines[at + d]; if (l) pick(l); };
 
   const onAddCharacter = () => {
@@ -176,10 +205,24 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
     if (made) { edit(made[0]); setSelLine(made[1].id); }
   };
   const mergeNext = (l: Line | null = line) => {
+    if (ticked.length >= 2) {
+      const s = mergeLines(script, ticked);
+      const first = script.lines.find((x) => ticked.includes(x.id));
+      if (s && first) { edit(s); setSelLine(first.id); setTicked([]); setStatus(`Merged ${ticked.length} lines`); }
+      return;
+    }
     const s = l && mergeWithNext(script, l.id);
     if (s && l) { edit(s); setSelLine(l.id); }
   };
   const remove = (l: Line | null = line) => {
+    if (ticked.length >= 2) {
+      const left = lines.filter((x) => !ticked.includes(x.id));
+      edit(removeLines(script, ticked));
+      setSelLine(left.find((x) => x.startMs >= (line?.startMs ?? 0))?.id ?? left[left.length - 1]?.id ?? null);
+      setStatus(`Removed ${ticked.length} lines`);
+      setTicked([]);
+      return;
+    }
     if (!l) return;
     const i = lines.indexOf(l);
     const next = lines[i + 1] ?? lines[i - 1];
@@ -244,6 +287,11 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
             <div className="phd"><span>Characters</span><span className="lbl" style={{ fontWeight: 400 }}>{script.characters.length}</span></div>
             <div className="ed-tools">
               <span style={{ flex: 1 }} />
+              <button type="button" className="tb" disabled={!ch || script.characters.length < 2} aria-label="Merge character" aria-haspopup="menu"
+                title="Give the character's lines to another one and remove it"
+                onClick={(e) => { if (!ch) return; const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4, label: `Merge ${ch.name} into`, items: script.characters.filter((o) => o.id !== ch.id).map((o) => ({ label: `Merge into ${o.name}`, icon: "merge" as const, onSelect: () => mergeChar(ch, o) })) }); }}>
+                <Icon name="merge" />Merge
+              </button>
               <button type="button" className="tb" onClick={onAddCharacter} aria-label="Add character"><Icon name="plus" />Add</button>
               <button type="button" className="tb" disabled={!ch} onClick={() => ch && onRemoveCharacter(ch.id)} aria-label="Remove character"><Icon name="trash" />Remove</button>
             </div>
@@ -251,7 +299,8 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
             <div role="listbox" aria-label="Characters" className="ed-chars">
               {script.characters.map((c, i) => (
                 <div key={c.id} role="option" aria-selected={c.id === selChar} className="ed-row" style={{ gridTemplateColumns: "36px 64px minmax(0, 1fr)" }}
-                  onClick={() => setSelChar(c.id)}>
+                  onClick={() => setSelChar(c.id)}
+                  onContextMenu={(e) => { e.preventDefault(); setSelChar(c.id); charMenu(e.clientX, e.clientY, c); }}>
                   <span className="mono" style={{ color: "var(--muted)" }}>{i + 1}</span>
                   <input type="color" id={`colour-${c.id}`} className="swatch" aria-label={`Colour of ${c.name}`} title="Change colour" value={c.colour.toLowerCase()}
                     onClick={(e) => e.stopPropagation()} onChange={(e) => edit(setColour(script, c.id, e.target.value))} />
@@ -282,21 +331,29 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
             </div>
             <span style={{ flex: 1 }} />
             <button type="button" className="tb" disabled={!canSplit} onClick={() => split()} title="Split the line at the playhead"><Icon name="split" />Split</button>
-            <button type="button" className="tb" disabled={!line || at >= lines.length - 1} onClick={() => mergeNext()} title="Merge the line with the next one"><Icon name="merge" />Merge</button>
+            <button type="button" className="tb" disabled={ticked.length < 2 && (!line || at >= lines.length - 1)} onClick={() => mergeNext()}
+              title={ticked.length >= 2 ? "Merge the ticked lines into one" : "Merge the line with the next one (tick lines to merge several)"}><Icon name="merge" />{ticked.length >= 2 ? `Merge ${ticked.length}` : "Merge"}</button>
             <button type="button" className="tb" onClick={() => addAt(selChar ?? line?.character ?? null, time)} disabled={lengthMs < 200} aria-label="Add line"><Icon name="plus" />Add</button>
-            <button type="button" className="tb" disabled={!line} aria-label="Remove line" onClick={() => remove()}><Icon name="trash" />Remove</button>
+            <button type="button" className="tb" disabled={!line && ticked.length < 2} aria-label={ticked.length >= 2 ? `Remove ${ticked.length} lines` : "Remove line"} onClick={() => remove()}><Icon name="trash" />{ticked.length >= 2 ? `Remove ${ticked.length}` : "Remove"}</button>
           </div>
-          <div className="th" style={{ gridTemplateColumns: "36px 96px 104px minmax(0, 1fr)" }}><span>#</span><span>In</span><span>Character</span><span>Text</span></div>
+          <div className="th" style={{ gridTemplateColumns: LINE_COLS }}>
+            <input type="checkbox" className="tick" aria-label="Tick all lines" checked={lines.length > 0 && ticked.length === lines.length}
+              onChange={(e) => setTicked(e.target.checked ? lines.map((l) => l.id) : [])} />
+            <span>#</span><span>In</span><span>Character</span><span>Text</span>
+          </div>
           <div role="listbox" aria-label="Lines" className="ed-lines">
             {shown.map(({ l, n }) => {
               const c = who(l.character);
               return (
-                <button key={l.id} type="button" role="option" aria-selected={l.id === selLine} className="ed-row" style={{ gridTemplateColumns: "36px 96px 104px minmax(0, 1fr)" }} onClick={() => pick(l)}>
+                <div key={l.id} role="option" tabIndex={-1} aria-selected={l.id === selLine} data-ticked={ticked.includes(l.id) || undefined} className="ed-row" style={{ gridTemplateColumns: LINE_COLS }}
+                  onClick={(e) => { if (e.ctrlKey || e.metaKey) tick(l); else if (e.shiftKey) tickTo(l); else { setTicked([]); pick(l); } }}>
+                  <input type="checkbox" className="tick" aria-label={`Tick line ${n}`} checked={ticked.includes(l.id)}
+                    onClick={(e) => e.stopPropagation()} onChange={() => tick(l)} />
                   <span className="mono" style={{ color: "var(--muted)" }}>{n}</span>
                   <span className="mono" style={{ color: "var(--text-2)" }}>{clock(l.startMs)}</span>
                   <span className="ed-cut" style={{ color: c?.colour ?? "var(--muted)", fontWeight: 500 }}>{c?.name ?? "Nobody"}</span>
                   <span className="ed-cut" style={{ color: l.text ? undefined : "var(--muted)" }}>{l.text || "No text"}</span>
-                </button>
+                </div>
               );
             })}
             {lines.length === 0 && (
@@ -368,6 +425,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
         <button type="button" className="btn" disabled={!dirty || saving} onClick={discard}>Discard</button>
         <button type="button" className="btn pri" disabled={!dirty || saving} onClick={() => void save()}>Save</button>
       </footer>
+      {menu && <Menu label={menu.label} at={menu} items={menu.items} onClose={() => setMenu(null)} />}
       {asked && (
         <ConfirmDialog title={`Remove ${asked.name}?`} yes="Remove character" no="Cancel"
           onYes={() => { edit(removeCharacter(script, asked.id)); setSelChar(null); setAsking(null); }} onNo={() => setAsking(null)}>

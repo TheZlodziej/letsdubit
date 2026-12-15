@@ -630,4 +630,38 @@ describe("Feedback, 15 Dec afternoon (Jakub)", () => {
     expect(bar().textContent).toBe("Redone · Not saved");
     await waitFor(() => expect(bar().textContent).toBe("Not saved"), { timeout: 5000 });
   }, 10000);
+
+  it("\"table has checkboxes for multiple selection [delete merge]\": tick lines (box, Ctrl+click or Shift+click), then Merge or Remove them together", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(within(lines()[0]).getByLabelText("Tick line 1"));
+    fireEvent.click(lines()[2], { ctrlKey: true });
+    expect(screen.getByRole("button", { name: "Merge 2" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Merge 2" }));
+    expect(lines()).toHaveLength(2);
+    expect(lines()[0].textContent).toContain("Hold the course, Bolt. Ha!");
+    // Undo brings them back; Shift+click ticks a run, and Remove takes them all.
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(lines()).toHaveLength(3);
+    fireEvent.click(lines()[0]);
+    fireEvent.click(lines()[2], { shiftKey: true });
+    expect(lines().filter((o) => o.hasAttribute("data-ticked"))).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Remove 3 lines" }));
+    expect(lines()).toHaveLength(0);
+  });
+
+  it("Merge voices from the characters table: a Merge button and a right-click menu", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(chars()[1]);
+    fireEvent.click(screen.getByRole("button", { name: "Merge character" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "Merge Bolt into" })).getByRole("menuitem", { name: "Merge into Vela" }));
+    expect(chars().map((c) => c.textContent)).toEqual([expect.stringContaining("Vela")]);
+    expect(lines()[1].textContent).toContain("Vela");
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    fireEvent.contextMenu(chars()[0]);
+    const menu = screen.getByRole("menu", { name: "Actions for Vela" });
+    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename", "Change colour", "Merge into Bolt", "Remove"]);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Merge into Bolt" }));
+    expect(chars()).toHaveLength(1);
+    expect(lines()[0].textContent).toContain("Bolt");
+  });
 });

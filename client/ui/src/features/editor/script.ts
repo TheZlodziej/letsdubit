@@ -115,6 +115,28 @@ export function mergeWithNext(s: Script, id: string): Script | null {
   return { ...s, lines: s.lines.filter((x) => x.id !== b.id).map((x) => (x.id === a.id ? joined : x)) };
 }
 
+/**
+ * Joins the picked lines into the first of them: from the earliest In to the
+ * latest Out, texts in time order. Lines not picked stay as they are.
+ */
+export function mergeLines(s: Script, ids: string[]): Script | null {
+  const picked = s.lines.filter((l) => ids.includes(l.id));
+  if (picked.length < 2) return null;
+  const [first] = picked;
+  const joined = {
+    ...first,
+    character: picked.find((l) => l.character)?.character ?? null,
+    startMs: Math.min(...picked.map((l) => l.startMs)),
+    endMs: Math.max(...picked.map((l) => l.endMs)),
+    text: picked.map((l) => l.text).filter(Boolean).join(" "),
+  };
+  return { ...s, lines: sorted(s.lines.filter((l) => l.id === first.id || !ids.includes(l.id)).map((l) => (l.id === first.id ? joined : l))) };
+}
+
+export function removeLines(s: Script, ids: string[]): Script {
+  return { ...s, lines: s.lines.filter((l) => !ids.includes(l.id)) };
+}
+
 /** The nearest edge of another line, or the playhead, within `withinMs`; else `ms`. */
 export function snap(s: Script, ms: number, skip: string, playheadMs: number, withinMs: number): number {
   let best = ms, gap = withinMs;
