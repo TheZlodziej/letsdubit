@@ -53,6 +53,9 @@ pub trait ProjectStore {
     /// Copies the picked video into the project's folder; returns where it went.
     fn copy_in(&self, id: &str, source: &Path) -> io::Result<PathBuf>;
     fn proxy_path(&self, id: &str) -> PathBuf;
+    /// Puts a newly made playback copy (written to `made`) in place of the old one, and drops
+    /// what was made from the old one (picture, waveform).
+    fn swap_proxy(&self, id: &str, made: &Path) -> io::Result<()>;
     /// Where a file the app can always make again (picture, waveform) goes.
     fn cache_path(&self, id: &str, name: &str) -> PathBuf;
     /// The project's characters and lines; empty when none were saved.
@@ -65,8 +68,9 @@ pub trait Media {
     fn available(&self) -> bool;
     /// `None` when the file is not a video it can read.
     fn length_ms(&self, video: &Path) -> Option<u64>;
-    /// Writes the playback copy, calling `progress` with 0 to 100.
-    fn make_proxy(&self, video: &Path, out: &Path, length_ms: u64, progress: &mut dyn FnMut(u8)) -> io::Result<()>;
+    /// Writes the playback copy of `parts` of the video (ms spans, in order, played one after
+    /// another; the whole video is one part), calling `progress` with 0 to 100.
+    fn make_proxy(&self, video: &Path, out: &Path, parts: &[crate::clip::Span], progress: &mut dyn FnMut(u8)) -> io::Result<()>;
     /// Writes one frame, at `at_ms`, as a small JPEG.
     fn picture(&self, video: &Path, at_ms: u64, out: &Path) -> io::Result<()>;
     /// Writes how loud the sound is: one byte (0 to 255) per 1/`per_second` s.

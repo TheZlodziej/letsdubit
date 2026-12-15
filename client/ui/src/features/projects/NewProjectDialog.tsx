@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
-import { VIDEO_EXTENSIONS, type FindHints, type LinkPart, type LinkPreview, type PickerPort, type SpeechPort, type VideoPreview } from "../../ports";
+import { VIDEO_EXTENSIONS, type FindHints, type LinkPart, type LinkPreview, type Part, type PickerPort, type SpeechPort, type VideoPreview } from "../../ports";
 import { length } from "./format";
 import { ClipTime } from "./ClipTime";
 import { SpeechModel } from "../speech/SpeechModel";
@@ -28,7 +28,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
   picker: PickerPort; speech?: SpeechPort; preview?: (path: string) => Promise<VideoPreview>;
   lookLink?: (text: string) => Promise<LinkPreview>;
   readClipboard?: () => Promise<string>;
-  createFromLink?: (part: LinkPart, name: string, hints: FindHints) => Promise<void>; create: (path: string, name: string | undefined, hints: FindHints) => Promise<void>; onClose: () => void;
+  createFromLink?: (part: LinkPart, name: string, hints: FindHints) => Promise<void>; create: (path: string, name: string | undefined, hints: FindHints, part?: Part) => Promise<void>; onClose: () => void;
 }) {
   const [model, setModel] = useState<boolean | null>(speech ? null : true);
   const [characters, setCharacters] = useState("");
@@ -44,7 +44,9 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
   const [looking, setLooking] = useState(false);
   const [from, setFrom] = useState<number | null>(null);
   const [to, setTo] = useState<number | null>(null);
-  const part = linked ? partOf(from, to, linked.lengthMs) : null;
+  // From and To work the same for a link and a picked file.
+  const partLength = source === "link" ? linked?.lengthMs ?? null : video && look ? look.lengthMs : null;
+  const part = partLength ? partOf(from, to, partLength) : null;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
@@ -73,6 +75,8 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
       if (asked.current !== path) return;
       setVideo(path);
       setLook(p);
+      setFrom(null);
+      setTo(null);
     } catch (e) {
       if (asked.current === path) setError(`${fileName(path)}: ${String(e)}. Pick another video.`);
     } finally {
@@ -140,11 +144,12 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
       try { await createFromLink({ url: linked.url, lengthMs: linked.lengthMs, ...part }, name.trim() || linked.title, hints()); onClose(); } catch (err) { setError(String(err)); } finally { setBusy(false); }
       return;
     }
-    if (!video) return;
+    if (!video || typeof part === "string") return;
     setBusy(true);
-    try { await create(video, name.trim() || undefined, hints()); onClose(); } catch (err) { setError(String(err)); } finally { setBusy(false); }
+    const cut = part && (part.fromMs !== null || part.toMs !== null) ? part : undefined;
+    try { await create(video, name.trim() || undefined, hints(), cut); onClose(); } catch (err) { setError(String(err)); } finally { setBusy(false); }
   };
-  const ready = source === "link" ? !!linked && typeof part === "object" : !!video && !checking;
+  const ready = source === "link" ? !!linked && typeof part === "object" : !!video && !checking && typeof part !== "string";
 
   return (
     <div className="overlay">
@@ -218,21 +223,21 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
             </div>
           )}
         </div>
-        {source === "link" && linked && (
+        {partLength && (
           <div style={{ display: "flex", gap: 12 }}>
             <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
               <label className="ilb" htmlFor="new-from">From</label>
               <ClipTime id="new-from" value={from} onChange={setFrom} empty={0}
-                min={0} max={Math.max(0, (to ?? linked.lengthMs) - 1000)} />
+                min={0} max={Math.max(0, (to ?? partLength) - 1000)} />
             </div>
             <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
               <label className="ilb" htmlFor="new-to">To</label>
-              <ClipTime id="new-to" value={to} onChange={setTo} empty={linked.lengthMs}
-                min={Math.min(linked.lengthMs, (from ?? 0) + 1000)} max={linked.lengthMs} />
+              <ClipTime id="new-to" value={to} onChange={setTo} empty={partLength}
+                min={Math.min(partLength, (from ?? 0) + 1000)} max={partLength} />
             </div>
           </div>
         )}
-        {source === "link" && typeof part === "string" && (from !== null || to !== null) && <span role="alert" className="err" style={{ margin: "-8px 0 16px" }}>{part}</span>}
+        {typeof part === "string" && (from !== null || to !== null) && <span role="alert" className="err" style={{ margin: "-8px 0 16px" }}>{part}</span>}
         <div style={{ display: "flex", gap: 12 }}>
           <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
             <label className="ilb" htmlFor="new-chars">Characters</label>

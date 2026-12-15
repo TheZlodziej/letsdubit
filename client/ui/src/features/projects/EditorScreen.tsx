@@ -3,6 +3,7 @@ import { useNote } from "../../components/useNote";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
+import { ClipDialog } from "./ClipDialog";
 import type { Character, Line, Project, ProjectsPort, Script } from "../../ports";
 import { Splitter } from "../editor/Splitter";
 import { Timeline } from "../editor/Timeline";
@@ -44,6 +45,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   // Lines ticked for Merge or Remove together (Ctrl+click, Shift+click or the boxes).
   const [ticked, setTicked] = useState<string[]>([]);
   const [menu, setMenu] = useState<{ x: number; y: number; label: string; items: MenuItem[] } | null>(null);
+  const [clipping, setClipping] = useState(false);
   const [selChar, setSelChar] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
@@ -389,6 +391,8 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
             <span className="mono" data-time style={{ marginLeft: 8, color: "#FFFFFF" }}>{clock(time)}</span>
             <span className="mono" style={{ color: "#7D8592" }}>&nbsp;/ {length(project.lengthMs)}</span>
             <span style={{ flex: 1 }} />
+            <button type="button" className="tb stage-tb" disabled={dirty || !projects} onClick={() => setClipping(true)}
+              title={dirty ? "Save your changes first" : "Change the clip's start and end, or cut parts out"}><Icon name="split" />Clip</button>
             <button type="button" className="tp" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} aria-pressed={muted} onClick={() => setMuted((m) => !m)}
               style={{ color: muted ? "#FF8A93" : undefined }}><Icon name={muted ? "mute" : "volume"} /></button>
             <input type="range" aria-label="Volume" min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => setVolume(Number(e.target.value))} style={{ width: 96 }} />
@@ -425,6 +429,10 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
         <button type="button" className="btn" disabled={!dirty || saving} onClick={discard}>Discard</button>
         <button type="button" className="btn pri" disabled={!dirty || saving} onClick={() => void save()}>Save</button>
       </footer>
+      {clipping && projects && (
+        <ClipDialog project={project} onClose={() => setClipping(false)}
+          onKeep={async (parts) => { await projects.recut(project.id, parts); onBack(); }} />
+      )}
       {menu && <Menu label={menu.label} at={menu} items={menu.items} onClose={() => setMenu(null)} />}
       {asked && (
         <ConfirmDialog title={`Remove ${asked.name}?`} yes="Remove character" no="Cancel"

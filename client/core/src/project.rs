@@ -1,5 +1,6 @@
 //! Projects: a video the host imported, with its playback copy (the proxy).
 
+use crate::clip::{check_parts, move_lines, playback_ms, Clip, ClipError, Span};
 use crate::ports::{Clock, Media, ProjectStore, Random, VideoSource};
 use crate::profile::new_install_id;
 use std::io;
@@ -33,6 +34,8 @@ pub struct Project {
     pub state: ProjectState,
     /// Where it was downloaded from, for a project made from a link.
     pub link: Option<Link>,
+    /// The parts of the video kept (DUB-17); `None` keeps all of it.
+    pub clip: Option<Clip>,
 }
 
 /// A video link (as `youtube::parse_link` gives it) and the part kept.
@@ -96,6 +99,24 @@ pub fn name_from_file(path: &Path) -> String {
     path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
+/// `start_import` keeping only `part` (From, To) of the video; the rest is cut when it's copied.
+pub fn start_import_part(
+    store: &impl ProjectStore,
+    media: &impl Media,
+    clock: &impl Clock,
+    random: &mut impl Random,
+    source: &Path,
+    name: Option<&str>,
+    part: Option<Span>,
+) -> Result<Project, ImportError> {
+    let mut p = start_import(store, media, clock, random, source, name)?;
+    if let Some(part) = part {
+        p.clip = Some(Clip { source_ms: 0, parts: vec![part] });
+        store.save(&p).map_err(ImportError::Io)?;
+    }
+    Ok(p)
+}
+
 /// Saves a new project that is still copying, so it can be listed at once.
 pub fn start_import(
     store: &impl ProjectStore,
@@ -121,6 +142,7 @@ pub fn start_import(
         edited_ms: clock.now_ms(),
         state: ProjectState::Copying,
         link: None,
+        clip: None,
     };
     store.save(&p).map_err(ImportError::Io)?;
     Ok(p)
@@ -153,6 +175,7 @@ pub fn start_link_import(
         edited_ms: clock.now_ms(),
         state: ProjectState::Downloading,
         link: Some(link),
+        clip: None,
     };
     store.save(&p).map_err(ImportError::Io)?;
     Ok(p)
@@ -202,8 +225,12 @@ pub fn finish_import(
             match media.length_ms(&p.video) {
                 None => None,
                 Some(len) => {
-                    p.length_ms = Some(len);
-                    media.make_proxy(&p.video, &store.proxy_path(&p.id), len, progress).ok()
+                    // The part picked at import, when it fits the video; else all of it.
+                    let whole = vec![(0, len)];
+                    let parts = p.clip.as_ref().and_then(|c| check_parts(&c.parts, len).ok()).unwrap_or_else(|| whole.clone());
+                    p.clip = (parts != whole).then(|| Clip { source_ms: len, parts: parts.clone() });
+                    p.length_ms = Some(playback_ms(&parts));
+                    media.make_proxy(&p.video, &store.proxy_path(&p.id), &parts, progress).ok()
                 }
             }
         }
@@ -296,4 +323,41 @@ pub fn preview_video(media: &impl Media, video: &Path, out: &Path) -> Option<(u6
 /// The sound's loudness, made once: `WAVEFORM_PER_SECOND` bytes per second.
 pub fn project_waveform(store: &impl ProjectStore, media: &impl Media, id: &str) -> io::Result<PathBuf> {
     cached(store, id, "waveform.bin", |v, out| media.waveform(v, WAVEFORM_PER_SECOND, out))
+}
+
+#[derive(Debug)]
+pub enum RecutError {
+    Parts(ClipError),
+    /// The copy of the whole video isn't in the project's folder.
+    VideoMissing,
+    Gone,
+    Io(io::Error),
+}
+
+/// Makes the playback copy again from `parts` of the whole video (slow: run it off the UI),
+/// moves the lines with the video and saves both. A failure keeps the old copy and lines.
+pub fn recut(
+    store: &impl ProjectStore,
+    media: &impl Media,
+    clock: &impl Clock,
+    id: &str,
+    parts: &[Span],
+    progress: &mut dyn FnMut(u8),
+) -> Result<Project, RecutError> {
+    let mut p = store.list().map_err(RecutError::Io)?.into_iter().find(|p| p.id == id).ok_or(RecutError::Gone)?;
+    let source_ms = media.length_ms(&p.video).ok_or(RecutError::VideoMissing)?;
+    let whole = vec![(0, source_ms)];
+    let old = p.clip.as_ref().map_or_else(|| whole.clone(), |c| c.parts.clone());
+    let new = check_parts(parts, source_ms).map_err(RecutError::Parts)?;
+    let proxy = store.proxy_path(id);
+    let tmp = proxy.with_extension("new.mp4");
+    media.make_proxy(&p.video, &tmp, &new, progress).map_err(RecutError::Io)?;
+    let script = store.load_script(id).map_err(RecutError::Io)?;
+    store.swap_proxy(id, &tmp).map_err(RecutError::Io)?;
+    store.save_script(id, &move_lines(&script, &old, &new)).map_err(RecutError::Io)?;
+    p.clip = (new != whole).then(|| Clip { source_ms, parts: new.clone() });
+    p.length_ms = Some(playback_ms(&new));
+    p.edited_ms = clock.now_ms();
+    store.save(&p).map_err(RecutError::Io)?;
+    Ok(p)
 }

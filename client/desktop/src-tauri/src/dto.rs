@@ -62,6 +62,16 @@ pub struct ProjectDto {
     /// Why it's unfinished, right after it failed.
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
+    /// The parts of the whole video kept, when it was cut (DUB-17).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    clip: Option<ClipDto>,
+}
+
+#[derive(serde::Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipDto {
+    source_ms: u64,
+    parts: Vec<[u64; 2]>,
 }
 
 impl ProjectDto {
@@ -75,7 +85,8 @@ impl ProjectDto {
             Unreadable => "unreadable",
             Unfinished => "unfinished",
         };
-        Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent, characters: None, lines: None, step: None, error: None }
+        Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent, characters: None, lines: None, step: None, error: None,
+            clip: p.clip.as_ref().map(|c| ClipDto { source_ms: c.source_ms, parts: c.parts.iter().map(|&(a, b)| [a, b]).collect() }) }
     }
 
     pub fn with_error(mut self, error: Option<String>) -> Self {

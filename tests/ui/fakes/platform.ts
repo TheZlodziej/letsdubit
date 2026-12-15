@@ -1,7 +1,7 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechPort, FindHints, LinkPart } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechPort, FindHints, LinkPart, Part } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -99,9 +99,18 @@ export class FakeProjects implements ProjectsPort {
   }
   /** Hints given to create(), in order. */
   hints: (FindHints | undefined)[] = [];
-  async create(path: string, given?: string, hints?: FindHints) {
+  /** Parts given to create(), in order. */
+  parts: (Part | undefined)[] = [];
+  /** recut() calls, in order. */
+  recuts: { id: string; parts: [number, number][] }[] = [];
+  async recut(id: string, parts: [number, number][]) {
+    this.recuts.push({ id, parts });
+    return this.update(id, { state: "copying", percent: 0 });
+  }
+  async create(path: string, given?: string, hints?: FindHints, part?: Part) {
     if (this.failCreate) throw this.failCreate;
     this.created.push(path);
+    this.parts.push(part);
     this.names.push(given);
     this.hints.push(hints);
     const name = given ?? path.split(/[\\/]/).pop()!.replace(/\.[^.]*$/, "");

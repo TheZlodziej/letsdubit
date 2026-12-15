@@ -2,6 +2,7 @@
 //! `original.<ext>`, `proxy.mp4` and `script.json`.
 
 use dubparty_core::ports::ProjectStore;
+use dubparty_core::clip::Clip;
 use dubparty_core::project::{Link, Project, ProjectState};
 use dubparty_core::script::{Character, Line, Script};
 use serde::{Deserialize, Serialize};
@@ -71,6 +72,17 @@ struct Stored {
     /// A project made from a link (DUB-16).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     link: Option<StoredLink>,
+    /// The parts of the video kept (DUB-17).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    clip: Option<StoredClip>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct StoredClip {
+    source_ms: u64,
+    /// [from, to] in ms of the whole video.
+    parts: Vec<[u64; 2]>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -172,7 +184,8 @@ impl ProjectStore for ProjectFolder {
             let Ok(s) = serde_json::from_str::<Stored>(&text) else { continue };
             let video = if s.video.as_os_str().is_empty() { PathBuf::new() } else { dir.join(&s.video) };
             out.push(Project { id: s.id, name: s.name, source: s.source, video, length_ms: s.length_ms, edited_ms: s.edited_ms, state: state_from(&s.state),
-                link: s.link.map(|l| Link { url: l.url, from_ms: l.from_ms, to_ms: l.to_ms }) });
+                link: s.link.map(|l| Link { url: l.url, from_ms: l.from_ms, to_ms: l.to_ms }),
+                clip: s.clip.map(|c| Clip { source_ms: c.source_ms, parts: c.parts.into_iter().map(|[a, b]| (a, b)).collect() }) });
         }
         Ok(out)
     }
@@ -191,6 +204,7 @@ impl ProjectStore for ProjectFolder {
             edited_ms: p.edited_ms,
             state: state_name(p.state).into(),
             link: p.link.as_ref().map(|l| StoredLink { url: l.url.clone(), from_ms: l.from_ms, to_ms: l.to_ms }),
+            clip: p.clip.as_ref().map(|c| StoredClip { source_ms: c.source_ms, parts: c.parts.iter().map(|&(a, b)| [a, b]).collect() }),
         };
         let text = serde_json::to_string_pretty(&s).map_err(io::Error::other)?;
         // Write then rename, so a crash never leaves half a file.
@@ -220,6 +234,14 @@ impl ProjectStore for ProjectFolder {
 
     fn proxy_path(&self, id: &str) -> PathBuf {
         self.dir(id).join("proxy.mp4")
+    }
+
+    fn swap_proxy(&self, id: &str, made: &Path) -> io::Result<()> {
+        std::fs::rename(made, self.proxy_path(id))?;
+        for name in ["picture.jpg", "waveform.bin"] {
+            let _ = std::fs::remove_file(self.cache_path(id, name));
+        }
+        Ok(())
     }
 
     fn cache_path(&self, id: &str, name: &str) -> PathBuf {
@@ -253,7 +275,7 @@ mod tests {
         std::fs::write(&src, b"video").unwrap();
         let video = store.copy_in("p1", &src).unwrap();
         assert_eq!(video, root.join("p1").join("original.mkv"));
-        let p = Project { id: "p1".into(), name: "Zoë".into(), source: src, video, length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None };
+        let p = Project { id: "p1".into(), name: "Zoë".into(), source: src, video, length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None };
         store.save(&p).unwrap();
         assert_eq!(store.list().unwrap(), vec![p.clone()]);
         let json = std::fs::read_to_string(root.join("p1").join("dubparty.json")).unwrap();
@@ -270,11 +292,22 @@ mod tests {
         let root = scratch("link");
         let store = ProjectFolder::new(&root);
         let link = Link { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), from_ms: Some(1000), to_ms: None };
-        let p = Project { id: "p2".into(), name: "Clip".into(), source: store.cache_path("p2", "download.mp4"), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Downloading, link: Some(link) };
+        let p = Project { id: "p2".into(), name: "Clip".into(), source: store.cache_path("p2", "download.mp4"), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Downloading, link: Some(link), clip: None };
         store.save(&p).unwrap();
         assert_eq!(store.list().unwrap(), vec![p]);
         let json = std::fs::read_to_string(root.join("p2").join("dubparty.json")).unwrap();
         assert!(json.contains("\"state\": \"downloading\"") && json.contains("\"fromMs\": 1000"), "{json}");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_cut_project_keeps_its_parts() {
+        let root = scratch("clip");
+        let store = ProjectFolder::new(&root);
+        let clip = Clip { source_ms: 60_000, parts: vec![(0, 5_000), (15_000, 40_000)] };
+        let p = Project { id: "p3".into(), name: "Cut".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: Some(30_000), edited_ms: 1, state: ProjectState::Ready, link: None, clip: Some(clip) };
+        store.save(&p).unwrap();
+        assert_eq!(store.list().unwrap(), vec![p]);
         let _ = std::fs::remove_dir_all(root);
     }
 

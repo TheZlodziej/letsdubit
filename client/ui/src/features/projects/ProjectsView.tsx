@@ -117,7 +117,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
         <NewProjectDialog picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined}
           lookLink={projects ? (t) => projects.lookLink(t) : undefined} readClipboard={clipboard?.read ? () => clipboard.read!() : undefined}
           createFromLink={async (part, name, hints) => { setStatus(""); put(await projects!.createFromLink(part, name, hints)); }} onClose={() => setAdding(false)}
-          create={async (path, name, hints) => { setStatus(""); put(await projects.create(path, name, hints)); }} />
+          create={async (path, name, hints, part) => { setStatus(""); put(await projects.create(path, name, hints, part)); }} />
       )}
       {renaming && projects && (
         <NameDialog title={`Rename ${renaming.name}`} label="Name" value={renaming.name} yes="Rename" onClose={() => setRenaming(null)}

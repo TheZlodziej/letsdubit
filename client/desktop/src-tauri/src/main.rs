@@ -14,7 +14,8 @@ use dubparty_core::player::PlayerSession;
 use dubparty_core::ports::{ProfileStore, ProjectStore};
 use dubparty_core::script::{save_script, SaveScriptError, Script, ScriptError};
 use dubparty_core::profile::{new_computer_id, save_profile, Profile, SaveError};
-use dubparty_core::project::{download_link, needs_download, start_link_import, Link, finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, start_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
+use dubparty_core::clip::ClipError;
+use dubparty_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
 use dubparty_ffmpeg::Ffmpeg;
 use dubparty_project_folder::ProjectFolder;
 use dubparty_system_clock::SystemClock;
@@ -400,12 +401,14 @@ fn detect_message(e: DetectError) -> String {
 }
 
 #[tauri::command]
-fn project_create(app: AppHandle, state: State<AppState>, path: String, name: Option<String>, characters: Option<u32>, language: Option<String>) -> Result<ProjectDto, String> {
+fn project_create(app: AppHandle, state: State<AppState>, path: String, name: Option<String>, characters: Option<u32>, language: Option<String>, from_ms: Option<u64>, to_ms: Option<u64>) -> Result<ProjectDto, String> {
     if !missing(&state.models()).is_empty() {
         return Err("Download the speech model first".into());
     }
     let store = state.store();
-    let p = match start_import(&store, &ffmpeg(), &SystemClock, &mut OsRandom, std::path::Path::new(&path), name.as_deref()) {
+    // The part to keep; the end is checked against the video once it's copied in.
+    let part = (from_ms.is_some() || to_ms.is_some()).then(|| (from_ms.unwrap_or(0), to_ms.unwrap_or(u64::MAX)));
+    let p = match start_import_part(&store, &ffmpeg(), &SystemClock, &mut OsRandom, std::path::Path::new(&path), name.as_deref(), part) {
         Ok(p) => p,
         Err(ImportError::MediaMissing) => return Err("FFmpeg is missing. Install it, then try again.".into()),
         Err(ImportError::Name(e)) => return Err(name_message(e).into()),
@@ -469,6 +472,49 @@ fn project_create_link(app: AppHandle, state: State<AppState>, url: String, leng
     };
     let row = ProjectDto::new(&p, Some(0));
     import_in_background(app, store, state.importing.clone(), state.data.clone(), p, Hints { characters, language });
+    Ok(row)
+}
+
+/// Makes the playback copy again from `parts` of the whole video ([from, to] ms) and moves the
+/// lines with it. The row shows the progress; the result comes as a "project" event.
+#[tauri::command]
+fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<[u64; 2]>) -> Result<ProjectDto, String> {
+    if state.importing.lock().unwrap().contains(&id) {
+        return Err("The playback copy is already being made".into());
+    }
+    let store = state.store();
+    let p = store.list().map_err(|e| format!("Can't read the project: {e}"))?.into_iter().find(|p| p.id == id).ok_or("That project is gone")?;
+    let copying = Project { state: ProjectState::Copying, ..p.clone() };
+    state.importing.lock().unwrap().push(id.clone());
+    let importing = state.importing.clone();
+    let parts: Vec<(u64, u64)> = parts.into_iter().map(|[a, b]| (a, b)).collect();
+    let row = ProjectDto::new(&copying, Some(0));
+    std::thread::spawn(move || {
+        let mut last = None;
+        let done = recut(&store, &ffmpeg(), &SystemClock, &id, &parts, &mut |n| {
+            if last != Some(n) {
+                last = Some(n);
+                let _ = app.emit("project", ProjectDto::new(&copying, Some(n)));
+            }
+        });
+        importing.lock().unwrap().retain(|r| *r != id);
+        let (p, error) = match done {
+            Ok(p) => (p, None),
+            Err(e) => (p, Some(match e {
+                RecutError::Parts(ClipError::Empty) => "Keep at least one part".to_string(),
+                RecutError::Parts(ClipError::PastEnd) => "A part starts past the end of the video".to_string(),
+                RecutError::Parts(ClipError::TooShort) => "Each part must be at least 1 second long".to_string(),
+                RecutError::VideoMissing => "The project's copy of the video is missing".to_string(),
+                RecutError::Gone => "That project is gone".to_string(),
+                RecutError::Io(e) => format!("Can't cut the video: {e}"),
+            })),
+        };
+        let mut out = ProjectDto::new(&p, None).with_error(error);
+        if let Ok(s) = store.load_script(&p.id) {
+            out = out.with_counts(&s);
+        }
+        let _ = app.emit("project", out);
+    });
     Ok(row)
 }
 
@@ -655,7 +701,7 @@ fn main() {
             player_leave,
             player_mic,
             player_view,
-            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, clipboard_text, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder,
+            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder,
             speech_model, speech_model_download, speech_stop
         ])
         .build(tauri::generate_context!())

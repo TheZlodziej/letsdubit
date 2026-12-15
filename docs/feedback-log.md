@@ -2,6 +2,21 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 15 Dec, afternoon (Jakub and a tester)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Make a wrong time impossible in YouTube From/To | Done | Digits only, filled like a timer (130 = 1:30), kept inside the video on leaving the field. youtube-import.test.tsx "From and To (Jakub, 15 Dec afternoon)" |
+| Start/end when importing from a file | Done | DUB-17. clip-cut.test.tsx; checked in my app |
+| Change start/end of the clip in the line editor | Done | DUB-17: Clip button by the video. clip-cut.test.tsx; checked in my app |
+| Status bar messages disappear after a while | Done | 4 s, problems 10 s. projects.test.tsx "Feedback, 15 Dec afternoon" |
+| YouTube video only started downloading after the next project was made | Can't reproduce | Two real downloads in my app started at once (30 s part: 60 s to download, 2 min to ready). Asked Jakub what he saw |
+| No Undo (Ctrl+Z) message | Done | "Undone (Ctrl+Y to redo)", "Redone", "Nothing to undo". line-editor.test.tsx |
+| Merge: pick which lines (dialog or checkboxes for delete and merge) | Done | Tick boxes, Ctrl+click, Shift+click; Merge N / Remove N. line-editor.test.tsx |
+| Tester: merge voices from the table (context menu, button) | Done | Characters: Merge button and right-click menu. line-editor.test.tsx |
+| Tester: shorten the clip, cut the end off, cut parts out | Done | DUB-17 Clip dialog: several parts kept, played one after another |
+| Tester: waited in the lobby forever, "finding the lines" | Done | The lobby promised lines that never came: giving characters to players (DUB-9) isn't built. It now lists the project's characters and says so. projects.test.tsx "Lobby (tester, 15 Dec)" |
+
 ## 15 Dec, morning (YouTube import)
 
 | Request | Status | Notes |

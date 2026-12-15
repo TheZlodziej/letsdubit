@@ -106,10 +106,37 @@ mod job {
     }
 }
 
-/// `out_time_us=12345678` lines from `-progress`, as a percentage of `length_ms`.
-fn percent(line: &str, length_ms: u64) -> Option<u8> {
-    let us: u64 = line.strip_prefix("out_time_us=")?.trim().parse().ok()?;
-    Some(((us / 1000).saturating_mul(100) / length_ms.max(1)).min(99) as u8)
+impl Ffmpeg {
+    /// Converts `from_ms` to `to_ms` of the video to the playback format, calling `done` with
+    /// how many ms of it are done.
+    fn convert(&self, video: &Path, out: &Path, from_ms: u64, to_ms: u64, done: &mut dyn FnMut(u64)) -> io::Result<()> {
+        let secs = |ms: u64| format!("{:.3}", ms as f64 / 1000.0);
+        let mut child = self
+            .tool("ffmpeg")
+            .args(["-y", "-v", "error", "-nostats", "-progress", "pipe:1", "-ss", &secs(from_ms), "-to", &secs(to_ms), "-i"])
+            .arg(video)
+            .args([
+                "-map", "0:v:0", "-map", "0:a:0?",
+                "-vf", "scale=-2:'min(720,ih)'",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "128k", "-ac", "2",
+                "-movflags", "+faststart",
+            ])
+            .arg(out)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        for line in BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
+            if let Some(us) = line.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<u64>().ok()) {
+                done((us / 1000).min(to_ms - from_ms));
+            }
+        }
+        if child.wait()?.success() {
+            Ok(())
+        } else {
+            Err(io::Error::other("ffmpeg could not convert the video"))
+        }
+    }
 }
 
 impl Media for Ffmpeg {
@@ -133,36 +160,55 @@ impl Media for Ffmpeg {
         (secs > 0.0).then(|| (secs * 1000.0).round() as u64)
     }
 
-    fn make_proxy(&self, video: &Path, out: &Path, length_ms: u64, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    fn make_proxy(&self, video: &Path, out: &Path, parts: &[(u64, u64)], progress: &mut dyn FnMut(u8)) -> io::Result<()> {
         progress(0);
-        let mut child = self
-            .tool("ffmpeg")
-            .args(["-y", "-v", "error", "-nostats", "-progress", "pipe:1", "-i"])
-            .arg(video)
-            .args([
-                "-map", "0:v:0", "-map", "0:a:0?",
-                "-vf", "scale=-2:'min(720,ih)'",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
-                "-c:a", "aac", "-b:a", "128k", "-ac", "2",
-                "-movflags", "+faststart",
-            ])
-            .arg(out)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()?;
-        let mut last = 0;
-        for line in BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
-            if let Some(p) = percent(&line, length_ms).filter(|p| *p > last) {
-                last = p;
-                progress(p);
-            }
-        }
-        if child.wait()?.success() {
-            progress(100);
-            Ok(())
+        let total: u64 = parts.iter().map(|(a, b)| b - a).sum::<u64>().max(1);
+        let made = if let [(a, b)] = parts {
+            self.convert(video, out, *a, *b, &mut |done| progress((done * 100 / total).min(99) as u8))
         } else {
-            let _ = std::fs::remove_file(out);
-            Err(io::Error::other("ffmpeg could not convert the video"))
+            // Each part on its own (same settings), then joined without converting again.
+            let dir = out.with_extension("parts");
+            std::fs::create_dir_all(&dir)?;
+            let mut list = String::new();
+            let mut before = 0;
+            let mut made = Ok(());
+            for (i, (a, b)) in parts.iter().enumerate() {
+                let part = dir.join(format!("{i}.mp4"));
+                made = self.convert(video, &part, *a, *b, &mut |done| progress(((before + done) * 100 / total).min(99) as u8));
+                if made.is_err() {
+                    break;
+                }
+                before += b - a;
+                list.push_str(&format!("file '{}'\n", part.display().to_string().replace('\\', "/").replace('\'', "'\\''")));
+            }
+            if made.is_ok() {
+                std::fs::write(dir.join("list.txt"), list)?;
+                let ok = self
+                    .tool("ffmpeg")
+                    .args(["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i"])
+                    .arg(dir.join("list.txt"))
+                    .args(["-c", "copy", "-movflags", "+faststart"])
+                    .arg(out)
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status()?
+                    .success();
+                if !ok {
+                    made = Err(io::Error::other("ffmpeg could not join the parts"));
+                }
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+            made
+        };
+        match made {
+            Ok(()) => {
+                progress(100);
+                Ok(())
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(out);
+                Err(e)
+            }
         }
     }
 
@@ -321,12 +367,33 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Needs FFmpeg on PATH; skipped without it.
     #[test]
-    fn reads_progress_lines() {
-        assert_eq!(percent("out_time_us=6500000", 13_000), Some(50));
-        assert_eq!(percent("out_time_us=99000000", 13_000), Some(99));
-        assert_eq!(percent("out_time_us=N/A", 13_000), None);
-        assert_eq!(percent("frame=12", 13_000), None);
+    fn keeps_only_the_parts_asked_for_one_after_another() {
+        let ff = Ffmpeg::new("");
+        if !ff.available() {
+            eprintln!("FFmpeg not found: skipped");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("dubparty-ff-parts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("in 'x'.mkv");
+        let made = ff
+            .tool("ffmpeg")
+            .args(["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=10", "-f", "lavfi", "-i", "sine=duration=10", "-shortest", "-c:v", "mpeg4"])
+            .arg(&src)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let out = dir.join("proxy.mp4");
+        let mut seen = vec![];
+        ff.make_proxy(&src, &out, &[(1_000, 3_000), (6_000, 9_000)], &mut |p| seen.push(p)).unwrap();
+        assert_eq!((seen.first(), seen.last()), (Some(&0), Some(&100)));
+        assert!(seen.windows(2).all(|w| w[0] <= w[1]), "{seen:?}");
+        let len = ff.length_ms(&out).unwrap();
+        assert!((4_800..=5_300).contains(&len), "two parts of 2 s and 3 s: {len}");
+        assert!(!dir.join("proxy.parts").exists(), "the parts are cleaned up");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Needs FFmpeg on PATH; skipped without it.
@@ -351,7 +418,7 @@ mod tests {
         assert!((1900..=2100).contains(&len), "{len}");
         let out = dir.join("proxy.mp4");
         let mut seen = vec![];
-        ff.make_proxy(&src, &out, len, &mut |p| seen.push(p)).unwrap();
+        ff.make_proxy(&src, &out, &[(0, len)], &mut |p| seen.push(p)).unwrap();
         assert_eq!((seen.first(), seen.last()), (Some(&0), Some(&100)));
         let probe = ff
             .tool("ffprobe")

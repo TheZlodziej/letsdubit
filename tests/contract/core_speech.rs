@@ -28,7 +28,7 @@ impl Disk {
     }
 }
 fn project(state: ProjectState) -> Project {
-    Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), state, length_ms: Some(10_000), edited_ms: 0, link: None }
+    Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), state, length_ms: Some(10_000), edited_ms: 0, link: None, clip: None }
 }
 struct Now;
 impl Clock for Now {
@@ -36,6 +36,7 @@ impl Clock for Now {
 }
 impl ProjectStore for Disk {
     fn list(&self) -> io::Result<Vec<Project>> { unreachable!() }
+    fn swap_proxy(&self, _: &str, _: &Path) -> io::Result<()> { unreachable!() }
     fn save(&self, p: &Project) -> io::Result<()> {
         self.states.borrow_mut().push(p.state);
         Ok(())
@@ -56,7 +57,7 @@ struct Ffmpeg(RefCell<u32>);
 impl Media for Ffmpeg {
     fn available(&self) -> bool { true }
     fn length_ms(&self, _: &Path) -> Option<u64> { None }
-    fn make_proxy(&self, _: &Path, _: &Path, _: u64, _: &mut dyn FnMut(u8)) -> io::Result<()> { Ok(()) }
+    fn make_proxy(&self, _: &Path, _: &Path, _: &[(u64, u64)], _: &mut dyn FnMut(u8)) -> io::Result<()> { Ok(()) }
     fn picture(&self, _: &Path, _: u64, _: &Path) -> io::Result<()> { Ok(()) }
     fn waveform(&self, _: &Path, _: u32, _: &Path) -> io::Result<()> { Ok(()) }
     fn speech(&self, video: &Path, out: &Path) -> io::Result<()> {

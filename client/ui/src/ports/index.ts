@@ -167,7 +167,15 @@ export interface Project {
   step?: FindStep | null;
   /** Why it's unfinished, when the app knows. */
   error?: string | null;
+  /** The parts of the whole video kept, when it was cut (DUB-17); missing = all of it. */
+  clip?: Clip | null;
 }
+
+/** Parts of the whole video ([from, to] in ms of it), played one after another. */
+export interface Clip { sourceMs: number; parts: [number, number][] }
+
+/** From and To of a video: null is the start, the end. */
+export interface Part { fromMs: number | null; toMs: number | null }
 
 /** Someone who speaks in the video. */
 export interface Character {
@@ -208,7 +216,10 @@ export interface ProjectsPort {
    * `hints`; the row comes back at once. Without a name it takes the file's.
    * Rejects when the lines recognition model isn't downloaded.
    */
-  create(path: string, name?: string, hints?: FindHints): Promise<Project>;
+  create(path: string, name?: string, hints?: FindHints, part?: Part): Promise<Project>;
+  /** Makes the playback copy again from these parts of the whole video; the lines move with it.
+   * The row shows the progress (state "copying"). */
+  recut(id: string, parts: [number, number][]): Promise<Project>;
   /** Looks up a pasted YouTube link; rejects with a message to show. */
   lookLink(text: string): Promise<LinkPreview>;
   /** Like create, from a link: downloads just the part, then imports it. */
