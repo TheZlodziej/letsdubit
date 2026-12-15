@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ClipboardPort, LobbyView, Profile, Project, ProjectsPort } from "../../ports";
+import type { ClipboardPort, LobbyView, Profile, Project, ProjectsPort, Script } from "../../ports";
 import { Icon } from "../../components/Icon";
 
 interface Props {
@@ -24,6 +24,19 @@ function useReady(projects?: ProjectsPort): Project[] | null {
     return () => { live = false; };
   }, [projects]);
   return ready;
+}
+
+/** The picked project's characters and lines (null while they load). */
+function useCast(projects: ProjectsPort | undefined, id: string | null): Script | null {
+  const [script, setScript] = useState<Script | null>(null);
+  useEffect(() => {
+    setScript(null);
+    if (!projects || !id) return;
+    let live = true;
+    projects.script(id).then((s) => live && setScript(s), () => live && setScript({ characters: [], lines: [] }));
+    return () => { live = false; };
+  }, [projects, id]);
+  return script;
 }
 
 const PEOPLE_COLS = { gridTemplateColumns: "16px minmax(0, 1fr) 80px 30px" };
@@ -74,6 +87,7 @@ export function LobbyScreen(props: Props) {
   const { view, profile, onRemove, project, onProject } = props;
   const ready = useReady(props.projects);
   const picked = ready?.find((p) => p.id === project) ?? null;
+  const cast = useCast(props.projects, picked?.id ?? null);
   // "Code copied" and the like go in the status bar for a few seconds.
   const [copied, setCopied] = useState("");
   useEffect(() => {
@@ -103,7 +117,20 @@ export function LobbyScreen(props: Props) {
               : <select id="proj" className="fld" style={{ width: 260 }} disabled><option>No projects yet</option></select>}
           </div>
           <div className="th" style={CAST_COLS}><span>#</span><span>Colour</span><span>Character</span><span>Lines</span><span>Played by</span><span>Clips sent</span></div>
-          <div className="empty"><span>{picked ? "Characters show here once DubParty finds the lines in the video." : "Pick a project to see its characters here."}</span></div>
+          {!picked
+            ? <div className="empty"><span>Pick a project to see its characters here.</span></div>
+            : cast && cast.characters.length === 0
+              ? <div className="empty"><span>{picked.name} has no characters. Add them in the line editor (Projects, then Edit).</span></div>
+              : cast?.characters.map((c, i) => (
+                  <div key={c.id} className="person" style={CAST_COLS} data-character={c.name}>
+                    <span className="lbl mono">{i + 1}</span>
+                    <span style={{ width: 14, height: 14, background: c.colour }} aria-label={`Colour ${c.colour}`} />
+                    <span style={{ fontWeight: 500, color: "var(--text)" }}>{c.name}</span>
+                    <span className="mono">{cast.lines.filter((l) => l.character === c.id).length}</span>
+                    <span className="lbl">Nobody yet</span>
+                    <span className="lbl">None</span>
+                  </div>
+                ))}
         </main>
         <aside className="lobby-side" aria-label="Lobby">
           <div className="phd"><span>Lobby code</span></div>
@@ -132,7 +159,7 @@ export function LobbyScreen(props: Props) {
               ? <span style={{ fontSize: 12, color: "var(--warn)" }}>Connection lost. Reconnecting…</span>
               : view.status === "unreachable"
                 ? <span style={{ fontSize: 12, color: "var(--rec-text)" }}>Can't reach the relay server. Check it in Settings.</span>
-                : <span style={{ fontSize: 12, color: "var(--muted)" }}>{picked ? "✕ No characters found yet" : "✕ No project picked"}</span>}
+                : <span style={{ fontSize: 12, color: "var(--muted)" }}>{!picked ? "✕ No project picked" : !cast ? "" : cast.characters.length ? "Giving characters to players comes next: it isn't built yet." : "✕ No characters"}</span>}
         </div>
         <button type="button" className="btn pri" disabled>Start recording</button>
       </footer>

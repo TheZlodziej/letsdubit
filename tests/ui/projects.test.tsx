@@ -149,7 +149,7 @@ describe("Projects tab (DUB-6)", () => {
     expect(screen.queryByText("No projects yet")).toBeNull();
     expect(screen.queryByText("Pick a project to see its characters here.")).toBeNull();
     expect(screen.queryByText(/No project picked/)).toBeNull();
-    expect(screen.getByText("✕ No characters found yet")).toBeTruthy();
+    expect(await screen.findByText("✕ No characters")).toBeTruthy();
   });
 
   it("a cancelled picker does nothing", async () => {
@@ -481,5 +481,29 @@ describe("Feedback, 15 Dec afternoon (Jakub)", () => {
       const src = readFileSync(resolve(__dirname, "../../client/ui/src/features", f), "utf8");
       expect(src, f).toMatch(/\[status, setStatus\] = useNote\(\)/);
     }
+  });
+});
+
+describe("Lobby (tester, 15 Dec)", () => {
+  it("\"Waited in lobby for ages and nothing happens, supposedly it is finding the lines\": the lobby shows the project's characters and says what isn't built yet", async () => {
+    const d = desktop();
+    d.projects.rows = [{ id: "a", name: "Space Pirates, episode 3", lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null }];
+    d.projects.scripts.a = {
+      characters: [{ id: "v", name: "Vela", colour: "#4F8EF7" }, { id: "b", name: "Bolt", colour: "#E5484D" }],
+      lines: [
+        { id: "1", character: "v", startMs: 0, endMs: 1000, text: "Hi" },
+        { id: "2", character: "v", startMs: 2000, endMs: 3000, text: "Go" },
+        { id: "3", character: "b", startMs: 4000, endMs: 5000, text: "No" },
+      ],
+    };
+    render(<App platform={d.platform} />);
+    fireEvent.contextMenu(await waitFor(() => row("Space Pirates, episode 3")));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
+    act(() => d.host.emit({ status: "open", code: "TCT-552" }));
+    const vela = await waitFor(() => { const e = document.querySelector('[data-character="Vela"]') as HTMLElement; expect(e).toBeTruthy(); return e; });
+    expect(vela.textContent).toContain("2");
+    expect((document.querySelector('[data-character="Bolt"]') as HTMLElement).textContent).toContain("1");
+    expect(screen.queryByText(/once DubParty finds the lines/)).toBeNull();
+    expect(screen.getByText("Giving characters to players comes next: it isn't built yet.")).toBeTruthy();
   });
 });
