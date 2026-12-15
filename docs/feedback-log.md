@@ -2,6 +2,18 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 15 Dec, evening (line editor, Jakub)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Dragging a block on the timeline doesn't follow when the timeline scrolls | Done | The block follows the scroll. line-editor.test.tsx "Feedback, 15 Dec evening" |
+| No Apply for cuts: cut when saving, with a prompt that it can't be undone; stay in the editor | Done | Save asks "Cut this part out of the video?", then the new video is made with the editor open. clip-cut.test.tsx "Cutting, round 2"; checked in my app (save-asks.png) |
+| Skip parts marked to cut in the preview | Done | clip-cut.test.tsx; checked in my app (0:04-0:08 skipped) |
+| Lines in a cut part show red before saving; lines a cut crosses get a new start or end; Save says so | Done | clip-cut.test.tsx; stylesheet rule tested |
+| Merging several lines keeps the one picked first, or the selected one | Done | line-editor.test.tsx |
+| With several lines ticked, only the buttons that work are enabled | Done | Split and Add are disabled. line-editor.test.tsx |
+| Merge characters the same way as lines | Done | Tick boxes, Ctrl+click, Shift+click, Merge N / Remove N. line-editor.test.tsx |
+
 ## 15 Dec, afternoon (Jakub and a tester)
 
 | Request | Status | Notes |

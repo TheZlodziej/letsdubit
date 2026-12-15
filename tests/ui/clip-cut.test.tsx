@@ -4,7 +4,11 @@ import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { Project } from "../../client/ui/src/ports";
 import { desktop } from "./fakes/platform";
-import { partsWithout } from "../../client/ui/src/features/editor/cuts";
+import { afterCuts, partsWithout } from "../../client/ui/src/features/editor/cuts";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { act } from "@testing-library/react";
+import type { Script } from "../../client/ui/src/ports";
 
 function typeTime(field: HTMLElement, text: string) {
   fireEvent.change(field, { target: { value: text } });
@@ -19,7 +23,8 @@ describe("Keep only parts of the video (DUB-17)", () => {
     const dialog = screen.getByRole("dialog", { name: "New project" });
     expect(within(dialog).queryByLabelText("From")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Choose video" }));
-    await within(dialog).findByRole("button", { name: "Replace" });
+    // Typed once the video has been looked at (Replace works again).
+    await waitFor(() => expect((within(dialog).getByRole("button", { name: "Replace" }) as HTMLButtonElement).disabled).toBe(false));
     typeTime(within(dialog).getByLabelText("From"), "130");
     typeTime(within(dialog).getByLabelText("To"), "1000");
     fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
@@ -60,9 +65,9 @@ describe("Keep only parts of the video (DUB-17)", () => {
     expect(dialog.querySelector("[data-plays]")!.textContent).toBe("Plays for 0:35 of 1:00");
     fireEvent.click(within(dialog).getByRole("button", { name: "Keep these parts" }));
     await waitFor(() => expect(d.projects.recuts).toEqual([{ id: "p", parts: [[5_000, 20_000], [40_000, 60_000]] }]));
-    // Back on Projects, where the row shows the new copy being made.
-    const row = (await screen.findByText("Pilot", { selector: "[data-name]" })).closest(".tr") as HTMLElement;
-    expect(within(row).getByText("Making playback copy")).toBeTruthy();
+    // The editor stays open while the new copy is made (Jakub, 15 Dec evening: "cut in place instead of leaving the editor").
+    await waitFor(() => expect(screen.getByText("Making the video without the cut parts")).toBeTruthy());
+    expect(screen.getByLabelText("Pilot video")).toBeTruthy();
   });
 
   it("a cut project opens Clip with its parts, in the whole video's time", async () => {
@@ -93,9 +98,10 @@ describe("Keep only parts of the video (DUB-17)", () => {
   });
 });
 
-async function editor(p: Project) {
+async function editor(p: Project, script?: Script) {
   const d = desktop();
   d.projects.rows = [p];
+  if (script) d.projects.scripts[p.id] = script;
   render(<App platform={d.platform} />);
   const name = await screen.findByText(p.name, { selector: "[data-name]" });
   fireEvent.click(within(name.closest(".tr") as HTMLElement).getByRole("button", { name: `Edit ${p.name}` }));
@@ -117,7 +123,7 @@ describe("Cutting on the timeline (Jakub, 15 Dec evening)", () => {
     ev("pointerup", to * 40);
   };
 
-  it("\"just add cutting option on the timeline (and let me remove parts of the video)\": drag on Original, Cut out, Apply", async () => {
+  it("\"just add cutting option on the timeline (and let me remove parts of the video)\": drag on Original, Cut out, Save", async () => {
     const d = await editor(pilot);
     const tl = screen.getByRole("region", { name: "Timeline" });
     expect((within(tl).getByRole("button", { name: "Cut out" }) as HTMLButtonElement).disabled).toBe(true);
@@ -127,7 +133,8 @@ describe("Cutting on the timeline (Jakub, 15 Dec evening)", () => {
     // A second part, cut with the Delete key.
     drag(40, 50);
     fireEvent.keyDown(document.body, { key: "Delete" });
-    fireEvent.click(within(tl).getByRole("button", { name: "Apply 2 cuts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cut and save" }));
     await waitFor(() => expect(d.projects.recuts).toEqual([{ id: "p", parts: [[0, 10_000], [20_000, 40_000], [50_000, 60_000]] }]));
   });
 
@@ -141,7 +148,8 @@ describe("Cutting on the timeline (Jakub, 15 Dec evening)", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Cut from here to the end" }));
     fireEvent.contextMenu(o, { clientX: 2 * 40 });
     fireEvent.click(screen.getByRole("menuitem", { name: "Keep this part" }));
-    fireEvent.click(screen.getByRole("button", { name: "Apply cut" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cut and save" }));
     await waitFor(() => expect(d.projects.recuts[0].parts).toEqual([[0, 55_000]]));
   });
 
@@ -155,5 +163,86 @@ describe("Cutting on the timeline (Jakub, 15 Dec evening)", () => {
     const css = (globalThis as { __css?: string }).__css ?? require("node:fs").readFileSync(require("node:path").resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\.tl-cut\{[^}]*var\(--rec\)/);
     expect(css).toMatch(/\.tl-range\{[^}]*var\(--primary\)/);
+  });
+});
+
+describe("Cutting, round 2 (Jakub, 15 Dec evening)", () => {
+  const pilot: Project = { id: "p", name: "Pilot", lengthMs: 60_000, editedMs: Date.now(), state: "ready", percent: null };
+  const SCRIPT: Script = {
+    characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }],
+    lines: [
+      { id: "a", character: "v", startMs: 11_000, endMs: 13_000, text: "Inside the cut." },
+      { id: "b", character: "v", startMs: 18_000, endMs: 25_000, text: "Across the end of the cut." },
+      { id: "c", character: "v", startMs: 30_000, endMs: 32_000, text: "Untouched." },
+    ],
+  };
+  const original = () => {
+    const o = document.querySelector("[data-original]") as HTMLElement;
+    o.getBoundingClientRect = () => ({ left: 0, right: 2400, top: 0, bottom: 28, width: 2400, height: 28, x: 0, y: 0, toJSON() {} });
+    return o;
+  };
+  const drag = (from: number, to: number) => {
+    const o = original();
+    const ev = (type: string, x: number) => fireEvent(o, new MouseEvent(type, { bubbles: true, clientX: x, button: 0, buttons: type === "pointerup" ? 0 : 1 }));
+    ev("pointerdown", from * 40);
+    ev("pointermove", to * 40);
+    ev("pointerup", to * 40);
+    fireEvent.click(within(screen.getByRole("region", { name: "Timeline" })).getByRole("button", { name: /^Cut out / }));
+  };
+  const rows = () => within(screen.getByRole("listbox", { name: "Lines" })).getAllByRole("option");
+
+  it("\"the apply cuts should not exist … it should apply it when saving the video (additional prompt that it is irreversable)\", in place", async () => {
+    const d = await editor(pilot, SCRIPT);
+    drag(10, 20);
+    expect(screen.queryByRole("button", { name: /^Apply/ })).toBeNull();
+    expect(document.querySelector(".footer-status [role=status]")!.textContent).toContain("Not saved");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const ask = screen.getByRole("alertdialog", { name: "Cut this part out of the video?" });
+    expect(ask.textContent).toContain("This can't be undone.");
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(d.projects.recuts).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cut and save" }));
+    await waitFor(() => expect(d.projects.recuts).toEqual([{ id: "p", parts: [[0, 10_000], [20_000, 60_000]] }]));
+    // Still in the editor, covered while the new video is made, then it loads again.
+    expect(await screen.findByText("Making the video without the cut parts")).toBeTruthy();
+    d.projects.scripts.p = { ...SCRIPT, lines: [{ ...SCRIPT.lines[1], startMs: 10_000, endMs: 15_000 }, { ...SCRIPT.lines[2], startMs: 20_000, endMs: 22_000 }] };
+    act(() => { d.projects.update("p", { state: "ready", percent: null, lengthMs: 50_000 }); });
+    await waitFor(() => expect(screen.queryByText("Making the video without the cut parts")).toBeNull());
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(screen.getByLabelText("Pilot video").getAttribute("src")).toContain("v=1");
+    expect(screen.getByText("Saved; the cut parts are gone")).toBeTruthy();
+  });
+
+  it("\"when you cut a part of video that contains lines … mark them red in the list … their ending/begining should change … when saving it has to prompt you about it\"", async () => {
+    await editor(pilot, SCRIPT);
+    drag(10, 20);
+    const [a, b, c] = rows();
+    expect(a.getAttribute("data-cut")).toBe("gone");
+    expect(b.getAttribute("data-cut")).toBe("short");
+    expect(b.querySelector(".ed-in")!.textContent).toBe("0:20.0");
+    expect(c.getAttribute("data-cut")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const ask = screen.getByRole("alertdialog");
+    expect(ask.querySelector("[data-gone]")!.textContent).toBe("Line 1 is in a cut part and will be removed.");
+    expect(ask.querySelector("[data-short]")!.textContent).toBe("Line 2 crosses a cut and will be shortened.");
+    expect(afterCuts(11_000, 13_000, [[10_000, 20_000]])).toBeNull();
+    expect(afterCuts(5_000, 25_000, [[10_000, 20_000]])).toEqual([5_000, 10_000]);
+    expect(afterCuts(18_000, 25_000, [[10_000, 20_000]])).toEqual([20_000, 25_000]);
+  });
+
+  it("the stylesheet shows lines in a cut part in red and a shortened line's In in amber", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.ed-row\[data-cut=gone\]\{[^}]*var\(--rec-bg\)[^}]*line-through/);
+    expect(css).toMatch(/\.ed-row\[data-cut=short\] \.ed-in\{[^}]*var\(--warn\)/);
+  });
+
+  it("\"the part of video thats marked cut should be skipped in the preview\"", async () => {
+    await editor(pilot, SCRIPT);
+    drag(10, 20);
+    const v = screen.getByLabelText("Pilot video") as HTMLVideoElement;
+    v.currentTime = 12;
+    act(() => { v.dispatchEvent(new Event("play")); });
+    await waitFor(() => expect(v.currentTime).toBe(20));
   });
 });

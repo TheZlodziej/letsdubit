@@ -12,3 +12,5 @@
 Checked in my copy of the app (15 Dec): "Three voices" (0:47, 11 lines) kept 0:00–0:10 and 0:20–0:47 → 0:37, 10 lines, the one inside the cut removed, the rest moved back 10 s (clip-dialog.png). A real file imported with From 0:10 To 0:20 became a 0:10 project (import-from-to.png).
 
 Timeline cutting (Jakub, 15 Dec evening): clip-cut.test.tsx "Cutting on the timeline"; checked in my app with a real mouse drag: 0:02–0:06 cut from a 0:10 project left 0:06 (timeline-cut.png).
+
+Round 2 (Jakub, 15 Dec evening): cuts are made on Save after asking, in place; the preview skips them; lines in them show red (shortened ones amber). clip-cut.test.tsx "Cutting, round 2"; checked in my app: 0:04–0:08 of Three voices skipped in the preview, then cut on Save (0:37 → 0:33) with the editor open (save-asks.png).

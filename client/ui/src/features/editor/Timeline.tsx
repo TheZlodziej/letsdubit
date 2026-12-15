@@ -11,7 +11,7 @@ const ZOOM = { min: 4, max: 400 };
 const SNAP_PX = 8;
 const WAVE_PER_SECOND = 50;
 
-type Drag = { id: string; mode: "move" | "in" | "out"; x: number; y: number; line: Line; lane: number; moved: boolean; key: string };
+type Drag = { id: string; mode: "move" | "in" | "out"; x: number; y: number; sx: number; sy: number; last: { clientX: number; clientY: number }; line: Line; lane: number; moved: boolean; key: string };
 type Lane = { id: string | null; name: string; colour: string };
 
 export interface TimelineActions {
@@ -38,10 +38,10 @@ export interface TimelineActions {
  * move it (up or down to another character), or its edges to change In and Out;
  * right-click for more. Ctrl + wheel zooms.
  */
-export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cuts = [], cutting }: {
+export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cuts = [] }: {
   script: Script; lengthMs: number; timeMs: number; selected: string | null; waveform: Uint8Array | null; act: TimelineActions;
-  /** Parts marked to cut out (playback time), and the button that applies them. */
-  cuts?: [number, number][]; cutting?: React.ReactNode;
+  /** Parts marked to cut out (playback time); they're made when the project is saved. */
+  cuts?: [number, number][];
 }) {
   // A part of the video picked by dragging on the Original track.
   const [range, setRange] = useState<[number, number] | null>(null);
@@ -104,7 +104,8 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
     const edge = Math.min(6, r.width / 3);
     const mode = at <= edge ? "in" : at >= r.width - edge ? "out" : "move";
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    drag.current = { id: l.id, mode, x: e.clientX, y: e.clientY, line: l, lane, moved: false, key: `drag:${l.id}:${Date.now()}` };
+    const sc = scroller.current;
+    drag.current = { id: l.id, mode, x: e.clientX, y: e.clientY, sx: sc?.scrollLeft ?? 0, sy: sc?.scrollTop ?? 0, last: { clientX: e.clientX, clientY: e.clientY }, line: l, lane, moved: false, key: `drag:${l.id}:${Date.now()}` };
     // The block can move to another track (and be drawn anew) mid-drag, so the drag follows the
     // whole window and ends when the button is let go, wherever the pointer is.
     const onMove = (ev: PointerEvent) => { if (ev.buttons & 1) moveRef.current(ev); else end(); };
@@ -123,7 +124,10 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
   const move = (e: { clientX: number; clientY: number }) => {
     const d = drag.current;
     if (!d) return;
-    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    // The timeline may scroll under the pointer mid-drag (wheel or scroll bar): the block follows.
+    d.last = { clientX: e.clientX, clientY: e.clientY };
+    const sc = scroller.current;
+    const dx = e.clientX - d.x + ((sc?.scrollLeft ?? d.sx) - d.sx), dy = e.clientY - d.y + ((sc?.scrollTop ?? d.sy) - d.sy);
     if (!d.moved && Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
     d.moved = true;
     const dms = (dx / pps) * 1000;
@@ -221,11 +225,10 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
         <span style={{ fontWeight: 500 }}>Timeline</span>
         {act.cutOut && (
           <button type="button" className="tb" disabled={!range} onClick={cutRange} style={{ marginLeft: 12 }}
-            title={range ? "Cut this part out of the video (Delete)" : "Drag across the Original track to pick a part of the video"}>
+            title={range ? "Mark this part to cut out of the video when you save (Delete)" : "Drag across the Original track to pick a part of the video"}>
             <Icon name="split" />{range ? `Cut out ${clock(range[0])}–${clock(range[1])}` : "Cut out"}
           </button>
         )}
-        {cutting}
         <span style={{ flex: 1 }} />
         <label className="lbl" style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <input type="checkbox" checked={snapOn} onChange={(e) => setSnapOn(e.target.checked)} />Snap
@@ -234,7 +237,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
         <input id="tl-zoom" type="range" min={ZOOM.min} max={ZOOM.max} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ width: 120 }}
           title="Zoom (Ctrl + wheel on the timeline)" />
       </div>
-      <div className="tl-scroll" ref={scroller} tabIndex={0} aria-label="Timeline tracks" onScroll={(e) => setView({ left: e.currentTarget.scrollLeft, width: e.currentTarget.clientWidth })}>
+      <div className="tl-scroll" ref={scroller} tabIndex={0} aria-label="Timeline tracks" onScroll={(e) => { setView({ left: e.currentTarget.scrollLeft, width: e.currentTarget.clientWidth }); if (drag.current) moveRef.current(drag.current.last); }}>
         <div data-tracks style={{ position: "relative", width: LABEL + width + PAD, paddingBottom: 6 }}>
           <div className="tl-ruler">
             <span className="tl-label" />

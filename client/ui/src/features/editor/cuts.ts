@@ -36,3 +36,16 @@ export function partsWithout(parts: Span[], removed: Span[]): Span[] {
   }
   return left;
 }
+
+/**
+ * What cutting `cuts` (playback time) does to a line: null when it goes, else the
+ * part of it that stays (its first stretch, ended at a cut), as the core does it.
+ */
+export function afterCuts(startMs: number, endMs: number, cuts: Span[]): Span | null {
+  let left: Span[] = [[startMs, endMs]];
+  for (const [a, b] of cuts) {
+    left = left.flatMap(([x, y]) => (b <= x || a >= y ? [[x, y] as Span] : [[x, Math.min(y, a)] as Span, [Math.max(x, b), y] as Span]).filter(([p, q]) => q > p));
+  }
+  const first = left[0];
+  return first && first[1] - first[0] >= 200 ? first : null;
+}

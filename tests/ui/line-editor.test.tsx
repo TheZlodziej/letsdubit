@@ -665,3 +665,68 @@ describe("Feedback, 15 Dec afternoon (Jakub)", () => {
     expect(lines()[0].textContent).toContain("Bolt");
   });
 });
+
+describe("Feedback, 15 Dec evening", () => {
+  const box = (n: number) => within(lines()[n - 1]).getByRole("checkbox");
+  it("\"merging multiple lines should merge to the one i picked first\"", async () => {
+    const d = await openEditor(structuredClone(SCRIPT));
+    fireEvent.click(box(3));
+    fireEvent.click(box(1));
+    fireEvent.click(screen.getByRole("button", { name: "Merge 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(d.projects.saved).toHaveLength(1));
+    const merged = d.projects.saved[0].lines.find((l) => l.startMs === 1000)!;
+    expect([merged.id, merged.endMs, merged.text]).toEqual(["3", 9000, "Hold the course, Bolt. Ha!"]);
+  });
+
+  it("\"… /currently selected one\": Ctrl+click from the selected line merges into it, and it keeps its character", async () => {
+    const d = await openEditor(structuredClone(SCRIPT));
+    fireEvent.click(lines()[1]);
+    fireEvent.click(lines()[0], { ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Merge 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(d.projects.saved).toHaveLength(1));
+    const merged = d.projects.saved[0].lines[0];
+    expect([merged.id, merged.character]).toEqual(["2", "b"]);
+  });
+
+  it("\"when selecting multiple lines, only the options that are available should be enabled\"", async () => {
+    await openEditor(structuredClone(SCRIPT));
+    fireEvent.click(lines()[0]);
+    seekTo(2000);
+    expect((screen.getByRole("button", { name: /^Split/ }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(box(1));
+    fireEvent.click(box(2));
+    const on = (name: string | RegExp) => !(screen.getByRole("button", { name }) as HTMLButtonElement).disabled;
+    expect([on(/^Split/), on("Add line"), on("Merge 2"), on("Remove 2 lines")]).toEqual([false, false, true, true]);
+  });
+
+  it("\"i wanna be able to merge voices the same way i merge lines\": tick characters, Merge N, into the one picked first", async () => {
+    const d = await openEditor(structuredClone(SCRIPT));
+    fireEvent.click(within(chars()[1]).getByRole("checkbox", { name: "Tick Bolt" }));
+    fireEvent.click(chars()[0], { ctrlKey: true });
+    expect((screen.getByRole("button", { name: "Add character" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Merge 2 characters" }));
+    expect(chars().map((c) => c.textContent)).toEqual([expect.stringContaining("Bolt")]);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(d.projects.saved).toHaveLength(1));
+    expect(d.projects.saved[0].lines.map((l) => l.character)).toEqual(["b", "b", null]);
+  });
+
+  it("\"when drag and dropping on timeline, the scroll is not moving element that is being dragged\": the block follows the scroll", async () => {
+    const d = await openEditor(structuredClone(SCRIPT));
+    const block = screen.getByRole("button", { name: "Line at 0:01.0: Hold the course, Bolt." });
+    block.getBoundingClientRect = () => ({ left: 40, right: 120, top: 0, bottom: 24, width: 80, height: 24, x: 40, y: 0, toJSON() {} });
+    fireEvent(block, new MouseEvent("pointerdown", { bubbles: true, clientX: 80, clientY: 10, button: 0, buttons: 1 }));
+    act(() => { dispatchEvent(new MouseEvent("pointermove", { clientX: 130, clientY: 10, buttons: 1 })); });
+    // The wheel scrolls the timeline 400 px on while the button is held, the pointer staying put.
+    const sc = screen.getByLabelText("Timeline tracks");
+    Object.defineProperty(sc, "scrollLeft", { value: 400, configurable: true });
+    fireEvent.scroll(sc);
+    act(() => { dispatchEvent(new MouseEvent("pointerup", { clientX: 130, clientY: 10 })); });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(d.projects.saved).toHaveLength(1));
+    // 50 px moved plus 400 px scrolled, at 40 px a second.
+    expect(d.projects.saved[0].lines.find((l) => l.id === "1")!.startMs).toBe(12_250);
+  });
+});

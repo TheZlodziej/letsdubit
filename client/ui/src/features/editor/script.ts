@@ -119,13 +119,14 @@ export function mergeWithNext(s: Script, id: string): Script | null {
  * Joins the picked lines into the first of them: from the earliest In to the
  * latest Out, texts in time order. Lines not picked stay as they are.
  */
-export function mergeLines(s: Script, ids: string[]): Script | null {
+/** Merges the lines into `into` (the first of `ids` when not given): it keeps its character, takes them all in. */
+export function mergeLines(s: Script, ids: string[], into: string = ids[0]): Script | null {
   const picked = s.lines.filter((l) => ids.includes(l.id));
-  if (picked.length < 2) return null;
-  const [first] = picked;
+  const first = picked.find((l) => l.id === into) ?? picked[0];
+  if (picked.length < 2 || !first) return null;
   const joined = {
     ...first,
-    character: picked.find((l) => l.character)?.character ?? null,
+    character: first.character ?? picked.find((l) => l.character)?.character ?? null,
     startMs: Math.min(...picked.map((l) => l.startMs)),
     endMs: Math.max(...picked.map((l) => l.endMs)),
     text: picked.map((l) => l.text).filter(Boolean).join(" "),
