@@ -82,3 +82,24 @@ describe("Desktop: one party at a time (DUB-18 review)", () => {
     expect(screen.getByText("PSG-426", { selector: ".mono, code, [data-code], span" })).toBeTruthy();
   });
 });
+
+describe("Lines recognition model download (DUB-18 review)", () => {
+  it("#7 leaving Settings and coming back shows the download still running, and doesn't start another", async () => {
+    const d = desktop();
+    d.speech.ready = false;
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Download" }));
+    act(() => d.speech.step(10));
+    fireEvent.click(screen.getByRole("link", { name: "Projects" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    const bar = await screen.findByRole("progressbar", { name: "Downloading the lines recognition model" }) as HTMLProgressElement;
+    expect(bar.value).toBe(10);
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+    act(() => d.speech.step(40));
+    expect(bar.value).toBe(40);
+    await act(async () => d.speech.finish());
+    expect(await screen.findByText("Downloaded (611 MB)")).toBeTruthy();
+    expect(d.speech.downloads).toBe(1);
+  });
+});

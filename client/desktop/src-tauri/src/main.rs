@@ -55,6 +55,8 @@ struct AppState {
     importing: Arc<Mutex<Vec<String>>>,
     /// Set by Stop; the speech model download that is running ends.
     speech_stop: Arc<AtomicBool>,
+    /// A model download is running (a second one would write the same files).
+    speech_downloading: Arc<AtomicBool>,
 }
 
 /// The folder the app's own programs ship in (Tauri sidecars sit next to the app's exe).
@@ -609,16 +611,21 @@ fn speech_model(state: State<AppState>) -> SpeechModelDto {
 
 #[tauri::command]
 async fn speech_model_download(state: State<'_, AppState>, progress: Channel<u8>) -> Result<(), String> {
-    let (dir, stop) = (state.models(), state.speech_stop.clone());
+    let (dir, stop, running) = (state.models(), state.speech_stop.clone(), state.speech_downloading.clone());
+    if running.swap(true, Ordering::SeqCst) {
+        return Err("The model is already downloading".into());
+    }
     stop.store(false, Ordering::Relaxed);
-    tauri::async_runtime::spawn_blocking(move || {
+    let done = tauri::async_runtime::spawn_blocking(move || {
         std::fs::create_dir_all(&dir)?;
         download_model(&Http, &dir, &mut |n| {
             let _ = progress.send(n);
             !stop.load(Ordering::Relaxed)
         })
     })
-    .await
+    .await;
+    running.store(false, Ordering::SeqCst);
+    done
     .map_err(|e| e.to_string())?
     .map_err(|e| if e.kind() == std::io::ErrorKind::Interrupted { "Stopped".into() } else { e.to_string() })
 }
@@ -688,6 +695,7 @@ fn main() {
                 data,
                 importing: Arc::default(),
                 speech_stop: Arc::default(),
+                speech_downloading: Arc::default(),
             });
             Ok(())
         })

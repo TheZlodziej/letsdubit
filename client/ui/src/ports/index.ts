@@ -273,8 +273,10 @@ export interface FindHints {
 /** The lines recognition model, downloaded once (DUB-7). */
 export interface SpeechPort {
   model(): Promise<{ ready: boolean; bytes: number }>;
-  /** Rejects with "Stopped" after stop(). */
+  /** Rejects with "Stopped" after stop(). While one is running, joins it instead of starting another. */
   download(progress: (percent: number) => void): Promise<void>;
+  /** The percent of the download that is running (started from any screen), or null. */
+  running(): number | null;
   /** Stops the download that is running. */
   stop(): void;
 }

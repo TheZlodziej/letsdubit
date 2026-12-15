@@ -8,3 +8,4 @@
 | 4 | Later cut shortens lines across old joins (and widening stretched lines) | Fixed | Reproduced: `a_later_cut_keeps_lines_that_cross_an_earlier_join` gave 5020–6000, `widening_the_parts_does_not_stretch_a_line_over_restored_video` gave 8000–42000 (client/core/src/clip.rs) |
 | 5 | Removed offline player rejoins | Fixed | Reproduced in the running app by the reviewer (3 POVs, own relay); regression `a_player_removed_while_away_is_told_when_they_come_back` (server/relay/src/rooms/hub.rs). Relay image needs a rebuild |
 | 6 | Own lobby hidden after a joined party ends | Fixed | Reproduced: "#6 after a party you joined ends, hosting shows your own lobby" (tests/ui/review-fixes.test.tsx) showed "The party ended." |
+| 7 | Speech model download loses state + can run twice | Fixed | Reproduced: "#7 leaving Settings and coming back…" (tests/ui/review-fixes.test.tsx) found no progress bar; the desktop also refuses a second download now |

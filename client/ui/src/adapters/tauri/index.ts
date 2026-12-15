@@ -90,13 +90,23 @@ const windowControls: WindowPort = {
   close: () => void getCurrentWindow().close(),
 };
 
+/** One download for the whole app: a screen opened later joins it. */
+let modelDownload: { percent: number; listeners: Set<(p: number) => void>; done: Promise<void> } | null = null;
 const speech: SpeechPort = {
   model: () => invoke("speech_model"),
   download(progress) {
+    if (modelDownload) {
+      modelDownload.listeners.add(progress);
+      return modelDownload.done;
+    }
+    const run = { percent: 0, listeners: new Set([progress]), done: Promise.resolve() };
     const ch = new Channel<number>();
-    ch.onmessage = progress;
-    return invoke("speech_model_download", { progress: ch });
+    ch.onmessage = (p) => { run.percent = p; for (const l of run.listeners) l(p); };
+    run.done = invoke<void>("speech_model_download", { progress: ch }).finally(() => { modelDownload = null; });
+    modelDownload = run;
+    return run.done;
   },
+  running: () => modelDownload?.percent ?? null,
   stop() { void invoke("speech_stop"); },
 };
 

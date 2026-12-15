@@ -179,14 +179,18 @@ export class FakeSpeech implements SpeechPort {
   bytes = 610_596_618;
   downloads = 0;
   stopped = 0;
-  private run: { done: () => void; fail: (e: unknown) => void; progress: (p: number) => void } | null = null;
+  private run: { done: () => void; fail: (e: unknown) => void; progress: Set<(p: number) => void>; percent: number; promise: Promise<void> } | null = null;
   async model() { return { ready: this.ready, bytes: this.bytes }; }
   download(progress: (p: number) => void) {
+    if (this.run) { this.run.progress.add(progress); return this.run.promise; }
     this.downloads++;
-    return new Promise<void>((res, rej) => { this.run = { done: () => { this.ready = true; res(); }, fail: rej, progress }; });
+    let done = () => {}, fail: (e: unknown) => void = () => {};
+    const promise = new Promise<void>((res, rej) => { done = () => { this.ready = true; res(); }; fail = rej; });
+    this.run = { done, fail, progress: new Set([progress]), percent: 0, promise };
+    return promise;
   }
-  get running() { return this.run !== null; }
-  step(percent: number) { this.run!.progress(percent); }
+  running() { return this.run?.percent ?? null; }
+  step(percent: number) { this.run!.percent = percent; for (const p of this.run!.progress) p(percent); }
   finish() { const r = this.run!; this.run = null; r.done(); }
   fail(e: string) { const r = this.run!; this.run = null; r.fail(e); }
   stop() { this.stopped++; if (this.run) this.fail("Stopped"); }

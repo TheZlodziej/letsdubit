@@ -9,14 +9,9 @@ export function SpeechModel({ speech, onReady }: { speech: SpeechPort; onReady?:
   const [model, setModel] = useState<{ ready: boolean; bytes: number } | null>(null);
   const [percent, setPercent] = useState<number | null>(null);
   const [error, setError] = useState("");
-  useEffect(() => {
-    let live = true;
-    speech.model().then((m) => live && setModel(m), (e) => live && setError(String(e)));
-    return () => { live = false; };
-  }, [speech]);
   const download = async () => {
     setError("");
-    setPercent(0);
+    setPercent(speech.running() ?? 0);
     try {
       await speech.download(setPercent);
       setModel((m) => (m ? { ...m, ready: true } : m));
@@ -27,6 +22,14 @@ export function SpeechModel({ speech, onReady }: { speech: SpeechPort; onReady?:
       setPercent(null);
     }
   };
+  useEffect(() => {
+    let live = true;
+    speech.model().then((m) => live && setModel(m), (e) => live && setError(String(e)));
+    // A download started on another screen (or before leaving this one) is still running.
+    if (speech.running() !== null) void download();
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [speech]);
   return (
     <div data-speech-model style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <span className="ilb" style={{ margin: 0 }}>Lines recognition model</span>
