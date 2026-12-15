@@ -174,3 +174,18 @@ describe("New project: default names (DUB-18 review)", () => {
     expect(fitName("Space\tPirates\n trailer ")).toBe("Space Pirates trailer");
   });
 });
+
+describe("Clip dialog: overlapping parts (DUB-18 review)", () => {
+  it("#13 Plays for counts overlapping parts once and says they become one", async () => {
+    await editor({ ...pilot, lengthMs: 47_000 });
+    fireEvent.click(screen.getByRole("button", { name: "Clip" }));
+    const dialog = screen.getByRole("dialog", { name: "Parts of the video to keep" });
+    const typeTime = (l: string, t: string) => { const f = within(dialog).getByLabelText(l); fireEvent.change(f, { target: { value: t } }); fireEvent.blur(f); };
+    typeTime("Part 1 to", "20");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add part" }));
+    typeTime("Part 2 from", "10");
+    typeTime("Part 2 to", "30");
+    expect(dialog.querySelector("[data-plays]")!.textContent).toBe("Plays for 0:30 of 0:47");
+    expect(within(dialog).getByText("Parts 1 and 2 overlap, so they're kept as one.")).toBeTruthy();
+  });
+});

@@ -3,6 +3,7 @@ import { Icon } from "../../components/Icon";
 import type { Project } from "../../ports";
 import { ClipTime } from "./ClipTime";
 import { length } from "./format";
+import { joined } from "../editor/cuts";
 
 const MIN = 1000;
 const NEW_PART_MS = 10_000;
@@ -30,7 +31,11 @@ export function ClipDialog({ project, onKeep, onClose }: {
     const from = last ? last[1] : 0;
     return [...p, [from, Math.min(source, from + NEW_PART_MS)]];
   });
-  const plays = parts.reduce((t, [a, b]) => t + (b - a), 0);
+  // Parts that overlap or touch are kept as one (as the desktop joins them).
+  const plays = joined(parts.map(([a, b]) => [a, b] as [number, number])).reduce((t, [a, b]) => t + (b - a), 0);
+  const order = parts.map((p, i) => ({ p, i })).sort((x, y) => x.p[0] - y.p[0]);
+  const overlap = order.slice(1).find(({ p }, k) => p[0] < order[k].p[1]);
+  const overlapNote = overlap ? `Parts ${Math.min(order[order.indexOf(overlap) - 1].i, overlap.i) + 1} and ${Math.max(order[order.indexOf(overlap) - 1].i, overlap.i) + 1} overlap, so they're kept as one.` : "";
   const keep = async () => {
     setBusy(true);
     setError("");
@@ -58,6 +63,7 @@ export function ClipDialog({ project, onKeep, onClose }: {
           <span style={{ flex: 1 }} />
           <span className="lbl" data-plays>Plays for <span className="mono">{length(plays)}</span> of <span className="mono">{length(source)}</span></span>
         </div>
+        {overlapNote && <span className="lbl" data-overlap style={{ display: "block", margin: "-8px 0 16px", color: "var(--warn)" }}>{overlapNote}</span>}
         {error && <span role="alert" className="err" style={{ margin: "-8px 0 16px" }}>{error}</span>}
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
