@@ -4,6 +4,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { ClipDialog } from "./ClipDialog";
+import { joined, partsWithout } from "../editor/cuts";
 import type { Character, Line, Project, ProjectsPort, Script } from "../../ports";
 import { Splitter } from "../editor/Splitter";
 import { Timeline } from "../editor/Timeline";
@@ -46,6 +47,26 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   const [ticked, setTicked] = useState<string[]>([]);
   const [menu, setMenu] = useState<{ x: number; y: number; label: string; items: MenuItem[] } | null>(null);
   const [clipping, setClipping] = useState(false);
+  // Parts marked on the timeline to cut out (playback time), made in one go by Apply.
+  const [cuts, setCuts] = useState<[number, number][]>([]);
+  const [applying, setApplying] = useState(false);
+  const applyCuts = async () => {
+    if (!projects || !cuts.length) return;
+    const whole: [number, number][] = project.clip?.parts ?? [[0, project.lengthMs ?? lengthMs]];
+    const parts = partsWithout(whole, cuts);
+    if (!parts.length) return setError("That would cut out the whole video. Keep at least 1 second.");
+    setApplying(true);
+    setError("");
+    try {
+      // Unsaved changes go first, so the lines that move are the ones on screen.
+      if (dirty) setSaved(await projects.saveScript(project.id, script));
+      await projects.recut(project.id, parts);
+      onBack();
+    } catch (err) {
+      setError(String(err));
+      setApplying(false);
+    }
+  };
   const [selChar, setSelChar] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
@@ -412,7 +433,17 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
       </div>
       <Splitter label="Resize timeline" axis="y" sign={-1} value={sizes.tl} min={LIMITS.tl[0]} max={LIMITS.tl[1]} onChange={size("tl")} />
       <div style={{ height: sizes.tl, flexShrink: 0, display: "flex", minHeight: 0 }}>
-        <Timeline script={script} lengthMs={lengthMs} timeMs={time} selected={selLine} waveform={wave} act={{
+        <Timeline script={script} lengthMs={lengthMs} timeMs={time} selected={selLine} waveform={wave} cuts={cuts}
+          cutting={cuts.length > 0 && (
+            <>
+              <button type="button" className="btn pri" style={{ marginLeft: 8, height: 26 }} disabled={applying || !projects} onClick={() => void applyCuts()}
+                title="Make the video without the marked parts; the lines move with it">{`Apply ${cuts.length === 1 ? "cut" : `${cuts.length} cuts`}`}</button>
+              <button type="button" className="tb" disabled={applying} onClick={() => setCuts([])}>Clear</button>
+            </>
+          )}
+          act={{
+          cutOut: projects ? (span) => { setCuts((c) => joined([...c, span])); setStatus(`Marked ${clock(span[0])} to ${clock(span[1])} to cut out. Apply when you're done.`); } : undefined,
+          keepPart: (i) => setCuts((c) => c.filter((_, j) => j !== i)),
           seek, select: pick, change, addAt, play: playLine, split, mergeNext, remove,
           renameCharacter: (c) => { setSelChar(c.id); setRenaming(c.id); },
           pickColour,

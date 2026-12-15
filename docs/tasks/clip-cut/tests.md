@@ -10,3 +10,5 @@
 | AC6 | tests/architecture (unchanged rules) |
 
 Checked in my copy of the app (15 Dec): "Three voices" (0:47, 11 lines) kept 0:00–0:10 and 0:20–0:47 → 0:37, 10 lines, the one inside the cut removed, the rest moved back 10 s (clip-dialog.png). A real file imported with From 0:10 To 0:20 became a 0:10 project (import-from-to.png).
+
+Timeline cutting (Jakub, 15 Dec evening): clip-cut.test.tsx "Cutting on the timeline"; checked in my app with a real mouse drag: 0:02–0:06 cut from a 0:10 project left 0:06 (timeline-cut.png).

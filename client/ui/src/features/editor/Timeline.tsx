@@ -27,6 +27,9 @@ export interface TimelineActions {
   renameCharacter: (c: Character) => void;
   pickColour: (c: Character) => void;
   mergeCharacter: (from: Character, into: Character) => void;
+  /** Marks a part of the video (playback time) to cut out; `null` puts a marked part back. */
+  cutOut?: (span: [number, number]) => void;
+  keepPart?: (index: number) => void;
 }
 
 /**
@@ -35,9 +38,14 @@ export interface TimelineActions {
  * move it (up or down to another character), or its edges to change In and Out;
  * right-click for more. Ctrl + wheel zooms.
  */
-export function Timeline({ script, lengthMs, timeMs, selected, waveform, act }: {
+export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cuts = [], cutting }: {
   script: Script; lengthMs: number; timeMs: number; selected: string | null; waveform: Uint8Array | null; act: TimelineActions;
+  /** Parts marked to cut out (playback time), and the button that applies them. */
+  cuts?: [number, number][]; cutting?: React.ReactNode;
 }) {
+  // A part of the video picked by dragging on the Original track.
+  const [range, setRange] = useState<[number, number] | null>(null);
+  const picking = useRef<number | null>(null);
   const [zoom, setZoom] = useState(40);
   const [snapOn, setSnapOn] = useState(true);
   const [menu, setMenu] = useState<{ x: number; y: number; label: string; items: MenuItem[] } | null>(null);
@@ -173,6 +181,37 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act }: 
     });
   };
 
+  const cutRange = () => {
+    if (!range || !act.cutOut) return;
+    act.cutOut(range);
+    setRange(null);
+  };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!range || document.querySelector("[role=dialog],[role=alertdialog],[role=menu]")) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.("input, textarea, select")) return;
+      if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); cutRange(); }
+      if (e.key === "Escape") setRange(null);
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  });
+  const originalMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const ms = msAt(e.clientX, e.currentTarget);
+    const inCut = cuts.findIndex(([a, b]) => a <= ms && ms <= b);
+    const items: MenuItem[] = [];
+    if (inCut >= 0) items.push({ label: "Keep this part", icon: "plus", onSelect: () => act.keepPart?.(inCut) });
+    if (range) items.push({ label: `Cut out ${clock(range[0])} to ${clock(range[1])}`, icon: "split", onSelect: cutRange });
+    items.push(
+      { label: "Cut from the start to here", icon: "split", onSelect: () => act.cutOut?.([0, ms]), disabled: ms < 1000 },
+      { label: "Cut from here to the end", icon: "split", onSelect: () => act.cutOut?.([ms, lengthMs]), disabled: lengthMs - ms < 1000 },
+      { label: "Move playhead here", icon: "pin", onSelect: () => act.seek(ms) },
+    );
+    setMenu({ x: e.clientX, y: e.clientY, label: "Video", items });
+  };
+
   // Scrubbing: press on the ruler and drag.
   const scrub = useRef(false);
 
@@ -180,6 +219,13 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act }: 
     <section aria-label="Timeline" className="timeline">
       <div className="tl-bar">
         <span style={{ fontWeight: 500 }}>Timeline</span>
+        {act.cutOut && (
+          <button type="button" className="tb" disabled={!range} onClick={cutRange} style={{ marginLeft: 12 }}
+            title={range ? "Cut this part out of the video (Delete)" : "Drag across the Original track to pick a part of the video"}>
+            <Icon name="split" />{range ? `Cut out ${clock(range[0])}–${clock(range[1])}` : "Cut out"}
+          </button>
+        )}
+        {cutting}
         <span style={{ flex: 1 }} />
         <label className="lbl" style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <input type="checkbox" checked={snapOn} onChange={(e) => setSnapOn(e.target.checked)} />Snap
@@ -202,7 +248,25 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act }: 
           </div>
           <div className="tl-lane" data-lane="Original">
             <span className="tl-label" style={{ color: "var(--muted)", fontWeight: 400 }}>Original</span>
-            <Wave data={waveform} pps={pps} view={view} width={width} />
+            <div data-original style={{ position: "relative", width, cursor: act.cutOut ? "text" : undefined, touchAction: "none" }}
+              title={act.cutOut ? "Drag to pick a part of the video to cut out" : undefined}
+              onPointerDown={(e) => {
+                if (e.button !== 0 || !act.cutOut) return;
+                const ms = msAt(e.clientX, e.currentTarget);
+                picking.current = ms;
+                e.currentTarget.setPointerCapture?.(e.pointerId);
+                setRange(null);
+                act.seek(ms);
+              }}
+              onPointerMove={(e) => {
+                if (picking.current === null) return;
+                const ms = msAt(e.clientX, e.currentTarget), a = picking.current;
+                if (Math.abs(x(ms) - x(a)) >= 3) setRange([Math.min(a, ms), Math.max(a, ms)]);
+              }}
+              onPointerUp={() => { picking.current = null; setRange((r) => (r && r[1] - r[0] >= 200 ? r : null)); }}
+              onContextMenu={originalMenu}>
+              <Wave data={waveform} pps={pps} view={view} width={width} />
+            </div>
           </div>
           {lanes.map((lane, li) => {
             const c = script.characters.find((x) => x.id === lane.id);
@@ -234,6 +298,11 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act }: 
               </div>
             );
           })}
+          {cuts.map(([a, b], i) => (
+            <span key={`cut${i}`} className="tl-cut" data-cut={i} style={{ left: LABEL + x(a), width: Math.max(2, x(b - a)) }}
+              title={`${clock(a)} to ${clock(b)} will be cut out`} />
+          ))}
+          {range && <span className="tl-range" data-range style={{ left: LABEL + x(range[0]), width: Math.max(2, x(range[1] - range[0])) }} />}
           <span aria-hidden="true" data-playhead className="tl-head" style={{ left: LABEL + x(timeMs) }} />
         </div>
       </div>

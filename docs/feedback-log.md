@@ -16,6 +16,7 @@ Every request, newest first. Status is one of: **Done** (with the commit), **In 
 | Tester: merge voices from the table (context menu, button) | Done | Characters: Merge button and right-click menu. line-editor.test.tsx |
 | Tester: shorten the clip, cut the end off, cut parts out | Done | DUB-17 Clip dialog: several parts kept, played one after another |
 | Tester: waited in the lobby forever, "finding the lines" | Done | The lobby promised lines that never came: giving characters to players (DUB-9) isn't built. It now lists the project's characters and says so. projects.test.tsx "Lobby (tester, 15 Dec)" |
+| "Just add cutting option on the timeline (and let me remove parts of the video)" | Done | DUB-17: drag on the Original track, Cut out (or Delete); right-click for "Cut from the start to here" / "to the end" / "Keep this part"; Apply makes the new copy. clip-cut.test.tsx; real mouse drag checked in my app (docs/tasks/clip-cut/timeline-cut.png) |
 
 ## 15 Dec, morning (YouTube import)
 
