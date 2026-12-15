@@ -65,7 +65,7 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, on
               enterKeyHint="next" required value={code} onChange={(e) => setCode(e.target.value)}
               onBlur={() => formatted && setCode(formatted)}
               aria-invalid={!!codeMsg || undefined} aria-describedby={codeMsg ? "code-msg" : undefined}
-              style={{ letterSpacing: "0.08em" }} />
+              style={{ letterSpacing: "0.08em", flex: 1, minWidth: 0 }} />
             <button type="button" className="btn" onClick={paste}><Icon name="paste" size={14} />Paste</button>
           </span>
           {codeMsg && <span id="code-msg" role="alert" className="err">{codeMsg}</span>}

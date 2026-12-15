@@ -3,7 +3,9 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { Project, Script } from "../../client/ui/src/ports";
-import { desktop, desktopPlayer } from "./fakes/platform";
+import { browser, desktop, desktopPlayer } from "./fakes/platform";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 async function editor(p: Project, script?: Script) {
   const d = desktop();
@@ -101,5 +103,22 @@ describe("Lines recognition model download (DUB-18 review)", () => {
     await act(async () => d.speech.finish());
     expect(await screen.findByText("Downloaded (611 MB)")).toBeTruthy();
     expect(d.speech.downloads).toBe(1);
+  });
+});
+
+describe("Browser player on a phone (DUB-18 review)", () => {
+  it("#8 the sidebar starts collapsed in a phone-sized window", async () => {
+    const before = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes("max-width: 720px"), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+    try {
+      const b = browser();
+      render(<App platform={b.platform} />);
+      expect((await screen.findByRole("button", { name: "Expand sidebar" })).getAttribute("aria-expanded")).toBe("false");
+    } finally { window.matchMedia = before; }
+  });
+
+  it("#8 the stylesheet stacks the lobby in one column on a phone", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/@media \(max-width:720px\)\{\.lobby\{display:flex;flex-direction:column;overflow:auto/);
   });
 });

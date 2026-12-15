@@ -19,6 +19,9 @@ interface Props {
   library?: boolean;
 }
 
+/** Below this the page needs the room more than the sidebar's labels (matches app.css). */
+export const NARROW = "(max-width: 720px)";
+
 function Item({ place, label, icon, current, go, open, disabled = false }:
   { place: Place; label: string; icon: IconName; current: Place; go: (p: Place) => void; open: boolean; disabled?: boolean }) {
   const click = (e: MouseEvent) => { e.preventDefault(); if (!disabled) go(place); };
@@ -32,7 +35,8 @@ function Item({ place, label, icon, current, go, open, disabled = false }:
 
 /** App sidebar from the canvas (H1, H4): library, the current party, status, settings. */
 export function Sidebar({ current, go, party, connection, library = true }: Props) {
-  const [open, setOpen] = useState(true);
+  // A phone-sized window starts with the sidebar collapsed (DUB-18: the browser player didn't fit).
+  const [open, setOpen] = useState(() => typeof window === "undefined" || !window.matchMedia?.(NARROW).matches);
   const common = { current, go, open };
   const toggle = open ? "Collapse sidebar" : "Expand sidebar";
   return (
