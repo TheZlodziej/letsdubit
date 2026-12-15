@@ -16,3 +16,4 @@
 | 12 | Long YouTube title / file name refused as the default name | Fixed | Confirmed in code (title passed as-is, `name_from_file` unchecked); regressions "#12" (tests/ui/review-fixes.test.tsx) and `a_project_is_named_after_the_file` (tests/contract/core_project.rs) |
 | 13 | "Plays for" adds overlapping parts | Fixed | Reproduced: "#13" (tests/ui/review-fixes.test.tsx) showed 0:40 for 0:30; the dialog now also says which parts overlap |
 | 14 | Small window breaks New project and the Projects list | Fixed | Seen by the reviewer at 760×520; dialogs now scroll within the window and the Name column keeps 160 px; regressions "#14" in tests/ui/review-fixes.test.tsx |
+| 15 | Leaving In/Out unchanged rounds the time | Fixed | Reproduced: "#15" (tests/ui/review-fixes.test.tsx) showed "Not saved" after focus and blur |

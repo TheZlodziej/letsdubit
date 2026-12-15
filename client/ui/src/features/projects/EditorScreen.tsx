@@ -615,6 +615,8 @@ function TimeField({ id, label, ms, playhead, onSet }: { id: string; label: stri
   const [bad, setBad] = useState(false);
   useEffect(() => { setText(clock(ms)); setBad(false); }, [ms]);
   const commit = () => {
+    // Shown rounded to 0.1 s: leaving it as shown keeps the exact time (DUB-18).
+    if (text === clock(ms)) return;
     const v = parseClock(text);
     if (v === null) { setBad(true); return; }
     onSet(v);

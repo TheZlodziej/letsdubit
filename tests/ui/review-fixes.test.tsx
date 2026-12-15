@@ -204,3 +204,28 @@ describe("Small windows (DUB-18 review)", () => {
     expect(row.style.gridTemplateColumns.startsWith("minmax(160px")).toBe(true);
   });
 });
+
+const FOUND: Script = {
+  characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }, { id: "b", name: "Bolt", colour: "#22C55E" }],
+  lines: [
+    { id: "a", character: "v", startMs: 1_000, endMs: 3_000, text: "Engines up." },
+    { id: "b", character: "b", startMs: 5_520, endMs: 8_320, text: "Reactor at ninety." },
+    { id: "c", character: "v", startMs: 9_000, endMs: 11_000, text: "Hold the reactor." },
+    { id: "d", character: "b", startMs: 12_000, endMs: 14_000, text: "Copy." },
+  ],
+};
+const lineRows = () => within(screen.getByRole("listbox", { name: "Lines" })).getAllByRole("option");
+const footer = () => document.querySelector(".footer-status [role=status]")?.textContent ?? "";
+
+describe("Line editor: editing (DUB-18 review)", () => {
+  it("#15 clicking into In and Out and away doesn't change the line's times", async () => {
+    const d = await editor(pilot, FOUND);
+    fireEvent.click(lineRows()[1]);
+    const form = screen.getByRole("region", { name: "Selected line" });
+    for (const l of ["In", "Out"]) { const f = within(form).getByLabelText(l); fireEvent.focus(f); fireEvent.blur(f); }
+    expect(footer()).not.toContain("Not saved");
+    fireEvent.keyDown(within(form).getByLabelText("Out"), { key: "Enter" });
+    expect(footer()).not.toContain("Not saved");
+    void d;
+  });
+});
