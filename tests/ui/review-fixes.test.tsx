@@ -251,3 +251,26 @@ describe("Line editor: keys (DUB-18 review)", () => {
     expect(lineRows()[1].getAttribute("aria-selected")).toBe("true");
   });
 });
+
+describe("Line editor: following (DUB-18 review)", () => {
+  it("#18 the picked line scrolls into view and the timeline follows the playhead", async () => {
+    const seen: string[] = [];
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this.getAttribute("data-line") ?? ""); };
+    const scroller = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get() { return 800; } });
+    try {
+      await editor(pilot, FOUND);
+      const v = screen.getByLabelText("Pilot video") as HTMLVideoElement;
+      fireEvent.click(lineRows()[3]);
+      expect(seen).toContain("d");
+      const tracks = screen.getByLabelText("Timeline tracks");
+      v.currentTime = 55;
+      act(() => { v.dispatchEvent(new Event("timeupdate")); v.dispatchEvent(new Event("seeked")); });
+      await waitFor(() => expect(tracks.scrollLeft).toBeGreaterThan(1000));
+    } finally {
+      Element.prototype.scrollIntoView = before;
+      if (scroller) Object.defineProperty(HTMLElement.prototype, "clientWidth", scroller);
+    }
+  });
+});

@@ -96,6 +96,19 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
     return () => ro.disconnect();
   }, []);
 
+  // The playhead stays in view: when it leaves (playing, or a picked line far away), the tracks
+  // scroll so it's a quarter in (DUB-18). Not while dragging, which scrolls by itself.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || drag.current || !el.clientWidth) return;
+    const at = LABEL + x(timeMs);
+    if (at < el.scrollLeft + LABEL || at > el.scrollLeft + el.clientWidth - 24) {
+      el.scrollLeft = Math.max(0, at - LABEL - (el.clientWidth - LABEL) / 4);
+      setView({ left: el.scrollLeft, width: el.clientWidth });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeMs, zoom]);
+
   const down = (e: React.PointerEvent<HTMLButtonElement>, l: Line, lane: number) => {
     if (e.button !== 0) return;
     e.stopPropagation();

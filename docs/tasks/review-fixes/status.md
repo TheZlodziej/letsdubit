@@ -19,3 +19,4 @@
 | 15 | Leaving In/Out unchanged rounds the time | Fixed | Reproduced: "#15" (tests/ui/review-fixes.test.tsx) showed "Not saved" after focus and blur |
 | 16 | Tick all with a search ticks hidden lines | Fixed | Reproduced: "#16" (tests/ui/review-fixes.test.tsx) found "Remove 4 lines" with 2 shown |
 | 17 | Arrow keys on a splitter also move the selected line | Fixed | Reproduced: "#17" (tests/ui/review-fixes.test.tsx) |
+| 18 | Picked line not scrolled into view; timeline does not follow the playhead | Fixed | Confirmed by the reviewer in the app (line 26 off-list, playhead at x=1459 with scrollLeft 0); regression "#18" (tests/ui/review-fixes.test.tsx) |

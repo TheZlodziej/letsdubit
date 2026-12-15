@@ -199,6 +199,10 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
     setStatus(back ? "Undone (Ctrl+Y to redo)" : "Redone");
   };
   const pick = (l: Line) => { setSelLine(l.id); if (l.character) setSelChar(l.character); seek(l.startMs); };
+  // The picked line's row stays in view (DUB-18: ↓ went past the bottom of the list).
+  useEffect(() => {
+    if (selLine) document.querySelector(`.ed-lines [data-line="${selLine.replace(/["\\]/g, "\\$&")}"]`)?.scrollIntoView?.({ block: "nearest" });
+  }, [selLine]);
   const tick = (l: Line) => setTicked((t) => {
     // The selected line joins the first tick, so Ctrl+click on a second line ticks both.
     const base = t.length === 0 && selLine && selLine !== l.id ? [selLine] : t;
@@ -449,7 +453,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
               const c = who(l.character);
               const fate = fates.get(l.id);
               return (
-                <div key={l.id} role="option" tabIndex={-1} aria-selected={l.id === selLine} data-ticked={ticked.includes(l.id) || undefined} className="ed-row" style={{ gridTemplateColumns: LINE_COLS }}
+                <div key={l.id} role="option" tabIndex={-1} aria-selected={l.id === selLine} data-line={l.id} data-ticked={ticked.includes(l.id) || undefined} className="ed-row" style={{ gridTemplateColumns: LINE_COLS }}
                   data-cut={fate === null ? "gone" : fate ? "short" : undefined}
                   title={fate === null ? "In a part marked to cut out: removed when you save" : fate ? `Shortened to ${clock(fate[0])}–${clock(fate[1])} when you save (it crosses a cut)` : undefined}
                   onClick={(e) => { if (e.ctrlKey || e.metaKey) tick(l); else if (e.shiftKey) tickTo(l); else { setTicked([]); pick(l); } }}>
