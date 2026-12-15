@@ -21,3 +21,4 @@
 | 17 | Arrow keys on a splitter also move the selected line | Fixed | Reproduced: "#17" (tests/ui/review-fixes.test.tsx) |
 | 18 | Picked line not scrolled into view; timeline does not follow the playhead | Fixed | Confirmed by the reviewer in the app (line 26 off-list, playhead at x=1459 with scrollLeft 0); regression "#18" (tests/ui/review-fixes.test.tsx) |
 | 19 | Editor layout breaks in a small window | Fixed | Reproduced at 960×600 (the minimum window): lines list 0 px; now 2 rows, video 400 px ([after](editor-960x600.png)); regression "#19" (tests/ui/review-fixes.test.tsx) |
+| 20 | Duplicate character names only refused at Save; error stays after undo | Fixed | Reproduced: "#20" (tests/ui/review-fixes.test.tsx). Also: renaming to the same name no longer adds an undo step |

@@ -287,3 +287,25 @@ describe("Line editor: small window (DUB-18 review)", () => {
     } finally { localStorage.removeItem("dubparty.editor.sizes"); }
   });
 });
+
+describe("Line editor: character names (DUB-18 review)", () => {
+  it("#20 a name another character has is refused at once, and undo clears an error", async () => {
+    const d = await editor(pilot, FOUND);
+    const chars = () => within(screen.getByRole("listbox", { name: "Characters" })).getAllByRole("option");
+    fireEvent.click(within(chars()[1]).getByText("Bolt"));
+    const field = screen.getByLabelText("Character name");
+    fireEvent.change(field, { target: { value: "vela" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(screen.getByText("Another character is called vela")).toBeTruthy();
+    expect(within(chars()[1]).getByText("Bolt")).toBeTruthy();
+    expect(footer()).not.toContain("Not saved");
+    // An error from Save goes away with Undo.
+    d.projects.failSave = "Two characters are called x";
+    fireEvent.click(screen.getByRole("button", { name: "Add character" }));
+    fireEvent.keyDown(screen.getByLabelText("Character name"), { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Two characters are called x");
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(screen.queryByText("Two characters are called x")).toBeNull();
+  });
+});

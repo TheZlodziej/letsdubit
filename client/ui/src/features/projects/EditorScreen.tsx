@@ -196,6 +196,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
     last.current = { key: "", at: 0 };
     current.current = s;
     setScript(s);
+    setError("");
     setStatus(back ? "Undone (Ctrl+Y to redo)" : "Redone");
   };
   const pick = (l: Line) => { setSelLine(l.id); if (l.character) setSelChar(l.character); seek(l.startMs); };
@@ -412,7 +413,14 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
                   <input type="color" id={`colour-${c.id}`} className="swatch" aria-label={`Colour of ${c.name}`} title="Change colour" value={c.colour.toLowerCase()}
                     onClick={(e) => e.stopPropagation()} onChange={(e) => edit(setColour(script, c.id, e.target.value))} />
                   {renaming === c.id
-                    ? <CharacterName character={c} onDone={(n) => { if (n !== null && n.trim()) edit(renameCharacter(script, c.id, n.trim())); setRenaming(null); }} />
+                    ? <CharacterName character={c} onDone={(n) => {
+                        const name = n?.trim() ?? "";
+                        setRenaming(null);
+                        if (!name || name === c.name) return;
+                        // Names are unique (Save refuses two the same), so say so now (DUB-18).
+                        if (script.characters.some((o) => o.id !== c.id && o.name.toLowerCase() === name.toLowerCase())) return setError(`Another character is called ${name}`);
+                        edit(renameCharacter(script, c.id, name));
+                      }} />
                     : (
                       <button type="button" className="ed-name" title="Rename" aria-label={`Rename ${c.name}`} style={{ color: c.colour }}
                         onClick={(e) => { e.stopPropagation(); setSelChar(c.id); setRenaming(c.id); }}>
