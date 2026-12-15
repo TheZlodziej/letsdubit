@@ -74,7 +74,7 @@ describe("Desktop: one party at a time (DUB-18 review)", () => {
     render(<App platform={d.platform} />);
     await screen.findByRole("link", { name: "Join a party" });
     act(() => d.player.emit(JOINED));
-    act(() => d.player.emit({ status: "ended", ended: "closed" }));
+    act(() => d.player.emit({ status: "ended", ended: "lobby_closed" }));
     fireEvent.click(screen.getByRole("link", { name: "Host a party" }));
     act(() => d.host.emit(OPEN));
     await waitFor(() => expect(screen.queryByText("The party ended.")).toBeNull());
