@@ -189,3 +189,18 @@ describe("Clip dialog: overlapping parts (DUB-18 review)", () => {
     expect(within(dialog).getByText("Parts 1 and 2 overlap, so they're kept as one.")).toBeTruthy();
   });
 });
+
+describe("Small windows (DUB-18 review)", () => {
+  it("#14 a dialog taller than the window scrolls, so its buttons can be reached", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.dialog\{[^}]*max-height:calc\(100vh - 108px\);overflow:auto/);
+  });
+
+  it("#14 project names keep room in a narrow window", async () => {
+    const d = desktop();
+    d.projects.rows = [pilot];
+    render(<App platform={d.platform} />);
+    const row = (await screen.findByText("Pilot", { selector: "[data-name]" })).closest(".tr") as HTMLElement;
+    expect(row.style.gridTemplateColumns.startsWith("minmax(160px")).toBe(true);
+  });
+});

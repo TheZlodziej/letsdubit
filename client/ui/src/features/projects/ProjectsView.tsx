@@ -9,7 +9,8 @@ import { stepName } from "../speech/steps";
 import { edited, length } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
 
-const COLS = { gridTemplateColumns: "minmax(0, 2.4fr) 100px 60px 80px 100px 200px" };
+// The name keeps room for a few words when the window is narrow (DUB-18: names vanished).
+export const COLS = { gridTemplateColumns: "minmax(160px, 2.4fr) 100px 60px 80px 100px 200px" };
 
 /** What each project offers, for its row, its ⋯ button and right-click. */
 export interface ProjectActions {
