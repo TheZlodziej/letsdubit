@@ -40,7 +40,8 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   const [status, setStatus] = useNote();
   // The project's row as it changes (a cut makes a new video while the editor stays open).
   const [live, setLive] = useState(project);
-  useEffect(() => projects.subscribe((p) => { if (p.id === project.id) setLive(p); }), [projects, project.id]);
+  const heard = useRef(0);
+  useEffect(() => projects.subscribe((p) => { if (p.id === project.id) { heard.current++; setLive(p); } }), [projects, project.id]);
   const lengthMs = live.lengthMs ?? 0;
   /** Counts loads of the video and script, so they load again after a cut. */
   const [loads, setLoads] = useState(0);
@@ -62,8 +63,10 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   const [askCut, setAskCut] = useState(false);
   const [recutting, setRecutting] = useState(false);
   const recut = async (parts: [number, number][]) => {
+    const before = heard.current;
     const p = await projects.recut(project.id, parts);
-    setLive(p);
+    // The cut may already have finished (or failed) before this answer came.
+    if (heard.current === before) setLive(p);
     setRecutting(true);
   };
   useEffect(() => {

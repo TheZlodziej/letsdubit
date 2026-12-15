@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
@@ -48,15 +48,24 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   const [renaming, setRenaming] = useState<Project | null>(null);
   const [menu, setMenu] = useState<{ p: Project; x: number; y: number } | null>(null);
 
+  // Events heard for each project: a command's answer is older than any event that came first
+  // (the desktop starts the work before it answers), so it mustn't replace them.
+  const heard = useRef(new Map<string, number>());
   useEffect(() => {
     if (!projects) return setRows([]);
     let live = true;
-    const stop = projects.subscribe((p) => live && put(p));
+    const stop = projects.subscribe((p) => { if (!live) return; heard.current.set(p.id, (heard.current.get(p.id) ?? 0) + 1); put(p); });
     projects.list().then((l) => live && setRows(l), (e) => live && setStatus(`Can't list projects: ${String(e)}`, PROBLEM_MS));
     return () => { live = false; stop(); };
   }, [projects]);
 
   const put = (p: Project) => setRows((all) => (all ?? []).some((r) => r.id === p.id) ? all!.map((r) => (r.id === p.id ? p : r)) : [p, ...(all ?? [])]);
+  /** Puts a command's answer, unless an event for that project came while it was waited for. */
+  const answer = async (id: string | null, call: () => Promise<Project>) => {
+    const before = id ? heard.current.get(id) ?? 0 : 0;
+    const p = await call();
+    if ((heard.current.get(p.id) ?? 0) === before) put(p);
+  };
   const run = async (what: () => Promise<void>) => {
     setStatus("");
     try { await what(); } catch (e) { setStatus(String(e), PROBLEM_MS); }
@@ -66,7 +75,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
     host: onHost,
     rename: setRenaming,
     reveal: (p) => void run(() => projects!.reveal(p.id)),
-    retry: (p) => void run(async () => put(await projects!.retry(p.id))),
+    retry: (p) => void run(() => answer(p.id, () => projects!.retry(p.id))),
     remove: setRemoving,
   };
   const remove = (p: Project) => run(async () => {
@@ -116,8 +125,8 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
       {adding && picker && projects && (
         <NewProjectDialog picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined}
           lookLink={projects ? (t) => projects.lookLink(t) : undefined} readClipboard={clipboard?.read ? () => clipboard.read!() : undefined}
-          createFromLink={async (part, name, hints) => { setStatus(""); put(await projects!.createFromLink(part, name, hints)); }} onClose={() => setAdding(false)}
-          create={async (path, name, hints, part) => { setStatus(""); put(await projects.create(path, name, hints, part)); }} />
+          createFromLink={async (part, name, hints) => { setStatus(""); await answer(null, () => projects!.createFromLink(part, name, hints)); }} onClose={() => setAdding(false)}
+          create={async (path, name, hints, part) => { setStatus(""); await answer(null, () => projects.create(path, name, hints, part)); }} />
       )}
       {renaming && projects && (
         <NameDialog title={`Rename ${renaming.name}`} label="Name" value={renaming.name} yes="Rename" onClose={() => setRenaming(null)}

@@ -122,3 +122,33 @@ describe("Browser player on a phone (DUB-18 review)", () => {
     expect(css).toMatch(/@media \(max-width:720px\)\{\.lobby\{display:flex;flex-direction:column;overflow:auto/);
   });
 });
+
+describe("Projects: answers that come after their own events (DUB-18 review)", () => {
+  it("#9 Try again that fails at once doesn't leave the row stuck on Making playback copy", async () => {
+    const d = desktop();
+    d.projects.rows = [{ id: "c", name: "cut", lengthMs: null, editedMs: Date.now(), state: "unfinished", percent: null }];
+    // The copy fails before the command's answer arrives (the desktop starts the work first).
+    d.projects.retry = async (id: string) => {
+      const answer = { ...d.projects.rows[0], state: "copying" as const, percent: 0 };
+      d.projects.update(id, { state: "unreadable", percent: null });
+      return answer;
+    };
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Try again cut" }));
+    await waitFor(() => expect(screen.getByText("Can't read this video")).toBeTruthy());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText("Making playback copy")).toBeNull();
+  });
+
+  it("#9 a cut that fails at once doesn't leave the editor covered", async () => {
+    const d = await editor(pilot);
+    d.projects.recut = async (id: string) => {
+      const answer = { ...pilot, state: "copying" as const, percent: 0 };
+      d.projects.update(id, { state: "ready", percent: null, error: "Keep at least one part" });
+      return answer;
+    };
+    cutOnTimeline(10, 20);
+    await waitFor(() => expect(screen.getByText("Keep at least one part")).toBeTruthy());
+    expect(screen.queryByText("Making the video without the cut parts")).toBeNull();
+  });
+});
