@@ -84,6 +84,11 @@ impl YtDlp {
         if let Some(dir) = out.parent() {
             std::fs::create_dir_all(dir)?;
         }
+        // Written aside and renamed once complete: a download cut off by a crash is never taken
+        // for a whole one (yt-dlp writes straight to its file with --no-part).
+        let whole = out;
+        let out = &partial(whole);
+        let _ = std::fs::remove_file(whole);
         let _ = std::fs::remove_file(out);
         let mut child = self
             .command()
@@ -145,8 +150,10 @@ impl YtDlp {
         }
         let status = child.wait()?;
         if !status.success() || !out.exists() {
+            let _ = std::fs::remove_file(out);
             return Err(io::Error::other(if failed.is_empty() { "yt-dlp could not download it".to_string() } else { last_error(&failed) }));
         }
+        std::fs::rename(out, whole)?;
         progress(100);
         Ok(())
     }
@@ -168,6 +175,13 @@ fn secs(ms: u64) -> String {
 }
 
 /// The arguments for one download: at most 1080p, as MP4, only the part asked for.
+/// Where a download is written until it's complete: "p/download.mp4" gives "p/download.partial.mp4".
+fn partial(out: &Path) -> PathBuf {
+    let stem = out.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let ext = out.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_else(|| "mp4".into());
+    out.with_file_name(format!("{stem}.partial.{ext}"))
+}
+
 fn fetch_args(url: &str, from_ms: Option<u64>, to_ms: Option<u64>, out: &Path) -> Vec<OsString> {
     let mut a: Vec<OsString> = [
         "-f", "bv*[height<=1080]+ba/b[height<=1080]/b",
@@ -276,5 +290,12 @@ mod tests {
         assert_eq!(last_error("WARNING: x\nERROR: [youtube] dQw4w9WgXcQ: Video unavailable. This video is private\n"), "Video unavailable. This video is private");
         assert_eq!(secs(61_500), "61.5");
         assert_eq!(secs(90_000), "90");
+    }
+
+    /// DUB-18 (review): with --no-part, a download cut off by a crash was left as download.mp4
+    /// and Try again took it for a whole one. It's written aside and renamed once complete.
+    #[test]
+    fn a_download_is_written_aside_until_it_is_complete() {
+        assert_eq!(partial(Path::new("p/download.mp4")), Path::new("p/download.partial.mp4"));
     }
 }
