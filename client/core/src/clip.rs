@@ -85,17 +85,48 @@ pub fn to_playback(parts: &[Span], s: u64) -> Option<u64> {
 }
 
 /// The lines moved from the `old` playback to the `new` one. A line keeps the
-/// first stretch of it that's still there, ending at a cut; lines in parts that
-/// were cut out, or left shorter than `LINE_MIN_MS`, are removed.
+/// first stretch of it that still plays without a break, ending at a cut; lines in
+/// parts that were cut out, or left shorter than `LINE_MIN_MS`, are removed. A line
+/// that crosses a join of the old parts keeps going while that join is still there.
 pub fn move_lines(script: &Script, old: &[Span], new: &[Span]) -> Script {
     let mut lines = vec![];
     for l in &script.lines {
-        let (sa, sb) = (to_source(old, l.start_ms, false), to_source(old, l.end_ms, true));
-        let Some(&(pa, pb)) = new.iter().find(|&&(a, b)| b > sa && a < sb) else { continue };
-        let (a, b) = (sa.max(pa), sb.min(pb));
-        let (Some(start), Some(end)) = (to_playback(new, a), to_playback(new, b)) else { continue };
-        if end >= start + LINE_MIN_MS {
-            lines.push(crate::script::Line { start_ms: start, end_ms: end, ..l.clone() });
+        // The line's pieces in the whole video (one for each old part it plays in).
+        let mut at = 0;
+        let mut stretches: Vec<Span> = vec![];
+        for &(a, b) in old {
+            let len = b - a;
+            let (s, e) = (l.start_ms.max(at), l.end_ms.min(at + len));
+            if s < e {
+                let (sa, sb) = (a + (s - at), a + (e - at));
+                // Each piece where it plays now, in order.
+                let mut pt = 0;
+                for &(na, nb) in new {
+                    let (x, y) = (sa.max(na), sb.min(nb));
+                    if x < y {
+                        let piece = (pt + (x - na), pt + (y - na));
+                        match stretches.last_mut() {
+                            Some(last) if last.1 == piece.0 => last.1 = piece.1,
+                            _ => stretches.push(piece),
+                        }
+                    }
+                    pt += nb - na;
+                }
+            }
+            at += len;
+        }
+        stretches.sort();
+        let mut joined: Vec<Span> = vec![];
+        for p in stretches {
+            match joined.last_mut() {
+                Some(last) if p.0 <= last.1 => last.1 = last.1.max(p.1),
+                _ => joined.push(p),
+            }
+        }
+        if let Some(&(start, end)) = joined.first() {
+            if end >= start + LINE_MIN_MS {
+                lines.push(crate::script::Line { start_ms: start, end_ms: end, ..l.clone() });
+            }
         }
     }
     Script { characters: script.characters.clone(), lines }
@@ -141,5 +172,26 @@ mod tests {
         let back = move_lines(&got, &[(0, 5_000), (15_000, 40_000)], &[(0, 60_000)]);
         let t: Vec<_> = back.lines.iter().map(|l| (l.id.as_str(), l.start_ms, l.end_ms)).collect();
         assert_eq!(t, vec![("a", 2_000, 4_000), ("b", 15_000, 18_000), ("c", 30_000, 32_000)]);
+    }
+
+    /// DUB-18 #4 (review): a line crossing the join of an earlier cut was cut back to the
+    /// join by any later cut, even one far away. Its piece over the join stays in one go.
+    #[test]
+    fn a_later_cut_keeps_lines_that_cross_an_earlier_join() {
+        // Parts 0-4, 8-10 and 20-47 s: playback joins at 4 s and 6 s. Line 5.02-7 s crosses the 6 s join.
+        let old = [(0, 4_000), (8_000, 10_000), (20_000, 47_000)];
+        let s = Script { characters: vec![], lines: vec![line("x", 5_020, 7_000)] };
+        // Cut 30-31 s of playback (44-45 s of the whole video).
+        let got = move_lines(&s, &old, &[(0, 4_000), (8_000, 10_000), (20_000, 44_000), (45_000, 47_000)]);
+        assert_eq!((got.lines[0].start_ms, got.lines[0].end_ms), (5_020, 7_000));
+    }
+
+    /// DUB-18 (review M3): putting cut video back between a line's pieces used to stretch the
+    /// line over all of it; it keeps its first piece, ending where the restored video starts.
+    #[test]
+    fn widening_the_parts_does_not_stretch_a_line_over_restored_video() {
+        let s = Script { characters: vec![], lines: vec![line("x", 8_000, 12_000)] };
+        let got = move_lines(&s, &[(0, 10_000), (40_000, 60_000)], &[(0, 60_000)]);
+        assert_eq!((got.lines[0].start_ms, got.lines[0].end_ms), (8_000, 10_000));
     }
 }
