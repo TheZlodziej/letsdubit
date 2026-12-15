@@ -95,12 +95,55 @@ describe("YouTube import feedback (Jakub, 15 Dec)", () => {
   it("\"Youtube link -> YouTube\" and \"the icon should be youtube icon instead of link\"", async () => {
     const { dialog } = await linkDialog();
     expect(within(dialog).getAllByRole("radio").map((r) => r.textContent)).toEqual(["File", "YouTube"]);
-    const box = dialog.querySelector(".drop.yt") as HTMLElement;
+    const box = dialog.querySelector(".yt-box") as HTMLElement;
     const icon = box.querySelector(".yt-mark svg")!;
     expect(icon.innerHTML).toContain('rx="4"');
     expect(icon.innerHTML).not.toContain("M10 14a4 4");
-    expect(within(box).getByText("Paste a link to a YouTube video")).toBeTruthy();
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\.yt-mark\{[^}]*color:var\(--rec\)/);
+  });
+});
+
+describe("YouTube panel, round 2 (Jakub, 15 Dec)", () => {
+  const css = () => readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+
+  it("\"The dotted area suggests that you want me to drop a video\": the YouTube panel is not a drop zone", async () => {
+    const { dialog } = await linkDialog();
+    expect(dialog.querySelector(".drop")).toBeNull();
+    const rule = css().match(/\.yt-box\{([^}]*)\}/)![1];
+    expect(rule).not.toMatch(/dashed/);
+    expect(rule).toMatch(/height:140px/);
+  });
+
+  it("\"press Paste\": the button takes the link from the clipboard and looks it up", async () => {
+    const { d, dialog } = await linkDialog();
+    d.clipboard.text = "https://youtu.be/dQw4w9WgXcQ";
+    fireEvent.click(within(dialog).getByRole("button", { name: "Paste" }));
+    await within(dialog).findByText("Space Pirates trailer");
+    expect(d.projects.looked).toEqual(["https://youtu.be/dQw4w9WgXcQ"]);
+  });
+
+  it("Paste with nothing useful on the clipboard says what to do", async () => {
+    const { d, dialog } = await linkDialog();
+    d.clipboard.text = "";
+    fireEvent.click(within(dialog).getByRole("button", { name: "Paste" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("The clipboard is empty. Copy a YouTube link first, or press Ctrl+V.");
+    d.clipboard.text = "hello";
+    fireEvent.click(within(dialog).getByRole("button", { name: "Paste" }));
+    await waitFor(() => expect(within(dialog).getByRole("alert").textContent).toBe("That isn't a YouTube link. Copy the video's link from YouTube, then try again."));
+  });
+
+  it("\"or just Ctrl+V without pressing on an input\": pasting anywhere in the dialog works, even from the File tab", async () => {
+    const d = desktop();
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("button", { name: "New project" }));
+    const dialog = screen.getByRole("dialog", { name: "New project" });
+    (document.activeElement as HTMLElement | null)?.blur();
+    fireEvent.paste(document.body, { clipboardData: { getData: () => "https://www.youtube.com/watch?v=dQw4w9WgXcQ" } });
+    await within(dialog).findByText("Space Pirates trailer");
+    expect(within(dialog).getByRole("radio", { name: "YouTube" }).getAttribute("aria-checked")).toBe("true");
+    // Text pasted into the Name box stays there.
+    fireEvent.paste(within(dialog).getByLabelText("Name"), { clipboardData: { getData: () => "https://youtu.be/other000000" } });
+    expect(d.projects.looked).toHaveLength(1);
   });
 });

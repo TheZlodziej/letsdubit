@@ -45,6 +45,7 @@ export class FakeHost implements HostPort {
 export class FakeClipboard implements ClipboardPort {
   text = "";
   async write(t: string) { this.text = t; }
+  async read() { return this.text; }
 }
 
 export class FakeWindow implements WindowPort {

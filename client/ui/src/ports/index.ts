@@ -68,6 +68,8 @@ export interface WindowPort {
 
 export interface ClipboardPort {
   write(text: string): Promise<void>;
+  /** The text on the clipboard; rejects when the system won't give it. */
+  read?(): Promise<string>;
 }
 
 export type PlayerStatus = "idle" | "connecting" | "joined" | "reconnecting" | "unreachable" | "refused" | "ended";

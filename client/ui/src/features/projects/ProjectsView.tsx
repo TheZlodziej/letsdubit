@@ -3,7 +3,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { NameDialog } from "../../components/NameDialog";
-import type { PickerPort, Project, ProjectsPort, SpeechPort } from "../../ports";
+import type { ClipboardPort, PickerPort, Project, ProjectsPort, SpeechPort } from "../../ports";
 import { stepName } from "../speech/steps";
 import { edited, length } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
@@ -36,8 +36,8 @@ export function menuItems(p: Project, a: ProjectActions): MenuItem[] {
 }
 
 /** H1 Projects: New project imports a video; each row shows its playback copy's progress. */
-export function ProjectsView({ projects, picker, speech, onHost, onEdit }: {
-  projects?: ProjectsPort; picker?: PickerPort; speech?: SpeechPort; onHost: (p: Project) => void; onEdit: (p: Project) => void;
+export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEdit }: {
+  projects?: ProjectsPort; picker?: PickerPort; speech?: SpeechPort; clipboard?: ClipboardPort; onHost: (p: Project) => void; onEdit: (p: Project) => void;
 }) {
   const [rows, setRows] = useState<Project[] | null>(null);
   const [status, setStatus] = useState("");
@@ -114,7 +114,7 @@ export function ProjectsView({ projects, picker, speech, onHost, onEdit }: {
       {menu && <Menu label={`${menu.p.name} actions`} at={menu} items={menuItems(menu.p, actions)} onClose={() => setMenu(null)} />}
       {adding && picker && projects && (
         <NewProjectDialog picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined}
-          lookLink={projects ? (t) => projects.lookLink(t) : undefined}
+          lookLink={projects ? (t) => projects.lookLink(t) : undefined} readClipboard={clipboard?.read ? () => clipboard.read!() : undefined}
           createFromLink={async (part, name, hints) => { setStatus(""); put(await projects!.createFromLink(part, name, hints)); }} onClose={() => setAdding(false)}
           create={async (path, name, hints) => { setStatus(""); put(await projects.create(path, name, hints)); }} />
       )}

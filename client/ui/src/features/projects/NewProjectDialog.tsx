@@ -25,9 +25,10 @@ export function partOf(from: string, to: string, lengthMs: number): { fromMs: nu
   return { fromMs: f > 0 ? f : null, toMs: t < lengthMs ? t : null };
 }
 
-export function NewProjectDialog({ picker, speech, preview, lookLink, createFromLink, create, onClose }: {
+export function NewProjectDialog({ picker, speech, preview, lookLink, readClipboard, createFromLink, create, onClose }: {
   picker: PickerPort; speech?: SpeechPort; preview?: (path: string) => Promise<VideoPreview>;
   lookLink?: (text: string) => Promise<LinkPreview>;
+  readClipboard?: () => Promise<string>;
   createFromLink?: (part: LinkPart, name: string, hints: FindHints) => Promise<void>; create: (path: string, name: string | undefined, hints: FindHints) => Promise<void>; onClose: () => void;
 }) {
   const [model, setModel] = useState<boolean | null>(speech ? null : true);
@@ -105,6 +106,32 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, createFrom
     setLooking(true);
     try { setLinked(await lookLink(text)); setFrom(""); setTo(""); } catch (err) { setError(String(err)); } finally { setLooking(false); }
   };
+  // Ctrl+V anywhere in the dialog (outside a text box) takes a YouTube link, even on the File tab.
+  const pasted = (text: string) => {
+    if (!lookLink || !/youtu\.?be/i.test(text)) return false;
+    setSource("link");
+    setLinked(null);
+    setLinkText(text.trim());
+    void lookUp(text.trim());
+    return true;
+  };
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.("input, textarea, select")) return;
+      const text = e.clipboardData?.getData("text") ?? "";
+      if (pasted(text)) e.preventDefault();
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  });
+  const pasteButton = async () => {
+    setError("");
+    let text = "";
+    try { text = (await readClipboard?.()) ?? ""; } catch { /* refused: say so below */ }
+    if (!text.trim()) return setError("The clipboard is empty. Copy a YouTube link first, or press Ctrl+V.");
+    if (!pasted(text)) setError("That isn't a YouTube link. Copy the video's link from YouTube, then try again.");
+  };
   const hints = (): FindHints => ({ characters: characters ? Number(characters) : null, language: language || null });
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -154,15 +181,21 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, createFrom
               </span>
             </div>
           ) : (
-            <div className="drop yt" aria-labelledby="new-v" aria-busy={looking || undefined}>
-              <span className="yt-mark"><Icon name="youtube" size={22} /></span>
-              <span>{looking ? "Looking it up…" : "Paste a link to a YouTube video"}</span>
+            <div className="yt-box" aria-labelledby="new-v" aria-busy={looking || undefined}>
+              <span className="yt-head">
+                <span className="yt-mark"><Icon name="youtube" size={22} /></span>
+                <span>
+                  <strong>{looking ? "Looking it up…" : "Paste a YouTube link"}</strong>
+                  <span className="lbl">Copy the video's link, then press Ctrl+V or Paste.</span>
+                </span>
+              </span>
               <span className="yt-row">
                 <input className="fld" aria-label="YouTube link" placeholder="youtube.com/watch?v=…" value={linkText} disabled={looking}
                   onChange={(e) => { setLinkText(e.target.value); setError(""); }}
                   onPaste={(e) => { const t = e.clipboardData.getData("text"); if (t) { e.preventDefault(); setLinkText(t); void lookUp(t); } }}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void lookUp(); } }} />
-                <button type="button" className="btn" disabled={looking || !linkText.trim()} onClick={() => void lookUp()}>{looking ? "Looking…" : "Look up"}</button>
+                {readClipboard && <button type="button" className="btn pri" disabled={looking} onClick={() => void pasteButton()}>Paste</button>}
+                <button type="button" className="btn" disabled={looking || !linkText.trim()} onClick={() => void lookUp()}>Look up</button>
               </span>
             </div>
           )) : video && look ? (

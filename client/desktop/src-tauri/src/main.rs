@@ -425,6 +425,12 @@ struct LinkDto {
     picture_url: Option<String>,
 }
 
+/// The text on the clipboard, for New project's Paste button (the webview won't read it).
+#[tauri::command]
+fn clipboard_text() -> Result<String, String> {
+    arboard::Clipboard::new().and_then(|mut c| c.get_text()).map_err(|_| "The clipboard has no text".to_string())
+}
+
 /// Looks up a pasted link: only YouTube video links are taken.
 #[tauri::command]
 async fn link_look(state: State<'_, AppState>, text: String) -> Result<LinkDto, String> {
@@ -649,7 +655,7 @@ fn main() {
             player_leave,
             player_mic,
             player_view,
-            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder,
+            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, clipboard_text, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder,
             speech_model, speech_model_download, speech_stop
         ])
         .build(tauri::generate_context!())

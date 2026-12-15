@@ -10,6 +10,8 @@ Every request, newest first. Status is one of: **Done** (with the commit), **In 
 | YouTube icon instead of the link icon | Done | tests/ui/youtube-import.test.tsx |
 | "Can't open that video: program not found" | Explained | yt-dlp isn't on the PC yet. Now says "yt-dlp is missing. Run `pnpm sidecars`, or install yt-dlp". Waiting for the OK to fetch yt-dlp, Deno and FFmpeg |
 | "Youtube link" -> "YouTube" | Done | tests/ui/youtube-import.test.tsx |
+| YouTube box looks like a drop zone (dotted); make it its own design | Done | A plain panel at the same height, with the YouTube mark; round 2 tests |
+| Paste button, and Ctrl+V without clicking the input | Done | Ctrl+V anywhere in New project takes a YouTube link, even on the File tab; Paste reads the clipboard through the app (the webview refuses). round 2 tests, checked in the app |
 
 ## 15 Dec, line editor round 5
 

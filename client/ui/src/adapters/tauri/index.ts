@@ -100,5 +100,6 @@ const speech: SpeechPort = {
 };
 
 export function tauriPlatform(): Platform {
-  return { device: "desktop", clipboard: browserClipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), window: windowControls, relay: browserRelayWatch(), projects, picker, speech };
+  const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
+  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), window: windowControls, relay: browserRelayWatch(), projects, picker, speech };
 }

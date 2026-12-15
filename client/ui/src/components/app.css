@@ -176,9 +176,12 @@ progress{accent-color:var(--primary);height:6px}
 .picked-len{position:absolute;right:4px;bottom:4px;padding:1px 4px;font-size:11px;color:#FFFFFF;background:rgba(0,0,0,.7)}
 .picked-info{display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-width:0}
 .picked-info [data-video]{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-weight:500}
-.drop.yt{gap:10px}
+/* YouTube: a panel, not a drop zone; the drop zone's height so switching doesn't jump. */
+.yt-box{display:flex;flex-direction:column;justify-content:center;gap:14px;height:140px;box-sizing:border-box;padding:16px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.yt-head{display:flex;align-items:center;gap:12px}
+.yt-head>span:last-child{display:flex;flex-direction:column;gap:2px}
 .yt-mark{color:var(--rec);display:flex}
-.yt-row{display:flex;gap:8px;width:100%;max-width:400px}
+.yt-row{display:flex;gap:8px}
 .yt-row .fld{flex:1;min-width:0}
 .drop[data-over]{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,transparent);color:var(--text)}
 .splitter{background:var(--line);cursor:col-resize;position:relative;touch-action:none;outline:0;flex-shrink:0}

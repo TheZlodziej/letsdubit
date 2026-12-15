@@ -4,6 +4,7 @@ import type { ClipboardPort, MicChoice, MicClip, MicPort, NameStore, Platform, P
 
 export const browserClipboard: ClipboardPort = {
   write: (text) => navigator.clipboard.writeText(text),
+  read: () => navigator.clipboard.readText(),
 };
 
 /** getUserMedia for the mic, Web Audio for its level. */

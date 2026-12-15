@@ -19,6 +19,8 @@ dubparty-project-folder = { path = "../../adapters/project-folder" }
 dubparty-ffmpeg = { path = "../../adapters/ffmpeg" }
 dubparty-http-download = { path = "../../adapters/http-download" }
 dubparty-sherpa = { path = "../../adapters/sherpa" }
+# Reads the clipboard for New project's Paste (the webview refuses navigator.clipboard.readText).
+arboard = { version = "3", default-features = false }
 dubparty-yt-dlp = { path = "../../adapters/yt-dlp" }
 dubparty-whisper = { path = "../../adapters/whisper" }
 dubparty-system-clock = { path = "../../adapters/system-clock" }
