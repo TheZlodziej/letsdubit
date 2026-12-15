@@ -374,9 +374,10 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
 
   return (
     <main className="main editor">
-      <div className="editor-body" style={{ gridTemplateColumns: `${sizes.w}px 3px minmax(0, 1fr)` }}>
+      {/* Saved sizes give way in a small window, so the video and the lines list keep room (DUB-18). */}
+      <div className="editor-body" style={{ gridTemplateColumns: `minmax(300px, ${sizes.w}px) 3px minmax(400px, 1fr)` }}>
         <section aria-label="Characters and lines" className="editor-lines">
-          <div style={{ height: sizes.ch, flexShrink: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
+          <div style={{ height: `min(${sizes.ch}px, 45%)`, flexShrink: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
             <div className="phd"><span>Characters</span><span className="lbl" style={{ fontWeight: 400 }}>{script.characters.length}</span></div>
             <div className="ed-tools">
               <span style={{ flex: 1 }} />
@@ -519,7 +520,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
         </div>
       </div>
       <Splitter label="Resize timeline" axis="y" sign={-1} value={sizes.tl} min={LIMITS.tl[0]} max={LIMITS.tl[1]} onChange={size("tl")} />
-      <div style={{ height: sizes.tl, flexShrink: 0, display: "flex", minHeight: 0 }}>
+      <div style={{ height: `min(${sizes.tl}px, 30vh)`, flexShrink: 0, display: "flex", minHeight: 0 }}>
         <Timeline script={script} lengthMs={lengthMs} timeMs={time} selected={selLine} waveform={wave} cuts={cuts}
           act={{
           cutOut: (span) => { setCuts((c) => joined([...c, span])); setStatus(`Marked ${clock(span[0])} to ${clock(span[1])} to cut out. It's cut when you save.`); },
