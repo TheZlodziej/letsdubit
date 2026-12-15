@@ -46,6 +46,14 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
   // A part of the video picked by dragging on the Original track.
   const [range, setRange] = useState<[number, number] | null>(null);
   const picking = useRef<number | null>(null);
+  // A marked cut picked by clicking it, to bring back (un-mark) before saving.
+  const [pickedCut, setPickedCut] = useState<number | null>(null);
+  useEffect(() => { setPickedCut(null); }, [cuts.length]);
+  const bringBack = () => {
+    if (pickedCut === null) return;
+    act.keepPart?.(pickedCut);
+    setPickedCut(null);
+  };
   const [zoom, setZoom] = useState(40);
   const [snapOn, setSnapOn] = useState(true);
   const [menu, setMenu] = useState<{ x: number; y: number; label: string; items: MenuItem[] } | null>(null);
@@ -205,11 +213,11 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!range || document.querySelector("[role=dialog],[role=alertdialog],[role=menu]")) return;
+      if ((!range && pickedCut === null) || document.querySelector("[role=dialog],[role=alertdialog],[role=menu]")) return;
       const t = e.target as HTMLElement | null;
       if (t?.closest?.("input, textarea, select")) return;
-      if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); cutRange(); }
-      if (e.key === "Escape") setRange(null);
+      if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); if (pickedCut !== null) bringBack(); else cutRange(); }
+      if (e.key === "Escape") { setRange(null); setPickedCut(null); }
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
@@ -219,7 +227,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
     const ms = msAt(e.clientX, e.currentTarget);
     const inCut = cuts.findIndex(([a, b]) => a <= ms && ms <= b);
     const items: MenuItem[] = [];
-    if (inCut >= 0) items.push({ label: "Keep this part", icon: "plus", onSelect: () => act.keepPart?.(inCut) });
+    if (inCut >= 0) items.push({ label: "Bring this part back", icon: "plus", onSelect: () => act.keepPart?.(inCut) });
     if (range) items.push({ label: `Cut out ${clock(range[0])} to ${clock(range[1])}`, icon: "split", onSelect: cutRange });
     items.push(
       { label: "Cut from the start to here", icon: "split", onSelect: () => act.cutOut?.([0, ms]), disabled: ms < 1000 },
@@ -236,7 +244,13 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
     <section aria-label="Timeline" className="timeline">
       <div className="tl-bar">
         <span style={{ fontWeight: 500 }}>Timeline</span>
-        {act.cutOut && (
+        {act.cutOut && pickedCut !== null && cuts[pickedCut] && (
+          <button type="button" className="tb" onClick={bringBack} style={{ marginLeft: 12 }} title="Don't cut this part out (Delete)"
+            aria-label={`Bring back ${clock(cuts[pickedCut][0])}–${clock(cuts[pickedCut][1])}`}>
+            <Icon name="plus" />{`Bring back ${clock(cuts[pickedCut][0])}–${clock(cuts[pickedCut][1])}`}
+          </button>
+        )}
+        {act.cutOut && pickedCut === null && (
           <button type="button" className="tb" disabled={!range} onClick={cutRange} style={{ marginLeft: 12 }}
             title={range ? "Mark this part to cut out of the video when you save (Delete)" : "Drag across the Original track to pick a part of the video"}>
             <Icon name="split" />{range ? `Cut out ${clock(range[0])}–${clock(range[1])}` : "Cut out"}
@@ -269,6 +283,10 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
               onPointerDown={(e) => {
                 if (e.button !== 0 || !act.cutOut) return;
                 const ms = msAt(e.clientX, e.currentTarget);
+                // On a marked cut: pick it (to bring it back) instead of starting a new part.
+                const inCut = cuts.findIndex(([a, b]) => a <= ms && ms <= b);
+                setPickedCut(inCut >= 0 ? inCut : null);
+                if (inCut >= 0) { setRange(null); return; }
                 picking.current = ms;
                 e.currentTarget.setPointerCapture?.(e.pointerId);
                 setRange(null);
@@ -315,8 +333,8 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
             );
           })}
           {cuts.map(([a, b], i) => (
-            <span key={`cut${i}`} className="tl-cut" data-cut={i} style={{ left: LABEL + x(a), width: Math.max(2, x(b - a)) }}
-              title={`${clock(a)} to ${clock(b)} will be cut out`} />
+            <span key={`cut${i}`} className="tl-cut" data-cut={i} data-picked={pickedCut === i || undefined} style={{ left: LABEL + x(a), width: Math.max(2, x(b - a)) }}
+              title={`${clock(a)} to ${clock(b)} will be cut out. Click it on the Original track to bring it back.`} />
           ))}
           {range && <span className="tl-range" data-range style={{ left: LABEL + x(range[0]), width: Math.max(2, x(range[1] - range[0])) }} />}
           <span aria-hidden="true" data-playhead className="tl-head" style={{ left: LABEL + x(timeMs) }} />

@@ -147,7 +147,7 @@ describe("Cutting on the timeline (Jakub, 15 Dec evening)", () => {
     fireEvent.contextMenu(o, { clientX: 55 * 40 });
     fireEvent.click(screen.getByRole("menuitem", { name: "Cut from here to the end" }));
     fireEvent.contextMenu(o, { clientX: 2 * 40 });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Keep this part" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Bring this part back" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     fireEvent.click(screen.getByRole("button", { name: "Cut and save" }));
     await waitFor(() => expect(d.projects.recuts[0].parts).toEqual([[0, 55_000]]));
@@ -244,5 +244,36 @@ describe("Cutting, round 2 (Jakub, 15 Dec evening)", () => {
     v.currentTime = 12;
     act(() => { v.dispatchEvent(new Event("play")); });
     await waitFor(() => expect(v.currentTime).toBe(20));
+  });
+});
+
+describe("Bringing a cut back (Jakub, 15 Dec night)", () => {
+  const pilot: Project = { id: "p", name: "Pilot", lengthMs: 60_000, editedMs: Date.now(), state: "ready", percent: null };
+  it("\"I want to be able to select the cut out part and remove it\": click it, then Bring back or Delete", async () => {
+    const d = await editor(pilot);
+    const o = document.querySelector("[data-original]") as HTMLElement;
+    o.getBoundingClientRect = () => ({ left: 0, right: 2400, top: 0, bottom: 28, width: 2400, height: 28, x: 0, y: 0, toJSON() {} });
+    const ev = (type: string, x: number) => fireEvent(o, new MouseEvent(type, { bubbles: true, clientX: x * 40, button: 0, buttons: type === "pointerup" ? 0 : 1 }));
+    const mark = (a: number, b: number) => { ev("pointerdown", a); ev("pointermove", b); ev("pointerup", b); fireEvent.keyDown(document.body, { key: "Delete" }); };
+    mark(10, 20);
+    mark(40, 50);
+    const tl = screen.getByRole("region", { name: "Timeline" });
+    expect(tl.querySelectorAll("[data-cut]")).toHaveLength(2);
+    // Click inside the first one: it's picked (not a new part), and its button brings it back.
+    ev("pointerdown", 15); ev("pointerup", 15);
+    expect(tl.querySelector("[data-cut='0']")!.hasAttribute("data-picked")).toBe(true);
+    fireEvent.click(within(tl).getByRole("button", { name: "Bring back 0:10.0–0:20.0" }));
+    expect(tl.querySelectorAll("[data-cut]")).toHaveLength(1);
+    // The other one, with the Delete key.
+    ev("pointerdown", 45); ev("pointerup", 45);
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    expect(tl.querySelectorAll("[data-cut]")).toHaveLength(0);
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(d.projects.recuts).toEqual([]);
+  });
+
+  it("the stylesheet makes a picked cut stand out", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.tl-cut\[data-picked\]\{[^}]*var\(--rec\)/);
   });
 });

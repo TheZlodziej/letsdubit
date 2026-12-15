@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 15 Dec, night (Jakub)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| No way to bring a marked cut back before saving; select it and remove it | Done | Click it on the Original track, then "Bring back 0:10.0–0:20.0" or Delete; right-click says "Bring this part back". clip-cut.test.tsx "Bringing a cut back" |
+
 ## 15 Dec, evening (line editor, Jakub)
 
 | Request | Status | Notes |
