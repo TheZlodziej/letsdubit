@@ -19,7 +19,11 @@ export interface ProjectActions {
   reveal: (p: Project) => void;
   retry: (p: Project) => void;
   remove: (p: Project) => void;
+  stop: (p: Project) => void;
 }
+
+/** Downloading or finding lines: long, so they can be stopped (the copy itself is short). */
+const stoppable = (p: Project) => p.state === "downloading" || p.state === "finding";
 
 /** Making the playback copy or finding lines: it can't be edited, renamed or deleted yet. */
 const busy = (p: Project) => p.state === "downloading" || p.state === "copying" || p.state === "finding";
@@ -30,6 +34,7 @@ export function menuItems(p: Project, a: ProjectActions): MenuItem[] {
   return [
     ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p) }, { label: "Host party", icon: "users" as const, onSelect: () => a.host(p) }] : []),
     ...(p.state === "unfinished" ? [{ label: "Try again", icon: "redo" as const, onSelect: () => a.retry(p) }] : []),
+    ...(stoppable(p) ? [{ label: "Stop", icon: "close" as const, onSelect: () => a.stop(p) }] : []),
     { label: "Rename", icon: "edit", onSelect: () => a.rename(p), disabled: copying },
     { label: "Reveal in File Explorer", icon: "folder", onSelect: () => a.reveal(p) },
     { label: "Delete", icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
@@ -76,6 +81,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
     rename: setRenaming,
     reveal: (p) => void run(() => projects!.reveal(p.id)),
     retry: (p) => void run(() => answer(p.id, () => projects!.retry(p.id))),
+    stop: (p) => void run(() => projects!.stop(p.id)),
     remove: setRemoving,
   };
   const remove = (p: Project) => run(async () => {
@@ -192,6 +198,9 @@ function Row({ p, a, projects, onMenu }: { p: Project; a: ProjectActions; projec
             <span className="mono" data-percent style={{ width: 36 }}>{p.percent ?? 0}%</span>
             <progress max={100} value={p.percent ?? 0} aria-label={work ?? ""} style={{ flex: 1 }} />
           </span>
+        )}
+        {stoppable(p) && (
+          <button type="button" className="tp" aria-label={`Stop ${p.name}`} title="Stop" onClick={() => a.stop(p)}><Icon name="close" /></button>
         )}
         {p.state === "unfinished" && (
           <button type="button" className="tp" aria-label={`Try again ${p.name}`} title="Try again" onClick={() => a.retry(p)}><Icon name="redo" /></button>

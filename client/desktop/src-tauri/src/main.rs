@@ -55,6 +55,8 @@ struct AppState {
     importing: Arc<Mutex<Vec<String>>>,
     /// Set by Stop; the speech model download that is running ends.
     speech_stop: Arc<AtomicBool>,
+    /// Projects whose download or line finding the host stopped.
+    stopping: Arc<Mutex<Vec<String>>>,
     /// A model download is running (a second one would write the same files).
     speech_downloading: Arc<AtomicBool>,
 }
@@ -319,9 +321,12 @@ fn project_script_save(state: State<AppState>, id: String, script: ScriptDto) ->
 
 /// Makes the playback copy, then finds the characters and lines, on its own
 /// thread, sending `project` events.
-fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mutex<Vec<String>>>, data: PathBuf, p: Project, hints: Hints) {
+fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mutex<Vec<String>>>, stopping: Arc<Mutex<Vec<String>>>, data: PathBuf, p: Project, hints: Hints) {
     importing.lock().unwrap().push(p.id.clone());
+    stopping.lock().unwrap().retain(|id| *id != p.id);
     let models = data.join("models");
+    let id = p.id.clone();
+    let go_on = move || !stopping.lock().unwrap().contains(&id);
     std::thread::spawn(move || {
         // A project from a link downloads its part first.
         let p = if needs_download(&p) {
@@ -332,7 +337,7 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
                     last = Some(n);
                     let _ = app.emit("project", ProjectDto::new(&downloading, Some(n)));
                 }
-                true
+                go_on()
             });
             match got {
                 Ok(p) => p,
@@ -340,6 +345,7 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
                     importing.lock().unwrap().retain(|id| *id != p.id);
                     let failed = Project { state: ProjectState::Unfinished, ..p };
                     let _ = app.emit("project", ProjectDto::new(&failed, None).with_error(Some(match e.kind() {
+                        std::io::ErrorKind::Interrupted => "Stopped".to_string(),
                         std::io::ErrorKind::NotFound => "yt-dlp is missing. Run `pnpm sidecars`, or install yt-dlp, then try again.".to_string(),
                         _ => format!("Can't download it: {e}"),
                     })));
@@ -369,7 +375,7 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
                         last = Some((step, n));
                         let _ = app.emit("project", ProjectDto::new(&finding, Some(n)).with_step(step_name(step)));
                     }
-                    true
+                    go_on()
                 });
                 match found {
                     Ok(p) => p,
@@ -417,7 +423,7 @@ fn project_create(app: AppHandle, state: State<AppState>, path: String, name: Op
         Err(ImportError::Io(e)) => return Err(format!("Can't create the project: {e}")),
     };
     let row = ProjectDto::new(&p, Some(0));
-    import_in_background(app, store, state.importing.clone(), state.data.clone(), p, Hints { characters, language });
+    import_in_background(app, store, state.importing.clone(), state.stopping.clone(), state.data.clone(), p, Hints { characters, language });
     Ok(row)
 }
 
@@ -473,7 +479,7 @@ fn project_create_link(app: AppHandle, state: State<AppState>, url: String, leng
         Err(ImportError::Io(e)) => return Err(format!("Can't create the project: {e}")),
     };
     let row = ProjectDto::new(&p, Some(0));
-    import_in_background(app, store, state.importing.clone(), state.data.clone(), p, Hints { characters, language });
+    import_in_background(app, store, state.importing.clone(), state.stopping.clone(), state.data.clone(), p, Hints { characters, language });
     Ok(row)
 }
 
@@ -535,8 +541,16 @@ fn project_retry(app: AppHandle, state: State<AppState>, id: String) -> Result<P
         return Err("Download the speech model first".into());
     }
     let row = ProjectDto::new(&p, Some(0));
-    import_in_background(app, store, state.importing.clone(), state.data.clone(), p, Hints::default());
+    import_in_background(app, store, state.importing.clone(), state.stopping.clone(), state.data.clone(), p, Hints::default());
     Ok(row)
+}
+
+/// Stops a project's download or line finding; it ends up Unfinished, to try again or delete.
+#[tauri::command]
+fn project_stop(state: State<AppState>, id: String) {
+    if state.importing.lock().unwrap().contains(&id) {
+        state.stopping.lock().unwrap().push(id);
+    }
 }
 
 #[tauri::command]
@@ -696,6 +710,7 @@ fn main() {
                 importing: Arc::default(),
                 speech_stop: Arc::default(),
                 speech_downloading: Arc::default(),
+                stopping: Arc::default(),
             });
             Ok(())
         })
@@ -710,7 +725,7 @@ fn main() {
             player_mic,
             player_view,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder,
-            speech_model, speech_model_download, speech_stop
+            speech_model, speech_model_download, speech_stop, project_stop
         ])
         .build(tauri::generate_context!())
         .expect("failed to start DubParty");

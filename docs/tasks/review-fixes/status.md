@@ -11,3 +11,4 @@
 | 7 | Speech model download loses state + can run twice | Fixed | Reproduced: "#7 leaving Settings and coming back…" (tests/ui/review-fixes.test.tsx) found no progress bar; the desktop also refuses a second download now |
 | 8 | Browser player on a phone | Fixed | Reproduced in headless Edge at 375×812: side panel ran to x=561 of 375, code field 44 px ([before](phone-before.png), [after](phone-after.png)); regressions "#8" in tests/ui/review-fixes.test.tsx |
 | 9 | Rows/editor stuck busy when the answer comes after the final event | Fixed | Reproduced: two "#9" tests in tests/ui/review-fixes.test.tsx (row stayed on "Making playback copy", editor never showed the error) |
+| 10 | Downloads and line finding cannot be stopped; busy projects cannot be deleted | Fixed | Confirmed in code (progress callbacks always returned true, Delete disabled while busy); regression "#10" in tests/ui/review-fixes.test.tsx. Stop also ends the FFmpeg yt-dlp started (taskkill /T) |

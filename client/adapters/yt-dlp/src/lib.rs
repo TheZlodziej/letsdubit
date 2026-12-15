@@ -19,6 +19,17 @@ pub struct YtDlp {
     updated: AtomicBool,
 }
 
+/// Ends yt-dlp and the FFmpeg it started (Windows doesn't end a program's children with it).
+fn kill_tree(child: &mut std::process::Child) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &child.id().to_string()]).creation_flags(0x0800_0000).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 impl YtDlp {
     pub fn new(exe: impl Into<PathBuf>, deno: Option<PathBuf>, ffmpeg_dir: Option<PathBuf>, update: bool) -> Self {
         Self { exe: exe.into(), deno, ffmpeg_dir, update, updated: AtomicBool::new(false) }
@@ -108,7 +119,8 @@ impl YtDlp {
         let mut failed = String::new();
         let mut shown = 0u8;
         if !progress(0) {
-            let _ = child.kill();
+            kill_tree(&mut child);
+            let _ = std::fs::remove_file(out);
             return Err(io::Error::new(io::ErrorKind::Interrupted, "stopped"));
         }
         loop {
@@ -126,8 +138,7 @@ impl YtDlp {
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
             if !progress(shown) {
-                let _ = child.kill();
-                let _ = child.wait();
+                kill_tree(&mut child);
                 let _ = std::fs::remove_file(out);
                 return Err(io::Error::new(io::ErrorKind::Interrupted, "stopped"));
             }

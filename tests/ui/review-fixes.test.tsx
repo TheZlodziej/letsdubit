@@ -152,3 +152,15 @@ describe("Projects: answers that come after their own events (DUB-18 review)", (
     expect(screen.queryByText("Making the video without the cut parts")).toBeNull();
   });
 });
+
+describe("Projects: stopping (DUB-18 review)", () => {
+  it("#10 a download or line finding can be stopped, then the project can be deleted", async () => {
+    const d = desktop();
+    d.projects.rows = [{ id: "y", name: "Trailer", lengthMs: null, editedMs: Date.now(), state: "downloading", percent: 12 }];
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Stop Trailer" }));
+    await waitFor(() => expect(d.projects.stopped).toEqual(["y"]));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Delete Trailer" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.getByText("Stopped")).toBeTruthy();
+  });
+});

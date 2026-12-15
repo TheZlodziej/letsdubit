@@ -118,6 +118,8 @@ export class FakeProjects implements ProjectsPort {
     this.rows.unshift(p);
     return p;
   }
+  stopped: string[] = [];
+  async stop(id: string) { this.stopped.push(id); this.update(id, { state: "unfinished", percent: null, error: "Stopped" }); }
   async retry(id: string) { this.retried.push(id); return this.update(id, { state: "copying", percent: 0 }); }
   async remove(id: string) { this.removed.push(id); this.rows = this.rows.filter((r) => r.id !== id); }
   async rename(id: string, name: string) {

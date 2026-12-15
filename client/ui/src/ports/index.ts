@@ -225,6 +225,8 @@ export interface ProjectsPort {
   /** Like create, from a link: downloads just the part, then imports it. */
   createFromLink(part: LinkPart, name: string, hints?: FindHints): Promise<Project>;
   retry(id: string): Promise<Project>;
+  /** Stops a download or line finding; the row comes back unfinished ("Stopped") as an event. */
+  stop(id: string): Promise<void>;
   remove(id: string): Promise<void>;
   /** Rejects with a message to show when the name can't be used. */
   rename(id: string, name: string): Promise<Project>;
