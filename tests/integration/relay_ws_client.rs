@@ -14,7 +14,7 @@ async fn creates_a_lobby_through_the_adapter() {
     tokio::spawn(dubparty_relay::serve(listener, Hub::new(OsRandom, HOST_AWAY_LIMIT)));
 
     let (mut tx, mut rx) = WsConnector.connect(&url).await.expect("connect");
-    tx.send(ClientFrame::CreateLobby { install_id: "dp-test".into() }).await.unwrap();
+    tx.send(ClientFrame::CreateLobby { install_id: "dp-test".into(), host_name: "Host".into() }).await.unwrap();
     let reply = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.unwrap();
     assert!(matches!(reply, Some(RelayFrame::LobbyCreated { .. })), "{reply:?}");
     tx.close().await;

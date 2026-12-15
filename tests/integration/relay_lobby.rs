@@ -40,7 +40,7 @@ async fn recv(ws: &mut Ws) -> RelayFrame {
 }
 
 async fn create(ws: &mut Ws) -> (String, String) {
-    send(ws, ClientFrame::CreateLobby { install_id: "test-install".into() }).await;
+    send(ws, ClientFrame::CreateLobby { install_id: "test-install".into(), host_name: "Host".into() }).await;
     match recv(ws).await {
         RelayFrame::LobbyCreated { code, host_token } => (code, host_token),
         other => panic!("expected LobbyCreated, got {other:?}"),

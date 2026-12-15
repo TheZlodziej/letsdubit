@@ -44,6 +44,6 @@ async fn answers_garbage_with_an_error_and_keeps_serving() {
 
 #[tokio::test]
 async fn creates_a_lobby() {
-    let sent = run(vec![Incoming::Binary(ClientFrame::CreateLobby { install_id: "i".into() }.encode())], 1).await;
+    let sent = run(vec![Incoming::Binary(ClientFrame::CreateLobby { install_id: "i".into(), host_name: "Host".into() }.encode())], 1).await;
     assert!(matches!(relay_frame(&sent[0]), RelayFrame::LobbyCreated { .. }));
 }

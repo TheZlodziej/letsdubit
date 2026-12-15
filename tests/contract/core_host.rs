@@ -35,7 +35,7 @@ fn hosting_connects_then_asks_for_a_lobby() {
     assert_eq!(s.view().status, Status::Idle);
     assert_eq!(s.host(), vec![Effect::Connect("ws://localhost:7777".into())]);
     assert_eq!(s.view().status, Status::Connecting);
-    assert_eq!(s.connected(), vec![Effect::Send(ClientFrame::CreateLobby { install_id: "install-1".into() })]);
+    assert_eq!(s.connected(), vec![Effect::Send(ClientFrame::CreateLobby { install_id: "install-1".into(), host_name: "Jakub".into() })]);
 }
 
 #[test]

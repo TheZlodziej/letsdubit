@@ -37,6 +37,8 @@ struct Lobby {
     /// Names of players removed while they were away: their app rejoins by name when it
     /// gets through, and is told it was removed instead (once; then the name is free).
     removed: Vec<String>,
+    /// The host's name (as `name_key`), which players can't take.
+    host_name: String,
 }
 
 impl Lobby {
@@ -75,7 +77,7 @@ impl<R: Random> Hub<R> {
             }
         };
         match frame {
-            ClientFrame::CreateLobby { .. } => self.create(conn),
+            ClientFrame::CreateLobby { host_name, .. } => self.create(conn, &host_name),
             ClientFrame::ResumeHost { code, host_token } => self.resume(conn, &code, &host_token),
             ClientFrame::Join { code, name, device } => self.join(conn, &code, &name, device),
             ClientFrame::Send { to, payload } => self.route(conn, to, payload),
@@ -147,7 +149,7 @@ impl<R: Random> Hub<R> {
         bytes.iter().map(|b| format!("{b:02x}")).collect()
     }
 
-    fn create(&mut self, conn: ConnId) -> Vec<Out> {
+    fn create(&mut self, conn: ConnId, host_name: &str) -> Vec<Out> {
         if self.members.contains_key(&conn) {
             return Self::error(conn, ErrorCode::AlreadyInLobby);
         }
@@ -155,7 +157,7 @@ impl<R: Random> Hub<R> {
         let host_token = self.new_token();
         self.lobbies.insert(
             code.clone(),
-            Lobby { host_token: host_token.clone(), host: Some(conn), host_away_since: None, players: BTreeMap::new(), next_peer: 1, removed: Vec::new() },
+            Lobby { host_token: host_token.clone(), host: Some(conn), host_away_since: None, players: BTreeMap::new(), next_peer: 1, removed: Vec::new(), host_name: name_key(host_name.trim()) },
         );
         self.members.insert(conn, (code.clone(), HOST));
         vec![Out::Send(conn, RelayFrame::LobbyCreated { code, host_token })]
@@ -200,6 +202,9 @@ impl<R: Random> Hub<R> {
         if let Some(i) = lobby.removed.iter().position(|k| *k == key) {
             lobby.removed.remove(i);
             return vec![Out::Send(conn, RelayFrame::Kicked), Out::Close(conn)];
+        }
+        if !lobby.host_name.is_empty() && key == lobby.host_name {
+            return Self::error(conn, ErrorCode::NameTaken);
         }
         let existing = lobby.players.iter_mut().find(|(_, p)| name_key(&p.name) == key);
         let (peer, rejoined) = match existing {
@@ -316,7 +321,7 @@ mod tests {
     }
 
     fn create(h: &mut Hub<Counter>, conn: ConnId, now: Instant) -> (String, String) {
-        match &frame(h, conn, ClientFrame::CreateLobby { install_id: "i".into() }, now)[..] {
+        match &frame(h, conn, ClientFrame::CreateLobby { install_id: "i".into(), host_name: "Jakub".into() }, now)[..] {
             [Out::Send(c, RelayFrame::LobbyCreated { code, host_token })] if *c == conn => (code.clone(), host_token.clone()),
             other => panic!("{other:?}"),
         }
@@ -346,7 +351,7 @@ mod tests {
         let now = Instant::now();
         create(&mut h, 1, now);
         assert_eq!(
-            frame(&mut h, 1, ClientFrame::CreateLobby { install_id: "i".into() }, now),
+            frame(&mut h, 1, ClientFrame::CreateLobby { install_id: "i".into(), host_name: "Jakub".into() }, now),
             vec![Out::Send(1, RelayFrame::Error(ErrorCode::AlreadyInLobby))]
         );
     }
@@ -455,6 +460,15 @@ mod tests {
             vec![Out::Send(1, RelayFrame::PeerLeft { peer: 1 }), Out::Send(2, RelayFrame::Kicked), Out::Close(2)]
         );
         assert!(matches!(join(&mut h, 3, &code, "Ola", now)[0], Out::Send(3, RelayFrame::Joined { rejoined: false, .. })));
+    }
+
+    /// DUB-18 #27 (review): a player could join with the host's name ("Jakub (host)" and "jakub").
+    #[test]
+    fn players_cannot_take_the_host_name() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        assert_eq!(join(&mut h, 2, &code, "jakub", now), vec![Out::Send(2, RelayFrame::Error(ErrorCode::NameTaken))]);
     }
 
     /// DUB-18 #5 (review): a player removed while away rejoined as a new player when their

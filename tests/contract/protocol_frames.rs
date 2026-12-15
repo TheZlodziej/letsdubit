@@ -4,7 +4,7 @@ use dubparty_protocol::{ClientFrame, DecodeError, Device, ErrorCode, PlayerInfo,
 
 fn client_frames() -> Vec<ClientFrame> {
     vec![
-        ClientFrame::CreateLobby { install_id: "0b9c3c2e-6d1f-4a7e-9f43-0a1b2c3d4e5f".into() },
+        ClientFrame::CreateLobby { install_id: "0b9c3c2e-6d1f-4a7e-9f43-0a1b2c3d4e5f".into(), host_name: "Jakub".into() },
         ClientFrame::ResumeHost { code: "KXR428".into(), host_token: "a".repeat(32) },
         ClientFrame::Join { code: "KXR428".into(), name: "Zoë".into(), device: Device::Browser },
         ClientFrame::Send { to: Route::Host, payload: vec![] },

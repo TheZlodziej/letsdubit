@@ -120,7 +120,7 @@ impl<C: Codec> HostSession<C> {
 impl<C: Codec> Session for HostSession<C> {
     fn connected(&mut self) -> Vec<Effect> {
         match (self.status, &self.lobby) {
-            (Status::Connecting, _) => vec![Effect::Send(ClientFrame::CreateLobby { install_id: self.install_id.clone() })],
+            (Status::Connecting, _) => vec![Effect::Send(ClientFrame::CreateLobby { install_id: self.install_id.clone(), host_name: self.host_name.clone() })],
             (Status::Reconnecting, Some((code, token))) => {
                 vec![Effect::Send(ClientFrame::ResumeHost { code: code.clone(), host_token: token.clone() })]
             }

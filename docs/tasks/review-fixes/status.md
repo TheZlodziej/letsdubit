@@ -28,3 +28,4 @@
 | 24 | Host can join a party and lose their lobby | Fixed | Reproduced by the reviewer; "Join a party" is off while hosting; regression "#24 #25" |
 | 25 | Joining another party while in one does nothing | Fixed | Same rule: Join a party is off while you're in a party you can leave first (see 26) |
 | 26 | Players can't leave | Fixed (part) | "Leave party" in the player's lobby (desktop and browser); regressions "#26". Not changed: a closed browser tab still keeps its place until the host removes it, because a reload must keep the place |
+| 27 | A player can take the host name | Fixed | Confirmed in code (relay only compared players); the host now sends its name with CreateLobby and the relay refuses it; regression `players_cannot_take_the_host_name` (server/relay). Wire change: relay and desktop must be rebuilt together |

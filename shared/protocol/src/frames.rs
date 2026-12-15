@@ -90,7 +90,8 @@ pub struct PlayerInfo {
 /// Client to relay.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClientFrame {
-    CreateLobby { install_id: String },
+    /// `host_name` keeps players from joining as the host (DUB-18).
+    CreateLobby { install_id: String, host_name: String },
     ResumeHost { code: String, host_token: String },
     Join { code: String, name: String, device: Device },
     Send { to: Route, payload: Vec<u8> },
@@ -161,7 +162,7 @@ fn read_bool(r: &mut Reader) -> Result<bool, DecodeError> {
 impl ClientFrame {
     pub fn encode(&self) -> Vec<u8> {
         match self {
-            Self::CreateLobby { install_id } => start(1).str(install_id),
+            Self::CreateLobby { install_id, host_name } => start(1).str(install_id).str(host_name),
             Self::ResumeHost { code, host_token } => start(2).str(code).str(host_token),
             Self::Join { code, name, device } => start(3).str(code).str(name).u8(*device as u8),
             Self::Send { to, payload } => write_route(start(4), *to).bytes(payload),
@@ -174,7 +175,7 @@ impl ClientFrame {
     pub fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
         let (kind, mut r) = open(bytes)?;
         let frame = match kind {
-            1 => Self::CreateLobby { install_id: r.str()? },
+            1 => Self::CreateLobby { install_id: r.str()?, host_name: r.str()? },
             2 => Self::ResumeHost { code: r.str()?, host_token: r.str()? },
             3 => Self::Join { code: r.str()?, name: r.str()?, device: read_device(&mut r)? },
             4 => Self::Send { to: read_route(&mut r)?, payload: r.bytes()? },
