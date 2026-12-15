@@ -20,6 +20,11 @@ async function linkDialog() {
 }
 const create = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement;
 
+function typeTime(field: HTMLElement, text: string) {
+  fireEvent.change(field, { target: { value: text } });
+  fireEvent.blur(field);
+}
+
 describe("New project from a YouTube link (DUB-16)", () => {
   it("a pasted link is looked up and shows the video's picture, length and title; Name defaults to the title", async () => {
     const { d, dialog } = await linkDialog();
@@ -31,7 +36,7 @@ describe("New project from a YouTube link (DUB-16)", () => {
     expect(box.querySelector("img")?.getAttribute("src")).toBe("https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg");
     expect(within(box).getByText("3:32")).toBeTruthy();
     expect((within(dialog).getByLabelText("Name") as HTMLInputElement).placeholder).toBe("Space Pirates trailer");
-    expect((within(dialog).getByLabelText("To") as HTMLInputElement).placeholder).toBe("3:32.0");
+    expect((within(dialog).getByLabelText("To") as HTMLInputElement).placeholder).toBe("3:32");
     fireEvent.click(create(dialog));
     await waitFor(() => expect(d.projects.linked).toEqual([{
       part: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", lengthMs: 212_000, fromMs: null, toMs: null },
@@ -44,14 +49,14 @@ describe("New project from a YouTube link (DUB-16)", () => {
     fireEvent.change(within(dialog).getByLabelText("YouTube link"), { target: { value: LINK } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Look up" }));
     await within(dialog).findByText("Space Pirates trailer");
-    fireEvent.change(within(dialog).getByLabelText("From"), { target: { value: "1:00" } });
-    fireEvent.change(within(dialog).getByLabelText("To"), { target: { value: "0:30" } });
-    expect(within(dialog).getByRole("alert").textContent).toBe("To must be at least 1 second after From");
-    expect(create(dialog).disabled).toBe(true);
-    fireEvent.change(within(dialog).getByLabelText("To"), { target: { value: "1:30.5" } });
+    typeTime(within(dialog).getByLabelText("From"), "100");
+    typeTime(within(dialog).getByLabelText("To"), "30");
+    // Too early: it moves to 1 s after From instead of being an error.
+    expect((within(dialog).getByLabelText("To") as HTMLInputElement).value).toBe("1:01");
+    typeTime(within(dialog).getByLabelText("To"), "130");
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Trailer, middle" } });
     fireEvent.click(create(dialog));
-    await waitFor(() => expect(d.projects.linked[0]?.part).toEqual({ url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", lengthMs: 212_000, fromMs: 60_000, toMs: 90_500 }));
+    await waitFor(() => expect(d.projects.linked[0]?.part).toEqual({ url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", lengthMs: 212_000, fromMs: 60_000, toMs: 90_000 }));
     expect(d.projects.linked[0].name).toBe("Trailer, middle");
   });
 
@@ -82,12 +87,11 @@ describe("New project from a YouTube link (DUB-16)", () => {
   });
 
   it("From and To: empty is the start and the end; the part stays inside the video and lasts at least 1 s", () => {
-    expect(partOf("", "", 60_000)).toEqual({ fromMs: null, toMs: null });
-    expect(partOf("0:10", "", 60_000)).toEqual({ fromMs: 10_000, toMs: null });
-    expect(partOf("", "1:00", 60_000)).toEqual({ fromMs: null, toMs: null });
-    expect(partOf("1:00", "", 60_000)).toBe("From is past the end of the video");
-    expect(partOf("", "1:01", 60_000)).toBe("To is past the end of the video");
-    expect(partOf("soon", "", 60_000)).toBe("Type times like 1:23 or 1:23.4");
+    expect(partOf(null, null, 60_000)).toEqual({ fromMs: null, toMs: null });
+    expect(partOf(10_000, null, 60_000)).toEqual({ fromMs: 10_000, toMs: null });
+    expect(partOf(null, 60_000, 60_000)).toEqual({ fromMs: null, toMs: null });
+    expect(partOf(60_000, null, 60_000)).toBe("From is past the end of the video");
+    expect(partOf(null, 61_000, 60_000)).toBe("To is past the end of the video");
   });
 });
 
@@ -153,5 +157,26 @@ describe("YouTube tools (Jakub, 15 Dec)", () => {
     const pkg = JSON.parse(readFileSync(resolve(__dirname, "../../client/desktop/package.json"), "utf8"));
     expect(pkg.scripts.predev).toMatch(/sidecars\.mjs/);
     expect(pkg.scripts.build).toMatch(/sidecars\.mjs.*tauri build --config src-tauri\/tauri\.sidecars\.json/);
+  });
+});
+
+describe("From and To (Jakub, 15 Dec afternoon)", () => {
+  it("\"make putting incorrect time format impossible\": only digits go in, filled like a timer, and the time is kept inside the video", async () => {
+    const { dialog } = await linkDialog();
+    fireEvent.paste(within(dialog).getByLabelText("YouTube link"), { clipboardData: { getData: () => LINK } });
+    await within(dialog).findByText("Space Pirates trailer");
+    const from = within(dialog).getByLabelText("From") as HTMLInputElement;
+    const to = within(dialog).getByLabelText("To") as HTMLInputElement;
+    fireEvent.change(from, { target: { value: "1a:3x0" } });
+    expect(from.value).toBe("1:30");
+    expect(from.inputMode).toBe("numeric");
+    typeTime(from, "190");
+    expect(from.value).toBe("2:30");
+    typeTime(to, "9999");
+    expect(to.value).toBe("3:32"); // the video's end (212 s)
+    typeTime(from, "5959");
+    expect(from.value).toBe("3:31"); // 1 s before To
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    expect(create(dialog).disabled).toBe(false);
   });
 });

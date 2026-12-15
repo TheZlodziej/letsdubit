@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort, Theme } from "../../ports";
 import { SpeechModel } from "../speech/SpeechModel";
 import { checkName, checkRelay, checkWeb, nameMessage, relayMessage, webMessage } from "../profile/rules";
@@ -31,7 +32,7 @@ export function SettingsView({ profile, save, newId, mic, onDirty, projects, pic
   // What was last saved: leaving right after Save never asks.
   const [kept, setKept] = useState(() => ({ name: profile.name, relayUrl: profile.relayUrl, webUrl: profile.webUrl ?? "", theme: profile.theme }));
   const [theme, setTheme] = useState(profile.theme);
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useNote();
   const [saving, setSaving] = useState(false);
   const nameErr = checkName(name);
   const relayErr = checkRelay(relay);
@@ -56,7 +57,7 @@ export function SettingsView({ profile, save, newId, mic, onDirty, projects, pic
       setWeb(draft.webUrl);
       setStatus("Saved");
     } catch (err) {
-      setStatus(`Couldn't save: ${String(err)}`);
+      setStatus(`Couldn't save: ${String(err)}`, PROBLEM_MS);
       onDirty(true);
     } finally {
       setSaving(false);
@@ -70,7 +71,7 @@ export function SettingsView({ profile, save, newId, mic, onDirty, projects, pic
       setFolder(await projects.setFolder(picked));
       setStatus("Projects folder changed");
     } catch (err) {
-      setStatus(`Couldn't change the projects folder: ${String(err)}`);
+      setStatus(`Couldn't change the projects folder: ${String(err)}`, PROBLEM_MS);
     }
   }
 
@@ -79,7 +80,7 @@ export function SettingsView({ profile, save, newId, mic, onDirty, projects, pic
       await newId();
       setStatus("New computer ID made");
     } catch (err) {
-      setStatus(`Couldn't make a new computer ID: ${String(err)}`);
+      setStatus(`Couldn't make a new computer ID: ${String(err)}`, PROBLEM_MS);
     }
   }
 

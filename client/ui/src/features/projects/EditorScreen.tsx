@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNote } from "../../components/useNote";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import type { Character, Line, Project, ProjectsPort, Script } from "../../ports";
@@ -47,7 +48,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   const [volume, setVolumeNow] = useState(() => { const v = Number(localStorage.getItem(VOLUME) ?? 1); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; });
   const [muted, setMuted] = useState(false);
   const setVolume = (v: number) => { setVolumeNow(v); setMuted(false); localStorage.setItem(VOLUME, String(v)); };
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useNote();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [sizes, setSizes] = useState<Sizes>(loadSizes);
@@ -143,12 +144,12 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   const undo = (back: boolean) => {
     const [from, to] = back ? [past.current, future.current] : [future.current, past.current];
     const s = from.pop();
-    if (!s) return;
+    if (!s) return setStatus(back ? "Nothing to undo" : "Nothing to redo");
     to.push(current.current);
     last.current = { key: "", at: 0 };
     current.current = s;
     setScript(s);
-    setStatus("");
+    setStatus(back ? "Undone (Ctrl+Y to redo)" : "Redone");
   };
   const pick = (l: Line) => { setSelLine(l.id); if (l.character) setSelChar(l.character); seek(l.startMs); };
   const step = (d: number) => { const l = lines[at + d]; if (l) pick(l); };
@@ -362,7 +363,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
         <div className="footer-status">
           {error
             ? <span role="alert" className="err" style={{ margin: 0 }}>{error}</span>
-            : <span role="status" style={{ color: dirty ? "var(--warn)" : undefined }}>{dirty ? "Not saved" : status}</span>}
+            : <span role="status">{status}{status && dirty && " · "}{dirty && <span style={{ color: "var(--warn)" }}>Not saved</span>}</span>}
         </div>
         <button type="button" className="btn" disabled={!dirty || saving} onClick={discard}>Discard</button>
         <button type="button" className="btn pri" disabled={!dirty || saving} onClick={() => void save()}>Save</button>

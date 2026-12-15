@@ -615,3 +615,19 @@ describe("Line editor feedback, round 5 (Jakub, 15 Dec)", () => {
     expect(val("In")).toBe("0:04.1");
   });
 });
+
+describe("Feedback, 15 Dec afternoon (Jakub)", () => {
+  it("\"no Undo (ctrl+z) notification\": undo and redo say so in the status bar, and it goes away by itself", async () => {
+    await openEditor(SCRIPT);
+    const bar = () => document.querySelector(".footer-status [role=status]")!;
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(bar().textContent).toBe("Nothing to undo");
+    fireEvent.click(lines()[0]);
+    fireEvent.click(screen.getByRole("button", { name: "In +0.5 s" }));
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(bar().textContent).toBe("Undone (Ctrl+Y to redo)");
+    fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
+    expect(bar().textContent).toBe("Redone · Not saved");
+    await waitFor(() => expect(bar().textContent).toBe("Not saved"), { timeout: 5000 });
+  }, 10000);
+});

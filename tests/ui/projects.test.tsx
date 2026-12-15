@@ -462,3 +462,24 @@ describe("Projects feedback, round 4 (Jakub, 14 Dec)", () => {
     expect(d.speech.stopped).toBe(1);
   });
 });
+
+describe("Feedback, 15 Dec afternoon (Jakub)", () => {
+  it("\"make notifications on status bar disappear after certain amount of time\"", async () => {
+    const d = await projects();
+    d.picker.next = "C:\\docs\\notes.mp4";
+    await newProject();
+    await screen.findByText("notes");
+    act(() => void d.projects.update("p1", { state: "unreadable", percent: null }));
+    fireEvent.click(within(row("notes")).getByRole("button", { name: "Delete notes" }));
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Delete notes?" })).getByRole("button", { name: "Delete project" }));
+    expect((await screen.findByText("Deleted notes")).className).toBe("footer-status");
+    await waitFor(() => expect(screen.queryByText("Deleted notes")).toBeNull(), { timeout: 5000 });
+  }, 10000);
+
+  it("every status bar uses the fading message", () => {
+    for (const f of ["projects/ProjectsView.tsx", "projects/EditorScreen.tsx", "settings/SettingsView.tsx"]) {
+      const src = readFileSync(resolve(__dirname, "../../client/ui/src/features", f), "utf8");
+      expect(src, f).toMatch(/\[status, setStatus\] = useNote\(\)/);
+    }
+  });
+});

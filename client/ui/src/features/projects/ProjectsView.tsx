@@ -3,6 +3,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { NameDialog } from "../../components/NameDialog";
+import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { ClipboardPort, PickerPort, Project, ProjectsPort, SpeechPort } from "../../ports";
 import { stepName } from "../speech/steps";
 import { edited, length } from "./format";
@@ -40,7 +41,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   projects?: ProjectsPort; picker?: PickerPort; speech?: SpeechPort; clipboard?: ClipboardPort; onHost: (p: Project) => void; onEdit: (p: Project) => void;
 }) {
   const [rows, setRows] = useState<Project[] | null>(null);
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useNote();
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Project | null>(null);
@@ -51,14 +52,14 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
     if (!projects) return setRows([]);
     let live = true;
     const stop = projects.subscribe((p) => live && put(p));
-    projects.list().then((l) => live && setRows(l), (e) => live && setStatus(`Can't list projects: ${String(e)}`));
+    projects.list().then((l) => live && setRows(l), (e) => live && setStatus(`Can't list projects: ${String(e)}`, PROBLEM_MS));
     return () => { live = false; stop(); };
   }, [projects]);
 
   const put = (p: Project) => setRows((all) => (all ?? []).some((r) => r.id === p.id) ? all!.map((r) => (r.id === p.id ? p : r)) : [p, ...(all ?? [])]);
   const run = async (what: () => Promise<void>) => {
     setStatus("");
-    try { await what(); } catch (e) { setStatus(String(e)); }
+    try { await what(); } catch (e) { setStatus(String(e), PROBLEM_MS); }
   };
   const actions: ProjectActions = {
     edit: onEdit,

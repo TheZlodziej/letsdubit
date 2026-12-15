@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { VIDEO_EXTENSIONS, type FindHints, type LinkPart, type LinkPreview, type PickerPort, type SpeechPort, type VideoPreview } from "../../ports";
-import { clock, parseClock } from "../editor/script";
 import { length } from "./format";
+import { ClipTime } from "./ClipTime";
 import { SpeechModel } from "../speech/SpeechModel";
 import { LANGUAGES } from "../speech/steps";
 
@@ -15,10 +15,9 @@ const isVideo = (path: string) => VIDEO_EXTENSIONS.includes(fileName(path).split
  * Nothing is made until Create project; the lines recognition model must be here first.
  */
 /** From and To as typed: empty is the start or the end. A message when they can't be used. */
-export function partOf(from: string, to: string, lengthMs: number): { fromMs: number | null; toMs: number | null } | string {
-  const f = from.trim() ? parseClock(from) : 0;
-  const t = to.trim() ? parseClock(to) : lengthMs;
-  if (f === null || t === null) return "Type times like 1:23 or 1:23.4";
+export function partOf(from: number | null, to: number | null, lengthMs: number): { fromMs: number | null; toMs: number | null } | string {
+  const f = from ?? 0;
+  const t = to ?? lengthMs;
   if (f >= lengthMs) return "From is past the end of the video";
   if (t > lengthMs) return "To is past the end of the video";
   if (t < f + 1000) return "To must be at least 1 second after From";
@@ -43,8 +42,8 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
   const [linkText, setLinkText] = useState("");
   const [linked, setLinked] = useState<LinkPreview | null>(null);
   const [looking, setLooking] = useState(false);
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [from, setFrom] = useState<number | null>(null);
+  const [to, setTo] = useState<number | null>(null);
   const part = linked ? partOf(from, to, linked.lengthMs) : null;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -104,7 +103,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
     if (!lookLink || !text.trim() || looking) return;
     setError("");
     setLooking(true);
-    try { setLinked(await lookLink(text)); setFrom(""); setTo(""); } catch (err) { setError(String(err)); } finally { setLooking(false); }
+    try { setLinked(await lookLink(text)); setFrom(null); setTo(null); } catch (err) { setError(String(err)); } finally { setLooking(false); }
   };
   // Ctrl+V anywhere in the dialog (outside a text box) takes a YouTube link, even on the File tab.
   const pasted = (text: string) => {
@@ -223,15 +222,17 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
           <div style={{ display: "flex", gap: 12 }}>
             <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
               <label className="ilb" htmlFor="new-from">From</label>
-              <input id="new-from" className="fld mono" placeholder="0:00.0" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <ClipTime id="new-from" value={from} onChange={setFrom} empty={0}
+                min={0} max={Math.max(0, (to ?? linked.lengthMs) - 1000)} />
             </div>
             <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
               <label className="ilb" htmlFor="new-to">To</label>
-              <input id="new-to" className="fld mono" placeholder={clock(linked.lengthMs)} value={to} onChange={(e) => setTo(e.target.value)} />
+              <ClipTime id="new-to" value={to} onChange={setTo} empty={linked.lengthMs}
+                min={Math.min(linked.lengthMs, (from ?? 0) + 1000)} max={linked.lengthMs} />
             </div>
           </div>
         )}
-        {source === "link" && typeof part === "string" && (from.trim() || to.trim()) && <span role="alert" className="err" style={{ margin: "-8px 0 16px" }}>{part}</span>}
+        {source === "link" && typeof part === "string" && (from !== null || to !== null) && <span role="alert" className="err" style={{ margin: "-8px 0 16px" }}>{part}</span>}
         <div style={{ display: "flex", gap: 12 }}>
           <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
             <label className="ilb" htmlFor="new-chars">Characters</label>
