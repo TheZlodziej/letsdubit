@@ -12,6 +12,7 @@ Every request, newest first. Status is one of: **Done** (with the commit), **In 
 | "Youtube link" -> "YouTube" | Done | tests/ui/youtube-import.test.tsx |
 | YouTube box looks like a drop zone (dotted); make it its own design | Done | A plain panel at the same height, with the YouTube mark; round 2 tests |
 | Paste button, and Ctrl+V without clicking the input | Done | Ctrl+V anywhere in New project takes a YouTube link, even on the File tab; Paste reads the clipboard through the app (the webview refuses). round 2 tests, checked in the app |
+| "The tool was supposed to be installed automatically" | Done | `pnpm dev:desktop` now fetches yt-dlp, Deno and FFmpeg first (skips them once present); release builds bundle them. Fetched on Jakub's PC 15 Dec; a real 8 s part of a YouTube video imported in my copy of the app (docs/tasks/youtube-import/real-*.png) |
 
 ## 15 Dec, line editor round 5
 
@@ -44,7 +45,7 @@ Every request, newest first. Status is one of: **Done** (with the commit), **In 
 
 | Request | Status | Notes |
 | --- | --- | --- |
-| YouTube link in New project, with start and end marks so only that part downloads | In progress | DUB-16 (feat/DUB-16-youtube-import, commit 17cc006). Built and tested with a fake yt-dlp; yt-dlp, Deno and FFmpeg ship with the app. The real download test waits for the OK to fetch them. |
+| YouTube link in New project, with start and end marks so only that part downloads | In progress | DUB-16 (feat/DUB-16-youtube-import, commit 17cc006). Built and tested with a fake yt-dlp; yt-dlp, Deno and FFmpeg ship with the app. Real download tested 15 Dec. |
 | Settings don't scroll on a small screen | Done | DUB-7 branch, regression test in tests/ui/regressions.test.ts |
 | Speech model in Settings: no AI model names, just one plain name; no status | Done | Now "Lines recognition model", shows Downloaded (611 MB) or Download; regression test in tests/ui/find-lines.test.tsx |
 | Keep this log | Done | This file |

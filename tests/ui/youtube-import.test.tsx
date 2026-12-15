@@ -147,3 +147,11 @@ describe("YouTube panel, round 2 (Jakub, 15 Dec)", () => {
     expect(d.projects.looked).toHaveLength(1);
   });
 });
+
+describe("YouTube tools (Jakub, 15 Dec)", () => {
+  it("\"The tool was supposed to be installed automatically\": dev and build fetch yt-dlp, Deno and FFmpeg first", () => {
+    const pkg = JSON.parse(readFileSync(resolve(__dirname, "../../client/desktop/package.json"), "utf8"));
+    expect(pkg.scripts.predev).toMatch(/sidecars\.mjs/);
+    expect(pkg.scripts.build).toMatch(/sidecars\.mjs.*tauri build --config src-tauri\/tauri\.sidecars\.json/);
+  });
+});

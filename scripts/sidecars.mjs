@@ -39,8 +39,8 @@ for (const s of SOURCES) {
   if (!res.ok) throw new Error(`sidecars: ${s.url} gave HTTP ${res.status}`);
   const body = Buffer.from(await res.arrayBuffer());
   const sha = createHash("sha256").update(body).digest("hex");
-  console.log(`sidecars: ${res.url} ${mb(body.length)} sha256 ${sha}`);
-  appendFileSync(join(out, "SOURCES.txt"), `${new Date().toISOString()} ${res.url} ${body.length} sha256:${sha}\n`);
+  console.log(`sidecars: ${s.url} ${mb(body.length)} sha256 ${sha}`);
+  appendFileSync(join(out, "SOURCES.txt"), `${new Date().toISOString()} ${s.url} ${body.length} sha256:${sha}\n`);
   if (s.url.endsWith(".exe")) {
     writeFileSync(target(names[0]), body);
     continue;

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node ../../scripts/sidecars.mjs",
     "dev": "tauri dev",
     "build": "node ../../scripts/sidecars.mjs && tauri build --config src-tauri/tauri.sidecars.json",
     "build:frontend": "vite build",
