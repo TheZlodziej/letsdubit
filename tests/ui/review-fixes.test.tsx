@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { Project, Script } from "../../client/ui/src/ports";
+import { fitName } from "../../client/ui/src/features/projects/format";
 import { browser, desktop, desktopPlayer } from "./fakes/platform";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -162,5 +163,14 @@ describe("Projects: stopping (DUB-18 review)", () => {
     await waitFor(() => expect(d.projects.stopped).toEqual(["y"]));
     await waitFor(() => expect((screen.getByRole("button", { name: "Delete Trailer" }) as HTMLButtonElement).disabled).toBe(false));
     expect(screen.getByText("Stopped")).toBeTruthy();
+  });
+});
+
+describe("New project: default names (DUB-18 review)", () => {
+  it("#12 a YouTube title over 80 characters, or with a tab, becomes a name that fits", () => {
+    const long = "A".repeat(70) + " and then the rest of a very long title";
+    expect(fitName(long).length).toBeLessThanOrEqual(80);
+    expect(fitName(long).endsWith("…")).toBe(true);
+    expect(fitName("Space\tPirates\n trailer ")).toBe("Space Pirates trailer");
   });
 });

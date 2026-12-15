@@ -95,8 +95,16 @@ pub fn rename_project(store: &impl ProjectStore, clock: &impl Clock, id: &str, r
 }
 
 /// "C:/videos/space-pirates-ep4.mkv" gives "space-pirates-ep4".
+/// A long name is cut to 80 characters, ending with "…", so it passes `check_project_name`.
 pub fn name_from_file(path: &Path) -> String {
-    path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let one: String = stem.split(|c: char| c.is_control() || c.is_whitespace()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+    if one.chars().count() <= PROJECT_NAME_MAX {
+        one
+    } else {
+        let cut: String = one.chars().take(PROJECT_NAME_MAX - 1).collect();
+        format!("{}…", cut.trim_end())
+    }
 }
 
 /// `start_import` keeping only `part` (From, To) of the video; the rest is cut when it's copied.

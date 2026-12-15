@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { VIDEO_EXTENSIONS, type FindHints, type LinkPart, type LinkPreview, type Part, type PickerPort, type SpeechPort, type VideoPreview } from "../../ports";
-import { length } from "./format";
+import { fitName, length } from "./format";
 import { ClipTime } from "./ClipTime";
 import { SpeechModel } from "../speech/SpeechModel";
 import { LANGUAGES } from "../speech/steps";
@@ -141,7 +141,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
     if (source === "link") {
       if (!linked || !createFromLink || typeof part !== "object" || part === null) return;
       setBusy(true);
-      try { await createFromLink({ url: linked.url, lengthMs: linked.lengthMs, ...part }, name.trim() || linked.title, hints()); onClose(); } catch (err) { setError(String(err)); } finally { setBusy(false); }
+      try { await createFromLink({ url: linked.url, lengthMs: linked.lengthMs, ...part }, name.trim() || fitName(linked.title), hints()); onClose(); } catch (err) { setError(String(err)); } finally { setBusy(false); }
       return;
     }
     if (!video || typeof part === "string") return;
@@ -159,7 +159,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
         <div className="dialog-f">
           <label className="ilb" htmlFor="new-n">Name</label>
           <input id="new-n" ref={nameField} className="fld" value={name} maxLength={80}
-            placeholder={source === "link" ? linked?.title || "The video's name" : video ? fileName(video).replace(/\.[^.]*$/, "") : "The video's name"}
+            placeholder={source === "link" ? (linked ? fitName(linked.title) : "") || "The video's name" : video ? fileName(video).replace(/\.[^.]*$/, "") : "The video's name"}
             onChange={(e) => { setName(e.target.value); setError(""); }} />
         </div>
         <div className="dialog-f" style={{ marginTop: 0 }}>

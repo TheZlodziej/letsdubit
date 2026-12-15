@@ -112,6 +112,9 @@ fn ffmpeg() -> Ffmpeg {
 fn a_project_is_named_after_the_file() {
     assert_eq!(name_from_file(Path::new("C:/videos/space-pirates-ep4.mkv")), "space-pirates-ep4");
     assert_eq!(name_from_file(Path::new("/home/ola/Nature doc.final.mp4")), "Nature doc.final");
+    // DUB-18 #12 (review): a long file name made a name the project check refuses.
+    let long = name_from_file(Path::new(&format!("C:/v/{}.mp4", "x".repeat(120))));
+    assert!(check_project_name(&long).is_ok(), "{long}");
 }
 
 /// AC1, AC2: the row appears at once, then the copy finishes with a length.

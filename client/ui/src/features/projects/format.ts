@@ -22,3 +22,13 @@ export function edited(at: number, now = Date.now()): string {
   const md = `${MONTHS[d.getMonth()]} ${d.getDate()}`;
   return d.getFullYear() === new Date(now).getFullYear() ? md : `${md}, ${d.getFullYear()}`;
 }
+
+/** The longest project name (as the core checks it). */
+export const NAME_MAX = 80;
+
+/** A video's title or file name made into a project name: one line, at most 80 characters. */
+export function fitName(raw: string): string {
+  const one = raw.replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim();
+  const chars = [...one];
+  return chars.length <= NAME_MAX ? one : `${chars.slice(0, NAME_MAX - 1).join("").trimEnd()}…`;
+}
