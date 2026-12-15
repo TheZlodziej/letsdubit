@@ -17,3 +17,4 @@
 | 13 | "Plays for" adds overlapping parts | Fixed | Reproduced: "#13" (tests/ui/review-fixes.test.tsx) showed 0:40 for 0:30; the dialog now also says which parts overlap |
 | 14 | Small window breaks New project and the Projects list | Fixed | Seen by the reviewer at 760×520; dialogs now scroll within the window and the Name column keeps 160 px; regressions "#14" in tests/ui/review-fixes.test.tsx |
 | 15 | Leaving In/Out unchanged rounds the time | Fixed | Reproduced: "#15" (tests/ui/review-fixes.test.tsx) showed "Not saved" after focus and blur |
+| 16 | Tick all with a search ticks hidden lines | Fixed | Reproduced: "#16" (tests/ui/review-fixes.test.tsx) found "Remove 4 lines" with 2 shown |

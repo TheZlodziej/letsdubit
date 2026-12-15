@@ -229,3 +229,14 @@ describe("Line editor: editing (DUB-18 review)", () => {
     void d;
   });
 });
+
+describe("Line editor: search and ticks (DUB-18 review)", () => {
+  it("#16 Tick all ticks only the lines the search shows", async () => {
+    await editor(pilot, FOUND);
+    fireEvent.change(screen.getByLabelText("Search lines"), { target: { value: "reactor" } });
+    expect(lineRows()).toHaveLength(2);
+    fireEvent.click(screen.getByLabelText("Tick all lines"));
+    expect(screen.getByRole("button", { name: "Remove 2 lines" })).toBeTruthy();
+    expect((screen.getByLabelText("Tick all lines") as HTMLInputElement).checked).toBe(true);
+  });
+});

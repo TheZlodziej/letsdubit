@@ -437,8 +437,9 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
             <button type="button" className="tb" disabled={!line && ticked.length < 2} aria-label={ticked.length >= 2 ? `Remove ${ticked.length} lines` : "Remove line"} onClick={() => remove()}><Icon name="trash" />{ticked.length >= 2 ? `Remove ${ticked.length}` : "Remove"}</button>
           </div>
           <div className="th" style={{ gridTemplateColumns: LINE_COLS }}>
-            <input type="checkbox" className="tick" aria-label="Tick all lines" checked={lines.length > 0 && ticked.length === lines.length}
-              onChange={(e) => setTicked(e.target.checked ? lines.map((l) => l.id) : [])} />
+            {/* Only the lines the search shows (DUB-18: Remove took hidden ones too). */}
+            <input type="checkbox" className="tick" aria-label="Tick all lines" checked={shown.length > 0 && shown.every(({ l }) => ticked.includes(l.id))}
+              onChange={(e) => setTicked(e.target.checked ? shown.map(({ l }) => l.id) : [])} />
             <span>#</span><span>In</span><span>Character</span><span>Text</span>
           </div>
           <div role="listbox" aria-label="Lines" className="ed-lines">
