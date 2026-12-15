@@ -19,4 +19,4 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-13 | Export with ducking, export folder, subtitles | Not started | | |
 | DUB-14 | Share the result with every player, watch-result screen | Not started | | |
 | DUB-15 | UI feedback: settings mic, lobby side panel, remove players, host tab, join layout | Ready to merge | feat/DUB-15-ui-feedback | [ui-feedback/](ui-feedback/) |
-| DUB-16 | New project from a YouTube link (part only), with yt-dlp, Deno and FFmpeg bundled | In progress | feat/DUB-16-youtube-import | [youtube-import/](youtube-import/) |
+| DUB-16 | New project from a YouTube link (part only), with yt-dlp, Deno and FFmpeg bundled | Gameplay test (G3) | feat/DUB-16-youtube-import | [youtube-import/](youtube-import/) |
