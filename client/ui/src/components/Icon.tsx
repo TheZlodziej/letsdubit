@@ -39,6 +39,7 @@ const paths = {
   down: <path d="M6 9l6 6 6-6" />,
   pin: <path d="M7 3h10v4l-5 5-5-5zM12 12v9" />,
   paste: (<><rect x="6" y="5" width="12" height="16" /><path d="M9 5V3h6v2" /></>),
+  youtube: (<><rect x="2.5" y="5.5" width="19" height="13" rx="4" /><path d="M10 9.5v5l4.5-2.5z" /></>),
   link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
 };
 

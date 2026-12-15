@@ -1,6 +1,8 @@
 // DUB-16: New project from a YouTube link, keeping only the part between From and To.
 // Jakub (14 Dec): "YouTube URL in New project, with start and end marks so only that part downloads".
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { partOf } from "../../client/ui/src/features/projects/NewProjectDialog";
@@ -13,7 +15,7 @@ async function linkDialog() {
   render(<App platform={d.platform} />);
   fireEvent.click(await screen.findByRole("button", { name: "New project" }));
   const dialog = screen.getByRole("dialog", { name: "New project" });
-  fireEvent.click(within(dialog).getByRole("radio", { name: "YouTube link" }));
+  fireEvent.click(within(dialog).getByRole("radio", { name: "YouTube" }));
   return { d, dialog };
 }
 const create = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement;
@@ -86,5 +88,19 @@ describe("New project from a YouTube link (DUB-16)", () => {
     expect(partOf("1:00", "", 60_000)).toBe("From is past the end of the video");
     expect(partOf("", "1:01", 60_000)).toBe("To is past the end of the video");
     expect(partOf("soon", "", 60_000)).toBe("Type times like 1:23 or 1:23.4");
+  });
+});
+
+describe("YouTube import feedback (Jakub, 15 Dec)", () => {
+  it("\"Youtube link -> YouTube\" and \"the icon should be youtube icon instead of link\"", async () => {
+    const { dialog } = await linkDialog();
+    expect(within(dialog).getAllByRole("radio").map((r) => r.textContent)).toEqual(["File", "YouTube"]);
+    const box = dialog.querySelector(".drop.yt") as HTMLElement;
+    const icon = box.querySelector(".yt-mark svg")!;
+    expect(icon.innerHTML).toContain('rx="4"');
+    expect(icon.innerHTML).not.toContain("M10 14a4 4");
+    expect(within(box).getByText("Paste a link to a YouTube video")).toBeTruthy();
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.yt-mark\{[^}]*color:var\(--rec\)/);
   });
 });

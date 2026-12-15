@@ -336,7 +336,10 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
                 Err(e) => {
                     importing.lock().unwrap().retain(|id| *id != p.id);
                     let failed = Project { state: ProjectState::Unfinished, ..p };
-                    let _ = app.emit("project", ProjectDto::new(&failed, None).with_error(Some(format!("Can't download it: {e}"))));
+                    let _ = app.emit("project", ProjectDto::new(&failed, None).with_error(Some(match e.kind() {
+                        std::io::ErrorKind::NotFound => "yt-dlp is missing. Run `pnpm sidecars`, or install yt-dlp, then try again.".to_string(),
+                        _ => format!("Can't download it: {e}"),
+                    })));
                     return;
                 }
             }
@@ -428,7 +431,10 @@ async fn link_look(state: State<'_, AppState>, text: String) -> Result<LinkDto, 
     let url = parse_link(&text).ok_or("Paste a link to a YouTube video")?;
     let data = state.data.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let info = yt_dlp(&data).look(&url).map_err(|e| format!("Can't open that video: {e}"))?;
+        let info = yt_dlp(&data).look(&url).map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => "yt-dlp is missing. Run `pnpm sidecars`, or install yt-dlp, then try again.".to_string(),
+            _ => format!("Can't open that video: {e}"),
+        })?;
         Ok(LinkDto { url, title: info.title, length_ms: info.length_ms, picture_url: info.picture })
     })
     .await

@@ -2,6 +2,15 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 15 Dec, morning (YouTube import)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| YouTube import looks poor | Done | Tidier box: YouTube mark, one line of help, link and Look up on one row. Screenshot docs/tasks/youtube-import/new-project-youtube-dark.png |
+| YouTube icon instead of the link icon | Done | tests/ui/youtube-import.test.tsx |
+| "Can't open that video: program not found" | Explained | yt-dlp isn't on the PC yet. Now says "yt-dlp is missing. Run `pnpm sidecars`, or install yt-dlp". Waiting for the OK to fetch yt-dlp, Deno and FFmpeg |
+| "Youtube link" -> "YouTube" | Done | tests/ui/youtube-import.test.tsx |
+
 ## 15 Dec, line editor round 5
 
 | Request | Status | Notes |

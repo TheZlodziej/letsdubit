@@ -136,7 +136,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, createFrom
             <span className="ilb" id="new-v">Video</span>
             {lookLink && (
               <span role="radiogroup" aria-label="Where the video comes from" className="seg" style={{ marginBottom: 6 }}>
-                {([["file", "File"], ["link", "YouTube link"]] as const).map(([id, label]) => (
+                {([["file", "File"], ["link", "YouTube"]] as const).map(([id, label]) => (
                   <button key={id} type="button" role="radio" aria-checked={source === id} onClick={() => { setSource(id); setError(""); }}>{label}</button>
                 ))}
               </span>
@@ -154,10 +154,11 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, createFrom
               </span>
             </div>
           ) : (
-            <div className="drop" aria-labelledby="new-v">
-              <Icon name="link" size={20} />
-              <span style={{ display: "flex", gap: 6, width: "100%", maxWidth: 380 }}>
-                <input className="fld" aria-label="YouTube link" placeholder="https://www.youtube.com/watch?v=…" value={linkText} disabled={looking}
+            <div className="drop yt" aria-labelledby="new-v" aria-busy={looking || undefined}>
+              <span className="yt-mark"><Icon name="youtube" size={22} /></span>
+              <span>{looking ? "Looking it up…" : "Paste a link to a YouTube video"}</span>
+              <span className="yt-row">
+                <input className="fld" aria-label="YouTube link" placeholder="youtube.com/watch?v=…" value={linkText} disabled={looking}
                   onChange={(e) => { setLinkText(e.target.value); setError(""); }}
                   onPaste={(e) => { const t = e.clipboardData.getData("text"); if (t) { e.preventDefault(); setLinkText(t); void lookUp(t); } }}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void lookUp(); } }} />
