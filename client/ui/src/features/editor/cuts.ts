@@ -49,3 +49,31 @@ export function afterCuts(startMs: number, endMs: number, cuts: Span[]): Span | 
   const first = left[0];
   return first && first[1] - first[0] >= 200 ? first : null;
 }
+
+/**
+ * The playback time `partsWithout` really takes out: the marked cuts, plus any bit under 1 s
+ * they leave (between two cuts, or before a join or an end), so the preview and the Save
+ * question match what the new video does (DUB-18).
+ */
+export function effectiveCuts(parts: Span[], cuts: Span[]): Span[] {
+  if (!cuts.length) return [];
+  const kept = partsWithout(parts, cuts);
+  // Where each kept piece plays now (old playback time).
+  const playing: Span[] = [];
+  let at = 0;
+  for (const [a, b] of parts) {
+    for (const [ka, kb] of kept) {
+      const x = Math.max(a, ka), y = Math.min(b, kb);
+      if (y > x) playing.push([at + (x - a), at + (y - a)]);
+    }
+    at += b - a;
+  }
+  const out: Span[] = [];
+  let from = 0;
+  for (const [x, y] of joined(playing)) {
+    if (x > from) out.push([from, x]);
+    from = y;
+  }
+  if (at > from) out.push([from, at]);
+  return out;
+}

@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { Project, Script } from "../../client/ui/src/ports";
+import { effectiveCuts, partsWithout } from "../../client/ui/src/features/editor/cuts";
 import { fitName } from "../../client/ui/src/features/projects/format";
 import { browser, desktop, desktopPlayer } from "./fakes/platform";
 import { readFileSync } from "node:fs";
@@ -307,5 +308,15 @@ describe("Line editor: character names (DUB-18 review)", () => {
     await screen.findByText("Two characters are called x");
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
     expect(screen.queryByText("Two characters are called x")).toBeNull();
+  });
+});
+
+describe("Cut preview matches the cut (DUB-18 review)", () => {
+  it("#21 a bit under 1 s left between two cuts goes too, and so does a line in it", () => {
+    // Cuts 10-20 s and 20.5-30 s leave 20-20.5 s, which is dropped when the video is made.
+    expect(partsWithout([[0, 60_000]], [[10_000, 20_000], [20_500, 30_000]])).toEqual([[0, 10_000], [30_000, 60_000]]);
+    expect(effectiveCuts([[0, 60_000]], [[10_000, 20_000], [20_500, 30_000]])).toEqual([[10_000, 30_000]]);
+    // In an already cut video, a bit under 1 s left before a join goes too.
+    expect(effectiveCuts([[0, 10_000], [40_000, 60_000]], [[5_000, 9_500]])).toEqual([[5_000, 10_000]]);
   });
 });

@@ -4,7 +4,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { ClipDialog } from "./ClipDialog";
-import { afterCuts, joined, partsWithout } from "../editor/cuts";
+import { afterCuts, effectiveCuts, joined, partsWithout } from "../editor/cuts";
 import type { Character, Line, Project, ProjectsPort, Script } from "../../ports";
 import { Splitter } from "../editor/Splitter";
 import { Timeline } from "../editor/Timeline";
@@ -335,12 +335,14 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   /** What the marked cuts do to each line it changes: null = removed, else the part that stays. */
   const fates = useMemo(() => {
     const m = new Map<string, [number, number] | null>();
-    if (cuts.length) for (const l of script.lines) {
-      const a = afterCuts(l.startMs, l.endMs, cuts);
+    // With the bits under 1 s the cuts leave, as the new video drops them too.
+    const gone = effectiveCuts(live.clip?.parts ?? [[0, lengthMs]], cuts);
+    if (gone.length) for (const l of script.lines) {
+      const a = afterCuts(l.startMs, l.endMs, gone);
       if (!a || a[0] !== l.startMs || a[1] !== l.endMs) m.set(l.id, a);
     }
     return m;
-  }, [cuts, script.lines]);
+  }, [cuts, script.lines, live.clip, lengthMs]);
   const save = async (cutOk = false) => {
     if (!saved) return;
     if (cuts.length && !cutOk) return setAskCut(true);
