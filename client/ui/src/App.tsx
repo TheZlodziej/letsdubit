@@ -98,7 +98,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   let content;
   switch (place) {
     case "lobby":
-      content = playing
+      // A party you're in comes first; your own lobby beats one you joined that has ended.
+      content = playing && (live || !hosting)
         ? <PlayerLobby view={player} mic={mic} onAgain={() => setPlace("join")} />
         : hosting
           ? <LobbyScreen view={hosting} profile={profile} clipboard={platform.clipboard} onHost={host}

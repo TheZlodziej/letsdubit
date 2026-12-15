@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { Project, Script } from "../../client/ui/src/ports";
-import { desktop } from "./fakes/platform";
+import { desktop, desktopPlayer } from "./fakes/platform";
 
 async function editor(p: Project, script?: Script) {
   const d = desktop();
@@ -62,5 +62,23 @@ describe("Line editor: a failed cut (DUB-18 review)", () => {
     d.projects.rows = [{ ...pilot, error: "Can't cut the video: disk full" }];
     render(<App platform={d.platform} />);
     expect(await screen.findByText("Can't cut the video: disk full")).toBeTruthy();
+  });
+});
+
+describe("Desktop: one party at a time (DUB-18 review)", () => {
+  const JOINED = { status: "joined" as const, code: "KXR-428", me: 1, hostName: "Marek", people: [{ peer: 1, name: "Jakub", device: "desktop" as const, connected: true, micReady: true }] };
+  const OPEN = { status: "open" as const, code: "PSG-426", joinLink: "http://localhost:8080/j/PSG-426", players: [] };
+
+  it("#6 after a party you joined ends, hosting shows your own lobby", async () => {
+    const d = desktopPlayer();
+    render(<App platform={d.platform} />);
+    await screen.findByRole("link", { name: "Join a party" });
+    act(() => d.player.emit(JOINED));
+    act(() => d.player.emit({ status: "ended", ended: "closed" }));
+    fireEvent.click(screen.getByRole("link", { name: "Host a party" }));
+    act(() => d.host.emit(OPEN));
+    await waitFor(() => expect(screen.queryByText("The party ended.")).toBeNull());
+    expect(screen.getByText("Lobby PSG-426")).toBeTruthy();
+    expect(screen.getByText("PSG-426", { selector: ".mono, code, [data-code], span" })).toBeTruthy();
   });
 });
