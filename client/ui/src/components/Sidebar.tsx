@@ -17,27 +17,31 @@ interface Props {
   connection: Connection;
   /** Library and Settings: desktop only. */
   library?: boolean;
+  /** Places that are off for now, with why (shown as the tooltip). */
+  off?: Partial<Record<Place, string>>;
 }
 
 /** Below this the page needs the room more than the sidebar's labels (matches app.css). */
 export const NARROW = "(max-width: 720px)";
 
-function Item({ place, label, icon, current, go, open, disabled = false }:
-  { place: Place; label: string; icon: IconName; current: Place; go: (p: Place) => void; open: boolean; disabled?: boolean }) {
-  const click = (e: MouseEvent) => { e.preventDefault(); if (!disabled) go(place); };
+function Item({ place, label, icon, current, go, open, disabled = false, off }:
+  { place: Place; label: string; icon: IconName; current: Place; go: (p: Place) => void; open: boolean; disabled?: boolean; off?: Partial<Record<Place, string>> }) {
+  const why = off?.[place];
+  const no = disabled || !!why;
+  const click = (e: MouseEvent) => { e.preventDefault(); if (!no) go(place); };
   return (
     <a className="sbi" href={`#${place}`} aria-current={place === current ? "page" : undefined}
-      aria-label={label} title={label} aria-disabled={disabled || undefined} onClick={click}>
+      aria-label={label} title={why ?? label} aria-disabled={no || undefined} onClick={click}>
       <Icon name={icon} /><span hidden={!open}>{label}</span>
     </a>
   );
 }
 
 /** App sidebar from the canvas (H1, H4): library, the current party, status, settings. */
-export function Sidebar({ current, go, party, connection, library = true }: Props) {
+export function Sidebar({ current, go, party, connection, library = true, off }: Props) {
   // A phone-sized window starts with the sidebar collapsed (DUB-18: the browser player didn't fit).
   const [open, setOpen] = useState(() => typeof window === "undefined" || !window.matchMedia?.(NARROW).matches);
-  const common = { current, go, open };
+  const common = { current, go, open, off };
   const toggle = open ? "Collapse sidebar" : "Expand sidebar";
   return (
     <nav aria-label="App" className="sidebar" style={{ width: open ? 200 : 52 }}>

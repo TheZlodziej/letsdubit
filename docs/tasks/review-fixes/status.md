@@ -24,3 +24,7 @@
 | 20 | Duplicate character names only refused at Save; error stays after undo | Fixed | Reproduced: "#20" (tests/ui/review-fixes.test.tsx). Also: renaming to the same name no longer adds an undo step |
 | 21 | Save dialog and red/amber marks miss bits under 1 s that a cut drops | Fixed | Reproduced: `partsWithout` drops a 0.5 s bit that `afterCuts` kept; regression "#21" (tests/ui/review-fixes.test.tsx); the marks now use `effectiveCuts` |
 | 22 | Keyboard edits still work while the new video is made | Fixed | Reproduced: "#22" (tests/ui/review-fixes.test.tsx), ↓ moved the selection under the cover |
+| 23 | Host a party while joined creates a hidden lobby | Fixed | Reproduced by the reviewer in the app; "Host a party" is now off while you're in someone's party; regression "#23" |
+| 24 | Host can join a party and lose their lobby | Fixed | Reproduced by the reviewer; "Join a party" is off while hosting; regression "#24 #25" |
+| 25 | Joining another party while in one does nothing | Fixed | Same rule: Join a party is off while you're in a party you can leave first (see 26) |
+| 26 | Players can't leave | Fixed (part) | "Leave party" in the player's lobby (desktop and browser); regressions "#26". Not changed: a closed browser tab still keeps its place until the host removes it, because a reload must keep the place |

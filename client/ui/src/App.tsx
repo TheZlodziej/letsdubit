@@ -100,7 +100,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     case "lobby":
       // A party you're in comes first; your own lobby beats one you joined that has ended.
       content = playing && (live || !hosting)
-        ? <PlayerLobby view={player} mic={mic} onAgain={() => setPlace("join")} />
+        ? <PlayerLobby view={player} mic={mic} onAgain={() => setPlace("join")} onLeave={() => { void platform.player?.leave(); setPlace("join"); }} />
         : hosting
           ? <LobbyScreen view={hosting} profile={profile} clipboard={platform.clipboard} onHost={host}
               onRemove={(peer) => void platform.host?.remove(peer)}
@@ -117,7 +117,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} onDirty={onDirty} onBack={() => go("projects")} />
       : <main className="main"><ProjectsView projects={platform.projects} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}
           onEdit={setEditing}
-          onHost={(p) => { setPartyProject(p.id); if (hosting) setPlace("lobby"); else host(); }} /></main>;
+          onHost={(p) => { if (live) return; setPartyProject(p.id); if (hosting) setPlace("lobby"); else host(); }} /></main>;
   }
 
   const goNow = (p: Place) => {
@@ -130,6 +130,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   return (
     <Shell title={place === "lobby" && party ? `Lobby ${party}` : place === "projects" && editing ? editing.name : ""} window={platform} onHome={() => go("projects")}
       sidebar={<Sidebar current={place} go={go} party={party}
+        // One party at a time (DUB-18): no hosting while in someone's party, no joining while hosting.
+        off={{ ...(live ? { host: "Leave the party you joined first" } : {}), ...(inSession(lobby?.status) ? { join: "You're hosting a party" } : {}) }}
         connection={live ? playerConnection(player) : inSession(lobby?.status) ? hostConnection(lobby) : relayConnection(relay)} />}>
       {content}
       {leavingTo && (
@@ -170,7 +172,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
       {joining
         ? <JoinScreen code={view.code || (platform.joinCode ?? "")} name={view.name || (names?.load() ?? "")} view={view} mic={mic}
             onJoin={(code, name) => { names?.save(name); void port?.join(code, name); }} />
-        : <PlayerLobby view={view} mic={mic} onAgain={() => setScreen("join")} />}
+        : <PlayerLobby view={view} mic={mic} onAgain={() => setScreen("join")} onLeave={() => { void port?.leave(); setScreen("join"); }} />}
     </Shell>
   );
 }

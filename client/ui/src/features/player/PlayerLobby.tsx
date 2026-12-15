@@ -15,7 +15,7 @@ function problem(view: PlayerView): string | null {
 }
 
 /** P2 Lobby for a player: you play, microphone, people, cast; or why the party ended. */
-export function PlayerLobby({ view, mic, onAgain }: { view: PlayerView; mic: Mic; onAgain: () => void }) {
+export function PlayerLobby({ view, mic, onAgain, onLeave }: { view: PlayerView; mic: Mic; onAgain: () => void; onLeave?: () => void }) {
   if (view.status === "ended") {
     return (
       <main className="ended">
@@ -76,6 +76,7 @@ export function PlayerLobby({ view, mic, onAgain }: { view: PlayerView; mic: Mic
           <span>Waiting for {host} to start</span>
             </>}
         </div>
+        {onLeave && <button type="button" className="btn" onClick={onLeave}><Icon name="close" size={14} />Leave party</button>}
       </footer>
     </>
   );
