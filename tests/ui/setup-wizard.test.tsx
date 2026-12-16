@@ -69,8 +69,7 @@ describe("Setup wizard (DUB-21)", () => {
     for (let i = 0; i < 4; i++) fireEvent.click(btn("Next"));
     await step("Lines recognition");
     expect(screen.getByRole("radiogroup", { name: "Lines recognition model" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("radio", { name: /Whisper Base/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Download/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Download Whisper Base" }));
     fireEvent.click(btn("Finish"));
     await screen.findByRole("heading", { name: "Projects" });
     expect(d.speech.downloads).toBe(1);
