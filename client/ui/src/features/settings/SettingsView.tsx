@@ -1,13 +1,12 @@
 import { Icon } from "../../components/Icon";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
-import type { PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort, Theme } from "../../ports";
+import type { PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort } from "../../ports";
+import { FolderField, ThemeField } from "./fields";
 import { SpeechModel } from "../speech/SpeechModel";
 import { checkName, checkRelay, checkWeb, nameMessage, relayMessage, webMessage } from "../profile/rules";
 import { MicField } from "../join/JoinScreen";
 import type { Mic } from "../player";
-
-const THEMES: [Theme, string][] = [["system", "System"], ["light", "Light"], ["dark", "Dark"]];
 
 /** A section: its title on the left, its fields on the right. */
 function Group({ id, title, children }: { id: string; title: string; children: ReactNode }) {
@@ -20,14 +19,14 @@ function Group({ id, title, children }: { id: string; title: string; children: R
 }
 
 /** H1 Settings: edit, then Save. Leaving with unsaved changes asks first (see App). */
-export function SettingsView({ onBack, backTo = "Projects", profile, save, newId, mic, onDirty, projects, picker, speech }: {
+export function SettingsView({ onBack, backTo = "Projects", profile, save, newId, mic, onDirty, projects, picker, speech, onSetup }: {
   /** Back to where Settings was opened from. */
   onBack?: () => void; backTo?: string;
   profile: Profile; save: (d: ProfileDraft) => Promise<void>; newId: () => Promise<void>; mic?: Mic;
   onDirty: (dirty: boolean) => void; projects?: ProjectsPort; picker?: PickerPort; speech?: SpeechPort;
+  /** Run setup again (DUB-21). */
+  onSetup?: () => void;
 }) {
-  const [folder, setFolder] = useState("");
-  useEffect(() => { projects?.folder().then(setFolder); }, [projects]);
   const [name, setName] = useState(profile.name);
   const [relay, setRelay] = useState(profile.relayUrl);
   // Older profiles (and older desktop builds) have no link base.
@@ -38,7 +37,8 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
   const [status, setStatus] = useNote();
   const [saving, setSaving] = useState(false);
   const nameErr = checkName(name);
-  const relayErr = checkRelay(relay);
+  // No relay is fine: the setup wizard doesn't ask for one (DUB-21).
+  const relayErr = relay.trim() === "" ? null : checkRelay(relay);
   const webErr = checkWeb(web);
   const dirty = name.trim() !== kept.name || relay.trim() !== kept.relayUrl || web.trim() !== kept.webUrl || theme !== kept.theme;
 
@@ -64,17 +64,6 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
       onDirty(true);
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function changeFolder() {
-    try {
-      const picked = await picker?.folder();
-      if (!picked || !projects) return;
-      setFolder(await projects.setFolder(picked));
-      setStatus("Projects folder changed");
-    } catch (err) {
-      setStatus(`Couldn't change the projects folder: ${String(err)}`, PROBLEM_MS);
     }
   }
 
@@ -126,29 +115,27 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
           </Group>
         )}
         <Group id="g-look" title="Appearance">
-          <div>
-            <span className="ilb" id="s-theme">Theme</span>
-            <span role="radiogroup" aria-labelledby="s-theme" className="seg">
-              {THEMES.map(([id, label]) => (
-                <button key={id} type="button" role="radio" aria-checked={id === theme} onClick={() => setTheme(id)}>{label}</button>
-              ))}
-            </span>
-          </div>
+          <ThemeField theme={theme} onTheme={setTheme} />
         </Group>
         {projects && (
           <Group id="g-storage" title="Storage">
-            <div>
-              <span className="ilb">Projects folder</span>
-              <span className="set-value">
-                <span className="mono" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={folder}>{folder}</span>
-                {picker && <button type="button" className="btn" onClick={() => void changeFolder()}>Change</button>}
-              </span>
-            </div>
+            <FolderField projects={projects} picker={picker} note={(t, problem) => setStatus(t, problem ? PROBLEM_MS : undefined)} />
           </Group>
         )}
         {speech && (
           <Group id="g-model" title="Lines recognition">
             <SpeechModel speech={speech} list />
+          </Group>
+        )}
+        {onSetup && (
+          <Group id="g-setup" title="Setup">
+            <div>
+              <span className="ilb">Setup wizard</span>
+              <span className="set-value">
+                <span>Go through the setup steps again</span>
+                <button type="button" className="btn" onClick={onSetup}>Run setup again</button>
+              </span>
+            </div>
           </Group>
         )}
       </div>

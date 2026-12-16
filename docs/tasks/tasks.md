@@ -24,4 +24,4 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-18 | Fix the 15 Dec review findings (verify each, regression test, fix) | In progress | feat/DUB-18-review-fixes | [review-fixes/](review-fixes/) |
 | DUB-19 | Editor feedback, 16 Dec: undo cuts, video pane width, Rename icon, YouTube quality | Gameplay test (G3) | feat/DUB-19-editor-feedback | [editor-feedback/](editor-feedback/) |
 | DUB-20 | IPv6: relay and local server listen on IPv6 and IPv4, bracketed addresses accepted | Gameplay test (G3) | feat/DUB-20-ipv6 | [ipv6/](ipv6/) |
-| DUB-21 | Setup wizard replaces first launch; Run setup again in Settings | Core (G1) | feat/DUB-21-setup-wizard | [setup-wizard/](setup-wizard/) |
+| DUB-21 | Setup wizard replaces first launch; Run setup again in Settings | Gameplay test (G3) | feat/DUB-21-setup-wizard | [setup-wizard/](setup-wizard/) |

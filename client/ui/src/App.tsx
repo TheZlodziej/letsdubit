@@ -3,7 +3,7 @@ import "./tokens/tokens.css";
 import "./components/app.css";
 import type { LobbyView, Platform, PlayerView, Profile, ProfileDraft, Project, RelayState, RelayWatch, Theme } from "./ports";
 import { StartScreen } from "./features/start/StartScreen";
-import { WelcomeScreen } from "./features/welcome/WelcomeScreen";
+import { SetupWizard } from "./features/setup/SetupWizard";
 import { TitleBar } from "./components/TitleBar";
 import { Sidebar, type Connection, type Place } from "./components/Sidebar";
 import { VideosView } from "./features/home/LibraryViews";
@@ -67,7 +67,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const playing = inLobby(player);
   // Still in the party (not removed or ended): the sidebar shows it and its connection.
   const live = isLive(player.status);
-  const micOn = place === "join" || place === "settings" || (place === "lobby" && playing);
+  // The setup wizard: first launch (no profile) or Run setup again (DUB-21).
+  const [setup, setSetup] = useState(false);
+  const micOn = place === "join" || place === "settings" || (place === "lobby" && playing) || setup || profile === null;
   const mic = useMic(micOn ? platform.mic : undefined, (r) => platform.player?.setMicReady(r), platform.micChoice);
 
   const relay = useRelay(platform.relay, profile?.relayUrl);
@@ -93,7 +95,13 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const save = async (d: ProfileDraft) => setProfile(await platform.profile.save(d));
 
   if (profile === undefined) return null;
-  if (profile === null) return <WelcomeScreen onDone={save} window={platform.window} />;
+  if (profile === null || setup) {
+    const showTheme = (t: Theme) => { document.documentElement.style.colorScheme = SCHEME[t]; };
+    return <SetupWizard profile={profile} save={save} window={platform.window} onTheme={showTheme}
+      onDone={() => setSetup(false)}
+      onCancel={profile ? () => { showTheme(profile.theme); setSetup(false); } : undefined}
+      mic={platform.mic ? mic : undefined} projects={platform.projects} picker={platform.picker} speech={platform.speech} />;
+  }
 
   // Hosting starts only when asked (Generate a code), not on opening the page (Jakub, 16 Dec).
   const host = () => {
@@ -130,7 +138,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       content = <JoinScreen code={player.status === "refused" ? player.code : ""} name={profile.name} view={player} mic={mic}
         onJoin={(code, name) => void platform.player?.join(code, name)} />;
       break;
-    case "settings": content = <main className="main"><SettingsView onBack={() => go(before)} backTo={PLACE_NAMES[before] ?? "Projects"} profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onDirty={onDirty} projects={platform.projects} picker={platform.picker} speech={platform.speech} /></main>; break;
+    case "settings": content = <main className="main"><SettingsView onBack={() => go(before)} backTo={PLACE_NAMES[before] ?? "Projects"} profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onDirty={onDirty} projects={platform.projects} picker={platform.picker} speech={platform.speech} onSetup={() => setSetup(true)} /></main>; break;
     default: content = editing && platform.projects
       ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} onDirty={onDirty} onBack={() => go("projects")} />
       : <main className="main"><ProjectsView projects={platform.projects} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}

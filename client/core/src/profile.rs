@@ -144,7 +144,9 @@ pub fn new_install_id(random: &mut impl Random) -> String {
 
 impl Profile {
     pub fn new(name: &str, relay_url: &str, web_url: &str, theme: Theme, install_id: String) -> Result<Self, ProfileError> {
-        match (check_name(name), check_relay(relay_url), check_web(web_url)) {
+        // No relay yet is fine (the setup wizard doesn't ask); one typed in must be right.
+        let relay = if relay_url.trim().is_empty() { Ok(String::new()) } else { check_relay(relay_url) };
+        match (check_name(name), relay, check_web(web_url)) {
             (Ok(name), Ok(relay_url), Ok(web_url)) => Ok(Self { name, relay_url, web_url, theme, install_id }),
             (n, r, w) => Err(ProfileError { name: n.err(), relay: r.err(), web: w.err() }),
         }

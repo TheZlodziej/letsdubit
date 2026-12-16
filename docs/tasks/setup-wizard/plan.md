@@ -9,3 +9,6 @@
 | features/welcome | Removed (the wizard replaces it) |
 
 Deviations:
+- The Connection group stays in Settings until DUB-22 moves the relay address into Host a party, so hosting keeps working in between. An empty relay is allowed there.
+- When run again, Profile has Skip too (the name is already filled in); on first launch it has none.
+- Three test changes in their own commits: the old first-launch tests removed, one ambiguous Download click, and the Settings section list gaining Setup.
