@@ -240,12 +240,12 @@ export const PLAYER_IDLE: PlayerView = {
 };
 
 export class FakePlayer implements PlayerPort {
-  joins: { code: string; name: string }[] = [];
+  joins: { code: string; name: string; server?: string }[] = [];
   leaves = 0;
   mic: boolean[] = [];
   private listeners = new Set<(v: PlayerView) => void>();
   view: PlayerView = PLAYER_IDLE;
-  async join(code: string, name: string) { this.joins.push({ code, name }); this.emit({ status: "connecting", code, name }); }
+  async join(code: string, name: string, server?: string) { this.joins.push({ code, name, server }); this.emit({ status: "connecting", code, name }); }
   async leave() { this.leaves++; }
   setMicReady(ready: boolean) { this.mic.push(ready); }
   subscribe(cb: (v: PlayerView) => void) {
@@ -404,4 +404,20 @@ export function hostingDesktop(profile: Profile | null = JAKUB, choice: Hosting 
   const d = desktop(profile);
   const extra = { hosting: new FakeHostingChoice(choice), server: new FakeLocalServer(), defaultRelay: async () => "wss://relay.example.net/relay" };
   return { ...d, ...extra, platform: { ...d.platform, ...extra } as Platform };
+}
+
+/** The party server last joined through, remembered (DUB-24). */
+export class MemoryJoinServer {
+  saved: string[] = [];
+  constructor(public current: string | null = null) {}
+  load() { return this.current; }
+  save(v: string) { this.saved.push(v); this.current = v; }
+}
+
+/** A desktop player with a remembered party server and the build's default relay (DUB-24). */
+export function desktopJoiner(o: { saved?: string | null; profile?: Profile; online?: string } = {}) {
+  const d = desktopPlayer(o.profile ?? { ...JAKUB, relayUrl: "" });
+  const joinServer = new MemoryJoinServer(o.saved ?? null);
+  const platform: Platform = { ...d.platform, joinServer, defaultRelay: o.online === undefined ? undefined : async () => o.online! };
+  return { ...d, platform, joinServer };
 }
