@@ -110,9 +110,8 @@ describe("Local server tab (DUB-25)", () => {
     expect(within(side).getByRole("status").querySelector("svg")).toBeTruthy();
     expect(within(side).getByDisplayValue("ws://192.168.1.20:7777")).toBeTruthy();
     const stop = within(side).getByRole("button", { name: "Stop" });
-    expect(stop.classList.contains("btn-stop")).toBe(true);
-    expect(rule(".btn-stop")).toContain("background:var(--rec)");
-    expect(rule(".btn-stop")).toContain("width:100%");
+    // A plain danger button since Jakub's 23:05 feedback (server-panel-feedback.test.tsx).
+    expect(stop.classList.contains("danger")).toBe(true);
     expect(within(within(side).getByRole("table", { name: "Connected" })).getByText("Ola")).toBeTruthy();
     expect(await within(screen.getByRole("log", { name: "Server log" })).findByText("Ola joined KXR-428")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Show logs/ })).toBeNull();
