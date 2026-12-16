@@ -1,3 +1,122 @@
-import type { ExportPort, PickerPort } from "../../ports";
-export function size(_b: number): string { return ""; }
-export function ExportScreen(_p: { project: string; exporter: ExportPort; picker?: PickerPort }) { return null; }
+// H6 Export (DUB-13): what to include, how loud the original voices stay, where it goes.
+import { useEffect, useState } from "react";
+import type { ExportInfo, ExportPort, PickerPort } from "../../ports";
+
+/** "812 MB", "28 KB", "1.2 GB" (1024-based, like the file manager). */
+export function size(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let v = bytes;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  const n = i === 0 || v >= 10 ? Math.round(v).toString() : (Math.round(v * 10) / 10).toString();
+  return `${n} ${units[i]}`;
+}
+
+type Part = "video" | "subtitles" | "voices" | "original";
+const PARTS: [Part, string][] = [["video", "Dubbed video"], ["subtitles", "Subtitles"], ["voices", "Voice lines"], ["original", "Original video"]];
+
+/** The folder it will make, as a tree. */
+function tree(info: ExportInfo, on: Record<Part, boolean>): string {
+  const rows: string[][] = [];
+  if (on.video) rows.push([`${info.project} (dubbed).mp4`]);
+  if (on.original) rows.push(["original/", `${info.project}.mp4`]);
+  if (on.subtitles) rows.push(["subtitles/", "dubbed.srt", "dubbed.vtt"]);
+  if (on.voices && info.voices.length) rows.push(["voices/", ...info.voices.map((v) => `${v}/`)]);
+  rows.push(["letsdubit.json"]);
+  const out = [`${info.name}/`];
+  rows.forEach(([head, ...kids], i) => {
+    const last = i === rows.length - 1;
+    out.push(`${last ? "└─" : "├─"} ${head}`);
+    kids.forEach((k, j) => out.push(`${last ? "  " : "│"}  ${j === kids.length - 1 ? "└─" : "├─"} ${k}`));
+  });
+  return out.join("\n");
+}
+
+interface Props {
+  project: string;
+  exporter: ExportPort;
+  picker?: PickerPort;
+}
+
+export function ExportScreen({ project, exporter, picker }: Props) {
+  const [info, setInfo] = useState<ExportInfo | null>(null);
+  const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: true, voices: true, original: true });
+  const [duck, setDuck] = useState(15);
+  const [folder, setFolder] = useState("");
+  const [percent, setPercent] = useState<number | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    exporter.info(project).then((i) => { if (live) { setInfo(i); setFolder(i.folder); } }, (e) => live && setError(String(e)));
+    return () => { live = false; };
+  }, [exporter, project]);
+
+  const total = info ? PARTS.reduce((n, [k]) => n + (on[k] ? info.sizes[k] : 0), 0) : 0;
+  const none = !PARTS.some(([k]) => on[k]);
+  const busy = percent !== null;
+
+  const change = async () => {
+    const f = await picker?.folder();
+    if (f) setFolder(f);
+  };
+  const go = async () => {
+    setError(""); setSaved(null); setPercent(0);
+    try {
+      const made = await exporter.run(project, { ...on, duckDb: duck, folder }, setPercent);
+      setSaved(made);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setPercent(null);
+    }
+  };
+
+  return (
+    <>
+      <div className="export-grid">
+        <main className="main" style={{ padding: 0 }}>
+          <div className="phd"><span>Include</span></div>
+          {PARTS.map(([k, name]) => (
+            <label key={k} className="export-row">
+              <input type="checkbox" checked={on[k]} disabled={busy} onChange={(e) => setOn({ ...on, [k]: e.target.checked })} />
+              <span>{name}</span>
+              <span className="mono lbl" style={{ textAlign: "right" }}>{info ? size(info.sizes[k]) : ""}</span>
+            </label>
+          ))}
+          <div className="phd" style={{ marginTop: 12 }}><span>Mix</span></div>
+          <div className="export-mix">
+            <label htmlFor="duck">Original voices</label>
+            <input id="duck" type="range" min={0} max={30} value={duck} disabled={busy} onChange={(e) => setDuck(Number(e.target.value))} />
+            <span className="mono lbl" style={{ textAlign: "right" }}>−{duck} dB</span>
+          </div>
+          <div className="phd" style={{ marginTop: 12 }}><span>Destination</span></div>
+          <div style={{ display: "flex", gap: 6, padding: "10px 12px" }}>
+            <input className="fld mono" aria-label="Export folder" readOnly value={folder} style={{ maxWidth: 420 }} />
+            {picker && <button type="button" className="btn" disabled={busy} onClick={() => void change()}>Change</button>}
+          </div>
+        </main>
+        <aside className="export-files">
+          <div className="phd"><span>Files</span><span className="lbl mono files-total" style={{ fontWeight: 400 }}>{size(total)}</span></div>
+          <pre aria-label="Files">{info ? tree(info, on) : ""}</pre>
+        </aside>
+      </div>
+      <footer className="footer">
+        {error
+          ? <div role="alert" className="footer-status err">{error}</div>
+          : <div role="status" className="footer-status">
+              {saved
+                ? <><span className="dot" style={{ background: "var(--ok)" }} /><span>Saved to {saved}</span>
+                    <button type="button" className="btn" onClick={() => exporter.show(saved)}>Show folder</button></>
+                : info && info.originalLines > 0
+                  ? <><span className="dot" style={{ background: "var(--warn)" }} /><span>{info.originalLines} {info.originalLines === 1 ? "line uses" : "lines use"} the original voice</span></>
+                  : null}
+            </div>}
+        <button type="button" className="btn pri" disabled={none || busy || !info} title={none ? "Include something first" : undefined} onClick={() => void go()}>
+          {busy ? `Exporting ${percent}%` : "Export"}
+        </button>
+      </footer>
+    </>
+  );
+}

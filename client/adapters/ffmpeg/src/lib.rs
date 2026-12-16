@@ -181,6 +181,63 @@ impl Media for Ffmpeg {
         if ok { Ok(()) } else { Err(io::Error::other("ffmpeg could not make the clip")) }
     }
 
+    fn mix(&self, video: &Path, takes: &[(PathBuf, u64)], ducks: &[(u64, u64)], gain_db: f32, out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+        let secs = |ms: u64| format!("{:.3}", ms as f64 / 1000.0);
+        // The takes are read inside the filter (amovie), named relative to their
+        // folder, so neither the command line nor the filter needs long paths.
+        let folder = takes.first().and_then(|(p, _)| p.parent()).map(Path::to_path_buf).unwrap_or_default();
+        if takes.iter().any(|(p, _)| p.parent() != Some(folder.as_path())) {
+            return Err(io::Error::other("the takes must be in one folder"));
+        }
+        let mut graph = String::from("[0:a]");
+        if ducks.is_empty() {
+            graph.push_str("anull");
+        } else {
+            let when: Vec<String> = ducks.iter().map(|(a, b)| format!("between(t,{},{})", secs(*a), secs(*b))).collect();
+            graph.push_str(&format!("volume=volume={gain_db}dB:enable='{}'", when.join("+")));
+        }
+        graph.push_str("[bg];\n");
+        for (i, (path, at)) in takes.iter().enumerate() {
+            let name = path.file_name().map(|n| n.to_string_lossy().replace('\'', "")).unwrap_or_default();
+            graph.push_str(&format!("amovie='{name}',aformat=channel_layouts=stereo,adelay={at}:all=1[t{i}];\n"));
+        }
+        graph.push_str("[bg]");
+        for i in 0..takes.len() {
+            graph.push_str(&format!("[t{i}]"));
+        }
+        graph.push_str(&format!("amix=inputs={}:duration=first:normalize=0[a]\n", takes.len() + 1));
+        let script = out.with_extension("filter.txt");
+        std::fs::write(&script, graph)?;
+        let total = self.length_ms(video).unwrap_or(0).max(1);
+        let mut c = self.tool("ffmpeg");
+        if !folder.as_os_str().is_empty() {
+            c.current_dir(&folder);
+        }
+        let mut child = c
+            .args(["-y", "-v", "error", "-nostats", "-progress", "pipe:1", "-i"])
+            .arg(std::path::absolute(video)?)
+            .arg("-filter_complex_script")
+            .arg(std::path::absolute(&script)?)
+            .args(["-map", "0:v:0", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"])
+            .arg(std::path::absolute(out)?)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        for line in BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
+            if let Some(us) = line.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<u64>().ok()) {
+                progress((us / 1000 * 100 / total).min(99) as u8);
+            }
+        }
+        let done = child.wait_with_output()?;
+        let _ = std::fs::remove_file(&script);
+        if done.status.success() {
+            progress(100);
+            Ok(())
+        } else {
+            Err(io::Error::other(format!("ffmpeg could not mix the video: {}", String::from_utf8_lossy(&done.stderr).trim())))
+        }
+    }
+
     fn make_proxy(&self, video: &Path, out: &Path, parts: &[(u64, u64)], progress: &mut dyn FnMut(u8)) -> io::Result<()> {
         progress(0);
         let total: u64 = parts.iter().map(|(a, b)| b - a).sum::<u64>().max(1);
