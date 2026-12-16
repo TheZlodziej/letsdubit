@@ -36,8 +36,10 @@ export class FakeHost implements HostPort {
   view: LobbyView = IDLE;
   async start(relayUrl: string) { this.starts++; this.started.push(relayUrl); }
   async remove(peer: number) { this.removed.push(peer); }
-  async setCast(c: CastCharacter[]) { this.casts.push(c); this.emit({ cast: c.map((x) => ({ id: x.id, part: { kind: "nobody" } as CastPart })) }); }
-  async assign(id: string, part: CastPart) { this.parts.push([id, part]); this.emit({ cast: (this.view.cast ?? []).map((c) => c.id === id ? { id, part } : c) }); }
+  /** The project each cast came from (DUB-10). */
+  castProjects: (string | undefined)[] = [];
+  async setCast(c: CastCharacter[], project?: string) { this.casts.push(c); this.castProjects.push(project); this.emit({ cast: c.map((x) => ({ id: x.id, part: { kind: "nobody" } as CastPart, clips: { sent: 0, failed: 0, total: x.lines } })) }); }
+  async assign(id: string, part: CastPart) { this.parts.push([id, part]); this.emit({ cast: (this.view.cast ?? []).map((c) => c.id === id ? { ...c, part } : c) }); }
   subscribe(cb: (v: LobbyView) => void) {
     this.listeners.add(cb);
     cb(this.view);
