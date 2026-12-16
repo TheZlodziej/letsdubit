@@ -13,6 +13,7 @@ use dubparty_core::host::HostSession;
 use dubparty_core::player::PlayerSession;
 use dubparty_core::ports::{ProfileStore, ProjectStore};
 use dubparty_core::script::{save_script, SaveScriptError, Script, ScriptError};
+use dubparty_core::take::{keep_take, leave_for_later, line_takes, move_take, save_take, TakeError};
 use dubparty_core::profile::{new_computer_id, save_profile, Profile, SaveError};
 use dubparty_core::clip::ClipError;
 use dubparty_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
@@ -317,6 +318,67 @@ fn project_script_save(state: State<AppState>, id: String, script: ScriptDto) ->
         Err(SaveScriptError::NotReady) => Err("Save once the playback copy is made".into()),
         Err(SaveScriptError::Io(e)) => Err(format!("Can't save the lines: {e}")),
     }
+}
+
+type TakesResult = Result<Vec<dto::LineTakeDto>, String>;
+
+fn takes_answer(r: Result<Vec<dubparty_core::take::LineTake>, TakeError>) -> TakesResult {
+    match r {
+        Ok(v) => Ok(v.iter().map(dto::LineTakeDto::from).collect()),
+        Err(TakeError::NoSuchLine) => Err("That line is gone. Open Dub alone again.".into()),
+        Err(TakeError::NoTake) => Err("Record the line first".into()),
+        Err(TakeError::Io(e)) => Err(format!("Couldn't save the take: {e}")),
+    }
+}
+
+fn script_of(store: &ProjectFolder, id: &str) -> Result<Script, TakeError> {
+    store.load_script(id).map_err(TakeError::Io)
+}
+
+/// Every line of the project with its take, in time order (DUB-11).
+#[tauri::command]
+fn takes_list(state: State<AppState>, project: String) -> TakesResult {
+    let store = state.store();
+    takes_answer(script_of(&store, &project).and_then(|s| line_takes(&store, &project, &s).map_err(TakeError::Io)))
+}
+
+/// A new recording for a line: the body is the samples (32-bit floats, little-endian);
+/// the headers say which project and line, where in the video it began and its rate.
+#[tauri::command]
+fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResult {
+    let header = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).map(str::to_string).ok_or(format!("Couldn't save the take: no {k}"));
+    let (project, line) = (header("project")?, header("line")?);
+    let start_ms: u64 = header("start-ms")?.parse().map_err(|_| "Couldn't save the take: bad start".to_string())?;
+    let rate: u32 = header("rate")?.parse().map_err(|_| "Couldn't save the take: bad rate".to_string())?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Couldn't save the take: no sound".into()) };
+    let samples: Vec<f32> = bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    let store = state.store();
+    takes_answer(script_of(&store, &project).and_then(|s| save_take(&store, &project, &s, &line, start_ms, &samples, rate)))
+}
+
+#[tauri::command]
+fn take_keep(state: State<AppState>, project: String, line: String) -> TakesResult {
+    let store = state.store();
+    takes_answer(script_of(&store, &project).and_then(|s| keep_take(&store, &project, &s, &line)))
+}
+
+#[tauri::command]
+fn take_move(state: State<AppState>, project: String, line: String, offset_ms: i64) -> TakesResult {
+    let store = state.store();
+    takes_answer(script_of(&store, &project).and_then(|s| move_take(&store, &project, &s, &line, offset_ms)))
+}
+
+#[tauri::command]
+fn take_later(state: State<AppState>, project: String, line: String, on: bool) -> TakesResult {
+    let store = state.store();
+    takes_answer(script_of(&store, &project).and_then(|s| leave_for_later(&store, &project, &s, &line, on)))
+}
+
+/// Where the line's take is on disk, for the player.
+#[tauri::command]
+fn take_path(state: State<AppState>, project: String, line: String) -> Result<String, String> {
+    let path = state.store().take_path(&project, &line).map_err(|e| e.to_string())?;
+    if path.exists() { Ok(path.display().to_string()) } else { Err("Record the line first".into()) }
 }
 
 /// Makes the playback copy, then finds the characters and lines, on its own
@@ -787,7 +849,8 @@ fn main() {
             player_mic,
             player_view,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder,
-            speech_model, speech_model_download, speech_model_remove, speech_model_choose, speech_model_add, speech_stop, project_stop
+            speech_model, speech_model_download, speech_model_remove, speech_model_choose, speech_model_add, speech_stop, project_stop,
+            takes_list, take_save, take_keep, take_move, take_later, take_path
         ])
         .build(tauri::generate_context!())
         .expect("failed to start Let's dub it!");

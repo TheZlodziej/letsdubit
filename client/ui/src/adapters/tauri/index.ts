@@ -5,7 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
-import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, WindowPort } from "../../ports";
+import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, TakesPort, WindowPort } from "../../ports";
 import { VIDEO_EXTENSIONS } from "../../ports";
 import { browserClipboard, browserMic, browserMicChoice } from "../browser";
 
@@ -41,6 +41,20 @@ const player: PlayerPort = {
     invoke<PlayerView>("player_view").then((v) => { if (!stopped) listener(v); });
     return () => { stopped = true; unlisten.then((f) => f()); };
   },
+};
+
+const takes: TakesPort = {
+  list: (project) => invoke("takes_list", { project }),
+  save: (project, line, startMs, rec) => {
+    const s = rec.samples;
+    const body = new Uint8Array(s.buffer.slice(s.byteOffset, s.byteOffset + s.byteLength));
+    return invoke("take_save", body, { headers: { project, line, "start-ms": String(Math.round(startMs)), rate: String(rec.rate) } });
+  },
+  keep: (project, line) => invoke("take_keep", { project, line }),
+  move: (project, line, offsetMs) => invoke("take_move", { project, line, offsetMs }),
+  later: (project, line, on) => invoke("take_later", { project, line, on }),
+  // A retake writes the same file: a new query makes the player read it again.
+  audioUrl: async (project, line) => `${convertFileSrc(await invoke<string>("take_path", { project, line }))}?t=${Date.now()}`,
 };
 
 const projects: ProjectsPort = {
@@ -121,5 +135,5 @@ const speech: SpeechPort = {
 
 export function tauriPlatform(): Platform {
   const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
-  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), window: windowControls, relay: browserRelayWatch(), projects, picker, speech };
+  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech };
 }

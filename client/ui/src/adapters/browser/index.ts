@@ -1,6 +1,6 @@
 // Browser platform: web APIs only (also used by the desktop WebView for the mic).
 import { browserRelayWatch } from "./relay";
-import type { ClipboardPort, MicChoice, MicClip, MicPort, NameStore, Platform, PlayerPort } from "../../ports";
+import type { ClipboardPort, MicChoice, MicClip, MicPort, NameStore, Platform, PlayerPort, Recording } from "../../ports";
 
 export const browserClipboard: ClipboardPort = {
   write: (text) => navigator.clipboard.writeText(text),
@@ -87,7 +87,26 @@ export function browserMic(): MicPort {
       recorder.start();
     },
     stopTake() {
-      return Promise.reject(new Error("Recording a take isn't built yet (DUB-11)"));
+      return new Promise<Recording>((done, fail) => {
+        pending = ({ blob }) => {
+          pending = null;
+          // The web view records in its own format (WebM, MP4): decode it to plain samples.
+          const ctx = audio ?? new AudioContext();
+          blob.arrayBuffer()
+            .then((bytes) => bytes.byteLength ? ctx.decodeAudioData(bytes) : null)
+            .then((buf) => {
+              if (!buf) return done({ rate: ctx.sampleRate, samples: new Float32Array(0) });
+              const samples = new Float32Array(buf.length);
+              for (let c = 0; c < buf.numberOfChannels; c++) {
+                const ch = buf.getChannelData(c);
+                for (let i = 0; i < ch.length; i++) samples[i] += ch[i] / buf.numberOfChannels;
+              }
+              done({ rate: buf.sampleRate, samples });
+            }, fail);
+        };
+        if (recorder?.state === "recording") recorder.stop();
+        else pending({ seconds: 0, blob: new Blob() });
+      });
     },
     stopRecording() {
       return new Promise<MicClip>((done) => {

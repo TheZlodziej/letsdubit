@@ -146,3 +146,25 @@ impl From<ScriptDto> for Script {
         }
     }
 }
+
+/// A line and its take, as the Record screen lists it (DUB-11).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LineTakeDto {
+    line: String,
+    state: &'static str,
+    start_ms: Option<u64>,
+    offset_ms: i64,
+}
+
+impl From<&dubparty_core::take::LineTake> for LineTakeDto {
+    fn from(t: &dubparty_core::take::LineTake) -> Self {
+        use dubparty_core::take::LineState::*;
+        Self {
+            line: t.line.clone(),
+            state: match t.state { Todo => "todo", Recorded => "recorded", Kept => "kept", Later => "later", Moved => "moved" },
+            start_ms: t.take.as_ref().map(|t| t.start_ms),
+            offset_ms: t.take.as_ref().map_or(0, |t| t.offset_ms),
+        }
+    }
+}
