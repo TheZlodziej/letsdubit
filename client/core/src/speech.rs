@@ -74,6 +74,26 @@ pub fn download_model(dl: &impl Downloader, dir: &Path, progress: &mut dyn FnMut
     Ok(())
 }
 
+/// Removes the model from `dir` (each file, an unpacked archive's folder, and parts of a stopped
+/// download), so it can be downloaded again. Other files in `dir` stay.
+pub fn remove_model(dir: &Path) -> io::Result<()> {
+    for f in MODEL {
+        let path = dir.join(f.path);
+        // An archive's file sits in a folder of its own, which goes with it.
+        let gone = match (f.archive, path.parent()) {
+            (true, Some(folder)) if folder != dir => std::fs::remove_dir_all(folder),
+            _ => std::fs::remove_file(&path),
+        };
+        if let Err(e) = gone {
+            if e.kind() != io::ErrorKind::NotFound {
+                return Err(e);
+            }
+        }
+        let _ = std::fs::remove_file(dir.join(format!("{}.part", f.url.rsplit('/').next().unwrap_or("download"))));
+    }
+    Ok(())
+}
+
 /// What the host tells Find lines.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Hints {
@@ -174,4 +194,30 @@ pub fn segmentation_model(models: &Path) -> PathBuf {
 }
 pub fn voice_model(models: &Path) -> PathBuf {
     models.join(MODEL[2].path)
+}
+
+#[cfg(test)]
+mod remove_tests {
+    use super::*;
+
+    /// Jakub, 16 Dec: "You should be able to remove downloaded model from settings".
+    #[test]
+    fn removing_the_model_takes_its_files_and_folder_and_leaves_the_rest() {
+        let dir = std::env::temp_dir().join(format!("dubparty-model-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for f in MODEL {
+            std::fs::create_dir_all(dir.join(f.path).parent().unwrap()).unwrap();
+            std::fs::write(dir.join(f.path), b"x").unwrap();
+        }
+        std::fs::write(dir.join("ggml-large-v3-turbo-q5_0.bin.part"), b"x").unwrap();
+        std::fs::write(dir.join("keep.txt"), b"x").unwrap();
+        assert!(missing(&dir).is_empty());
+        remove_model(&dir).unwrap();
+        assert_eq!(missing(&dir).len(), MODEL.len());
+        assert!(!dir.join("sherpa-onnx-pyannote-segmentation-3-0").exists());
+        assert!(!dir.join("ggml-large-v3-turbo-q5_0.bin.part").exists());
+        assert!(dir.join("keep.txt").exists());
+        remove_model(&dir).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

@@ -1,3 +1,4 @@
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useEffect, useState } from "react";
 import { Icon } from "../../components/Icon";
 import type { SpeechPort } from "../../ports";
@@ -9,6 +10,17 @@ export function SpeechModel({ speech, onReady }: { speech: SpeechPort; onReady?:
   const [model, setModel] = useState<{ ready: boolean; bytes: number } | null>(null);
   const [percent, setPercent] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [asking, setAsking] = useState(false);
+  const remove = async () => {
+    setAsking(false);
+    setError("");
+    try {
+      await speech.remove();
+      setModel(await speech.model());
+    } catch (e) {
+      setError(String(e));
+    }
+  };
   const download = async () => {
     setError("");
     setPercent(speech.running() ?? 0);
@@ -34,7 +46,10 @@ export function SpeechModel({ speech, onReady }: { speech: SpeechPort; onReady?:
     <div data-speech-model style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <span className="ilb" style={{ margin: 0 }}>Lines recognition model</span>
       {!model ? <span className="lbl">{error ? "" : "Checking…"}</span> : model.ready ? (
-        <span className="lbl">Downloaded ({mb(model.bytes)})</span>
+        <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span className="lbl" style={{ flex: 1 }}>Downloaded ({mb(model.bytes)})</span>
+          <button type="button" className="btn" onClick={() => setAsking(true)}><Icon name="trash" />Remove</button>
+        </span>
       ) : percent === null ? (
         <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span className="lbl" style={{ flex: 1 }}>Needed to find the lines in a new project ({mb(model.bytes)})</span>
@@ -48,6 +63,11 @@ export function SpeechModel({ speech, onReady }: { speech: SpeechPort; onReady?:
         </span>
       )}
       {error && <span role="alert" className="err" style={{ margin: 0 }}>{error}</span>}
+      {asking && model && (
+        <ConfirmDialog title="Remove the lines recognition model?" yes="Remove model" no="Cancel" onYes={() => void remove()} onNo={() => setAsking(false)}>
+          {`It frees ${mb(model.bytes)}. New projects can't find their lines until you download it again.`}
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

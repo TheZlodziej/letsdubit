@@ -170,6 +170,15 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
   const selectRef = useRef(act.select);
   selectRef.current = act.select;
 
+  /** On any track, inside the picked part: cut it out; inside a marked cut: bring it back. */
+  const cutItems = (ms: number): MenuItem[] => {
+    if (!act.cutOut) return [];
+    const items: MenuItem[] = [];
+    if (range && range[0] <= ms && ms <= range[1]) items.push({ label: `Cut out ${clock(range[0])} to ${clock(range[1])}`, icon: "split", onSelect: () => cutRange() });
+    const inCut = cuts.findIndex(([a, b]) => a <= ms && ms <= b);
+    if (inCut >= 0) items.push({ label: "Bring this part back", icon: "plus", onSelect: () => act.keepPart?.(inCut) });
+    return items;
+  };
   const lineMenu = (e: React.MouseEvent, l: Line) => {
     e.preventDefault();
     e.stopPropagation();
@@ -178,6 +187,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
     const i = script.lines.findIndex((x) => x.id === l.id);
     setMenu({
       x: e.clientX, y: e.clientY, label: "Line actions", items: [
+        ...cutItems(msAt(e.clientX, (e.currentTarget as HTMLElement).parentElement ?? e.currentTarget)),
         { label: "Play line", icon: "play", onSelect: () => act.play(l) },
         { label: "Split at playhead", icon: "split", onSelect: () => act.split(l), disabled: !inside },
         { label: "Merge with next line", icon: "merge", onSelect: () => act.mergeNext(l), disabled: i >= script.lines.length - 1 },
@@ -190,6 +200,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
     const ms = msAt(e.clientX, e.currentTarget);
     setMenu({
       x: e.clientX, y: e.clientY, label: "Timeline actions", items: [
+        ...cutItems(ms),
         { label: `Add line here${lane.id ? ` for ${lane.name}` : ""}`, icon: "plus", onSelect: () => act.addAt(lane.id, ms), disabled: lengthMs < 200 },
         { label: "Move playhead here", icon: "pin", onSelect: () => act.seek(ms) },
       ],

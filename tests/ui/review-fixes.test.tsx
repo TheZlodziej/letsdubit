@@ -35,19 +35,6 @@ function cutOnTimeline(from: number, to: number) {
   fireEvent.click(screen.getByRole("button", { name: "Cut and save" }));
 }
 
-describe("Line editor: cutting (DUB-18 review)", () => {
-  it("#2 Clip shows the parts after a cut, not the ones from when the editor opened", async () => {
-    const d = await editor(pilot);
-    cutOnTimeline(10, 20);
-    await screen.findByText("Making the video without the cut parts");
-    act(() => { d.projects.update("p", { state: "ready", percent: null, lengthMs: 50_000, clip: { sourceMs: 60_000, parts: [[0, 10_000], [20_000, 60_000]] } }); });
-    await waitFor(() => expect(screen.queryByText("Making the video without the cut parts")).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Clip" }));
-    const dialog = screen.getByRole("dialog", { name: "Parts of the video to keep" });
-    expect(["Part 1 to", "Part 2 from", "Part 2 to"].map((l) => (within(dialog).getByLabelText(l) as HTMLInputElement).value)).toEqual(["0:10", "0:20", "1:00"]);
-  });
-});
-
 describe("Line editor: a failed cut (DUB-18 review)", () => {
   it("#3 says the cut failed and keeps the marked parts", async () => {
     const d = await editor(pilot);
@@ -173,21 +160,6 @@ describe("New project: default names (DUB-18 review)", () => {
     expect(fitName(long).length).toBeLessThanOrEqual(80);
     expect(fitName(long).endsWith("…")).toBe(true);
     expect(fitName("Space\tPirates\n trailer ")).toBe("Space Pirates trailer");
-  });
-});
-
-describe("Clip dialog: overlapping parts (DUB-18 review)", () => {
-  it("#13 Plays for counts overlapping parts once and says they become one", async () => {
-    await editor({ ...pilot, lengthMs: 47_000 });
-    fireEvent.click(screen.getByRole("button", { name: "Clip" }));
-    const dialog = screen.getByRole("dialog", { name: "Parts of the video to keep" });
-    const typeTime = (l: string, t: string) => { const f = within(dialog).getByLabelText(l); fireEvent.change(f, { target: { value: t } }); fireEvent.blur(f); };
-    typeTime("Part 1 to", "20");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add part" }));
-    typeTime("Part 2 from", "10");
-    typeTime("Part 2 to", "30");
-    expect(dialog.querySelector("[data-plays]")!.textContent).toBe("Plays for 0:30 of 0:47");
-    expect(within(dialog).getByText("Parts 1 and 2 overlap, so they're kept as one.")).toBeTruthy();
   });
 });
 

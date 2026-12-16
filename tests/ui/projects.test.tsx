@@ -507,3 +507,18 @@ describe("Lobby (tester, 15 Dec)", () => {
     expect(screen.getByText("Giving characters to players comes next: it isn't built yet.")).toBeTruthy();
   });
 });
+
+describe("Settings: the model (Jakub, 16 Dec)", () => {
+  it("\"You should be able to remove downloaded model from settings\": Remove asks, then it can be downloaded again", async () => {
+    const d = desktop();
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    const box = (await screen.findByText(/^Downloaded/)).closest("[data-speech-model]") as HTMLElement;
+    fireEvent.click(within(box).getByRole("button", { name: "Remove" }));
+    const ask = screen.getByRole("alertdialog", { name: "Remove the lines recognition model?" });
+    expect(ask.textContent).toContain("New projects can't find their lines until you download it again.");
+    fireEvent.click(within(ask).getByRole("button", { name: "Remove model" }));
+    expect(await within(box).findByRole("button", { name: "Download" })).toBeTruthy();
+    expect(d.speech.removed).toBe(1);
+  });
+});

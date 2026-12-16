@@ -2,6 +2,18 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, night (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Can't hear audio in the line editor | Can't reproduce | Every project's playback copy has sound; in my copy the video decodes sound, not muted, volume 60%. Asked Jakub which project and what the volume shows |
+| The cut menu should work on every track and line in the picked part | Done | Right-click any track or line block inside it: "Cut out a to b"; in a marked cut: "Bring this part back". line-editor.test.tsx "Feedback, 16 Dec night"; checked in my app |
+| Person 1, Person 2 instead of Voice 1, Voice 2 | Done | Found characters and Add both. detect.rs, core_speech, line-editor.test.tsx |
+| Remove the Clip button from the video preview | Done | Button and dialog removed; the timeline does it all. line-editor.test.tsx |
+| Remove the downloaded model from Settings | Done | Remove, after asking; refused while it downloads or a project is being made. speech.rs remove test, projects.test.tsx |
+| Are there better models? | Answered | See the thread reply (16 Dec) |
+| Why does a YouTube download say "Making an editable copy"? | Answered | See the thread reply (16 Dec) |
+
 ## 16 Dec (Jakub, DUB-19)
 
 | Request | Status | Notes |

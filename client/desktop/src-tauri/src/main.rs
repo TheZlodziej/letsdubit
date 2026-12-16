@@ -25,7 +25,7 @@ use dubparty_profile_file::ProfileFile;
 use dubparty_protocol::Device;
 use dubparty_relay_ws::WsConnector;
 use dubparty_runtime::{channel, run, Handle};
-use dubparty_core::speech::{download_model, find_and_save, missing, model_bytes, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
+use dubparty_core::speech::{download_model, find_and_save, missing, model_bytes, remove_model, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
 use dubparty_http_download::Http;
 use dubparty_sherpa::Diarization;
 use dubparty_whisper::Whisper;
@@ -655,6 +655,18 @@ fn step_name(s: Step) -> &'static str {
     }
 }
 
+/// Removes the downloaded model, unless it's downloading or a project is being made.
+#[tauri::command]
+fn speech_model_remove(state: State<AppState>) -> Result<(), String> {
+    if state.speech_downloading.load(Ordering::SeqCst) {
+        return Err("Stop the download first".into());
+    }
+    if !state.importing.lock().unwrap().is_empty() {
+        return Err("Wait until the projects being made are ready".into());
+    }
+    remove_model(&state.models()).map_err(|e| format!("Can't remove the model: {e}"))
+}
+
 #[tauri::command]
 fn speech_stop(state: State<AppState>) {
     state.speech_stop.store(true, Ordering::Relaxed);
@@ -727,7 +739,7 @@ fn main() {
             player_mic,
             player_view,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder,
-            speech_model, speech_model_download, speech_stop, project_stop
+            speech_model, speech_model_download, speech_model_remove, speech_stop, project_stop
         ])
         .build(tauri::generate_context!())
         .expect("failed to start DubParty");

@@ -3,7 +3,6 @@ import { useNote } from "../../components/useNote";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
-import { ClipDialog } from "./ClipDialog";
 import { afterCuts, effectiveCuts, joined, partsWithout } from "../editor/cuts";
 import type { Character, Line, Project, ProjectsPort, Script } from "../../ports";
 import { Splitter } from "../editor/Splitter";
@@ -56,7 +55,6 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   // Lines ticked for Merge or Remove together (Ctrl+click, Shift+click or the boxes).
   const [ticked, setTicked] = useState<string[]>([]);
   const [menu, setMenu] = useState<{ x: number; y: number; label: string; items: MenuItem[] } | null>(null);
-  const [clipping, setClipping] = useState(false);
   // Parts marked on the timeline to cut out (playback time). The preview skips them; Save makes
   // the video without them (after asking, as the lines in them go for good).
   const [cuts, setCuts] = useState<[number, number][]>([]);
@@ -520,8 +518,6 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
             <span className="mono" data-time style={{ marginLeft: 8, color: "#FFFFFF" }}>{clock(time)}</span>
             <span className="mono" style={{ color: "#7D8592" }}>&nbsp;/ {length(live.lengthMs)}</span>
             <span style={{ flex: 1 }} />
-            <button type="button" className="tb stage-tb" disabled={dirty || cuts.length > 0 || recutting} onClick={() => setClipping(true)}
-              title={dirty || cuts.length ? "Save your changes first" : "Change the clip's start and end, or cut parts out"}><Icon name="split" />Clip</button>
             <button type="button" className="tp" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} aria-pressed={muted} onClick={() => setMuted((m) => !m)}
               style={{ color: muted ? "#FF8A93" : undefined }}><Icon name={muted ? "mute" : "volume"} /></button>
             <input type="range" aria-label="Volume" min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => setVolume(Number(e.target.value))} style={{ flex: "0 1 96px", minWidth: 40 }} />
@@ -561,10 +557,6 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
         <button type="button" className="btn" disabled={!unsaved || saving || recutting} onClick={discard}>Discard</button>
         <button type="button" className="btn pri" disabled={!unsaved || saving || recutting} onClick={() => void save()}>Save</button>
       </footer>
-      {clipping && projects && (
-        <ClipDialog project={live} onClose={() => setClipping(false)}
-          onKeep={async (parts) => { await recut(parts); setClipping(false); }} />
-      )}
       {askCut && (
         <ConfirmDialog title={cuts.length === 1 ? "Cut this part out of the video?" : `Cut ${cuts.length} parts out of the video?`} yes="Cut and save" no="Cancel"
           onYes={() => void save(true)} onNo={() => setAskCut(false)}>

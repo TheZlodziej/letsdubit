@@ -113,7 +113,7 @@ fn a_new_project_finds_its_characters_and_lines_saves_them_and_is_ready() {
     assert_eq!((p.state, p.edited_ms), (ProjectState::Ready, 5));
     assert_eq!(*disk.states.borrow(), [ProjectState::Finding, ProjectState::Ready]);
     let s = disk.script.borrow().clone().unwrap();
-    assert_eq!(s.characters.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Voice 1", "Voice 2"]);
+    assert_eq!(s.characters.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Person 1", "Person 2"]);
     assert_eq!(s.lines.iter().map(|l| (l.character.as_deref(), l.text.as_str())).collect::<Vec<_>>(), [(Some("v1"), "Hold on."), (Some("v2"), "No!")]);
     assert_eq!((whisper.0.borrow().as_deref(), *voices.0.borrow()), (Some("en"), Some(2)));
     assert_eq!(steps.iter().map(|s| s.0).fold(Vec::new(), |mut v, s| { if v.last() != Some(&s) { v.push(s) } v }), [Step::Sound, Step::Words, Step::Voices, Step::Group]);

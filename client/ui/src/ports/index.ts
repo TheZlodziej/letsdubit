@@ -282,6 +282,8 @@ export interface SpeechPort {
   running(): number | null;
   /** Stops the download that is running. */
   stop(): void;
+  /** Removes the downloaded model (it can be downloaded again); rejects with a message to show. */
+  remove(): Promise<void>;
 }
 
 export interface Platform {

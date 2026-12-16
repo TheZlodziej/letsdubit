@@ -34,7 +34,7 @@ fn voice_of(w: &Word, turns: &[Turn]) -> Option<u32> {
     Some(best.speaker)
 }
 
-/// Characters (Voice 1, Voice 2, … in order of first line) and their lines.
+/// Characters (Person 1, Person 2, … in order of first line) and their lines.
 /// A line ends when the voice changes, after a pause of [`PAUSE_MS`], or once it
 /// runs [`LINE_MAX_MS`]. Words nobody's voice covers go to the nearest voice;
 /// with no voices at all every line is said by nobody.
@@ -72,7 +72,7 @@ pub fn script(words: &[Word], turns: &[Turn], length_ms: u64) -> Script {
         });
     }
     let characters = (0..order.len())
-        .map(|i| Character { id: format!("v{}", i + 1), name: format!("Voice {}", i + 1), colour: PALETTE[i % PALETTE.len()].to_string() })
+        .map(|i| Character { id: format!("v{}", i + 1), name: format!("Person {}", i + 1), colour: PALETTE[i % PALETTE.len()].to_string() })
         .collect();
     Script { characters, lines }
 }
@@ -106,7 +106,7 @@ mod tests {
         let turns = [t(900, 2250, 4), t(2250, 3200, 1), t(3400, 4000, 4)];
         let s = script(&words, &turns, 10_000);
         assert_eq!(s.characters.iter().map(|c| (c.id.as_str(), c.name.as_str(), c.colour.as_str())).collect::<Vec<_>>(),
-            [("v1", "Voice 1", PALETTE[0]), ("v2", "Voice 2", PALETTE[1])]);
+            [("v1", "Person 1", PALETTE[0]), ("v2", "Person 2", PALETTE[1])]);
         let lines: Vec<_> = s.lines.iter().map(|l| (l.character.as_deref(), l.start_ms, l.end_ms, l.text.as_str())).collect();
         assert_eq!(lines, [
             (Some("v1"), 1000, 2200, "Hold the course."),
@@ -129,7 +129,7 @@ mod tests {
     fn a_word_between_turns_goes_to_the_nearest_voice_and_without_voices_to_nobody() {
         let s = script(&[w(5000, 5300, "Hm.")], &[t(0, 1000, 0), t(5400, 6000, 1)], 10_000);
         assert_eq!(s.lines[0].character.as_deref(), Some("v1"));
-        assert_eq!(s.characters[0].name, "Voice 1");
+        assert_eq!(s.characters[0].name, "Person 1", "Jakub, 16 Dec: \"Instead of Voice 1, Voice 2, call them Person 1, Person 2\"");
         let s = script(&[w(0, 300, "Hi.")], &[], 10_000);
         assert_eq!((s.characters.len(), s.lines[0].character.clone()), (0, None));
     }

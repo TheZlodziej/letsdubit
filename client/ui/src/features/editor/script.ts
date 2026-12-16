@@ -15,9 +15,9 @@ const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x
 export function addCharacter(s: Script, id: string = newId()): [Script, Character] {
   const taken = (n: string) => s.characters.some((c) => c.name.toLowerCase() === n.toLowerCase());
   let n = 1;
-  while (taken(`Character ${n}`)) n++;
+  while (taken(`Person ${n}`)) n++;
   const colour = PALETTE.find((p) => !s.characters.some((c) => c.colour.toUpperCase() === p)) ?? PALETTE[s.characters.length % PALETTE.length];
-  const c = { id, name: `Character ${n}`, colour };
+  const c = { id, name: `Person ${n}`, colour };
   return [{ ...s, characters: [...s.characters, c] }, c];
 }
 

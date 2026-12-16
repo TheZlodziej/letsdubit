@@ -95,6 +95,7 @@ const windowControls: WindowPort = {
 let modelDownload: { percent: number; listeners: Set<(p: number) => void>; done: Promise<void> } | null = null;
 const speech: SpeechPort = {
   model: () => invoke("speech_model"),
+  remove: () => invoke("speech_model_remove"),
   download(progress) {
     if (modelDownload) {
       modelDownload.listeners.add(progress);

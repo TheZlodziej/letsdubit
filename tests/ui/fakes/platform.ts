@@ -196,6 +196,8 @@ export class FakeSpeech implements SpeechPort {
   finish() { const r = this.run!; this.run = null; r.done(); }
   fail(e: string) { const r = this.run!; this.run = null; r.fail(e); }
   stop() { this.stopped++; if (this.run) this.fail("Stopped"); }
+  removed = 0;
+  async remove() { this.removed++; this.ready = false; }
 }
 
 export function desktop(profile: Profile | null = JAKUB) {

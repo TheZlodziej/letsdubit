@@ -63,10 +63,10 @@ describe("Line editor draft (DUB-8)", () => {
 
   it("adds characters with free names and colours; removing one keeps its lines, said by nobody", () => {
     let [s, a] = addCharacter({ characters: [], lines: [] }, "a");
-    expect(a).toEqual({ id: "a", name: "Character 1", colour: PALETTE[0] });
+    expect(a).toEqual({ id: "a", name: "Person 1", colour: PALETTE[0] });
     s = { ...s, characters: [...s.characters, { id: "x", name: "character 3", colour: PALETTE[2] }] };
     const [, b] = addCharacter(s, "b");
-    expect([b.name, b.colour]).toEqual(["Character 2", PALETTE[1]]);
+    expect([b.name, b.colour]).toEqual(["Person 2", PALETTE[1]]);
     expect(nextColour(s, "a").characters[0].colour).toBe(PALETTE[1]);
     expect(removeCharacter(SCRIPT, "v").lines.map((l) => l.character)).toEqual([null, "b", null]);
   });
@@ -87,12 +87,12 @@ describe("Line editor draft (DUB-8)", () => {
 });
 
 describe("Line editor (DUB-8)", () => {
-  it("\"Im not able to add characters\": Add makes Character 1, ready to rename, and the name and colour show everywhere", async () => {
+  it("\"Im not able to add characters\": Add makes Person 1, ready to rename, and the name and colour show everywhere", async () => {
     const d = await openEditor();
     expect(screen.getByText("No characters yet")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add character" }));
     const field = screen.getByLabelText("Character name") as HTMLInputElement;
-    expect(field.value).toBe("Character 1");
+    expect(field.value).toBe("Person 1");
     expect(document.activeElement).toBe(field);
     fireEvent.change(field, { target: { value: "Vela" } });
     fireEvent.keyDown(field, { key: "Enter" });
@@ -780,5 +780,40 @@ describe("Feedback, 16 Dec", () => {
     fireEvent.contextMenu(row);
     expect(screen.getByRole("menuitem", { name: "Rename" }).querySelector("svg")!.getAttribute("data-icon")).toBe("rename");
     expect(screen.getByRole("menuitem", { name: "Edit" }).querySelector("svg")!.getAttribute("data-icon")).toBe("edit");
+  });
+});
+
+describe("Feedback, 16 Dec night", () => {
+  const pick = (a: number, b: number) => {
+    const o = document.querySelector("[data-original]") as HTMLElement;
+    o.getBoundingClientRect = () => ({ left: 0, right: 800, top: 0, bottom: 28, width: 800, height: 28, x: 0, y: 0, toJSON() {} });
+    const ev = (type: string, s: number) => fireEvent(o, new MouseEvent(type, { bubbles: true, clientX: s * 40, button: 0, buttons: type === "pointerup" ? 0 : 1 }));
+    ev("pointerdown", a); ev("pointermove", b); ev("pointerup", b);
+  };
+  const track = (name: string) => {
+    const t = document.querySelector(`[data-lane="${name}"] [data-track]`) as HTMLElement;
+    t.getBoundingClientRect = () => ({ left: 0, right: 800, top: 0, bottom: 24, width: 800, height: 24, x: 0, y: 0, toJSON() {} });
+    return t;
+  };
+
+  it("\"the context menu for cutting should work on every line in that selection, not just the track\": a character's track and a line in it", async () => {
+    await openEditor(structuredClone(SCRIPT));
+    pick(2, 7);
+    fireEvent.contextMenu(track("Unassigned"), { clientX: 3 * 40 });
+    expect(screen.getByRole("menuitem", { name: "Cut out 0:02.0 to 0:07.0" })).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    // Right-click the block of a line inside it (Bolt's, 4 to 6.5 s), then cut from there.
+    track("Bolt");
+    fireEvent.contextMenu(screen.getByRole("button", { name: /^Line at 0:04.0/ }), { clientX: 5 * 40 });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Cut out 0:02.0 to 0:07.0" }));
+    expect(document.querySelectorAll(".tl-cut")).toHaveLength(1);
+    // Outside the picked part there's no Cut out.
+    fireEvent.contextMenu(track("Unassigned"), { clientX: 15 * 40 });
+    expect(screen.queryByRole("menuitem", { name: /^Cut out/ })).toBeNull();
+  });
+
+  it("\"Remove cut clip button from video preview\"", async () => {
+    await openEditor(structuredClone(SCRIPT));
+    expect(screen.queryByRole("button", { name: "Clip" })).toBeNull();
   });
 });
