@@ -243,3 +243,28 @@ describe("Solo editing bugs, 16 Dec: long text and focus", () => {
     expect(document.activeElement).toBe(row("l3"));
   });
 });
+
+describe("Solo editing bugs, 16 Dec: small window", () => {
+  it("B17: the stylesheet lets the lines toolbar wrap and keeps Search wide enough to read", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.ed-tools\{[^}]*flex-wrap:wrap/);
+    expect(css).toMatch(/\.ed-search\{[^}]*min-width:140px/);
+  });
+
+  it("B22: in the smallest window the lines column gives way, not the video's 480 px", async () => {
+    await editor(THREE);
+    expect((document.querySelector(".editor-body") as HTMLElement).style.gridTemplateColumns).toMatch(/^minmax\(min\(300px, 100% - 483px\), \d+px\) 3px minmax\(480px, 1fr\)$/);
+  });
+
+  it("B23: a resize starts from the size the panel is drawn at, not a saved size the window can't hold", async () => {
+    localStorage.setItem("dubparty.editor.sizes", JSON.stringify({ w: 900 }));
+    try {
+      await editor(THREE);
+      const bar = screen.getByRole("separator", { name: "Resize lines panel" });
+      (bar.previousElementSibling as HTMLElement).getBoundingClientRect = () => ({ left: 0, right: 400, top: 0, bottom: 500, width: 400, height: 500, x: 0, y: 0, toJSON() {} });
+      fireEvent(bar, new MouseEvent("pointerdown", { bubbles: true, clientX: 400, buttons: 1 }));
+      fireEvent(bar, new MouseEvent("pointermove", { bubbles: true, clientX: 380, buttons: 1 }));
+      expect(bar.getAttribute("aria-valuenow")).toBe("380");
+    } finally { localStorage.removeItem("dubparty.editor.sizes"); }
+  });
+});

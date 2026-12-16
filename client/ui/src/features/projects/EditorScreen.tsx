@@ -443,7 +443,9 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   return (
     <main className="main editor">
       {/* Saved sizes give way in a small window, so the video and the lines list keep room (DUB-18). */}
-      <div className="editor-body" style={{ gridTemplateColumns: `minmax(300px, ${sizes.w}px) 3px minmax(${SIDE_MIN}px, 1fr)` }}>
+      <div className="editor-body" style={{
+        // The video keeps its 480 px (16 Dec); the lines give way in the smallest window (960 wide), so nothing runs off the right (B22).
+        gridTemplateColumns: `minmax(min(300px, 100% - ${SIDE_MIN + 3}px), ${sizes.w}px) 3px minmax(${SIDE_MIN}px, 1fr)` }}>
         <section aria-label="Characters and lines" className="editor-lines">
           <div style={{ height: `min(${sizes.ch}px, 45%)`, flexShrink: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
             <div className="phd"><span>Characters</span><span className="lbl" style={{ fontWeight: 400 }}>{script.characters.length}</span></div>
@@ -507,7 +509,8 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
           <Splitter label="Resize characters table" axis="y" value={sizes.ch} min={LIMITS.ch[0]} max={LIMITS.ch[1]} onChange={size("ch")} />
           <div className="phd"><span>Lines</span><span className="lbl" style={{ fontWeight: 400 }}>{lines.length}</span></div>
           <div className="ed-tools">
-            <div style={{ position: "relative", flex: 1, maxWidth: 220 }}>
+            {/* Wraps under the buttons in a small window instead of shrinking to its icon (B17). */}
+            <div className="ed-search">
               <span style={{ position: "absolute", left: 8, top: 7, color: "var(--muted)" }}><Icon name="search" /></span>
               <input className="fld" type="search" aria-label="Search lines" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} style={{ paddingLeft: 30 }} />
             </div>

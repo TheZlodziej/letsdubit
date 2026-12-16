@@ -146,7 +146,8 @@ progress{accent-color:var(--primary);height:6px}
 .editor-body{flex:1;min-height:0;display:grid;grid-template-columns:520px 3px minmax(0,1fr)}
 .editor-lines{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--surface)}
 .editor-side{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--surface)}
-.ed-tools{display:flex;align-items:center;gap:4px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.ed-tools{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.ed-search{position:relative;flex:1 1 140px;min-width:140px;max-width:220px}
 .ed-chars{flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable}
 .ed-lines{flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable;display:flex;flex-direction:column}
 .ed-row{display:grid;align-items:center;width:100%;min-height:34px;padding:0 12px;border:0;background:transparent;color:var(--text);font:13px Geist,sans-serif;text-align:left;cursor:pointer;box-sizing:border-box;flex-shrink:0}

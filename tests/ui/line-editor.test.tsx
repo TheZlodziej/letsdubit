@@ -310,7 +310,7 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     fireEvent.pointerMove(bar, { buttons: 1, clientX: 600, pointerId: 1 });
     fireEvent.pointerUp(bar, { clientX: 600, pointerId: 1 });
     expect(bar.getAttribute("aria-valuenow")).toBe("620");
-    expect((document.querySelector(".editor-body") as HTMLElement).style.gridTemplateColumns).toBe("minmax(300px, 620px) 3px minmax(480px, 1fr)");
+    expect((document.querySelector(".editor-body") as HTMLElement).style.gridTemplateColumns).toBe("minmax(min(300px, 100% - 483px), 620px) 3px minmax(480px, 1fr)");
     const timeline = screen.getByRole("separator", { name: "Resize timeline" });
     fireEvent.keyDown(timeline, { key: "ArrowUp" });
     expect(timeline.getAttribute("aria-valuenow")).toBe("256");

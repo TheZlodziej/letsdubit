@@ -254,7 +254,7 @@ describe("Line editor: small window (DUB-18 review)", () => {
     try {
       await editor(pilot, FOUND);
       const body = document.querySelector(".editor-body") as HTMLElement;
-      expect(body.style.gridTemplateColumns).toBe("minmax(300px, 900px) 3px minmax(480px, 1fr)");
+      expect(body.style.gridTemplateColumns).toBe("minmax(min(300px, 100% - 483px), 900px) 3px minmax(480px, 1fr)");
       const timeline = screen.getByRole("separator", { name: "Resize timeline" }).nextElementSibling as HTMLElement;
       expect(timeline.style.height).toBe("min(560px, 30vh)");
     } finally { localStorage.removeItem("dubparty.editor.sizes"); }
