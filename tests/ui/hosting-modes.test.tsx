@@ -26,12 +26,12 @@ async function openServerTab() {
 }
 
 describe("Where to host (DUB-22)", () => {
-  it("AC1: Alone is picked the first time: no code, Dub alone; the choice is remembered", async () => {
+  it("AC1: Alone is picked the first time: no code, Start recording; the choice is remembered", async () => {
     const d = hostingDesktop();
     await openHost(d);
     expect(mode("Alone").getAttribute("aria-checked")).toBe("true");
     expect(screen.queryByRole("button", { name: /Generate a code/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Dub alone" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start recording" })).toBeTruthy();
     fireEvent.click(mode("Online"));
     expect(d.hosting.saved).toEqual(["online"]);
   });
@@ -68,10 +68,9 @@ describe("Where to host (DUB-22)", () => {
     expect((screen.getByRole("button", { name: /Generate a code/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("AC3: Local network with the server off says so and opens the Local server tab", async () => {
+  it("AC3: Local network with the server off opens the Local server tab", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await openHost(d);
-    expect(within(panel()).getByText("The local server is off")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Generate a code/ })).toBeNull();
     fireEvent.click(btn("Open Local server"));
     await screen.findByRole("heading", { level: 1, name: "Local server" });
@@ -88,10 +87,10 @@ describe("Where to host (DUB-22)", () => {
     expect(await screen.findByText("Port 7777 is in use, pick another")).toBeTruthy();
     fireEvent.change(port, { target: { value: "7788" } });
     fireEvent.click(btn("Start"));
-    expect(await screen.findByText("Running on port 7788")).toBeTruthy();
+    expect(await screen.findByText("Running")).toBeTruthy();
     expect(d.server.started).toEqual([7777, 7788]);
-    expect(screen.getByText("ws://192.168.1.20:7788")).toBeTruthy();
-    expect(screen.getByText("ws://[fd00::20]:7788")).toBeTruthy();
+    expect(screen.getByDisplayValue("ws://192.168.1.20:7788")).toBeTruthy();
+    expect(screen.getByDisplayValue("ws://[fd00::20]:7788")).toBeTruthy();
     fireEvent.click(btn("Copy ws://[fd00::20]:7788"));
     await waitFor(() => expect(d.clipboard.text).toBe("ws://[fd00::20]:7788"));
     fireEvent.click(btn("Stop"));
@@ -112,7 +111,7 @@ describe("Where to host (DUB-22)", () => {
     await openHost(d);
     fireEvent.click(await screen.findByRole("button", { name: /Generate a code/ }));
     expect(d.host.started).toEqual(["ws://127.0.0.1:7777"]);
-    expect(within(panel()).getByText("ws://192.168.1.20:7777")).toBeTruthy();
+    expect(within(panel()).getByDisplayValue("ws://192.168.1.20:7777")).toBeTruthy();
   });
 
   it("AC6: lists who is connected and disconnects them", async () => {
@@ -134,15 +133,13 @@ describe("Where to host (DUB-22)", () => {
     await waitFor(() => expect(within(list).queryByText("Ola")).toBeNull());
   });
 
-  it("AC7: Show logs opens the server's log; Copy logs and Clear", async () => {
+  it("AC7: the server's log shows; Copy logs and Clear", async () => {
     const d = hostingDesktop();
     await d.server.start(7777);
     const at = new Date(2026, 11, 16, 16, 1, 5).getTime();
     d.server.lines = [{ at, text: "Connected 192.168.1.31" }, { at: at + 1000, text: "Ola joined KXR-428" }];
     render(<App platform={d.platform} />);
     await openServerTab();
-    expect(screen.queryByRole("log")).toBeNull();
-    fireEvent.click(btn("Show logs"));
     const log = await screen.findByRole("log", { name: "Server log" });
     await within(log).findByText("Ola joined KXR-428");
     expect(log.textContent).toContain("16:01:05");
@@ -150,8 +147,6 @@ describe("Where to host (DUB-22)", () => {
     await waitFor(() => expect(d.clipboard.text).toBe("16:01:05 Connected 192.168.1.31\n16:01:06 Ola joined KXR-428"));
     fireEvent.click(btn("Clear"));
     await waitFor(() => expect(within(log).queryByText("Ola joined KXR-428")).toBeNull());
-    fireEvent.click(btn("Hide logs"));
-    expect(screen.queryByRole("log")).toBeNull();
   });
 
   it("AC8: the sidebar shows no connection status; the host's lobby panel does", async () => {

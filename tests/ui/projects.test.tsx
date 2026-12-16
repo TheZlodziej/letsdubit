@@ -514,7 +514,7 @@ describe("Lobby (tester, 15 Dec)", () => {
     expect(screen.queryByText(/finds the lines/)).toBeNull();
     // DUB-11: dubbing alone works now, so the lobby no longer says recording is missing.
     expect(screen.queryByText("Recording isn't built yet, so dubbing can't start.")).toBeNull();
-    expect((screen.getByRole("button", { name: "Dub alone" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Start recording" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
 

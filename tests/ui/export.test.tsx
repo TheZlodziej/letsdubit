@@ -113,7 +113,7 @@ describe("Export (DUB-13)", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
     await screen.findByRole("option", { name: "Pilot" });
     fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
-    const dub = await screen.findByRole("button", { name: "Dub alone" }) as HTMLButtonElement;
+    const dub = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(dub.disabled).toBe(false));
     fireEvent.click(dub);
     const finish = await screen.findByRole("button", { name: /^Finish/ }) as HTMLButtonElement;

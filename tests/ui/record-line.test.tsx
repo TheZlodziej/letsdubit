@@ -85,7 +85,7 @@ describe("Dub alone (DUB-11 AC1)", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
     await screen.findByRole("option", { name: "Pilot" });
     fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
-    const dub = await screen.findByRole("button", { name: "Dub alone" });
+    const dub = await screen.findByRole("button", { name: "Start recording" });
     await waitFor(() => expect((dub as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(dub);
     await waitFor(() => expect(items()).toHaveLength(3));
@@ -105,7 +105,7 @@ describe("Dub alone (DUB-11 AC1)", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
     await screen.findByRole("option", { name: "Pilot" });
     fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
-    const dub = await screen.findByRole("button", { name: "Dub alone" }) as HTMLButtonElement;
+    const dub = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(dub.title).toBe("Find or add lines first"));
     expect(dub.disabled).toBe(true);
   });
