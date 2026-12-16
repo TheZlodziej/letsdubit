@@ -43,7 +43,7 @@ describe("Lobby, second round (DUB-25)", () => {
     expect(rule(".code-actions")).toContain("display:flex");
     expect(rule(".code-actions .btn")).toContain("flex:1");
     expect(rule(".code-actions .btn")).toContain("justify-content:center");
-    expect(within(panel()).getByText("KXR-428").classList.contains("code")).toBe(true);
+    expect(within(panel()).getByRole("button", { name: "KXR-428, click to copy" }).classList.contains("code")).toBe(true);
   });
 });
 
@@ -205,5 +205,20 @@ describe("Local server tab, third round (DUB-25)", () => {
     d.server.lines = [...d.server.lines, { at: Date.now(), text: "four" }];
     await within(log).findByText("four", {}, { timeout: 3000 });
     expect(log.scrollTop).toBe(700);
+  });
+});
+
+// Jakub (16 Dec 23:34): "clicking on party code should copy it automatically".
+describe("Party code (DUB-25)", () => {
+  it("clicking the code copies it", async () => {
+    const d = hostingDesktop(JAKUB, "online");
+    await openHost(d);
+    act(() => d.host.emit(OPEN));
+    const code = within(panel()).getByRole("button", { name: "KXR-428, click to copy" });
+    expect(code.classList.contains("code")).toBe(true);
+    fireEvent.click(code);
+    await waitFor(() => expect(d.clipboard.text).toBe("KXR-428"));
+    expect(await screen.findByText("Code copied")).toBeTruthy();
+    expect(rule(".code")).toContain("cursor:pointer");
   });
 });
