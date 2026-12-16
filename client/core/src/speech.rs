@@ -137,10 +137,20 @@ pub fn models(dir: &Path) -> Vec<ModelInfo> {
     all
 }
 
-/// The id of the model new projects use: the one chosen, while it's still offered.
-pub fn chosen(dir: &Path) -> String {
+/// The id of the model new projects use: the one chosen while it's still offered, else one that's
+/// here. None until there's one: nothing is picked for you (Jakub, 16 Dec: "Do not suggest any models").
+pub fn chosen(dir: &Path) -> Option<String> {
     let id = std::fs::read_to_string(dir.join(CHOSEN)).unwrap_or_default().trim().to_string();
-    if models(dir).iter().any(|m| m.id == id) { id } else { STT[0].id.into() }
+    let all = models(dir);
+    if all.iter().any(|m| m.id == id) {
+        return Some(id);
+    }
+    all.into_iter().find(|m| m.ready).map(|m| m.id)
+}
+
+/// New projects can find their lines: a model is chosen and it and the voice files are here.
+pub fn ready(dir: &Path) -> bool {
+    chosen(dir).is_some() && missing(dir).is_empty()
 }
 
 /// Makes `id` the model new projects use.
@@ -179,18 +189,18 @@ fn stt_path(dir: &Path, id: &str) -> PathBuf {
 
 /// What the chosen model needs: its file (unless added from a file) and the voice files.
 fn needed(dir: &Path) -> Vec<ModelFile> {
-    let id = chosen(dir);
+    let id = chosen(dir).unwrap_or_default();
     STT.iter().filter(|m| m.id == id).map(|m| m.file).chain(VOICE_FILES).collect()
 }
 
 /// The size of the chosen model with the voice files.
 pub fn model_bytes(dir: &Path) -> u64 {
-    let id = chosen(dir);
+    let id = chosen(dir).unwrap_or_default();
     let stt = models(dir).into_iter().find(|m| m.id == id).map_or(0, |m| m.bytes);
     stt + VOICE_FILES.iter().map(|f| f.bytes).sum::<u64>()
 }
 
-/// The files of the chosen model not yet in `dir`.
+/// The files of the chosen model not yet in `dir` (only the voice files while none is chosen).
 pub fn missing(dir: &Path) -> Vec<ModelFile> {
     needed(dir).into_iter().filter(|f| !dir.join(f.path).is_file()).collect()
 }
@@ -198,6 +208,9 @@ pub fn missing(dir: &Path) -> Vec<ModelFile> {
 /// Downloads whatever the chosen model is missing. `progress` gets 0–100 over all of it; a file
 /// only lands under its name once it's whole, so a stopped download starts again.
 pub fn download_model(dl: &impl Downloader, dir: &Path, progress: &mut dyn FnMut(u8) -> bool) -> io::Result<()> {
+    if chosen(dir).is_none() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Pick a model first"));
+    }
     let todo = missing(dir);
     let total: u64 = todo.iter().map(|f| f.bytes).sum::<u64>().max(1);
     let mut before = 0;
@@ -261,6 +274,8 @@ pub struct Hints {
     pub characters: Option<u32>,
     /// A language code like "en"; `None` detects it.
     pub language: Option<String>,
+    /// Don't find lines: the project starts with none (Jakub, 16 Dec: "an option to skip automatic generation").
+    pub skip: bool,
 }
 
 /// The steps of Find lines, in order (canvas: Finding characters).
@@ -305,7 +320,10 @@ pub fn find_and_save(
         (ProjectState::Ready, Some(l)) => l,
         _ => return Err(DetectError::NotReady),
     };
-    if !missing(models).is_empty() {
+    if hints.skip {
+        return Ok(p);
+    }
+    if !ready(models) {
         return Err(DetectError::NoModel);
     }
     p.state = ProjectState::Finding;
@@ -347,7 +365,7 @@ fn find(
 
 /// The paths the adapters need, inside the models folder.
 pub fn whisper_model(models: &Path) -> PathBuf {
-    stt_path(models, &chosen(models))
+    stt_path(models, &chosen(models).unwrap_or_default())
 }
 pub fn segmentation_model(models: &Path) -> PathBuf {
     models.join(MODEL[1].path)
@@ -366,6 +384,15 @@ mod model_tests {
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
+    struct Never;
+    impl Downloader for Never {
+        fn fetch(&self, _: &str, _: &Path, _: &mut dyn FnMut(u64, u64) -> bool) -> io::Result<()> {
+            panic!("nothing should download")
+        }
+        fn unpack(&self, _: &Path, _: &Path) -> io::Result<()> {
+            panic!("nothing should unpack")
+        }
+    }
     fn put(dir: &Path, f: &ModelFile) {
         std::fs::create_dir_all(dir.join(f.path).parent().unwrap()).unwrap();
         std::fs::write(dir.join(f.path), b"x").unwrap();
@@ -382,7 +409,8 @@ mod model_tests {
         std::fs::write(dir.join("keep.txt"), b"x").unwrap();
         assert!(missing(&dir).is_empty());
         remove_model(&dir, "large-v3-turbo").unwrap();
-        assert_eq!(missing(&dir).len(), MODEL.len());
+        assert!(!ready(&dir));
+        assert!(MODEL.iter().all(|f| !dir.join(f.path).exists()));
         assert!(!dir.join("sherpa-onnx-pyannote-segmentation-3-0").exists());
         assert!(!dir.join("ggml-large-v3-turbo-q5_0.bin.part").exists());
         assert!(dir.join("keep.txt").exists());
@@ -396,12 +424,18 @@ mod model_tests {
         let dir = temp("choose");
         assert_eq!(models(&dir).iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["Whisper Large v3 Turbo", "Whisper Small", "Whisper Base"]);
         assert!(models(&dir).iter().all(|m| !m.about.is_empty() && m.bytes > 0 && !m.ready));
-        assert_eq!(chosen(&dir), "large-v3-turbo");
+        // Nothing is picked for you while no model is here.
+        assert_eq!(chosen(&dir), None);
+        assert!(!ready(&dir));
+        assert!(download_model(&Never, &dir, &mut |_| true).is_err());
         for f in MODEL {
             put(&dir, &f);
         }
+        assert_eq!(chosen(&dir).as_deref(), Some("large-v3-turbo"));
+        assert!(ready(&dir));
         choose(&dir, "base").unwrap();
-        assert_eq!(chosen(&dir), "base");
+        assert_eq!(chosen(&dir).as_deref(), Some("base"));
+        assert!(!ready(&dir));
         assert_eq!(missing(&dir).iter().map(|f| f.path).collect::<Vec<_>>(), ["ggml-base-q5_1.bin"]);
         assert_eq!(whisper_model(&dir), dir.join("ggml-base-q5_1.bin"));
         assert!(choose(&dir, "huge").is_err());
@@ -430,7 +464,7 @@ mod model_tests {
         assert_eq!(missing(&dir).len(), 2);
         remove_model(&dir, &id).unwrap();
         assert!(!models(&dir).iter().any(|m| m.own));
-        assert_eq!(chosen(&dir), "large-v3-turbo");
+        assert_eq!(chosen(&dir), None);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

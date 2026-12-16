@@ -45,11 +45,11 @@ const player: PlayerPort = {
 
 const projects: ProjectsPort = {
   list: () => invoke("projects_list"),
-  create: (path, name, hints, part) => invoke("project_create", { path, name: name ?? null, characters: hints?.characters ?? null, language: hints?.language ?? null, fromMs: part?.fromMs ?? null, toMs: part?.toMs ?? null }),
+  create: (path, name, hints, part) => invoke("project_create", { path, name: name ?? null, characters: hints?.characters ?? null, language: hints?.language ?? null, fromMs: part?.fromMs ?? null, toMs: part?.toMs ?? null, skip: hints?.skip ?? false }),
   recut: (id, parts) => invoke("project_recut", { id, parts }),
   stop: (id) => invoke("project_stop", { id }),
   lookLink: (text) => invoke("link_look", { text }),
-  createFromLink: (part, name, hints) => invoke("project_create_link", { ...part, name, characters: hints?.characters ?? null, language: hints?.language ?? null }),
+  createFromLink: (part, name, hints) => invoke("project_create_link", { ...part, name, characters: hints?.characters ?? null, language: hints?.language ?? null, skip: hints?.skip ?? false }),
   retry: (id) => invoke("project_retry", { id }),
   remove: (id) => invoke("project_remove", { id }),
   rename: (id, name) => invoke("project_rename", { id, name }),

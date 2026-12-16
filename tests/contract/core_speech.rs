@@ -4,7 +4,7 @@ use dubparty_core::detect::{Turn, Word};
 use dubparty_core::ports::{Clock, Downloader, Media, Progress, ProjectStore, Speakers, SpeechToText};
 use dubparty_core::project::{Project, ProjectState};
 use dubparty_core::script::Script;
-use dubparty_core::speech::{download_model, find_and_save, missing, DetectError, Hints, Step, MODEL};
+use dubparty_core::speech::{choose, download_model, find_and_save, missing, DetectError, Hints, Step, MODEL};
 use std::cell::RefCell;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -108,7 +108,7 @@ fn a_new_project_finds_its_characters_and_lines_saves_them_and_is_ready() {
     let disk = Disk::new(&dir);
     let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
     let mut steps = Vec::new();
-    let hints = Hints { characters: Some(2), language: Some("en".into()) };
+    let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
     let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |st, n| { steps.push((st, n)); true }).unwrap();
     assert_eq!((p.state, p.edited_ms), (ProjectState::Ready, 5));
     assert_eq!(*disk.states.borrow(), [ProjectState::Finding, ProjectState::Ready]);
@@ -184,6 +184,7 @@ impl Downloader for Net {
 fn the_model_downloads_once_and_a_failed_file_is_fetched_again() {
     let dir = temp("download");
     let net = Net { got: RefCell::new(vec![]), fail: Some("campplus") };
+    choose(&dir, "large-v3-turbo").unwrap();
     let mut seen = Vec::new();
     assert!(download_model(&net, &dir, &mut |n| { seen.push(n); true }).is_err());
     assert_eq!(missing(&dir).iter().map(|f| f.path).collect::<Vec<_>>(), [MODEL[2].path]);
@@ -193,4 +194,19 @@ fn the_model_downloads_once_and_a_failed_file_is_fetched_again() {
     assert_eq!(*net.got.borrow(), [MODEL[2].url]);
     assert!(missing(&dir).is_empty());
     assert!(!dir.join("sherpa-onnx-pyannote-segmentation-3-0.tar.bz2.part").exists());
+}
+
+/// Jakub, 16 Dec: "Add an option to skip automatic generation (Automatic subs enabled by default)".
+#[test]
+fn skipping_finds_nothing_needs_no_model_and_the_project_is_ready() {
+    let dir = temp("skip");
+    let models = dir.join("models");
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
+    let disk = Disk::new(&dir);
+    assert!(!Hints::default().skip, "finding lines is on unless turned off");
+    let hints = Hints { skip: true, ..Hints::default() };
+    let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |_, _| panic!("nothing is found")).unwrap();
+    assert_eq!(p.state, ProjectState::Ready);
+    assert_eq!((*ffmpeg.0.borrow(), whisper.0.borrow().clone(), *voices.0.borrow()), (0, None, None));
+    assert!(disk.states.borrow().is_empty());
 }

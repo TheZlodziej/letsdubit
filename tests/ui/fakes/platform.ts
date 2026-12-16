@@ -177,14 +177,16 @@ export class FakePicker implements PickerPort {
 
 /** Downloads and Find lines run until the test calls step/finish/fail (or the app calls stop). */
 export class FakeSpeech implements SpeechPort {
-  chosen = "large-v3-turbo";
+  chosen: string | null = "large-v3-turbo";
   list: SpeechModelInfo[] = [
     { id: "large-v3-turbo", name: "Whisper Large v3 Turbo", about: "The most accurate, in about 100 languages. The slowest to find lines.", bytes: 574_041_195, ready: true, own: false },
     { id: "small", name: "Whisper Small", about: "About three times quicker. Makes more mistakes with names, accents and quiet speech.", bytes: 190_085_487, ready: false, own: false },
     { id: "base", name: "Whisper Base", about: "The quickest and smallest. Fine for clear English; often wrong otherwise.", bytes: 59_707_625, ready: false, own: false },
   ];
-  get ready() { return this.list.find((m) => m.id === this.chosen)!.ready; }
-  set ready(r: boolean) { this.list.find((m) => m.id === this.chosen)!.ready = r; }
+  get ready() { return this.list.find((m) => m.id === this.chosen)?.ready ?? false; }
+  set ready(r: boolean) { const m = this.list.find((x) => x.id === this.chosen); if (m) m.ready = r; }
+  /** No model here and none picked (Jakub, 16 Dec: none is picked for you). */
+  none() { this.chosen = null; for (const m of this.list) m.ready = false; }
   bytes = 610_596_618;
   chose: string[] = [];
   async choose(id: string) { this.chose.push(id); this.chosen = id; }
@@ -220,7 +222,7 @@ export class FakeSpeech implements SpeechPort {
     const m = this.list.find((x) => x.id === id)!;
     if (m.own) this.list = this.list.filter((x) => x !== m);
     else m.ready = false;
-    if (!this.list.some((x) => x.id === this.chosen)) this.chosen = "large-v3-turbo";
+    if (!this.list.some((x) => x.id === this.chosen)) this.chosen = this.list.find((x) => x.ready)?.id ?? null;
   }
 }
 

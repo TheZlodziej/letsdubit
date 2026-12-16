@@ -25,7 +25,7 @@ use dubparty_profile_file::ProfileFile;
 use dubparty_protocol::Device;
 use dubparty_relay_ws::WsConnector;
 use dubparty_runtime::{channel, run, Handle};
-use dubparty_core::speech::{add_own, choose, chosen, download_model, find_and_save, missing, model_bytes, models, remove_model, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
+use dubparty_core::speech::{add_own, choose, chosen, download_model, find_and_save, missing, model_bytes, models, ready, remove_model, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
 use dubparty_http_download::Http;
 use dubparty_sherpa::Diarization;
 use dubparty_whisper::Whisper;
@@ -409,8 +409,10 @@ fn detect_message(e: DetectError) -> String {
 }
 
 #[tauri::command]
-fn project_create(app: AppHandle, state: State<AppState>, path: String, name: Option<String>, characters: Option<u32>, language: Option<String>, from_ms: Option<u64>, to_ms: Option<u64>) -> Result<ProjectDto, String> {
-    if !missing(&state.models()).is_empty() {
+#[allow(clippy::too_many_arguments)]
+fn project_create(app: AppHandle, state: State<AppState>, path: String, name: Option<String>, characters: Option<u32>, language: Option<String>, from_ms: Option<u64>, to_ms: Option<u64>, skip: Option<bool>) -> Result<ProjectDto, String> {
+    let skip = skip.unwrap_or(false);
+    if !skip && !ready(&state.models()) {
         return Err("Download the speech model first".into());
     }
     let store = state.store();
@@ -423,7 +425,7 @@ fn project_create(app: AppHandle, state: State<AppState>, path: String, name: Op
         Err(ImportError::Io(e)) => return Err(format!("Can't create the project: {e}")),
     };
     let row = ProjectDto::new(&p, Some(0));
-    import_in_background(app, store, state.importing.clone(), state.stopping.clone(), state.data.clone(), p, Hints { characters, language });
+    import_in_background(app, store, state.importing.clone(), state.stopping.clone(), state.data.clone(), p, Hints { characters, language, skip });
     Ok(row)
 }
 
@@ -463,8 +465,9 @@ async fn link_look(state: State<'_, AppState>, text: String) -> Result<LinkDto, 
 /// `max_height` high (`None`: the best), then as `project_create`.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-fn project_create_link(app: AppHandle, state: State<AppState>, url: String, length_ms: u64, from_ms: Option<u64>, to_ms: Option<u64>, max_height: Option<u32>, name: String, characters: Option<u32>, language: Option<String>) -> Result<ProjectDto, String> {
-    if !missing(&state.models()).is_empty() {
+fn project_create_link(app: AppHandle, state: State<AppState>, url: String, length_ms: u64, from_ms: Option<u64>, to_ms: Option<u64>, max_height: Option<u32>, name: String, characters: Option<u32>, language: Option<String>, skip: Option<bool>) -> Result<ProjectDto, String> {
+    let skip = skip.unwrap_or(false);
+    if !skip && !ready(&state.models()) {
         return Err("Download the speech model first".into());
     }
     let url = parse_link(&url).ok_or("Paste a link to a YouTube video")?;
@@ -481,7 +484,7 @@ fn project_create_link(app: AppHandle, state: State<AppState>, url: String, leng
         Err(ImportError::Io(e)) => return Err(format!("Can't create the project: {e}")),
     };
     let row = ProjectDto::new(&p, Some(0));
-    import_in_background(app, store, state.importing.clone(), state.stopping.clone(), state.data.clone(), p, Hints { characters, language });
+    import_in_background(app, store, state.importing.clone(), state.stopping.clone(), state.data.clone(), p, Hints { characters, language, skip });
     Ok(row)
 }
 
@@ -539,7 +542,7 @@ fn project_retry(app: AppHandle, state: State<AppState>, id: String) -> Result<P
         Err(RetryError::Gone) => return Err("That project is gone".into()),
         Err(RetryError::Io(e)) => return Err(format!("Can't read the project: {e}")),
     };
-    if !missing(&state.models()).is_empty() {
+    if !ready(&state.models()) {
         return Err("Download the speech model first".into());
     }
     let row = ProjectDto::new(&p, Some(0));
@@ -628,7 +631,7 @@ struct SpeechModelDto {
     ready: bool,
     /// What is left to download, or the whole model once it's here.
     bytes: u64,
-    chosen: String,
+    chosen: Option<String>,
     models: Vec<SpeechModelInfoDto>,
 }
 
@@ -637,9 +640,10 @@ fn speech_model(state: State<AppState>) -> SpeechModelDto {
     let dir = state.models();
     let left: u64 = missing(&dir).iter().map(|f| f.bytes).sum();
     SpeechModelDto {
-        ready: left == 0,
+        ready: ready(&dir),
         bytes: if left == 0 { model_bytes(&dir) } else { left },
         chosen: chosen(&dir),
+        // None picked yet: Settings and New project list them to pick from.
         models: models(&dir)
             .into_iter()
             .map(|m| SpeechModelInfoDto { id: m.id, name: m.name, about: m.about, bytes: m.bytes, ready: m.ready, own: m.own })

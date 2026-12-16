@@ -71,9 +71,9 @@ describe("Lines are found when a project is made (DUB-7)", () => {
 
   it("without the model, New project offers the download and Create waits for it", async () => {
     const { d, dialog } = await newProject(false);
-    await within(dialog).findByText("Whisper Large v3 Turbo is needed to find the lines in a new project (611 MB). Pick another in Settings.");
+    await within(dialog).findByText("Pick a model to find the lines with, then download it.");
     expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Download Whisper Large v3 Turbo" }));
     act(() => d.speech.step(55));
     expect((within(dialog).getByRole("progressbar", { name: "Downloading the lines recognition model" }) as HTMLProgressElement).value).toBe(55);
     await act(async () => d.speech.finish());
@@ -120,5 +120,42 @@ describe("Settings: Lines recognition (DUB-7)", () => {
     expect(group.textContent).not.toMatch(/voice model|\bAI\b/);
     expect(within(group).queryByRole("status")).toBeNull();
     expect(within(group).queryByRole("button", { name: "Download Whisper Large v3 Turbo" })).toBeNull();
+  });
+});
+
+describe("New project without a model, and without finding lines (Jakub, 16 Dec)", () => {
+  it("\"When user doesn't have a model installed, let him pick from a list then install it. Do not suggest any models.\"", async () => {
+    const d = desktop();
+    d.speech.none();
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("button", { name: "New project" }));
+    const dialog = await screen.findByRole("dialog", { name: "New project" });
+    const list = await within(dialog).findByRole("radiogroup", { name: "Lines recognition model" });
+    const radios = within(list).getAllByRole("radio");
+    expect(radios.map((r) => r.querySelector(".model-name")!.firstChild!.textContent)).toEqual(["Whisper Large v3 Turbo", "Whisper Small", "Whisper Base"]);
+    expect(radios.every((r) => r.getAttribute("aria-checked") === "false")).toBe(true);
+    expect((within(dialog).getByRole("button", { name: "Download" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(list).getByRole("radio", { name: /Whisper Small/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Download Whisper Small" }));
+    await waitFor(() => expect(d.speech.downloads).toBe(1));
+    expect(d.speech.chose).toEqual(["small"]);
+  });
+
+  it("\"Add an option to skip automatic generation (Automatic subs enabled by default)\": off, no model is needed and nothing is found", async () => {
+    const d = desktop();
+    d.speech.none();
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("button", { name: "New project" }));
+    const dialog = await screen.findByRole("dialog", { name: "New project" });
+    const auto = within(dialog).getByRole("checkbox", { name: "Find the characters and lines automatically" }) as HTMLInputElement;
+    expect(auto.checked).toBe(true);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
+    await within(dialog).findByText("space-pirates-ep4.mkv");
+    expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(auto);
+    expect(within(dialog).queryByRole("radiogroup", { name: "Lines recognition model" })).toBeNull();
+    expect(within(dialog).queryByLabelText("Characters")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+    await waitFor(() => expect(d.projects.hints.at(-1)).toEqual({ characters: null, language: null, skip: true }));
   });
 });

@@ -2,6 +2,13 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, 02:02 (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| No model installed: pick from a list, then install it; don't suggest any | Done | New project lists the models with none picked; Download is for the picked one. Settings shows none in use until one is picked or downloaded. speech.rs model_tests; find-lines.test.tsx "New project without a model" (new-no-model.png) |
+| Option to skip automatic generation, on by default | Done | "Find the characters and lines automatically" in New project; off needs no model and the project starts with no lines. core_speech skipping test; find-lines.test.tsx |
+
 ## 16 Dec, 01:55 (Jakub, DUB-19)
 
 | Request | Status | Notes |

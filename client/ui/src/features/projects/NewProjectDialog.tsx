@@ -33,6 +33,8 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
   const [model, setModel] = useState<boolean | null>(speech ? null : true);
   const [characters, setCharacters] = useState("");
   const [language, setLanguage] = useState("");
+  // Finding the lines is on unless turned off (Jakub, 16 Dec); off needs no model.
+  const [auto, setAuto] = useState(true);
   useEffect(() => { speech?.model().then((m) => setModel(m.ready), () => setModel(false)); }, [speech]);
   const [video, setVideo] = useState<string | null>(null);
   const [look, setLook] = useState<VideoPreview | null>(null);
@@ -142,7 +144,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
     if (!text.trim()) return setError("The clipboard is empty. Copy a YouTube link first, or press Ctrl+V.");
     if (!pasted(text)) setError("That isn't a YouTube link. Copy the video's link from YouTube, then try again.");
   };
-  const hints = (): FindHints => ({ characters: characters ? Number(characters) : null, language: language || null });
+  const hints = (): FindHints => ({ characters: characters ? Number(characters) : null, language: language || null, ...(auto ? {} : { skip: true }) });
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (source === "link") {
@@ -249,7 +251,11 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
           </div>
         )}
         {typeof part === "string" && (from !== null || to !== null) && <span role="alert" className="err" style={{ margin: "-8px 0 16px" }}>{part}</span>}
-        <div style={{ display: "flex", gap: 12 }}>
+        <label className="check" style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+          <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
+          Find the characters and lines automatically
+        </label>
+        {auto && <div style={{ display: "flex", gap: 12 }}>
           <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
             <label className="ilb" htmlFor="new-chars">Characters</label>
             <select id="new-chars" className="fld" value={characters} onChange={(e) => setCharacters(e.target.value)}>
@@ -263,14 +269,14 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
               {LANGUAGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </div>
-        </div>
-        {speech && model === false && (
+        </div>}
+        {auto && speech && model === false && (
           <div className="dialog-f" style={{ marginTop: 0 }}><SpeechModel speech={speech} onReady={() => setModel(true)} /></div>
         )}
         {error && <span role="alert" className="err" style={{ margin: "-8px 0 16px" }}>{error}</span>}
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn pri" disabled={!ready || busy || !model}>Create project</button>
+          <button type="submit" className="btn pri" disabled={!ready || busy || (auto && !model)}>Create project</button>
         </div>
       </form>
     </div>

@@ -457,7 +457,7 @@ describe("Projects feedback, round 4 (Jakub, 14 Dec)", () => {
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("button", { name: "New project" }));
     const dialog = screen.getByRole("dialog", { name: "New project" });
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Download" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Download Whisper Large v3 Turbo" }));
     act(() => d.speech.step(28));
     const bar = within(dialog).getByRole("progressbar").parentElement!;
     expect(bar.firstElementChild?.textContent).toBe("28%");

@@ -272,6 +272,8 @@ export interface FindHints {
   characters: number | null;
   /** A language code like "en"; null detects it. */
   language: string | null;
+  /** Don't find lines: the project starts with none (Jakub, 16 Dec). */
+  skip?: boolean;
 }
 /** The lines recognition model, downloaded once (DUB-7). */
 /** A lines recognition model to choose from (Jakub, 16 Dec). */
@@ -292,7 +294,8 @@ export interface SpeechModelState {
   ready: boolean;
   /** What is left to download, or the whole model once it's here. */
   bytes: number;
-  chosen: string;
+  /** Null until one is picked or downloaded: none is picked for you. */
+  chosen: string | null;
   models: SpeechModelInfo[];
 }
 
