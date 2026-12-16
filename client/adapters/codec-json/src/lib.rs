@@ -227,9 +227,9 @@ mod tests {
     /// DUB-14: the result's announcement, with its subtitles.
     #[test]
     fn the_result_round_trips() {
-        let m = GameMessage::Result { file_id: 9, srt: "1\n00:00:01,000 --> 00:00:02,000\nHi\n\n".into(), vtt: "WEBVTT\n\n".into() };
+        let m = GameMessage::Result { file_id: 9, pieces: 3, srt: "1\n00:00:01,000 --> 00:00:02,000\nHi\n\n".into(), vtt: "WEBVTT\n\n".into() };
         let bytes = JsonCodec.encode(&m);
-        assert!(String::from_utf8(bytes.clone()).unwrap().starts_with(r#"{"type":"result","fileId":9,"srt":"1\n"#));
+        assert!(String::from_utf8(bytes.clone()).unwrap().starts_with(r#"{"type":"result","fileId":9,"pieces":3,"srt":"1\n"#));
         assert_eq!(JsonCodec.decode(&bytes), Some(m));
     }
 

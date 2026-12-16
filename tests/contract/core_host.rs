@@ -464,7 +464,7 @@ fn result_to(codec: &TableCodec, e: &[Effect]) -> Vec<(u32, String, Vec<u8>)> {
     let mut srts: std::collections::BTreeMap<(u32, u64), String> = Default::default();
     for x in e {
         let Effect::Send(f) = x else { continue };
-        if let Some((Route::Peer(p), GameMessage::Result { file_id, srt, vtt })) = sent_message(codec, f) {
+        if let Some((Route::Peer(p), GameMessage::Result { file_id, srt, vtt, .. })) = sent_message(codec, f) {
             assert!(vtt.starts_with("WEBVTT"));
             srts.insert((p, file_id), srt);
             continue;

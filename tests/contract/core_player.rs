@@ -292,7 +292,7 @@ impl letsdubit_core::ports::ResultStore for Result {
 }
 
 fn result_frames(codec: &TableCodec, file_id: u64, video: &[u8]) -> Vec<RelayFrame> {
-    let mut v = vec![deliver(codec, 0, &GameMessage::Result { file_id, srt: "1\n".into(), vtt: "WEBVTT\n".into() })];
+    let mut v = vec![deliver(codec, 0, &GameMessage::Result { file_id, pieces: split(file_id, video).len() as u32, srt: "1\n".into(), vtt: "WEBVTT\n".into() })];
     for c in split(file_id, video) {
         v.push(RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() });
     }
