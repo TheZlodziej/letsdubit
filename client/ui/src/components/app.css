@@ -277,3 +277,24 @@ progress{accent-color:var(--primary);height:6px}
 .rec-stop{border-color:var(--rec);color:var(--rec-text)}
 .rec-stop-dot{width:10px;height:10px;background:currentColor}
 .btn[data-flagged]{color:var(--rec-text);border-color:var(--rec)}
+/* Connection status in a lobby panel's header (DUB-22). */
+.conn{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:400;color:var(--text-2)}
+/* Where to host (DUB-22). */
+.host-where{padding:12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.host-where .seg{display:flex}
+.host-where .seg>button{flex:1}
+.host-field{display:flex;gap:6px;align-items:center}
+.host-field .fld{flex:1;min-width:0}
+.host-addrs{display:flex;flex-direction:column;gap:2px;font-size:12px}
+/* H7 Local server (DUB-22). */
+.srv-page{flex:1;overflow:auto;min-height:0}
+.srv-sec{border-bottom:1px solid var(--line)}
+.srv-sec>.srv-row,.srv-sec>.err,.srv-sec>.lbl,.srv-sec>[role=alert]{margin:0 12px}
+.srv-sec>.srv-row{padding-top:12px}
+.srv-sec>.lbl:last-child{display:block;padding-bottom:12px}
+.srv-h{margin:0;font:inherit}
+.srv-row{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.srv-state{display:inline-flex;align-items:center;gap:6px;height:32px;font-size:13px;color:var(--text-2)}
+.srv-state[data-running]{color:var(--text)}
+.srv-addr{grid-template-columns:minmax(0,1fr) auto;display:grid}
+.srv-log{max-height:260px;overflow:auto;padding:8px 12px;font-size:12px;line-height:1.6;background:var(--sunken);border-top:1px solid var(--line);border-bottom:1px solid var(--line);white-space:pre-wrap}

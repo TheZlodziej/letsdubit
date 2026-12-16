@@ -1,5 +1,6 @@
 import type { PlayerView } from "../../ports";
 import { Icon } from "../../components/Icon";
+import { ConnectionStatus, playerConnection } from "../../components/ConnectionStatus";
 import { MicPicker } from "./MicPanel";
 import type { Mic } from "./useMic";
 
@@ -43,7 +44,7 @@ export function PlayerLobby({ view, mic, onAgain, onLeave }: { view: PlayerView;
           <div className="empty"><span>The cast shows up here once {host} picks a project.</span></div>
         </main>
         <aside className="lobby-side" aria-label="Lobby">
-          <div className="phd"><span>You play</span></div>
+          <div className="phd"><span>You play</span><ConnectionStatus connection={playerConnection(view)} /></div>
           <div style={{ padding: "14px 12px", borderBottom: "1px solid var(--line)" }}>
             <span className="lbl">The host picks characters before starting.</span>
           </div>

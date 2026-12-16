@@ -1,6 +1,6 @@
 // Browser platform: web APIs only (also used by the desktop WebView for the mic).
 import { browserRelayWatch } from "./relay";
-import type { ClipboardPort, MicChoice, MicClip, MicPort, NameStore, Platform, PlayerPort, Recording } from "../../ports";
+import type { ClipboardPort, MicChoice, MicClip, MicPort, NameStore, Platform, PlayerPort, Recording, HostingChoice } from "../../ports";
 
 export const browserClipboard: ClipboardPort = {
   write: (text) => navigator.clipboard.writeText(text),
@@ -150,6 +150,16 @@ export function browserMicChoice(key = "dubparty.mic"): MicChoice {
   return {
     load: () => { try { return localStorage.getItem(key); } catch { return null; } },
     save: (id) => { try { localStorage.setItem(key, id); } catch { /* private mode: forget it */ } },
+  };
+}
+
+/** Where to host, remembered in this webview (DUB-22). */
+export function browserHostingChoice(key = "dubparty.hosting"): HostingChoice {
+  return {
+    load: () => {
+      try { const v = localStorage.getItem(key); return v === "alone" || v === "local" || v === "online" ? v : null; } catch { return null; }
+    },
+    save: (h) => { try { localStorage.setItem(key, h); } catch { /* private mode: forget it */ } },
   };
 }
 

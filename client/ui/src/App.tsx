@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import "./tokens/tokens.css";
 import "./components/app.css";
-import type { LobbyView, Platform, PlayerView, Profile, ProfileDraft, Project, RelayState, RelayWatch, Theme } from "./ports";
+import type { Hosting, LobbyView, Platform, Profile, ProfileDraft, Project, Theme } from "./ports";
 import { StartScreen } from "./features/start/StartScreen";
 import { SetupWizard } from "./features/setup/SetupWizard";
 import { TitleBar } from "./components/TitleBar";
-import { Sidebar, type Connection, type Place } from "./components/Sidebar";
+import { Sidebar, type Place } from "./components/Sidebar";
+import { LocalServerScreen, useServer } from "./features/local-server/LocalServerScreen";
 import { VideosView } from "./features/home/LibraryViews";
 import { ProjectsView } from "./features/projects/ProjectsView";
 import { EditorScreen } from "./features/projects/EditorScreen";
@@ -18,42 +19,7 @@ import { PlayerLobby, inLobby, useMic, usePlayer } from "./features/player";
 
 const SCHEME: Record<Theme, string> = { system: "light dark", light: "light", dark: "dark" };
 
-const OFFLINE: Connection = { label: "Offline", dot: "var(--muted)" };
-
-function hostConnection(v: LobbyView | null): Connection {
-  switch (v?.status) {
-    case "open": return { label: "Connected", dot: "var(--ok)" };
-    case "connecting": return { label: "Connecting", dot: "var(--warn)" };
-    case "reconnecting": return { label: "Reconnecting", dot: "var(--warn)" };
-    default: return OFFLINE;
-  }
-}
-
-function playerConnection(v: PlayerView): Connection {
-  switch (v.status) {
-    case "joined": return { label: "Connected", dot: "var(--ok)" };
-    case "connecting": return { label: "Connecting", dot: "var(--warn)" };
-    case "reconnecting": return { label: "Reconnecting", dot: "var(--warn)" };
-    default: return OFFLINE;
-  }
-}
-
-/** Outside a lobby, the sidebar shows whether the relay answers its pings. */
-function useRelay(relay: RelayWatch | undefined, url: string | undefined): RelayState | null {
-  const [state, setState] = useState<RelayState | null>(null);
-  useEffect(() => (relay && url ? relay.watch(url, setState) : undefined), [relay, url]);
-  return state;
-}
-
-function relayConnection(s: RelayState | null): Connection {
-  switch (s) {
-    case "online": return { label: "Connected", dot: "var(--ok)" };
-    case "connecting": return { label: "Connecting", dot: "var(--warn)" };
-    default: return OFFLINE;
-  }
-}
-
-const PLACE_NAMES: Partial<Record<Place, string>> = { projects: "Projects", videos: "Dubbed videos", lobby: "Lobby", join: "Join a party", record: "Dub alone" };
+const PLACE_NAMES: Partial<Record<Place, string>> = { projects: "Projects", videos: "Dubbed videos", lobby: "Lobby", join: "Join a party", record: "Dub alone", server: "Local server" };
 
 const isLive = (s: string) => s === "joined" || s === "reconnecting";
 const inSession = (s: string | undefined) => s === "connecting" || s === "open" || s === "joined" || s === "reconnecting";
@@ -72,7 +38,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const micOn = place === "join" || place === "settings" || (place === "lobby" && playing) || setup || profile === null;
   const mic = useMic(micOn ? platform.mic : undefined, (r) => platform.player?.setMicReady(r), platform.micChoice);
 
-  const relay = useRelay(platform.relay, profile?.relayUrl);
+  // Where to host (DUB-22); remembered on this computer.
+  const [hostMode, setHostMode] = useState<Hosting>(() => platform.hosting?.load() ?? "alone");
+  const [serverStatus, setServerStatus, refreshServer] = useServer(platform.server, place === "server" || place === "lobby");
   const [unsaved, setUnsaved] = useState(false);
   const [partyProject, setPartyProject] = useState<string | null>(null);
   // The project open in the editor (inside Projects).
@@ -104,10 +72,16 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   }
 
   // Hosting starts only when asked (Generate a code), not on opening the page (Jakub, 16 Dec).
-  const host = () => {
-    void platform.host?.start();
+  const host = (relayUrl: string) => {
+    void platform.host?.start(relayUrl);
     setPlace("lobby");
   };
+  const pickMode = (h: Hosting) => { setHostMode(h); platform.hosting?.save(h); };
+  const keepRelay = (relayUrl: string, webUrl: string) => void save({ name: profile.name, relayUrl, webUrl, theme: profile.theme }).catch(() => {});
+  const hostingProps = platform.hosting
+    ? { hosting: hostMode, onHosting: pickMode, server: platform.server ? serverStatus : undefined, onOpenServer: platform.server ? () => go("server") : undefined,
+        defaultRelay: platform.defaultRelay, onRelay: keepRelay }
+    : { onRelay: keepRelay };
   const hosting = lobby && lobby.status !== "idle" ? lobby : null;
   const party = live ? player.code : hosting?.code ?? null;
 
@@ -122,10 +96,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         : hosting
           ? <LobbyScreen view={hosting} profile={profile} clipboard={platform.clipboard} onHost={host}
               onRemove={(peer) => void platform.host?.remove(peer)}
-              projects={platform.projects} project={partyProject} onProject={setPartyProject} onDubAlone={dubAlone} />
+              projects={platform.projects} project={partyProject} onProject={setPartyProject} onDubAlone={dubAlone} {...hostingProps} />
           : <LobbyScreen view={{ status: "idle", code: null, joinLink: null, players: [] }} profile={profile} clipboard={platform.clipboard} onHost={host}
               onRemove={() => {}}
-              projects={platform.projects} project={partyProject} onProject={setPartyProject} onDubAlone={dubAlone} />;
+              projects={platform.projects} project={partyProject} onProject={setPartyProject} onDubAlone={dubAlone} {...hostingProps} />;
       break;
     case "record":
       content = dubbing && platform.projects && platform.takes && platform.mic
@@ -134,6 +108,12 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         : null;
       break;
     case "videos": content = <main className="main"><VideosView /></main>; break;
+    case "server":
+      content = platform.server
+        ? <main className="main"><LocalServerScreen server={platform.server} clipboard={platform.clipboard} status={serverStatus} setStatus={setServerStatus}
+            refresh={refreshServer} partyOn={hostMode === "local" && inSession(lobby?.status)} /></main>
+        : null;
+      break;
     case "join":
       content = <JoinScreen code={player.status === "refused" ? player.code : ""} name={profile.name} view={player} mic={mic}
         onJoin={(code, name) => void platform.player?.join(code, name)} />;
@@ -164,10 +144,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   return (
     <Shell title={place === "lobby" && party ? `Lobby ${party}` : place === "projects" && editing ? editing.name : place === "record" && !party ? "Dub alone" : ""} window={{ ...platform, window: frame }} onHome={() => go("projects")}
       // Your lobby before a party is Host a party's page (B10).
-      sidebar={<Sidebar current={(place === "lobby" || place === "record") && !party ? "host" : place} go={go} party={party}
+      sidebar={<Sidebar current={(place === "lobby" || place === "record") && !party ? "host" : place} go={go} party={party} server={!!platform.server}
         // One party at a time (DUB-18): no hosting while in someone's party, no joining while hosting.
-        off={{ ...(live ? { host: "Leave the party you joined first" } : {}), ...(inSession(lobby?.status) ? { join: "You're hosting a party" } : {}) }}
-        connection={live ? playerConnection(player) : inSession(lobby?.status) ? hostConnection(lobby) : relayConnection(relay)} />}>
+        off={{ ...(live ? { host: "Leave the party you joined first" } : {}), ...(inSession(lobby?.status) ? { join: "You're hosting a party" } : {}) }} />}>
       {content}
       {leavingTo && (
         <LeaveDialog onStay={() => setLeavingTo(null)}
@@ -194,7 +173,6 @@ function Shell({ title, window, onHome, sidebar, children }:
 function BrowserApp({ platform }: { platform: Platform }) {
   const { player: port, names } = platform;
   const view = usePlayer(port);
-  const relay = useRelay(platform.relay, platform.relayUrl);
   const mic = useMic(platform.mic, (r) => port?.setMicReady(r), platform.micChoice);
   const [screen, setScreen] = useState<"join" | "lobby">("join");
   useEffect(() => { if (view.status === "joined") setScreen("lobby"); }, [view.status]);
@@ -203,7 +181,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
   return (
     <Shell title={joining ? "Join a party" : `Lobby ${view.code}`} window={platform}
       sidebar={<Sidebar current={joining ? "join" : "lobby"} go={() => {}} party={joining || !isLive(view.status) ? null : view.code}
-        connection={inSession(view.status) ? playerConnection(view) : relayConnection(relay)} library={false} />}>
+        library={false} />}>
       {joining
         ? <JoinScreen code={view.code || (platform.joinCode ?? "")} name={view.name || (names?.load() ?? "")} view={view} mic={mic}
             onJoin={(code, name) => { names?.save(name); void port?.join(code, name); }} />

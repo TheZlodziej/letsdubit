@@ -12,3 +12,8 @@
 | client/ui sidebar, settings, player lobby | No status in the sidebar; Local server item; Connection group gone from Settings (Browser link base moves under Online); status in the player's lobby |
 
 Deviations:
+- Changing where to host while a party is open: the switch is off ("End your party first") instead of asking "End the party?". Stop in the Local server tab is off the same way while your party runs on it.
+- The local server keeps running when the mode changes away from Local; Stop or closing the app stops it.
+- Browser link base moved from Settings to Host a party, under Online, beside the relay address.
+- The relay watch (pinging the relay for the sidebar) is no longer used; its adapter stays for the joining task.
+- Several older tests changed in their own commits, with the reason: the sidebar status, the relay pings, the Connection group, and "Check ... in Settings".

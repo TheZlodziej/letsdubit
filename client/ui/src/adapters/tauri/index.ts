@@ -5,9 +5,9 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
-import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, TakesPort, WindowPort } from "../../ports";
+import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus } from "../../ports";
 import { VIDEO_EXTENSIONS } from "../../ports";
-import { browserClipboard, browserMic, browserMicChoice } from "../browser";
+import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice } from "../browser";
 
 /** The Rust side may be older than this UI: fill in fields it does not send. */
 function withWeb(p: Profile | null): Profile | null {
@@ -20,8 +20,17 @@ const profile: ProfilePort = {
   newComputerId: async () => withWeb(await invoke<Profile>("profile_new_id"))!,
 };
 
+const server: LocalServerPort = {
+  status: () => invoke<ServerStatus>("server_status"),
+  start: (port) => invoke<ServerStatus>("server_start", { port }),
+  stop: () => invoke("server_stop"),
+  disconnect: (id) => invoke("server_disconnect", { id }),
+  logs: () => invoke<LogLine[]>("server_logs"),
+  clearLogs: () => invoke("server_clear_logs"),
+};
+
 const host: HostPort = {
-  start: () => invoke("host_start"),
+  start: (relay) => invoke("host_start", { relay }),
   remove: (peer) => invoke("host_remove", { peer }),
   subscribe(listener) {
     let stopped = false;
@@ -135,5 +144,5 @@ const speech: SpeechPort = {
 
 export function tauriPlatform(): Platform {
   const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
-  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech };
+  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), server, defaultRelay: () => invoke<string>("defaults_relay"), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech };
 }

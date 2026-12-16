@@ -1,22 +1,17 @@
 import { useState, type MouseEvent } from "react";
 import { Icon, type IconName } from "./Icon";
 
-export type Place = "projects" | "videos" | "host" | "join" | "settings" | "lobby" | "record" | "result";
-
-export interface Connection {
-  label: string;
-  /** CSS colour of the status dot. */
-  dot: string;
-}
+export type Place = "projects" | "videos" | "host" | "join" | "server" | "settings" | "lobby" | "record" | "result";
 
 interface Props {
   current: Place;
   go: (p: Place) => void;
   /** "KXR-428" while in a party. */
   party: string | null;
-  connection: Connection;
   /** Library and Settings: desktop only. */
   library?: boolean;
+  /** Shows the Local server item (DUB-22). */
+  server?: boolean;
   /** Places that are off for now, with why (shown as the tooltip). */
   off?: Partial<Record<Place, string>>;
 }
@@ -37,8 +32,8 @@ function Item({ place, label, icon, current, go, open, disabled = false, off }:
   );
 }
 
-/** App sidebar from the canvas (H1, H4): library, the current party, status, settings. */
-export function Sidebar({ current, go, party, connection, library = true, off }: Props) {
+/** App sidebar from the canvas (H1, H4): library, the current party, settings. No connection status (DUB-22). */
+export function Sidebar({ current, go, party, library = true, server = false, off }: Props) {
   // A phone-sized window starts with the sidebar collapsed (DUB-18: the browser player didn't fit).
   const [open, setOpen] = useState(() => typeof window === "undefined" || !window.matchMedia?.(NARROW).matches);
   const common = { current, go, open, off };
@@ -56,6 +51,7 @@ export function Sidebar({ current, go, party, connection, library = true, off }:
           <Item place="videos" label="Dubbed videos" icon="videos" {...common} />
           <Item place="host" label="Host a party" icon="users" {...common} />
           <Item place="join" label="Join a party" icon="join" {...common} />
+          {server && <Item place="server" label="Local server" icon="server" {...common} />}
         </>
       )}
       {party && (
@@ -67,10 +63,6 @@ export function Sidebar({ current, go, party, connection, library = true, off }:
         </>
       )}
       <span style={{ flex: 1 }} />
-      <div role="status" className="sbi" aria-label={connection.label} title={connection.label} style={{ cursor: "default" }}>
-        <span className="sb-dot-box"><span className="sb-dot" style={{ background: connection.dot }} /></span>
-        <span hidden={!open} style={{ color: "var(--text-2)" }}>{connection.label}</span>
-      </div>
       {library && <Item place="settings" label="Settings" icon="settings" {...common} />}
     </nav>
   );

@@ -51,8 +51,8 @@ export interface LobbyView {
 
 /** The host's lobby (desktop only). */
 export interface HostPort {
-  /** Host a party; also Try again and Host a new party. */
-  start(): Promise<void>;
+  /** Host a party on this relay (the local server or the Online one); also Try again and Host a new party. */
+  start(relayUrl: string): Promise<void>;
   /** Removes a player from the party. */
   remove(peer: number): Promise<void>;
   /** Calls back now and on every change; returns an unsubscribe function. */
@@ -348,6 +348,54 @@ export interface TakesPort {
   audioUrl(project: string, line: string): Promise<string>;
 }
 
+/** Where to host a party (DUB-22). */
+export type Hosting = "alone" | "local" | "online";
+
+/** The hosting choice, remembered on this computer. */
+export interface HostingChoice {
+  load(): Hosting | null;
+  save(h: Hosting): void;
+}
+
+/** Someone connected to the local server. */
+export interface ServerPerson {
+  id: number;
+  /** Empty while connecting (not in a lobby yet). */
+  name: string;
+  role: "host" | "player" | "connecting";
+  device: Device;
+  address: string;
+  /** Milliseconds since 1970. */
+  since: number;
+}
+
+export interface ServerStatus {
+  running: boolean;
+  port: number;
+  /** Listening on IPv4 only: this computer has no IPv6. */
+  ipv6Off: boolean;
+  /** ws:// addresses players can type. */
+  addresses: string[];
+  people: ServerPerson[];
+}
+
+export interface LogLine {
+  /** Milliseconds since 1970. */
+  at: number;
+  text: string;
+}
+
+/** The local server on this computer (DUB-22). */
+export interface LocalServerPort {
+  status(): Promise<ServerStatus>;
+  /** Fails with the reason, e.g. "Port 7777 is in use, pick another". */
+  start(port: number): Promise<ServerStatus>;
+  stop(): Promise<void>;
+  disconnect(id: number): Promise<void>;
+  logs(): Promise<LogLine[]>;
+  clearLogs(): Promise<void>;
+}
+
 export interface Platform {
   device: Device;
   clipboard: ClipboardPort;
@@ -363,6 +411,10 @@ export interface Platform {
   takes?: TakesPort;
   picker?: PickerPort;
   speech?: SpeechPort;
+  hosting?: HostingChoice;
+  server?: LocalServerPort;
+  /** The Online relay the deployment ships with ("" when none). */
+  defaultRelay?: () => Promise<string>;
   /** The relay a browser uses (desktop takes it from the profile). */
   relayUrl?: string;
   /** From a join link (/j/KXR-428). */

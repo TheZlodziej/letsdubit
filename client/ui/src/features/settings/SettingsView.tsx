@@ -4,7 +4,7 @@ import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort } from "../../ports";
 import { FolderField, ThemeField } from "./fields";
 import { SpeechModel } from "../speech/SpeechModel";
-import { checkName, checkRelay, checkWeb, nameMessage, relayMessage, webMessage } from "../profile/rules";
+import { checkName, nameMessage } from "../profile/rules";
 import { MicField } from "../join/JoinScreen";
 import type { Mic } from "../player";
 
@@ -28,19 +28,13 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
   onSetup?: () => void;
 }) {
   const [name, setName] = useState(profile.name);
-  const [relay, setRelay] = useState(profile.relayUrl);
-  // Older profiles (and older desktop builds) have no link base.
-  const [web, setWeb] = useState(profile.webUrl ?? "");
   // What was last saved: leaving right after Save never asks.
-  const [kept, setKept] = useState(() => ({ name: profile.name, relayUrl: profile.relayUrl, webUrl: profile.webUrl ?? "", theme: profile.theme }));
+  const [kept, setKept] = useState(() => ({ name: profile.name, theme: profile.theme }));
   const [theme, setTheme] = useState(profile.theme);
   const [status, setStatus] = useNote();
   const [saving, setSaving] = useState(false);
   const nameErr = checkName(name);
-  // No relay is fine: the setup wizard doesn't ask for one (DUB-21).
-  const relayErr = relay.trim() === "" ? null : checkRelay(relay);
-  const webErr = checkWeb(web);
-  const dirty = name.trim() !== kept.name || relay.trim() !== kept.relayUrl || web.trim() !== kept.webUrl || theme !== kept.theme;
+  const dirty = name.trim() !== kept.name || theme !== kept.theme;
 
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
@@ -48,16 +42,15 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!dirty || nameErr || relayErr || webErr) return;
+    if (!dirty || nameErr) return;
     setSaving(true);
     onDirty(false); // Save was pressed: leaving now, mid-save, should not ask
     try {
-      const draft = { name: name.trim(), relayUrl: relay.trim(), webUrl: web.trim().replace(/\/+$/, ""), theme };
+      // The relay address lives in Host a party now (DUB-22): keep what the profile has.
+      const draft = { name: name.trim(), relayUrl: profile.relayUrl, webUrl: profile.webUrl ?? "", theme };
       await save(draft);
-      setKept(draft);
-      setName(name.trim());
-      setRelay(relay.trim());
-      setWeb(draft.webUrl);
+      setKept({ name: draft.name, theme });
+      setName(draft.name);
       setStatus("Saved");
     } catch (err) {
       setStatus(`Couldn't save: ${String(err)}`, PROBLEM_MS);
@@ -95,20 +88,6 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
             </span>
           </div>
         </Group>
-        <Group id="g-conn" title="Connection">
-          <div>
-            <label className="ilb" htmlFor="s-relay">Relay server</label>
-            <input id="s-relay" className="fld mono" type="url" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={relay}
-              aria-invalid={!!relayErr || undefined} onChange={(e) => setRelay(e.target.value)} />
-            {relayErr && <span className="err">{relayMessage[relayErr]}</span>}
-          </div>
-          <div>
-            <label className="ilb" htmlFor="s-web">Browser link base</label>
-            <input id="s-web" className="fld mono" type="url" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={web}
-              placeholder="https://dub.example.net" aria-invalid={!!webErr || undefined} onChange={(e) => setWeb(e.target.value)} />
-            {webErr && <span className="err">{webMessage[webErr]}</span>}
-          </div>
-        </Group>
         {mic && (
           <Group id="g-mic" title="Audio">
             <MicField mic={mic} />
@@ -142,7 +121,7 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
       <footer className="footer">
         {onBack && <button type="button" className="tb" onClick={onBack}><Icon name="back" />{backTo}</button>}
         <div role="status" className="footer-status">{status}</div>
-        <button type="submit" className="btn pri" disabled={!dirty || !!nameErr || !!relayErr || !!webErr || saving}>Save</button>
+        <button type="submit" className="btn pri" disabled={!dirty || !!nameErr || saving}>Save</button>
       </footer>
     </form>
   );
