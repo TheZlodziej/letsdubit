@@ -29,3 +29,12 @@ Two copies on a local server on port 7791: starting the server made code VGW-832
 - Back: each view change is a history entry (`useBackNav`); a Back arrow in the title bar while there is somewhere to go back to.
 
 Checked in the app: Interface `*`, the running icon, Stop enabled at 30 px with an empty party, no address in the lobby, Online picked with the empty party left, Back returned to Local server, Stop worked. No console errors. Screenshots: [local-server.png](local-server.png), [lobby.png](lobby.png).
+
+## Third round (Jakub, 16 Dec 23:32 and 23:34)
+
+- Stop asks in a confirm dialog when anyone but you is on the server (it was locked before).
+- The log fills the main pane; the settings and Start (which turns into Stop) are in the right pane. No splitter above the log.
+- The log follows new lines while you are at its end.
+- The party code is a button that copies it.
+
+Checked in the app: settings on the right, Start became Stop, clicking the code said Code copied, the log stayed at its end, Stop asked listing Sam and then stopped. No console errors. Screenshot: [stop-dialog.png](stop-dialog.png).

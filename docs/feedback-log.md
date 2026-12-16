@@ -2,6 +2,14 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, 23:32 and 23:34 (Jakub, DUB-25)
+
+- Stop with people on the server asks in a confirm dialog who will be disconnected; with only you, it stops at once.
+- The log fills the main pane; Interface, Port and Start are in the right pane, and Start turns into Stop in the same place.
+- The log follows new lines unless you scrolled up.
+- Clicking the party code copies it ("Code copied").
+- Tests: `tests/ui/server-panel-feedback.test.tsx` (third round, Party code), plus the changed tests.
+
 ## 16 Dec, 23:06 (Jakub, DUB-25)
 
 - New code with people connected asks in a confirm dialog: "Make a new code?", "These people will be disconnected:" and a list of them, with Make a new code and Cancel (Cancel has focus). Test: `tests/ui/lobby-server-feedback.test.tsx`.
