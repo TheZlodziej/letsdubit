@@ -13,7 +13,7 @@ import { App } from "../../client/ui/src/App";
 import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import { peaks } from "../../client/ui/src/features/record/peaks";
 import type { Project, Script } from "../../client/ui/src/ports";
-import { desktop, desktopPlayer, FakeMic, FakeProjects, FakeTakes } from "./fakes/platform";
+import { desktop, desktopPlayer, FakeMic, FakeProjects, FakeTakes, hostingDesktop, JAKUB } from "./fakes/platform";
 
 const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
 const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Date.now(), state: "ready", percent: null };
@@ -168,9 +168,9 @@ describe("The character you record (DUB-26)", () => {
     expect(current().textContent).toContain("Hold the course");
     fireEvent.click(button(/^Next line/));
     await waitFor(() => expect(current().textContent).toContain("Seal it"));
-    s.takes.seed("p", "c", "recorded", 20_000);
-    fireEvent.click(items()[1]);
-    await waitFor(() => expect(button(/^Next line/).disabled).toBe(false));
+    fireEvent.click(button(/^Record/));
+    tick(17); tick(20); tick(22.5);
+    await waitFor(() => expect(s.takes.saved).toHaveLength(1));
     fireEvent.click(button(/^Next line/));
     await waitFor(() => expect(filter.value).toBe("b"));
     expect(current().textContent).toContain("Nobody touches");
@@ -211,12 +211,12 @@ describe("Leaving Record (DUB-26)", () => {
 
   it("dubbing alone: Host a party in Record asks, then goes back", async () => {
     await dubAlone();
-    fireEvent.click(within(list()).getByRole("button", { name: "Back to Host a party" }));
+    fireEvent.click(button("Back to Host a party"));
     const ask = screen.getByRole("alertdialog", { name: "Stop dubbing?" });
     expect(ask.textContent).toContain("A take you're recording is lost. Kept takes stay in the project.");
     fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
     expect(items()).toHaveLength(3);
-    fireEvent.click(within(list()).getByRole("button", { name: "Back to Host a party" }));
+    fireEvent.click(button("Back to Host a party"));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Stop dubbing" }));
     await screen.findByRole("button", { name: "Start recording" });
     expect(screen.queryByRole("navigation", { name: "Your lines" })).toBeNull();
@@ -231,17 +231,18 @@ describe("Leaving Record (DUB-26)", () => {
   });
 
   it("hosting: leaving the recording asks, then ends it for everyone", async () => {
-    const d = desktop();
-    const p = parts();
+    const d = hostingDesktop(JAKUB, "online");
     d.projects.rows = [PILOT];
     d.projects.scripts.p = SCRIPT;
-    render(<App platform={{ ...d.platform, takes: p.takes, mic: p.mic }} />);
+    render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    await screen.findByRole("option", { name: "Pilot" });
-    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
-    act(() => d.host.emit({ status: "open", code: "KXR-428", joinLink: null, players: [{ peer: 2, name: "Ola", device: "browser", connected: true, micReady: true }],
-      cast: [{ id: "v", part: { kind: "player", name: "Ola" }, clips: { sent: 2, failed: 0, total: 2 } }, { id: "b", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 } }] }));
-    const go = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
+    fireEvent.change(await screen.findByLabelText("Project"), { target: { value: "p" } });
+    await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
+    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [{ peer: 1, name: "Ola", device: "desktop", connected: true, micReady: true }], cast: [
+      { id: "v", part: { kind: "player", name: "Ola" }, clips: { sent: 2, failed: 0, total: 2 }, kept: 0 },
+      { id: "b", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 0 },
+    ] }));
+    const go = screen.getByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(go.disabled).toBe(false));
     fireEvent.click(go);
     await screen.findByRole("row", { name: /Vela/ });
