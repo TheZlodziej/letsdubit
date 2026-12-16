@@ -108,7 +108,7 @@ describe("hosting a party (H4)", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
     fireEvent.click(await screen.findByRole("button", { name: "Generate a code" }));
     act(() => d.host.emit({ status: "unreachable" }));
-    expect(await screen.findByText(`Can't reach the relay at ${JAKUB.relayUrl}. Check the address in Settings.`)).toBeTruthy();
+    expect(await screen.findByText(`Can't reach the relay at ${JAKUB.relayUrl}. Check the address above.`)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(d.host.starts).toBe(2);
   });
@@ -123,16 +123,12 @@ describe("hosting a party (H4)", () => {
 });
 
 describe("Hosting waits for a code (Jakub, 16 Dec)", () => {
-  it("\"make the user press a button like Generate a code and that will actually open a party\"; the relay is still pinged for the status", async () => {
+  it("\"make the user press a button like Generate a code and that will actually open a party\"", async () => {
     const d = desktop();
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
     expect(d.host.starts).toBe(0);
     expect(screen.queryByText("Lobby code")).toBeNull();
-    // Not hosting: the sidebar shows what the relay's pings say.
-    expect(d.relay.watching.length).toBeGreaterThan(0);
-    act(() => d.relay.on!("online"));
-    expect(screen.getByText("Connected")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Generate a code" }));
     expect(d.host.starts).toBe(1);
     act(() => d.host.emit(OPEN));

@@ -149,9 +149,9 @@ describe("Settings sections: title on the left, the fields under it on the right
     const { container } = render(createElement(App, { platform: d.platform }));
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     const sections = [...container.querySelectorAll("section.set-group")];
-    expect(sections.map((s) => s.querySelector("h2")?.textContent)).toEqual(["Profile", "Connection", "Audio", "Appearance", "Storage", "Lines recognition", "Setup"]);
+    expect(sections.map((s) => s.querySelector("h2")?.textContent)).toEqual(["Profile", "Audio", "Appearance", "Storage", "Lines recognition", "Setup"]);
     expect(sections.map((s) => [...s.querySelectorAll(".set-fields > div > .ilb")].map((l) => l.textContent))).toEqual(
-      [["Name", "Computer ID"], ["Relay server", "Browser link base"], ["Microphone"], ["Theme"], ["Projects folder"], ["Lines recognition model"], ["Setup wizard"]]);
+      [["Name", "Computer ID"], ["Microphone"], ["Theme"], ["Projects folder"], ["Lines recognition model"], ["Setup wizard"]]);
     expect(container.querySelector(".set-table, .set-desc")).toBeNull();
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\.set-group\{[^}]*display:grid;grid-template-columns:\d+px/);
@@ -269,18 +269,19 @@ describe("Copying the code keeps the lobby layout; the status bar says Copied (D
   });
 });
 
+// DUB-22: the browser link base moved from Settings to Host a party, under Online.
 describe("Copy browser link's base is a setting, filled in from the build (DUB-15)", () => {
   it("shows the build's web app address and saves a new one", async () => {
     const d = desktop();
     render(createElement(App, { platform: d.platform }));
-    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    const web = screen.getByLabelText("Browser link base") as HTMLInputElement;
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    const web = await screen.findByLabelText("Browser link base") as HTMLInputElement;
     expect(web.value).toBe("http://localhost:8080");
     fireEvent.change(web, { target: { value: "ws://localhost:7777" } });
     expect(screen.getByText("Use an address that starts with http:// or https://")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /Generate a code/ }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(web, { target: { value: "https://party.example.net" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: /Generate a code/ }));
     await waitFor(() => expect(d.profile.saved.at(-1)?.webUrl).toBe("https://party.example.net"));
   });
 });
@@ -292,8 +293,10 @@ describe("Settings opens even when the saved profile has no browser link base (D
     d.profile.current = old as typeof JAKUB;
     render(createElement(App, { platform: d.platform }));
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    expect((await screen.findByLabelText("Browser link base") as HTMLInputElement).value).toBe("");
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
     expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("link", { name: "Host a party" }));
+    expect((await screen.findByLabelText("Browser link base") as HTMLInputElement).value).toBe("");
   });
 });
 
@@ -315,7 +318,7 @@ describe("Leaving Settings right after Save does not ask (DUB-15)", () => {
     d.profile.save = async (draft) => ({ ...(await save(draft)), webUrl: "" });
     render(createElement(App, { platform: d.platform }));
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    fireEvent.change(screen.getByLabelText("Browser link base"), { target: { value: "https://party.example.net" } });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Kuba" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText("Saved");
     fireEvent.click(screen.getByRole("link", { name: "Projects" }));
@@ -347,7 +350,8 @@ describe("The leave dialog leaves the title bar free, so the window can still be
   });
 });
 
-describe("After the host removes you, the sidebar shows the relay, not Offline, and no party (DUB-15)", () => {
+// DUB-22: the sidebar has no connection status any more; it still drops the party.
+describe("After the host removes you, the sidebar shows no party (DUB-15)", () => {
   it("desktop player", async () => {
     const d = desktopPlayer();
     render(createElement(App, { platform: d.platform }));
@@ -357,7 +361,6 @@ describe("After the host removes you, the sidebar shows the relay, not Offline, 
     act(() => d.player.emit({ status: "ended", ended: "kicked" }));
     expect(await screen.findByText("The host removed you from the party.")).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "App" });
-    expect(nav.textContent).toContain("Connected");
     expect(nav.textContent).not.toContain("Offline");
     expect(nav.textContent).not.toContain("Party YMG-548");
   });
@@ -370,7 +373,6 @@ describe("After the host removes you, the sidebar shows the relay, not Offline, 
     act(() => b.player.emit({ status: "ended", ended: "kicked" }));
     expect(await screen.findByText("The host removed you from the party.")).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "App" });
-    expect(nav.textContent).toContain("Connected");
     expect(nav.textContent).not.toContain("Party YMG-548");
   });
 });
@@ -379,19 +381,17 @@ describe("The browser link base drops a trailing slash when saved, as the app st
   it("shows and saves it without the slash", async () => {
     const d = desktop();
     render(createElement(App, { platform: d.platform }));
-    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    fireEvent.change(screen.getByLabelText("Browser link base"), { target: { value: "https://party.example.net/" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("Saved");
-    expect(d.profile.saved.at(-1)?.webUrl).toBe("https://party.example.net");
-    expect((screen.getByLabelText("Browser link base") as HTMLInputElement).value).toBe("https://party.example.net");
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    fireEvent.change(await screen.findByLabelText("Browser link base"), { target: { value: "https://party.example.net/" } });
+    fireEvent.click(screen.getByRole("button", { name: /Generate a code/ }));
+    await waitFor(() => expect(d.profile.saved.at(-1)?.webUrl).toBe("https://party.example.net"));
   });
 });
 
 describe("The host's status bar says when the connection drops (DUB-15)", () => {
   it.each([
     ["reconnecting", "Connection lost. Reconnecting…"],
-    ["unreachable", "Can't reach the relay server. Check it in Settings."],
+    ["unreachable", "Can't reach the relay server. Check its address."],
   ] as const)("%s", (status, text) => {
     const { container } = render(createElement(LobbyScreen, {
       view: { status, code: "KXR-428", joinLink: null, players: [] },

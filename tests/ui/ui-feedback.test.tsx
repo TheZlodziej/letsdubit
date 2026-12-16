@@ -29,9 +29,9 @@ describe("host lobby", () => {
 
   it("shows no status words for people, and no printed URL", async () => {
     await hosting();
-    for (const word of ["Mic ready", "Connected", "Disconnected", "Ready"]) {
-      expect(within(screen.getByRole("complementary", { name: "Lobby" })).queryByText(word), word).toBeNull();
-    }
+    // The party's own connection shows in the panel's header (DUB-22); people rows have no status words.
+    const rows = [...screen.getByRole("complementary", { name: "Lobby" }).querySelectorAll(".person")].map((r) => r.textContent).join(" ");
+    for (const word of ["Mic ready", "Connected", "Disconnected", "Ready"]) expect(rows, word).not.toContain(word);
     expect(screen.queryByText(/dub\.example\.net/)).toBeNull();
     expect(screen.getByRole("button", { name: "Copy browser link" })).toBeTruthy();
   });

@@ -58,28 +58,5 @@ describe("relay status from launch", () => {
   });
 });
 
-describe("the sidebar shows the relay status with no lobby", () => {
-  it("desktop: watches the profile's relay and shows Connected", async () => {
-    vi.useRealTimers();
-    const d = desktop(JAKUB);
-    render(<App platform={d.platform} />);
-    await screen.findByRole("link", { name: "Projects" });
-    await waitFor(() => expect(d.relay.watching).toEqual([JAKUB.relayUrl]));
-    act(() => d.relay.on?.("connecting"));
-    expect(screen.getByText("Connecting")).toBeTruthy();
-    act(() => d.relay.on?.("online"));
-    expect(screen.getByText("Connected")).toBeTruthy();
-    act(() => d.relay.on?.("offline"));
-    expect(screen.getByText("Offline")).toBeTruthy();
-  });
-
-  it("browser: watches the web client's relay and shows Connected", async () => {
-    vi.useRealTimers();
-    const b = browser("KXR-428");
-    render(<App platform={b.platform} />);
-    await screen.findByRole("button", { name: "Join party" });
-    expect(b.relay.watching).toEqual(["ws://party.test/relay"]);
-    act(() => b.relay.on?.("online"));
-    expect(screen.getByText("Connected")).toBeTruthy();
-  });
-});
+// The sidebar no longer shows the relay's status (DUB-22, Jakub 16 Dec: "Connection status should not
+// appear on the bar anymore"); hosting-modes.test.tsx checks it shows in the party tab instead.
