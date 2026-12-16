@@ -64,14 +64,19 @@ describe("Local server tab, second round (DUB-25)", () => {
     expect(screen.queryByRole("separator", { name: "Resize server settings" })).toBeNull();
   });
 
-  it("the status has its own icon for running and stopped", async () => {
+  // Simpler icons (Jakub, 16 Dec 23:56): a circle with one mark, two shapes at most.
+  it("the status has its own simple icon for running and stopped", async () => {
     const d = hostingDesktop();
     await openServerTab(d);
     const side = await screen.findByRole("complementary", { name: "Server" });
-    expect(within(side).getByRole("status").querySelector('[data-icon="server-off"]')).toBeTruthy();
+    const off = within(side).getByRole("status").querySelector('[data-icon="stopped"]')!;
+    expect(off).toBeTruthy();
+    expect(off.children.length).toBeLessThanOrEqual(2);
     fireEvent.click(btn("Start"));
     await within(side).findByText("Running");
-    expect(within(side).getByRole("status").querySelector('[data-icon="server-on"]')).toBeTruthy();
+    const on = within(side).getByRole("status").querySelector('[data-icon="running"]')!;
+    expect(on).toBeTruthy();
+    expect(on.children.length).toBeLessThanOrEqual(2);
   });
 
   it("Stop is a plain danger button: full width, the usual height", async () => {
@@ -87,27 +92,10 @@ describe("Local server tab, second round (DUB-25)", () => {
     expect(css).not.toContain(".btn-stop");
   });
 
-  it("the interface is * (every interface) unless you type one", async () => {
-    const d = hostingDesktop();
-    await openServerTab(d);
-    const iface = screen.getByLabelText("Interface") as HTMLInputElement;
-    expect(iface.value).toBe("*");
-    fireEvent.click(btn("Start"));
-    await waitFor(() => expect(d.server.ifaces).toEqual(["*"]));
-  });
-
-  it("a typed interface is used, the code is made on it, and a wrong one says why", async () => {
-    const d = hostingDesktop(JAKUB, "online");
-    await openServerTab(d);
-    const iface = screen.getByLabelText("Interface") as HTMLInputElement;
-    fireEvent.change(iface, { target: { value: "my laptop" } });
-    expect(screen.getByText("Use * or an IP address, like 192.168.1.20")).toBeTruthy();
-    expect(btn("Start").disabled).toBe(true);
-    fireEvent.change(iface, { target: { value: "192.168.1.20" } });
-    fireEvent.click(btn("Start"));
-    await waitFor(() => expect(d.server.ifaces).toEqual(["192.168.1.20"]));
-    await waitFor(() => expect(d.host.started).toEqual(["ws://192.168.1.20:7777"]));
-    expect(iface.disabled).toBe(true);
+  // The Interface field is gone (Jakub, 16 Dec 23:56): the server listens on every interface.
+  it("has no Interface field", async () => {
+    await openServerTab(hostingDesktop());
+    expect(screen.queryByLabelText("Interface")).toBeNull();
   });
 });
 
@@ -158,7 +146,6 @@ describe("Local server tab, third round (DUB-25)", () => {
     const d = hostingDesktop();
     await openServerTab(d);
     const side = await screen.findByRole("complementary", { name: "Server" });
-    expect(within(side).getByLabelText("Interface")).toBeTruthy();
     expect(within(side).getByLabelText("Port")).toBeTruthy();
     const start = within(side).getByRole("button", { name: "Start" });
     expect(start.classList.contains("srv-go")).toBe(true);

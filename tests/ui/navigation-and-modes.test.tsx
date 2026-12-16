@@ -18,7 +18,7 @@ describe("An empty party locks nothing (DUB-25)", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
     await h1("Local server");
     fireEvent.click(btn("Start"));
-    await waitFor(() => expect(d.host.started).toEqual(["ws://127.0.0.1:7777"]));
+    await waitFor(() => expect(d.host.started).toEqual(["ws://127.0.0.1:6767"]));
     act(() => d.host.emit(OPEN));
     fireEvent.click(screen.getByRole("link", { name: "Lobby" }));
     await screen.findByRole("radiogroup", { name: "Where to host" });

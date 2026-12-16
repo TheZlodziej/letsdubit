@@ -81,18 +81,18 @@ describe("Where to host (DUB-22)", () => {
     render(<App platform={d.platform} />);
     await openServerTab();
     const port = screen.getByLabelText("Port") as HTMLInputElement;
-    expect(port.value).toBe("7777");
-    d.server.failStart = "Port 7777 is in use, pick another";
+    // 6767 by default (Jakub, 16 Dec 23:56).
+    expect(port.value).toBe("6767");
+    d.server.failStart = "Port 6767 is in use, pick another";
     fireEvent.click(btn("Start"));
-    expect(await screen.findByText("Port 7777 is in use, pick another")).toBeTruthy();
+    expect(await screen.findByText("Port 6767 is in use, pick another")).toBeTruthy();
     fireEvent.change(port, { target: { value: "7788" } });
     fireEvent.click(btn("Start"));
     expect(await screen.findByText("Running")).toBeTruthy();
-    expect(d.server.started).toEqual([7777, 7788]);
-    expect(screen.getByDisplayValue("ws://192.168.1.20:7788")).toBeTruthy();
-    expect(screen.getByDisplayValue("ws://[fd00::20]:7788")).toBeTruthy();
-    fireEvent.click(btn("Copy ws://[fd00::20]:7788"));
-    await waitFor(() => expect(d.clipboard.text).toBe("ws://[fd00::20]:7788"));
+    expect(d.server.started).toEqual([6767, 7788]);
+    // One address: the port field's mask, copied with the button next to it (Jakub, 16 Dec 23:56).
+    fireEvent.click(btn("Copy server address"));
+    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7788"));
     fireEvent.click(btn("Stop"));
     expect(await screen.findByText("Stopped")).toBeTruthy();
   });

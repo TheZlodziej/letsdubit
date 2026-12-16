@@ -115,7 +115,8 @@ describe("Local server tab (DUB-25)", () => {
     const side = await screen.findByRole("complementary", { name: "Server" });
     expect(within(side).getByRole("status").textContent).toContain("Running");
     expect(within(side).getByRole("status").querySelector("svg")).toBeTruthy();
-    expect(within(side).getByDisplayValue("ws://192.168.1.20:7777")).toBeTruthy();
+    // The address is the port field's mask, with Copy next to it (Jakub, 16 Dec 23:56).
+    expect(within(side).getByText("ws://192.168.1.20:")).toBeTruthy();
     const stop = within(side).getByRole("button", { name: "Stop" });
     // A plain danger button since Jakub's 23:05 feedback (server-panel-feedback.test.tsx).
     expect(stop.classList.contains("danger")).toBe(true);
