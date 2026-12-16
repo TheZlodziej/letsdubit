@@ -22,7 +22,7 @@ const profile: ProfilePort = {
 
 const server: LocalServerPort = {
   status: () => invoke<ServerStatus>("server_status"),
-  start: (port, iface) => invoke<ServerStatus>("server_start", { port, iface: iface ?? "*" }),
+  start: (port) => invoke<ServerStatus>("server_start", { port }),
   stop: () => invoke("server_stop"),
   disconnect: (id) => invoke("server_disconnect", { id }),
   logs: () => invoke<LogLine[]>("server_logs"),

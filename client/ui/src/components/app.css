@@ -302,10 +302,13 @@ progress{accent-color:var(--primary);height:6px}
 .btn.danger{background:var(--rec-bg);border-color:var(--rec-line);color:var(--rec-text)}
 .btn.danger:hover{border-color:var(--rec);color:var(--rec-text)}
 .srv-top .srv-go{width:100%;justify-content:center}
-.srv-fields{display:grid;grid-template-columns:minmax(0,1fr) 90px;gap:8px}
-.srv-fields .fld{width:100%;box-sizing:border-box}
 .srv-icon{display:inline-flex}
 .srv-url{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.fld-mask{display:flex;align-items:center;gap:0;padding-right:0}
+.fld-mask[data-disabled]{opacity:.7}
+.fld-pre{color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.fld-mask input{flex:1;min-width:48px;width:100%;background:none;border:0;padding:0;color:var(--text);font:inherit;outline:0}
+.fld-mask:focus-within{border-color:var(--primary)}
 .srv-person{height:auto;min-height:44px;padding-top:6px;padding-bottom:6px}
 .srv-who{display:flex;flex-direction:column;gap:2px;min-width:0}
 /* Export (DUB-13, canvas H6) */

@@ -4,7 +4,6 @@ import { Icon } from "../../components/Icon";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { Splitter } from "../editor/Splitter";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { ALL, ifaceError, localUrl } from "./address";
 
 /** How often the tab asks the server who is connected and what it logged. */
 const POLL_MS = 1500;
@@ -37,7 +36,7 @@ function since(ms: number, now: number) {
 
 const personName = (p: ServerPerson) => (p.role === "connecting" ? "Connecting…" : p.role === "host" ? `${p.name} (host)` : p.name);
 
-const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 64px 30px" };
+const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 96px 30px" };
 
 /** H7 Local server (DUB-22, redesigned in DUB-25): the log fills the main pane; status, settings, Start or Stop, addresses and who is connected on the right. */
 export function LocalServerScreen({ server, clipboard, status, setStatus, refresh, onStopping, onStarted }: {
@@ -48,10 +47,8 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
   /** The server started (DUB-25: a code is made on it). */
   onStarted?: (s: ServerStatus) => void;
 }) {
-  const [port, setPort] = useState("7777");
-  const [iface, setIface] = useState(ALL);
+  const [port, setPort] = useState("6767");
   useEffect(() => { if (status?.running) setPort(String(status.port)); }, [status?.running, status?.port]);
-  useEffect(() => { if (status?.running && status.iface) setIface(status.iface); }, [status?.running, status?.iface]);
   // The splitter (DUB-25): the right pane's width.
   const [sideW, setSideW] = useState(380);
   const [asking, setAsking] = useState(false);
@@ -68,7 +65,6 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
   const [lines, setLines] = useState<LogLine[]>([]);
   const [now, setNow] = useState(Date.now());
   const err = portError(port);
-  const ifaceErr = ifaceError(iface);
   const running = !!status?.running;
 
   useEffect(() => {
@@ -85,11 +81,11 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
 
   async function start(e: FormEvent) {
     e.preventDefault();
-    if (err || ifaceErr || busy || running) return;
+    if (err || busy || running) return;
     setBusy(true);
     setProblem("");
     try {
-      const s = await server.start(Number(port), iface.trim().replace(/^\[(.*)\]$/, "$1"));
+      const s = await server.start(Number(port));
       setStatus(s);
       onStarted?.(s);
     } catch (x) {
@@ -111,7 +107,9 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
   const people = status?.running ? status.people : [];
   // Everyone but you: Stop asks first when there is someone (DUB-25).
   const others = people.filter((p) => p.role !== "host").map((p) => p.name || p.address);
-  const addresses = running ? (status!.addresses.length ? status!.addresses : [localUrl(status!)]) : [];
+  // The address players type: this computer's, then the port (DUB-25).
+  const here = status?.here ?? "127.0.0.1";
+  const address = `ws://${here}:${running ? status!.port : port}`;
   return (
     <form className="form-page" aria-labelledby="srv-title" onSubmit={start}>
       <h1 id="srv-title" className="phd">Local server</h1>
@@ -132,37 +130,32 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
         <aside className="srv-side" aria-label="Server" style={{ width: sideW }}>
           <div className="srv-top">
             <span role="status" className="srv-state" data-running={running || undefined}>
-              <span className="srv-icon" style={{ color: running ? "var(--ok)" : "var(--muted)" }}><Icon name={running ? "server-on" : "server-off"} size={16} /></span>
+              <span className="srv-icon" style={{ color: running ? "var(--ok)" : "var(--muted)" }}><Icon name={running ? "running" : "stopped"} size={16} /></span>
               {running ? "Running" : "Stopped"}
             </span>
-            <div className="srv-fields">
-              <div>
-                <label className="ilb" htmlFor="srv-iface">Interface</label>
-                <input id="srv-iface" className="fld mono" value={iface} disabled={running} spellCheck={false}
-                  aria-invalid={!!ifaceErr || undefined} onChange={(e) => { setIface(e.target.value); setProblem(""); }} />
-              </div>
-              <div>
-                <label className="ilb" htmlFor="srv-port">Port</label>
-                <input id="srv-port" className="fld mono" inputMode="numeric" value={port} disabled={running}
-                  aria-invalid={!!err || undefined} onChange={(e) => { setPort(e.target.value); setProblem(""); }} />
-              </div>
+            <div>
+              <label className="ilb" htmlFor="srv-port">Port</label>
+              <span className="srv-url">
+                <span className="fld fld-mask mono" data-disabled={running || undefined}>
+                  <span className="fld-pre">ws://{here}:</span>
+                  <input id="srv-port" inputMode="numeric" value={port} disabled={running} spellCheck={false}
+                    aria-invalid={!!err || undefined} onChange={(e) => { setPort(e.target.value); setProblem(""); }} />
+                </span>
+                <button type="button" className="btn" aria-label="Copy server address" disabled={!running} onClick={() => void copy(address, "Address copied")}><Icon name="copy" size={14} />Copy</button>
+              </span>
             </div>
-            {ifaceErr && <span className="err">{ifaceErr}</span>}
             {err && <span className="err">{err}</span>}
             {problem && <span role="alert" className="err">{problem}</span>}
             {running
               ? <button type="button" className="btn danger srv-go" disabled={busy} onClick={() => (others.length ? setAsking(true) : void stop())}>
                   <Icon name="close" size={14} />Stop</button>
-              : <button type="submit" className="btn pri srv-go" disabled={!!err || !!ifaceErr || busy}><Icon name="play" size={14} />Start</button>}
-            {addresses.map((a) => (
-              <span key={a} className="srv-url">
-                <input className="fld mono" readOnly value={a} aria-label="Server address" />
-                <button type="button" className="btn" aria-label={`Copy ${a}`} onClick={() => void copy(a, "Address copied")}><Icon name="copy" size={14} />Copy</button>
-              </span>
-            ))}
+              : <button type="submit" className="btn pri srv-go" disabled={!!err || busy}><Icon name="play" size={14} />Start</button>}
           </div>
           <div className="phd"><span>Connected</span><span className="lbl mono" style={{ fontWeight: 400 }}>{people.length}</span></div>
           <div role="table" aria-label="Connected">
+            <div role="row" className="th" style={PEOPLE_COLS}>
+              <span role="columnheader">Name</span><span role="columnheader">Connected for</span><span role="columnheader" />
+            </div>
             {people.map((p) => (
               <div key={p.id} role="row" className="person srv-person" style={PEOPLE_COLS}>
                 <span role="cell" className="srv-who">
