@@ -161,6 +161,7 @@ mod tests {
         let state = GameMessage::LobbyState {
             host_name: "Jakub".into(),
             roles: vec![],
+            recording: false,
             players: vec![Person { peer: 1, name: "Ola".into(), device: Device::Browser, connected: true, mic_ready: false }],
         };
         let bytes = JsonCodec.encode(&state);
@@ -185,13 +186,14 @@ mod tests {
         let state = GameMessage::LobbyState {
             host_name: "Jakub".into(),
             players: vec![],
-            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()) }],
+            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()), kept: 0 }],
+            recording: false,
         };
         let bytes = JsonCodec.encode(&state);
         assert!(String::from_utf8(bytes.clone()).unwrap().contains(r##""roles":[{"name":"Vela","colour":"#A98BFF","lines":31,"playedBy":"Ola"}]"##));
         assert_eq!(JsonCodec.decode(&bytes), Some(state));
         let old = JsonCodec.decode(br#"{"type":"lobby_state","hostName":"Jakub","players":[]}"#);
-        assert_eq!(old, Some(GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: vec![] }));
+        assert_eq!(old, Some(GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: vec![], recording: false }));
     }
 
     /// DUB-10: a clip's announcement.
@@ -205,5 +207,23 @@ mod tests {
             r#"{"type":"clip","line":{"id":"1","character":"c1","startMs":2000,"endMs":3000,"text":"Hi"},"character":"Vela","leadMs":2000,"fileId":9}"#
         );
         assert_eq!(JsonCodec.decode(&bytes), Some(m));
+    }
+
+    /// DUB-12: a take's announcement, and recording and kept in the lobby.
+    #[test]
+    fn a_take_and_progress_round_trip() {
+        let m = GameMessage::Take { line: "2".into(), start_ms: 2100, file_id: 4 };
+        let bytes = JsonCodec.encode(&m);
+        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"take","line":"2","startMs":2100,"fileId":4}"#);
+        assert_eq!(JsonCodec.decode(&bytes), Some(m));
+        let state = GameMessage::LobbyState {
+            host_name: "Jakub".into(),
+            players: vec![],
+            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: None, kept: 12 }],
+            recording: true,
+        };
+        let bytes = JsonCodec.encode(&state);
+        assert!(String::from_utf8(bytes.clone()).unwrap().contains(r#""kept":12}],"recording":true"#));
+        assert_eq!(JsonCodec.decode(&bytes), Some(state));
     }
 }

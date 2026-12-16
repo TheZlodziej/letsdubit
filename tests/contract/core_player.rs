@@ -130,7 +130,7 @@ fn people_come_from_the_host() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
     let people = vec![Person { peer: 3, name: "Ola".into(), device: Device::Browser, connected: true, mic_ready: true }];
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: people.clone(), roles: vec![] }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: people.clone(), roles: vec![], recording: false }));
     assert_eq!(s.view().host_name.as_deref(), Some("Jakub"));
     assert_eq!(s.view().people, people);
 }
@@ -177,8 +177,8 @@ fn starting_a_new_join_keeps_the_mic_status() {
 fn the_cast_comes_from_the_host() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
-    let roles = vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()) }];
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: roles.clone() }));
+    let roles = vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()), kept: 0 }];
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: roles.clone(), recording: false }));
     assert_eq!(s.view().roles, roles);
 }
 
@@ -242,4 +242,41 @@ fn the_same_clip_twice_counts_once() {
     for f in clip_frames(&codec, "1", 5, b"clip") { s.frame(f); }
     for f in clip_frames(&codec, "1", 6, b"clip") { s.frame(f); }
     assert_eq!(s.view().clips, vec![("Vela".to_string(), 1)]);
+}
+
+/// DUB-12: a kept take goes to the host, announced, then in pieces.
+#[test]
+fn a_take_goes_to_the_host_in_pieces() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    let wav = vec![9u8; 300 * 1024];
+    let e = s.send_take("2", 2100, wav.clone());
+    let frames: Vec<&ClientFrame> = e.iter().map(|x| match x { Effect::Send(f) => f, _ => panic!("{x:?}") }).collect();
+    assert_eq!(frames.len(), 3);
+    let Some((Route::Host, GameMessage::Take { line, start_ms, file_id })) = sent_message(&codec, frames[0]) else { panic!() };
+    assert_eq!((line.as_str(), start_ms), ("2", 2100));
+    let mut a: Option<letsdubit_protocol::chunk::Assembler> = None;
+    for f in &frames[1..] {
+        let ClientFrame::Send { to: Route::Host, payload } = f else { panic!() };
+        let Ok(Payload::Chunk(c)) = Payload::decode(payload) else { panic!() };
+        assert_eq!(c.file_id, file_id);
+        a.get_or_insert_with(|| letsdubit_protocol::chunk::Assembler::new(&c)).add(c).unwrap();
+    }
+    assert_eq!(a.unwrap().finish().unwrap(), wav);
+}
+
+#[test]
+fn no_take_is_sent_before_joining() {
+    let codec = TableCodec::default();
+    let mut s = session(&codec);
+    assert_eq!(s.send_take("2", 0, vec![1]), vec![]);
+}
+
+#[test]
+fn recording_started_comes_from_the_host() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    assert!(!s.view().recording);
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: vec![], recording: true }));
+    assert!(s.view().recording);
 }
