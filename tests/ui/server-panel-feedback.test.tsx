@@ -79,11 +79,11 @@ describe("Local server tab, second round (DUB-25)", () => {
     await d.server.start(7777);
     await openServerTab(d);
     const stop = await within(await screen.findByRole("complementary", { name: "Server" })).findByRole("button", { name: "Stop" });
-    expect(stop.className).toBe("btn danger");
+    expect(stop.className).toBe("btn danger srv-go");
     expect(rule(".btn.danger")).toContain("color:var(--rec-text)");
     expect(rule(".btn.danger")).not.toContain("height");
-    expect(rule(".srv-top .btn.danger")).toContain("width:100%");
-    expect(rule(".srv-top .btn.danger")).not.toContain("height");
+    expect(rule(".srv-top .srv-go")).toContain("width:100%");
+    expect(rule(".srv-top .srv-go")).not.toContain("height");
     expect(css).not.toContain(".btn-stop");
   });
 
