@@ -3,7 +3,9 @@
 
 use letsdubit_protocol::{display_code, ClientFrame, ErrorCode, Payload, RelayFrame, Route, HOST};
 
-use crate::game::{Character, GameMessage, Part, Person, Role};
+use crate::game::{Character, GameMessage, LineInfo, Part, Person, Role};
+use letsdubit_protocol::chunk::split;
+use std::collections::{BTreeMap, BTreeSet};
 use crate::ports::Codec;
 use crate::profile::join_link;
 use crate::session::{backoff, Effect, Session};
@@ -36,6 +38,22 @@ pub struct LobbyView {
 pub struct Cast {
     pub character: Character,
     pub part: Part,
+    /// Clips of this character's lines sent to its player (DUB-10).
+    pub clips: ClipCount,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ClipCount {
+    pub sent: u32,
+    pub failed: u32,
+    pub total: u32,
+}
+
+/// A clip to make and send: this line, to this player (DUB-10).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wanted {
+    pub player: String,
+    pub line: LineInfo,
 }
 
 pub struct HostSession<C: Codec> {
@@ -49,12 +67,17 @@ pub struct HostSession<C: Codec> {
     lobby: Option<(String, String)>,
     players: Vec<Person>,
     cast: Vec<Cast>,
+    lines: Vec<LineInfo>,
+    /// Line ids sent, per player name.
+    sent: BTreeMap<String, BTreeSet<String>>,
+    failed: BTreeSet<String>,
+    next_file: u64,
     attempt: usize,
 }
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), attempt: 0 }
+        Self { install_id, relay_url, web_url: String::new(), host_name, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, attempt: 0 }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -74,8 +97,74 @@ impl<C: Codec> HostSession<C> {
             code: self.lobby.as_ref().map(|(c, _)| display_code(c)),
             join_link: self.lobby.as_ref().and_then(|(c, _)| join_link(&self.relay_url, &self.web_url, c)),
             players: self.players.clone(),
-            cast: self.cast.clone(),
+            cast: self.cast.iter().map(|c| Cast { clips: self.count(c), ..c.clone() }).collect(),
         }
+    }
+
+    fn count(&self, c: &Cast) -> ClipCount {
+        let ids: Vec<&String> = self.lines.iter().filter(|l| l.character == c.character.id).map(|l| &l.id).collect();
+        let sent = match &c.part {
+            Part::Player(n) => self.sent.get(n).map_or(0, |s| ids.iter().filter(|i| s.contains(**i)).count()),
+            _ => 0,
+        };
+        let failed = match &c.part {
+            Part::Player(_) => ids.iter().filter(|i| self.failed.contains(**i)).count(),
+            _ => 0,
+        };
+        ClipCount { sent: sent as u32, failed: failed as u32, total: ids.len() as u32 }
+    }
+
+    /// The picked project's lines (DUB-10).
+    pub fn set_lines(&mut self, lines: Vec<LineInfo>) {
+        self.lines = lines;
+    }
+
+    pub fn lines(&self) -> &[LineInfo] {
+        &self.lines
+    }
+
+    fn connected_peer(&self, name: &str) -> Option<u32> {
+        self.players.iter().find(|p| p.name == name && p.connected).map(|p| p.peer)
+    }
+
+    /// Clips not sent yet to a connected player, in line order.
+    pub fn wanted(&self) -> Vec<Wanted> {
+        if self.status != Status::Open {
+            return vec![];
+        }
+        let mut out = Vec::new();
+        for l in &self.lines {
+            let Some(Part::Player(name)) = self.cast.iter().find(|c| c.character.id == l.character).map(|c| &c.part) else { continue };
+            if self.connected_peer(name).is_none() || self.failed.contains(&l.id) || self.sent.get(name).is_some_and(|s| s.contains(&l.id)) {
+                continue;
+            }
+            out.push(Wanted { player: name.clone(), line: l.clone() });
+        }
+        out
+    }
+
+    /// Sends a line's clip to the player who plays it: the announcement, then
+    /// the pieces, to that player only. Nothing if they are away or do not
+    /// play that line.
+    pub fn send_clip(&mut self, player: &str, line: &str, lead_ms: u64, bytes: Vec<u8>) -> Vec<Effect> {
+        let Some(peer) = (if self.status == Status::Open { self.connected_peer(player) } else { None }) else { return vec![] };
+        let Some(l) = self.lines.iter().find(|l| l.id == line).cloned() else { return vec![] };
+        let Some(c) = self.cast.iter().find(|c| c.character.id == l.character && c.part == Part::Player(player.to_string())) else { return vec![] };
+        let character = c.character.name.clone();
+        let file_id = self.next_file;
+        self.next_file += 1;
+        let to = Route::Peer(peer);
+        let msg = GameMessage::Clip { line: l.clone(), character, lead_ms, file_id };
+        let mut fx = vec![Effect::Send(ClientFrame::Send { to, payload: Payload::Message(self.codec.encode(&msg)).encode() })];
+        fx.extend(split(file_id, &bytes).into_iter().map(|c| Effect::Send(ClientFrame::Send { to, payload: Payload::Chunk(c).encode() })));
+        self.sent.entry(player.to_string()).or_default().insert(l.id);
+        fx
+    }
+
+    /// The clip of this line could not be made; it is not wanted again until
+    /// its character's part changes.
+    pub fn clip_failed(&mut self, line: &str) {
+        self.failed.insert(line.to_string());
     }
 
     /// A project was picked: its characters, each played by nobody yet. A
@@ -83,7 +172,7 @@ impl<C: Codec> HostSession<C> {
     /// cast again changes nothing.
     pub fn set_cast(&mut self, characters: Vec<Character>) -> Vec<Effect> {
         let part = |id: &str| self.cast.iter().find(|c| c.character.id == id).map_or(Part::Nobody, |c| c.part.clone());
-        self.cast = characters.into_iter().map(|character| Cast { part: part(&character.id), character }).collect();
+        self.cast = characters.into_iter().map(|character| Cast { part: part(&character.id), character, clips: ClipCount::default() }).collect();
         self.share()
     }
 
@@ -92,6 +181,9 @@ impl<C: Codec> HostSession<C> {
         match self.cast.iter_mut().find(|c| c.character.id == character) {
             Some(c) => {
                 c.part = part;
+                let id = c.character.id.clone();
+                let lines: Vec<String> = self.lines.iter().filter(|l| l.character == id).map(|l| l.id.clone()).collect();
+                self.failed.retain(|f| !lines.contains(f));
                 self.share()
             }
             None => vec![],
@@ -197,6 +289,8 @@ impl<C: Codec> Session for HostSession<C> {
                 self.broadcast()
             }
             RelayFrame::PeerJoined { peer, name, device, .. } => {
+                // Someone who comes back is sent their clips again (DUB-10).
+                self.sent.remove(&name);
                 self.players.retain(|p| p.peer != peer);
                 self.players.push(Person { peer, name, device, connected: true, mic_ready: false });
                 self.players.sort_by_key(|p| p.peer);

@@ -59,6 +59,22 @@ impl From<CharacterJson> for Character {
 pub struct CastJson {
     id: String,
     part: PartJson,
+    /// Clips of this character's lines sent to its player (DUB-10).
+    clips: ClipsJson,
+}
+
+#[derive(Serialize, Clone)]
+pub struct ClipsJson {
+    sent: u32,
+    failed: u32,
+    total: u32,
+}
+
+/// Clips a player has, per character name (DUB-10).
+#[derive(Serialize, Clone)]
+pub struct HaveJson {
+    character: String,
+    count: u32,
 }
 
 #[derive(Serialize, Clone)]
@@ -83,7 +99,11 @@ impl From<&LobbyView> for LobbyJson {
         };
         Self {
             status, code: v.code.clone(), join_link: v.join_link.clone(), players: v.players.iter().map(Into::into).collect(),
-            cast: v.cast.iter().map(|c| CastJson { id: c.character.id.clone(), part: (&c.part).into() }).collect(),
+            cast: v.cast.iter().map(|c| CastJson {
+                    id: c.character.id.clone(),
+                    part: (&c.part).into(),
+                    clips: ClipsJson { sent: c.clips.sent, failed: c.clips.failed, total: c.clips.total },
+                }).collect(),
         }
     }
 }
@@ -101,6 +121,7 @@ pub struct PlayerJson {
     host_name: Option<String>,
     people: Vec<PersonJson>,
     roles: Vec<RoleJson>,
+    clips: Vec<HaveJson>,
 }
 
 impl From<&PlayerView> for PlayerJson {
@@ -142,6 +163,7 @@ impl From<&PlayerView> for PlayerJson {
             host_name: v.host_name.clone(),
             people: v.people.iter().map(Into::into).collect(),
             roles: v.roles.iter().map(Into::into).collect(),
+            clips: v.clips.iter().map(|(character, count)| HaveJson { character: character.clone(), count: *count }).collect(),
         }
     }
 }

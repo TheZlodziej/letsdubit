@@ -48,11 +48,14 @@ export interface LobbyView {
   joinLink: string | null;
   players: Player[];
   /** Who plays each character of the picked project (DUB-9). */
-  cast?: { id: string; part: CastPart }[];
+  cast?: { id: string; part: CastPart; clips?: ClipCount }[];
 }
 
 /** Who voices a character (DUB-9). Players are named, so a rejoin keeps them. */
 export type CastPart = { kind: "nobody" } | { kind: "host" } | { kind: "player"; name: string } | { kind: "original" };
+
+/** Clips of a character's lines sent to its player (DUB-10). */
+export interface ClipCount { sent: number; failed: number; total: number }
 
 /** A project's character as the host session needs it. */
 export interface CastCharacter { id: string; name: string; colour: string; lines: number }
@@ -66,8 +69,9 @@ export interface HostPort {
   start(relayUrl: string): Promise<void>;
   /** Removes a player from the party. */
   remove(peer: number): Promise<void>;
-  /** The picked project's characters; parts already given stay (DUB-9). */
-  setCast?(cast: CastCharacter[]): Promise<void>;
+  /** The picked project's characters; parts already given stay (DUB-9). The
+   * project's lines are what clips are made of (DUB-10). */
+  setCast?(cast: CastCharacter[], project?: string): Promise<void>;
   /** Gives a character to someone (DUB-9). */
   assign?(id: string, part: CastPart): Promise<void>;
   /** Calls back now and on every change; returns an unsubscribe function. */
@@ -109,6 +113,8 @@ export interface PlayerView {
   people: Player[];
   /** Every character and who plays it (DUB-9). */
   roles?: Role[];
+  /** Clips downloaded, per character name (DUB-10). */
+  clips?: { character: string; count: number }[];
 }
 
 /** Joining a lobby as a player (desktop and browser). */

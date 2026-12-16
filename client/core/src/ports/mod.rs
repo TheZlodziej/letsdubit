@@ -44,6 +44,11 @@ pub trait Codec {
     fn decode(&self, bytes: &[u8]) -> Option<GameMessage>;
 }
 
+/// Keeps the clips a player was sent (DUB-10).
+pub trait ClipStore {
+    fn save(&self, line: &crate::game::LineInfo, lead_ms: u64, bytes: &[u8]) -> io::Result<()>;
+}
+
 /// Keeps each project's takes: which line has one, and the recordings (DUB-11).
 pub trait TakeStore {
     /// No takes saved yet is an empty `Takes`.
@@ -87,6 +92,10 @@ pub trait Media {
     fn waveform(&self, video: &Path, per_second: u32, out: &Path) -> io::Result<()>;
     /// The sound as 16 kHz mono WAV, for speech-to-text and telling voices apart.
     fn speech(&self, video: &Path, out: &Path) -> io::Result<()>;
+    /// A small MP4 of `from_ms` to `to_ms` of the video, to send to a player (DUB-10).
+    fn clip(&self, _video: &Path, _out: &Path, _from_ms: u64, _to_ms: u64) -> io::Result<()> {
+        Err(io::Error::other("this media tool makes no clips"))
+    }
 }
 
 /// What a video link is, before downloading it.

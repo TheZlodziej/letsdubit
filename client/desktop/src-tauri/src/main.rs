@@ -20,7 +20,10 @@ use letsdubit_core::profile::{check_relay, new_computer_id, save_profile, Profil
 use letsdubit_core::clip::ClipError;
 use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
 use letsdubit_ffmpeg::Ffmpeg;
-use letsdubit_project_folder::ProjectFolder;
+use letsdubit_project_folder::{ClipFolder, ProjectFolder};
+use letsdubit_core::game::LineInfo;
+use letsdubit_core::host::Wanted;
+use letsdubit_core::ports::Media;
 use letsdubit_system_clock::SystemClock;
 use letsdubit_core::session::Session;
 use letsdubit_os_random::OsRandom;
@@ -52,7 +55,7 @@ struct AppState {
     player: Handle<Player>,
     player_view: Arc<Mutex<PlayerJson>>,
     /// Where projects go (Settings, Storage), kept in `projects-folder.txt`.
-    projects_root: Mutex<PathBuf>,
+    projects_root: Arc<Mutex<PathBuf>>,
     data: PathBuf,
     /// Projects whose playback copy is being made right now.
     importing: Arc<Mutex<Vec<String>>>,
@@ -62,6 +65,8 @@ struct AppState {
     stopping: Arc<Mutex<Vec<String>>>,
     /// A model download is running (a second one would write the same files).
     speech_downloading: Arc<AtomicBool>,
+    /// The project the lobby's cast is from; its clips are made from its playback copy (DUB-10).
+    party_project: Arc<Mutex<Option<String>>>,
 }
 
 /// The folder the app's own programs ship in (Tauri sidecars sit next to the app's exe).
@@ -172,6 +177,7 @@ fn host_start(state: State<AppState>, relay: String) -> Result<(), String> {
     state.host.act(move |s| {
         let mut fresh = HostSession::new(p.install_id, relay, p.name, JsonCodec).with_web_url(p.web_url);
         // The cast picked before hosting carries over (DUB-9).
+        fresh.set_lines(s.lines().to_vec());
         fresh.set_cast(s.view().cast.into_iter().map(|c| c.character).collect());
         for c in s.view().cast {
             fresh.assign(&c.character.id, c.part);
@@ -191,10 +197,68 @@ fn host_remove(state: State<AppState>, peer: u32) {
     state.host.act(move |s| s.remove(peer));
 }
 
-/// The picked project's characters (DUB-9).
+/// The picked project's characters (DUB-9), and its lines for the clips (DUB-10).
 #[tauri::command]
-fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>) {
-    state.host.act(move |s| s.set_cast(cast.into_iter().map(Into::into).collect()));
+fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>, project: Option<String>) {
+    let lines: Vec<LineInfo> = project
+        .as_deref()
+        .and_then(|p| state.store().load_script(p).ok())
+        .map(|sc| {
+            sc.lines
+                .into_iter()
+                .filter_map(|l| Some(LineInfo { id: l.id, character: l.character?, start_ms: l.start_ms, end_ms: l.end_ms, text: l.text }))
+                .collect()
+        })
+        .unwrap_or_default();
+    *state.party_project.lock().unwrap() = project;
+    state.host.act(move |s| {
+        s.set_lines(lines);
+        s.set_cast(cast.into_iter().map(Into::into).collect())
+    });
+}
+
+/// A clip starts this long before its line and ends this long after it (DUB-10).
+const CLIP_LEAD_MS: u64 = 2000;
+const CLIP_TAIL_MS: u64 = 1000;
+
+/// Makes the clips players are waiting for and hands them to the host session.
+/// Each batch is the full list still wanted; a clip already being made is not
+/// made twice.
+fn clip_maker(jobs: std::sync::mpsc::Receiver<Vec<Wanted>>, host: Handle<Host>, root: Arc<Mutex<PathBuf>>, project: Arc<Mutex<Option<String>>>) {
+    let mut made: Vec<(String, String)> = Vec::new();
+    while let Ok(mut batch) = jobs.recv() {
+        // Only the newest list matters.
+        while let Ok(newer) = jobs.try_recv() {
+            batch = newer;
+        }
+        made.retain(|k| batch.iter().any(|w| (&w.player, &w.line.id) == (&k.0, &k.1)));
+        let Some(id) = project.lock().unwrap().clone() else { continue };
+        let store = ProjectFolder::new(root.lock().unwrap().clone());
+        for w in batch {
+            let key = (w.player.clone(), w.line.id.clone());
+            if made.contains(&key) {
+                continue;
+            }
+            made.push(key);
+            let from = w.line.start_ms.saturating_sub(CLIP_LEAD_MS);
+            let dir = store.folder_of(&id).join("clips");
+            let out = dir.join(format!("{}.mp4", w.line.id));
+            let bytes = (if out.exists() { Ok(()) } else { std::fs::create_dir_all(&dir).and_then(|_| ffmpeg().clip(&store.proxy_path(&id), &out, from, w.line.end_ms + CLIP_TAIL_MS)) })
+                .and_then(|_| std::fs::read(&out));
+            let (player, line, lead) = (w.player, w.line.id, w.line.start_ms - from);
+            match bytes {
+                Ok(b) => host.act(move |s| s.send_clip(&player, &line, lead, b)),
+                Err(e) => {
+                    eprintln!("can't make the clip of line {line}: {e}");
+                    let _ = std::fs::remove_file(&out);
+                    host.act(move |s| {
+                        s.clip_failed(&line);
+                        vec![]
+                    })
+                }
+            };
+        }
+    }
 }
 
 /// Gives a character to someone (DUB-9).
@@ -846,8 +910,17 @@ fn main() {
                 None => app.path().app_data_dir()?,
             };
             let idle_host = HostSession::new(String::new(), String::new(), String::new(), JsonCodec);
-            let (host, lobby) = spawn(app.handle(), idle_host, "lobby", |s: &Host| LobbyJson::from(&s.view()));
-            let idle_player = PlayerSession::new(String::new(), String::new(), String::new(), Device::Desktop, JsonCodec);
+            let (clip_jobs, clip_rx) = std::sync::mpsc::channel::<Vec<Wanted>>();
+            let clip_jobs = Mutex::new(clip_jobs);
+            let (host, lobby) = spawn(app.handle(), idle_host, "lobby", move |s: &Host| {
+                let w = s.wanted();
+                if !w.is_empty() {
+                    let _ = clip_jobs.lock().unwrap().send(w);
+                }
+                LobbyJson::from(&s.view())
+            });
+            let idle_player = PlayerSession::new(String::new(), String::new(), String::new(), Device::Desktop, JsonCodec)
+                .with_clips(Box::new(ClipFolder::new(data.join("clips"))));
             let (player, player_view) = spawn(app.handle(), idle_player, "player", |s: &Player| PlayerJson::from(&s.view()));
             let projects_root = std::fs::read_to_string(data.join("projects-folder.txt"))
                 .ok()
@@ -856,19 +929,24 @@ fn main() {
                 .unwrap_or_else(|| data.join("projects"));
             // The editor plays each project's proxy.mp4 straight from its folder.
             let _ = app.asset_protocol_scope().allow_directory(&projects_root, true);
+            let roots = Arc::new(Mutex::new(projects_root));
+            let maker = host.clone();
+            let party_project: Arc<Mutex<Option<String>>> = Arc::default();
             app.manage(AppState {
                 profiles: ProfileFile::in_folder(&data),
                 host,
                 lobby,
                 player,
                 player_view,
-                projects_root: Mutex::new(projects_root),
+                projects_root: roots.clone(),
                 data,
+                party_project: party_project.clone(),
                 importing: Arc::default(),
                 speech_stop: Arc::default(),
                 speech_downloading: Arc::default(),
                 stopping: Arc::default(),
             });
+            std::thread::spawn(move || clip_maker(clip_rx, maker, roots, party_project));
             app.manage(local_server::LocalServer::default());
             Ok(())
         })

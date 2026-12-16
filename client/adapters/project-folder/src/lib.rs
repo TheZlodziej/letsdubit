@@ -1,6 +1,9 @@
 //! Projects on disk: `<projects folder>/<id>/` holding `letsdubit.json`,
 //! `original.<ext>`, `proxy.mp4`, `script.json`, and `takes.json` with `takes/<line>.wav`.
 
+mod clips;
+pub use clips::ClipFolder;
+
 use letsdubit_core::ports::{ProjectStore, TakeStore};
 use letsdubit_core::take::{Take, Takes};
 use letsdubit_core::clip::Clip;

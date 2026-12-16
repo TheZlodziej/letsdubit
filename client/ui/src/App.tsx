@@ -42,7 +42,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [hostMode, setHostMode] = useState<Hosting>(() => platform.hosting?.load() ?? "alone");
   // Who plays what (DUB-9): the host session keeps it, before and during a party.
   const castTo = platform.host;
-  const onCast = useCallback((c: CastCharacter[]) => void castTo?.setCast?.(c), [castTo]);
+  const onCast = useCallback((c: CastCharacter[], project?: string) => void castTo?.setCast?.(c, project), [castTo]);
   const onAssign = useCallback((id: string, part: CastPart) => void castTo?.assign?.(id, part), [castTo]);
   const castProps = castTo?.assign ? { onCast, onAssign } : {};
   // The build's online relay, for Use online and as the first party server to try (DUB-24).

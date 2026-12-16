@@ -63,6 +63,31 @@ enum MessageJson {
     },
     #[serde(rename_all = "camelCase")]
     PlayerStatus { mic_ready: bool },
+    #[serde(rename_all = "camelCase")]
+    Clip { line: LineJson, character: String, lead_ms: u64, file_id: u64 },
+}
+
+/// A line inside a clip announcement (DUB-10).
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct LineJson {
+    pub id: String,
+    pub character: String,
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub text: String,
+}
+
+impl From<&LineInfo> for LineJson {
+    fn from(l: &LineInfo) -> Self {
+        Self { id: l.id.clone(), character: l.character.clone(), start_ms: l.start_ms, end_ms: l.end_ms, text: l.text.clone() }
+    }
+}
+
+impl From<LineJson> for LineInfo {
+    fn from(l: LineJson) -> Self {
+        Self { id: l.id, character: l.character, start_ms: l.start_ms, end_ms: l.end_ms, text: l.text }
+    }
 }
 
 impl From<Device> for DeviceJson {
@@ -107,6 +132,9 @@ impl Codec for JsonCodec {
                 roles: roles.iter().map(Into::into).collect(),
             },
             GameMessage::PlayerStatus { mic_ready } => MessageJson::PlayerStatus { mic_ready: *mic_ready },
+            GameMessage::Clip { line, character, lead_ms, file_id } => {
+                MessageJson::Clip { line: line.into(), character: character.clone(), lead_ms: *lead_ms, file_id: *file_id }
+            }
         };
         serde_json::to_vec(&json).expect("game messages always serialize")
     }
@@ -119,6 +147,7 @@ impl Codec for JsonCodec {
                 roles: roles.into_iter().map(Into::into).collect(),
             },
             MessageJson::PlayerStatus { mic_ready } => GameMessage::PlayerStatus { mic_ready },
+            MessageJson::Clip { line, character, lead_ms, file_id } => GameMessage::Clip { line: line.into(), character, lead_ms, file_id },
         })
     }
 }

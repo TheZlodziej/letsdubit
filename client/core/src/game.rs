@@ -42,10 +42,24 @@ pub struct Role {
     pub played_by: Option<String>,
 }
 
+/// A line of the project, as a clip carries it (DUB-10).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LineInfo {
+    pub id: String,
+    /// The character's id.
+    pub character: String,
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GameMessage {
     /// Host to all players, after every change in the lobby or the cast.
     LobbyState { host_name: String, players: Vec<Person>, roles: Vec<Role> },
     /// Player to host.
     PlayerStatus { mic_ready: bool },
+    /// Host to one player: the clip of a line follows as pieces with this
+    /// file id; the line starts `lead_ms` into it (DUB-10).
+    Clip { line: LineInfo, character: String, lead_ms: u64, file_id: u64 },
 }
