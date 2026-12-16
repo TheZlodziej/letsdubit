@@ -1,7 +1,7 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechModelInfo, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechModelInfo, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -260,6 +260,13 @@ export class FakePlayer implements PlayerPort {
   sent: { line: string; startMs: number; samples: number }[] = [];
   async clips() { return this.clipFiles; }
   async sendTake(line: string, startMs: number, rec: Recording) { this.sent.push({ line, startMs, samples: rec.samples.length }); }
+  /** The dubbed video once it is in (DUB-14). */
+  files: ResultFiles | null = null;
+  savedResult: string[] = [];
+  shownFiles: string[] = [];
+  async result() { return this.files; }
+  async saveResult(what: "video" | "subtitles") { this.savedResult.push(what); return what === "video" ? "D:\\Videos\\Let's dub it!\\Space Pirates (dubbed).mp4" : "D:\\Videos\\Let's dub it!\\Space Pirates.srt"; }
+  showFile(path: string) { this.shownFiles.push(path); }
   async leave() { this.leaves++; }
   setMicReady(ready: boolean) { this.mic.push(ready); }
   subscribe(cb: (v: PlayerView) => void) {

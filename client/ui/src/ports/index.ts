@@ -124,7 +124,12 @@ export interface PlayerView {
   clips?: { character: string; count: number }[];
   /** The host started recording (DUB-12). */
   recording?: boolean;
+  /** The dubbed video on its way: pieces in, of how many (DUB-14). */
+  result?: { got: number; of: number } | null;
 }
+
+/** The dubbed video and its subtitles, as the player has them (DUB-14); sizes in bytes. */
+export interface ResultFiles { video: string; subtitles: string; sizes: { video: number; subtitles: number } }
 
 /** Joining a lobby as a player (desktop and browser). */
 export interface PlayerPort {
@@ -137,6 +142,12 @@ export interface PlayerPort {
   clips?(): Promise<ClipFile[]>;
   /** Sends a kept take to the host; it starts at `startMs` in the video (DUB-12). */
   sendTake?(line: string, startMs: number, recording: Recording): Promise<void>;
+  /** The dubbed video the host sent, once it is all in (DUB-14). */
+  result?(): Promise<ResultFiles | null>;
+  /** Saves a copy where the player keeps videos; answers with the file. */
+  saveResult?(what: "video" | "subtitles"): Promise<string>;
+  /** Opens the file manager at a file. */
+  showFile?(path: string): void;
   /** Calls back now and on every change; returns an unsubscribe function. */
   subscribe(listener: (view: PlayerView) => void): () => void;
 }
