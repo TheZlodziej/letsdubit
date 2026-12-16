@@ -255,3 +255,14 @@ describe("Local server tab, fourth round (DUB-25)", () => {
     expect(rule(".fld-mask")).toContain("display:flex");
   });
 });
+
+// Jakub (17 Dec 00:47): "Port label should be changed into something else like Server address".
+describe("Server address label (DUB-25)", () => {
+  it("the field is labelled Server address, not Port", async () => {
+    await openServerTab(hostingDesktop());
+    const side = await screen.findByRole("complementary", { name: "Server" });
+    const label = side.querySelector('label[for="srv-port"]')!;
+    expect(label.textContent).toBe("Server address");
+    expect(within(side).queryByText("Port", { selector: "label" })).toBeNull();
+  });
+});
