@@ -16,6 +16,7 @@ import { LobbyScreen } from "./features/lobby/LobbyScreen";
 import { RecordScreen } from "./features/record/RecordScreen";
 import { PartyRecord } from "./features/record/PartyRecord";
 import { SessionScreen } from "./features/session/SessionScreen";
+import { ExportScreen } from "./features/export/ExportScreen";
 import { JoinScreen } from "./features/join/JoinScreen";
 import { PlayerLobby, inLobby, useMic, usePlayer } from "./features/player";
 
@@ -137,12 +138,19 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         ? <PartyRecord player={platform.player} code={player.code} mic={platform.mic} deviceId={platform.micChoice?.load() ?? null}
             onDone={() => go("lobby")} onSettings={() => go("settings")} />
         : partyRecording && !dubbing
-        ? <SessionScreen view={hosting!} script={partyScript} hostName={profile.name} onRecord={() => void recordOwn()} />
+        ? <SessionScreen view={hosting!} script={partyScript} hostName={profile.name} onRecord={() => void recordOwn()}
+            onEnd={platform.exporter ? () => go("result") : undefined} />
         : dubbing && platform.projects && platform.takes && platform.mic
         ? <RecordScreen key={dubbing.id} project={dubbing} projects={platform.projects} takes={platform.takes} mic={platform.mic}
-            deviceId={platform.micChoice?.load() ?? null} onDone={() => { if (partyRecording) setDubbing(null); else go("lobby"); }} onSettings={() => go("settings")} />
+            deviceId={platform.micChoice?.load() ?? null} onDone={() => { if (partyRecording) setDubbing(null); else go(platform.exporter ? "result" : "lobby"); }} onSettings={() => go("settings")} />
         : null;
       break;
+    case "result": {
+      // The host exports the party's project, or the one dubbed alone (DUB-13).
+      const id = partyRecording ? partyProject : dubbing?.id ?? null;
+      content = id && platform.exporter ? <ExportScreen key={id} project={id} exporter={platform.exporter} picker={platform.picker} /> : null;
+      break;
+    }
     case "videos": content = <main className="main"><VideosView /></main>; break;
     case "server":
       content = platform.server
@@ -181,8 +189,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   return (
     <Shell title={place === "lobby" && party ? `Lobby ${party}` : place === "projects" && editing ? editing.name : place === "record" && !party ? "Dub alone" : ""} window={{ ...platform, window: frame }} onHome={() => go("projects")}
       // Your lobby before a party is Host a party's page (B10).
-      sidebar={<Sidebar current={(place === "lobby" || place === "record") && !party ? "host" : place} go={go} party={party} server={!!platform.server}
+      sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "result") && !party ? "host" : place} go={go} party={party} server={!!platform.server}
         recording={partyRecording || playerRecording}
+        result={!!platform.exporter && (partyRecording || (!party && !!dubbing))}
         // One party at a time (DUB-18): no hosting while in someone's party, no joining while hosting.
         off={{ ...(live ? { host: "Leave the party you joined first" } : {}), ...(inSession(lobby?.status) ? { join: "You're hosting a party" } : {}) }} />}>
       {content}

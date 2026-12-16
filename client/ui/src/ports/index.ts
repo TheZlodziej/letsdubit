@@ -300,6 +300,39 @@ export interface ProjectsPort {
 export type FileDrag = { kind: "over" } | { kind: "leave" } | { kind: "drop"; paths: string[] };
 
 /** System file and folder pickers; null when cancelled. */
+/** What Export would make (DUB-13); sizes in bytes. */
+export interface ExportInfo {
+  /** The export folder, remembered. */
+  folder: string;
+  /** The folder made inside it: "<project> <yyyy-mm-dd>". */
+  name: string;
+  /** The project's name as a file name. */
+  project: string;
+  /** "<Character>, <Player>" for each character with kept takes. */
+  voices: string[];
+  /** Lines without a kept take. */
+  originalLines: number;
+  sizes: { video: number; subtitles: number; voices: number; original: number };
+}
+
+export interface ExportOptions {
+  video: boolean;
+  subtitles: boolean;
+  voices: boolean;
+  original: boolean;
+  /** How far the original voices are turned down under the takes, in dB (positive). */
+  duckDb: number;
+  folder: string;
+}
+
+export interface ExportPort {
+  info(project: string): Promise<ExportInfo>;
+  /** Answers with the folder made. */
+  run(project: string, options: ExportOptions, onProgress: (percent: number) => void): Promise<string>;
+  /** Opens the folder in the file manager. */
+  show(path: string): void;
+}
+
 export interface PickerPort {
   video(): Promise<string | null>;
   folder(): Promise<string | null>;
@@ -453,6 +486,8 @@ export interface Platform {
   projects?: ProjectsPort;
   takes?: TakesPort;
   picker?: PickerPort;
+  /** Export the dubbed video (DUB-13). */
+  exporter?: ExportPort;
   speech?: SpeechPort;
   hosting?: HostingChoice;
   joinServer?: JoinServerStore;

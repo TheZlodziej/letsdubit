@@ -6,6 +6,7 @@
 
 mod carry_over;
 mod dto;
+mod export;
 mod local_server;
 
 use dto::{DraftDto, ProfileDto, ProjectDto, ScriptDto};
@@ -67,6 +68,8 @@ struct AppState {
     speech_downloading: Arc<AtomicBool>,
     /// The project the lobby's cast is from; its clips are made from its playback copy (DUB-10).
     party_project: Arc<Mutex<Option<String>>>,
+    /// Who plays each character of the party, for Export (DUB-13).
+    party_cast: export::Cast,
 }
 
 /// The folder the app's own programs ship in (Tauri sidecars sit next to the app's exe).
@@ -113,6 +116,10 @@ fn yt_dlp(data: &std::path::Path) -> YtDlp {
 impl AppState {
     fn store(&self) -> ProjectFolder {
         ProjectFolder::new(self.projects_root.lock().unwrap().clone())
+    }
+    /// The profile's name, or "Host" before there is one.
+    fn profiles_name(&self) -> String {
+        self.profiles.load().ok().flatten().map(|p| p.name).unwrap_or_else(|| "Host".into())
     }
     /// The speech model's files.
     fn models(&self) -> PathBuf {
@@ -1005,12 +1012,16 @@ fn main() {
             let roots = Arc::new(Mutex::new(projects_root.clone()));
             let party_project: Arc<Mutex<Option<String>>> = Arc::default();
             let idle_host = idle_host.with_takes(Box::new(PartyTakes { root: roots.clone(), project: party_project.clone() }));
+            let party_cast: export::Cast = Arc::default();
+            let cast_of = party_cast.clone();
             let (host, lobby) = spawn(app.handle(), idle_host, "lobby", move |s: &Host| {
+                let v = s.view();
+                *cast_of.lock().unwrap() = v.cast.iter().map(|c| (c.character.id.clone(), c.part.clone())).collect();
                 let w = s.wanted();
                 if !w.is_empty() {
                     let _ = clip_jobs.lock().unwrap().send(w);
                 }
-                LobbyJson::from(&s.view())
+                LobbyJson::from(&v)
             });
             let idle_player = PlayerSession::new(String::new(), String::new(), String::new(), Device::Desktop, JsonCodec)
                 .with_clips(Box::new(ClipFolder::new(data.join("clips"))));
@@ -1029,6 +1040,7 @@ fn main() {
                 projects_root: roots.clone(),
                 data,
                 party_project: party_project.clone(),
+                party_cast,
                 importing: Arc::default(),
                 speech_stop: Arc::default(),
                 speech_downloading: Arc::default(),
@@ -1049,6 +1061,9 @@ fn main() {
             host_remove,
             host_set_cast,
             host_start_recording,
+            export::export_info,
+            export::export_run,
+            export::export_show,
             player_clips,
             player_send_take,
             host_assign,

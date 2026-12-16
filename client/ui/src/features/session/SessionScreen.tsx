@@ -10,9 +10,11 @@ interface Props {
   hostName: string;
   /** Opens Record for the host's own characters. */
   onRecord: () => void;
+  /** Opens Export (DUB-13). */
+  onEnd?: () => void;
 }
 
-export function SessionScreen({ view, script, hostName, onRecord }: Props) {
+export function SessionScreen({ view, script, hostName, onRecord, onEnd }: Props) {
   const rows = (script?.characters ?? []).map((c) => {
     const cast = view.cast?.find((x) => x.id === c.id);
     const part = cast?.part ?? { kind: "nobody" as const };
@@ -52,7 +54,7 @@ export function SessionScreen({ view, script, hostName, onRecord }: Props) {
       </main>
       <footer className="footer">
         <div role="status" className="footer-status"><span className="mono">{total[0]} / {total[1]}</span>&nbsp;<span className="lbl">kept</span></div>
-        <button type="button" className="btn pri" disabled title="Exporting comes next">End recording</button>
+        <button type="button" className="btn pri" disabled={!onEnd} onClick={onEnd}>End recording</button>
       </footer>
     </>
   );

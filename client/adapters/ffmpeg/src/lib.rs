@@ -181,6 +181,63 @@ impl Media for Ffmpeg {
         if ok { Ok(()) } else { Err(io::Error::other("ffmpeg could not make the clip")) }
     }
 
+    fn mix(&self, video: &Path, takes: &[(PathBuf, u64)], ducks: &[(u64, u64)], gain_db: f32, out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+        let secs = |ms: u64| format!("{:.3}", ms as f64 / 1000.0);
+        // The takes are read inside the filter (amovie), named relative to their
+        // folder, so neither the command line nor the filter needs long paths.
+        let folder = takes.first().and_then(|(p, _)| p.parent()).map(Path::to_path_buf).unwrap_or_default();
+        if takes.iter().any(|(p, _)| p.parent() != Some(folder.as_path())) {
+            return Err(io::Error::other("the takes must be in one folder"));
+        }
+        let mut graph = String::from("[0:a]");
+        if ducks.is_empty() {
+            graph.push_str("anull");
+        } else {
+            let when: Vec<String> = ducks.iter().map(|(a, b)| format!("between(t,{},{})", secs(*a), secs(*b))).collect();
+            graph.push_str(&format!("volume=volume={gain_db}dB:enable='{}'", when.join("+")));
+        }
+        graph.push_str("[bg];\n");
+        for (i, (path, at)) in takes.iter().enumerate() {
+            let name = path.file_name().map(|n| n.to_string_lossy().replace('\'', "")).unwrap_or_default();
+            graph.push_str(&format!("amovie='{name}',aformat=channel_layouts=stereo,adelay={at}:all=1[t{i}];\n"));
+        }
+        graph.push_str("[bg]");
+        for i in 0..takes.len() {
+            graph.push_str(&format!("[t{i}]"));
+        }
+        graph.push_str(&format!("amix=inputs={}:duration=first:normalize=0[a]\n", takes.len() + 1));
+        let script = out.with_extension("filter.txt");
+        std::fs::write(&script, graph)?;
+        let total = self.length_ms(video).unwrap_or(0).max(1);
+        let mut c = self.tool("ffmpeg");
+        if !folder.as_os_str().is_empty() {
+            c.current_dir(&folder);
+        }
+        let mut child = c
+            .args(["-y", "-v", "error", "-nostats", "-progress", "pipe:1", "-i"])
+            .arg(std::path::absolute(video)?)
+            .arg("-filter_complex_script")
+            .arg(std::path::absolute(&script)?)
+            .args(["-map", "0:v:0", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"])
+            .arg(std::path::absolute(out)?)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        for line in BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
+            if let Some(us) = line.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<u64>().ok()) {
+                progress((us / 1000 * 100 / total).min(99) as u8);
+            }
+        }
+        let done = child.wait_with_output()?;
+        let _ = std::fs::remove_file(&script);
+        if done.status.success() {
+            progress(100);
+            Ok(())
+        } else {
+            Err(io::Error::other(format!("ffmpeg could not mix the video: {}", String::from_utf8_lossy(&done.stderr).trim())))
+        }
+    }
+
     fn make_proxy(&self, video: &Path, out: &Path, parts: &[(u64, u64)], progress: &mut dyn FnMut(u8)) -> io::Result<()> {
         progress(0);
         let total: u64 = parts.iter().map(|(a, b)| b - a).sum::<u64>().max(1);
@@ -481,6 +538,52 @@ mod tests {
         assert!((2_800..=3_300).contains(&len), "3 s: {len}");
         let probe = ff.tool("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=height", "-of", "csv=p=0"]).arg(&out).output().unwrap();
         assert_eq!(String::from_utf8_lossy(&probe.stdout).trim(), "480");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    /// RMS of the sound of `video` in [from, to) ms, from 8 kHz mono samples.
+    fn level(ff: &Ffmpeg, video: &Path, from_ms: u64, to_ms: u64) -> f64 {
+        let out = ff.tool("ffmpeg").args(["-v", "error", "-i"]).arg(video).args(["-f", "s16le", "-ac", "1", "-ar", "8000", "-"]).output().unwrap();
+        let s: Vec<f64> = out.stdout.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f64 / 32768.0).collect();
+        let (a, b) = ((from_ms * 8) as usize, ((to_ms * 8) as usize).min(s.len()));
+        (s[a..b].iter().map(|x| x * x).sum::<f64>() / (b - a) as f64).sqrt()
+    }
+
+    /// DUB-13: takes go where they belong and the original is turned down around them. Needs FFmpeg.
+    #[test]
+    fn the_mix_lays_takes_down_and_turns_the_original_down_around_them() {
+        let ff = Ffmpeg::new("");
+        if !ff.available() {
+            eprintln!("FFmpeg not found: skipped");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("letsdubit-ff-mix-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let make = |args: &[&str], out: &Path| assert!(ff.tool("ffmpeg").args(["-y", "-v", "error"]).args(args).arg(out).status().unwrap().success());
+        let loud = dir.join("loud.mp4");
+        make(&["-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=4", "-f", "lavfi", "-i", "sine=f=440:d=4", "-shortest", "-c:v", "libx264", "-c:a", "aac"], &loud);
+        let quiet = dir.join("quiet.mp4");
+        make(&["-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=4", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "4", "-c:v", "libx264", "-c:a", "aac"], &quiet);
+        let tone = dir.join("tone.wav");
+        make(&["-f", "lavfi", "-i", "sine=f=880:d=1", "-ac", "1", "-c:a", "pcm_s16le"], &tone);
+        let hush = dir.join("hush.wav");
+        make(&["-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", "1", "-c:a", "pcm_s16le"], &hush);
+
+        // A take over silence: sound only where it was laid down.
+        let out = dir.join("placed.mp4");
+        ff.mix(&quiet, &[(tone.clone(), 2_000)], &[], -15.0, &out, &mut |_| {}).unwrap();
+        let len = ff.length_ms(&out).unwrap();
+        assert!((3_800..=4_300).contains(&len), "as long as the video: {len}");
+        let at = level(&ff, &out, 2_200, 2_800);
+        assert!(at > 0.05, "the take plays at 2 s: {at}");
+        assert!(level(&ff, &out, 500, 1_500) < 0.01, "nothing before it");
+        assert!(level(&ff, &out, 3_300, 3_800) < 0.01, "nothing after it");
+
+        // A silent take over a loud original: turned down by 20 dB in the duck only.
+        let out = dir.join("ducked.mp4");
+        ff.mix(&loud, &[(hush.clone(), 2_000)], &[(1_900, 3_100)], -20.0, &out, &mut |_| {}).unwrap();
+        let (outside, inside) = (level(&ff, &out, 500, 1_500), level(&ff, &out, 2_100, 2_900));
+        assert!(outside > 0.05, "the original plays: {outside}");
+        assert!(inside < outside * 0.2, "turned down: {inside} vs {outside}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -1,7 +1,7 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechModelInfo, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechModelInfo, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -434,4 +434,26 @@ export function desktopJoiner(o: { saved?: string | null; profile?: Profile; onl
   const joinServer = new MemoryJoinServer(o.saved ?? null);
   const platform: Platform = { ...d.platform, joinServer, defaultRelay: o.online === undefined ? undefined : async () => o.online! };
   return { ...d, platform, joinServer };
+}
+
+const MB = 1024 * 1024;
+/** Export (DUB-13): sizes and names as the desktop works them out; runs report progress then the folder made. */
+export class FakeExport implements ExportPort {
+  infoOf: ExportInfo = {
+    folder: "C:\\Users\\Jakub\\Videos\\Let's dub it!", name: "Space Pirates 2026-12-16", project: "Space Pirates",
+    voices: ["Vela, Ola", "Bolt, Jakub"], originalLines: 2,
+    sizes: { video: 812 * MB, subtitles: 28 * 1024, voices: 64 * MB, original: 1.2 * 1024 * MB },
+  };
+  runs: { project: string; options: ExportOptions }[] = [];
+  shown: string[] = [];
+  progress: ((p: number) => void) | null = null;
+  finish: ((folder: string) => void) | null = null;
+  fail: ((e: Error) => void) | null = null;
+  async info() { return structuredClone(this.infoOf); }
+  run(project: string, options: ExportOptions, onProgress: (p: number) => void) {
+    this.runs.push({ project, options });
+    this.progress = onProgress;
+    return new Promise<string>((ok, no) => { this.finish = ok; this.fail = no; });
+  }
+  show(path: string) { this.shown.push(path); }
 }
