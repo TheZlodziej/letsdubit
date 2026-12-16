@@ -205,6 +205,13 @@ fn host_start(state: State<AppState>, relay: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Leaves the party: hosting moved elsewhere or the local server stops under it (DUB-25).
+#[tauri::command]
+async fn host_leave(state: State<'_, AppState>) -> Result<(), String> {
+    state.host.leave(Duration::from_secs(2)).await;
+    Ok(())
+}
+
 /// New code (DUB-25): leaves the lobby, then hosts it again on the same server.
 #[tauri::command]
 async fn host_new_code(state: State<'_, AppState>, relay: String) -> Result<(), String> {
@@ -1065,6 +1072,7 @@ fn main() {
             profile_load, profile_save, profile_new_id,
             host_start,
             host_new_code,
+            host_leave,
             host_view,
             local_server::server_status, local_server::server_start, local_server::server_stop,
             local_server::server_disconnect, local_server::server_logs, local_server::server_clear_logs,

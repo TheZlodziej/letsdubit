@@ -48,11 +48,13 @@ function Section({ id, title, children, aside }: { id: string; title: string; ch
 const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 64px 30px" };
 
 /** H7 Local server (DUB-22, redesigned in DUB-25): port and log on the left; status, addresses, Stop and who is connected on the right. */
-export function LocalServerScreen({ server, clipboard, status, setStatus, refresh, partyOn, onStarted }: {
+export function LocalServerScreen({ server, clipboard, status, setStatus, refresh, lockedBy, onStopping, onStarted }: {
   server: LocalServerPort; clipboard: ClipboardPort;
   status: ServerStatus | null; setStatus: (s: ServerStatus) => void; refresh: () => void;
-  /** Your party runs on this server: Stop would end it. */
-  partyOn: boolean;
+  /** Who is in your party on this server ("Ola is in your party"): Stop would drop them. */
+  lockedBy: string | null;
+  /** Before stopping: leave an empty party on it (DUB-25). */
+  onStopping?: () => Promise<void>;
   /** The server started (DUB-25: a code is made on it). */
   onStarted?: (s: ServerStatus) => void;
 }) {
@@ -98,7 +100,7 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
 
   async function stop() {
     setBusy(true);
-    try { await server.stop(); } finally { setBusy(false); refresh(); }
+    try { await onStopping?.(); await server.stop(); } finally { setBusy(false); refresh(); }
   }
 
   const copy = async (text: string, said: string) => {
@@ -161,7 +163,7 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
               </span>
             ))}
             {running && (
-              <button type="button" className="btn danger" disabled={busy || partyOn} title={partyOn ? "End your party first" : undefined} onClick={() => void stop()}>
+              <button type="button" className="btn danger" disabled={busy || !!lockedBy} title={lockedBy ?? undefined} onClick={() => void stop()}>
                 <Icon name="close" size={14} />Stop</button>
             )}
           </div>

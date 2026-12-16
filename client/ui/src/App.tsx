@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import "./tokens/tokens.css";
 import "./components/app.css";
 import type { CastCharacter, CastPart, Hosting, LobbyView, Platform, Profile, ProfileDraft, Project, Script, Theme } from "./ports";
@@ -21,6 +21,8 @@ import { ResultScreen } from "./features/result/ResultScreen";
 import { JoinScreen } from "./features/join/JoinScreen";
 import { PlayerLobby, inLobby, useMic, usePlayer } from "./features/player";
 import { localUrl } from "./features/local-server/address";
+import { useBackNav } from "./components/useBackNav";
+import { inParty } from "./features/lobby/inParty";
 
 const SCHEME: Record<Theme, string> = { system: "light dark", light: "light", dark: "dark" };
 
@@ -67,6 +69,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [leavingTo, setLeavingTo] = useState<Place | "quit" | null>(null);
   // Where Settings' Back goes.
   const [before, setBefore] = useState<Place>("projects");
+  // Back between views and the window's history (DUB-25); go is defined below the early return.
+  const goRef = useRef<(p: Place) => void>(() => {});
+  const nav = useBackNav(place, (p) => goRef.current(p));
   const onDirty = useCallback((d: boolean) => setUnsaved(d), []);
   useEffect(() => { platform.profile.load().then(setProfile); }, [platform]);
   useEffect(() => platform.host?.subscribe(setLobby), [platform]);
@@ -102,7 +107,12 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     void platform.host?.start(relayUrl);
     setPlace("lobby");
   };
-  const pickMode = (h: Hosting) => { setHostMode(h); platform.hosting?.save(h); };
+  const pickMode = (h: Hosting) => {
+    // An empty party is left when hosting moves elsewhere (DUB-25); with people in it the choice is locked.
+    if (h !== hostMode && inSession(lobby?.status)) void platform.host?.leave?.();
+    setHostMode(h);
+    platform.hosting?.save(h);
+  };
   const keepRelay = (relayUrl: string, webUrl: string) => void save({ name: profile.name, relayUrl, webUrl, theme: profile.theme }).catch(() => {});
   const hostingProps = platform.hosting
     ? { hosting: hostMode, onHosting: pickMode, server: platform.server ? serverStatus : undefined, onOpenServer: platform.server ? () => go("server") : undefined,
@@ -165,7 +175,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     case "server":
       content = platform.server
         ? <main className="main"><LocalServerScreen server={platform.server} clipboard={platform.clipboard} status={serverStatus} setStatus={setServerStatus}
-            refresh={refreshServer} partyOn={hostMode === "local" && inSession(lobby?.status)}
+            refresh={refreshServer} lockedBy={hostMode === "local" && inSession(lobby?.status) ? inParty(lobby) : null}
+            // Stopping the server under an empty party leaves the party first (DUB-25).
+            onStopping={async () => { if (hostMode === "local" && inSession(lobby?.status)) await platform.host?.leave?.(); }}
             // Starting the server makes a code on it, unless a party is already running (DUB-25).
             onStarted={(s) => { if (inSession(lobby?.status) || live || !platform.host) return; pickMode("local"); void platform.host.start(localUrl(s)); }} /></main>
         : null;
@@ -190,6 +202,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   };
   // Settings or the editor with unsaved changes asks before you leave.
   const go = (p: Place) => ((place === "settings" || editing) && unsaved && (p !== place || editing) ? setLeavingTo(p) : goNow(p));
+  goRef.current = go;
   // The window's Close asks too (B2).
   const w = platform.window;
   const frame = w && {
@@ -199,7 +212,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   };
 
   return (
-    <Shell title={place === "lobby" && party ? `Lobby ${party}` : place === "projects" && editing ? editing.name : place === "record" && !party ? "Dub alone" : ""} window={{ ...platform, window: frame }} onHome={() => go("projects")}
+    <Shell title={place === "lobby" && party ? `Lobby ${party}` : place === "projects" && editing ? editing.name : place === "record" && !party ? "Dub alone" : ""} window={{ ...platform, window: frame }} onHome={() => go("projects")} onBack={nav.canBack ? nav.back : undefined}
       // Your lobby before a party is Host a party's page (B10).
       sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "result") && !party ? "host" : place} go={go} party={party} server={!!platform.server}
         recording={partyRecording || playerRecording}
@@ -215,11 +228,11 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   );
 }
 
-function Shell({ title, window, onHome, sidebar, children }:
-  { title: string; window: Platform; onHome?: () => void; sidebar: ReactNode; children: ReactNode }) {
+function Shell({ title, window, onHome, onBack, sidebar, children }:
+  { title: string; window: Platform; onHome?: () => void; onBack?: () => void; sidebar: ReactNode; children: ReactNode }) {
   return (
     <div className="app">
-      <TitleBar title={title} window={window.window} onHome={onHome} />
+      <TitleBar title={title} window={window.window} onHome={onHome} onBack={onBack} />
       <div className="body">
         {sidebar}
         <div className="column">{children}</div>
@@ -235,10 +248,11 @@ function BrowserApp({ platform }: { platform: Platform }) {
   const mic = useMic(platform.mic, (r) => port?.setMicReady(r), platform.micChoice);
   const [screen, setScreen] = useState<"join" | "lobby">("join");
   useEffect(() => { if (view.status === "joined") setScreen("lobby"); }, [view.status]);
+  const nav = useBackNav(screen, setScreen);
   const joining = screen === "join" || !inLobby(view);
 
   return (
-    <Shell title={joining ? "Join a party" : `Lobby ${view.code}`} window={platform}
+    <Shell title={joining ? "Join a party" : `Lobby ${view.code}`} window={platform} onBack={nav.canBack ? nav.back : undefined}
       sidebar={<Sidebar current={joining ? "join" : "lobby"} go={() => {}} party={joining || !isLive(view.status) ? null : view.code}
         library={false} />}>
       {joining

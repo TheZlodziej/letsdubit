@@ -4,6 +4,7 @@ import { Icon } from "../../components/Icon";
 import { ConnectionStatus, hostConnection } from "../../components/ConnectionStatus";
 import { checkRelay, checkWeb, relayMessage, webMessage } from "../profile/rules";
 import { localUrl } from "../local-server/address";
+import { inParty, names } from "./inParty";
 
 interface Props {
   view: LobbyView;
@@ -71,8 +72,6 @@ function useCast(projects: ProjectsPort | undefined, id: string | null): Script 
 const PEOPLE_COLS = { gridTemplateColumns: "16px minmax(0, 1fr) 80px 30px" };
 const CAST_COLS = { gridTemplateColumns: "36px 56px minmax(0, 1.4fr) 60px minmax(0, 1.6fr) minmax(0, 1.2fr)" };
 
-/** "Ola", "Ola and Sam", "Ola, Sam and Kim". */
-const names = (n: string[]) => (n.length < 2 ? n.join("") : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`);
 
 function CodePanel({ view, relay, clipboard, onHost, onCopied, canHost, onNewCode }: Props & { relay: string; canHost: boolean; onCopied: (said: string) => void }) {
   const [asking, setAsking] = useState(false);
@@ -169,8 +168,9 @@ export function LobbyScreen(props: Props) {
   const { view, profile, onRemove, project, onProject, server } = props;
   const mode: Hosting = props.hosting ?? "online";
   const hosting = view.status !== "idle";
-  // A party is open: changing where it's hosted would end it (DUB-22).
-  const locked = hosting && view.status !== "closed" && view.status !== "unreachable";
+  // Someone is in your party: changing where it's hosted would drop them (DUB-22). An empty party is just left (DUB-25).
+  const lockedBy = view.status === "closed" || view.status === "unreachable" ? null : inParty(view);
+  const locked = !!lockedBy;
   const [relay, setRelayField] = useState(profile.relayUrl);
   const [web, setWeb] = useState(profile.webUrl ?? "");
   const [fallback, setFallback] = useState("");
@@ -286,7 +286,7 @@ export function LobbyScreen(props: Props) {
                 <span role="radiogroup" aria-label="Where to host" className="seg">
                   {MODES.map(([id, label]) => (
                     <button key={id} type="button" role="radio" aria-checked={id === mode} disabled={locked && id !== mode}
-                      title={locked && id !== mode ? "End your party first" : undefined} onClick={() => props.onHosting!(id)}>{label}</button>
+                      title={locked && id !== mode ? lockedBy! : undefined} onClick={() => props.onHosting!(id)}>{label}</button>
                   ))}
                 </span>
               )}
