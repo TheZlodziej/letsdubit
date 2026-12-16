@@ -40,6 +40,13 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
 
   // Where to host (DUB-22); remembered on this computer.
   const [hostMode, setHostMode] = useState<Hosting>(() => platform.hosting?.load() ?? "alone");
+  // The build's online relay, for Use online and as the first party server to try (DUB-24).
+  const [online, setOnline] = useState<string | null>(null);
+  useEffect(() => {
+    let on = true;
+    platform.defaultRelay?.().then((u) => on && setOnline(u.trim() || null), () => {});
+    return () => { on = false; };
+  }, [platform]);
   const [serverStatus, setServerStatus, refreshServer] = useServer(platform.server, place === "server" || place === "lobby");
   const [unsaved, setUnsaved] = useState(false);
   const [partyProject, setPartyProject] = useState<string | null>(null);
@@ -116,7 +123,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       break;
     case "join":
       content = <JoinScreen code={player.status === "refused" ? player.code : ""} name={profile.name} view={player} mic={mic}
-        onJoin={(code, name) => void platform.player?.join(code, name)} />;
+        server={{ initial: platform.joinServer?.load() || profile.relayUrl || online || "", online }}
+        onJoin={(code, name, server) => { if (server) platform.joinServer?.save(server); void platform.player?.join(code, name, server); }} />;
       break;
     case "settings": content = <main className="main"><SettingsView onBack={() => go(before)} backTo={PLACE_NAMES[before] ?? "Projects"} profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onDirty={onDirty} projects={platform.projects} picker={platform.picker} speech={platform.speech} onSetup={() => setSetup(true)} /></main>; break;
     default: content = editing && platform.projects
