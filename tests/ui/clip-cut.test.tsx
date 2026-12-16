@@ -173,7 +173,8 @@ describe("Cutting, round 2 (Jakub, 15 Dec evening)", () => {
     // Shown as a list since 16 Dec ("current one would look bad for many lines").
     expect([...ask.querySelectorAll("[data-hit=gone] .hit-n")].map((n) => n.textContent)).toEqual(["1"]);
     expect([...ask.querySelectorAll("[data-hit=short] .hit-n")].map((n) => n.textContent)).toEqual(["2"]);
-    expect(ask.querySelector("[data-hit=short] .hit-to")!.textContent).toBe("0:20.0–0:25.0");
+    // The times it has in the saved video, the 10 s cut taken out (B3).
+    expect(ask.querySelector("[data-hit=short] .hit-to")!.textContent).toBe("0:10.0–0:15.0");
     expect(afterCuts(11_000, 13_000, [[10_000, 20_000]])).toBeNull();
     expect(afterCuts(5_000, 25_000, [[10_000, 20_000]])).toEqual([5_000, 10_000]);
     expect(afterCuts(18_000, 25_000, [[10_000, 20_000]])).toEqual([20_000, 25_000]);

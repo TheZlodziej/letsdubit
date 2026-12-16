@@ -1,0 +1,127 @@
+// Bugs the solo editing test round found (16 Dec), one test each: docs/tasks/editor-feedback/bugs.md.
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { App } from "../../client/ui/src/App";
+import type { Project, Script } from "../../client/ui/src/ports";
+import { desktop } from "./fakes/platform";
+import { shifted } from "../../client/ui/src/features/editor/cuts";
+
+const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 33_000, editedMs: Date.now(), state: "ready", percent: null };
+const SCRIPT: Script = {
+  characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }],
+  lines: [
+    { id: "a", character: "v", startMs: 2_000, endMs: 3_000, text: "Early." },
+    { id: "b", character: "v", startMs: 20_000, endMs: 22_120, text: "There. The reactor is stable again." },
+  ],
+};
+
+async function editor(script: Script = SCRIPT) {
+  const d = desktop();
+  d.projects.rows = [{ ...PILOT }];
+  d.projects.scripts.p = script;
+  render(<App platform={d.platform} />);
+  const name = await screen.findByText("Pilot", { selector: "[data-name]" });
+  fireEvent.click(within(name.closest(".tr") as HTMLElement).getByRole("button", { name: "Edit Pilot" }));
+  await screen.findByLabelText("Pilot video");
+  await waitFor(() => expect(screen.getByRole("listbox", { name: "Characters" })).toBeTruthy());
+  const tl = screen.getByRole("region", { name: "Timeline" });
+  for (const el of tl.querySelectorAll("[data-original], [data-track], [data-ruler]")) (el as HTMLElement).getBoundingClientRect = () => ({ left: 0, right: 2400, top: 0, bottom: 28, width: 2400, height: 28, x: 0, y: 0, toJSON() {} });
+  return { d, tl };
+}
+const o = () => document.querySelector("[data-original]") as HTMLElement;
+const ev = (type: string, s: number, el: Element = o()) => fireEvent(el, new MouseEvent(type, { bubbles: true, clientX: s * 40, button: 0, buttons: type === "pointerup" ? 0 : 1 }));
+const pick = (a: number, b: number) => { ev("pointerdown", a); ev("pointermove", b); ev("pointerup", b); };
+const del = (a: number, b: number) => { pick(a, b); fireEvent.keyDown(document.body, { key: "Delete" }); };
+const video = () => screen.getByLabelText("Pilot video") as HTMLVideoElement;
+
+describe("Solo editing bugs, 16 Dec", () => {
+  it("B1: the editor loads the video afresh every time it opens, not a cached copy from before a cut", async () => {
+    await editor();
+    expect(video().getAttribute("src")).toMatch(/[?&]v=0\.\d+/);
+  });
+
+  it("B2: closing the window with unsaved changes asks first", async () => {
+    const { d } = await editor();
+    del(5, 8);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(d.window.calls).not.toContain("close");
+    fireEvent.click(await screen.findByRole("button", { name: /^Leave/ }));
+    expect(d.window.calls).toContain("close");
+  });
+
+  it("B3: the Save question shows the times a shortened line has in the saved video", async () => {
+    await editor();
+    del(12, 17);
+    del(17.5, 21);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    // 12 to 21 goes (the 0.5 s left between the two parts too): the line's 21–22.1 becomes 12–13.1.
+    expect(screen.getByRole("alertdialog").querySelector("[data-hit=short] .hit-to")!.textContent).toBe("0:12.0–0:13.1");
+    expect(shifted(21_000, [[12_000, 21_000]])).toBe(12_000);
+  });
+
+  it("B4: the preview also skips a short bit left between two deleted parts, as saving does", async () => {
+    await editor();
+    del(12, 17);
+    del(17.5, 21);
+    const v = video();
+    v.currentTime = 17.2;
+    act(() => { v.dispatchEvent(new Event("play")); });
+    await waitFor(() => expect(v.currentTime).toBe(21));
+  });
+
+  it("B5: Discard lets go of a picked range", async () => {
+    const { tl } = await editor();
+    del(5, 8);
+    pick(10, 12);
+    expect(within(tl).getByRole("button", { name: "Delete 0:10.0–0:12.0" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(within(tl).queryByRole("button", { name: "Delete 0:10.0–0:12.0" })).toBeNull();
+  });
+
+  it("B6: pressing a line's track lets go of a picked deleted part, so Delete doesn't bring it back", async () => {
+    const { tl } = await editor();
+    del(5, 8);
+    ev("pointerdown", 6); ev("pointerup", 6);
+    expect(within(tl).getByRole("button", { name: /^Undo delete/ })).toBeTruthy();
+    ev("pointerdown", 20, tl.querySelector("[data-track]")!);
+    expect(within(tl).queryByRole("button", { name: /^Undo delete/ })).toBeNull();
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    expect(tl.querySelectorAll("[data-cut]")).toHaveLength(1);
+  });
+
+  it("B7: leaving while the new video is made doesn't warn about losing changes", async () => {
+    const { d } = await editor();
+    del(5, 8);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete and save" }));
+    await waitFor(() => expect(d.projects.recuts).toHaveLength(1));
+    await screen.findByText("Making the video without the cut parts");
+    fireEvent.click(screen.getByRole("link", { name: "Projects" }));
+    expect(screen.queryByText("Leave without saving?")).toBeNull();
+  });
+
+  it("B8: deleting the whole video is refused before the \"can't be undone\" question", async () => {
+    await editor();
+    del(0, 32.6);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByText("That would delete the whole video. Keep at least 1 second.")).toBeTruthy();
+  });
+
+  it("B9: a playhead inside a part being deleted moves past its end", async () => {
+    await editor();
+    pick(10, 14);
+    // Picking puts the playhead at the start of the part.
+    expect(video().currentTime).toBe(10);
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    expect(video().currentTime).toBe(14);
+  });
+
+  it("B10: Host a party is marked in the sidebar on its own page", async () => {
+    desktop();
+    const d = desktop();
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    expect(screen.getByRole("link", { name: "Host a party" }).getAttribute("aria-current")).toBe("page");
+  });
+});

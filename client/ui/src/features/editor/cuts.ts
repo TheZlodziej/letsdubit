@@ -77,3 +77,8 @@ export function effectiveCuts(parts: Span[], cuts: Span[]): Span[] {
   if (at > from) out.push([from, at]);
   return out;
 }
+
+/** Where a time (playback, outside the cuts) lands once the cuts are taken out (B3). */
+export function shifted(ms: number, cuts: Span[]): number {
+  return ms - cuts.reduce((sum, [a, b]) => sum + Math.max(0, Math.min(b, ms) - a), 0);
+}

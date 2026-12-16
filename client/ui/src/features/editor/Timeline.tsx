@@ -49,6 +49,9 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
   // A marked cut picked by clicking it, to bring back (un-mark) before saving.
   const [pickedCut, setPickedCut] = useState<number | null>(null);
   useEffect(() => { setPickedCut(null); }, [cuts.length]);
+  // A new video (after Save) or no marks left (Discard): the picked part no longer means anything (B5).
+  const none = cuts.length === 0;
+  useEffect(() => { if (none) setRange(null); }, [none, lengthMs]);
   const bringBack = () => {
     if (pickedCut === null) return;
     act.keepPart?.(pickedCut);
@@ -300,7 +303,9 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
           title="Zoom (Ctrl + wheel on the timeline)" />
       </div>
       <div className="tl-scroll" ref={scroller} tabIndex={0} aria-label="Timeline tracks" onScroll={(e) => { setView({ left: e.currentTarget.scrollLeft, width: e.currentTarget.clientWidth }); if (drag.current) moveRef.current(drag.current.last); }}>
-        <div data-tracks style={{ position: "relative", width: LABEL + width + PAD, paddingBottom: 6 }} onContextMenu={tracksMenu}>
+        <div data-tracks style={{ position: "relative", width: LABEL + width + PAD, paddingBottom: 6 }} onContextMenu={tracksMenu}
+          // A press anywhere but the Original track lets go of a picked deleted part (B6).
+          onPointerDown={(e) => { if (!(e.target as Element).closest("[data-original]")) setPickedCut(null); }}>
           <div className="tl-ruler">
             <span className="tl-label" />
             <div className="mono" data-ruler style={{ position: "relative", width, cursor: "ew-resize", touchAction: "none" }}

@@ -3,7 +3,7 @@ import { useNote } from "../../components/useNote";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
-import { afterCuts, effectiveCuts, joined, partsWithout } from "../editor/cuts";
+import { afterCuts, effectiveCuts, joined, partsWithout, shifted } from "../editor/cuts";
 import type { Character, Line, Project, ProjectsPort, Script } from "../../ports";
 import { Splitter } from "../editor/Splitter";
 import { Timeline } from "../editor/Timeline";
@@ -46,6 +46,8 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   const lengthMs = live.lengthMs ?? 0;
   /** Counts loads of the video and script, so they load again after a cut. */
   const [loads, setLoads] = useState(0);
+  const opened = useRef(Date.now());
+  const goneRef = useRef<[number, number][]>([]);
   const [video, setVideo] = useState<string | null>(null);
   const [videoError, setVideoError] = useState("");
   const [wave, setWave] = useState<Uint8Array | null>(null);
@@ -103,13 +105,15 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
 
   useEffect(() => {
     let live = true;
-    // After a cut the file has the same name: a new address makes the page load it again.
-    projects.videoUrl(project.id).then((u) => live && setVideo(loads ? `${u}${u.includes("?") ? "&" : "?"}v=${loads}` : u), (e) => live && setVideoError(String(e)));
+    // After a cut the file has the same name: a new address makes the page load it again. The
+    // time it opened is in it too, for a cut saved while the editor was closed (B1).
+    projects.videoUrl(project.id).then((u) => live && setVideo(`${u}${u.includes("?") ? "&" : "?"}v=${loads}.${opened.current}`), (e) => live && setVideoError(String(e)));
     projects.script(project.id).then((s) => { if (live) { setSaved(s); setScript(s); past.current = []; future.current = []; } }, (e) => live && setError(String(e)));
     projects.waveform(project.id).then((w) => live && setWave(w), () => undefined);
     return () => { live = false; };
   }, [projects, project.id, loads]);
-  useEffect(() => { onDirty(dirty || cuts.length > 0); }, [dirty, cuts.length, onDirty]);
+  // While the new video is made, the changes are already saved: leaving loses nothing (B7).
+  useEffect(() => { onDirty((dirty || cuts.length > 0) && !recutting); }, [dirty, cuts.length, recutting, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
   useEffect(() => { if (player.current) { player.current.volume = volume; player.current.muted = muted; } }, [volume, muted, video]);
 
@@ -132,7 +136,8 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
           if (ms >= l.endMs || ms < l.startMs - 50) v.currentTime = l.startMs / 1000;
         } else {
           // Parts marked to cut out are skipped, as the video will be once saved.
-          const cut = cutsRef.current.find(([a, b]) => ms >= a && ms < b - 20);
+          // What saving really takes out, short leftover bits too (B4).
+          const cut = goneRef.current.find(([a, b]) => ms >= a && ms < b - 20);
           if (cut) {
             if (cut[1] >= v.duration * 1000 - 50) { v.pause(); v.currentTime = cut[0] / 1000; } else v.currentTime = cut[1] / 1000;
           } else if (sp && ms >= sp.to) { v.pause(); span.current = null; }
@@ -344,18 +349,21 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   });
 
   /** What the marked cuts do to each line it changes: null = removed, else the part that stays. */
+  // With the bits under 1 s the cuts leave, as the new video drops them too.
+  const taken = useMemo(() => effectiveCuts(live.clip?.parts ?? [[0, lengthMs]], cuts), [cuts, live.clip, lengthMs]);
+  goneRef.current = taken;
   const fates = useMemo(() => {
     const m = new Map<string, [number, number] | null>();
-    // With the bits under 1 s the cuts leave, as the new video drops them too.
-    const gone = effectiveCuts(live.clip?.parts ?? [[0, lengthMs]], cuts);
-    if (gone.length) for (const l of script.lines) {
-      const a = afterCuts(l.startMs, l.endMs, gone);
+    if (taken.length) for (const l of script.lines) {
+      const a = afterCuts(l.startMs, l.endMs, taken);
       if (!a || a[0] !== l.startMs || a[1] !== l.endMs) m.set(l.id, a);
     }
     return m;
-  }, [cuts, script.lines, live.clip, lengthMs]);
+  }, [taken, script.lines]);
   const save = async (cutOk = false) => {
     if (!saved) return;
+    // Said before the "can't be undone" question, not after it (B8).
+    if (cuts.length && !partsWithout(live.clip?.parts ?? [[0, lengthMs]], cuts).length) return setError("That would delete the whole video. Keep at least 1 second.");
     if (cuts.length && !cutOk) return setAskCut(true);
     setAskCut(false);
     setSaving(true);
@@ -392,7 +400,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
             <span className="mono hit-n">{lines.indexOf(l) + 1}</span>
             <span className="hit-who" style={{ color: c?.colour ?? "var(--muted)" }}>{c?.name ?? "Nobody"}</span>
             <span className="hit-text">{l.text || "No text"}</span>
-            {to && <span className="mono hit-to" title="Its new times">{clock(to[0])}–{clock(to[1])}</span>}
+            {to && <span className="mono hit-to" title="Its times in the saved video">{clock(shifted(to[0], taken))}–{clock(shifted(to[1], taken))}</span>}
           </div>
         );
       })}
@@ -558,7 +566,12 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
       <div style={{ height: `min(${sizes.tl}px, 30vh)`, flexShrink: 0, display: "flex", minHeight: 0 }}>
         <Timeline script={script} lengthMs={lengthMs} timeMs={time} selected={selLine} waveform={wave} cuts={cuts}
           act={{
-          cutOut: (span) => { markCuts(joined([...cutsRef.current, span])); setStatus(`Marked ${clock(span[0])} to ${clock(span[1])} to delete. It's deleted when you save.`); },
+          cutOut: (span) => {
+            markCuts(joined([...cutsRef.current, span]));
+            // A playhead inside the part moves out of it, past its end, or to its start at the video's end (B9).
+            const at = (player.current?.currentTime ?? 0) * 1000;
+            if (at >= span[0] && at < span[1]) seek(span[1] < lengthMs - 50 ? span[1] : Math.max(0, span[0] - 1));
+            setStatus(`Marked ${clock(span[0])} to ${clock(span[1])} to delete. It's deleted when you save.`); },
           keepPart: (i) => { markCuts(cutsRef.current.filter((_, j) => j !== i)); setStatus("Brought the part back"); },
           seek, select: pick, change, addAt, play: playLine, split, mergeNext, remove,
           renameCharacter: (c) => { setSelChar(c.id); setRenaming(c.id); },

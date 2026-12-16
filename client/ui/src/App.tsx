@@ -74,7 +74,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [partyProject, setPartyProject] = useState<string | null>(null);
   // The project open in the editor (inside Projects).
   const [editing, setEditing] = useState<Project | null>(null);
-  const [leavingTo, setLeavingTo] = useState<Place | null>(null);
+  const [leavingTo, setLeavingTo] = useState<Place | "quit" | null>(null);
   // Where Settings' Back goes.
   const [before, setBefore] = useState<Place>("projects");
   const onDirty = useCallback((d: boolean) => setUnsaved(d), []);
@@ -134,17 +134,23 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   };
   // Settings or the editor with unsaved changes asks before you leave.
   const go = (p: Place) => ((place === "settings" || editing) && unsaved && (p !== place || editing) ? setLeavingTo(p) : goNow(p));
+  // The window's Close asks too (B2).
+  const frame = platform.window && {
+    ...platform.window,
+    close: () => ((place === "settings" || editing) && unsaved ? setLeavingTo("quit") : platform.window!.close()),
+  };
 
   return (
-    <Shell title={place === "lobby" && party ? `Lobby ${party}` : place === "projects" && editing ? editing.name : ""} window={platform} onHome={() => go("projects")}
-      sidebar={<Sidebar current={place} go={go} party={party}
+    <Shell title={place === "lobby" && party ? `Lobby ${party}` : place === "projects" && editing ? editing.name : ""} window={{ ...platform, window: frame }} onHome={() => go("projects")}
+      // Your lobby before a party is Host a party's page (B10).
+      sidebar={<Sidebar current={place === "lobby" && !party ? "host" : place} go={go} party={party}
         // One party at a time (DUB-18): no hosting while in someone's party, no joining while hosting.
         off={{ ...(live ? { host: "Leave the party you joined first" } : {}), ...(inSession(lobby?.status) ? { join: "You're hosting a party" } : {}) }}
         connection={live ? playerConnection(player) : inSession(lobby?.status) ? hostConnection(lobby) : relayConnection(relay)} />}>
       {content}
       {leavingTo && (
         <LeaveDialog onStay={() => setLeavingTo(null)}
-          onLeave={() => { const p = leavingTo; setLeavingTo(null); setUnsaved(false); goNow(p); }} />
+          onLeave={() => { const p = leavingTo; setLeavingTo(null); setUnsaved(false); if (p === "quit") platform.window?.close(); else goNow(p); }} />
       )}
     </Shell>
   );
