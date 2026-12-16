@@ -20,3 +20,12 @@
 ## Checked in the app (16 Dec)
 
 Two copies on a local server on port 7791: starting the server made code VGW-832; the address showed as a read-only field; Sam joined; New code said "Sam will be disconnected."; Make a new code gave BKA-536 and Sam was gone. No console errors. Screenshots: [local-server.png](local-server.png), [new-code.png](new-code.png).
+
+## Second round (Jakub, 16 Dec 23:05)
+
+- Start recording without the mic icon. The lobby shows no server address (this replaces point 3 above). The code is centred; Copy code and New code fill the width.
+- Local server tab: splitters, status icons, a plain danger Stop at the usual height, an Interface field (`*` by default). The app's own connection uses the interface when one is typed.
+- Only people in the party lock the mode and the server's Stop; an empty party is left (`HostPort.leave`, `host_leave`).
+- Back: each view change is a history entry (`useBackNav`); a Back arrow in the title bar while there is somewhere to go back to.
+
+Checked in the app: Interface `*`, the running icon, Stop enabled at 30 px with an empty party, no address in the lobby, Online picked with the empty party left, Back returned to Local server, Stop worked. No console errors. Screenshots: [local-server.png](local-server.png), [lobby.png](lobby.png).

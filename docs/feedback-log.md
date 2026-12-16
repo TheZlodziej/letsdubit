@@ -2,6 +2,15 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, 23:05 (Jakub, DUB-25, second round)
+
+- Start recording has no microphone icon.
+- The lobby shows no local server address; the code is centred and Copy code and New code share the full width.
+- Local server tab: splitters (settings and log, left and right panes), new status icons (server-on, server-off), Stop is a plain danger button at the usual height, and an Interface field (`*` = every interface, or an IP address).
+- "Opening local server locks me from picking different mode": only people in the party lock the mode and Stop; an empty party is left when you switch or stop the server.
+- Back arrow in the title bar; the window's and the browser's Back and Forward move between views without reloading.
+- Regression tests: `tests/ui/server-panel-feedback.test.tsx`, `tests/ui/navigation-and-modes.test.tsx`, plus the changed tests; the interface parsing has Rust unit tests.
+
 ## 16 Dec, 22:51 (Jakub, DUB-25)
 
 - "Dub alone" is now **Start recording**, alone or not.
