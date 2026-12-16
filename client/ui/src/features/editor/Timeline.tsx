@@ -195,9 +195,8 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
       ],
     });
   };
-  const laneMenu = (e: React.MouseEvent, lane: Lane) => {
+  const laneMenu = (e: React.MouseEvent, lane: Lane, ms = msAt(e.clientX, e.currentTarget)) => {
     e.preventDefault();
-    const ms = msAt(e.clientX, e.currentTarget);
     setMenu({
       x: e.clientX, y: e.clientY, label: "Timeline actions", items: [
         ...cutItems(ms),
@@ -236,6 +235,24 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   });
+  // Anywhere else on the tracks (the space around a lane's track, the ruler): the menu of the lane
+  // under the pointer, or the cut items and Move playhead (Jakub, 16 Dec: no menus but ours).
+  const tracksMenu = (e: React.MouseEvent) => {
+    if (e.isDefaultPrevented()) return;
+    e.preventDefault();
+    const origin = (e.currentTarget as HTMLElement).querySelector("[data-original]");
+    if (!origin || e.clientX < origin.getBoundingClientRect().left) return;
+    const ms = msAt(e.clientX, origin);
+    const name = (e.target as Element).closest("[data-lane]")?.getAttribute("data-lane");
+    const lane = lanes.find((l) => l.name === name);
+    if (lane) return laneMenu(e, lane, ms);
+    setMenu({
+      x: e.clientX, y: e.clientY, label: "Timeline actions", items: [
+        ...cutItems(ms),
+        { label: "Move playhead here", icon: "pin", onSelect: () => act.seek(ms) },
+      ],
+    });
+  };
   const originalMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     const ms = msAt(e.clientX, e.currentTarget);
@@ -279,7 +296,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
           title="Zoom (Ctrl + wheel on the timeline)" />
       </div>
       <div className="tl-scroll" ref={scroller} tabIndex={0} aria-label="Timeline tracks" onScroll={(e) => { setView({ left: e.currentTarget.scrollLeft, width: e.currentTarget.clientWidth }); if (drag.current) moveRef.current(drag.current.last); }}>
-        <div data-tracks style={{ position: "relative", width: LABEL + width + PAD, paddingBottom: 6 }}>
+        <div data-tracks style={{ position: "relative", width: LABEL + width + PAD, paddingBottom: 6 }} onContextMenu={tracksMenu}>
           <div className="tl-ruler">
             <span className="tl-label" />
             <div className="mono" data-ruler style={{ position: "relative", width, cursor: "ew-resize", touchAction: "none" }}

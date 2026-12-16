@@ -2,6 +2,13 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, 01:55 (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Right-click between the Person tracks, with a part picked, showed the browser's menu | Done | The space around a lane's track gives that lane's menu (Cut out first). line-editor.test.tsx "Right-click anywhere on the tracks"; checked in my app |
+| No context menus but ours | Done | The browser's menu is blocked everywhere in the app, text fields included |
+
 ## 16 Dec, 01:53 (Jakub, DUB-19)
 
 | Request | Status | Notes |

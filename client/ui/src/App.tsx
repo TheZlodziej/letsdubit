@@ -190,6 +190,12 @@ function BrowserApp({ platform }: { platform: Platform }) {
 
 export function App({ platform }: { platform: Platform }) {
   const { profile } = platform;
+  // Only the app's own menus: the browser's (Reload, Inspect, …) never shows (Jakub, 16 Dec).
+  useEffect(() => {
+    const block = (e: Event) => e.preventDefault();
+    addEventListener("contextmenu", block);
+    return () => removeEventListener("contextmenu", block);
+  }, []);
   if (profile) return <DesktopApp platform={{ ...platform, profile }} />;
   if (platform.player) return <BrowserApp platform={platform} />;
   return <StartScreen />;

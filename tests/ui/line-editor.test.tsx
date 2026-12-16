@@ -858,3 +858,32 @@ describe("Merge into submenu (Jakub, 16 Dec)", () => {
     expect(css).toMatch(/\.submenu\[data-left\]\{left:auto;right:calc\(100% \+ 2px\)\}/);
   });
 });
+
+describe("Right-click anywhere on the tracks (Jakub, 16 Dec)", () => {
+  const tl = () => screen.getByRole("region", { name: "Timeline" });
+  it("\"when area for cutting is selected, and i right click on the lines between the actual Person lines\" the cut menu shows", async () => {
+    await openEditor(SCRIPT);
+    const original = tl().querySelector("[data-original]") as HTMLElement;
+    for (const el of tl().querySelectorAll("[data-original], [data-track]")) (el as HTMLElement).getBoundingClientRect = () => ({ left: 0, top: 0, right: 2000, bottom: 24, width: 2000, height: 24, x: 0, y: 0, toJSON() {} });
+    fireEvent(original, new MouseEvent("pointerdown", { bubbles: true, clientX: 80, button: 0, buttons: 1 }));
+    fireEvent(original, new MouseEvent("pointermove", { bubbles: true, clientX: 240, buttons: 1 }));
+    fireEvent(original, new MouseEvent("pointerup", { bubbles: true, clientX: 240 }));
+    // The space around Bolt's track, inside his lane but outside the track itself.
+    const lane = tl().querySelector('[data-lane="Bolt"]') as HTMLElement;
+    const ev = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 160 });
+    fireEvent(lane, ev);
+    expect(ev.defaultPrevented).toBe(true);
+    const items = within(screen.getByRole("menu", { name: "Timeline actions" })).getAllByRole("menuitem").map((m) => m.textContent);
+    expect(items[0]).toBe("Cut out 0:02.0 to 0:06.0");
+    expect(items).toContain("Add line here for Bolt");
+  });
+
+  it("\"There should be no other context menus then the ones we define\"", async () => {
+    await openEditor(SCRIPT);
+    for (const el of [document.body, screen.getByRole("listbox", { name: "Lines" }), screen.getByRole("button", { name: "Save" })]) {
+      const ev = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      el.dispatchEvent(ev);
+      expect(ev.defaultPrevented).toBe(true);
+    }
+  });
+});
