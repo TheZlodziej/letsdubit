@@ -16,17 +16,17 @@ Repro steps start from: Projects > Edit "Three voices" (10 lines, 3 characters, 
 | B8 | minor | Deleting almost everything only fails after the "can't be undone" question | Delete from the start to 0:12, from 0:12.5 to the end, Save, Delete and save | Fixed |
 | B9 | cosmetic | After deleting a picked range the playhead stays inside it, showing a removed frame | Drag-pick 0:10–0:14, press Delete | Fixed |
 | B10 | cosmetic | Host a party isn't marked in the sidebar on its own page | Click Host a party | Fixed |
-| B11 | major | Remove N / Merge N act on ticked lines the search hides | Tick lines 2 and 4, search "voice 3", press Remove 2: lines 2 and 4 go | Open |
-| B12 | major | ↑/↓ and Shift+click ignore the search | Search "voice 3", pick line 3, press ↓: hidden line 4 is picked | Open |
-| B13 | major | Remove/Merge act on the picked line when one other line is ticked | Pick 2, Ctrl+click 4, Ctrl+click 2: Remove removes 2, not ticked 4 | Open |
-| B14 | minor | A plain checkbox click ticks the picked line too | Pick line 2, click line 4's checkbox: 2 and 4 ticked | Open |
-| B15 | minor | Ticks stay on lines Ctrl+Z removed; Merge 2 then does nothing | Add a line, Ctrl+click line 3, Ctrl+Z | Open |
+| B11 | major | Remove N / Merge N act on ticked lines the search hides | Tick lines 2 and 4, search "voice 3", press Remove 2: lines 2 and 4 go | Fixed |
+| B12 | major | ↑/↓ and Shift+click ignore the search | Search "voice 3", pick line 3, press ↓: hidden line 4 is picked | Fixed |
+| B13 | major | Remove/Merge act on the picked line when one other line is ticked | Pick 2, Ctrl+click 4, Ctrl+click 2: Remove removes 2, not ticked 4 | Fixed |
+| B14 | minor | A plain checkbox click ticks the picked line too | Pick line 2, click line 4's checkbox: 2 and 4 ticked | Fixed |
+| B15 | minor | Ticks stay on lines Ctrl+Z removed; Merge 2 then does nothing | Add a line, Ctrl+click line 3, Ctrl+Z | Fixed |
 | B16 | major | Merge can make a line over 500 letters, which can't be saved or typed into | Long (91 lines): Tick all, Merge 91, Save | Open |
 | B17 | minor | The Lines toolbar, Search and volume are clipped at 960×600–1000×650 | Resize to 960×600, open the editor | Open |
 | B18 | cosmetic | A long unbroken word runs past the video in the subtitle | Type 500 "W"s into a line | Open |
 | B19 | cosmetic | Focus ring stays on the clicked row while ↑/↓ pick other lines | Click line 1, press ↓ twice | Open |
-| B20 | major | Ticks stay on characters that were merged or removed; Remove 2 removes 1 | Select Voice 2, tick Voice 1 and 3, timeline "…" on Voice 1 > Merge into > Voice 2 | Open |
-| B21 | major | A plain character checkbox click ticks the selected character too | Select Voice 2, click Voice 1's checkbox: both ticked | Open |
+| B20 | major | Ticks stay on characters that were merged or removed; Remove 2 removes 1 | Select Voice 2, tick Voice 1 and 3, timeline "…" on Voice 1 > Merge into > Voice 2 | Fixed |
+| B21 | major | A plain character checkbox click ticks the selected character too | Select Voice 2, click Voice 1's checkbox: both ticked | Fixed |
 | B22 | major | At the smallest window (960×600) the video pane runs off the right edge | Resize to 960×600 | Open |
 | B23 | minor | Timeline and video-pane resizers have a dead zone after going past their limit | Drag the timeline bar up past its limit, then down | Open |
 | B24 | minor | Overlapping blocks on one track: dragging the hidden edge moves the other line | Move "Quiet, robot…" onto Voice 3 over the next line, drag its right edge | Open |

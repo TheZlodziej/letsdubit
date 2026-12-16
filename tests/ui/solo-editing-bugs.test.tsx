@@ -96,6 +96,7 @@ describe("Solo editing bugs, 16 Dec", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete and save" }));
     await waitFor(() => expect(d.projects.recuts).toHaveLength(1));
     await screen.findByText("Making the video without the cut parts");
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
     fireEvent.click(screen.getByRole("link", { name: "Projects" }));
     expect(screen.queryByText("Leave without saving?")).toBeNull();
   });
@@ -123,5 +124,95 @@ describe("Solo editing bugs, 16 Dec", () => {
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
     expect(screen.getByRole("link", { name: "Host a party" }).getAttribute("aria-current")).toBe("page");
+  });
+});
+
+const THREE: Script = {
+  characters: [{ id: "c1", name: "Voice 1", colour: "#8B5CF6" }, { id: "c2", name: "Voice 2", colour: "#EC4899" }, { id: "c3", name: "Voice 3", colour: "#14B8A6" }],
+  lines: [
+    { id: "l1", character: "c1", startMs: 1_000, endMs: 2_000, text: "One." },
+    { id: "l2", character: "c2", startMs: 3_000, endMs: 4_000, text: "Two." },
+    { id: "l3", character: "c3", startMs: 5_000, endMs: 6_000, text: "Three." },
+    { id: "l4", character: "c2", startMs: 7_000, endMs: 8_000, text: "Four." },
+    { id: "l5", character: "c3", startMs: 9_000, endMs: 10_000, text: "Five." },
+  ],
+};
+const row = (id: string) => document.querySelector(`.ed-lines [data-line="${id}"]`) as HTMLElement;
+const ids = () => [...document.querySelectorAll(".ed-lines [data-line]")].map((r) => r.getAttribute("data-line"));
+const picked = () => document.querySelector(".ed-lines [aria-selected=true]")?.getAttribute("data-line") ?? null;
+const search = (q: string) => fireEvent.change(screen.getByLabelText("Search lines"), { target: { value: q } });
+
+describe("Solo editing bugs, 16 Dec: ticking", () => {
+  it("B11: Remove counts and removes only ticked lines the search shows", async () => {
+    await editor(THREE);
+    fireEvent.click(row("l2"));
+    fireEvent.click(row("l4"), { ctrlKey: true });
+    expect(screen.getByRole("button", { name: "Remove 2 lines" })).toBeTruthy();
+    search("voice 3");
+    expect(screen.queryByRole("button", { name: "Remove 2 lines" })).toBeNull();
+    search("");
+    expect(screen.getByRole("button", { name: "Remove 2 lines" })).toBeTruthy();
+  });
+
+  it("B12: ↓ and Shift+click go through the lines the search shows", async () => {
+    await editor(THREE);
+    search("voice 3");
+    fireEvent.click(row("l3"));
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    expect(picked()).toBe("l5");
+    fireEvent.click(row("l3"));
+    fireEvent.click(row("l5"), { shiftKey: true });
+    search("");
+    expect([...document.querySelectorAll(".ed-lines [data-ticked]")].map((r) => r.getAttribute("data-line"))).toEqual(["l3", "l5"]);
+  });
+
+  it("B13: with one line ticked, Remove removes that line, not the picked one", async () => {
+    await editor(THREE);
+    fireEvent.click(row("l2"));
+    fireEvent.click(row("l4"), { ctrlKey: true });
+    fireEvent.click(row("l2"), { ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Remove line" }));
+    expect(ids()).toEqual(["l1", "l2", "l3", "l5"]);
+  });
+
+  it("B14: a line's checkbox ticks only that line", async () => {
+    await editor(THREE);
+    fireEvent.click(row("l2"));
+    fireEvent.click(screen.getByLabelText("Tick line 4"));
+    expect([...document.querySelectorAll(".ed-lines [data-ticked]")].map((r) => r.getAttribute("data-line"))).toEqual(["l4"]);
+  });
+
+  it("B15: a tick on a line Ctrl+Z took away no longer counts", async () => {
+    await editor(THREE);
+    fireEvent.click(row("l1"));
+    fireEvent.click(screen.getByRole("button", { name: "Add line" }));
+    const added = picked()!;
+    fireEvent.click(row("l3"), { ctrlKey: true });
+    expect(screen.getByRole("button", { name: "Remove 2 lines" })).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(ids()).not.toContain(added);
+    expect(screen.queryByRole("button", { name: "Remove 2 lines" })).toBeNull();
+  });
+
+  it("B20: a merged character's tick goes with it", async () => {
+    await editor(THREE);
+    const chars = screen.getByRole("listbox", { name: "Characters" });
+    fireEvent.click(within(chars).getByText("Voice 2"));
+    fireEvent.click(screen.getByLabelText("Tick Voice 1"));
+    fireEvent.click(screen.getByLabelText("Tick Voice 3"));
+    expect(screen.getByRole("button", { name: "Remove 2 characters" })).toBeTruthy();
+    fireEvent.contextMenu(within(chars).getByText("Voice 1"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Merge into" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Voice 2" }));
+    expect(screen.queryByRole("button", { name: "Remove 2 characters" })).toBeNull();
+    expect((screen.getByLabelText("Tick all characters") as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("B21: a character's checkbox ticks only that character", async () => {
+    await editor(THREE);
+    const chars = screen.getByRole("listbox", { name: "Characters" });
+    fireEvent.click(within(chars).getByText("Voice 2"));
+    fireEvent.click(screen.getByLabelText("Tick Voice 1"));
+    expect([...chars.querySelectorAll("[data-ticked]")].map((r) => r.textContent)).toEqual([expect.stringContaining("Voice 1")]);
   });
 });

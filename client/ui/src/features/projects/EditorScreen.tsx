@@ -55,7 +55,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   const [script, setScript] = useState<Script>(EMPTY);
   const [selLine, setSelLine] = useState<string | null>(null);
   // Lines ticked for Merge or Remove together (Ctrl+click, Shift+click or the boxes).
-  const [ticked, setTicked] = useState<string[]>([]);
+  const [tickedAll, setTicked] = useState<string[]>([]);
   const [menu, setMenu] = useState<{ x: number; y: number; label: string; items: MenuItem[] } | null>(null);
   // Parts marked on the timeline to cut out (playback time). The preview skips them; Save makes
   // the video without them (after asking, as the lines in them go for good).
@@ -79,7 +79,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
     else setError(live.error ?? "Couldn't make the video without the cut parts. Try again.");
   }, [recutting, live.state, live.error, setStatus]);
   // Characters ticked for Merge or Remove together, like lines.
-  const [tickedChars, setTickedChars] = useState<string[]>([]);
+  const [tickedCharsAll, setTickedChars] = useState<string[]>([]);
   const [askingMany, setAskingMany] = useState<string[] | null>(null);
   const [selChar, setSelChar] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -113,7 +113,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
     return () => { live = false; };
   }, [projects, project.id, loads]);
   // While the new video is made, the changes are already saved: leaving loses nothing (B7).
-  useEffect(() => { onDirty((dirty || cuts.length > 0) && !recutting); }, [dirty, cuts.length, recutting, onDirty]);
+  useEffect(() => { onDirty((dirty || cuts.length > 0) && !recutting && !saving); }, [dirty, cuts.length, recutting, saving, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
   useEffect(() => { if (player.current) { player.current.volume = volume; player.current.muted = muted; } }, [volume, muted, video]);
 
@@ -176,6 +176,12 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
     const name = (id: string | null) => script.characters.find((c) => c.id === id)?.name.toLowerCase() ?? "";
     return lines.map((l, i) => ({ l, n: i + 1 })).filter(({ l }) => !q || l.text.toLowerCase().includes(q) || name(l.character).includes(q));
   }, [lines, search, script.characters]);
+  // Only ticks you can see count: not lines the search hides (B11) or that Ctrl+Z took away (B15),
+  // nor characters merged or removed since (B20).
+  const ticked = useMemo(() => { const ids = new Set(shown.map(({ l }) => l.id)); return tickedAll.filter((id) => ids.has(id)); }, [tickedAll, shown]);
+  const tickedChars = useMemo(() => tickedCharsAll.filter((id) => script.characters.some((c) => c.id === id)), [tickedCharsAll, script.characters]);
+  // One ticked line is the one Merge and Remove act on (B13).
+  const one = ticked.length === 1 ? lines.find((l) => l.id === ticked[0]) ?? null : null;
 
   // Undo (Ctrl+Z) and redo (Ctrl+Y, Ctrl+Shift+Z). Changes with the same `key` in a row are one
   // step: a whole drag, or typing in one line's text (until a pause of 1.5 s).
@@ -220,10 +226,13 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
     const base = t.length === 0 && selLine && selLine !== l.id ? [selLine] : t;
     return base.includes(l.id) ? base.filter((x) => x !== l.id) : [...base, l.id];
   });
+  // A checkbox ticks only its own line (B14).
+  const toggle = (l: Line) => setTicked((t) => (t.includes(l.id) ? t.filter((x) => x !== l.id) : [...t, l.id]));
   const tickTo = (l: Line) => {
-    const a = lines.findIndex((x) => x.id === selLine), b = lines.indexOf(l);
+    // Only the lines the search shows (B12).
+    const ls = shown.map(({ l: x }) => x), a = ls.findIndex((x) => x.id === selLine), b = ls.indexOf(l);
     if (a < 0) return tick(l);
-    setTicked(lines.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.id));
+    setTicked(ls.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.id));
   };
   const charMenu = (x: number, y: number, c: Character) => setMenu({
     x, y, label: `Actions for ${c.name}`, items: [
@@ -245,6 +254,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
     const base = t.length === 0 && selChar && selChar !== c.id ? [selChar] : t;
     return base.includes(c.id) ? base.filter((x) => x !== c.id) : [...base, c.id];
   });
+  const toggleChar = (c: Character) => setTickedChars((t) => (t.includes(c.id) ? t.filter((x) => x !== c.id) : [...t, c.id]));
   const tickCharsTo = (c: Character) => {
     const all = script.characters, a = all.findIndex((x) => x.id === selChar), b = all.indexOf(c);
     if (a < 0) return tickChar(c);
@@ -265,7 +275,12 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
     setTickedChars([]);
     setAskingMany(null);
   };
-  const step = (d: number) => { const l = lines[at + d]; if (l) pick(l); };
+  // ↑/↓ go through the lines the search shows (B12).
+  const step = (d: number) => {
+    const ls = shown.map(({ l }) => l), i = ls.findIndex((l) => l.id === selLine);
+    const l = i < 0 ? ls[d > 0 ? 0 : ls.length - 1] : ls[i + d];
+    if (l) pick(l);
+  };
 
   const onAddCharacter = () => {
     const [s, c] = addCharacter(script);
@@ -288,7 +303,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
     const made = l && splitLine(script, l.id, time);
     if (made) { edit(made[0]); setSelLine(made[1].id); }
   };
-  const mergeNext = (l: Line | null = line) => {
+  const mergeNext = (l: Line | null = one ?? line) => {
     if (ticked.length >= 2) {
       // Into the selected line when it's ticked, else the one ticked first.
       const into = selLine && ticked.includes(selLine) ? selLine : ticked[0];
@@ -299,7 +314,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
     const s = l && mergeWithNext(script, l.id);
     if (s && l) { edit(s); setSelLine(l.id); }
   };
-  const remove = (l: Line | null = line) => {
+  const remove = (l: Line | null = one ?? line) => {
     if (ticked.length >= 2) {
       const left = lines.filter((x) => !ticked.includes(x.id));
       edit(removeLines(script, ticked));
@@ -445,7 +460,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
                   onClick={(e) => { if (e.ctrlKey || e.metaKey) tickChar(c); else if (e.shiftKey) tickCharsTo(c); else { setTickedChars([]); setSelChar(c.id); } }}
                   onContextMenu={(e) => { e.preventDefault(); setSelChar(c.id); charMenu(e.clientX, e.clientY, c); }}>
                   <input type="checkbox" className="tick" aria-label={`Tick ${c.name}`} checked={tickedChars.includes(c.id)}
-                    onClick={(e) => e.stopPropagation()} onChange={() => tickChar(c)} />
+                    onClick={(e) => e.stopPropagation()} onChange={() => toggleChar(c)} />
                   <span className="mono" style={{ color: "var(--muted)" }}>{i + 1}</span>
                   <input type="color" id={`colour-${c.id}`} className="swatch" aria-label={`Colour of ${c.name}`} title="Change colour" value={c.colour.toLowerCase()}
                     onClick={(e) => e.stopPropagation()} onChange={(e) => edit(setColour(script, c.id, e.target.value))} />
@@ -504,7 +519,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
                   title={fate === null ? "In a part marked to delete: removed when you save" : fate ? `Shortened to ${clock(fate[0])}–${clock(fate[1])} when you save (it crosses a deleted part)` : undefined}
                   onClick={(e) => { if (e.ctrlKey || e.metaKey) tick(l); else if (e.shiftKey) tickTo(l); else { setTicked([]); pick(l); } }}>
                   <input type="checkbox" className="tick" aria-label={`Tick line ${n}`} checked={ticked.includes(l.id)}
-                    onClick={(e) => e.stopPropagation()} onChange={() => tick(l)} />
+                    onClick={(e) => e.stopPropagation()} onChange={() => toggle(l)} />
                   <span className="mono" style={{ color: "var(--muted)" }}>{n}</span>
                   <span className="mono ed-in" style={{ color: fate ? undefined : "var(--text-2)" }}>{clock(fate ? fate[0] : l.startMs)}</span>
                   <span className="ed-cut" style={{ color: c?.colour ?? "var(--muted)", fontWeight: 500 }}>{c?.name ?? "Nobody"}</span>

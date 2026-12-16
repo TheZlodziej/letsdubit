@@ -193,7 +193,8 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
     expect(edit.disabled).toBe(false);
     fireEvent.click(edit);
     const video = (await screen.findByLabelText("Space Pirates video")) as HTMLVideoElement;
-    expect(video.getAttribute("src")).toBe("asset://localhost/a/proxy.mp4");
+    // With a fresh-load stamp since B1.
+    expect(video.getAttribute("src")).toMatch(/^asset:\/\/localhost\/a\/proxy.mp4\?v=/);
     expect(screen.getByRole("region", { name: "Characters and lines" })).toBeTruthy();
     expect(document.querySelector(".titlebar-title")?.textContent).toBe("Space Pirates");
     fireEvent.click(screen.getByRole("button", { name: "Projects" }));

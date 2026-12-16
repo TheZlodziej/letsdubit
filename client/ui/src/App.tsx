@@ -135,9 +135,11 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // Settings or the editor with unsaved changes asks before you leave.
   const go = (p: Place) => ((place === "settings" || editing) && unsaved && (p !== place || editing) ? setLeavingTo(p) : goNow(p));
   // The window's Close asks too (B2).
-  const frame = platform.window && {
-    ...platform.window,
-    close: () => ((place === "settings" || editing) && unsaved ? setLeavingTo("quit") : platform.window!.close()),
+  const w = platform.window;
+  const frame = w && {
+    minimise: () => w.minimise(),
+    toggleMaximise: () => w.toggleMaximise(),
+    close: () => ((place === "settings" || editing) && unsaved ? setLeavingTo("quit") : w.close()),
   };
 
   return (
