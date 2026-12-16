@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, 17:01 (Jakub, canvas)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| H4 Lobby on the design canvas: lobby panel on the wrong side | Done | Canvas H4 and P2 now put the panel on the right, like the app. The app is already guarded by ui-feedback.test.tsx "puts the lobby information in a right side panel"; the canvas lives outside the repo, so no repo test can cover it |
+
 ## 16 Dec, 16:26 (Jakub, DUB-20 to DUB-22)
 
 | Request | Status | Notes |
