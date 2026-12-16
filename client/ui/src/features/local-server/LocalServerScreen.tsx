@@ -134,11 +134,11 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
               {running ? "Running" : "Stopped"}
             </span>
             <div>
-              <label className="ilb" htmlFor="srv-port">Port</label>
+              <label className="ilb" htmlFor="srv-port">Server address</label>
               <span className="srv-url">
                 <span className="fld fld-mask mono" data-disabled={running || undefined}>
                   <span className="fld-pre">ws://{here}:</span>
-                  <input id="srv-port" inputMode="numeric" value={port} disabled={running} spellCheck={false}
+                  <input id="srv-port" aria-label="Port" inputMode="numeric" value={port} disabled={running} spellCheck={false}
                     aria-invalid={!!err || undefined} onChange={(e) => { setPort(e.target.value); setProblem(""); }} />
                 </span>
                 <button type="button" className="btn" aria-label="Copy server address" disabled={!running} onClick={() => void copy(address, "Address copied")}><Icon name="copy" size={14} />Copy</button>
