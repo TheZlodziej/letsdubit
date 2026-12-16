@@ -2,7 +2,7 @@
 //! `original.<ext>`, `proxy.mp4`, `script.json`, and `takes.json` with `takes/<line>.wav`.
 
 use dubparty_core::ports::{ProjectStore, TakeStore};
-use dubparty_core::take::Takes;
+use dubparty_core::take::{Take, Takes};
 use dubparty_core::clip::Clip;
 use dubparty_core::project::{Link, Project, ProjectState};
 use dubparty_core::script::{Character, Line, Script};
@@ -145,18 +145,81 @@ fn state_from(s: &str) -> ProjectState {
     }
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredTakes {
+    version: u32,
+    takes: Vec<StoredTake>,
+    later: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredTake {
+    line: String,
+    start_ms: u64,
+    length_ms: u64,
+    offset_ms: i64,
+    kept: bool,
+    line_start_ms: u64,
+    line_end_ms: u64,
+}
+
+/// Never let an id walk out of its folder.
+fn safe(id: &str) -> io::Result<&str> {
+    if id.is_empty() || id.contains(['/', '\\']) || id.contains("..") {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "bad id"));
+    }
+    Ok(id)
+}
+
+impl ProjectFolder {
+    /// Where a line's take is kept.
+    pub fn take_path(&self, project: &str, line: &str) -> io::Result<PathBuf> {
+        Ok(self.dir(safe(project)?).join("takes").join(format!("{}.wav", safe(line)?)))
+    }
+}
+
 impl TakeStore for ProjectFolder {
-    fn load_takes(&self, _project: &str) -> io::Result<Takes> {
-        todo!("DUB-11")
+    fn load_takes(&self, project: &str) -> io::Result<Takes> {
+        let text = match std::fs::read_to_string(self.dir(safe(project)?).join("takes.json")) {
+            Ok(t) => t,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Takes::default()),
+            Err(e) => return Err(e),
+        };
+        let s: StoredTakes = serde_json::from_str(&text).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        Ok(Takes {
+            takes: s.takes.into_iter().map(|t| Take { line: t.line, start_ms: t.start_ms, length_ms: t.length_ms, offset_ms: t.offset_ms, kept: t.kept, line_start_ms: t.line_start_ms, line_end_ms: t.line_end_ms }).collect(),
+            later: s.later,
+        })
     }
-    fn save_takes(&self, _project: &str, _takes: &Takes) -> io::Result<()> {
-        todo!("DUB-11")
+
+    fn save_takes(&self, project: &str, takes: &Takes) -> io::Result<()> {
+        let s = StoredTakes {
+            version: 1,
+            takes: takes.takes.iter().map(|t| StoredTake { line: t.line.clone(), start_ms: t.start_ms, length_ms: t.length_ms, offset_ms: t.offset_ms, kept: t.kept, line_start_ms: t.line_start_ms, line_end_ms: t.line_end_ms }).collect(),
+            later: takes.later.clone(),
+        };
+        let dir = self.dir(safe(project)?);
+        std::fs::create_dir_all(&dir)?;
+        let tmp = dir.join("takes.json.tmp");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(&s).map_err(io::Error::other)?)?;
+        std::fs::rename(tmp, dir.join("takes.json"))
     }
-    fn write_take_audio(&self, _project: &str, _line: &str, _wav: &[u8]) -> io::Result<()> {
-        todo!("DUB-11")
+
+    fn write_take_audio(&self, project: &str, line: &str, wav: &[u8]) -> io::Result<()> {
+        let to = self.take_path(project, line)?;
+        std::fs::create_dir_all(to.parent().unwrap())?;
+        let tmp = to.with_extension("wav.tmp");
+        std::fs::write(&tmp, wav)?;
+        std::fs::rename(tmp, to)
     }
-    fn remove_take_audio(&self, _project: &str, _line: &str) -> io::Result<()> {
-        todo!("DUB-11")
+
+    fn remove_take_audio(&self, project: &str, line: &str) -> io::Result<()> {
+        match std::fs::remove_file(self.take_path(project, line)?) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            r => r,
+        }
     }
 }
 
@@ -348,7 +411,6 @@ mod tests {
 
     #[test]
     fn keeps_takes_and_their_recordings_beside_the_project() {
-        use dubparty_core::take::Take;
         let root = scratch("takes");
         let store = ProjectFolder::new(&root);
         assert_eq!(store.load_takes("p1").unwrap(), Takes::default(), "no takes.json is no takes");

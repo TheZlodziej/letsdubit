@@ -41,8 +41,25 @@ pub fn mono16(bytes: &[u8]) -> io::Result<(Vec<f32>, u32)> {
 }
 
 /// Writes samples from -1 to 1 as a 16-bit mono WAV (DUB-11 takes).
-pub fn encode_mono16(_samples: &[f32], _rate: u32) -> Vec<u8> {
-    todo!("DUB-11")
+pub fn encode_mono16(samples: &[f32], rate: u32) -> Vec<u8> {
+    let data = samples.len() as u32 * 2;
+    let mut b = Vec::with_capacity(44 + data as usize);
+    b.extend(b"RIFF");
+    b.extend((36 + data).to_le_bytes());
+    b.extend(b"WAVEfmt ");
+    b.extend(16u32.to_le_bytes());
+    b.extend(1u16.to_le_bytes()); // PCM
+    b.extend(1u16.to_le_bytes()); // mono
+    b.extend(rate.to_le_bytes());
+    b.extend((rate * 2).to_le_bytes());
+    b.extend(2u16.to_le_bytes());
+    b.extend(16u16.to_le_bytes());
+    b.extend(b"data");
+    b.extend(data.to_le_bytes());
+    for s in samples {
+        b.extend(((s.clamp(-1.0, 1.0) * 32767.0).round() as i16).to_le_bytes());
+    }
+    b
 }
 
 /// Reads a file with [`mono16`].
