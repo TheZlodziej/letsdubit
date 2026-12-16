@@ -117,3 +117,15 @@ async fn logs_connections_lobbies_joins_and_disconnects() {
         assert!(all.contains(want), "missing {want:?} in\n{all}");
     }
 }
+
+#[tokio::test]
+async fn stopping_closes_the_lobbies_and_the_connections() {
+    let (url, control, lines) = start().await;
+    let mut host = connect(&url).await;
+    send(&mut host, ClientFrame::CreateLobby { install_id: "i".into(), host_name: "Jakub".into() }).await;
+    assert!(matches!(recv(&mut host).await, Some(RelayFrame::LobbyCreated { .. })));
+    control.stop();
+    assert_eq!(recv(&mut host).await, Some(RelayFrame::LobbyClosed));
+    assert_eq!(recv(&mut host).await, None);
+    assert!(lines.lock().unwrap().iter().any(|l| l == "Server stopped"));
+}

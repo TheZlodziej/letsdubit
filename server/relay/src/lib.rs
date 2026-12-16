@@ -30,6 +30,7 @@ enum Event {
     Closed(ConnId),
     People(oneshot::Sender<Vec<Person>>),
     Disconnect(ConnId),
+    Stop,
 }
 
 /// Someone connected to the server, for its owner (DUB-22).
@@ -67,6 +68,11 @@ impl Control {
 
     pub fn disconnect(&self, id: ConnId) {
         let _ = self.events.send(Event::Disconnect(id));
+    }
+
+    /// Closes every lobby (players are told), then every connection.
+    pub fn stop(&self) {
+        let _ = self.events.send(Event::Stop);
     }
 }
 
@@ -166,6 +172,18 @@ async fn run_hub<R: Random>(mut hub: Hub<R>, mut inbox: mpsc::UnboundedReceiver<
                         log(format!("{} disconnected by you ({})", who(&m), addr(&peer)));
                     }
                     hub.drop_member(id)
+                }
+                Some(Event::Stop) => {
+                    log("Server stopped".into());
+                    for out in hub.close_all() {
+                        if let Out::Send(id, frame) = out
+                            && let Some(tx) = outboxes.get(&id)
+                        {
+                            let _ = tx.try_send(Outgoing::Binary(frame.encode()));
+                        }
+                    }
+                    // Dropping the outboxes lets each connection flush, then close.
+                    return;
                 }
             },
             _ = tick.tick() => hub.on_tick(Instant::now()),

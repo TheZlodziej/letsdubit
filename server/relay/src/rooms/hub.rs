@@ -84,6 +84,12 @@ impl<R: Random> Hub<R> {
         Some(Member::Player { code: code.clone(), name: p.name.clone(), device: p.device })
     }
 
+    /// The server stops: every lobby closes and everyone is told.
+    pub fn close_all(&mut self) -> Vec<Out> {
+        let codes: Vec<String> = self.lobbies.keys().cloned().collect();
+        codes.iter().flat_map(|c| self.close(c)).collect()
+    }
+
     /// The server's owner disconnects someone: a player is removed as if the host
     /// removed them, a host's lobby closes, anyone else is just closed.
     pub fn drop_member(&mut self, conn: ConnId) -> Vec<Out> {
