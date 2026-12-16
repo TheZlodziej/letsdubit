@@ -60,18 +60,25 @@ describe("Lobby (DUB-25)", () => {
     await waitFor(() => expect(d.host.newCodes).toEqual([JAKUB.relayUrl]));
   });
 
-  it("New code with people connected says who will be disconnected first", async () => {
+  // As a confirm dialog (Jakub, 16 Dec 23:06): "Are you sure you want to regenerate the code? Following users
+  // will be disconnected: ...".
+  it("New code with people connected asks in a dialog who will be disconnected", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777);
     await openHost(d);
     act(() => d.host.emit({ ...OPEN, players: [OLA, SAM, { ...SAM, peer: 4, name: "Kim", connected: false }] }));
     fireEvent.click(btn("New code"));
     expect(d.host.newCodes).toEqual([]);
-    expect(within(panel()).getByRole("alert").textContent).toBe("Ola and Sam will be disconnected.");
-    fireEvent.click(btn("Cancel"));
+    const ask = screen.getByRole("alertdialog", { name: "Make a new code?" });
+    expect(ask.textContent).toContain("These people will be disconnected:");
+    expect(within(ask).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Ola", "Sam"]);
     expect(within(panel()).queryByRole("alert")).toBeNull();
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(d.host.newCodes).toEqual([]);
     fireEvent.click(btn("New code"));
-    fireEvent.click(btn("Make a new code"));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Make a new code" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     await waitFor(() => expect(d.host.newCodes).toEqual(["ws://127.0.0.1:7777"]));
   });
 });
