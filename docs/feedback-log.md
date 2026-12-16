@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec, 00:47 (Jakub, DUB-25)
+
+- The port field's label reads Server address. Test: `tests/ui/server-panel-feedback.test.tsx`.
+
 ## 16 Dec, 23:56 (Jakub, DUB-25)
 
 - Simpler status icons: a circle with a check (running) or a dash (stopped).
