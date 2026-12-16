@@ -15,6 +15,13 @@ pub const HOST_AWAY_LIMIT: Duration = Duration::from_secs(5 * 60);
 /// One client connection, numbered by the runtime.
 pub type ConnId = u64;
 
+/// Who a connection is, for the server owner's list (DUB-22).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Member {
+    Host { code: String, name: String },
+    Player { code: String, name: String, device: Device },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Out {
     Send(ConnId, RelayFrame),
@@ -39,6 +46,8 @@ struct Lobby {
     removed: Vec<String>,
     /// The host's name (as `name_key`), which players can't take.
     host_name: String,
+    /// The host's name as they typed it, for the server owner's list.
+    host_shown: String,
 }
 
 impl Lobby {
@@ -62,6 +71,36 @@ impl<R: Random> Hub<R> {
 
     pub fn lobby_count(&self) -> usize {
         self.lobbies.len()
+    }
+
+    /// Who this connection is, once it hosts or joined a lobby.
+    pub fn member(&self, conn: ConnId) -> Option<Member> {
+        let (code, peer) = self.members.get(&conn)?;
+        let lobby = self.lobbies.get(code)?;
+        if *peer == HOST {
+            return Some(Member::Host { code: code.clone(), name: lobby.host_shown.clone() });
+        }
+        let p = lobby.players.get(peer)?;
+        Some(Member::Player { code: code.clone(), name: p.name.clone(), device: p.device })
+    }
+
+    /// The server's owner disconnects someone: a player is removed as if the host
+    /// removed them, a host's lobby closes, anyone else is just closed.
+    pub fn drop_member(&mut self, conn: ConnId) -> Vec<Out> {
+        let mut out = match self.members.get(&conn).cloned() {
+            Some((code, HOST)) => self.close(&code),
+            Some((code, peer)) => {
+                self.members.remove(&conn);
+                let lobby = self.lobbies.get_mut(&code).expect("members point at lobbies");
+                lobby.players.remove(&peer);
+                let mut out: Vec<Out> = lobby.host.map(|h| Out::Send(h, RelayFrame::PeerLeft { peer })).into_iter().collect();
+                out.push(Out::Send(conn, RelayFrame::Kicked));
+                out
+            }
+            None => vec![],
+        };
+        out.push(Out::Close(conn));
+        out
     }
 
     pub fn on_frame(&mut self, conn: ConnId, bytes: &[u8], now: Instant) -> Vec<Out> {
@@ -157,7 +196,7 @@ impl<R: Random> Hub<R> {
         let host_token = self.new_token();
         self.lobbies.insert(
             code.clone(),
-            Lobby { host_token: host_token.clone(), host: Some(conn), host_away_since: None, players: BTreeMap::new(), next_peer: 1, removed: Vec::new(), host_name: name_key(host_name.trim()) },
+            Lobby { host_token: host_token.clone(), host: Some(conn), host_away_since: None, players: BTreeMap::new(), next_peer: 1, removed: Vec::new(), host_name: name_key(host_name.trim()), host_shown: host_name.trim().to_string() },
         );
         self.members.insert(conn, (code.clone(), HOST));
         vec![Out::Send(conn, RelayFrame::LobbyCreated { code, host_token })]
@@ -510,5 +549,32 @@ mod tests {
         let mut h = hub();
         let now = Instant::now();
         assert_eq!(h.on_frame(1, &[1, 99], now), vec![Out::Send(1, RelayFrame::Error(ErrorCode::Malformed))]);
+    }
+
+    #[test]
+    fn says_who_a_connection_is() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        join(&mut h, 2, &code, "Ola", now);
+        assert_eq!(h.member(1), Some(Member::Host { code: code.clone(), name: "Jakub".into() }));
+        assert_eq!(h.member(2), Some(Member::Player { code, name: "Ola".into(), device: Device::Browser }));
+        assert_eq!(h.member(3), None);
+    }
+
+    #[test]
+    fn dropping_a_player_removes_them_and_tells_the_host() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        join(&mut h, 2, &code, "Ola", now);
+        assert_eq!(
+            h.drop_member(2),
+            vec![Out::Send(1, RelayFrame::PeerLeft { peer: 1 }), Out::Send(2, RelayFrame::Kicked), Out::Close(2)]
+        );
+        assert_eq!(h.member(2), None);
+        assert_eq!(h.drop_member(1), vec![Out::Send(1, RelayFrame::LobbyClosed), Out::Close(1)]);
+        assert_eq!(h.lobby_count(), 0);
+        assert_eq!(h.drop_member(9), vec![Out::Close(9)]);
     }
 }

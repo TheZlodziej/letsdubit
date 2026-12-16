@@ -2,6 +2,7 @@
 
 use std::future::Future;
 use std::io;
+use std::net::SocketAddr;
 
 /// One message from a client.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +23,10 @@ pub trait Connection: Send {
     /// The next message, or `None` once the client is gone.
     fn recv(&mut self) -> impl Future<Output = Option<Incoming>> + Send;
     fn send(&mut self, msg: Outgoing) -> impl Future<Output = io::Result<()>> + Send;
+    /// Where the client connects from, when known.
+    fn peer_addr(&self) -> Option<SocketAddr> {
+        None
+    }
 }
 
 /// Accepts new clients.

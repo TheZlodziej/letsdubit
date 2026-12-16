@@ -62,13 +62,14 @@ impl Listener for WsListener {
     async fn accept(&mut self) -> io::Result<WsConnection> {
         // The WebSocket handshake runs later, on the connection's own task,
         // so a slow client cannot hold up everyone else's accept.
-        let (stream, _) = self.tcp.accept().await?;
-        Ok(WsConnection { state: State::Handshake(Some(stream)) })
+        let (stream, peer) = self.tcp.accept().await?;
+        Ok(WsConnection { state: State::Handshake(Some(stream)), peer })
     }
 }
 
 pub struct WsConnection {
     state: State,
+    peer: SocketAddr,
 }
 
 enum State {
@@ -96,6 +97,14 @@ impl WsConnection {
 }
 
 impl Connection for WsConnection {
+    fn peer_addr(&self) -> Option<SocketAddr> {
+        // An IPv4 client on the dual-stack socket shows as ::ffff:a.b.c.d.
+        Some(match self.peer {
+            SocketAddr::V6(v6) => v6.ip().to_ipv4_mapped().map_or(self.peer, |v4| SocketAddr::from((v4, v6.port()))),
+            v4 => v4,
+        })
+    }
+
     async fn recv(&mut self) -> Option<Incoming> {
         let ws = self.ws().await?;
         loop {
