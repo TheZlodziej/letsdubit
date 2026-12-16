@@ -44,6 +44,8 @@ pub struct Link {
     pub url: String,
     pub from_ms: Option<u64>,
     pub to_ms: Option<u64>,
+    /// The quality picked: at most this many pixels high (`None`: the best it has).
+    pub max_height: Option<u32>,
 }
 
 #[derive(Debug)]
@@ -201,7 +203,7 @@ pub fn download_link(store: &impl ProjectStore, source: &impl VideoSource, clock
     p.state = ProjectState::Downloading;
     keep_saved_name(store, &mut p)?;
     store.save(&p)?;
-    let got = source.fetch(&link.url, link.from_ms, link.to_ms, &p.source, progress);
+    let got = source.fetch(&link.url, link.from_ms, link.to_ms, link.max_height, &p.source, progress);
     keep_saved_name(store, &mut p)?;
     match got {
         Ok(()) => Ok(Project { state: ProjectState::Copying, ..p }),

@@ -86,7 +86,7 @@ export class FakeProjects implements ProjectsPort {
     this.looked.push(text);
     if (!/youtu/.test(text)) throw "Paste a link to a YouTube video";
     if (/private/.test(text)) throw "Can't open that video: Video unavailable";
-    return { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Space Pirates trailer", lengthMs: 212_000, pictureUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg" };
+    return { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Space Pirates trailer", lengthMs: 212_000, pictureUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg", heights: [2160, 1080, 720, 480, 360] };
   }
   /** Links made into projects, in order. */
   linked: { part: LinkPart; name: string; hints?: FindHints }[] = [];

@@ -204,10 +204,11 @@ export interface Script {
 export interface VideoPreview { lengthMs: number; pictureUrl: string | null }
 
 /** A YouTube video, looked up from a pasted link. */
-export interface LinkPreview extends VideoPreview { url: string; title: string }
+/** `heights`: the picture heights it can be downloaded at (1080, 720, …), highest first. */
+export interface LinkPreview extends VideoPreview { url: string; title: string; heights?: number[] }
 
 /** The part of a linked video to keep: null is the start, the end. */
-export interface LinkPart { url: string; lengthMs: number; fromMs: number | null; toMs: number | null }
+export interface LinkPart { url: string; lengthMs: number; fromMs: number | null; toMs: number | null; /** At most this high; null: the best. */ maxHeight?: number | null }
 
 export interface ProjectsPort {
   list(): Promise<Project[]>;

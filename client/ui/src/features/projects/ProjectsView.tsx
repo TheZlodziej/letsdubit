@@ -36,7 +36,7 @@ export function menuItems(p: Project, a: ProjectActions): MenuItem[] {
     ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p) }, { label: "Host party", icon: "users" as const, onSelect: () => a.host(p) }] : []),
     ...(p.state === "unfinished" ? [{ label: "Try again", icon: "redo" as const, onSelect: () => a.retry(p) }] : []),
     ...(stoppable(p) ? [{ label: "Stop", icon: "close" as const, onSelect: () => a.stop(p) }] : []),
-    { label: "Rename", icon: "edit", onSelect: () => a.rename(p), disabled: copying },
+    { label: "Rename", icon: "rename", onSelect: () => a.rename(p), disabled: copying },
     { label: "Reveal in File Explorer", icon: "folder", onSelect: () => a.reveal(p) },
     { label: "Delete", icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
   ];

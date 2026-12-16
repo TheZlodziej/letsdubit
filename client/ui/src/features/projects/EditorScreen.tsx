@@ -21,6 +21,8 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isConte
 const SIZES = "dubparty.editor.sizes";
 const VOLUME = "dubparty.editor.volume";
 type Sizes = { w: number; ch: number; tl: number };
+/** The video pane is never narrower than its controls need (462 px measured, 16 Dec: some went missing at 400). */
+export const SIDE_MIN = 480;
 const LIMITS = { w: [320, 900], ch: [96, 600], tl: [140, 560] } as const;
 function loadSizes(): Sizes {
   const d = { w: 520, ch: 200, tl: 240 };
@@ -176,26 +178,32 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   // step: a whole drag, or typing in one line's text (until a pause of 1.5 s).
   const current = useRef(script);
   current.current = script;
-  const past = useRef<Script[]>([]);
-  const future = useRef<Script[]>([]);
+  // A step holds the lines and the parts marked to cut, so Ctrl+Z undoes a cut too.
+  type Step = { s: Script; c: [number, number][] };
+  const past = useRef<Step[]>([]);
+  const future = useRef<Step[]>([]);
   const last = useRef({ key: "", at: 0 });
-  const record = (prev: Script, key = "") => {
+  const record = (prev: Step, key = "") => {
     const now = Date.now();
     const same = key !== "" && key === last.current.key && (key.startsWith("drag") || now - last.current.at < 1500);
     if (!same) { past.current.push(prev); if (past.current.length > 200) past.current.shift(); }
     future.current = [];
     last.current = { key, at: now };
   };
-  const edit = (s: Script, key?: string) => { record(current.current, key); current.current = s; setScript(s); setStatus(""); setError(""); };
+  const edit = (s: Script, key?: string) => { record({ s: current.current, c: cutsRef.current }, key); current.current = s; setScript(s); setStatus(""); setError(""); };
+  /** Marks or un-marks parts to cut, as a step Ctrl+Z can undo. */
+  const markCuts = (c: [number, number][]) => { record({ s: current.current, c: cutsRef.current }); cutsRef.current = c; setCuts(c); setError(""); };
   const change = (f: (s: Script) => Script, key?: string) => edit(f(current.current), key);
   const undo = (back: boolean) => {
     const [from, to] = back ? [past.current, future.current] : [future.current, past.current];
-    const s = from.pop();
-    if (!s) return setStatus(back ? "Nothing to undo" : "Nothing to redo");
-    to.push(current.current);
+    const st = from.pop();
+    if (!st) return setStatus(back ? "Nothing to undo" : "Nothing to redo");
+    to.push({ s: current.current, c: cutsRef.current });
     last.current = { key: "", at: 0 };
-    current.current = s;
-    setScript(s);
+    current.current = st.s;
+    setScript(st.s);
+    cutsRef.current = st.c;
+    setCuts(st.c);
     setError("");
     setStatus(back ? "Undone (Ctrl+Y to redo)" : "Redone");
   };
@@ -216,7 +224,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   };
   const charMenu = (x: number, y: number, c: Character) => setMenu({
     x, y, label: `Actions for ${c.name}`, items: [
-      { label: "Rename", icon: "edit", onSelect: () => { setSelChar(c.id); setRenaming(c.id); } },
+      { label: "Rename", icon: "rename", onSelect: () => { setSelChar(c.id); setRenaming(c.id); } },
       { label: "Change colour", icon: "palette", onSelect: () => pickColour(c) },
       ...script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: `Merge into ${o.name}`, icon: "merge" as const, onSelect: () => mergeChar(c, o) })),
       { label: "Remove", icon: "trash", danger: true, onSelect: () => onRemoveCharacter(c.id) },
@@ -368,7 +376,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
       setSaving(false);
     }
   };
-  const discard = () => { if (saved) edit(saved); setCuts([]); setError(""); setRenaming(null); };
+  const discard = () => { if (saved) edit(saved); cutsRef.current = []; setCuts([]); setError(""); setRenaming(null); };
   const unsaved = dirty || cuts.length > 0;
   const gone = lines.filter((l) => fates.get(l.id) === null);
   const shortened = lines.filter((l) => fates.get(l.id));
@@ -380,7 +388,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   return (
     <main className="main editor">
       {/* Saved sizes give way in a small window, so the video and the lines list keep room (DUB-18). */}
-      <div className="editor-body" style={{ gridTemplateColumns: `minmax(300px, ${sizes.w}px) 3px minmax(400px, 1fr)` }}>
+      <div className="editor-body" style={{ gridTemplateColumns: `minmax(300px, ${sizes.w}px) 3px minmax(${SIDE_MIN}px, 1fr)` }}>
         <section aria-label="Characters and lines" className="editor-lines">
           <div style={{ height: `min(${sizes.ch}px, 45%)`, flexShrink: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
             <div className="phd"><span>Characters</span><span className="lbl" style={{ fontWeight: 400 }}>{script.characters.length}</span></div>
@@ -516,7 +524,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
               title={dirty || cuts.length ? "Save your changes first" : "Change the clip's start and end, or cut parts out"}><Icon name="split" />Clip</button>
             <button type="button" className="tp" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} aria-pressed={muted} onClick={() => setMuted((m) => !m)}
               style={{ color: muted ? "#FF8A93" : undefined }}><Icon name={muted ? "mute" : "volume"} /></button>
-            <input type="range" aria-label="Volume" min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => setVolume(Number(e.target.value))} style={{ width: 96 }} />
+            <input type="range" aria-label="Volume" min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => setVolume(Number(e.target.value))} style={{ flex: "0 1 96px", minWidth: 40 }} />
             <span className="mono" data-volume style={{ width: 36, textAlign: "right", color: "#C9CED6" }}>{muted ? 0 : Math.round(volume * 100)}%</span>
           </div>
           <div className="ed-side-body">
@@ -535,8 +543,8 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
       <div style={{ height: `min(${sizes.tl}px, 30vh)`, flexShrink: 0, display: "flex", minHeight: 0 }}>
         <Timeline script={script} lengthMs={lengthMs} timeMs={time} selected={selLine} waveform={wave} cuts={cuts}
           act={{
-          cutOut: (span) => { setCuts((c) => joined([...c, span])); setStatus(`Marked ${clock(span[0])} to ${clock(span[1])} to cut out. It's cut when you save.`); },
-          keepPart: (i) => setCuts((c) => c.filter((_, j) => j !== i)),
+          cutOut: (span) => { markCuts(joined([...cutsRef.current, span])); setStatus(`Marked ${clock(span[0])} to ${clock(span[1])} to cut out. It's cut when you save.`); },
+          keepPart: (i) => { markCuts(cutsRef.current.filter((_, j) => j !== i)); setStatus("Brought the part back"); },
           seek, select: pick, change, addAt, play: playLine, split, mergeNext, remove,
           renameCharacter: (c) => { setSelChar(c.id); setRenaming(c.id); },
           pickColour,

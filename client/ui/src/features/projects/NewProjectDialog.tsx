@@ -44,6 +44,8 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
   const [looking, setLooking] = useState(false);
   const [from, setFrom] = useState<number | null>(null);
   const [to, setTo] = useState<number | null>(null);
+  // The quality of a link's download: at most this high (as before, 1080p unless picked).
+  const [quality, setQuality] = useState<number | null>(null);
   // From and To work the same for a link and a picked file.
   const partLength = source === "link" ? linked?.lengthMs ?? null : video && look ? look.lengthMs : null;
   const part = partLength ? partOf(from, to, partLength) : null;
@@ -107,7 +109,12 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
     if (!lookLink || !text.trim() || looking) return;
     setError("");
     setLooking(true);
-    try { setLinked(await lookLink(text)); setFrom(null); setTo(null); } catch (err) { setError(String(err)); } finally { setLooking(false); }
+    try {
+      const l = await lookLink(text);
+      setLinked(l); setFrom(null); setTo(null);
+      const hs = l.heights ?? [];
+      setQuality(hs.find((h) => h <= 1080) ?? hs[0] ?? null);
+    } catch (err) { setError(String(err)); } finally { setLooking(false); }
   };
   // Ctrl+V anywhere in the dialog (outside a text box) takes a YouTube link, even on the File tab.
   const pasted = (text: string) => {
@@ -141,7 +148,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
     if (source === "link") {
       if (!linked || !createFromLink || typeof part !== "object" || part === null) return;
       setBusy(true);
-      try { await createFromLink({ url: linked.url, lengthMs: linked.lengthMs, ...part }, name.trim() || fitName(linked.title), hints()); onClose(); } catch (err) { setError(String(err)); } finally { setBusy(false); }
+      try { await createFromLink({ url: linked.url, lengthMs: linked.lengthMs, ...part, maxHeight: quality ?? 1080 }, name.trim() || fitName(linked.title), hints()); onClose(); } catch (err) { setError(String(err)); } finally { setBusy(false); }
       return;
     }
     if (!video || typeof part === "string") return;
@@ -235,6 +242,14 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
               <ClipTime id="new-to" value={to} onChange={setTo} empty={partLength}
                 min={Math.min(partLength, (from ?? 0) + 1000)} max={partLength} />
             </div>
+          </div>
+        )}
+        {source === "link" && linked && (linked.heights?.length ?? 0) > 0 && (
+          <div className="dialog-f" style={{ marginTop: 0 }}>
+            <label className="ilb" htmlFor="new-quality">Quality</label>
+            <select id="new-quality" className="fld" value={quality ?? ""} onChange={(e) => setQuality(Number(e.target.value))}>
+              {linked.heights!.map((h) => <option key={h} value={h}>{`${h}p`}{h > 1080 ? " (big download)" : ""}</option>)}
+            </select>
           </div>
         )}
         {typeof part === "string" && (from !== null || to !== null) && <span role="alert" className="err" style={{ margin: "-8px 0 16px" }}>{part}</span>}

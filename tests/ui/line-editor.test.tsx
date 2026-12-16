@@ -310,7 +310,7 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     fireEvent.pointerMove(bar, { buttons: 1, clientX: 600, pointerId: 1 });
     fireEvent.pointerUp(bar, { clientX: 600, pointerId: 1 });
     expect(bar.getAttribute("aria-valuenow")).toBe("620");
-    expect((document.querySelector(".editor-body") as HTMLElement).style.gridTemplateColumns).toBe("minmax(300px, 620px) 3px minmax(400px, 1fr)");
+    expect((document.querySelector(".editor-body") as HTMLElement).style.gridTemplateColumns).toBe("minmax(300px, 620px) 3px minmax(480px, 1fr)");
     const timeline = screen.getByRole("separator", { name: "Resize timeline" });
     fireEvent.keyDown(timeline, { key: "ArrowUp" });
     expect(timeline.getAttribute("aria-valuenow")).toBe("256");
@@ -728,5 +728,57 @@ describe("Feedback, 15 Dec evening", () => {
     await waitFor(() => expect(d.projects.saved).toHaveLength(1));
     // 50 px moved plus 400 px scrolled, at 40 px a second.
     expect(d.projects.saved[0].lines.find((l) => l.id === "1")!.startMs).toBe(12_250);
+  });
+});
+
+describe("Feedback, 16 Dec", () => {
+  const original = () => {
+    const o = document.querySelector("[data-original]") as HTMLElement;
+    o.getBoundingClientRect = () => ({ left: 0, right: 800, top: 0, bottom: 28, width: 800, height: 28, x: 0, y: 0, toJSON() {} });
+    return o;
+  };
+  const ev = (type: string, s: number) => fireEvent(original(), new MouseEvent(type, { bubbles: true, clientX: s * 40, button: 0, buttons: type === "pointerup" ? 0 : 1 }));
+  const cuts = () => document.querySelectorAll("[data-cut]:not(.ed-row)").length;
+  const key = (k: string, shift = false) => fireEvent.keyDown(document.body, { key: k, ctrlKey: true, shiftKey: shift });
+
+  it("\"ctrl+z doesnt work on cutting video\": Ctrl+Z takes a marked cut back off, Ctrl+Y puts it back, bringing one back undoes too", async () => {
+    await openEditor(structuredClone(SCRIPT));
+    ev("pointerdown", 2); ev("pointermove", 5); ev("pointerup", 5);
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    expect(cuts()).toBe(1);
+    expect(lines()[1].getAttribute("data-cut")).toBe("short");
+    key("z");
+    expect(cuts()).toBe(0);
+    expect(lines()[1].getAttribute("data-cut")).toBeNull();
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    key("y");
+    expect(cuts()).toBe(1);
+    // Bring it back (click it, Delete), then Ctrl+Z marks it again.
+    ev("pointerdown", 3); ev("pointerup", 3);
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    expect(cuts()).toBe(0);
+    key("z");
+    expect(cuts()).toBe(1);
+  });
+
+  it("\"the video pane needs larger min width because some of the video controls disappear\": 480 px at least, and the volume slider gives way", async () => {
+    await openEditor();
+    expect((document.querySelector(".editor-body") as HTMLElement).style.gridTemplateColumns).toMatch(/minmax\(480px, 1fr\)$/);
+    const vol = screen.getByRole("slider", { name: "Volume" }) as HTMLElement;
+    expect([vol.style.flex, vol.style.minWidth]).toEqual(["0 1 96px", "40px"]);
+  });
+
+  it("\"rename cannot have the same icon as edit\"", async () => {
+    await openEditor(structuredClone(SCRIPT));
+    fireEvent.contextMenu(chars()[0]);
+    const rename = screen.getByRole("menuitem", { name: "Rename" });
+    expect(rename.querySelector("svg")!.getAttribute("data-icon")).toBe("rename");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Projects" }));
+    const row = (await screen.findByText("Pilot", { selector: "[data-name]" })).closest(".tr") as HTMLElement;
+    expect(within(row).getByRole("button", { name: "Edit Pilot" }).querySelector("svg")!.getAttribute("data-icon")).toBe("edit");
+    fireEvent.contextMenu(row);
+    expect(screen.getByRole("menuitem", { name: "Rename" }).querySelector("svg")!.getAttribute("data-icon")).toBe("rename");
+    expect(screen.getByRole("menuitem", { name: "Edit" }).querySelector("svg")!.getAttribute("data-icon")).toBe("edit");
   });
 });

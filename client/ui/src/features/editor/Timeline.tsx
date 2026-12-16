@@ -199,7 +199,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setMenu({
       x: r.left, y: r.bottom + 4, label: `Actions for ${c.name}`, items: [
-        { label: "Rename", icon: "edit", onSelect: () => act.renameCharacter(c) },
+        { label: "Rename", icon: "rename", onSelect: () => act.renameCharacter(c) },
         { label: "Change colour", icon: "palette", onSelect: () => act.pickColour(c) },
         ...script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: `Merge into ${o.name}`, icon: "merge" as const, onSelect: () => act.mergeCharacter(c, o) })),
       ],

@@ -80,7 +80,7 @@ impl YtDlp {
         parse_info(&out.stdout)
     }
 
-    fn fetch_once(&self, url: &str, from_ms: Option<u64>, to_ms: Option<u64>, out: &Path, progress: &mut dyn FnMut(u8) -> bool) -> io::Result<()> {
+    fn fetch_once(&self, url: &str, from_ms: Option<u64>, to_ms: Option<u64>, max_height: Option<u32>, out: &Path, progress: &mut dyn FnMut(u8) -> bool) -> io::Result<()> {
         if let Some(dir) = out.parent() {
             std::fs::create_dir_all(dir)?;
         }
@@ -93,7 +93,7 @@ impl YtDlp {
         let mut child = self
             .command()
             .args(self.common())
-            .args(fetch_args(url, from_ms, to_ms, out))
+            .args(fetch_args(url, from_ms, to_ms, max_height, out))
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()?;
@@ -163,8 +163,8 @@ impl VideoSource for YtDlp {
     fn look(&self, url: &str) -> io::Result<LinkInfo> {
         self.retrying(|| self.look_once(url))
     }
-    fn fetch(&self, url: &str, from_ms: Option<u64>, to_ms: Option<u64>, out: &Path, progress: Progress) -> io::Result<()> {
-        self.retrying(|| self.fetch_once(url, from_ms, to_ms, out, progress))
+    fn fetch(&self, url: &str, from_ms: Option<u64>, to_ms: Option<u64>, max_height: Option<u32>, out: &Path, progress: Progress) -> io::Result<()> {
+        self.retrying(|| self.fetch_once(url, from_ms, to_ms, max_height, out, progress))
     }
 }
 
@@ -174,7 +174,7 @@ fn secs(ms: u64) -> String {
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
-/// The arguments for one download: at most 1080p, as MP4, only the part asked for.
+/// The arguments for one download: at most `max_height` high, as MP4, only the part asked for.
 /// Where a download is written until it's complete: "p/download.mp4" gives "p/download.partial.mp4".
 fn partial(out: &Path) -> PathBuf {
     let stem = out.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -182,9 +182,18 @@ fn partial(out: &Path) -> PathBuf {
     out.with_file_name(format!("{stem}.partial.{ext}"))
 }
 
-fn fetch_args(url: &str, from_ms: Option<u64>, to_ms: Option<u64>, out: &Path) -> Vec<OsString> {
-    let mut a: Vec<OsString> = [
-        "-f", "bv*[height<=1080]+ba/b[height<=1080]/b",
+/// The yt-dlp format for a quality: the best picture up to that height with the best sound
+/// (or one file with both), else whatever it has.
+fn format(max_height: Option<u32>) -> String {
+    match max_height {
+        Some(h) => format!("bv*[height<={h}]+ba/b[height<={h}]/b"),
+        None => "bv*+ba/b".into(),
+    }
+}
+
+fn fetch_args(url: &str, from_ms: Option<u64>, to_ms: Option<u64>, max_height: Option<u32>, out: &Path) -> Vec<OsString> {
+    let mut a: Vec<OsString> = vec!["-f".into(), format(max_height).into()];
+    a.extend([
         "--merge-output-format", "mp4",
         "--remux-video", "mp4",
         "--newline",
@@ -193,8 +202,7 @@ fn fetch_args(url: &str, from_ms: Option<u64>, to_ms: Option<u64>, out: &Path) -
         "--force-overwrites",
         "--no-part",
     ]
-    .map(OsString::from)
-    .to_vec();
+    .map(OsString::from));
     if from_ms.is_some() || to_ms.is_some() {
         a.push("--download-sections".into());
         a.push(format!("*{}-{}", secs(from_ms.unwrap_or(0)), to_ms.map(secs).unwrap_or_else(|| "inf".into())).into());
@@ -241,7 +249,25 @@ fn parse_info(json: &[u8]) -> io::Result<LinkInfo> {
         title: v["title"].as_str().unwrap_or("").to_string(),
         length_ms,
         picture: v["thumbnail"].as_str().filter(|t| t.starts_with("https://")).map(str::to_string),
+        heights: heights(&v),
     })
+}
+
+/// The heights of the formats with a picture (not storyboards), highest first, each once.
+fn heights(v: &serde_json::Value) -> Vec<u32> {
+    let mut h: Vec<u32> = v["formats"]
+        .as_array()
+        .map(|f| {
+            f.iter()
+                .filter(|f| f["vcodec"].as_str().is_some_and(|c| c != "none") && f["format_note"].as_str() != Some("storyboard"))
+                .filter_map(|f| f["height"].as_u64().map(|h| h as u32))
+                .filter(|h| *h >= 144)
+                .collect()
+        })
+        .unwrap_or_default();
+    h.sort_unstable_by(|a, b| b.cmp(a));
+    h.dedup();
+    h
 }
 
 #[cfg(test)]
@@ -250,17 +276,19 @@ mod tests {
 
     #[test]
     fn asks_for_just_the_part_as_mp4_and_ends_options_before_the_link() {
-        let a: Vec<String> = fetch_args("https://www.youtube.com/watch?v=dQw4w9WgXcQ", Some(61_500), Some(90_000), Path::new("p/download.mp4"))
+        let a: Vec<String> = fetch_args("https://www.youtube.com/watch?v=dQw4w9WgXcQ", Some(61_500), Some(90_000), Some(720), Path::new("p/download.mp4"))
             .into_iter().map(|s| s.into_string().unwrap()).collect();
         let at = |k: &str| a[a.iter().position(|x| x == k).unwrap() + 1].clone();
         assert_eq!(at("--download-sections"), "*61.5-90");
         assert_eq!(at("--merge-output-format"), "mp4");
+        assert_eq!(at("-f"), "bv*[height<=720]+ba/b[height<=720]/b");
         assert_eq!(at("-o"), "p/download.mp4");
         assert!(a.contains(&"--force-keyframes-at-cuts".into()));
         assert_eq!(a[a.len() - 2..], ["--".to_string(), "https://www.youtube.com/watch?v=dQw4w9WgXcQ".to_string()]);
-        let whole: Vec<String> = fetch_args("u", None, None, Path::new("o.mp4")).into_iter().map(|s| s.into_string().unwrap()).collect();
+        let whole: Vec<String> = fetch_args("u", None, None, None, Path::new("o.mp4")).into_iter().map(|s| s.into_string().unwrap()).collect();
         assert!(!whole.contains(&"--download-sections".into()));
-        let tail: Vec<String> = fetch_args("u", Some(5000), None, Path::new("o.mp4")).into_iter().map(|s| s.into_string().unwrap()).collect();
+        assert!(whole.windows(2).any(|w| w == ["-f", "bv*+ba/b"]), "no quality picked: the best it has");
+        let tail: Vec<String> = fetch_args("u", Some(5000), None, None, Path::new("o.mp4")).into_iter().map(|s| s.into_string().unwrap()).collect();
         assert!(tail.contains(&"*5-inf".into()));
     }
 
@@ -285,11 +313,21 @@ mod tests {
     #[test]
     fn reads_the_title_length_and_picture_and_says_what_went_wrong() {
         let i = parse_info(br#"{"title":"Never","duration":212.4,"thumbnail":"https://i.ytimg.com/vi/x/maxresdefault.jpg"}"#).unwrap();
-        assert_eq!(i, LinkInfo { title: "Never".into(), length_ms: 212_400, picture: Some("https://i.ytimg.com/vi/x/maxresdefault.jpg".into()) });
+        assert_eq!(i, LinkInfo { title: "Never".into(), length_ms: 212_400, picture: Some("https://i.ytimg.com/vi/x/maxresdefault.jpg".into()), heights: vec![] });
         assert_eq!(parse_info(br#"{"title":"Live","is_live":true}"#).unwrap_err().to_string(), "Live streams can't be used");
         assert_eq!(last_error("WARNING: x\nERROR: [youtube] dQw4w9WgXcQ: Video unavailable. This video is private\n"), "Video unavailable. This video is private");
         assert_eq!(secs(61_500), "61.5");
         assert_eq!(secs(90_000), "90");
+    }
+
+    /// Jakub, 16 Dec: "YouTube import should allow quality selection".
+    #[test]
+    fn lists_the_heights_a_video_has_highest_first_without_sound_only_or_storyboards() {
+        let i = parse_info(br#"{"title":"T","duration":10,"formats":[
+            {"format_id":"sb0","vcodec":"none","format_note":"storyboard","height":90},
+            {"vcodec":"none","acodec":"opus"},
+            {"vcodec":"avc1","height":360},{"vcodec":"vp9","height":1080},{"vcodec":"avc1","height":720},{"vcodec":"vp9","height":720}]}"#).unwrap();
+        assert_eq!(i.heights, vec![1080, 720, 360]);
     }
 
     /// DUB-18 (review): with --no-part, a download cut off by a crash was left as download.mp4

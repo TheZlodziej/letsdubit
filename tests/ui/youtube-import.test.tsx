@@ -39,7 +39,7 @@ describe("New project from a YouTube link (DUB-16)", () => {
     expect((within(dialog).getByLabelText("To") as HTMLInputElement).placeholder).toBe("3:32");
     fireEvent.click(create(dialog));
     await waitFor(() => expect(d.projects.linked).toEqual([{
-      part: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", lengthMs: 212_000, fromMs: null, toMs: null },
+      part: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", lengthMs: 212_000, fromMs: null, toMs: null, maxHeight: 1080 },
       name: "Space Pirates trailer", hints: { characters: null, language: null },
     }]));
   });
@@ -56,7 +56,7 @@ describe("New project from a YouTube link (DUB-16)", () => {
     typeTime(within(dialog).getByLabelText("To"), "130");
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Trailer, middle" } });
     fireEvent.click(create(dialog));
-    await waitFor(() => expect(d.projects.linked[0]?.part).toEqual({ url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", lengthMs: 212_000, fromMs: 60_000, toMs: 90_000 }));
+    await waitFor(() => expect(d.projects.linked[0]?.part).toEqual({ url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", lengthMs: 212_000, fromMs: 60_000, toMs: 90_000, maxHeight: 1080 }));
     expect(d.projects.linked[0].name).toBe("Trailer, middle");
   });
 
@@ -178,5 +178,20 @@ describe("From and To (Jakub, 15 Dec afternoon)", () => {
     expect(from.value).toBe("3:31"); // 1 s before To
     expect(within(dialog).queryByRole("alert")).toBeNull();
     expect(create(dialog).disabled).toBe(false);
+  });
+});
+
+describe("Quality (Jakub, 16 Dec)", () => {
+  it("\"YouTube import should allow quality selection\": the video's heights, 1080p picked at first, the pick is downloaded", async () => {
+    const { d, dialog } = await linkDialog();
+    fireEvent.paste(within(dialog).getByLabelText("YouTube link"), { clipboardData: { getData: () => LINK } });
+    await within(dialog).findByText("Space Pirates trailer");
+    const q = within(dialog).getByLabelText("Quality") as HTMLSelectElement;
+    expect([...q.options].map((o) => o.textContent)).toEqual(["2160p (big download)", "1080p", "720p", "480p", "360p"]);
+    expect(q.value).toBe("1080");
+    fireEvent.change(q, { target: { value: "480" } });
+    fireEvent.click(create(dialog));
+    await waitFor(() => expect(d.projects.linked).toHaveLength(1));
+    expect(d.projects.linked[0].part.maxHeight).toBe(480);
   });
 });

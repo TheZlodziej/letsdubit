@@ -287,14 +287,14 @@ fn a_video_is_previewed_before_it_becomes_a_project_and_other_files_are_refused(
 /// yt-dlp, faked: records what it was asked for; "fail" in the link makes it fail.
 #[derive(Default)]
 struct Tube {
-    asked: RefCell<Vec<(String, Option<u64>, Option<u64>, PathBuf)>>,
+    asked: RefCell<Vec<(String, Option<u64>, Option<u64>, Option<u32>, PathBuf)>>,
 }
 impl VideoSource for Tube {
     fn look(&self, _: &str) -> io::Result<LinkInfo> {
-        Ok(LinkInfo { title: "Rick".into(), length_ms: 212_000, picture: None })
+        Ok(LinkInfo { title: "Rick".into(), length_ms: 212_000, picture: None, heights: vec![1080, 720] })
     }
-    fn fetch(&self, url: &str, from: Option<u64>, to: Option<u64>, out: &Path, progress: Progress) -> io::Result<()> {
-        self.asked.borrow_mut().push((url.into(), from, to, out.into()));
+    fn fetch(&self, url: &str, from: Option<u64>, to: Option<u64>, max_height: Option<u32>, out: &Path, progress: Progress) -> io::Result<()> {
+        self.asked.borrow_mut().push((url.into(), from, to, max_height, out.into()));
         for n in [0, 50, 100] {
             if !progress(n) {
                 return Err(io::Error::new(io::ErrorKind::Interrupted, "stopped"));
@@ -305,7 +305,7 @@ impl VideoSource for Tube {
 }
 
 fn link(url: &str) -> Link {
-    Link { url: url.into(), from_ms: Some(60_000), to_ms: Some(90_000) }
+    Link { url: url.into(), from_ms: Some(60_000), to_ms: Some(90_000), max_height: Some(720) }
 }
 
 /// DUB-16: a link project is listed at once as Downloading, downloads just its part, then is copied in like a file.
@@ -322,7 +322,7 @@ fn a_link_downloads_its_part_then_imports_like_a_file() {
     let mut seen = vec![];
     let got = download_link(&disk, &tube, &At(2_000), p.clone(), &mut |n| { seen.push(n); true }).unwrap();
     assert_eq!(seen, vec![0, 50, 100]);
-    assert_eq!(tube.asked.borrow()[0], ("https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), Some(60_000), Some(90_000), p.source.clone()));
+    assert_eq!(tube.asked.borrow()[0], ("https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), Some(60_000), Some(90_000), Some(720), p.source.clone()), "the quality picked is downloaded (Jakub, 16 Dec)");
     assert_eq!(got.state, ProjectState::Copying);
     let done = finish_import(&disk, &media, &At(3_000), got, &mut |_| {}).unwrap();
     assert_eq!((done.state, done.video.clone()), (ProjectState::Ready, Path::new(&p.id).join("original.mp4")));

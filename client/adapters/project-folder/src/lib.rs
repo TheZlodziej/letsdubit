@@ -93,6 +93,8 @@ struct StoredLink {
     from_ms: Option<u64>,
     #[serde(default)]
     to_ms: Option<u64>,
+    #[serde(default)]
+    max_height: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -184,7 +186,7 @@ impl ProjectStore for ProjectFolder {
             let Ok(s) = serde_json::from_str::<Stored>(&text) else { continue };
             let video = if s.video.as_os_str().is_empty() { PathBuf::new() } else { dir.join(&s.video) };
             out.push(Project { id: s.id, name: s.name, source: s.source, video, length_ms: s.length_ms, edited_ms: s.edited_ms, state: state_from(&s.state),
-                link: s.link.map(|l| Link { url: l.url, from_ms: l.from_ms, to_ms: l.to_ms }),
+                link: s.link.map(|l| Link { url: l.url, from_ms: l.from_ms, to_ms: l.to_ms, max_height: l.max_height }),
                 clip: s.clip.map(|c| Clip { source_ms: c.source_ms, parts: c.parts.into_iter().map(|[a, b]| (a, b)).collect() }) });
         }
         Ok(out)
@@ -203,7 +205,7 @@ impl ProjectStore for ProjectFolder {
             length_ms: p.length_ms,
             edited_ms: p.edited_ms,
             state: state_name(p.state).into(),
-            link: p.link.as_ref().map(|l| StoredLink { url: l.url.clone(), from_ms: l.from_ms, to_ms: l.to_ms }),
+            link: p.link.as_ref().map(|l| StoredLink { url: l.url.clone(), from_ms: l.from_ms, to_ms: l.to_ms, max_height: l.max_height }),
             clip: p.clip.as_ref().map(|c| StoredClip { source_ms: c.source_ms, parts: c.parts.iter().map(|&(a, b)| [a, b]).collect() }),
         };
         let text = serde_json::to_string_pretty(&s).map_err(io::Error::other)?;
@@ -291,7 +293,7 @@ mod tests {
     fn a_linked_project_keeps_its_link_and_part() {
         let root = scratch("link");
         let store = ProjectFolder::new(&root);
-        let link = Link { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), from_ms: Some(1000), to_ms: None };
+        let link = Link { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), from_ms: Some(1000), to_ms: None, max_height: Some(480) };
         let p = Project { id: "p2".into(), name: "Clip".into(), source: store.cache_path("p2", "download.mp4"), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Downloading, link: Some(link), clip: None };
         store.save(&p).unwrap();
         assert_eq!(store.list().unwrap(), vec![p]);

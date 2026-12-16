@@ -2,6 +2,15 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Ctrl+Z doesn't work on cutting the video | Done | Marking and bringing back cuts are in the undo history. line-editor.test.tsx "Feedback, 16 Dec" |
+| The video pane needs a larger minimum width (controls disappear) | Done | At least 480 px (the controls need 462); the volume slider shrinks first. Checked in my app at 1280 and 1000 px wide |
+| Rename can't have the same icon as Edit | Done | Rename has its own icon (text cursor) in every menu. line-editor.test.tsx |
+| YouTube import should allow quality selection | Done | Quality lists the video's heights, 1080p picked at first; Retry keeps it. youtube-import.test.tsx "Quality"; yt-dlp and core_project tests; a real 5 s download at 360p came out 360 px high |
+
 ## 15 Dec, night (Jakub)
 
 | Request | Status | Notes |

@@ -434,6 +434,7 @@ struct LinkDto {
     title: String,
     length_ms: u64,
     picture_url: Option<String>,
+    heights: Vec<u32>,
 }
 
 /// The text on the clipboard, for New project's Paste button (the webview won't read it).
@@ -452,16 +453,17 @@ async fn link_look(state: State<'_, AppState>, text: String) -> Result<LinkDto, 
             std::io::ErrorKind::NotFound => "yt-dlp is missing. Run `pnpm sidecars`, or install yt-dlp, then try again.".to_string(),
             _ => format!("Can't open that video: {e}"),
         })?;
-        Ok(LinkDto { url, title: info.title, length_ms: info.length_ms, picture_url: info.picture })
+        Ok(LinkDto { url, title: info.title, length_ms: info.length_ms, picture_url: info.picture, heights: info.heights })
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-/// New project from a link: downloads From to To (in ms, `None` = start, end), then as `project_create`.
+/// New project from a link: downloads From to To (in ms, `None` = start, end) at most
+/// `max_height` high (`None`: the best), then as `project_create`.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-fn project_create_link(app: AppHandle, state: State<AppState>, url: String, length_ms: u64, from_ms: Option<u64>, to_ms: Option<u64>, name: String, characters: Option<u32>, language: Option<String>) -> Result<ProjectDto, String> {
+fn project_create_link(app: AppHandle, state: State<AppState>, url: String, length_ms: u64, from_ms: Option<u64>, to_ms: Option<u64>, max_height: Option<u32>, name: String, characters: Option<u32>, language: Option<String>) -> Result<ProjectDto, String> {
     if !missing(&state.models()).is_empty() {
         return Err("Download the speech model first".into());
     }
@@ -472,7 +474,7 @@ fn project_create_link(app: AppHandle, state: State<AppState>, url: String, leng
         PartError::TooShort => "To must be at least 1 second after From",
     })?;
     let store = state.store();
-    let p = match start_link_import(&store, &ffmpeg(), &SystemClock, &mut OsRandom, Link { url, from_ms, to_ms }, &name) {
+    let p = match start_link_import(&store, &ffmpeg(), &SystemClock, &mut OsRandom, Link { url, from_ms, to_ms, max_height }, &name) {
         Ok(p) => p,
         Err(ImportError::MediaMissing) => return Err("FFmpeg is missing. Install it, then try again.".into()),
         Err(ImportError::Name(e)) => return Err(name_message(e).into()),

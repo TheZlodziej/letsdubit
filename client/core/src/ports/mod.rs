@@ -86,13 +86,16 @@ pub struct LinkInfo {
     pub length_ms: u64,
     /// A picture of it, as an https URL.
     pub picture: Option<String>,
+    /// The picture heights it can be downloaded at (1080, 720, …), highest first.
+    pub heights: Vec<u32>,
 }
 
 /// Downloads videos from links (yt-dlp). Links are checked by `youtube::parse_link` first.
 pub trait VideoSource {
     fn look(&self, url: &str) -> io::Result<LinkInfo>;
     /// Downloads `from_ms` to `to_ms` (`None` = the start, the end) into `out` as MP4.
-    fn fetch(&self, url: &str, from_ms: Option<u64>, to_ms: Option<u64>, out: &Path, progress: Progress) -> io::Result<()>;
+    /// Downloads From to To, at most `max_height` high (`None`: the best it has).
+    fn fetch(&self, url: &str, from_ms: Option<u64>, to_ms: Option<u64>, max_height: Option<u32>, out: &Path, progress: Progress) -> io::Result<()>;
 }
 
 /// Progress callbacks return `false` to stop; the work then ends with `ErrorKind::Interrupted`.
