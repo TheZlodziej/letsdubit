@@ -16,3 +16,7 @@
 
 - UI only, plus `HostPort.newCode(relayUrl)`: the desktop leaves the lobby (`host_leave`), then hosts again on the same server.
 - `LocalServerScreen` gets `onStarted(status)`; the app picks Local network and hosts on `ws://127.0.0.1:<port>` when no party is running.
+
+## Checked in the app (16 Dec)
+
+Two copies on a local server on port 7791: starting the server made code VGW-832; the address showed as a read-only field; Sam joined; New code said "Sam will be disconnected."; Make a new code gave BKA-536 and Sam was gone. No console errors. Screenshots: [local-server.png](local-server.png), [new-code.png](new-code.png).

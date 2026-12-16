@@ -2,6 +2,15 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, 22:51 (Jakub, DUB-25)
+
+- "Dub alone" is now **Start recording**, alone or not.
+- Local network with the server off: Open Local server is full width; "The local server is off" is gone.
+- Local network with the server on: the addresses are read-only fields under Party server.
+- Starting the local server makes a code on it. **New code** (local and Online) hosts again; with people connected it first says who will be disconnected, with Make a new code and Cancel.
+- Local server tab: port and the log (always shown) on the left; status, full address with Copy, a big red Stop and who is connected on the right. No explanatory lines.
+- Regression tests: `tests/ui/lobby-server-feedback.test.tsx`, plus the changed DUB-22 tests.
+
 ## 16 Dec, 18:15 (Jakub, DUB-23)
 
 | What Jakub said | Status |
