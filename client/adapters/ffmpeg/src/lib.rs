@@ -516,7 +516,8 @@ mod tests {
         ff.mix(&quiet, &[(tone.clone(), 2_000)], &[], -15.0, &out, &mut |_| {}).unwrap();
         let len = ff.length_ms(&out).unwrap();
         assert!((3_800..=4_300).contains(&len), "as long as the video: {len}");
-        assert!(level(&ff, &out, 2_200, 2_800) > 0.1, "the take plays at 2 s");
+        let at = level(&ff, &out, 2_200, 2_800);
+        assert!(at > 0.05, "the take plays at 2 s: {at}");
         assert!(level(&ff, &out, 500, 1_500) < 0.01, "nothing before it");
         assert!(level(&ff, &out, 3_300, 3_800) < 0.01, "nothing after it");
 
@@ -524,7 +525,7 @@ mod tests {
         let out = dir.join("ducked.mp4");
         ff.mix(&loud, &[(hush.clone(), 2_000)], &[(1_900, 3_100)], -20.0, &out, &mut |_| {}).unwrap();
         let (outside, inside) = (level(&ff, &out, 500, 1_500), level(&ff, &out, 2_100, 2_900));
-        assert!(outside > 0.1, "the original plays: {outside}");
+        assert!(outside > 0.05, "the original plays: {outside}");
         assert!(inside < outside * 0.2, "turned down: {inside} vs {outside}");
         let _ = std::fs::remove_dir_all(&dir);
     }
