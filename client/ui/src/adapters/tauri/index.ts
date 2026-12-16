@@ -32,6 +32,8 @@ const server: LocalServerPort = {
 const host: HostPort = {
   start: (relay) => invoke("host_start", { relay }),
   remove: (peer) => invoke("host_remove", { peer }),
+  setCast: (cast) => invoke("host_set_cast", { cast }),
+  assign: (id, part) => invoke("host_assign", { id, part }),
   subscribe(listener) {
     let stopped = false;
     const unlisten = listen<LobbyView>("lobby", (e) => listener(e.payload));

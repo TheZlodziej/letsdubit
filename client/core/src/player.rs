@@ -3,7 +3,7 @@
 
 use letsdubit_protocol::{display_code, normalize_code, ClientFrame, Device, ErrorCode, PeerId, Payload, RelayFrame, Route, HOST};
 
-use crate::game::{GameMessage, Person};
+use crate::game::{GameMessage, Person, Role};
 use crate::ports::Codec;
 use crate::session::{backoff, Effect, Session};
 
@@ -44,6 +44,8 @@ pub struct PlayerView {
     pub host_away: bool,
     pub host_name: Option<String>,
     pub people: Vec<Person>,
+    /// Every character and who plays it (DUB-9).
+    pub roles: Vec<Role>,
 }
 
 pub struct PlayerSession<C: Codec + Clone> {
@@ -58,6 +60,7 @@ pub struct PlayerSession<C: Codec + Clone> {
     host_away: bool,
     host_name: Option<String>,
     people: Vec<Person>,
+    roles: Vec<Role>,
     mic_ready: bool,
     attempt: usize,
 }
@@ -76,6 +79,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             host_away: false,
             host_name: None,
             people: Vec::new(),
+            roles: Vec::new(),
             mic_ready: false,
             attempt: 0,
         }
@@ -90,6 +94,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             host_away: self.host_away,
             host_name: self.host_name.clone(),
             people: self.people.clone(),
+            roles: self.roles.clone(),
         }
     }
 
@@ -100,6 +105,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
                 self.host_away = false;
                 self.host_name = None;
                 self.people.clear();
+                self.roles.clear();
                 self.attempt = 0;
                 if self.code.is_none() {
                     self.status = PlayerStatus::Refused(JoinError::NoSuchLobby);
@@ -198,9 +204,10 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
             (PlayerStatus::Joined | PlayerStatus::Reconnecting, RelayFrame::Kicked) => self.end(EndReason::Kicked),
             (PlayerStatus::Joined, RelayFrame::Deliver { from: HOST, payload }) => {
                 let Ok(Payload::Message(bytes)) = Payload::decode(&payload) else { return vec![] };
-                if let Some(GameMessage::LobbyState { host_name, players }) = self.codec.decode(&bytes) {
+                if let Some(GameMessage::LobbyState { host_name, players, roles }) = self.codec.decode(&bytes) {
                     self.host_name = Some(host_name);
                     self.people = players;
+                    self.roles = roles;
                 }
                 vec![]
             }

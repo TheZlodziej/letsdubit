@@ -9,7 +9,7 @@ mod dto;
 mod local_server;
 
 use dto::{DraftDto, ProfileDto, ProjectDto, ScriptDto};
-use letsdubit_codec_json::views::{LobbyJson, PlayerJson};
+use letsdubit_codec_json::views::{CharacterJson, LobbyJson, PartJson, PlayerJson};
 use letsdubit_codec_json::JsonCodec;
 use letsdubit_core::host::HostSession;
 use letsdubit_core::player::PlayerSession;
@@ -171,6 +171,11 @@ fn host_start(state: State<AppState>, relay: String) -> Result<(), String> {
     let relay = check_relay(&relay).map_err(|e| format!("Not a relay address: {e:?}"))?;
     state.host.act(move |s| {
         let mut fresh = HostSession::new(p.install_id, relay, p.name, JsonCodec).with_web_url(p.web_url);
+        // The cast picked before hosting carries over (DUB-9).
+        fresh.set_cast(s.view().cast.into_iter().map(|c| c.character).collect());
+        for c in s.view().cast {
+            fresh.assign(&c.character.id, c.part);
+        }
         let fx = fresh.host();
         // Only start over when no party is running; host() is a no-op otherwise.
         if !fx.is_empty() {
@@ -184,6 +189,18 @@ fn host_start(state: State<AppState>, relay: String) -> Result<(), String> {
 #[tauri::command]
 fn host_remove(state: State<AppState>, peer: u32) {
     state.host.act(move |s| s.remove(peer));
+}
+
+/// The picked project's characters (DUB-9).
+#[tauri::command]
+fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>) {
+    state.host.act(move |s| s.set_cast(cast.into_iter().map(Into::into).collect()));
+}
+
+/// Gives a character to someone (DUB-9).
+#[tauri::command]
+fn host_assign(state: State<AppState>, id: String, part: PartJson) {
+    state.host.act(move |s| s.assign(&id, part.into()));
 }
 
 #[tauri::command]
@@ -864,6 +881,8 @@ fn main() {
             local_server::server_disconnect, local_server::server_logs, local_server::server_clear_logs,
             local_server::defaults_relay,
             host_remove,
+            host_set_cast,
+            host_assign,
             player_join,
             player_leave,
             player_mic,

@@ -1,7 +1,7 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechModelInfo, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, Part } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechModelInfo, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -31,13 +31,13 @@ export class FakeHost implements HostPort {
   removed: number[] = [];
   /** Casts set and parts given (DUB-9). */
   casts: CastCharacter[][] = [];
-  parts: [string, Part][] = [];
+  parts: [string, CastPart][] = [];
   private listeners = new Set<(v: LobbyView) => void>();
   view: LobbyView = IDLE;
   async start(relayUrl: string) { this.starts++; this.started.push(relayUrl); }
   async remove(peer: number) { this.removed.push(peer); }
-  async setCast(c: CastCharacter[]) { this.casts.push(c); this.emit({ cast: c.map((x) => ({ id: x.id, part: { kind: "nobody" } as Part })) }); }
-  async assign(id: string, part: Part) { this.parts.push([id, part]); this.emit({ cast: (this.view.cast ?? []).map((c) => c.id === id ? { id, part } : c) }); }
+  async setCast(c: CastCharacter[]) { this.casts.push(c); this.emit({ cast: c.map((x) => ({ id: x.id, part: { kind: "nobody" } as CastPart })) }); }
+  async assign(id: string, part: CastPart) { this.parts.push([id, part]); this.emit({ cast: (this.view.cast ?? []).map((c) => c.id === id ? { id, part } : c) }); }
   subscribe(cb: (v: LobbyView) => void) {
     this.listeners.add(cb);
     cb(this.view);
