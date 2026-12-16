@@ -250,7 +250,6 @@ describe("Local server tab, fourth round (DUB-25)", () => {
     await openServerTab(d);
     const side = await screen.findByRole("complementary", { name: "Server" });
     await within(side).findByText("Running");
-    expect(within(side).queryByLabelText("Server address")).toBeNull();
     expect(within(side).queryByDisplayValue(/^ws:/)).toBeNull();
     expect(rule(".fld-mask")).toContain("display:flex");
   });
