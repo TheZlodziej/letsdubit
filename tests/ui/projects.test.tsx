@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { edited, length } from "../../client/ui/src/features/projects/format";
-import { desktop } from "./fakes/platform";
+import { desktop, FakeMic, FakeTakes } from "./fakes/platform";
 import type { Project } from "../../client/ui/src/ports";
 
 const NOW = new Date(2026, 11, 14, 15, 0).getTime();
@@ -503,7 +503,8 @@ describe("Lobby (tester, 15 Dec)", () => {
         { id: "3", character: "b", startMs: 4000, endMs: 5000, text: "No" },
       ],
     };
-    render(<App platform={d.platform} />);
+    // Dubbing alone needs somewhere to keep takes and a mic (DUB-11).
+    render(<App platform={{ ...d.platform, takes: new FakeTakes(), mic: new FakeMic() }} />);
     fireEvent.contextMenu(await waitFor(() => row("Space Pirates, episode 3")));
     fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
     act(() => d.host.emit({ status: "open", code: "TCT-552" }));
