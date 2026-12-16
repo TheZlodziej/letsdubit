@@ -45,6 +45,11 @@ pub trait Codec {
 }
 
 /// Keeps the clips a player was sent (DUB-10).
+/// Keeps the dubbed video the host sent, with its subtitles (DUB-14).
+pub trait ResultStore {
+    fn save(&self, video: &[u8], srt: &str, vtt: &str) -> io::Result<()>;
+}
+
 pub trait ClipStore {
     fn save(&self, line: &crate::game::LineInfo, lead_ms: u64, bytes: &[u8]) -> io::Result<()>;
 }

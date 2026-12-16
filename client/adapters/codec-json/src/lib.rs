@@ -76,6 +76,8 @@ enum MessageJson {
     Clip { line: LineJson, character: String, lead_ms: u64, file_id: u64 },
     #[serde(rename_all = "camelCase")]
     Take { line: String, start_ms: u64, file_id: u64 },
+    #[serde(rename_all = "camelCase")]
+    Result { file_id: u64, pieces: u32, srt: String, vtt: String },
 }
 
 /// A line inside a clip announcement (DUB-10).
@@ -148,6 +150,7 @@ impl Codec for JsonCodec {
                 MessageJson::Clip { line: line.into(), character: character.clone(), lead_ms: *lead_ms, file_id: *file_id }
             }
             GameMessage::Take { line, start_ms, file_id } => MessageJson::Take { line: line.clone(), start_ms: *start_ms, file_id: *file_id },
+            GameMessage::Result { file_id, pieces, srt, vtt } => MessageJson::Result { file_id: *file_id, pieces: *pieces, srt: srt.clone(), vtt: vtt.clone() },
         };
         serde_json::to_vec(&json).expect("game messages always serialize")
     }
@@ -163,6 +166,7 @@ impl Codec for JsonCodec {
             MessageJson::PlayerStatus { mic_ready } => GameMessage::PlayerStatus { mic_ready },
             MessageJson::Clip { line, character, lead_ms, file_id } => GameMessage::Clip { line: line.into(), character, lead_ms, file_id },
             MessageJson::Take { line, start_ms, file_id } => GameMessage::Take { line, start_ms, file_id },
+            MessageJson::Result { file_id, pieces, srt, vtt } => GameMessage::Result { file_id, pieces, srt, vtt },
         })
     }
 }
@@ -221,6 +225,15 @@ mod tests {
             String::from_utf8(bytes.clone()).unwrap(),
             r#"{"type":"clip","line":{"id":"1","character":"c1","startMs":2000,"endMs":3000,"text":"Hi"},"character":"Vela","leadMs":2000,"fileId":9}"#
         );
+        assert_eq!(JsonCodec.decode(&bytes), Some(m));
+    }
+
+    /// DUB-14: the result's announcement, with its subtitles.
+    #[test]
+    fn the_result_round_trips() {
+        let m = GameMessage::Result { file_id: 9, pieces: 3, srt: "1\n00:00:01,000 --> 00:00:02,000\nHi\n\n".into(), vtt: "WEBVTT\n\n".into() };
+        let bytes = JsonCodec.encode(&m);
+        assert!(String::from_utf8(bytes.clone()).unwrap().starts_with(r#"{"type":"result","fileId":9,"pieces":3,"srt":"1\n"#));
         assert_eq!(JsonCodec.decode(&bytes), Some(m));
     }
 

@@ -456,3 +456,53 @@ fn the_hosts_own_kept_takes_count_too() {
     s.kept("3", false);
     assert_eq!(s.view().cast[1].kept, 0);
 }
+
+// DUB-14: the dubbed video goes to every player.
+fn result_to(codec: &TableCodec, e: &[Effect]) -> Vec<(u32, String, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut pieces: std::collections::BTreeMap<(u32, u64), Assembler> = Default::default();
+    let mut srts: std::collections::BTreeMap<(u32, u64), String> = Default::default();
+    for x in e {
+        let Effect::Send(f) = x else { continue };
+        if let Some((Route::Peer(p), GameMessage::Result { file_id, srt, vtt, .. })) = sent_message(codec, f) {
+            assert!(vtt.starts_with("WEBVTT"));
+            srts.insert((p, file_id), srt);
+            continue;
+        }
+        let ClientFrame::Send { to: Route::Peer(p), payload } = f else { continue };
+        let Ok(Payload::Chunk(c)) = Payload::decode(payload) else { continue };
+        let k = (*p, c.file_id);
+        pieces.entry(k).or_insert_with(|| Assembler::new(&c)).add(c).unwrap();
+    }
+    for (k, a) in pieces {
+        out.push((k.0, srts.remove(&k).expect("announced"), a.finish().unwrap()));
+    }
+    out
+}
+
+#[test]
+fn the_result_goes_to_every_player_there() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    s.frame(RelayFrame::PeerAway { peer: 2 });
+    let video = vec![5u8; 300 * 1024];
+    let e = s.share_result(video.clone(), "1\n".into(), "WEBVTT\n".into());
+    assert_eq!(result_to(&codec, &e), vec![(1, "1\n".to_string(), video)], "Sam is away");
+}
+
+#[test]
+fn someone_who_joins_after_the_export_gets_the_result_too() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.share_result(vec![1, 2, 3], "1\n".into(), "WEBVTT\n".into());
+    let e = s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    assert_eq!(result_to(&codec, &e), vec![(2, "1\n".to_string(), vec![1, 2, 3])]);
+}
+
+#[test]
+fn nothing_is_shared_before_there_is_a_party() {
+    let codec = TableCodec::default();
+    let mut s = HostSession::new("install-1".into(), "ws://r".into(), "Jakub".into(), codec.clone());
+    assert!(s.share_result(vec![1], String::new(), "WEBVTT\n".into()).is_empty());
+}

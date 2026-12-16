@@ -5,7 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
-import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort } from "../../ports";
+import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ResultFiles } from "../../ports";
 import { VIDEO_EXTENSIONS } from "../../ports";
 import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice, browserJoinServer } from "../browser";
 
@@ -48,6 +48,14 @@ const player: PlayerPort = {
   leave: () => invoke("player_leave"),
   setMicReady: (ready) => void invoke("player_mic", { ready }),
   clips: async () => (await invoke<ClipFile[]>("player_clips")).map((c) => ({ ...c, url: convertFileSrc(c.url) })),
+  async result() {
+    const r = await invoke<ResultFiles | null>("player_result");
+    // The same names each party: a new query makes the webview read them again.
+    const t = Date.now();
+    return r && { ...r, video: `${convertFileSrc(r.video)}?t=${t}`, subtitles: `${convertFileSrc(r.subtitles)}?t=${t}` };
+  },
+  saveResult: (what) => invoke<string>("player_result_save", { what }),
+  showFile: (path) => void invoke("export_show", { path }),
   sendTake: (line, startMs, rec) => {
     const s = rec.samples;
     const body = new Uint8Array(s.buffer.slice(s.byteOffset, s.byteOffset + s.byteLength));

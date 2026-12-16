@@ -86,6 +86,11 @@ impl Assembler {
     }
 
     /// Piece numbers not received yet, in order.
+    /// Pieces in so far.
+    pub fn have(&self) -> u32 {
+        self.pieces.len() as u32
+    }
+
     pub fn missing(&self) -> Vec<u32> {
         (0..self.count).filter(|i| !self.pieces.contains_key(i)).collect()
     }

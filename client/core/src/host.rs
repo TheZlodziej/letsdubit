@@ -84,11 +84,13 @@ pub struct HostSession<C: Codec> {
     /// Takes on their way, by sender and file id: the line, its start, the pieces.
     takes_in: BTreeMap<(u32, u64), (String, u64, Option<Assembler>)>,
     attempt: usize,
+    /// The dubbed video and its subtitles (SRT, VTT), once exported (DUB-14).
+    result: Option<std::sync::Arc<(Vec<u8>, String, String)>>,
 }
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), attempt: 0 }
+        Self { install_id, relay_url, web_url: String::new(), host_name, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), attempt: 0, result: None }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -215,6 +217,28 @@ impl<C: Codec> HostSession<C> {
     /// Sends a line's clip to the player who plays it: the announcement, then
     /// the pieces, to that player only. Nothing if they are away or do not
     /// play that line.
+    /// The dubbed video goes to everyone there, and to whoever joins later (DUB-14).
+    pub fn share_result(&mut self, video: Vec<u8>, srt: String, vtt: String) -> Vec<Effect> {
+        self.result = Some(std::sync::Arc::new((video, srt, vtt)));
+        if self.status != Status::Open {
+            return vec![];
+        }
+        let peers: Vec<_> = self.players.iter().filter(|p| p.connected).map(|p| p.peer).collect();
+        peers.into_iter().flat_map(|p| self.result_to(p)).collect()
+    }
+
+    fn result_to(&mut self, peer: u32) -> Vec<Effect> {
+        let Some(r) = self.result.clone() else { return vec![] };
+        let file_id = self.next_file;
+        self.next_file += 1;
+        let to = Route::Peer(peer);
+        let pieces = split(file_id, &r.0);
+        let msg = GameMessage::Result { file_id, pieces: pieces.len() as u32, srt: r.1.clone(), vtt: r.2.clone() };
+        let mut fx = vec![Effect::Send(ClientFrame::Send { to, payload: Payload::Message(self.codec.encode(&msg)).encode() })];
+        fx.extend(pieces.into_iter().map(|c| Effect::Send(ClientFrame::Send { to, payload: Payload::Chunk(c).encode() })));
+        fx
+    }
+
     pub fn send_clip(&mut self, player: &str, line: &str, lead_ms: u64, bytes: Vec<u8>) -> Vec<Effect> {
         let Some(peer) = (if self.status == Status::Open { self.connected_peer(player) } else { None }) else { return vec![] };
         let Some(l) = self.lines.iter().find(|l| l.id == line).cloned() else { return vec![] };
@@ -372,7 +396,9 @@ impl<C: Codec> Session for HostSession<C> {
                 self.players.retain(|p| p.peer != peer);
                 self.players.push(Person { peer, name, device, connected: true, mic_ready: false });
                 self.players.sort_by_key(|p| p.peer);
-                self.broadcast()
+                let mut fx = self.broadcast();
+                fx.extend(self.result_to(peer));
+                fx
             }
             RelayFrame::PeerAway { peer } => {
                 if let Some(p) = self.players.iter_mut().find(|p| p.peer == peer) {

@@ -67,4 +67,7 @@ pub enum GameMessage {
     /// Player to host: a kept take of a line follows as pieces; it starts at
     /// `start_ms` in the video (DUB-12).
     Take { line: String, start_ms: u64, file_id: u64 },
+    /// Host to one player: the dubbed video follows as pieces with this file
+    /// id; its subtitles come along (DUB-14).
+    Result { file_id: u64, pieces: u32, srt: String, vtt: String },
 }

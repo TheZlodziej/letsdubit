@@ -45,9 +45,40 @@ impl ClipStore for ClipFolder {
     }
 }
 
+/// The dubbed video the host sent and its subtitles (DUB-14): `dubbed.mp4`, `dubbed.srt`, `dubbed.vtt`.
+pub struct ResultFolder {
+    dir: PathBuf,
+}
+
+impl ResultFolder {
+    pub fn new(dir: impl Into<PathBuf>) -> Self {
+        Self { dir: dir.into() }
+    }
+}
+
+impl letsdubit_core::ports::ResultStore for ResultFolder {
+    fn save(&self, video: &[u8], srt: &str, vtt: &str) -> io::Result<()> {
+        std::fs::create_dir_all(&self.dir)?;
+        std::fs::write(self.dir.join("dubbed.mp4"), video)?;
+        std::fs::write(self.dir.join("dubbed.srt"), srt)?;
+        std::fs::write(self.dir.join("dubbed.vtt"), vtt)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use letsdubit_core::ports::ResultStore;
+
+    #[test]
+    fn the_result_is_kept_with_its_subtitles() {
+        let dir = std::env::temp_dir().join(format!("letsdubit-result-{}", std::process::id()));
+        ResultFolder::new(&dir).save(b"mp4", "1\n", "WEBVTT\n").unwrap();
+        assert_eq!(std::fs::read(dir.join("dubbed.mp4")).unwrap(), b"mp4");
+        assert_eq!(std::fs::read_to_string(dir.join("dubbed.srt")).unwrap(), "1\n");
+        assert_eq!(std::fs::read_to_string(dir.join("dubbed.vtt")).unwrap(), "WEBVTT\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn line(id: &str) -> LineInfo {
         LineInfo { id: id.into(), character: "c1".into(), start_ms: 2000, end_ms: 3000, text: "Hi".into() }

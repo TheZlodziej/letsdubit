@@ -280,3 +280,56 @@ fn recording_started_comes_from_the_host() {
     s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: vec![], recording: true }));
     assert!(s.view().recording);
 }
+
+/// DUB-14: the dubbed video arrives announced, then in pieces, and is saved with its subtitles.
+#[derive(Clone, Default)]
+struct Result(std::sync::Arc<std::sync::Mutex<Vec<(Vec<u8>, String, String)>>>);
+impl letsdubit_core::ports::ResultStore for Result {
+    fn save(&self, video: &[u8], srt: &str, vtt: &str) -> std::io::Result<()> {
+        self.0.lock().unwrap().push((video.to_vec(), srt.into(), vtt.into()));
+        Ok(())
+    }
+}
+
+fn result_frames(codec: &TableCodec, file_id: u64, video: &[u8]) -> Vec<RelayFrame> {
+    let mut v = vec![deliver(codec, 0, &GameMessage::Result { file_id, pieces: split(file_id, video).len() as u32, srt: "1\n".into(), vtt: "WEBVTT\n".into() })];
+    for c in split(file_id, video) {
+        v.push(RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() });
+    }
+    v
+}
+
+#[test]
+fn the_result_is_counted_as_it_comes_and_saved_once_whole() {
+    let codec = TableCodec::default();
+    let saved = Result::default();
+    let mut s = joined(&codec).with_result(Box::new(saved.clone()));
+    assert_eq!(s.view().result, None);
+    let video = vec![4u8; 600 * 1024];
+    let mut frames = result_frames(&codec, 7, &video).into_iter();
+    s.frame(frames.next().unwrap());
+    assert_eq!(s.view().result, Some((0, 3)), "announced: three pieces to come");
+    s.frame(frames.next().unwrap());
+    assert_eq!(s.view().result, Some((1, 3)));
+    assert!(saved.0.lock().unwrap().is_empty());
+    for f in frames {
+        s.frame(f);
+    }
+    assert_eq!(s.view().result, Some((3, 3)));
+    assert_eq!(*saved.0.lock().unwrap(), vec![(video, "1\n".to_string(), "WEBVTT\n".to_string())]);
+}
+
+#[test]
+fn clips_and_the_result_arrive_side_by_side() {
+    let codec = TableCodec::default();
+    let saved = Result::default();
+    let clips = Saved::default();
+    let mut s = joined(&codec).with_clips(Box::new(clips.clone())).with_result(Box::new(saved.clone()));
+    let a = clip_frames(&codec, "1", 1, &[1, 1]);
+    let b = result_frames(&codec, 2, &[2, 2]);
+    for f in a.into_iter().zip(b).flat_map(|(x, y)| [x, y]) {
+        s.frame(f);
+    }
+    assert_eq!(clips.0.lock().unwrap().len(), 1);
+    assert_eq!(saved.0.lock().unwrap().len(), 1);
+}

@@ -36,15 +36,18 @@ interface Props {
   project: string;
   exporter: ExportPort;
   picker?: PickerPort;
+  /** The dubbed video goes to the party's players (DUB-14). */
+  sharing?: boolean;
 }
 
-export function ExportScreen({ project, exporter, picker }: Props) {
+export function ExportScreen({ project, exporter, picker, sharing = false }: Props) {
   const [info, setInfo] = useState<ExportInfo | null>(null);
   const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: true, voices: true, original: true });
   const [duck, setDuck] = useState(15);
   const [folder, setFolder] = useState("");
   const [percent, setPercent] = useState<number | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -62,10 +65,11 @@ export function ExportScreen({ project, exporter, picker }: Props) {
     if (f) setFolder(f);
   };
   const go = async () => {
-    setError(""); setSaved(null); setPercent(0);
+    setError(""); setSaved(null); setSent(false); setPercent(0);
     try {
       const made = await exporter.run(project, { ...on, duckDb: duck, folder }, setPercent);
       setSaved(made);
+      setSent(sharing && on.video);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -107,7 +111,7 @@ export function ExportScreen({ project, exporter, picker }: Props) {
           ? <div role="alert" className="footer-status err">{error}</div>
           : <div role="status" className="footer-status">
               {saved
-                ? <><span className="dot" style={{ background: "var(--ok)" }} /><span>Saved to {saved}</span>
+                ? <><span className="dot" style={{ background: "var(--ok)" }} /><span>Saved to {saved}{sent ? ". Sent to the players." : ""}</span>
                     <button type="button" className="btn" onClick={() => exporter.show(saved)}>Show folder</button></>
                 : info && info.originalLines > 0
                   ? <><span className="dot" style={{ background: "var(--warn)" }} /><span>{info.originalLines} {info.originalLines === 1 ? "line uses" : "lines use"} the original voice</span></>

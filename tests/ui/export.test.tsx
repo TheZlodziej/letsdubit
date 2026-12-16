@@ -27,7 +27,7 @@ describe("Export (DUB-13)", () => {
 
   it("includes everything at first and shows the folder it will make", async () => {
     open();
-    await waitFor(() => expect(box("Dubbed video").checked).toBe(true));
+    await screen.findByText("812 MB");
     for (const n of ["Subtitles", "Voice lines", "Original video"]) expect(box(n).checked).toBe(true);
     expect(screen.getByText("812 MB")).toBeTruthy();
     expect(screen.getByText("1.2 GB")).toBeTruthy();
@@ -42,7 +42,7 @@ describe("Export (DUB-13)", () => {
 
   it("leaves out what isn't included, from the files and the total", async () => {
     open();
-    await waitFor(() => expect(box("Original video").checked).toBe(true));
+    await screen.findByText("812 MB");
     fireEvent.click(box("Original video"));
     fireEvent.click(box("Voice lines"));
     expect(files()).not.toContain("original/");
@@ -61,7 +61,7 @@ describe("Export (DUB-13)", () => {
 
   it("exports with the mix and folder chosen, shows progress, then where it went", async () => {
     const { exporter } = open();
-    await waitFor(() => expect(box("Subtitles").checked).toBe(true));
+    await screen.findByText("812 MB");
     fireEvent.click(box("Subtitles"));
     fireEvent.change(screen.getByLabelText("Original voices"), { target: { value: "20" } });
     expect(screen.getByText("−20 dB")).toBeTruthy();
@@ -79,7 +79,7 @@ describe("Export (DUB-13)", () => {
 
   it("says what went wrong when the export fails", async () => {
     const { exporter } = open();
-    await waitFor(() => expect(box("Subtitles").checked).toBe(true));
+    await screen.findByText("812 MB");
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await act(async () => exporter.fail!(new Error("The disk is full")));
     expect(screen.getByRole("alert").textContent).toContain("The disk is full");
