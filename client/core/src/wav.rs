@@ -40,6 +40,11 @@ pub fn mono16(bytes: &[u8]) -> io::Result<(Vec<f32>, u32)> {
     Err(bad("no data"))
 }
 
+/// Writes samples from -1 to 1 as a 16-bit mono WAV (DUB-11 takes).
+pub fn encode_mono16(_samples: &[f32], _rate: u32) -> Vec<u8> {
+    todo!("DUB-11")
+}
+
 /// Reads a file with [`mono16`].
 pub fn read_mono16(path: &std::path::Path) -> io::Result<(Vec<f32>, u32)> {
     mono16(&std::fs::read(path)?)

@@ -12,6 +12,7 @@ pub mod project;
 pub mod script;
 pub mod session;
 pub mod speech;
+pub mod take;
 pub mod wav;
 pub mod youtube;
 pub mod work;

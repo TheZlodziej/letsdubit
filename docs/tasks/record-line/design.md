@@ -26,7 +26,7 @@ Edge flows:
 ## Screens and states
 
 - P3 Record (design canvas), used by the host alone. States from the canvas: ready, countdown, recording, recorded, and last line (Finish).
-- Differences from the canvas, proposed as sheet changes before phase 5:
+- Differences from the canvas, added to the sheet as "P3 Record, dubbing alone" and "…, mic blocked" (16 Dec):
   - The title bar reads "Dub alone" instead of "Lobby KXR-428"; the sidebar has no Party section (there is no code).
   - Empty: a project with no lines never gets here (Dub alone is off and says "Find or add lines first").
   - Error: "Couldn't save the take" in the footer, the take stays on screen and Next line tries again.

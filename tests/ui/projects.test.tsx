@@ -511,7 +511,9 @@ describe("Lobby (tester, 15 Dec)", () => {
     expect(vela.textContent).toContain("2");
     expect((document.querySelector('[data-character="Bolt"]') as HTMLElement).textContent).toContain("1");
     expect(screen.queryByText(/once DubParty finds the lines/)).toBeNull();
-    expect(screen.getByText("Recording isn't built yet, so dubbing can't start.")).toBeTruthy();
+    // DUB-11: dubbing alone works now, so the lobby no longer says recording is missing.
+    expect(screen.queryByText("Recording isn't built yet, so dubbing can't start.")).toBeNull();
+    expect((screen.getByRole("button", { name: "Dub alone" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
 

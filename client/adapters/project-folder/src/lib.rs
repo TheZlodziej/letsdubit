@@ -1,7 +1,8 @@
 //! Projects on disk: `<projects folder>/<id>/` holding `dubparty.json`,
-//! `original.<ext>`, `proxy.mp4` and `script.json`.
+//! `original.<ext>`, `proxy.mp4`, `script.json`, and `takes.json` with `takes/<line>.wav`.
 
-use dubparty_core::ports::ProjectStore;
+use dubparty_core::ports::{ProjectStore, TakeStore};
+use dubparty_core::take::Takes;
 use dubparty_core::clip::Clip;
 use dubparty_core::project::{Link, Project, ProjectState};
 use dubparty_core::script::{Character, Line, Script};
@@ -141,6 +142,21 @@ fn state_from(s: &str) -> ProjectState {
         "copying" => ProjectState::Copying,
         "finding" => ProjectState::Finding,
         _ => ProjectState::Unfinished,
+    }
+}
+
+impl TakeStore for ProjectFolder {
+    fn load_takes(&self, _project: &str) -> io::Result<Takes> {
+        todo!("DUB-11")
+    }
+    fn save_takes(&self, _project: &str, _takes: &Takes) -> io::Result<()> {
+        todo!("DUB-11")
+    }
+    fn write_take_audio(&self, _project: &str, _line: &str, _wav: &[u8]) -> io::Result<()> {
+        todo!("DUB-11")
+    }
+    fn remove_take_audio(&self, _project: &str, _line: &str) -> io::Result<()> {
+        todo!("DUB-11")
     }
 }
 
@@ -327,6 +343,30 @@ mod tests {
         let json = std::fs::read_to_string(root.join("p1").join("script.json")).unwrap();
         assert!(json.contains("\"startMs\": 1") && json.contains("\"version\": 1"), "{json}");
         assert!(!root.join("p1").join("script.json.tmp").exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn keeps_takes_and_their_recordings_beside_the_project() {
+        use dubparty_core::take::Take;
+        let root = scratch("takes");
+        let store = ProjectFolder::new(&root);
+        assert_eq!(store.load_takes("p1").unwrap(), Takes::default(), "no takes.json is no takes");
+        let t = Takes {
+            takes: vec![Take { line: "l".into(), start_ms: 10_000, length_ms: 3_000, offset_ms: -100, kept: true, line_start_ms: 10_000, line_end_ms: 12_000 }],
+            later: vec!["m".into()],
+        };
+        store.save_takes("p1", &t).unwrap();
+        assert_eq!(store.load_takes("p1").unwrap(), t);
+        let json = std::fs::read_to_string(root.join("p1").join("takes.json")).unwrap();
+        assert!(json.contains("\"offsetMs\": -100") && json.contains("\"version\": 1"), "{json}");
+        store.write_take_audio("p1", "l", b"RIFF1").unwrap();
+        store.write_take_audio("p1", "l", b"RIFF2").unwrap();
+        assert_eq!(std::fs::read(root.join("p1").join("takes").join("l.wav")).unwrap(), b"RIFF2");
+        store.remove_take_audio("p1", "l").unwrap();
+        assert!(!root.join("p1").join("takes").join("l.wav").exists());
+        store.remove_take_audio("p1", "l").unwrap();
+        assert!(store.write_take_audio("p1", "../x", b"RIFF").is_err(), "a line id never leaves the takes folder");
         let _ = std::fs::remove_dir_all(root);
     }
 

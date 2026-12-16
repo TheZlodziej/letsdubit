@@ -1,7 +1,7 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechModelInfo, SpeechPort, FindHints, LinkPart, Part } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechModelInfo, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -281,6 +281,62 @@ export class FakeMic implements MicPort {
     };
   }
   monitor(on: boolean) { this.monitoring = on; }
+  /** Takes handed out by stopTake. */
+  takes = 0;
+  async stopTake(): Promise<Recording> {
+    this.recording = false;
+    this.takes++;
+    return { rate: 48_000, samples: new Float32Array(48_000 * 3) };
+  }
+}
+
+/** Takes in memory, with the core's rules: lines in time order, a retake waits to be kept again,
+ *  keeping takes the later flag away. `lines` is each project's lines (id, start, end). */
+export class FakeTakes implements TakesPort {
+  lines: Record<string, { id: string; startMs: number; endMs: number }[]> = {};
+  rows: Record<string, Record<string, { state: TakeState; startMs: number | null; offsetMs: number; flag: boolean }>> = {};
+  calls: string[] = [];
+  failSave = false;
+  private row(p: string, l: string) {
+    this.rows[p] ??= {};
+    return (this.rows[p][l] ??= { state: "todo", startMs: null, offsetMs: 0, flag: false });
+  }
+  private view(p: string): LineTake[] {
+    return [...(this.lines[p] ?? [])].sort((a, b) => a.startMs - b.startMs).map((l) => {
+      const r = this.row(p, l.id);
+      const state: TakeState = r.state === "kept" || r.state === "moved" ? r.state : r.flag ? "later" : r.state;
+      return { line: l.id, state, startMs: r.startMs, offsetMs: r.offsetMs };
+    });
+  }
+  /** Sets a line's state as if it had been saved earlier. */
+  seed(p: string, l: string, state: TakeState, startMs: number | null = null, offsetMs = 0) {
+    Object.assign(this.row(p, l), { state: state === "later" ? "todo" : state, startMs, offsetMs, flag: state === "later" });
+  }
+  async list(p: string) { this.calls.push("list"); return this.view(p); }
+  saved: { line: string; startMs: number; recording: Recording }[] = [];
+  async save(p: string, l: string, startMs: number, recording: Recording) {
+    this.calls.push(`save ${l}`);
+    if (this.failSave) throw "Couldn't save the take";
+    this.saved.push({ line: l, startMs, recording });
+    Object.assign(this.row(p, l), { state: "recorded", startMs, offsetMs: 0 });
+    return this.view(p);
+  }
+  async keep(p: string, l: string) {
+    this.calls.push(`keep ${l}`);
+    Object.assign(this.row(p, l), { state: "kept", flag: false });
+    return this.view(p);
+  }
+  async move(p: string, l: string, offsetMs: number) {
+    this.calls.push(`move ${l} ${offsetMs}`);
+    this.row(p, l).offsetMs = offsetMs;
+    return this.view(p);
+  }
+  async later(p: string, l: string, on: boolean) {
+    this.calls.push(`later ${l} ${on}`);
+    this.row(p, l).flag = on;
+    return this.view(p);
+  }
+  async audioUrl(p: string, l: string) { return `take://${p}/${l}`; }
 }
 
 export class MemoryNames implements NameStore {

@@ -44,6 +44,16 @@ pub trait Codec {
     fn decode(&self, bytes: &[u8]) -> Option<GameMessage>;
 }
 
+/// Keeps each project's takes: which line has one, and the recordings (DUB-11).
+pub trait TakeStore {
+    /// No takes saved yet is an empty `Takes`.
+    fn load_takes(&self, project: &str) -> io::Result<crate::take::Takes>;
+    fn save_takes(&self, project: &str, takes: &crate::take::Takes) -> io::Result<()>;
+    /// Puts a line's recording (16-bit mono WAV) in place of the one it had.
+    fn write_take_audio(&self, project: &str, line: &str, wav: &[u8]) -> io::Result<()>;
+    fn remove_take_audio(&self, project: &str, line: &str) -> io::Result<()>;
+}
+
 /// Keeps projects, one folder each.
 pub trait ProjectStore {
     fn list(&self) -> io::Result<Vec<Project>>;

@@ -1,0 +1,356 @@
+// DUB-11: recording a line alone: Dub alone, countdown, auto-stop, preview, move, keep or redo.
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../../client/ui/src/App";
+import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
+import type { MicState, Project, Script } from "../../client/ui/src/ports";
+import { desktop, FakeMic, FakeProjects, FakeTakes } from "./fakes/platform";
+
+const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Date.now(), state: "ready", percent: null };
+const SCRIPT: Script = {
+  characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }, { id: "b", name: "Bolt", colour: "#E5484D" }],
+  // Stored out of order: the screen lists them by time.
+  lines: [
+    { id: "b", character: "b", startMs: 10_000, endMs: 12_000, text: "Nobody touches the map but me." },
+    { id: "a", character: "v", startMs: 1_200, endMs: 2_000, text: "Hold the course, Bolt." },
+    { id: "c", character: "v", startMs: 20_000, endMs: 21_500, text: "Seal it and keep moving." },
+  ],
+};
+
+let frames: FrameRequestCallback[] = [];
+let played: HTMLMediaElement[] = [];
+
+beforeEach(() => {
+  frames = [];
+  played = [];
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => { frames.push(cb); return frames.length; });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) { played.push(this); return Promise.resolve(); });
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+function setup(opts: { mic?: MicState; seed?: (t: FakeTakes) => void } = {}) {
+  const projects = new FakeProjects();
+  projects.rows = [PILOT];
+  projects.scripts.p = SCRIPT;
+  const takes = new FakeTakes();
+  takes.lines.p = SCRIPT.lines.map(({ id, startMs, endMs }) => ({ id, startMs, endMs }));
+  opts.seed?.(takes);
+  const mic = new FakeMic(opts.mic ?? "allowed");
+  const done = vi.fn();
+  const settings = vi.fn();
+  render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} onDone={done} onSettings={settings} />);
+  return { projects, takes, mic, done, settings };
+}
+
+const video = () => screen.getByLabelText("Pilot video") as HTMLVideoElement;
+const list = () => screen.getByRole("navigation", { name: "Your lines" });
+const items = () => within(list()).getAllByRole("button");
+const current = () => items().find((b) => b.getAttribute("aria-current") === "step")!;
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+/** The video plays on to `s` seconds: the screen's frame loop sees the new time. */
+const tick = (s: number) => act(() => {
+  video().currentTime = s;
+  const now = frames;
+  frames = [];
+  for (const f of now) f(s * 1000);
+});
+const take = () => document.querySelector("audio[data-take]") as HTMLAudioElement | null;
+
+async function ready(opts?: Parameters<typeof setup>[0]) {
+  const s = setup(opts);
+  await waitFor(() => expect(items()).toHaveLength(3));
+  return s;
+}
+
+/** Picks line b (0:10.0â€“0:12.0) and records it to the end. */
+async function recordB(s: Awaited<ReturnType<typeof ready>>) {
+  fireEvent.click(items()[1]);
+  fireEvent.click(button(/^Record/));
+  tick(7); tick(10); tick(13);
+  await waitFor(() => expect(s.takes.saved).toHaveLength(1));
+}
+
+describe("Dub alone (DUB-11 AC1)", () => {
+  it("is on for a project with lines and opens the Record screen with every line in time order", async () => {
+    const d = desktop();
+    const takes = new FakeTakes();
+    const mic = new FakeMic();
+    d.projects.rows = [PILOT];
+    d.projects.scripts.p = SCRIPT;
+    takes.lines.p = SCRIPT.lines.map(({ id, startMs, endMs }) => ({ id, startMs, endMs }));
+    takes.seed("p", "a", "kept", 1_200);
+    render(<App platform={{ ...d.platform, takes, mic }} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
+    const dub = await screen.findByRole("button", { name: "Dub alone" });
+    await waitFor(() => expect((dub as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(dub);
+    await waitFor(() => expect(items()).toHaveLength(3));
+    expect(items().map((b) => b.textContent)).toEqual([
+      expect.stringContaining("Hold the course"), expect.stringContaining("Nobody touches"), expect.stringContaining("Seal it"),
+    ]);
+    // The first line without a kept take is picked.
+    expect(current().textContent).toContain("Nobody touches");
+    expect(screen.getByText("Dub alone", { selector: "header *" })).toBeTruthy();
+  });
+
+  it("is off for a project without lines and says why", async () => {
+    const d = desktop();
+    d.projects.rows = [PILOT];
+    d.projects.scripts.p = { characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }], lines: [] };
+    render(<App platform={{ ...d.platform, takes: new FakeTakes(), mic: new FakeMic() }} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
+    const dub = await screen.findByRole("button", { name: "Dub alone" }) as HTMLButtonElement;
+    await waitFor(() => expect(dub.title).toBe("Find or add lines first"));
+    expect(dub.disabled).toBe(true);
+  });
+});
+
+describe("Ready (DUB-11)", () => {
+  it("stands at the picked line with nothing recorded", async () => {
+    await ready();
+    expect(current().textContent).toContain("Hold the course");
+    expect(screen.getByText("Not recorded")).toBeTruthy();
+    expect(screen.getByText("0 of 3 kept")).toBeTruthy();
+    expect((button(/^Preview/) as HTMLButtonElement).disabled).toBe(true);
+    expect((button(/^Next line/) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(items()[1]);
+    expect(current().textContent).toContain("Nobody touches");
+    expect(video().currentTime).toBe(10);
+  });
+});
+
+describe("Record (DUB-11 AC2)", () => {
+  it("plays from 3 s before the line, counts 3, 2, 1, and records from the line's start", async () => {
+    const s = await ready();
+    fireEvent.click(items()[1]);
+    fireEvent.click(button(/^Record/));
+    expect(video().currentTime).toBe(7);
+    expect(played).toContain(video());
+    tick(7.2);
+    expect(screen.getByRole("timer", { name: "Countdown" }).textContent).toBe("3");
+    tick(8.4);
+    expect(screen.getByRole("timer", { name: "Countdown" }).textContent).toBe("2");
+    tick(9.6);
+    expect(screen.getByRole("timer", { name: "Countdown" }).textContent).toBe("1");
+    expect(s.mic.recording).toBe(false);
+    tick(10);
+    expect(screen.queryByRole("timer", { name: "Countdown" })).toBeNull();
+    expect(s.mic.recording).toBe(true);
+    expect(screen.getByText("REC")).toBeTruthy();
+  });
+
+  it("R records too; a line near the start plays from 0:00 with a shorter countdown", async () => {
+    await ready();
+    fireEvent.keyDown(document.body, { key: "r" });
+    expect(video().currentTime).toBe(0);
+    tick(0.1);
+    expect(screen.getByRole("timer", { name: "Countdown" }).textContent).toBe("2");
+  });
+
+  it("the original voice is quieter while recording the line", async () => {
+    await ready();
+    fireEvent.click(items()[1]);
+    fireEvent.click(button(/^Record/));
+    tick(8);
+    expect(video().volume).toBe(1);
+    tick(10.5);
+    expect(video().volume).toBeLessThan(0.5);
+  });
+});
+
+describe("Auto-stop (DUB-11 AC3)", () => {
+  it("stops 1 s after the line and shows the take where it was recorded", async () => {
+    const s = await ready();
+    fireEvent.click(items()[1]);
+    fireEvent.click(button(/^Record/));
+    tick(7); tick(10); tick(12.5);
+    expect(s.mic.recording).toBe(true);
+    tick(13);
+    await waitFor(() => expect(s.takes.saved).toHaveLength(1));
+    expect(s.mic.recording).toBe(false);
+    expect(s.takes.saved[0]).toMatchObject({ line: "b", startMs: 10_000 });
+    expect(s.takes.saved[0].recording.rate).toBe(48_000);
+    expect(screen.queryByText("Not recorded")).toBeNull();
+    expect(button(/^Retake/)).toBeTruthy();
+    expect(within(current()).getByRole("img").getAttribute("aria-label")).toBe("Recorded, kept when you go to the next line");
+  });
+});
+
+describe("Stop (DUB-11 AC4)", () => {
+  it("Stop during the countdown or the recording keeps nothing", async () => {
+    const s = await ready();
+    fireEvent.click(items()[1]);
+    fireEvent.click(button(/^Record/));
+    tick(8);
+    fireEvent.click(button(/^Stop/));
+    expect(button(/^Record/)).toBeTruthy();
+    fireEvent.click(button(/^Record/));
+    tick(7); tick(10.5);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect(s.mic.recording).toBe(false));
+    expect(s.takes.saved).toHaveLength(0);
+    expect(screen.getByText("Not recorded")).toBeTruthy();
+    expect(current().textContent).toContain("Nobody touches");
+  });
+});
+
+describe("Preview (DUB-11 AC5)", () => {
+  it("plays from the pre-roll with the take in place of the original voice", async () => {
+    const s = await ready();
+    await recordB(s);
+    played = [];
+    fireEvent.click(button(/^Preview/));
+    expect(video().currentTime).toBe(7);
+    await waitFor(() => expect(take()?.getAttribute("src")).toBe("take://p/b"));
+    tick(9);
+    expect(played).not.toContain(take());
+    tick(10);
+    expect(played).toContain(take());
+    expect(video().volume).toBeLessThan(0.5);
+    tick(13.5);
+    expect(video().volume).toBe(1);
+  });
+
+  it("Space previews too", async () => {
+    const s = await ready();
+    await recordB(s);
+    fireEvent.keyDown(document.body, { key: " " });
+    expect(video().currentTime).toBe(7);
+  });
+});
+
+describe("Take start (DUB-11 AC6)", () => {
+  it("moves the take by 0.1 s, says how far in amber, and Reset puts it back", async () => {
+    const s = await ready();
+    await recordB(s);
+    const group = screen.getByRole("group", { name: "Take start" });
+    const out = () => group.querySelector("output")!;
+    expect(out().textContent).toBe("+0.00 s");
+    expect(out().hasAttribute("data-moved")).toBe(false);
+    fireEvent.click(within(group).getByRole("button", { name: "Move take 0.1 seconds later" }));
+    await waitFor(() => expect(out().textContent).toBe("+0.10 s"));
+    expect(out().hasAttribute("data-moved")).toBe(true);
+    fireEvent.keyDown(document.body, { key: "," });
+    fireEvent.keyDown(document.body, { key: "," });
+    await waitFor(() => expect(out().textContent).toBe("âˆ’0.10 s"));
+    fireEvent.click(within(group).getByRole("button", { name: "Reset" }));
+    await waitFor(() => expect(out().textContent).toBe("+0.00 s"));
+    expect(s.takes.calls.filter((c) => c.startsWith("move"))).toEqual(["move b 100", "move b 0", "move b -100", "move b 0"]);
+  });
+
+  it("Preview plays the moved take later", async () => {
+    const s = await ready();
+    await recordB(s);
+    fireEvent.click(screen.getByRole("button", { name: "Move take 0.1 seconds later" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move take 0.1 seconds later" }));
+    await waitFor(() => expect(s.takes.calls).toContain("move b 200"));
+    fireEvent.click(button(/^Preview/));
+    played = [];
+    tick(10.1);
+    expect(played).not.toContain(take());
+    tick(10.2);
+    expect(played).toContain(take());
+  });
+});
+
+describe("Retake (DUB-11 AC7)", () => {
+  it("records again and replaces the take", async () => {
+    const s = await ready();
+    await recordB(s);
+    fireEvent.click(button(/^Retake/));
+    expect(video().currentTime).toBe(7);
+    tick(7); tick(10); tick(13);
+    await waitFor(() => expect(s.takes.saved).toHaveLength(2));
+    expect(s.takes.saved.map((t) => t.line)).toEqual(["b", "b"]);
+  });
+});
+
+describe("Next line (DUB-11 AC8)", () => {
+  it("keeps the take, ticks the line and picks the next one to do", async () => {
+    const s = await ready();
+    await recordB(s);
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    await waitFor(() => expect(s.takes.calls).toContain("keep b"));
+    await waitFor(() => expect(screen.getByText("1 of 3 kept")).toBeTruthy());
+    expect(within(items()[1]).getByRole("img").getAttribute("aria-label")).toBe("Kept");
+    expect(current().textContent).toContain("Seal it");
+  });
+
+  it("on the last line to do the button says Finish and goes back to the Lobby", async () => {
+    const s = await ready({ seed: (t) => { t.seed("p", "a", "kept", 1_200); t.seed("p", "c", "kept", 20_000); } });
+    expect(current().textContent).toContain("Nobody touches");
+    tick(0);
+    fireEvent.click(button(/^Record/));
+    tick(7); tick(10); tick(13);
+    await waitFor(() => expect(s.takes.saved).toHaveLength(1));
+    fireEvent.click(button(/^Finish/));
+    await waitFor(() => expect(s.done).toHaveBeenCalled());
+    expect(s.takes.calls).toContain("keep b");
+  });
+});
+
+describe("Leave for later (DUB-11 AC9)", () => {
+  it("flags the line and moves on; keeping a take takes the flag away", async () => {
+    const s = await ready();
+    fireEvent.click(items()[1]);
+    fireEvent.keyDown(document.body, { key: "l" });
+    await waitFor(() => expect(s.takes.calls).toContain("later b true"));
+    await waitFor(() => expect(within(items()[1]).getByRole("img").getAttribute("aria-label")).toBe("Left for later"));
+    expect(current().textContent).toContain("Seal it");
+    fireEvent.click(items()[1]);
+    fireEvent.click(button(/^Record/));
+    tick(7); tick(10); tick(13);
+    await waitFor(() => expect(s.takes.saved).toHaveLength(1));
+    fireEvent.click(button(/^Next line/));
+    await waitFor(() => expect(within(items()[1]).getByRole("img").getAttribute("aria-label")).toBe("Kept"));
+  });
+});
+
+describe("Coming back (DUB-11 AC10)", () => {
+  it("shows what was kept, flagged and moved last time", async () => {
+    await ready({ seed: (t) => { t.seed("p", "a", "kept", 1_200, -100); t.seed("p", "c", "later"); } });
+    expect(screen.getByText("1 of 3 kept")).toBeTruthy();
+    expect(within(items()[0]).getByRole("img").getAttribute("aria-label")).toBe("Kept");
+    expect(within(items()[2]).getByRole("img").getAttribute("aria-label")).toBe("Left for later");
+    fireEvent.click(items()[0]);
+    expect(screen.getByRole("group", { name: "Take start" }).querySelector("output")!.textContent).toBe("âˆ’0.10 s");
+  });
+});
+
+describe("Mic blocked or missing (DUB-11 AC11)", () => {
+  it.each([
+    ["blocked" as const, "The microphone is blocked, so you can't record."],
+    ["missing" as const, "No microphone found, so you can't record."],
+  ])("%s: Record is off and the footer says why, with Settings", async (state, text) => {
+    const s = await ready({ mic: state });
+    await waitFor(() => expect(screen.getByText(text)).toBeTruthy());
+    expect((button(/^Record/) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.keyDown(document.body, { key: "r" });
+    expect(s.mic.recording).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(s.settings).toHaveBeenCalled();
+  });
+});
+
+describe("Lines changed after their take (DUB-11 AC12)", () => {
+  it("a moved line asks to be recorded again", async () => {
+    await ready({ seed: (t) => t.seed("p", "b", "moved", 9_000) });
+    expect(within(items()[1]).getByRole("img").getAttribute("aria-label")).toBe("Times changed, record again");
+    expect(screen.getByText("0 of 3 kept")).toBeTruthy();
+  });
+});
+
+describe("Couldn't save the take (DUB-11)", () => {
+  it("says so in the footer and keeps the take on screen", async () => {
+    const s = await ready();
+    s.takes.failSave = true;
+    fireEvent.click(items()[1]);
+    fireEvent.click(button(/^Record/));
+    tick(7); tick(10); tick(13);
+    await waitFor(() => expect(screen.getByText("Couldn't save the take")).toBeTruthy());
+  });
+});

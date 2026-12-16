@@ -86,6 +86,9 @@ export function browserMic(): MicPort {
       };
       recorder.start();
     },
+    stopTake() {
+      return Promise.reject(new Error("Recording a take isn't built yet (DUB-11)"));
+    },
     stopRecording() {
       return new Promise<MicClip>((done) => {
         pending = ({ seconds, blob }) => {

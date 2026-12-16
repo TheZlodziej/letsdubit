@@ -14,7 +14,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-8 | Line editor | In progress | feat/DUB-8-line-editor | [line-editor/](line-editor/) |
 | DUB-9 | Assign characters to players | Not started | | |
 | DUB-10 | Send line clips to players, My lines screen | Not started | | |
-| DUB-11 | Record a line: countdown, pre-roll, auto-stop, keep or retry (host alone first) | Core (G1) | feat/DUB-11-record-line | [record-line/](record-line/) |
+| DUB-11 | Record a line: countdown, pre-roll, auto-stop, keep or retry (host alone first) | Tests and plan (G2) | feat/DUB-11-record-line | [record-line/](record-line/) |
 | DUB-12 | Send takes to the host, progress for everyone | Not started | | |
 | DUB-13 | Export with ducking, export folder, subtitles | Not started | | |
 | DUB-14 | Share the result with every player, watch-result screen | Not started | | |

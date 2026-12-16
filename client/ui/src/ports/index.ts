@@ -120,8 +120,16 @@ export interface MicPort {
   /** Test mic: records the open mic until stopRecording. */
   startRecording(): void;
   stopRecording(): Promise<MicClip>;
+  /** Stops a recording started with startRecording and gives its sound, for a take (DUB-11). */
+  stopTake(): Promise<Recording>;
   /** Hear yourself live (headphones advised). */
   monitor(on: boolean): void;
+}
+
+/** Sound from the mic: samples from -1 to 1, `rate` a second. */
+export interface Recording {
+  rate: number;
+  samples: Float32Array;
 }
 
 /** A test recording, kept in memory only. */
@@ -315,6 +323,31 @@ export interface SpeechPort {
   remove(id: string): Promise<void>;
 }
 
+/** todo: nothing yet; recorded: not kept yet; moved: the line's times changed after its take. */
+export type TakeState = "todo" | "recorded" | "kept" | "later" | "moved";
+
+/** A line of the project and its take, in time order (DUB-11). */
+export interface LineTake {
+  line: string;
+  state: TakeState;
+  /** Where in the video the take was recorded; null with no take. */
+  startMs: number | null;
+  /** How far the host moved the take; positive is later. */
+  offsetMs: number;
+}
+
+/** Takes are kept with the project. Each call answers with every line's take. */
+export interface TakesPort {
+  list(project: string): Promise<LineTake[]>;
+  /** A new recording for the line in place of its old one, not kept yet. */
+  save(project: string, line: string, startMs: number, recording: Recording): Promise<LineTake[]>;
+  keep(project: string, line: string): Promise<LineTake[]>;
+  move(project: string, line: string, offsetMs: number): Promise<LineTake[]>;
+  later(project: string, line: string, on: boolean): Promise<LineTake[]>;
+  /** Where the app can play the line's take from. */
+  audioUrl(project: string, line: string): Promise<string>;
+}
+
 export interface Platform {
   device: Device;
   clipboard: ClipboardPort;
@@ -327,6 +360,7 @@ export interface Platform {
   micChoice?: MicChoice;
   relay?: RelayWatch;
   projects?: ProjectsPort;
+  takes?: TakesPort;
   picker?: PickerPort;
   speech?: SpeechPort;
   /** The relay a browser uses (desktop takes it from the profile). */
