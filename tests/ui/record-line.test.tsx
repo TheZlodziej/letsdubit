@@ -83,6 +83,7 @@ describe("Dub alone (DUB-11 AC1)", () => {
     takes.seed("p", "a", "kept", 1_200);
     render(<App platform={{ ...d.platform, takes, mic }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await screen.findByRole("option", { name: "Pilot" });
     fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
     const dub = await screen.findByRole("button", { name: "Dub alone" });
     await waitFor(() => expect((dub as HTMLButtonElement).disabled).toBe(false));
@@ -102,6 +103,7 @@ describe("Dub alone (DUB-11 AC1)", () => {
     d.projects.scripts.p = { characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }], lines: [] };
     render(<App platform={{ ...d.platform, takes: new FakeTakes(), mic: new FakeMic() }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await screen.findByRole("option", { name: "Pilot" });
     fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
     const dub = await screen.findByRole("button", { name: "Dub alone" }) as HTMLButtonElement;
     await waitFor(() => expect(dub.title).toBe("Find or add lines first"));
@@ -236,7 +238,7 @@ describe("Take start (DUB-11 AC6)", () => {
     expect(out().hasAttribute("data-moved")).toBe(true);
     fireEvent.keyDown(document.body, { key: "," });
     fireEvent.keyDown(document.body, { key: "," });
-    await waitFor(() => expect(out().textContent).toBe("âˆ’0.10 s"));
+    await waitFor(() => expect(out().textContent).toBe("−0.10 s"));
     fireEvent.click(within(group).getByRole("button", { name: "Reset" }));
     await waitFor(() => expect(out().textContent).toBe("+0.00 s"));
     expect(s.takes.calls.filter((c) => c.startsWith("move"))).toEqual(["move b 100", "move b 0", "move b -100", "move b 0"]);
@@ -317,7 +319,7 @@ describe("Coming back (DUB-11 AC10)", () => {
     expect(within(items()[0]).getByRole("img").getAttribute("aria-label")).toBe("Kept");
     expect(within(items()[2]).getByRole("img").getAttribute("aria-label")).toBe("Left for later");
     fireEvent.click(items()[0]);
-    expect(screen.getByRole("group", { name: "Take start" }).querySelector("output")!.textContent).toBe("âˆ’0.10 s");
+    expect(screen.getByRole("group", { name: "Take start" }).querySelector("output")!.textContent).toBe("−0.10 s");
   });
 });
 
