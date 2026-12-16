@@ -216,7 +216,12 @@ async fn serve_connection<C: Connection>(id: ConnId, mut conn: C, events: mpsc::
     if events.send(Event::Open(id, tx, conn.peer_addr())).is_err() {
         return;
     }
-    let mut next = Some(tokio::time::timeout(SILENCE_LIMIT, conn.recv()).await.ok().flatten());
+    let mut next = Some(tokio::select! {
+        m = tokio::time::timeout(SILENCE_LIMIT, conn.recv()) => m.ok().flatten(),
+        // The owner disconnected them before they said anything (nothing is sent to
+        // a connection before its first frame, so the outbox can only close here).
+        None = outbox.recv() => None,
+    });
     // A client that leaves may hang up right after its last frame. Writing to
     // it then fails, but what it sent is still waiting to be read: keep reading.
     let mut writable = true;
