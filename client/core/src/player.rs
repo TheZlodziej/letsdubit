@@ -3,7 +3,10 @@
 
 use letsdubit_protocol::{display_code, normalize_code, ClientFrame, Device, ErrorCode, PeerId, Payload, RelayFrame, Route, HOST};
 
-use crate::game::{GameMessage, Person, Role};
+use crate::game::{GameMessage, LineInfo, Person, Role};
+use crate::ports::ClipStore;
+use letsdubit_protocol::chunk::Assembler;
+use std::collections::{BTreeMap, BTreeSet};
 use crate::ports::Codec;
 use crate::session::{backoff, Effect, Session};
 
@@ -46,6 +49,16 @@ pub struct PlayerView {
     pub people: Vec<Person>,
     /// Every character and who plays it (DUB-9).
     pub roles: Vec<Role>,
+    /// Clips saved, per character name (DUB-10).
+    pub clips: Vec<(String, u32)>,
+}
+
+/// A clip on its way: its line and the pieces so far.
+struct Incoming {
+    line: LineInfo,
+    character: String,
+    lead_ms: u64,
+    pieces: Option<Assembler>,
 }
 
 pub struct PlayerSession<C: Codec + Clone> {
@@ -63,6 +76,10 @@ pub struct PlayerSession<C: Codec + Clone> {
     roles: Vec<Role>,
     mic_ready: bool,
     attempt: usize,
+    clip_store: Option<Box<dyn ClipStore + Send>>,
+    incoming: BTreeMap<u64, Incoming>,
+    /// Lines saved, per character name.
+    saved: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl<C: Codec + Clone> PlayerSession<C> {
@@ -82,6 +99,31 @@ impl<C: Codec + Clone> PlayerSession<C> {
             roles: Vec::new(),
             mic_ready: false,
             attempt: 0,
+            clip_store: None,
+            incoming: BTreeMap::new(),
+            saved: BTreeMap::new(),
+        }
+    }
+
+    /// Where clips from the host are kept (DUB-10); without it they are dropped.
+    pub fn with_clips(mut self, store: Box<dyn ClipStore + Send>) -> Self {
+        self.clip_store = Some(store);
+        self
+    }
+
+    fn clip_piece(&mut self, c: letsdubit_protocol::chunk::Chunk) {
+        let Some(inc) = self.incoming.get_mut(&c.file_id) else { return };
+        let id = c.file_id;
+        let a = inc.pieces.get_or_insert_with(|| Assembler::new(&c));
+        if a.add(c).is_err() || !a.missing().is_empty() {
+            return;
+        }
+        let inc = self.incoming.remove(&id).expect("just found");
+        let Ok(bytes) = inc.pieces.expect("just made").finish() else { return };
+        if let Some(store) = &self.clip_store
+            && store.save(&inc.line, inc.lead_ms, &bytes).is_ok()
+        {
+            self.saved.entry(inc.character).or_default().insert(inc.line.id);
         }
     }
 
@@ -95,6 +137,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             host_name: self.host_name.clone(),
             people: self.people.clone(),
             roles: self.roles.clone(),
+            clips: self.saved.iter().map(|(k, v)| (k.clone(), v.len() as u32)).collect(),
         }
     }
 
@@ -125,8 +168,10 @@ impl<C: Codec + Clone> PlayerSession<C> {
             return vec![];
         }
         let mic = self.mic_ready;
+        let clips = self.clip_store.take();
         *self = Self::new(relay_url, code, name, self.device, self.codec.clone());
         self.mic_ready = mic;
+        self.clip_store = clips;
         self.join()
     }
 
@@ -203,11 +248,20 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
             (PlayerStatus::Joined | PlayerStatus::Reconnecting, RelayFrame::LobbyClosed) => self.end(EndReason::LobbyClosed),
             (PlayerStatus::Joined | PlayerStatus::Reconnecting, RelayFrame::Kicked) => self.end(EndReason::Kicked),
             (PlayerStatus::Joined, RelayFrame::Deliver { from: HOST, payload }) => {
-                let Ok(Payload::Message(bytes)) = Payload::decode(&payload) else { return vec![] };
-                if let Some(GameMessage::LobbyState { host_name, players, roles }) = self.codec.decode(&bytes) {
-                    self.host_name = Some(host_name);
-                    self.people = players;
-                    self.roles = roles;
+                match Payload::decode(&payload) {
+                    Ok(Payload::Message(bytes)) => match self.codec.decode(&bytes) {
+                        Some(GameMessage::LobbyState { host_name, players, roles }) => {
+                            self.host_name = Some(host_name);
+                            self.people = players;
+                            self.roles = roles;
+                        }
+                        Some(GameMessage::Clip { line, character, lead_ms, file_id }) => {
+                            self.incoming.insert(file_id, Incoming { line, character, lead_ms, pieces: None });
+                        }
+                        _ => {}
+                    },
+                    Ok(Payload::Chunk(c)) => self.clip_piece(c),
+                    Err(_) => {}
                 }
                 vec![]
             }

@@ -60,13 +60,23 @@ export function PlayerLobby({ view, mic, onAgain, onLeave }: { view: PlayerView;
           <div className="phd"><span>You play</span><ConnectionStatus connection={playerConnection(view)} /></div>
           {mine.length
             ? <ul aria-label="Your characters" style={{ listStyle: "none", margin: 0, padding: "6px 0", borderBottom: "1px solid var(--line)" }}>
-                {mine.map((r, i) => (
-                  <li key={r.name + i} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 12px" }}>
-                    <span style={{ width: 10, height: 10, background: r.colour, flex: "none" }} aria-hidden="true" />
-                    <span style={{ fontWeight: 500, color: "var(--text)", flex: 1 }}>{r.name}</span>
-                    <span className="lbl mono">{r.lines === 1 ? "1 line" : `${r.lines} lines`}</span>
-                  </li>
-                ))}
+                {mine.map((r, i) => {
+                  const have = Math.min(view.clips?.find((c) => c.character === r.name)?.count ?? 0, r.lines);
+                  return (
+                    <li key={r.name + i} style={{ padding: "6px 12px", display: "flex", flexDirection: "column", gap: 6 }}>
+                      <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ width: 10, height: 10, background: r.colour, flex: "none" }} aria-hidden="true" />
+                        <span style={{ fontWeight: 500, color: "var(--text)", flex: 1 }}>{r.name}</span>
+                        <span className="lbl mono">{r.lines === 1 ? "1 line" : `${r.lines} lines`}</span>
+                      </span>
+                      <span className="ilb" style={{ margin: 0 }}>Clips downloaded</span>
+                      <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <progress max={r.lines} value={have} aria-label={`${r.name} clips downloaded`} style={{ flex: 1 }}>{have} of {r.lines}</progress>
+                        <span className="lbl mono">{have} / {r.lines}</span>
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             : <div style={{ padding: "14px 12px", borderBottom: "1px solid var(--line)" }}>
                 <span className="lbl">The host hasn't given you a part yet.</span>

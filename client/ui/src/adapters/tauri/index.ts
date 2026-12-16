@@ -32,7 +32,7 @@ const server: LocalServerPort = {
 const host: HostPort = {
   start: (relay) => invoke("host_start", { relay }),
   remove: (peer) => invoke("host_remove", { peer }),
-  setCast: (cast) => invoke("host_set_cast", { cast }),
+  setCast: (cast, project) => invoke("host_set_cast", { cast, project: project ?? null }),
   assign: (id, part) => invoke("host_assign", { id, part }),
   subscribe(listener) {
     let stopped = false;

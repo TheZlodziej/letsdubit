@@ -13,7 +13,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-7 | Detect lines and characters (speech-to-text, speakers) | Gameplay test (G3) | feat/DUB-7-line-detection | [line-detection/](line-detection/) |
 | DUB-8 | Line editor | In progress | feat/DUB-8-line-editor | [line-editor/](line-editor/) |
 | DUB-9 | Assign characters to players | G3 | feat/DUB-9-cast | [cast/](cast/) |
-| DUB-10 | Send line clips to players, My lines screen | Not started | | |
+| DUB-10 | Send line clips to players, My lines screen | G3 | feat/DUB-10-clips | [clips/](clips/) |
 | DUB-11 | Record a line: countdown, pre-roll, auto-stop, keep or retry (host alone first) | Gameplay test (G3) | feat/DUB-11-record-line | [record-line/](record-line/) |
 | DUB-12 | Send takes to the host, progress for everyone | Not started | | |
 | DUB-13 | Export with ducking, export folder, subtitles | Not started | | |

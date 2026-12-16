@@ -4,7 +4,7 @@
 //! `{"type":"lobby_state","hostName":"Jakub","players":[{"peer":1,"name":"Ola","device":"browser","connected":true,"micReady":false}]}`
 //! `{"type":"player_status","micReady":true}`
 
-use letsdubit_core::game::{Role, GameMessage, Person};
+use letsdubit_core::game::{GameMessage, LineInfo, Person, Role};
 use letsdubit_core::ports::Codec;
 use letsdubit_protocol::Device;
 use serde::{Deserialize, Serialize};
@@ -63,6 +63,31 @@ enum MessageJson {
     },
     #[serde(rename_all = "camelCase")]
     PlayerStatus { mic_ready: bool },
+    #[serde(rename_all = "camelCase")]
+    Clip { line: LineJson, character: String, lead_ms: u64, file_id: u64 },
+}
+
+/// A line inside a clip announcement (DUB-10).
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct LineJson {
+    pub id: String,
+    pub character: String,
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub text: String,
+}
+
+impl From<&LineInfo> for LineJson {
+    fn from(l: &LineInfo) -> Self {
+        Self { id: l.id.clone(), character: l.character.clone(), start_ms: l.start_ms, end_ms: l.end_ms, text: l.text.clone() }
+    }
+}
+
+impl From<LineJson> for LineInfo {
+    fn from(l: LineJson) -> Self {
+        Self { id: l.id, character: l.character, start_ms: l.start_ms, end_ms: l.end_ms, text: l.text }
+    }
 }
 
 impl From<Device> for DeviceJson {
@@ -107,6 +132,9 @@ impl Codec for JsonCodec {
                 roles: roles.iter().map(Into::into).collect(),
             },
             GameMessage::PlayerStatus { mic_ready } => MessageJson::PlayerStatus { mic_ready: *mic_ready },
+            GameMessage::Clip { line, character, lead_ms, file_id } => {
+                MessageJson::Clip { line: line.into(), character: character.clone(), lead_ms: *lead_ms, file_id: *file_id }
+            }
         };
         serde_json::to_vec(&json).expect("game messages always serialize")
     }
@@ -119,6 +147,7 @@ impl Codec for JsonCodec {
                 roles: roles.into_iter().map(Into::into).collect(),
             },
             MessageJson::PlayerStatus { mic_ready } => GameMessage::PlayerStatus { mic_ready },
+            MessageJson::Clip { line, character, lead_ms, file_id } => GameMessage::Clip { line: line.into(), character, lead_ms, file_id },
         })
     }
 }
@@ -163,5 +192,18 @@ mod tests {
         assert_eq!(JsonCodec.decode(&bytes), Some(state));
         let old = JsonCodec.decode(br#"{"type":"lobby_state","hostName":"Jakub","players":[]}"#);
         assert_eq!(old, Some(GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: vec![] }));
+    }
+
+    /// DUB-10: a clip's announcement.
+    #[test]
+    fn a_clip_announcement_round_trips() {
+        let line = LineInfo { id: "1".into(), character: "c1".into(), start_ms: 2000, end_ms: 3000, text: "Hi".into() };
+        let m = GameMessage::Clip { line, character: "Vela".into(), lead_ms: 2000, file_id: 9 };
+        let bytes = JsonCodec.encode(&m);
+        assert_eq!(
+            String::from_utf8(bytes.clone()).unwrap(),
+            r#"{"type":"clip","line":{"id":"1","character":"c1","startMs":2000,"endMs":3000,"text":"Hi"},"character":"Vela","leadMs":2000,"fileId":9}"#
+        );
+        assert_eq!(JsonCodec.decode(&bytes), Some(m));
     }
 }

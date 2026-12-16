@@ -3,10 +3,11 @@
 #[path = "support/table_codec.rs"]
 mod table_codec;
 
-use letsdubit_core::game::{Character, GameMessage, Part, Person, Role};
+use letsdubit_core::game::{Character, GameMessage, LineInfo, Part, Person, Role};
 use letsdubit_core::host::{HostSession, Status};
 use letsdubit_core::session::{Effect, Session};
-use letsdubit_protocol::{ClientFrame, Device, ErrorCode, PlayerInfo, RelayFrame, Route};
+use letsdubit_protocol::chunk::Assembler;
+use letsdubit_protocol::{ClientFrame, Device, ErrorCode, Payload, PlayerInfo, RelayFrame, Route};
 use std::time::Duration;
 use table_codec::{deliver, sent_message, TableCodec};
 
@@ -276,4 +277,105 @@ fn a_part_for_an_unknown_character_is_ignored() {
     let mut s = open_session();
     s.set_cast(chars());
     assert_eq!(s.assign("nope", Part::Host), vec![]);
+}
+
+// DUB-10: each player gets a clip of every line of their characters.
+
+fn lines() -> Vec<LineInfo> {
+    vec![
+        LineInfo { id: "1".into(), character: "c1".into(), start_ms: 2000, end_ms: 3000, text: "Hi".into() },
+        LineInfo { id: "2".into(), character: "c1".into(), start_ms: 5000, end_ms: 6000, text: "Go".into() },
+        LineInfo { id: "3".into(), character: "c2".into(), start_ms: 8000, end_ms: 9000, text: "No".into() },
+    ]
+}
+
+fn party(codec: &TableCodec) -> HostSession<TableCodec> {
+    let mut s = HostSession::new("install-1".into(), "ws://r".into(), "Jakub".into(), codec.clone());
+    s.host();
+    s.connected();
+    s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+    s.set_cast(chars());
+    s.set_lines(lines());
+    s
+}
+
+fn counts(s: &HostSession<TableCodec>) -> Vec<(u32, u32, u32)> {
+    s.view().cast.iter().map(|c| (c.clips.sent, c.clips.failed, c.clips.total)).collect()
+}
+
+#[test]
+fn a_players_lines_are_wanted_once_they_have_a_part() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    assert!(s.wanted().is_empty(), "nobody has a part yet");
+    s.assign("c1", Part::Player("Ola".into()));
+    s.assign("c2", Part::Host);
+    let w: Vec<(String, String)> = s.wanted().into_iter().map(|w| (w.player, w.line.id)).collect();
+    assert_eq!(w, vec![("Ola".into(), "1".into()), ("Ola".into(), "2".into())]);
+    assert_eq!(counts(&s), vec![(0, 0, 2), (0, 0, 1), (0, 0, 0)]);
+}
+
+#[test]
+fn a_clip_goes_to_that_player_only_announced_then_in_pieces() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c1", Part::Player("Ola".into()));
+    let bytes = vec![7u8; 300 * 1024];
+    let e = s.send_clip("Ola", "1", 2000, bytes.clone());
+    let frames: Vec<&ClientFrame> = e.iter().map(|x| match x { Effect::Send(f) => f, _ => panic!("{x:?}") }).collect();
+    assert_eq!(frames.len(), 1 + 2, "announcement and two pieces");
+    let Some((Route::Peer(1), GameMessage::Clip { line, character, lead_ms, file_id })) = sent_message(&codec, frames[0]) else { panic!() };
+    assert_eq!((line.id.as_str(), line.text.as_str(), character.as_str(), lead_ms), ("1", "Hi", "Vela", 2000));
+    let mut pieces = Vec::new();
+    for f in &frames[1..] {
+        let ClientFrame::Send { to: Route::Peer(1), payload } = f else { panic!() };
+        let Ok(Payload::Chunk(c)) = Payload::decode(payload) else { panic!() };
+        assert_eq!(c.file_id, file_id);
+        pieces.push(c);
+    }
+    let mut a = Assembler::new(&pieces[0]);
+    for c in pieces { a.add(c).unwrap(); }
+    assert_eq!(a.finish().unwrap(), bytes);
+    let w: Vec<String> = s.wanted().into_iter().map(|w| w.line.id).collect();
+    assert_eq!(w, vec!["2".to_string()]);
+    assert_eq!(counts(&s)[0], (1, 0, 2));
+}
+
+#[test]
+fn nothing_is_sent_to_someone_who_is_away_or_not_playing_that_line() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c1", Part::Player("Ola".into()));
+    assert_eq!(s.send_clip("Ola", "3", 0, vec![1]), vec![], "line 3 is Bolt's");
+    s.frame(RelayFrame::PeerAway { peer: 1 });
+    assert!(s.wanted().is_empty());
+    assert_eq!(s.send_clip("Ola", "1", 0, vec![1]), vec![]);
+}
+
+#[test]
+fn a_player_who_comes_back_is_sent_everything_again() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c1", Part::Player("Ola".into()));
+    s.send_clip("Ola", "1", 0, vec![1]);
+    s.send_clip("Ola", "2", 0, vec![1]);
+    assert!(s.wanted().is_empty());
+    s.frame(RelayFrame::PeerAway { peer: 1 });
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: true });
+    assert_eq!(s.wanted().len(), 2);
+    assert_eq!(counts(&s)[0], (0, 0, 2));
+}
+
+#[test]
+fn a_failed_clip_is_counted_and_not_wanted_until_the_part_changes() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c1", Part::Player("Ola".into()));
+    s.clip_failed("1");
+    assert_eq!(s.wanted().len(), 1);
+    assert_eq!(counts(&s)[0], (0, 1, 2));
+    s.assign("c1", Part::Host);
+    s.assign("c1", Part::Player("Ola".into()));
+    assert_eq!(s.wanted().len(), 2);
 }

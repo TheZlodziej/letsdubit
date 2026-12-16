@@ -28,7 +28,7 @@ interface Props {
   /** Dub alone: record every line yourself (DUB-11). */
   onDubAlone?: (project: Project) => void;
   /** The picked project's characters, for the host session (DUB-9). */
-  onCast?: (cast: CastCharacter[]) => void;
+  onCast?: (cast: CastCharacter[], project?: string) => void;
   /** Gives a character to someone (DUB-9). */
   onAssign?: (id: string, part: Part) => void;
 }
@@ -182,12 +182,20 @@ export function LobbyScreen(props: Props) {
   const ready = useReady(props.projects);
   const picked = ready?.find((p) => p.id === project) ?? null;
   const cast = useCast(props.projects, picked?.id ?? null);
+  const pickedId = picked?.id;
   // The host session learns the characters, with their line counts (DUB-9).
   const onCast = props.onCast;
   useEffect(() => {
     if (!cast || !onCast) return;
-    onCast(cast.characters.map((c) => ({ id: c.id, name: c.name, colour: c.colour, lines: cast.lines.filter((l) => l.character === c.id).length })));
-  }, [cast, onCast]);
+    onCast(cast.characters.map((c) => ({ id: c.id, name: c.name, colour: c.colour, lines: cast.lines.filter((l) => l.character === c.id).length })), pickedId);
+  }, [cast, onCast, pickedId]);
+  // Clips sent to a character's player (DUB-10): nothing for the host's own or the original voice.
+  const clipsSent = (id: string): string => {
+    const c = view.cast?.find((x) => x.id === id);
+    if (!c || c.part.kind !== "player" || !c.clips) return "";
+    if (c.clips.failed) return `${c.clips.failed} failed`;
+    return c.clips.sent === 0 ? "None" : c.clips.sent >= c.clips.total ? "All" : `${c.clips.sent} / ${c.clips.total}`;
+  };
   const partOf = (id: string): Part => view.cast?.find((c) => c.id === id)?.part ?? { kind: "nobody" };
   const choosing = !alone && !!props.onAssign;
   const unplayed = cast ? cast.characters.filter((c) => partOf(c.id).kind === "nobody").length : 0;
@@ -242,7 +250,7 @@ export function LobbyScreen(props: Props) {
                           <option value="original">Keep original voice</option>
                         </select>
                       : <span className="lbl">{alone ? "You" : "Nobody yet"}</span>}
-                    <span className="lbl">None</span>
+                    <span className={clipsSent(c.id).endsWith("failed") ? "err" : "lbl"}>{clipsSent(c.id)}</span>
                   </div>
                 ))}
         </main>

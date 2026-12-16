@@ -160,6 +160,27 @@ impl Media for Ffmpeg {
         (secs > 0.0).then(|| (secs * 1000.0).round() as u64)
     }
 
+    fn clip(&self, video: &Path, out: &Path, from_ms: u64, to_ms: u64) -> io::Result<()> {
+        let secs = |ms: u64| format!("{:.3}", ms as f64 / 1000.0);
+        let ok = self
+            .tool("ffmpeg")
+            .args(["-y", "-v", "error", "-ss", &secs(from_ms), "-to", &secs(to_ms), "-i"])
+            .arg(video)
+            .args([
+                "-map", "0:v:0", "-map", "0:a:0?",
+                "-vf", "scale=-2:'min(480,ih)'",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "96k", "-ac", "2",
+                "-movflags", "+faststart",
+            ])
+            .arg(out)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()?
+            .success();
+        if ok { Ok(()) } else { Err(io::Error::other("ffmpeg could not make the clip")) }
+    }
+
     fn make_proxy(&self, video: &Path, out: &Path, parts: &[(u64, u64)], progress: &mut dyn FnMut(u8)) -> io::Result<()> {
         progress(0);
         let total: u64 = parts.iter().map(|(a, b)| b - a).sum::<u64>().max(1);
@@ -434,5 +455,32 @@ mod tests {
         assert!(at(b"moov") < at(b"mdat"));
         assert!(ff.length_ms(&dir.join("nothing.txt")).is_none());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// DUB-10: a line's clip is a short, small MP4. Needs FFmpeg on PATH; skipped without it.
+    #[test]
+    fn a_clip_is_the_span_asked_for_at_480p() {
+        let ff = Ffmpeg::new("");
+        if !ff.available() {
+            eprintln!("FFmpeg not found: skipped");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("letsdubit-ff-clip-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("in.mkv");
+        let made = ff
+            .tool("ffmpeg")
+            .args(["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=1280x720:rate=25:duration=10", "-f", "lavfi", "-i", "sine=duration=10", "-shortest", "-c:v", "mpeg4"])
+            .arg(&src)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let out = dir.join("1.mp4");
+        ff.clip(&src, &out, 2_000, 5_000).unwrap();
+        let len = ff.length_ms(&out).unwrap();
+        assert!((2_800..=3_300).contains(&len), "3 s: {len}");
+        let probe = ff.tool("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=height", "-of", "csv=p=0"]).arg(&out).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&probe.stdout).trim(), "480");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

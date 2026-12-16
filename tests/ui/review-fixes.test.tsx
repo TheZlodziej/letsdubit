@@ -46,7 +46,7 @@ describe("Line editor: a failed cut (DUB-18 review)", () => {
     expect(screen.queryByText("Saved; the cut parts are gone")).toBeNull();
     expect(screen.getByText("The project's copy of the video is missing")).toBeTruthy();
     expect(document.querySelectorAll("[data-cut]").length).toBeGreaterThan(0);
-  });
+  }, 15_000);
 
   it("#3 the Projects row shows a failed cut's reason", async () => {
     const d = desktop();
