@@ -2,6 +2,14 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, 09:52 (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Dubbing alone does not work, you cannot start the game | Not a bug in DUB-19: recording isn't built | Recording is DUB-11 (Not started); the start button is disabled for everyone and now says why. Asked Jakub whether to start DUB-11 next |
+| Generate a code as its own full-width button; Dub alone is the start button, labelled by whether anyone joined | Done | host-flow.test.tsx "Lobby buttons" (lobby-buttons.png) |
+| The dialog listing lines a delete changes looks bad with many lines | Done | A scrolling list, one row a line, Removed and Shortened headings, new times for shortened lines. clip-cut.test.tsx "with many lines" (delete-dialog.png) |
+
 ## 16 Dec, 02:28 (Jakub, DUB-19)
 
 | Request | Status | Notes |

@@ -510,7 +510,7 @@ describe("Lobby (tester, 15 Dec)", () => {
     expect(vela.textContent).toContain("2");
     expect((document.querySelector('[data-character="Bolt"]') as HTMLElement).textContent).toContain("1");
     expect(screen.queryByText(/once DubParty finds the lines/)).toBeNull();
-    expect(screen.getByText("Giving characters to players comes next: it isn't built yet.")).toBeTruthy();
+    expect(screen.getByText("Recording isn't built yet, so dubbing can't start.")).toBeTruthy();
   });
 });
 

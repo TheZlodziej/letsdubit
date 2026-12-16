@@ -381,7 +381,23 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   const unsaved = dirty || cuts.length > 0;
   const gone = lines.filter((l) => fates.get(l.id) === null);
   const shortened = lines.filter((l) => fates.get(l.id));
-  const numbers = (ls: Line[]) => ls.map((l) => lines.indexOf(l) + 1).join(", ");
+  // The lines a delete removes or shortens, as a list that scrolls when there are many (Jakub, 16 Dec).
+  const affected = (kind: "gone" | "short", ls: Line[]) => ls.length > 0 && (
+    <section className="hit-group" data-group={kind}>
+      <h3 className="hit-h">{kind === "gone" ? `Removed (${ls.length})` : `Shortened (${ls.length})`}</h3>
+      {ls.map((l) => {
+        const c = who(l.character), to = fates.get(l.id);
+        return (
+          <div key={l.id} className="hit" data-hit={kind}>
+            <span className="mono hit-n">{lines.indexOf(l) + 1}</span>
+            <span className="hit-who" style={{ color: c?.colour ?? "var(--muted)" }}>{c?.name ?? "Nobody"}</span>
+            <span className="hit-text">{l.text || "No text"}</span>
+            {to && <span className="mono hit-to" title="Its new times">{clock(to[0])}–{clock(to[1])}</span>}
+          </div>
+        );
+      })}
+    </section>
+  );
 
   const asked = who(asking);
   const ch = who(selChar);
@@ -562,10 +578,11 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
       </footer>
       {askCut && (
         <ConfirmDialog title={cuts.length === 1 ? "Delete this part of the video?" : `Delete ${cuts.length} parts of the video?`} yes="Delete and save" no="Cancel"
-          onYes={() => void save(true)} onNo={() => setAskCut(false)}>
-          This can't be undone.
-          {gone.length > 0 && <span className="confirm-more" data-gone>{gone.length === 1 ? `Line ${numbers(gone)} is in a deleted part and will be removed.` : `Lines ${numbers(gone)} are in deleted parts and will be removed.`}</span>}
-          {shortened.length > 0 && <span className="confirm-more" data-short>{shortened.length === 1 ? `Line ${numbers(shortened)} crosses a deleted part and will be shortened.` : `Lines ${numbers(shortened)} cross a deleted part and will be shortened.`}</span>}
+          wide={gone.length + shortened.length > 0} onYes={() => void save(true)} onNo={() => setAskCut(false)}>
+          {gone.length + shortened.length === 0
+            ? "This can't be undone."
+            : `This can't be undone. ${gone.length + shortened.length === 1 ? "1 line changes" : `${gone.length + shortened.length} lines change`}:`}
+          {gone.length + shortened.length > 0 && <div className="hits" role="list" aria-label="Lines that change">{affected("gone", gone)}{affected("short", shortened)}</div>}
         </ConfirmDialog>
       )}
       {askingMany && (

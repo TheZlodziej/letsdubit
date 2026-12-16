@@ -1,8 +1,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
 /** Asks before something that can't be undone. Escape or Cancel keeps things as they are. */
-export function ConfirmDialog({ title, children, yes, no, onYes, onNo }: {
-  title: string; children: ReactNode; yes: string; no: string; onYes: () => void; onNo: () => void;
+export function ConfirmDialog({ title, children, yes, no, onYes, onNo, wide }: {
+  title: string; wide?: boolean; children: ReactNode; yes: string; no: string; onYes: () => void; onNo: () => void;
 }) {
   const keep = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -13,9 +13,9 @@ export function ConfirmDialog({ title, children, yes, no, onYes, onNo }: {
   }, [onNo]);
   return (
     <div className="overlay">
-      <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-h" aria-describedby="confirm-p" className="dialog">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-h" aria-describedby="confirm-p" className={wide ? "dialog dialog-wide" : "dialog"}>
         <h2 id="confirm-h" className="dialog-h">{title}</h2>
-        <p id="confirm-p" className="dialog-p">{children}</p>
+        <div id="confirm-p" className="dialog-p">{children}</div>
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={onYes}>{yes}</button>
           <button ref={keep} type="button" className="btn pri" onClick={onNo}>{no}</button>

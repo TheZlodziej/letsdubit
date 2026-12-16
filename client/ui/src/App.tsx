@@ -75,8 +75,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // The project open in the editor (inside Projects).
   const [editing, setEditing] = useState<Project | null>(null);
   const [leavingTo, setLeavingTo] = useState<Place | null>(null);
-  // Dubbing alone: the lobby without a code or relay (Jakub, 16 Dec).
-  const [solo, setSolo] = useState(false);
   // Where Settings' Back goes.
   const [before, setBefore] = useState<Place>("projects");
   const onDirty = useCallback((d: boolean) => setUnsaved(d), []);
@@ -96,7 +94,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
 
   // Hosting starts only when asked (Generate a code), not on opening the page (Jakub, 16 Dec).
   const host = () => {
-    setSolo(false);
     void platform.host?.start();
     setPlace("lobby");
   };
@@ -114,7 +111,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
               onRemove={(peer) => void platform.host?.remove(peer)}
               projects={platform.projects} project={partyProject} onProject={setPartyProject} />
           : <LobbyScreen view={{ status: "idle", code: null, joinLink: null, players: [] }} profile={profile} clipboard={platform.clipboard} onHost={host}
-              onRemove={() => {}} solo={solo} onSolo={() => setSolo(true)}
+              onRemove={() => {}}
               projects={platform.projects} project={partyProject} onProject={setPartyProject} />;
       break;
     case "videos": content = <main className="main"><VideosView /></main>; break;

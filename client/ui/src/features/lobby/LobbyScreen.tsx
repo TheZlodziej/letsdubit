@@ -13,8 +13,6 @@ interface Props {
   project?: string | null;
   onProject?: (id: string) => void;
   /** Not hosting: dubbing alone, and the button that starts it. */
-  solo?: boolean;
-  onSolo?: () => void;
 }
 
 /** The ready projects to pick from, newest first. */
@@ -45,7 +43,7 @@ function useCast(projects: ProjectsPort | undefined, id: string | null): Script 
 const PEOPLE_COLS = { gridTemplateColumns: "16px minmax(0, 1fr) 80px 30px" };
 const CAST_COLS = { gridTemplateColumns: "36px 56px minmax(0, 1.4fr) 60px minmax(0, 1.6fr) minmax(0, 1.2fr)" };
 
-function CodePanel({ view, profile, clipboard, onHost, onCopied, solo, onSolo }: Props & { onCopied: (said: string) => void }) {
+function CodePanel({ view, profile, clipboard, onHost, onCopied }: Props & { onCopied: (said: string) => void }) {
   const copy = async (text: string, said: string) => {
     try {
       await clipboard.write(text);
@@ -58,11 +56,9 @@ function CodePanel({ view, profile, clipboard, onHost, onCopied, solo, onSolo }:
   if (view.status === "idle") {
     return (
       <div className="code-box" data-not-hosting>
-        <span className="lbl">{solo ? "You're dubbing alone. To dub with others, get a code they can join with." : "Players join your party with a code. Nothing is shared until you make one."}</span>
-        <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          <button type="button" className="btn pri" onClick={onHost}><Icon name="link" size={14} />Generate a code</button>
-          {!solo && onSolo && <button type="button" className="btn" onClick={onSolo}><Icon name="mic" size={14} />Dub alone</button>}
-        </span>
+        <span className="lbl">To dub with others, get a code they can join with. Nothing is shared until you do.</span>
+        {/* Its own full-width button (Jakub, 16 Dec). */}
+        <button type="button" className="btn pri code-make" onClick={onHost}><Icon name="link" size={14} />Generate a code</button>
       </div>
     );
   }
@@ -98,8 +94,10 @@ function CodePanel({ view, profile, clipboard, onHost, onCopied, solo, onSolo }:
 
 /** H4 Lobby: the cast on the left, the lobby (code, people) in a right side panel. */
 export function LobbyScreen(props: Props) {
-  const { view, profile, onRemove, project, onProject, solo } = props;
+  const { view, profile, onRemove, project, onProject } = props;
   const hosting = view.status !== "idle";
+  // With nobody else here, starting means dubbing alone (Jakub, 16 Dec).
+  const alone = view.players.length === 0;
   const ready = useReady(props.projects);
   const picked = ready?.find((p) => p.id === project) ?? null;
   const cast = useCast(props.projects, picked?.id ?? null);
@@ -142,13 +140,13 @@ export function LobbyScreen(props: Props) {
                     <span style={{ width: 14, height: 14, background: c.colour }} aria-label={`Colour ${c.colour}`} />
                     <span style={{ fontWeight: 500, color: "var(--text)" }}>{c.name}</span>
                     <span className="mono">{cast.lines.filter((l) => l.character === c.id).length}</span>
-                    <span className="lbl">{solo ? "You" : "Nobody yet"}</span>
+                    <span className="lbl">{alone ? "You" : "Nobody yet"}</span>
                     <span className="lbl">None</span>
                   </div>
                 ))}
         </main>
         <aside className="lobby-side" aria-label="Lobby">
-          <div className="phd"><span>{hosting ? "Lobby code" : solo ? "Dubbing alone" : "Host a party"}</span></div>
+          <div className="phd"><span>{hosting ? "Lobby code" : "Host a party"}</span></div>
           <CodePanel {...props} onCopied={setCopied} />
           <div className="phd"><span>People</span><span className="lbl mono" style={{ fontWeight: 400 }}>{people.length}</span></div>
           <div className="th" style={PEOPLE_COLS}><span /><span>Name</span><span>Device</span><span /></div>
@@ -174,9 +172,9 @@ export function LobbyScreen(props: Props) {
               ? <span style={{ fontSize: 12, color: "var(--warn)" }}>Connection lost. Reconnecting…</span>
               : view.status === "unreachable"
                 ? <span style={{ fontSize: 12, color: "var(--rec-text)" }}>Can't reach the relay server. Check it in Settings.</span>
-                : <span style={{ fontSize: 12, color: "var(--muted)" }}>{!picked ? "✕ No project picked" : !cast ? "" : !cast.characters.length ? "✕ No characters" : solo ? "Recording comes next: it isn't built yet." : !hosting ? "Generate a code to invite players, or dub alone." : "Giving characters to players comes next: it isn't built yet."}</span>}
+                : <span style={{ fontSize: 12, color: "var(--muted)" }}>{!picked ? "✕ No project picked" : !cast ? "" : !cast.characters.length ? "✕ No characters" : "Recording isn't built yet, so dubbing can't start."}</span>}
         </div>
-        <button type="button" className="btn pri" disabled>Start recording</button>
+        <button type="button" className="btn pri" disabled title="Recording isn't built yet"><Icon name="mic" size={14} />{alone ? "Dub alone" : "Start recording"}</button>
       </footer>
     </>
   );

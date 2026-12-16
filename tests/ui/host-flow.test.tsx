@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 // DUB-4 AC1-AC4, AC6, AC7: first launch, Home, hosting a party, the lobby code.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
@@ -158,15 +160,13 @@ describe("Hosting waits for a code (Jakub, 16 Dec)", () => {
     expect(await screen.findByText("KXR-428", { selector: "#code" })).toBeTruthy();
   });
 
-  it("\"User should be able to start solo dubbing party without hosting the party\"", async () => {
+  it("\"User should be able to start solo dubbing party without hosting the party\": with nobody else, You play every character", async () => {
     const d = desktop();
     d.projects.rows = [{ id: "p", name: "Pilot", lengthMs: 20_000, editedMs: Date.now(), state: "ready", percent: null }];
     d.projects.scripts.p = { characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }], lines: [] };
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    fireEvent.click(screen.getByRole("button", { name: "Dub alone" }));
     expect(d.host.starts).toBe(0);
-    expect(screen.getByText("Dubbing alone")).toBeTruthy();
     expect(screen.getByText("Jakub (you)")).toBeTruthy();
     await screen.findByRole("option", { name: "Pilot" });
     fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
@@ -175,6 +175,34 @@ describe("Hosting waits for a code (Jakub, 16 Dec)", () => {
     // Others can still be invited.
     fireEvent.click(screen.getByRole("button", { name: "Generate a code" }));
     expect(d.host.starts).toBe(1);
+  });
+});
+
+describe("Lobby buttons (Jakub, 16 Dec morning)", () => {
+  it("\"The generate a code should be a standalone button (stretched to full width), dub alone should be the same button as Start recording, but it changes label\"", async () => {
+    const d = desktop();
+    d.projects.rows = [{ id: "p", name: "Pilot", lengthMs: 20_000, editedMs: Date.now(), state: "ready", percent: null }];
+    d.projects.scripts.p = { characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }], lines: [] };
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    const side = screen.getByRole("complementary", { name: "Lobby" });
+    const gen = within(side).getByRole("button", { name: "Generate a code" });
+    // Alone in its row: the only button in the code panel.
+    expect(gen.parentElement!.querySelectorAll("button")).toHaveLength(1);
+    expect(gen.classList.contains("code-make")).toBe(true);
+    // Nobody else: the start button says Dub alone; there's no second Dub alone button.
+    expect(screen.getAllByRole("button", { name: "Dub alone" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Start recording" })).toBeNull();
+    // Someone joins: it says Start recording.
+    fireEvent.click(gen);
+    act(() => d.host.emit({ ...OPEN, players: [{ peer: 2, name: "Ola", device: "browser", connected: true, micReady: true }] }));
+    expect(await screen.findByRole("button", { name: "Start recording" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Dub alone" })).toBeNull();
+  });
+
+  it("the stylesheet stretches Generate a code to the full width", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.code-make\{[^}]*width:100%/);
   });
 });
 

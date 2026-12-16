@@ -105,6 +105,7 @@ h1.phd,h2.phd{margin:0}
 .lobby-main{background:var(--surface);display:flex;flex-direction:column;min-width:0;min-height:0}
 @media (max-width:720px){.lobby{display:flex;flex-direction:column;overflow:auto;background:var(--surface)}.lobby-side{border-top:1px solid var(--line)}.lobby-main,.lobby-side{flex-shrink:0}.join-fields{padding:16px}}
 .code-box{padding:14px 12px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--line)}
+.code-make{width:100%;justify-content:center}
 .code{font-size:34px;font-weight:500;letter-spacing:0.08em;color:var(--primary)}
 .person{display:grid;align-items:center;height:32px;padding:0 12px;border-bottom:1px solid var(--line-soft)}
 .person-dot{width:8px;height:8px;border-radius:50%;box-sizing:border-box}
@@ -213,6 +214,18 @@ progress{accent-color:var(--primary);height:6px}
 .tl-lane:hover .tl-more,.tl-more:focus-visible,.tl-more[aria-expanded="true"]{opacity:1}
 .tl-wave{position:absolute;top:0;color:var(--line-dim)}
 .confirm-more{display:block;margin-top:8px}
+.dialog-wide{width:min(560px,calc(100vw - 32px))}
+.hits{margin-top:12px;max-height:min(280px,calc(100vh - 280px));overflow-y:auto;border:1px solid var(--line);border-radius:4px}
+.hit-h{position:sticky;top:0;margin:0;padding:6px 10px;font-size:12px;font-weight:600;color:var(--text-2);background:var(--raised);border-bottom:1px solid var(--line)}
+.hit-group[data-group=gone] .hit-h{color:var(--rec-text)}
+.hit-group[data-group=short] .hit-h{color:var(--warn)}
+.hit{display:grid;grid-template-columns:28px minmax(0,90px) minmax(0,1fr) auto;gap:10px;align-items:center;padding:5px 10px;font-size:13px;border-bottom:1px solid var(--line)}
+.hit:last-child{border-bottom:0}
+.hit-n{color:var(--muted)}
+.hit-who,.hit-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hit-who{font-weight:500}
+.hit-text{color:var(--text)}
+.hit-to{color:var(--warn);font-size:12px}
 .ed-row[data-cut=gone]{background:var(--rec-bg);color:var(--rec-text);text-decoration:line-through}
 .ed-row[data-cut=gone] span{color:var(--rec-text) !important}
 .ed-row[data-cut=short] .ed-in{color:var(--warn)}

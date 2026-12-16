@@ -170,8 +170,10 @@ describe("Cutting, round 2 (Jakub, 15 Dec evening)", () => {
     expect(c.getAttribute("data-cut")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     const ask = screen.getByRole("alertdialog");
-    expect(ask.querySelector("[data-gone]")!.textContent).toBe("Line 1 is in a deleted part and will be removed.");
-    expect(ask.querySelector("[data-short]")!.textContent).toBe("Line 2 crosses a deleted part and will be shortened.");
+    // Shown as a list since 16 Dec ("current one would look bad for many lines").
+    expect([...ask.querySelectorAll("[data-hit=gone] .hit-n")].map((n) => n.textContent)).toEqual(["1"]);
+    expect([...ask.querySelectorAll("[data-hit=short] .hit-n")].map((n) => n.textContent)).toEqual(["2"]);
+    expect(ask.querySelector("[data-hit=short] .hit-to")!.textContent).toBe("0:20.0–0:25.0");
     expect(afterCuts(11_000, 13_000, [[10_000, 20_000]])).toBeNull();
     expect(afterCuts(5_000, 25_000, [[10_000, 20_000]])).toEqual([5_000, 10_000]);
     expect(afterCuts(18_000, 25_000, [[10_000, 20_000]])).toEqual([20_000, 25_000]);
@@ -285,5 +287,40 @@ describe("Delete, not cut (Jakub, 16 Dec)", () => {
     expect(screen.getByRole("menuitem", { name: "Delete 0:10.0 to 0:20.0" })).toBeTruthy();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(within(tl).getByRole("button", { name: "Delete 0:10.0–0:20.0" })).toBeTruthy();
+  });
+});
+
+describe("The Delete and save dialog with many lines (Jakub, 16 Dec morning)", () => {
+  const pilot: Project = { id: "p", name: "Pilot", lengthMs: 60_000, editedMs: Date.now(), state: "ready", percent: null };
+  const many: Script = {
+    characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }],
+    lines: Array.from({ length: 30 }, (_, i) => ({ id: `l${i}`, character: "v", startMs: 1_000 + i * 1_000, endMs: 1_500 + i * 1_000, text: `Line number ${i + 1}` })),
+  };
+
+  it("\"update the UI/UX of how the dialog that shows deleted lines when cutting video looks like. current one would look bad for many lines\"", async () => {
+    await editor(pilot, many);
+    const o = document.querySelector("[data-original]") as HTMLElement;
+    o.getBoundingClientRect = () => ({ left: 0, right: 2400, top: 0, bottom: 28, width: 2400, height: 28, x: 0, y: 0, toJSON() {} });
+    const ev = (type: string, x: number) => fireEvent(o, new MouseEvent(type, { bubbles: true, clientX: x * 40, button: 0, buttons: type === "pointerup" ? 0 : 1 }));
+    ev("pointerdown", 0); ev("pointermove", 31.2); ev("pointerup", 31.2);
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const ask = screen.getByRole("alertdialog");
+    expect(ask.classList.contains("dialog-wide")).toBe(true);
+    expect(ask.textContent).toContain("This can't be undone. 30 lines change:");
+    // One row a line, in a list with a heading for each kind, not a long sentence of numbers.
+    const list = within(ask).getByRole("list", { name: "Lines that change" });
+    expect(list.querySelectorAll("[data-hit]")).toHaveLength(30);
+    expect(within(list).getByRole("heading", { name: /^Removed \(\d+\)$/ })).toBeTruthy();
+    expect(list.querySelector("[data-hit] .hit-who")!.textContent).toBe("Vela");
+    expect(list.querySelector("[data-hit] .hit-text")!.textContent).toBe("Line number 1");
+    expect(ask.textContent).not.toMatch(/Lines \d+, \d+/);
+  });
+
+  it("the stylesheet makes the list scroll with sticky headings and one-line rows", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.hits\{[^}]*max-height:[^}]*overflow-y:auto/);
+    expect(css).toMatch(/\.hit-h\{[^}]*position:sticky/);
+    expect(css).toMatch(/\.hit-who,\.hit-text\{[^}]*text-overflow:ellipsis[^}]*white-space:nowrap/);
   });
 });
