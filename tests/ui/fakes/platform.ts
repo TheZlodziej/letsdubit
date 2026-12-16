@@ -36,6 +36,9 @@ export class FakeHost implements HostPort {
   view: LobbyView = IDLE;
   async start(relayUrl: string) { this.starts++; this.started.push(relayUrl); }
   async remove(peer: number) { this.removed.push(peer); }
+  /** New code: the lobby left and hosted again on this server (DUB-25). */
+  newCodes: string[] = [];
+  async newCode(relayUrl: string) { this.newCodes.push(relayUrl); }
   recordingStarts = 0;
   async startRecording() { this.recordingStarts++; this.emit({ recording: true }); }
   /** The project each cast came from (DUB-10). */
