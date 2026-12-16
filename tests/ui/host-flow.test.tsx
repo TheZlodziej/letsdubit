@@ -7,29 +7,8 @@ import { desktop, JAKUB } from "./fakes/platform";
 
 const OPEN = { status: "open" as const, code: "KXR-428", joinLink: "https://dub.example.net/j/KXR-428", players: [] };
 
+// The first-launch screen became the setup wizard (DUB-21); its tests are in setup-wizard.test.tsx.
 describe("first launch (H0)", () => {
-  it("asks for a name and relay, then saves them and opens Home", async () => {
-    const d = desktop(null);
-    render(<App platform={d.platform} />);
-    const name = await screen.findByLabelText("Name");
-    fireEvent.change(name, { target: { value: " Jakub " } });
-    fireEvent.change(screen.getByLabelText("Relay server"), { target: { value: "ws://localhost:7777" } });
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await screen.findByRole("heading", { name: "Projects" });
-    expect(d.profile.saved).toEqual([{ name: " Jakub ", relayUrl: "ws://localhost:7777", webUrl: "", theme: "system" }]);
-  });
-
-  it("keeps Continue off and says why while a field is wrong", async () => {
-    render(<App platform={desktop(null).platform} />);
-    const name = await screen.findByLabelText("Name");
-    fireEvent.change(name, { target: { value: "J" } });
-    fireEvent.change(name, { target: { value: "" } });
-    fireEvent.change(screen.getByLabelText("Relay server"), { target: { value: "https://dub.example.net" } });
-    expect((screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText("Type a name")).toBeTruthy();
-    expect(screen.getByText("Use an address that starts with ws:// or wss://")).toBeTruthy();
-  });
-
   it("is skipped once a profile exists", async () => {
     render(<App platform={desktop(JAKUB).platform} />);
     await screen.findByRole("heading", { name: "Projects" });
