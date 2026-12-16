@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use dubparty_protocol::{ClientFrame, RelayFrame};
+use letsdubit_protocol::{ClientFrame, RelayFrame};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {

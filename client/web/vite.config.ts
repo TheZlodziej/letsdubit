@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 // In development the relay is reached through Vite at /relay, as Caddy does in Docker.
-const relay = process.env.DUBPARTY_RELAY_UPSTREAM ?? "ws://localhost:7777";
+const relay = process.env.LETSDUBIT_RELAY_UPSTREAM ?? "ws://localhost:7777";
 
 export default defineConfig({
   plugins: [react()],

@@ -1,10 +1,10 @@
 {
-  "name": "dubparty",
+  "name": "letsdubit",
   "private": true,
   "packageManager": "pnpm@8.14.1",
   "scripts": {
-    "dev:desktop": "pnpm --filter @dubparty/desktop dev",
-    "dev:web": "pnpm --filter @dubparty/web dev",
+    "dev:desktop": "pnpm --filter @letsdubit/desktop dev",
+    "dev:web": "pnpm --filter @letsdubit/web dev",
     "sidecars": "node scripts/sidecars.mjs",
     "test": "cargo test --workspace && vitest run --project unit",
     "test:e2e": "vitest run --project e2e --no-file-parallelism"

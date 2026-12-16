@@ -4,8 +4,8 @@
 //! and the receiver gives up after 30 s without hearing anything, so a dead
 //! network shows up as a lost connection instead of silence.
 
-use dubparty_core::ports::{FrameReceiver, FrameSender, RelayConnector};
-use dubparty_protocol::{ClientFrame, RelayFrame, MAX_FRAME};
+use letsdubit_core::ports::{FrameReceiver, FrameSender, RelayConnector};
+use letsdubit_protocol::{ClientFrame, RelayFrame, MAX_FRAME};
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
 use std::io;

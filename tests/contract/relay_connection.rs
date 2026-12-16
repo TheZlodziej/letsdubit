@@ -2,12 +2,12 @@
 //! protocol frames, and survives garbage. Runs on the in-memory fake here;
 //! tests/integration runs the same over real WebSockets.
 
-use dubparty_protocol::{ClientFrame, ErrorCode, RelayFrame};
-use dubparty_relay::adapters::fake::{FakeConnection, FakeListener, SentLog};
-use dubparty_relay::adapters::random::OsRandom;
-use dubparty_relay::ports::{Incoming, Outgoing};
-use dubparty_relay::rooms::{Hub, HOST_AWAY_LIMIT};
-use dubparty_relay::serve;
+use letsdubit_protocol::{ClientFrame, ErrorCode, RelayFrame};
+use letsdubit_relay::adapters::fake::{FakeConnection, FakeListener, SentLog};
+use letsdubit_relay::adapters::random::OsRandom;
+use letsdubit_relay::ports::{Incoming, Outgoing};
+use letsdubit_relay::rooms::{Hub, HOST_AWAY_LIMIT};
+use letsdubit_relay::serve;
 use std::time::Duration;
 
 async fn run(input: Vec<Incoming>, expect: usize) -> Vec<Outgoing> {

@@ -75,7 +75,7 @@ Design system and build
 ## Low: polish
 - ClipTime rounds down to whole seconds just by tabbing through (61.5 s → 61.0 s).
 - Loop mode ignores cuts; Play line inside a cut plays nothing.
-- Recut isn't all-or-nothing (video swapped before script/dubparty.json saved); two quick recuts can both start; `speech.wav` not removed after a cut.
+- Recut isn't all-or-nothing (video swapped before script/letsdubit.json saved); two quick recuts can both start; `speech.wav` not removed after a cut.
 - Clip success says "the cut parts are gone" when nothing was cut.
 - "Writing down what is said 0%" stands still ~27 s on short clips.
 - Search with no match shows a blank list.

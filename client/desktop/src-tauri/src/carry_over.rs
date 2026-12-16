@@ -1,5 +1,5 @@
-//! DUB-23: the app used to be called DubParty, and kept its data in folders
-//! named after that. On launch, an old folder is renamed to the new name, so
+//! DUB-23: the app had another name before, and kept its data in folders
+//! named after it (OLD_ID). On launch, an old folder is renamed to the new name, so
 //! the profile, projects and settings come along.
 
 use std::io;
@@ -11,8 +11,19 @@ pub const ID: &str = "app.letsdubit.desktop";
 /// Renames `<parent>/OLD_ID` to `<parent>/ID` when only the old one exists, and
 /// points a `projects-folder.txt` that was inside the old folder at the new one.
 /// Says whether it moved anything.
-pub fn carry_over(_parent: &Path) -> io::Result<bool> {
-    todo!()
+pub fn carry_over(parent: &Path) -> io::Result<bool> {
+    let (old, new) = (parent.join(OLD_ID), parent.join(ID));
+    if !old.is_dir() || new.exists() {
+        return Ok(false);
+    }
+    std::fs::rename(&old, &new)?;
+    let setting = new.join("projects-folder.txt");
+    if let Ok(text) = std::fs::read_to_string(&setting) {
+        if let Ok(rest) = Path::new(text.trim()).strip_prefix(&old) {
+            std::fs::write(&setting, new.join(rest).display().to_string())?;
+        }
+    }
+    Ok(true)
 }
 
 #[cfg(test)]

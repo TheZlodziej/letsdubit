@@ -1,6 +1,6 @@
 //! The core's `Clock` from the system time.
 
-use dubparty_core::ports::Clock;
+use letsdubit_core::ports::Clock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub struct SystemClock;

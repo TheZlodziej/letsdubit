@@ -3,8 +3,8 @@
 //! Subcommands for the container: `health` checks the local relay answers,
 //! `whoami` prints the numeric user id (the image has no shell).
 
-use dubparty_relay::adapters::{random::OsRandom, ws::WsListener};
-use dubparty_relay::rooms::{Hub, HOST_AWAY_LIMIT};
+use letsdubit_relay::adapters::{random::OsRandom, ws::WsListener};
+use letsdubit_relay::rooms::{Hub, HOST_AWAY_LIMIT};
 use std::net::TcpStream;
 use std::process::ExitCode;
 
@@ -12,7 +12,7 @@ use std::process::ExitCode;
 const DEFAULT_LISTEN: &str = "[::]:7777";
 
 fn listen_addr() -> String {
-    std::env::var("DUBPARTY_RELAY_LISTEN").unwrap_or_else(|_| DEFAULT_LISTEN.into())
+    std::env::var("LETSDUBIT_RELAY_LISTEN").unwrap_or_else(|_| DEFAULT_LISTEN.into())
 }
 
 fn health() -> ExitCode {
@@ -58,7 +58,7 @@ async fn main() -> ExitCode {
         println!("relay: IPv6 is off on this computer, listening on IPv4 only");
     }
     tokio::select! {
-        _ = dubparty_relay::serve(listener, Hub::new(OsRandom, HOST_AWAY_LIMIT)) => {}
+        _ = letsdubit_relay::serve(listener, Hub::new(OsRandom, HOST_AWAY_LIMIT)) => {}
         _ = tokio::signal::ctrl_c() => println!("relay: stopping"),
     }
     ExitCode::SUCCESS

@@ -46,7 +46,7 @@ for (const s of SOURCES) {
     continue;
   }
   // A zip: unpack in its own empty folder, then take only the programs named.
-  const dir = mkdtempSync(join(tmpdir(), "dubparty-sidecar-"));
+  const dir = mkdtempSync(join(tmpdir(), "letsdubit-sidecar-"));
   try {
     writeFileSync(join(dir, "a.zip"), body);
     mkdirSync(join(dir, "x"));

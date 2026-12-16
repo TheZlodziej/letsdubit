@@ -8,7 +8,7 @@ pub mod adapters;
 pub mod ports;
 pub mod rooms;
 
-use dubparty_protocol::Device;
+use letsdubit_protocol::Device;
 use ports::{Connection, Incoming, Listener, Outgoing, Random};
 use rooms::{ConnId, Hub, Member, Out};
 use std::collections::{BTreeMap, HashMap, VecDeque};

@@ -318,8 +318,8 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     fireEvent.keyDown(table, { key: "ArrowUp" });
     // 232 by default since B32 (three rows show), so 216 after one step.
     expect(table.getAttribute("aria-valuenow")).toBe("216");
-    expect(JSON.parse(localStorage.getItem("dubparty.editor.sizes")!)).toEqual({ w: 620, ch: 216, tl: 256 });
-    localStorage.removeItem("dubparty.editor.sizes");
+    expect(JSON.parse(localStorage.getItem("letsdubit.editor.sizes")!)).toEqual({ w: 620, ch: 216, tl: 256 });
+    localStorage.removeItem("letsdubit.editor.sizes");
   });
 
   it("\"no lines merging\": Merge joins a line with the next; Split cuts it at the playhead", async () => {
@@ -423,8 +423,8 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mute" }));
     expect(video.muted).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
-    expect(localStorage.getItem("dubparty.editor.volume")).toBe("0.4");
-    localStorage.removeItem("dubparty.editor.volume");
+    expect(localStorage.getItem("letsdubit.editor.volume")).toBe("0.4");
+    localStorage.removeItem("letsdubit.editor.volume");
   });
 
   it("canvas: Loop line plays the selected line round and round", async () => {

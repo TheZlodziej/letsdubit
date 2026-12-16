@@ -1,10 +1,10 @@
 //! Speakers with sherpa-onnx offline speaker diarization. Nothing of
 //! sherpa-onnx leaves this crate: the app sees who speaks when.
 
-use dubparty_core::detect::Turn;
-use dubparty_core::ports::{Progress, Speakers};
-use dubparty_core::wav::read_mono16;
-use dubparty_core::work::watched;
+use letsdubit_core::detect::Turn;
+use letsdubit_core::ports::{Progress, Speakers};
+use letsdubit_core::wav::read_mono16;
+use letsdubit_core::work::watched;
 use sherpa_onnx::{OfflineSpeakerDiarization, OfflineSpeakerDiarizationConfig};
 use std::io;
 use std::path::{Path, PathBuf};

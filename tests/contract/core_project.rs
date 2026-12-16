@@ -1,9 +1,9 @@
 //! DUB-6: importing a video into a project, with fake disk and video tools.
 
-use dubparty_core::ports::{Clock, LinkInfo, Media, Progress, ProjectStore, Random, VideoSource};
-use dubparty_core::clip::Clip;
-use dubparty_core::project::{check_project_name, finish_import, recut, start_import_part, RecutError, rename_project, ProjectNameError, RenameError, list_projects, name_from_file, preview_video, download_link, needs_download, start_link_import, Link, remove_project, retry_import, start_import, ImportError, Project, ProjectState, RetryError};
-use dubparty_core::script::{save_script, Character, Line, SaveScriptError, Script, ScriptError};
+use letsdubit_core::ports::{Clock, LinkInfo, Media, Progress, ProjectStore, Random, VideoSource};
+use letsdubit_core::clip::Clip;
+use letsdubit_core::project::{check_project_name, finish_import, recut, start_import_part, RecutError, rename_project, ProjectNameError, RenameError, list_projects, name_from_file, preview_video, download_link, needs_download, start_link_import, Link, remove_project, retry_import, start_import, ImportError, Project, ProjectState, RetryError};
+use letsdubit_core::script::{save_script, Character, Line, SaveScriptError, Script, ScriptError};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io;

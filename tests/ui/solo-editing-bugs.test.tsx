@@ -257,7 +257,7 @@ describe("Solo editing bugs, 16 Dec: small window", () => {
   });
 
   it("B23: a resize starts from the size the panel is drawn at, not a saved size the window can't hold", async () => {
-    localStorage.setItem("dubparty.editor.sizes", JSON.stringify({ w: 900 }));
+    localStorage.setItem("letsdubit.editor.sizes", JSON.stringify({ w: 900 }));
     try {
       await editor(THREE);
       const bar = screen.getByRole("separator", { name: "Resize lines panel" });
@@ -265,7 +265,7 @@ describe("Solo editing bugs, 16 Dec: small window", () => {
       fireEvent(bar, new MouseEvent("pointerdown", { bubbles: true, clientX: 400, buttons: 1 }));
       fireEvent(bar, new MouseEvent("pointermove", { bubbles: true, clientX: 380, buttons: 1 }));
       expect(bar.getAttribute("aria-valuenow")).toBe("380");
-    } finally { localStorage.removeItem("dubparty.editor.sizes"); }
+    } finally { localStorage.removeItem("letsdubit.editor.sizes"); }
   });
 });
 

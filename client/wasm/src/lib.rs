@@ -4,11 +4,11 @@
 //!
 //! `[{"connect":"wss://…"},{"send":[1,3,…]},{"retryAfterMs":1000},{"disconnect":true}]`
 
-use dubparty_codec_json::views::PlayerJson;
-use dubparty_codec_json::JsonCodec;
-use dubparty_core::player::PlayerSession;
-use dubparty_core::session::{Effect, Session};
-use dubparty_protocol::{Device, RelayFrame};
+use letsdubit_codec_json::views::PlayerJson;
+use letsdubit_codec_json::JsonCodec;
+use letsdubit_core::player::PlayerSession;
+use letsdubit_core::session::{Effect, Session};
+use letsdubit_protocol::{Device, RelayFrame};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 

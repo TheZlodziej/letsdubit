@@ -250,14 +250,14 @@ describe("Line editor: following (DUB-18 review)", () => {
 
 describe("Line editor: small window (DUB-18 review)", () => {
   it("#19 saved panel sizes give way so the video and lines keep room", async () => {
-    localStorage.setItem("dubparty.editor.sizes", JSON.stringify({ w: 900, ch: 600, tl: 560 }));
+    localStorage.setItem("letsdubit.editor.sizes", JSON.stringify({ w: 900, ch: 600, tl: 560 }));
     try {
       await editor(pilot, FOUND);
       const body = document.querySelector(".editor-body") as HTMLElement;
       expect(body.style.gridTemplateColumns).toBe("minmax(min(300px, 100% - 483px), 900px) 3px minmax(480px, 1fr)");
       const timeline = screen.getByRole("separator", { name: "Resize timeline" }).nextElementSibling as HTMLElement;
       expect(timeline.style.height).toBe("min(560px, 30vh)");
-    } finally { localStorage.removeItem("dubparty.editor.sizes"); }
+    } finally { localStorage.removeItem("letsdubit.editor.sizes"); }
   });
 });
 

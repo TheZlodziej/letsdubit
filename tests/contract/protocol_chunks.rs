@@ -1,7 +1,7 @@
 //! AC4-AC6: files travel as 256 KB pieces, in any order, checked by SHA-256.
 
-use dubparty_protocol::chunk::{split, Assembler, AssembleError, Chunk, CHUNK_SIZE};
-use dubparty_protocol::{Payload, sha256};
+use letsdubit_protocol::chunk::{split, Assembler, AssembleError, Chunk, CHUNK_SIZE};
+use letsdubit_protocol::{Payload, sha256};
 
 fn file(len: usize) -> Vec<u8> {
     (0..len).map(|i| (i * 31 % 251) as u8).collect()
@@ -85,7 +85,7 @@ fn chunk_payloads_round_trip() {
 
 #[test]
 fn a_chunk_payload_fits_in_one_frame() {
-    use dubparty_protocol::{ClientFrame, Route};
+    use letsdubit_protocol::{ClientFrame, Route};
     let c = split(9, &file(CHUNK_SIZE)).remove(0);
     let frame = ClientFrame::Send { to: Route::AllPlayers, payload: Payload::Chunk(c).encode() };
     assert!(ClientFrame::decode(&frame.encode()).is_ok());

@@ -1,8 +1,8 @@
 //! What the UI receives, shaped like client/ui/src/ports (camelCase). Shared by
 //! the desktop bridge (Tauri) and the browser bridge (WebAssembly).
 
-use dubparty_core::host::{LobbyView, Status};
-use dubparty_core::player::{EndReason, JoinError, PlayerStatus, PlayerView};
+use letsdubit_core::host::{LobbyView, Status};
+use letsdubit_core::player::{EndReason, JoinError, PlayerStatus, PlayerView};
 use serde::Serialize;
 
 use crate::PersonJson;

@@ -1,9 +1,9 @@
 //! DUB-4 AC3-AC5 over a real WebSocket: lobbies, host tokens, resume, leave.
 
-use dubparty_protocol::{normalize_code, ClientFrame, Device, ErrorCode, RelayFrame, Route, VERSION};
-use dubparty_relay::adapters::{random::OsRandom, ws::WsListener};
-use dubparty_relay::rooms::{Hub, HOST_AWAY_LIMIT};
-use dubparty_relay::serve;
+use letsdubit_protocol::{normalize_code, ClientFrame, Device, ErrorCode, RelayFrame, Route, VERSION};
+use letsdubit_relay::adapters::{random::OsRandom, ws::WsListener};
+use letsdubit_relay::rooms::{Hub, HOST_AWAY_LIMIT};
+use letsdubit_relay::serve;
 use futures_util::{SinkExt, StreamExt};
 use std::time::Duration;
 use tokio::net::TcpStream;

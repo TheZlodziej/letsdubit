@@ -32,7 +32,7 @@ foreach ($os in $targets) {
   $dest = Join-Path $root "dist/desktop/$os"
   if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
   Write-Host "Building $os installers..."
-  docker build -f "$root/deploy/desktop-build/Dockerfile" --target $os --build-arg "DUBPARTY_WEB_URL=$WebUrl" --output "type=local,dest=$dest" $root
+  docker build -f "$root/deploy/desktop-build/Dockerfile" --target $os --build-arg "LETSDUBIT_WEB_URL=$WebUrl" --output "type=local,dest=$dest" $root
   if ($LASTEXITCODE -ne 0) {
     if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
     Write-Host "Build for $os failed."

@@ -1,7 +1,7 @@
 //! A player's side of a lobby, as a state machine without any I/O. Runs on
 //! desktop and, compiled to WebAssembly, in the browser.
 
-use dubparty_protocol::{display_code, normalize_code, ClientFrame, Device, ErrorCode, PeerId, Payload, RelayFrame, Route, HOST};
+use letsdubit_protocol::{display_code, normalize_code, ClientFrame, Device, ErrorCode, PeerId, Payload, RelayFrame, Route, HOST};
 
 use crate::game::{GameMessage, Person};
 use crate::ports::Codec;

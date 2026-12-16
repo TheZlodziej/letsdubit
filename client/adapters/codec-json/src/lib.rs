@@ -4,9 +4,9 @@
 //! `{"type":"lobby_state","hostName":"Jakub","players":[{"peer":1,"name":"Ola","device":"browser","connected":true,"micReady":false}]}`
 //! `{"type":"player_status","micReady":true}`
 
-use dubparty_core::game::{GameMessage, Person};
-use dubparty_core::ports::Codec;
-use dubparty_protocol::Device;
+use letsdubit_core::game::{GameMessage, Person};
+use letsdubit_core::ports::Codec;
+use letsdubit_protocol::Device;
 use serde::{Deserialize, Serialize};
 
 pub mod views;

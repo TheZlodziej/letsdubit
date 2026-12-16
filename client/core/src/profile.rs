@@ -2,7 +2,7 @@
 //! the theme, and a random computer ID made on first launch.
 
 use crate::ports::{ProfileStore, Random};
-use dubparty_protocol::{display_code, validate_name, NameError};
+use letsdubit_protocol::{display_code, validate_name, NameError};
 use std::io;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

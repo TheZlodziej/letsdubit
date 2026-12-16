@@ -4,14 +4,14 @@
 //!   bot host <relay> <name>                → "code KXR-428", "people Ola:browser:connected:mic …"
 //!   bot join <relay> <code> <name> [--mic] → "status joined", "people …"
 
-use dubparty_codec_json::JsonCodec;
-use dubparty_core::game::Person;
-use dubparty_core::host::HostSession;
-use dubparty_core::player::PlayerSession;
-use dubparty_core::session::Session;
-use dubparty_protocol::Device;
-use dubparty_relay_ws::WsConnector;
-use dubparty_runtime::{channel, run, Handle};
+use letsdubit_codec_json::JsonCodec;
+use letsdubit_core::game::Person;
+use letsdubit_core::host::HostSession;
+use letsdubit_core::player::PlayerSession;
+use letsdubit_core::session::Session;
+use letsdubit_protocol::Device;
+use letsdubit_relay_ws::WsConnector;
+use letsdubit_runtime::{channel, run, Handle};
 use std::io::Write;
 use std::sync::Mutex;
 use std::time::Duration;

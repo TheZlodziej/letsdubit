@@ -1,7 +1,7 @@
 //! Keeps the profile as `profile.json` in a folder (the app data folder on desktop).
 
-use dubparty_core::ports::ProfileStore;
-use dubparty_core::profile::{Profile, Theme};
+use letsdubit_core::ports::ProfileStore;
+use letsdubit_core::profile::{Profile, Theme};
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::PathBuf;
@@ -73,7 +73,7 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("dubparty-profile-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("letsdubit-profile-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
     }

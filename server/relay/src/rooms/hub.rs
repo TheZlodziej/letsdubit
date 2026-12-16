@@ -2,7 +2,7 @@
 //! runtime feeds frames and the time in, and delivers the `Out` list it gets back.
 
 use crate::ports::Random;
-use dubparty_protocol::{
+use letsdubit_protocol::{
     name_key, normalize_code, validate_name, ClientFrame, DecodeError, Device, ErrorCode, PeerId, PlayerInfo,
     RelayFrame, Route, CODE_DIGITS, CODE_LETTERS, HOST, MAX_PLAYERS,
 };

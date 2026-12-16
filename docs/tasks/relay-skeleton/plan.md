@@ -9,10 +9,10 @@ Summary: a std-only room loop behind Listener and Connection traits, a tokio-tun
 | server/relay/src/adapters/ws | `WsListener`, `WsConnection` over tokio-tungstenite |
 | server/relay/src/adapters/fake | `FakeConnection` with scripted input |
 | server/relay/src/lib.rs | `serve(listener)`: accept loop, one task per connection |
-| server/relay/src/main.rs | composition root; `DUBPARTY_RELAY_LISTEN` (default 0.0.0.0:7777); `health` and `whoami` subcommands for Docker |
+| server/relay/src/main.rs | composition root; `LETSDUBIT_RELAY_LISTEN` (default 0.0.0.0:7777); `health` and `whoami` subcommands for Docker |
 | server/relay/Dockerfile | build on rust:bookworm, run on distroless cc, non-root |
-| deploy/server | compose.yaml (`DUBPARTY_RELAY_PORT`), .env.example |
-| deploy/web | `https` profile: Caddy for `DUBPARTY_DOMAIN`, `/relay` to `DUBPARTY_RELAY_UPSTREAM` |
+| deploy/server | compose.yaml (`LETSDUBIT_RELAY_PORT`), .env.example |
+| deploy/web | `https` profile: Caddy for `LETSDUBIT_DOMAIN`, `/relay` to `LETSDUBIT_RELAY_UPSTREAM` |
 | docs/server-setup.md | requirements, ports, start, change port, HTTPS, update |
 
 Interfaces: Listener, Connection (relay). New dependencies: tokio, tokio-tungstenite, futures-util (relay adapters and main only), Caddy (deploy only).

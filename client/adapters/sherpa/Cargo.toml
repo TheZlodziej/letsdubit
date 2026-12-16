@@ -1,5 +1,5 @@
 [package]
-name = "dubparty-sherpa"
+name = "letsdubit-sherpa"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
@@ -7,5 +7,5 @@ publish.workspace = true
 
 # Speakers with sherpa-onnx speaker diarization (pyannote segmentation, CAM++ voice prints).
 [dependencies]
-dubparty-core = { path = "../../core" }
+letsdubit-core = { path = "../../core" }
 sherpa-onnx = "2.0.4"

@@ -1,20 +1,20 @@
 # Web client (browser player). Run from this folder:
 #   cp .env.example .env    (optional, to change ports or set a domain)
-#   docker compose up -d --build                      plain HTTP on DUBPARTY_WEB_PORT
-#   docker compose --profile https up -d --build      HTTPS on DUBPARTY_DOMAIN, /relay to the relay
+#   docker compose up -d --build                      plain HTTP on LETSDUBIT_WEB_PORT
+#   docker compose --profile https up -d --build      HTTPS on LETSDUBIT_DOMAIN, /relay to the relay
 # See docs/server-setup.md.
-name: dubparty-web
+name: letsdubit-web
 
 services:
   web:
     build:
       context: ../..
       dockerfile: client/web/Dockerfile
-    image: dubparty-web
+    image: letsdubit-web
     ports:
-      - "${DUBPARTY_WEB_PORT:-8080}:80"
+      - "${LETSDUBIT_WEB_PORT:-8080}:80"
     environment:
-      DUBPARTY_RELAY_UPSTREAM: ${DUBPARTY_RELAY_UPSTREAM:-host.docker.internal:7777}
+      LETSDUBIT_RELAY_UPSTREAM: ${LETSDUBIT_RELAY_UPSTREAM:-host.docker.internal:7777}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
@@ -24,11 +24,11 @@ services:
     profiles: [https]
     depends_on: [web]
     ports:
-      - "${DUBPARTY_HTTP_PORT:-80}:80"
-      - "${DUBPARTY_HTTPS_PORT:-443}:443"
+      - "${LETSDUBIT_HTTP_PORT:-80}:80"
+      - "${LETSDUBIT_HTTPS_PORT:-443}:443"
     environment:
-      DUBPARTY_DOMAIN: ${DUBPARTY_DOMAIN:-localhost}
-      DUBPARTY_RELAY_UPSTREAM: ${DUBPARTY_RELAY_UPSTREAM:-host.docker.internal:7777}
+      LETSDUBIT_DOMAIN: ${LETSDUBIT_DOMAIN:-localhost}
+      LETSDUBIT_RELAY_UPSTREAM: ${LETSDUBIT_RELAY_UPSTREAM:-host.docker.internal:7777}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

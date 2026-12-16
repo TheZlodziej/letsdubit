@@ -16,6 +16,6 @@ describe("server setup guide", () => {
   it("names the relay's default port and the variable that changes it", () => {
     const text = existsSync(guide) ? readFileSync(guide, "utf8") : "";
     expect(text).toContain("7777");
-    expect(text).toContain("DUBPARTY_RELAY_PORT");
+    expect(text).toContain("LETSDUBIT_RELAY_PORT");
   });
 });

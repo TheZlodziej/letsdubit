@@ -1,9 +1,9 @@
 //! Runs a core `Session` (host or player): carries out its effects with a
 //! `RelayConnector`, and reports the view after every change.
 
-use dubparty_core::ports::{FrameReceiver, FrameSender, RelayConnector};
-use dubparty_core::session::{Effect, Session};
-use dubparty_protocol::RelayFrame;
+use letsdubit_core::ports::{FrameReceiver, FrameSender, RelayConnector};
+use letsdubit_core::session::{Effect, Session};
+use letsdubit_protocol::RelayFrame;
 use std::collections::VecDeque;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};

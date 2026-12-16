@@ -18,7 +18,7 @@ and get a project that the app (and later every player's browser) can play.
    **Edit** and **Host party**. Characters and Lines stay empty until
    detection (DUB-7).
 5. The project lives in its own folder under the projects folder: the
-   original video copied in, `proxy.mp4`, and `dubparty.json`.
+   original video copied in, `proxy.mp4`, and `letsdubit.json`.
 6. Restarting the app lists every project from the projects folder, newest
    edit first.
 
@@ -44,7 +44,7 @@ Edge flows:
 - client/core: `Project` (id, name, video file name, length, edited, state),
   the import steps, and ports `ProjectStore` (list, save, remove), `Media`
   (probe length, make proxy with progress) and `Clock`.
-- Adapters: project folders with `dubparty.json` (serde_json), FFmpeg as a
+- Adapters: project folders with `letsdubit.json` (serde_json), FFmpeg as a
   command-line tool (proxy: H.264 + AAC MP4, 720p, index at the front).
 - Desktop: commands to list, create, retry and remove projects, a progress
   event; Settings gets the projects folder.

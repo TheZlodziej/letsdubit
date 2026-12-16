@@ -20,8 +20,8 @@ const EMPTY: Script = { characters: [], lines: [] };
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
 /** Sizes of the editor's areas, kept between visits. */
-const SIZES = "dubparty.editor.sizes";
-const VOLUME = "dubparty.editor.volume";
+const SIZES = "letsdubit.editor.sizes";
+const VOLUME = "letsdubit.editor.volume";
 type Sizes = { w: number; ch: number; tl: number };
 /** The video pane is never narrower than its controls need (462 px measured, 16 Dec: some went missing at 400). */
 export const SIDE_MIN = 480;

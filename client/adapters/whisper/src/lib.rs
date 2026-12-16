@@ -1,10 +1,10 @@
 //! SpeechToText with whisper.cpp (through whisper-rs). Nothing of whisper-rs
 //! leaves this crate: the app sees words with their times.
 
-use dubparty_core::detect::Word;
-use dubparty_core::ports::{Progress, SpeechToText};
-use dubparty_core::wav::read_mono16;
-use dubparty_core::work::watched;
+use letsdubit_core::detect::Word;
+use letsdubit_core::ports::{Progress, SpeechToText};
+use letsdubit_core::wav::read_mono16;
+use letsdubit_core::work::watched;
 use std::ffi::c_void;
 use std::io;
 use std::path::{Path, PathBuf};

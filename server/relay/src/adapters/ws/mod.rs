@@ -5,7 +5,7 @@ use futures_util::{SinkExt, StreamExt};
 use std::io;
 use std::net::SocketAddr;
 use tokio::net::{TcpListener, TcpStream, ToSocketAddrs};
-use dubparty_protocol::MAX_FRAME;
+use letsdubit_protocol::MAX_FRAME;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::{accept_async_with_config, tungstenite::Message, WebSocketStream};
 

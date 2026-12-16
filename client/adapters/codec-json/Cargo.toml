@@ -1,5 +1,5 @@
 [package]
-name = "dubparty-codec-json"
+name = "letsdubit-codec-json"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
@@ -7,7 +7,7 @@ publish.workspace = true
 
 # Codec port: game messages as JSON (serde_json). Builds for desktop and WebAssembly.
 [dependencies]
-dubparty-core = { path = "../../core" }
-dubparty-protocol = { path = "../../../shared/protocol" }
+letsdubit-core = { path = "../../core" }
+letsdubit-protocol = { path = "../../../shared/protocol" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

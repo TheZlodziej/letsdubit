@@ -1,5 +1,7 @@
 # Server setup
 
+> The app was renamed on 16 Dec 2026 (DUB-23). If your `.env` files came from before that, change the start of each variable's name from the old app name to `LETSDUBIT_` (for example `LETSDUBIT_DOMAIN`), then move to the renamed containers by running `docker compose down` with the old files and `up -d` with the new ones.
+
 The relay connects hosts and players. It keeps lobbies in memory, forwards messages and stores no files. The web client lets players join from a browser. Both run in Docker on one Linux server.
 
 ## Requirements
@@ -15,7 +17,7 @@ The relay connects hosts and players. It keeps lobbies in memory, forwards messa
 
 | Setup | Open to the internet | Clients connect to |
 | --- | --- | --- |
-| Desktop players only | 7777/tcp (`DUBPARTY_RELAY_PORT`) | `ws://<server-ip>:7777` |
+| Desktop players only | 7777/tcp (`LETSDUBIT_RELAY_PORT`) | `ws://<server-ip>:7777` |
 | With browser players | 80/tcp and 443/tcp; keep 7777 and 8080 closed | browser: `https://<domain>`, desktop: `wss://<domain>/relay` |
 
 Port 80 is needed for the HTTPS certificate and redirects to 443.
@@ -45,7 +47,7 @@ Port 80 is needed for the HTTPS certificate and redirects to 443.
    cp .env.example .env
    ```
 
-   In `.env`, set `DUBPARTY_DOMAIN=<your domain>`. Leave `DUBPARTY_RELAY_UPSTREAM=host.docker.internal:7777` if the relay runs on the same server; change the port if you changed `DUBPARTY_RELAY_PORT`.
+   In `.env`, set `LETSDUBIT_DOMAIN=<your domain>`. Leave `LETSDUBIT_RELAY_UPSTREAM=host.docker.internal:7777` if the relay runs on the same server; change the port if you changed `LETSDUBIT_RELAY_PORT`.
 3. Start the web client with HTTPS: `docker compose --profile https up -d --build`.
 4. Open the ports: `sudo ufw allow 80/tcp && sudo ufw allow 443/tcp`. Close 7777 if only browsers and `wss://` clients connect: `sudo ufw delete allow 7777/tcp`.
 5. Check it: `https://<domain>` opens the player page. The certificate is issued on first visit and renewed automatically.
@@ -53,7 +55,7 @@ Port 80 is needed for the HTTPS certificate and redirects to 443.
 
 ## Browser players on one computer
 
-The web client passes /relay on to the relay, so browsers find it on the web client's own address. To try it without a domain: start both compose files, set the desktop app's relay server to `ws://localhost:8080/relay`, then Copy link gives `http://localhost:8080/j/<code>`. If the relay is not on this computer, set `DUBPARTY_RELAY_UPSTREAM` in `deploy/web/.env` to its address, for example `relay.example.net:7777`.
+The web client passes /relay on to the relay, so browsers find it on the web client's own address. To try it without a domain: start both compose files, set the desktop app's relay server to `ws://localhost:8080/relay`, then Copy link gives `http://localhost:8080/j/<code>`. If the relay is not on this computer, set `LETSDUBIT_RELAY_UPSTREAM` in `deploy/web/.env` to its address, for example `relay.example.net:7777`.
 
 ## Connection drops
 
@@ -61,14 +63,14 @@ Clients send a small keepalive every 10 seconds. The relay drops a client it has
 
 ## Change the port
 
-The relay always listens on 7777 inside its container. `DUBPARTY_RELAY_PORT` in `deploy/server/.env` decides the port on the server.
+The relay always listens on 7777 inside its container. `LETSDUBIT_RELAY_PORT` in `deploy/server/.env` decides the port on the server.
 
-1. Set `DUBPARTY_RELAY_PORT=9000` in `deploy/server/.env`.
+1. Set `LETSDUBIT_RELAY_PORT=9000` in `deploy/server/.env`.
 2. `docker compose up -d` in `deploy/server` (recreates the container on the new port).
 3. `sudo ufw allow 9000/tcp && sudo ufw delete allow 7777/tcp`.
-4. Players use `ws://<server-ip>:9000`. With HTTPS, also set `DUBPARTY_RELAY_UPSTREAM=host.docker.internal:9000` in `deploy/web/.env` and run `docker compose --profile https up -d` there.
+4. Players use `ws://<server-ip>:9000`. With HTTPS, also set `LETSDUBIT_RELAY_UPSTREAM=host.docker.internal:9000` in `deploy/web/.env` and run `docker compose --profile https up -d` there.
 
-The web client's ports work the same way: `DUBPARTY_WEB_PORT`, `DUBPARTY_HTTP_PORT` and `DUBPARTY_HTTPS_PORT` in `deploy/web/.env`.
+The web client's ports work the same way: `LETSDUBIT_WEB_PORT`, `LETSDUBIT_HTTP_PORT` and `LETSDUBIT_HTTPS_PORT` in `deploy/web/.env`.
 
 ## Update
 

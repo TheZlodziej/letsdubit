@@ -1,9 +1,9 @@
 //! DUB-11: takes for each line, kept, redone, moved or left for later, with a fake disk.
 
-use dubparty_core::ports::TakeStore;
-use dubparty_core::script::{Line, Script};
-use dubparty_core::take::{keep_take, leave_for_later, line_takes, move_take, save_take, LineState, TakeError, Takes, OFFSET_MAX_MS};
-use dubparty_core::wav::{encode_mono16, mono16};
+use letsdubit_core::ports::TakeStore;
+use letsdubit_core::script::{Line, Script};
+use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, save_take, LineState, TakeError, Takes, OFFSET_MAX_MS};
+use letsdubit_core::wav::{encode_mono16, mono16};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io;
@@ -41,7 +41,7 @@ fn script() -> Script {
     Script { characters: vec![], lines: vec![line("b", 10_000, 12_000), line("a", 1_200, 2_000), line("c", 20_000, 21_500)] }
 }
 
-fn states(v: &[dubparty_core::take::LineTake]) -> Vec<(&str, LineState)> {
+fn states(v: &[letsdubit_core::take::LineTake]) -> Vec<(&str, LineState)> {
     v.iter().map(|t| (t.line.as_str(), t.state)).collect()
 }
 

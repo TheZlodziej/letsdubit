@@ -29,10 +29,10 @@ fn rule_reports_a_third_party_crate_by_name() {
     let metadata = json!({
         "workspace_root": "/repo",
         "packages": [{
-            "name": "dubparty-core",
+            "name": "letsdubit-core",
             "manifest_path": "/repo/client/core/Cargo.toml",
             "dependencies": [
-                { "name": "dubparty-protocol", "path": "/repo/shared/protocol" },
+                { "name": "letsdubit-protocol", "path": "/repo/shared/protocol" },
                 { "name": "serde" }
             ]
         }]
@@ -40,7 +40,7 @@ fn rule_reports_a_third_party_crate_by_name() {
     let found = violations(&metadata);
     assert_eq!(
         found,
-        vec![Violation { package: "dubparty-core".into(), dependency: "serde".into() }]
+        vec![Violation { package: "letsdubit-core".into(), dependency: "serde".into() }]
     );
     assert!(found[0].to_string().contains("`serde`"));
 }
@@ -63,7 +63,7 @@ fn rule_allows_test_only_crates() {
     let metadata = json!({
         "workspace_root": "/repo",
         "packages": [{
-            "name": "dubparty-core",
+            "name": "letsdubit-core",
             "manifest_path": "/repo/client/core/Cargo.toml",
             "dependencies": [{ "name": "serde_json", "kind": "dev" }]
         }]

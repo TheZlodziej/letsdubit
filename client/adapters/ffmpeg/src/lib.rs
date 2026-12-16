@@ -3,7 +3,7 @@
 //! The playback proxy is H.264 + AAC in MP4, at most 720 pixels high, with the
 //! index at the front, so every webview and browser can play and stream it.
 
-use dubparty_core::ports::Media;
+use letsdubit_core::ports::Media;
 use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -298,7 +298,7 @@ mod tests {
     #[test]
     fn programs_started_by_the_app_end_when_it_closes() {
         use std::time::{Duration, Instant};
-        if std::env::var_os("DUBPARTY_JOB_CHILD").is_some() {
+        if std::env::var_os("LETSDUBIT_JOB_CHILD").is_some() {
             end_with_app().unwrap();
             let long = Command::new("ping").args(["-n", "60", "127.0.0.1"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
             println!("PID={}", long.id());
@@ -308,7 +308,7 @@ mod tests {
         // long program inherits the pipe and would hold it open.)
         let mut app = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "tests::programs_started_by_the_app_end_when_it_closes", "--nocapture", "--test-threads=1"])
-            .env("DUBPARTY_JOB_CHILD", "1")
+            .env("LETSDUBIT_JOB_CHILD", "1")
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
@@ -343,7 +343,7 @@ mod tests {
         if !f.available() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("dubparty-ffmpeg-speech-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("letsdubit-ffmpeg-speech-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (with, without) = (dir.join("with.mp4"), dir.join("without.mp4"));
         let make = |out: &Path, sound: bool| {
@@ -375,7 +375,7 @@ mod tests {
             eprintln!("FFmpeg not found: skipped");
             return;
         }
-        let dir = std::env::temp_dir().join(format!("dubparty-ff-parts-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("letsdubit-ff-parts-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let src = dir.join("in 'x'.mkv");
         let made = ff
@@ -404,7 +404,7 @@ mod tests {
             eprintln!("FFmpeg not found: skipped");
             return;
         }
-        let dir = std::env::temp_dir().join(format!("dubparty-ff-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("letsdubit-ff-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let src = dir.join("in.mkv");
         let made = ff

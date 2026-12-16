@@ -2,7 +2,7 @@
 
 Every feature tried one at a time in the real apps, built from this branch:
 two desktop apps (host "Jakub", player "Sam", each with its own profile
-folder through `DUBPARTY_DATA_DIR`), the browser client from
+folder through `LETSDUBIT_DATA_DIR`), the browser client from
 `deploy/web` (player "Ola", headless Edge with a fake microphone), and the
 relay in Docker. Pages were driven through the WebView2/Edge DevTools port
 and checked for page errors after each area.

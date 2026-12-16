@@ -1,12 +1,12 @@
 # Results: Import a video and make the playback proxy
 
 Checked in a desktop build of this branch (own profile folder through
-`DUBPARTY_DATA_DIR`), FFmpeg 7.1 from PATH, a 90-second 1080p test video.
+`LETSDUBIT_DATA_DIR`), FFmpeg 7.1 from PATH, a 90-second 1080p test video.
 
 | AC | Result |
 | --- | --- |
 | AC1 | Pass. New project opens the system picker ("Pick a video", cancelling adds nothing). The row appeared at once with "Making playback copy" and the percentage (screens/projects-copying-dark.png) |
-| AC2 | Pass. Finished in about 10 s: 1:30, Just now, Edit and Host party. The folder holds `original.mkv`, `proxy.mp4` (h264 720p + aac, 90.03 s) and `dubparty.json` (screens/projects-ready-*.png) |
+| AC2 | Pass. Finished in about 10 s: 1:30, Just now, Edit and Host party. The folder holds `original.mkv`, `proxy.mp4` (h264 720p + aac, 90.03 s) and `letsdubit.json` (screens/projects-ready-*.png) |
 | AC3 | Pass. After a restart both rows are listed, newest first |
 | AC4 | Pass. A text file named .mp4 says "Can't read this video"; Remove asks first and deletes its folder (screens/projects-remove-dark.png) |
 | AC5 | Pass in component tests (FFmpeg is installed on this PC) |
@@ -22,7 +22,7 @@ Deviations:
 
 ## Retest in the build `pnpm dev:desktop` runs (2026-12-14)
 
-Jakub asked for a thorough test, one feature at a time. Run in `target/debug/dubparty-desktop.exe` (the exe `pnpm dev:desktop` starts) with its own profile folder, driving the real Windows pickers. Videos: a 10-minute 1080p H.264 mp4 (1.1 GB), a silent MPEG-4 avi, a vertical VP9/Opus webm, a text file named .mp4 and a cut-off mp4.
+Jakub asked for a thorough test, one feature at a time. Run in `target/debug/letsdubit-desktop.exe` (the exe `pnpm dev:desktop` starts) with its own profile folder, driving the real Windows pickers. Videos: a 10-minute 1080p H.264 mp4 (1.1 GB), a silent MPEG-4 avi, a vertical VP9/Opus webm, a text file named .mp4 and a cut-off mp4.
 
 | Feature | Result |
 | --- | --- |

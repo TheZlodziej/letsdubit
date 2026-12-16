@@ -49,21 +49,21 @@ function until(p: PlayerPort, ok: (v: PlayerView) => boolean, ms = 10_000) {
 let make: MakeCore;
 
 beforeAll(async () => {
-  // Same steps as `pnpm --filter @dubparty/web wasm` (spawning pnpm needs a shell on Windows).
+  // Same steps as `pnpm --filter @letsdubit/web wasm` (spawning pnpm needs a shell on Windows).
   const dir = join(repoRoot, "client", "web", "src", "wasm");
   const steps: [string, string[]][] = [
-    ["cargo", ["build", "-p", "dubparty-wasm", "--release", "--locked", "--target", "wasm32-unknown-unknown"]],
-    ["wasm-bindgen", ["--target", "web", "--out-dir", dir, join(repoRoot, "target/wasm32-unknown-unknown/release/dubparty_wasm.wasm")]],
-    ["cargo", ["build", "-p", "dubparty-relay", "-p", "dubparty-bot"]],
+    ["cargo", ["build", "-p", "letsdubit-wasm", "--release", "--locked", "--target", "wasm32-unknown-unknown"]],
+    ["wasm-bindgen", ["--target", "web", "--out-dir", dir, join(repoRoot, "target/wasm32-unknown-unknown/release/letsdubit_wasm.wasm")]],
+    ["cargo", ["build", "-p", "letsdubit-relay", "-p", "letsdubit-bot"]],
   ];
   for (const [cmd, args] of steps) {
     const r = run(cmd, args);
     expect(r.code, r.out).toBe(0);
   }
-  const pkg = await import(pathToFileURL(join(dir, "dubparty_wasm.js")).href);
-  pkg.initSync({ module: readFileSync(join(dir, "dubparty_wasm_bg.wasm")) });
+  const pkg = await import(pathToFileURL(join(dir, "letsdubit_wasm.js")).href);
+  pkg.initSync({ module: readFileSync(join(dir, "letsdubit_wasm_bg.wasm")) });
   make = (relay, code, name) => new pkg.PlayerClient(relay, code, name);
-  await start("dubparty-relay", [], { DUBPARTY_RELAY_LISTEN: "127.0.0.1:17901" }).wait(/listening/);
+  await start("letsdubit-relay", [], { LETSDUBIT_RELAY_LISTEN: "127.0.0.1:17901" }).wait(/listening/);
 });
 
 afterAll(() => {
@@ -72,7 +72,7 @@ afterAll(() => {
 
 describe("browser player (WebAssembly) against a real relay", () => {
   it("joins, is seen by the host with a working mic, and learns when the party ends", async () => {
-    const host = start("dubparty-bot", ["host", RELAY, "Jakub"]);
+    const host = start("letsdubit-bot", ["host", RELAY, "Jakub"]);
     const [, code] = await host.wait(/code (\w{3}-\d{3})/);
 
     const ola = wasmPlayer(make, RELAY);

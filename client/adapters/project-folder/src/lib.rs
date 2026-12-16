@@ -1,14 +1,18 @@
-//! Projects on disk: `<projects folder>/<id>/` holding `dubparty.json`,
+//! Projects on disk: `<projects folder>/<id>/` holding `letsdubit.json`,
 //! `original.<ext>`, `proxy.mp4`, `script.json`, and `takes.json` with `takes/<line>.wav`.
 
-use dubparty_core::ports::{ProjectStore, TakeStore};
-use dubparty_core::take::{Take, Takes};
-use dubparty_core::clip::Clip;
-use dubparty_core::project::{Link, Project, ProjectState};
-use dubparty_core::script::{Character, Line, Script};
+use letsdubit_core::ports::{ProjectStore, TakeStore};
+use letsdubit_core::take::{Take, Takes};
+use letsdubit_core::clip::Clip;
+use letsdubit_core::project::{Link, Project, ProjectState};
+use letsdubit_core::script::{Character, Line, Script};
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
+
+const FILE: &str = "letsdubit.json";
+/// The same file, from before the app was renamed (DUB-23).
+const OLD_FILE: &str = "dubparty.json";
 
 pub struct ProjectFolder {
     root: PathBuf,
@@ -34,7 +38,7 @@ impl ProjectFolder {
 }
 
 /// explorer's "/select," argument. It only takes backslashes, and a folder
-/// given as "C:/x/projects" (as DUBPARTY_DATA_DIR may be) opened Documents.
+/// given as "C:/x/projects" (as LETSDUBIT_DATA_DIR may be) opened Documents.
 #[cfg(windows)]
 fn select_arg(path: &Path) -> String {
     format!("/select,\"{}\"", path.display().to_string().replace('/', "\\"))
@@ -260,8 +264,12 @@ impl ProjectStore for ProjectFolder {
         let mut out = vec![];
         for entry in entries.flatten() {
             let dir = entry.path();
-            // Folders without a readable dubparty.json are not projects.
-            let Ok(text) = std::fs::read_to_string(dir.join("dubparty.json")) else { continue };
+            // Saved before the rename (DUB-23): give the old file the new name.
+            if !dir.join(FILE).exists() && dir.join(OLD_FILE).is_file() {
+                let _ = std::fs::rename(dir.join(OLD_FILE), dir.join(FILE));
+            }
+            // Folders without a readable letsdubit.json are not projects.
+            let Ok(text) = std::fs::read_to_string(dir.join(FILE)) else { continue };
             let Ok(s) = serde_json::from_str::<Stored>(&text) else { continue };
             let video = if s.video.as_os_str().is_empty() { PathBuf::new() } else { dir.join(&s.video) };
             out.push(Project { id: s.id, name: s.name, source: s.source, video, length_ms: s.length_ms, edited_ms: s.edited_ms, state: state_from(&s.state),
@@ -289,9 +297,9 @@ impl ProjectStore for ProjectFolder {
         };
         let text = serde_json::to_string_pretty(&s).map_err(io::Error::other)?;
         // Write then rename, so a crash never leaves half a file.
-        let tmp = dir.join("dubparty.json.tmp");
+        let tmp = dir.join("letsdubit.json.tmp");
         std::fs::write(&tmp, text)?;
-        std::fs::rename(tmp, dir.join("dubparty.json"))
+        std::fs::rename(tmp, dir.join(FILE))
     }
 
     fn remove(&self, id: &str) -> io::Result<()> {
@@ -335,7 +343,7 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("dubparty-pf-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("letsdubit-pf-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
     }
@@ -359,7 +367,7 @@ mod tests {
         let p = Project { id: "p1".into(), name: "Zoë".into(), source: src, video, length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None };
         store.save(&p).unwrap();
         assert_eq!(store.list().unwrap(), vec![p.clone()]);
-        let json = std::fs::read_to_string(root.join("p1").join("dubparty.json")).unwrap();
+        let json = std::fs::read_to_string(root.join("p1").join("letsdubit.json")).unwrap();
         assert!(json.contains("\"video\": \"original.mkv\""), "{json}");
         assert_eq!(store.proxy_path("p1"), root.join("p1").join("proxy.mp4"));
         store.remove("p1").unwrap();
@@ -390,7 +398,7 @@ mod tests {
         let p = Project { id: "p2".into(), name: "Clip".into(), source: store.cache_path("p2", "download.mp4"), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Downloading, link: Some(link), clip: None };
         store.save(&p).unwrap();
         assert_eq!(store.list().unwrap(), vec![p]);
-        let json = std::fs::read_to_string(root.join("p2").join("dubparty.json")).unwrap();
+        let json = std::fs::read_to_string(root.join("p2").join("letsdubit.json")).unwrap();
         assert!(json.contains("\"state\": \"downloading\"") && json.contains("\"fromMs\": 1000"), "{json}");
         let _ = std::fs::remove_dir_all(root);
     }
@@ -450,7 +458,7 @@ mod tests {
     fn skips_folders_that_are_not_projects() {
         let root = scratch("skip");
         std::fs::create_dir_all(root.join("junk")).unwrap();
-        std::fs::write(root.join("junk").join("dubparty.json"), "{ nope").unwrap();
+        std::fs::write(root.join("junk").join("letsdubit.json"), "{ nope").unwrap();
         std::fs::create_dir_all(root.join("empty")).unwrap();
         assert!(ProjectFolder::new(&root).list().unwrap().is_empty());
         let _ = std::fs::remove_dir_all(root);

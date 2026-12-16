@@ -1,8 +1,8 @@
 # HTTPS entry point: the web client on /, the relay on /relay.
 # Certificates are automatic (Let's Encrypt for a public domain, a local CA for localhost).
-{$DUBPARTY_DOMAIN} {
+{$LETSDUBIT_DOMAIN} {
 	handle_path /relay* {
-		reverse_proxy {$DUBPARTY_RELAY_UPSTREAM}
+		reverse_proxy {$LETSDUBIT_RELAY_UPSTREAM}
 	}
 	handle {
 		reverse_proxy web:80

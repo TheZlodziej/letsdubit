@@ -24,6 +24,6 @@ Split and Merge (canvas toolbar), undo, waveform, detected lines (DUB-7 fills th
 ## Architecture
 
 - Core `script.rs`: `Script { characters, lines }`, `check_script(script, length_ms)`, palette, `next_character`.
-- `ProjectStore` gains `load_script` and `save_script`; the project-folder adapter keeps `script.json` (version 1) beside `dubparty.json`. A missing file is an empty script.
+- `ProjectStore` gains `load_script` and `save_script`; the project-folder adapter keeps `script.json` (version 1) beside `letsdubit.json`. A missing file is an empty script.
 - Desktop commands `project_script` and `project_script_save`; `ProjectDto` gains character and line counts.
 - UI: `ScriptPort` methods on `ProjectsPort`; `features/editor/` with the draft reducer (pure, tested), panels and `Timeline`.

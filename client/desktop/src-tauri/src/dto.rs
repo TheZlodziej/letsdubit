@@ -1,7 +1,7 @@
 //! What crosses the Tauri bridge besides the views (those come from codec-json).
 
-use dubparty_core::profile::{Profile, Theme};
-use dubparty_core::script::{Character, Line, Script};
+use letsdubit_core::profile::{Profile, Theme};
+use letsdubit_core::script::{Character, Line, Script};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize)]
@@ -75,8 +75,8 @@ pub struct ClipDto {
 }
 
 impl ProjectDto {
-    pub fn new(p: &dubparty_core::project::Project, percent: Option<u8>) -> Self {
-        use dubparty_core::project::ProjectState::*;
+    pub fn new(p: &letsdubit_core::project::Project, percent: Option<u8>) -> Self {
+        use letsdubit_core::project::ProjectState::*;
         let state = match p.state {
             Downloading => "downloading",
             Copying => "copying",
@@ -157,9 +157,9 @@ pub struct LineTakeDto {
     offset_ms: i64,
 }
 
-impl From<&dubparty_core::take::LineTake> for LineTakeDto {
-    fn from(t: &dubparty_core::take::LineTake) -> Self {
-        use dubparty_core::take::LineState::*;
+impl From<&letsdubit_core::take::LineTake> for LineTakeDto {
+    fn from(t: &letsdubit_core::take::LineTake) -> Self {
+        use letsdubit_core::take::LineState::*;
         Self {
             line: t.line.clone(),
             state: match t.state { Todo => "todo", Recorded => "recorded", Kept => "kept", Later => "later", Moved => "moved" },

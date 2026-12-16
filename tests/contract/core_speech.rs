@@ -1,16 +1,16 @@
 //! DUB-7: downloading the speech model and finding lines when a project is made, with fake tools.
 
-use dubparty_core::detect::{Turn, Word};
-use dubparty_core::ports::{Clock, Downloader, Media, Progress, ProjectStore, Speakers, SpeechToText};
-use dubparty_core::project::{Project, ProjectState};
-use dubparty_core::script::Script;
-use dubparty_core::speech::{choose, download_model, find_and_save, missing, DetectError, Hints, Step, MODEL};
+use letsdubit_core::detect::{Turn, Word};
+use letsdubit_core::ports::{Clock, Downloader, Media, Progress, ProjectStore, Speakers, SpeechToText};
+use letsdubit_core::project::{Project, ProjectState};
+use letsdubit_core::script::Script;
+use letsdubit_core::speech::{choose, download_model, find_and_save, missing, DetectError, Hints, Step, MODEL};
 use std::cell::RefCell;
 use std::io;
 use std::path::{Path, PathBuf};
 
 fn temp(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("dubparty-speech-{name}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("letsdubit-speech-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d

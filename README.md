@@ -35,7 +35,7 @@ pnpm test:e2e        # Docker-based end-to-end tests (slow)
 
 ```
 cd deploy/web
-cp .env.example .env     # optional: set DUBPARTY_WEB_PORT (default 8080)
+cp .env.example .env     # optional: set LETSDUBIT_WEB_PORT (default 8080)
 docker compose up -d --build
 ```
 
@@ -45,7 +45,7 @@ Stop and remove it with `docker compose down --rmi local`.
 
 ```
 cd deploy/server
-cp .env.example .env     # optional: set DUBPARTY_RELAY_PORT (default 7777)
+cp .env.example .env     # optional: set LETSDUBIT_RELAY_PORT (default 7777)
 docker compose up -d --build
 ```
 

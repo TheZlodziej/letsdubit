@@ -8,7 +8,7 @@ thread and sends progress events; the UI lists projects and drives the pickers.
 | --- | --- |
 | client/core/src/project.rs | `Project`, `ProjectState` (Copying, Ready, Unreadable, Unfinished), `start_import`, `finish_import`, `list_projects`, `remove_project`, `name_from_file` |
 | client/core/src/ports | `ProjectStore` (list, save, remove, copy the original in, paths), `Media` (available, length, make proxy with progress), `Clock` |
-| client/adapters/project-folder | `ProjectStore`: one folder per project with `dubparty.json` (serde_json), `original.<ext>`, `proxy.mp4` |
+| client/adapters/project-folder | `ProjectStore`: one folder per project with `letsdubit.json` (serde_json), `original.<ext>`, `proxy.mp4` |
 | client/adapters/ffmpeg | `Media` with the ffprobe and ffmpeg command-line tools (H.264 + AAC, at most 720p, faststart, `-progress`) |
 | client/adapters/system-clock | `Clock` from the system time |
 | client/desktop/src-tauri | commands `projects_list`, `project_create`, `project_retry`, `project_remove`, `projects_folder`, `projects_set_folder`; `project` event with progress; dialog plugin |
@@ -23,4 +23,4 @@ Commit order: 1. core 2. adapters 3. desktop 4. UI 5. Settings Storage.
 Decisions made without asking:
 - Proxy format: H.264 + AAC MP4, height at most 720, `+faststart`. WebView2, WKWebView, WebKitGTK and browsers all play it (the M0 spike was never run).
 - Changing the projects folder applies at once, like Regenerate, and does not move old projects.
-- FFmpeg comes from PATH (or `DUBPARTY_FFMPEG_DIR`) until bundling is done.
+- FFmpeg comes from PATH (or `LETSDUBIT_FFMPEG_DIR`) until bundling is done.

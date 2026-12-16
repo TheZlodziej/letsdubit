@@ -1,6 +1,6 @@
 //! AC7, AC8: names and lobby codes.
 
-use dubparty_protocol::{display_code, name_key, normalize_code, validate_name, NameError, CODE_LEN, MAX_PLAYERS};
+use letsdubit_protocol::{display_code, name_key, normalize_code, validate_name, NameError, CODE_LEN, MAX_PLAYERS};
 
 #[test]
 fn names_are_trimmed_and_limited() {

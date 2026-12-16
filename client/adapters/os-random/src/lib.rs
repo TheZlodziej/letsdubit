@@ -1,6 +1,6 @@
 //! Random bytes from the operating system.
 
-use dubparty_core::ports::Random;
+use letsdubit_core::ports::Random;
 
 pub struct OsRandom;
 

@@ -1,6 +1,6 @@
 //! AC1-AC3: every frame round-trips; bad input is an error, never a panic.
 
-use dubparty_protocol::{ClientFrame, DecodeError, Device, ErrorCode, PlayerInfo, RelayFrame, Route, MAX_FRAME, VERSION};
+use letsdubit_protocol::{ClientFrame, DecodeError, Device, ErrorCode, PlayerInfo, RelayFrame, Route, MAX_FRAME, VERSION};
 
 fn client_frames() -> Vec<ClientFrame> {
     vec![

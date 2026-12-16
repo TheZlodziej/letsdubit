@@ -1,11 +1,11 @@
 //! The local server (DUB-22): the relay, run inside the app on a port the host picks,
 //! with who is connected, disconnecting them, and a log.
 
-use dubparty_protocol::Device;
-use dubparty_relay::adapters::addresses::{share_urls, this_computer};
-use dubparty_relay::adapters::{random::OsRandom, ws::WsListener};
-use dubparty_relay::rooms::{Hub, HOST_AWAY_LIMIT};
-use dubparty_relay::{serve_owned, Control, Role};
+use letsdubit_protocol::Device;
+use letsdubit_relay::adapters::addresses::{share_urls, this_computer};
+use letsdubit_relay::adapters::{random::OsRandom, ws::WsListener};
+use letsdubit_relay::rooms::{Hub, HOST_AWAY_LIMIT};
+use letsdubit_relay::{serve_owned, Control, Role};
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};

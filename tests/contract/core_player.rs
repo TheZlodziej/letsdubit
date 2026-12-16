@@ -3,10 +3,10 @@
 #[path = "support/table_codec.rs"]
 mod table_codec;
 
-use dubparty_core::game::{GameMessage, Person};
-use dubparty_core::player::{EndReason, JoinError, PlayerSession, PlayerStatus};
-use dubparty_core::session::{Effect, Session};
-use dubparty_protocol::{ClientFrame, Device, ErrorCode, RelayFrame, Route};
+use letsdubit_core::game::{GameMessage, Person};
+use letsdubit_core::player::{EndReason, JoinError, PlayerSession, PlayerStatus};
+use letsdubit_core::session::{Effect, Session};
+use letsdubit_protocol::{ClientFrame, Device, ErrorCode, RelayFrame, Route};
 use std::time::Duration;
 use table_codec::{deliver, sent_message, TableCodec};
 

@@ -3,8 +3,8 @@ import { run } from "./helpers";
 import { pingOnce } from "./ws";
 
 const port = "17777";
-const env = { DUBPARTY_RELAY_PORT: port };
-const compose = ["compose", "-f", "deploy/server/compose.yaml", "-p", "dubparty-e2e-server"];
+const env = { LETSDUBIT_RELAY_PORT: port };
+const compose = ["compose", "-f", "deploy/server/compose.yaml", "-p", "letsdubit-e2e-server"];
 
 describe("server compose", () => {
   afterAll(() => {
@@ -18,12 +18,12 @@ describe("server compose", () => {
     expect(ps.out.trim()).toBe("healthy");
   });
 
-  it("answers ping on DUBPARTY_RELAY_PORT", async () => {
+  it("answers ping on LETSDUBIT_RELAY_PORT", async () => {
     expect(await pingOnce(`ws://localhost:${port}`)).toBe("pong");
   });
 
   it("runs as a non-root user", () => {
-    const id = run("docker", [...compose, "exec", "-T", "relay", "/dubparty-relay", "whoami"], env);
+    const id = run("docker", [...compose, "exec", "-T", "relay", "/letsdubit-relay", "whoami"], env);
     expect(id.code, id.out).toBe(0);
     expect(id.out.trim()).not.toBe("0");
   });

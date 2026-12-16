@@ -1,7 +1,7 @@
 //! Downloader over HTTPS with ureq; archives are unpacked by the system's tar
 //! (Windows 10 and later ship bsdtar, which also reads .zip and .tar.bz2).
 
-use dubparty_core::ports::Downloader;
+use letsdubit_core::ports::Downloader;
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::Command;
@@ -73,7 +73,7 @@ mod tests {
     }
 
     fn scratch(name: &str) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("dubparty-http-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("letsdubit-http-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d

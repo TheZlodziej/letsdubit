@@ -1,21 +1,21 @@
 //! DUB-5 AC1, AC2, AC4, AC5: a host and players, each a core session on the
 //! runtime, through the real relay over WebSockets.
 
-use dubparty_codec_json::JsonCodec;
-use dubparty_core::host::{HostSession, LobbyView, Status};
-use dubparty_core::player::{EndReason, JoinError, PlayerSession, PlayerStatus, PlayerView};
-use dubparty_protocol::Device;
-use dubparty_relay::adapters::{random::OsRandom, ws::WsListener};
-use dubparty_relay::rooms::{Hub, HOST_AWAY_LIMIT};
-use dubparty_relay_ws::WsConnector;
-use dubparty_runtime::{channel, run, Handle};
+use letsdubit_codec_json::JsonCodec;
+use letsdubit_core::host::{HostSession, LobbyView, Status};
+use letsdubit_core::player::{EndReason, JoinError, PlayerSession, PlayerStatus, PlayerView};
+use letsdubit_protocol::Device;
+use letsdubit_relay::adapters::{random::OsRandom, ws::WsListener};
+use letsdubit_relay::rooms::{Hub, HOST_AWAY_LIMIT};
+use letsdubit_relay_ws::WsConnector;
+use letsdubit_runtime::{channel, run, Handle};
 use std::time::Duration;
 use tokio::sync::watch;
 
 async fn relay() -> String {
     let listener = WsListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}", listener.local_addr());
-    tokio::spawn(dubparty_relay::serve(listener, Hub::new(OsRandom, HOST_AWAY_LIMIT)));
+    tokio::spawn(letsdubit_relay::serve(listener, Hub::new(OsRandom, HOST_AWAY_LIMIT)));
     url
 }
 

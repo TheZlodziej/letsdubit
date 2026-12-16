@@ -4,7 +4,7 @@
 use crate::game::GameMessage;
 use crate::profile::Profile;
 use crate::project::Project;
-use dubparty_protocol::{ClientFrame, RelayFrame};
+use letsdubit_protocol::{ClientFrame, RelayFrame};
 use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};

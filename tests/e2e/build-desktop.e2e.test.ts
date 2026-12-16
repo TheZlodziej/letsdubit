@@ -4,7 +4,7 @@ import { existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { leftoverDockerObjects, repoRoot, runAsync, strayPaths } from "./helpers";
 
-const BUILD_LABEL = "org.dubparty.build";
+const BUILD_LABEL = "org.letsdubit.build";
 const out = (os: string) => join(repoRoot, "dist", "desktop", os);
 
 function build(...flags: ("linux" | "windows" | "bogus")[]) {

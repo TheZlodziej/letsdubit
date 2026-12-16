@@ -1,7 +1,7 @@
 //! DUB-4 AC2: profile rules, checked against the same cases as the UI.
 
-use dubparty_core::profile::{check_name, check_relay, check_web, join_link, Profile, ProfileError, RelayError, Theme, WebError};
-use dubparty_protocol::NameError;
+use letsdubit_core::profile::{check_name, check_relay, check_web, join_link, Profile, ProfileError, RelayError, Theme, WebError};
+use letsdubit_protocol::NameError;
 use serde_json::Value;
 
 fn cases() -> Value {

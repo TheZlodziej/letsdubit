@@ -1,6 +1,6 @@
 //! Downloads part of a linked video with the yt-dlp program.
 
-use dubparty_core::ports::{LinkInfo, Progress, VideoSource};
+use letsdubit_core::ports::{LinkInfo, Progress, VideoSource};
 use std::ffi::OsString;
 use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};

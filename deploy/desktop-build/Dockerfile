@@ -29,8 +29,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY client/ui/package.json client/ui/
 COPY client/web/package.json client/web/
 COPY client/desktop/package.json client/desktop/
-RUN --mount=type=cache,id=dubparty-pnpm,target=/root/.local/share/pnpm/store \
-    pnpm install --frozen-lockfile --filter @dubparty/desktop...
+RUN --mount=type=cache,id=letsdubit-pnpm,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile --filter @letsdubit/desktop...
 COPY Cargo.toml Cargo.lock ./
 COPY client client
 COPY shared shared
@@ -47,8 +47,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY client/ui/package.json client/ui/
 COPY client/web/package.json client/web/
 COPY client/desktop/package.json client/desktop/
-RUN --mount=type=cache,id=dubparty-pnpm,target=/root/.local/share/pnpm/store \
-    pnpm install --frozen-lockfile --filter @dubparty/desktop...
+RUN --mount=type=cache,id=letsdubit-pnpm,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile --filter @letsdubit/desktop...
 COPY Cargo.toml Cargo.lock ./
 COPY client client
 COPY shared shared
@@ -59,21 +59,21 @@ COPY tests/bot tests/bot
 FROM source-linux AS build-linux
 ENV APPIMAGE_EXTRACT_AND_RUN=1
 # Where Copy browser link points (the web client); empty = the relay's server.
-ARG DUBPARTY_WEB_URL=""
-ENV DUBPARTY_WEB_URL=${DUBPARTY_WEB_URL}
-RUN --mount=type=cache,id=dubparty-cargo-registry,target=/usr/local/cargo/registry \
-    --mount=type=cache,id=dubparty-target-linux,target=/repo/target \
-    pnpm --filter @dubparty/desktop exec tauri build --bundles appimage,deb \
+ARG LETSDUBIT_WEB_URL=""
+ENV LETSDUBIT_WEB_URL=${LETSDUBIT_WEB_URL}
+RUN --mount=type=cache,id=letsdubit-cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=letsdubit-target-linux,target=/repo/target \
+    pnpm --filter @letsdubit/desktop exec tauri build --bundles appimage,deb \
     && mkdir /out \
     && cp target/release/bundle/appimage/*.AppImage target/release/bundle/deb/*.deb /out/
 
 FROM source-windows AS build-windows
-ARG DUBPARTY_WEB_URL=""
-ENV DUBPARTY_WEB_URL=${DUBPARTY_WEB_URL}
-RUN --mount=type=cache,id=dubparty-cargo-registry-windows,target=/usr/local/cargo/registry \
-    --mount=type=cache,id=dubparty-xwin,target=/root/.cache/cargo-xwin \
-    --mount=type=cache,id=dubparty-target-windows,target=/repo/target \
-    pnpm --filter @dubparty/desktop exec tauri build --runner cargo-xwin \
+ARG LETSDUBIT_WEB_URL=""
+ENV LETSDUBIT_WEB_URL=${LETSDUBIT_WEB_URL}
+RUN --mount=type=cache,id=letsdubit-cargo-registry-windows,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=letsdubit-xwin,target=/root/.cache/cargo-xwin \
+    --mount=type=cache,id=letsdubit-target-windows,target=/repo/target \
+    pnpm --filter @letsdubit/desktop exec tauri build --runner cargo-xwin \
       --target x86_64-pc-windows-msvc --bundles nsis \
     && mkdir /out \
     && cp target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe /out/

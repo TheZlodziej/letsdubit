@@ -1,5 +1,5 @@
 [package]
-name = "dubparty-profile-file"
+name = "letsdubit-profile-file"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
@@ -7,6 +7,6 @@ publish.workspace = true
 
 # ProfileStore as a JSON file (serde_json).
 [dependencies]
-dubparty-core = { path = "../../core" }
+letsdubit-core = { path = "../../core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

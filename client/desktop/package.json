@@ -1,5 +1,5 @@
 {
-  "name": "@dubparty/desktop",
+  "name": "@letsdubit/desktop",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +10,7 @@
     "dev:frontend": "vite"
   },
   "dependencies": {
-    "@dubparty/ui": "workspace:*",
+    "@letsdubit/ui": "workspace:*",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

@@ -3,14 +3,14 @@ import { run } from "./helpers";
 import { pingOnce } from "./ws";
 
 const env = {
-  DUBPARTY_DOMAIN: "localhost",
-  DUBPARTY_HTTP_PORT: "18081",
-  DUBPARTY_HTTPS_PORT: "18443",
-  DUBPARTY_RELAY_PORT: "17778",
-  DUBPARTY_RELAY_UPSTREAM: "host.docker.internal:17778",
+  LETSDUBIT_DOMAIN: "localhost",
+  LETSDUBIT_HTTP_PORT: "18081",
+  LETSDUBIT_HTTPS_PORT: "18443",
+  LETSDUBIT_RELAY_PORT: "17778",
+  LETSDUBIT_RELAY_UPSTREAM: "host.docker.internal:17778",
 };
-const server = ["compose", "-f", "deploy/server/compose.yaml", "-p", "dubparty-e2e-https-relay"];
-const web = ["compose", "-f", "deploy/web/compose.yaml", "-p", "dubparty-e2e-https-web", "--profile", "https"];
+const server = ["compose", "-f", "deploy/server/compose.yaml", "-p", "letsdubit-e2e-https-relay"];
+const web = ["compose", "-f", "deploy/web/compose.yaml", "-p", "letsdubit-e2e-https-web", "--profile", "https"];
 
 describe("web client over HTTPS", () => {
   beforeAll(() => {
@@ -29,12 +29,12 @@ describe("web client over HTTPS", () => {
   });
 
   it("serves the web page on https", async () => {
-    const res = await fetch(`https://localhost:${env.DUBPARTY_HTTPS_PORT}/`);
+    const res = await fetch(`https://localhost:${env.LETSDUBIT_HTTPS_PORT}/`);
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('<div id="root">');
   });
 
   it("proxies wss /relay to the relay", async () => {
-    expect(await pingOnce(`wss://localhost:${env.DUBPARTY_HTTPS_PORT}/relay`)).toBe("pong");
+    expect(await pingOnce(`wss://localhost:${env.LETSDUBIT_HTTPS_PORT}/relay`)).toBe("pong");
   });
 });

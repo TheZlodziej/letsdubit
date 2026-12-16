@@ -1,10 +1,10 @@
 //! DUB-22 AC6, AC7: the local server's owner sees who is connected, can disconnect
 //! them, and gets a log of what happened.
 
-use dubparty_protocol::{ClientFrame, Device, RelayFrame};
-use dubparty_relay::adapters::{random::OsRandom, ws::WsListener};
-use dubparty_relay::rooms::{Hub, HOST_AWAY_LIMIT};
-use dubparty_relay::{serve_owned, Control, Role};
+use letsdubit_protocol::{ClientFrame, Device, RelayFrame};
+use letsdubit_relay::adapters::{random::OsRandom, ws::WsListener};
+use letsdubit_relay::rooms::{Hub, HOST_AWAY_LIMIT};
+use letsdubit_relay::{serve_owned, Control, Role};
 use futures_util::{SinkExt, StreamExt};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

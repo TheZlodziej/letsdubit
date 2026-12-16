@@ -1,7 +1,7 @@
 //! Messages between the host and players, carried inside the relay's
 //! Send/Deliver frames. Encoded by a `Codec` (JSON on every platform).
 
-use dubparty_protocol::{Device, PeerId};
+use letsdubit_protocol::{Device, PeerId};
 
 /// Someone in the lobby other than the host, as everyone sees them.
 #[derive(Debug, Clone, PartialEq, Eq)]

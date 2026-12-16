@@ -35,7 +35,7 @@ importers:
 
   client/desktop:
     dependencies:
-      '@dubparty/ui':
+      '@letsdubit/ui':
         specifier: workspace:*
         version: link:../ui
       react:
@@ -78,7 +78,7 @@ importers:
 
   client/web:
     dependencies:
-      '@dubparty/ui':
+      '@letsdubit/ui':
         specifier: workspace:*
         version: link:../ui
       react:

@@ -1,7 +1,7 @@
 //! The host's side of a lobby, as a state machine without any I/O: the
 //! runner feeds it events and carries out the `Effect`s it returns.
 
-use dubparty_protocol::{display_code, ClientFrame, ErrorCode, Payload, RelayFrame, Route, HOST};
+use letsdubit_protocol::{display_code, ClientFrame, ErrorCode, Payload, RelayFrame, Route, HOST};
 
 use crate::game::{GameMessage, Person};
 use crate::ports::Codec;

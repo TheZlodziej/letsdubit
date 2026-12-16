@@ -19,7 +19,7 @@ Programs bundled with the app as Tauri sidecars (`bundle.externalBin`), next to 
 - `deno.exe` (MIT): yt-dlp needs a JavaScript runtime to solve YouTube's challenges (yt-dlp wiki, EJS).
 - `ffmpeg.exe`, `ffprobe.exe` (LGPL build): used by yt-dlp to cut and join, and by the app as before. `THIRD-PARTY.txt` ships with the app, crediting each program and linking FFmpeg's source.
 
-`pnpm sidecars` fetches them into `client/desktop/src-tauri/binaries` (git-ignored) before a build. A debug build takes yt-dlp and Deno from that folder, and FFmpeg from PATH (or `DUBPARTY_FFMPEG_DIR`); without them it falls back to PATH.
+`pnpm sidecars` fetches them into `client/desktop/src-tauri/binaries` (git-ignored) before a build. A debug build takes yt-dlp and Deno from that folder, and FFmpeg from PATH (or `LETSDUBIT_FFMPEG_DIR`); without them it falls back to PATH.
 
 yt-dlp breaks when YouTube changes. On first use the app copies yt-dlp into `<data>/tools`; when a download fails it runs `yt-dlp -U` there once and tries again. New app versions bring a fresh copy.
 

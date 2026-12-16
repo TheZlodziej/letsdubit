@@ -1,17 +1,17 @@
 //! The client's WebSocket adapter against the real relay.
 
-use dubparty_core::ports::{FrameReceiver, FrameSender, RelayConnector};
-use dubparty_protocol::{ClientFrame, RelayFrame};
-use dubparty_relay::adapters::{random::OsRandom, ws::WsListener};
-use dubparty_relay::rooms::{Hub, HOST_AWAY_LIMIT};
-use dubparty_relay_ws::WsConnector;
+use letsdubit_core::ports::{FrameReceiver, FrameSender, RelayConnector};
+use letsdubit_protocol::{ClientFrame, RelayFrame};
+use letsdubit_relay::adapters::{random::OsRandom, ws::WsListener};
+use letsdubit_relay::rooms::{Hub, HOST_AWAY_LIMIT};
+use letsdubit_relay_ws::WsConnector;
 use std::time::Duration;
 
 #[tokio::test]
 async fn creates_a_lobby_through_the_adapter() {
     let listener = WsListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}", listener.local_addr());
-    tokio::spawn(dubparty_relay::serve(listener, Hub::new(OsRandom, HOST_AWAY_LIMIT)));
+    tokio::spawn(letsdubit_relay::serve(listener, Hub::new(OsRandom, HOST_AWAY_LIMIT)));
 
     let (mut tx, mut rx) = WsConnector.connect(&url).await.expect("connect");
     tx.send(ClientFrame::CreateLobby { install_id: "dp-test".into(), host_name: "Host".into() }).await.unwrap();

@@ -30,7 +30,7 @@ for os in "${targets[@]}"; do
   dest="$root/dist/desktop/$os"
   rm -rf "$dest"
   echo "Building $os installers..."
-  if ! docker build -f "$root/deploy/desktop-build/Dockerfile" --target "$os" --build-arg "DUBPARTY_WEB_URL=$web_url" --output "type=local,dest=$dest" "$root"; then
+  if ! docker build -f "$root/deploy/desktop-build/Dockerfile" --target "$os" --build-arg "LETSDUBIT_WEB_URL=$web_url" --output "type=local,dest=$dest" "$root"; then
     rm -rf "$dest"
     echo "Build for $os failed."
     exit 1

@@ -938,189 +938,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dubparty-bot"
-version = "0.1.0"
-dependencies = [
- "dubparty-codec-json",
- "dubparty-core",
- "dubparty-protocol",
- "dubparty-relay-ws",
- "dubparty-runtime",
- "tokio",
-]
-
-[[package]]
-name = "dubparty-codec-json"
-version = "0.1.0"
-dependencies = [
- "dubparty-core",
- "dubparty-protocol",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "dubparty-core"
-version = "0.1.0"
-dependencies = [
- "dubparty-protocol",
- "serde_json",
-]
-
-[[package]]
-name = "dubparty-desktop"
-version = "0.1.0"
-dependencies = [
- "arboard",
- "dubparty-codec-json",
- "dubparty-core",
- "dubparty-ffmpeg",
- "dubparty-http-download",
- "dubparty-os-random",
- "dubparty-profile-file",
- "dubparty-project-folder",
- "dubparty-protocol",
- "dubparty-relay",
- "dubparty-relay-ws",
- "dubparty-runtime",
- "dubparty-sherpa",
- "dubparty-system-clock",
- "dubparty-whisper",
- "dubparty-yt-dlp",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tokio",
-]
-
-[[package]]
-name = "dubparty-ffmpeg"
-version = "0.1.0"
-dependencies = [
- "dubparty-core",
-]
-
-[[package]]
-name = "dubparty-http-download"
-version = "0.1.0"
-dependencies = [
- "dubparty-core",
- "ureq",
-]
-
-[[package]]
-name = "dubparty-os-random"
-version = "0.1.0"
-dependencies = [
- "dubparty-core",
- "getrandom 0.3.4",
-]
-
-[[package]]
-name = "dubparty-profile-file"
-version = "0.1.0"
-dependencies = [
- "dubparty-core",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "dubparty-project-folder"
-version = "0.1.0"
-dependencies = [
- "dubparty-core",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "dubparty-protocol"
-version = "0.1.0"
-
-[[package]]
-name = "dubparty-relay"
-version = "0.1.0"
-dependencies = [
- "dubparty-protocol",
- "futures-util",
- "getrandom 0.3.4",
- "socket2",
- "tokio",
- "tokio-tungstenite",
-]
-
-[[package]]
-name = "dubparty-relay-ws"
-version = "0.1.0"
-dependencies = [
- "dubparty-core",
- "dubparty-protocol",
- "dubparty-relay",
- "futures-util",
- "rustls",
- "tokio",
- "tokio-tungstenite",
-]
-
-[[package]]
-name = "dubparty-runtime"
-version = "0.1.0"
-dependencies = [
- "dubparty-codec-json",
- "dubparty-core",
- "dubparty-protocol",
- "dubparty-relay",
- "dubparty-relay-ws",
- "tokio",
-]
-
-[[package]]
-name = "dubparty-sherpa"
-version = "0.1.0"
-dependencies = [
- "dubparty-core",
- "sherpa-onnx",
-]
-
-[[package]]
-name = "dubparty-system-clock"
-version = "0.1.0"
-dependencies = [
- "dubparty-core",
-]
-
-[[package]]
-name = "dubparty-wasm"
-version = "0.1.0"
-dependencies = [
- "dubparty-codec-json",
- "dubparty-core",
- "dubparty-protocol",
- "serde",
- "serde_json",
- "wasm-bindgen",
-]
-
-[[package]]
-name = "dubparty-whisper"
-version = "0.1.0"
-dependencies = [
- "dubparty-core",
- "whisper-rs",
-]
-
-[[package]]
-name = "dubparty-yt-dlp"
-version = "0.1.0"
-dependencies = [
- "dubparty-core",
- "serde_json",
-]
-
-[[package]]
 name = "dunce"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2258,6 +2075,189 @@ checksum = "0fbe853b403ae61a04233030ae8a79d94975281ed9770a1f9e246732b534b28d"
 dependencies = [
  "bitflags 2.13.2",
  "serde",
+]
+
+[[package]]
+name = "letsdubit-bot"
+version = "0.1.0"
+dependencies = [
+ "letsdubit-codec-json",
+ "letsdubit-core",
+ "letsdubit-protocol",
+ "letsdubit-relay-ws",
+ "letsdubit-runtime",
+ "tokio",
+]
+
+[[package]]
+name = "letsdubit-codec-json"
+version = "0.1.0"
+dependencies = [
+ "letsdubit-core",
+ "letsdubit-protocol",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "letsdubit-core"
+version = "0.1.0"
+dependencies = [
+ "letsdubit-protocol",
+ "serde_json",
+]
+
+[[package]]
+name = "letsdubit-desktop"
+version = "0.1.0"
+dependencies = [
+ "arboard",
+ "letsdubit-codec-json",
+ "letsdubit-core",
+ "letsdubit-ffmpeg",
+ "letsdubit-http-download",
+ "letsdubit-os-random",
+ "letsdubit-profile-file",
+ "letsdubit-project-folder",
+ "letsdubit-protocol",
+ "letsdubit-relay",
+ "letsdubit-relay-ws",
+ "letsdubit-runtime",
+ "letsdubit-sherpa",
+ "letsdubit-system-clock",
+ "letsdubit-whisper",
+ "letsdubit-yt-dlp",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tokio",
+]
+
+[[package]]
+name = "letsdubit-ffmpeg"
+version = "0.1.0"
+dependencies = [
+ "letsdubit-core",
+]
+
+[[package]]
+name = "letsdubit-http-download"
+version = "0.1.0"
+dependencies = [
+ "letsdubit-core",
+ "ureq",
+]
+
+[[package]]
+name = "letsdubit-os-random"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "letsdubit-core",
+]
+
+[[package]]
+name = "letsdubit-profile-file"
+version = "0.1.0"
+dependencies = [
+ "letsdubit-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "letsdubit-project-folder"
+version = "0.1.0"
+dependencies = [
+ "letsdubit-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "letsdubit-protocol"
+version = "0.1.0"
+
+[[package]]
+name = "letsdubit-relay"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "getrandom 0.3.4",
+ "letsdubit-protocol",
+ "socket2",
+ "tokio",
+ "tokio-tungstenite",
+]
+
+[[package]]
+name = "letsdubit-relay-ws"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "letsdubit-core",
+ "letsdubit-protocol",
+ "letsdubit-relay",
+ "rustls",
+ "tokio",
+ "tokio-tungstenite",
+]
+
+[[package]]
+name = "letsdubit-runtime"
+version = "0.1.0"
+dependencies = [
+ "letsdubit-codec-json",
+ "letsdubit-core",
+ "letsdubit-protocol",
+ "letsdubit-relay",
+ "letsdubit-relay-ws",
+ "tokio",
+]
+
+[[package]]
+name = "letsdubit-sherpa"
+version = "0.1.0"
+dependencies = [
+ "letsdubit-core",
+ "sherpa-onnx",
+]
+
+[[package]]
+name = "letsdubit-system-clock"
+version = "0.1.0"
+dependencies = [
+ "letsdubit-core",
+]
+
+[[package]]
+name = "letsdubit-wasm"
+version = "0.1.0"
+dependencies = [
+ "letsdubit-codec-json",
+ "letsdubit-core",
+ "letsdubit-protocol",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "letsdubit-whisper"
+version = "0.1.0"
+dependencies = [
+ "letsdubit-core",
+ "whisper-rs",
+]
+
+[[package]]
+name = "letsdubit-yt-dlp"
+version = "0.1.0"
+dependencies = [
+ "letsdubit-core",
+ "serde_json",
 ]
 
 [[package]]

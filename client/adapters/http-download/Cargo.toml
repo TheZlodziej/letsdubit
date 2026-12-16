@@ -1,5 +1,5 @@
 [package]
-name = "dubparty-http-download"
+name = "letsdubit-http-download"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
@@ -7,5 +7,5 @@ publish.workspace = true
 
 # Downloader over HTTPS (ureq); archives are unpacked by the system's tar.
 [dependencies]
-dubparty-core = { path = "../../core" }
+letsdubit-core = { path = "../../core" }
 ureq = "2"

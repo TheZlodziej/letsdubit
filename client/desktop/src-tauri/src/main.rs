@@ -4,36 +4,37 @@
 // Hide the extra console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod carry_over;
 mod dto;
 mod local_server;
 
 use dto::{DraftDto, ProfileDto, ProjectDto, ScriptDto};
-use dubparty_codec_json::views::{LobbyJson, PlayerJson};
-use dubparty_codec_json::JsonCodec;
-use dubparty_core::host::HostSession;
-use dubparty_core::player::PlayerSession;
-use dubparty_core::ports::{ProfileStore, ProjectStore};
-use dubparty_core::script::{save_script, SaveScriptError, Script, ScriptError};
-use dubparty_core::take::{keep_take, leave_for_later, line_takes, move_take, save_take, TakeError};
-use dubparty_core::profile::{check_relay, new_computer_id, save_profile, Profile, SaveError};
-use dubparty_core::clip::ClipError;
-use dubparty_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
-use dubparty_ffmpeg::Ffmpeg;
-use dubparty_project_folder::ProjectFolder;
-use dubparty_system_clock::SystemClock;
-use dubparty_core::session::Session;
-use dubparty_os_random::OsRandom;
-use dubparty_profile_file::ProfileFile;
-use dubparty_protocol::Device;
-use dubparty_relay_ws::WsConnector;
-use dubparty_runtime::{channel, run, Handle};
-use dubparty_core::speech::{add_own, choose, chosen, download_model, find_and_save, missing, model_bytes, models, ready, remove_model, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
-use dubparty_http_download::Http;
-use dubparty_sherpa::Diarization;
-use dubparty_whisper::Whisper;
-use dubparty_yt_dlp::YtDlp;
-use dubparty_core::ports::VideoSource;
-use dubparty_core::youtube::{check_part, parse_link, PartError};
+use letsdubit_codec_json::views::{LobbyJson, PlayerJson};
+use letsdubit_codec_json::JsonCodec;
+use letsdubit_core::host::HostSession;
+use letsdubit_core::player::PlayerSession;
+use letsdubit_core::ports::{ProfileStore, ProjectStore};
+use letsdubit_core::script::{save_script, SaveScriptError, Script, ScriptError};
+use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, save_take, TakeError};
+use letsdubit_core::profile::{check_relay, new_computer_id, save_profile, Profile, SaveError};
+use letsdubit_core::clip::ClipError;
+use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
+use letsdubit_ffmpeg::Ffmpeg;
+use letsdubit_project_folder::ProjectFolder;
+use letsdubit_system_clock::SystemClock;
+use letsdubit_core::session::Session;
+use letsdubit_os_random::OsRandom;
+use letsdubit_profile_file::ProfileFile;
+use letsdubit_protocol::Device;
+use letsdubit_relay_ws::WsConnector;
+use letsdubit_runtime::{channel, run, Handle};
+use letsdubit_core::speech::{add_own, choose, chosen, download_model, find_and_save, missing, model_bytes, models, ready, remove_model, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
+use letsdubit_http_download::Http;
+use letsdubit_sherpa::Diarization;
+use letsdubit_whisper::Whisper;
+use letsdubit_yt_dlp::YtDlp;
+use letsdubit_core::ports::VideoSource;
+use letsdubit_core::youtube::{check_part, parse_link, PartError};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -75,9 +76,9 @@ fn bundled(name: &str) -> Option<PathBuf> {
     (cfg!(debug_assertions) && dev.exists()).then_some(dev)
 }
 
-/// FFmpeg: DUBPARTY_FFMPEG_DIR, else the copy shipped with the app, else PATH.
+/// FFmpeg: LETSDUBIT_FFMPEG_DIR, else the copy shipped with the app, else PATH.
 fn ffmpeg_dir() -> Option<PathBuf> {
-    match std::env::var_os("DUBPARTY_FFMPEG_DIR") {
+    match std::env::var_os("LETSDUBIT_FFMPEG_DIR") {
         Some(d) if !d.is_empty() => Some(d.into()),
         // Only next to the exe: the fetched copies have the target in their names.
         _ => bundled("ffmpeg").filter(|p| p.file_stem().is_some_and(|n| n == "ffmpeg")).and_then(|p| p.parent().map(PathBuf::from)),
@@ -115,10 +116,10 @@ impl AppState {
 }
 
 /// Copy browser link's default base, set when building the app
-/// (DUBPARTY_WEB_URL); Settings can change it. Debug builds default to the
+/// (LETSDUBIT_WEB_URL); Settings can change it. Debug builds default to the
 /// local web client; a release built without it links to the relay's server
 /// when the relay sits under /relay.
-const WEB_URL: &str = match option_env!("DUBPARTY_WEB_URL") {
+const WEB_URL: &str = match option_env!("LETSDUBIT_WEB_URL") {
     Some(url) => url,
     None if cfg!(debug_assertions) => "http://localhost:8080",
     None => "",
@@ -325,7 +326,7 @@ fn project_script_save(state: State<AppState>, id: String, script: ScriptDto) ->
 
 type TakesResult = Result<Vec<dto::LineTakeDto>, String>;
 
-fn takes_answer(r: Result<Vec<dubparty_core::take::LineTake>, TakeError>) -> TakesResult {
+fn takes_answer(r: Result<Vec<letsdubit_core::take::LineTake>, TakeError>) -> TakesResult {
     match r {
         Ok(v) => Ok(v.iter().map(dto::LineTakeDto::from).collect()),
         Err(TakeError::NoSuchLine) => Err("That line is gone. Open Dub alone again.".into()),
@@ -655,13 +656,13 @@ fn project_rename(state: State<AppState>, id: String, name: String) -> Result<Pr
 
 #[tauri::command]
 fn project_reveal(state: State<AppState>, id: String) -> Result<(), String> {
-    dubparty_project_folder::reveal(&state.store().folder_of(&id)).map_err(|e| format!("Can't show the folder: {e}"))
+    letsdubit_project_folder::reveal(&state.store().folder_of(&id)).map_err(|e| format!("Can't show the folder: {e}"))
 }
 
 /// The playback copy, for the editor's player.
 #[tauri::command]
 fn project_video(state: State<AppState>, id: String) -> Result<String, String> {
-    let path = dubparty_core::ports::ProjectStore::proxy_path(&state.store(), &id);
+    let path = letsdubit_core::ports::ProjectStore::proxy_path(&state.store(), &id);
     if path.exists() { Ok(path.display().to_string()) } else { Err("The playback copy is missing. Try again from Projects.".into()) }
 }
 
@@ -805,13 +806,24 @@ fn spawn<S: Session + Send + 'static, V: serde::Serialize + Clone + Send + 'stat
 
 fn main() {
     // A playback copy in progress must stop when the app closes.
-    if let Err(e) = dubparty_ffmpeg::end_with_app() {
+    if let Err(e) = letsdubit_ffmpeg::end_with_app() {
         eprintln!("can't tie FFmpeg to the app: {e}");
+    }
+    // DUB-23: bring the data kept under the app's old name along (the profile and
+    // projects, and the webview's saved settings). Test runs set their own folder.
+    if std::env::var_os("LETSDUBIT_DATA_DIR").is_none() {
+        for base in ["APPDATA", "LOCALAPPDATA"] {
+            if let Some(dir) = std::env::var_os(base) {
+                if let Err(e) = carry_over::carry_over(std::path::Path::new(&dir)) {
+                    eprintln!("can't move the old {base} folder: {e}");
+                }
+            }
+        }
     }
     let app = tauri::Builder::default()
         .setup(|app| {
-            // DUBPARTY_DATA_DIR keeps test runs away from your own profile.
-            let data = match std::env::var_os("DUBPARTY_DATA_DIR") {
+            // LETSDUBIT_DATA_DIR keeps test runs away from your own profile.
+            let data = match std::env::var_os("LETSDUBIT_DATA_DIR") {
                 Some(dir) => dir.into(),
                 None => app.path().app_data_dir()?,
             };

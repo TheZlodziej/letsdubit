@@ -15,7 +15,7 @@ const UI = "http://localhost:1420";
 // Its own target folder, so a running copy of the app does not lock the build.
 const target = join(repoRoot, "target", "e2e-desktop");
 const children: ChildProcess[] = [];
-const scratch = mkdtempSync(join(tmpdir(), "dubparty-e2e-"));
+const scratch = mkdtempSync(join(tmpdir(), "letsdubit-e2e-"));
 
 const up = async (url: string) => fetch(url).then((r) => r.ok, () => false);
 async function until<T>(get: () => Promise<T | undefined>, what: string, ms = 60_000): Promise<T> {
@@ -57,7 +57,7 @@ async function devtools() {
 
 describe.runIf(windows)("the real desktop app opens every tab", () => {
   beforeAll(async () => {
-    const built = run("cargo", ["build", "-q", "-p", "dubparty-desktop"], { CARGO_TARGET_DIR: target });
+    const built = run("cargo", ["build", "-q", "-p", "letsdubit-desktop"], { CARGO_TARGET_DIR: target });
     expect(built.code, built.out).toBe(0);
     if (!(await up(UI))) {
       const vite = spawn("pnpm", ["--dir", "client/desktop", "exec", "vite", "--port", "1420", "--strictPort"], { cwd: repoRoot, shell: true });
@@ -69,9 +69,9 @@ describe.runIf(windows)("the real desktop app opens every tab", () => {
     run("cmd", ["/c", "mkdir", data]);
     writeFileSync(join(data, "profile.json"), JSON.stringify({
       name: "Jakub", relayUrl: "ws://127.0.0.1:1", theme: "dark", installId: "dp-7f3a-91c2-e04b" }));
-    children.push(spawn(join(target, "debug", "dubparty-desktop.exe"), [], { env: {
+    children.push(spawn(join(target, "debug", "letsdubit-desktop.exe"), [], { env: {
       ...process.env,
-      DUBPARTY_DATA_DIR: data,
+      LETSDUBIT_DATA_DIR: data,
       WEBVIEW2_USER_DATA_FOLDER: join(scratch, "webview"),
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP} --mute-audio --use-fake-ui-for-media-stream --use-fake-device-for-media-stream`,
     } }));
