@@ -368,6 +368,20 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// DUB-23: projects saved before the rename keep opening.
+    #[test]
+    fn a_project_saved_under_the_old_name_is_listed_and_its_file_renamed() {
+        let root = scratch("old");
+        let store = ProjectFolder::new(&root);
+        let p = Project { id: "p3".into(), name: "Old".into(), source: PathBuf::new(), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Ready, link: None, clip: None };
+        store.save(&p).unwrap();
+        std::fs::rename(root.join("p3").join(FILE), root.join("p3").join(OLD_FILE)).unwrap();
+        assert_eq!(store.list().unwrap(), vec![p]);
+        assert!(root.join("p3").join(FILE).exists());
+        assert!(!root.join("p3").join(OLD_FILE).exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[test]
     fn a_linked_project_keeps_its_link_and_part() {
         let root = scratch("link");
