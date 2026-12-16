@@ -4,7 +4,7 @@
 use letsdubit_protocol::{display_code, normalize_code, ClientFrame, Device, ErrorCode, PeerId, Payload, RelayFrame, Route, HOST};
 
 use crate::game::{GameMessage, LineInfo, Person, Role};
-use crate::ports::ClipStore;
+use crate::ports::{ClipStore, ResultStore};
 use letsdubit_protocol::chunk::Assembler;
 use std::collections::{BTreeMap, BTreeSet};
 use crate::ports::Codec;
@@ -53,14 +53,22 @@ pub struct PlayerView {
     pub clips: Vec<(String, u32)>,
     /// The host started recording (DUB-12).
     pub recording: bool,
+    /// The dubbed video on its way: pieces in, of how many (DUB-14).
+    pub result: Option<(u32, u32)>,
 }
 
-/// A clip on its way: its line and the pieces so far.
-struct Incoming {
-    line: LineInfo,
-    character: String,
-    lead_ms: u64,
-    pieces: Option<Assembler>,
+/// A file on its way: a clip with its line, or the dubbed video with its subtitles.
+enum Incoming {
+    Clip { line: LineInfo, character: String, lead_ms: u64, pieces: Option<Assembler> },
+    Result { srt: String, vtt: String, pieces: Option<Assembler> },
+}
+
+impl Incoming {
+    fn pieces(&mut self) -> &mut Option<Assembler> {
+        match self {
+            Incoming::Clip { pieces, .. } | Incoming::Result { pieces, .. } => pieces,
+        }
+    }
 }
 
 pub struct PlayerSession<C: Codec + Clone> {
@@ -79,7 +87,10 @@ pub struct PlayerSession<C: Codec + Clone> {
     mic_ready: bool,
     attempt: usize,
     clip_store: Option<Box<dyn ClipStore + Send>>,
+    result_store: Option<Box<dyn ResultStore + Send>>,
     incoming: BTreeMap<u64, Incoming>,
+    /// The dubbed video: its file id and pieces in, of how many.
+    result: Option<(u64, u32, u32)>,
     /// Lines saved, per character name.
     saved: BTreeMap<String, BTreeSet<String>>,
     recording: bool,
@@ -104,7 +115,9 @@ impl<C: Codec + Clone> PlayerSession<C> {
             mic_ready: false,
             attempt: 0,
             clip_store: None,
+            result_store: None,
             incoming: BTreeMap::new(),
+            result: None,
             saved: BTreeMap::new(),
             recording: false,
             next_file: 1,
@@ -130,19 +143,42 @@ impl<C: Codec + Clone> PlayerSession<C> {
         self
     }
 
-    fn clip_piece(&mut self, c: letsdubit_protocol::chunk::Chunk) {
+    /// Where the dubbed video is kept (DUB-14); without it, it is dropped.
+    pub fn with_result(mut self, store: Box<dyn ResultStore + Send>) -> Self {
+        self.result_store = Some(store);
+        self
+    }
+
+    fn piece(&mut self, c: letsdubit_protocol::chunk::Chunk) {
         let Some(inc) = self.incoming.get_mut(&c.file_id) else { return };
         let id = c.file_id;
-        let a = inc.pieces.get_or_insert_with(|| Assembler::new(&c));
-        if a.add(c).is_err() || !a.missing().is_empty() {
+        let a = inc.pieces().get_or_insert_with(|| Assembler::new(&c));
+        if a.add(c).is_err() {
             return;
         }
-        let inc = self.incoming.remove(&id).expect("just found");
-        let Ok(bytes) = inc.pieces.expect("just made").finish() else { return };
-        if let Some(store) = &self.clip_store
-            && store.save(&inc.line, inc.lead_ms, &bytes).is_ok()
-        {
-            self.saved.entry(inc.character).or_default().insert(inc.line.id);
+        let missing = a.missing();
+        let (count, missing) = (missing.len() as u32 + a.have(), missing.len() as u32);
+        if let Some(r) = self.result.as_mut().filter(|r| r.0 == id) {
+            *r = (id, count - missing, count);
+        }
+        if missing > 0 {
+            return;
+        }
+        match self.incoming.remove(&id).expect("just found") {
+            Incoming::Clip { line, character, lead_ms, pieces } => {
+                let Ok(bytes) = pieces.expect("just made").finish() else { return };
+                if let Some(store) = &self.clip_store
+                    && store.save(&line, lead_ms, &bytes).is_ok()
+                {
+                    self.saved.entry(character).or_default().insert(line.id);
+                }
+            }
+            Incoming::Result { srt, vtt, pieces } => {
+                let Ok(bytes) = pieces.expect("just made").finish() else { return };
+                if let Some(store) = &self.result_store {
+                    let _ = store.save(&bytes, &srt, &vtt);
+                }
+            }
         }
     }
 
@@ -158,6 +194,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             roles: self.roles.clone(),
             clips: self.saved.iter().map(|(k, v)| (k.clone(), v.len() as u32)).collect(),
             recording: self.recording,
+            result: self.result.map(|(_, got, of)| (got, of)),
         }
     }
 
@@ -189,9 +226,11 @@ impl<C: Codec + Clone> PlayerSession<C> {
         }
         let mic = self.mic_ready;
         let clips = self.clip_store.take();
+        let result = self.result_store.take();
         *self = Self::new(relay_url, code, name, self.device, self.codec.clone());
         self.mic_ready = mic;
         self.clip_store = clips;
+        self.result_store = result;
         self.join()
     }
 
@@ -277,11 +316,19 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             self.recording = recording;
                         }
                         Some(GameMessage::Clip { line, character, lead_ms, file_id }) => {
-                            self.incoming.insert(file_id, Incoming { line, character, lead_ms, pieces: None });
+                            self.incoming.insert(file_id, Incoming::Clip { line, character, lead_ms, pieces: None });
+                        }
+                        Some(GameMessage::Result { file_id, pieces, srt, vtt }) => {
+                            // A newer result replaces one still on its way.
+                            if let Some((old, ..)) = self.result {
+                                self.incoming.remove(&old);
+                            }
+                            self.incoming.insert(file_id, Incoming::Result { srt, vtt, pieces: None });
+                            self.result = Some((file_id, 0, pieces));
                         }
                         _ => {}
                     },
-                    Ok(Payload::Chunk(c)) => self.clip_piece(c),
+                    Ok(Payload::Chunk(c)) => self.piece(c),
                     Err(_) => {}
                 }
                 vec![]

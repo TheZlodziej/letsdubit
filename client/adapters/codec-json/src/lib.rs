@@ -76,6 +76,8 @@ enum MessageJson {
     Clip { line: LineJson, character: String, lead_ms: u64, file_id: u64 },
     #[serde(rename_all = "camelCase")]
     Take { line: String, start_ms: u64, file_id: u64 },
+    #[serde(rename_all = "camelCase")]
+    Result { file_id: u64, pieces: u32, srt: String, vtt: String },
 }
 
 /// A line inside a clip announcement (DUB-10).
@@ -148,6 +150,7 @@ impl Codec for JsonCodec {
                 MessageJson::Clip { line: line.into(), character: character.clone(), lead_ms: *lead_ms, file_id: *file_id }
             }
             GameMessage::Take { line, start_ms, file_id } => MessageJson::Take { line: line.clone(), start_ms: *start_ms, file_id: *file_id },
+            GameMessage::Result { file_id, pieces, srt, vtt } => MessageJson::Result { file_id: *file_id, pieces: *pieces, srt: srt.clone(), vtt: vtt.clone() },
         };
         serde_json::to_vec(&json).expect("game messages always serialize")
     }
@@ -163,6 +166,7 @@ impl Codec for JsonCodec {
             MessageJson::PlayerStatus { mic_ready } => GameMessage::PlayerStatus { mic_ready },
             MessageJson::Clip { line, character, lead_ms, file_id } => GameMessage::Clip { line: line.into(), character, lead_ms, file_id },
             MessageJson::Take { line, start_ms, file_id } => GameMessage::Take { line, start_ms, file_id },
+            MessageJson::Result { file_id, pieces, srt, vtt } => GameMessage::Result { file_id, pieces, srt, vtt },
         })
     }
 }

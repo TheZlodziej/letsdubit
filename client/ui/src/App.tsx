@@ -17,6 +17,7 @@ import { RecordScreen } from "./features/record/RecordScreen";
 import { PartyRecord } from "./features/record/PartyRecord";
 import { SessionScreen } from "./features/session/SessionScreen";
 import { ExportScreen } from "./features/export/ExportScreen";
+import { ResultScreen } from "./features/result/ResultScreen";
 import { JoinScreen } from "./features/join/JoinScreen";
 import { PlayerLobby, inLobby, useMic, usePlayer } from "./features/player";
 
@@ -146,9 +147,16 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         : null;
       break;
     case "result": {
+      if (playing && live && platform.player) {
+        // A player watches what the host sent (DUB-14).
+        content = <ResultScreen view={player} player={platform.player} onLobby={() => go("lobby")} />;
+        break;
+      }
       // The host exports the party's project, or the one dubbed alone (DUB-13).
       const id = partyRecording ? partyProject : dubbing?.id ?? null;
-      content = id && platform.exporter ? <ExportScreen key={id} project={id} exporter={platform.exporter} picker={platform.picker} /> : null;
+      content = id && platform.exporter
+        ? <ExportScreen key={id} project={id} exporter={platform.exporter} picker={platform.picker} sharing={partyRecording && (hosting?.players.length ?? 0) > 0} />
+        : null;
       break;
     }
     case "videos": content = <main className="main"><VideosView /></main>; break;
@@ -191,7 +199,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       // Your lobby before a party is Host a party's page (B10).
       sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "result") && !party ? "host" : place} go={go} party={party} server={!!platform.server}
         recording={partyRecording || playerRecording}
-        result={!!platform.exporter && (partyRecording || (!party && !!dubbing))}
+        result={(!!platform.exporter && (partyRecording || (!party && !!dubbing))) || (playerRecording && !!player.result)}
         // One party at a time (DUB-18): no hosting while in someone's party, no joining while hosting.
         off={{ ...(live ? { host: "Leave the party you joined first" } : {}), ...(inSession(lobby?.status) ? { join: "You're hosting a party" } : {}) }} />}>
       {content}

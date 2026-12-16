@@ -128,6 +128,14 @@ pub struct PlayerJson {
     roles: Vec<RoleJson>,
     clips: Vec<HaveJson>,
     recording: bool,
+    /// The dubbed video on its way (DUB-14).
+    result: Option<GotJson>,
+}
+
+#[derive(Serialize, Clone, Default, PartialEq, Debug)]
+pub struct GotJson {
+    got: u32,
+    of: u32,
 }
 
 impl From<&PlayerView> for PlayerJson {
@@ -171,6 +179,7 @@ impl From<&PlayerView> for PlayerJson {
             roles: v.roles.iter().map(Into::into).collect(),
             clips: v.clips.iter().map(|(character, count)| HaveJson { character: character.clone(), count: *count }).collect(),
             recording: v.recording,
+            result: v.result.map(|(got, of)| GotJson { got, of }),
         }
     }
 }

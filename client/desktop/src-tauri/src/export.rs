@@ -193,14 +193,75 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     let j = job(&state, &project)?;
     let _ = std::fs::write(state.data.join("export-folder.txt"), &options.folder);
     let a = app.clone();
-    tauri::async_runtime::spawn_blocking(move || run(&a, j, &project, &options))
+    let name = file_name(&j.project.name);
+    let srt_text = srt(&j.script);
+    let vtt_text = vtt(&j.script);
+    let id = project.clone();
+    let video = options.video;
+    let dir = tauri::async_runtime::spawn_blocking(move || run(&a, j, &id, &options))
         .await
         .map_err(|e| e.to_string())?
-        .map(|d| d.display().to_string())
-        .map_err(|e| format!("Couldn't export: {e}"))
+        .map_err(|e| format!("Couldn't export: {e}"))?;
+    if video {
+        // The subtitles go along even when they weren't exported.
+        let (s, v) = (srt_text, vtt_text);
+        if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
+            if let Ok(bytes) = std::fs::read(dir.join(format!("{name} (dubbed).mp4"))) {
+                state.host.act(move |h| h.share_result(bytes, s, v));
+            }
+        }
+    }
+    Ok(dir.display().to_string())
 }
 
 #[tauri::command]
 pub fn export_show(path: String) -> Result<(), String> {
     letsdubit_project_folder::reveal(Path::new(&path)).map_err(|e| format!("Can't show the folder: {e}"))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResultFiles {
+    video: String,
+    subtitles: String,
+    sizes: ResultSizes,
+}
+
+#[derive(Serialize)]
+pub struct ResultSizes {
+    video: u64,
+    subtitles: u64,
+}
+
+/// The dubbed video the host sent, once it is all in (DUB-14).
+#[tauri::command]
+pub fn player_result(state: State<AppState>) -> Option<ResultFiles> {
+    let dir = state.data.join("result");
+    let video = dir.join("dubbed.mp4");
+    video.exists().then(|| ResultFiles {
+        video: video.display().to_string(),
+        subtitles: dir.join("dubbed.vtt").display().to_string(),
+        sizes: ResultSizes { video: size(&video), subtitles: size(&dir.join("dubbed.srt")) },
+    })
+}
+
+/// A copy of the dubbed video or its subtitles in the export folder; answers with the file.
+#[tauri::command]
+pub fn player_result_save(app: AppHandle, state: State<AppState>, what: String) -> Result<String, String> {
+    let (from, ext) = match what.as_str() {
+        "video" => ("dubbed.mp4", "mp4"),
+        "subtitles" => ("dubbed.srt", "srt"),
+        _ => return Err("Nothing to save".into()),
+    };
+    let to_dir = PathBuf::from(folder(&app, &state.data));
+    std::fs::create_dir_all(&to_dir).map_err(|e| format!("Couldn't save: {e}"))?;
+    let base = folder_name("Dubbed", now_ms());
+    let mut to = to_dir.join(format!("{base}.{ext}"));
+    let mut n = 2;
+    while to.exists() {
+        to = to_dir.join(format!("{base} ({n}).{ext}"));
+        n += 1;
+    }
+    std::fs::copy(state.data.join("result").join(from), &to).map_err(|e| format!("Couldn't save: {e}"))?;
+    Ok(to.display().to_string())
 }

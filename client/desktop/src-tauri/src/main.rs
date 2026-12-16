@@ -21,7 +21,7 @@ use letsdubit_core::profile::{check_relay, new_computer_id, save_profile, Profil
 use letsdubit_core::clip::ClipError;
 use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
 use letsdubit_ffmpeg::Ffmpeg;
-use letsdubit_project_folder::{ClipFolder, ProjectFolder};
+use letsdubit_project_folder::{ClipFolder, ProjectFolder, ResultFolder};
 use letsdubit_core::game::LineInfo;
 use letsdubit_core::host::Wanted;
 use letsdubit_core::ports::Media;
@@ -362,6 +362,7 @@ fn player_join(state: State<AppState>, code: String, name: String, relay: String
     let relay = check_relay(&relay).map_err(|e| format!("Not a relay address: {e:?}"))?;
     // Clips are for one party (DUB-10).
     let _ = std::fs::remove_dir_all(state.data.join("clips"));
+    let _ = std::fs::remove_dir_all(state.data.join("result"));
     state.player.act(move |s| s.start(relay, code, name));
     Ok(())
 }
@@ -1024,12 +1025,14 @@ fn main() {
                 LobbyJson::from(&v)
             });
             let idle_player = PlayerSession::new(String::new(), String::new(), String::new(), Device::Desktop, JsonCodec)
-                .with_clips(Box::new(ClipFolder::new(data.join("clips"))));
+                .with_clips(Box::new(ClipFolder::new(data.join("clips"))))
+                .with_result(Box::new(ResultFolder::new(data.join("result"))));
             let (player, player_view) = spawn(app.handle(), idle_player, "player", |s: &Player| PlayerJson::from(&s.view()));
             // The editor plays each project's proxy.mp4 straight from its folder.
             let _ = app.asset_protocol_scope().allow_directory(&projects_root, true);
             // A player's clips from the host (DUB-10, DUB-12).
             let _ = app.asset_protocol_scope().allow_directory(data.join("clips"), false);
+            let _ = app.asset_protocol_scope().allow_directory(data.join("result"), false);
             let maker = host.clone();
             app.manage(AppState {
                 profiles: ProfileFile::in_folder(&data),
@@ -1064,6 +1067,8 @@ fn main() {
             export::export_info,
             export::export_run,
             export::export_show,
+            export::player_result,
+            export::player_result_save,
             player_clips,
             player_send_take,
             host_assign,
