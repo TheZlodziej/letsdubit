@@ -214,3 +214,25 @@ describe("YouTube panel, round 3 (Jakub, 16 Dec)", () => {
     expect(within(dialog).queryByRole("button", { name: "Choose video" })).toBeNull();
   });
 });
+
+describe("YouTube panel, round 4 (Jakub, 16 Dec)", () => {
+  const rule = (sel: string) => readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8").match(new RegExp(`\\n\\${sel}\\{([^}]*)\\}`))![1];
+
+  it("\"for youtube input use the same style as the file except make the border not dashed\"", async () => {
+    const yt = rule(".yt-box"), drop = rule(".drop");
+    expect(yt).toBe(drop.replace("1px dashed", "1px solid"));
+    const { dialog } = await linkDialog();
+    const box = dialog.querySelector(".yt-box") as HTMLElement;
+    // Icon, then the words, then the link field: as the file area has icon, words, button.
+    expect([...box.children].map((c) => c.className || c.tagName)).toEqual(["yt-mark", "SPAN", "yt-row"]);
+  });
+
+  it("\"change link\" should be \"Change video\"", async () => {
+    const { dialog } = await linkDialog();
+    fireEvent.change(within(dialog).getByLabelText("YouTube link"), { target: { value: LINK } });
+    fireEvent.keyDown(within(dialog).getByLabelText("YouTube link"), { key: "Enter" });
+    await within(dialog).findByText("Space Pirates trailer");
+    expect(within(dialog).getByRole("button", { name: "Change video" })).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Change link" })).toBeNull();
+  });
+});

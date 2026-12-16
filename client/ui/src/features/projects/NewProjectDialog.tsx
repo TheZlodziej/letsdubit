@@ -190,15 +190,13 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
               </span>
               <span className="picked-info">
                 <span data-video title={linked.url}>{linked.title}</span>
-                <button type="button" className="btn" onClick={() => { setLinked(null); setError(""); }}>Change link</button>
+                <button type="button" className="btn" onClick={() => { setLinked(null); setError(""); }}>Change video</button>
               </span>
             </div>
           ) : (
             <div className="yt-box" aria-labelledby="new-v" aria-busy={looking || undefined}>
-              <span className="yt-head">
-                <span className="yt-mark"><Icon name="youtube" size={22} /></span>
-                <strong>{looking ? "Looking it up…" : "Paste a YouTube link"}</strong>
-              </span>
+              <span className="yt-mark"><Icon name="youtube" size={20} /></span>
+              <span>{looking ? "Looking it up…" : "Paste a YouTube link"}</span>
               <span className="yt-row">
                 <input className="fld" aria-label="YouTube link" placeholder="youtube.com/watch?v=…" value={linkText} disabled={looking}
                   onChange={(e) => { setLinkText(e.target.value); setError(""); }}

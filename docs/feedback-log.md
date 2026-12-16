@@ -2,6 +2,13 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, 02:00 (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| YouTube input in the same style as the file area, border not dashed | Done | Same rule as .drop with a solid border: icon, words, then the link field. youtube-import.test.tsx "round 4" (new-youtube.png) |
+| "Change link" should be "Change video" | Done | youtube-import.test.tsx |
+
 ## 16 Dec, 01:59 (Jakub, DUB-19)
 
 | Request | Status | Notes |
