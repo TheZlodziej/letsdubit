@@ -2,6 +2,13 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, 18:15 (Jakub, DUB-23)
+
+| What Jakub said | Status |
+|---|---|
+| "it's Let's dub it! not DubParty" | Not on any screen; it was in folder, crate, Docker and exe names |
+| "Yes, rename everything to let's dub it" | Done on feat/DUB-23-rename; old data, projects and settings carried over; exe description fixed. Waiting for your play test |
+
 ## 16 Dec, 17:01 (Jakub, canvas)
 
 | Request | Status | Notes |
