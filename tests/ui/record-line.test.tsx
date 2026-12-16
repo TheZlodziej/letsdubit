@@ -354,3 +354,13 @@ describe("Couldn't save the take (DUB-11)", () => {
     await waitFor(() => expect(screen.getByText("Couldn't save the take")).toBeTruthy());
   });
 });
+
+describe("Layout (Jakub, 16 Dec afternoon)", () => {
+  it("\"P3 Record on design canvas, 'Your lines' should be on the right\": the list comes after the video", async () => {
+    await ready();
+    const stage = video().closest("main")!;
+    // Later in the same row means to the right of the video.
+    expect(stage.parentElement).toBe(list().parentElement);
+    expect(stage.compareDocumentPosition(list()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});

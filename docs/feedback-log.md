@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, 16:10 (Jakub, DUB-11)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| P3 Record on the design canvas: "Your lines" should be on the right | Done on the canvas; the app follows in phase 6 | record-line.test.tsx "Layout" (fails until the Record screen is built) |
+
 ## 16 Dec, 09:52 (Jakub, DUB-19)
 
 | Request | Status | Notes |

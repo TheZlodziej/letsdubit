@@ -18,4 +18,6 @@ The new modules are stubs (`todo!`/`throw`, a blank RecordScreen) so every test 
 | AC12 | core_take "a_moved_line_asks_for_a_new_take_and_a_deleted_one_loses_its_take"; record-line "Lines changed after their take" | Contract, component |
 | AC13 | Design check against P3 Record, dubbing alone (canvas) in the desktop app: gameplay test GP3 | Manual with screenshots |
 
+Jakub, 16 Dec afternoon ("Your lines should be on the right"): record-line "Layout"; canvas P3 Record changed the same way.
+
 Also: record-line "Couldn't save the take"; core_take "keeping_or_moving_needs_a_take_and_a_line"; projects.test.tsx lobby test now expects Dub alone on (it said recording isn't built yet).
