@@ -71,3 +71,12 @@ fn browser_link_bases_follow_the_shared_cases() {
         }
     }
 }
+
+/// DUB-21 AC3: the setup wizard saves a profile without a relay address.
+#[test]
+fn a_profile_needs_no_relay_address() {
+    let p = Profile::new("Jakub", "", "", Theme::System, "install-1".into()).unwrap();
+    assert_eq!(p.relay_url, "");
+    // A relay typed in must still be right.
+    assert_eq!(Profile::new("Jakub", "http://x", "", Theme::System, "i".into()).unwrap_err().relay, Some(RelayError::Scheme));
+}

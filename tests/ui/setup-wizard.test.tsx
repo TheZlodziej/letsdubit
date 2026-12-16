@@ -1,0 +1,120 @@
+// DUB-21: the setup wizard replaces the first-launch screen (Jakub, 16 Dec:
+// "No more login screen on host PC. Replace it with setup wizard ... whatever you can pick
+// in settings. Keep it updated if we add more settings. Add one more option in settings at
+// the very bottom, to go through the wizard again").
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { App } from "../../client/ui/src/App";
+import { desktop, FakeMic, JAKUB } from "./fakes/platform";
+
+const full = (profile = null as typeof JAKUB | null) => {
+  const d = desktop(profile);
+  return { d, platform: { ...d.platform, mic: new FakeMic() } };
+};
+const steps = () => within(screen.getByRole("list", { name: "Setup steps" })).getAllByRole("listitem").map((li) => li.textContent);
+const btn = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+const step = async (title: string) => screen.findByRole("heading", { level: 2, name: title });
+
+describe("Setup wizard (DUB-21)", () => {
+  it("AC1: opens on first launch with the Settings steps in order; Profile has no Skip", async () => {
+    render(<App platform={full().platform} />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Set up Let's dub it!" })).toBeTruthy();
+    expect(steps()).toEqual(["Profile", "Audio", "Appearance", "Storage", "Lines recognition"]);
+    await step("Profile");
+    expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
+    expect(screen.getByRole("listitem", { current: "step" }).textContent).toBe("Profile");
+  });
+
+  it("AC2: keeps Next off and says why while the name is wrong", async () => {
+    render(<App platform={full().platform} />);
+    const name = await screen.findByLabelText("Name");
+    expect(btn("Next").disabled).toBe(true);
+    fireEvent.change(name, { target: { value: "J" } });
+    fireEvent.change(name, { target: { value: "" } });
+    expect(screen.getByText("Type a name")).toBeTruthy();
+    expect(btn("Next").disabled).toBe(true);
+  });
+
+  it("AC3: Next, Back and Skip move through the steps; Finish saves without a relay and opens Projects", async () => {
+    const { d, platform } = full();
+    render(<App platform={platform} />);
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: " Jakub " } });
+    fireEvent.click(btn("Next"));
+    await step("Audio");
+    expect(screen.getByLabelText("Microphone")).toBeTruthy();
+    fireEvent.click(btn("Back"));
+    expect((await screen.findByLabelText("Name") as HTMLInputElement).value).toBe(" Jakub ");
+    fireEvent.click(btn("Next"));
+    fireEvent.click(btn("Skip"));
+    await step("Appearance");
+    fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
+    expect(document.documentElement.style.colorScheme).toBe("dark");
+    fireEvent.click(btn("Next"));
+    await step("Storage");
+    expect(screen.getByText("Projects folder")).toBeTruthy();
+    fireEvent.click(btn("Next"));
+    await step("Lines recognition");
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    expect(screen.queryByLabelText("Relay server")).toBeNull();
+    fireEvent.click(btn("Finish"));
+    await screen.findByRole("heading", { name: "Projects" });
+    expect(d.profile.saved).toEqual([{ name: "Jakub", relayUrl: "", webUrl: "", theme: "dark" }]);
+  });
+
+  it("AC4: Lines recognition offers the models to download; the download goes on after Finish", async () => {
+    const { d, platform } = full();
+    d.speech.none();
+    render(<App platform={platform} />);
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Jakub" } });
+    for (let i = 0; i < 4; i++) fireEvent.click(btn("Next"));
+    await step("Lines recognition");
+    expect(screen.getByRole("radiogroup", { name: "Lines recognition model" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /Whisper Base/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Download/ }));
+    fireEvent.click(btn("Finish"));
+    await screen.findByRole("heading", { name: "Projects" });
+    expect(d.speech.downloads).toBe(1);
+    expect(d.speech.stopped).toBe(0);
+  });
+
+  it("AC5: Settings ends with Setup; Run setup again opens the wizard filled in; Cancel changes nothing", async () => {
+    const { d, platform } = full(JAKUB);
+    render(<App platform={platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    const groups = (await screen.findAllByRole("heading", { level: 2 })).map((h) => h.textContent);
+    expect(groups.at(-1)).toBe("Setup");
+    fireEvent.click(btn("Run setup again"));
+    expect(((await screen.findByLabelText("Name")) as HTMLInputElement).value).toBe("Jakub");
+    expect(screen.getByRole("button", { name: "Skip" })).toBeTruthy();
+    fireEvent.click(btn("Cancel"));
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    expect(d.profile.saved).toEqual([]);
+    fireEvent.click(btn("Run setup again"));
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Kuba" } });
+    for (let i = 0; i < 4; i++) fireEvent.click(btn("Next"));
+    fireEvent.click(btn("Finish"));
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    expect(d.profile.saved).toEqual([{ name: "Kuba", relayUrl: JAKUB.relayUrl, webUrl: JAKUB.webUrl, theme: JAKUB.theme }]);
+  });
+
+  it("AC6: every Settings group has a wizard step, in the same order", async () => {
+    const { platform } = full(JAKUB);
+    const { unmount } = render(<App platform={platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    const groups = (await screen.findAllByRole("heading", { level: 2 })).map((h) => h.textContent).filter((t) => t !== "Setup" && t !== "Connection");
+    unmount();
+    render(<App platform={full().platform} />);
+    await screen.findByRole("heading", { level: 1, name: "Set up Let's dub it!" });
+    expect(steps()).toEqual(groups);
+  });
+
+  it("AC7: a profile without a relay address opens Settings without an error", async () => {
+    const { platform } = full({ ...JAKUB, relayUrl: "", webUrl: "" });
+    render(<App platform={platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    expect(screen.queryByText("Type the relay server address")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Kuba" } });
+    expect(btn("Save").disabled).toBe(false);
+  });
+});
