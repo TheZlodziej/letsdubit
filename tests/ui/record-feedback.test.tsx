@@ -218,7 +218,7 @@ describe("Leaving Record (DUB-26)", () => {
     expect(items()).toHaveLength(3);
     fireEvent.click(within(list()).getByRole("button", { name: "Back to Host a party" }));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Stop dubbing" }));
-    await screen.findByRole("radiogroup", { name: "Where to host" }).catch(() => screen.findByRole("complementary", { name: "Lobby" }));
+    await screen.findByRole("button", { name: "Start recording" });
     expect(screen.queryByRole("navigation", { name: "Your lines" })).toBeNull();
   });
 

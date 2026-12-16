@@ -415,6 +415,17 @@ fn starting_recording_is_shared_with_everyone() {
     assert!(roles_now(&codec, &e).0);
 }
 
+// DUB-26: leaving Record while hosting ends the recording for everyone.
+#[test]
+fn ending_recording_is_shared_with_everyone() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.start_recording();
+    let e = s.stop_recording();
+    assert!(!s.view().recording);
+    assert!(!roles_now(&codec, &e).0);
+}
+
 #[test]
 fn a_players_take_is_saved_and_counted_for_everyone() {
     let codec = TableCodec::default();

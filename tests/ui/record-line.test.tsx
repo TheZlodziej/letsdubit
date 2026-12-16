@@ -92,8 +92,8 @@ describe("Dub alone (DUB-11 AC1)", () => {
     expect(items().map((b) => b.textContent)).toEqual([
       expect.stringContaining("Hold the course"), expect.stringContaining("Nobody touches"), expect.stringContaining("Seal it"),
     ]);
-    // The first line without a kept take is picked.
-    expect(current().textContent).toContain("Nobody touches");
+    // The first line without a kept take, one character at a time (DUB-26): Vela's next line before Bolt's.
+    expect(current().textContent).toContain("Seal it");
     expect(screen.getByText("Dub alone", { selector: "header *" })).toBeTruthy();
   });
 
