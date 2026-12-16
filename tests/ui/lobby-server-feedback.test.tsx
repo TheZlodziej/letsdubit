@@ -60,7 +60,7 @@ describe("Lobby (DUB-25)", () => {
     await openHost(d);
     act(() => d.host.emit(OPEN));
     fireEvent.click(btn("New code"));
-    await waitFor(() => expect(d.host.newCodes).toEqual(["wss://relay.example.net/relay"]));
+    await waitFor(() => expect(d.host.newCodes).toEqual([JAKUB.relayUrl]));
   });
 
   it("New code with people connected says who will be disconnected first", async () => {
