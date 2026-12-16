@@ -93,7 +93,7 @@ describe("Cutting on the timeline (Jakub, 15 Dec evening)", () => {
     fireEvent.contextMenu(o, { clientX: 55 * 40 });
     fireEvent.click(screen.getByRole("menuitem", { name: "Cut from here to the end" }));
     fireEvent.contextMenu(o, { clientX: 2 * 40 });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Bring this part back" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Undo delete" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     fireEvent.click(screen.getByRole("button", { name: "Cut and save" }));
     await waitFor(() => expect(d.projects.recuts[0].parts).toEqual([[0, 55_000]]));
@@ -208,7 +208,7 @@ describe("Bringing a cut back (Jakub, 15 Dec night)", () => {
     // Click inside the first one: it's picked (not a new part), and its button brings it back.
     ev("pointerdown", 15); ev("pointerup", 15);
     expect(tl.querySelector("[data-cut='0']")!.hasAttribute("data-picked")).toBe(true);
-    fireEvent.click(within(tl).getByRole("button", { name: "Bring back 0:10.0–0:20.0" }));
+    fireEvent.click(within(tl).getByRole("button", { name: "Undo delete 0:10.0–0:20.0" }));
     expect(tl.querySelectorAll("[data-cut]")).toHaveLength(1);
     // The other one, with the Delete key.
     ev("pointerdown", 45); ev("pointerup", 45);
@@ -221,5 +221,37 @@ describe("Bringing a cut back (Jakub, 15 Dec night)", () => {
   it("the stylesheet makes a picked cut stand out", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\.tl-cut\[data-picked\]\{[^}]*var\(--rec\)/);
+  });
+});
+
+describe("Undo delete, and clicks on a removed part (Jakub, 16 Dec)", () => {
+  const pilot: Project = { id: "p", name: "Pilot", lengthMs: 60_000, editedMs: Date.now(), state: "ready", percent: null };
+  const rect = (el: Element) => { (el as HTMLElement).getBoundingClientRect = () => ({ left: 0, right: 2400, top: 0, bottom: 28, width: 2400, height: 28, x: 0, y: 0, toJSON() {} }); };
+
+  it("\"bring back this part should have undo incon (you may even call it Undo delete)\" and \"the playhead shouldnt change position when clicking on deleted area\"", async () => {
+    await editor(pilot);
+    const tl = screen.getByRole("region", { name: "Timeline" });
+    const o = tl.querySelector("[data-original]") as HTMLElement;
+    for (const el of tl.querySelectorAll("[data-original], [data-track], [data-ruler]")) rect(el);
+    const ev = (type: string, x: number) => fireEvent(o, new MouseEvent(type, { bubbles: true, clientX: x * 40, button: 0, buttons: type === "pointerup" ? 0 : 1 }));
+    ev("pointerdown", 10); ev("pointermove", 20); ev("pointerup", 20);
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    // Put the playhead at 0:30, outside the removed part.
+    fireEvent.click(tl.querySelector("[data-ruler]")!, { clientX: 30 * 40 });
+    const head = () => (tl.querySelector("[data-playhead]") as HTMLElement).style.left;
+    const at = head();
+    // Clicks inside the removed part, on a track, the ruler and the Original track, leave it there.
+    fireEvent.click(tl.querySelector("[data-track]")!, { clientX: 15 * 40 });
+    fireEvent.click(tl.querySelector("[data-ruler]")!, { clientX: 15 * 40 });
+    ev("pointerdown", 15); ev("pointerup", 15);
+    expect(head()).toBe(at);
+    // Outside it, a click still moves it.
+    fireEvent.click(tl.querySelector("[data-track]")!, { clientX: 40 * 40 });
+    expect(head()).not.toBe(at);
+    // The menu inside it: Undo delete, with the undo icon.
+    fireEvent.contextMenu(o, { clientX: 15 * 40 });
+    const item = screen.getByRole("menuitem", { name: "Undo delete" });
+    expect(item.querySelector("svg")!.innerHTML).toContain("M5 4v5h5");
+    expect(within(tl).getByRole("button", { name: "Undo delete 0:10.0–0:20.0" }).querySelector("svg")!.innerHTML).toContain("M5 4v5h5");
   });
 });

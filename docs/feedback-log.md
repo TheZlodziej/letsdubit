@@ -2,6 +2,13 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, 02:23 (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Bring this part back: undo icon, call it Undo delete | Done | Menu item and the timeline button: "Undo delete", new undo icon. clip-cut.test.tsx "Undo delete, and clicks on a removed part" (undo-delete.png) |
+| Clicking a removed part shouldn't move the playhead | Done | Clicks on any track, the ruler or the Original track inside a removed part leave it; outside still moves it. Same test; checked in my app |
+
 ## 16 Dec, 02:03 (Jakub, DUB-19)
 
 | Request | Status | Notes |

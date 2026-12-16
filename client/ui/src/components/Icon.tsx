@@ -21,6 +21,7 @@ const paths = {
   video: (<><rect x="3" y="6" width="13" height="12" /><path d="M16 10.5l5-3v9l-5-3" /></>),
   back: <path d="M15 5l-7 7 7 7" />,
   redo: (<><path d="M19 4v5h-5" /><path d="M19 9a7.5 7.5 0 1 0 1 6" /></>),
+  undo: (<><path d="M5 4v5h5" /><path d="M5 9a7.5 7.5 0 1 1 -1 6" /></>),
   edit: (<><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13 7l4 4" /></>),
   // Rename: a text box with a cursor (Edit is the pencil).
   rename: (<><path d="M4 7h9M4 17h9M4 7v10M13 7v10" /><path d="M17 5v14M15 5h4M15 19h4" /></>),

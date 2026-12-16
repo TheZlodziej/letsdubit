@@ -176,7 +176,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
     const items: MenuItem[] = [];
     if (range && range[0] <= ms && ms <= range[1]) items.push({ label: `Cut out ${clock(range[0])} to ${clock(range[1])}`, icon: "split", onSelect: () => cutRange() });
     const inCut = cuts.findIndex(([a, b]) => a <= ms && ms <= b);
-    if (inCut >= 0) items.push({ label: "Bring this part back", icon: "plus", onSelect: () => act.keepPart?.(inCut) });
+    if (inCut >= 0) items.push({ label: "Undo delete", icon: "undo", onSelect: () => act.keepPart?.(inCut) });
     return items;
   };
   const lineMenu = (e: React.MouseEvent, l: Line) => {
@@ -253,12 +253,14 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
       ],
     });
   };
+  // A click on a part marked to cut leaves the playhead where it is (Jakub, 16 Dec).
+  const seekOutside = (ms: number) => { if (!cuts.some(([a, b]) => a <= ms && ms <= b)) act.seek(ms); };
   const originalMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     const ms = msAt(e.clientX, e.currentTarget);
     const inCut = cuts.findIndex(([a, b]) => a <= ms && ms <= b);
     const items: MenuItem[] = [];
-    if (inCut >= 0) items.push({ label: "Bring this part back", icon: "plus", onSelect: () => act.keepPart?.(inCut) });
+    if (inCut >= 0) items.push({ label: "Undo delete", icon: "undo", onSelect: () => act.keepPart?.(inCut) });
     if (range) items.push({ label: `Cut out ${clock(range[0])} to ${clock(range[1])}`, icon: "split", onSelect: cutRange });
     items.push(
       { label: "Cut from the start to here", icon: "split", onSelect: () => act.cutOut?.([0, ms]), disabled: ms < 1000 },
@@ -277,8 +279,8 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
         <span style={{ fontWeight: 500 }}>Timeline</span>
         {act.cutOut && pickedCut !== null && cuts[pickedCut] && (
           <button type="button" className="tb" onClick={bringBack} style={{ marginLeft: 12 }} title="Don't cut this part out (Delete)"
-            aria-label={`Bring back ${clock(cuts[pickedCut][0])}–${clock(cuts[pickedCut][1])}`}>
-            <Icon name="plus" />{`Bring back ${clock(cuts[pickedCut][0])}–${clock(cuts[pickedCut][1])}`}
+            aria-label={`Undo delete ${clock(cuts[pickedCut][0])}–${clock(cuts[pickedCut][1])}`}>
+            <Icon name="undo" />{`Undo delete ${clock(cuts[pickedCut][0])}–${clock(cuts[pickedCut][1])}`}
           </button>
         )}
         {act.cutOut && pickedCut === null && (
@@ -300,10 +302,10 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
           <div className="tl-ruler">
             <span className="tl-label" />
             <div className="mono" data-ruler style={{ position: "relative", width, cursor: "ew-resize", touchAction: "none" }}
-              onPointerDown={(e) => { scrub.current = true; e.currentTarget.setPointerCapture?.(e.pointerId); act.seek(msAt(e.clientX, e.currentTarget)); }}
-              onPointerMove={(e) => { if (scrub.current) act.seek(msAt(e.clientX, e.currentTarget)); }}
+              onPointerDown={(e) => { scrub.current = true; e.currentTarget.setPointerCapture?.(e.pointerId); seekOutside(msAt(e.clientX, e.currentTarget)); }}
+              onPointerMove={(e) => { if (scrub.current) seekOutside(msAt(e.clientX, e.currentTarget)); }}
               onPointerUp={() => { scrub.current = false; }}
-              onClick={(e) => act.seek(msAt(e.clientX, e.currentTarget))}>
+              onClick={(e) => seekOutside(msAt(e.clientX, e.currentTarget))}>
               {ticks.map((s) => <span key={s} aria-hidden="true" className="tl-tick" style={{ left: x(s * 1000) }}>{clock(s * 1000).replace(/\.0$/, "")}</span>)}
             </div>
           </div>
@@ -346,7 +348,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
                   )}
                 </span>
                 <div data-track style={{ position: "relative", width, height: 24 }}
-                  onClick={(e) => act.seek(msAt(e.clientX, e.currentTarget))}
+                  onClick={(e) => seekOutside(msAt(e.clientX, e.currentTarget))}
                   onDoubleClick={(e) => act.addAt(lane.id, msAt(e.clientX, e.currentTarget))}
                   onContextMenu={(e) => laneMenu(e, lane)}>
                   {script.lines.filter((l) => l.character === lane.id).map((l) => (
