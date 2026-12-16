@@ -15,3 +15,7 @@ Branched from `feat/DUB-25-lobby-server-feedback` (it changes the same App navig
 8. **Take start** buttons always show; they are off until there is a take.
 9. **The character you record:** its colour is the screen's primary colour, so it changes when the next line is another character's; its name shows on the video and in the list.
 10. **One character at a time:** a Character filter above the list (All, or one character). Next line goes to the same character's next line first, then the next character's; with a character picked, the filter moves along.
+
+![Record with a take](record.png)
+
+![Leaving asks](leave.png)
