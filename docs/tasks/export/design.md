@@ -6,7 +6,7 @@ The host exports the dubbed video once the lines are recorded (canvas: Export, H
 
 - Result in the sidebar opens Export while hosting a party that is recording, and after dubbing alone. End recording on Progress opens it too.
 - **Include**: Dubbed video, Subtitles, Voice lines, Original video, each with its size. All on.
-- **Mix, Original voices**: a slider, 0 to 40 dB down, default 15. The original sound is turned down by that much wherever a kept take plays, and stays as it is elsewhere.
+- **Mix, Original voices**: a slider, 0 to 30 dB down, default 15. The original sound is turned down by that much wherever a kept take plays, and stays as it is elsewhere.
 - **Destination**: the export folder, default `Videos/Let's dub it!`, remembered; Change picks another.
 - **Files**: the total size and the folder that will be made:
 
