@@ -4,7 +4,7 @@
 //! `{"type":"lobby_state","hostName":"Jakub","players":[{"peer":1,"name":"Ola","device":"browser","connected":true,"micReady":false}]}`
 //! `{"type":"player_status","micReady":true}`
 
-use letsdubit_core::game::{GameMessage, Person};
+use letsdubit_core::game::{Role, GameMessage, Person};
 use letsdubit_core::ports::Codec;
 use letsdubit_protocol::Device;
 use serde::{Deserialize, Serialize};
@@ -21,6 +21,28 @@ pub struct PersonJson {
     pub mic_ready: bool,
 }
 
+/// A character and who plays it (DUB-9).
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct RoleJson {
+    pub name: String,
+    pub colour: String,
+    pub lines: u32,
+    pub played_by: Option<String>,
+}
+
+impl From<&Role> for RoleJson {
+    fn from(r: &Role) -> Self {
+        Self { name: r.name.clone(), colour: r.colour.clone(), lines: r.lines, played_by: r.played_by.clone() }
+    }
+}
+
+impl From<RoleJson> for Role {
+    fn from(r: RoleJson) -> Self {
+        Self { name: r.name, colour: r.colour, lines: r.lines, played_by: r.played_by }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy)]
 #[serde(rename_all = "lowercase")]
 pub enum DeviceJson {
@@ -32,7 +54,13 @@ pub enum DeviceJson {
 #[serde(tag = "type", rename_all = "snake_case")]
 enum MessageJson {
     #[serde(rename_all = "camelCase")]
-    LobbyState { host_name: String, players: Vec<PersonJson> },
+    LobbyState {
+        host_name: String,
+        players: Vec<PersonJson>,
+        /// DUB-9; absent in messages from before it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        roles: Vec<RoleJson>,
+    },
     #[serde(rename_all = "camelCase")]
     PlayerStatus { mic_ready: bool },
 }
@@ -73,9 +101,11 @@ pub struct JsonCodec;
 impl Codec for JsonCodec {
     fn encode(&self, m: &GameMessage) -> Vec<u8> {
         let json = match m {
-            GameMessage::LobbyState { host_name, players } => {
-                MessageJson::LobbyState { host_name: host_name.clone(), players: players.iter().map(Into::into).collect() }
-            }
+            GameMessage::LobbyState { host_name, players, roles } => MessageJson::LobbyState {
+                host_name: host_name.clone(),
+                players: players.iter().map(Into::into).collect(),
+                roles: roles.iter().map(Into::into).collect(),
+            },
             GameMessage::PlayerStatus { mic_ready } => MessageJson::PlayerStatus { mic_ready: *mic_ready },
         };
         serde_json::to_vec(&json).expect("game messages always serialize")
@@ -83,9 +113,11 @@ impl Codec for JsonCodec {
 
     fn decode(&self, bytes: &[u8]) -> Option<GameMessage> {
         Some(match serde_json::from_slice(bytes).ok()? {
-            MessageJson::LobbyState { host_name, players } => {
-                GameMessage::LobbyState { host_name, players: players.into_iter().map(Into::into).collect() }
-            }
+            MessageJson::LobbyState { host_name, players, roles } => GameMessage::LobbyState {
+                host_name,
+                players: players.into_iter().map(Into::into).collect(),
+                roles: roles.into_iter().map(Into::into).collect(),
+            },
             MessageJson::PlayerStatus { mic_ready } => GameMessage::PlayerStatus { mic_ready },
         })
     }
@@ -127,7 +159,7 @@ mod tests {
             roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()) }],
         };
         let bytes = JsonCodec.encode(&state);
-        assert!(String::from_utf8(bytes.clone()).unwrap().contains(r#""roles":[{"name":"Vela","colour":"#A98BFF","lines":31,"playedBy":"Ola"}]"#));
+        assert!(String::from_utf8(bytes.clone()).unwrap().contains(r##""roles":[{"name":"Vela","colour":"#A98BFF","lines":31,"playedBy":"Ola"}]"##));
         assert_eq!(JsonCodec.decode(&bytes), Some(state));
         let old = JsonCodec.decode(br#"{"type":"lobby_state","hostName":"Jakub","players":[]}"#);
         assert_eq!(old, Some(GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: vec![] }));
