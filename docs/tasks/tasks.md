@@ -27,3 +27,4 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-21 | Setup wizard replaces first launch; Run setup again in Settings | Gameplay test (G3) | feat/DUB-21-setup-wizard | [setup-wizard/](setup-wizard/) |
 | DUB-22 | Where to host: alone, local server tab (port, people, logs) or online relay; status moves to the party tab | Gameplay test (G3) | feat/DUB-22-hosting-modes | [hosting-modes/](hosting-modes/) |
 | DUB-23 | Rename everything to Let's dub it!, carrying saved data, projects and settings over | Gameplay test (G3) | feat/DUB-23-rename | [rename/](rename/) |
+| DUB-24 | Join a party on any server: Party server field (local address or online) | Design | feat/DUB-24-join-server | [join-server/](join-server/) |
