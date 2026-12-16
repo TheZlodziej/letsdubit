@@ -23,3 +23,4 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-17 | Keep only parts of the video: From/To for files, clip start, end and cuts in the line editor | Gameplay test (G3) | feat/DUB-17-clip-cut | [clip-cut/](clip-cut/) |
 | DUB-18 | Fix the 15 Dec review findings (verify each, regression test, fix) | In progress | feat/DUB-18-review-fixes | [review-fixes/](review-fixes/) |
 | DUB-19 | Editor feedback, 16 Dec: undo cuts, video pane width, Rename icon, YouTube quality | Gameplay test (G3) | feat/DUB-19-editor-feedback | [editor-feedback/](editor-feedback/) |
+| DUB-20 | IPv6: relay and local server listen on IPv6 and IPv4, bracketed addresses accepted | Core (G1) | feat/DUB-20-ipv6 | [ipv6/](ipv6/) |
