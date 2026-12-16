@@ -268,3 +268,95 @@ describe("Solo editing bugs, 16 Dec: small window", () => {
     } finally { localStorage.removeItem("dubparty.editor.sizes"); }
   });
 });
+
+describe("Solo editing bugs, 16 Dec: timeline", () => {
+  const block = (tl: HTMLElement, text: string) => within(tl).getByRole("button", { name: new RegExp(`: ${text}$`) });
+
+  it("B24: the last pressed line is drawn over a line it overlaps", async () => {
+    const { tl } = await editor({ ...THREE, lines: [{ ...THREE.lines[0], endMs: 6_000 }, { ...THREE.lines[1], character: "c1", startMs: 4_000 }] });
+    const one = block(tl, "One."), two = block(tl, "Two.");
+    fireEvent(one, new MouseEvent("pointerdown", { bubbles: true, button: 0, buttons: 1, clientX: 50 }));
+    fireEvent(window, new MouseEvent("pointerup", { bubbles: true }));
+    expect(one.hasAttribute("data-top")).toBe(true);
+    expect(two.hasAttribute("data-top")).toBe(false);
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.tl-block\[data-top\]\{z-index:1\}/);
+  });
+
+  it("B25: right-clicking a line keeps the playhead, so Split at playhead splits where it's drawn", async () => {
+    const { tl } = await editor({ ...THREE, lines: [{ ...THREE.lines[0], startMs: 8_900, endMs: 14_900 }] });
+    fireEvent.click(tl.querySelector("[data-ruler]")!, { clientX: 11 * 40 });
+    expect(video().currentTime).toBe(11);
+    fireEvent.contextMenu(block(tl, "One."), { clientX: 12 * 40 });
+    expect(video().currentTime).toBe(11);
+    expect((screen.getByRole("menuitem", { name: "Split at playhead" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("B26: right-clicking the ruler doesn't move the playhead", async () => {
+    const { tl } = await editor();
+    fireEvent.click(tl.querySelector("[data-ruler]")!, { clientX: 3 * 40 });
+    fireEvent(tl.querySelector("[data-ruler]")!, new MouseEvent("pointerdown", { bubbles: true, button: 2, buttons: 2, clientX: 20 * 40 }));
+    expect(video().currentTime).toBe(3);
+  });
+
+  it("B27: a character called Unassigned doesn't take the real Unassigned lane's menu", async () => {
+    const { tl } = await editor({ ...THREE, characters: [...THREE.characters.slice(0, 2), { id: "c3", name: "Unassigned", colour: "#14B8A6" }] });
+    const lanes = tl.querySelectorAll("[data-lane=Unassigned]");
+    expect(lanes).toHaveLength(2);
+    fireEvent.contextMenu(lanes[1].querySelector(".tl-label") ?? lanes[1], { clientX: 20 * 40 });
+    expect(screen.getByRole("menuitem", { name: "Add line here" })).toBeTruthy();
+  });
+
+  it("B28: Enter on a focused line block picks it", async () => {
+    const { tl } = await editor(THREE);
+    fireEvent.click(block(tl, "Three."), { detail: 0 });
+    expect(picked()).toBe("l3");
+  });
+
+  it("B30: dragging in the colour picker is one undo step", async () => {
+    await editor(THREE);
+    const sw = screen.getByLabelText("Colour of Voice 1");
+    for (const c of ["#111111", "#222222", "#333333"]) fireEvent.change(sw, { target: { value: c } });
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect((screen.getByLabelText("Colour of Voice 1") as HTMLInputElement).value).toBe("#8b5cf6");
+  });
+
+  it("B32: the characters table is tall enough for three rows by default", async () => {
+    await editor(THREE);
+    expect(screen.getByRole("separator", { name: "Resize characters table" }).getAttribute("aria-valuenow")).toBe("232");
+  });
+});
+
+describe("Solo editing bugs, 16 Dec: menus", () => {
+  it("B29: leaving a submenu with ← puts focus back on its item; Escape puts it back on what opened the menu", async () => {
+    await editor(THREE);
+    const chars = screen.getByRole("listbox", { name: "Characters" });
+    const opener = within(chars).getByRole("button", { name: "Rename Voice 1" });
+    opener.focus();
+    fireEvent.contextMenu(within(chars).getByText("Voice 1"));
+    const merge = screen.getByRole("menuitem", { name: "Merge into" });
+    merge.focus();
+    fireEvent.keyDown(merge, { key: "ArrowRight" });
+    const first = screen.getByRole("menuitem", { name: "Voice 2" });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Merge into" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe("Solo editing bugs, 16 Dec: scrubbing", () => {
+  it("B31: scrubbing the ruler past the visible edge doesn't scroll the time out from under the pointer", async () => {
+    const { tl } = await editor();
+    const sc = tl.querySelector(".tl-scroll") as HTMLElement;
+    Object.defineProperty(sc, "clientWidth", { configurable: true, value: 400 });
+    sc.scrollLeft = 0;
+    const ruler = tl.querySelector("[data-ruler]")!;
+    fireEvent(ruler, new MouseEvent("pointerdown", { bubbles: true, button: 0, buttons: 1, clientX: 200 }));
+    fireEvent(ruler, new MouseEvent("pointermove", { bubbles: true, buttons: 1, clientX: 600 }));
+    expect(sc.scrollLeft).toBe(0);
+    fireEvent(ruler, new MouseEvent("pointerup", { bubbles: true }));
+  });
+});

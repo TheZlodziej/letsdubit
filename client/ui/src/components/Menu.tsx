@@ -18,6 +18,14 @@ export interface MenuItem {
  */
 export function Menu({ label, items, at, onClose }: { label: string; items: MenuItem[]; at: { x: number; y: number }; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
+  // Focus goes back where it was when the menu closes (B29).
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    return () => {
+      const f = document.activeElement;
+      if (opener?.isConnected && (!f || f === document.body || box.current?.contains(f))) opener.focus();
+    };
+  }, []);
   useEffect(() => {
     const first = box.current?.querySelector<HTMLButtonElement>("button:not(:disabled)");
     first?.focus();
@@ -102,7 +110,8 @@ function Sub({ label, items, onClose, back }: { label: string; items: MenuItem[]
     if (el) place(el);
   }, []);
   useEffect(() => {
-    owner.current = document.activeElement as HTMLElement;
+    // The item that opened it, to go back to (B29).
+    owner.current = box.current?.parentElement?.querySelector<HTMLElement>(":scope > button") ?? null;
     box.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
   }, []);
   const close = () => { back(); owner.current?.focus(); };

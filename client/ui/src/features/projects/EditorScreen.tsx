@@ -27,7 +27,8 @@ type Sizes = { w: number; ch: number; tl: number };
 export const SIDE_MIN = 480;
 const LIMITS = { w: [320, 900], ch: [96, 600], tl: [140, 560] } as const;
 function loadSizes(): Sizes {
-  const d = { w: 520, ch: 200, tl: 240 };
+  // The characters table shows three rows (B32).
+  const d = { w: 520, ch: 232, tl: 240 };
   try { return { ...d, ...JSON.parse(localStorage.getItem(SIZES) ?? "{}") }; } catch { return d; }
 }
 
@@ -219,7 +220,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
     setError("");
     setStatus(back ? "Undone (Ctrl+Y to redo)" : "Redone");
   };
-  const pick = (l: Line) => { setSelLine(l.id); if (l.character) setSelChar(l.character); seek(l.startMs); };
+  const pick = (l: Line, stay = false) => { setSelLine(l.id); if (l.character) setSelChar(l.character); if (!stay) seek(l.startMs); };
   // The picked line's row stays in view (DUB-18: ↓ went past the bottom of the list).
   useEffect(() => {
     const el = selLine ? document.querySelector<HTMLElement>(`.ed-lines [data-line="${selLine.replace(/["\\]/g, "\\$&")}"]`) : null;
@@ -480,7 +481,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
                     onClick={(e) => e.stopPropagation()} onChange={() => toggleChar(c)} />
                   <span className="mono" style={{ color: "var(--muted)" }}>{i + 1}</span>
                   <input type="color" id={`colour-${c.id}`} className="swatch" aria-label={`Colour of ${c.name}`} title="Change colour" value={c.colour.toLowerCase()}
-                    onClick={(e) => e.stopPropagation()} onChange={(e) => edit(setColour(script, c.id, e.target.value))} />
+                    onClick={(e) => e.stopPropagation()} onChange={(e) => edit(setColour(script, c.id, e.target.value), `colour:${c.id}`)} />
                   {renaming === c.id
                     ? <CharacterName character={c} onDone={(n) => {
                         const name = n?.trim() ?? "";

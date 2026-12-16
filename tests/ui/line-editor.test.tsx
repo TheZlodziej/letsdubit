@@ -316,8 +316,9 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     expect(timeline.getAttribute("aria-valuenow")).toBe("256");
     const table = screen.getByRole("separator", { name: "Resize characters table" });
     fireEvent.keyDown(table, { key: "ArrowUp" });
-    expect(table.getAttribute("aria-valuenow")).toBe("184");
-    expect(JSON.parse(localStorage.getItem("dubparty.editor.sizes")!)).toEqual({ w: 620, ch: 184, tl: 256 });
+    // 232 by default since B32 (three rows show), so 216 after one step.
+    expect(table.getAttribute("aria-valuenow")).toBe("216");
+    expect(JSON.parse(localStorage.getItem("dubparty.editor.sizes")!)).toEqual({ w: 620, ch: 216, tl: 256 });
     localStorage.removeItem("dubparty.editor.sizes");
   });
 

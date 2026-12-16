@@ -16,7 +16,8 @@ type Lane = { id: string | null; name: string; colour: string };
 
 export interface TimelineActions {
   seek: (ms: number) => void;
-  select: (l: Line) => void;
+  /** Picks a line; `stay` keeps the playhead where it is (a right-click, B25). */
+  select: (l: Line, stay?: boolean) => void;
   /** A change made by dragging; `f` gets the latest script. Changes with the same `key` undo as one. */
   change: (f: (s: Script) => Script, key?: string) => void;
   addAt: (character: string | null, ms: number) => void;
@@ -58,6 +59,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
     setPickedCut(null);
   };
   const [zoom, setZoom] = useState(40);
+  const [top, setTop] = useState<string | null>(null);
   const [snapOn, setSnapOn] = useState(true);
   const [menu, setMenu] = useState<{ x: number; y: number; label: string; items: MenuItem[] } | null>(null);
   const [view, setView] = useState({ left: 0, width: 800 });
@@ -111,7 +113,8 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
   // scroll so it's a quarter in (DUB-18). Not while dragging, which scrolls by itself.
   useEffect(() => {
     const el = scroller.current;
-    if (!el || drag.current || !el.clientWidth) return;
+    // Nor while scrubbing the ruler, where it made the time leap (B31).
+    if (!el || drag.current || scrub.current || !el.clientWidth) return;
     const at = LABEL + x(timeMs);
     if (at < el.scrollLeft + LABEL || at > el.scrollLeft + el.clientWidth - 24) {
       el.scrollLeft = Math.max(0, at - LABEL - (el.clientWidth - LABEL) / 4);
@@ -123,6 +126,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
   const down = (e: React.PointerEvent<HTMLButtonElement>, l: Line, lane: number) => {
     if (e.button !== 0) return;
     e.stopPropagation();
+    setTop(l.id);
     const r = e.currentTarget.getBoundingClientRect();
     const at = e.clientX - r.left;
     const edge = Math.min(6, r.width / 3);
@@ -187,7 +191,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
   const lineMenu = (e: React.MouseEvent, l: Line) => {
     e.preventDefault();
     e.stopPropagation();
-    act.select(l);
+    act.select(l, true);
     const inside = timeMs - l.startMs >= 200 && l.endMs - timeMs >= 200;
     const i = script.lines.findIndex((x) => x.id === l.id);
     setMenu({
@@ -248,8 +252,9 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
     const origin = (e.currentTarget as HTMLElement).querySelector("[data-original]");
     if (!origin || e.clientX < origin.getBoundingClientRect().left) return;
     const ms = msAt(e.clientX, origin);
-    const name = (e.target as Element).closest("[data-lane]")?.getAttribute("data-lane");
-    const lane = lanes.find((l) => l.name === name);
+    // By place, not name: a character may be called "Unassigned" or "Original" (B27).
+    const at = (e.target as Element).closest("[data-lane-at]")?.getAttribute("data-lane-at");
+    const lane = at == null ? undefined : lanes[Number(at)];
     if (lane) return laneMenu(e, lane, ms);
     setMenu({
       x: e.clientX, y: e.clientY, label: "Timeline actions", items: [
@@ -309,7 +314,8 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
           <div className="tl-ruler">
             <span className="tl-label" />
             <div className="mono" data-ruler style={{ position: "relative", width, cursor: "ew-resize", touchAction: "none" }}
-              onPointerDown={(e) => { scrub.current = true; e.currentTarget.setPointerCapture?.(e.pointerId); seekOutside(msAt(e.clientX, e.currentTarget)); }}
+              // Only the main button scrubs; a right-click just opens the menu (B26).
+              onPointerDown={(e) => { if (e.button !== 0) return; scrub.current = true; e.currentTarget.setPointerCapture?.(e.pointerId); seekOutside(msAt(e.clientX, e.currentTarget)); }}
               onPointerMove={(e) => { if (scrub.current) seekOutside(msAt(e.clientX, e.currentTarget)); }}
               onPointerUp={() => { scrub.current = false; }}
               onClick={(e) => seekOutside(msAt(e.clientX, e.currentTarget))}>
@@ -345,7 +351,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
           {lanes.map((lane, li) => {
             const c = script.characters.find((x) => x.id === lane.id);
             return (
-              <div key={lane.id ?? "none"} className="tl-lane" data-lane={lane.name}>
+              <div key={lane.id ?? "none"} className="tl-lane" data-lane={lane.name} data-lane-at={li}>
                 <span className="tl-label" style={{ boxShadow: `inset 3px 0 0 ${lane.colour}`, color: lane.colour }}>
                   <span className="ed-cut" style={{ flex: 1, paddingRight: 0 }}>{lane.name}</span>
                   {c && (
@@ -360,9 +366,12 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
                   onContextMenu={(e) => laneMenu(e, lane)}>
                   {script.lines.filter((l) => l.character === lane.id).map((l) => (
                     <button key={l.id} type="button" className="tl-block" aria-pressed={l.id === selected}
+                      // The picked or last pressed line is drawn over one it overlaps, so its edges can be grabbed (B24).
+                      data-top={l.id === selected || l.id === top || undefined}
                       aria-label={`Line at ${clock(l.startMs)}${l.text ? `: ${l.text}` : ""}`}
                       style={{ left: x(l.startMs), width: Math.max(4, x(l.endMs - l.startMs)), ["--c" as string]: lane.colour }}
-                      onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
+                      // Enter (a click with no pointer) picks it (B28).
+                      onClick={(e) => { e.stopPropagation(); if (e.detail === 0) act.select(l); }} onDoubleClick={(e) => e.stopPropagation()}
                       onContextMenu={(e) => lineMenu(e, l)}
                       onPointerDown={(e) => down(e, l, li)}>
                       {l.text}
