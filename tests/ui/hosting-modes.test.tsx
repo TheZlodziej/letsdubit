@@ -171,6 +171,8 @@ describe("Where to host (DUB-22)", () => {
     render(<App platform={d.platform} />);
     const nav = await screen.findByRole("navigation", { name: "App" });
     expect(within(nav).queryByRole("status")).toBeNull();
+    fireEvent.click(within(nav).getByRole("link", { name: "Join a party" }));
+    await screen.findByLabelText("Lobby code");
     act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Ola", me: 2, hostName: "Jakub", people: [] }));
     expect(await within(await screen.findByRole("complementary", { name: "Lobby" })).findByRole("status", { name: "Connected" })).toBeTruthy();
   });
