@@ -1,5 +1,5 @@
 // DUB-4 AC1-AC4, AC6, AC7: first launch, Home, hosting a party, the lobby code.
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
 import { desktop, JAKUB } from "./fakes/platform";
 
@@ -79,6 +79,7 @@ describe("hosting a party (H4)", () => {
     const d = desktop();
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Generate a code" }));
     expect(d.host.starts).toBe(1);
     act(() => d.host.emit(OPEN));
     await screen.findByText("KXR-428", { selector: "#code" });
@@ -124,6 +125,7 @@ describe("hosting a party (H4)", () => {
     const d = desktop();
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Generate a code" }));
     act(() => d.host.emit({ status: "unreachable" }));
     expect(await screen.findByText(`Can't reach the relay at ${JAKUB.relayUrl}. Check the address in Settings.`)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -136,5 +138,59 @@ describe("hosting a party (H4)", () => {
     expect(await screen.findByText("This lobby closed.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Host a new party" }));
     expect(d.host.starts).toBe(2);
+  });
+});
+
+describe("Hosting waits for a code (Jakub, 16 Dec)", () => {
+  it("\"make the user press a button like Generate a code and that will actually open a party\"; the relay is still pinged for the status", async () => {
+    const d = desktop();
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    expect(d.host.starts).toBe(0);
+    expect(screen.queryByText("Lobby code")).toBeNull();
+    // Not hosting: the sidebar shows what the relay's pings say.
+    expect(d.relay.watching.length).toBeGreaterThan(0);
+    act(() => d.relay.on!("online"));
+    expect(screen.getByText("Connected")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Generate a code" }));
+    expect(d.host.starts).toBe(1);
+    act(() => d.host.emit(OPEN));
+    expect(await screen.findByText("KXR-428", { selector: "#code" })).toBeTruthy();
+  });
+
+  it("\"User should be able to start solo dubbing party without hosting the party\"", async () => {
+    const d = desktop();
+    d.projects.rows = [{ id: "p", name: "Pilot", lengthMs: 20_000, editedMs: Date.now(), state: "ready", percent: null }];
+    d.projects.scripts.p = { characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }], lines: [] };
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dub alone" }));
+    expect(d.host.starts).toBe(0);
+    expect(screen.getByText("Dubbing alone")).toBeTruthy();
+    expect(screen.getByText("Jakub (you)")).toBeTruthy();
+    await screen.findByRole("option", { name: "Pilot" });
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
+    const vela = await screen.findByText("Vela");
+    expect(within(vela.closest("[data-character]") as HTMLElement).getByText("You")).toBeTruthy();
+    // Others can still be invited.
+    fireEvent.click(screen.getByRole("button", { name: "Generate a code" }));
+    expect(d.host.starts).toBe(1);
+  });
+});
+
+describe("Settings: Back (Jakub, 16 Dec)", () => {
+  it("\"settings tab doesnt have a back button\": Back goes where you were", async () => {
+    const d = desktop();
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Join a party" }));
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Join a party" }));
+    expect(screen.getByRole("link", { name: "Join a party" }).getAttribute("aria-current")).toBe("page");
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    // With unsaved changes, Back asks first like any other way out.
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Kuba" } });
+    fireEvent.click(screen.getByRole("button", { name: "Join a party" }));
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    void d;
   });
 });

@@ -128,19 +128,7 @@ describe("no mic sound plays unless you start it (DUB-15)", () => {
 
 import { desktop } from "./fakes/platform";
 
-describe("the Host a party tab hosts straight away (DUB-15)", () => {
-  it("starts a party on click, with no button to press, and opens its lobby", async () => {
-    const d = desktop();
-    render(createElement(App, { platform: d.platform }));
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    expect(d.host.starts).toBe(1);
-    expect(screen.queryByRole("button", { name: "Host a party" })).toBeNull();
-    expect(screen.getByText("Starting your party…")).toBeTruthy();
-    act(() => d.host.emit({ status: "open", code: "KXR-428" }));
-    expect(screen.getByRole("link", { name: "Lobby" }).getAttribute("aria-current")).toBe("page");
-    expect(screen.getByText("KXR-428")).toBeTruthy();
-  });
-});
+// DUB-15 had the tab host straight away; Jakub, 16 Dec, asked for a button instead (host-flow.test.tsx "Hosting waits for a code").
 
 describe("Join a party is a short list of fields with no section names (DUB-15)", () => {
   it("has no section headings and reserves no space for errors", async () => {

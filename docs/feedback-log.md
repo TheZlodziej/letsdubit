@@ -2,6 +2,13 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, late night (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Settings has no back button | Done | Back (named after where you came from) at the bottom left; unsaved changes ask first. host-flow.test.tsx "Settings: Back" |
+| Host a party shouldn't start a party on opening; a "Generate a code" button does; dub alone without hosting; keep pinging the relay for the status | Done | The page shows Generate a code and Dub alone; the sidebar keeps the relay's ping status. host-flow.test.tsx "Hosting waits for a code"; checked in my app (host-a-party.png). The old DUB-15 "hosts straight away" test is replaced |
+
 ## 16 Dec, night (Jakub, DUB-19)
 
 | Request | Status | Notes |

@@ -52,6 +52,8 @@ function relayConnection(s: RelayState | null): Connection {
   }
 }
 
+const PLACE_NAMES: Partial<Record<Place, string>> = { projects: "Projects", videos: "Dubbed videos", lobby: "Lobby", join: "Join a party" };
+
 const isLive = (s: string) => s === "joined" || s === "reconnecting";
 const inSession = (s: string | undefined) => s === "connecting" || s === "open" || s === "joined" || s === "reconnecting";
 
@@ -73,6 +75,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // The project open in the editor (inside Projects).
   const [editing, setEditing] = useState<Project | null>(null);
   const [leavingTo, setLeavingTo] = useState<Place | null>(null);
+  // Dubbing alone: the lobby without a code or relay (Jakub, 16 Dec).
+  const [solo, setSolo] = useState(false);
+  // Where Settings' Back goes.
+  const [before, setBefore] = useState<Place>("projects");
   const onDirty = useCallback((d: boolean) => setUnsaved(d), []);
   useEffect(() => { platform.profile.load().then(setProfile); }, [platform]);
   useEffect(() => platform.host?.subscribe(setLobby), [platform]);
@@ -88,7 +94,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   if (profile === undefined) return null;
   if (profile === null) return <WelcomeScreen onDone={save} window={platform.window} />;
 
+  // Hosting starts only when asked (Generate a code), not on opening the page (Jakub, 16 Dec).
   const host = () => {
+    setSolo(false);
     void platform.host?.start();
     setPlace("lobby");
   };
@@ -105,24 +113,27 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
           ? <LobbyScreen view={hosting} profile={profile} clipboard={platform.clipboard} onHost={host}
               onRemove={(peer) => void platform.host?.remove(peer)}
               projects={platform.projects} project={partyProject} onProject={setPartyProject} />
-          : <main className="main"><h1 className="phd">Lobby</h1><div className="page"><p role="status">Starting your party…</p></div></main>;
+          : <LobbyScreen view={{ status: "idle", code: null, joinLink: null, players: [] }} profile={profile} clipboard={platform.clipboard} onHost={host}
+              onRemove={() => {}} solo={solo} onSolo={() => setSolo(true)}
+              projects={platform.projects} project={partyProject} onProject={setPartyProject} />;
       break;
     case "videos": content = <main className="main"><VideosView /></main>; break;
     case "join":
       content = <JoinScreen code={player.status === "refused" ? player.code : ""} name={profile.name} view={player} mic={mic}
         onJoin={(code, name) => void platform.player?.join(code, name)} />;
       break;
-    case "settings": content = <main className="main"><SettingsView profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onDirty={onDirty} projects={platform.projects} picker={platform.picker} speech={platform.speech} /></main>; break;
+    case "settings": content = <main className="main"><SettingsView onBack={() => go(before)} backTo={PLACE_NAMES[before] ?? "Projects"} profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onDirty={onDirty} projects={platform.projects} picker={platform.picker} speech={platform.speech} /></main>; break;
     default: content = editing && platform.projects
       ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} onDirty={onDirty} onBack={() => go("projects")} />
       : <main className="main"><ProjectsView projects={platform.projects} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}
           onEdit={setEditing}
-          onHost={(p) => { if (live) return; setPartyProject(p.id); if (hosting) setPlace("lobby"); else host(); }} /></main>;
+          onHost={(p) => { if (live) return; setPartyProject(p.id); setPlace("lobby"); }} /></main>;
   }
 
   const goNow = (p: Place) => {
     setEditing(null);
-    if (p !== "host") setPlace(p); else if (hosting) setPlace("lobby"); else host();
+    if (p === "settings" && place !== "settings") setBefore(place);
+    setPlace(p === "host" ? "lobby" : p);
   };
   // Settings or the editor with unsaved changes asks before you leave.
   const go = (p: Place) => ((place === "settings" || editing) && unsaved && (p !== place || editing) ? setLeavingTo(p) : goNow(p));

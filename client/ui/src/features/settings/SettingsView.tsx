@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort, Theme } from "../../ports";
@@ -19,7 +20,9 @@ function Group({ id, title, children }: { id: string; title: string; children: R
 }
 
 /** H1 Settings: edit, then Save. Leaving with unsaved changes asks first (see App). */
-export function SettingsView({ profile, save, newId, mic, onDirty, projects, picker, speech }: {
+export function SettingsView({ onBack, backTo = "Projects", profile, save, newId, mic, onDirty, projects, picker, speech }: {
+  /** Back to where Settings was opened from. */
+  onBack?: () => void; backTo?: string;
   profile: Profile; save: (d: ProfileDraft) => Promise<void>; newId: () => Promise<void>; mic?: Mic;
   onDirty: (dirty: boolean) => void; projects?: ProjectsPort; picker?: PickerPort; speech?: SpeechPort;
 }) {
@@ -150,6 +153,7 @@ export function SettingsView({ profile, save, newId, mic, onDirty, projects, pic
         )}
       </div>
       <footer className="footer">
+        {onBack && <button type="button" className="tb" onClick={onBack}><Icon name="back" />{backTo}</button>}
         <div role="status" className="footer-status">{status}</div>
         <button type="submit" className="btn pri" disabled={!dirty || !!nameErr || !!relayErr || !!webErr || saving}>Save</button>
       </footer>

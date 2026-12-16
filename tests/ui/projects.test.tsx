@@ -53,6 +53,9 @@ describe("Projects tab (DUB-6)", () => {
     expect(within(r).getByRole("button", { name: "Edit space-pirates-ep4" })).toBeTruthy();
     fireEvent.contextMenu(r);
     fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
+    // The lobby opens; the party starts when a code is asked for (Jakub, 16 Dec).
+    expect(d.host.starts).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Generate a code" }));
     expect(d.host.starts).toBe(1);
   });
 
@@ -237,6 +240,9 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
 
     fireEvent.contextMenu(row("Space Pirates"), { clientX: 300, clientY: 200 });
     fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
+    // The lobby opens; the party starts when a code is asked for (Jakub, 16 Dec).
+    expect(d.host.starts).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Generate a code" }));
     expect(d.host.starts).toBe(1);
   });
 
