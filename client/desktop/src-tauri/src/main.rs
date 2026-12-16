@@ -25,7 +25,7 @@ use dubparty_profile_file::ProfileFile;
 use dubparty_protocol::Device;
 use dubparty_relay_ws::WsConnector;
 use dubparty_runtime::{channel, run, Handle};
-use dubparty_core::speech::{download_model, find_and_save, missing, model_bytes, remove_model, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
+use dubparty_core::speech::{add_own, choose, chosen, download_model, find_and_save, missing, model_bytes, models, remove_model, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
 use dubparty_http_download::Http;
 use dubparty_sherpa::Diarization;
 use dubparty_whisper::Whisper;
@@ -613,16 +613,60 @@ fn projects_set_folder(app: AppHandle, state: State<AppState>, path: String) -> 
 }
 
 #[derive(serde::Serialize)]
+struct SpeechModelInfoDto {
+    id: String,
+    name: String,
+    about: String,
+    bytes: u64,
+    ready: bool,
+    own: bool,
+}
+
+#[derive(serde::Serialize)]
 struct SpeechModelDto {
+    /// The chosen model and the voice files are here.
     ready: bool,
     /// What is left to download, or the whole model once it's here.
     bytes: u64,
+    chosen: String,
+    models: Vec<SpeechModelInfoDto>,
 }
 
 #[tauri::command]
 fn speech_model(state: State<AppState>) -> SpeechModelDto {
-    let left: u64 = missing(&state.models()).iter().map(|f| f.bytes).sum();
-    SpeechModelDto { ready: left == 0, bytes: if left == 0 { model_bytes() } else { left } }
+    let dir = state.models();
+    let left: u64 = missing(&dir).iter().map(|f| f.bytes).sum();
+    SpeechModelDto {
+        ready: left == 0,
+        bytes: if left == 0 { model_bytes(&dir) } else { left },
+        chosen: chosen(&dir),
+        models: models(&dir)
+            .into_iter()
+            .map(|m| SpeechModelInfoDto { id: m.id, name: m.name, about: m.about, bytes: m.bytes, ready: m.ready, own: m.own })
+            .collect(),
+    }
+}
+
+/// Makes `id` the model new projects use (not while one downloads).
+#[tauri::command]
+fn speech_model_choose(state: State<AppState>, id: String) -> Result<(), String> {
+    if state.speech_downloading.load(Ordering::SeqCst) {
+        return Err("Stop the download first".into());
+    }
+    choose(&state.models(), &id).map_err(|e| e.to_string())
+}
+
+/// Copies a model file in and makes it the one in use.
+#[tauri::command]
+async fn speech_model_add(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    if state.speech_downloading.load(Ordering::SeqCst) {
+        return Err("Stop the download first".into());
+    }
+    let dir = state.models();
+    tauri::async_runtime::spawn_blocking(move || add_own(&dir, std::path::Path::new(&path)).and_then(|id| choose(&dir, &id)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -657,14 +701,14 @@ fn step_name(s: Step) -> &'static str {
 
 /// Removes the downloaded model, unless it's downloading or a project is being made.
 #[tauri::command]
-fn speech_model_remove(state: State<AppState>) -> Result<(), String> {
+fn speech_model_remove(state: State<AppState>, id: String) -> Result<(), String> {
     if state.speech_downloading.load(Ordering::SeqCst) {
         return Err("Stop the download first".into());
     }
     if !state.importing.lock().unwrap().is_empty() {
         return Err("Wait until the projects being made are ready".into());
     }
-    remove_model(&state.models()).map_err(|e| format!("Can't remove the model: {e}"))
+    remove_model(&state.models(), &id).map_err(|e| format!("Can't remove the model: {e}"))
 }
 
 #[tauri::command]
@@ -739,7 +783,7 @@ fn main() {
             player_mic,
             player_view,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder,
-            speech_model, speech_model_download, speech_model_remove, speech_stop, project_stop
+            speech_model, speech_model_download, speech_model_remove, speech_model_choose, speech_model_add, speech_stop, project_stop
         ])
         .build(tauri::generate_context!())
         .expect("failed to start DubParty");

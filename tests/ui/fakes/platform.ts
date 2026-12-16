@@ -1,7 +1,7 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechPort, FindHints, LinkPart, Part } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechModelInfo, SpeechPort, FindHints, LinkPart, Part } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -177,12 +177,30 @@ export class FakePicker implements PickerPort {
 
 /** Downloads and Find lines run until the test calls step/finish/fail (or the app calls stop). */
 export class FakeSpeech implements SpeechPort {
-  ready = true;
+  chosen = "large-v3-turbo";
+  list: SpeechModelInfo[] = [
+    { id: "large-v3-turbo", name: "Whisper Large v3 Turbo", about: "The most accurate, in about 100 languages. The slowest to find lines.", bytes: 574_041_195, ready: true, own: false },
+    { id: "small", name: "Whisper Small", about: "About three times quicker. Makes more mistakes with names, accents and quiet speech.", bytes: 190_085_487, ready: false, own: false },
+    { id: "base", name: "Whisper Base", about: "The quickest and smallest. Fine for clear English; often wrong otherwise.", bytes: 59_707_625, ready: false, own: false },
+  ];
+  get ready() { return this.list.find((m) => m.id === this.chosen)!.ready; }
+  set ready(r: boolean) { this.list.find((m) => m.id === this.chosen)!.ready = r; }
   bytes = 610_596_618;
+  chose: string[] = [];
+  async choose(id: string) { this.chose.push(id); this.chosen = id; }
+  /** What Add a model file picks: null cancels. */
+  ownFile: string | null = null;
+  async addOwn() {
+    if (!this.ownFile) return false;
+    const id = `own:${this.ownFile}`;
+    this.list.push({ id, name: this.ownFile, about: "Added from a file.", bytes: 1_000_000, ready: true, own: true });
+    this.chosen = id;
+    return true;
+  }
   downloads = 0;
   stopped = 0;
   private run: { done: () => void; fail: (e: unknown) => void; progress: Set<(p: number) => void>; percent: number; promise: Promise<void> } | null = null;
-  async model() { return { ready: this.ready, bytes: this.bytes }; }
+  async model() { return { ready: this.ready, bytes: this.bytes, chosen: this.chosen, models: this.list.map((m) => ({ ...m })) }; }
   download(progress: (p: number) => void) {
     if (this.run) { this.run.progress.add(progress); return this.run.promise; }
     this.downloads++;
@@ -196,8 +214,14 @@ export class FakeSpeech implements SpeechPort {
   finish() { const r = this.run!; this.run = null; r.done(); }
   fail(e: string) { const r = this.run!; this.run = null; r.fail(e); }
   stop() { this.stopped++; if (this.run) this.fail("Stopped"); }
-  removed = 0;
-  async remove() { this.removed++; this.ready = false; }
+  removed: string[] = [];
+  async remove(id: string) {
+    this.removed.push(id);
+    const m = this.list.find((x) => x.id === id)!;
+    if (m.own) this.list = this.list.filter((x) => x !== m);
+    else m.ready = false;
+    if (!this.list.some((x) => x.id === this.chosen)) this.chosen = "large-v3-turbo";
+  }
 }
 
 export function desktop(profile: Profile | null = JAKUB) {

@@ -24,7 +24,7 @@ async function newProject(name?: string) {
   fireEvent.click(screen.getByRole("button", { name: "New project" }));
   const dialog = screen.getByRole("dialog", { name: "New project" });
   if (name !== undefined) fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: name } });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Choose video" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
   await within(dialog).findByRole("button", { name: "Replace" }).catch(() => undefined);
   fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
 }
@@ -113,7 +113,7 @@ describe("Projects tab (DUB-6)", () => {
     let asked = 0;
     d.picker.video = () => { asked++; return new Promise((r) => { answer = r; }); };
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
-    const button = within(screen.getByRole("dialog", { name: "New project" })).getByRole("button", { name: "Choose video" }) as HTMLButtonElement;
+    const button = within(screen.getByRole("dialog", { name: "New project" })).getByRole("button", { name: "Select from files" }) as HTMLButtonElement;
     fireEvent.click(button);
     fireEvent.click(button);
     fireEvent.click(button);
@@ -263,7 +263,7 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
     expect(screen.getByRole("menuitem", { name: "Host party" }).querySelector("svg")?.getAttribute("data-icon")).toBe("users");
   });
 
-  it("\"New project immediately forces you to import file\": it opens a dialog that explains, and the picker waits for Choose video", async () => {
+  it("\"New project immediately forces you to import file\": it opens a dialog that explains, and the picker waits for Select from files (was Choose video)", async () => {
     const d = await projects();
     let asked = 0;
     const real = d.picker.video.bind(d.picker);
@@ -326,7 +326,7 @@ describe("Projects feedback, round 2 (Jakub, 14 Dec)", () => {
     const dialog = screen.getByRole("dialog", { name: "New project" });
     expect(dialog.querySelector("p")).toBeNull();
     const name = within(dialog).getByLabelText("Name");
-    const video = within(dialog).getByRole("button", { name: "Choose video" });
+    const video = within(dialog).getByRole("button", { name: "Select from files" });
     expect(name.compareDocumentPosition(video) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.activeElement).toBe(name);
     fireEvent.click(video);
@@ -400,7 +400,7 @@ describe("Projects feedback, round 4 (Jakub, 14 Dec)", () => {
     const d = await projects();
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
     const dialog = screen.getByRole("dialog", { name: "New project" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Choose video" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
     await within(dialog).findByRole("button", { name: "Replace" });
     const box = dialog.querySelector(".drop.picked") as HTMLElement;
     expect(box.querySelector("img")?.getAttribute("src")).toBe("asset://localhost/preview.jpg");
@@ -419,7 +419,7 @@ describe("Projects feedback, round 4 (Jakub, 14 Dec)", () => {
     d.picker.next = "C:\\videos\\unreadable.mp4";
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
     const dialog = screen.getByRole("dialog", { name: "New project" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Choose video" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
     expect((await within(dialog).findByRole("alert")).textContent).toBe("unreadable.mp4: Can't read this video. Pick another video.");
     expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -519,12 +519,52 @@ describe("Settings: the model (Jakub, 16 Dec)", () => {
     const d = desktop();
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    const box = (await screen.findByText(/^Downloaded/)).closest("[data-speech-model]") as HTMLElement;
-    fireEvent.click(within(box).getByRole("button", { name: "Remove" }));
-    const ask = screen.getByRole("alertdialog", { name: "Remove the lines recognition model?" });
-    expect(ask.textContent).toContain("New projects can't find their lines until you download it again.");
+    const box = (await screen.findByRole("button", { name: "Remove Whisper Large v3 Turbo" })).closest("[data-speech-model]") as HTMLElement;
+    fireEvent.click(within(box).getByRole("button", { name: "Remove Whisper Large v3 Turbo" }));
+    const ask = screen.getByRole("alertdialog", { name: "Remove Whisper Large v3 Turbo?" });
+    expect(ask.textContent).toContain("New projects can't find their lines until you download it again or pick another model.");
     fireEvent.click(within(ask).getByRole("button", { name: "Remove model" }));
-    expect(await within(box).findByRole("button", { name: "Download" })).toBeTruthy();
-    expect(d.speech.removed).toBe(1);
+    expect(await within(box).findByRole("button", { name: "Download Whisper Large v3 Turbo" })).toBeTruthy();
+    expect(d.speech.removed).toEqual(["large-v3-turbo"]);
+  });
+});
+
+describe("Settings: choosing the model (Jakub, 16 Dec)", () => {
+  async function settings() {
+    const d = desktop();
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    const group = await screen.findByRole("radiogroup", { name: "Lines recognition model" });
+    return { d, group };
+  }
+
+  it("\"multiple model choices with short description\" and \"no model name in settings (keep the size but name is important)\"", async () => {
+    const { group } = await settings();
+    const rows = [...group.querySelectorAll("[data-model]")] as HTMLElement[];
+    expect(rows.map((r) => r.querySelector(".model-name")!.textContent)).toEqual(["Whisper Large v3 Turbo574 MB", "Whisper Small190 MB", "Whisper Base60 MB"]);
+    expect(rows.every((r) => (r.querySelector(".model-text > .lbl")?.textContent ?? "").length > 20)).toBe(true);
+    expect(within(group).getByRole("radio", { name: /Whisper Large v3 Turbo/ }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("\"no model selection in settings (from available? add new?)\": picking one uses it, and Download on another downloads and uses it", async () => {
+    const { d, group } = await settings();
+    fireEvent.click(within(group).getByRole("radio", { name: /Whisper Base/ }));
+    await waitFor(() => expect(within(group).getByRole("radio", { name: /Whisper Base/ }).getAttribute("aria-checked")).toBe("true"));
+    expect(d.speech.chose).toEqual(["base"]);
+    fireEvent.click(within(group).getByRole("button", { name: "Download Whisper Small" }));
+    await waitFor(() => expect(d.speech.downloads).toBe(1));
+    expect(d.speech.chose).toEqual(["base", "small"]);
+    await act(async () => d.speech.finish());
+    expect(await within(group).findByRole("button", { name: "Remove Whisper Small" })).toBeTruthy();
+  });
+
+  it("\"option to load your own\": Add a model file adds it to the list, in use", async () => {
+    const { d } = await settings();
+    d.speech.ownFile = "whisper-polish";
+    fireEvent.click(screen.getByRole("button", { name: "Add a model file" }));
+    const own = await screen.findByRole("radio", { name: /whisper-polish/ });
+    expect(own.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Remove whisper-polish" }));
+    expect(screen.getByRole("alertdialog").textContent).toContain("You can add the file again later.");
   });
 });

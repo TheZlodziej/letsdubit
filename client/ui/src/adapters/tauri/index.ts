@@ -95,7 +95,14 @@ const windowControls: WindowPort = {
 let modelDownload: { percent: number; listeners: Set<(p: number) => void>; done: Promise<void> } | null = null;
 const speech: SpeechPort = {
   model: () => invoke("speech_model"),
-  remove: () => invoke("speech_model_remove"),
+  remove: (id) => invoke("speech_model_remove", { id }),
+  choose: (id) => invoke("speech_model_choose", { id }),
+  async addOwn() {
+    const path = (await open({ title: "Add a Whisper model", filters: [{ name: "Whisper model (ggml)", extensions: ["bin"] }] })) as string | null;
+    if (!path) return false;
+    await invoke("speech_model_add", { path });
+    return true;
+  },
   download(progress) {
     if (modelDownload) {
       modelDownload.listeners.add(progress);

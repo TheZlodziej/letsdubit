@@ -148,7 +148,7 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
         )}
         {speech && (
           <Group id="g-model" title="Lines recognition">
-            <SpeechModel speech={speech} />
+            <SpeechModel speech={speech} list />
           </Group>
         )}
       </div>

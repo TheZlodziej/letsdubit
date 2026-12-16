@@ -274,16 +274,42 @@ export interface FindHints {
   language: string | null;
 }
 /** The lines recognition model, downloaded once (DUB-7). */
+/** A lines recognition model to choose from (Jakub, 16 Dec). */
+export interface SpeechModelInfo {
+  id: string;
+  name: string;
+  about: string;
+  /** Its file's size. */
+  bytes: number;
+  /** Its file is here. */
+  ready: boolean;
+  /** Added from a file. */
+  own: boolean;
+}
+
+export interface SpeechModelState {
+  /** The chosen model can be used (its files and the voice files are here). */
+  ready: boolean;
+  /** What is left to download, or the whole model once it's here. */
+  bytes: number;
+  chosen: string;
+  models: SpeechModelInfo[];
+}
+
 export interface SpeechPort {
-  model(): Promise<{ ready: boolean; bytes: number }>;
+  model(): Promise<SpeechModelState>;
+  /** Makes it the model new projects use; rejects with a message to show. */
+  choose(id: string): Promise<void>;
+  /** Asks for a model file, copies it in and uses it. False when nothing was picked. Rejects with a message to show. */
+  addOwn?(): Promise<boolean>;
   /** Rejects with "Stopped" after stop(). While one is running, joins it instead of starting another. */
   download(progress: (percent: number) => void): Promise<void>;
   /** The percent of the download that is running (started from any screen), or null. */
   running(): number | null;
   /** Stops the download that is running. */
   stop(): void;
-  /** Removes the downloaded model (it can be downloaded again); rejects with a message to show. */
-  remove(): Promise<void>;
+  /** Removes a downloaded model (it can be downloaded again); rejects with a message to show. */
+  remove(id: string): Promise<void>;
 }
 
 export interface Platform {

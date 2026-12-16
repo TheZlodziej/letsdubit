@@ -195,10 +195,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
             <div className="yt-box" aria-labelledby="new-v" aria-busy={looking || undefined}>
               <span className="yt-head">
                 <span className="yt-mark"><Icon name="youtube" size={22} /></span>
-                <span>
-                  <strong>{looking ? "Looking it up…" : "Paste a YouTube link"}</strong>
-                  <span className="lbl">Copy the video's link, then press Ctrl+V or Paste.</span>
-                </span>
+                <strong>{looking ? "Looking it up…" : "Paste a YouTube link"}</strong>
               </span>
               <span className="yt-row">
                 <input className="fld" aria-label="YouTube link" placeholder="youtube.com/watch?v=…" value={linkText} disabled={looking}
@@ -206,7 +203,6 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
                   onPaste={(e) => { const t = e.clipboardData.getData("text"); if (t) { e.preventDefault(); setLinkText(t); void lookUp(t); } }}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void lookUp(); } }} />
                 {readClipboard && <button type="button" className="btn pri" disabled={looking} onClick={() => void pasteButton()}>Paste</button>}
-                <button type="button" className="btn" disabled={looking || !linkText.trim()} onClick={() => void lookUp()}>Look up</button>
               </span>
             </div>
           )) : video && look ? (
@@ -226,7 +222,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
               {video
                 ? <span data-video title={video} style={{ minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text)", fontWeight: 500 }}>{fileName(video)}</span>
                 : <span>{checking ? "Checking the video…" : "Drop a video here"}</span>}
-              <button type="button" className="btn" disabled={picking || checking} onClick={() => void pick()}>{video ? "Replace" : "Choose video"}</button>
+              <button type="button" className="btn" disabled={picking || checking} onClick={() => void pick()}>{video ? "Replace" : "Select from files"}</button>
             </div>
           )}
         </div>

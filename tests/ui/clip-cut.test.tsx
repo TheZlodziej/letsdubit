@@ -22,7 +22,7 @@ describe("Keep only parts of the video (DUB-17)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "New project" }));
     const dialog = screen.getByRole("dialog", { name: "New project" });
     expect(within(dialog).queryByLabelText("From")).toBeNull();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Choose video" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
     // Typed once the video has been looked at (Replace works again).
     await waitFor(() => expect((within(dialog).getByRole("button", { name: "Replace" }) as HTMLButtonElement).disabled).toBe(false));
     typeTime(within(dialog).getByLabelText("From"), "130");
@@ -36,7 +36,7 @@ describe("Keep only parts of the video (DUB-17)", () => {
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("button", { name: "New project" }));
     const dialog = screen.getByRole("dialog", { name: "New project" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Choose video" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
     await within(dialog).findByRole("button", { name: "Replace" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
     await waitFor(() => expect(d.projects.parts).toEqual([undefined]));

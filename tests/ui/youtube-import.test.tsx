@@ -47,7 +47,7 @@ describe("New project from a YouTube link (DUB-16)", () => {
   it("\"with start and end marks so only that part downloads\": From and To are passed on, and bad ones are refused", async () => {
     const { d, dialog } = await linkDialog();
     fireEvent.change(within(dialog).getByLabelText("YouTube link"), { target: { value: LINK } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Look up" }));
+    fireEvent.keyDown(within(dialog).getByLabelText("YouTube link"), { key: "Enter" });
     await within(dialog).findByText("Space Pirates trailer");
     typeTime(within(dialog).getByLabelText("From"), "100");
     typeTime(within(dialog).getByLabelText("To"), "30");
@@ -66,7 +66,7 @@ describe("New project from a YouTube link (DUB-16)", () => {
     fireEvent.keyDown(within(dialog).getByLabelText("YouTube link"), { key: "Enter" });
     expect((await within(dialog).findByRole("alert")).textContent).toBe("Paste a link to a YouTube video");
     fireEvent.change(within(dialog).getByLabelText("YouTube link"), { target: { value: "https://youtu.be/private0000" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Look up" }));
+    fireEvent.keyDown(within(dialog).getByLabelText("YouTube link"), { key: "Enter" });
     expect((await within(dialog).findByRole("alert")).textContent).toBe("Can't open that video: Video unavailable");
     expect(create(dialog).disabled).toBe(true);
   });
@@ -104,7 +104,8 @@ describe("YouTube import feedback (Jakub, 15 Dec)", () => {
     expect(icon.innerHTML).toContain('rx="4"');
     expect(icon.innerHTML).not.toContain("M10 14a4 4");
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.yt-mark\{[^}]*color:var\(--rec\)/);
+    // Red at first; Jakub, 16 Dec: "The icon could also be gray".
+    expect(css).toMatch(/\.yt-mark\{[^}]*color:var\(--muted\)/);
   });
 });
 
@@ -193,5 +194,23 @@ describe("Quality (Jakub, 16 Dec)", () => {
     fireEvent.click(create(dialog));
     await waitFor(() => expect(d.projects.linked).toHaveLength(1));
     expect(d.projects.linked[0].part.maxHeight).toBe(480);
+  });
+});
+
+describe("YouTube panel, round 3 (Jakub, 16 Dec)", () => {
+  it("\"The description should not exist\", \"Lookup video seems useless\" (paste or Enter looks it up), \"The background should be the same color\"", async () => {
+    const { dialog } = await linkDialog();
+    const box = dialog.querySelector(".yt-box") as HTMLElement;
+    expect(box.textContent).not.toMatch(/Copy the video/);
+    expect(within(dialog).queryByRole("button", { name: "Look up" })).toBeNull();
+    const rule = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8").match(/\.yt-box\{([^}]*)\}/)![1];
+    expect(rule).not.toMatch(/background/);
+  });
+
+  it("\"CHoose video button in new project dialog should be called Select from files\"", async () => {
+    const { dialog } = await linkDialog();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "File" }));
+    expect(within(dialog).getByRole("button", { name: "Select from files" })).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Choose video" })).toBeNull();
   });
 });

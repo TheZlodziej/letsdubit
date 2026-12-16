@@ -15,7 +15,7 @@ async function newProject(modelReady: boolean) {
   render(<App platform={d.platform} />);
   fireEvent.click(await screen.findByRole("button", { name: "New project" }));
   const dialog = await screen.findByRole("dialog", { name: "New project" });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Choose video" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
   await within(dialog).findByText("space-pirates-ep4.mkv");
   return { d, dialog };
 }
@@ -29,7 +29,7 @@ describe("Lines are found when a project is made (DUB-7)", () => {
     await waitFor(() => expect(d.projects.hints).toEqual([{ characters: 3, language: "pl" }]));
     fireEvent.click(await screen.findByRole("button", { name: "New project" }));
     const again = await screen.findByRole("dialog", { name: "New project" });
-    fireEvent.click(within(again).getByRole("button", { name: "Choose video" }));
+    fireEvent.click(within(again).getByRole("button", { name: "Select from files" }));
     await within(again).findByText("space-pirates-ep4.mkv");
     fireEvent.click(within(again).getByRole("button", { name: "Create project" }));
     await waitFor(() => expect(d.projects.hints[1]).toEqual({ characters: null, language: null }));
@@ -71,7 +71,7 @@ describe("Lines are found when a project is made (DUB-7)", () => {
 
   it("without the model, New project offers the download and Create waits for it", async () => {
     const { d, dialog } = await newProject(false);
-    await within(dialog).findByText("Needed to find the lines in a new project (611 MB)");
+    await within(dialog).findByText("Whisper Large v3 Turbo is needed to find the lines in a new project (611 MB). Pick another in Settings.");
     expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
     act(() => d.speech.step(55));
@@ -102,22 +102,23 @@ describe("Settings: Lines recognition (DUB-7)", () => {
 
   it("downloads the model with progress, and a failed download can be tried again", async () => {
     const { d, group } = await openSettings(false);
-    fireEvent.click(await within(group).findByRole("button", { name: "Download" }));
+    fireEvent.click(await within(group).findByRole("button", { name: "Download Whisper Large v3 Turbo" }));
     act(() => d.speech.step(10));
     await act(async () => d.speech.fail("offline"));
     expect(within(group).getByRole("alert").textContent).toBe("The download stopped: offline. Press Download to try again.");
-    fireEvent.click(within(group).getByRole("button", { name: "Download" }));
+    fireEvent.click(within(group).getByRole("button", { name: "Download Whisper Large v3 Turbo" }));
     await act(async () => d.speech.finish());
-    expect(within(group).getByText("Downloaded (611 MB)")).toBeTruthy();
+    expect(await within(group).findByRole("button", { name: "Remove Whisper Large v3 Turbo" })).toBeTruthy();
     expect(d.speech.downloads).toBe(2);
   });
 
-  it("\"Remove AI labels … Why does it have status?\": one plain name, no model names, no status", async () => {
+  // Model names were left out at first; Jakub, 16 Dec: "no model name in settings (keep the size but name is important)".
+  it("\"Remove AI labels … Why does it have status?\": one plain heading, no status", async () => {
     const { group } = await openSettings(true);
-    await within(group).findByText("Downloaded (611 MB)");
+    await within(group).findByRole("button", { name: "Remove Whisper Large v3 Turbo" });
     expect(within(group).getByText("Lines recognition model")).toBeTruthy();
-    expect(group.textContent).not.toMatch(/whisper|turbo|voice model|AI/i);
+    expect(group.textContent).not.toMatch(/voice model|\bAI\b/);
     expect(within(group).queryByRole("status")).toBeNull();
-    expect(within(group).queryByRole("button", { name: "Download" })).toBeNull();
+    expect(within(group).queryByRole("button", { name: "Download Whisper Large v3 Turbo" })).toBeNull();
   });
 });

@@ -2,6 +2,16 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, 01:53 (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Several models with a short description; load your own | Done | Whisper Large v3 Turbo, Small, Base (whisper.cpp files), each with a line on what it's good at; Add a model file copies a ggml .bin in. speech.rs model_tests; projects.test.tsx "Settings: choosing the model" |
+| No model selection in Settings | Done | Settings lists them with radios (in use), Download and Remove per model. Download on one also makes it the one in use (settings-models.png) |
+| No model name in Settings (keep the size) | Done | Name and size per row; New project names the model it needs. Replaces the 14 Dec "no model names" test |
+| YouTube import: same background, no description, no Look up, grey icon | Done | Paste or Enter looks it up. youtube-import.test.tsx "YouTube panel, round 3" (new-youtube.png) |
+| "Choose video" should be "Select from files" | Done | youtube-import.test.tsx; all tests renamed |
+
 ## 16 Dec, late night (Jakub, DUB-19)
 
 | Request | Status | Notes |
