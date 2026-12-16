@@ -1,0 +1,103 @@
+// DUB-13: Export (canvas H6): what to include, the mix, where, and the folder it makes.
+import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { ExportScreen, size } from "../../client/ui/src/features/export/ExportScreen";
+import { App } from "../../client/ui/src/App";
+import { FakeExport, FakePicker, hostingDesktop, JAKUB } from "./fakes/platform";
+
+const MB = 1024 * 1024;
+
+function open() {
+  const exporter = new FakeExport();
+  const picker = new FakePicker();
+  render(<ExportScreen project="a" exporter={exporter} picker={picker} />);
+  return { exporter, picker };
+}
+const files = () => screen.getByLabelText("Files").textContent ?? "";
+const box = (name: string) => screen.getByRole("checkbox", { name: new RegExp(`^${name}`) }) as HTMLInputElement;
+
+describe("Export (DUB-13)", () => {
+  it("sizes read like the canvas", () => {
+    expect(size(812 * MB)).toBe("812 MB");
+    expect(size(28 * 1024)).toBe("28 KB");
+    expect(size(1.2 * 1024 * MB)).toBe("1.2 GB");
+    expect(size(5.5 * MB)).toBe("5.5 MB");
+    expect(size(300)).toBe("300 B");
+  });
+
+  it("includes everything at first and shows the folder it will make", async () => {
+    open();
+    await waitFor(() => expect(box("Dubbed video").checked).toBe(true));
+    for (const n of ["Subtitles", "Voice lines", "Original video"]) expect(box(n).checked).toBe(true);
+    expect(screen.getByText("812 MB")).toBeTruthy();
+    expect(screen.getByText("1.2 GB")).toBeTruthy();
+    expect(screen.getByText("−15 dB")).toBeTruthy();
+    expect((screen.getByLabelText("Export folder") as HTMLInputElement).value).toBe("C:\\Users\\Jakub\\Videos\\Let's dub it!");
+    const f = files();
+    for (const s of ["Space Pirates 2026-12-16/", "Space Pirates (dubbed).mp4", "original/", "Space Pirates.mp4", "subtitles/", "dubbed.srt", "dubbed.vtt", "voices/", "Vela, Ola/", "Bolt, Jakub/", "letsdubit.json"])
+      expect(f).toContain(s);
+    expect(screen.getByText("2 lines use the original voice")).toBeTruthy();
+    expect(screen.getByText("2.1 GB")).toBeTruthy();
+  });
+
+  it("leaves out what isn't included, from the files and the total", async () => {
+    open();
+    await waitFor(() => expect(box("Original video").checked).toBe(true));
+    fireEvent.click(box("Original video"));
+    fireEvent.click(box("Voice lines"));
+    expect(files()).not.toContain("original/");
+    expect(files()).not.toContain("voices/");
+    expect(screen.getByText("812 MB", { selector: ".files-total" })).toBeTruthy();
+  });
+
+  it("can't export with nothing included", async () => {
+    open();
+    await waitFor(() => expect(box("Dubbed video").checked).toBe(true));
+    for (const n of ["Dubbed video", "Subtitles", "Voice lines", "Original video"]) fireEvent.click(box(n));
+    const b = screen.getByRole("button", { name: "Export" }) as HTMLButtonElement;
+    expect(b.disabled).toBe(true);
+    expect(b.title).toBe("Include something first");
+  });
+
+  it("exports with the mix and folder chosen, shows progress, then where it went", async () => {
+    const { exporter } = open();
+    await waitFor(() => expect(box("Subtitles").checked).toBe(true));
+    fireEvent.click(box("Subtitles"));
+    fireEvent.change(screen.getByLabelText("Original voices"), { target: { value: "20" } });
+    expect(screen.getByText("−20 dB")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    await waitFor(() => expect((screen.getByLabelText("Export folder") as HTMLInputElement).value).toBe("D:\\Dubbing"));
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    expect(exporter.runs).toEqual([{ project: "a", options: { video: true, subtitles: false, voices: true, original: true, duckDb: 20, folder: "D:\\Dubbing" } }]);
+    act(() => exporter.progress!(40));
+    expect(screen.getByRole("button", { name: "Exporting 40%" })).toBeTruthy();
+    await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
+    expect(screen.getByRole("status").textContent).toContain("Saved to D:\\Dubbing\\Space Pirates 2026-12-16");
+    fireEvent.click(screen.getByRole("button", { name: "Show folder" }));
+    expect(exporter.shown).toEqual(["D:\\Dubbing\\Space Pirates 2026-12-16"]);
+  });
+
+  it("says what went wrong when the export fails", async () => {
+    const { exporter } = open();
+    await waitFor(() => expect(box("Subtitles").checked).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    await act(async () => exporter.fail!(new Error("The disk is full")));
+    expect(screen.getByRole("alert").textContent).toContain("The disk is full");
+    expect((screen.getByRole("button", { name: "Export" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("End recording opens Export for the party's project", async () => {
+    const d = hostingDesktop(JAKUB, "online");
+    const exporter = new FakeExport();
+    d.projects.rows = [{ id: "a", name: "Space Pirates", lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null }];
+    d.projects.scripts.a = { characters: [{ id: "v", name: "Vela", colour: "#A98BFF" }], lines: [{ id: "1", character: "v", startMs: 0, endMs: 1000, text: "Hi" }] };
+    render(<App platform={{ ...d.platform, exporter }} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    fireEvent.change(await screen.findByLabelText("Project"), { target: { value: "a" } });
+    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [], recording: true, cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 1 }] }));
+    fireEvent.click(await screen.findByRole("link", { name: "Record" }));
+    fireEvent.click(await screen.findByRole("button", { name: "End recording" }));
+    await waitFor(() => expect(box("Dubbed video").checked).toBe(true));
+    expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-current")).toBe("page");
+  });
+});

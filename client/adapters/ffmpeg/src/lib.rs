@@ -483,4 +483,49 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&probe.stdout).trim(), "480");
         let _ = std::fs::remove_dir_all(&dir);
     }
+    /// RMS of the sound of `video` in [from, to) ms, from 8 kHz mono samples.
+    fn level(ff: &Ffmpeg, video: &Path, from_ms: u64, to_ms: u64) -> f64 {
+        let out = ff.tool("ffmpeg").args(["-v", "error", "-i"]).arg(video).args(["-f", "s16le", "-ac", "1", "-ar", "8000", "-"]).output().unwrap();
+        let s: Vec<f64> = out.stdout.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f64 / 32768.0).collect();
+        let (a, b) = ((from_ms * 8) as usize, ((to_ms * 8) as usize).min(s.len()));
+        (s[a..b].iter().map(|x| x * x).sum::<f64>() / (b - a) as f64).sqrt()
+    }
+
+    /// DUB-13: takes go where they belong and the original is turned down around them. Needs FFmpeg.
+    #[test]
+    fn the_mix_lays_takes_down_and_turns_the_original_down_around_them() {
+        let ff = Ffmpeg::new("");
+        if !ff.available() {
+            eprintln!("FFmpeg not found: skipped");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("letsdubit-ff-mix-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let make = |args: &[&str], out: &Path| assert!(ff.tool("ffmpeg").args(["-y", "-v", "error"]).args(args).arg(out).status().unwrap().success());
+        let loud = dir.join("loud.mp4");
+        make(&["-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=4", "-f", "lavfi", "-i", "sine=f=440:d=4", "-shortest", "-c:v", "libx264", "-c:a", "aac"], &loud);
+        let quiet = dir.join("quiet.mp4");
+        make(&["-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=4", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "4", "-c:v", "libx264", "-c:a", "aac"], &quiet);
+        let tone = dir.join("tone.wav");
+        make(&["-f", "lavfi", "-i", "sine=f=880:d=1", "-ac", "1", "-c:a", "pcm_s16le"], &tone);
+        let hush = dir.join("hush.wav");
+        make(&["-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", "1", "-c:a", "pcm_s16le"], &hush);
+
+        // A take over silence: sound only where it was laid down.
+        let out = dir.join("placed.mp4");
+        ff.mix(&quiet, &[(tone.clone(), 2_000)], &[], -15.0, &out, &mut |_| {}).unwrap();
+        let len = ff.length_ms(&out).unwrap();
+        assert!((3_800..=4_300).contains(&len), "as long as the video: {len}");
+        assert!(level(&ff, &out, 2_200, 2_800) > 0.1, "the take plays at 2 s");
+        assert!(level(&ff, &out, 500, 1_500) < 0.01, "nothing before it");
+        assert!(level(&ff, &out, 3_300, 3_800) < 0.01, "nothing after it");
+
+        // A silent take over a loud original: turned down by 20 dB in the duck only.
+        let out = dir.join("ducked.mp4");
+        ff.mix(&loud, &[(hush.clone(), 2_000)], &[(1_900, 3_100)], -20.0, &out, &mut |_| {}).unwrap();
+        let (outside, inside) = (level(&ff, &out, 500, 1_500), level(&ff, &out, 2_100, 2_900));
+        assert!(outside > 0.1, "the original plays: {outside}");
+        assert!(inside < outside * 0.2, "turned down: {inside} vs {outside}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
