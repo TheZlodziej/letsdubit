@@ -111,7 +111,7 @@ describe("Where to host (DUB-22)", () => {
     await openHost(d);
     fireEvent.click(await screen.findByRole("button", { name: /Generate a code/ }));
     expect(d.host.started).toEqual(["ws://127.0.0.1:7777"]);
-    expect(within(panel()).getByDisplayValue("ws://192.168.1.20:7777")).toBeTruthy();
+    expect(panel().textContent).not.toContain("ws://192.168.1.20:7777");
   });
 
   it("AC6: lists who is connected and disconnects them", async () => {

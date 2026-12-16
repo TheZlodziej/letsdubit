@@ -43,16 +43,13 @@ describe("Lobby (DUB-25)", () => {
     expect(rule(".code-make")).toContain("width:100%");
   });
 
-  it("with the local server on: its addresses are read-only fields under Party server", async () => {
+  it("with the local server on: the lobby shows no server address (Jakub, 16 Dec 23:05)", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777);
     await openHost(d);
-    const fields = await within(panel()).findAllByLabelText(/^Party server/) as HTMLInputElement[];
-    expect(fields.map((f) => f.value)).toEqual(["ws://192.168.1.20:7777", "ws://[fd00::20]:7777"]);
-    for (const f of fields) {
-      expect(f.readOnly).toBe(true);
-      expect(f.classList.contains("fld")).toBe(true);
-    }
+    await within(panel()).findByRole("button", { name: /Generate a code/ });
+    expect(within(panel()).queryByLabelText(/Party server/)).toBeNull();
+    expect(panel().textContent).not.toContain("ws://");
   });
 
   it("New code makes the party again on the same server, online too", async () => {
