@@ -1,0 +1,137 @@
+//! Interfaces the core needs. Each library sits behind one of these,
+//! implemented in its own folder under `client/adapters/`.
+
+use crate::game::GameMessage;
+use crate::profile::Profile;
+use crate::project::Project;
+use letsdubit_protocol::{ClientFrame, RelayFrame};
+use std::future::Future;
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// Keeps the profile between launches.
+pub trait ProfileStore {
+    fn load(&self) -> io::Result<Option<Profile>>;
+    fn save(&self, profile: &Profile) -> io::Result<()>;
+}
+
+/// Unpredictable bytes (computer IDs).
+pub trait Random {
+    fn fill(&mut self, buf: &mut [u8]);
+}
+
+/// Opens a connection to the relay.
+pub trait RelayConnector: Send + Sync + 'static {
+    type Sender: FrameSender;
+    type Receiver: FrameReceiver;
+    fn connect(&self, url: &str) -> impl Future<Output = io::Result<(Self::Sender, Self::Receiver)>> + Send;
+}
+
+pub trait FrameSender: Send + 'static {
+    fn send(&mut self, frame: ClientFrame) -> impl Future<Output = io::Result<()>> + Send;
+    fn close(&mut self) -> impl Future<Output = ()> + Send;
+}
+
+pub trait FrameReceiver: Send + 'static {
+    /// The next frame, or `None` once the connection is gone.
+    fn recv(&mut self) -> impl Future<Output = Option<RelayFrame>> + Send;
+}
+
+/// Turns game messages into bytes and back (JSON on every platform).
+pub trait Codec {
+    fn encode(&self, message: &GameMessage) -> Vec<u8>;
+    /// `None` for bytes that are not a message this version knows.
+    fn decode(&self, bytes: &[u8]) -> Option<GameMessage>;
+}
+
+/// Keeps each project's takes: which line has one, and the recordings (DUB-11).
+pub trait TakeStore {
+    /// No takes saved yet is an empty `Takes`.
+    fn load_takes(&self, project: &str) -> io::Result<crate::take::Takes>;
+    fn save_takes(&self, project: &str, takes: &crate::take::Takes) -> io::Result<()>;
+    /// Puts a line's recording (16-bit mono WAV) in place of the one it had.
+    fn write_take_audio(&self, project: &str, line: &str, wav: &[u8]) -> io::Result<()>;
+    fn remove_take_audio(&self, project: &str, line: &str) -> io::Result<()>;
+}
+
+/// Keeps projects, one folder each.
+pub trait ProjectStore {
+    fn list(&self) -> io::Result<Vec<Project>>;
+    fn save(&self, project: &Project) -> io::Result<()>;
+    /// Deletes the project and every file in its folder.
+    fn remove(&self, id: &str) -> io::Result<()>;
+    /// Copies the picked video into the project's folder; returns where it went.
+    fn copy_in(&self, id: &str, source: &Path) -> io::Result<PathBuf>;
+    fn proxy_path(&self, id: &str) -> PathBuf;
+    /// Puts a newly made playback copy (written to `made`) in place of the old one, and drops
+    /// what was made from the old one (picture, waveform).
+    fn swap_proxy(&self, id: &str, made: &Path) -> io::Result<()>;
+    /// Where a file the app can always make again (picture, waveform) goes.
+    fn cache_path(&self, id: &str, name: &str) -> PathBuf;
+    /// The project's characters and lines; empty when none were saved.
+    fn load_script(&self, id: &str) -> io::Result<crate::script::Script>;
+    fn save_script(&self, id: &str, script: &crate::script::Script) -> io::Result<()>;
+}
+
+/// Reads and converts videos (FFmpeg).
+pub trait Media {
+    fn available(&self) -> bool;
+    /// `None` when the file is not a video it can read.
+    fn length_ms(&self, video: &Path) -> Option<u64>;
+    /// Writes the playback copy of `parts` of the video (ms spans, in order, played one after
+    /// another; the whole video is one part), calling `progress` with 0 to 100.
+    fn make_proxy(&self, video: &Path, out: &Path, parts: &[crate::clip::Span], progress: &mut dyn FnMut(u8)) -> io::Result<()>;
+    /// Writes one frame, at `at_ms`, as a small JPEG.
+    fn picture(&self, video: &Path, at_ms: u64, out: &Path) -> io::Result<()>;
+    /// Writes how loud the sound is: one byte (0 to 255) per 1/`per_second` s.
+    fn waveform(&self, video: &Path, per_second: u32, out: &Path) -> io::Result<()>;
+    /// The sound as 16 kHz mono WAV, for speech-to-text and telling voices apart.
+    fn speech(&self, video: &Path, out: &Path) -> io::Result<()>;
+}
+
+/// What a video link is, before downloading it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkInfo {
+    pub title: String,
+    pub length_ms: u64,
+    /// A picture of it, as an https URL.
+    pub picture: Option<String>,
+    /// The picture heights it can be downloaded at (1080, 720, …), highest first.
+    pub heights: Vec<u32>,
+}
+
+/// Downloads videos from links (yt-dlp). Links are checked by `youtube::parse_link` first.
+pub trait VideoSource {
+    fn look(&self, url: &str) -> io::Result<LinkInfo>;
+    /// Downloads `from_ms` to `to_ms` (`None` = the start, the end) into `out` as MP4.
+    /// Downloads From to To, at most `max_height` high (`None`: the best it has).
+    fn fetch(&self, url: &str, from_ms: Option<u64>, to_ms: Option<u64>, max_height: Option<u32>, out: &Path, progress: Progress) -> io::Result<()>;
+}
+
+/// Progress callbacks return `false` to stop; the work then ends with `ErrorKind::Interrupted`.
+pub type Progress<'a> = &'a mut dyn FnMut(u8) -> bool;
+
+/// Writes down what is said, word by word (whisper.cpp).
+pub trait SpeechToText {
+    /// `language` is a code like "en"; `None` detects it.
+    fn words(&self, wav: &Path, language: Option<&str>, progress: Progress) -> io::Result<Vec<crate::detect::Word>>;
+}
+
+/// Tells the voices apart (speaker diarization).
+pub trait Speakers {
+    /// `count` is how many voices there are, when the host knows.
+    fn turns(&self, wav: &Path, count: Option<u32>, progress: Progress) -> io::Result<Vec<crate::detect::Turn>>;
+}
+
+/// Fetches files from the internet.
+pub trait Downloader {
+    /// Downloads `url` into `out`; `progress(done, total)` returns `false` to stop.
+    fn fetch(&self, url: &str, out: &Path, progress: &mut dyn FnMut(u64, u64) -> bool) -> io::Result<()>;
+    /// Unpacks a .zip or .tar.* archive into `dir`.
+    fn unpack(&self, archive: &Path, dir: &Path) -> io::Result<()>;
+}
+
+/// The current time, as milliseconds since 1970.
+pub trait Clock {
+    fn now_ms(&self) -> u64;
+}

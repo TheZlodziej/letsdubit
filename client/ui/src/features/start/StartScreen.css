@@ -1,0 +1,25 @@
+.start {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.wordmark-bubble {
+  fill: var(--primary);
+}
+
+.wordmark-bars {
+  fill: var(--on-primary);
+}

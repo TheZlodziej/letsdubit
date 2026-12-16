@@ -1,0 +1,22 @@
+{
+  "name": "letsdubit",
+  "private": true,
+  "packageManager": "pnpm@8.14.1",
+  "scripts": {
+    "dev:desktop": "pnpm --filter @letsdubit/desktop dev",
+    "dev:web": "pnpm --filter @letsdubit/web dev",
+    "sidecars": "node scripts/sidecars.mjs",
+    "test": "cargo test --workspace && vitest run --project unit",
+    "test:e2e": "vitest run --project e2e --no-file-parallelism"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.0",
+    "jsdom": "^26.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}

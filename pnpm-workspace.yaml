@@ -1,0 +1,4 @@
+packages:
+  - client/ui
+  - client/web
+  - client/desktop

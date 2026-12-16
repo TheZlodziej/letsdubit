@@ -4,3 +4,26 @@ The next key is the highest key below plus one. Keys are never reused.
 
 | Key | Task | Status | Branch | Docs |
 | --- | --- | --- | --- | --- |
+| DUB-1 | Project skeleton | Ready to merge | feat/DUB-1-project-skeleton | [project-skeleton/](project-skeleton/) |
+| DUB-2 | Relay skeleton: relay in Docker, server compose, HTTPS, setup guide | Ready to merge | feat/DUB-2-relay-skeleton | [relay-skeleton/](relay-skeleton/) |
+| DUB-3 | Shared protocol: messages, envelope, 256 KB chunking | Ready to merge | feat/DUB-3-shared-protocol | [shared-protocol/](shared-protocol/) |
+| DUB-4 | Host creates a lobby and gets a code (desktop host) | Ready to merge | feat/DUB-4-host-lobby | [host-lobby/](host-lobby/) |
+| DUB-5 | Players join by code with a unique name, rejoin keeps the place (desktop and browser) | Ready to merge | feat/DUB-5-player-join | [player-join/](player-join/) |
+| DUB-6 | Import a video and make the playback proxy | Ready to merge | feat/DUB-6-video-import | [video-import/](video-import/) |
+| DUB-7 | Detect lines and characters (speech-to-text, speakers) | Gameplay test (G3) | feat/DUB-7-line-detection | [line-detection/](line-detection/) |
+| DUB-8 | Line editor | In progress | feat/DUB-8-line-editor | [line-editor/](line-editor/) |
+| DUB-9 | Assign characters to players | Not started | | |
+| DUB-10 | Send line clips to players, My lines screen | Not started | | |
+| DUB-11 | Record a line: countdown, pre-roll, auto-stop, keep or retry (host alone first) | Gameplay test (G3) | feat/DUB-11-record-line | [record-line/](record-line/) |
+| DUB-12 | Send takes to the host, progress for everyone | Not started | | |
+| DUB-13 | Export with ducking, export folder, subtitles | Not started | | |
+| DUB-14 | Share the result with every player, watch-result screen | Not started | | |
+| DUB-15 | UI feedback: settings mic, lobby side panel, remove players, host tab, join layout | Ready to merge | feat/DUB-15-ui-feedback | [ui-feedback/](ui-feedback/) |
+| DUB-16 | New project from a YouTube link (part only), with yt-dlp, Deno and FFmpeg bundled | Gameplay test (G3) | feat/DUB-16-youtube-import | [youtube-import/](youtube-import/) |
+| DUB-17 | Keep only parts of the video: From/To for files, clip start, end and cuts in the line editor | Gameplay test (G3) | feat/DUB-17-clip-cut | [clip-cut/](clip-cut/) |
+| DUB-18 | Fix the 15 Dec review findings (verify each, regression test, fix) | In progress | feat/DUB-18-review-fixes | [review-fixes/](review-fixes/) |
+| DUB-19 | Editor feedback, 16 Dec: undo cuts, video pane width, Rename icon, YouTube quality | Gameplay test (G3) | feat/DUB-19-editor-feedback | [editor-feedback/](editor-feedback/) |
+| DUB-20 | IPv6: relay and local server listen on IPv6 and IPv4, bracketed addresses accepted | Gameplay test (G3) | feat/DUB-20-ipv6 | [ipv6/](ipv6/) |
+| DUB-21 | Setup wizard replaces first launch; Run setup again in Settings | Gameplay test (G3) | feat/DUB-21-setup-wizard | [setup-wizard/](setup-wizard/) |
+| DUB-22 | Where to host: alone, local server tab (port, people, logs) or online relay; status moves to the party tab | Gameplay test (G3) | feat/DUB-22-hosting-modes | [hosting-modes/](hosting-modes/) |
+| DUB-23 | Rename everything to Let's dub it!, carrying saved data, projects and settings over | Gameplay test (G3) | feat/DUB-23-rename | [rename/](rename/) |

@@ -1,0 +1,438 @@
+//! The core's `Media` with the FFmpeg command-line tools.
+//!
+//! The playback proxy is H.264 + AAC in MP4, at most 720 pixels high, with the
+//! index at the front, so every webview and browser can play and stream it.
+
+use letsdubit_core::ports::Media;
+use std::io::{self, BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+pub struct Ffmpeg {
+    /// Folder holding ffmpeg and ffprobe; empty = find them on PATH.
+    dir: PathBuf,
+}
+
+impl Ffmpeg {
+    pub fn new(dir: impl Into<PathBuf>) -> Self {
+        Self { dir: dir.into() }
+    }
+
+    fn tool(&self, name: &str) -> Command {
+        let mut c = Command::new(if self.dir.as_os_str().is_empty() { PathBuf::from(name) } else { self.dir.join(name) });
+        c.stdin(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console flashes
+        }
+        c
+    }
+}
+
+/// Puts this app in a Windows job that ends every program it started (and
+/// theirs) when it closes, so a playback copy in progress can't keep running
+/// on its own. Call once at startup. Does nothing elsewhere.
+pub fn end_with_app() -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        job::kill_children_on_exit()
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
+mod job {
+    use std::ffi::c_void;
+    use std::io;
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct BasicLimits {
+        per_process_user_time: i64,
+        per_job_user_time: i64,
+        limit_flags: u32,
+        min_working_set: usize,
+        max_working_set: usize,
+        active_process_limit: u32,
+        affinity: usize,
+        priority_class: u32,
+        scheduling_class: u32,
+    }
+    #[repr(C)]
+    #[derive(Default)]
+    struct ExtendedLimits {
+        basic: BasicLimits,
+        io: [u64; 6],
+        process_memory: usize,
+        job_memory: usize,
+        peak_process_memory: usize,
+        peak_job_memory: usize,
+    }
+    const EXTENDED_LIMIT_INFORMATION: i32 = 9;
+    const KILL_ON_JOB_CLOSE: u32 = 0x2000;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreateJobObjectW(attributes: *const c_void, name: *const u16) -> *mut c_void;
+        fn SetInformationJobObject(job: *mut c_void, class: i32, info: *const c_void, len: u32) -> i32;
+        fn AssignProcessToJobObject(job: *mut c_void, process: *mut c_void) -> i32;
+        fn GetCurrentProcess() -> *mut c_void;
+    }
+
+    pub fn kill_children_on_exit() -> io::Result<()> {
+        // SAFETY: plain Win32 calls with valid arguments. The job handle is
+        // left open on purpose: Windows closes it when the app ends, which
+        // ends everything in the job.
+        unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if job.is_null() {
+                return Err(io::Error::last_os_error());
+            }
+            let mut limits = ExtendedLimits::default();
+            limits.basic.limit_flags = KILL_ON_JOB_CLOSE;
+            let len = std::mem::size_of::<ExtendedLimits>() as u32;
+            if SetInformationJobObject(job, EXTENDED_LIMIT_INFORMATION, &limits as *const _ as *const c_void, len) == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            if AssignProcessToJobObject(job, GetCurrentProcess()) == 0 {
+                return Err(io::Error::last_os_error());
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Ffmpeg {
+    /// Converts `from_ms` to `to_ms` of the video to the playback format, calling `done` with
+    /// how many ms of it are done.
+    fn convert(&self, video: &Path, out: &Path, from_ms: u64, to_ms: u64, done: &mut dyn FnMut(u64)) -> io::Result<()> {
+        let secs = |ms: u64| format!("{:.3}", ms as f64 / 1000.0);
+        let mut child = self
+            .tool("ffmpeg")
+            .args(["-y", "-v", "error", "-nostats", "-progress", "pipe:1", "-ss", &secs(from_ms), "-to", &secs(to_ms), "-i"])
+            .arg(video)
+            .args([
+                "-map", "0:v:0", "-map", "0:a:0?",
+                "-vf", "scale=-2:'min(720,ih)'",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "128k", "-ac", "2",
+                "-movflags", "+faststart",
+            ])
+            .arg(out)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        for line in BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
+            if let Some(us) = line.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<u64>().ok()) {
+                done((us / 1000).min(to_ms - from_ms));
+            }
+        }
+        if child.wait()?.success() {
+            Ok(())
+        } else {
+            Err(io::Error::other("ffmpeg could not convert the video"))
+        }
+    }
+}
+
+impl Media for Ffmpeg {
+    fn available(&self) -> bool {
+        let ok = |n: &str| self.tool(n).arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        ok("ffmpeg") && ok("ffprobe")
+    }
+
+    fn length_ms(&self, video: &Path) -> Option<u64> {
+        let out = self
+            .tool("ffprobe")
+            .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "format=duration", "-of", "csv=p=0"])
+            .arg(video)
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let secs: f64 = String::from_utf8_lossy(&out.stdout).trim().parse().ok()?;
+        (secs > 0.0).then(|| (secs * 1000.0).round() as u64)
+    }
+
+    fn make_proxy(&self, video: &Path, out: &Path, parts: &[(u64, u64)], progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+        progress(0);
+        let total: u64 = parts.iter().map(|(a, b)| b - a).sum::<u64>().max(1);
+        let made = if let [(a, b)] = parts {
+            self.convert(video, out, *a, *b, &mut |done| progress((done * 100 / total).min(99) as u8))
+        } else {
+            // Each part on its own (same settings), then joined without converting again.
+            let dir = out.with_extension("parts");
+            std::fs::create_dir_all(&dir)?;
+            let mut list = String::new();
+            let mut before = 0;
+            let mut made = Ok(());
+            for (i, (a, b)) in parts.iter().enumerate() {
+                let part = dir.join(format!("{i}.mp4"));
+                made = self.convert(video, &part, *a, *b, &mut |done| progress(((before + done) * 100 / total).min(99) as u8));
+                if made.is_err() {
+                    break;
+                }
+                before += b - a;
+                list.push_str(&format!("file '{}'\n", part.display().to_string().replace('\\', "/").replace('\'', "'\\''")));
+            }
+            if made.is_ok() {
+                std::fs::write(dir.join("list.txt"), list)?;
+                let ok = self
+                    .tool("ffmpeg")
+                    .args(["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i"])
+                    .arg(dir.join("list.txt"))
+                    .args(["-c", "copy", "-movflags", "+faststart"])
+                    .arg(out)
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status()?
+                    .success();
+                if !ok {
+                    made = Err(io::Error::other("ffmpeg could not join the parts"));
+                }
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+            made
+        };
+        match made {
+            Ok(()) => {
+                progress(100);
+                Ok(())
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(out);
+                Err(e)
+            }
+        }
+    }
+
+    fn picture(&self, video: &Path, at_ms: u64, out: &Path) -> io::Result<()> {
+        let tmp = out.with_extension("tmp.jpg");
+        let ok = self
+            .tool("ffmpeg")
+            .args(["-y", "-v", "error", "-ss", &format!("{:.3}", at_ms as f64 / 1000.0), "-i"])
+            .arg(video)
+            .args(["-frames:v", "1", "-vf", "scale=-2:96", "-q:v", "4"])
+            .arg(&tmp)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()?
+            .success();
+        if !ok || !tmp.exists() {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(io::Error::other("ffmpeg could not take a picture"));
+        }
+        std::fs::rename(tmp, out)
+    }
+
+    fn waveform(&self, video: &Path, per_second: u32, out: &Path) -> io::Result<()> {
+        const RATE: u32 = 8000;
+        let child = self
+            .tool("ffmpeg")
+            .args(["-v", "error", "-i"])
+            .arg(video)
+            .args(["-map", "0:a:0?", "-vn", "-ac", "1", "-ar", &RATE.to_string(), "-f", "s16le", "-"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        // A video without sound gives no samples: an empty (flat) waveform.
+        let raw = child.wait_with_output()?.stdout;
+        let tmp = out.with_extension("tmp");
+        std::fs::write(&tmp, loudness(&raw, (RATE / per_second.max(1)) as usize))?;
+        std::fs::rename(tmp, out)
+    }
+
+    fn speech(&self, video: &Path, out: &Path) -> io::Result<()> {
+        let tmp = out.with_extension("tmp.wav");
+        let status = self
+            .tool("ffmpeg")
+            .args(["-v", "error", "-y", "-i"])
+            .arg(video)
+            .args(["-map", "0:a:0", "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"])
+            .arg(&tmp)
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .output()?;
+        if !status.status.success() {
+            let _ = std::fs::remove_file(&tmp);
+            let why = String::from_utf8_lossy(&status.stderr);
+            let why = if why.contains("matches no streams") { "the video has no sound".to_string() } else { why.trim().to_string() };
+            return Err(io::Error::other(why));
+        }
+        std::fs::rename(tmp, out)
+    }
+}
+
+/// Peak loudness of each `chunk` samples of 16-bit little-endian audio, as 0 to 255
+/// (square root, so quiet speech still shows).
+fn loudness(raw: &[u8], chunk: usize) -> Vec<u8> {
+    raw.chunks(chunk.max(1) * 2)
+        .map(|c| {
+            let peak = c.chunks_exact(2).map(|s| i16::from_le_bytes([s[0], s[1]]).unsigned_abs()).max().unwrap_or(0);
+            ((peak as f64 / 32768.0).sqrt() * 255.0).round() as u8
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loudness_is_the_peak_of_each_chunk() {
+        let samples: Vec<u8> = [0i16, 100, -32768, 5, 0, 0, 8192, -8192].iter().flat_map(|s| s.to_le_bytes()).collect();
+        assert_eq!(loudness(&samples, 2), vec![14, 255, 0, 128]);
+        assert!(loudness(&[], 160).is_empty());
+    }
+
+    /// Regression: closing the app mid-copy left FFmpeg running on its own.
+    /// This test runs itself again as "the app", which starts a long program
+    /// and quits; the program must be gone right after.
+    #[cfg(windows)]
+    #[test]
+    fn programs_started_by_the_app_end_when_it_closes() {
+        use std::time::{Duration, Instant};
+        if std::env::var_os("LETSDUBIT_JOB_CHILD").is_some() {
+            end_with_app().unwrap();
+            let long = Command::new("ping").args(["-n", "60", "127.0.0.1"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+            println!("PID={}", long.id());
+            std::process::exit(0);
+        }
+        // Read the id, then wait for "the app" to exit. (Not output(): the
+        // long program inherits the pipe and would hold it open.)
+        let mut app = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::programs_started_by_the_app_end_when_it_closes", "--nocapture", "--test-threads=1"])
+            .env("LETSDUBIT_JOB_CHILD", "1")
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut pid = String::new();
+        for line in BufReader::new(app.stdout.take().unwrap()).lines() {
+            if let Some(p) = line.unwrap().split("PID=").nth(1) {
+                pid = p.trim().to_string();
+                break;
+            }
+        }
+        assert!(!pid.is_empty(), "the app printed its program's id");
+        app.wait().unwrap();
+        let alive = || {
+            let l = Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/NH"]).output().unwrap();
+            String::from_utf8_lossy(&l.stdout).contains("PING")
+        };
+        let start = Instant::now();
+        while alive() && start.elapsed() < Duration::from_secs(3) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let survived = alive();
+        if survived {
+            let _ = Command::new("taskkill").args(["/F", "/PID", &pid]).output();
+        }
+        assert!(!survived, "the program the app started kept running after it closed");
+    }
+
+    /// Needs FFmpeg on PATH (as in development); skipped otherwise.
+    #[test]
+    fn speech_is_16khz_mono_wav_and_a_silent_video_says_so() {
+        let f = Ffmpeg::new("");
+        if !f.available() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("letsdubit-ffmpeg-speech-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (with, without) = (dir.join("with.mp4"), dir.join("without.mp4"));
+        let make = |out: &Path, sound: bool| {
+            let mut c = Command::new("ffmpeg");
+            c.args(["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=1"]);
+            if sound {
+                c.args(["-f", "lavfi", "-i", "sine=f=440:d=1", "-shortest"]);
+            }
+            assert!(c.arg(out).status().unwrap().success());
+        };
+        make(&with, true);
+        make(&without, false);
+        let wav = dir.join("speech.wav");
+        f.speech(&with, &wav).unwrap();
+        let b = std::fs::read(&wav).unwrap();
+        assert_eq!(&b[0..4], b"RIFF");
+        assert_eq!(u16::from_le_bytes([b[22], b[23]]), 1, "mono");
+        assert_eq!(u32::from_le_bytes([b[24], b[25], b[26], b[27]]), 16_000);
+        let e = f.speech(&without, &dir.join("silent.wav")).unwrap_err();
+        assert_eq!(e.to_string(), "the video has no sound");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Needs FFmpeg on PATH; skipped without it.
+    #[test]
+    fn keeps_only_the_parts_asked_for_one_after_another() {
+        let ff = Ffmpeg::new("");
+        if !ff.available() {
+            eprintln!("FFmpeg not found: skipped");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("letsdubit-ff-parts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("in 'x'.mkv");
+        let made = ff
+            .tool("ffmpeg")
+            .args(["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=10", "-f", "lavfi", "-i", "sine=duration=10", "-shortest", "-c:v", "mpeg4"])
+            .arg(&src)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let out = dir.join("proxy.mp4");
+        let mut seen = vec![];
+        ff.make_proxy(&src, &out, &[(1_000, 3_000), (6_000, 9_000)], &mut |p| seen.push(p)).unwrap();
+        assert_eq!((seen.first(), seen.last()), (Some(&0), Some(&100)));
+        assert!(seen.windows(2).all(|w| w[0] <= w[1]), "{seen:?}");
+        let len = ff.length_ms(&out).unwrap();
+        assert!((4_800..=5_300).contains(&len), "two parts of 2 s and 3 s: {len}");
+        assert!(!dir.join("proxy.parts").exists(), "the parts are cleaned up");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Needs FFmpeg on PATH; skipped without it.
+    #[test]
+    fn makes_a_720p_h264_proxy_from_a_real_video() {
+        let ff = Ffmpeg::new("");
+        if !ff.available() {
+            eprintln!("FFmpeg not found: skipped");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("letsdubit-ff-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("in.mkv");
+        let made = ff
+            .tool("ffmpeg")
+            .args(["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=1920x1080:rate=25:duration=2", "-f", "lavfi", "-i", "sine=duration=2", "-shortest", "-c:v", "mpeg4"])
+            .arg(&src)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let len = ff.length_ms(&src).unwrap();
+        assert!((1900..=2100).contains(&len), "{len}");
+        let out = dir.join("proxy.mp4");
+        let mut seen = vec![];
+        ff.make_proxy(&src, &out, &[(0, len)], &mut |p| seen.push(p)).unwrap();
+        assert_eq!((seen.first(), seen.last()), (Some(&0), Some(&100)));
+        let probe = ff
+            .tool("ffprobe")
+            .args(["-v", "error", "-show_entries", "stream=codec_name,height", "-of", "csv=p=0"])
+            .arg(&out)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&probe.stdout);
+        assert!(text.contains("h264,720") && text.contains("aac"), "{text}");
+        // Index at the front: the moov box comes before mdat.
+        let bytes = std::fs::read(&out).unwrap();
+        let at = |tag: &[u8]| bytes.windows(4).position(|w| w == tag).unwrap();
+        assert!(at(b"moov") < at(b"mdat"));
+        assert!(ff.length_ms(&dir.join("nothing.txt")).is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

@@ -1,0 +1,57 @@
+/* Design tokens from the Let's dub it! design canvas, Brand artboard.
+   Change values here only when the sheet changes. */
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+:root {
+  color-scheme: light dark;
+  font-family: "Geist Variable", Geist, system-ui, sans-serif;
+  --font-sans: "Geist Variable", Geist, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+
+  --bg: light-dark(#F4F5F7, #141518);
+  --surface: light-dark(#FFFFFF, #1C1D21);
+  --sunken: light-dark(#ECEEF1, #17181B);
+  --raised: light-dark(#F9FAFB, #232429);
+  --line: light-dark(#DDE0E5, #2F3137);
+  --line-soft: light-dark(#EBEDF0, #26282D);
+  --line-strong: light-dark(#C3C8D0, #454850);
+  --line-dim: light-dark(#9AA1AC, #5F636C);
+  --text: light-dark(#16181D, #ECEDEF);
+  --text-2: light-dark(#2F333A, #D2D5DA);
+  --muted: light-dark(#5C6370, #A2A8B3);
+  --primary: light-dark(#1F6FEB, #5B9BFF);
+  --on-primary: light-dark(#FFFFFF, #0A1A33);
+  --primary-tint: light-dark(#E6EFFD, #1B2A44);
+  --focus: light-dark(#1F6FEB, #8AB8FF);
+  --link-hover: light-dark(#1554B8, #8AB8FF);
+  --warn: light-dark(#8A5300, #FFC861);
+  --warn-bg: light-dark(#FFF4E0, #2E2310);
+  --warn-line: light-dark(#EFCB86, #6B5320);
+  --ok: light-dark(#0E8A5F, #4ADE9B);
+  --on-ok: light-dark(#FFFFFF, #0B2A1C);
+  --ok-bg: light-dark(#DDF4EA, #173A2A);
+  --ok-line: light-dark(#9ED7BC, #2F6B4E);
+  --rec: light-dark(#E5303F, #FF5A66);
+  --rec-text: light-dark(#C21F2E, #FF8A93);
+  --rec-bg: light-dark(#FDE8EA, #3A1820);
+  --rec-line: light-dark(#F2B3BA, #6A2A33);
+  --ink-violet: light-dark(#7C4DDB, #A98BFF);
+  --ink-pink: light-dark(#D63384, #F57BBE);
+  --ink-teal: light-dark(#0F9D8A, #4FD6BE);
+  --ink-orange: light-dark(#D9661A, #FFA36B);
+  --ink-grey: light-dark(#7D8592, #9AA1AC);
+  --thumb-1: light-dark(#D5D9E0, #2F3137);
+  --thumb-2: light-dark(#E1DDD8, #35322F);
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}

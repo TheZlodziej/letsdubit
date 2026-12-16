@@ -1,0 +1,422 @@
+// What the UI needs from the platform. Features use only these types;
+// adapters/ implement them (Tauri on desktop, browser APIs on the web).
+
+export type Theme = "system" | "light" | "dark";
+export type Device = "desktop" | "browser";
+
+export interface Profile {
+  name: string;
+  relayUrl: string;
+  /** Where browser players open the join page; "" = the relay's server when it ends in /relay. */
+  webUrl: string;
+  theme: Theme;
+  /** Made on first launch, e.g. "dp-7f3a-91c2-e04b". */
+  installId: string;
+}
+
+export interface ProfileDraft {
+  name: string;
+  relayUrl: string;
+  webUrl: string;
+  theme: Theme;
+}
+
+export interface ProfilePort {
+  /** null on first launch. */
+  load(): Promise<Profile | null>;
+  /** Checks and saves; rejects with a message if the fields are wrong. */
+  save(draft: ProfileDraft): Promise<Profile>;
+  /** Settings, Regenerate: a fresh computer ID. */
+  newComputerId(): Promise<Profile>;
+}
+
+export type LobbyStatus = "idle" | "connecting" | "open" | "reconnecting" | "unreachable" | "closed";
+
+/** Someone in a lobby other than the host. */
+export interface Player {
+  peer: number;
+  name: string;
+  device: Device;
+  connected: boolean;
+  micReady: boolean;
+}
+
+export interface LobbyView {
+  status: LobbyStatus;
+  /** As players see it: "KXR-428". */
+  code: string | null;
+  joinLink: string | null;
+  players: Player[];
+}
+
+/** The host's lobby (desktop only). */
+export interface HostPort {
+  /** Host a party on this relay (the local server or the Online one); also Try again and Host a new party. */
+  start(relayUrl: string): Promise<void>;
+  /** Removes a player from the party. */
+  remove(peer: number): Promise<void>;
+  /** Calls back now and on every change; returns an unsubscribe function. */
+  subscribe(listener: (view: LobbyView) => void): () => void;
+}
+
+/** The frameless desktop window's controls. */
+export interface WindowPort {
+  minimise(): void;
+  toggleMaximise(): void;
+  close(): void;
+}
+
+export interface ClipboardPort {
+  write(text: string): Promise<void>;
+  /** The text on the clipboard; rejects when the system won't give it. */
+  read?(): Promise<string>;
+}
+
+export type PlayerStatus = "idle" | "connecting" | "joined" | "reconnecting" | "unreachable" | "refused" | "ended";
+export type JoinError = "name_taken" | "name_invalid" | "no_such_lobby" | "lobby_full" | "outdated";
+export type EndReason = "lobby_closed" | "kicked";
+
+/** A player's side of a lobby. */
+export interface PlayerView {
+  status: PlayerStatus;
+  /** Set when status is "refused". */
+  error: JoinError | null;
+  /** Set when status is "ended". */
+  ended: EndReason | null;
+  /** "KXR-428". */
+  code: string;
+  name: string;
+  /** This player's peer id once joined. */
+  me: number | null;
+  hostAway: boolean;
+  hostName: string | null;
+  /** Everyone but the host, this player included. */
+  people: Player[];
+}
+
+/** Joining a lobby as a player (desktop and browser). */
+export interface PlayerPort {
+  join(code: string, name: string): Promise<void>;
+  leave(): Promise<void>;
+  /** Tells the host whether this player's mic works. */
+  setMicReady(ready: boolean): void;
+  /** Calls back now and on every change; returns an unsubscribe function. */
+  subscribe(listener: (view: PlayerView) => void): () => void;
+}
+
+export type MicState = "allowed" | "blocked" | "missing";
+
+export interface MicDevice {
+  id: string;
+  label: string;
+}
+
+export interface MicPort {
+  /** Opens a mic (null: the default one) and reports its level, 0 to 1, until close. */
+  open(deviceId: string | null, onLevel: (level: number) => void): Promise<MicState>;
+  /** The mics there are; labels only once allowed. */
+  devices(): Promise<MicDevice[]>;
+  close(): void;
+  /** Test mic: records the open mic until stopRecording. */
+  startRecording(): void;
+  stopRecording(): Promise<MicClip>;
+  /** Stops a recording started with startRecording and gives its sound, for a take (DUB-11). */
+  stopTake(): Promise<Recording>;
+  /** Hear yourself live (headphones advised). */
+  monitor(on: boolean): void;
+}
+
+/** Sound from the mic: samples from -1 to 1, `rate` a second. */
+export interface Recording {
+  rate: number;
+  samples: Float32Array;
+}
+
+/** A test recording, kept in memory only. */
+export interface MicClip {
+  seconds: number;
+  /** Plays it; returns a function that stops playing. */
+  play(onEnd: () => void): () => void;
+}
+
+/** The microphone picked last time (Settings, Join a party). */
+export interface MicChoice {
+  load(): string | null;
+  save(deviceId: string): void;
+}
+
+/** The name a browser player used last time. */
+export interface NameStore {
+  load(): string;
+  save(name: string): void;
+}
+
+/** Whether the relay answers, checked from launch (ping and pong). */
+export type RelayState = "connecting" | "online" | "offline";
+export interface RelayWatch {
+  /** Watches the relay at url until the returned function is called. */
+  watch(url: string, on: (state: RelayState) => void): () => void;
+}
+
+export type ProjectState = "downloading" | "copying" | "finding" | "ready" | "unreadable" | "unfinished";
+
+/** A project row (DUB-6). `percent` while the playback copy is made and while lines are found (DUB-7). */
+export interface Project {
+  id: string;
+  name: string;
+  lengthMs: number | null;
+  editedMs: number;
+  state: ProjectState;
+  percent: number | null;
+  /** How many characters and lines its script has; null or missing when not known. */
+  characters?: number | null;
+  lines?: number | null;
+  /** While finding lines: the step it's on. */
+  step?: FindStep | null;
+  /** Why it's unfinished, when the app knows. */
+  error?: string | null;
+  /** The parts of the whole video kept, when it was cut (DUB-17); missing = all of it. */
+  clip?: Clip | null;
+}
+
+/** Parts of the whole video ([from, to] in ms of it), played one after another. */
+export interface Clip { sourceMs: number; parts: [number, number][] }
+
+/** From and To of a video: null is the start, the end. */
+export interface Part { fromMs: number | null; toMs: number | null }
+
+/** Someone who speaks in the video. */
+export interface Character {
+  id: string;
+  name: string;
+  /** #RRGGBB */
+  colour: string;
+}
+
+/** One line: who says what, from In to Out. */
+export interface Line {
+  id: string;
+  /** A character's id; null while nobody says it. */
+  character: string | null;
+  startMs: number;
+  endMs: number;
+  text: string;
+}
+
+export interface Script {
+  characters: Character[];
+  lines: Line[];
+}
+
+/** The host's projects, kept on the desktop. */
+export interface VideoPreview { lengthMs: number; pictureUrl: string | null }
+
+/** A YouTube video, looked up from a pasted link. */
+/** `heights`: the picture heights it can be downloaded at (1080, 720, …), highest first. */
+export interface LinkPreview extends VideoPreview { url: string; title: string; heights?: number[] }
+
+/** The part of a linked video to keep: null is the start, the end. */
+export interface LinkPart { url: string; lengthMs: number; fromMs: number | null; toMs: number | null; /** At most this high; null: the best. */ maxHeight?: number | null }
+
+export interface ProjectsPort {
+  list(): Promise<Project[]>;
+  /**
+   * Starts importing the video at `path`, then finds its characters and lines with
+   * `hints`; the row comes back at once. Without a name it takes the file's.
+   * Rejects when the lines recognition model isn't downloaded.
+   */
+  create(path: string, name?: string, hints?: FindHints, part?: Part): Promise<Project>;
+  /** Makes the playback copy again from these parts of the whole video; the lines move with it.
+   * The row shows the progress (state "copying"). */
+  recut(id: string, parts: [number, number][]): Promise<Project>;
+  /** Looks up a pasted YouTube link; rejects with a message to show. */
+  lookLink(text: string): Promise<LinkPreview>;
+  /** Like create, from a link: downloads just the part, then imports it. */
+  createFromLink(part: LinkPart, name: string, hints?: FindHints): Promise<Project>;
+  retry(id: string): Promise<Project>;
+  /** Stops a download or line finding; the row comes back unfinished ("Stopped") as an event. */
+  stop(id: string): Promise<void>;
+  remove(id: string): Promise<void>;
+  /** Rejects with a message to show when the name can't be used. */
+  rename(id: string, name: string): Promise<Project>;
+  /** Shows the project's folder in the system file manager. */
+  reveal(id: string): Promise<void>;
+  /** A URL the page can play the playback copy from. */
+  videoUrl(id: string): Promise<string>;
+  /** A look at a video before it becomes a project; rejects with a message when the app can't read it. */
+  preview(path: string): Promise<VideoPreview>;
+  /** A URL of a small picture from the start of the video (made the first time it's asked for). */
+  pictureUrl(id: string): Promise<string>;
+  /** How loud the video is: one byte (0 to 255) per 1/50 s. */
+  waveform(id: string): Promise<Uint8Array>;
+  /** The project's characters and lines (empty when none were saved). */
+  script(id: string): Promise<Script>;
+  /** Checks and saves them; rejects with a message to show. Resolves with the script as saved (lines sorted). */
+  saveScript(id: string, script: Script): Promise<Script>;
+  /** Progress and finished rows. */
+  subscribe(listener: (p: Project) => void): () => void;
+  folder(): Promise<string>;
+  setFolder(path: string): Promise<string>;
+}
+
+/** A file dragged over the window: "over" while it hovers, then "drop" or "leave". */
+export type FileDrag = { kind: "over" } | { kind: "leave" } | { kind: "drop"; paths: string[] };
+
+/** System file and folder pickers; null when cancelled. */
+export interface PickerPort {
+  video(): Promise<string | null>;
+  folder(): Promise<string | null>;
+  /** Files dragged onto the window from the file manager, until the returned function is called. */
+  onFileDrag?(listener: (d: FileDrag) => void): () => void;
+}
+
+/** Extensions New project takes (the system picker's filter, and drops). */
+export const VIDEO_EXTENSIONS = ["mp4", "mov", "mkv", "webm", "avi", "m4v"];
+
+/** The steps of Find lines, in order. */
+export type FindStep = "sound" | "words" | "voices" | "group";
+export interface FindHints {
+  /** Exactly this many characters; null detects them. */
+  characters: number | null;
+  /** A language code like "en"; null detects it. */
+  language: string | null;
+  /** Don't find lines: the project starts with none (Jakub, 16 Dec). */
+  skip?: boolean;
+}
+/** The lines recognition model, downloaded once (DUB-7). */
+/** A lines recognition model to choose from (Jakub, 16 Dec). */
+export interface SpeechModelInfo {
+  id: string;
+  name: string;
+  about: string;
+  /** Its file's size. */
+  bytes: number;
+  /** Its file is here. */
+  ready: boolean;
+  /** Added from a file. */
+  own: boolean;
+}
+
+export interface SpeechModelState {
+  /** The chosen model can be used (its files and the voice files are here). */
+  ready: boolean;
+  /** What is left to download, or the whole model once it's here. */
+  bytes: number;
+  /** Null until one is picked or downloaded: none is picked for you. */
+  chosen: string | null;
+  models: SpeechModelInfo[];
+}
+
+export interface SpeechPort {
+  model(): Promise<SpeechModelState>;
+  /** Makes it the model new projects use; rejects with a message to show. */
+  choose(id: string): Promise<void>;
+  /** Asks for a model file, copies it in and uses it. False when nothing was picked. Rejects with a message to show. */
+  addOwn?(): Promise<boolean>;
+  /** Rejects with "Stopped" after stop(). While one is running, joins it instead of starting another. */
+  download(progress: (percent: number) => void): Promise<void>;
+  /** The percent of the download that is running (started from any screen), or null. */
+  running(): number | null;
+  /** Stops the download that is running. */
+  stop(): void;
+  /** Removes a downloaded model (it can be downloaded again); rejects with a message to show. */
+  remove(id: string): Promise<void>;
+}
+
+/** todo: nothing yet; recorded: not kept yet; moved: the line's times changed after its take. */
+export type TakeState = "todo" | "recorded" | "kept" | "later" | "moved";
+
+/** A line of the project and its take, in time order (DUB-11). */
+export interface LineTake {
+  line: string;
+  state: TakeState;
+  /** Where in the video the take was recorded; null with no take. */
+  startMs: number | null;
+  /** How far the host moved the take; positive is later. */
+  offsetMs: number;
+}
+
+/** Takes are kept with the project. Each call answers with every line's take. */
+export interface TakesPort {
+  list(project: string): Promise<LineTake[]>;
+  /** A new recording for the line in place of its old one, not kept yet. */
+  save(project: string, line: string, startMs: number, recording: Recording): Promise<LineTake[]>;
+  keep(project: string, line: string): Promise<LineTake[]>;
+  move(project: string, line: string, offsetMs: number): Promise<LineTake[]>;
+  later(project: string, line: string, on: boolean): Promise<LineTake[]>;
+  /** Where the app can play the line's take from. */
+  audioUrl(project: string, line: string): Promise<string>;
+}
+
+/** Where to host a party (DUB-22). */
+export type Hosting = "alone" | "local" | "online";
+
+/** The hosting choice, remembered on this computer. */
+export interface HostingChoice {
+  load(): Hosting | null;
+  save(h: Hosting): void;
+}
+
+/** Someone connected to the local server. */
+export interface ServerPerson {
+  id: number;
+  /** Empty while connecting (not in a lobby yet). */
+  name: string;
+  role: "host" | "player" | "connecting";
+  device: Device;
+  address: string;
+  /** Milliseconds since 1970. */
+  since: number;
+}
+
+export interface ServerStatus {
+  running: boolean;
+  port: number;
+  /** Listening on IPv4 only: this computer has no IPv6. */
+  ipv6Off: boolean;
+  /** ws:// addresses players can type. */
+  addresses: string[];
+  people: ServerPerson[];
+}
+
+export interface LogLine {
+  /** Milliseconds since 1970. */
+  at: number;
+  text: string;
+}
+
+/** The local server on this computer (DUB-22). */
+export interface LocalServerPort {
+  status(): Promise<ServerStatus>;
+  /** Fails with the reason, e.g. "Port 7777 is in use, pick another". */
+  start(port: number): Promise<ServerStatus>;
+  stop(): Promise<void>;
+  disconnect(id: number): Promise<void>;
+  logs(): Promise<LogLine[]>;
+  clearLogs(): Promise<void>;
+}
+
+export interface Platform {
+  device: Device;
+  clipboard: ClipboardPort;
+  profile?: ProfilePort;
+  host?: HostPort;
+  window?: WindowPort;
+  player?: PlayerPort;
+  mic?: MicPort;
+  names?: NameStore;
+  micChoice?: MicChoice;
+  relay?: RelayWatch;
+  projects?: ProjectsPort;
+  takes?: TakesPort;
+  picker?: PickerPort;
+  speech?: SpeechPort;
+  hosting?: HostingChoice;
+  server?: LocalServerPort;
+  /** The Online relay the deployment ships with ("" when none). */
+  defaultRelay?: () => Promise<string>;
+  /** The relay a browser uses (desktop takes it from the profile). */
+  relayUrl?: string;
+  /** From a join link (/j/KXR-428). */
+  joinCode?: string;
+}

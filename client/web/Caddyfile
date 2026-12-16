@@ -1,0 +1,12 @@
+# Web client, plus the relay at /relay so browsers find it on the same address.
+:80 {
+	handle_path /relay* {
+		reverse_proxy {$LETSDUBIT_RELAY_UPSTREAM:host.docker.internal:7777}
+	}
+	handle {
+		root * /srv
+		encode gzip
+		try_files {path} /index.html
+		file_server
+	}
+}

@@ -1,0 +1,18 @@
+//! Let's dub it! client core: domain logic and the interfaces (ports) it needs.
+//! Standard library and the std-only protocol crate only.
+
+pub mod clip;
+pub mod detect;
+pub mod game;
+pub mod host;
+pub mod player;
+pub mod ports;
+pub mod profile;
+pub mod project;
+pub mod script;
+pub mod session;
+pub mod speech;
+pub mod take;
+pub mod wav;
+pub mod youtube;
+pub mod work;

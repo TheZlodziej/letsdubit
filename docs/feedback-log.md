@@ -1,0 +1,237 @@
+# Jakub's requests: done and not done
+
+Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
+
+## 16 Dec, 18:15 (Jakub, DUB-23)
+
+| What Jakub said | Status |
+|---|---|
+| "it's Let's dub it! not DubParty" | Not on any screen; it was in folder, crate, Docker and exe names |
+| "Yes, rename everything to let's dub it" | Done on feat/DUB-23-rename; old data, projects and settings carried over; exe description fixed. Waiting for your play test |
+
+## 16 Dec, 17:01 (Jakub, canvas)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| H4 Lobby on the design canvas: lobby panel on the wrong side | Done | Canvas H4 and P2 now put the panel on the right, like the app. The app is already guarded by ui-feedback.test.tsx "puts the lobby information in a right side panel"; the canvas lives outside the repo, so no repo test can cover it |
+
+## 16 Dec, 16:26 (Jakub, DUB-20 to DUB-22)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| IPv6 support | Built, waiting for your play test | DUB-20, [ipv6/](tasks/ipv6/) |
+| Setup wizard instead of the first-launch screen, kept in step with Settings, Run setup again at the bottom of Settings | Built, waiting for your play test | DUB-21, [setup-wizard/](tasks/setup-wizard/) |
+| Hosting: Alone (default), Local server tab (port, people, disconnect, logs), Online relay (URL, default from a deploy config file) | Built, waiting for your play test | DUB-22, [hosting-modes/](tasks/hosting-modes/) |
+| Connection status off the sidebar, into the party tab | Built, waiting for your play test | DUB-22 |
+| Then: joining a party | Not started | After DUB-22 |
+
+## 16 Dec, 16:10 (Jakub, DUB-11)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| P3 Record on the design canvas: "Your lines" should be on the right | Done | Canvas and app. record-line.test.tsx "Layout" (rec-recorded.png) |
+
+## 16 Dec, 09:52 (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Three testers on solo editing; each problem a bug task, fixed one by one | Done | 32 bugs and some questions in [bugs.md](tasks/editor-feedback/bugs.md); tests in solo-editing-bugs.test.tsx |
+| Dubbing alone does not work, you cannot start the game | Not a bug in DUB-19: recording isn't built | Recording is DUB-11 (Not started); the start button is disabled for everyone and now says why. Asked Jakub whether to start DUB-11 next |
+| Generate a code as its own full-width button; Dub alone is the start button, labelled by whether anyone joined | Done | host-flow.test.tsx "Lobby buttons" (lobby-buttons.png) |
+| The dialog listing lines a delete changes looks bad with many lines | Done | A scrolling list, one row a line, Removed and Shortened headings, new times for shortened lines. clip-cut.test.tsx "with many lines" (delete-dialog.png) |
+
+## 16 Dec, 02:28 (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Call cutting "Delete", with 3 icons (middle, from the start, from the end) | Done | All wording in the editor (menus, timeline button, status, confirm dialog, tooltips). New icons delete-middle, delete-start, delete-end. clip-cut.test.tsx "Delete, not cut" (delete-menu.png) |
+| No Move playhead here inside a selected area | Done | Also left out inside a deleted part. Same test; checked in my app |
+
+## 16 Dec, 02:23 (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Bring this part back: undo icon, call it Undo delete | Done | Menu item and the timeline button: "Undo delete", new undo icon. clip-cut.test.tsx "Undo delete, and clicks on a removed part" (undo-delete.png) |
+| Clicking a removed part shouldn't move the playhead | Done | Clicks on any track, the ruler or the Original track inside a removed part leave it; outside still moves it. Same test; checked in my app |
+
+## 16 Dec, 02:03 (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| The Merge into submenu sometimes goes off the screen | Done | It measures itself: left of the menu near the right edge, moved up near the bottom, scrolls when taller than the window. line-editor.test.tsx "stays on screen"; checked in my app from the bottom character |
+
+## 16 Dec, 02:00 (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| YouTube input in the same style as the file area, border not dashed | Done | Same rule as .drop with a solid border: icon, words, then the link field. youtube-import.test.tsx "round 4" (new-youtube.png) |
+| "Change link" should be "Change video" | Done | youtube-import.test.tsx |
+
+## 16 Dec, 01:59 (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Call the app "Let's dub it!" everywhere instead of DubParty | Done for everything people see and every comment/doc | Title bar, start and first-launch screens, window and page titles, product name, messages, README, CLAUDE.md, docs. app-name.test.tsx (app-name.png). Code names (crates, @dubparty packages, DUBPARTY_* settings, app id, saved-settings keys) asked about, not renamed yet |
+
+## 16 Dec, 02:02 (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| No model installed: pick from a list, then install it; don't suggest any | Done | New project lists the models with none picked; Download is for the picked one. Settings shows none in use until one is picked or downloaded. speech.rs model_tests; find-lines.test.tsx "New project without a model" (new-no-model.png) |
+| Option to skip automatic generation, on by default | Done | "Find the characters and lines automatically" in New project; off needs no model and the project starts with no lines. core_speech skipping test; find-lines.test.tsx |
+
+## 16 Dec, 01:55 (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Right-click between the Person tracks, with a part picked, showed the browser's menu | Done | The space around a lane's track gives that lane's menu (Cut out first). line-editor.test.tsx "Right-click anywhere on the tracks"; checked in my app |
+| No context menus but ours | Done | The browser's menu is blocked everywhere in the app, text fields included |
+
+## 16 Dec, 01:53 (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Several models with a short description; load your own | Done | Whisper Large v3 Turbo, Small, Base (whisper.cpp files), each with a line on what it's good at; Add a model file copies a ggml .bin in. speech.rs model_tests; projects.test.tsx "Settings: choosing the model" |
+| No model selection in Settings | Done | Settings lists them with radios (in use), Download and Remove per model. Download on one also makes it the one in use (settings-models.png) |
+| No model name in Settings (keep the size) | Done | Name and size per row; New project names the model it needs. Replaces the 14 Dec "no model names" test |
+| YouTube import: same background, no description, no Look up, grey icon | Done | Paste or Enter looks it up. youtube-import.test.tsx "YouTube panel, round 3" (new-youtube.png) |
+| "Choose video" should be "Select from files" | Done | youtube-import.test.tsx; all tests renamed |
+
+## 16 Dec, late night (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Settings has no back button | Done | Back (named after where you came from) at the bottom left; unsaved changes ask first. host-flow.test.tsx "Settings: Back" |
+| Character menus: one "Merge into" item with a submenu of characters, not one "Merge into X" per character | Done | Opens on hover, click or →; ← closes it; opens leftward near the window edge. line-editor.test.tsx "Merge into submenu"; checked in my app (merge-submenu.png) |
+| Host a party shouldn't start a party on opening; a "Generate a code" button does; dub alone without hosting; keep pinging the relay for the status | Done | The page shows Generate a code and Dub alone; the sidebar keeps the relay's ping status. host-flow.test.tsx "Hosting waits for a code"; checked in my app (host-a-party.png). The old DUB-15 "hosts straight away" test is replaced |
+
+## 16 Dec, night (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Can't hear audio in the line editor | Not a bug | Jakub, 16 Dec: "I can hear the sound in line editor actually, that was my mistake" |
+| The cut menu should work on every track and line in the picked part | Done | Right-click any track or line block inside it: "Cut out a to b"; in a marked cut: "Bring this part back". line-editor.test.tsx "Feedback, 16 Dec night"; checked in my app |
+| Person 1, Person 2 instead of Voice 1, Voice 2 | Done | Found characters and Add both. detect.rs, core_speech, line-editor.test.tsx |
+| Remove the Clip button from the video preview | Done | Button and dialog removed; the timeline does it all. line-editor.test.tsx |
+| Remove the downloaded model from Settings | Done | Remove, after asking; refused while it downloads or a project is being made. speech.rs remove test, projects.test.tsx |
+| Are there better models? | Answered | See the thread reply (16 Dec) |
+| Why does a YouTube download say "Making an editable copy"? | Answered | See the thread reply (16 Dec) |
+
+## 16 Dec (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Ctrl+Z doesn't work on cutting the video | Done | Marking and bringing back cuts are in the undo history. line-editor.test.tsx "Feedback, 16 Dec" |
+| The video pane needs a larger minimum width (controls disappear) | Done | At least 480 px (the controls need 462); the volume slider shrinks first. Checked in my app at 1280 and 1000 px wide |
+| Rename can't have the same icon as Edit | Done | Rename has its own icon (text cursor) in every menu. line-editor.test.tsx |
+| YouTube import should allow quality selection | Done | Quality lists the video's heights, 1080p picked at first; Retry keeps it. youtube-import.test.tsx "Quality"; yt-dlp and core_project tests; a real 5 s download at 360p came out 360 px high |
+
+## 15 Dec, night (Jakub)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| No way to bring a marked cut back before saving; select it and remove it | Done | Click it on the Original track, then "Bring back 0:10.0–0:20.0" or Delete; right-click says "Bring this part back". clip-cut.test.tsx "Bringing a cut back" |
+
+## 15 Dec, evening (line editor, Jakub)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Dragging a block on the timeline doesn't follow when the timeline scrolls | Done | The block follows the scroll. line-editor.test.tsx "Feedback, 15 Dec evening" |
+| No Apply for cuts: cut when saving, with a prompt that it can't be undone; stay in the editor | Done | Save asks "Cut this part out of the video?", then the new video is made with the editor open. clip-cut.test.tsx "Cutting, round 2"; checked in my app (save-asks.png) |
+| Skip parts marked to cut in the preview | Done | clip-cut.test.tsx; checked in my app (0:04-0:08 skipped) |
+| Lines in a cut part show red before saving; lines a cut crosses get a new start or end; Save says so | Done | clip-cut.test.tsx; stylesheet rule tested |
+| Merging several lines keeps the one picked first, or the selected one | Done | line-editor.test.tsx |
+| With several lines ticked, only the buttons that work are enabled | Done | Split and Add are disabled. line-editor.test.tsx |
+| Merge characters the same way as lines | Done | Tick boxes, Ctrl+click, Shift+click, Merge N / Remove N. line-editor.test.tsx |
+
+## 15 Dec, afternoon (Jakub and a tester)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Make a wrong time impossible in YouTube From/To | Done | Digits only, filled like a timer (130 = 1:30), kept inside the video on leaving the field. youtube-import.test.tsx "From and To (Jakub, 15 Dec afternoon)" |
+| Start/end when importing from a file | Done | DUB-17. clip-cut.test.tsx; checked in my app |
+| Change start/end of the clip in the line editor | Done | DUB-17: Clip button by the video. clip-cut.test.tsx; checked in my app |
+| Status bar messages disappear after a while | Done | 4 s, problems 10 s. projects.test.tsx "Feedback, 15 Dec afternoon" |
+| YouTube video only started downloading after the next project was made | Can't reproduce | Two real downloads in my app started at once (30 s part: 60 s to download, 2 min to ready). Asked Jakub what he saw |
+| No Undo (Ctrl+Z) message | Done | "Undone (Ctrl+Y to redo)", "Redone", "Nothing to undo". line-editor.test.tsx |
+| Merge: pick which lines (dialog or checkboxes for delete and merge) | Done | Tick boxes, Ctrl+click, Shift+click; Merge N / Remove N. line-editor.test.tsx |
+| Tester: merge voices from the table (context menu, button) | Done | Characters: Merge button and right-click menu. line-editor.test.tsx |
+| Tester: shorten the clip, cut the end off, cut parts out | Done | DUB-17 Clip dialog: several parts kept, played one after another |
+| Tester: waited in the lobby forever, "finding the lines" | Done | The lobby promised lines that never came: giving characters to players (DUB-9) isn't built. It now lists the project's characters and says so. projects.test.tsx "Lobby (tester, 15 Dec)" |
+| "Just add cutting option on the timeline (and let me remove parts of the video)" | Done | DUB-17: drag on the Original track, Cut out (or Delete); right-click for "Cut from the start to here" / "to the end" / "Keep this part"; Apply makes the new copy. clip-cut.test.tsx; real mouse drag checked in my app (docs/tasks/clip-cut/timeline-cut.png) |
+
+## 15 Dec, morning (YouTube import)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| YouTube import looks poor | Done | Tidier box: YouTube mark, one line of help, link and Look up on one row. Screenshot docs/tasks/youtube-import/new-project-youtube-dark.png |
+| YouTube icon instead of the link icon | Done | tests/ui/youtube-import.test.tsx |
+| "Can't open that video: program not found" | Explained | yt-dlp isn't on the PC yet. Now says "yt-dlp is missing. Run `pnpm sidecars`, or install yt-dlp". Waiting for the OK to fetch yt-dlp, Deno and FFmpeg |
+| "Youtube link" -> "YouTube" | Done | tests/ui/youtube-import.test.tsx |
+| YouTube box looks like a drop zone (dotted); make it its own design | Done | A plain panel at the same height, with the YouTube mark; round 2 tests |
+| Paste button, and Ctrl+V without clicking the input | Done | Ctrl+V anywhere in New project takes a YouTube link, even on the File tab; Paste reads the clipboard through the app (the webview refuses). round 2 tests, checked in the app |
+| "The tool was supposed to be installed automatically" | Done | `pnpm dev:desktop` now fetches yt-dlp, Deno and FFmpeg first (skips them once present); release builds bundle them. Fetched on Jakub's PC 15 Dec; a real 8 s part of a YouTube video imported in my copy of the app (docs/tasks/youtube-import/real-*.png) |
+
+## 15 Dec, line editor round 5
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| −0.5 s button on the left of the time box, +0.5 s on the right | Done | tests/ui/line-editor.test.tsx, round 5 |
+| Remove Duration from the line editor | Done | round 5 test |
+| Character picker stretched to the full line | Done | round 5 test (stylesheet rule too) |
+| Colours in the character picker to tell characters apart | Done | Colour square and coloured names; round 5 test |
+| Ctrl+Z undoes | Done | Ctrl+Y or Ctrl+Shift+Z redoes; a drag or a burst of typing is one step; round 5 test |
+| Timeline drag ends when the mouse button is let go, wherever the pointer is | Done | round 5 test; checked with a real mouse in the app |
+| Loop selected line doesn't work | Done | It only worked when Play was pressed with Loop already on. Now it loops however playback starts; round 5 test, checked in the app |
+| ↑ ↓ keys switch between lines | Done | In a time box they still nudge the time by 0.1 s; round 5 test |
+| Remove Play line, the two up/down buttons and "Line 12 of 14" | Done | round 5 test |
+
+## 14 Dec, late (Projects and editor round 4)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Download progress: percentage on the left, Stop as just a × icon | Done | Same order on the project rows; tests/ui/projects.test.tsx, round 4 |
+| A picked video shows a small preview (picture, length, name) with Replace, at the same size as the drop zone | Done | round 4 tests (stylesheet rule for the size) |
+| Don't allow picking formats the app can't use | Done | The picker only lists MP4, MOV, MKV, WEBM, AVI, M4V, and a file FFmpeg can't read is refused right away. round 4 test |
+| Loading shows on the project's picture in the list | Done | Spinner over the picture; round 4 test |
+| Picture stays grey until the list is refreshed | Done | It was only asked for once, before the copy was done. round 4 test, checked in the app |
+| No status while the video loads, like when voices are found | Done | The row says "Making playback copy", then each step; checked in the app with a 4:42 video. If you still see no status, tell me where |
+| Editor video shows the picked line, not the one playing | Done | It shows what plays now; the picked line is blue when it plays. round 4 test, checked in the app |
+| +0.5 s / −0.5 s buttons for line times | Done | Moved in round 5 |
+
+## 14 Dec, evening (Find lines round)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| YouTube link in New project, with start and end marks so only that part downloads | In progress | DUB-16 (feat/DUB-16-youtube-import, commit 17cc006). Built and tested with a fake yt-dlp; yt-dlp, Deno and FFmpeg ship with the app. Real download tested 15 Dec. |
+| Settings don't scroll on a small screen | Done | DUB-7 branch, regression test in tests/ui/regressions.test.ts |
+| Speech model in Settings: no AI model names, just one plain name; no status | Done | Now "Lines recognition model", shows Downloaded (611 MB) or Download; regression test in tests/ui/find-lines.test.tsx |
+| Keep this log | Done | This file |
+| "No characters yet", "No lines yet" and "Pick a line…" styled like "No projects yet" | Done | DUB-7 branch, regression test in tests/ui/line-editor.test.tsx (round 3) |
+| Find lines runs when a project is created, not in the editor; the editor opens only once it finished (0 lines is fine) | Done | New project takes the hints and needs the model; the row shows each step; no Edit until done. Tests in tests/ui/find-lines.test.tsx and tests/contract/core_speech.rs |
+| "Can't find lines: can't write down the words: Generic whisper error … -6" | Done | A bug in whisper-rs's stop handling; replaced, with a regression test in client/adapters/whisper |
+| No right-click menu on the video | Done | DUB-7 branch, regression test (round 3) |
+| Line recognition tested with several voice actors and checked | Done | 3-voice clip: 81 of 84 words right, line times within 0.4 s, the male voice always right, the two female voices mixed up on 2–3 of 8 lines. docs/tasks/line-detection/results.md |
+| "i want the accurate one" (speech model) | Done | Whisper large-v3-turbo |
+
+## 14 Dec, line editor round 2 (DUB-8, commit 643ca93)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Sound missing after rewinding | Can't reproduce | Waiting for which project and where you clicked |
+| Remove the project name field from the line editor | Done | 643ca93 |
+| Splitters to resize the editor's areas | Done | 643ca93 |
+| Merge lines | Done | 643ca93 (Merge with next, Split at playhead) |
+| Check the design for what's missing | Done | 643ca93 (Loop line, Original waveform lane, track menu) |
+| Ctrl+scroll zooms the timeline | Done | 643ca93 |
+| Add and move lines on the timeline (right-click menu, drag and drop) | Done | 643ca93 |
+| A picture from the video on each project row | Done | 643ca93 |
+| Rename a character by clicking its name, no Rename button | Done | 643ca93 |
+| Colour picker for characters | Done | 643ca93 |
+| Volume control for the video | Done | 643ca93 |
+| Port 1420 already in use | Done | My test copy now uses port 1520 |
+
+## Standing rules
+
+- Every mistake Jakub points out gets a regression test that fails without the fix.
+- Ask before pushing or merging. Never commit to main or dev.

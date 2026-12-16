@@ -1,0 +1,204 @@
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import "./tokens/tokens.css";
+import "./components/app.css";
+import type { Hosting, LobbyView, Platform, Profile, ProfileDraft, Project, Theme } from "./ports";
+import { StartScreen } from "./features/start/StartScreen";
+import { SetupWizard } from "./features/setup/SetupWizard";
+import { TitleBar } from "./components/TitleBar";
+import { Sidebar, type Place } from "./components/Sidebar";
+import { LocalServerScreen, useServer } from "./features/local-server/LocalServerScreen";
+import { VideosView } from "./features/home/LibraryViews";
+import { ProjectsView } from "./features/projects/ProjectsView";
+import { EditorScreen } from "./features/projects/EditorScreen";
+import { SettingsView } from "./features/settings/SettingsView";
+import { LeaveDialog } from "./features/settings/LeaveDialog";
+import { LobbyScreen } from "./features/lobby/LobbyScreen";
+import { RecordScreen } from "./features/record/RecordScreen";
+import { JoinScreen } from "./features/join/JoinScreen";
+import { PlayerLobby, inLobby, useMic, usePlayer } from "./features/player";
+
+const SCHEME: Record<Theme, string> = { system: "light dark", light: "light", dark: "dark" };
+
+const PLACE_NAMES: Partial<Record<Place, string>> = { projects: "Projects", videos: "Dubbed videos", lobby: "Lobby", join: "Join a party", record: "Dub alone", server: "Local server" };
+
+const isLive = (s: string) => s === "joined" || s === "reconnecting";
+const inSession = (s: string | undefined) => s === "connecting" || s === "open" || s === "joined" || s === "reconnecting";
+
+/** Desktop app: first launch, then Home, hosting and joining. */
+function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform, "profile">> }) {
+  const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
+  const [place, setPlace] = useState<Place>("projects");
+  const [lobby, setLobby] = useState<LobbyView | null>(null);
+  const player = usePlayer(platform.player);
+  const playing = inLobby(player);
+  // Still in the party (not removed or ended): the sidebar shows it and its connection.
+  const live = isLive(player.status);
+  // The setup wizard: first launch (no profile) or Run setup again (DUB-21).
+  const [setup, setSetup] = useState(false);
+  const micOn = place === "join" || place === "settings" || (place === "lobby" && playing) || setup || profile === null;
+  const mic = useMic(micOn ? platform.mic : undefined, (r) => platform.player?.setMicReady(r), platform.micChoice);
+
+  // Where to host (DUB-22); remembered on this computer.
+  const [hostMode, setHostMode] = useState<Hosting>(() => platform.hosting?.load() ?? "alone");
+  const [serverStatus, setServerStatus, refreshServer] = useServer(platform.server, place === "server" || place === "lobby");
+  const [unsaved, setUnsaved] = useState(false);
+  const [partyProject, setPartyProject] = useState<string | null>(null);
+  // The project open in the editor (inside Projects).
+  const [editing, setEditing] = useState<Project | null>(null);
+  // The project being dubbed alone (DUB-11).
+  const [dubbing, setDubbing] = useState<Project | null>(null);
+  const [leavingTo, setLeavingTo] = useState<Place | "quit" | null>(null);
+  // Where Settings' Back goes.
+  const [before, setBefore] = useState<Place>("projects");
+  const onDirty = useCallback((d: boolean) => setUnsaved(d), []);
+  useEffect(() => { platform.profile.load().then(setProfile); }, [platform]);
+  useEffect(() => platform.host?.subscribe(setLobby), [platform]);
+  useEffect(() => {
+    if (profile) document.documentElement.style.colorScheme = SCHEME[profile.theme];
+  }, [profile]);
+  useEffect(() => {
+    if (player.status === "joined") setPlace((p) => (p === "join" ? "lobby" : p));
+  }, [player.status]);
+
+  const save = async (d: ProfileDraft) => setProfile(await platform.profile.save(d));
+
+  if (profile === undefined) return null;
+  if (profile === null || setup) {
+    const showTheme = (t: Theme) => { document.documentElement.style.colorScheme = SCHEME[t]; };
+    return <SetupWizard profile={profile} save={save} window={platform.window} onTheme={showTheme}
+      onDone={() => setSetup(false)}
+      onCancel={profile ? () => { showTheme(profile.theme); setSetup(false); } : undefined}
+      mic={platform.mic ? mic : undefined} projects={platform.projects} picker={platform.picker} speech={platform.speech} />;
+  }
+
+  // Hosting starts only when asked (Generate a code), not on opening the page (Jakub, 16 Dec).
+  const host = (relayUrl: string) => {
+    void platform.host?.start(relayUrl);
+    setPlace("lobby");
+  };
+  const pickMode = (h: Hosting) => { setHostMode(h); platform.hosting?.save(h); };
+  const keepRelay = (relayUrl: string, webUrl: string) => void save({ name: profile.name, relayUrl, webUrl, theme: profile.theme }).catch(() => {});
+  const hostingProps = platform.hosting
+    ? { hosting: hostMode, onHosting: pickMode, server: platform.server ? serverStatus : undefined, onOpenServer: platform.server ? () => go("server") : undefined,
+        defaultRelay: platform.defaultRelay, onRelay: keepRelay }
+    : { onRelay: keepRelay };
+  const hosting = lobby && lobby.status !== "idle" ? lobby : null;
+  const party = live ? player.code : hosting?.code ?? null;
+
+  const dubAlone = platform.takes && platform.mic ? (p: Project) => { setDubbing(p); setPlace("record"); } : undefined;
+
+  let content;
+  switch (place) {
+    case "lobby":
+      // A party you're in comes first; your own lobby beats one you joined that has ended.
+      content = playing && (live || !hosting)
+        ? <PlayerLobby view={player} mic={mic} onAgain={() => setPlace("join")} onLeave={() => { void platform.player?.leave(); setPlace("join"); }} />
+        : hosting
+          ? <LobbyScreen view={hosting} profile={profile} clipboard={platform.clipboard} onHost={host}
+              onRemove={(peer) => void platform.host?.remove(peer)}
+              projects={platform.projects} project={partyProject} onProject={setPartyProject} onDubAlone={dubAlone} {...hostingProps} />
+          : <LobbyScreen view={{ status: "idle", code: null, joinLink: null, players: [] }} profile={profile} clipboard={platform.clipboard} onHost={host}
+              onRemove={() => {}}
+              projects={platform.projects} project={partyProject} onProject={setPartyProject} onDubAlone={dubAlone} {...hostingProps} />;
+      break;
+    case "record":
+      content = dubbing && platform.projects && platform.takes && platform.mic
+        ? <RecordScreen key={dubbing.id} project={dubbing} projects={platform.projects} takes={platform.takes} mic={platform.mic}
+            deviceId={platform.micChoice?.load() ?? null} onDone={() => go("lobby")} onSettings={() => go("settings")} />
+        : null;
+      break;
+    case "videos": content = <main className="main"><VideosView /></main>; break;
+    case "server":
+      content = platform.server
+        ? <main className="main"><LocalServerScreen server={platform.server} clipboard={platform.clipboard} status={serverStatus} setStatus={setServerStatus}
+            refresh={refreshServer} partyOn={hostMode === "local" && inSession(lobby?.status)} /></main>
+        : null;
+      break;
+    case "join":
+      content = <JoinScreen code={player.status === "refused" ? player.code : ""} name={profile.name} view={player} mic={mic}
+        onJoin={(code, name) => void platform.player?.join(code, name)} />;
+      break;
+    case "settings": content = <main className="main"><SettingsView onBack={() => go(before)} backTo={PLACE_NAMES[before] ?? "Projects"} profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onDirty={onDirty} projects={platform.projects} picker={platform.picker} speech={platform.speech} onSetup={() => setSetup(true)} /></main>; break;
+    default: content = editing && platform.projects
+      ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} onDirty={onDirty} onBack={() => go("projects")} />
+      : <main className="main"><ProjectsView projects={platform.projects} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}
+          onEdit={setEditing}
+          onHost={(p) => { if (live) return; setPartyProject(p.id); setPlace("lobby"); }} /></main>;
+  }
+
+  const goNow = (p: Place) => {
+    setEditing(null);
+    if (p === "settings" && place !== "settings") setBefore(place);
+    setPlace(p === "host" ? "lobby" : p);
+  };
+  // Settings or the editor with unsaved changes asks before you leave.
+  const go = (p: Place) => ((place === "settings" || editing) && unsaved && (p !== place || editing) ? setLeavingTo(p) : goNow(p));
+  // The window's Close asks too (B2).
+  const w = platform.window;
+  const frame = w && {
+    minimise: () => w.minimise(),
+    toggleMaximise: () => w.toggleMaximise(),
+    close: () => ((place === "settings" || editing) && unsaved ? setLeavingTo("quit") : w.close()),
+  };
+
+  return (
+    <Shell title={place === "lobby" && party ? `Lobby ${party}` : place === "projects" && editing ? editing.name : place === "record" && !party ? "Dub alone" : ""} window={{ ...platform, window: frame }} onHome={() => go("projects")}
+      // Your lobby before a party is Host a party's page (B10).
+      sidebar={<Sidebar current={(place === "lobby" || place === "record") && !party ? "host" : place} go={go} party={party} server={!!platform.server}
+        // One party at a time (DUB-18): no hosting while in someone's party, no joining while hosting.
+        off={{ ...(live ? { host: "Leave the party you joined first" } : {}), ...(inSession(lobby?.status) ? { join: "You're hosting a party" } : {}) }} />}>
+      {content}
+      {leavingTo && (
+        <LeaveDialog onStay={() => setLeavingTo(null)}
+          onLeave={() => { const p = leavingTo; setLeavingTo(null); setUnsaved(false); if (p === "quit") platform.window?.close(); else goNow(p); }} />
+      )}
+    </Shell>
+  );
+}
+
+function Shell({ title, window, onHome, sidebar, children }:
+  { title: string; window: Platform; onHome?: () => void; sidebar: ReactNode; children: ReactNode }) {
+  return (
+    <div className="app">
+      <TitleBar title={title} window={window.window} onHome={onHome} />
+      <div className="body">
+        {sidebar}
+        <div className="column">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Browser player: Join a party, then the lobby. */
+function BrowserApp({ platform }: { platform: Platform }) {
+  const { player: port, names } = platform;
+  const view = usePlayer(port);
+  const mic = useMic(platform.mic, (r) => port?.setMicReady(r), platform.micChoice);
+  const [screen, setScreen] = useState<"join" | "lobby">("join");
+  useEffect(() => { if (view.status === "joined") setScreen("lobby"); }, [view.status]);
+  const joining = screen === "join" || !inLobby(view);
+
+  return (
+    <Shell title={joining ? "Join a party" : `Lobby ${view.code}`} window={platform}
+      sidebar={<Sidebar current={joining ? "join" : "lobby"} go={() => {}} party={joining || !isLive(view.status) ? null : view.code}
+        library={false} />}>
+      {joining
+        ? <JoinScreen code={view.code || (platform.joinCode ?? "")} name={view.name || (names?.load() ?? "")} view={view} mic={mic}
+            onJoin={(code, name) => { names?.save(name); void port?.join(code, name); }} />
+        : <PlayerLobby view={view} mic={mic} onAgain={() => setScreen("join")} onLeave={() => { void port?.leave(); setScreen("join"); }} />}
+    </Shell>
+  );
+}
+
+export function App({ platform }: { platform: Platform }) {
+  const { profile } = platform;
+  // Only the app's own menus: the browser's (Reload, Inspect, …) never shows (Jakub, 16 Dec).
+  useEffect(() => {
+    const block = (e: Event) => e.preventDefault();
+    addEventListener("contextmenu", block);
+    return () => removeEventListener("contextmenu", block);
+  }, []);
+  if (profile) return <DesktopApp platform={{ ...platform, profile }} />;
+  if (platform.player) return <BrowserApp platform={platform} />;
+  return <StartScreen />;
+}

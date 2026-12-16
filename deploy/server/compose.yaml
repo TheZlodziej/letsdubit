@@ -1,0 +1,21 @@
+# Let's dub it! relay server. Run from this folder:
+#   cp .env.example .env    (optional, to change the port)
+#   docker compose up -d --build
+# See docs/server-setup.md.
+name: letsdubit-server
+
+services:
+  relay:
+    build:
+      context: ../..
+      dockerfile: server/relay/Dockerfile
+    image: letsdubit-relay
+    # The relay listens on IPv6 and IPv4. Docker publishes the port on both when its
+    # IPv6 is on; on an IPv6-only VPS turn it on in /etc/docker/daemon.json
+    # ("ipv6": true, "ip6tables": true). See docs/server-setup.md.
+    ports:
+      - "${LETSDUBIT_RELAY_PORT:-7777}:7777"
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true

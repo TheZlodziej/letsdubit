@@ -1,0 +1,175 @@
+{
+  "names": [
+    {
+      "input": "Jakub",
+      "ok": true
+    },
+    {
+      "input": "  Ola  ",
+      "ok": true
+    },
+    {
+      "input": "Zoë",
+      "ok": true
+    },
+    {
+      "input": "",
+      "ok": false,
+      "error": "empty"
+    },
+    {
+      "input": "   ",
+      "ok": false,
+      "error": "empty"
+    },
+    {
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxx",
+      "ok": true
+    },
+    {
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxx",
+      "ok": false,
+      "error": "too_long"
+    },
+    {
+      "input": "a\u0007b",
+      "ok": false,
+      "error": "bad_character"
+    }
+  ],
+  "relays": [
+    {
+      "input": "ws://localhost:7777",
+      "ok": true
+    },
+    {
+      "input": "wss://dub.example.net/relay",
+      "ok": true
+    },
+    {
+      "input": "  wss://dub.example.net/relay  ",
+      "ok": true
+    },
+    {
+      "input": "WSS://Dub.Example.net/relay",
+      "ok": true
+    },
+    {
+      "input": "",
+      "ok": false,
+      "error": "empty"
+    },
+    {
+      "input": "https://dub.example.net/relay",
+      "ok": false,
+      "error": "scheme"
+    },
+    {
+      "input": "dub.example.net",
+      "ok": false,
+      "error": "scheme"
+    },
+    {
+      "input": "ws://",
+      "ok": false,
+      "error": "no_host"
+    },
+    {
+      "input": "ws:///relay",
+      "ok": false,
+      "error": "no_host"
+    },
+    {
+      "input": "ws://my host:7777",
+      "ok": false,
+      "error": "no_host"
+    },
+    {
+      "input": "ws://[2001:db8::7]:7777",
+      "ok": true
+    },
+    {
+      "input": "wss://[::1]/relay",
+      "ok": true
+    },
+    {
+      "input": "ws://[fd00::20]",
+      "ok": true
+    },
+    {
+      "input": "ws://2001:db8::7:7777",
+      "error": "ipv6_brackets"
+    },
+    {
+      "input": "ws://[2001:db8::7:7777",
+      "error": "ipv6_brackets"
+    }
+  ],
+  "links": [
+    {
+      "relay": "wss://dub.example.net/relay",
+      "web": "",
+      "code": "KXR428",
+      "link": "https://dub.example.net/j/KXR-428"
+    },
+    {
+      "relay": "ws://192.168.1.20:7777",
+      "web": "",
+      "code": "KXR428",
+      "link": null
+    },
+    {
+      "relay": "wss://example.org/party/relay/",
+      "web": "",
+      "code": "ABC234",
+      "link": "https://example.org/party/j/ABC-234"
+    },
+    {
+      "relay": "ws://localhost:7777",
+      "web": "http://localhost:8080",
+      "code": "KXR428",
+      "link": "http://localhost:8080/j/KXR-428"
+    },
+    {
+      "relay": "wss://dub.example.net/relay",
+      "web": " https://party.example.net/ ",
+      "code": "KXR428",
+      "link": "https://party.example.net/j/KXR-428"
+    },
+    {
+      "relay": "wss://[2001:db8::7]/relay",
+      "web": "",
+      "code": "KXR428",
+      "link": "https://[2001:db8::7]/j/KXR-428"
+    }
+  ],
+  "webs": [
+    {
+      "input": "",
+      "ok": true
+    },
+    {
+      "input": "http://localhost:8080",
+      "ok": true
+    },
+    {
+      "input": "https://party.example.net/",
+      "ok": true
+    },
+    {
+      "input": "ws://localhost:8080",
+      "ok": false,
+      "error": "scheme"
+    },
+    {
+      "input": "localhost:8080",
+      "ok": false,
+      "error": "scheme"
+    },
+    {
+      "input": "http://",
+      "ok": false,
+      "error": "no_host"
+    }
+  ]
+}

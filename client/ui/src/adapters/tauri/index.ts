@@ -1,0 +1,148 @@
+// Desktop platform: the UI's ports answered by the Rust side through Tauri.
+import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { open } from "@tauri-apps/plugin-dialog";
+import { browserRelayWatch } from "../browser/relay";
+import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus } from "../../ports";
+import { VIDEO_EXTENSIONS } from "../../ports";
+import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice } from "../browser";
+
+/** The Rust side may be older than this UI: fill in fields it does not send. */
+function withWeb(p: Profile | null): Profile | null {
+  return p && { ...p, webUrl: p.webUrl ?? "" };
+}
+
+const profile: ProfilePort = {
+  load: async () => withWeb(await invoke<Profile | null>("profile_load")),
+  save: async (draft) => withWeb(await invoke<Profile>("profile_save", { draft }))!,
+  newComputerId: async () => withWeb(await invoke<Profile>("profile_new_id"))!,
+};
+
+const server: LocalServerPort = {
+  status: () => invoke<ServerStatus>("server_status"),
+  start: (port) => invoke<ServerStatus>("server_start", { port }),
+  stop: () => invoke("server_stop"),
+  disconnect: (id) => invoke("server_disconnect", { id }),
+  logs: () => invoke<LogLine[]>("server_logs"),
+  clearLogs: () => invoke("server_clear_logs"),
+};
+
+const host: HostPort = {
+  start: (relay) => invoke("host_start", { relay }),
+  remove: (peer) => invoke("host_remove", { peer }),
+  subscribe(listener) {
+    let stopped = false;
+    const unlisten = listen<LobbyView>("lobby", (e) => listener(e.payload));
+    invoke<LobbyView>("host_view").then((v) => { if (!stopped) listener(v); });
+    return () => { stopped = true; unlisten.then((f) => f()); };
+  },
+};
+
+const player: PlayerPort = {
+  join: (code, name) => invoke("player_join", { code, name }),
+  leave: () => invoke("player_leave"),
+  setMicReady: (ready) => void invoke("player_mic", { ready }),
+  subscribe(listener) {
+    let stopped = false;
+    const unlisten = listen<PlayerView>("player", (e) => listener(e.payload));
+    invoke<PlayerView>("player_view").then((v) => { if (!stopped) listener(v); });
+    return () => { stopped = true; unlisten.then((f) => f()); };
+  },
+};
+
+const takes: TakesPort = {
+  list: (project) => invoke("takes_list", { project }),
+  save: (project, line, startMs, rec) => {
+    const s = rec.samples;
+    const body = new Uint8Array(s.buffer.slice(s.byteOffset, s.byteOffset + s.byteLength));
+    return invoke("take_save", body, { headers: { project, line, "start-ms": String(Math.round(startMs)), rate: String(rec.rate) } });
+  },
+  keep: (project, line) => invoke("take_keep", { project, line }),
+  move: (project, line, offsetMs) => invoke("take_move", { project, line, offsetMs }),
+  later: (project, line, on) => invoke("take_later", { project, line, on }),
+  // A retake writes the same file: a new query makes the player read it again.
+  audioUrl: async (project, line) => `${convertFileSrc(await invoke<string>("take_path", { project, line }))}?t=${Date.now()}`,
+};
+
+const projects: ProjectsPort = {
+  list: () => invoke("projects_list"),
+  create: (path, name, hints, part) => invoke("project_create", { path, name: name ?? null, characters: hints?.characters ?? null, language: hints?.language ?? null, fromMs: part?.fromMs ?? null, toMs: part?.toMs ?? null, skip: hints?.skip ?? false }),
+  recut: (id, parts) => invoke("project_recut", { id, parts }),
+  stop: (id) => invoke("project_stop", { id }),
+  lookLink: (text) => invoke("link_look", { text }),
+  createFromLink: (part, name, hints) => invoke("project_create_link", { ...part, name, characters: hints?.characters ?? null, language: hints?.language ?? null, skip: hints?.skip ?? false }),
+  retry: (id) => invoke("project_retry", { id }),
+  remove: (id) => invoke("project_remove", { id }),
+  rename: (id, name) => invoke("project_rename", { id, name }),
+  reveal: (id) => invoke("project_reveal", { id }),
+  videoUrl: async (id) => convertFileSrc(await invoke<string>("project_video", { id })),
+  preview: async (path) => {
+    const p = await invoke<{ lengthMs: number; picture: string | null }>("video_preview", { path });
+    return { lengthMs: p.lengthMs, pictureUrl: p.picture && convertFileSrc(p.picture) };
+  },
+  pictureUrl: async (id) => convertFileSrc(await invoke<string>("project_picture_path", { id })),
+  waveform: async (id) => new Uint8Array(await invoke<ArrayBuffer>("project_waveform_bytes", { id })),
+  script: (id) => invoke("project_script", { id }),
+  saveScript: (id, script) => invoke("project_script_save", { id, script }),
+  subscribe(listener) {
+    const unlisten = listen<Project>("project", (e) => listener(e.payload));
+    return () => void unlisten.then((f) => f());
+  },
+  folder: () => invoke("projects_folder"),
+  setFolder: (path) => invoke("projects_set_folder", { path }),
+};
+
+const picker: PickerPort = {
+  video: async () => (await open({ title: "Pick a video", filters: [{ name: "Videos", extensions: VIDEO_EXTENSIONS }] })) as string | null,
+  folder: async () => (await open({ title: "Projects folder", directory: true })) as string | null,
+  onFileDrag(listener) {
+    const stop = getCurrentWebview().onDragDropEvent((e) => {
+      const p = e.payload;
+      if (p.type === "enter" || p.type === "over") listener({ kind: "over" });
+      else if (p.type === "drop") listener({ kind: "drop", paths: p.paths });
+      else listener({ kind: "leave" });
+    });
+    return () => void stop.then((f) => f());
+  },
+};
+
+const windowControls: WindowPort = {
+  minimise: () => void getCurrentWindow().minimize(),
+  toggleMaximise: () => void getCurrentWindow().toggleMaximize(),
+  close: () => void getCurrentWindow().close(),
+};
+
+/** One download for the whole app: a screen opened later joins it. */
+let modelDownload: { percent: number; listeners: Set<(p: number) => void>; done: Promise<void> } | null = null;
+const speech: SpeechPort = {
+  model: () => invoke("speech_model"),
+  remove: (id) => invoke("speech_model_remove", { id }),
+  choose: (id) => invoke("speech_model_choose", { id }),
+  async addOwn() {
+    const path = (await open({ title: "Add a Whisper model", filters: [{ name: "Whisper model (ggml)", extensions: ["bin"] }] })) as string | null;
+    if (!path) return false;
+    await invoke("speech_model_add", { path });
+    return true;
+  },
+  download(progress) {
+    if (modelDownload) {
+      modelDownload.listeners.add(progress);
+      return modelDownload.done;
+    }
+    const run = { percent: 0, listeners: new Set([progress]), done: Promise.resolve() };
+    const ch = new Channel<number>();
+    ch.onmessage = (p) => { run.percent = p; for (const l of run.listeners) l(p); };
+    run.done = invoke<void>("speech_model_download", { progress: ch }).finally(() => { modelDownload = null; });
+    modelDownload = run;
+    return run.done;
+  },
+  running: () => modelDownload?.percent ?? null,
+  stop() { void invoke("speech_stop"); },
+};
+
+export function tauriPlatform(): Platform {
+  const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
+  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), server, defaultRelay: () => invoke<string>("defaults_relay"), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech };
+}

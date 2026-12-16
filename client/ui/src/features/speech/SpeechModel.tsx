@@ -1,0 +1,134 @@
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { useEffect, useState } from "react";
+import { Icon } from "../../components/Icon";
+import type { SpeechModelInfo, SpeechModelState, SpeechPort } from "../../ports";
+
+const mb = (b: number) => `${Math.round(b / 1_000_000)} MB`;
+
+/**
+ * The lines recognition model. In New project: the chosen one, with Download
+ * (progress and Stop) until it's here. In Settings (`list`): every model with
+ * a short description and its size, the one in use picked, each downloaded or
+ * removed, and your own model file added (Jakub, 16 Dec).
+ */
+export function SpeechModel({ speech, onReady, list }: { speech: SpeechPort; onReady?: () => void; list?: boolean }) {
+  const [state, setState] = useState<SpeechModelState | null>(null);
+  const [percent, setPercent] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  const [removing, setRemoving] = useState<SpeechModelInfo | null>(null);
+  // New project without a model: the one picked from the list to download (none at first).
+  const [pick, setPick] = useState<string | null>(null);
+  const reload = async () => setState(await speech.model());
+  const act = async (f: () => Promise<unknown>) => {
+    setError("");
+    try { await f(); } catch (e) { setError(String(e)); }
+    try { await reload(); } catch { /* keep what's shown */ }
+  };
+  const download = async (id?: string) => {
+    setError("");
+    try {
+      if (id && id !== state?.chosen) await speech.choose(id);
+      setPercent(speech.running() ?? 0);
+      await speech.download(setPercent);
+      onReady?.();
+    } catch (e) {
+      if (String(e) !== "Stopped") setError(`The download stopped: ${String(e)}. Press Download to try again.`);
+    } finally {
+      setPercent(null);
+      try { await reload(); } catch { /* keep what's shown */ }
+    }
+  };
+  useEffect(() => {
+    let live = true;
+    speech.model().then((m) => { if (live) { setState(m); setPick(m.chosen); } }, (e) => live && setError(String(e)));
+    // A download started on another screen (or before leaving this one) is still running.
+    if (speech.running() !== null) void download();
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [speech]);
+
+  const chosen = state?.models.find((m) => m.id === state.chosen);
+  const progress = (
+    <span style={{ display: "flex", alignItems: "center", gap: 8, flex: 1 }}>
+      <span className="mono lbl" data-percent style={{ width: 40 }}>{percent}%</span>
+      <progress max={100} value={percent ?? 0} aria-label="Downloading the lines recognition model" style={{ flex: 1 }} />
+      <button type="button" className="tp" aria-label="Stop the download" title="Stop" onClick={() => speech.stop()}><Icon name="close" /></button>
+    </span>
+  );
+
+  return (
+    <div data-speech-model style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <span className="ilb" style={{ margin: 0 }}>Lines recognition model</span>
+      {!state ? <span className="lbl">{error ? "" : "Checking…"}</span> : list ? (
+        <>
+          <div role="radiogroup" aria-label="Lines recognition model" className="models">
+            {state.models.map((m) => {
+              const on = m.id === state.chosen;
+              const busy = percent !== null;
+              return (
+                <div key={m.id} className="model" data-model={m.id} data-on={on || undefined}>
+                  <button type="button" role="radio" aria-checked={on} className="model-pick" disabled={busy}
+                    onClick={() => { if (!on) void act(() => speech.choose(m.id)); }}>
+                    <span className="model-dot" aria-hidden="true" />
+                    <span className="model-text">
+                      <span className="model-name">{m.name}<span className="lbl mono">{mb(m.bytes)}</span></span>
+                      <span className="lbl">{m.about}</span>
+                    </span>
+                  </button>
+                  <span className="model-act">
+                    {busy && on ? progress
+                      : m.ready
+                        ? <button type="button" className="btn" disabled={busy} aria-label={`Remove ${m.name}`} onClick={() => setRemoving(m)}><Icon name="trash" />Remove</button>
+                        : <button type="button" className={on ? "btn pri" : "btn"} disabled={busy} aria-label={`Download ${m.name}`} onClick={() => void download(m.id)}>Download</button>}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          {state.ready === false && chosen?.ready && percent === null && (
+            <span className="lbl">The voice files ({mb(state.bytes)}) are still needed.
+              <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => void download()}>Download</button></span>
+          )}
+          {speech.addOwn && (
+            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <button type="button" className="btn" disabled={percent !== null} onClick={() => void act(() => speech.addOwn!())}><Icon name="plus" />Add a model file</button>
+              <span className="lbl">A Whisper model for whisper.cpp (.bin)</span>
+            </span>
+          )}
+        </>
+      ) : state.ready ? (
+        <span className="lbl">{chosen?.name}, downloaded ({mb(state.bytes)})</span>
+      ) : percent === null ? (
+        // No model yet: pick one from the list, then download it (Jakub, 16 Dec: "Do not suggest any models").
+        <>
+          <span className="lbl">Pick a model to find the lines with, then download it.</span>
+          <div role="radiogroup" aria-label="Lines recognition model" className="models">
+            {state.models.map((m) => (
+              <div key={m.id} className="model" data-model={m.id} data-on={pick === m.id || undefined}>
+                <button type="button" role="radio" aria-checked={pick === m.id} className="model-pick" onClick={() => setPick(m.id)}>
+                  <span className="model-dot" aria-hidden="true" />
+                  <span className="model-text">
+                    <span className="model-name">{m.name}<span className="lbl mono">{mb(m.bytes)}</span></span>
+                    <span className="lbl">{m.about}</span>
+                  </span>
+                </button>
+              </div>
+            ))}
+          </div>
+          <span style={{ display: "flex", justifyContent: "flex-end" }}>
+            <button type="button" className="btn pri" disabled={!pick} onClick={() => void download(pick!)}>
+              {pick ? `Download ${state.models.find((m) => m.id === pick)?.name}` : "Download"}
+            </button>
+          </span>
+        </>
+      ) : <span style={{ display: "flex" }}>{progress}</span>}
+      {error && <span role="alert" className="err" style={{ margin: 0 }}>{error}</span>}
+      {removing && (
+        <ConfirmDialog title={`Remove ${removing.name}?`} yes="Remove model" no="Cancel"
+          onYes={() => { const m = removing; setRemoving(null); void act(() => speech.remove(m.id)); }} onNo={() => setRemoving(null)}>
+          {`It frees ${mb(removing.bytes)}.${removing.id === state?.chosen ? " New projects can't find their lines until you download it again or pick another model." : ""}${removing.own ? " You can add the file again later." : ""}`}
+        </ConfirmDialog>
+      )}
+    </div>
+  );
+}
