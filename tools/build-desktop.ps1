@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Builds the DubParty desktop app inside Docker and copies only the installers to dist/desktop/<os>/.
+  Builds the Let's dub it! desktop app inside Docker and copies only the installers to dist/desktop/<os>/.
 .EXAMPLE
   ./tools/build-desktop.ps1            # Linux and Windows
   ./tools/build-desktop.ps1 -Linux     # AppImage + .deb

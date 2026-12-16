@@ -13,7 +13,7 @@ export function StartScreen() {
             <rect x="19.5" y="12.5" width="3" height="4" />
           </g>
         </svg>
-        dubparty
+        Let&apos;s dub it!
       </h1>
     </main>
   );

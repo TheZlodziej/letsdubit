@@ -7,7 +7,7 @@ export function TitleBar({ title = "", window, onHome }: { title?: string; windo
     <header data-tauri-drag-region className="titlebar">
       <a href="#home" aria-label="Home" className="titlebar-home"
         onClick={(e) => { e.preventDefault(); onHome?.(); }}>
-        <LogoMark />dubparty
+        <LogoMark />Let&apos;s dub it!
       </a>
       <span data-tauri-drag-region className="titlebar-title">{title}</span>
       <span className="titlebar-controls">

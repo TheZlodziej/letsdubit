@@ -790,7 +790,7 @@ fn main() {
             speech_model, speech_model_download, speech_model_remove, speech_model_choose, speech_model_add, speech_stop, project_stop
         ])
         .build(tauri::generate_context!())
-        .expect("failed to start DubParty");
+        .expect("failed to start Let's dub it!");
 
     app.run(|app, event| {
         if let RunEvent::Exit = event {

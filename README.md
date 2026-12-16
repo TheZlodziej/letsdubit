@@ -1,6 +1,6 @@
-# DubParty
+# Let's dub it!
 
-A party game where friends dub a video together: the host loads a video, DubParty finds the lines and characters, and each player records the characters they were given.
+A party game where friends dub a video together: the host loads a video, the app finds the lines and characters, and each player records the characters they were given.
 
 Rust core, Tauri 2 desktop app (host and players), browser client (players only), relay server in Docker.
 

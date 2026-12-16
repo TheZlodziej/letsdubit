@@ -1,4 +1,4 @@
-# DubParty relay. Build context: repository root.
+# Let's dub it! relay. Build context: repository root.
 FROM rust:1-bookworm AS build
 WORKDIR /repo
 COPY . .

@@ -13,7 +13,7 @@ Result: 4 bugs found and fixed (each with a regression test), 2 known limits.
 
 | Feature | Result |
 |---|---|
-| Fresh profile shows "Set up DubParty" with Name and Relay server | Pass |
+| Fresh profile shows "Set up Let's dub it!" with Name and Relay server | Pass |
 | Continue is disabled with an empty name | Pass |
 | Continue opens the app; Settings shows the name and a new UUID computer ID | Pass |
 

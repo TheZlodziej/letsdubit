@@ -1,4 +1,4 @@
-//! Headless DubParty client for tests. Prints one line per change and runs
+//! Headless Let's dub it! client for tests. Prints one line per change and runs
 //! until stdin closes or Ctrl+C, then leaves.
 //!
 //!   bot host <relay> <name>                → "code KXR-428", "people Ola:browser:connected:mic …"

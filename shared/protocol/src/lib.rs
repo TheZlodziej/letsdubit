@@ -1,4 +1,4 @@
-//! DubParty wire protocol, shared by the relay and every client.
+//! Let's dub it! wire protocol, shared by the relay and every client.
 //! Standard library only.
 
 pub mod chunk;

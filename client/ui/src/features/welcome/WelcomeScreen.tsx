@@ -38,7 +38,7 @@ export function WelcomeScreen({ onDone, window }: { onDone: (d: ProfileDraft) =>
       <form className="split" aria-labelledby="h0-h" onSubmit={submit}>
         <div className="split-left">
           <div className="split-fields">
-            <h1 id="h0-h" className="split-title">Set up DubParty</h1>
+            <h1 id="h0-h" className="split-title">Set up Let's dub it!</h1>
             <div>
               <label className="ilb" htmlFor="nm">Name</label>
               <input id="nm" className="fld nm" name="nickname" autoComplete="nickname" maxLength={24} value={name}

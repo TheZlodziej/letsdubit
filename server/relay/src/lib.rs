@@ -1,4 +1,4 @@
-//! DubParty relay: forwards messages between a lobby's host and players and stores nothing.
+//! Let's dub it! relay: forwards messages between a lobby's host and players and stores nothing.
 //!
 //! `ports` and `rooms` are standard-library only; `adapters` wrap libraries.
 //! This file is the runtime: one task owns the lobbies (`rooms::Hub`), and each

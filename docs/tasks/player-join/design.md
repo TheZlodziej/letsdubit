@@ -20,7 +20,7 @@ Edge flows:
 - Wrong code: "No party with this code" under the code field.
 - Lobby full: "This party is full (8 people)".
 - Mic blocked in the browser: Microphone says how to allow it (site settings), and Join stays off.
-- Old app version: "Update DubParty to join this party."
+- Old app version: "Update Let's dub it! to join this party."
 
 ## Screens and states
 

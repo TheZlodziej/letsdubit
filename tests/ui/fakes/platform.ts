@@ -77,7 +77,7 @@ export class FakeProjects implements ProjectsPort {
   /** Names given to create(), in order (undefined = the file's). */
   names: (string | undefined)[] = [];
   failCreate: string | null = null;
-  where = "C:\\Users\\jakub\\AppData\\Roaming\\DubParty\\projects";
+  where = "C:\\Users\\jakub\\AppData\\Roaming\\Let's dub it!\\projects";
   listeners: ((p: Project) => void)[] = [];
   async list() { return [...this.rows]; }
   /** Links looked up; "vimeo" isn't a YouTube link, "private" can't be opened. */

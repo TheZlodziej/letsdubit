@@ -56,7 +56,7 @@ describe("P1 Join in the browser", () => {
     ["name_taken", "Marek is already in this lobby"],
     ["no_such_lobby", "No party with this code"],
     ["lobby_full", "This party is full (8 people)"],
-    ["outdated", "Update DubParty to join this party."],
+    ["outdated", "Update Let's dub it! to join this party."],
   ] as const)("says why when refused: %s", async (error, text) => {
     const b = browser("KXR-428");
     render(<App platform={b.platform} />);

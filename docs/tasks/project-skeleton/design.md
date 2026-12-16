@@ -5,7 +5,7 @@ Problem: there is no code yet. Every later task needs one place to add domain lo
 
 ## Flows
 
-1. A developer clones the repo on Windows, macOS or Linux, installs the toolchain from the README and runs one command for the desktop app. A window opens with the DubParty wordmark on the app background, in light or dark to match the OS.
+1. A developer clones the repo on Windows, macOS or Linux, installs the toolchain from the README and runs one command for the desktop app. A window opens with the Let's dub it! wordmark on the app background, in light or dark to match the OS.
 2. The same developer runs one command for the browser player. The same screen opens in a browser tab, from the same UI code.
 3. Someone with only Docker installed starts the web client with one Docker Compose command and opens it in a browser on a port they can change in one place.
 4. A developer with only Docker, on Windows or Linux, runs the build script with -Linux, -Windows or both. The desktop app is built inside Docker, and only the finished installers land in dist/desktop/<os>/. Nothing else is left behind: no containers, no intermediate images, no temporary files.

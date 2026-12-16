@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, 01:59 (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Call the app "Let's dub it!" everywhere instead of DubParty | Done for everything people see and every comment/doc | Title bar, start and first-launch screens, window and page titles, product name, messages, README, CLAUDE.md, docs. app-name.test.tsx (app-name.png). Code names (crates, @dubparty packages, DUBPARTY_* settings, app id, saved-settings keys) asked about, not renamed yet |
+
 ## 16 Dec, 02:02 (Jakub, DUB-19)
 
 | Request | Status | Notes |

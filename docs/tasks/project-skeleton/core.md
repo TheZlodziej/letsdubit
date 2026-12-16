@@ -4,7 +4,7 @@ Core sentence: A developer can clone the repo and run the desktop app, the brows
 
 ## Acceptance criteria
 
-AC1 Given a clean checkout with the toolchain installed, when the developer runs the desktop dev command, then a desktop window opens showing the DubParty wordmark.
+AC1 Given a clean checkout with the toolchain installed, when the developer runs the desktop dev command, then a desktop window opens showing the Let's dub it! wordmark.
 AC2 Given the same checkout, when the developer runs the web dev command, then a browser page shows the same wordmark from the same UI code.
 AC3 Given the OS is in dark (or light) mode, when the start screen opens, then its background and wordmark use the design sheet's dark (or light) tokens.
 AC4 Given only Docker is installed, when the developer runs the web client's compose command, then the wordmark page is served on the port set in its .env file (8080 by default).

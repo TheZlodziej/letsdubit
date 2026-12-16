@@ -58,7 +58,7 @@ export function Icon({ name, size = 16, thin = false }: { name: IconName; size?:
   );
 }
 
-/** The DubParty mark: speech bubble with level bars (Brand artboard). */
+/** The Let's dub it! mark: speech bubble with level bars (Brand artboard). */
 export function LogoMark({ size = 18 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">

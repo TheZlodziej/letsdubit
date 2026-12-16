@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the DubParty desktop app inside Docker and copies only the installers to dist/desktop/<os>/.
+# Builds the Let's dub it! desktop app inside Docker and copies only the installers to dist/desktop/<os>/.
 #   tools/build-desktop.sh             Linux and Windows
 #   tools/build-desktop.sh --linux     AppImage + .deb
 #   tools/build-desktop.sh --windows   NSIS setup .exe

@@ -1,4 +1,4 @@
-# DubParty: working rules
+# Let's dub it!: working rules
 
 Full workflow: https://claude.ai/artifact/EYY2QZgULihfN4H5LrBs7v . Stack: https://claude.ai/artifact/VPMnM5PAybUUaRM5M75UKM . Design canvas (check all UI against it): https://claude.ai/artifact/CqZmJkyYTGM2j5xp8dz27Q
 

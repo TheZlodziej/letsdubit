@@ -23,7 +23,7 @@ Port 80 is needed for the HTTPS certificate and redirects to 443.
 ## Start
 
 1. Install Docker Engine and the Compose plugin.
-2. Copy the repository to the server: `git clone <repo> dubparty && cd dubparty`.
+2. Copy the repository to the server: `git clone <repo> lets-dub-it && cd lets-dub-it`.
 3. Start the relay:
 
    ```

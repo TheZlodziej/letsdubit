@@ -1,4 +1,4 @@
-DubParty ships these programs unchanged, next to the app:
+Let's dub it! ships these programs unchanged, next to the app:
 
 yt-dlp - public domain (Unlicense). https://github.com/yt-dlp/yt-dlp
 Deno - MIT License. https://github.com/denoland/deno

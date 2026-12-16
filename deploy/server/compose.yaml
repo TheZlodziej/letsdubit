@@ -1,4 +1,4 @@
-# DubParty relay server. Run from this folder:
+# Let's dub it! relay server. Run from this folder:
 #   cp .env.example .env    (optional, to change the port)
 #   docker compose up -d --build
 # See docs/server-setup.md.

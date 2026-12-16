@@ -37,7 +37,7 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, on
   const status =
     joining ? "Joining…"
     : tried && view.status === "unreachable" ? "Can't reach the party server. Check your connection and try again."
-    : failed === "outdated" ? "Update DubParty to join this party."
+    : failed === "outdated" ? "Update Let's dub it! to join this party."
     : "";
 
   function submit(e: FormEvent) {
