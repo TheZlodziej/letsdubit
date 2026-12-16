@@ -172,16 +172,17 @@ describe("Where to host (DUB-22)", () => {
     expect(await within(await screen.findByRole("complementary", { name: "Lobby" })).findByRole("status", { name: "Connected" })).toBeTruthy();
   });
 
-  it("AC9: the mode can't change while a party is open, and the server can't stop under it", async () => {
+  it("AC9: with someone in the party the mode can't change, and the server can't stop under them", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777);
     await openHost(d);
-    act(() => d.host.emit(OPEN));
+    act(() => d.host.emit({ ...OPEN, players: [{ peer: 2, name: "Ola", device: "browser", connected: true, micReady: true }] }));
     expect((mode("Alone") as HTMLButtonElement).disabled).toBe(true);
+    expect((mode("Alone") as HTMLButtonElement).title).toBe("Ola is in your party");
     fireEvent.click(screen.getByRole("link", { name: "Local server" }));
     await screen.findByRole("heading", { level: 1, name: "Local server" });
     expect(btn("Stop").disabled).toBe(true);
-    expect(btn("Stop").title).toBe("End your party first");
+    expect(btn("Stop").title).toBe("Ola is in your party");
   });
 
   it("Settings has no Connection group any more (the relay address lives in Host a party)", async () => {
