@@ -20,6 +20,7 @@ import { ExportScreen } from "./features/export/ExportScreen";
 import { ResultScreen } from "./features/result/ResultScreen";
 import { JoinScreen } from "./features/join/JoinScreen";
 import { PlayerLobby, inLobby, useMic, usePlayer } from "./features/player";
+import { localUrl } from "./features/local-server/address";
 
 const SCHEME: Record<Theme, string> = { system: "light dark", light: "light", dark: "dark" };
 
@@ -166,7 +167,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         ? <main className="main"><LocalServerScreen server={platform.server} clipboard={platform.clipboard} status={serverStatus} setStatus={setServerStatus}
             refresh={refreshServer} partyOn={hostMode === "local" && inSession(lobby?.status)}
             // Starting the server makes a code on it, unless a party is already running (DUB-25).
-            onStarted={(s) => { if (inSession(lobby?.status) || live || !platform.host) return; pickMode("local"); void platform.host.start(`ws://127.0.0.1:${s.port}`); }} /></main>
+            onStarted={(s) => { if (inSession(lobby?.status) || live || !platform.host) return; pickMode("local"); void platform.host.start(localUrl(s)); }} /></main>
         : null;
       break;
     case "join":

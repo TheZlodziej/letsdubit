@@ -11,7 +11,7 @@ export function Splitter({ label, value, min, max, axis, sign = 1, onChange }: {
   const start = useRef<{ p: number; v: number } | null>(null);
   const clamp = (v: number) => Math.max(min, Math.min(max, Math.round(v)));
   const pos = (e: React.PointerEvent) => (axis === "x" ? e.clientX : e.clientY);
-  const [less, more] = axis === "x" ? ["ArrowLeft", "ArrowRight"] : sign > 0 ? ["ArrowUp", "ArrowDown"] : ["ArrowDown", "ArrowUp"];
+  const [less, more] = axis === "x" ? (sign > 0 ? ["ArrowLeft", "ArrowRight"] : ["ArrowRight", "ArrowLeft"]) : sign > 0 ? ["ArrowUp", "ArrowDown"] : ["ArrowDown", "ArrowUp"];
   return (
     <div role="separator" aria-orientation={axis === "x" ? "vertical" : "horizontal"} aria-label={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={value}
       tabIndex={0} className={`splitter${axis === "y" ? " h" : ""}`}

@@ -7,6 +7,7 @@ use letsdubit_relay::adapters::{random::OsRandom, ws::WsListener};
 use letsdubit_relay::rooms::{Hub, HOST_AWAY_LIMIT};
 use letsdubit_relay::{serve_owned, Control, Role};
 use serde::Serialize;
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::async_runtime::JoinHandle;
@@ -17,6 +18,8 @@ const LOG_LINES: usize = 2000;
 
 struct Running {
     port: u16,
+    /// None: every interface.
+    iface: Option<IpAddr>,
     ipv6_off: bool,
     control: Control,
     task: JoinHandle<()>,
@@ -51,6 +54,8 @@ pub struct PersonDto {
 pub struct StatusDto {
     running: bool,
     port: u16,
+    /// "*" or the IP address it listens on (DUB-25).
+    iface: String,
     ipv6_off: bool,
     addresses: Vec<String>,
     people: Vec<PersonDto>,
@@ -62,7 +67,7 @@ fn ms(t: SystemTime) -> u64 {
 
 async fn status_of(r: &Option<Running>) -> StatusDto {
     let Some(r) = r else {
-        return StatusDto { running: false, port: 7777, ipv6_off: false, addresses: vec![], people: vec![] };
+        return StatusDto { running: false, port: 7777, iface: "*".into(), ipv6_off: false, addresses: vec![], people: vec![] };
     };
     let people = r
         .control
@@ -79,7 +84,11 @@ async fn status_of(r: &Option<Running>) -> StatusDto {
             PersonDto { id: p.id, name, role, device: dev, address: p.address.map(|a| a.ip().to_string()).unwrap_or_default(), since: ms(p.since) }
         })
         .collect();
-    StatusDto { running: true, port: r.port, ipv6_off: r.ipv6_off, addresses: share_urls(&this_computer(), r.port), people }
+    let (iface, addresses) = match r.iface {
+        None => ("*".to_string(), share_urls(&this_computer(), r.port)),
+        Some(ip) => (ip.to_string(), share_urls(&[ip], r.port)),
+    };
+    StatusDto { running: true, port: r.port, iface, ipv6_off: r.ipv6_off, addresses, people }
 }
 
 #[tauri::command]
@@ -87,15 +96,32 @@ pub async fn server_status(state: State<'_, LocalServer>) -> Result<StatusDto, S
     Ok(status_of(&*state.running.lock().await).await)
 }
 
+/// "*" (or nothing) is every interface; otherwise an IP address, brackets allowed (DUB-25).
+fn parse_iface(raw: &str) -> Result<Option<IpAddr>, String> {
+    let v = raw.trim();
+    let v = v.strip_prefix('[').and_then(|v| v.strip_suffix(']')).unwrap_or(v);
+    if v.is_empty() || v == "*" {
+        return Ok(None);
+    }
+    v.parse::<IpAddr>().map(Some).map_err(|_| "Use * or an IP address, like 192.168.1.20".into())
+}
+
 #[tauri::command]
-pub async fn server_start(state: State<'_, LocalServer>, port: u16) -> Result<StatusDto, String> {
+pub async fn server_start(state: State<'_, LocalServer>, port: u16, iface: Option<String>) -> Result<StatusDto, String> {
     if port < 1024 {
         return Err("Use a port from 1024 to 65535".into());
     }
+    let ip = parse_iface(iface.as_deref().unwrap_or("*"))?;
     let mut running = state.running.lock().await;
     if running.is_none() {
-        let listener = WsListener::bind(("::", port)).await.map_err(|e| {
-            if e.kind() == std::io::ErrorKind::AddrInUse { format!("Port {port} is in use, pick another") } else { format!("Couldn't start the server: {e}") }
+        let bound = match ip {
+            None => WsListener::bind(("::", port)).await,
+            Some(ip) => WsListener::bind((ip, port)).await,
+        };
+        let listener = bound.map_err(|e| match e.kind() {
+            std::io::ErrorKind::AddrInUse => format!("Port {port} is in use, pick another"),
+            std::io::ErrorKind::AddrNotAvailable => format!("{} isn't an address of this computer", ip.map(|i| i.to_string()).unwrap_or_default()),
+            _ => format!("Couldn't start the server: {e}"),
         })?;
         let ipv6_off = listener.ipv6_off();
         let log = state.log.clone();
@@ -105,12 +131,15 @@ pub async fn server_start(state: State<'_, LocalServer>, port: u16) -> Result<St
             let extra = l.len().saturating_sub(LOG_LINES);
             l.drain(..extra);
         };
-        line(format!("Server started on port {port}"));
+        line(match ip {
+            None => format!("Server started on port {port}, every interface"),
+            Some(ip) => format!("Server started on {ip}, port {port}"),
+        });
         if ipv6_off {
             line("IPv6 is off on this computer, listening on IPv4 only".into());
         }
         let (server, control) = serve_owned(listener, Hub::new(OsRandom, HOST_AWAY_LIMIT), line);
-        *running = Some(Running { port, ipv6_off, control, task: tauri::async_runtime::spawn(server) });
+        *running = Some(Running { port, iface: ip, ipv6_off, control, task: tauri::async_runtime::spawn(server) });
     }
     Ok(status_of(&running).await)
 }
@@ -156,4 +185,26 @@ pub fn defaults_relay() -> String {
         .and_then(|text| serde_json::from_str::<Defaults>(&text).ok())
         .and_then(|d| d.relay_url)
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn star_or_nothing_is_every_interface() {
+        assert_eq!(parse_iface("*"), Ok(None));
+        assert_eq!(parse_iface(" "), Ok(None));
+    }
+
+    #[test]
+    fn an_ip_address_with_or_without_brackets() {
+        assert_eq!(parse_iface("192.168.1.20"), Ok(Some("192.168.1.20".parse().unwrap())));
+        assert_eq!(parse_iface("[fd00::20]"), Ok(Some("fd00::20".parse().unwrap())));
+    }
+
+    #[test]
+    fn anything_else_says_why() {
+        assert_eq!(parse_iface("my laptop"), Err("Use * or an IP address, like 192.168.1.20".into()));
+    }
 }

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import type { ClipboardPort, LocalServerPort, LogLine, ServerPerson, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
+import { Splitter } from "../editor/Splitter";
+import { ALL, ifaceError, localUrl } from "./address";
 
 /** How often the tab asks the server who is connected and what it logged. */
 const POLL_MS = 1500;
@@ -55,13 +57,19 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
   onStarted?: (s: ServerStatus) => void;
 }) {
   const [port, setPort] = useState("7777");
+  const [iface, setIface] = useState(ALL);
   useEffect(() => { if (status?.running) setPort(String(status.port)); }, [status?.running, status?.port]);
+  useEffect(() => { if (status?.running && status.iface) setIface(status.iface); }, [status?.running, status?.iface]);
+  // Splitters (DUB-25): the right pane's width and the settings' height.
+  const [sideW, setSideW] = useState(380);
+  const [topH, setTopH] = useState(150);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useNote();
   const [lines, setLines] = useState<LogLine[]>([]);
   const [now, setNow] = useState(Date.now());
   const err = portError(port);
+  const ifaceErr = ifaceError(iface);
   const running = !!status?.running;
 
   useEffect(() => {
@@ -74,11 +82,11 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
 
   async function start(e: FormEvent) {
     e.preventDefault();
-    if (err || busy || running) return;
+    if (err || ifaceErr || busy || running) return;
     setBusy(true);
     setProblem("");
     try {
-      const s = await server.start(Number(port));
+      const s = await server.start(Number(port), iface.trim().replace(/^\[(.*)\]$/, "$1"));
       setStatus(s);
       onStarted?.(s);
     } catch (x) {
@@ -98,25 +106,34 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
   };
 
   const people = status?.running ? status.people : [];
-  const addresses = running ? (status!.addresses.length ? status!.addresses : [`ws://127.0.0.1:${status!.port}`]) : [];
+  const addresses = running ? (status!.addresses.length ? status!.addresses : [localUrl(status!)]) : [];
   return (
     <form className="form-page" aria-labelledby="srv-title" onSubmit={start}>
       <h1 id="srv-title" className="phd">Local server</h1>
       <div className="srv-grid">
         <div className="srv-main">
+          <div className="srv-settings" style={{ height: topH }}>
           <Section id="srv-server" title="Server">
             <div className="srv-row">
+              <div>
+                <label className="ilb" htmlFor="srv-iface">Interface</label>
+                <input id="srv-iface" className="fld mono" style={{ width: 200 }} value={iface} disabled={running} spellCheck={false}
+                  aria-invalid={!!ifaceErr || undefined} onChange={(e) => { setIface(e.target.value); setProblem(""); }} />
+              </div>
               <div>
                 <label className="ilb" htmlFor="srv-port">Port</label>
                 <input id="srv-port" className="fld mono" inputMode="numeric" style={{ width: 100 }} value={port} disabled={running}
                   aria-invalid={!!err || undefined} onChange={(e) => { setPort(e.target.value); setProblem(""); }} />
               </div>
-              {!running && <button type="submit" className="btn pri" disabled={!!err || busy}><Icon name="play" size={14} />Start</button>}
+              {!running && <button type="submit" className="btn pri" disabled={!!err || !!ifaceErr || busy}><Icon name="play" size={14} />Start</button>}
             </div>
+            {ifaceErr && <span className="err">{ifaceErr}</span>}
             {err && <span className="err">{err}</span>}
             {problem && <span role="alert" className="err">{problem}</span>}
             <span />
           </Section>
+          </div>
+          <Splitter label="Resize server settings" axis="y" value={topH} min={90} max={400} onChange={setTopH} />
           <section aria-labelledby="srv-log" className="srv-logs">
             <div className="phd">
               <h2 id="srv-log" className="srv-h">Log</h2>
@@ -130,10 +147,11 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
             </div>
           </section>
         </div>
-        <aside className="srv-side" aria-label="Server">
+        <Splitter label="Resize server panel" axis="x" sign={-1} value={sideW} min={280} max={700} onChange={setSideW} />
+        <aside className="srv-side" aria-label="Server" style={{ width: sideW }}>
           <div className="srv-top">
             <span role="status" className="srv-state" data-running={running || undefined}>
-              <span className="srv-icon" style={{ color: running ? "var(--ok)" : "var(--muted)" }}><Icon name="server" size={16} /></span>
+              <span className="srv-icon" style={{ color: running ? "var(--ok)" : "var(--muted)" }}><Icon name={running ? "server-on" : "server-off"} size={16} /></span>
               {running ? "Running" : "Stopped"}
             </span>
             {addresses.map((a) => (
@@ -143,7 +161,7 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
               </span>
             ))}
             {running && (
-              <button type="button" className="btn btn-stop" disabled={busy || partyOn} title={partyOn ? "End your party first" : undefined} onClick={() => void stop()}>
+              <button type="button" className="btn danger" disabled={busy || partyOn} title={partyOn ? "End your party first" : undefined} onClick={() => void stop()}>
                 <Icon name="close" size={14} />Stop</button>
             )}
           </div>

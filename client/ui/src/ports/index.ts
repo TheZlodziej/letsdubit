@@ -461,6 +461,8 @@ export interface ServerPerson {
 export interface ServerStatus {
   running: boolean;
   port: number;
+  /** "*" (every interface) or the IP address it listens on (DUB-25). */
+  iface?: string;
   /** Listening on IPv4 only: this computer has no IPv6. */
   ipv6Off: boolean;
   /** ws:// addresses players can type. */
@@ -478,7 +480,7 @@ export interface LogLine {
 export interface LocalServerPort {
   status(): Promise<ServerStatus>;
   /** Fails with the reason, e.g. "Port 7777 is in use, pick another". */
-  start(port: number): Promise<ServerStatus>;
+  start(port: number, iface?: string): Promise<ServerStatus>;
   stop(): Promise<void>;
   disconnect(id: number): Promise<void>;
   logs(): Promise<LogLine[]>;
