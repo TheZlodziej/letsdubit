@@ -2,7 +2,7 @@
 // tests/fixtures/profile-cases.json). The UI checks as you type; core checks on save.
 
 export type NameError = "empty" | "too_long" | "bad_character";
-export type RelayError = "empty" | "scheme" | "no_host";
+export type RelayError = "empty" | "scheme" | "no_host" | "ipv6_brackets";
 export type WebError = "scheme" | "no_host";
 
 const MAX_NAME_CHARS = 24;
@@ -23,7 +23,17 @@ export function checkRelay(raw: string): RelayError | null {
   if (!m) return "scheme";
   const host = url.slice(m[0].length).split("/")[0];
   if (host === "" || /\s/.test(host)) return "no_host";
+  if (!ipv6BracketedRight(host)) return "ipv6_brackets";
   return null;
+}
+
+/** `[v6]`, `[v6]:port`, or a host with at most one colon (`name:port`). */
+function ipv6BracketedRight(host: string): boolean {
+  if (host.startsWith("[")) {
+    const end = host.indexOf("]");
+    return end > 0 && (end === host.length - 1 || host[end + 1] === ":");
+  }
+  return !host.includes("]") && host.split(":").length <= 2;
 }
 
 /** The browser join page address; empty is fine. */
@@ -47,6 +57,7 @@ export const relayMessage: Record<RelayError, string> = {
   empty: "Type the relay server address",
   scheme: "Use an address that starts with ws:// or wss://",
   no_host: "Add the server name after ws:// or wss://",
+  ipv6_brackets: "Put an IPv6 address in square brackets, like ws://[2001:db8::7]:7777",
 };
 
 export const webMessage: Record<WebError, string> = {

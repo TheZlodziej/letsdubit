@@ -8,7 +8,8 @@ use dubparty_relay::rooms::{Hub, HOST_AWAY_LIMIT};
 use std::net::TcpStream;
 use std::process::ExitCode;
 
-const DEFAULT_LISTEN: &str = "0.0.0.0:7777";
+/// IPv6 and IPv4 together (falls back to IPv4 alone without IPv6).
+const DEFAULT_LISTEN: &str = "[::]:7777";
 
 fn listen_addr() -> String {
     std::env::var("DUBPARTY_RELAY_LISTEN").unwrap_or_else(|_| DEFAULT_LISTEN.into())
@@ -53,6 +54,9 @@ async fn main() -> ExitCode {
         }
     };
     println!("relay: listening on {}", listener.local_addr());
+    if listener.ipv6_off() {
+        println!("relay: IPv6 is off on this computer, listening on IPv4 only");
+    }
     tokio::select! {
         _ = dubparty_relay::serve(listener, Hub::new(OsRandom, HOST_AWAY_LIMIT)) => {}
         _ = tokio::signal::ctrl_c() => println!("relay: stopping"),

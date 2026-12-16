@@ -11,16 +11,49 @@ use tokio_tungstenite::{accept_async_with_config, tungstenite::Message, WebSocke
 
 pub struct WsListener {
     tcp: TcpListener,
+    ipv6_off: bool,
 }
 
 impl WsListener {
+    /// `[::]:port` listens on IPv6 and IPv4 at once (one dual-stack socket).
+    /// If this computer can't do IPv6, it listens on `0.0.0.0:port` instead
+    /// and `ipv6_off` says so. Any other address binds as given.
     pub async fn bind(addr: impl ToSocketAddrs) -> io::Result<Self> {
-        Ok(Self { tcp: TcpListener::bind(addr).await? })
+        let addrs: Vec<SocketAddr> = tokio::net::lookup_host(addr).await?.collect();
+        if let [SocketAddr::V6(v6)] = addrs.as_slice() {
+            if v6.ip().is_unspecified() {
+                return match dual_stack(SocketAddr::V6(*v6)) {
+                    Ok(tcp) => Ok(Self { tcp, ipv6_off: false }),
+                    Err(_) => {
+                        let v4 = SocketAddr::from(([0, 0, 0, 0], v6.port()));
+                        Ok(Self { tcp: TcpListener::bind(v4).await?, ipv6_off: true })
+                    }
+                };
+            }
+        }
+        Ok(Self { tcp: TcpListener::bind(addrs.as_slice()).await?, ipv6_off: false })
+    }
+
+    /// True when `[::]` was asked for but only IPv4 could be opened.
+    pub fn ipv6_off(&self) -> bool {
+        self.ipv6_off
     }
 
     pub fn local_addr(&self) -> SocketAddr {
         self.tcp.local_addr().expect("bound listener has an address")
     }
+}
+
+fn dual_stack(addr: SocketAddr) -> io::Result<TcpListener> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    let socket = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP))?;
+    socket.set_only_v6(false)?;
+    #[cfg(unix)]
+    socket.set_reuse_address(true)?;
+    socket.set_nonblocking(true)?;
+    socket.bind(&addr.into())?;
+    socket.listen(1024)?;
+    TcpListener::from_std(socket.into())
 }
 
 impl Listener for WsListener {

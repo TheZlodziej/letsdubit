@@ -30,6 +30,8 @@ pub enum RelayError {
     /// Not ws:// or wss://.
     Scheme,
     NoHost,
+    /// An IPv6 address without its square brackets, or with one missing.
+    Ipv6Brackets,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,6 +65,17 @@ fn split_scheme(url: &str) -> Option<(bool, &str)> {
     }
 }
 
+/// `[v6]`, `[v6]:port`, or a host with at most one colon (`name:port`).
+fn ipv6_bracketed_right(host: &str) -> bool {
+    match host.strip_prefix('[') {
+        Some(rest) => match rest.split_once(']') {
+            Some((_, after)) => after.is_empty() || after.starts_with(':'),
+            None => false,
+        },
+        None => !host.contains(']') && host.matches(':').count() <= 1,
+    }
+}
+
 /// The relay address, trimmed, if it is a ws:// or wss:// URL with a host.
 pub fn check_relay(raw: &str) -> Result<String, RelayError> {
     let url = raw.trim();
@@ -73,6 +86,9 @@ pub fn check_relay(raw: &str) -> Result<String, RelayError> {
     let host = rest.split('/').next().unwrap_or("");
     if host.is_empty() || host.chars().any(char::is_whitespace) {
         return Err(RelayError::NoHost);
+    }
+    if !ipv6_bracketed_right(host) {
+        return Err(RelayError::Ipv6Brackets);
     }
     Ok(url.to_string())
 }
