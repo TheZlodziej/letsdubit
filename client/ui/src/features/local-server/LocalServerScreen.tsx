@@ -147,8 +147,9 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
                     <span role="cell" className="mono">{p.address}</span>
                     <span role="cell" className="lbl mono">{since(p.since, now)}</span>
                     <span role="cell" style={{ textAlign: "right" }}>
-                      <button type="button" className="btn" aria-label={`Disconnect ${p.name || p.address}`}
-                        onClick={() => void server.disconnect(p.id).then(refresh)}>Disconnect</button>
+                      {/* The host is you: disconnecting would end your own party. */}
+                      {p.role !== "host" && <button type="button" className="btn" aria-label={`Disconnect ${p.name || p.address}`}
+                        onClick={() => void server.disconnect(p.id).then(refresh)}>Disconnect</button>}
                     </span>
                   </div>
                 ))}

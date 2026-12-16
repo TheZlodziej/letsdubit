@@ -247,7 +247,8 @@ export function LobbyScreen(props: Props) {
               {mode === "online" && <OnlineFields relay={relay} setRelay={setRelay} web={web} setWeb={setWeb} fallback={fallback} locked={locked} />}
           </div>
           {mode !== "alone" && (mode === "online" || localOn || hosting) && (
-            <CodePanel {...props} onHost={host} relay={target} canHost={canHost} onCopied={setCopied} />
+            // The local server serves no web page, so there is no browser link to copy.
+            <CodePanel {...props} view={mode === "local" ? { ...view, joinLink: null } : view} onHost={host} relay={target} canHost={canHost} onCopied={setCopied} />
           )}
           <div className="phd"><span>People</span><span className="lbl mono" style={{ fontWeight: 400 }}>{people.length}</span></div>
           <div className="th" style={PEOPLE_COLS}><span /><span>Name</span><span>Device</span><span /></div>
