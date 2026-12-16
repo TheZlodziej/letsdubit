@@ -3,7 +3,7 @@
 #[path = "support/table_codec.rs"]
 mod table_codec;
 
-use letsdubit_core::game::{GameMessage, Person};
+use letsdubit_core::game::{Role, GameMessage, Person};
 use letsdubit_core::player::{EndReason, JoinError, PlayerSession, PlayerStatus};
 use letsdubit_core::session::{Effect, Session};
 use letsdubit_protocol::{ClientFrame, Device, ErrorCode, RelayFrame, Route};
@@ -127,7 +127,7 @@ fn people_come_from_the_host() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
     let people = vec![Person { peer: 3, name: "Ola".into(), device: Device::Browser, connected: true, mic_ready: true }];
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: people.clone() }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: people.clone(), roles: vec![] }));
     assert_eq!(s.view().host_name.as_deref(), Some("Jakub"));
     assert_eq!(s.view().people, people);
 }
@@ -167,4 +167,14 @@ fn starting_a_new_join_keeps_the_mic_status() {
     let [Effect::Send(f)] = &fx[..] else { panic!("{fx:?}") };
     assert_eq!(sent_message(&codec, f), Some((Route::Host, GameMessage::PlayerStatus { mic_ready: true })));
     assert_eq!(s.start(RELAY.into(), "KXR-428".into(), "Other".into()), vec![], "already in a party");
+}
+
+/// DUB-9: the player hears who plays what.
+#[test]
+fn the_cast_comes_from_the_host() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    let roles = vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()) }];
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: roles.clone() }));
+    assert_eq!(s.view().roles, roles);
 }

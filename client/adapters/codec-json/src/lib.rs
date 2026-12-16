@@ -99,6 +99,7 @@ mod tests {
     fn messages_round_trip_in_the_documented_shape() {
         let state = GameMessage::LobbyState {
             host_name: "Jakub".into(),
+            roles: vec![],
             players: vec![Person { peer: 1, name: "Ola".into(), device: Device::Browser, connected: true, mic_ready: false }],
         };
         let bytes = JsonCodec.encode(&state);
@@ -115,5 +116,20 @@ mod tests {
     fn unknown_or_broken_messages_are_none() {
         assert_eq!(JsonCodec.decode(b"{\"type\":\"dance\"}"), None);
         assert_eq!(JsonCodec.decode(b"\x00\x01"), None);
+    }
+
+    /// DUB-9: the cast travels with the lobby; a message from before has none.
+    #[test]
+    fn lobby_state_carries_the_cast_and_reads_old_messages() {
+        let state = GameMessage::LobbyState {
+            host_name: "Jakub".into(),
+            players: vec![],
+            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()) }],
+        };
+        let bytes = JsonCodec.encode(&state);
+        assert!(String::from_utf8(bytes.clone()).unwrap().contains(r#""roles":[{"name":"Vela","colour":"#A98BFF","lines":31,"playedBy":"Ola"}]"#));
+        assert_eq!(JsonCodec.decode(&bytes), Some(state));
+        let old = JsonCodec.decode(br#"{"type":"lobby_state","hostName":"Jakub","players":[]}"#);
+        assert_eq!(old, Some(GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: vec![] }));
     }
 }
