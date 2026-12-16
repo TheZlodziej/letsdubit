@@ -17,7 +17,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-11 | Record a line: countdown, pre-roll, auto-stop, keep or retry (host alone first) | Gameplay test (G3) | feat/DUB-11-record-line | [record-line/](record-line/) |
 | DUB-12 | Send takes to the host, progress for everyone | G3 | feat/DUB-12-takes | [takes/](takes/) |
 | DUB-13 | Export with ducking, export folder, subtitles | G3 | feat/DUB-13-export | [export/](export/) |
-| DUB-14 | Share the result with every player, watch-result screen | Not started | | |
+| DUB-14 | Share the result with every player, watch-result screen | Design | feat/DUB-14-result | [result/](result/) |
 | DUB-15 | UI feedback: settings mic, lobby side panel, remove players, host tab, join layout | Ready to merge | feat/DUB-15-ui-feedback | [ui-feedback/](ui-feedback/) |
 | DUB-16 | New project from a YouTube link (part only), with yt-dlp, Deno and FFmpeg bundled | Gameplay test (G3) | feat/DUB-16-youtube-import | [youtube-import/](youtube-import/) |
 | DUB-17 | Keep only parts of the video: From/To for files, clip start, end and cuts in the line editor | Gameplay test (G3) | feat/DUB-17-clip-cut | [clip-cut/](clip-cut/) |
