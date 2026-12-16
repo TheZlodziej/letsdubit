@@ -27,5 +27,9 @@ name = "relay_connection_contract"
 path = "../../tests/contract/relay_connection.rs"
 
 [[test]]
+name = "relay_owner"
+path = "../../tests/integration/relay_owner.rs"
+
+[[test]]
 name = "relay_lobby"
 path = "../../tests/integration/relay_lobby.rs"

@@ -1,7 +1,7 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechModelInfo, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechModelInfo, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -26,10 +26,12 @@ export const IDLE: LobbyView = { status: "idle", code: null, joinLink: null, pla
 
 export class FakeHost implements HostPort {
   starts = 0;
+  /** The relay each start used (DUB-22). */
+  started: string[] = [];
   removed: number[] = [];
   private listeners = new Set<(v: LobbyView) => void>();
   view: LobbyView = IDLE;
-  async start() { this.starts++; }
+  async start(relayUrl: string) { this.starts++; this.started.push(relayUrl); }
   async remove(peer: number) { this.removed.push(peer); }
   subscribe(cb: (v: LobbyView) => void) {
     this.listeners.add(cb);
@@ -366,4 +368,40 @@ export function desktopPlayer(profile: Profile | null = JAKUB) {
   const micChoice = new MemoryMicChoice();
   const platform: Platform = { ...d.platform, player, mic, micChoice };
   return { ...d, platform, player, mic, micChoice };
+}
+
+/** Where to host, remembered (DUB-22). */
+export class FakeHostingChoice implements HostingChoice {
+  saved: Hosting[] = [];
+  constructor(public current: Hosting | null = null) {}
+  load() { return this.current; }
+  save(h: Hosting) { this.saved.push(h); this.current = h; }
+}
+
+/** The local server on this computer (DUB-22). */
+export class FakeLocalServer implements LocalServerPort {
+  state: ServerStatus = { running: false, port: 7777, ipv6Off: false, addresses: [], people: [] };
+  started: number[] = [];
+  stops = 0;
+  disconnected: number[] = [];
+  /** The next start fails with this. */
+  failStart: string | null = null;
+  lines: LogLine[] = [];
+  async status() { return this.state; }
+  async start(port: number) {
+    this.started.push(port);
+    if (this.failStart) { const e = this.failStart; this.failStart = null; throw e; }
+    this.state = { ...this.state, running: true, port, addresses: [`ws://192.168.1.20:${port}`, `ws://[fd00::20]:${port}`] };
+    return this.state;
+  }
+  async stop() { this.stops++; this.state = { ...this.state, running: false, addresses: [], people: [] }; }
+  async disconnect(id: number) { this.disconnected.push(id); this.state = { ...this.state, people: this.state.people.filter((p) => p.id !== id) }; }
+  async logs() { return this.lines; }
+  async clearLogs() { this.lines = []; }
+}
+
+export function hostingDesktop(profile: Profile | null = JAKUB, choice: Hosting | null = null) {
+  const d = desktop(profile);
+  const extra = { hosting: new FakeHostingChoice(choice), server: new FakeLocalServer(), defaultRelay: async () => "wss://relay.example.net/relay" };
+  return { ...d, ...extra, platform: { ...d.platform, ...extra } as Platform };
 }

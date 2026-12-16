@@ -1,0 +1,119 @@
+//! DUB-22 AC6, AC7: the local server's owner sees who is connected, can disconnect
+//! them, and gets a log of what happened.
+
+use dubparty_protocol::{ClientFrame, Device, RelayFrame};
+use dubparty_relay::adapters::{random::OsRandom, ws::WsListener};
+use dubparty_relay::rooms::{Hub, HOST_AWAY_LIMIT};
+use dubparty_relay::{serve_owned, Control, Role};
+use futures_util::{SinkExt, StreamExt};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::net::TcpStream;
+use tokio_tungstenite::{connect_async, tungstenite::Message, MaybeTlsStream, WebSocketStream};
+
+type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
+
+async fn start() -> (String, Control, Arc<Mutex<Vec<String>>>) {
+    let listener = WsListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr();
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let sink = lines.clone();
+    let (server, control) = serve_owned(listener, Hub::new(OsRandom, HOST_AWAY_LIMIT), move |line| sink.lock().unwrap().push(line));
+    tokio::spawn(server);
+    (format!("ws://{addr}"), control, lines)
+}
+
+async fn connect(url: &str) -> Ws {
+    connect_async(url).await.expect("connect").0
+}
+
+async fn send(ws: &mut Ws, f: ClientFrame) {
+    ws.send(Message::binary(f.encode())).await.expect("send");
+}
+
+/// The next relay frame, or None once the connection is closed.
+async fn recv(ws: &mut Ws) -> Option<RelayFrame> {
+    loop {
+        match tokio::time::timeout(Duration::from_secs(5), ws.next()).await.expect("within 5 s") {
+            Some(Ok(Message::Binary(b))) => return Some(RelayFrame::decode(&b).expect("relay frame")),
+            Some(Ok(Message::Close(_))) | None | Some(Err(_)) => return None,
+            Some(Ok(_)) => {}
+        }
+    }
+}
+
+async fn eventually(mut ok: impl FnMut() -> bool) {
+    for _ in 0..50 {
+        if ok() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(ok(), "never happened");
+}
+
+#[tokio::test]
+async fn lists_who_is_connected_with_name_device_and_address() {
+    let (url, control, _) = start().await;
+    let mut host = connect(&url).await;
+    send(&mut host, ClientFrame::CreateLobby { install_id: "i".into(), host_name: "Jakub".into() }).await;
+    let Some(RelayFrame::LobbyCreated { code, .. }) = recv(&mut host).await else { panic!("no lobby") };
+    let mut player = connect(&url).await;
+    send(&mut player, ClientFrame::Join { code, name: "Ola".into(), device: Device::Browser }).await;
+    assert!(matches!(recv(&mut player).await, Some(RelayFrame::Joined { .. })));
+    let _idle = connect(&url).await;
+
+    let mut people = control.people().await;
+    for _ in 0..50 {
+        if people.len() == 3 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        people = control.people().await;
+    }
+    assert_eq!(people.len(), 3, "{people:?}");
+    assert_eq!(people[0].role, Role::Host { name: "Jakub".into() });
+    assert_eq!(people[1].role, Role::Player { name: "Ola".into(), device: Device::Browser });
+    assert_eq!(people[2].role, Role::Connecting);
+    assert!(people.iter().all(|p| p.address.map(|a| a.ip().is_loopback()).unwrap_or(false)), "{people:?}");
+}
+
+#[tokio::test]
+async fn disconnecting_a_player_removes_them_and_closes_their_connection() {
+    let (url, control, _) = start().await;
+    let mut host = connect(&url).await;
+    send(&mut host, ClientFrame::CreateLobby { install_id: "i".into(), host_name: "Jakub".into() }).await;
+    let Some(RelayFrame::LobbyCreated { code, .. }) = recv(&mut host).await else { panic!("no lobby") };
+    let mut player = connect(&url).await;
+    send(&mut player, ClientFrame::Join { code, name: "Ola".into(), device: Device::Desktop }).await;
+    assert!(matches!(recv(&mut player).await, Some(RelayFrame::Joined { .. })));
+    assert!(matches!(recv(&mut host).await, Some(RelayFrame::PeerJoined { .. })));
+
+    let ola = control.people().await.into_iter().find(|p| matches!(&p.role, Role::Player { .. })).expect("Ola listed").id;
+    control.disconnect(ola);
+    assert_eq!(recv(&mut player).await, Some(RelayFrame::Kicked));
+    assert_eq!(recv(&mut player).await, None, "closed after Kicked");
+    assert!(matches!(recv(&mut host).await, Some(RelayFrame::PeerLeft { .. })));
+    eventually(|| true).await;
+    assert_eq!(control.people().await.len(), 1);
+}
+
+#[tokio::test]
+async fn logs_connections_lobbies_joins_and_disconnects() {
+    let (url, control, lines) = start().await;
+    let mut host = connect(&url).await;
+    send(&mut host, ClientFrame::CreateLobby { install_id: "i".into(), host_name: "Jakub".into() }).await;
+    let Some(RelayFrame::LobbyCreated { code, .. }) = recv(&mut host).await else { panic!("no lobby") };
+    let mut player = connect(&url).await;
+    send(&mut player, ClientFrame::Join { code: code.clone(), name: "Ola".into(), device: Device::Browser }).await;
+    recv(&mut player).await;
+    let ola = control.people().await.into_iter().find(|p| matches!(&p.role, Role::Player { .. })).unwrap().id;
+    control.disconnect(ola);
+    drop(player);
+    let has = |s: &str| lines.lock().unwrap().iter().any(|l| l.contains(s));
+    eventually(|| has("Ola disconnected")).await;
+    let all = lines.lock().unwrap().join("\n");
+    for want in ["Connected 127.0.0.1", &format!("Jakub made lobby {code}"), &format!("Ola joined {code}"), "Ola disconnected"] {
+        assert!(all.contains(want), "missing {want:?} in\n{all}");
+    }
+}
