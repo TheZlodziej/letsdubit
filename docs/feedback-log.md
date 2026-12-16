@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, 23:06 (Jakub, DUB-25)
+
+- New code with people connected asks in a confirm dialog: "Make a new code?", "These people will be disconnected:" and a list of them, with Make a new code and Cancel (Cancel has focus). Test: `tests/ui/lobby-server-feedback.test.tsx`.
+
 ## 16 Dec, 23:05 (Jakub, DUB-25, second round)
 
 - Start recording has no microphone icon.
