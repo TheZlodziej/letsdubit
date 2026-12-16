@@ -116,7 +116,7 @@ function CodePanel({ view, relay, clipboard, onHost, onCopied, canHost, onNewCod
   }
   return (
     <div className="code-box">
-      <span id="code" className="mono code">{view.code}</span>
+      <button type="button" id="code" className="mono code" aria-label={`${view.code}, click to copy`} title="Click to copy" onClick={() => copy(view.code!, "Code copied")}>{view.code}</button>
       <span className="code-actions">
         <button type="button" className="btn" aria-label="Copy lobby code" onClick={() => copy(view.code!, "Code copied")}><Icon name="copy" size={14} />Copy code</button>
         {view.joinLink && <button type="button" className="btn" title="A link for players joining from a browser" onClick={() => copy(view.joinLink!, "Link copied")}><Icon name="link" size={14} />Copy browser link</button>}

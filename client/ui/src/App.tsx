@@ -22,7 +22,6 @@ import { JoinScreen } from "./features/join/JoinScreen";
 import { PlayerLobby, inLobby, useMic, usePlayer } from "./features/player";
 import { localUrl } from "./features/local-server/address";
 import { useBackNav } from "./components/useBackNav";
-import { inParty } from "./features/lobby/inParty";
 
 const SCHEME: Record<Theme, string> = { system: "light dark", light: "light", dark: "dark" };
 
@@ -175,8 +174,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     case "server":
       content = platform.server
         ? <main className="main"><LocalServerScreen server={platform.server} clipboard={platform.clipboard} status={serverStatus} setStatus={setServerStatus}
-            refresh={refreshServer} lockedBy={hostMode === "local" && inSession(lobby?.status) ? inParty(lobby) : null}
-            // Stopping the server under an empty party leaves the party first (DUB-25).
+            refresh={refreshServer} // Stopping the server under an empty party leaves the party first (DUB-25).
             onStopping={async () => { if (hostMode === "local" && inSession(lobby?.status)) await platform.host?.leave?.(); }}
             // Starting the server makes a code on it, unless a party is already running (DUB-25).
             onStarted={(s) => { if (inSession(lobby?.status) || live || !platform.host) return; pickMode("local"); void platform.host.start(localUrl(s)); }} /></main>

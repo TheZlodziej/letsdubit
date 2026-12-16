@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { ClipboardPort, LocalServerPort, LogLine, ServerPerson, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { Splitter } from "../editor/Splitter";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ALL, ifaceError, localUrl } from "./address";
 
 /** How often the tab asks the server who is connected and what it logged. */
@@ -36,23 +37,12 @@ function since(ms: number, now: number) {
 
 const personName = (p: ServerPerson) => (p.role === "connecting" ? "Connecting…" : p.role === "host" ? `${p.name} (host)` : p.name);
 
-function Section({ id, title, children, aside }: { id: string; title: string; children: ReactNode; aside?: ReactNode }) {
-  return (
-    <section aria-labelledby={id} className="srv-sec">
-      <div className="phd"><h2 id={id} className="srv-h">{title}</h2>{aside}</div>
-      {children}
-    </section>
-  );
-}
-
 const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 64px 30px" };
 
-/** H7 Local server (DUB-22, redesigned in DUB-25): port and log on the left; status, addresses, Stop and who is connected on the right. */
-export function LocalServerScreen({ server, clipboard, status, setStatus, refresh, lockedBy, onStopping, onStarted }: {
+/** H7 Local server (DUB-22, redesigned in DUB-25): the log fills the main pane; status, settings, Start or Stop, addresses and who is connected on the right. */
+export function LocalServerScreen({ server, clipboard, status, setStatus, refresh, onStopping, onStarted }: {
   server: LocalServerPort; clipboard: ClipboardPort;
   status: ServerStatus | null; setStatus: (s: ServerStatus) => void; refresh: () => void;
-  /** Who is in your party on this server ("Ola is in your party"): Stop would drop them. */
-  lockedBy: string | null;
   /** Before stopping: leave an empty party on it (DUB-25). */
   onStopping?: () => Promise<void>;
   /** The server started (DUB-25: a code is made on it). */
@@ -62,9 +52,16 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
   const [iface, setIface] = useState(ALL);
   useEffect(() => { if (status?.running) setPort(String(status.port)); }, [status?.running, status?.port]);
   useEffect(() => { if (status?.running && status.iface) setIface(status.iface); }, [status?.running, status?.iface]);
-  // Splitters (DUB-25): the right pane's width and the settings' height.
+  // The splitter (DUB-25): the right pane's width.
   const [sideW, setSideW] = useState(380);
-  const [topH, setTopH] = useState(150);
+  const [asking, setAsking] = useState(false);
+  // The log follows new lines while you're at its end (DUB-25).
+  const logRef = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  const onLogScroll = () => {
+    const el = logRef.current;
+    if (el) follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+  };
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useNote();
@@ -81,6 +78,10 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
     return () => clearInterval(t);
   }, [server]);
   useEffect(() => { setNow(Date.now()); }, [status]);
+  useLayoutEffect(() => {
+    const el = logRef.current;
+    if (el && follow.current) el.scrollTop = el.scrollHeight;
+  }, [lines]);
 
   async function start(e: FormEvent) {
     e.preventDefault();
@@ -108,47 +109,25 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
   };
 
   const people = status?.running ? status.people : [];
+  // Everyone but you: Stop asks first when there is someone (DUB-25).
+  const others = people.filter((p) => p.role !== "host").map((p) => p.name || p.address);
   const addresses = running ? (status!.addresses.length ? status!.addresses : [localUrl(status!)]) : [];
   return (
     <form className="form-page" aria-labelledby="srv-title" onSubmit={start}>
       <h1 id="srv-title" className="phd">Local server</h1>
       <div className="srv-grid">
-        <div className="srv-main">
-          <div className="srv-settings" style={{ height: topH }}>
-          <Section id="srv-server" title="Server">
-            <div className="srv-row">
-              <div>
-                <label className="ilb" htmlFor="srv-iface">Interface</label>
-                <input id="srv-iface" className="fld mono" style={{ width: 200 }} value={iface} disabled={running} spellCheck={false}
-                  aria-invalid={!!ifaceErr || undefined} onChange={(e) => { setIface(e.target.value); setProblem(""); }} />
-              </div>
-              <div>
-                <label className="ilb" htmlFor="srv-port">Port</label>
-                <input id="srv-port" className="fld mono" inputMode="numeric" style={{ width: 100 }} value={port} disabled={running}
-                  aria-invalid={!!err || undefined} onChange={(e) => { setPort(e.target.value); setProblem(""); }} />
-              </div>
-              {!running && <button type="submit" className="btn pri" disabled={!!err || !!ifaceErr || busy}><Icon name="play" size={14} />Start</button>}
-            </div>
-            {ifaceErr && <span className="err">{ifaceErr}</span>}
-            {err && <span className="err">{err}</span>}
-            {problem && <span role="alert" className="err">{problem}</span>}
-            <span />
-          </Section>
+        <section aria-labelledby="srv-log" className="srv-main">
+          <div className="phd">
+            <h2 id="srv-log" className="srv-h">Log</h2>
+            <span style={{ display: "flex", gap: 6 }}>
+              <button type="button" className="btn" onClick={() => void copy(logText(lines), "Logs copied")}><Icon name="copy" size={14} />Copy logs</button>
+              <button type="button" className="btn" onClick={() => void server.clearLogs().then(() => setLines([]))}><Icon name="trash" size={14} />Clear</button>
+            </span>
           </div>
-          <Splitter label="Resize server settings" axis="y" value={topH} min={90} max={400} onChange={setTopH} />
-          <section aria-labelledby="srv-log" className="srv-logs">
-            <div className="phd">
-              <h2 id="srv-log" className="srv-h">Log</h2>
-              <span style={{ display: "flex", gap: 6 }}>
-                <button type="button" className="btn" onClick={() => void copy(logText(lines), "Logs copied")}><Icon name="copy" size={14} />Copy logs</button>
-                <button type="button" className="btn" onClick={() => void server.clearLogs().then(() => setLines([]))}><Icon name="trash" size={14} />Clear</button>
-              </span>
-            </div>
-            <div role="log" aria-label="Server log" className="srv-log mono">
-              {lines.map((l, i) => <div key={i}><span className="lbl">{clock(l.at)}</span> {l.text}</div>)}
-            </div>
-          </section>
-        </div>
+          <div ref={logRef} role="log" aria-label="Server log" className="srv-log mono" onScroll={onLogScroll}>
+            {lines.map((l, i) => <div key={i}><span className="lbl">{clock(l.at)}</span> {l.text}</div>)}
+          </div>
+        </section>
         <Splitter label="Resize server panel" axis="x" sign={-1} value={sideW} min={280} max={700} onChange={setSideW} />
         <aside className="srv-side" aria-label="Server" style={{ width: sideW }}>
           <div className="srv-top">
@@ -156,16 +135,31 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
               <span className="srv-icon" style={{ color: running ? "var(--ok)" : "var(--muted)" }}><Icon name={running ? "server-on" : "server-off"} size={16} /></span>
               {running ? "Running" : "Stopped"}
             </span>
+            <div className="srv-fields">
+              <div>
+                <label className="ilb" htmlFor="srv-iface">Interface</label>
+                <input id="srv-iface" className="fld mono" value={iface} disabled={running} spellCheck={false}
+                  aria-invalid={!!ifaceErr || undefined} onChange={(e) => { setIface(e.target.value); setProblem(""); }} />
+              </div>
+              <div>
+                <label className="ilb" htmlFor="srv-port">Port</label>
+                <input id="srv-port" className="fld mono" inputMode="numeric" value={port} disabled={running}
+                  aria-invalid={!!err || undefined} onChange={(e) => { setPort(e.target.value); setProblem(""); }} />
+              </div>
+            </div>
+            {ifaceErr && <span className="err">{ifaceErr}</span>}
+            {err && <span className="err">{err}</span>}
+            {problem && <span role="alert" className="err">{problem}</span>}
+            {running
+              ? <button type="button" className="btn danger srv-go" disabled={busy} onClick={() => (others.length ? setAsking(true) : void stop())}>
+                  <Icon name="close" size={14} />Stop</button>
+              : <button type="submit" className="btn pri srv-go" disabled={!!err || !!ifaceErr || busy}><Icon name="play" size={14} />Start</button>}
             {addresses.map((a) => (
               <span key={a} className="srv-url">
                 <input className="fld mono" readOnly value={a} aria-label="Server address" />
                 <button type="button" className="btn" aria-label={`Copy ${a}`} onClick={() => void copy(a, "Address copied")}><Icon name="copy" size={14} />Copy</button>
               </span>
             ))}
-            {running && (
-              <button type="button" className="btn danger" disabled={busy || !!lockedBy} title={lockedBy ?? undefined} onClick={() => void stop()}>
-                <Icon name="close" size={14} />Stop</button>
-            )}
           </div>
           <div className="phd"><span>Connected</span><span className="lbl mono" style={{ fontWeight: 400 }}>{people.length}</span></div>
           <div role="table" aria-label="Connected">
@@ -186,6 +180,13 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
           </div>
         </aside>
       </div>
+      {asking && others.length > 0 && (
+        <ConfirmDialog title="Stop the server?" yes="Stop the server" no="Cancel"
+          onYes={() => { setAsking(false); void stop(); }} onNo={() => setAsking(false)}>
+          <p style={{ margin: 0 }}>These people will be disconnected:</p>
+          <ul className="dialog-list">{others.map((n) => <li key={n}>{n}</li>)}</ul>
+        </ConfirmDialog>
+      )}
       <footer className="footer">
         <div role="status" className="footer-status">{note}</div>
       </footer>
