@@ -12,7 +12,8 @@ interface Props {
   /** The project the party is for (picked here or with Host party on its row). */
   project?: string | null;
   onProject?: (id: string) => void;
-  /** Not hosting: dubbing alone, and the button that starts it. */
+  /** Dub alone: record every line yourself (DUB-11). */
+  onDubAlone?: (project: Project) => void;
 }
 
 /** The ready projects to pick from, newest first. */
@@ -101,6 +102,9 @@ export function LobbyScreen(props: Props) {
   const ready = useReady(props.projects);
   const picked = ready?.find((p) => p.id === project) ?? null;
   const cast = useCast(props.projects, picked?.id ?? null);
+  // Dubbing alone works (DUB-11); recording with players comes later.
+  const startWhy = !alone ? "Recording with players isn't built yet" : !picked ? "Pick a project first" : !cast ? undefined : !cast.lines.length ? "Find or add lines first" : undefined;
+  const startOk = alone && !!picked && !!cast && cast.lines.length > 0 && !!props.onDubAlone;
   // "Code copied" and the like go in the status bar for a few seconds.
   const [copied, setCopied] = useState("");
   useEffect(() => {
@@ -172,9 +176,10 @@ export function LobbyScreen(props: Props) {
               ? <span style={{ fontSize: 12, color: "var(--warn)" }}>Connection lost. Reconnecting…</span>
               : view.status === "unreachable"
                 ? <span style={{ fontSize: 12, color: "var(--rec-text)" }}>Can't reach the relay server. Check it in Settings.</span>
-                : <span style={{ fontSize: 12, color: "var(--muted)" }}>{!picked ? "✕ No project picked" : !cast ? "" : !cast.characters.length ? "✕ No characters" : "Recording isn't built yet, so dubbing can't start."}</span>}
+                : <span style={{ fontSize: 12, color: "var(--muted)" }}>{!picked ? "✕ No project picked" : !cast ? "" : !cast.characters.length ? "✕ No characters" : !cast.lines.length ? "✕ No lines" : alone ? "" : "Recording with players isn't built yet. Dub alone works."}</span>}
         </div>
-        <button type="button" className="btn pri" disabled title="Recording isn't built yet"><Icon name="mic" size={14} />{alone ? "Dub alone" : "Start recording"}</button>
+        <button type="button" className="btn pri" disabled={!startOk} title={startWhy}
+          onClick={() => picked && props.onDubAlone?.(picked)}><Icon name="mic" size={14} />{alone ? "Dub alone" : "Start recording"}</button>
       </footer>
     </>
   );

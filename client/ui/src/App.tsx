@@ -12,6 +12,7 @@ import { EditorScreen } from "./features/projects/EditorScreen";
 import { SettingsView } from "./features/settings/SettingsView";
 import { LeaveDialog } from "./features/settings/LeaveDialog";
 import { LobbyScreen } from "./features/lobby/LobbyScreen";
+import { RecordScreen } from "./features/record/RecordScreen";
 import { JoinScreen } from "./features/join/JoinScreen";
 import { PlayerLobby, inLobby, useMic, usePlayer } from "./features/player";
 
@@ -52,7 +53,7 @@ function relayConnection(s: RelayState | null): Connection {
   }
 }
 
-const PLACE_NAMES: Partial<Record<Place, string>> = { projects: "Projects", videos: "Dubbed videos", lobby: "Lobby", join: "Join a party" };
+const PLACE_NAMES: Partial<Record<Place, string>> = { projects: "Projects", videos: "Dubbed videos", lobby: "Lobby", join: "Join a party", record: "Dub alone" };
 
 const isLive = (s: string) => s === "joined" || s === "reconnecting";
 const inSession = (s: string | undefined) => s === "connecting" || s === "open" || s === "joined" || s === "reconnecting";
@@ -74,6 +75,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [partyProject, setPartyProject] = useState<string | null>(null);
   // The project open in the editor (inside Projects).
   const [editing, setEditing] = useState<Project | null>(null);
+  // The project being dubbed alone (DUB-11).
+  const [dubbing, setDubbing] = useState<Project | null>(null);
   const [leavingTo, setLeavingTo] = useState<Place | "quit" | null>(null);
   // Where Settings' Back goes.
   const [before, setBefore] = useState<Place>("projects");
@@ -100,6 +103,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const hosting = lobby && lobby.status !== "idle" ? lobby : null;
   const party = live ? player.code : hosting?.code ?? null;
 
+  const dubAlone = platform.takes && platform.mic ? (p: Project) => { setDubbing(p); setPlace("record"); } : undefined;
+
   let content;
   switch (place) {
     case "lobby":
@@ -109,10 +114,16 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         : hosting
           ? <LobbyScreen view={hosting} profile={profile} clipboard={platform.clipboard} onHost={host}
               onRemove={(peer) => void platform.host?.remove(peer)}
-              projects={platform.projects} project={partyProject} onProject={setPartyProject} />
+              projects={platform.projects} project={partyProject} onProject={setPartyProject} onDubAlone={dubAlone} />
           : <LobbyScreen view={{ status: "idle", code: null, joinLink: null, players: [] }} profile={profile} clipboard={platform.clipboard} onHost={host}
               onRemove={() => {}}
-              projects={platform.projects} project={partyProject} onProject={setPartyProject} />;
+              projects={platform.projects} project={partyProject} onProject={setPartyProject} onDubAlone={dubAlone} />;
+      break;
+    case "record":
+      content = dubbing && platform.projects && platform.takes && platform.mic
+        ? <RecordScreen key={dubbing.id} project={dubbing} projects={platform.projects} takes={platform.takes} mic={platform.mic}
+            deviceId={platform.micChoice?.load() ?? null} onDone={() => go("lobby")} onSettings={() => go("settings")} />
+        : null;
       break;
     case "videos": content = <main className="main"><VideosView /></main>; break;
     case "join":
@@ -143,9 +154,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   };
 
   return (
-    <Shell title={place === "lobby" && party ? `Lobby ${party}` : place === "projects" && editing ? editing.name : ""} window={{ ...platform, window: frame }} onHome={() => go("projects")}
+    <Shell title={place === "lobby" && party ? `Lobby ${party}` : place === "projects" && editing ? editing.name : place === "record" && !party ? "Dub alone" : ""} window={{ ...platform, window: frame }} onHome={() => go("projects")}
       // Your lobby before a party is Host a party's page (B10).
-      sidebar={<Sidebar current={place === "lobby" && !party ? "host" : place} go={go} party={party}
+      sidebar={<Sidebar current={(place === "lobby" || place === "record") && !party ? "host" : place} go={go} party={party}
         // One party at a time (DUB-18): no hosting while in someone's party, no joining while hosting.
         off={{ ...(live ? { host: "Leave the party you joined first" } : {}), ...(inSession(lobby?.status) ? { join: "You're hosting a party" } : {}) }}
         connection={live ? playerConnection(player) : inSession(lobby?.status) ? hostConnection(lobby) : relayConnection(relay)} />}>

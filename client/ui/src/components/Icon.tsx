@@ -20,6 +20,8 @@ const paths = {
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3} />,
   video: (<><rect x="3" y="6" width="13" height="12" /><path d="M16 10.5l5-3v9l-5-3" /></>),
   back: <path d="M15 5l-7 7 7 7" />,
+  // Leave for later (P3 Record).
+  flag: (<><path d="M6 21V4" /><path d="M6 4h12l-3 4.5 3 4.5H6z" /></>),
   redo: (<><path d="M19 4v5h-5" /><path d="M19 9a7.5 7.5 0 1 0 1 6" /></>),
   // Deleting part of the video (Jakub, 16 Dec): the kept video is the box, the deleted part the cross.
   "delete-middle": (<><rect x="2" y="6" width="5" height="12" /><rect x="17" y="6" width="5" height="12" /><path d="M9.5 8.5l5 7M14.5 8.5l-5 7" /></>),

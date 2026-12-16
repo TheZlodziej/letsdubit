@@ -1,16 +1,346 @@
-// P3 Record for the host dubbing alone (DUB-11). A stub until phase 6.
-import type { MicPort, Project, ProjectsPort, TakesPort } from "../../ports";
+// P3 Record for the host dubbing alone (DUB-11): pick a line, count in, record, listen, keep or redo.
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Line, LineTake, MicPort, MicState, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
+import { Icon } from "../../components/Icon";
+import { clock } from "../editor/script";
+import { countdown, cue, firstLine, nextLine } from "./cue";
 
 export interface RecordScreenProps {
   project: Project;
   projects: ProjectsPort;
   takes: TakesPort;
   mic: MicPort;
+  /** The microphone picked in Settings; null: the default one. */
+  deviceId?: string | null;
   /** Finish: back to the Lobby. */
   onDone: () => void;
   onSettings: () => void;
 }
 
-export function RecordScreen(_props: RecordScreenProps) {
-  return <main className="main" />;
+type Phase = "ready" | "count" | "rec" | "saving" | "preview";
+
+/** How loud the original stays while you record or preview a take. */
+const DUCK = 0.3;
+const STEP_MS = 100;
+
+const STATUS: Record<TakeState, string> = {
+  todo: "To record",
+  recorded: "Recorded, kept when you go to the next line",
+  kept: "Kept",
+  later: "Left for later",
+  moved: "Times changed, record again",
+};
+
+function StatusIcon({ state }: { state: TakeState }) {
+  return (
+    <span role="img" aria-label={STATUS[state]} title={STATUS[state]} className="rec-state" data-state={state}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" strokeWidth="2.4" strokeLinecap="square" strokeLinejoin="miter" aria-hidden="true">
+        {state === "kept" && <path d="M4.5 12.5l5 5 10-11" stroke="var(--ok)" />}
+        {state === "todo" && <circle cx="12" cy="12" r="7" stroke="var(--primary)" />}
+        {state === "recorded" && <><circle cx="12" cy="12" r="7" stroke="var(--primary)" /><circle cx="12" cy="12" r="3" fill="var(--primary)" stroke="none" /></>}
+        {state === "later" && <><path d="M6 21V4" stroke="var(--rec)" strokeWidth="2" /><path d="M6 4h12l-3 4.5 3 4.5H6z" fill="var(--rec)" stroke="var(--rec)" strokeWidth="2" /></>}
+        {state === "moved" && <><circle cx="12" cy="12" r="7" stroke="var(--warn)" /><path d="M12 8v4.5M12 15.5v.5" stroke="var(--warn)" /></>}
+      </svg>
+    </span>
+  );
+}
+
+const offsetText = (ms: number) => `${ms < 0 ? "−" : "+"}${Math.abs(ms / 1000).toFixed(2)} s`;
+
+export function RecordScreen({ project, projects, takes, mic, deviceId = null, onDone, onSettings }: RecordScreenProps) {
+  const [lines, setLines] = useState<Line[] | null>(null);
+  const [all, setAll] = useState<LineTake[]>([]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [phase, setPhase] = useState<Phase>("ready");
+  const [now, setNow] = useState(0);
+  const [micState, setMicState] = useState<MicState | null>(null);
+  const [level, setLevel] = useState(0);
+  const [note, setNote] = useState("");
+  const [video, setVideo] = useState<string | null>(null);
+  const [takeUrl, setTakeUrl] = useState<string | null>(null);
+  const [loud, setLoud] = useState<Uint8Array | null>(null);
+  const player = useRef<HTMLVideoElement>(null);
+  const takeEl = useRef<HTMLAudioElement>(null);
+  const phaseRef = useRef<Phase>("ready");
+  const frame = useRef(0);
+  const recStart = useRef(0);
+  const takePlaying = useRef(false);
+  // The offset as last asked for, so quick presses add up before the store answers.
+  const offsets = useRef<Record<string, number>>({});
+
+  const go = (p: Phase) => { phaseRef.current = p; setPhase(p); };
+
+  useEffect(() => {
+    let live = true;
+    Promise.all([projects.script(project.id), takes.list(project.id)]).then(([s, t]) => {
+      if (!live) return;
+      setLines([...s.lines].sort((a, b) => a.startMs - b.startMs));
+      setAll(t);
+      setPicked(firstLine(t));
+    });
+    projects.videoUrl(project.id).then((u) => live && setVideo(u), () => live && setNote("The playback copy is missing. Try again from Projects."));
+    projects.waveform(project.id).then((w) => live && setLoud(w), () => {});
+    return () => { live = false; };
+  }, [project.id, projects, takes]);
+
+  useEffect(() => {
+    let live = true;
+    mic.open(deviceId, (l) => live && setLevel(l)).then((s) => live && setMicState(s));
+    return () => { live = false; mic.close(); };
+  }, [mic, deviceId]);
+
+  const line = lines?.find((l) => l.id === picked) ?? null;
+  const mine = all.find((t) => t.line === picked) ?? null;
+  const hasTake = mine?.startMs != null;
+  const c = line ? cue(line) : null;
+
+  // The take's sound, read again after each new recording.
+  useEffect(() => {
+    setTakeUrl(null);
+    if (!picked || mine?.startMs == null) return;
+    let live = true;
+    takes.audioUrl(project.id, picked).then((u) => live && setTakeUrl(u), () => {});
+    return () => { live = false; };
+  }, [project.id, takes, picked, mine?.startMs, mine?.state]);
+
+  const seek = (ms: number) => { const v = player.current; if (v) v.currentTime = ms / 1000; setNow(ms); };
+
+  const halt = useCallback(() => {
+    cancelAnimationFrame(frame.current);
+    const v = player.current;
+    if (v) { v.pause(); v.volume = 1; }
+    takeEl.current?.pause();
+    takePlaying.current = false;
+  }, []);
+  useEffect(() => () => { halt(); }, [halt]);
+
+  const pick = (id: string) => {
+    if (phaseRef.current !== "ready") stop();
+    setPicked(id);
+    setNote("");
+    const l = lines?.find((x) => x.id === id);
+    if (l) seek(l.startMs);
+  };
+  // Stand at the first line once the lines are in.
+  useEffect(() => { if (line && phaseRef.current === "ready") seek(line.startMs); }, [lines]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const offsetOf = (id: string) => offsets.current[id] ?? all.find((t) => t.line === id)?.offsetMs ?? 0;
+
+  async function finishTake() {
+    if (!picked) return;
+    go("saving");
+    halt();
+    try {
+      const rec = await mic.stopTake();
+      const t = await takes.save(project.id, picked, recStart.current, rec);
+      delete offsets.current[picked];
+      setAll(t);
+    } catch (e) {
+      setNote(String(e instanceof Error ? e.message : e));
+    }
+    go("ready");
+  }
+
+  function loop() {
+    const v = player.current;
+    if (!v || !c) return;
+    const t = v.currentTime * 1000;
+    setNow(t);
+    const p = phaseRef.current;
+    if (p === "count" && t >= c.recordMs) {
+      recStart.current = Math.round(t);
+      mic.startRecording();
+      go("rec");
+    }
+    if (phaseRef.current === "rec") {
+      v.volume = DUCK;
+      if (t >= c.stopMs || v.ended) return void finishTake();
+    }
+    if (p === "preview" && mine?.startMs != null) {
+      const at = mine.startMs + offsetOf(mine.line);
+      const a = takeEl.current;
+      if (a && !takePlaying.current && t >= at - 1 && t < c.stopMs) {
+        a.currentTime = Math.max(0, (t - at) / 1000);
+        void a.play();
+        takePlaying.current = true;
+      }
+      v.volume = t >= c.recordMs && t < c.stopMs ? DUCK : 1;
+      if (t >= c.stopMs + 500 || v.ended) { halt(); go("ready"); return; }
+    }
+    frame.current = requestAnimationFrame(loop);
+  }
+
+  function start(p: "count" | "preview") {
+    if (!c) return;
+    halt();
+    setNote("");
+    seek(c.fromMs);
+    go(p);
+    void player.current?.play();
+    frame.current = requestAnimationFrame(loop);
+  }
+
+  const canRecord = micState === "allowed" && !!line && video != null;
+  const record = () => { if (canRecord && phaseRef.current === "ready") start("count"); };
+  const preview = () => { if (hasTake && phaseRef.current === "ready") start("preview"); };
+
+  function stop() {
+    const p = phaseRef.current;
+    halt();
+    if (p === "rec") void mic.stopTake().catch(() => {});
+    go("ready");
+    if (line) seek(line.startMs);
+  }
+
+  const move = (ms: number) => {
+    if (!picked || !hasTake) return;
+    const to = Math.max(-2000, Math.min(2000, ms));
+    offsets.current[picked] = to;
+    setAll((a) => a.map((t) => (t.line === picked ? { ...t, offsetMs: to } : t)));
+    takes.move(project.id, picked, to).then(setAll, (e) => setNote(String(e)));
+  };
+
+  const after = (t: LineTake[], from: string) => {
+    const n = nextLine(t, from);
+    if (n) pick(n);
+    return n;
+  };
+
+  async function keepAndGo() {
+    if (!picked || !hasTake || phaseRef.current !== "ready") return;
+    try {
+      const t = await takes.keep(project.id, picked);
+      setAll(t);
+      if (!after(t, picked)) onDone();
+    } catch (e) {
+      setNote(String(e));
+    }
+  }
+
+  async function later() {
+    if (!picked || phaseRef.current !== "ready") return;
+    try {
+      const t = await takes.later(project.id, picked, mine?.state !== "later");
+      setAll(t);
+      if (mine?.state !== "later") after(t, picked);
+    } catch (e) {
+      setNote(String(e));
+    }
+  }
+
+  // Keys from the canvas: R record, L later, Space preview, Enter next, Esc stop, , and . move the take.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  keys.current = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((e.target as HTMLElement).closest?.("input, textarea, select")) return;
+    const busy = phaseRef.current === "count" || phaseRef.current === "rec";
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (k === "Escape" && (busy || phaseRef.current === "preview")) stop();
+    else if (busy) return;
+    else if (k === "r") record();
+    else if (k === "l") void later();
+    else if (k === " ") preview();
+    else if (k === "Enter" && !(e.target as HTMLElement).closest?.("button, a")) void keepAndGo();
+    else if (k === ",") move(offsetOf(picked ?? "") - STEP_MS);
+    else if (k === ".") move(offsetOf(picked ?? "") + STEP_MS);
+    else return;
+    e.preventDefault();
+  };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keys.current(e);
+    addEventListener("keydown", on);
+    return () => removeEventListener("keydown", on);
+  }, []);
+
+  const kept = all.filter((t) => t.state === "kept").length;
+  const busy = phase === "count" || phase === "rec";
+  const count = phase === "count" && c ? countdown(c, now) : null;
+  const offset = picked ? offsetOf(picked) : 0;
+  const last = picked != null && nextLine(all.map((t) => (t.line === picked ? { ...t, state: "kept" as const } : t)), picked) === null;
+
+  // The tracks show the cue: pre-roll, the line and the tail.
+  const span = c ? Math.max(1, c.stopMs - c.fromMs) : 1;
+  const at = (ms: number) => `${((ms - (c?.fromMs ?? 0)) / span) * 100}%`;
+  const bars = 80;
+  const wave = c && loud ? Array.from({ length: bars }, (_, i) => loud[Math.floor(((c.fromMs + (i * span) / bars) / 1000) * 50)] ?? 0) : [];
+  const takeFrom = mine?.startMs != null ? mine.startMs + offset : null;
+
+  return (
+    <div className="rec">
+      <div className="rec-body">
+        <main className="rec-main">
+          <div className="stage rec-stage">
+            {video && <video ref={player} src={video} preload="auto" aria-label={`${project.name} video`} />}
+            {count != null && <div className="rec-count"><span role="timer" aria-label="Countdown">{count}</span></div>}
+            {phase === "rec" && <span className="rec-badge"><span aria-hidden="true" />REC</span>}
+            {line && <span className="stage-subs"><span className="stage-sub">{line.text}</span></span>}
+          </div>
+          {takeUrl && <audio ref={takeEl} data-take src={takeUrl} preload="auto" />}
+          <section aria-label="Tracks" className="rec-tracks">
+            <div className="rec-trk"><span className="nm">Subtitles</span><div className="ar">
+              {line && c && <span className="rec-sub" style={{ left: at(line.startMs), width: `${((line.endMs - line.startMs) / span) * 100}%` }}>{line.text}</span>}
+            </div></div>
+            <div className="rec-trk"><span className="nm">Original</span><div className="ar rec-wave">
+              {wave.map((b, i) => <span key={i} style={{ height: `${2 + (b / 255) * 30}px`, opacity: busy && phase === "rec" ? 0.35 : 0.9 }} />)}
+            </div></div>
+            <div className="rec-trk"><span className="nm" style={{ color: "var(--ink-violet)" }}>Your take</span><div className="ar">
+              {takeFrom != null && c
+                ? <span className="rec-take" style={{ left: at(takeFrom), width: `${((c.stopMs - (mine!.startMs ?? 0)) / span) * 100}%` }} />
+                : phase === "rec" && c
+                  ? <span className="rec-take" data-live style={{ left: at(recStart.current), width: `${(Math.max(0, now - recStart.current) / span) * 100}%` }} />
+                  : <span className="rec-none">Not recorded</span>}
+            </div></div>
+            {c && <span aria-hidden="true" className="rec-line-start" style={{ left: `calc(112px + (100% - 112px) * ${(c.recordMs - c.fromMs) / span})` }} />}
+            {c && now >= c.fromMs && now <= c.stopMs + 500 && <span aria-hidden="true" className="rec-head" style={{ left: `calc(112px + (100% - 112px) * ${Math.min(1, (now - c.fromMs) / span)})` }} />}
+          </section>
+          {hasTake && (
+            <div role="group" aria-label="Take start" className="rec-slip">
+              <span className="lbl" style={{ width: 100 }}>Take start</span>
+              <button type="button" className="btn" aria-label="Move take 0.1 seconds earlier" onClick={() => move(offset - STEP_MS)}><Icon name="back" size={14} /><span className="kbd">,</span></button>
+              <output className="mono" data-moved={offset !== 0 || undefined}>{offsetText(offset)}</output>
+              <button type="button" className="btn" aria-label="Move take 0.1 seconds later" onClick={() => move(offset + STEP_MS)}><span className="kbd">.</span><Icon name="right" size={14} /></button>
+              <button type="button" className="tb" onClick={() => move(0)}>Reset</button>
+            </div>
+          )}
+        </main>
+        <nav aria-label="Your lines" className="rec-lines">
+          <div className="rec-lines-h"><span style={{ fontWeight: 500 }}>Your lines</span><span className="lbl">{kept} of {all.length} kept</span></div>
+          {lines?.map((l) => {
+            const t = all.find((x) => x.line === l.id);
+            return (
+              <button key={l.id} type="button" className="rec-ln" aria-current={l.id === picked ? "step" : undefined} onClick={() => pick(l.id)}>
+                <span className="mono" style={{ fontSize: 12, color: "var(--muted)" }}>{clock(l.startMs)}</span>
+                <StatusIcon state={t?.state ?? "todo"} />
+                <span className="rec-ln-text">{l.text}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+      <footer className="footer">
+        <div role="status" className="footer-status">
+          <span className="mono" style={{ fontSize: 14 }}>{clock(Math.max(0, now))}</span>
+          <span className="meter" aria-label="Microphone level" style={{ width: 96 }}>
+            {Array.from({ length: 10 }, (_, k) => <span key={k} className={k < Math.round(level * 10) ? "on" : undefined} />)}
+          </span>
+          {micState === "blocked" || micState === "missing"
+            ? <><span style={{ fontSize: 12, color: "var(--rec-text)" }}>{micState === "blocked" ? "The microphone is blocked, so you can't record." : "No microphone found, so you can't record."}</span>
+                <button type="button" className="tb" onClick={onSettings}>Settings</button></>
+            : note && <span style={{ fontSize: 12, color: "var(--rec-text)" }}>{note}</span>}
+        </div>
+        {busy
+          ? <button type="button" className="btn rec-stop" onClick={stop}><span aria-hidden="true" className="rec-stop-dot" />Stop<span className="kbd">Esc</span></button>
+          : <>
+              <button type="button" className="btn" aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
+                <Icon name="flag" size={14} />Leave for later<span className="kbd">L</span></button>
+              <button type="button" className="btn" onClick={record} disabled={!canRecord || phase !== "ready"}>
+                {hasTake ? <Icon name="redo" size={14} /> : <span aria-hidden="true" className="rec-dot" />}{hasTake ? "Retake" : "Record"}<span className="kbd">R</span></button>
+              <button type="button" className="btn" onClick={preview} disabled={!hasTake || phase !== "ready"}>
+                <Icon name="play" size={14} />Preview<span className="kbd">Space</span></button>
+              <button type="button" className="btn pri" onClick={() => void keepAndGo()} disabled={!hasTake || phase !== "ready"}>
+                {last ? "Finish" : "Next line"}<span className="kbd">Enter</span></button>
+            </>}
+      </footer>
+    </div>
+  );
 }
