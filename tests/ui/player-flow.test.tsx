@@ -1,7 +1,7 @@
 // DUB-5 AC1-AC7: joining from a browser or the desktop app, the player's lobby, the host's People.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
-import { browser, desktop, desktopPlayer } from "./fakes/platform";
+import { browser, desktop, desktopPlayer, JAKUB } from "./fakes/platform";
 
 const JOINED = { status: "joined" as const, me: 2, hostName: "Jakub", people: [
   { peer: 1, name: "Marek", device: "desktop" as const, connected: true, micReady: true },
@@ -117,7 +117,7 @@ describe("joining from the desktop app", () => {
     expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Jakub");
     await waitFor(() => expect((screen.getByRole("button", { name: "Join party" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Join party" }));
-    await waitFor(() => expect(d.player.joins).toEqual([{ code: "KXR-428", name: "Jakub" }]));
+    await waitFor(() => expect(d.player.joins).toEqual([{ code: "KXR-428", name: "Jakub", server: JAKUB.relayUrl }]));
     act(() => d.player.emit(JOINED));
     expect(await screen.findByText("Waiting for Jakub to start")).toBeTruthy();
     expect(screen.getByText("Lobby KXR-428")).toBeTruthy();
