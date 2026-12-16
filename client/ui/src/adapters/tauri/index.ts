@@ -32,6 +32,7 @@ const server: LocalServerPort = {
 const host: HostPort = {
   start: (relay) => invoke("host_start", { relay }),
   remove: (peer) => invoke("host_remove", { peer }),
+  newCode: (relay) => invoke("host_new_code", { relay }),
   setCast: (cast, project) => invoke("host_set_cast", { cast, project: project ?? null }),
   startRecording: () => invoke("host_start_recording"),
   assign: (id, part) => invoke("host_assign", { id, part }),

@@ -43,33 +43,33 @@ function Section({ id, title, children, aside }: { id: string; title: string; ch
   );
 }
 
-const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1.4fr) 90px minmax(0, 1fr) 90px 120px" };
+const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 64px 30px" };
 
-/** H7 Local server (DUB-22): start it on a port, share its addresses, see and disconnect people, read its log. */
-export function LocalServerScreen({ server, clipboard, status, setStatus, refresh, partyOn }: {
+/** H7 Local server (DUB-22, redesigned in DUB-25): port and log on the left; status, addresses, Stop and who is connected on the right. */
+export function LocalServerScreen({ server, clipboard, status, setStatus, refresh, partyOn, onStarted }: {
   server: LocalServerPort; clipboard: ClipboardPort;
   status: ServerStatus | null; setStatus: (s: ServerStatus) => void; refresh: () => void;
   /** Your party runs on this server: Stop would end it. */
   partyOn: boolean;
+  /** The server started (DUB-25: a code is made on it). */
+  onStarted?: (s: ServerStatus) => void;
 }) {
   const [port, setPort] = useState("7777");
   useEffect(() => { if (status?.running) setPort(String(status.port)); }, [status?.running, status?.port]);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useNote();
-  const [showLog, setShowLog] = useState(false);
   const [lines, setLines] = useState<LogLine[]>([]);
   const [now, setNow] = useState(Date.now());
   const err = portError(port);
   const running = !!status?.running;
 
   useEffect(() => {
-    if (!showLog) return;
     const load = () => { server.logs().then(setLines, () => {}); setNow(Date.now()); };
     load();
     const t = setInterval(load, POLL_MS);
     return () => clearInterval(t);
-  }, [showLog, server]);
+  }, [server]);
   useEffect(() => { setNow(Date.now()); }, [status]);
 
   async function start(e: FormEvent) {
@@ -78,7 +78,9 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
     setBusy(true);
     setProblem("");
     try {
-      setStatus(await server.start(Number(port)));
+      const s = await server.start(Number(port));
+      setStatus(s);
+      onStarted?.(s);
     } catch (x) {
       setProblem(String(x));
     } finally {
@@ -96,81 +98,73 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
   };
 
   const people = status?.running ? status.people : [];
+  const addresses = running ? (status!.addresses.length ? status!.addresses : [`ws://127.0.0.1:${status!.port}`]) : [];
   return (
     <form className="form-page" aria-labelledby="srv-title" onSubmit={start}>
       <h1 id="srv-title" className="phd">Local server</h1>
-      <div className="srv-page">
-        <Section id="srv-server" title="Server">
-          <div className="srv-row">
-            <div>
-              <label className="ilb" htmlFor="srv-port">Port</label>
-              <input id="srv-port" className="fld mono" inputMode="numeric" style={{ width: 100 }} value={port} disabled={running}
-                aria-invalid={!!err || undefined} onChange={(e) => { setPort(e.target.value); setProblem(""); }} />
-            </div>
-            {running
-              ? <button type="button" className="btn" disabled={busy || partyOn} title={partyOn ? "End your party first" : undefined} onClick={() => void stop()}>
-                  <Icon name="close" size={14} />Stop</button>
-              : <button type="submit" className="btn pri" disabled={!!err || busy}><Icon name="play" size={14} />Start</button>}
-            <span className="srv-state" data-running={running || undefined}>
-              <span className="sb-dot" style={{ background: running ? "var(--ok)" : "var(--muted)" }} />
-              {running ? `Running on port ${status!.port}` : "Stopped"}
-            </span>
-          </div>
-          {err && <span className="err">{err}</span>}
-          {problem && <span role="alert" className="err">{problem}</span>}
-          {running && status!.ipv6Off && <span className="lbl">IPv6 is off on this computer, so only IPv4 addresses work.</span>}
-          <span className="lbl">Players on other computers type one of the addresses below. The first time, allow the app through your firewall.</span>
-        </Section>
-        <Section id="srv-addr" title="Addresses to share">
-          {!running
-            ? <div className="empty"><span>Start the server to see its addresses.</span></div>
-            : status!.addresses.length === 0
-              ? <div className="empty"><span>This computer isn't on a network. Players on this computer can use ws://127.0.0.1:{status!.port}</span></div>
-              : status!.addresses.map((a) => (
-                  <div key={a} className="person srv-addr">
-                    <span className="mono">{a}</span>
-                    <button type="button" className="btn" aria-label={`Copy ${a}`} onClick={() => void copy(a, "Address copied")}><Icon name="copy" size={14} />Copy</button>
-                  </div>
-                ))}
-        </Section>
-        <Section id="srv-people" title="Connected" aside={<span className="lbl mono" style={{ fontWeight: 400 }}>{people.length}</span>}>
-          <div role="table" aria-label="Connected">
-            <div role="row" className="th" style={PEOPLE_COLS}>
-              <span role="columnheader">Name</span><span role="columnheader">Device</span><span role="columnheader">Address</span><span role="columnheader">Connected for</span><span />
-            </div>
-            {people.length === 0
-              ? <div className="empty"><span>{running ? "Nobody is connected yet." : "The server is stopped."}</span></div>
-              : people.map((p) => (
-                  <div key={p.id} role="row" className="person" style={PEOPLE_COLS}>
-                    <span role="cell" style={{ fontWeight: 500, color: "var(--text)" }}>{personName(p)}</span>
-                    <span role="cell" className="lbl">{p.device === "browser" ? "Browser" : "Desktop"}</span>
-                    <span role="cell" className="mono">{p.address}</span>
-                    <span role="cell" className="lbl mono">{since(p.since, now)}</span>
-                    <span role="cell" style={{ textAlign: "right" }}>
-                      {/* The host is you: disconnecting would end your own party. */}
-                      {p.role !== "host" && <button type="button" className="btn" aria-label={`Disconnect ${p.name || p.address}`}
-                        onClick={() => void server.disconnect(p.id).then(refresh)}>Disconnect</button>}
-                    </span>
-                  </div>
-                ))}
-          </div>
-        </Section>
-        <Section id="srv-log" title="Log" aside={
-          <button type="button" className="btn" aria-expanded={showLog} onClick={() => setShowLog(!showLog)}>{showLog ? "Hide logs" : "Show logs"}</button>}>
-          {showLog && (
-            <>
-              <div role="log" aria-label="Server log" className="srv-log mono">
-                {lines.length === 0 ? <span className="lbl">Nothing logged yet.</span> : lines.map((l, i) => (
-                  <div key={i}><span className="lbl">{clock(l.at)}</span> {l.text}</div>
-                ))}
+      <div className="srv-grid">
+        <div className="srv-main">
+          <Section id="srv-server" title="Server">
+            <div className="srv-row">
+              <div>
+                <label className="ilb" htmlFor="srv-port">Port</label>
+                <input id="srv-port" className="fld mono" inputMode="numeric" style={{ width: 100 }} value={port} disabled={running}
+                  aria-invalid={!!err || undefined} onChange={(e) => { setPort(e.target.value); setProblem(""); }} />
               </div>
-              <div className="srv-row" style={{ padding: "8px 12px" }}>
+              {!running && <button type="submit" className="btn pri" disabled={!!err || busy}><Icon name="play" size={14} />Start</button>}
+            </div>
+            {err && <span className="err">{err}</span>}
+            {problem && <span role="alert" className="err">{problem}</span>}
+            <span />
+          </Section>
+          <section aria-labelledby="srv-log" className="srv-logs">
+            <div className="phd">
+              <h2 id="srv-log" className="srv-h">Log</h2>
+              <span style={{ display: "flex", gap: 6 }}>
                 <button type="button" className="btn" onClick={() => void copy(logText(lines), "Logs copied")}><Icon name="copy" size={14} />Copy logs</button>
                 <button type="button" className="btn" onClick={() => void server.clearLogs().then(() => setLines([]))}><Icon name="trash" size={14} />Clear</button>
+              </span>
+            </div>
+            <div role="log" aria-label="Server log" className="srv-log mono">
+              {lines.map((l, i) => <div key={i}><span className="lbl">{clock(l.at)}</span> {l.text}</div>)}
+            </div>
+          </section>
+        </div>
+        <aside className="srv-side" aria-label="Server">
+          <div className="srv-top">
+            <span role="status" className="srv-state" data-running={running || undefined}>
+              <span className="srv-icon" style={{ color: running ? "var(--ok)" : "var(--muted)" }}><Icon name="server" size={16} /></span>
+              {running ? "Running" : "Stopped"}
+            </span>
+            {addresses.map((a) => (
+              <span key={a} className="srv-url">
+                <input className="fld mono" readOnly value={a} aria-label="Server address" />
+                <button type="button" className="btn" aria-label={`Copy ${a}`} onClick={() => void copy(a, "Address copied")}><Icon name="copy" size={14} />Copy</button>
+              </span>
+            ))}
+            {running && (
+              <button type="button" className="btn btn-stop" disabled={busy || partyOn} title={partyOn ? "End your party first" : undefined} onClick={() => void stop()}>
+                <Icon name="close" size={14} />Stop</button>
+            )}
+          </div>
+          <div className="phd"><span>Connected</span><span className="lbl mono" style={{ fontWeight: 400 }}>{people.length}</span></div>
+          <div role="table" aria-label="Connected">
+            {people.map((p) => (
+              <div key={p.id} role="row" className="person srv-person" style={PEOPLE_COLS}>
+                <span role="cell" className="srv-who">
+                  <span style={{ fontWeight: 500, color: "var(--text)" }}>{personName(p)}</span>
+                  <span className="lbl"><span>{p.device === "browser" ? "Browser" : "Desktop"}</span> <span className="mono">{p.address}</span></span>
+                </span>
+                <span role="cell" className="lbl mono">{since(p.since, now)}</span>
+                <span role="cell">
+                  {/* The host is you: disconnecting would end your own party. */}
+                  {p.role !== "host" && <button type="button" className="tp" aria-label={`Disconnect ${p.name || p.address}`} title="Disconnect"
+                    style={{ width: 26, height: 26 }} onClick={() => void server.disconnect(p.id).then(refresh)}><Icon name="close" size={14} /></button>}
+                </span>
               </div>
-            </>
-          )}
-        </Section>
+            ))}
+          </div>
+        </aside>
       </div>
       <footer className="footer">
         <div role="status" className="footer-status">{note}</div>

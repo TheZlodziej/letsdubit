@@ -81,6 +81,8 @@ export interface HostPort {
   assign?(id: string, part: CastPart): Promise<void>;
   /** Recording starts for everyone (DUB-12). */
   startRecording?(): Promise<void>;
+  /** Leaves the party and hosts it again on this server, with a new code (DUB-25). */
+  newCode?(relayUrl: string): Promise<void>;
   /** Calls back now and on every change; returns an unsubscribe function. */
   subscribe(listener: (view: LobbyView) => void): () => void;
 }

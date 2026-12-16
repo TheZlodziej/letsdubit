@@ -33,6 +33,8 @@ interface Props {
   onAssign?: (id: string, part: Part) => void;
   /** Starts recording with the players (DUB-12). */
   onStartRecording?: () => void;
+  /** Leaves the party and hosts it again with a new code (DUB-25). */
+  onNewCode?: (relayUrl: string) => void;
 }
 
 /** A part as a select value, and back. */
@@ -68,7 +70,12 @@ function useCast(projects: ProjectsPort | undefined, id: string | null): Script 
 const PEOPLE_COLS = { gridTemplateColumns: "16px minmax(0, 1fr) 80px 30px" };
 const CAST_COLS = { gridTemplateColumns: "36px 56px minmax(0, 1.4fr) 60px minmax(0, 1.6fr) minmax(0, 1.2fr)" };
 
-function CodePanel({ view, relay, clipboard, onHost, onCopied, canHost }: Props & { relay: string; canHost: boolean; onCopied: (said: string) => void }) {
+/** "Ola", "Ola and Sam", "Ola, Sam and Kim". */
+const names = (n: string[]) => (n.length < 2 ? n.join("") : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`);
+
+function CodePanel({ view, relay, clipboard, onHost, onCopied, canHost, onNewCode }: Props & { relay: string; canHost: boolean; onCopied: (said: string) => void }) {
+  const [asking, setAsking] = useState(false);
+  const there = view.players.filter((p) => p.connected).map((p) => p.name);
   const copy = async (text: string, said: string) => {
     try {
       await clipboard.write(text);
@@ -112,7 +119,17 @@ function CodePanel({ view, relay, clipboard, onHost, onCopied, canHost }: Props 
       <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
         <button type="button" className="btn" aria-label="Copy lobby code" onClick={() => copy(view.code!, "Code copied")}><Icon name="copy" size={14} />Copy code</button>
         {view.joinLink && <button type="button" className="btn" title="A link for players joining from a browser" onClick={() => copy(view.joinLink!, "Link copied")}><Icon name="link" size={14} />Copy browser link</button>}
+        {onNewCode && <button type="button" className="btn" onClick={() => (there.length ? setAsking(true) : onNewCode(relay))}><Icon name="redo" size={14} />New code</button>}
       </span>
+      {asking && there.length > 0 && (
+        <>
+          <span role="alert" className="warn-line">{names(there)} will be disconnected.</span>
+          <span style={{ display: "flex", gap: 6 }}>
+            <button type="button" className="btn pri" onClick={() => { setAsking(false); onNewCode!(relay); }}>Make a new code</button>
+            <button type="button" className="btn" onClick={() => setAsking(false)}>Cancel</button>
+          </span>
+        </>
+      )}
     </div>
   );
 }
@@ -275,14 +292,13 @@ export function LobbyScreen(props: Props) {
               )}
               {mode === "alone" && <span className="lbl">No server: you dub every line yourself. Pick Local network or Online to dub with others.</span>}
               {mode === "local" && (localOn
-                ? <>
-                    <span className="lbl">Players type one of these, then the code:</span>
-                    <span className="host-addrs mono">{server!.addresses.length ? server!.addresses.map((a) => <span key={a}>{a}</span>) : <span>{LOCAL_HOST(server!.port)}</span>}</span>
-                  </>
-                : <>
-                    <span className="lbl">The local server is off</span>
-                    {props.onOpenServer && <span><button type="button" className="btn" onClick={props.onOpenServer}><Icon name="server" size={14} />Open Local server</button></span>}
-                  </>)}
+                ? <div className="host-addrs">
+                    <span className="ilb" id="h-addr">Party server</span>
+                    {(server!.addresses.length ? server!.addresses : [LOCAL_HOST(server!.port)]).map((a, i) => (
+                      <input key={a} className="fld mono" readOnly value={a} aria-label={i === 0 ? "Party server" : `Party server ${i + 1}`} />
+                    ))}
+                  </div>
+                : props.onOpenServer && <button type="button" className="btn code-make" onClick={props.onOpenServer}><Icon name="server" size={14} />Open Local server</button>)}
               {mode === "online" && <OnlineFields relay={relay} setRelay={setRelay} web={web} setWeb={setWeb} fallback={fallback} locked={locked} />}
           </div>
           {mode !== "alone" && (mode === "online" || localOn || hosting) && (
@@ -319,7 +335,7 @@ export function LobbyScreen(props: Props) {
                       : <><span aria-hidden="true" style={{ color: "var(--ok)" }}>✓ </span><span>Everyone has a part</span></>)}</span>}
         </div>
         <button type="button" className="btn pri" disabled={!startOk} title={startWhy}
-          onClick={() => { if (!picked) return; if (alone) props.onDubAlone?.(picked); else props.onStartRecording?.(); }}><Icon name="mic" size={14} />{alone ? "Dub alone" : "Start recording"}</button>
+          onClick={() => { if (!picked) return; if (alone) props.onDubAlone?.(picked); else props.onStartRecording?.(); }}><Icon name="mic" size={14} />Start recording</button>
       </footer>
     </>
   );

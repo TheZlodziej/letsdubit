@@ -129,7 +129,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         : hosting
           ? <LobbyScreen view={hosting} profile={profile} clipboard={platform.clipboard} onHost={host}
               onRemove={(peer) => void platform.host?.remove(peer)}
-              projects={platform.projects} project={partyProject} onProject={setPartyProject} onDubAlone={dubAlone} onStartRecording={startRecording} {...hostingProps} {...castProps} />
+              projects={platform.projects} project={partyProject} onProject={setPartyProject} onDubAlone={dubAlone} onStartRecording={startRecording} {...hostingProps} {...castProps}
+              onNewCode={platform.host?.newCode ? (url) => void platform.host!.newCode!(url) : undefined} />
           : <LobbyScreen view={{ status: "idle", code: null, joinLink: null, players: [] }} profile={profile} clipboard={platform.clipboard} onHost={host}
               onRemove={() => {}}
               projects={platform.projects} project={partyProject} onProject={setPartyProject} onDubAlone={dubAlone} {...hostingProps} {...castProps} />;
@@ -163,7 +164,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     case "server":
       content = platform.server
         ? <main className="main"><LocalServerScreen server={platform.server} clipboard={platform.clipboard} status={serverStatus} setStatus={setServerStatus}
-            refresh={refreshServer} partyOn={hostMode === "local" && inSession(lobby?.status)} /></main>
+            refresh={refreshServer} partyOn={hostMode === "local" && inSession(lobby?.status)}
+            // Starting the server makes a code on it, unless a party is already running (DUB-25).
+            onStarted={(s) => { if (inSession(lobby?.status) || live || !platform.host) return; pickMode("local"); void platform.host.start(`ws://127.0.0.1:${s.port}`); }} /></main>
         : null;
       break;
     case "join":
