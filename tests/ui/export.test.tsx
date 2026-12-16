@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ExportScreen, size } from "../../client/ui/src/features/export/ExportScreen";
 import { App } from "../../client/ui/src/App";
-import { FakeExport, FakePicker, hostingDesktop, JAKUB } from "./fakes/platform";
+import { desktop, FakeExport, FakeMic, FakePicker, FakeTakes, hostingDesktop, JAKUB } from "./fakes/platform";
 
 const MB = 1024 * 1024;
 
@@ -99,5 +99,26 @@ describe("Export (DUB-13)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "End recording" }));
     await waitFor(() => expect(box("Dubbed video").checked).toBe(true));
     expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("dubbing alone, Finish opens Export for that project", async () => {
+    const d = desktop();
+    const takes = new FakeTakes();
+    const exporter = new FakeExport();
+    d.projects.rows = [{ id: "p", name: "Pilot", lengthMs: 60_000, editedMs: Date.now(), state: "ready", percent: null }];
+    d.projects.scripts.p = { characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }], lines: [{ id: "a", character: "v", startMs: 1_000, endMs: 2_000, text: "Hold" }] };
+    takes.lines.p = [{ id: "a", startMs: 1_000, endMs: 2_000 }];
+    takes.seed("p", "a", "kept", 1_000);
+    render(<App platform={{ ...d.platform, takes, mic: new FakeMic(), exporter }} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await screen.findByRole("option", { name: "Pilot" });
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
+    const dub = await screen.findByRole("button", { name: "Dub alone" }) as HTMLButtonElement;
+    await waitFor(() => expect(dub.disabled).toBe(false));
+    fireEvent.click(dub);
+    const finish = await screen.findByRole("button", { name: /^Finish/ }) as HTMLButtonElement;
+    await waitFor(() => expect(finish.disabled).toBe(false));
+    fireEvent.click(finish);
+    await waitFor(() => expect(box("Dubbed video").checked).toBe(true));
   });
 });
