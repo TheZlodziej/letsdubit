@@ -38,3 +38,10 @@ Checked in the app: Interface `*`, the running icon, Stop enabled at 30 px with 
 - The party code is a button that copies it.
 
 Checked in the app: settings on the right, Start became Stop, clicking the code said Code copied, the log stayed at its end, Stop asked listing Sam and then stopped. No console errors. Screenshot: [stop-dialog.png](stop-dialog.png).
+
+## Fourth round (Jakub, 16 Dec 23:56)
+
+- Simple status icons (`running`, `stopped`); Connected has column names.
+- The Interface field is gone (it replaces that part of the second round). The port field shows this computer's address before the port (`ServerStatus.here`), 6767 by default, with Copy beside it; the address field after starting is gone.
+
+Checked in the app: the mask read ws://192.168.1.134:6767, no Interface, Copy said Address copied, the column names showed, no address field. No console errors. Screenshot: [local-server.png](local-server.png).

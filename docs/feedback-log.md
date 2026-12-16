@@ -2,6 +2,14 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, 23:56 (Jakub, DUB-25)
+
+- Simpler status icons: a circle with a check (running) or a dash (stopped).
+- The Connected list has column names: Name, Connected for.
+- No Interface field: the server listens on every interface.
+- The port field is a mask: this computer's address (`ws://192.168.1.20:`) then the port, 6767 by default, with Copy next to it. No address field appears after starting.
+- Tests: `tests/ui/server-panel-feedback.test.tsx` (fourth round), plus the changed tests; Rust unit tests for the address.
+
 ## 16 Dec, 23:32 and 23:34 (Jakub, DUB-25)
 
 - Stop with people on the server asks in a confirm dialog who will be disconnected; with only you, it stops at once.
