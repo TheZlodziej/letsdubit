@@ -397,8 +397,9 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
   it("canvas: the track menu renames, changes colour and merges characters", async () => {
     await openEditor(SCRIPT);
     fireEvent.click(within(tl()).getByRole("button", { name: "Actions for Bolt" }));
-    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename", "Change colour", "Merge into Vela"]);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Merge into Vela" }));
+    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename", "Change colour", "Merge into"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Merge into" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "Merge into" })).getByRole("menuitem", { name: "Vela" }));
     expect(chars().map((c) => c.textContent)).toEqual(["1Vela"]);
     expect(lane("Vela").querySelectorAll(".tl-block")).toHaveLength(2);
   });
@@ -659,8 +660,9 @@ describe("Feedback, 15 Dec afternoon (Jakub)", () => {
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
     fireEvent.contextMenu(chars()[0]);
     const menu = screen.getByRole("menu", { name: "Actions for Vela" });
-    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename", "Change colour", "Merge into Bolt", "Remove"]);
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "Merge into Bolt" }));
+    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename", "Change colour", "Merge into", "Remove"]);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Merge into" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "Merge into" })).getByRole("menuitem", { name: "Bolt" }));
     expect(chars()).toHaveLength(1);
     expect(lines()[0].textContent).toContain("Bolt");
   });
@@ -815,5 +817,44 @@ describe("Feedback, 16 Dec night", () => {
   it("\"Remove cut clip button from video preview\"", async () => {
     await openEditor(structuredClone(SCRIPT));
     expect(screen.queryByRole("button", { name: "Clip" })).toBeNull();
+  });
+});
+
+describe("Merge into submenu (Jakub, 16 Dec)", () => {
+  const SIX: Script = {
+    characters: [{ id: "a", name: "Bolt", colour: "#3B82F6" }, { id: "b", name: "Vela", colour: "#8B5CF6" }, { id: "c", name: "Nyx", colour: "#22C55E" }],
+    lines: [{ id: "l1", startMs: 1000, endMs: 2000, character: "a", text: "Hi" }],
+  };
+
+  it("\"do one option Merge into and then it opens submenu with option to chose what to merge into\"", async () => {
+    await openEditor(SIX);
+    fireEvent.contextMenu(chars()[0]);
+    const menu = screen.getByRole("menu", { name: "Actions for Bolt" });
+    const item = within(menu).getByRole("menuitem", { name: "Merge into" });
+    expect(within(menu).queryByRole("menuitem", { name: /Merge into \w/ })).toBeNull();
+    expect(item.getAttribute("aria-haspopup")).toBe("menu");
+    expect(screen.queryByRole("menu", { name: "Merge into" })).toBeNull();
+    // The keyboard opens it with the right arrow and closes it with the left.
+    item.focus();
+    fireEvent.keyDown(item, { key: "ArrowRight" });
+    const sub = screen.getByRole("menu", { name: "Merge into" });
+    expect(within(sub).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Vela", "Nyx"]);
+    expect(document.activeElement?.textContent).toBe("Vela");
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(document.activeElement?.textContent).toBe("Nyx");
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+    expect(screen.queryByRole("menu", { name: "Merge into" })).toBeNull();
+    expect(document.activeElement).toBe(item);
+    // Hovering opens it too; picking one merges.
+    fireEvent.pointerEnter(item.parentElement!);
+    fireEvent.click(within(screen.getByRole("menu", { name: "Merge into" })).getByRole("menuitem", { name: "Nyx" }));
+    expect(chars().map((c) => c.textContent)).toEqual([expect.stringContaining("Vela"), expect.stringContaining("Nyx")]);
+  });
+
+  it("the submenu sits beside its item (stylesheet)", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.submenu\{position:absolute;left:calc\(100% \+ 2px\)/);
+    // Near the right edge it opens to the left.
+    expect(css).toMatch(/\.submenu\[data-left\]\{left:auto;right:calc\(100% \+ 2px\)\}/);
   });
 });

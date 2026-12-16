@@ -224,7 +224,10 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
     x, y, label: `Actions for ${c.name}`, items: [
       { label: "Rename", icon: "rename", onSelect: () => { setSelChar(c.id); setRenaming(c.id); } },
       { label: "Change colour", icon: "palette", onSelect: () => pickColour(c) },
-      ...script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: `Merge into ${o.name}`, icon: "merge" as const, onSelect: () => mergeChar(c, o) })),
+      ...(script.characters.length > 1 ? [{
+          label: "Merge into", icon: "merge" as const,
+          items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users" as const, onSelect: () => mergeChar(c, o) })),
+        }] : []),
       { label: "Remove", icon: "trash", danger: true, onSelect: () => onRemoveCharacter(c.id) },
     ],
   });

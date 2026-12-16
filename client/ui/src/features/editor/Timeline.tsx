@@ -212,7 +212,10 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
       x: r.left, y: r.bottom + 4, label: `Actions for ${c.name}`, items: [
         { label: "Rename", icon: "rename", onSelect: () => act.renameCharacter(c) },
         { label: "Change colour", icon: "palette", onSelect: () => act.pickColour(c) },
-        ...script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: `Merge into ${o.name}`, icon: "merge" as const, onSelect: () => act.mergeCharacter(c, o) })),
+        ...(script.characters.length > 1 ? [{
+          label: "Merge into", icon: "merge" as const,
+          items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users" as const, onSelect: () => act.mergeCharacter(c, o) })),
+        }] : []),
       ],
     });
   };
