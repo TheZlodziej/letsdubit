@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { PlayerView } from "../../ports";
 import { Icon } from "../../components/Icon";
-import { checkName, nameMessage } from "../profile/rules";
+import { checkName, checkRelay, nameMessage, relayMessage } from "../profile/rules";
 import { MicPicker, type Mic } from "../player";
 import { formatCode } from "./code";
 
@@ -11,18 +11,23 @@ interface Props {
   /** The last try, to say why it failed. */
   view: PlayerView;
   mic: Mic;
-  onJoin: (code: string, name: string) => void;
+  /** Desktop (DUB-24): the party server's address to start with, and the online default if the build has one. */
+  server?: { initial: string; online: string | null };
+  onJoin: (code: string, name: string, server?: string) => void;
 }
 
 /** Join a party, in the app layout: lobby code, name, microphone. */
-export function JoinScreen({ code: initialCode, name: initialName, view, mic, onJoin }: Props) {
+export function JoinScreen({ code: initialCode, name: initialName, view, mic, server: where, onJoin }: Props) {
   const [code, setCode] = useState(initialCode);
+  const [typed, setServer] = useState<string | null>(null);
+  const server = typed ?? where?.initial ?? "";
+  const serverErr = where ? checkRelay(server) : null;
   const [name, setName] = useState(initialName);
   const [tried, setTried] = useState<{ code: string; name: string } | null>(null);
   const formatted = formatCode(code);
   const nameErr = checkName(name);
   const joining = view.status === "connecting";
-  const ok = !!formatted && !nameErr && mic.state === "allowed" && !joining;
+  const ok = !!formatted && !nameErr && !serverErr && mic.state === "allowed" && !joining;
 
   // Say why the last try failed, until the field it was about changes.
   const failed = tried && view.status === "refused" ? view.error : null;
@@ -36,7 +41,7 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, on
     : "";
   const status =
     joining ? "Joining…"
-    : tried && view.status === "unreachable" ? "Can't reach the party server. Check your connection and try again."
+    : tried && view.status === "unreachable" ? (where ? "Can't reach the party server. Check its address." : "Can't reach the party server. Check your connection and try again.")
     : failed === "outdated" ? "Update Let's dub it! to join this party."
     : "";
 
@@ -44,7 +49,7 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, on
     e.preventDefault();
     if (!ok || !formatted) return;
     setTried({ code, name });
-    onJoin(formatted, name.trim());
+    onJoin(formatted, name.trim(), where ? server.trim() : undefined);
   }
 
   async function paste() {
@@ -58,6 +63,20 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, on
     <form className="form-page main" aria-labelledby="join-h" onSubmit={submit}>
       <h1 id="join-h" className="phd">Join a party</h1>
       <div className="join-fields">
+        {where && (
+          <div>
+            <label className="ilb" htmlFor="srv">Party server</label>
+            <span style={{ display: "flex", gap: 6 }}>
+              <input id="srv" className="fld mono" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} placeholder="ws://192.168.1.134:7777"
+                value={server} onChange={(e) => setServer(e.target.value)} aria-invalid={(!!server && !!serverErr) || undefined}
+                aria-describedby="srv-msg" style={{ flex: 1, minWidth: 0 }} />
+              {where.online && <button type="button" className="btn" onClick={() => setServer(where.online!)}>Use online</button>}
+            </span>
+            {server && serverErr
+              ? <span id="srv-msg" role="alert" className="err">{relayMessage[serverErr]}</span>
+              : <span id="srv-msg" className="lbl">The address the host gave you.{where.online ? " Use online for a party on the internet." : ""}</span>}
+          </div>
+        )}
         <div>
           <label className="ilb" htmlFor="code">Lobby code</label>
           <span style={{ display: "flex", gap: 6 }}>

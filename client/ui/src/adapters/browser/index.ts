@@ -1,6 +1,6 @@
 // Browser platform: web APIs only (also used by the desktop WebView for the mic).
 import { browserRelayWatch } from "./relay";
-import type { ClipboardPort, MicChoice, MicClip, MicPort, NameStore, Platform, PlayerPort, Recording, HostingChoice } from "../../ports";
+import type { ClipboardPort, MicChoice, MicClip, MicPort, NameStore, Platform, PlayerPort, Recording, HostingChoice, JoinServerStore } from "../../ports";
 
 export const browserClipboard: ClipboardPort = {
   write: (text) => navigator.clipboard.writeText(text),
@@ -150,6 +150,14 @@ export function browserMicChoice(key = "letsdubit.mic"): MicChoice {
   return {
     load: () => { try { return localStorage.getItem(key); } catch { return null; } },
     save: (id) => { try { localStorage.setItem(key, id); } catch { /* private mode: forget it */ } },
+  };
+}
+
+/** The party server last joined through, remembered in this webview (DUB-24). */
+export function browserJoinServer(key = "letsdubit.joinServer"): JoinServerStore {
+  return {
+    load: () => { try { return localStorage.getItem(key); } catch { return null; } },
+    save: (v) => { try { localStorage.setItem(key, v); } catch { /* private mode: forget it */ } },
   };
 }
 

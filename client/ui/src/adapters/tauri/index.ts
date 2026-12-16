@@ -7,7 +7,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
 import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus } from "../../ports";
 import { VIDEO_EXTENSIONS } from "../../ports";
-import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice } from "../browser";
+import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice, browserJoinServer } from "../browser";
 
 /** The Rust side may be older than this UI: fill in fields it does not send. */
 function withWeb(p: Profile | null): Profile | null {
@@ -41,7 +41,7 @@ const host: HostPort = {
 };
 
 const player: PlayerPort = {
-  join: (code, name) => invoke("player_join", { code, name }),
+  join: (code, name, server) => invoke("player_join", { code, name, relay: server ?? "" }),
   leave: () => invoke("player_leave"),
   setMicReady: (ready) => void invoke("player_mic", { ready }),
   subscribe(listener) {
@@ -144,5 +144,5 @@ const speech: SpeechPort = {
 
 export function tauriPlatform(): Platform {
   const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
-  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), server, defaultRelay: () => invoke<string>("defaults_relay"), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech };
+  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, defaultRelay: () => invoke<string>("defaults_relay"), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech };
 }

@@ -96,7 +96,8 @@ export interface PlayerView {
 
 /** Joining a lobby as a player (desktop and browser). */
 export interface PlayerPort {
-  join(code: string, name: string): Promise<void>;
+  /** `server`: the party server's address (desktop, DUB-24); the browser's page knows its own. */
+  join(code: string, name: string, server?: string): Promise<void>;
   leave(): Promise<void>;
   /** Tells the host whether this player's mic works. */
   setMicReady(ready: boolean): void;
@@ -352,6 +353,12 @@ export interface TakesPort {
 export type Hosting = "alone" | "local" | "online";
 
 /** The hosting choice, remembered on this computer. */
+/** The party server last joined through (DUB-24). */
+export interface JoinServerStore {
+  load(): string | null;
+  save(server: string): void;
+}
+
 export interface HostingChoice {
   load(): Hosting | null;
   save(h: Hosting): void;
@@ -412,6 +419,7 @@ export interface Platform {
   picker?: PickerPort;
   speech?: SpeechPort;
   hosting?: HostingChoice;
+  joinServer?: JoinServerStore;
   server?: LocalServerPort;
   /** The Online relay the deployment ships with ("" when none). */
   defaultRelay?: () => Promise<string>;

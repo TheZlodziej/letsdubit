@@ -192,9 +192,10 @@ fn host_view(state: State<AppState>) -> LobbyJson {
 }
 
 #[tauri::command]
-fn player_join(state: State<AppState>, code: String, name: String) -> Result<(), String> {
-    let p = state.profiles.load().map_err(|e| e.to_string())?.ok_or("Set up a profile first")?;
-    state.player.act(move |s| s.start(p.relay_url, code, name));
+/// Joins through the party server the player typed (DUB-24).
+fn player_join(state: State<AppState>, code: String, name: String, relay: String) -> Result<(), String> {
+    let relay = check_relay(&relay).map_err(|e| format!("Not a relay address: {e:?}"))?;
+    state.player.act(move |s| s.start(relay, code, name));
     Ok(())
 }
 
