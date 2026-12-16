@@ -11,6 +11,9 @@ import {
   addCharacter, addLine, clock, mergeCharacters, mergeLines, mergeWithNext, removeLines, parseClock, removeCharacter, removeLine, renameCharacter, sameScript, setColour, setIn, setOut,
   splitLine, updateLine,
 } from "../editor/script";
+
+/** The most letters a line can have; the core refuses more when saving. */
+const TEXT_MAX = 500;
 import { length } from "./format";
 
 const EMPTY: Script = { characters: [], lines: [] };
@@ -219,7 +222,10 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
   const pick = (l: Line) => { setSelLine(l.id); if (l.character) setSelChar(l.character); seek(l.startMs); };
   // The picked line's row stays in view (DUB-18: ↓ went past the bottom of the list).
   useEffect(() => {
-    if (selLine) document.querySelector(`.ed-lines [data-line="${selLine.replace(/["\\]/g, "\\$&")}"]`)?.scrollIntoView?.({ block: "nearest" });
+    const el = selLine ? document.querySelector<HTMLElement>(`.ed-lines [data-line="${selLine.replace(/["\\]/g, "\\$&")}"]`) : null;
+    el?.scrollIntoView?.({ block: "nearest" });
+    // Focus follows the picked line while it's in the list (B19).
+    if (el && document.activeElement?.closest(".ed-lines [data-line]")) el.focus({ preventScroll: true });
   }, [selLine]);
   const tick = (l: Line) => setTicked((t) => {
     // The selected line joins the first tick, so Ctrl+click on a second line ticks both.
@@ -303,15 +309,24 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
     const made = l && splitLine(script, l.id, time);
     if (made) { edit(made[0]); setSelLine(made[1].id); }
   };
+  // A merge that makes a line too long to save is refused, saying why (B16).
+  const tooLong = (s: Script, id: string) => {
+    const n = s.lines.find((x) => x.id === id)?.text.length ?? 0;
+    if (n <= TEXT_MAX) return false;
+    setError(`Merged, the line would have ${n} letters. A line can have ${TEXT_MAX} at most.`);
+    return true;
+  };
   const mergeNext = (l: Line | null = one ?? line) => {
     if (ticked.length >= 2) {
       // Into the selected line when it's ticked, else the one ticked first.
       const into = selLine && ticked.includes(selLine) ? selLine : ticked[0];
       const s = mergeLines(script, ticked, into);
+      if (s && tooLong(s, into)) return;
       if (s) { edit(s); setSelLine(into); setTicked([]); setStatus(`Merged ${ticked.length} lines into line ${lines.findIndex((x) => x.id === into) + 1}`); }
       return;
     }
     const s = l && mergeWithNext(script, l.id);
+    if (s && l && tooLong(s, l.id)) return;
     if (s && l) { edit(s); setSelLine(l.id); }
   };
   const remove = (l: Line | null = one ?? line) => {
@@ -666,7 +681,7 @@ function LineForm({ line, script, time, lengthMs, onChange }: {
       </div>
       <div>
         <label className="ilb" htmlFor="ln-text">Text</label>
-        <textarea id="ln-text" className="fld" rows={2} maxLength={500} value={line.text} placeholder="What they say"
+        <textarea id="ln-text" className="fld" rows={2} maxLength={TEXT_MAX} value={line.text} placeholder="What they say"
           style={{ height: "auto", padding: "8px 10px", fontSize: 15, lineHeight: 1.4, resize: "vertical" }}
           onChange={(e) => onChange(updateLine(script, line.id, { text: e.target.value }), `text:${line.id}`)} />
       </div>

@@ -1,5 +1,7 @@
 // Bugs the solo editing test round found (16 Dec), one test each: docs/tasks/editor-feedback/bugs.md.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { Project, Script } from "../../client/ui/src/ports";
@@ -214,5 +216,30 @@ describe("Solo editing bugs, 16 Dec: ticking", () => {
     fireEvent.click(within(chars).getByText("Voice 2"));
     fireEvent.click(screen.getByLabelText("Tick Voice 1"));
     expect([...chars.querySelectorAll("[data-ticked]")].map((r) => r.textContent)).toEqual([expect.stringContaining("Voice 1")]);
+  });
+});
+
+describe("Solo editing bugs, 16 Dec: long text and focus", () => {
+  it("B16: a merge that would make a line over 500 letters is refused, saying why", async () => {
+    const long = (id: string, at: number) => ({ id, character: "c1", startMs: at, endMs: at + 1_000, text: "x".repeat(300) });
+    await editor({ ...THREE, lines: [long("l1", 1_000), long("l2", 3_000)] });
+    fireEvent.click(row("l1"));
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    expect(ids()).toEqual(["l1", "l2"]);
+    expect(screen.getByRole("alert").textContent).toBe("Merged, the line would have 601 letters. A line can have 500 at most.");
+  });
+
+  it("B18: the stylesheet wraps a long word in the subtitle and keeps it to 3 lines", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.stage-sub\{[^}]*overflow-wrap:anywhere[^}]*-webkit-line-clamp:3/);
+  });
+
+  it("B19: focus follows the picked line when ↓ moves on from a clicked row", async () => {
+    await editor(THREE);
+    row("l1").focus();
+    fireEvent.click(row("l1"));
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(row("l3"));
   });
 });

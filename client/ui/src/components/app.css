@@ -158,7 +158,7 @@ progress{accent-color:var(--primary);height:6px}
 .stage{position:relative;flex:0 0 40%;min-height:0;background:#000;display:grid;place-items:center;overflow:hidden;color-scheme:only dark}
 .stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;cursor:pointer}
 .stage-subs{position:absolute;bottom:14px;left:50%;translate:-50% 0;width:90%;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none}
-.stage-sub{max-width:100%;color:#FFFFFF;background:rgba(0,0,0,.7);padding:3px 10px;font-size:15px;text-align:center}
+.stage-sub{max-width:100%;color:#FFFFFF;background:rgba(0,0,0,.7);padding:3px 10px;font-size:15px;text-align:center;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
 .stage-sub[data-picked]{color:#8AB8FF}
 .nudge{padding:0 6px;font-size:12px;flex-shrink:0}
 .who-pick{position:relative;display:block}
