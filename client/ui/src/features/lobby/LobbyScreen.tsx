@@ -4,7 +4,8 @@ import { Icon } from "../../components/Icon";
 import { ConnectionStatus, hostConnection } from "../../components/ConnectionStatus";
 import { checkRelay, checkWeb, relayMessage, webMessage } from "../profile/rules";
 import { localUrl } from "../local-server/address";
-import { inParty, names } from "./inParty";
+import { inParty } from "./inParty";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 
 interface Props {
   view: LobbyView;
@@ -122,13 +123,11 @@ function CodePanel({ view, relay, clipboard, onHost, onCopied, canHost, onNewCod
         {onNewCode && <button type="button" className="btn" onClick={() => (there.length ? setAsking(true) : onNewCode(relay))}><Icon name="redo" size={14} />New code</button>}
       </span>
       {asking && there.length > 0 && (
-        <>
-          <span role="alert" className="warn-line">{names(there)} will be disconnected.</span>
-          <span style={{ display: "flex", gap: 6 }}>
-            <button type="button" className="btn pri" onClick={() => { setAsking(false); onNewCode!(relay); }}>Make a new code</button>
-            <button type="button" className="btn" onClick={() => setAsking(false)}>Cancel</button>
-          </span>
-        </>
+        <ConfirmDialog title="Make a new code?" yes="Make a new code" no="Cancel"
+          onYes={() => { setAsking(false); onNewCode!(relay); }} onNo={() => setAsking(false)}>
+          <p style={{ margin: 0 }}>These people will be disconnected:</p>
+          <ul className="dialog-list">{there.map((n) => <li key={n}>{n}</li>)}</ul>
+        </ConfirmDialog>
       )}
     </div>
   );
