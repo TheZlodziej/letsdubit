@@ -209,3 +209,49 @@ describe("Party code (DUB-25)", () => {
     expect(rule(".code")).toContain("cursor:pointer");
   });
 });
+
+// Fourth round (Jakub, 16 Dec 23:56): "name the column with connection time", "Make the port input a mask for
+// {my address}:<input> (default 6767)", "remove input that appears after creating the server and instead add
+// copy button next to the input".
+describe("Local server tab, fourth round (DUB-25)", () => {
+  it("the connected list has column names, one for how long they've been connected", async () => {
+    const d = hostingDesktop();
+    await d.server.start(7777);
+    d.server.state.people = [{ id: 2, name: "Ola", role: "player", device: "browser", address: "192.168.1.31", since: Date.now() }];
+    await openServerTab(d);
+    const list = await screen.findByRole("table", { name: "Connected" });
+    expect(within(list).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Name", "Connected for", ""]);
+  });
+
+  it("the port sits behind this computer's address, 6767 by default, with Copy next to it", async () => {
+    const d = hostingDesktop();
+    await openServerTab(d);
+    const side = await screen.findByRole("complementary", { name: "Server" });
+    const port = within(side).getByLabelText("Port") as HTMLInputElement;
+    expect(port.value).toBe("6767");
+    const field = port.closest(".fld-mask")!;
+    expect(field.textContent).toContain("ws://192.168.1.20:");
+    const copy = within(side).getByRole("button", { name: "Copy server address" }) as HTMLButtonElement;
+    expect(field.parentElement!.contains(copy)).toBe(true);
+    expect(copy.disabled).toBe(true);
+    fireEvent.change(port, { target: { value: "7790" } });
+    fireEvent.click(btn("Start"));
+    await within(side).findByText("Running");
+    expect(port.disabled).toBe(true);
+    expect(copy.disabled).toBe(false);
+    fireEvent.click(copy);
+    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7790"));
+    expect(await screen.findByText("Address copied")).toBeTruthy();
+  });
+
+  it("no address field appears once the server runs", async () => {
+    const d = hostingDesktop();
+    await d.server.start(7777);
+    await openServerTab(d);
+    const side = await screen.findByRole("complementary", { name: "Server" });
+    await within(side).findByText("Running");
+    expect(within(side).queryByLabelText("Server address")).toBeNull();
+    expect(within(side).queryByDisplayValue(/^ws:/)).toBeNull();
+    expect(rule(".fld-mask")).toContain("display:flex");
+  });
+});
