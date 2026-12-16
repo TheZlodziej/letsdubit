@@ -1,7 +1,7 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechModelInfo, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechModelInfo, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, Recording } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -36,6 +36,8 @@ export class FakeHost implements HostPort {
   view: LobbyView = IDLE;
   async start(relayUrl: string) { this.starts++; this.started.push(relayUrl); }
   async remove(peer: number) { this.removed.push(peer); }
+  recordingStarts = 0;
+  async startRecording() { this.recordingStarts++; this.emit({ recording: true }); }
   /** The project each cast came from (DUB-10). */
   castProjects: (string | undefined)[] = [];
   async setCast(c: CastCharacter[], project?: string) { this.casts.push(c); this.castProjects.push(project); this.emit({ cast: c.map((x) => ({ id: x.id, part: { kind: "nobody" } as CastPart, clips: { sent: 0, failed: 0, total: x.lines } })) }); }
@@ -253,6 +255,11 @@ export class FakePlayer implements PlayerPort {
   private listeners = new Set<(v: PlayerView) => void>();
   view: PlayerView = PLAYER_IDLE;
   async join(code: string, name: string, server?: string) { this.joins.push({ code, name, server }); this.emit({ status: "connecting", code, name }); }
+  /** Clips the host sent (DUB-10) and takes sent back (DUB-12). */
+  clipFiles: ClipFile[] = [];
+  sent: { line: string; startMs: number; samples: number }[] = [];
+  async clips() { return this.clipFiles; }
+  async sendTake(line: string, startMs: number, rec: Recording) { this.sent.push({ line, startMs, samples: rec.samples.length }); }
   async leave() { this.leaves++; }
   setMicReady(ready: boolean) { this.mic.push(ready); }
   subscribe(cb: (v: PlayerView) => void) {
