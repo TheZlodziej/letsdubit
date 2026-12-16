@@ -29,3 +29,4 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-23 | Rename everything to Let's dub it!, carrying saved data, projects and settings over | Gameplay test (G3) | feat/DUB-23-rename | [rename/](rename/) |
 | DUB-24 | Join a party on any server: Party server field (local address or online) | G3 | feat/DUB-24-join-server | [join-server/](join-server/) |
 | DUB-25 | Lobby and Local server feedback: Start recording, read-only addresses, codes made on start and regenerated, Local server tab redesign | G3 (play-checked 16 Dec) | feat/DUB-25-lobby-server-feedback | [lobby-server-feedback/](lobby-server-feedback/) |
+| DUB-26 | Record screen feedback: splitters, play before recording, take waveform, leave with a warning, Stop keeps the take, arrow keys, character colour and filter | Design | feat/DUB-26-record-feedback | [record-feedback/](record-feedback/) |
