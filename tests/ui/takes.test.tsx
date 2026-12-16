@@ -98,7 +98,7 @@ describe("Players record (DUB-12)", () => {
 
   it("the cast shows how many lines each character has kept", () => {
     const mic = { state: "allowed", devices: [], device: null, level: 0, pick: () => {}, retry: () => {} } as unknown as Mic;
-    render(<PlayerLobby view={{ ...PLAYER_IDLE, status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [OLA],
+    render(<PlayerLobby view={{ ...PLAYER_IDLE, status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [OLA], recording: true,
       roles: [{ name: "Vela", colour: "#A98BFF", lines: 31, playedBy: "Ola", kept: 12 }] }} mic={mic} onAgain={() => {}} />);
     const vela = document.querySelector('[data-character="Vela"]') as HTMLElement;
     expect(within(vela).getByText("12 / 31")).toBeTruthy();
