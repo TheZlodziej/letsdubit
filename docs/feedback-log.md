@@ -12,10 +12,10 @@ Every request, newest first. Status is one of: **Done** (with the commit), **In 
 
 | Request | Status | Notes |
 | --- | --- | --- |
-| IPv6 support | In progress (G1) | DUB-20, [ipv6/](tasks/ipv6/) |
-| Setup wizard instead of the first-launch screen, kept in step with Settings, Run setup again at the bottom of Settings | In progress (G1) | DUB-21, [setup-wizard/](tasks/setup-wizard/) |
-| Hosting: Alone (default), Local server tab (port, people, disconnect, logs), Online relay (URL, default from a deploy config file) | In progress (G1) | DUB-22, [hosting-modes/](tasks/hosting-modes/) |
-| Connection status off the sidebar, into the party tab | In progress (G1) | DUB-22 |
+| IPv6 support | Built, waiting for your play test | DUB-20, [ipv6/](tasks/ipv6/) |
+| Setup wizard instead of the first-launch screen, kept in step with Settings, Run setup again at the bottom of Settings | Built, waiting for your play test | DUB-21, [setup-wizard/](tasks/setup-wizard/) |
+| Hosting: Alone (default), Local server tab (port, people, disconnect, logs), Online relay (URL, default from a deploy config file) | Built, waiting for your play test | DUB-22, [hosting-modes/](tasks/hosting-modes/) |
+| Connection status off the sidebar, into the party tab | Built, waiting for your play test | DUB-22 |
 | Then: joining a party | Not started | After DUB-22 |
 
 ## 16 Dec, 16:10 (Jakub, DUB-11)
