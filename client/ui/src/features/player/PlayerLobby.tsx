@@ -5,7 +5,7 @@ import { MicPicker } from "./MicPanel";
 import type { Mic } from "./useMic";
 
 const PEOPLE_COLS = { gridTemplateColumns: "16px minmax(0, 1fr) 80px" };
-const CAST_COLS = { gridTemplateColumns: "36px 56px minmax(0, 1.4fr) 60px minmax(0, 1.4fr)" };
+const CAST_COLS = { gridTemplateColumns: "36px 56px minmax(0, 1.4fr) 60px minmax(0, 1.4fr) 90px" };
 
 /** A connection problem, shown in the footer's status area instead of "Waiting for …". */
 function problem(view: PlayerView): string | null {
@@ -43,7 +43,7 @@ export function PlayerLobby({ view, mic, onAgain, onLeave }: { view: PlayerView;
       <div className="lobby">
         <main className="lobby-main">
           <div className="phd"><span>Cast</span></div>
-          <div className="th" style={CAST_COLS}><span>#</span><span>Colour</span><span>Character</span><span>Lines</span><span>Played by</span></div>
+          <div className="th" style={CAST_COLS}><span>#</span><span>Colour</span><span>Character</span><span>Lines</span><span>Played by</span><span>{view.recording ? "Kept" : ""}</span></div>
           {roles.length === 0
             ? <div className="empty"><span>The cast shows up here once {host} picks a project.</span></div>
             : roles.map((r, i) => (
@@ -53,6 +53,7 @@ export function PlayerLobby({ view, mic, onAgain, onLeave }: { view: PlayerView;
                   <span style={{ fontWeight: 500, color: "var(--text)" }}>{r.name}</span>
                   <span className="mono">{r.lines}</span>
                   <span className="lbl">{r.playedBy === view.name ? "You" : r.playedBy ?? "Nobody yet"}</span>
+                  <span className="lbl mono">{view.recording && r.playedBy ? `${Math.min(r.kept ?? 0, r.lines)} / ${r.lines}` : ""}</span>
                 </div>
               ))}
         </main>

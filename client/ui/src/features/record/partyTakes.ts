@@ -1,0 +1,72 @@
+// A player's takes in a party (DUB-12): kept in memory; a kept take goes to the host.
+import type { LineTake, Recording, TakeState, TakesPort } from "../../ports";
+
+interface Row { state: TakeState; startMs: number | null; offsetMs: number; rec: Recording | null; url: string | null }
+
+/** 16-bit mono WAV of the recording, to play it back here. */
+function wav({ rate, samples }: Recording): Blob {
+  const data = new DataView(new ArrayBuffer(44 + samples.length * 2));
+  const text = (at: number, s: string) => [...s].forEach((c, i) => data.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF"); data.setUint32(4, 36 + samples.length * 2, true); text(8, "WAVEfmt ");
+  data.setUint32(16, 16, true); data.setUint16(20, 1, true); data.setUint16(22, 1, true);
+  data.setUint32(24, rate, true); data.setUint32(28, rate * 2, true); data.setUint16(32, 2, true); data.setUint16(34, 16, true);
+  text(36, "data"); data.setUint32(40, samples.length * 2, true);
+  samples.forEach((v, i) => data.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 0x7fff, true));
+  return new Blob([data.buffer], { type: "audio/wav" });
+}
+
+export class PartyTakes implements TakesPort {
+  private rows = new Map<string, Row>();
+  constructor(private lines: { id: string; startMs: number; endMs: number }[], private send: (line: string, startMs: number, rec: Recording) => void) {}
+
+  private row(id: string): Row {
+    let r = this.rows.get(id);
+    if (!r) { r = { state: "todo", startMs: null, offsetMs: 0, rec: null, url: null }; this.rows.set(id, r); }
+    return r;
+  }
+
+  private all(): LineTake[] {
+    return [...this.lines].sort((a, b) => a.startMs - b.startMs).map((l) => {
+      const r = this.row(l.id);
+      return { line: l.id, state: r.state, startMs: r.startMs, offsetMs: r.offsetMs };
+    });
+  }
+
+  async list() { return this.all(); }
+
+  async save(_project: string, line: string, startMs: number, rec: Recording) {
+    const r = this.row(line);
+    if (r.url) URL.revokeObjectURL?.(r.url);
+    Object.assign(r, { state: "recorded", startMs, offsetMs: 0, rec, url: null });
+    return this.all();
+  }
+
+  async keep(_project: string, line: string) {
+    const r = this.row(line);
+    if (r.rec && r.startMs != null) {
+      r.state = "kept";
+      this.send(line, Math.max(0, r.startMs + r.offsetMs), r.rec);
+    }
+    return this.all();
+  }
+
+  async move(_project: string, line: string, offsetMs: number) {
+    const r = this.row(line);
+    r.offsetMs = offsetMs;
+    if (r.state === "kept") r.state = "recorded";
+    return this.all();
+  }
+
+  async later(_project: string, line: string, on: boolean) {
+    const r = this.row(line);
+    r.state = on ? "later" : r.rec ? "recorded" : "todo";
+    return this.all();
+  }
+
+  async audioUrl(_project: string, line: string) {
+    const r = this.row(line);
+    if (!r.rec) throw new Error("No take yet");
+    r.url ??= URL.createObjectURL(wav(r.rec));
+    return r.url;
+  }
+}

@@ -48,7 +48,9 @@ export interface LobbyView {
   joinLink: string | null;
   players: Player[];
   /** Who plays each character of the picked project (DUB-9). */
-  cast?: { id: string; part: CastPart; clips?: ClipCount }[];
+  cast?: { id: string; part: CastPart; clips?: ClipCount; kept?: number }[];
+  /** Recording has started (DUB-12). */
+  recording?: boolean;
 }
 
 /** Who voices a character (DUB-9). Players are named, so a rejoin keeps them. */
@@ -61,7 +63,10 @@ export interface ClipCount { sent: number; failed: number; total: number }
 export interface CastCharacter { id: string; name: string; colour: string; lines: number }
 
 /** A character as players see it; playedBy is a name, or null for nobody or the original voice. */
-export interface Role { name: string; colour: string; lines: number; playedBy: string | null }
+export interface Role { name: string; colour: string; lines: number; playedBy: string | null; kept?: number }
+
+/** A clip the host sent: its line, where the line starts in it, and where to play it from (DUB-10). */
+export interface ClipFile { line: { id: string; character: string; startMs: number; endMs: number; text: string }; leadMs: number; url: string }
 
 /** The host's lobby (desktop only). */
 export interface HostPort {
@@ -74,6 +79,8 @@ export interface HostPort {
   setCast?(cast: CastCharacter[], project?: string): Promise<void>;
   /** Gives a character to someone (DUB-9). */
   assign?(id: string, part: CastPart): Promise<void>;
+  /** Recording starts for everyone (DUB-12). */
+  startRecording?(): Promise<void>;
   /** Calls back now and on every change; returns an unsubscribe function. */
   subscribe(listener: (view: LobbyView) => void): () => void;
 }
@@ -115,6 +122,8 @@ export interface PlayerView {
   roles?: Role[];
   /** Clips downloaded, per character name (DUB-10). */
   clips?: { character: string; count: number }[];
+  /** The host started recording (DUB-12). */
+  recording?: boolean;
 }
 
 /** Joining a lobby as a player (desktop and browser). */
@@ -124,6 +133,10 @@ export interface PlayerPort {
   leave(): Promise<void>;
   /** Tells the host whether this player's mic works. */
   setMicReady(ready: boolean): void;
+  /** The clips the host sent this party (DUB-10). */
+  clips?(): Promise<ClipFile[]>;
+  /** Sends a kept take to the host; it starts at `startMs` in the video (DUB-12). */
+  sendTake?(line: string, startMs: number, recording: Recording): Promise<void>;
   /** Calls back now and on every change; returns an unsubscribe function. */
   subscribe(listener: (view: PlayerView) => void): () => void;
 }

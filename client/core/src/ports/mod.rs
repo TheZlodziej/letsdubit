@@ -49,6 +49,11 @@ pub trait ClipStore {
     fn save(&self, line: &crate::game::LineInfo, lead_ms: u64, bytes: &[u8]) -> io::Result<()>;
 }
 
+/// Keeps the takes players send the host, as kept takes of the party's project (DUB-12).
+pub trait TakeSink {
+    fn take(&self, line: &str, start_ms: u64, wav: &[u8]) -> io::Result<()>;
+}
+
 /// Keeps each project's takes: which line has one, and the recordings (DUB-11).
 pub trait TakeStore {
     /// No takes saved yet is an empty `Takes`.

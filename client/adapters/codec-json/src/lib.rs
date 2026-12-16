@@ -21,6 +21,10 @@ pub struct PersonJson {
     pub mic_ready: bool,
 }
 
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
 /// A character and who plays it (DUB-9).
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -29,17 +33,19 @@ pub struct RoleJson {
     pub colour: String,
     pub lines: u32,
     pub played_by: Option<String>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub kept: u32,
 }
 
 impl From<&Role> for RoleJson {
     fn from(r: &Role) -> Self {
-        Self { name: r.name.clone(), colour: r.colour.clone(), lines: r.lines, played_by: r.played_by.clone() }
+        Self { name: r.name.clone(), colour: r.colour.clone(), lines: r.lines, played_by: r.played_by.clone(), kept: r.kept }
     }
 }
 
 impl From<RoleJson> for Role {
     fn from(r: RoleJson) -> Self {
-        Self { name: r.name, colour: r.colour, lines: r.lines, played_by: r.played_by }
+        Self { name: r.name, colour: r.colour, lines: r.lines, played_by: r.played_by, kept: r.kept }
     }
 }
 
@@ -60,11 +66,16 @@ enum MessageJson {
         /// DUB-9; absent in messages from before it.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         roles: Vec<RoleJson>,
+        /// DUB-12; absent in older messages.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        recording: bool,
     },
     #[serde(rename_all = "camelCase")]
     PlayerStatus { mic_ready: bool },
     #[serde(rename_all = "camelCase")]
     Clip { line: LineJson, character: String, lead_ms: u64, file_id: u64 },
+    #[serde(rename_all = "camelCase")]
+    Take { line: String, start_ms: u64, file_id: u64 },
 }
 
 /// A line inside a clip announcement (DUB-10).
@@ -126,28 +137,32 @@ pub struct JsonCodec;
 impl Codec for JsonCodec {
     fn encode(&self, m: &GameMessage) -> Vec<u8> {
         let json = match m {
-            GameMessage::LobbyState { host_name, players, roles } => MessageJson::LobbyState {
+            GameMessage::LobbyState { host_name, players, roles, recording } => MessageJson::LobbyState {
                 host_name: host_name.clone(),
                 players: players.iter().map(Into::into).collect(),
                 roles: roles.iter().map(Into::into).collect(),
+                recording: *recording,
             },
             GameMessage::PlayerStatus { mic_ready } => MessageJson::PlayerStatus { mic_ready: *mic_ready },
             GameMessage::Clip { line, character, lead_ms, file_id } => {
                 MessageJson::Clip { line: line.into(), character: character.clone(), lead_ms: *lead_ms, file_id: *file_id }
             }
+            GameMessage::Take { line, start_ms, file_id } => MessageJson::Take { line: line.clone(), start_ms: *start_ms, file_id: *file_id },
         };
         serde_json::to_vec(&json).expect("game messages always serialize")
     }
 
     fn decode(&self, bytes: &[u8]) -> Option<GameMessage> {
         Some(match serde_json::from_slice(bytes).ok()? {
-            MessageJson::LobbyState { host_name, players, roles } => GameMessage::LobbyState {
+            MessageJson::LobbyState { host_name, players, roles, recording } => GameMessage::LobbyState {
                 host_name,
                 players: players.into_iter().map(Into::into).collect(),
                 roles: roles.into_iter().map(Into::into).collect(),
+                recording,
             },
             MessageJson::PlayerStatus { mic_ready } => GameMessage::PlayerStatus { mic_ready },
             MessageJson::Clip { line, character, lead_ms, file_id } => GameMessage::Clip { line: line.into(), character, lead_ms, file_id },
+            MessageJson::Take { line, start_ms, file_id } => GameMessage::Take { line, start_ms, file_id },
         })
     }
 }
@@ -161,6 +176,7 @@ mod tests {
         let state = GameMessage::LobbyState {
             host_name: "Jakub".into(),
             roles: vec![],
+            recording: false,
             players: vec![Person { peer: 1, name: "Ola".into(), device: Device::Browser, connected: true, mic_ready: false }],
         };
         let bytes = JsonCodec.encode(&state);
@@ -185,13 +201,14 @@ mod tests {
         let state = GameMessage::LobbyState {
             host_name: "Jakub".into(),
             players: vec![],
-            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()) }],
+            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()), kept: 0 }],
+            recording: false,
         };
         let bytes = JsonCodec.encode(&state);
         assert!(String::from_utf8(bytes.clone()).unwrap().contains(r##""roles":[{"name":"Vela","colour":"#A98BFF","lines":31,"playedBy":"Ola"}]"##));
         assert_eq!(JsonCodec.decode(&bytes), Some(state));
         let old = JsonCodec.decode(br#"{"type":"lobby_state","hostName":"Jakub","players":[]}"#);
-        assert_eq!(old, Some(GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: vec![] }));
+        assert_eq!(old, Some(GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: vec![], recording: false }));
     }
 
     /// DUB-10: a clip's announcement.
@@ -205,5 +222,23 @@ mod tests {
             r#"{"type":"clip","line":{"id":"1","character":"c1","startMs":2000,"endMs":3000,"text":"Hi"},"character":"Vela","leadMs":2000,"fileId":9}"#
         );
         assert_eq!(JsonCodec.decode(&bytes), Some(m));
+    }
+
+    /// DUB-12: a take's announcement, and recording and kept in the lobby.
+    #[test]
+    fn a_take_and_progress_round_trip() {
+        let m = GameMessage::Take { line: "2".into(), start_ms: 2100, file_id: 4 };
+        let bytes = JsonCodec.encode(&m);
+        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"take","line":"2","startMs":2100,"fileId":4}"#);
+        assert_eq!(JsonCodec.decode(&bytes), Some(m));
+        let state = GameMessage::LobbyState {
+            host_name: "Jakub".into(),
+            players: vec![],
+            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: None, kept: 12 }],
+            recording: true,
+        };
+        let bytes = JsonCodec.encode(&state);
+        assert!(String::from_utf8(bytes.clone()).unwrap().contains(r#""kept":12}],"recording":true"#));
+        assert_eq!(JsonCodec.decode(&bytes), Some(state));
     }
 }

@@ -1,0 +1,106 @@
+// DUB-12: recording starts for everyone; players' kept takes go to the host; everyone sees progress.
+import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { App } from "../../client/ui/src/App";
+import { PlayerLobby } from "../../client/ui/src/features/player/PlayerLobby";
+import { PartyTakes } from "../../client/ui/src/features/record/partyTakes";
+import { desktopPlayer, hostingDesktop, JAKUB, PLAYER_IDLE } from "./fakes/platform";
+import type { Mic } from "../../client/ui/src/features/player";
+
+const SCRIPT = {
+  characters: [{ id: "v", name: "Vela", colour: "#A98BFF" }, { id: "b", name: "Bolt", colour: "#F57BBE" }],
+  lines: [
+    { id: "1", character: "v", startMs: 0, endMs: 1000, text: "Hi" },
+    { id: "2", character: "v", startMs: 2000, endMs: 3000, text: "Go" },
+    { id: "3", character: "b", startMs: 4000, endMs: 5000, text: "No" },
+  ],
+};
+const OLA = { peer: 1, name: "Ola", device: "desktop" as const, connected: true, micReady: true };
+const ALL = { sent: 2, failed: 0, total: 2 };
+
+async function lobby() {
+  const d = hostingDesktop(JAKUB, "online");
+  d.projects.rows = [{ id: "a", name: "Space Pirates", lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null }];
+  d.projects.scripts.a = SCRIPT;
+  render(<App platform={d.platform} />);
+  fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+  fireEvent.change(await screen.findByLabelText("Project"), { target: { value: "a" } });
+  await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
+  return d;
+}
+const start = () => screen.getByRole("button", { name: "Start recording" }) as HTMLButtonElement;
+
+describe("Start recording (DUB-12)", () => {
+  it("is off until every character has a part and every player has their clips", async () => {
+    const d = await lobby();
+    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [OLA], cast: [
+      { id: "v", part: { kind: "player", name: "Ola" }, clips: { sent: 1, failed: 0, total: 2 } },
+      { id: "b", part: { kind: "nobody" }, clips: { sent: 0, failed: 0, total: 1 } },
+    ] }));
+    await waitFor(() => expect(start().disabled).toBe(true));
+    expect(start().title).toBe("Give every character a part first");
+    act(() => d.host.emit({ cast: [
+      { id: "v", part: { kind: "player", name: "Ola" }, clips: { sent: 1, failed: 0, total: 2 } },
+      { id: "b", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 } },
+    ] }));
+    await waitFor(() => expect(start().title).toBe("Waiting for clips to reach the players"));
+    act(() => d.host.emit({ cast: [
+      { id: "v", part: { kind: "player", name: "Ola" }, clips: ALL },
+      { id: "b", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 } },
+    ] }));
+    await waitFor(() => expect(start().disabled).toBe(false));
+  });
+
+  it("starts recording and opens Progress with each character's kept takes", async () => {
+    const d = await lobby();
+    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [OLA], cast: [
+      { id: "v", part: { kind: "player", name: "Ola" }, clips: ALL, kept: 1 },
+      { id: "b", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 0 },
+    ] }));
+    await waitFor(() => expect(start().disabled).toBe(false));
+    fireEvent.click(start());
+    expect(d.host.recordingStarts).toBe(1);
+    const vela = await screen.findByRole("row", { name: /Vela/ });
+    expect(within(vela).getByText("Ola")).toBeTruthy();
+    expect(within(vela).getByText("1 / 2")).toBeTruthy();
+    const bolt = screen.getByRole("row", { name: /Bolt/ });
+    expect(within(bolt).getByText("Jakub (you)")).toBeTruthy();
+    expect(within(bolt).getByRole("button", { name: "Record" })).toBeTruthy();
+  });
+});
+
+describe("Players record (DUB-12)", () => {
+  it("Record opens once the host starts, with my lines from the clips", async () => {
+    const d = desktopPlayer();
+    d.player.clipFiles = [{ line: { id: "2", character: "v", startMs: 2000, endMs: 3000, text: "Go" }, leadMs: 2000, url: "asset://clips/2.mp4" }];
+    render(<App platform={d.platform} />);
+    await screen.findByRole("link", { name: "Join a party" });
+    act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Jakub", me: 1, hostName: "Marek", people: [], recording: false }));
+    const rec = await screen.findByRole("link", { name: "Record" });
+    expect(rec.getAttribute("aria-disabled")).toBe("true");
+    act(() => d.player.emit({ recording: true }));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Record" }).getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(screen.getByRole("link", { name: "Record" }));
+    expect((await screen.findAllByText("Go")).length).toBeGreaterThan(0);
+    expect((document.querySelector("video") as HTMLVideoElement).getAttribute("src")).toBe("asset://clips/2.mp4");
+  });
+
+  it("a kept take goes to the host, starting where it was moved to", async () => {
+    const sent: [string, number][] = [];
+    const t = new PartyTakes([{ id: "2", startMs: 2000, endMs: 3000 }], (line, at) => { sent.push([line, at]); });
+    await t.save("party", "2", 2100, { rate: 48000, samples: new Float32Array(10) });
+    await t.move("party", "2", 200);
+    expect(sent).toEqual([]);
+    const rows = await t.keep("party", "2");
+    expect(rows.find((r) => r.line === "2")?.state).toBe("kept");
+    expect(sent).toEqual([["2", 2300]]);
+  });
+
+  it("the cast shows how many lines each character has kept", () => {
+    const mic = { state: "allowed", devices: [], device: null, level: 0, pick: () => {}, retry: () => {} } as unknown as Mic;
+    render(<PlayerLobby view={{ ...PLAYER_IDLE, status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [OLA], recording: true,
+      roles: [{ name: "Vela", colour: "#A98BFF", lines: 31, playedBy: "Ola", kept: 12 }] }} mic={mic} onAgain={() => {}} />);
+    const vela = document.querySelector('[data-character="Vela"]') as HTMLElement;
+    expect(within(vela).getByText("12 / 31")).toBeTruthy();
+  });
+});

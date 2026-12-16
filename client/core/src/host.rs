@@ -6,7 +6,8 @@ use letsdubit_protocol::{display_code, ClientFrame, ErrorCode, Payload, RelayFra
 use crate::game::{Character, GameMessage, LineInfo, Part, Person, Role};
 use letsdubit_protocol::chunk::split;
 use std::collections::{BTreeMap, BTreeSet};
-use crate::ports::Codec;
+use crate::ports::{Codec, TakeSink};
+use letsdubit_protocol::chunk::Assembler;
 use crate::profile::join_link;
 use crate::session::{backoff, Effect, Session};
 
@@ -32,6 +33,8 @@ pub struct LobbyView {
     pub players: Vec<Person>,
     /// The project's characters and who plays each (DUB-9).
     pub cast: Vec<Cast>,
+    /// Recording has started (DUB-12).
+    pub recording: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +43,8 @@ pub struct Cast {
     pub part: Part,
     /// Clips of this character's lines sent to its player (DUB-10).
     pub clips: ClipCount,
+    /// Lines of this character with a kept take (DUB-12).
+    pub kept: u32,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -72,12 +77,18 @@ pub struct HostSession<C: Codec> {
     sent: BTreeMap<String, BTreeSet<String>>,
     failed: BTreeSet<String>,
     next_file: u64,
+    recording: bool,
+    /// Lines with a kept take.
+    kept: BTreeSet<String>,
+    take_sink: Option<Box<dyn TakeSink + Send>>,
+    /// Takes on their way, by sender and file id: the line, its start, the pieces.
+    takes_in: BTreeMap<(u32, u64), (String, u64, Option<Assembler>)>,
     attempt: usize,
 }
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, attempt: 0 }
+        Self { install_id, relay_url, web_url: String::new(), host_name, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), attempt: 0 }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -97,7 +108,65 @@ impl<C: Codec> HostSession<C> {
             code: self.lobby.as_ref().map(|(c, _)| display_code(c)),
             join_link: self.lobby.as_ref().and_then(|(c, _)| join_link(&self.relay_url, &self.web_url, c)),
             players: self.players.clone(),
-            cast: self.cast.iter().map(|c| Cast { clips: self.count(c), ..c.clone() }).collect(),
+            cast: self.cast.iter().map(|c| Cast { clips: self.count(c), kept: self.kept_of(&c.character.id), ..c.clone() }).collect(),
+            recording: self.recording,
+        }
+    }
+
+    /// Where takes from players are kept (DUB-12); without it they are dropped.
+    pub fn with_takes(mut self, sink: Box<dyn TakeSink + Send>) -> Self {
+        self.take_sink = Some(sink);
+        self
+    }
+
+    pub fn set_takes(&mut self, sink: Box<dyn TakeSink + Send>) {
+        self.take_sink = Some(sink);
+    }
+
+    fn kept_of(&self, character: &str) -> u32 {
+        self.lines.iter().filter(|l| l.character == character && self.kept.contains(&l.id)).count() as u32
+    }
+
+    /// Recording starts for everyone (DUB-12).
+    pub fn start_recording(&mut self) -> Vec<Effect> {
+        self.recording = true;
+        self.share()
+    }
+
+    /// The lines that already have a kept take (the host's own, from the project).
+    pub fn set_kept(&mut self, lines: Vec<String>) -> Vec<Effect> {
+        self.kept = lines.into_iter().collect();
+        self.share()
+    }
+
+    /// The host kept (or dropped) a take of their own.
+    pub fn kept(&mut self, line: &str, on: bool) -> Vec<Effect> {
+        if on { self.kept.insert(line.to_string()); } else { self.kept.remove(line); }
+        self.share()
+    }
+
+    /// A piece of a take from a player; once it is whole, it is saved if that
+    /// player plays the line.
+    fn take_piece(&mut self, from: u32, c: letsdubit_protocol::chunk::Chunk) -> Vec<Effect> {
+        let key = (from, c.file_id);
+        let Some((_, _, pieces)) = self.takes_in.get_mut(&key) else { return vec![] };
+        let a = pieces.get_or_insert_with(|| Assembler::new(&c));
+        if a.add(c).is_err() || !a.missing().is_empty() {
+            return vec![];
+        }
+        let (line, start_ms, pieces) = self.takes_in.remove(&key).expect("just found");
+        let Ok(wav) = pieces.expect("just made").finish() else { return vec![] };
+        let Some(name) = self.players.iter().find(|p| p.peer == from).map(|p| p.name.clone()) else { return vec![] };
+        let plays = self.lines.iter().find(|l| l.id == line).and_then(|l| self.cast.iter().find(|c| c.character.id == l.character)).is_some_and(|c| c.part == Part::Player(name));
+        if !plays {
+            return vec![];
+        }
+        match &self.take_sink {
+            Some(sink) if sink.take(&line, start_ms, &wav).is_ok() => {
+                self.kept.insert(line);
+                self.share()
+            }
+            _ => vec![],
         }
     }
 
@@ -172,7 +241,7 @@ impl<C: Codec> HostSession<C> {
     /// cast again changes nothing.
     pub fn set_cast(&mut self, characters: Vec<Character>) -> Vec<Effect> {
         let part = |id: &str| self.cast.iter().find(|c| c.character.id == id).map_or(Part::Nobody, |c| c.part.clone());
-        self.cast = characters.into_iter().map(|character| Cast { part: part(&character.id), character, clips: ClipCount::default() }).collect();
+        self.cast = characters.into_iter().map(|character| Cast { part: part(&character.id), character, clips: ClipCount::default(), kept: 0 }).collect();
         self.share()
     }
 
@@ -207,6 +276,7 @@ impl<C: Codec> HostSession<C> {
                     Part::Player(n) => Some(n.clone()),
                     Part::Nobody | Part::Original => None,
                 },
+                kept: self.kept_of(&c.character.id),
             })
             .collect()
     }
@@ -240,14 +310,22 @@ impl<C: Codec> HostSession<C> {
 
     /// Tells every player who is in the lobby.
     fn broadcast(&self) -> Vec<Effect> {
-        let state = GameMessage::LobbyState { host_name: self.host_name.clone(), players: self.players.clone(), roles: self.roles() };
+        let state = GameMessage::LobbyState { host_name: self.host_name.clone(), players: self.players.clone(), roles: self.roles(), recording: self.recording };
         let payload = Payload::Message(self.codec.encode(&state)).encode();
         vec![Effect::Send(ClientFrame::Send { to: Route::AllPlayers, payload })]
     }
 
     fn player_message(&mut self, from: u32, payload: &[u8]) -> Vec<Effect> {
-        let Ok(Payload::Message(bytes)) = Payload::decode(payload) else { return vec![] };
+        let bytes = match Payload::decode(payload) {
+            Ok(Payload::Message(b)) => b,
+            Ok(Payload::Chunk(c)) => return self.take_piece(from, c),
+            Err(_) => return vec![],
+        };
         match self.codec.decode(&bytes) {
+            Some(GameMessage::Take { line, start_ms, file_id }) => {
+                self.takes_in.insert((from, file_id), (line, start_ms, None));
+                vec![]
+            }
             Some(GameMessage::PlayerStatus { mic_ready }) => match self.players.iter_mut().find(|p| p.peer == from) {
                 Some(p) => {
                     p.mic_ready = mic_ready;

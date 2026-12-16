@@ -146,7 +146,7 @@ fn every_change_in_people_is_sent_to_all_players() {
         sent_message(&codec, f),
         Some((
             Route::AllPlayers,
-            GameMessage::LobbyState { host_name: "Jakub".into(), roles: vec![], players: vec![person(1, "Ola", Device::Browser, true, false)] }
+            GameMessage::LobbyState { host_name: "Jakub".into(), roles: vec![], recording: false, players: vec![person(1, "Ola", Device::Browser, true, false)] }
         ))
     );
     assert_eq!(s.frame(RelayFrame::PeerAway { peer: 1 }).len(), 1);
@@ -218,7 +218,7 @@ fn last_roles(codec: &TableCodec, effects: &[Effect]) -> Vec<Role> {
 }
 
 fn role(name: &str, lines: u32, colour: &str, by: Option<&str>) -> Role {
-    Role { name: name.into(), colour: colour.into(), lines, played_by: by.map(Into::into) }
+    Role { name: name.into(), colour: colour.into(), lines, played_by: by.map(Into::into), kept: 0 }
 }
 
 #[test]
@@ -378,4 +378,81 @@ fn a_failed_clip_is_counted_and_not_wanted_until_the_part_changes() {
     s.assign("c1", Part::Host);
     s.assign("c1", Part::Player("Ola".into()));
     assert_eq!(s.wanted().len(), 2);
+}
+
+// DUB-12: takes come back from players; everyone sees what is kept.
+
+#[derive(Clone, Default)]
+struct Sink(std::sync::Arc<std::sync::Mutex<Vec<(String, u64, Vec<u8>)>>>);
+impl letsdubit_core::ports::TakeSink for Sink {
+    fn take(&self, line: &str, start_ms: u64, wav: &[u8]) -> std::io::Result<()> {
+        self.0.lock().unwrap().push((line.into(), start_ms, wav.to_vec()));
+        Ok(())
+    }
+}
+
+fn take_frames(codec: &TableCodec, from: u32, line: &str, file_id: u64, wav: &[u8]) -> Vec<RelayFrame> {
+    let mut v = vec![deliver(codec, from, &GameMessage::Take { line: line.into(), start_ms: 2100, file_id })];
+    for c in letsdubit_protocol::chunk::split(file_id, wav) {
+        v.push(RelayFrame::Deliver { from, payload: Payload::Chunk(c).encode() });
+    }
+    v
+}
+
+fn roles_now(codec: &TableCodec, e: &[Effect]) -> (bool, Vec<u32>) {
+    let Some(Effect::Send(f)) = e.last() else { panic!("nothing sent: {e:?}") };
+    let Some((Route::AllPlayers, GameMessage::LobbyState { roles, recording, .. })) = sent_message(codec, f) else { panic!() };
+    (recording, roles.iter().map(|r| r.kept).collect())
+}
+
+#[test]
+fn starting_recording_is_shared_with_everyone() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    assert!(!s.view().recording);
+    let e = s.start_recording();
+    assert!(s.view().recording);
+    assert!(roles_now(&codec, &e).0);
+}
+
+#[test]
+fn a_players_take_is_saved_and_counted_for_everyone() {
+    let codec = TableCodec::default();
+    let sink = Sink::default();
+    let mut s = party(&codec).with_takes(Box::new(sink.clone()));
+    s.assign("c1", Part::Player("Ola".into()));
+    s.start_recording();
+    let wav = vec![5u8; 400 * 1024];
+    let mut last = vec![];
+    for f in take_frames(&codec, 1, "2", 4, &wav) {
+        last = s.frame(f);
+    }
+    assert_eq!(*sink.0.lock().unwrap(), vec![("2".to_string(), 2100, wav)]);
+    assert_eq!(roles_now(&codec, &last).1, vec![1, 0, 0]);
+    assert_eq!(s.view().cast[0].kept, 1);
+}
+
+#[test]
+fn a_take_for_a_line_the_player_does_not_play_is_dropped() {
+    let codec = TableCodec::default();
+    let sink = Sink::default();
+    let mut s = party(&codec).with_takes(Box::new(sink.clone()));
+    s.assign("c1", Part::Player("Ola".into()));
+    s.start_recording();
+    for f in take_frames(&codec, 1, "3", 4, b"wav") {
+        s.frame(f);
+    }
+    assert!(sink.0.lock().unwrap().is_empty());
+    assert_eq!(s.view().cast[1].kept, 0);
+}
+
+#[test]
+fn the_hosts_own_kept_takes_count_too() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c2", Part::Host);
+    s.set_kept(vec!["3".into()]);
+    assert_eq!(s.view().cast[1].kept, 1);
+    s.kept("3", false);
+    assert_eq!(s.view().cast[1].kept, 0);
 }
