@@ -51,6 +51,8 @@ pub struct PlayerView {
     pub roles: Vec<Role>,
     /// Clips saved, per character name (DUB-10).
     pub clips: Vec<(String, u32)>,
+    /// The host started recording (DUB-12).
+    pub recording: bool,
 }
 
 /// A clip on its way: its line and the pieces so far.
@@ -80,6 +82,8 @@ pub struct PlayerSession<C: Codec + Clone> {
     incoming: BTreeMap<u64, Incoming>,
     /// Lines saved, per character name.
     saved: BTreeMap<String, BTreeSet<String>>,
+    recording: bool,
+    next_file: u64,
 }
 
 impl<C: Codec + Clone> PlayerSession<C> {
@@ -102,7 +106,22 @@ impl<C: Codec + Clone> PlayerSession<C> {
             clip_store: None,
             incoming: BTreeMap::new(),
             saved: BTreeMap::new(),
+            recording: false,
+            next_file: 1,
         }
+    }
+
+    /// Sends a kept take to the host: the announcement, then the pieces (DUB-12).
+    pub fn send_take(&mut self, line: &str, start_ms: u64, wav: Vec<u8>) -> Vec<Effect> {
+        if self.status != PlayerStatus::Joined {
+            return vec![];
+        }
+        let file_id = self.next_file;
+        self.next_file += 1;
+        let msg = GameMessage::Take { line: line.to_string(), start_ms, file_id };
+        let mut fx = vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Message(self.codec.encode(&msg)).encode() })];
+        fx.extend(letsdubit_protocol::chunk::split(file_id, &wav).into_iter().map(|c| Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Chunk(c).encode() })));
+        fx
     }
 
     /// Where clips from the host are kept (DUB-10); without it they are dropped.
@@ -138,6 +157,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             people: self.people.clone(),
             roles: self.roles.clone(),
             clips: self.saved.iter().map(|(k, v)| (k.clone(), v.len() as u32)).collect(),
+            recording: self.recording,
         }
     }
 
@@ -250,10 +270,11 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
             (PlayerStatus::Joined, RelayFrame::Deliver { from: HOST, payload }) => {
                 match Payload::decode(&payload) {
                     Ok(Payload::Message(bytes)) => match self.codec.decode(&bytes) {
-                        Some(GameMessage::LobbyState { host_name, players, roles }) => {
+                        Some(GameMessage::LobbyState { host_name, players, roles, recording }) => {
                             self.host_name = Some(host_name);
                             self.people = players;
                             self.roles = roles;
+                            self.recording = recording;
                         }
                         Some(GameMessage::Clip { line, character, lead_ms, file_id }) => {
                             self.incoming.insert(file_id, Incoming { line, character, lead_ms, pieces: None });

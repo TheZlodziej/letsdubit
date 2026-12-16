@@ -174,10 +174,16 @@ fn host_start(state: State<AppState>, relay: String) -> Result<(), String> {
     let p = with_default_web(state.profiles.load().map_err(|e| e.to_string())?.ok_or("Set up a profile first")?);
     // The relay picked in Host a party: the local server or the Online one (DUB-22).
     let relay = check_relay(&relay).map_err(|e| format!("Not a relay address: {e:?}"))?;
+    let (roots, party) = (state.projects_root.clone(), state.party_project.clone());
+    let root_now = state.projects_root.lock().unwrap().clone();
     state.host.act(move |s| {
         let mut fresh = HostSession::new(p.install_id, relay, p.name, JsonCodec).with_web_url(p.web_url);
         // The cast picked before hosting carries over (DUB-9).
         fresh.set_lines(s.lines().to_vec());
+        fresh.set_takes(Box::new(PartyTakes { root: roots, project: party.clone() }));
+        if let Some(p) = party.lock().unwrap().as_deref() {
+            fresh.set_kept(kept_lines(&ProjectFolder::new(root_now.clone()), p));
+        }
         fresh.set_cast(s.view().cast.into_iter().map(|c| c.character).collect());
         for c in s.view().cast {
             fresh.assign(&c.character.id, c.part);
@@ -210,11 +216,82 @@ fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>, project: Opti
                 .collect()
         })
         .unwrap_or_default();
+    let kept = project.as_deref().map(|p| kept_lines(&state.store(), p)).unwrap_or_default();
     *state.party_project.lock().unwrap() = project;
     state.host.act(move |s| {
         s.set_lines(lines);
+        s.set_kept(kept);
         s.set_cast(cast.into_iter().map(Into::into).collect())
     });
+}
+
+/// Recording starts for everyone (DUB-12).
+#[tauri::command]
+fn host_start_recording(state: State<AppState>) {
+    state.host.act(|s| s.start_recording());
+}
+
+/// The lines of the party's project that have a kept take (DUB-12).
+fn kept_lines(store: &ProjectFolder, project: &str) -> Vec<String> {
+    script_of(store, project)
+        .and_then(|sc| line_takes(store, project, &sc).map_err(TakeError::Io))
+        .map(|t| t.into_iter().filter(|l| l.state == letsdubit_core::take::LineState::Kept).map(|l| l.line).collect())
+        .unwrap_or_default()
+}
+
+/// Takes from players become kept takes of the party's project (DUB-12).
+struct PartyTakes {
+    root: Arc<Mutex<PathBuf>>,
+    project: Arc<Mutex<Option<String>>>,
+}
+
+impl letsdubit_core::ports::TakeSink for PartyTakes {
+    fn take(&self, line: &str, start_ms: u64, wav: &[u8]) -> std::io::Result<()> {
+        let id = self.project.lock().unwrap().clone().ok_or_else(|| std::io::Error::other("no party project"))?;
+        let store = ProjectFolder::new(self.root.lock().unwrap().clone());
+        let (samples, rate) = letsdubit_core::wav::mono16(wav)?;
+        let fail = |e: TakeError| std::io::Error::other(format!("{e:?}"));
+        let sc = script_of(&store, &id).map_err(fail)?;
+        save_take(&store, &id, &sc, line, start_ms, &samples, rate).map_err(fail)?;
+        keep_take(&store, &id, &sc, line).map_err(fail)?;
+        Ok(())
+    }
+}
+
+/// The clips the host sent this party: each line, its lead, and the file (DUB-10).
+#[tauri::command]
+fn player_clips(state: State<AppState>) -> Vec<serde_json::Value> {
+    let dir = state.data.join("clips");
+    let Ok(read) = std::fs::read_dir(&dir) else { return vec![] };
+    read.filter_map(|e| e.ok())
+        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+        .filter_map(|e| {
+            let v: serde_json::Value = serde_json::from_slice(&std::fs::read(e.path()).ok()?).ok()?;
+            let video = e.path().with_extension("mp4");
+            video.exists().then(|| {
+                serde_json::json!({
+                    "line": { "id": v["id"], "character": v["character"], "startMs": v["startMs"], "endMs": v["endMs"], "text": v["text"] },
+                    "leadMs": v["leadMs"],
+                    "url": video.to_string_lossy(),
+                })
+            })
+        })
+        .collect()
+}
+
+/// A kept take goes to the host (DUB-12): the body is the samples (32-bit
+/// floats, little-endian); the headers say which line, where it starts and the rate.
+#[tauri::command]
+fn player_send_take(state: State<AppState>, request: tauri::ipc::Request) -> Result<(), String> {
+    let header = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).map(str::to_string).ok_or(format!("Couldn't send the take: no {k}"));
+    let line = header("line")?;
+    let start_ms: u64 = header("start-ms")?.parse().map_err(|_| "Couldn't send the take: bad start".to_string())?;
+    let rate: u32 = header("rate")?.parse().map_err(|_| "Couldn't send the take: bad rate".to_string())?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Couldn't send the take: no sound".into()) };
+    let samples: Vec<f32> = bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    let wav = letsdubit_core::wav::encode_mono16(&samples, rate);
+    state.player.act(move |s| s.send_take(&line, start_ms, wav));
+    Ok(())
 }
 
 /// A clip starts this long before its line and ends this long after it (DUB-10).
@@ -276,6 +353,8 @@ fn host_view(state: State<AppState>) -> LobbyJson {
 /// Joins through the party server the player typed (DUB-24).
 fn player_join(state: State<AppState>, code: String, name: String, relay: String) -> Result<(), String> {
     let relay = check_relay(&relay).map_err(|e| format!("Not a relay address: {e:?}"))?;
+    // Clips are for one party (DUB-10).
+    let _ = std::fs::remove_dir_all(state.data.join("clips"));
     state.player.act(move |s| s.start(relay, code, name));
     Ok(())
 }
@@ -445,7 +524,13 @@ fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResul
 #[tauri::command]
 fn take_keep(state: State<AppState>, project: String, line: String) -> TakesResult {
     let store = state.store();
-    takes_answer(script_of(&store, &project).and_then(|s| keep_take(&store, &project, &s, &line)))
+    let answer = takes_answer(script_of(&store, &project).and_then(|s| keep_take(&store, &project, &s, &line)));
+    // The host's own takes count in everyone's progress (DUB-12).
+    if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
+        let kept = kept_lines(&store, &project);
+        state.host.act(move |s| s.set_kept(kept));
+    }
+    answer
 }
 
 #[tauri::command]
@@ -909,9 +994,17 @@ fn main() {
                 Some(dir) => dir.into(),
                 None => app.path().app_data_dir()?,
             };
+            let projects_root = std::fs::read_to_string(data.join("projects-folder.txt"))
+                .ok()
+                .map(|s| PathBuf::from(s.trim()))
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| data.join("projects"));
             let idle_host = HostSession::new(String::new(), String::new(), String::new(), JsonCodec);
             let (clip_jobs, clip_rx) = std::sync::mpsc::channel::<Vec<Wanted>>();
             let clip_jobs = Mutex::new(clip_jobs);
+            let roots = Arc::new(Mutex::new(projects_root.clone()));
+            let party_project: Arc<Mutex<Option<String>>> = Arc::default();
+            let idle_host = idle_host.with_takes(Box::new(PartyTakes { root: roots.clone(), project: party_project.clone() }));
             let (host, lobby) = spawn(app.handle(), idle_host, "lobby", move |s: &Host| {
                 let w = s.wanted();
                 if !w.is_empty() {
@@ -922,16 +1015,11 @@ fn main() {
             let idle_player = PlayerSession::new(String::new(), String::new(), String::new(), Device::Desktop, JsonCodec)
                 .with_clips(Box::new(ClipFolder::new(data.join("clips"))));
             let (player, player_view) = spawn(app.handle(), idle_player, "player", |s: &Player| PlayerJson::from(&s.view()));
-            let projects_root = std::fs::read_to_string(data.join("projects-folder.txt"))
-                .ok()
-                .map(|s| PathBuf::from(s.trim()))
-                .filter(|p| !p.as_os_str().is_empty())
-                .unwrap_or_else(|| data.join("projects"));
             // The editor plays each project's proxy.mp4 straight from its folder.
             let _ = app.asset_protocol_scope().allow_directory(&projects_root, true);
-            let roots = Arc::new(Mutex::new(projects_root));
+            // A player's clips from the host (DUB-10, DUB-12).
+            let _ = app.asset_protocol_scope().allow_directory(data.join("clips"), false);
             let maker = host.clone();
-            let party_project: Arc<Mutex<Option<String>>> = Arc::default();
             app.manage(AppState {
                 profiles: ProfileFile::in_folder(&data),
                 host,
@@ -960,6 +1048,9 @@ fn main() {
             local_server::defaults_relay,
             host_remove,
             host_set_cast,
+            host_start_recording,
+            player_clips,
+            player_send_take,
             host_assign,
             player_join,
             player_leave,

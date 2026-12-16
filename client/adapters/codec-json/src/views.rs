@@ -61,6 +61,8 @@ pub struct CastJson {
     part: PartJson,
     /// Clips of this character's lines sent to its player (DUB-10).
     clips: ClipsJson,
+    /// Lines with a kept take (DUB-12).
+    kept: u32,
 }
 
 #[derive(Serialize, Clone)]
@@ -85,6 +87,7 @@ pub struct LobbyJson {
     join_link: Option<String>,
     players: Vec<PersonJson>,
     cast: Vec<CastJson>,
+    recording: bool,
 }
 
 impl From<&LobbyView> for LobbyJson {
@@ -103,7 +106,9 @@ impl From<&LobbyView> for LobbyJson {
                     id: c.character.id.clone(),
                     part: (&c.part).into(),
                     clips: ClipsJson { sent: c.clips.sent, failed: c.clips.failed, total: c.clips.total },
+                    kept: c.kept,
                 }).collect(),
+            recording: v.recording,
         }
     }
 }
@@ -122,6 +127,7 @@ pub struct PlayerJson {
     people: Vec<PersonJson>,
     roles: Vec<RoleJson>,
     clips: Vec<HaveJson>,
+    recording: bool,
 }
 
 impl From<&PlayerView> for PlayerJson {
@@ -164,6 +170,7 @@ impl From<&PlayerView> for PlayerJson {
             people: v.people.iter().map(Into::into).collect(),
             roles: v.roles.iter().map(Into::into).collect(),
             clips: v.clips.iter().map(|(character, count)| HaveJson { character: character.clone(), count: *count }).collect(),
+            recording: v.recording,
         }
     }
 }

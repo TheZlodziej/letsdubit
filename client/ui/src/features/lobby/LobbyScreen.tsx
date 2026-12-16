@@ -31,6 +31,8 @@ interface Props {
   onCast?: (cast: CastCharacter[], project?: string) => void;
   /** Gives a character to someone (DUB-9). */
   onAssign?: (id: string, part: Part) => void;
+  /** Starts recording with the players (DUB-12). */
+  onStartRecording?: () => void;
 }
 
 /** A part as a select value, and back. */
@@ -200,8 +202,11 @@ export function LobbyScreen(props: Props) {
   const choosing = !alone && !!props.onAssign;
   const unplayed = cast ? cast.characters.filter((c) => partOf(c.id).kind === "nobody").length : 0;
   // Dubbing alone works (DUB-11); recording with players comes later.
-  const startWhy = !alone ? "Recording with players isn't built yet" : !picked ? "Pick a project first" : !cast ? undefined : !cast.lines.length ? "Find or add lines first" : undefined;
-  const startOk = alone && !!picked && !!cast && cast.lines.length > 0 && !!props.onDubAlone;
+  // With players (DUB-12): every character needs a part and every player all their clips.
+  const clipsIn = !!cast && cast.characters.every((c) => { const x = view.cast?.find((y) => y.id === c.id); return x?.part.kind !== "player" || !x.clips || x.clips.sent >= x.clips.total; });
+  const partyWhy = !picked ? "Pick a project first" : !cast ? "" : !cast.lines.length ? "Find or add lines first" : unplayed ? "Give every character a part first" : !clipsIn ? "Waiting for clips to reach the players" : undefined;
+  const startWhy = !alone ? (props.onStartRecording ? partyWhy : "Recording with players isn't built yet") : !picked ? "Pick a project first" : !cast ? undefined : !cast.lines.length ? "Find or add lines first" : undefined;
+  const startOk = alone ? !!picked && !!cast && cast.lines.length > 0 && !!props.onDubAlone : !!props.onStartRecording && partyWhy === undefined;
   // "Code copied" and the like go in the status bar for a few seconds.
   const [copied, setCopied] = useState("");
   useEffect(() => {
@@ -314,7 +319,7 @@ export function LobbyScreen(props: Props) {
                       : <><span aria-hidden="true" style={{ color: "var(--ok)" }}>✓ </span><span>Everyone has a part</span></>)}</span>}
         </div>
         <button type="button" className="btn pri" disabled={!startOk} title={startWhy}
-          onClick={() => picked && props.onDubAlone?.(picked)}><Icon name="mic" size={14} />{alone ? "Dub alone" : "Start recording"}</button>
+          onClick={() => { if (!picked) return; if (alone) props.onDubAlone?.(picked); else props.onStartRecording?.(); }}><Icon name="mic" size={14} />{alone ? "Dub alone" : "Start recording"}</button>
       </footer>
     </>
   );

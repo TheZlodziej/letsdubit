@@ -12,6 +12,8 @@ export interface RecordScreenProps {
   mic: MicPort;
   /** The microphone picked in Settings; null: the default one. */
   deviceId?: string | null;
+  /** A player in a party (DUB-12): each line plays from its own clip, which starts `leadMs` before the line. */
+  clips?: (line: string) => { url: string; leadMs: number } | null;
   /** Finish: back to the Lobby. */
   onDone: () => void;
   onSettings: () => void;
@@ -47,7 +49,7 @@ function StatusIcon({ state }: { state: TakeState }) {
 
 const offsetText = (ms: number) => `${ms < 0 ? "−" : "+"}${Math.abs(ms / 1000).toFixed(2)} s`;
 
-export function RecordScreen({ project, projects, takes, mic, deviceId = null, onDone, onSettings }: RecordScreenProps) {
+export function RecordScreen({ project, projects, takes, mic, deviceId = null, clips, onDone, onSettings }: RecordScreenProps) {
   const [lines, setLines] = useState<Line[] | null>(null);
   const [all, setAll] = useState<LineTake[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
@@ -78,10 +80,12 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
       setAll(t);
       setPicked(firstLine(t));
     });
-    projects.videoUrl(project.id).then((u) => live && setVideo(u), () => live && setNote("The playback copy is missing. Try again from Projects."));
-    projects.waveform(project.id).then((w) => live && setLoud(w), () => {});
+    if (!clips) {
+      projects.videoUrl(project.id).then((u) => live && setVideo(u), () => live && setNote("The playback copy is missing. Try again from Projects."));
+      projects.waveform(project.id).then((w) => live && setLoud(w), () => {});
+    }
     return () => { live = false; };
-  }, [project.id, projects, takes]);
+  }, [project.id, projects, takes, clips]);
 
   useEffect(() => {
     let live = true;
@@ -90,6 +94,14 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   }, [mic, deviceId]);
 
   const line = lines?.find((l) => l.id === picked) ?? null;
+  // Where the video's time 0 is in the project's time: the clip's start, or 0 for the whole video.
+  const baseOf = (id: string | null): number => {
+    const l = id ? lines?.find((x) => x.id === id) : null;
+    const k = l && clips ? clips(l.id) : null;
+    return l && k ? l.startMs - k.leadMs : 0;
+  };
+  const clipNow = clips && line ? clips(line.id) : null;
+  const src = clips ? clipNow?.url ?? null : video;
   const mine = all.find((t) => t.line === picked) ?? null;
   const hasTake = mine?.startMs != null;
   const c = line ? cue(line) : null;
@@ -103,7 +115,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     return () => { live = false; };
   }, [project.id, takes, picked, mine?.startMs, mine?.state]);
 
-  const seek = (ms: number) => { const v = player.current; if (v) v.currentTime = ms / 1000; setNow(ms); };
+  const base = useRef(0);
+  const seek = (ms: number) => { const v = player.current; if (v) v.currentTime = Math.max(0, (ms - base.current) / 1000); setNow(ms); };
 
   const halt = useCallback(() => {
     cancelAnimationFrame(frame.current);
@@ -118,11 +131,12 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     if (phaseRef.current !== "ready") stop();
     setPicked(id);
     setNote("");
+    base.current = baseOf(id);
     const l = lines?.find((x) => x.id === id);
     if (l) seek(l.startMs);
   };
   // Stand at the first line once the lines are in.
-  useEffect(() => { if (line && phaseRef.current === "ready") seek(line.startMs); }, [lines]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (line && phaseRef.current === "ready") { base.current = baseOf(line.id); seek(line.startMs); } }, [lines]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const offsetOf = (id: string) => offsets.current[id] ?? all.find((t) => t.line === id)?.offsetMs ?? 0;
 
@@ -144,7 +158,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   function loop() {
     const v = player.current;
     if (!v || !c) return;
-    const t = v.currentTime * 1000;
+    const t = v.currentTime * 1000 + base.current;
     setNow(t);
     const p = phaseRef.current;
     if (p === "count" && t >= c.recordMs) {
@@ -180,7 +194,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     frame.current = requestAnimationFrame(loop);
   }
 
-  const canRecord = micState === "allowed" && !!line && video != null;
+  const canRecord = micState === "allowed" && !!line && src != null;
   const record = () => { if (canRecord && phaseRef.current === "ready") start("count"); };
   const preview = () => { if (hasTake && phaseRef.current === "ready") start("preview"); };
 
@@ -270,7 +284,9 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
       <div className="rec-body">
         <main className="rec-main">
           <div className="stage rec-stage">
-            {video && <video ref={player} src={video} preload="auto" aria-label={`${project.name} video`} />}
+            {src && <video ref={player} src={src} preload="auto" aria-label={`${project.name} video`}
+              // A new clip loads from its start; stand at the line again.
+              onLoadedMetadata={() => { if (clips && line && phaseRef.current === "ready") seek(line.startMs); }} />}
             {count != null && <div className="rec-count"><span role="timer" aria-label="Countdown">{count}</span></div>}
             {phase === "rec" && <span className="rec-badge"><span aria-hidden="true" />REC</span>}
             {line && <span className="stage-subs"><span className="stage-sub">{line.text}</span></span>}

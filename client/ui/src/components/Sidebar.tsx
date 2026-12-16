@@ -14,6 +14,8 @@ interface Props {
   server?: boolean;
   /** Places that are off for now, with why (shown as the tooltip). */
   off?: Partial<Record<Place, string>>;
+  /** The party is recording: Record opens (DUB-12). */
+  recording?: boolean;
 }
 
 /** Below this the page needs the room more than the sidebar's labels (matches app.css). */
@@ -33,7 +35,7 @@ function Item({ place, label, icon, current, go, open, disabled = false, off }:
 }
 
 /** App sidebar from the canvas (H1, H4): library, the current party, settings. No connection status (DUB-22). */
-export function Sidebar({ current, go, party, library = true, server = false, off }: Props) {
+export function Sidebar({ current, go, party, library = true, server = false, off, recording = false }: Props) {
   // A phone-sized window starts with the sidebar collapsed (DUB-18: the browser player didn't fit).
   const [open, setOpen] = useState(() => typeof window === "undefined" || !window.matchMedia?.(NARROW).matches);
   const common = { current, go, open, off };
@@ -58,7 +60,7 @@ export function Sidebar({ current, go, party, library = true, server = false, of
         <>
           <div className="sbh"><span hidden={!open}>Party {party}</span></div>
           <Item place="lobby" label="Lobby" icon="lobby" {...common} />
-          <Item place="record" label="Record" icon="mic" disabled {...common} />
+          <Item place="record" label="Record" icon="mic" disabled={!recording} {...common} />
           <Item place="result" label="Result" icon="result" disabled {...common} />
         </>
       )}
