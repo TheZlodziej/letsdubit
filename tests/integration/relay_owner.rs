@@ -129,3 +129,21 @@ async fn stopping_closes_the_lobbies_and_the_connections() {
     assert_eq!(recv(&mut host).await, None);
     assert!(lines.lock().unwrap().iter().any(|l| l == "Server stopped"));
 }
+
+/// Found checking in the app: someone connected who hasn't sent anything yet
+/// stayed connected after Disconnect until the 30 s silence limit.
+#[tokio::test]
+async fn disconnecting_someone_who_has_not_spoken_closes_them_at_once() {
+    let (url, control, _) = start().await;
+    let mut quiet = connect(&url).await;
+    let mut people = control.people().await;
+    for _ in 0..50 {
+        if !people.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        people = control.people().await;
+    }
+    control.disconnect(people[0].id);
+    assert_eq!(recv(&mut quiet).await, None, "closed");
+}
