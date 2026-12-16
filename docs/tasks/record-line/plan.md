@@ -23,3 +23,7 @@ New dependencies: none.
 UI: only components and tokens on the canvas (P3 Record, now with `alone` and a mic-blocked state).
 Commit order: 1. core + adapter 2. desktop commands + tauri adapter 3. browser mic 4. Record screen + lobby.
 Deviations:
+- A take that can't be saved: the footer shows why and the screen goes back to Ready (Retake tries again); the design said Next line would retry.
+- Your take is drawn as a block from where it was recorded to the stop, not as its waveform (S3, backlog).
+- The Lobby still says "✕ No characters" before "✕ No lines"; with players it says recording with players isn't built yet.
+- Two test fixes in their own commits: a minus sign garbled on save, and the lobby test now gives the app takes and a mic.

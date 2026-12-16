@@ -6,7 +6,7 @@ Every request, newest first. Status is one of: **Done** (with the commit), **In 
 
 | Request | Status | Notes |
 | --- | --- | --- |
-| P3 Record on the design canvas: "Your lines" should be on the right | Done on the canvas; the app follows in phase 6 | record-line.test.tsx "Layout" (fails until the Record screen is built) |
+| P3 Record on the design canvas: "Your lines" should be on the right | Done | Canvas and app. record-line.test.tsx "Layout" (rec-recorded.png) |
 
 ## 16 Dec, 09:52 (Jakub, DUB-19)
 

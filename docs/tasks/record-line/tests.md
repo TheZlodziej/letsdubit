@@ -21,3 +21,5 @@ The new modules are stubs (`todo!`/`throw`, a blank RecordScreen) so every test 
 Jakub, 16 Dec afternoon ("Your lines should be on the right"): record-line "Layout"; canvas P3 Record changed the same way.
 
 Also: record-line "Couldn't save the take"; core_take "keeping_or_moving_needs_a_take_and_a_line"; projects.test.tsx lobby test now expects Dub alone on (it said recording isn't built yet).
+
+Checked in my copy of the app (16 Dec, fake mic): Three voices, Dub alone, R on line 1 (0:01.3): countdown, REC, auto-stop at 0:05.0; the take (3.66 s, started at 0:01.301) plays back; +0.10 s, Enter kept it, "1 of 10 kept"; after a restart the tick, the recorded line 2 and the +0.10 s were still there, and it opened on line 2. Your lines sits right of the video (rec-recording.png, rec-recorded.png). All 377 UI tests and the Rust tests pass.
