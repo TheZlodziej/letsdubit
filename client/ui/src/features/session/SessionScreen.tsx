@@ -38,10 +38,10 @@ export function SessionScreen({ view, script, hostName, onRecord }: Props) {
               <span role="cell"><span style={{ display: "inline-block", width: 14, height: 14, background: c.colour }} aria-hidden="true" /></span>
               <span role="cell" style={{ fontWeight: 500, color: "var(--text)" }}>{c.name}</span>
               <span role="cell">{who}</span>
-              <span role="cell" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span role="cell" style={{ display: "flex", alignItems: "center", gap: 8, paddingRight: 24 }}>
                 {part.kind !== "original" && <>
                   <progress max={of} value={kept} aria-label={`${c.name} lines kept`} style={{ flex: 1 }} />
-                  <span className="mono lbl">{kept} / {of}</span>
+                  <span className="mono lbl" style={{ flexShrink: 0, whiteSpace: "nowrap" }}>{kept} / {of}</span>
                 </>}
               </span>
               <span role="cell" className="lbl" style={status === "Done" ? { color: "var(--ok)" } : status === "Away" ? { color: "var(--warn)" } : undefined}>{status}</span>
