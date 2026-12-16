@@ -81,6 +81,8 @@ export interface HostPort {
   assign?(id: string, part: CastPart): Promise<void>;
   /** Recording starts for everyone (DUB-12). */
   startRecording?(): Promise<void>;
+  /** Recording ends for everyone: the host left Record (DUB-26). */
+  endRecording?(): Promise<void>;
   /** Leaves the party; nobody was in it (DUB-25). */
   leave?(): Promise<void>;
   /** Leaves the party and hosts it again on this server, with a new code (DUB-25). */
@@ -431,6 +433,8 @@ export interface TakesPort {
   later(project: string, line: string, on: boolean): Promise<LineTake[]>;
   /** Where the app can play the line's take from. */
   audioUrl(project: string, line: string): Promise<string>;
+  /** The take's loudness, 50 bytes a second (DUB-26). */
+  waveform?(project: string, line: string): Promise<Uint8Array>;
 }
 
 /** Where to host a party (DUB-22). */

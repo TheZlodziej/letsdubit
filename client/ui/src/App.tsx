@@ -22,6 +22,7 @@ import { JoinScreen } from "./features/join/JoinScreen";
 import { PlayerLobby, inLobby, useMic, usePlayer } from "./features/player";
 import { localUrl } from "./features/local-server/address";
 import { useBackNav } from "./components/useBackNav";
+import { ConfirmDialog } from "./components/ConfirmDialog";
 
 const SCHEME: Record<Theme, string> = { system: "light dark", light: "light", dark: "dark" };
 
@@ -66,6 +67,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // The project being dubbed alone (DUB-11).
   const [dubbing, setDubbing] = useState<Project | null>(null);
   const [leavingTo, setLeavingTo] = useState<Place | "quit" | null>(null);
+  // Leaving Record asks first (DUB-26).
+  const [leavingRecord, setLeavingRecord] = useState<Place | null>(null);
   // Where Settings' Back goes.
   const [before, setBefore] = useState<Place>("projects");
   // Back between views and the window's history (DUB-25); go is defined below the early return.
@@ -154,7 +157,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
             onEnd={platform.exporter ? () => go("result") : undefined} />
         : dubbing && platform.projects && platform.takes && platform.mic
         ? <RecordScreen key={dubbing.id} project={dubbing} projects={platform.projects} takes={platform.takes} mic={platform.mic}
-            deviceId={platform.micChoice?.load() ?? null} onDone={() => { if (partyRecording) setDubbing(null); else go(platform.exporter ? "result" : "lobby"); }} onSettings={() => go("settings")} />
+            deviceId={platform.micChoice?.load() ?? null} onDone={() => { if (partyRecording) setDubbing(null); else go(platform.exporter ? "result" : "lobby", true); }} onSettings={() => go("settings")}
+            onBack={partyRecording ? undefined : () => go("lobby")} />
         : null;
       break;
     case "result": {
@@ -198,8 +202,26 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     if (p === "settings" && place !== "settings") setBefore(place);
     setPlace(p === "host" ? "lobby" : p);
   };
-  // Settings or the editor with unsaved changes asks before you leave.
-  const go = (p: Place) => ((place === "settings" || editing) && unsaved && (p !== place || editing) ? setLeavingTo(p) : goNow(p));
+  // What leaving Record ends (DUB-26): your party's recording, the party you play in, or dubbing alone.
+  const recordEnds = place !== "record" ? null : playerRecording ? "player" : partyRecording ? "host" : dubbing ? "alone" : null;
+  // Settings or the editor with unsaved changes asks before you leave; so does Record (DUB-26).
+  const go = (p: Place, done = false) => {
+    if (recordEnds && !done && p !== "record" && p !== "result") return setLeavingRecord(p);
+    return (place === "settings" || editing) && unsaved && (p !== place || editing) ? setLeavingTo(p) : goNow(p);
+  };
+  const leaveRecord = () => {
+    const p = leavingRecord!;
+    setLeavingRecord(null);
+    if (recordEnds === "host") void platform.host?.endRecording?.();
+    if (recordEnds === "player") void platform.player?.leave();
+    setDubbing(null);
+    goNow(p);
+  };
+  const RECORD_ENDS = {
+    alone: { title: "Stop dubbing?", text: "A take you're recording is lost. Kept takes stay in the project.", yes: "Stop dubbing" },
+    host: { title: "End the recording?", text: "Recording ends for everyone in the party.", yes: "End the recording" },
+    player: { title: "Leave the party?", text: "The recording is still going on. You leave it and the party.", yes: "Leave the party" },
+  } as const;
   goRef.current = go;
   // The window's Close asks too (B2).
   const w = platform.window;
@@ -218,6 +240,11 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         // One party at a time (DUB-18): no hosting while in someone's party, no joining while hosting.
         off={{ ...(live ? { host: "Leave the party you joined first" } : {}), ...(inSession(lobby?.status) ? { join: "You're hosting a party" } : {}) }} />}>
       {content}
+      {leavingRecord && recordEnds && (
+        <ConfirmDialog title={RECORD_ENDS[recordEnds].title} yes={RECORD_ENDS[recordEnds].yes} no="Cancel" onYes={leaveRecord} onNo={() => setLeavingRecord(null)}>
+          {RECORD_ENDS[recordEnds].text}
+        </ConfirmDialog>
+      )}
       {leavingTo && (
         <LeaveDialog onStay={() => setLeavingTo(null)}
           onLeave={() => { const p = leavingTo; setLeavingTo(null); setUnsaved(false); if (p === "quit") platform.window?.close(); else goNow(p); }} />

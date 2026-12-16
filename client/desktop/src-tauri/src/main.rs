@@ -252,6 +252,12 @@ fn host_start_recording(state: State<AppState>) {
     state.host.act(|s| s.start_recording());
 }
 
+/// The host left Record: recording ends for everyone (DUB-26).
+#[tauri::command]
+fn host_end_recording(state: State<AppState>) {
+    state.host.act(|s| s.stop_recording());
+}
+
 /// The lines of the party's project that have a kept take (DUB-12).
 fn kept_lines(store: &ProjectFolder, project: &str) -> Vec<String> {
     script_of(store, project)
@@ -565,6 +571,19 @@ fn take_move(state: State<AppState>, project: String, line: String, offset_ms: i
 fn take_later(state: State<AppState>, project: String, line: String, on: bool) -> TakesResult {
     let store = state.store();
     takes_answer(script_of(&store, &project).and_then(|s| leave_for_later(&store, &project, &s, &line, on)))
+}
+
+/// The take's loudness, for its waveform (DUB-26).
+#[tauri::command]
+async fn take_waveform(state: State<'_, AppState>, project: String, line: String) -> Result<tauri::ipc::Response, String> {
+    let path = state.store().take_path(&project, &line).map_err(|e| e.to_string())?;
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        letsdubit_core::wav::read_mono16(&path).map(|(s, rate)| letsdubit_core::wav::peaks(&s, rate, letsdubit_core::project::WAVEFORM_PER_SECOND))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 /// Where the line's take is on disk, for the player.
@@ -1094,7 +1113,7 @@ fn main() {
             player_view,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder,
             speech_model, speech_model_download, speech_model_remove, speech_model_choose, speech_model_add, speech_stop, project_stop,
-            takes_list, take_save, take_keep, take_move, take_later, take_path
+            takes_list, take_save, take_keep, take_move, take_later, take_path, take_waveform, host_end_recording
         ])
         .build(tauri::generate_context!())
         .expect("failed to start Let's dub it!");

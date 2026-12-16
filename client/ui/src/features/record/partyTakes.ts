@@ -1,5 +1,6 @@
 // A player's takes in a party (DUB-12): kept in memory; a kept take goes to the host.
 import type { LineTake, Recording, TakeState, TakesPort } from "../../ports";
+import { peaks } from "./peaks";
 
 interface Row { state: TakeState; startMs: number | null; offsetMs: number; rec: Recording | null; url: string | null }
 
@@ -61,6 +62,13 @@ export class PartyTakes implements TakesPort {
     const r = this.row(line);
     r.state = on ? "later" : r.rec ? "recorded" : "todo";
     return this.all();
+  }
+
+  /** The take's loudness, from the recording kept in memory (DUB-26). */
+  async waveform(_project: string, line: string) {
+    const r = this.row(line);
+    if (!r.rec) throw new Error("Record the line first");
+    return peaks(r.rec);
   }
 
   async audioUrl(_project: string, line: string) {

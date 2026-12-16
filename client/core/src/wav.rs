@@ -67,6 +67,19 @@ pub fn read_mono16(path: &std::path::Path) -> io::Result<(Vec<f32>, u32)> {
     mono16(&std::fs::read(path)?)
 }
 
+/// Loudness, `per_second` bytes a second: the loudest sample of each step, 0 to 255 (DUB-26: your take's waveform).
+pub fn peaks(samples: &[f32], rate: u32, per_second: u32) -> Vec<u8> {
+    let step = rate as f64 / per_second.max(1) as f64;
+    let n = (samples.len() as f64 / step).ceil() as usize;
+    (0..n)
+        .map(|i| {
+            let (a, b) = (((i as f64) * step).round() as usize, (((i + 1) as f64) * step).round().min(samples.len() as f64) as usize);
+            let top = samples[a.min(b)..b].iter().fold(0f32, |m, s| m.max(s.abs()));
+            (top.min(1.0) * 255.0).round() as u8
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -106,5 +119,16 @@ mod tests {
         assert!(mono16(&wav(1, 8, &[0])).is_err());
         assert!(mono16(b"RIFF....WAVX").is_err());
         assert!(mono16(b"").is_err());
+    }
+
+    #[test]
+    fn peaks_are_the_loudest_sample_of_each_step() {
+        let mut s = vec![0f32; 48_000];
+        s[24_000..].fill(-0.5);
+        let p = peaks(&s, 48_000, 50);
+        assert_eq!(p.len(), 50);
+        assert_eq!(p[0], 0);
+        assert_eq!(p[49], 128);
+        assert!(peaks(&[], 48_000, 50).is_empty());
     }
 }
