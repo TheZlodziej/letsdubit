@@ -368,7 +368,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
       }
       if (cuts.length) {
         const parts = partsWithout(live.clip?.parts ?? [[0, lengthMs]], cuts);
-        if (!parts.length) throw "That would cut out the whole video. Keep at least 1 second.";
+        if (!parts.length) throw "That would delete the whole video. Keep at least 1 second.";
         await recut(parts);
       } else setStatus("Saved");
     } catch (err) {
@@ -477,7 +477,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
               return (
                 <div key={l.id} role="option" tabIndex={-1} aria-selected={l.id === selLine} data-line={l.id} data-ticked={ticked.includes(l.id) || undefined} className="ed-row" style={{ gridTemplateColumns: LINE_COLS }}
                   data-cut={fate === null ? "gone" : fate ? "short" : undefined}
-                  title={fate === null ? "In a part marked to cut out: removed when you save" : fate ? `Shortened to ${clock(fate[0])}–${clock(fate[1])} when you save (it crosses a cut)` : undefined}
+                  title={fate === null ? "In a part marked to delete: removed when you save" : fate ? `Shortened to ${clock(fate[0])}–${clock(fate[1])} when you save (it crosses a deleted part)` : undefined}
                   onClick={(e) => { if (e.ctrlKey || e.metaKey) tick(l); else if (e.shiftKey) tickTo(l); else { setTicked([]); pick(l); } }}>
                   <input type="checkbox" className="tick" aria-label={`Tick line ${n}`} checked={ticked.includes(l.id)}
                     onClick={(e) => e.stopPropagation()} onChange={() => tick(l)} />
@@ -542,7 +542,7 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
       <div style={{ height: `min(${sizes.tl}px, 30vh)`, flexShrink: 0, display: "flex", minHeight: 0 }}>
         <Timeline script={script} lengthMs={lengthMs} timeMs={time} selected={selLine} waveform={wave} cuts={cuts}
           act={{
-          cutOut: (span) => { markCuts(joined([...cutsRef.current, span])); setStatus(`Marked ${clock(span[0])} to ${clock(span[1])} to cut out. It's cut when you save.`); },
+          cutOut: (span) => { markCuts(joined([...cutsRef.current, span])); setStatus(`Marked ${clock(span[0])} to ${clock(span[1])} to delete. It's deleted when you save.`); },
           keepPart: (i) => { markCuts(cutsRef.current.filter((_, j) => j !== i)); setStatus("Brought the part back"); },
           seek, select: pick, change, addAt, play: playLine, split, mergeNext, remove,
           renameCharacter: (c) => { setSelChar(c.id); setRenaming(c.id); },
@@ -561,11 +561,11 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
         <button type="button" className="btn pri" disabled={!unsaved || saving || recutting} onClick={() => void save()}>Save</button>
       </footer>
       {askCut && (
-        <ConfirmDialog title={cuts.length === 1 ? "Cut this part out of the video?" : `Cut ${cuts.length} parts out of the video?`} yes="Cut and save" no="Cancel"
+        <ConfirmDialog title={cuts.length === 1 ? "Delete this part of the video?" : `Delete ${cuts.length} parts of the video?`} yes="Delete and save" no="Cancel"
           onYes={() => void save(true)} onNo={() => setAskCut(false)}>
           This can't be undone.
-          {gone.length > 0 && <span className="confirm-more" data-gone>{gone.length === 1 ? `Line ${numbers(gone)} is in a cut part and will be removed.` : `Lines ${numbers(gone)} are in cut parts and will be removed.`}</span>}
-          {shortened.length > 0 && <span className="confirm-more" data-short>{shortened.length === 1 ? `Line ${numbers(shortened)} crosses a cut and will be shortened.` : `Lines ${numbers(shortened)} cross a cut and will be shortened.`}</span>}
+          {gone.length > 0 && <span className="confirm-more" data-gone>{gone.length === 1 ? `Line ${numbers(gone)} is in a deleted part and will be removed.` : `Lines ${numbers(gone)} are in deleted parts and will be removed.`}</span>}
+          {shortened.length > 0 && <span className="confirm-more" data-short>{shortened.length === 1 ? `Line ${numbers(shortened)} crosses a deleted part and will be shortened.` : `Lines ${numbers(shortened)} cross a deleted part and will be shortened.`}</span>}
         </ConfirmDialog>
       )}
       {askingMany && (

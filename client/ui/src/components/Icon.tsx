@@ -21,6 +21,10 @@ const paths = {
   video: (<><rect x="3" y="6" width="13" height="12" /><path d="M16 10.5l5-3v9l-5-3" /></>),
   back: <path d="M15 5l-7 7 7 7" />,
   redo: (<><path d="M19 4v5h-5" /><path d="M19 9a7.5 7.5 0 1 0 1 6" /></>),
+  // Deleting part of the video (Jakub, 16 Dec): the kept video is the box, the deleted part the cross.
+  "delete-middle": (<><rect x="2" y="6" width="5" height="12" /><rect x="17" y="6" width="5" height="12" /><path d="M9.5 8.5l5 7M14.5 8.5l-5 7" /></>),
+  "delete-start": (<><path d="M2 8.5l5 7M7 8.5l-5 7" /><rect x="10" y="6" width="12" height="12" /></>),
+  "delete-end": (<><rect x="2" y="6" width="12" height="12" /><path d="M17 8.5l5 7M22 8.5l-5 7" /></>),
   undo: (<><path d="M5 4v5h5" /><path d="M5 9a7.5 7.5 0 1 1 -1 6" /></>),
   edit: (<><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13 7l4 4" /></>),
   // Rename: a text box with a cursor (Edit is the pencil).

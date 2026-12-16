@@ -802,16 +802,16 @@ describe("Feedback, 16 Dec night", () => {
     await openEditor(structuredClone(SCRIPT));
     pick(2, 7);
     fireEvent.contextMenu(track("Unassigned"), { clientX: 3 * 40 });
-    expect(screen.getByRole("menuitem", { name: "Cut out 0:02.0 to 0:07.0" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Delete 0:02.0 to 0:07.0" })).toBeTruthy();
     fireEvent.keyDown(document.body, { key: "Escape" });
     // Right-click the block of a line inside it (Bolt's, 4 to 6.5 s), then cut from there.
     track("Bolt");
     fireEvent.contextMenu(screen.getByRole("button", { name: /^Line at 0:04.0/ }), { clientX: 5 * 40 });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Cut out 0:02.0 to 0:07.0" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete 0:02.0 to 0:07.0" }));
     expect(document.querySelectorAll(".tl-cut")).toHaveLength(1);
     // Outside the picked part there's no Cut out.
     fireEvent.contextMenu(track("Unassigned"), { clientX: 15 * 40 });
-    expect(screen.queryByRole("menuitem", { name: /^Cut out/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /^Delete/ })).toBeNull();
   });
 
   it("\"Remove cut clip button from video preview\"", async () => {
@@ -874,7 +874,7 @@ describe("Right-click anywhere on the tracks (Jakub, 16 Dec)", () => {
     fireEvent(lane, ev);
     expect(ev.defaultPrevented).toBe(true);
     const items = within(screen.getByRole("menu", { name: "Timeline actions" })).getAllByRole("menuitem").map((m) => m.textContent);
-    expect(items[0]).toBe("Cut out 0:02.0 to 0:06.0");
+    expect(items[0]).toBe("Delete 0:02.0 to 0:06.0");
     expect(items).toContain("Add line here for Bolt");
   });
 

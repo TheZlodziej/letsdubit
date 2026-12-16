@@ -30,9 +30,9 @@ function cutOnTimeline(from: number, to: number) {
   ev("pointerdown", from * 40);
   ev("pointermove", to * 40);
   ev("pointerup", to * 40);
-  fireEvent.click(within(screen.getByRole("region", { name: "Timeline" })).getByRole("button", { name: /^Cut out / }));
+  fireEvent.click(within(screen.getByRole("region", { name: "Timeline" })).getByRole("button", { name: /^Delete \d/ }));
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  fireEvent.click(screen.getByRole("button", { name: "Cut and save" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete and save" }));
 }
 
 describe("Line editor: a failed cut (DUB-18 review)", () => {

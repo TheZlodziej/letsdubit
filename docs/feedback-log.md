@@ -2,6 +2,13 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, 02:28 (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| Call cutting "Delete", with 3 icons (middle, from the start, from the end) | Done | All wording in the editor (menus, timeline button, status, confirm dialog, tooltips). New icons delete-middle, delete-start, delete-end. clip-cut.test.tsx "Delete, not cut" (delete-menu.png) |
+| No Move playhead here inside a selected area | Done | Also left out inside a deleted part. Same test; checked in my app |
+
 ## 16 Dec, 02:23 (Jakub, DUB-19)
 
 | Request | Status | Notes |

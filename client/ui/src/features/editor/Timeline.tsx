@@ -174,11 +174,13 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
   const cutItems = (ms: number): MenuItem[] => {
     if (!act.cutOut) return [];
     const items: MenuItem[] = [];
-    if (range && range[0] <= ms && ms <= range[1]) items.push({ label: `Cut out ${clock(range[0])} to ${clock(range[1])}`, icon: "split", onSelect: () => cutRange() });
+    if (range && range[0] <= ms && ms <= range[1]) items.push({ label: `Delete ${clock(range[0])} to ${clock(range[1])}`, icon: "delete-middle", onSelect: () => cutRange() });
     const inCut = cuts.findIndex(([a, b]) => a <= ms && ms <= b);
     if (inCut >= 0) items.push({ label: "Undo delete", icon: "undo", onSelect: () => act.keepPart?.(inCut) });
     return items;
   };
+  // No Move playhead inside the picked part or a deleted one (Jakub, 16 Dec).
+  const movable = (ms: number) => !(range && range[0] <= ms && ms <= range[1]) && !cuts.some(([a, b]) => a <= ms && ms <= b);
   const lineMenu = (e: React.MouseEvent, l: Line) => {
     e.preventDefault();
     e.stopPropagation();
@@ -201,7 +203,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
       x: e.clientX, y: e.clientY, label: "Timeline actions", items: [
         ...cutItems(ms),
         { label: `Add line here${lane.id ? ` for ${lane.name}` : ""}`, icon: "plus", onSelect: () => act.addAt(lane.id, ms), disabled: lengthMs < 200 },
-        { label: "Move playhead here", icon: "pin", onSelect: () => act.seek(ms) },
+        ...(movable(ms) ? [{ label: "Move playhead here", icon: "pin" as const, onSelect: () => act.seek(ms) }] : []),
       ],
     });
   };
@@ -249,7 +251,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
     setMenu({
       x: e.clientX, y: e.clientY, label: "Timeline actions", items: [
         ...cutItems(ms),
-        { label: "Move playhead here", icon: "pin", onSelect: () => act.seek(ms) },
+        ...(movable(ms) ? [{ label: "Move playhead here", icon: "pin" as const, onSelect: () => act.seek(ms) }] : []),
       ],
     });
   };
@@ -261,11 +263,11 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
     const inCut = cuts.findIndex(([a, b]) => a <= ms && ms <= b);
     const items: MenuItem[] = [];
     if (inCut >= 0) items.push({ label: "Undo delete", icon: "undo", onSelect: () => act.keepPart?.(inCut) });
-    if (range) items.push({ label: `Cut out ${clock(range[0])} to ${clock(range[1])}`, icon: "split", onSelect: cutRange });
+    if (range) items.push({ label: `Delete ${clock(range[0])} to ${clock(range[1])}`, icon: "delete-middle", onSelect: cutRange });
     items.push(
-      { label: "Cut from the start to here", icon: "split", onSelect: () => act.cutOut?.([0, ms]), disabled: ms < 1000 },
-      { label: "Cut from here to the end", icon: "split", onSelect: () => act.cutOut?.([ms, lengthMs]), disabled: lengthMs - ms < 1000 },
-      { label: "Move playhead here", icon: "pin", onSelect: () => act.seek(ms) },
+      { label: "Delete from the start to here", icon: "delete-start", onSelect: () => act.cutOut?.([0, ms]), disabled: ms < 1000 },
+      { label: "Delete from here to the end", icon: "delete-end", onSelect: () => act.cutOut?.([ms, lengthMs]), disabled: lengthMs - ms < 1000 },
+      ...(movable(ms) ? [{ label: "Move playhead here", icon: "pin" as const, onSelect: () => act.seek(ms) }] : []),
     );
     setMenu({ x: e.clientX, y: e.clientY, label: "Video", items });
   };
@@ -285,8 +287,8 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
         )}
         {act.cutOut && pickedCut === null && (
           <button type="button" className="tb" disabled={!range} onClick={cutRange} style={{ marginLeft: 12 }}
-            title={range ? "Mark this part to cut out of the video when you save (Delete)" : "Drag across the Original track to pick a part of the video"}>
-            <Icon name="split" />{range ? `Cut out ${clock(range[0])}–${clock(range[1])}` : "Cut out"}
+            title={range ? "Mark this part to delete from the video when you save (Delete key)" : "Drag across the Original track to pick a part of the video"}>
+            <Icon name="delete-middle" />{range ? `Delete ${clock(range[0])}–${clock(range[1])}` : "Delete"}
           </button>
         )}
         <span style={{ flex: 1 }} />
@@ -312,7 +314,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
           <div className="tl-lane" data-lane="Original">
             <span className="tl-label" style={{ color: "var(--muted)", fontWeight: 400 }}>Original</span>
             <div data-original style={{ position: "relative", width, cursor: act.cutOut ? "text" : undefined, touchAction: "none" }}
-              title={act.cutOut ? "Drag to pick a part of the video to cut out" : undefined}
+              title={act.cutOut ? "Drag to pick a part of the video to delete" : undefined}
               onPointerDown={(e) => {
                 if (e.button !== 0 || !act.cutOut) return;
                 const ms = msAt(e.clientX, e.currentTarget);
@@ -367,7 +369,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
           })}
           {cuts.map(([a, b], i) => (
             <span key={`cut${i}`} className="tl-cut" data-cut={i} data-picked={pickedCut === i || undefined} style={{ left: LABEL + x(a), width: Math.max(2, x(b - a)) }}
-              title={`${clock(a)} to ${clock(b)} will be cut out. Click it on the Original track to bring it back.`} />
+              title={`${clock(a)} to ${clock(b)} will be deleted. Click it on the Original track to undo that.`} />
           ))}
           {range && <span className="tl-range" data-range style={{ left: LABEL + x(range[0]), width: Math.max(2, x(range[1] - range[0])) }} />}
           <span aria-hidden="true" data-playhead className="tl-head" style={{ left: LABEL + x(timeMs) }} />

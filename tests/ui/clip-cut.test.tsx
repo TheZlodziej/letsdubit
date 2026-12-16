@@ -72,15 +72,15 @@ describe("Cutting on the timeline (Jakub, 15 Dec evening)", () => {
   it("\"just add cutting option on the timeline (and let me remove parts of the video)\": drag on Original, Cut out, Save", async () => {
     const d = await editor(pilot);
     const tl = screen.getByRole("region", { name: "Timeline" });
-    expect((within(tl).getByRole("button", { name: "Cut out" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(tl).getByRole("button", { name: "Delete" }) as HTMLButtonElement).disabled).toBe(true);
     drag(10, 20);
-    fireEvent.click(within(tl).getByRole("button", { name: "Cut out 0:10.0–0:20.0" }));
+    fireEvent.click(within(tl).getByRole("button", { name: "Delete 0:10.0–0:20.0" }));
     expect(tl.querySelectorAll("[data-cut]")).toHaveLength(1);
     // A second part, cut with the Delete key.
     drag(40, 50);
     fireEvent.keyDown(document.body, { key: "Delete" });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cut and save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete and save" }));
     await waitFor(() => expect(d.projects.recuts).toEqual([{ id: "p", parts: [[0, 10_000], [20_000, 40_000], [50_000, 60_000]] }]));
   });
 
@@ -89,13 +89,13 @@ describe("Cutting on the timeline (Jakub, 15 Dec evening)", () => {
     const o = document.querySelector("[data-original]") as HTMLElement;
     o.getBoundingClientRect = () => ({ left: 0, right: 2400, top: 0, bottom: 28, width: 2400, height: 28, x: 0, y: 0, toJSON() {} });
     fireEvent.contextMenu(o, { clientX: 5 * 40 });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Cut from the start to here" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete from the start to here" }));
     fireEvent.contextMenu(o, { clientX: 55 * 40 });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Cut from here to the end" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete from here to the end" }));
     fireEvent.contextMenu(o, { clientX: 2 * 40 });
     fireEvent.click(screen.getByRole("menuitem", { name: "Undo delete" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cut and save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete and save" }));
     await waitFor(() => expect(d.projects.recuts[0].parts).toEqual([[0, 55_000]]));
   });
 
@@ -133,7 +133,7 @@ describe("Cutting, round 2 (Jakub, 15 Dec evening)", () => {
     ev("pointerdown", from * 40);
     ev("pointermove", to * 40);
     ev("pointerup", to * 40);
-    fireEvent.click(within(screen.getByRole("region", { name: "Timeline" })).getByRole("button", { name: /^Cut out / }));
+    fireEvent.click(within(screen.getByRole("region", { name: "Timeline" })).getByRole("button", { name: /^Delete \d/ }));
   };
   const rows = () => within(screen.getByRole("listbox", { name: "Lines" })).getAllByRole("option");
 
@@ -143,12 +143,12 @@ describe("Cutting, round 2 (Jakub, 15 Dec evening)", () => {
     expect(screen.queryByRole("button", { name: /^Apply/ })).toBeNull();
     expect(document.querySelector(".footer-status [role=status]")!.textContent).toContain("Not saved");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    const ask = screen.getByRole("alertdialog", { name: "Cut this part out of the video?" });
+    const ask = screen.getByRole("alertdialog", { name: "Delete this part of the video?" });
     expect(ask.textContent).toContain("This can't be undone.");
     fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
     expect(d.projects.recuts).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cut and save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete and save" }));
     await waitFor(() => expect(d.projects.recuts).toEqual([{ id: "p", parts: [[0, 10_000], [20_000, 60_000]] }]));
     // Still in the editor, covered while the new video is made, then it loads again.
     expect(await screen.findByText("Making the video without the cut parts")).toBeTruthy();
@@ -170,8 +170,8 @@ describe("Cutting, round 2 (Jakub, 15 Dec evening)", () => {
     expect(c.getAttribute("data-cut")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     const ask = screen.getByRole("alertdialog");
-    expect(ask.querySelector("[data-gone]")!.textContent).toBe("Line 1 is in a cut part and will be removed.");
-    expect(ask.querySelector("[data-short]")!.textContent).toBe("Line 2 crosses a cut and will be shortened.");
+    expect(ask.querySelector("[data-gone]")!.textContent).toBe("Line 1 is in a deleted part and will be removed.");
+    expect(ask.querySelector("[data-short]")!.textContent).toBe("Line 2 crosses a deleted part and will be shortened.");
     expect(afterCuts(11_000, 13_000, [[10_000, 20_000]])).toBeNull();
     expect(afterCuts(5_000, 25_000, [[10_000, 20_000]])).toEqual([5_000, 10_000]);
     expect(afterCuts(18_000, 25_000, [[10_000, 20_000]])).toEqual([20_000, 25_000]);
@@ -253,5 +253,37 @@ describe("Undo delete, and clicks on a removed part (Jakub, 16 Dec)", () => {
     const item = screen.getByRole("menuitem", { name: "Undo delete" });
     expect(item.querySelector("svg")!.innerHTML).toContain("M5 4v5h5");
     expect(within(tl).getByRole("button", { name: "Undo delete 0:10.0–0:20.0" }).querySelector("svg")!.innerHTML).toContain("M5 4v5h5");
+  });
+});
+
+describe("Delete, not cut (Jakub, 16 Dec)", () => {
+  const pilot: Project = { id: "p", name: "Pilot", lengthMs: 60_000, editedMs: Date.now(), state: "ready", percent: null };
+
+  it("\"Instead of cut call it Delete and do 3 different icons\" (middle, from the start, from the end), and \"When selected an area, there shouldnt be an option to move playhead there\"", async () => {
+    await editor(pilot);
+    const tl = screen.getByRole("region", { name: "Timeline" });
+    const o = tl.querySelector("[data-original]") as HTMLElement;
+    for (const el of tl.querySelectorAll("[data-original], [data-track]")) (el as HTMLElement).getBoundingClientRect = () => ({ left: 0, right: 2400, top: 0, bottom: 28, width: 2400, height: 28, x: 0, y: 0, toJSON() {} });
+    const ev = (type: string, x: number) => fireEvent(o, new MouseEvent(type, { bubbles: true, clientX: x * 40, button: 0, buttons: type === "pointerup" ? 0 : 1 }));
+    ev("pointerdown", 10); ev("pointermove", 20); ev("pointerup", 20);
+    fireEvent.contextMenu(o, { clientX: 15 * 40 });
+    const menu = screen.getByRole("menu");
+    const items = within(menu).getAllByRole("menuitem");
+    expect(items.map((m) => m.textContent)).toEqual(["Delete 0:10.0 to 0:20.0", "Delete from the start to here", "Delete from here to the end"]);
+    expect(menu.textContent).not.toMatch(/\bcut\b/i);
+    // Three different icons.
+    const icons = items.map((m) => m.querySelector("svg")!.innerHTML);
+    expect(new Set(icons).size).toBe(3);
+    fireEvent.keyDown(window, { key: "Escape" });
+    // Outside the picked part, Move playhead is still offered.
+    fireEvent.contextMenu(o, { clientX: 40 * 40 });
+    expect(screen.getByRole("menuitem", { name: "Move playhead here" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    // The same on a character's track inside the picked part.
+    fireEvent.contextMenu(tl.querySelector("[data-track]")!, { clientX: 15 * 40 });
+    expect(screen.queryByRole("menuitem", { name: "Move playhead here" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Delete 0:10.0 to 0:20.0" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(within(tl).getByRole("button", { name: "Delete 0:10.0–0:20.0" })).toBeTruthy();
   });
 });
