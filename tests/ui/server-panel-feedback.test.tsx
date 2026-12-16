@@ -58,9 +58,10 @@ describe("Local server tab, second round (DUB-25)", () => {
     expect(Number(bar.getAttribute("aria-valuenow"))).toBeGreaterThan(380);
   });
 
-  it("has a splitter between the server settings and the log", async () => {
+  // The settings moved to the right pane and the log fills the main one (Jakub, 16 Dec 23:32).
+  it("has no splitter above the log any more", async () => {
     await openServerTab(hostingDesktop());
-    expect(screen.getByRole("separator", { name: "Resize server settings" })).toBeTruthy();
+    expect(screen.queryByRole("separator", { name: "Resize server settings" })).toBeNull();
   });
 
   it("the status has its own icon for running and stopped", async () => {
