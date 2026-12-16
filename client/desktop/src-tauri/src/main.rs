@@ -5,6 +5,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod dto;
+mod local_server;
 
 use dto::{DraftDto, ProfileDto, ProjectDto, ScriptDto};
 use dubparty_codec_json::views::{LobbyJson, PlayerJson};
@@ -14,7 +15,7 @@ use dubparty_core::player::PlayerSession;
 use dubparty_core::ports::{ProfileStore, ProjectStore};
 use dubparty_core::script::{save_script, SaveScriptError, Script, ScriptError};
 use dubparty_core::take::{keep_take, leave_for_later, line_takes, move_take, save_take, TakeError};
-use dubparty_core::profile::{new_computer_id, save_profile, Profile, SaveError};
+use dubparty_core::profile::{check_relay, new_computer_id, save_profile, Profile, SaveError};
 use dubparty_core::clip::ClipError;
 use dubparty_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
 use dubparty_ffmpeg::Ffmpeg;
@@ -163,10 +164,12 @@ fn profile_new_id(state: State<AppState>) -> Result<ProfileDto, String> {
 }
 
 #[tauri::command]
-fn host_start(state: State<AppState>) -> Result<(), String> {
+fn host_start(state: State<AppState>, relay: String) -> Result<(), String> {
     let p = with_default_web(state.profiles.load().map_err(|e| e.to_string())?.ok_or("Set up a profile first")?);
+    // The relay picked in Host a party: the local server or the Online one (DUB-22).
+    let relay = check_relay(&relay).map_err(|e| format!("Not a relay address: {e:?}"))?;
     state.host.act(move |s| {
-        let mut fresh = HostSession::new(p.install_id, p.relay_url, p.name, JsonCodec).with_web_url(p.web_url);
+        let mut fresh = HostSession::new(p.install_id, relay, p.name, JsonCodec).with_web_url(p.web_url);
         let fx = fresh.host();
         // Only start over when no party is running; host() is a no-op otherwise.
         if !fx.is_empty() {
@@ -836,6 +839,7 @@ fn main() {
                 speech_downloading: Arc::default(),
                 stopping: Arc::default(),
             });
+            app.manage(local_server::LocalServer::default());
             Ok(())
         })
         .plugin(tauri_plugin_dialog::init())
@@ -843,6 +847,9 @@ fn main() {
             profile_load, profile_save, profile_new_id,
             host_start,
             host_view,
+            local_server::server_status, local_server::server_start, local_server::server_stop,
+            local_server::server_disconnect, local_server::server_logs, local_server::server_clear_logs,
+            local_server::defaults_relay,
             host_remove,
             player_join,
             player_leave,
