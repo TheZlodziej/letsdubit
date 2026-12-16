@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import "./tokens/tokens.css";
 import "./components/app.css";
-import type { Hosting, LobbyView, Platform, Profile, ProfileDraft, Project, Theme } from "./ports";
+import type { CastCharacter, CastPart, Hosting, LobbyView, Platform, Profile, ProfileDraft, Project, Theme } from "./ports";
 import { StartScreen } from "./features/start/StartScreen";
 import { SetupWizard } from "./features/setup/SetupWizard";
 import { TitleBar } from "./components/TitleBar";
@@ -40,6 +40,11 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
 
   // Where to host (DUB-22); remembered on this computer.
   const [hostMode, setHostMode] = useState<Hosting>(() => platform.hosting?.load() ?? "alone");
+  // Who plays what (DUB-9): the host session keeps it, before and during a party.
+  const castTo = platform.host;
+  const onCast = useCallback((c: CastCharacter[]) => void castTo?.setCast?.(c), [castTo]);
+  const onAssign = useCallback((id: string, part: CastPart) => void castTo?.assign?.(id, part), [castTo]);
+  const castProps = castTo?.assign ? { onCast, onAssign } : {};
   // The build's online relay, for Use online and as the first party server to try (DUB-24).
   const [online, setOnline] = useState<string | null>(null);
   useEffect(() => {
@@ -103,10 +108,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         : hosting
           ? <LobbyScreen view={hosting} profile={profile} clipboard={platform.clipboard} onHost={host}
               onRemove={(peer) => void platform.host?.remove(peer)}
-              projects={platform.projects} project={partyProject} onProject={setPartyProject} onDubAlone={dubAlone} {...hostingProps} />
+              projects={platform.projects} project={partyProject} onProject={setPartyProject} onDubAlone={dubAlone} {...hostingProps} {...castProps} />
           : <LobbyScreen view={{ status: "idle", code: null, joinLink: null, players: [] }} profile={profile} clipboard={platform.clipboard} onHost={host}
               onRemove={() => {}}
-              projects={platform.projects} project={partyProject} onProject={setPartyProject} onDubAlone={dubAlone} {...hostingProps} />;
+              projects={platform.projects} project={partyProject} onProject={setPartyProject} onDubAlone={dubAlone} {...hostingProps} {...castProps} />;
       break;
     case "record":
       content = dubbing && platform.projects && platform.takes && platform.mic

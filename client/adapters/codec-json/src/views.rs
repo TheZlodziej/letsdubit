@@ -1,11 +1,65 @@
 //! What the UI receives, shaped like client/ui/src/ports (camelCase). Shared by
 //! the desktop bridge (Tauri) and the browser bridge (WebAssembly).
 
+use letsdubit_core::game::{Character, Part};
 use letsdubit_core::host::{LobbyView, Status};
 use letsdubit_core::player::{EndReason, JoinError, PlayerStatus, PlayerView};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-use crate::PersonJson;
+use crate::{PersonJson, RoleJson};
+
+/// Who plays a character, as the UI sends and receives it (DUB-9).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum PartJson {
+    Nobody,
+    Host,
+    Player { name: String },
+    Original,
+}
+
+impl From<&Part> for PartJson {
+    fn from(p: &Part) -> Self {
+        match p {
+            Part::Nobody => Self::Nobody,
+            Part::Host => Self::Host,
+            Part::Player(name) => Self::Player { name: name.clone() },
+            Part::Original => Self::Original,
+        }
+    }
+}
+
+impl From<PartJson> for Part {
+    fn from(p: PartJson) -> Self {
+        match p {
+            PartJson::Nobody => Self::Nobody,
+            PartJson::Host => Self::Host,
+            PartJson::Player { name } => Self::Player(name),
+            PartJson::Original => Self::Original,
+        }
+    }
+}
+
+/// A project's character, as the UI sends it when a project is picked.
+#[derive(Deserialize, Clone)]
+pub struct CharacterJson {
+    pub id: String,
+    pub name: String,
+    pub colour: String,
+    pub lines: u32,
+}
+
+impl From<CharacterJson> for Character {
+    fn from(c: CharacterJson) -> Self {
+        Self { id: c.id, name: c.name, colour: c.colour, lines: c.lines }
+    }
+}
+
+#[derive(Serialize, Clone)]
+pub struct CastJson {
+    id: String,
+    part: PartJson,
+}
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -14,6 +68,7 @@ pub struct LobbyJson {
     code: Option<String>,
     join_link: Option<String>,
     players: Vec<PersonJson>,
+    cast: Vec<CastJson>,
 }
 
 impl From<&LobbyView> for LobbyJson {
@@ -26,7 +81,10 @@ impl From<&LobbyView> for LobbyJson {
             Status::Unreachable => "unreachable",
             Status::Closed => "closed",
         };
-        Self { status, code: v.code.clone(), join_link: v.join_link.clone(), players: v.players.iter().map(Into::into).collect() }
+        Self {
+            status, code: v.code.clone(), join_link: v.join_link.clone(), players: v.players.iter().map(Into::into).collect(),
+            cast: v.cast.iter().map(|c| CastJson { id: c.character.id.clone(), part: (&c.part).into() }).collect(),
+        }
     }
 }
 
@@ -42,6 +100,7 @@ pub struct PlayerJson {
     host_away: bool,
     host_name: Option<String>,
     people: Vec<PersonJson>,
+    roles: Vec<RoleJson>,
 }
 
 impl From<&PlayerView> for PlayerJson {
@@ -82,6 +141,7 @@ impl From<&PlayerView> for PlayerJson {
             host_away: v.host_away,
             host_name: v.host_name.clone(),
             people: v.people.iter().map(Into::into).collect(),
+            roles: v.roles.iter().map(Into::into).collect(),
         }
     }
 }

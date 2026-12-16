@@ -3,7 +3,7 @@
 
 use letsdubit_protocol::{display_code, ClientFrame, ErrorCode, Payload, RelayFrame, Route, HOST};
 
-use crate::game::{GameMessage, Person};
+use crate::game::{Character, GameMessage, Part, Person, Role};
 use crate::ports::Codec;
 use crate::profile::join_link;
 use crate::session::{backoff, Effect, Session};
@@ -28,6 +28,14 @@ pub struct LobbyView {
     pub code: Option<String>,
     pub join_link: Option<String>,
     pub players: Vec<Person>,
+    /// The project's characters and who plays each (DUB-9).
+    pub cast: Vec<Cast>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cast {
+    pub character: Character,
+    pub part: Part,
 }
 
 pub struct HostSession<C: Codec> {
@@ -40,12 +48,13 @@ pub struct HostSession<C: Codec> {
     /// Code and host token once the relay made the lobby.
     lobby: Option<(String, String)>,
     players: Vec<Person>,
+    cast: Vec<Cast>,
     attempt: usize,
 }
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, codec, status: Status::Idle, lobby: None, players: Vec::new(), attempt: 0 }
+        Self { install_id, relay_url, web_url: String::new(), host_name, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), attempt: 0 }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -65,7 +74,49 @@ impl<C: Codec> HostSession<C> {
             code: self.lobby.as_ref().map(|(c, _)| display_code(c)),
             join_link: self.lobby.as_ref().and_then(|(c, _)| join_link(&self.relay_url, &self.web_url, c)),
             players: self.players.clone(),
+            cast: self.cast.clone(),
         }
+    }
+
+    /// A project was picked: its characters, each played by nobody yet. A
+    /// character already in the cast keeps its part, so sending the same
+    /// cast again changes nothing.
+    pub fn set_cast(&mut self, characters: Vec<Character>) -> Vec<Effect> {
+        let part = |id: &str| self.cast.iter().find(|c| c.character.id == id).map_or(Part::Nobody, |c| c.part.clone());
+        self.cast = characters.into_iter().map(|character| Cast { part: part(&character.id), character }).collect();
+        self.share()
+    }
+
+    /// Gives a character to someone. An unknown character changes nothing.
+    pub fn assign(&mut self, character: &str, part: Part) -> Vec<Effect> {
+        match self.cast.iter_mut().find(|c| c.character.id == character) {
+            Some(c) => {
+                c.part = part;
+                self.share()
+            }
+            None => vec![],
+        }
+    }
+
+    /// The lobby goes to the players only once there is one.
+    fn share(&self) -> Vec<Effect> {
+        if self.status == Status::Open { self.broadcast() } else { vec![] }
+    }
+
+    fn roles(&self) -> Vec<Role> {
+        self.cast
+            .iter()
+            .map(|c| Role {
+                name: c.character.name.clone(),
+                colour: c.character.colour.clone(),
+                lines: c.character.lines,
+                played_by: match &c.part {
+                    Part::Host => Some(self.host_name.clone()),
+                    Part::Player(n) => Some(n.clone()),
+                    Part::Nobody | Part::Original => None,
+                },
+            })
+            .collect()
     }
 
     fn reset(&mut self, status: Status) {
@@ -97,7 +148,7 @@ impl<C: Codec> HostSession<C> {
 
     /// Tells every player who is in the lobby.
     fn broadcast(&self) -> Vec<Effect> {
-        let state = GameMessage::LobbyState { host_name: self.host_name.clone(), players: self.players.clone() };
+        let state = GameMessage::LobbyState { host_name: self.host_name.clone(), players: self.players.clone(), roles: self.roles() };
         let payload = Payload::Message(self.codec.encode(&state)).encode();
         vec![Effect::Send(ClientFrame::Send { to: Route::AllPlayers, payload })]
     }
@@ -159,6 +210,12 @@ impl<C: Codec> Session for HostSession<C> {
                 self.broadcast()
             }
             RelayFrame::PeerLeft { peer } => {
+                // Someone who left (or was removed) frees their characters.
+                if let Some(gone) = self.players.iter().find(|p| p.peer == peer).map(|p| p.name.clone()) {
+                    for c in self.cast.iter_mut().filter(|c| c.part == Part::Player(gone.clone())) {
+                        c.part = Part::Nobody;
+                    }
+                }
                 self.players.retain(|p| p.peer != peer);
                 self.broadcast()
             }

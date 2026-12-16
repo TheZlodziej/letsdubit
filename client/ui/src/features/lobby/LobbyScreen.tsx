@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ClipboardPort, Hosting, LobbyView, Profile, Project, ProjectsPort, Script, ServerStatus } from "../../ports";
+import type { CastCharacter, ClipboardPort, Hosting, LobbyView, CastPart as Part, Profile, Project, ProjectsPort, Script, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { ConnectionStatus, hostConnection } from "../../components/ConnectionStatus";
 import { checkRelay, checkWeb, relayMessage, webMessage } from "../profile/rules";
@@ -27,7 +27,16 @@ interface Props {
   onProject?: (id: string) => void;
   /** Dub alone: record every line yourself (DUB-11). */
   onDubAlone?: (project: Project) => void;
+  /** The picked project's characters, for the host session (DUB-9). */
+  onCast?: (cast: CastCharacter[]) => void;
+  /** Gives a character to someone (DUB-9). */
+  onAssign?: (id: string, part: Part) => void;
 }
+
+/** A part as a select value, and back. */
+const partValue = (p: Part): string => p.kind === "player" ? `player:${p.name}` : p.kind === "nobody" ? "" : p.kind;
+const valuePart = (v: string): Part =>
+  v.startsWith("player:") ? { kind: "player", name: v.slice(7) } : v === "host" || v === "original" ? { kind: v } : { kind: "nobody" };
 
 /** The ready projects to pick from, newest first. */
 function useReady(projects?: ProjectsPort): Project[] | null {
@@ -173,6 +182,15 @@ export function LobbyScreen(props: Props) {
   const ready = useReady(props.projects);
   const picked = ready?.find((p) => p.id === project) ?? null;
   const cast = useCast(props.projects, picked?.id ?? null);
+  // The host session learns the characters, with their line counts (DUB-9).
+  const onCast = props.onCast;
+  useEffect(() => {
+    if (!cast || !onCast) return;
+    onCast(cast.characters.map((c) => ({ id: c.id, name: c.name, colour: c.colour, lines: cast.lines.filter((l) => l.character === c.id).length })));
+  }, [cast, onCast]);
+  const partOf = (id: string): Part => view.cast?.find((c) => c.id === id)?.part ?? { kind: "nobody" };
+  const choosing = !alone && !!props.onAssign;
+  const unplayed = cast ? cast.characters.filter((c) => partOf(c.id).kind === "nobody").length : 0;
   // Dubbing alone works (DUB-11); recording with players comes later.
   const startWhy = !alone ? "Recording with players isn't built yet" : !picked ? "Pick a project first" : !cast ? undefined : !cast.lines.length ? "Find or add lines first" : undefined;
   const startOk = alone && !!picked && !!cast && cast.lines.length > 0 && !!props.onDubAlone;
@@ -215,7 +233,15 @@ export function LobbyScreen(props: Props) {
                     <span style={{ width: 14, height: 14, background: c.colour }} aria-label={`Colour ${c.colour}`} />
                     <span style={{ fontWeight: 500, color: "var(--text)" }}>{c.name}</span>
                     <span className="mono">{cast.lines.filter((l) => l.character === c.id).length}</span>
-                    <span className="lbl">{alone ? "You" : "Nobody yet"}</span>
+                    {choosing
+                      ? <select className="fld" aria-label={`${c.name} played by`} value={partValue(partOf(c.id))}
+                          onChange={(e) => props.onAssign!(c.id, valuePart(e.target.value))}>
+                          <option value="">Choose a player</option>
+                          <option value="host">{profile.name} (you)</option>
+                          {view.players.map((p) => <option key={p.peer} value={`player:${p.name}`}>{p.name}</option>)}
+                          <option value="original">Keep original voice</option>
+                        </select>
+                      : <span className="lbl">{alone ? "You" : "Nobody yet"}</span>}
                     <span className="lbl">None</span>
                   </div>
                 ))}
@@ -274,7 +300,10 @@ export function LobbyScreen(props: Props) {
               ? <span style={{ fontSize: 12, color: "var(--warn)" }}>Connection lost. Reconnecting…</span>
               : view.status === "unreachable"
                 ? <span style={{ fontSize: 12, color: "var(--rec-text)" }}>Can't reach the relay server. Check its address.</span>
-                : <span style={{ fontSize: 12, color: "var(--muted)" }}>{!picked ? "✕ No project picked" : !cast ? "" : !cast.characters.length ? "✕ No characters" : !cast.lines.length ? "✕ No lines" : alone ? "" : "Recording with players isn't built yet. Dub alone works."}</span>}
+                : <span style={{ fontSize: 12, color: "var(--muted)" }}>{!picked ? "✕ No project picked" : !cast ? "" : !cast.characters.length ? "✕ No characters" : !cast.lines.length ? "✕ No lines" : alone ? "" : !choosing ? "Recording with players isn't built yet. Dub alone works." : null}
+                    {choosing && cast && cast.characters.length > 0 && (unplayed
+                      ? <><span aria-hidden="true">✕ </span><span>{unplayed === 1 ? "1 character without a player" : `${unplayed} characters without a player`}</span></>
+                      : <><span aria-hidden="true" style={{ color: "var(--ok)" }}>✓ </span><span>Everyone has a part</span></>)}</span>}
         </div>
         <button type="button" className="btn pri" disabled={!startOk} title={startWhy}
           onClick={() => picked && props.onDubAlone?.(picked)}><Icon name="mic" size={14} />{alone ? "Dub alone" : "Start recording"}</button>

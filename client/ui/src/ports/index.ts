@@ -47,7 +47,18 @@ export interface LobbyView {
   code: string | null;
   joinLink: string | null;
   players: Player[];
+  /** Who plays each character of the picked project (DUB-9). */
+  cast?: { id: string; part: CastPart }[];
 }
+
+/** Who voices a character (DUB-9). Players are named, so a rejoin keeps them. */
+export type CastPart = { kind: "nobody" } | { kind: "host" } | { kind: "player"; name: string } | { kind: "original" };
+
+/** A project's character as the host session needs it. */
+export interface CastCharacter { id: string; name: string; colour: string; lines: number }
+
+/** A character as players see it; playedBy is a name, or null for nobody or the original voice. */
+export interface Role { name: string; colour: string; lines: number; playedBy: string | null }
 
 /** The host's lobby (desktop only). */
 export interface HostPort {
@@ -55,6 +66,10 @@ export interface HostPort {
   start(relayUrl: string): Promise<void>;
   /** Removes a player from the party. */
   remove(peer: number): Promise<void>;
+  /** The picked project's characters; parts already given stay (DUB-9). */
+  setCast?(cast: CastCharacter[]): Promise<void>;
+  /** Gives a character to someone (DUB-9). */
+  assign?(id: string, part: CastPart): Promise<void>;
   /** Calls back now and on every change; returns an unsubscribe function. */
   subscribe(listener: (view: LobbyView) => void): () => void;
 }
@@ -92,6 +107,8 @@ export interface PlayerView {
   hostName: string | null;
   /** Everyone but the host, this player included. */
   people: Player[];
+  /** Every character and who plays it (DUB-9). */
+  roles?: Role[];
 }
 
 /** Joining a lobby as a player (desktop and browser). */

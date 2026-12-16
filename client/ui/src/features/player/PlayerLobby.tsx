@@ -26,6 +26,9 @@ export function PlayerLobby({ view, mic, onAgain, onLeave }: { view: PlayerView;
     );
   }
   const host = view.hostName ?? "the host";
+  // Who plays what, and my own parts (DUB-9).
+  const roles = view.roles ?? [];
+  const mine = roles.filter((r) => r.playedBy === view.name);
   const people = [
     { key: "host", name: `${host} (host)`, device: "Desktop", connected: !view.hostAway },
     ...view.people.map((p) => ({
@@ -41,13 +44,33 @@ export function PlayerLobby({ view, mic, onAgain, onLeave }: { view: PlayerView;
         <main className="lobby-main">
           <div className="phd"><span>Cast</span></div>
           <div className="th" style={CAST_COLS}><span>#</span><span>Colour</span><span>Character</span><span>Lines</span><span>Played by</span></div>
-          <div className="empty"><span>The cast shows up here once {host} picks a project.</span></div>
+          {roles.length === 0
+            ? <div className="empty"><span>The cast shows up here once {host} picks a project.</span></div>
+            : roles.map((r, i) => (
+                <div key={r.name + i} className="person" style={CAST_COLS} data-character={r.name}>
+                  <span className="lbl mono">{i + 1}</span>
+                  <span style={{ width: 14, height: 14, background: r.colour }} aria-label={`Colour ${r.colour}`} />
+                  <span style={{ fontWeight: 500, color: "var(--text)" }}>{r.name}</span>
+                  <span className="mono">{r.lines}</span>
+                  <span className="lbl">{r.playedBy === view.name ? "You" : r.playedBy ?? "Nobody yet"}</span>
+                </div>
+              ))}
         </main>
         <aside className="lobby-side" aria-label="Lobby">
           <div className="phd"><span>You play</span><ConnectionStatus connection={playerConnection(view)} /></div>
-          <div style={{ padding: "14px 12px", borderBottom: "1px solid var(--line)" }}>
-            <span className="lbl">The host picks characters before starting.</span>
-          </div>
+          {mine.length
+            ? <ul aria-label="Your characters" style={{ listStyle: "none", margin: 0, padding: "6px 0", borderBottom: "1px solid var(--line)" }}>
+                {mine.map((r, i) => (
+                  <li key={r.name + i} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 12px" }}>
+                    <span style={{ width: 10, height: 10, background: r.colour, flex: "none" }} aria-hidden="true" />
+                    <span style={{ fontWeight: 500, color: "var(--text)", flex: 1 }}>{r.name}</span>
+                    <span className="lbl mono">{r.lines === 1 ? "1 line" : `${r.lines} lines`}</span>
+                  </li>
+                ))}
+              </ul>
+            : <div style={{ padding: "14px 12px", borderBottom: "1px solid var(--line)" }}>
+                <span className="lbl">The host hasn't given you a part yet.</span>
+              </div>}
           <div className="phd">
             <span>Microphone</span>
             {mic.state === "allowed" && <span style={{ fontSize: 12, fontWeight: 400, color: "var(--ok)" }}>Ready</span>}

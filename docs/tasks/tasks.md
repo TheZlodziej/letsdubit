@@ -12,7 +12,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-6 | Import a video and make the playback proxy | Ready to merge | feat/DUB-6-video-import | [video-import/](video-import/) |
 | DUB-7 | Detect lines and characters (speech-to-text, speakers) | Gameplay test (G3) | feat/DUB-7-line-detection | [line-detection/](line-detection/) |
 | DUB-8 | Line editor | In progress | feat/DUB-8-line-editor | [line-editor/](line-editor/) |
-| DUB-9 | Assign characters to players | Not started | | |
+| DUB-9 | Assign characters to players | G3 | feat/DUB-9-cast | [cast/](cast/) |
 | DUB-10 | Send line clips to players, My lines screen | Not started | | |
 | DUB-11 | Record a line: countdown, pre-roll, auto-stop, keep or retry (host alone first) | Gameplay test (G3) | feat/DUB-11-record-line | [record-line/](record-line/) |
 | DUB-12 | Send takes to the host, progress for everyone | Not started | | |
@@ -27,4 +27,4 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-21 | Setup wizard replaces first launch; Run setup again in Settings | Gameplay test (G3) | feat/DUB-21-setup-wizard | [setup-wizard/](setup-wizard/) |
 | DUB-22 | Where to host: alone, local server tab (port, people, logs) or online relay; status moves to the party tab | Gameplay test (G3) | feat/DUB-22-hosting-modes | [hosting-modes/](hosting-modes/) |
 | DUB-23 | Rename everything to Let's dub it!, carrying saved data, projects and settings over | Gameplay test (G3) | feat/DUB-23-rename | [rename/](rename/) |
-| DUB-24 | Join a party on any server: Party server field (local address or online) | Design | feat/DUB-24-join-server | [join-server/](join-server/) |
+| DUB-24 | Join a party on any server: Party server field (local address or online) | G3 | feat/DUB-24-join-server | [join-server/](join-server/) |
