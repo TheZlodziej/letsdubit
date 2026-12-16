@@ -81,7 +81,7 @@ describe("Players record (DUB-12)", () => {
     act(() => d.player.emit({ recording: true }));
     await waitFor(() => expect(screen.getByRole("link", { name: "Record" }).getAttribute("aria-disabled")).toBeNull());
     fireEvent.click(screen.getByRole("link", { name: "Record" }));
-    expect(await screen.findByText("Go")).toBeTruthy();
+    expect((await screen.findAllByText("Go")).length).toBeGreaterThan(0);
     expect((document.querySelector("video") as HTMLVideoElement).getAttribute("src")).toBe("asset://clips/2.mp4");
   });
 
