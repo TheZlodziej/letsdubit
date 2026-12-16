@@ -83,6 +83,26 @@
       "input": "ws://my host:7777",
       "ok": false,
       "error": "no_host"
+    },
+    {
+      "input": "ws://[2001:db8::7]:7777",
+      "ok": true
+    },
+    {
+      "input": "wss://[::1]/relay",
+      "ok": true
+    },
+    {
+      "input": "ws://[fd00::20]",
+      "ok": true
+    },
+    {
+      "input": "ws://2001:db8::7:7777",
+      "error": "ipv6_brackets"
+    },
+    {
+      "input": "ws://[2001:db8::7:7777",
+      "error": "ipv6_brackets"
     }
   ],
   "links": [
@@ -115,6 +135,12 @@
       "web": " https://party.example.net/ ",
       "code": "KXR428",
       "link": "https://party.example.net/j/KXR-428"
+    },
+    {
+      "relay": "wss://[2001:db8::7]/relay",
+      "web": "",
+      "code": "KXR428",
+      "link": "https://[2001:db8::7]/j/KXR-428"
     }
   ],
   "webs": [

@@ -33,6 +33,7 @@ fn relays_follow_the_shared_cases() {
             Some("empty") => Some(RelayError::Empty),
             Some("scheme") => Some(RelayError::Scheme),
             Some("no_host") => Some(RelayError::NoHost),
+            Some("ipv6_brackets") => Some(RelayError::Ipv6Brackets),
             Some(e) => panic!("unknown error {e}"),
         };
         assert_eq!(got.err(), want, "{c}");

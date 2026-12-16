@@ -54,3 +54,16 @@ async fn serves_several_clients_at_once() {
     assert_eq!(next_text(&mut a).await, "pong");
     assert_eq!(next_text(&mut b).await, "pong");
 }
+
+/// DUB-20 AC1: the default address listens on IPv6 and IPv4 at once.
+#[tokio::test]
+async fn any_address_listens_on_ipv6_and_ipv4() {
+    let listener = WsListener::bind("[::]:0").await.expect("bind");
+    let port = listener.local_addr().port();
+    tokio::spawn(serve(listener, Hub::new(OsRandom, HOST_AWAY_LIMIT)));
+    for url in [format!("ws://[::1]:{port}"), format!("ws://127.0.0.1:{port}")] {
+        let (mut ws, _) = connect_async(&url).await.unwrap_or_else(|e| panic!("connect {url}: {e}"));
+        ws.send(Message::text("ping")).await.unwrap();
+        assert_eq!(next_text(&mut ws).await, "pong", "{url}");
+    }
+}
