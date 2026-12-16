@@ -887,3 +887,40 @@ describe("Right-click anywhere on the tracks (Jakub, 16 Dec)", () => {
     }
   });
 });
+
+import { place } from "../../client/ui/src/components/Menu";
+
+describe("The Merge into submenu stays on screen (Jakub, 16 Dec)", () => {
+  const box = (r: { left: number; top: number; width: number; height: number }, flipped?: { left: number }) => {
+    const el = document.createElement("div");
+    el.getBoundingClientRect = () => {
+      const left = "left" in el.dataset && flipped ? flipped.left : r.left;
+      return { left, top: r.top, right: left + r.width, bottom: r.top + r.height, width: r.width, height: r.height, x: left, y: r.top, toJSON() {} };
+    };
+    return el;
+  };
+
+  it("\"when using the merge into submenu, it sometimes goes off the screen\": near the bottom it moves up", () => {
+    // jsdom's window is 1024 × 768.
+    const el = box({ left: 300, top: 700, width: 200, height: 200 });
+    place(el);
+    expect(el.style.top).toBe(`${-5 + (768 - 4 - 200) - 700}px`);
+    expect("left" in el.dataset).toBe(false);
+  });
+
+  it("near the right edge it opens to the left; taller than the window, it scrolls from the top", () => {
+    const el = box({ left: 900, top: 100, width: 200, height: 900 }, { left: 600 });
+    place(el);
+    expect("left" in el.dataset).toBe(true);
+    expect(el.style.maxHeight).toBe(`${768 - 8}px`);
+    expect(el.style.overflowY).toBe("auto");
+    expect(el.style.top).toBe(`${-5 + 4 - 100}px`);
+  });
+
+  it("a submenu that fits is left where it is", () => {
+    const el = box({ left: 300, top: 100, width: 200, height: 120 });
+    place(el);
+    expect(el.style.top).toBe("");
+    expect("left" in el.dataset).toBe(false);
+  });
+});

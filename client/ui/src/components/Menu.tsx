@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./Icon";
 
 export interface MenuItem {
@@ -73,12 +73,35 @@ function Items({ items, onClose, back }: { items: MenuItem[]; onClose: () => voi
   );
 }
 
+const EDGE = 4;
+
+/** Puts a submenu where it fits: to the left near the right edge, moved up near the bottom, and scrolling when taller than the window. */
+export function place(el: HTMLElement) {
+  if (el.getBoundingClientRect().right > innerWidth - EDGE) {
+    el.dataset.left = "";
+    // No room on the left either: the side with more room.
+    const l = el.getBoundingClientRect();
+    if (l.left < EDGE && l.left < innerWidth - l.right) delete el.dataset.left;
+  }
+  const r = el.getBoundingClientRect();
+  const room = innerHeight - 2 * EDGE;
+  if (r.height > room) {
+    el.style.maxHeight = `${room}px`;
+    el.style.overflowY = "auto";
+  }
+  const top = Math.max(EDGE, Math.min(r.top, innerHeight - EDGE - Math.min(r.height, room)));
+  if (top !== r.top) el.style.top = `${-5 + top - r.top}px`;
+}
+
 function Sub({ label, items, onClose, back }: { label: string; items: MenuItem[]; onClose: () => void; back: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const owner = useRef<HTMLElement | null>(null);
+  // It stays inside the window (Jakub, 16 Dec: "it sometimes goes off the screen").
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el) place(el);
+  }, []);
   useEffect(() => {
-    // Near the window's right edge it opens to the left instead.
-    if (box.current && box.current.getBoundingClientRect().right > innerWidth) box.current.dataset.left = "";
     owner.current = document.activeElement as HTMLElement;
     box.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
   }, []);

@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 16 Dec, 02:03 (Jakub, DUB-19)
+
+| Request | Status | Notes |
+| --- | --- | --- |
+| The Merge into submenu sometimes goes off the screen | Done | It measures itself: left of the menu near the right edge, moved up near the bottom, scrolls when taller than the window. line-editor.test.tsx "stays on screen"; checked in my app from the bottom character |
+
 ## 16 Dec, 02:00 (Jakub, DUB-19)
 
 | Request | Status | Notes |
