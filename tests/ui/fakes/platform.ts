@@ -404,7 +404,7 @@ export class FakeHostingChoice implements HostingChoice {
 
 /** The local server on this computer (DUB-22). */
 export class FakeLocalServer implements LocalServerPort {
-  state: ServerStatus = { running: false, port: 7777, ipv6Off: false, addresses: [], people: [] };
+  state: ServerStatus = { running: false, port: 7777, iface: "*", ipv6Off: false, addresses: [], people: [] };
   started: number[] = [];
   stops = 0;
   disconnected: number[] = [];
@@ -412,10 +412,14 @@ export class FakeLocalServer implements LocalServerPort {
   failStart: string | null = null;
   lines: LogLine[] = [];
   async status() { return this.state; }
-  async start(port: number) {
+  /** The interface each start listened on (DUB-25). */
+  ifaces: string[] = [];
+  async start(port: number, iface = "*") {
     this.started.push(port);
+    this.ifaces.push(iface);
     if (this.failStart) { const e = this.failStart; this.failStart = null; throw e; }
-    this.state = { ...this.state, running: true, port, addresses: [`ws://192.168.1.20:${port}`, `ws://[fd00::20]:${port}`] };
+    const addresses = iface === "*" ? [`ws://192.168.1.20:${port}`, `ws://[fd00::20]:${port}`] : [iface.includes(":") ? `ws://[${iface}]:${port}` : `ws://${iface}:${port}`];
+    this.state = { ...this.state, running: true, port, iface, addresses };
     return this.state;
   }
   async stop() { this.stops++; this.state = { ...this.state, running: false, addresses: [], people: [] }; }
