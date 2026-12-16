@@ -3,7 +3,10 @@
 #[path = "support/table_codec.rs"]
 mod table_codec;
 
-use letsdubit_core::game::{Role, GameMessage, Person};
+use letsdubit_core::game::{GameMessage, LineInfo, Person, Role};
+use letsdubit_core::ports::ClipStore;
+use letsdubit_protocol::chunk::split;
+use letsdubit_protocol::Payload;
 use letsdubit_core::player::{EndReason, JoinError, PlayerSession, PlayerStatus};
 use letsdubit_core::session::{Effect, Session};
 use letsdubit_protocol::{ClientFrame, Device, ErrorCode, RelayFrame, Route};
@@ -177,4 +180,66 @@ fn the_cast_comes_from_the_host() {
     let roles = vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()) }];
     s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: roles.clone() }));
     assert_eq!(s.view().roles, roles);
+}
+
+/// DUB-10: clips arrive announced, then in pieces, and are saved.
+#[derive(Clone, Default)]
+struct Saved(std::sync::Arc<std::sync::Mutex<Vec<(String, u64, Vec<u8>)>>>);
+impl ClipStore for Saved {
+    fn save(&self, line: &LineInfo, lead_ms: u64, bytes: &[u8]) -> std::io::Result<()> {
+        self.0.lock().unwrap().push((line.id.clone(), lead_ms, bytes.to_vec()));
+        Ok(())
+    }
+}
+
+fn clip_frames(codec: &TableCodec, id: &str, file_id: u64, bytes: &[u8]) -> Vec<RelayFrame> {
+    let line = LineInfo { id: id.into(), character: "c1".into(), start_ms: 2000, end_ms: 3000, text: "Hi".into() };
+    let mut v = vec![deliver(codec, 0, &GameMessage::Clip { line, character: "Vela".into(), lead_ms: 2000, file_id })];
+    for c in split(file_id, bytes).into_iter().rev() {
+        v.push(RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() });
+    }
+    v
+}
+
+#[test]
+fn a_clip_is_saved_once_all_its_pieces_are_in_and_counted_per_character() {
+    let codec = TableCodec::default();
+    let saved = Saved::default();
+    let mut s = joined(&codec).with_clips(Box::new(saved.clone()));
+    let bytes = vec![3u8; 600 * 1024];
+    let frames = clip_frames(&codec, "1", 9, &bytes);
+    let n = frames.len();
+    for (i, f) in frames.into_iter().enumerate() {
+        s.frame(f);
+        if i + 1 < n {
+            assert!(saved.0.lock().unwrap().is_empty());
+        }
+    }
+    assert_eq!(*saved.0.lock().unwrap(), vec![("1".to_string(), 2000, bytes)]);
+    assert_eq!(s.view().clips, vec![("Vela".to_string(), 1)]);
+}
+
+#[test]
+fn a_piece_from_someone_else_or_for_no_clip_is_ignored() {
+    let codec = TableCodec::default();
+    let saved = Saved::default();
+    let mut s = joined(&codec).with_clips(Box::new(saved.clone()));
+    for c in split(4, b"stray") {
+        s.frame(RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() });
+    }
+    let mut frames = clip_frames(&codec, "1", 5, b"clip");
+    frames[0] = match frames.remove(0) { RelayFrame::Deliver { payload, .. } => RelayFrame::Deliver { from: 2, payload }, f => f };
+    for f in frames { s.frame(f); }
+    assert!(saved.0.lock().unwrap().is_empty());
+    assert!(s.view().clips.is_empty());
+}
+
+#[test]
+fn the_same_clip_twice_counts_once() {
+    let codec = TableCodec::default();
+    let saved = Saved::default();
+    let mut s = joined(&codec).with_clips(Box::new(saved.clone()));
+    for f in clip_frames(&codec, "1", 5, b"clip") { s.frame(f); }
+    for f in clip_frames(&codec, "1", 6, b"clip") { s.frame(f); }
+    assert_eq!(s.view().clips, vec![("Vela".to_string(), 1)]);
 }

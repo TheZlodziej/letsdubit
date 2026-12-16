@@ -4,7 +4,7 @@
 //! `{"type":"lobby_state","hostName":"Jakub","players":[{"peer":1,"name":"Ola","device":"browser","connected":true,"micReady":false}]}`
 //! `{"type":"player_status","micReady":true}`
 
-use letsdubit_core::game::{Role, GameMessage, Person};
+use letsdubit_core::game::{GameMessage, LineInfo, Person, Role};
 use letsdubit_core::ports::Codec;
 use letsdubit_protocol::Device;
 use serde::{Deserialize, Serialize};
@@ -163,5 +163,18 @@ mod tests {
         assert_eq!(JsonCodec.decode(&bytes), Some(state));
         let old = JsonCodec.decode(br#"{"type":"lobby_state","hostName":"Jakub","players":[]}"#);
         assert_eq!(old, Some(GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: vec![] }));
+    }
+
+    /// DUB-10: a clip's announcement.
+    #[test]
+    fn a_clip_announcement_round_trips() {
+        let line = LineInfo { id: "1".into(), character: "c1".into(), start_ms: 2000, end_ms: 3000, text: "Hi".into() };
+        let m = GameMessage::Clip { line, character: "Vela".into(), lead_ms: 2000, file_id: 9 };
+        let bytes = JsonCodec.encode(&m);
+        assert_eq!(
+            String::from_utf8(bytes.clone()).unwrap(),
+            r#"{"type":"clip","line":{"id":"1","character":"c1","startMs":2000,"endMs":3000,"text":"Hi"},"character":"Vela","leadMs":2000,"fileId":9}"#
+        );
+        assert_eq!(JsonCodec.decode(&bytes), Some(m));
     }
 }
