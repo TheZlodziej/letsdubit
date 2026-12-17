@@ -636,13 +636,15 @@ describe("The Projects table's columns (DUB-29)", () => {
   it("the Name column can be made wider or narrower, and keeps its width", async () => {
     localStorage.clear();
     await projects();
+    await newProject();
+    await screen.findByText("space-pirates-ep4");
     const bar = screen.getByRole("separator", { name: "Resize the Name column" });
     expect(head().style.gridTemplateColumns.startsWith("minmax(160px, 2.4fr)")).toBe(true);
     (bar.parentElement as HTMLElement).getBoundingClientRect = () => ({ left: 0, right: 300, top: 0, bottom: 20, width: 300, height: 20, x: 0, y: 0, toJSON() {} });
-    fireEvent.pointerDown(bar, { clientX: 300, pointerId: 1 });
-    fireEvent.pointerMove(bar, { clientX: 420, pointerId: 1 });
-    fireEvent.pointerUp(bar, { clientX: 420, pointerId: 1 });
-    expect(head().style.gridTemplateColumns.startsWith("420px ")).toBe(true);
+    fireEvent(bar, new MouseEvent("pointerdown", { bubbles: true, clientX: 300 }));
+    fireEvent(bar, new MouseEvent("pointermove", { bubbles: true, clientX: 420 }));
+    fireEvent(bar, new MouseEvent("pointerup", { bubbles: true, clientX: 420 }));
+    expect(head().style.gridTemplateColumns).toMatch(/^420px /);
     expect(row("space-pirates-ep4").style.gridTemplateColumns).toBe(head().style.gridTemplateColumns);
     fireEvent.keyDown(bar, { key: "ArrowLeft" });
     expect(head().style.gridTemplateColumns.startsWith("404px ")).toBe(true);
@@ -653,6 +655,8 @@ describe("The Projects table's columns (DUB-29)", () => {
 
   it("numbers sit right, words left, the length in the middle", async () => {
     await projects();
+    await newProject();
+    await screen.findByText("space-pirates-ep4");
     const align = (cells: HTMLElement[]) => cells.slice(0, 5).map((c) => c.style.textAlign || "left");
     expect(align([...head().children] as HTMLElement[])).toEqual(["left", "right", "right", "center", "left"]);
     expect(align([...row("space-pirates-ep4").children] as HTMLElement[])).toEqual(["left", "right", "right", "center", "left"]);
