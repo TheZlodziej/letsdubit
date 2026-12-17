@@ -1019,6 +1019,30 @@ describe("Picking a row keeps the ticks (DUB-29)", () => {
   });
 });
 
+// Jakub, 17 Dec 23:02 (project chat): "lines list missing right click > delete (context menu)".
+describe("Deleting from a line's right-click menu (DUB-31)", () => {
+  it("Delete line removes the line right-clicked", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.contextMenu(lines()[1]);
+    const del = screen.getByRole("menuitem", { name: "Delete line" });
+    expect(del.className).toContain("danger");
+    fireEvent.click(del);
+    expect(lines()).toHaveLength(2);
+    expect(lines().map((l) => l.textContent).join()).not.toContain("The engines won't take it!");
+  });
+
+  it("with lines ticked, Delete selected asks, then removes them all", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(screen.getByLabelText("Tick line 1"));
+    fireEvent.click(screen.getByLabelText("Tick line 2"));
+    fireEvent.contextMenu(lines()[1]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete selected" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Remove 2 lines?" });
+    fireEvent.click(within(ask).getByRole("button", { name: "Remove lines" }));
+    expect(lines()).toHaveLength(1);
+  });
+});
+
 // Jakub, 17 Dec 14:57: "when selecting multiple lines in lines editor on the list you should be able to merge them
 // with right click (Merge selected) or do Merge with next line too".
 describe("Merging from a line's right-click menu (DUB-29)", () => {
@@ -1030,7 +1054,7 @@ describe("Merging from a line's right-click menu (DUB-29)", () => {
     fireEvent.click(screen.getByLabelText("Tick line 2"));
     fireEvent.contextMenu(lines()[1]);
     // "merge with next line should appear only if you have one line selected" (Jakub, 17 Dec 15:04)
-    expect(items()).toEqual(["Move to", "Merge selected"]);
+    expect(items()).toEqual(["Move to", "Merge selected", "Delete selected"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Merge selected" }));
     expect(lines()).toHaveLength(2);
     expect(lines()[0].textContent).toContain("Hold the course, Bolt. The engines won't take it!");
@@ -1040,7 +1064,7 @@ describe("Merging from a line's right-click menu (DUB-29)", () => {
     await openEditor(SCRIPT);
     fireEvent.click(screen.getByLabelText("Tick line 1"));
     fireEvent.contextMenu(lines()[1]);
-    expect(items()).toEqual(["Move to", "Merge with next line"]);
+    expect(items()).toEqual(["Move to", "Merge with next line", "Delete line"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Merge with next line" }));
     expect(lines()).toHaveLength(2);
     expect(lines()[1].textContent).toContain("The engines won't take it! Ha!");
@@ -1049,7 +1073,7 @@ describe("Merging from a line's right-click menu (DUB-29)", () => {
   it("with nothing ticked there is no Merge selected, and the last line can't merge with a next one", async () => {
     await openEditor(SCRIPT);
     fireEvent.contextMenu(lines()[2]);
-    expect(items()).toEqual(["Move to", "Merge with next line"]);
+    expect(items()).toEqual(["Move to", "Merge with next line", "Delete line"]);
     expect((screen.getByRole("menuitem", { name: "Merge with next line" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
