@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { ClipboardPort, LocalServerPort, LogLine, ServerPerson, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
-import { Select } from "../../components/Select";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { Splitter } from "../editor/Splitter";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -150,10 +149,13 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
               </span>
             </div>
             <div>
-              <label className="ilb" htmlFor="srv-web">Web app</label>
+              <span className="ilb" id="srv-web">Web app</span>
               <span className="srv-url">
-                <Select id="srv-web" value={webOn ? "on" : "off"} disabled={running} onChange={(v) => setWeb(v === "on")}
-                  options={[{ value: "on", label: "Enabled" }, { value: "off", label: "Disabled" }]} />
+                <span role="radiogroup" aria-labelledby="srv-web" className="seg srv-web-seg">
+                  {([[true, "Enabled"], [false, "Disabled"]] as const).map(([v, label]) => (
+                    <button key={label} type="button" role="radio" aria-checked={webOn === v} disabled={running} onClick={() => setWeb(v)}>{label}</button>
+                  ))}
+                </span>
                 {running && status?.web
                   ? <button type="button" className="btn" aria-label="Copy web app address" onClick={() => void copy(webAddress, "Address copied")}><Icon name="copy" size={14} />Copy</button>
                   : <span />}

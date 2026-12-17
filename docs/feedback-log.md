@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 19:46, Web app toggle (DUB-31)
+
+- "the web server was supposed to be a toggle switch": Web app is now an Enabled / Disabled toggle (the two-button style of Where to host), 30 px tall like the Server address field, Enabled by default. Tests: local-multiplayer.test.tsx (toggle, and the stylesheet height).
+
 ## 17 Dec 17:13, local multiplayer play test (DUB-31)
 
 - "The address the host gave you." under Party server is gone.
