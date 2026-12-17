@@ -178,11 +178,12 @@ mod tests {
         assert_eq!(file_name("  "), "Untitled");
     }
 
+    // Changed by DUB-33, Jakub (17 Dec 23:54): "timestamp should contain time too". Colons can't be in file names.
     #[test]
-    fn the_folder_is_named_after_the_project_and_the_day() {
-        assert_eq!(folder_name("Space Pirates ep3", 1_797_465_600_000), "Space Pirates ep3 2026-12-17");
-        assert_eq!(folder_name("x", 0), "x 1970-01-01");
-        assert_eq!(folder_name("Leap", 951_782_400_000), "Leap 2000-02-29");
+    fn the_folder_is_named_after_the_project_the_day_and_the_time() {
+        assert_eq!(folder_name("Space Pirates ep3", 1_797_465_600_000), "Space Pirates ep3 2026-12-17 00-00");
+        assert_eq!(folder_name("x", 0), "x 1970-01-01 00-00");
+        assert_eq!(folder_name("Leap", 951_782_400_000 + (23 * 60 + 54) * 60_000 + 59_000), "Leap 2000-02-29 23-54");
     }
 
     #[test]
