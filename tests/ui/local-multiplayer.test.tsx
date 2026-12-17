@@ -347,3 +347,56 @@ describe("Counts in a corner (DUB-31)", () => {
     }
   });
 });
+
+// Jakub, 17 Dec 19:58: "server logs table should have auto scroll button and search bar on the bottom (first search bar,
+// then auto scroll toggle)".
+describe("Server log: search and auto-scroll (DUB-31)", () => {
+  const open = async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    d.server.lines = [{ at: Date.now(), text: "Server started on port 6767" }, { at: Date.now(), text: "Ola joined KXR-428" }];
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
+    const log = await screen.findByRole("log", { name: "Server log" });
+    await within(log).findByText("Ola joined KXR-428");
+    return { d, log };
+  };
+
+  it("a bar under the log: search first, then the auto-scroll toggle", async () => {
+    const { log } = await open();
+    const bar = log.nextElementSibling as HTMLElement;
+    expect(bar.className).toBe("srv-log-bar");
+    const search = within(bar).getByRole("searchbox", { name: "Search the log" });
+    const toggle = within(bar).getByRole("switch", { name: "Auto-scroll" });
+    expect(search.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("search shows only the lines that match", async () => {
+    const { log } = await open();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search the log" }), { target: { value: "ola" } });
+    expect(within(log).queryByText("Server started on port 6767")).toBeNull();
+    expect(within(log).getByText("Ola joined KXR-428")).toBeTruthy();
+  });
+
+  it("with auto-scroll on, new lines scroll to the end; off, the log stays put", async () => {
+    const { d, log } = await open();
+    Object.defineProperty(log, "scrollHeight", { configurable: true, value: 900 });
+    d.server.lines = [...d.server.lines, { at: Date.now(), text: "Tom joined KXR-428" }];
+    await within(log).findByText("Tom joined KXR-428", {}, { timeout: 3000 });
+    expect(log.scrollTop).toBe(900);
+    const toggle = screen.getByRole("switch", { name: "Auto-scroll" });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    log.scrollTop = 100;
+    d.server.lines = [...d.server.lines, { at: Date.now(), text: "Ann joined KXR-428" }];
+    await within(log).findByText("Ann joined KXR-428", {}, { timeout: 3000 });
+    expect(log.scrollTop).toBe(100);
+    fireEvent.click(toggle);
+    expect(log.scrollTop).toBe(900);
+  });
+
+  it("the bar sits under the log with the panel's line above it", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.srv-log-bar\{[^}]*display:flex[^}]*border-top:1px solid var\(--line\)/);
+  });
+});
