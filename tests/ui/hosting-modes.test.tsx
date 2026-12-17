@@ -134,7 +134,9 @@ describe("Where to host (DUB-22)", () => {
     expect(within(list).getByText("192.168.1.31")).toBeTruthy();
     expect(within(list).getByText("Browser")).toBeTruthy();
     expect(within(list).getByText("Jakub (host)")).toBeTruthy();
-    fireEvent.click(btn("Disconnect Ola"));
+    // From the row's ⋮ menu (Jakub, 17 Dec 19:53 mock).
+    fireEvent.click(btn("More for Ola"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Disconnect" }));
     await waitFor(() => expect(d.server.disconnected).toEqual([2]));
     await waitFor(() => expect(within(list).queryByText("Ola")).toBeNull());
   });
