@@ -57,6 +57,16 @@ describe("Editor: Move to (DUB-29)", () => {
     await waitFor(() => expect(rows()[0].textContent).toContain("Bolt"));
   });
 
+  it("each character in Move to shows a square in its colour, not an icon (Jakub, 17 Dec 03:37)", async () => {
+    await openEditor();
+    fireEvent.contextMenu(rows()[0], { clientX: 50, clientY: 50 });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move to" }));
+    const bolt = within(screen.getByRole("menu", { name: "Move to" })).getByRole("menuitem", { name: "Bolt" });
+    expect(bolt.querySelector("svg")).toBeNull();
+    expect((bolt.querySelector(".menu-swatch") as HTMLElement).style.background).toBe("rgb(229, 72, 77)");
+    expect(css).toMatch(/\.menu-swatch\{[^}]*width:12px[^}]*height:12px/);
+  });
+
   it("New character… makes one, moves the line to it and opens its name", async () => {
     await openEditor();
     fireEvent.contextMenu(rows()[2], { clientX: 50, clientY: 50 });
