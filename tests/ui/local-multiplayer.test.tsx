@@ -420,3 +420,25 @@ describe("Server log: search and auto-scroll (DUB-31)", () => {
     expect(css).toMatch(/\.srv-log-bar\{[^}]*display:flex[^}]*border-top:1px solid var\(--line\)/);
   });
 });
+
+// Jakub, 17 Dec 21:09: "actually no, the dots on the other side are fine but just make them in one column".
+describe("Connection dots line up in one column (DUB-31)", () => {
+  it("the Connected list has a column for the dot and one for the ⋮, so the host's dot lines up with a player's", async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    await d.server.start(6767);
+    d.server.state = { ...d.server.state, people: [
+      { id: 1, name: "Jakub", role: "host", device: "desktop", address: "127.0.0.1", since: Date.now() - 8000 },
+      { id: 2, name: "Ola", role: "player", device: "browser", address: "192.168.1.30", since: Date.now() - 3000 },
+    ] };
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
+    const table = await screen.findByRole("table", { name: "Connected" });
+    const host = await within(table).findByRole("row", { name: /Jakub/ });
+    const ola = within(table).getByRole("row", { name: /Ola/ });
+    const dotCell = (row: HTMLElement) => [...row.querySelectorAll("[role=cell]")].findIndex((c) => c.querySelector(".person-dot"));
+    expect(dotCell(host)).toBe(2);
+    expect(dotCell(ola)).toBe(2);
+    expect(within(table).getAllByRole("columnheader")).toHaveLength(4);
+    expect(host.querySelectorAll("[role=cell]")).toHaveLength(4);
+  });
+});
