@@ -147,6 +147,12 @@ pub trait Speakers {
     fn turns(&self, wav: &Path, count: Option<u32>, progress: Progress) -> io::Result<Vec<crate::detect::Turn>>;
 }
 
+/// Hears sounds people make, like laughs and sighs (audio tagging, DUB-30).
+pub trait Sounds {
+    /// The tagged windows, which may overlap; [`crate::detect::join_sounds`] makes them whole.
+    fn sounds(&self, wav: &Path, progress: Progress) -> io::Result<Vec<crate::detect::Sound>>;
+}
+
 /// Fetches files from the internet.
 pub trait Downloader {
     /// Downloads `url` into `out`; `progress(done, total)` returns `false` to stop.

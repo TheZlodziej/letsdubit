@@ -1,6 +1,9 @@
 //! Speakers with sherpa-onnx offline speaker diarization. Nothing of
 //! sherpa-onnx leaves this crate: the app sees who speaks when.
 
+mod sounds;
+pub use sounds::Tagger;
+
 use letsdubit_core::detect::Turn;
 use letsdubit_core::ports::{Progress, Speakers};
 use letsdubit_core::wav::read_mono16;

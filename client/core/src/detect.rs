@@ -19,6 +19,46 @@ pub struct Turn {
     pub speaker: u32,
 }
 
+/// A sound people make that is dubbed like a line (DUB-30, Jakub, 17 Dec: "only *laughs* and *sighs*, etc.").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SoundKind {
+    Laugh,
+    Sigh,
+    Gasp,
+    Cry,
+    Scream,
+    Groan,
+}
+
+impl SoundKind {
+    /// The kind an AudioSet label names, if it's one that's dubbed.
+    pub fn from_label(_label: &str) -> Option<Self> {
+        None
+    }
+    /// The line's text.
+    pub fn text(self) -> &'static str {
+        ""
+    }
+}
+
+/// A sound heard from `start_ms` to `end_ms`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sound {
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub kind: SoundKind,
+}
+
+/// Sounds of one kind at most this far apart are one sound.
+pub const SOUND_GAP_MS: u64 = 500;
+/// The shortest sound that becomes a line, once the words over it are cut off.
+pub const SOUND_MIN_MS: u64 = 300;
+
+/// Joins tagged windows of the same kind that touch or are at most [`SOUND_GAP_MS`] apart, in time order.
+pub fn join_sounds(windows: &[Sound]) -> Vec<Sound> {
+    windows.to_vec()
+}
+
 /// A pause this long starts a new line.
 pub const PAUSE_MS: u64 = 800;
 /// A line is cut once it runs this long.
@@ -38,7 +78,7 @@ fn voice_of(w: &Word, turns: &[Turn]) -> Option<u32> {
 /// A line ends when the voice changes, after a pause of [`PAUSE_MS`], or once it
 /// runs [`LINE_MAX_MS`]. Words nobody's voice covers go to the nearest voice;
 /// with no voices at all every line is said by nobody.
-pub fn script(words: &[Word], turns: &[Turn], length_ms: u64) -> Script {
+pub fn script(words: &[Word], turns: &[Turn], _sounds: &[Sound], length_ms: u64) -> Script {
     let mut words: Vec<&Word> = words.iter().filter(|w| !w.text.trim().is_empty() && w.start_ms < length_ms).collect();
     words.sort_by_key(|w| w.start_ms);
     let mut groups: Vec<(Option<u32>, u64, u64, Vec<&str>)> = Vec::new();
@@ -124,7 +164,7 @@ mod tests {
     fn each_voice_becomes_a_character_in_order_of_first_line() {
         let words = [w(1000, 1400, "Hold"), w(1400, 1700, "the"), w(1700, 2200, "course."), w(2300, 2600, "Aye,"), w(2600, 3100, "captain!"), w(3500, 3900, "Now.")];
         let turns = [t(900, 2250, 4), t(2250, 3200, 1), t(3400, 4000, 4)];
-        let s = script(&words, &turns, 10_000);
+        let s = script(&words, &turns, &[], 10_000);
         assert_eq!(s.characters.iter().map(|c| (c.id.as_str(), c.name.as_str(), c.colour.as_str())).collect::<Vec<_>>(),
             [("v1", "Person 1", PALETTE[0]), ("v2", "Person 2", PALETTE[1])]);
         let lines: Vec<_> = s.lines.iter().map(|l| (l.character.as_deref(), l.start_ms, l.end_ms, l.text.as_str())).collect();
@@ -138,33 +178,94 @@ mod tests {
     #[test]
     fn a_pause_or_a_long_stretch_starts_a_new_line() {
         let words = [w(0, 500, "One"), w(1400, 1800, "two"), w(1800, 2000, "three")];
-        let s = script(&words, &[t(0, 3000, 0)], 30_000);
+        let s = script(&words, &[t(0, 3000, 0)], &[], 30_000);
         assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["One", "two three"]);
         let long: Vec<Word> = (0..30).map(|i| w(i * 500, i * 500 + 450, "la")).collect();
-        let s = script(&long, &[t(0, 20_000, 0)], 30_000);
+        let s = script(&long, &[t(0, 20_000, 0)], &[], 30_000);
         assert!(s.lines.len() == 2 && s.lines.iter().all(|l| l.end_ms - l.start_ms <= LINE_MAX_MS), "{:?}", s.lines);
     }
 
     #[test]
     fn a_word_between_turns_goes_to_the_nearest_voice_and_without_voices_to_nobody() {
-        let s = script(&[w(5000, 5300, "Hm.")], &[t(0, 1000, 0), t(5400, 6000, 1)], 10_000);
+        let s = script(&[w(5000, 5300, "Hm.")], &[t(0, 1000, 0), t(5400, 6000, 1)], &[], 10_000);
         assert_eq!(s.lines[0].character.as_deref(), Some("v1"));
         assert_eq!(s.characters[0].name, "Person 1", "Jakub, 16 Dec: \"Instead of Voice 1, Voice 2, call them Person 1, Person 2\"");
-        let s = script(&[w(0, 300, "Hi.")], &[], 10_000);
+        let s = script(&[w(0, 300, "Hi.")], &[], &[], 10_000);
         assert_eq!((s.characters.len(), s.lines[0].character.clone()), (0, None));
     }
 
     #[test]
     fn lines_are_at_least_200_ms_and_inside_the_video() {
-        let s = script(&[w(0, 50, "Oh."), w(9_950, 10_400, "End."), w(12_000, 12_500, "Past.")], &[t(0, 11_000, 0)], 10_000);
+        let s = script(&[w(0, 50, "Oh."), w(9_950, 10_400, "End."), w(12_000, 12_500, "Past.")], &[t(0, 11_000, 0)], &[], 10_000);
         let spans: Vec<_> = s.lines.iter().map(|l| (l.start_ms, l.end_ms)).collect();
         assert_eq!(spans, [(0, 200), (9_800, 10_000)]);
         assert!(crate::script::check_script(&s, 10_000).is_ok());
     }
 
+    fn snd(start_ms: u64, end_ms: u64, kind: SoundKind) -> Sound {
+        Sound { start_ms, end_ms, kind }
+    }
+
+    /// DUB-30 (Jakub, 17 Dec): "I'd like only *laughs* and *sighs*, etc. so when recording a dub, you can also do that".
+    #[test]
+    fn audioset_labels_for_laughs_sighs_and_the_like_are_kept_and_the_rest_left_out() {
+        use SoundKind::*;
+        let kinds: Vec<_> = ["Laughter", "Baby laughter", "Giggle", "Snicker", "Belly laugh", "Chuckle, chortle", "Sigh", "Gasp", "Crying, sobbing", "Whimper", "Screaming", "Groan"]
+            .iter()
+            .map(|l| SoundKind::from_label(l))
+            .collect();
+        assert_eq!(kinds, [Some(Laugh), Some(Laugh), Some(Laugh), Some(Laugh), Some(Laugh), Some(Laugh), Some(Sigh), Some(Gasp), Some(Cry), Some(Cry), Some(Scream), Some(Groan)]);
+        for l in ["Speech", "Breathing", "Cough", "Music", "Sniff", ""] {
+            assert_eq!(SoundKind::from_label(l), None, "{l}");
+        }
+        assert_eq!([Laugh, Sigh, Gasp, Cry, Scream, Groan].map(SoundKind::text), ["*laughs*", "*sighs*", "*gasps*", "*cries*", "*screams*", "*groans*"]);
+    }
+
+    #[test]
+    fn windows_of_one_kind_close_together_join_into_one_sound() {
+        use SoundKind::*;
+        let joined = join_sounds(&[
+            snd(3500, 4500, Laugh),
+            snd(0, 1000, Laugh),
+            snd(500, 1500, Laugh),
+            snd(1900, 2900, Laugh), // 400 ms after: the same laugh
+            snd(1000, 2000, Sigh),  // another kind stays apart
+        ]);
+        assert_eq!(joined, [snd(0, 2900, Laugh), snd(1000, 2000, Sigh), snd(3500, 4500, Laugh)]);
+    }
+
+    #[test]
+    fn a_sound_becomes_its_own_line_for_the_voice_heard_there_in_time_order() {
+        let words = [w(1000, 1500, "Hold"), w(1500, 2000, "on.")];
+        let turns = [t(900, 2100, 3), t(2400, 3500, 8)];
+        let s = script(&words, &turns, &[snd(2500, 3400, SoundKind::Laugh), snd(200, 700, SoundKind::Sigh)], 10_000);
+        let lines: Vec<_> = s.lines.iter().map(|l| (l.id.as_str(), l.character.as_deref(), l.start_ms, l.end_ms, l.text.as_str())).collect();
+        assert_eq!(lines, [
+            ("l1", Some("v1"), 200, 700, "*sighs*"),
+            ("l2", Some("v1"), 1000, 2000, "Hold on."),
+            ("l3", Some("v2"), 2500, 3400, "*laughs*"),
+        ]);
+        assert!(crate::script::check_script(&s, 10_000).is_ok());
+    }
+
+    #[test]
+    fn laughing_while_talking_stays_part_of_the_spoken_line() {
+        let words = [w(1000, 1500, "Ha,"), w(1500, 2000, "funny.")];
+        let turns = [t(0, 5000, 0)];
+        // Covered by words: no line of its own.
+        let s = script(&words, &turns, &[snd(1100, 1900, SoundKind::Laugh)], 10_000);
+        assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["Ha, funny."]);
+        // Going on after the words: the part after them.
+        let s = script(&words, &turns, &[snd(1500, 3000, SoundKind::Laugh)], 10_000);
+        assert_eq!(s.lines.iter().map(|l| (l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(), [(1000, 2000, "Ha, funny."), (2000, 3000, "*laughs*")]);
+        // Less than 300 ms left: left out.
+        let s = script(&words, &turns, &[snd(1500, 2250, SoundKind::Laugh)], 10_000);
+        assert_eq!(s.lines.len(), 1);
+    }
+
     #[test]
     fn punctuation_sticks_to_the_word_before() {
-        let s = script(&[w(0, 300, "Well"), w(300, 400, ","), w(400, 800, "no"), w(800, 900, "!")], &[t(0, 1000, 0)], 10_000);
+        let s = script(&[w(0, 300, "Well"), w(300, 400, ","), w(400, 800, "no"), w(800, 900, "!")], &[t(0, 1000, 0)], &[], 10_000);
         assert_eq!(s.lines[0].text, "Well, no!");
     }
 }

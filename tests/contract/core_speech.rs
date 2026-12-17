@@ -1,7 +1,7 @@
 //! DUB-7: downloading the speech model and finding lines when a project is made, with fake tools.
 
-use letsdubit_core::detect::{Turn, Word};
-use letsdubit_core::ports::{Clock, Downloader, Media, Progress, ProjectStore, Speakers, SpeechToText};
+use letsdubit_core::detect::{Sound, SoundKind, Turn, Word};
+use letsdubit_core::ports::{Clock, Downloader, Media, Progress, ProjectStore, Sounds, Speakers, SpeechToText};
 use letsdubit_core::project::{Project, ProjectState};
 use letsdubit_core::script::Script;
 use letsdubit_core::speech::{choose, download_model, find_and_save, missing, DetectError, Hints, Step, MODEL};
@@ -92,6 +92,16 @@ impl Speakers for Voices {
     }
 }
 
+/// Hears a laugh just after "No!", as two overlapping 1 s windows (DUB-30).
+struct Laughs;
+impl Sounds for Laughs {
+    fn sounds(&self, wav: &Path, progress: Progress) -> io::Result<Vec<Sound>> {
+        assert!(wav.ends_with("speech.wav"));
+        progress(100);
+        Ok(vec![Sound { start_ms: 2700, end_ms: 3700, kind: SoundKind::Laugh }, Sound { start_ms: 3200, end_ms: 4200, kind: SoundKind::Laugh }])
+    }
+}
+
 fn with_model(dir: &Path) {
     for f in MODEL {
         let p = dir.join(f.path);
@@ -124,16 +134,18 @@ fn a_new_project_finds_its_characters_and_lines_saves_them_and_is_ready() {
     let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
     let mut steps = Vec::new();
     let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
-    let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |st, n| { steps.push((st, n)); true }).unwrap();
+    let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Laughs, &Now, &models, project(ProjectState::Ready), &hints, &mut |st, n| { steps.push((st, n)); true }).unwrap();
     assert_eq!((p.state, p.edited_ms), (ProjectState::Ready, 5));
     assert_eq!(*disk.states.borrow(), [ProjectState::Finding, ProjectState::Ready]);
     let s = disk.script.borrow().clone().unwrap();
     assert_eq!(s.characters.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Person 1", "Person 2"]);
-    assert_eq!(s.lines.iter().map(|l| (l.character.as_deref(), l.text.as_str())).collect::<Vec<_>>(), [(Some("v1"), "Hold on."), (Some("v2"), "No!")]);
+    // The laugh after "No!" is a line of its own, for the voice heard last (DUB-30).
+    assert_eq!(s.lines.iter().map(|l| (l.character.as_deref(), l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(),
+        [(Some("v1"), 1000, 2000, "Hold on."), (Some("v2"), 2200, 2600, "No!"), (Some("v2"), 2700, 4200, "*laughs*")]);
     assert_eq!((whisper.0.borrow().as_deref(), *voices.0.borrow()), (Some("en"), Some(2)));
-    assert_eq!(steps.iter().map(|s| s.0).fold(Vec::new(), |mut v, s| { if v.last() != Some(&s) { v.push(s) } v }), [Step::Sound, Step::Words, Step::Voices, Step::Group]);
+    assert_eq!(steps.iter().map(|s| s.0).fold(Vec::new(), |mut v, s| { if v.last() != Some(&s) { v.push(s) } v }), [Step::Sound, Step::Words, Step::Voices, Step::Sounds, Step::Group]);
     // The sound is made once and kept.
-    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true).unwrap();
+    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Laughs, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true).unwrap();
     assert_eq!((*ffmpeg.0.borrow(), whisper.0.borrow().clone(), *voices.0.borrow()), (1, None, None));
 }
 
@@ -143,13 +155,13 @@ fn it_needs_the_model_and_the_playback_copy_and_a_stop_leaves_the_project_unfini
     let models = dir.join("models");
     let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
     let disk = Disk::new(&dir);
-    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true);
+    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Laughs, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true);
     assert!(matches!(r, Err(DetectError::NoModel)), "{r:?}");
     with_model(&models);
-    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Copying), &Hints::default(), &mut |_, _| true);
+    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Laughs, &Now, &models, project(ProjectState::Copying), &Hints::default(), &mut |_, _| true);
     assert!(matches!(r, Err(DetectError::NotReady)), "{r:?}");
     assert!(disk.states.borrow().is_empty(), "a refusal changes nothing");
-    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |st, _| st != Step::Words);
+    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Laughs, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |st, _| st != Step::Words);
     assert!(matches!(r, Err(DetectError::Stopped)), "{r:?}");
     assert_eq!(*disk.states.borrow(), [ProjectState::Finding, ProjectState::Unfinished]);
     assert!(disk.script.borrow().is_none());
@@ -164,11 +176,14 @@ fn a_video_where_nobody_speaks_is_ready_with_no_lines() {
     impl Speakers for Quiet {
         fn turns(&self, _: &Path, _: Option<u32>, _: Progress) -> io::Result<Vec<Turn>> { Ok(vec![]) }
     }
+    impl Sounds for Quiet {
+        fn sounds(&self, _: &Path, _: Progress) -> io::Result<Vec<Sound>> { Ok(vec![]) }
+    }
     let dir = temp("quiet");
     let models = dir.join("models");
     with_model(&models);
     let disk = Disk::new(&dir);
-    let p = find_and_save(&disk, &Ffmpeg::default(), &Quiet, &Quiet, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true).unwrap();
+    let p = find_and_save(&disk, &Ffmpeg::default(), &Quiet, &Quiet, &Quiet, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true).unwrap();
     assert_eq!(p.state, ProjectState::Ready);
     assert_eq!(disk.script.borrow().clone().unwrap(), Script::default());
 }
@@ -188,10 +203,11 @@ impl Downloader for Net {
         std::fs::write(out, b"data")
     }
     fn unpack(&self, archive: &Path, dir: &Path) -> io::Result<()> {
-        assert!(archive.to_string_lossy().ends_with(".tar.bz2.part"));
-        let m = dir.join("sherpa-onnx-pyannote-segmentation-3-0");
-        std::fs::create_dir_all(&m)?;
-        std::fs::write(m.join("model.onnx"), b"seg")
+        let name = archive.file_name().unwrap().to_string_lossy().into_owned();
+        let f = MODEL.iter().find(|f| f.archive && f.url.ends_with(name.trim_end_matches(".part"))).expect("an archive the app asked for");
+        let p = dir.join(f.path);
+        std::fs::create_dir_all(p.parent().unwrap())?;
+        std::fs::write(p, b"model")
     }
 }
 
@@ -202,11 +218,11 @@ fn the_model_downloads_once_and_a_failed_file_is_fetched_again() {
     choose(&dir, "large-v3-turbo").unwrap();
     let mut seen = Vec::new();
     assert!(download_model(&net, &dir, &mut |n| { seen.push(n); true }).is_err());
-    assert_eq!(missing(&dir).iter().map(|f| f.path).collect::<Vec<_>>(), [MODEL[2].path]);
+    assert_eq!(missing(&dir).iter().map(|f| f.path).collect::<Vec<_>>(), [MODEL[2].path, MODEL[3].path]);
     assert!(seen.windows(2).all(|w| w[0] <= w[1]) && !seen.is_empty());
     let net = Net { got: RefCell::new(vec![]), fail: None };
     download_model(&net, &dir, &mut |_| true).unwrap();
-    assert_eq!(*net.got.borrow(), [MODEL[2].url]);
+    assert_eq!(*net.got.borrow(), [MODEL[2].url, MODEL[3].url]);
     assert!(missing(&dir).is_empty());
     assert!(!dir.join("sherpa-onnx-pyannote-segmentation-3-0.tar.bz2.part").exists());
 }
@@ -220,8 +236,16 @@ fn skipping_finds_nothing_needs_no_model_and_the_project_is_ready() {
     let disk = Disk::new(&dir);
     assert!(!Hints::default().skip, "finding lines is on unless turned off");
     let hints = Hints { skip: true, ..Hints::default() };
-    let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |_, _| panic!("nothing is found")).unwrap();
+    let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Laughs, &Now, &models, project(ProjectState::Ready), &hints, &mut |_, _| panic!("nothing is found")).unwrap();
     assert_eq!(p.state, ProjectState::Ready);
     assert_eq!((*ffmpeg.0.borrow(), whisper.0.borrow().clone(), *voices.0.borrow()), (0, None, None));
     assert!(disk.states.borrow().is_empty());
+}
+
+/// DUB-30: the sound model comes with the other lines-recognition files.
+#[test]
+fn the_laughs_and_sighs_model_is_downloaded_with_the_rest() {
+    let dir = temp("sound-model");
+    choose(&dir, "large-v3-turbo").unwrap();
+    assert!(missing(&dir).iter().any(|f| f.url.contains("audio-tagging-models/sherpa-onnx-ced-tiny")));
 }
