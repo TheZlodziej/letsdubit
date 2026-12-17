@@ -177,6 +177,17 @@ describe("The character you record (DUB-26)", () => {
   });
 });
 
+describe("Line status dots (Jakub, 17 Dec 01:14)", () => {
+  it("each line's dot takes its own character's colour, not the picked line's", async () => {
+    await ready();
+    expect(current().textContent).toContain("Vela");
+    // Bolt's line, while Vela's is picked.
+    const bolt = items()[1];
+    expect(bolt.style.getPropertyValue("--primary")).toBe("#E5484D");
+    expect(within(bolt).getByRole("img").querySelector("circle")!.getAttribute("stroke")).toBe("var(--primary)");
+  });
+});
+
 describe("Arrow keys (DUB-26)", () => {
   it("Down and Up move between the lines in the list", async () => {
     await ready();
