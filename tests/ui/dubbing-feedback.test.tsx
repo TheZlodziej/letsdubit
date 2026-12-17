@@ -145,7 +145,7 @@ describe("Starting over (DUB-29, 03:51)", () => {
     const takes = await start();
     await waitFor(() => expect(items()).toHaveLength(3));
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(takes.calls).not.toContain("clear");
+    expect(takes.calls).toContain("clear");
   });
 });
 

@@ -179,7 +179,9 @@ describe("Export (DUB-13)", () => {
     render(<App platform={{ ...d.platform, takes, mic: new FakeMic(), exporter: new FakeExport() }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
     await choose(() => screen.getByLabelText("Project"), "a");
-    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [], cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 1 }] }));
+    await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
+    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [{ peer: 1, name: "Ola", device: "desktop", connected: true, micReady: true }],
+      cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 1 }] }));
     const go = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(go.disabled).toBe(false));
     fireEvent.click(go);
@@ -202,11 +204,12 @@ describe("Export (DUB-13)", () => {
     const dub = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(dub.disabled).toBe(false));
     fireEvent.click(dub);
-    // Takes from before: carry on (DUB-29 asks Start over or Continue).
-    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Start over?" })).getByRole("button", { name: "Continue" }));
-    const finish = await screen.findByRole("button", { name: /^Finish/ }) as HTMLButtonElement;
+    // Every game starts clean now (Jakub, 17 Dec 22:24): no Start over or Continue, so the kept take is gone and
+    // Finish early is the way out.
+    const finish = await screen.findByRole("button", { name: "Finish early" }) as HTMLButtonElement;
     await waitFor(() => expect(finish.disabled).toBe(false));
     fireEvent.click(finish);
+    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Finish early?" })).getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(box("Dubbed video").checked).toBe(true));
   });
 });
