@@ -51,6 +51,8 @@ pub struct PersonDto {
 pub struct StatusDto {
     running: bool,
     port: u16,
+    /// This computer's address players type before the port (DUB-25).
+    here: String,
     ipv6_off: bool,
     addresses: Vec<String>,
     people: Vec<PersonDto>,
@@ -62,7 +64,7 @@ fn ms(t: SystemTime) -> u64 {
 
 async fn status_of(r: &Option<Running>) -> StatusDto {
     let Some(r) = r else {
-        return StatusDto { running: false, port: 7777, ipv6_off: false, addresses: vec![], people: vec![] };
+        return StatusDto { running: false, port: 6767, here: here(), ipv6_off: false, addresses: vec![], people: vec![] };
     };
     let people = r
         .control
@@ -79,12 +81,21 @@ async fn status_of(r: &Option<Running>) -> StatusDto {
             PersonDto { id: p.id, name, role, device: dev, address: p.address.map(|a| a.ip().to_string()).unwrap_or_default(), since: ms(p.since) }
         })
         .collect();
-    StatusDto { running: true, port: r.port, ipv6_off: r.ipv6_off, addresses: share_urls(&this_computer(), r.port), people }
+    StatusDto { running: true, port: r.port, here: here(), ipv6_off: r.ipv6_off, addresses: share_urls(&this_computer(), r.port), people }
 }
 
 #[tauri::command]
 pub async fn server_status(state: State<'_, LocalServer>) -> Result<StatusDto, String> {
     Ok(status_of(&*state.running.lock().await).await)
+}
+
+/// The first address players can type ("192.168.1.20" or "[fd00::20]"), or this computer's own.
+fn here() -> String {
+    host_of(share_urls(&this_computer(), 1).first().map(String::as_str))
+}
+
+fn host_of(url: Option<&str>) -> String {
+    url.and_then(|u| u.strip_prefix("ws://")).and_then(|h| h.rsplit_once(':')).map(|(h, _)| h.to_string()).unwrap_or_else(|| "127.0.0.1".into())
 }
 
 #[tauri::command]
@@ -156,4 +167,20 @@ pub fn defaults_relay() -> String {
         .and_then(|text| serde_json::from_str::<Defaults>(&text).ok())
         .and_then(|d| d.relay_url)
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn here_is_the_host_part_of_the_first_address() {
+        assert_eq!(host_of(Some("ws://192.168.1.20:1")), "192.168.1.20");
+        assert_eq!(host_of(Some("ws://[fd00::20]:1")), "[fd00::20]");
+    }
+
+    #[test]
+    fn here_without_a_network_is_this_computer() {
+        assert_eq!(host_of(None), "127.0.0.1");
+    }
 }

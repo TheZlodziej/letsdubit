@@ -2,6 +2,48 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec, 00:47 (Jakub, DUB-25)
+
+- The port field's label reads Server address. Test: `tests/ui/server-panel-feedback.test.tsx`.
+
+## 16 Dec, 23:56 (Jakub, DUB-25)
+
+- Simpler status icons: a circle with a check (running) or a dash (stopped).
+- The Connected list has column names: Name, Connected for.
+- No Interface field: the server listens on every interface.
+- The port field is a mask: this computer's address (`ws://192.168.1.20:`) then the port, 6767 by default, with Copy next to it. No address field appears after starting.
+- Tests: `tests/ui/server-panel-feedback.test.tsx` (fourth round), plus the changed tests; Rust unit tests for the address.
+
+## 16 Dec, 23:32 and 23:34 (Jakub, DUB-25)
+
+- Stop with people on the server asks in a confirm dialog who will be disconnected; with only you, it stops at once.
+- The log fills the main pane; Interface, Port and Start are in the right pane, and Start turns into Stop in the same place.
+- The log follows new lines unless you scrolled up.
+- Clicking the party code copies it ("Code copied").
+- Tests: `tests/ui/server-panel-feedback.test.tsx` (third round, Party code), plus the changed tests.
+
+## 16 Dec, 23:06 (Jakub, DUB-25)
+
+- New code with people connected asks in a confirm dialog: "Make a new code?", "These people will be disconnected:" and a list of them, with Make a new code and Cancel (Cancel has focus). Test: `tests/ui/lobby-server-feedback.test.tsx`.
+
+## 16 Dec, 23:05 (Jakub, DUB-25, second round)
+
+- Start recording has no microphone icon.
+- The lobby shows no local server address; the code is centred and Copy code and New code share the full width.
+- Local server tab: splitters (settings and log, left and right panes), new status icons (server-on, server-off), Stop is a plain danger button at the usual height, and an Interface field (`*` = every interface, or an IP address).
+- "Opening local server locks me from picking different mode": only people in the party lock the mode and Stop; an empty party is left when you switch or stop the server.
+- Back arrow in the title bar; the window's and the browser's Back and Forward move between views without reloading.
+- Regression tests: `tests/ui/server-panel-feedback.test.tsx`, `tests/ui/navigation-and-modes.test.tsx`, plus the changed tests; the interface parsing has Rust unit tests.
+
+## 16 Dec, 22:51 (Jakub, DUB-25)
+
+- "Dub alone" is now **Start recording**, alone or not.
+- Local network with the server off: Open Local server is full width; "The local server is off" is gone.
+- Local network with the server on: the addresses are read-only fields under Party server.
+- Starting the local server makes a code on it. **New code** (local and Online) hosts again; with people connected it first says who will be disconnected, with Make a new code and Cancel.
+- Local server tab: port and the log (always shown) on the left; status, full address with Copy, a big red Stop and who is connected on the right. No explanatory lines.
+- Regression tests: `tests/ui/lobby-server-feedback.test.tsx`, plus the changed DUB-22 tests.
+
 ## 16 Dec, 18:15 (Jakub, DUB-23)
 
 | What Jakub said | Status |

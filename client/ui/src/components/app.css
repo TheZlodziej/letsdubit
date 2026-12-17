@@ -73,6 +73,7 @@ h1.phd,h2.phd{margin:0}
 .titlebar{display:flex;align-items:center;height:36px;flex-shrink:0;padding-left:12px;background:var(--surface);border-bottom:1px solid var(--line);user-select:none;font-size:13px}
 .titlebar-home{display:inline-flex;align-items:center;gap:8px;width:200px;color:var(--text);text-decoration:none;font-weight:600;letter-spacing:-0.02em}
 .titlebar-home:hover{color:var(--text)}
+.titlebar-back{width:0;display:flex;align-items:center;overflow:visible}
 .titlebar-title{flex:1;text-align:center;color:var(--text-2);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .titlebar-controls{width:200px;display:flex;justify-content:flex-end;align-items:center}
 .body{flex:1;display:flex;min-height:0}
@@ -106,7 +107,9 @@ h1.phd,h2.phd{margin:0}
 @media (max-width:720px){.lobby{display:flex;flex-direction:column;overflow:auto;background:var(--surface)}.lobby-side{border-top:1px solid var(--line)}.lobby-main,.lobby-side{flex-shrink:0}.join-fields{padding:16px}}
 .code-box{padding:14px 12px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--line)}
 .code-make{width:100%;justify-content:center}
-.code{font-size:34px;font-weight:500;letter-spacing:0.08em;color:var(--primary)}
+.code{font-size:34px;font-weight:500;letter-spacing:0.08em;color:var(--primary);text-align:center;background:none;border:0;padding:0;cursor:pointer;width:100%}
+.code-actions{display:flex;gap:6px}
+.code-actions .btn{flex:1;justify-content:center}
 .person{display:grid;align-items:center;height:32px;padding:0 12px;border-bottom:1px solid var(--line-soft)}
 .person-dot{width:8px;height:8px;border-radius:50%;box-sizing:border-box}
 .main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--surface)}
@@ -285,19 +288,29 @@ progress{accent-color:var(--primary);height:6px}
 .host-where .seg>button{flex:1}
 .host-field{display:flex;gap:6px;align-items:center}
 .host-field .fld{flex:1;min-width:0}
-.host-addrs{display:flex;flex-direction:column;gap:2px;font-size:12px}
+.dialog-list{margin:6px 0 0;padding-left:18px;color:var(--text)}
 /* H7 Local server (DUB-22). */
-.srv-page{flex:1;overflow:auto;min-height:0}
-.srv-sec{border-bottom:1px solid var(--line)}
-.srv-sec>.srv-row,.srv-sec>.err,.srv-sec>.lbl,.srv-sec>[role=alert]{margin:0 12px}
-.srv-sec>.srv-row{padding-top:12px}
-.srv-sec>.lbl:last-child{display:block;padding-bottom:12px}
 .srv-h{margin:0;font:inherit}
-.srv-row{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
 .srv-state{display:inline-flex;align-items:center;gap:6px;height:32px;font-size:13px;color:var(--text-2)}
 .srv-state[data-running]{color:var(--text)}
-.srv-addr{grid-template-columns:minmax(0,1fr) auto;display:grid}
-.srv-log{max-height:260px;overflow:auto;padding:8px 12px;font-size:12px;line-height:1.6;background:var(--sunken);border-top:1px solid var(--line);border-bottom:1px solid var(--line);white-space:pre-wrap}
+.srv-grid{flex:1;display:flex;min-height:0}
+.srv-main{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0}
+.srv-grid>.splitter{width:3px}
+.srv-log{flex:1;overflow:auto;padding:8px 12px;font-size:12px;line-height:1.6;background:var(--sunken);white-space:pre-wrap}
+.srv-side{display:flex;flex-direction:column;min-height:0;overflow:auto;flex-shrink:0;max-width:60%}
+.srv-top{display:flex;flex-direction:column;gap:10px;padding:14px 12px;border-bottom:1px solid var(--line)}
+.btn.danger{background:var(--rec-bg);border-color:var(--rec-line);color:var(--rec-text)}
+.btn.danger:hover{border-color:var(--rec);color:var(--rec-text)}
+.srv-top .srv-go{width:100%;justify-content:center}
+.srv-icon{display:inline-flex}
+.srv-url{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.fld-mask{display:flex;align-items:center;gap:0;padding-right:0}
+.fld-mask[data-disabled]{opacity:.7}
+.fld-pre{color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.fld-mask input{flex:1;min-width:48px;width:100%;background:none;border:0;padding:0;color:var(--text);font:inherit;outline:0}
+.fld-mask:focus-within{border-color:var(--primary)}
+.srv-person{height:auto;min-height:44px;padding-top:6px;padding-bottom:6px}
+.srv-who{display:flex;flex-direction:column;gap:2px;min-width:0}
 /* Export (DUB-13, canvas H6) */
 .export-grid{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:1px;min-height:0;background:var(--line)}
 .export-grid>.main{background:var(--surface);display:flex;flex-direction:column;min-width:0}

@@ -36,6 +36,12 @@ export class FakeHost implements HostPort {
   view: LobbyView = IDLE;
   async start(relayUrl: string) { this.starts++; this.started.push(relayUrl); }
   async remove(peer: number) { this.removed.push(peer); }
+  /** Left the party (DUB-25: switching where to host, stopping the server). */
+  leaves = 0;
+  async leave() { this.leaves++; this.emit(IDLE); }
+  /** New code: the lobby left and hosted again on this server (DUB-25). */
+  newCodes: string[] = [];
+  async newCode(relayUrl: string) { this.newCodes.push(relayUrl); }
   recordingStarts = 0;
   async startRecording() { this.recordingStarts++; this.emit({ recording: true }); }
   /** The project each cast came from (DUB-10). */
@@ -401,7 +407,7 @@ export class FakeHostingChoice implements HostingChoice {
 
 /** The local server on this computer (DUB-22). */
 export class FakeLocalServer implements LocalServerPort {
-  state: ServerStatus = { running: false, port: 7777, ipv6Off: false, addresses: [], people: [] };
+  state: ServerStatus = { running: false, port: 6767, here: "192.168.1.20", ipv6Off: false, addresses: [], people: [] };
   started: number[] = [];
   stops = 0;
   disconnected: number[] = [];
@@ -412,7 +418,8 @@ export class FakeLocalServer implements LocalServerPort {
   async start(port: number) {
     this.started.push(port);
     if (this.failStart) { const e = this.failStart; this.failStart = null; throw e; }
-    this.state = { ...this.state, running: true, port, addresses: [`ws://192.168.1.20:${port}`, `ws://[fd00::20]:${port}`] };
+    const addresses = [`ws://192.168.1.20:${port}`, `ws://[fd00::20]:${port}`];
+    this.state = { ...this.state, running: true, port, addresses };
     return this.state;
   }
   async stop() { this.stops++; this.state = { ...this.state, running: false, addresses: [], people: [] }; }

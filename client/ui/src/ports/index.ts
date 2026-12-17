@@ -81,6 +81,10 @@ export interface HostPort {
   assign?(id: string, part: CastPart): Promise<void>;
   /** Recording starts for everyone (DUB-12). */
   startRecording?(): Promise<void>;
+  /** Leaves the party; nobody was in it (DUB-25). */
+  leave?(): Promise<void>;
+  /** Leaves the party and hosts it again on this server, with a new code (DUB-25). */
+  newCode?(relayUrl: string): Promise<void>;
   /** Calls back now and on every change; returns an unsubscribe function. */
   subscribe(listener: (view: LobbyView) => void): () => void;
 }
@@ -459,6 +463,8 @@ export interface ServerPerson {
 export interface ServerStatus {
   running: boolean;
   port: number;
+  /** This computer's address players type, before the port (DUB-25), e.g. 192.168.1.20 or [fd00::20]. */
+  here?: string;
   /** Listening on IPv4 only: this computer has no IPv6. */
   ipv6Off: boolean;
   /** ws:// addresses players can type. */

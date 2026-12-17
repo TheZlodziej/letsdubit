@@ -51,6 +51,9 @@ const paths = {
   paste: (<><rect x="6" y="5" width="12" height="16" /><path d="M9 5V3h6v2" /></>),
   youtube: (<><rect x="2.5" y="5.5" width="19" height="13" rx="4" /><path d="M10 9.5v5l4.5-2.5z" /></>),
   server: (<><rect x="4" y="4" width="16" height="6" rx="1" /><rect x="4" y="14" width="16" height="6" rx="1" /><path d="M8 7h.01M8 17h.01" /></>),
+  /** The server's status (DUB-25): a circle with a check, or with a dash. */
+  running: (<><circle cx="12" cy="12" r="8.5" /><path d="M8.5 12.5l2.5 2.5 4.5-5" /></>),
+  stopped: (<><circle cx="12" cy="12" r="8.5" /><path d="M8.5 12h7" /></>),
   link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
 };
 

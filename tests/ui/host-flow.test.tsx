@@ -165,10 +165,8 @@ describe("Lobby buttons (Jakub, 16 Dec morning)", () => {
     // Alone in its row: the only button in the code panel.
     expect(gen.parentElement!.querySelectorAll("button")).toHaveLength(1);
     expect(gen.classList.contains("code-make")).toBe(true);
-    // Nobody else: the start button says Dub alone; there's no second Dub alone button.
-    expect(screen.getAllByRole("button", { name: "Dub alone" })).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: "Start recording" })).toBeNull();
-    // Someone joins: it says Start recording.
+    // One start button, Start recording, alone or not (Jakub, 16 Dec 22:51).
+    expect(screen.getAllByRole("button", { name: "Start recording" })).toHaveLength(1);
     fireEvent.click(gen);
     act(() => d.host.emit({ ...OPEN, players: [{ peer: 2, name: "Ola", device: "browser", connected: true, micReady: true }] }));
     expect(await screen.findByRole("button", { name: "Start recording" })).toBeTruthy();

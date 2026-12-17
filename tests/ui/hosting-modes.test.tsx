@@ -26,12 +26,12 @@ async function openServerTab() {
 }
 
 describe("Where to host (DUB-22)", () => {
-  it("AC1: Alone is picked the first time: no code, Dub alone; the choice is remembered", async () => {
+  it("AC1: Alone is picked the first time: no code, Start recording; the choice is remembered", async () => {
     const d = hostingDesktop();
     await openHost(d);
     expect(mode("Alone").getAttribute("aria-checked")).toBe("true");
     expect(screen.queryByRole("button", { name: /Generate a code/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Dub alone" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start recording" })).toBeTruthy();
     fireEvent.click(mode("Online"));
     expect(d.hosting.saved).toEqual(["online"]);
   });
@@ -68,10 +68,9 @@ describe("Where to host (DUB-22)", () => {
     expect((screen.getByRole("button", { name: /Generate a code/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("AC3: Local network with the server off says so and opens the Local server tab", async () => {
+  it("AC3: Local network with the server off opens the Local server tab", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await openHost(d);
-    expect(within(panel()).getByText("The local server is off")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Generate a code/ })).toBeNull();
     fireEvent.click(btn("Open Local server"));
     await screen.findByRole("heading", { level: 1, name: "Local server" });
@@ -82,18 +81,18 @@ describe("Where to host (DUB-22)", () => {
     render(<App platform={d.platform} />);
     await openServerTab();
     const port = screen.getByLabelText("Port") as HTMLInputElement;
-    expect(port.value).toBe("7777");
-    d.server.failStart = "Port 7777 is in use, pick another";
+    // 6767 by default (Jakub, 16 Dec 23:56).
+    expect(port.value).toBe("6767");
+    d.server.failStart = "Port 6767 is in use, pick another";
     fireEvent.click(btn("Start"));
-    expect(await screen.findByText("Port 7777 is in use, pick another")).toBeTruthy();
+    expect(await screen.findByText("Port 6767 is in use, pick another")).toBeTruthy();
     fireEvent.change(port, { target: { value: "7788" } });
     fireEvent.click(btn("Start"));
-    expect(await screen.findByText("Running on port 7788")).toBeTruthy();
-    expect(d.server.started).toEqual([7777, 7788]);
-    expect(screen.getByText("ws://192.168.1.20:7788")).toBeTruthy();
-    expect(screen.getByText("ws://[fd00::20]:7788")).toBeTruthy();
-    fireEvent.click(btn("Copy ws://[fd00::20]:7788"));
-    await waitFor(() => expect(d.clipboard.text).toBe("ws://[fd00::20]:7788"));
+    expect(await screen.findByText("Running")).toBeTruthy();
+    expect(d.server.started).toEqual([6767, 7788]);
+    // One address: the port field's mask, copied with the button next to it (Jakub, 16 Dec 23:56).
+    fireEvent.click(btn("Copy server address"));
+    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7788"));
     fireEvent.click(btn("Stop"));
     expect(await screen.findByText("Stopped")).toBeTruthy();
   });
@@ -112,7 +111,7 @@ describe("Where to host (DUB-22)", () => {
     await openHost(d);
     fireEvent.click(await screen.findByRole("button", { name: /Generate a code/ }));
     expect(d.host.started).toEqual(["ws://127.0.0.1:7777"]);
-    expect(within(panel()).getByText("ws://192.168.1.20:7777")).toBeTruthy();
+    expect(panel().textContent).not.toContain("ws://192.168.1.20:7777");
   });
 
   it("AC6: lists who is connected and disconnects them", async () => {
@@ -134,15 +133,13 @@ describe("Where to host (DUB-22)", () => {
     await waitFor(() => expect(within(list).queryByText("Ola")).toBeNull());
   });
 
-  it("AC7: Show logs opens the server's log; Copy logs and Clear", async () => {
+  it("AC7: the server's log shows; Copy logs and Clear", async () => {
     const d = hostingDesktop();
     await d.server.start(7777);
     const at = new Date(2026, 11, 16, 16, 1, 5).getTime();
     d.server.lines = [{ at, text: "Connected 192.168.1.31" }, { at: at + 1000, text: "Ola joined KXR-428" }];
     render(<App platform={d.platform} />);
     await openServerTab();
-    expect(screen.queryByRole("log")).toBeNull();
-    fireEvent.click(btn("Show logs"));
     const log = await screen.findByRole("log", { name: "Server log" });
     await within(log).findByText("Ola joined KXR-428");
     expect(log.textContent).toContain("16:01:05");
@@ -150,8 +147,6 @@ describe("Where to host (DUB-22)", () => {
     await waitFor(() => expect(d.clipboard.text).toBe("16:01:05 Connected 192.168.1.31\n16:01:06 Ola joined KXR-428"));
     fireEvent.click(btn("Clear"));
     await waitFor(() => expect(within(log).queryByText("Ola joined KXR-428")).toBeNull());
-    fireEvent.click(btn("Hide logs"));
-    expect(screen.queryByRole("log")).toBeNull();
   });
 
   it("AC8: the sidebar shows no connection status; the host's lobby panel does", async () => {
@@ -177,16 +172,14 @@ describe("Where to host (DUB-22)", () => {
     expect(await within(await screen.findByRole("complementary", { name: "Lobby" })).findByRole("status", { name: "Connected" })).toBeTruthy();
   });
 
-  it("AC9: the mode can't change while a party is open, and the server can't stop under it", async () => {
+  it("AC9: with someone in the party the mode can't change", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777);
     await openHost(d);
-    act(() => d.host.emit(OPEN));
+    act(() => d.host.emit({ ...OPEN, players: [{ peer: 2, name: "Ola", device: "browser", connected: true, micReady: true }] }));
     expect((mode("Alone") as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("link", { name: "Local server" }));
-    await screen.findByRole("heading", { level: 1, name: "Local server" });
-    expect(btn("Stop").disabled).toBe(true);
-    expect(btn("Stop").title).toBe("End your party first");
+    expect((mode("Alone") as HTMLButtonElement).title).toBe("Ola is in your party");
+    // Stopping the server with people on it asks first (Jakub, 16 Dec 23:32): server-panel-feedback.test.tsx.
   });
 
   it("Settings has no Connection group any more (the relay address lives in Host a party)", async () => {
