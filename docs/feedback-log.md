@@ -5,6 +5,7 @@ Every request, newest first. Status is one of: **Done** (with the commit), **In 
 ## 17 Dec 12:33, Unassigned looks like a role (DUB-29)
 
 - "highlight unassigned ... so people know that unassigned is a role": in both Remove character dialogs, Unassigned shows with a grey square and medium weight, like a character. Tests: line-editor remove test, tests/ui/unassigned.test.ts (stylesheet rule).
+- 12:35 "maybe add like a darker background too? ... its little bigger than the rest of the text": now a chip on the darker app background with a thin border, in the text's own size and weight, with a smaller square.
 
 ## 17 Dec 12:29, Unassigned everywhere (DUB-29)
 
