@@ -145,7 +145,8 @@ describe("Local multiplayer (DUB-31)", () => {
     await screen.findByRole("radiogroup", { name: "Where to host" });
     act(() => d.host.emit(OPEN));
     fireEvent.click(within(panel()).getByRole("button", { name: "Copy link" }));
-    await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:7777/?server=wss://192.168.1.20:7777"));
+    // ?server=local: the page finds the server where it came from (Jakub, 17 Dec 20:47).
+    await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:7777/?server=local"));
   });
 
   // Jakub, 17 Dec 17:13: "The address the host gave you." should not be there.
@@ -166,7 +167,7 @@ describe("Local multiplayer (DUB-31)", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
     await screen.findByRole("radiogroup", { name: "Where to host" });
     act(() => d.host.emit(OPEN));
-    const link = "https://192.168.1.20:7777/?server=wss://192.168.1.20:7777";
+    const link = "https://192.168.1.20:7777/?server=local";
     const text = within(panel()).getByRole("button", { name: `${link}, click to copy` });
     expect(panel().textContent).not.toContain("ws://192.168.1.20:7777C");
     expect(within(panel()).queryByRole("button", { name: "https://192.168.1.20:7777, click to copy" })).toBeNull();
@@ -195,6 +196,9 @@ describe("Local multiplayer (DUB-31)", () => {
     expect(serverFrom("?server=ws%3A%2F%2F%5Bfd00%3A%3A20%5D%3A7777")).toBe("ws://[fd00::20]:7777");
     expect(serverFrom("?server=http://evil")).toBeUndefined();
     expect(serverFrom("")).toBeUndefined();
+    // Jakub, 17 Dec 20:47: "actually can the query parameter be local and you'd just use the local address + ws://..." The page's own address, over wss:// on https (a browser blocks ws:// there).
+    expect(serverFrom("?server=local", { protocol: "https:", host: "192.168.1.20:7777" })).toBe("wss://192.168.1.20:7777");
+    expect(serverFrom("?server=local", { protocol: "http:", host: "localhost:1420" })).toBe("ws://localhost:1420");
     expect(codeFrom("?code=kxr-428")).toBe("kxr-428");
     expect(codeFrom("?code=null")).toBeUndefined();
     expect(codeFrom("?x=1")).toBeUndefined();
