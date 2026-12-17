@@ -138,7 +138,8 @@ describe("Back and Forward through every screen (Jakub, 17 Dec 02:08)", () => {
     await h1("Projects");
     await waitFor(() => expect(fwd().title).toBe("Forward to Settings"));
     expect(fwd().className).toBe("wc");
-    expect(back().nextElementSibling).toBe(fwd());
+    // Beside Back (no Back on the first view).
+    expect(fwd().parentElement!.className).toBe("titlebar-back");
     fireEvent.mouseEnter(fwd());
     expect(title()).toBe("Forward to Settings");
     fireEvent.mouseLeave(fwd());
