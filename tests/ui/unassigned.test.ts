@@ -27,5 +27,7 @@ describe("A line with no character is called Unassigned everywhere (DUB-29)", ()
     expect(rule).toMatch(/line-height:1\b/);
     expect(rule).not.toMatch(/font-weight/);
     expect(css).toMatch(/\.role-tag>\.menu-swatch\{[^}]*width:8px;height:8px/);
+    // In the line lists the chip isn't bold either (seen in my copy, 17 Dec 12:44).
+    expect(css).toMatch(/\.hit-who>\.role-tag\{[^}]*font-weight:400/);
   });
 });
