@@ -956,3 +956,32 @@ describe("The Merge into submenu stays on screen (Jakub, 16 Dec)", () => {
     expect("left" in el.dataset).toBe(false);
   });
 });
+
+// Jakub, 17 Dec 12:50: "I want to be able to click anywhere in the checkbox column so it's easier to hit, not just the
+// checkbox (very small hitbox)".
+describe("The tick column is easy to hit (DUB-29)", () => {
+  const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+
+  it("a click anywhere in a line's tick cell ticks it, and doesn't pick the line", async () => {
+    await openEditor(SCRIPT);
+    const cell = within(lines()[1]).getByLabelText("Tick line 2").closest(".tick-cell") as HTMLElement;
+    expect(cell.tagName).toBe("LABEL");
+    fireEvent.click(cell);
+    expect(lines()[1].hasAttribute("data-ticked")).toBe(true);
+    expect(lines()[1].getAttribute("aria-selected")).toBe("false");
+    fireEvent.click(cell);
+    expect(lines()[1].hasAttribute("data-ticked")).toBe(false);
+  });
+
+  it("so do the characters' and both Tick all cells", async () => {
+    await openEditor(SCRIPT);
+    for (const name of ["Tick Vela", "Tick all characters", "Tick all lines"]) {
+      expect(screen.getByLabelText(name).closest(".tick-cell")?.tagName, name).toBe("LABEL");
+    }
+  });
+
+  it("the cell fills the row's height and its left padding", () => {
+    expect(css).toMatch(/\.tick-cell\{[^}]*align-self:stretch[^}]*margin-left:-12px[^}]*padding-left:12px/);
+    expect(css).toMatch(/\.th>\.tick-cell\{[^}]*margin:-8px 0 -8px -12px[^}]*padding:8px 0 8px 12px/);
+  });
+});
