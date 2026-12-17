@@ -417,6 +417,19 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     expect(lane("Vela").querySelectorAll(".tl-block")).toHaveLength(2);
   });
 
+  // Jakub, 17 Dec 13:02: "lines editor timeline character cell should open context menu when right clicking (on top of
+  // 3 dots button)".
+  it("canvas: right-clicking a character's cell opens its menu where you clicked", async () => {
+    await openEditor(SCRIPT);
+    const cell = lane("Bolt").querySelector(".tl-label") as HTMLElement;
+    const right = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 120 });
+    fireEvent(within(cell).getByText("Bolt"), right);
+    expect(right.defaultPrevented).toBe(true);
+    const menu = screen.getByRole("menu", { name: "Actions for Bolt" });
+    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename", "Change colour", "Merge into"]);
+    expect([menu.style.left, menu.style.top]).toEqual(["40px", "120px"]);
+  });
+
   it("canvas: the original sound is drawn above the tracks", async () => {
     const d = desktop();
     d.projects.rows = [ready("p", "Pilot")];
