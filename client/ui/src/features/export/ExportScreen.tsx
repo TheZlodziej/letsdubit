@@ -74,7 +74,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false }: Pro
     try {
       const made = await exporter.run(project, { ...on, duckDb: duck, muteOriginal: mute, folder }, setPercent);
       setSaved(made);
-      setSent(sharing && on.video);
+      setSent(sharing);
       if (on.video) setPreview((await exporter.preview?.(made)) ?? null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
