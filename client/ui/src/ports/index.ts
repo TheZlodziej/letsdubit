@@ -30,7 +30,7 @@ export interface ProfilePort {
   newComputerId(): Promise<Profile>;
 }
 
-export type LobbyStatus = "idle" | "connecting" | "open" | "reconnecting" | "unreachable" | "closed";
+export type LobbyStatus = "idle" | "connecting" | "open" | "reconnecting" | "unreachable" | "closed" | "taken";
 
 /** Someone in a lobby other than the host. */
 export interface Player {
@@ -135,7 +135,8 @@ export interface PlayerView {
 }
 
 /** The dubbed video and its subtitles, as the player has them (DUB-14); sizes in bytes. */
-export interface ResultFiles { video: string; subtitles: string; sizes: { video: number; subtitles: number } }
+/** What the host sent: the dubbed video to watch, if the export had it, and the whole export zipped (Jakub, 17 Dec 22:14). */
+export interface ResultFiles { video: string | null; subtitles: string; zip: { name: string; size: number } }
 
 /** Joining a lobby as a player (desktop and browser). */
 export interface PlayerPort {
@@ -150,8 +151,8 @@ export interface PlayerPort {
   sendTake?(line: string, startMs: number, recording: Recording): Promise<void>;
   /** The dubbed video the host sent, once it is all in (DUB-14). */
   result?(): Promise<ResultFiles | null>;
-  /** Saves a copy where the player keeps videos; answers with the file. */
-  saveResult?(what: "video" | "subtitles"): Promise<string>;
+  /** Saves a copy of the zip where the player keeps videos; answers with the file. */
+  saveResult?(): Promise<string>;
   /** Opens the file manager at a file. */
   showFile?(path: string): void;
   /** Calls back now and on every change; returns an unsubscribe function. */
@@ -333,6 +334,8 @@ export interface ExportInfo {
 }
 
 export interface ExportOptions {
+  /** The last export's folder, which this one replaces (Jakub, 17 Dec 22:14). */
+  replace?: string;
   video: boolean;
   subtitles: boolean;
   voices: boolean;
@@ -350,6 +353,8 @@ export interface ExportPort {
   run(project: string, options: ExportOptions, onProgress: (percent: number) => void): Promise<string>;
   /** Opens the folder in the file manager. */
   show(path: string): void;
+  /** The dubbed video in an export folder, as a URL to play, if it has one (DUB-31). */
+  preview?(folder: string): Promise<string | null>;
 }
 
 export interface PickerPort {
@@ -502,6 +507,8 @@ export interface ServerStatus {
   ipv6Off: boolean;
   /** ws:// addresses players can type. */
   addresses: string[];
+  /** Also serving the web app, over https on the same port (DUB-31). */
+  web?: boolean;
   people: ServerPerson[];
 }
 
@@ -515,7 +522,7 @@ export interface LogLine {
 export interface LocalServerPort {
   status(): Promise<ServerStatus>;
   /** Fails with the reason, e.g. "Port 7777 is in use, pick another". */
-  start(port: number): Promise<ServerStatus>;
+  start(port: number, web?: boolean): Promise<ServerStatus>;
   stop(): Promise<void>;
   disconnect(id: number): Promise<void>;
   logs(): Promise<LogLine[]>;
@@ -524,6 +531,8 @@ export interface LocalServerPort {
 
 export interface Platform {
   device: Device;
+  /** Browser: the local server the page was opened for (?server=…): its one party is joined without a code (DUB-31). */
+  localServer?: string;
   clipboard: ClipboardPort;
   profile?: ProfilePort;
   host?: HostPort;

@@ -41,6 +41,16 @@ fn joining_connects_then_asks_with_the_typed_code_and_name() {
     assert_eq!((v.status, v.me, v.code.as_str(), v.name.as_str()), (PlayerStatus::Joined, Some(3), "KXR-428", "Ola"));
 }
 
+// DUB-31: a local server's one party is joined without a code.
+#[test]
+fn no_code_joins_the_servers_one_party() {
+    let mut s = PlayerSession::new("ws://192.168.1.20:6767".into(), "  ".into(), "Ola".into(), Device::Browser, TableCodec::default());
+    assert_eq!(s.join(), vec![Effect::Connect("ws://192.168.1.20:6767".into())]);
+    assert_eq!(s.connected(), vec![Effect::Send(ClientFrame::Join { code: String::new(), name: "Ola".into(), device: Device::Browser })]);
+    s.frame(RelayFrame::Joined { peer: 3, rejoined: false });
+    assert_eq!((s.view().status, s.view().code.as_str()), (PlayerStatus::Joined, ""));
+}
+
 #[test]
 fn refusals_say_why_and_hang_up() {
     for (code, why) in [
@@ -283,17 +293,18 @@ fn recording_started_comes_from_the_host() {
 
 /// DUB-14: the dubbed video arrives announced, then in pieces, and is saved with its subtitles.
 #[derive(Clone, Default)]
-struct Result(std::sync::Arc<std::sync::Mutex<Vec<(Vec<u8>, String, String)>>>);
+struct Result(std::sync::Arc<std::sync::Mutex<Vec<letsdubit_core::ports::ResultBundle>>>);
 impl letsdubit_core::ports::ResultStore for Result {
-    fn save(&self, video: &[u8], srt: &str, vtt: &str) -> std::io::Result<()> {
-        self.0.lock().unwrap().push((video.to_vec(), srt.into(), vtt.into()));
+    fn save(&self, r: &letsdubit_core::ports::ResultBundle) -> std::io::Result<()> {
+        self.0.lock().unwrap().push(r.clone());
         Ok(())
     }
 }
 
-fn result_frames(codec: &TableCodec, file_id: u64, video: &[u8]) -> Vec<RelayFrame> {
-    let mut v = vec![deliver(codec, 0, &GameMessage::Result { file_id, pieces: split(file_id, video).len() as u32, srt: "1\n".into(), vtt: "WEBVTT\n".into() })];
-    for c in split(file_id, video) {
+/// The host's whole export comes as a zip (Jakub, 17 Dec 22:14).
+fn result_frames(codec: &TableCodec, file_id: u64, zip: &[u8]) -> Vec<RelayFrame> {
+    let mut v = vec![deliver(codec, 0, &GameMessage::Result { file_id, pieces: split(file_id, zip).len() as u32, name: "Space Pirates 2026-12-17.zip".into(), srt: "1\n".into(), vtt: "WEBVTT\n".into() })];
+    for c in split(file_id, zip) {
         v.push(RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() });
     }
     v
@@ -306,7 +317,11 @@ fn the_result_is_counted_as_it_comes_and_saved_once_whole() {
     let mut s = joined(&codec).with_result(Box::new(saved.clone()));
     assert_eq!(s.view().result, None);
     let video = vec![4u8; 600 * 1024];
-    let mut frames = result_frames(&codec, 7, &video).into_iter();
+    let zip = letsdubit_core::zip::zip(&[
+        ("Space Pirates 2026-12-17/Space Pirates (dubbed).mp4".into(), video.clone()),
+        ("Space Pirates 2026-12-17/subtitles/dubbed.srt".into(), b"1\n".to_vec()),
+    ]);
+    let mut frames = result_frames(&codec, 7, &zip).into_iter();
     s.frame(frames.next().unwrap());
     assert_eq!(s.view().result, Some((0, 3)), "announced: three pieces to come");
     s.frame(frames.next().unwrap());
@@ -316,7 +331,9 @@ fn the_result_is_counted_as_it_comes_and_saved_once_whole() {
         s.frame(f);
     }
     assert_eq!(s.view().result, Some((3, 3)));
-    assert_eq!(*saved.0.lock().unwrap(), vec![(video, "1\n".to_string(), "WEBVTT\n".to_string())]);
+    // The whole zip to download, and the dubbed video from it to watch.
+    let r = letsdubit_core::ports::ResultBundle { name: "Space Pirates 2026-12-17.zip".into(), zip, video, srt: "1\n".into(), vtt: "WEBVTT\n".into() };
+    assert_eq!(*saved.0.lock().unwrap(), vec![r]);
 }
 
 #[test]
@@ -332,4 +349,19 @@ fn clips_and_the_result_arrive_side_by_side() {
     }
     assert_eq!(clips.0.lock().unwrap().len(), 1);
     assert_eq!(saved.0.lock().unwrap().len(), 1);
+}
+
+/// Jakub, 17 Dec 21:26: the next game in the same lobby starts clean for the players.
+#[test]
+fn the_next_game_drops_the_last_result() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec).with_result(Box::new(Result::default()));
+    for f in result_frames(&codec, 7, &[1, 2, 3]) {
+        s.frame(f);
+    }
+    assert_eq!(s.view().result, Some((1, 1)));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: vec![], recording: false }));
+    assert_eq!(s.view().result, Some((1, 1)), "still the last game");
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: vec![], recording: true }));
+    assert_eq!(s.view().result, None);
 }

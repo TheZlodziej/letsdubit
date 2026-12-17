@@ -1,5 +1,7 @@
 // DUB-13: Export (canvas H6): what to include, the mix, where, and the folder it makes.
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ExportScreen, size } from "../../client/ui/src/features/export/ExportScreen";
 import { App } from "../../client/ui/src/App";
@@ -86,8 +88,43 @@ describe("Export (DUB-13)", () => {
     expect(screen.getByRole("button", { name: "Exporting 40%" })).toBeTruthy();
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
     expect(screen.getByRole("status").textContent).toContain("Saved to D:\\Dubbing\\Space Pirates 2026-12-16");
-    fireEvent.click(screen.getByRole("button", { name: "Show in folder" }));
+    // Changed by Jakub, 17 Dec 22:50: "No back to lobby button for the host. If a user presses it before exporting warn him. * Show in folder btuton shouldnt exist. Instead do clickable directory that will do the same * Split different notifications with pipes (|)".
+    expect(screen.queryByRole("button", { name: "Show in folder" })).toBeNull();
+    fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "D:\\Dubbing\\Space Pirates 2026-12-16" }));
     expect(exporter.shown).toEqual(["D:\\Dubbing\\Space Pirates 2026-12-16"]);
+  });
+
+  // Jakub, 17 Dec 22:50: "No back to lobby button for the host. If a user presses it before exporting warn him. * Show in folder btuton shouldnt exist. Instead do clickable directory that will do the same * Split different notifications with pipes (|)".
+  it("notices in the status bar are split by pipes", async () => {
+    const exporter = new FakeExport();
+    render(<ExportScreen project="a" exporter={exporter} sharing />);
+    await screen.findByText("812 MB");
+    const status = () => screen.getByRole("status");
+    expect(status().textContent).toBe("2 lines use the original voice");
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
+    expect(status().textContent).toBe("Saved to D:\\Dubbing\\Space Pirates 2026-12-16|Sent to the players|2 lines use the original voice");
+    expect(status().querySelectorAll(".footer-sep")).toHaveLength(2);
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.footer-sep\{[^}]*color:var\(--muted\)/);
+  });
+
+  // Jakub, 17 Dec 22:14: "Ask if user wants to export again if he already did and that it's gonna override the previous export".
+  it("exporting again asks first, then replaces the last export", async () => {
+    const { exporter } = open();
+    await screen.findByText("812 MB");
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    expect(exporter.runs[0].options.replace).toBeUndefined();
+    await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Export again?" });
+    expect(ask.textContent).toContain("This replaces the previous export.");
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(exporter.runs).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Export again" }));
+    await waitFor(() => expect(exporter.runs).toHaveLength(2));
+    expect(exporter.runs[1].options.replace).toBe("D:\\Dubbing\\Space Pirates 2026-12-16");
   });
 
   it("says what went wrong when the export fails", async () => {
@@ -112,6 +149,73 @@ describe("Export (DUB-13)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "End recording" }));
     await waitFor(() => expect(box("Dubbed video").checked).toBe(true));
     expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-current")).toBe("page");
+    // Jakub, 17 Dec 21:26: "When the host started new game the player's screen should also go to new game (or make everyone join back lobby first before you can start next one) * Players do not see download button * Host (desktop) should also see video preview if this doesnt happen yet * Cannot start another game in the same lobby (the button is blocked, it still shows old lobby state)".
+    // Ending ends recording for everyone, so the next game can start; Export stays open.
+    await waitFor(() => expect(d.host.recordingEnds).toBe(1));
+    expect(box("Dubbed video").checked).toBe(true);
+    // Jakub, 17 Dec 22:50: "No back to lobby button for the host. If a user presses it before exporting warn him. * Show in folder btuton shouldnt exist. Instead do clickable directory that will do the same * Split different notifications with pipes (|)".
+    fireEvent.click(screen.getByRole("button", { name: "Back to lobby" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Back to the lobby?" });
+    expect(ask.textContent).toContain("This game isn't exported yet.");
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-current")).toBe("page");
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
+    fireEvent.click(screen.getByRole("button", { name: "Back to lobby" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await waitFor(() => expect(screen.getByRole("link", { name: "Lobby" }).getAttribute("aria-current")).toBe("page"));
+  });
+
+  // Jakub, 17 Dec 22:14: "The host should see the final thing on the left and right side export settings and files structure."
+  it("the video is on the left; the settings and the files are on the right", async () => {
+    const { exporter } = open();
+    exporter.previewOf = "asset://export/dubbed.mp4";
+    await screen.findByText("812 MB");
+    const side = document.querySelector("aside.export-side") as HTMLElement;
+    for (const label of ["Include", "Mix", "Destination", "Files"]) expect(within(side).getByText(label)).toBeTruthy();
+    expect(within(side).getByLabelText("Export folder")).toBeTruthy();
+    expect(within(side).getByLabelText("Files")).toBeTruthy();
+    const stage = document.querySelector("main.export-stage") as HTMLElement;
+    expect(stage.querySelector("video")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
+    await waitFor(() => expect(stage.querySelector("video")?.getAttribute("src")).toBe("asset://export/dubbed.mp4"));
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.export-stage\{[^}]*background:#000/);
+  });
+
+  it("after exporting, the host watches the dubbed video right there", async () => {
+    const { exporter } = open();
+    exporter.previewOf = "asset://export/dubbed.mp4";
+    await screen.findByText("812 MB");
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
+    const video = await screen.findByLabelText("Dubbed video");
+    expect(video.tagName).toBe("VIDEO");
+    expect(video.getAttribute("src")).toBe("asset://export/dubbed.mp4");
+    expect(exporter.previewed).toEqual(["D:\\Dubbing\\Space Pirates 2026-12-16"]);
+  });
+
+  // Jakub, 17 Dec 22:24: a fresh start every game; only rejoining a running round brings takes back.
+  it("each game in a party starts clean: the takes from the last one are cleared, without asking", async () => {
+    const d = hostingDesktop(JAKUB, "online");
+    const takes = new FakeTakes();
+    d.projects.rows = [{ id: "a", name: "Space Pirates", lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null }];
+    d.projects.scripts.a = { characters: [{ id: "v", name: "Vela", colour: "#A98BFF" }], lines: [{ id: "1", character: "v", startMs: 0, endMs: 1000, text: "Hi" }] };
+    takes.lines.a = [{ id: "1", startMs: 0, endMs: 1000 }];
+    takes.seed("a", "1", "kept", 0);
+    render(<App platform={{ ...d.platform, takes, mic: new FakeMic(), exporter: new FakeExport() }} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await choose(() => screen.getByLabelText("Project"), "a");
+    await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
+    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [{ peer: 1, name: "Ola", device: "desktop", connected: true, micReady: true }],
+      cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 1 }] }));
+    const go = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
+    await waitFor(() => expect(go.disabled).toBe(false));
+    fireEvent.click(go);
+    await waitFor(() => expect(d.host.recordingStarts).toBe(1));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(takes.calls).toContain("clear");
   });
 
   it("dubbing alone, Finish opens Export for that project", async () => {
@@ -128,11 +232,12 @@ describe("Export (DUB-13)", () => {
     const dub = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(dub.disabled).toBe(false));
     fireEvent.click(dub);
-    // Takes from before: carry on (DUB-29 asks Start over or Continue).
-    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Start over?" })).getByRole("button", { name: "Continue" }));
-    const finish = await screen.findByRole("button", { name: /^Finish/ }) as HTMLButtonElement;
+    // Every game starts clean now (Jakub, 17 Dec 22:24): no Start over or Continue, so the kept take is gone and
+    // Finish early is the way out.
+    const finish = await screen.findByRole("button", { name: "Finish early" }) as HTMLButtonElement;
     await waitFor(() => expect(finish.disabled).toBe(false));
     fireEvent.click(finish);
+    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Finish early?" })).getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(box("Dubbed video").checked).toBe(true));
   });
 });

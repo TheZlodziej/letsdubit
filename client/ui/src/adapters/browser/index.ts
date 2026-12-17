@@ -185,7 +185,8 @@ export function browserPlatform(player?: PlayerPort, relayUrl?: string): Platfor
     mic: browserMic(),
     names: browserNames(),
     micChoice: browserMicChoice(),
-    joinCode: joinCodeFrom(location.pathname),
+    joinCode: joinCodeFrom(location.pathname) ?? codeFrom(location.search),
+    localServer: serverFrom(location.search),
     relay: browserRelayWatch(),
     relayUrl,
   };
@@ -205,4 +206,18 @@ export function carryOverKeys(): void {
       localStorage.removeItem(key);
     }
   } catch { /* private mode: nothing kept anyway */ }
+}
+
+/** The party server named in a link: ?server=ws://192.168.1.20:6767 (DUB-31). Only ws:// and wss://.
+ *  ?server=local is the server that served this page, over wss:// on https (Jakub, 17 Dec 20:47). */
+export function serverFrom(search: string, page: { protocol: string; host: string } = location): string | undefined {
+  const s = new URLSearchParams(search).get("server")?.trim();
+  if (s === "local") return `${page.protocol === "https:" ? "wss" : "ws"}://${page.host}`;
+  return s && /^wss?:\/\/./.test(s) ? s : undefined;
+}
+
+/** The code in a link's query: ?code=KXR-428 (DUB-31). */
+export function codeFrom(search: string): string | undefined {
+  const code = new URLSearchParams(search).get("code")?.trim();
+  return code && code !== "null" ? code : undefined;
 }

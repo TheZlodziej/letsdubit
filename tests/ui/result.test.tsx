@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
 import { ExportScreen } from "../../client/ui/src/features/export/ExportScreen";
-import { desktopPlayer, FakeExport } from "./fakes/platform";
+import { browser, desktopPlayer, FakeExport } from "./fakes/platform";
 
 const MB = 1024 * 1024;
 const ROLES = [
@@ -34,15 +34,16 @@ describe("Watch the result (DUB-14)", () => {
 
   it("plays the video with subtitles, lists the downloads and the cast", async () => {
     const d = await joined();
-    d.player.files = { video: "asset://result/dubbed.mp4", subtitles: "asset://result/dubbed.vtt", sizes: { video: 812 * MB, subtitles: 14 * 1024 } };
+    d.player.files = { video: "asset://result/dubbed.mp4", subtitles: "asset://result/dubbed.vtt", zip: { name: "Space Pirates 2026-12-17.zip", size: 812 * MB } };
     act(() => d.player.emit({ result: { got: 3, of: 3 } }));
     fireEvent.click(result());
     await waitFor(() => expect(document.querySelector("video")?.getAttribute("src")).toBe("asset://result/dubbed.mp4"));
     const track = document.querySelector("video track") as HTMLTrackElement;
     expect(track.getAttribute("src")).toBe("asset://result/dubbed.vtt");
     expect(track.hasAttribute("default")).toBe(true);
-    expect(screen.getByText("MP4, 812 MB")).toBeTruthy();
-    expect(screen.getByText("SRT, 14 KB")).toBeTruthy();
+    // Jakub, 17 Dec 22:14: "The player should be able to download the same stuff as host just zipped."
+    expect(screen.getByText("Space Pirates 2026-12-17.zip")).toBeTruthy();
+    expect(screen.getByText("ZIP, 812 MB")).toBeTruthy();
     const cast = screen.getByRole("list", { name: "Cast" });
     expect(within(cast).getByText("Vela").parentElement?.textContent).toContain("Ola");
     expect(within(cast).getByText("Speaker 5").parentElement?.textContent).toContain("Original voice");
@@ -53,15 +54,16 @@ describe("Watch the result (DUB-14)", () => {
 
   it("Download saves a copy and says where, with Show folder", async () => {
     const d = await joined();
-    d.player.files = { video: "asset://result/dubbed.mp4", subtitles: "asset://result/dubbed.vtt", sizes: { video: 812 * MB, subtitles: 14 * 1024 } };
+    d.player.files = { video: "asset://result/dubbed.mp4", subtitles: "asset://result/dubbed.vtt", zip: { name: "Space Pirates 2026-12-17.zip", size: 812 * MB } };
     act(() => d.player.emit({ result: { got: 3, of: 3 } }));
     fireEvent.click(result());
-    const video = await screen.findByRole("button", { name: /Download Dubbed video/ });
-    fireEvent.click(video);
-    await waitFor(() => expect(d.player.savedResult).toEqual(["video"]));
-    expect((await screen.findByRole("status")).textContent).toContain("Saved to D:\\Videos\\Let's dub it!\\Space Pirates (dubbed).mp4");
-    fireEvent.click(screen.getByRole("button", { name: "Show in folder" }));
-    expect(d.player.shownFiles).toEqual(["D:\\Videos\\Let's dub it!\\Space Pirates (dubbed).mp4"]);
+    fireEvent.click(await screen.findByRole("button", { name: "Download Space Pirates 2026-12-17.zip" }));
+    await waitFor(() => expect(d.player.savedResult).toEqual(["zip"]));
+    expect((await screen.findByRole("status")).textContent).toContain("Saved to D:\\Videos\\Let's dub it!\\Space Pirates 2026-12-17.zip");
+    // Changed by Jakub, 17 Dec 22:50: the path itself opens the folder; no Show in folder button.
+    expect(screen.queryByRole("button", { name: "Show in folder" })).toBeNull();
+    fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "D:\\Videos\\Let's dub it!\\Space Pirates 2026-12-17.zip" }));
+    expect(d.player.shownFiles).toEqual(["D:\\Videos\\Let's dub it!\\Space Pirates 2026-12-17.zip"]);
   });
 });
 
@@ -75,13 +77,87 @@ describe("The host's Export (DUB-14)", () => {
     expect(screen.getByRole("status").textContent).toContain("Sent to the players");
   });
 
-  it("doesn't say so when the dubbed video was left out", async () => {
+  // Changed: the players get the whole export zipped, with or without the dubbed video (Jakub, 17 Dec 22:14).
+  it("says so even when the dubbed video was left out", async () => {
     const exporter = new FakeExport();
     render(<ExportScreen project="a" exporter={exporter} sharing />);
     await waitFor(() => expect((screen.getByRole("button", { name: "Export" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("checkbox", { name: /^Dubbed video/ }));
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
-    expect(screen.getByRole("status").textContent).not.toContain("Sent to the players");
+    expect(screen.getByRole("status").textContent).toContain("Sent to the players");
+  });
+});
+
+describe("Players' next game and downloads (DUB-31)", () => {
+  // Jakub, 17 Dec 21:26: "When the host started new game the player's screen should also go to new game (or make everyone join back lobby first before you can start next one) * Players do not see download button * Host (desktop) should also see video preview if this doesnt happen yet * Cannot start another game in the same lobby (the button is blocked, it still shows old lobby state)".
+  it("a player goes to Result when the host ends recording, and to Record when the next game starts", async () => {
+    const d = await joined();
+    act(() => d.player.emit({ recording: false }));
+    await waitFor(() => expect(result().getAttribute("aria-current")).toBe("page"));
+    expect(await screen.findByText("Waiting for the host to export")).toBeTruthy();
+    act(() => d.player.emit({ recording: true, result: null }));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Record" }).getAttribute("aria-current")).toBe("page"));
+  });
+
+  it("a browser player goes back to Record when the next game starts", async () => {
+    const b = browser("KXR-428");
+    render(<App platform={b.platform} />);
+    await screen.findByRole("button", { name: "Join party" });
+    act(() => b.player.emit({ status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [], roles: ROLES, recording: true }));
+    act(() => b.player.emit({ recording: false }));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-current")).toBe("page"));
+    act(() => b.player.emit({ recording: true, result: null }));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Record" }).getAttribute("aria-current")).toBe("page"));
+  });
+
+  it("an export without the dubbed video still has the zip to download", async () => {
+    const d = await joined();
+    d.player.files = { video: null, subtitles: "asset://result/dubbed.vtt", zip: { name: "Space Pirates 2026-12-17.zip", size: 3 * MB } };
+    act(() => d.player.emit({ result: { got: 1, of: 1 } }));
+    expect(await screen.findByRole("button", { name: "Download Space Pirates 2026-12-17.zip" })).toBeTruthy();
+    expect(document.querySelector("video")).toBeNull();
+  });
+
+  it("each download has a Download button you can see", async () => {
+    const d = await joined();
+    d.player.files = { video: "asset://result/dubbed.mp4", subtitles: "asset://result/dubbed.vtt", zip: { name: "Space Pirates 2026-12-17.zip", size: 812 * MB } };
+    act(() => d.player.emit({ result: { got: 3, of: 3 } }));
+    const buttons = await screen.findAllByRole("button", { name: /^Download / });
+    expect(buttons.map((b) => b.textContent)).toEqual(["Download"]);
+    expect(buttons[0].classList.contains("btn")).toBe(true);
+  });
+});
+
+// Jakub, 17 Dec 20:57: "the players do not see the final result after everyone is done playing and cannot export anything".
+describe("Players get to the result by themselves (DUB-31)", () => {
+  const FILES = { video: "blob:dubbed", subtitles: "blob:vtt", zip: { name: "Space Pirates 2026-12-17.zip", size: 8 * MB } };
+
+  it("a desktop player's app opens Result once the dubbed video starts coming", async () => {
+    const d = await joined();
+    act(() => d.player.emit({ result: { got: 1, of: 3 } }));
+    await waitFor(() => expect(result().getAttribute("aria-current")).toBe("page"));
+    expect(await screen.findByText("Getting the dubbed video 33%")).toBeTruthy();
+  });
+
+  it("Result stays on for a player after the host ends recording", async () => {
+    const d = await joined();
+    act(() => d.player.emit({ result: { got: 1, of: 3 } }));
+    act(() => d.player.emit({ recording: false }));
+    await waitFor(() => expect(result().getAttribute("aria-disabled")).toBeNull());
+  });
+
+  it("a browser player gets Result too: the video, the cast and downloads", async () => {
+    const b = browser("KXR-428");
+    render(<App platform={b.platform} />);
+    await screen.findByRole("button", { name: "Join party" });
+    act(() => b.player.emit({ status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [], roles: ROLES, recording: true }));
+    b.player.files = FILES;
+    act(() => b.player.emit({ result: { got: 3, of: 3 } }));
+    await waitFor(() => expect(document.querySelector("video")?.getAttribute("src")).toBe("blob:dubbed"));
+    expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-current")).toBe("page");
+    expect(within(screen.getByRole("list", { name: "Cast" })).getByText("Vela")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Download Space Pirates 2026-12-17.zip" }));
+    await waitFor(() => expect(b.player.savedResult).toEqual(["zip"]));
   });
 });

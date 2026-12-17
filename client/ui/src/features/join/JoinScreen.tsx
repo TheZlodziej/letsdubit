@@ -13,21 +13,27 @@ interface Props {
   mic: Mic;
   /** Desktop (DUB-24): the party server's address to start with, and the online default if the build has one. */
   server?: { initial: string; online: string | null };
+  /** Browser opened with ?server=… (DUB-31): the address filled in; with no code it is a local server's party. */
+  local?: string;
   onJoin: (code: string, name: string, server?: string) => void;
 }
 
 /** Join a party, in the app layout: lobby code, name, microphone. */
-export function JoinScreen({ code: initialCode, name: initialName, view, mic, server: where, onJoin }: Props) {
+export function JoinScreen({ code: initialCode, name: initialName, view, mic, server: where, local, onJoin }: Props) {
   const [code, setCode] = useState(initialCode);
+  // Desktop: a local server's party needs only its address, an online one a code (DUB-31).
+  const [kind, setKind] = useState<"local" | "online">(local !== undefined && !initialCode ? "local" : "online");
+  const field = !!where || local !== undefined;
+  const needCode = !(field && kind === "local");
   const [typed, setServer] = useState<string | null>(null);
-  const server = typed ?? where?.initial ?? "";
-  const serverErr = where ? checkRelay(server) : null;
+  const server = typed ?? local ?? where?.initial ?? "";
+  const serverErr = field ? checkRelay(server) : null;
   const [name, setName] = useState(initialName);
   const [tried, setTried] = useState<{ code: string; name: string } | null>(null);
   const formatted = formatCode(code);
   const nameErr = checkName(name);
   const joining = view.status === "connecting";
-  const ok = !!formatted && !nameErr && !serverErr && mic.state === "allowed" && !joining;
+  const ok = (!needCode || !!formatted) && !nameErr && !serverErr && mic.state === "allowed" && !joining;
 
   // Say why the last try failed, until the field it was about changes.
   const failed = tried && view.status === "refused" ? view.error : null;
@@ -47,9 +53,9 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, se
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (!ok || !formatted) return;
+    if (!ok) return;
     setTried({ code, name });
-    onJoin(formatted, name.trim(), where ? server.trim() : undefined);
+    onJoin(needCode ? formatted! : "", name.trim(), field ? server.trim() : undefined);
   }
 
   async function paste() {
@@ -64,20 +70,25 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, se
       <h1 id="join-h" className="phd">Join a party</h1>
       <div className="join-fields">
         {where && (
+          <span role="radiogroup" aria-label="Where the party is" className="seg">
+            {([["local", "Local"], ["online", "Online"]] as const).map(([id, label]) => (
+              <button key={id} type="button" role="radio" aria-checked={id === kind} onClick={() => setKind(id)}>{label}</button>
+            ))}
+          </span>
+        )}
+        {field && (
           <div>
             <label className="ilb" htmlFor="srv">Party server</label>
             <span style={{ display: "flex", gap: 6 }}>
               <input id="srv" className="fld mono" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} placeholder="ws://192.168.1.134:7777"
                 value={server} onChange={(e) => setServer(e.target.value)} aria-invalid={(!!server && !!serverErr) || undefined}
-                aria-describedby="srv-msg" style={{ flex: 1, minWidth: 0 }} />
-              {where.online && <button type="button" className="btn" onClick={() => setServer(where.online!)}>Use online</button>}
+                aria-describedby={server && serverErr ? "srv-msg" : undefined} style={{ flex: 1, minWidth: 0 }} />
+              {where?.online && kind === "online" && <button type="button" className="btn" onClick={() => setServer(where.online!)}>Use online</button>}
             </span>
-            {server && serverErr
-              ? <span id="srv-msg" role="alert" className="err">{relayMessage[serverErr]}</span>
-              : <span id="srv-msg" className="lbl">The address the host gave you.{where.online ? " Use online for a party on the internet." : ""}</span>}
+            {server && serverErr && <span id="srv-msg" role="alert" className="err">{relayMessage[serverErr]}</span>}
           </div>
         )}
-        <div>
+        {needCode && <div>
           <label className="ilb" htmlFor="code">Lobby code</label>
           <span style={{ display: "flex", gap: 6 }}>
             <input id="code" className="fld mono" placeholder="KXR-428" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
@@ -88,7 +99,7 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, se
             <button type="button" className="btn" onClick={paste}><Icon name="paste" size={14} />Paste</button>
           </span>
           {codeMsg && <span id="code-msg" role="alert" className="err">{codeMsg}</span>}
-        </div>
+        </div>}
         <div>
           <label className="ilb" htmlFor="name">Name</label>
           <input id="name" className="fld" name="nickname" autoComplete="nickname" enterKeyHint="go" required maxLength={24}

@@ -220,7 +220,7 @@ describe("Local server tab, fourth round (DUB-25)", () => {
     d.server.state.people = [{ id: 2, name: "Ola", role: "player", device: "browser", address: "192.168.1.31", since: Date.now() }];
     await openServerTab(d);
     const list = await screen.findByRole("table", { name: "Connected" });
-    expect(within(list).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Name", "Connected for", ""]);
+    expect(within(list).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Name", "Connected for", "", ""]);
   });
 
   it("the port sits behind this computer's address, 6767 by default, with Copy next to it", async () => {
@@ -230,9 +230,10 @@ describe("Local server tab, fourth round (DUB-25)", () => {
     const port = within(side).getByLabelText("Port") as HTMLInputElement;
     expect(port.value).toBe("6767");
     const field = port.closest(".fld-mask")!;
-    expect(field.textContent).toContain("ws://192.168.1.20:");
-    const copy = within(side).getByRole("button", { name: "Copy server address" }) as HTMLButtonElement;
-    expect(field.parentElement!.contains(copy)).toBe(true);
+    // One field for both addresses, no ws:// (Jakub, 17 Dec 20:23); the two Copy buttons sit under it.
+    expect(field.textContent).toBe("192.168.1.20:");
+    const copy = within(side).getByRole("button", { name: "Copy websocket address" }) as HTMLButtonElement;
+    expect(copy.closest(".srv-copies")).toBeTruthy();
     expect(copy.disabled).toBe(true);
     fireEvent.change(port, { target: { value: "7790" } });
     fireEvent.click(btn("Start"));

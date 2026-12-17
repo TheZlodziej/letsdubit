@@ -32,6 +32,7 @@ const paths = {
   // Rename: a text box with a cursor (Edit is the pencil).
   rename: (<><path d="M4 7h9M4 17h9M4 7v10M13 7v10" /><path d="M17 5v14M15 5h4M15 19h4" /></>),
   copy: (<><rect x="8" y="8" width="12" height="12" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>),
+  download: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
   play: <path d="M8 5v14l11-7z" />,
   pause: <path d="M8 5v14M16 5v14" />,
   check: <path d="M4.5 12.5l5 5 10-11" />,
@@ -54,6 +55,9 @@ const paths = {
   /** The server's status (DUB-25): a circle with a check, or with a dash. */
   running: (<><circle cx="12" cy="12" r="8.5" /><path d="M8.5 12.5l2.5 2.5 4.5-5" /></>),
   stopped: (<><circle cx="12" cy="12" r="8.5" /><path d="M8.5 12h7" /></>),
+  /** People's devices (DUB-31): a monitor, and a browser window. */
+  desktop: (<><rect x="3" y="4" width="18" height="12" rx="1" /><path d="M9 20h6M12 16v4" /></>),
+  browser: (<><rect x="3" y="4" width="18" height="16" rx="1" /><path d="M3 9h18M6.5 6.5h.01M9 6.5h.01" /></>),
   link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
 };
 

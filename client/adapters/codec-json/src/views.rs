@@ -99,6 +99,7 @@ impl From<&LobbyView> for LobbyJson {
             Status::Reconnecting => "reconnecting",
             Status::Unreachable => "unreachable",
             Status::Closed => "closed",
+            Status::Taken => "taken",
         };
         Self {
             status, code: v.code.clone(), join_link: v.join_link.clone(), players: v.players.iter().map(Into::into).collect(),

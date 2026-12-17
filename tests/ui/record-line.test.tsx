@@ -88,14 +88,13 @@ describe("Dub alone (DUB-11 AC1)", () => {
     const dub = await screen.findByRole("button", { name: "Start recording" });
     await waitFor(() => expect((dub as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(dub);
-    // Takes from before: carry on (DUB-29 asks Start over or Continue).
-    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Start over?" })).getByRole("button", { name: "Continue" }));
+    // Every game starts clean now (Jakub, 17 Dec 22:24): the take from before is cleared.
     await waitFor(() => expect(items()).toHaveLength(3));
     expect(items().map((b) => b.textContent)).toEqual([
       expect.stringContaining("Hold the course"), expect.stringContaining("Nobody touches"), expect.stringContaining("Seal it"),
     ]);
-    // The first line without a kept take, one character at a time (DUB-26): Vela's next line before Bolt's.
-    expect(current().textContent).toContain("Seal it");
+    // The first line without a kept take (DUB-26); the seeded take was cleared, so that's the first line.
+    expect(current().textContent).toContain("Hold the course");
     expect(screen.getByText("Dub alone", { selector: "header *" })).toBeTruthy();
   });
 

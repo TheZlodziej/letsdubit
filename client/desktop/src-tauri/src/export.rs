@@ -46,6 +46,9 @@ pub struct Options {
     #[serde(default)]
     mute_original: bool,
     folder: String,
+    /// The last export's folder, which this one replaces (Jakub, 17 Dec 22:14).
+    #[serde(default)]
+    replace: Option<String>,
 }
 
 fn now_ms() -> u64 {
@@ -133,8 +136,17 @@ fn fresh(parent: &Path, name: &str) -> PathBuf {
     dir
 }
 
-fn run(app: &AppHandle, j: Job, id: &str, o: &Options) -> std::io::Result<PathBuf> {
-    let dir = fresh(Path::new(&o.folder), &folder_name(&j.project.name, now_ms()));
+/// Where an export goes: a new folder, or the last export's when it replaces it.
+/// Only a folder the Dubbed videos list knows is replaced; it is deleted with its entry first.
+fn target(data: &Path, parent: &Path, name: &str, replace: Option<&str>) -> std::io::Result<PathBuf> {
+    if let Some(last) = replace.filter(|r| read_videos(data).iter().any(|v| v.folder == *r)) {
+        forget(data, last)?;
+        return Ok(PathBuf::from(last));
+    }
+    Ok(fresh(parent, name))
+}
+
+fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: PathBuf) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(&dir)?;
     let name = file_name(&j.project.name);
     let progress = |p: u8| {
@@ -302,17 +314,16 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     }
     let (project_name, length_ms) = (j.project.name.clone(), j.project.length_ms.unwrap_or(0));
     let (store, shown) = (state.store(), j.project.clone());
-    let dir = tauri::async_runtime::spawn_blocking(move || run(&a, j, &id, &options))
+    let to = target(&state.data, Path::new(&options.folder), &folder_name(&j.project.name, now_ms()), options.replace.as_deref()).map_err(|e| format!("Couldn't replace the last export: {e}"))?;
+    let dir = tauri::async_runtime::spawn_blocking(move || run(&a, j, &id, &options, to))
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("Couldn't export: {e}"))?;
-    if video {
-        // The subtitles go along even when they weren't exported.
-        let (s, v) = (srt_text, vtt_text);
-        if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
-            if let Ok(bytes) = std::fs::read(dir.join(format!("{name} (dubbed).mp4"))) {
-                state.host.act(move |h| h.share_result(bytes, s, v));
-            }
+    // The players get the whole export, zipped (Jakub, 17 Dec 22:14); the subtitles go along even when they weren't exported.
+    if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
+        let (s, v, from) = (srt_text, vtt_text, dir.clone());
+        if let Ok(Ok((zip, zip_name))) = tauri::async_runtime::spawn_blocking(move || zip_folder(&from)).await {
+            state.host.act(move |h| h.share_result(zip, zip_name, s, v));
         }
     }
     // Listed under Dubbed videos (DUB-29), with a copy of the project's picture.
@@ -340,50 +351,80 @@ pub fn export_show(path: String) -> Result<(), String> {
     letsdubit_project_folder::reveal(Path::new(&path)).map_err(|e| format!("Can't show the folder: {e}"))
 }
 
+/// An export folder as a zip named after it, its files under that folder's name.
+fn zip_folder(dir: &Path) -> std::io::Result<(Vec<u8>, String)> {
+    let top = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Export".into());
+    let mut files = Vec::new();
+    let mut todo = vec![(dir.to_path_buf(), top.clone())];
+    while let Some((at, inside)) = todo.pop() {
+        let mut entries: Vec<_> = std::fs::read_dir(&at)?.flatten().collect();
+        entries.sort_by_key(|e| e.file_name());
+        for e in entries {
+            let name = format!("{inside}/{}", e.file_name().to_string_lossy());
+            if e.file_type()?.is_dir() {
+                todo.push((e.path(), name));
+            } else {
+                files.push((name, std::fs::read(e.path())?));
+            }
+        }
+    }
+    Ok((letsdubit_core::zip::zip(&files), format!("{top}.zip")))
+}
+
+/// The dubbed video in an export folder, for the host to watch after exporting (Jakub, 17 Dec 21:26).
+#[tauri::command]
+pub fn export_preview(app: AppHandle, folder: String) -> Option<String> {
+    let video = std::fs::read_dir(&folder).ok()?.flatten().map(|e| e.path()).find(|p| p.to_string_lossy().ends_with(" (dubbed).mp4"))?;
+    app.asset_protocol_scope().allow_file(&video).ok()?;
+    Some(video.display().to_string())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResultFiles {
-    video: String,
+    video: Option<String>,
     subtitles: String,
-    sizes: ResultSizes,
+    zip: ResultZip,
 }
 
 #[derive(Serialize)]
-pub struct ResultSizes {
-    video: u64,
-    subtitles: u64,
+pub struct ResultZip {
+    name: String,
+    size: u64,
 }
 
-/// The dubbed video the host sent, once it is all in (DUB-14).
+/// The zip the host sent in a player's result folder.
+fn result_zip(data: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(data.join("result").join("zip")).ok()?.flatten().map(|e| e.path()).find(|p| p.is_file())
+}
+
+/// What the host sent, once it is all in (DUB-14): the dubbed video if the export had it, and the zip.
 #[tauri::command]
 pub fn player_result(state: State<AppState>) -> Option<ResultFiles> {
     let dir = state.data.join("result");
+    let zip = result_zip(&state.data)?;
     let video = dir.join("dubbed.mp4");
-    video.exists().then(|| ResultFiles {
-        video: video.display().to_string(),
+    Some(ResultFiles {
+        video: video.exists().then(|| video.display().to_string()),
         subtitles: dir.join("dubbed.vtt").display().to_string(),
-        sizes: ResultSizes { video: size(&video), subtitles: size(&dir.join("dubbed.srt")) },
+        zip: ResultZip { name: zip.file_name()?.to_string_lossy().into_owned(), size: size(&zip) },
     })
 }
 
-/// A copy of the dubbed video or its subtitles in the export folder; answers with the file.
+/// A copy of the zip in the export folder, under its own name; answers with the file (Jakub, 17 Dec 22:14).
 #[tauri::command]
-pub fn player_result_save(app: AppHandle, state: State<AppState>, what: String) -> Result<String, String> {
-    let (from, ext) = match what.as_str() {
-        "video" => ("dubbed.mp4", "mp4"),
-        "subtitles" => ("dubbed.srt", "srt"),
-        _ => return Err("Nothing to save".into()),
-    };
+pub fn player_result_save(app: AppHandle, state: State<AppState>) -> Result<String, String> {
+    let from = result_zip(&state.data).ok_or("Nothing to save")?;
     let to_dir = PathBuf::from(folder(&app, &state.data));
     std::fs::create_dir_all(&to_dir).map_err(|e| format!("Couldn't save: {e}"))?;
-    let base = folder_name("Dubbed", now_ms());
-    let mut to = to_dir.join(format!("{base}.{ext}"));
+    let stem = from.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Dubbed".into());
+    let mut to = to_dir.join(format!("{stem}.zip"));
     let mut n = 2;
     while to.exists() {
-        to = to_dir.join(format!("{base} ({n}).{ext}"));
+        to = to_dir.join(format!("{stem} ({n}).zip"));
         n += 1;
     }
-    std::fs::copy(state.data.join("result").join(from), &to).map_err(|e| format!("Couldn't save: {e}"))?;
+    std::fs::copy(&from, &to).map_err(|e| format!("Couldn't save: {e}"))?;
     Ok(to.display().to_string())
 }
 
@@ -434,6 +475,27 @@ mod tests {
         std::fs::create_dir_all(&stranger).unwrap();
         assert!(forget(&data, &stranger.display().to_string()).is_err(), "a folder the list doesn't know");
         assert!(stranger.exists());
+    }
+
+    // Jakub, 17 Dec 22:14: "Ask if user wants to export again if he already did and that it's gonna override the previous export".
+    #[test]
+    fn exporting_again_replaces_the_last_export_and_nothing_else() {
+        let data = std::env::temp_dir().join(format!("letsdubit-again-{}", now_ms()));
+        let last = data.join("Space Pirates 2026-12-17");
+        std::fs::create_dir_all(last.join("voices")).unwrap();
+        std::fs::write(last.join("voices").join("1.wav"), b"x").unwrap();
+        remember(&data, video(&last, "Space Pirates", 1)).unwrap();
+        let again = target(&data, &data, "Space Pirates 2026-12-17", Some(&last.display().to_string())).unwrap();
+        assert_eq!(again, last, "the same folder");
+        assert!(!last.join("voices").exists(), "the old files are gone");
+        assert!(listed(&data).is_empty(), "the old entry is gone; the new export adds its own");
+        // A folder the list doesn't know is never deleted: the export goes to a new one.
+        let stranger = data.join("Mine");
+        std::fs::create_dir_all(&stranger).unwrap();
+        let elsewhere = target(&data, &data, "Mine", Some(&stranger.display().to_string())).unwrap();
+        assert_eq!(elsewhere, data.join("Mine (2)"));
+        assert!(stranger.exists());
+        assert_eq!(target(&data, &data, "Mine", None).unwrap(), data.join("Mine (2)"));
     }
 
     #[test]

@@ -12,6 +12,8 @@ interface Props {
   library?: boolean;
   /** Shows the Local server item (DUB-22). */
   server?: boolean;
+  /** The local server is running (DUB-31). */
+  serverOn?: boolean;
   /** Places that are off for now, with why (shown as the tooltip). */
   off?: Partial<Record<Place, string>>;
   /** The party is recording: Record opens (DUB-12). */
@@ -23,21 +25,24 @@ interface Props {
 /** Below this the page needs the room more than the sidebar's labels (matches app.css). */
 export const NARROW = "(max-width: 720px)";
 
-function Item({ place, label, icon, current, go, open, disabled = false, off }:
-  { place: Place; label: string; icon: IconName; current: Place; go: (p: Place) => void; open: boolean; disabled?: boolean; off?: Partial<Record<Place, string>> }) {
+function Item({ place, label, icon, current, go, open, disabled = false, off, tag }:
+  { place: Place; label: string; icon: IconName; current: Place; go: (p: Place) => void; open: boolean; disabled?: boolean; off?: Partial<Record<Place, string>>;
+    /** A status shown as a green dot on the icon (DUB-31). */
+    tag?: string }) {
   const why = off?.[place];
   const no = disabled || !!why;
   const click = (e: MouseEvent) => { e.preventDefault(); if (!no) go(place); };
   return (
     <a className="sbi" href={`#${place}`} aria-current={place === current ? "page" : undefined}
       aria-label={label} title={why ?? label} aria-disabled={no || undefined} onClick={click}>
-      <Icon name={icon} /><span hidden={!open}>{label}</span>
+      <span className="sb-icon"><Icon name={icon} />{tag && <span className="sb-icon-dot" title={tag} aria-hidden="true" />}</span>
+      <span hidden={!open}>{label}</span>
     </a>
   );
 }
 
 /** App sidebar from the canvas (H1, H4): library, the current party, settings. No connection status (DUB-22). */
-export function Sidebar({ current, go, party, library = true, server = false, off, recording = false, result = false }: Props) {
+export function Sidebar({ current, go, party, library = true, server = false, serverOn = false, off, recording = false, result = false }: Props) {
   // A phone-sized window starts with the sidebar collapsed (DUB-18: the browser player didn't fit).
   const [open, setOpen] = useState(() => typeof window === "undefined" || !window.matchMedia?.(NARROW).matches);
   const common = { current, go, open, off };
@@ -55,18 +60,20 @@ export function Sidebar({ current, go, party, library = true, server = false, of
           <Item place="videos" label="Dubbed videos" icon="videos" {...common} />
           <Item place="host" label="Host a party" icon="users" {...common} />
           <Item place="join" label="Join a party" icon="join" {...common} />
-          {server && <Item place="server" label="Local server" icon="server" {...common} />}
         </>
       )}
-      {party && (
+      {party !== null && (
         <>
-          <div className="sbh"><span hidden={!open}>Party {party}</span></div>
+          {/* A local party has no code (DUB-31). */}
+          <div className="sbh"><span hidden={!open}>{party ? `Party ${party}` : "Party"}</span></div>
           <Item place="lobby" label="Lobby" icon="lobby" {...common} />
           <Item place="record" label="Record" icon="mic" disabled={!recording} {...common} />
           <Item place="result" label="Result" icon="result" disabled={!result} {...common} />
         </>
       )}
       <span style={{ flex: 1 }} />
+      {/* Next to Settings (Jakub, 17 Dec 16:13). */}
+      {library && server && <Item place="server" label="Local server" icon="server" {...common} tag={serverOn ? "Running" : undefined} />}
       {library && <Item place="settings" label="Settings" icon="settings" {...common} />}
     </nav>
   );

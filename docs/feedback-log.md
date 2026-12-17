@@ -18,6 +18,118 @@ Every request, newest first. Status is one of: **Done** (with the commit), **In 
 
 - "weren't you supposed to use the whisper for this?": laughs and sighs now come from Whisper's own sound tags (`(laughs)`, `[sighs]`), with non-speech tags allowed and a prompt that has tags in it. The CED sound model, its download and its progress step are gone. Tests: detect.rs tag tests, whisper `whisper_may_write_sound_tags_and_is_nudged_to`, core_speech.rs.
 - "It detected a sigh and here we go but it put it as separate stuff even though their starting time differes in 0.6s... It even assigned them to the same person": a sound next to the same voice's words, with less than the 0.8 s line pause between, joins their line (`*sighs* Here we go.`). Test: detect.rs `a_sigh_just_before_the_same_voice_speaks_is_one_line_with_the_words`.
+## 17 Dec 22:50, Export footer (DUB-31)
+
+- "No back to lobby button for the host. If a user presses it before exporting warn him.": Export has Back to lobby. Before anything is exported it asks "Back to the lobby? This game isn't exported yet." Test: export.test.tsx "End recording opens Export for the party's project".
+- "Show in folder btuton shouldnt exist. Instead do clickable directory that will do the same": the path after "Saved to" is a button that opens the folder, on Export and on the player's Result (components/Notices.tsx). Tests: export.test.tsx, result.test.tsx, short-path.test.tsx.
+- "Split different notifications with pipes (|)": the status bar shows each notice once, separated by a muted "|". Test: export.test.tsx "notices in the status bar are split by pipes" (checks the .footer-sep rule).
+
+## 17 Dec 22:24, every game starts clean (DUB-31)
+
+- "remove all the memory about lines previously made - it should be a fresh start every time you make new lobby. The only time you should be able to restore is when someone disconnected but the lobby is still there and you rejoin to the same game (round).": Start recording (and Dub alone) now clears the project's takes without asking, and the host's lobby forgets the last game's kept lines. The Start over / Continue question is gone. Rejoining a running round doesn't go through Start, so it keeps everything. Exporting again still works until the next game starts. Tests: dubbing-feedback.test.tsx "a project with takes from before starts clean, without asking" (changed from DUB-29's Start over tests), export.test.tsx "each game in a party starts clean", core_host "a_new_game_starts_with_nothing_kept".
+
+## 17 Dec 22:14, exporting again asks and replaces (DUB-31)
+
+- "Ask if user wants to export again if he already did and that it's gonna override the previous export": a second Export to the same destination asks "Export again? This replaces the previous export." and then exports into the last export's folder, removing its old files and its Dubbed videos entry. Only a folder the Dubbed videos list knows is replaced; a different destination makes a new export without asking. Tests: export.test.tsx "exporting again asks first, then replaces the last export", export.rs "exporting_again_replaces_the_last_export_and_nothing_else".
+
+## 17 Dec 22:14, players get the whole export zipped; Export shows the video on the left (DUB-31)
+
+- "The player should be able to download the same stuff as host just zipped.": after exporting, the host zips the export folder and sends it; players download one zip named after the folder (desktop and browser), and the dubbed video inside it still plays on Result. The zip is made with the standard library (stored entries, `client/core/src/zip.rs`), no new dependency. Tests: zip.rs unit tests, core_player "the_result_is_counted_as_it_comes_and_saved_once_whole", clips.rs "the_result_is_kept_with_its_subtitles_and_the_zip", wasm "a_browser_keeps_the_dubbed_video", result.test.tsx zip downloads.
+- "The host should see the final thing on the left and right side export settings and files structure.": Export now has the dubbed video on the left and Include, Mix, Destination and Files on the right. Test: export.test.tsx "the video is on the left; the settings and the files are on the right".
+
+## 17 Dec 21:26, no connection status off the relay (DUB-31)
+
+- "lobby in local/singleplayer should not show connected status. only in online gameplay through relay.": the host's lobby shows it only when hosting Online, and a player's lobby only in a relay lobby (one with a code). Test: hosting-modes.test.tsx "a local lobby shows no connection status".
+
+## 17 Dec 21:26 and 21:27, the next game, downloads, the host's preview and closing the lobby (DUB-31)
+
+- "When the host started new game the player's screen should also go to new game": End recording now ends recording for everyone (it used to only open Export), players go to Result and wait there, and the next Start recording takes them back to Record. The next game drops the last game's video for players and for anyone who joins later. Tests: result.test.tsx "Players' next game and downloads", export.test.tsx "End recording opens Export", core_player "the_next_game_drops_the_last_result", core_host "the_next_game_forgets_the_last_result".
+- "Players do not see download button": each download is now a row with a Download button. Test: "each download has a Download button you can see".
+- "Host (desktop) should also see video preview": after exporting with Dubbed video ticked, Export shows a Preview player. Test: export.test.tsx "after exporting, the host watches the dubbed video right there".
+- "Cannot start another game in the same lobby": the lobby kept recording on because End didn't end it; fixed with the first item.
+- "cannot close lobby once hosted ... this should also trigger a warning": a Close lobby button in the lobby footer, and the hosting mode can change again; with people in the lobby both ask "Close the lobby?" and name who will be disconnected. Tests: hosting-modes.test.tsx AC9 (changed) and "Close lobby closes it".
+
+## 17 Dec 21:00 and 21:09, connection dots in one column (DUB-31)
+
+- 21:00 "connection status can be also next to the icon (in corner) so they line up"; 21:09 "actually no, the dots on the other side are fine but just make them in one column": the dot on the icon was undone; in the Connected list the dot and the ⋮ now have columns of their own, so the host's dot lines up with the players'. The lobbies already had separate columns. Test: local-multiplayer.test.tsx "Connection dots line up in one column".
+
+## 17 Dec 20:57, players get the result (DUB-31)
+
+- "the players do not see the final result after everyone is done playing and cannot export anything": a browser player had no Result screen and its wasm player dropped the dubbed video; a desktop player had to find Result in the sidebar, and it turned off when the host ended recording. Now the browser keeps the dubbed video in memory (wasm `MemoryResult`) and downloads the video or subtitles; both apps open Result by themselves once the video starts coming, and it stays on after recording ends. The host still has to Export with Dubbed video ticked; that's what sends it. Checked: host exported, Edge's Result opened with the same bytes as the exported file (SHA-256 matched) and Download made "Dubbed video.mp4". Tests: result.test.tsx "Players get to the result by themselves", wasm `a_browser_keeps_the_dubbed_video`.
+
+## 17 Dec 20:47, ?server=local (DUB-31)
+
+- "actually can the query parameter be local and you'd just use the local address + ws://...": the lobby's link is now `https://<this computer>:<port>/?server=local`, and the web app reads `local` as the address it was loaded from, over wss:// (an https page can't open ws://). A full ws:// or wss:// address still works. Checked: Edge opened `https://127.0.0.1:6799/?server=local`, filled wss://127.0.0.1:6799 and joined. Test: local-multiplayer.test.tsx "the link's query names the server".
+
+## 17 Dec 20:27, the local lobby shows only its link (DUB-31)
+
+- "In local mode, when creating a lobby, do not show address of server and websocket. Make it just the wbsite pointed to this lobby url and copy button under it (when you click on the text it should also copy it)": the Local lobby panel shows only the website link to this lobby (`https://<this computer>:<port>/?server=wss://…`), which copies when clicked, with one Copy link button under it. Without a website (no web app, no Browser link base) it falls back to the server's address and Copy address. Test: local-multiplayer.test.tsx "a local lobby shows only its website link".
+
+## 17 Dec 20:24, grey device icons (DUB-31)
+
+- "Use grey icons for connected users (to show their devices. Show only their ip. Use similar style in lobby": the Connected list's device icon is grey (muted), with only the address under the name. The host's and player's lobby People rows use the same grey device icon by the name, then the dot; the Device column is gone. The lobby doesn't know players' addresses (online players come through the relay), so it shows none. Tests: local-multiplayer.test.tsx "the device icon is grey", "the lobby's People rows look the same".
+
+## 17 Dec 20:23, one address field and Auto-scroll on the right (DUB-31)
+
+- "auto scroll justified to the right": the Auto-scroll switch sits at the right end of the log's bar.
+- "Remove ws:// from the server address (hide it). we will use the same input for both. Host the webapp by default. add Copy websocket address and copy website address next to each other": the field shows `192.168.1.134:` and the port; the Web app switch and the separate web address field are gone, and the server always hosts the web app. Under the field, Copy websocket address and Copy website address sit side by side. The panel starts 420 px wide so both buttons fit. Tests: local-multiplayer.test.tsx "one address field without ws://", "always hosts the web app".
+
+## 17 Dec 20:05, the Server panel stays in the app's design (DUB-31)
+
+- "this was supposed to be just inspiration of how to present the data. We need to stay consistant with the design": the cards, header pill and header Stop are gone; the panel is back to the app's layout (status, labelled fields, full-width Start or Stop, a Connected header over the table). Kept from the mock: the web app's address as a read-only field that follows the port, the count badge, the device icon rows, and Disconnect in each player's ⋮ menu. The old panel tests are back. Test: local-multiplayer.test.tsx "keeps the app's layout".
+- Lesson: a mock Jakub sends shows what data to show, not a new look; match the canvas.
+
+## 17 Dec 19:58, log search and auto-scroll (DUB-31)
+
+- "server logs table should have auto scroll button and search bar on the bottom (first search bar, then auto scroll toggle)": a bar under the log holds a Search field (shows only matching lines) and then an Auto-scroll switch, on by default. Scrolling up turns it off; scrolling back to the end, or switching it on, follows new lines again. Tests: local-multiplayer.test.tsx "Server log: search and auto-scroll".
+
+## 17 Dec 19:56, the sidebar's server dot (DUB-31)
+
+- "the dot in collapsed list should be green. in expanded I think you should do the same (dot in corner of icon) because the running string doesnt fit there": the Running tag is gone; a green dot sits in the corner of the Local server icon while the server runs, open or collapsed. Test: local-multiplayer.test.tsx "Local server in the sidebar shows when it's on".
+
+## 17 Dec 19:53, count badges (DUB-31)
+
+- "The number in the corner with the background should be applied to every table or window that has count in the corner": one `.count` badge (raised background, rounded) now shows the counts for the editor's Characters and Lines, the host's and player's lobby People, and the Server panel's Connected. Progress "x / y" and the export's total size are not counts and stay plain. Test: local-multiplayer.test.tsx "Counts in a corner".
+
+## 17 Dec 19:53, the Server panel (DUB-31)
+
+- "the right side of the server should look similar to this. except make the uri a non-editable input (or editable but both ports will change at the same time": the panel has a header (Server, a Running / Stopped pill, Start or Stop), two cards side by side (Server address with the editable port; Web app with the Enabled / Disabled toggle and its address, read-only, following the port as you type) with icon-only Copy buttons, and a Connected card with a count, each row's device icon, a green dot and a ⋮ menu with Disconnect for players. The panel is 500 px wide by default so both addresses fit. Old panel tests (status icon, full-width Stop, Server address label, × Disconnect) changed to match. Tests: local-multiplayer.test.tsx "the Server panel".
+- Not in it: the header's ⋮ menu from the mock (nothing to put in it yet).
+
+## 17 Dec 19:51, Connected list (DUB-31)
+
+- "this is how connected users should look like" (screenshot): each row of the Local server's Connected list has the device's icon (a monitor, or a browser window, in the primary colour) before the name over "Desktop 127.0.0.1", how long, and a green dot (yellow while connecting) at the end, beside Disconnect. Test: local-multiplayer.test.tsx "Connected list".
+
+## 17 Dec 19:51, Local server status in the sidebar (DUB-31)
+
+- "can you add this kind of tag in the tabs list on the left when the local server is on. If its collapsed, just yellow dot in the corner of an icon": the Local server item shows a green Running tag while the server runs; with the sidebar collapsed, a yellow dot sits on the icon's corner. Tests: local-multiplayer.test.tsx (tag, dot, stylesheet colours).
+
+## 17 Dec 19:46, Web app toggle (DUB-31)
+
+- "the web server was supposed to be a toggle switch": Web app is now an Enabled / Disabled toggle (the two-button style of Where to host), 30 px tall like the Server address field, Enabled by default. Tests: local-multiplayer.test.tsx (toggle, and the stylesheet height).
+
+## 17 Dec 17:13, local multiplayer play test (DUB-31)
+
+- "The address the host gave you." under Party server is gone.
+- With the web app hosted, the lobby shows both addresses: the https web app and the ws:// server.
+- "the web app label and toggle is too big": Web app is now a select (Enabled / Disabled) laid out like Server address, Enabled by default. The old switch test was changed for it.
+- "nothing happens for the browser guy": the browser app had no Record screen and the web player kept no clips. Now a player (browser or desktop) goes to Record when the host starts; the web player keeps the host's clips in memory and sends kept takes back.
+- "the host got all of them anyway": the host's Record from Progress lists only the characters set to the host.
+- Tests: local-multiplayer.test.tsx, takes.test.tsx, client/wasm `a_browser_keeps_its_clips_and_lists_them`.
+
+## 17 Dec 16:55, the local server hosts the web app (DUB-31)
+
+- "do self-signed https": the Local server tab has a Web app switch. With it on, the server's port also serves the web app over https with a self-signed certificate (made once, kept in the app's data folder), and the web app joins over wss:// on the same port; plain http there is sent to https. Desktop apps still join over ws://. The lobby's Copy browser link then gives `https://<address>:<port>/?server=wss://<address>:<port>`. Players click through the browser's warning once. Tests: relay_web.rs, local_server.rs `the_certificate_is_made_once_and_kept`, local-multiplayer.test.tsx.
+
+## 17 Dec 16:55, link parameters (DUB-31)
+
+- "code=null|number (null=local lobby) ... server=string (server address that is default put int)": the website's Join a party fills Party server from `?server=` (it can still be changed) and Lobby code from `?code=`. No code, or `code=null`, means a local server's party: no code field. Test: local-multiplayer.test.tsx.
+
+## 17 Dec 16:13, local multiplayer (DUB-31)
+
+- "the local lobby should not need a code": the server the app runs holds one party; a second is refused ("This server already has a party."). Host a party, Local: Open the lobby, then the address players join shows where the code was (click to copy), with Copy address and Copy browser link; no New code. Join a party has Local / Online: Local asks for the server's address only. Tests: hub.rs `a_one_lobby_server_*`, core_host, core_player `no_code_joins_the_servers_one_party`, local-multiplayer.test.tsx.
+- "the online website should allow players to join to local server ... through url": `<website>/?server=ws://192.168.1.20:6767` opens Join a party for that server, name and microphone only. The website is the Browser link base, else the site of the build's online relay. `?code=` fills a code. Test: local-multiplayer.test.tsx.
+- "Local server ... should be located next to the settings": it sits at the bottom of the sidebar, above Settings. Test: local-multiplayer.test.tsx.
 
 ## 17 Dec 16:07, search and rename dubbed videos (DUB-29)
 

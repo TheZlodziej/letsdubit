@@ -56,6 +56,17 @@ fn an_unreachable_relay_is_reported_and_can_be_retried() {
     assert_eq!(s.host(), vec![Effect::Connect("ws://nowhere:1".into())]);
 }
 
+// DUB-31: a local server holds one party.
+#[test]
+fn a_server_that_has_a_party_already_says_so_and_can_be_retried() {
+    let mut s = session("ws://192.168.1.20:6767");
+    s.host();
+    s.connected();
+    assert_eq!(s.frame(RelayFrame::Error(ErrorCode::LobbyExists)), vec![Effect::Disconnect]);
+    assert_eq!(s.view().status, Status::Taken);
+    assert_eq!(s.host(), vec![Effect::Connect("ws://192.168.1.20:6767".into())]);
+}
+
 #[test]
 fn a_drop_reconnects_with_backoff_and_resumes() {
     let mut s = open_session();
@@ -475,8 +486,9 @@ fn result_to(codec: &TableCodec, e: &[Effect]) -> Vec<(u32, String, Vec<u8>)> {
     let mut srts: std::collections::BTreeMap<(u32, u64), String> = Default::default();
     for x in e {
         let Effect::Send(f) = x else { continue };
-        if let Some((Route::Peer(p), GameMessage::Result { file_id, srt, vtt, .. })) = sent_message(codec, f) {
+        if let Some((Route::Peer(p), GameMessage::Result { file_id, name, srt, vtt, .. })) = sent_message(codec, f) {
             assert!(vtt.starts_with("WEBVTT"));
+            assert_eq!(name, "Space Pirates.zip", "the zip's name goes along (Jakub, 17 Dec 22:14)");
             srts.insert((p, file_id), srt);
             continue;
         }
@@ -498,7 +510,7 @@ fn the_result_goes_to_every_player_there() {
     s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
     s.frame(RelayFrame::PeerAway { peer: 2 });
     let video = vec![5u8; 300 * 1024];
-    let e = s.share_result(video.clone(), "1\n".into(), "WEBVTT\n".into());
+    let e = s.share_result(video.clone(), "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
     assert_eq!(result_to(&codec, &e), vec![(1, "1\n".to_string(), video)], "Sam is away");
 }
 
@@ -506,7 +518,7 @@ fn the_result_goes_to_every_player_there() {
 fn someone_who_joins_after_the_export_gets_the_result_too() {
     let codec = TableCodec::default();
     let mut s = party(&codec);
-    s.share_result(vec![1, 2, 3], "1\n".into(), "WEBVTT\n".into());
+    s.share_result(vec![1, 2, 3], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
     let e = s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
     assert_eq!(result_to(&codec, &e), vec![(2, "1\n".to_string(), vec![1, 2, 3])]);
 }
@@ -515,5 +527,28 @@ fn someone_who_joins_after_the_export_gets_the_result_too() {
 fn nothing_is_shared_before_there_is_a_party() {
     let codec = TableCodec::default();
     let mut s = HostSession::new("install-1".into(), "ws://r".into(), "Jakub".into(), codec.clone());
-    assert!(s.share_result(vec![1], String::new(), "WEBVTT\n".into()).is_empty());
+    assert!(s.share_result(vec![1], "x.zip".into(), String::new(), "WEBVTT\n".into()).is_empty());
+}
+
+/// Jakub, 17 Dec 21:26: a new game in the same lobby: someone who joins then doesn't get the last game's video.
+#[test]
+fn the_next_game_forgets_the_last_result() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.share_result(vec![1, 2, 3], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    s.start_recording();
+    let e = s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    assert!(result_to(&codec, &e).is_empty());
+}
+
+/// Jakub, 17 Dec 22:24: every game starts clean, so the last game's kept takes don't count.
+#[test]
+fn a_new_game_starts_with_nothing_kept() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c2", Part::Host);
+    s.set_kept(vec!["3".into()]);
+    assert_eq!(s.view().cast[1].kept, 1);
+    s.start_recording();
+    assert_eq!(s.view().cast[1].kept, 0);
 }

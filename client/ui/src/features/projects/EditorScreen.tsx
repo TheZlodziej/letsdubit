@@ -463,7 +463,7 @@ export function EditorScreen({ project, projects, onDirty }: {
         gridTemplateColumns: `minmax(min(300px, 100% - ${SIDE_MIN + 3}px), ${sizes.w}px) 3px minmax(${SIDE_MIN}px, 1fr)` }}>
         <section aria-label="Characters and lines" className="editor-lines">
           <div style={{ height: `min(${sizes.ch}px, 45%)`, flexShrink: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
-            <div className="phd"><span>Characters</span><span className="lbl" style={{ fontWeight: 400 }}>{script.characters.length}</span></div>
+            <div className="phd"><span>Characters</span><span className="count mono">{script.characters.length}</span></div>
             <div className="ed-tools">
               <span style={{ flex: 1 }} />
               <button type="button" className="tb" disabled={tickedChars.length < 2 && (!ch || script.characters.length < 2)}
@@ -522,7 +522,7 @@ export function EditorScreen({ project, projects, onDirty }: {
             </div>
           </div>
           <Splitter label="Resize characters table" axis="y" value={sizes.ch} min={LIMITS.ch[0]} max={LIMITS.ch[1]} onChange={size("ch")} />
-          <div className="phd"><span>Lines</span><span className="lbl" style={{ fontWeight: 400 }}>{lines.length}</span></div>
+          <div className="phd"><span>Lines</span><span className="count mono">{lines.length}</span></div>
           <div className="ed-tools">
             {/* Wraps under the buttons in a small window instead of shrinking to its icon (B17). */}
             <div className="ed-search">

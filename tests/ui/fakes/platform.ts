@@ -274,7 +274,7 @@ export class FakePlayer implements PlayerPort {
   savedResult: string[] = [];
   shownFiles: string[] = [];
   async result() { return this.files; }
-  async saveResult(what: "video" | "subtitles") { this.savedResult.push(what); return what === "video" ? "D:\\Videos\\Let's dub it!\\Space Pirates (dubbed).mp4" : "D:\\Videos\\Let's dub it!\\Space Pirates.srt"; }
+  async saveResult() { this.savedResult.push("zip"); return `D:\\Videos\\Let's dub it!\\${this.files?.zip.name ?? "Dubbed.zip"}`; }
   showFile(path: string) { this.shownFiles.push(path); }
   async leave() { this.leaves++; }
   setMicReady(ready: boolean) { this.mic.push(ready); }
@@ -422,11 +422,14 @@ export class FakeLocalServer implements LocalServerPort {
   failStart: string | null = null;
   lines: LogLine[] = [];
   async status() { return this.state; }
-  async start(port: number) {
+  /** Whether each start served the web app too (DUB-31). */
+  webs: boolean[] = [];
+  async start(port: number, web = false) {
     this.started.push(port);
+    this.webs.push(web);
     if (this.failStart) { const e = this.failStart; this.failStart = null; throw e; }
     const addresses = [`ws://192.168.1.20:${port}`, `ws://[fd00::20]:${port}`];
-    this.state = { ...this.state, running: true, port, addresses };
+    this.state = { ...this.state, running: true, port, addresses, web };
     return this.state;
   }
   async stop() { this.stops++; this.state = { ...this.state, running: false, addresses: [], people: [] }; }
@@ -471,6 +474,10 @@ export class FakeExport implements ExportPort {
   finish: ((folder: string) => void) | null = null;
   fail: ((e: Error) => void) | null = null;
   async info() { return structuredClone(this.infoOf); }
+  /** The exported video to watch (DUB-31). */
+  previewOf: string | null = null;
+  previewed: string[] = [];
+  async preview(folder: string) { this.previewed.push(folder); return this.previewOf; }
   run(project: string, options: ExportOptions, onProgress: (p: number) => void) {
     this.runs.push({ project, options });
     this.progress = onProgress;

@@ -130,36 +130,22 @@ describe("Starting over (DUB-29, 03:51)", () => {
     return takes;
   }
 
-  it("a project with takes from before asks; Start over clears them", async () => {
+  // Changed by Jakub, 17 Dec 22:24: "remove all the memory about lines previously made - it should be a fresh start every
+  // time you make new lobby. The only time you should be able to restore is when someone disconnected but the lobby is
+  // still there and you rejoin to the same game (round)." Starting no longer asks Start over or Continue.
+  it("a project with takes from before starts clean, without asking", async () => {
     const takes = await start((t) => t.seed("p", "a", "kept", 1_200));
-    const ask = await screen.findByRole("alertdialog", { name: "Start over?" });
-    fireEvent.click(within(ask).getByRole("button", { name: "Start over" }));
     await waitFor(() => expect(items()).toHaveLength(3));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(takes.calls).toContain("clear");
     expect(screen.queryAllByRole("img", { name: "Kept" })).toHaveLength(0);
-  });
-
-  it("Continue keeps them", async () => {
-    const takes = await start((t) => t.seed("p", "a", "kept", 1_200));
-    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Start over?" })).getByRole("button", { name: "Continue" }));
-    await waitFor(() => expect(items()).toHaveLength(3));
-    expect(takes.calls).not.toContain("clear");
-    expect(screen.getAllByRole("img", { name: "Kept" })).toHaveLength(1);
-  });
-
-  it("Escape stays on Host a party", async () => {
-    await start((t) => t.seed("p", "a", "kept", 1_200));
-    await screen.findByRole("alertdialog", { name: "Start over?" });
-    fireEvent.keyDown(window, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-    expect(screen.getByRole("button", { name: "Start recording" })).toBeTruthy();
   });
 
   it("a fresh project starts without asking", async () => {
     const takes = await start();
     await waitFor(() => expect(items()).toHaveLength(3));
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(takes.calls).not.toContain("clear");
+    expect(takes.calls).toContain("clear");
   });
 });
 

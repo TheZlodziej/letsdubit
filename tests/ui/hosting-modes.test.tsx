@@ -3,7 +3,7 @@
 // server on selected port, see users connected and disconnect them", "relay server ... enter
 // a url, but you can revert it to the default one", "Connection status should not appear on
 // the bar anymore", "debug logs on self-hosted one ... a button that shows logs".
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { desktopPlayer, hostingDesktop, JAKUB } from "./fakes/platform";
@@ -94,10 +94,10 @@ describe("Where to host (DUB-22)", () => {
     expect(await screen.findByText("Port 6767 is in use, pick another")).toBeTruthy();
     fireEvent.change(port, { target: { value: "7788" } });
     fireEvent.click(btn("Start"));
-    expect(await screen.findByText("Running")).toBeTruthy();
+    expect(await within(screen.getByRole("main")).findByText("Running")).toBeTruthy();
     expect(d.server.started).toEqual([6767, 7788]);
     // One address: the port field's mask, copied with the button next to it (Jakub, 16 Dec 23:56).
-    fireEvent.click(btn("Copy server address"));
+    fireEvent.click(btn("Copy websocket address"));
     await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7788"));
     fireEvent.click(btn("Stop"));
     expect(await screen.findByText("Stopped")).toBeTruthy();
@@ -111,13 +111,13 @@ describe("Where to host (DUB-22)", () => {
     expect(btn("Start").disabled).toBe(true);
   });
 
-  it("AC5: with the local server running, Generate a code makes the lobby on it and shows the addresses", async () => {
+  // DUB-31: a local lobby has no code; it is opened, and shows the address players join (local-multiplayer.test.tsx).
+  it("AC5: with the local server running, Open the lobby makes the lobby on it", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777);
     await openHost(d);
-    fireEvent.click(await screen.findByRole("button", { name: /Generate a code/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open the lobby" }));
     expect(d.host.started).toEqual(["ws://127.0.0.1:7777"]);
-    expect(panel().textContent).not.toContain("ws://192.168.1.20:7777");
   });
 
   it("AC6: lists who is connected and disconnects them", async () => {
@@ -132,9 +132,13 @@ describe("Where to host (DUB-22)", () => {
     const list = await screen.findByRole("table", { name: "Connected" });
     expect(within(list).getByText("Ola")).toBeTruthy();
     expect(within(list).getByText("192.168.1.31")).toBeTruthy();
-    expect(within(list).getByText("Browser")).toBeTruthy();
+    // The device is a grey icon, the address alone under the name (Jakub, 17 Dec 20:24).
+    expect(within(list).getByRole("img", { name: "Browser" })).toBeTruthy();
+    expect(within(list).queryByText("Browser")).toBeNull();
     expect(within(list).getByText("Jakub (host)")).toBeTruthy();
-    fireEvent.click(btn("Disconnect Ola"));
+    // From the row's ⋮ menu (Jakub, 17 Dec 19:53 mock).
+    fireEvent.click(btn("More for Ola"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Disconnect" }));
     await waitFor(() => expect(d.server.disconnected).toEqual([2]));
     await waitFor(() => expect(within(list).queryByText("Ola")).toBeNull());
   });
@@ -167,6 +171,25 @@ describe("Where to host (DUB-22)", () => {
     expect(within(panel()).getByRole("status", { name: "Connected" })).toBeTruthy();
   });
 
+  // Jakub, 17 Dec 21:26: "lobby in local/singleplayer should not show connected status. only in online gameplay through relay."
+  it("a local lobby shows no connection status, for the host or a player", async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    await d.server.start(7777);
+    await openHost(d);
+    act(() => d.host.emit(OPEN));
+    await screen.findByRole("button", { name: "Close lobby" });
+    expect(within(panel()).queryByRole("status")).toBeNull();
+    cleanup();
+    const p = desktopPlayer();
+    render(<App platform={p.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Join a party" }));
+    await screen.findByLabelText("Lobby code");
+    act(() => p.player.emit({ status: "joined", code: "", name: "Ola", me: 2, hostName: "Jakub", people: [] }));
+    const side = await screen.findByRole("complementary", { name: "Lobby" });
+    await within(side).findByText("You play");
+    expect(within(side).queryByRole("status")).toBeNull();
+  });
+
   it("AC8: a player's lobby shows the connection", async () => {
     const d = desktopPlayer();
     render(<App platform={d.platform} />);
@@ -178,13 +201,37 @@ describe("Where to host (DUB-22)", () => {
     expect(await within(await screen.findByRole("complementary", { name: "Lobby" })).findByRole("status", { name: "Connected" })).toBeTruthy();
   });
 
-  it("AC9: with someone in the party the mode can't change", async () => {
+  // Changed by Jakub, 17 Dec 21:27: "cannot close lobby once hosted (cannot switch to singleplayer or online...) - if anyone is playing this should also trigger a warning that everyone will be disconnected".
+  it("AC9: with someone in the party, changing the mode warns that everyone will be disconnected", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777);
     await openHost(d);
     act(() => d.host.emit({ ...OPEN, players: [{ peer: 2, name: "Ola", device: "browser", connected: true, micReady: true }] }));
-    expect((mode("Singleplayer") as HTMLButtonElement).disabled).toBe(true);
-    expect((mode("Singleplayer") as HTMLButtonElement).title).toBe("Ola is in your party");
+    expect((mode("Singleplayer") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(mode("Singleplayer"));
+    const ask = await screen.findByRole("alertdialog", { name: "Close the lobby?" });
+    expect(ask.textContent).toContain("Ola will be disconnected.");
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(d.host.leaves).toBe(0);
+    expect(mode("Local").getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(mode("Singleplayer"));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Close the lobby" }));
+    await waitFor(() => expect(d.host.leaves).toBe(1));
+    expect(mode("Singleplayer").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("Close lobby closes it: at once when it's empty, after the warning when someone is in it", async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    await d.server.start(7777);
+    await openHost(d);
+    act(() => d.host.emit(OPEN));
+    fireEvent.click(await screen.findByRole("button", { name: "Close lobby" }));
+    await waitFor(() => expect(d.host.leaves).toBe(1));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    act(() => d.host.emit({ ...OPEN, players: [{ peer: 2, name: "Ola", device: "browser", connected: true, micReady: true }] }));
+    fireEvent.click(await screen.findByRole("button", { name: "Close lobby" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Close the lobby?" })).getByRole("button", { name: "Close the lobby" }));
+    await waitFor(() => expect(d.host.leaves).toBe(2));
     // Stopping the server with people on it asks first (Jakub, 16 Dec 23:32): server-panel-feedback.test.tsx.
   });
 
@@ -196,15 +243,16 @@ describe("Where to host (DUB-22)", () => {
     expect(screen.queryByLabelText("Relay server")).toBeNull();
   });
 
-  // Found checking in the app: the local server serves no web page, and disconnecting
-  // yourself would end your own party.
-  it("Local network offers no browser link, and your own row in the server tab has no Disconnect", async () => {
+  // Found checking in the app: the relay's /j/ code link doesn't fit a local server (DUB-31 links with
+  // ?server= instead), and disconnecting yourself would end your own party.
+  it("Local network offers no /j/ code link, and your own row in the server tab has no Disconnect", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777);
     d.server.state.people = [{ id: 1, name: "Jakub", role: "host", device: "desktop", address: "127.0.0.1", since: Date.now() }];
     await openHost(d);
     act(() => d.host.emit({ ...OPEN, joinLink: "http://localhost:8080/j/KXR-428" }));
-    expect(screen.queryByRole("button", { name: "Copy browser link" })).toBeNull();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Copy link" }));
+    await waitFor(() => expect(d.clipboard.text).not.toContain("/j/"));
     fireEvent.click(screen.getByRole("link", { name: "Local server" }));
     const list = await screen.findByRole("table", { name: "Connected" });
     await within(list).findByText("Jakub (host)");

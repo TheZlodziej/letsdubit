@@ -45,9 +45,20 @@ pub trait Codec {
 }
 
 /// Keeps the clips a player was sent (DUB-10).
-/// Keeps the dubbed video the host sent, with its subtitles (DUB-14).
+/// What the host sent after exporting: the whole export as a zip to download
+/// (Jakub, 17 Dec 22:14), and the dubbed video from it, if it has one, to watch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResultBundle {
+    pub name: String,
+    pub zip: Vec<u8>,
+    pub video: Vec<u8>,
+    pub srt: String,
+    pub vtt: String,
+}
+
+/// Keeps what the host sent after exporting (DUB-14).
 pub trait ResultStore {
-    fn save(&self, video: &[u8], srt: &str, vtt: &str) -> io::Result<()>;
+    fn save(&self, result: &ResultBundle) -> io::Result<()>;
 }
 
 pub trait ClipStore {

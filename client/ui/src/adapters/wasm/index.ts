@@ -2,7 +2,7 @@
 // decides; this adapter owns the WebSocket and the timers and carries out
 // the effects it returns. The composition root passes in the wasm class, so
 // this file does not depend on the generated package.
-import type { PlayerPort, PlayerView } from "../../ports";
+import type { ClipFile, PlayerPort, PlayerView, ResultFiles } from "../../ports";
 
 /** The wasm `PlayerClient`: every call returns effects as JSON. */
 export interface PlayerCore {
@@ -14,6 +14,14 @@ export interface PlayerCore {
   leave(): string;
   setMicReady(ready: boolean): string;
   view(): string;
+  /** The clips the host sent, as JSON; clipBytes(i) is the i-th one's video (DUB-31). */
+  clips(): string;
+  clipBytes(i: number): Uint8Array;
+  sendTake(line: string, startMs: bigint, samples: Float32Array, rate: number): string;
+  /** The dubbed video the host sent, empty until it is all in, and its subtitles ("srt" or "vtt") (DUB-31). */
+  resultVideo(): Uint8Array;
+  resultZip(): Uint8Array;
+  resultText(kind: "srt" | "vtt" | "name"): string;
   free(): void;
 }
 
@@ -34,6 +42,8 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
   let ws: WebSocket | null = null;
   let micReady = false;
   let view = IDLE;
+  let clipUrls: string[] = [];
+  let resultUrls: string[] = [];
   const listeners = new Set<(v: PlayerView) => void>();
   type Timer = ReturnType<typeof setTimeout> | undefined;
   const timers: Record<"retry" | "ping" | "silence" | "connect", Timer> = { retry: undefined, ping: undefined, silence: undefined, connect: undefined };
@@ -98,12 +108,15 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
   }
 
   return {
-    async join(code, name) {
+    async join(code, name, server) {
       if (view.status === "connecting" || view.status === "joined" || view.status === "reconnecting") return;
       clear("retry");
       hangUp();
       core?.free();
-      core = make(relayUrl, code, name);
+      for (const u of [...clipUrls, ...resultUrls]) URL.revokeObjectURL(u);
+      clipUrls = [];
+      resultUrls = [];
+      core = make(server || relayUrl, code, name);
       core.setMicReady(micReady);
       apply(core.join());
     },
@@ -114,6 +127,35 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
     setMicReady(ready) {
       micReady = ready;
       if (core) apply(core.setMicReady(ready));
+    },
+    async clips(): Promise<ClipFile[]> {
+      if (!core) return [];
+      for (const u of clipUrls) URL.revokeObjectURL(u);
+      const list = JSON.parse(core.clips()) as Omit<ClipFile, "url">[];
+      clipUrls = list.map((_, i) => URL.createObjectURL(new Blob([core!.clipBytes(i) as BlobPart], { type: "video/mp4" })));
+      return list.map((c, i) => ({ ...c, url: clipUrls[i] }));
+    },
+    async result(): Promise<ResultFiles | null> {
+      const zip = core?.resultZip();
+      if (!core || !zip?.length) return null;
+      for (const u of resultUrls) URL.revokeObjectURL(u);
+      const video = core.resultVideo();
+      resultUrls = [URL.createObjectURL(new Blob([core.resultText("vtt")], { type: "text/vtt" }))];
+      if (video.length) resultUrls.push(URL.createObjectURL(new Blob([video as BlobPart], { type: "video/mp4" })));
+      return { video: resultUrls[1] ?? null, subtitles: resultUrls[0], zip: { name: core.resultText("name"), size: zip.length } };
+    },
+    // A browser downloads the host's whole export, zipped; it lands in the browser's downloads folder (Jakub, 17 Dec 22:14).
+    async saveResult() {
+      if (!core) throw new Error("Not in a party");
+      const name = core.resultText("name");
+      const url = URL.createObjectURL(new Blob([core.resultZip() as BlobPart], { type: "application/zip" }));
+      const a = Object.assign(document.createElement("a"), { href: url, download: name });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      return name;
+    },
+    async sendTake(line, startMs, rec) {
+      if (core) apply(core.sendTake(line, BigInt(Math.max(0, Math.round(startMs))), rec.samples, rec.rate));
     },
     subscribe(cb) {
       listeners.add(cb);

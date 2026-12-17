@@ -1,9 +1,10 @@
+import { DeviceIcon } from "../../components/DeviceIcon";
 import { useEffect, useState } from "react";
 import type { CastCharacter, ClipboardPort, Hosting, LobbyView, CastPart as Part, Profile, Project, ProjectsPort, Script, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { ConnectionStatus, hostConnection } from "../../components/ConnectionStatus";
 import { checkRelay, checkWeb, relayMessage, webMessage } from "../profile/rules";
-import { localUrl } from "../local-server/address";
+import { browserLink, localUrl, sharedUrl, webAppLink, websiteOf } from "../local-server/address";
 import { inParty } from "./inParty";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Select } from "../../components/Select";
@@ -35,6 +36,8 @@ interface Props {
   onCast?: (cast: CastCharacter[], project?: string) => void;
   /** Gives a character to someone (DUB-9). */
   onAssign?: (id: string, part: Part) => void;
+  /** Closes the hosted lobby; asks first when people are in it (Jakub, 17 Dec 21:27). */
+  onClose?: () => void;
   /** Starts recording with the players (DUB-12). */
   onStartRecording?: () => void;
   /** Leaves the party and hosts it again with a new code (DUB-25). */
@@ -71,7 +74,8 @@ function useCast(projects: ProjectsPort | undefined, id: string | null): Script 
   return script;
 }
 
-const PEOPLE_COLS = { gridTemplateColumns: "16px minmax(0, 1fr) 80px 30px" };
+// A grey device icon by the name, then the dot (Jakub, 17 Dec 20:24: like the Server panel's Connected list).
+const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 16px 30px" };
 const CAST_COLS = { gridTemplateColumns: "36px 56px minmax(0, 1.4fr) 60px minmax(0, 1.6fr) minmax(0, 1.2fr)" };
 
 
@@ -134,6 +138,49 @@ function CodePanel({ view, relay, clipboard, onHost, onCopied, canHost, onNewCod
   );
 }
 
+/** Local (DUB-31): the server holds one lobby, joined with its address instead of a code. */
+function LocalPanel({ view, relay, clipboard, onHost, onCopied, canHost, address, link }: Props & {
+  relay: string; canHost: boolean; onCopied: (said: string) => void; address: string; link: string | null;
+}) {
+  const copy = async (text: string, said: string) => {
+    try {
+      await clipboard.write(text);
+      onCopied(said);
+    } catch {
+      onCopied("Couldn't copy. Select the address and copy it yourself.");
+    }
+  };
+  if (view.status === "idle") {
+    return (
+      <div className="code-box" data-not-hosting>
+        <button type="button" className="btn pri code-make" disabled={!canHost} onClick={() => onHost(relay)}><Icon name="link" size={14} />Open the lobby</button>
+      </div>
+    );
+  }
+  const again = (said: string) => (
+    <div className="code-box">
+      <span role="alert">{said}</span>
+      <span><button type="button" className="btn" onClick={() => onHost(relay)}>Try again</button></span>
+    </div>
+  );
+  if (view.status === "taken") return again("This server already has a party.");
+  if (view.status === "unreachable") return again("Can't reach the local server.");
+  if (view.status === "closed") return again("This lobby closed.");
+  if (view.status !== "open" && view.status !== "reconnecting") return <div className="code-box"><span className="lbl">Opening the lobby…</span></div>;
+  return (
+    <div className="code-box">
+      {/* Only the website link to this lobby (Jakub, 17 Dec 20:27); the server's address when there is no website. */}
+      <button type="button" className="mono code code-address" aria-label={`${link ?? address}, click to copy`} title="Click to copy"
+        onClick={() => copy(link ?? address, link ? "Link copied" : "Address copied")}>{link ?? address}</button>
+      <span className="code-actions">
+        {link
+          ? <button type="button" className="btn" onClick={() => copy(link, "Link copied")}><Icon name="copy" size={14} />Copy link</button>
+          : <button type="button" className="btn" onClick={() => copy(address, "Address copied")}><Icon name="copy" size={14} />Copy address</button>}
+      </span>
+    </div>
+  );
+}
+
 // Jakub (17 Dec 01:20): Singleplayer, Local, Online.
 const MODES: [Hosting, string][] = [["alone", "Singleplayer"], ["local", "Local"], ["online", "Online"]];
 
@@ -191,6 +238,7 @@ export function LobbyScreen(props: Props) {
   };
   const onlineOk = relay.trim() !== "" && !checkRelay(relay) && !checkWeb(web);
   const localOn = !!server?.running;
+  const website = websiteOf(profile.webUrl ?? "", fallback || profile.relayUrl);
   const target = mode === "local" ? (localOn ? localUrl(server!) : "") : relay.trim();
   const canHost = mode === "local" ? localOn : onlineOk;
   const host = (url: string) => {
@@ -273,15 +321,16 @@ export function LobbyScreen(props: Props) {
         </main>
         <aside className="lobby-side" aria-label="Lobby">
           <div className="phd">
-            <span>{hosting ? "Lobby code" : "Host a party"}</span>
-            {mode !== "alone" && hosting && <ConnectionStatus connection={hostConnection(view)} />}
+            <span>{!hosting ? "Host a party" : mode === "local" ? "Lobby" : "Lobby code"}</span>
+            {/* Only through a relay (Jakub, 17 Dec 21:26). */}
+            {mode === "online" && hosting && <ConnectionStatus connection={hostConnection(view)} />}
           </div>
           <div className="host-where">
               {props.onHosting && (
                 <span role="radiogroup" aria-label="Where to host" className="seg">
                   {MODES.map(([id, label]) => (
-                    <button key={id} type="button" role="radio" aria-checked={id === mode} disabled={locked && id !== mode}
-                      title={locked && id !== mode ? lockedBy! : undefined} onClick={() => props.onHosting!(id)}>{label}</button>
+                    // Changing it with people in the party asks first (Jakub, 17 Dec 21:27).
+                    <button key={id} type="button" role="radio" aria-checked={id === mode} onClick={() => props.onHosting!(id)}>{label}</button>
                   ))}
                 </span>
               )}
@@ -289,18 +338,22 @@ export function LobbyScreen(props: Props) {
                 && <button type="button" className="btn code-make" onClick={props.onOpenServer}><Icon name="server" size={14} />Open Local server</button>}
               {mode === "online" && <OnlineFields relay={relay} setRelay={setRelay} web={web} setWeb={setWeb} fallback={fallback} locked={locked} />}
           </div>
-          {mode !== "alone" && (mode === "online" || localOn || hosting) && (
-            // The local server serves no web page, so there is no browser link to copy.
-            <CodePanel {...props} view={mode === "local" ? { ...view, joinLink: null } : view} onHost={host} relay={target} canHost={canHost} onCopied={setCopied} />
+          {mode === "online" && <CodePanel {...props} onHost={host} relay={target} canHost={canHost} onCopied={setCopied} />}
+          {mode === "local" && (localOn || hosting) && (
+            <LocalPanel {...props} onHost={host} relay={target} canHost={canHost} onCopied={setCopied}
+              address={server ? sharedUrl(server) : ""}
+              link={!server ? null : server.web ? webAppLink(server) : website ? browserLink(website, sharedUrl(server)) : null} />
           )}
-          <div className="phd"><span>People</span><span className="lbl mono" style={{ fontWeight: 400 }}>{people.length}</span></div>
-          <div className="th" style={PEOPLE_COLS}><span /><span>Name</span><span>Device</span><span /></div>
+          <div className="phd"><span>People</span><span className="count mono">{people.length}</span></div>
+          <div className="th" style={PEOPLE_COLS}><span>Name</span><span /><span /></div>
           {people.map((p) => (
             <div key={p.key} className="person" style={PEOPLE_COLS}>
+              <span className="srv-name">
+                <DeviceIcon device={p.device} />
+                <span style={{ fontWeight: 500, color: p.connected ? "var(--text)" : "var(--muted)" }}>{p.name}</span>
+              </span>
               <span className="person-dot" style={p.connected ? { background: "var(--ok)" } : { border: "1.5px solid var(--muted)" }}
                 title={p.connected ? "Connected" : "Disconnected"} />
-              <span style={{ fontWeight: 500, color: p.connected ? "var(--text)" : "var(--muted)" }}>{p.name}</span>
-              <span className="lbl">{p.device}</span>
               {p.peer !== null
                 ? <button type="button" className="tp" aria-label={`Remove ${p.name}`} title={`Remove ${p.name} from the party`}
                     onClick={() => onRemove(p.peer!)} style={{ width: 26, height: 26 }}><Icon name="close" size={14} /></button>
@@ -322,6 +375,7 @@ export function LobbyScreen(props: Props) {
                       ? <><span aria-hidden="true">✕ </span><span>{unplayed === 1 ? "1 character without a player" : `${unplayed} characters without a player`}</span></>
                       : <><span aria-hidden="true" style={{ color: "var(--ok)" }}>✓ </span><span>Everyone has a part</span></>)}</span>}
         </div>
+        {hosting && props.onClose && <button type="button" className="btn" onClick={props.onClose}>Close lobby</button>}
         <button type="button" className="btn pri" disabled={!startOk} title={startWhy}
           onClick={() => { if (!picked) return; if (alone) props.onDubAlone?.(picked); else props.onStartRecording?.(); }}>Start recording</button>
       </footer>

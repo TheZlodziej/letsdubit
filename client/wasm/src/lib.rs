@@ -4,8 +4,8 @@
 //!
 //! `[{"connect":"wss://…"},{"send":[1,3,…]},{"retryAfterMs":1000},{"disconnect":true}]`
 
-use letsdubit_codec_json::views::PlayerJson;
 use letsdubit_codec_json::JsonCodec;
+use letsdubit_codec_json::views::PlayerJson;
 use letsdubit_core::player::PlayerSession;
 use letsdubit_core::session::{Effect, Session};
 use letsdubit_protocol::{Device, RelayFrame};
@@ -35,13 +35,61 @@ fn effects(fx: Vec<Effect>) -> String {
 }
 
 #[wasm_bindgen]
-pub struct PlayerClient(PlayerSession<JsonCodec>);
+pub struct PlayerClient(PlayerSession<JsonCodec>, MemoryClips, MemoryResult);
 
 #[wasm_bindgen]
 impl PlayerClient {
     #[wasm_bindgen(constructor)]
     pub fn new(relay_url: String, code: String, name: String) -> Self {
-        Self(PlayerSession::new(relay_url, code, name, Device::Browser, JsonCodec))
+        let (clips, result) = (MemoryClips::default(), MemoryResult::default());
+        let session = PlayerSession::new(relay_url, code, name, Device::Browser, JsonCodec)
+            .with_clips(Box::new(clips.clone()))
+            .with_result(Box::new(result.clone()));
+        Self(session, clips, result)
+    }
+
+    /// The dubbed video the host sent (DUB-31); empty until all of it is in.
+    #[wasm_bindgen(js_name = resultVideo)]
+    pub fn result_video(&self) -> Vec<u8> {
+        self.2.video()
+    }
+
+    /// The host's whole export as a zip (Jakub, 17 Dec 22:14); empty until all of it is in.
+    #[wasm_bindgen(js_name = resultZip)]
+    pub fn result_zip(&self) -> Vec<u8> {
+        self.2.zip()
+    }
+
+    /// Its subtitles: `kind` is "srt" or "vtt"; "name" is the zip's file name.
+    #[wasm_bindgen(js_name = resultText)]
+    pub fn result_text(&self, kind: &str) -> String {
+        self.2.text(kind)
+    }
+
+    /// The clips the host sent (DUB-31): `[{"line":{…},"leadMs":2000}]`; `clipBytes(i)` is the i-th one's video.
+    pub fn clips(&self) -> String {
+        self.1.list()
+    }
+
+    #[wasm_bindgen(js_name = clipBytes)]
+    pub fn clip_bytes(&self, i: usize) -> Vec<u8> {
+        self.1.bytes(i)
+    }
+
+    /// A kept take for the host (DUB-31): mono samples at `rate`.
+    #[wasm_bindgen(js_name = sendTake)]
+    pub fn send_take(
+        &mut self,
+        line: String,
+        start_ms: u64,
+        samples: Vec<f32>,
+        rate: u32,
+    ) -> String {
+        effects(self.0.send_take(
+            &line,
+            start_ms,
+            letsdubit_core::wav::encode_mono16(&samples, rate),
+        ))
     }
 
     pub fn join(&mut self) -> String {
@@ -85,9 +133,144 @@ impl PlayerClient {
     }
 }
 
+/// The dubbed video and its subtitles, kept in memory like the clips (DUB-31).
+#[derive(Clone, Default)]
+struct MemoryResult(std::sync::Arc<std::sync::Mutex<Option<letsdubit_core::ports::ResultBundle>>>);
+
+impl letsdubit_core::ports::ResultStore for MemoryResult {
+    fn save(&self, r: &letsdubit_core::ports::ResultBundle) -> std::io::Result<()> {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(r.clone());
+        Ok(())
+    }
+}
+
+impl MemoryResult {
+    fn video(&self) -> Vec<u8> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|r| r.video.clone()).unwrap_or_default()
+    }
+
+    /// The host's whole export, zipped (Jakub, 17 Dec 22:14).
+    fn zip(&self) -> Vec<u8> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|r| r.zip.clone()).unwrap_or_default()
+    }
+
+    /// "vtt", "srt" or the zip's "name".
+    fn text(&self, kind: &str) -> String {
+        let r = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(r) = r.as_ref() else { return String::new() };
+        match kind {
+            "vtt" => r.vtt.clone(),
+            "name" => r.name.clone(),
+            _ => r.srt.clone(),
+        }
+    }
+}
+
+/// The clips the host sent, kept in memory: a browser has no folder for them (DUB-31).
+#[derive(Clone, Default)]
+struct MemoryClips(
+    std::sync::Arc<std::sync::Mutex<Vec<(letsdubit_core::game::LineInfo, u64, Vec<u8>)>>>,
+);
+
+impl letsdubit_core::ports::ClipStore for MemoryClips {
+    fn save(
+        &self,
+        line: &letsdubit_core::game::LineInfo,
+        lead_ms: u64,
+        bytes: &[u8],
+    ) -> std::io::Result<()> {
+        let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        all.retain(|(l, _, _)| l.id != line.id);
+        all.push((line.clone(), lead_ms, bytes.to_vec()));
+        Ok(())
+    }
+}
+
+impl MemoryClips {
+    /// `[{"line":{…},"leadMs":2000}]`, in the order `bytes` numbers them.
+    fn list(&self) -> String {
+        let all = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Line<'a> {
+            id: &'a str,
+            character: &'a str,
+            start_ms: u64,
+            end_ms: u64,
+            text: &'a str,
+        }
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Clip<'a> {
+            line: Line<'a>,
+            lead_ms: u64,
+        }
+        let list: Vec<_> = all
+            .iter()
+            .map(|(l, lead, _)| Clip {
+                line: Line {
+                    id: &l.id,
+                    character: &l.character,
+                    start_ms: l.start_ms,
+                    end_ms: l.end_ms,
+                    text: &l.text,
+                },
+                lead_ms: *lead,
+            })
+            .collect();
+        serde_json::to_string(&list).expect("clips always serialize")
+    }
+
+    fn bytes(&self, i: usize) -> Vec<u8> {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(i)
+            .map(|c| c.2.clone())
+            .unwrap_or_default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use letsdubit_core::game::LineInfo;
+    use letsdubit_core::ports::ClipStore;
+
+    // Jakub, 17 Dec 17:13: "When someone joins and starts the game nothing happens for the browser guy".
+    #[test]
+    fn a_browser_keeps_its_clips_and_lists_them() {
+        let clips = MemoryClips::default();
+        let line = LineInfo {
+            id: "2".into(),
+            character: "v".into(),
+            start_ms: 2000,
+            end_ms: 3000,
+            text: "Go".into(),
+        };
+        clips.save(&line, 2000, b"mp4").unwrap();
+        clips.save(&line, 1500, b"newer").unwrap();
+        assert_eq!(
+            clips.list(),
+            r#"[{"line":{"id":"2","character":"v","startMs":2000,"endMs":3000,"text":"Go"},"leadMs":1500}]"#
+        );
+        assert_eq!(clips.bytes(0), b"newer");
+    }
+
+    // Jakub, 17 Dec 20:57: "the players do not see the final result ... and cannot export anything".
+    #[test]
+    fn a_browser_keeps_the_dubbed_video() {
+        use letsdubit_core::ports::ResultStore;
+        let r = MemoryResult::default();
+        assert!(r.video().is_empty());
+        r.save(&letsdubit_core::ports::ResultBundle { name: "Space Pirates.zip".into(), zip: b"PK".to_vec(), video: b"mp4".to_vec(), srt: "1\nsrt".into(), vtt: "WEBVTT".into() }).unwrap();
+        assert_eq!(r.video(), b"mp4");
+        // Jakub, 17 Dec 22:14: the whole export, zipped, to download.
+        assert_eq!(r.zip(), b"PK");
+        assert_eq!(r.text("name"), "Space Pirates.zip");
+        assert_eq!(r.text("srt"), "1\nsrt");
+        assert_eq!(r.text("vtt"), "WEBVTT");
+    }
 
     #[test]
     fn joining_returns_effects_as_json() {
