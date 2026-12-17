@@ -358,3 +358,5 @@ progress{accent-color:var(--primary);height:6px}
 .sel>svg{color:var(--muted);flex-shrink:0}
 .sel-list{max-height:320px;overflow-y:auto}
 .sel-list [aria-selected="true"]{font-weight:600}
+.role-tag{display:inline-flex;align-items:center;gap:4px;font-weight:500;color:var(--text);white-space:nowrap;vertical-align:-1px}
+.role-tag>.menu-swatch{margin:0}

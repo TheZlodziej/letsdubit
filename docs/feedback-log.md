@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 12:33, Unassigned looks like a role (DUB-29)
+
+- "highlight unassigned ... so people know that unassigned is a role": in both Remove character dialogs, Unassigned shows with a grey square and medium weight, like a character. Tests: line-editor remove test, tests/ui/unassigned.test.ts (stylesheet rule).
+
 ## 17 Dec 12:29, Unassigned everywhere (DUB-29)
 
 - A line with no character said "Nobody" in the line list, the cut list and the Character picker, and "said by nobody" when removing a character; the timeline said "Unassigned". All say Unassigned now. Tests: tests/ui/unassigned.test.ts. A character with no player still says "Nobody yet" in the lobby (that's about players, not lines).

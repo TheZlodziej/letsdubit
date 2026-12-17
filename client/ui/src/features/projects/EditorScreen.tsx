@@ -645,7 +645,7 @@ export function EditorScreen({ project, projects, onDirty }: {
       {askingMany && (
         <ConfirmDialog title={`Remove ${askingMany.length} characters?`} yes="Remove characters" no="Cancel"
           onYes={() => removeTickedChars(askingMany)} onNo={() => setAskingMany(null)}>
-          Their lines become unassigned until you pick someone else.
+          Their lines become <RoleTag /> until you pick someone else.
         </ConfirmDialog>
       )}
       {recutting && (
@@ -658,7 +658,7 @@ export function EditorScreen({ project, projects, onDirty }: {
       {asked && (
         <ConfirmDialog title={`Remove ${asked.name}?`} yes="Remove character" no="Cancel"
           onYes={() => { edit(removeCharacter(script, asked.id)); setSelChar(null); setAsking(null); }} onNo={() => setAsking(null)}>
-          {asked.name} says {script.lines.filter((l) => l.character === asked.id).length} lines. They become unassigned until you pick someone else.
+          {asked.name} says {script.lines.filter((l) => l.character === asked.id).length} lines. They become <RoleTag /> until you pick someone else.
         </ConfirmDialog>
       )}
     </main>
@@ -736,4 +736,9 @@ function TimeField({ id, label, ms, playhead, onSet }: { id: string; label: stri
       {bad && <span id={`${id}-e`} className="err">Type a time like 1:23.4</span>}
     </div>
   );
+}
+
+/** "Unassigned" as a role, with its grey square like a character's (Jakub, 17 Dec 12:33). */
+function RoleTag() {
+  return <span className="role-tag"><span aria-hidden="true" className="menu-swatch" style={{ background: "var(--ink-grey)" }} />Unassigned</span>;
 }
