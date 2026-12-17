@@ -339,6 +339,8 @@ export interface ExportOptions {
   original: boolean;
   /** How far the original voices are turned down under the takes, in dB (positive). */
   duckDb: number;
+  /** The original voices are silent under the takes (duckDb is ignored). */
+  muteOriginal: boolean;
   folder: string;
 }
 

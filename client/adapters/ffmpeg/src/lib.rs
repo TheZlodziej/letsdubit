@@ -140,8 +140,14 @@ impl Ffmpeg {
 }
 
 /// The original sound under the takes: turned down by `gain_db`, or silent with `None`.
-pub(crate) fn under_takes(_ducks: &[(u64, u64)], _gain_db: Option<f32>) -> String {
-    String::new()
+pub(crate) fn under_takes(ducks: &[(u64, u64)], gain_db: Option<f32>) -> String {
+    if ducks.is_empty() {
+        return "anull".into();
+    }
+    let secs = |ms: u64| format!("{:.3}", ms as f64 / 1000.0);
+    let when: Vec<String> = ducks.iter().map(|(a, b)| format!("between(t,{},{})", secs(*a), secs(*b))).collect();
+    let volume = gain_db.map_or("0".to_string(), |g| format!("{g}dB"));
+    format!("volume=volume={volume}:enable='{}'", when.join("+"))
 }
 
 impl Media for Ffmpeg {

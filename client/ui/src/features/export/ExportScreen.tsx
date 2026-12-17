@@ -44,6 +44,8 @@ export function ExportScreen({ project, exporter, picker, sharing = false }: Pro
   const [info, setInfo] = useState<ExportInfo | null>(null);
   const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: true, voices: true, original: true });
   const [duck, setDuck] = useState(15);
+  // Takes the original voices away completely under the takes (Jakub, 17 Dec 12:58).
+  const [mute, setMute] = useState(false);
   const [folder, setFolder] = useState("");
   const [percent, setPercent] = useState<number | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -67,7 +69,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false }: Pro
   const go = async () => {
     setError(""); setSaved(null); setSent(false); setPercent(0);
     try {
-      const made = await exporter.run(project, { ...on, duckDb: duck, folder }, setPercent);
+      const made = await exporter.run(project, { ...on, duckDb: duck, muteOriginal: mute, folder }, setPercent);
       setSaved(made);
       setSent(sharing && on.video);
     } catch (e) {
@@ -92,8 +94,9 @@ export function ExportScreen({ project, exporter, picker, sharing = false }: Pro
           <div className="phd" style={{ marginTop: 12 }}><span>Mix</span></div>
           <div className="export-mix">
             <label htmlFor="duck">Original voices</label>
-            <input id="duck" type="range" min={0} max={30} value={duck} disabled={busy} onChange={(e) => setDuck(Number(e.target.value))} />
-            <span className="mono lbl" style={{ textAlign: "right" }}>−{duck} dB</span>
+            <input id="duck" type="range" min={0} max={30} value={duck} disabled={busy || mute} onChange={(e) => setDuck(Number(e.target.value))} />
+            <span className="mono lbl" style={{ textAlign: "right" }}>{mute ? "Muted" : `−${duck} dB`}</span>
+            <label className="export-mute"><input type="checkbox" aria-label="Mute the original voices" checked={mute} disabled={busy} onChange={(e) => setMute(e.target.checked)} />Mute</label>
           </div>
           <div className="phd" style={{ marginTop: 12 }}><span>Destination</span></div>
           <div style={{ display: "flex", gap: 6, padding: "10px 12px" }}>

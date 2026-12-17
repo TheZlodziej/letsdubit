@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 12:58, mute the original voices in Export (DUB-29)
+
+- "There is still no option to remove original audio completely in the dubbed parts.": Export's Mix row has a Mute switch next to the Original voices slider. With it on, the slider is greyed out and reads "Muted", and the original sound is silent wherever a take plays (volume 0 instead of the dB cut); letsdubit.json then has originalVoiceDb null. Checked in a real export: -91 dB under the take against -19 dB in the original. Tests: export "Mute takes the original voices away", ffmpeg `a_muted_original_is_silent_under_the_takes...`.
+
 ## 17 Dec 12:50, the whole tick cell ticks (DUB-29)
 
 - "click anywhere in the checkbox column so it's easier to hit": each tick box (lines, characters, both Tick all) sits in a label that fills its cell, the row's height and its left padding. Clicking it ticks without picking the row. Tests: line-editor "tick column" (behaviour and stylesheet).

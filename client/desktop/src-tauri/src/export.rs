@@ -42,6 +42,9 @@ pub struct Options {
     voices: bool,
     original: bool,
     duck_db: f32,
+    /// Silent under the takes (Jakub, 17 Dec 12:58).
+    #[serde(default)]
+    mute_original: bool,
     folder: String,
 }
 
@@ -139,7 +142,7 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options) -> std::io::Result<PathBu
     };
     if o.video {
         let takes: Vec<(PathBuf, u64)> = j.plan.takes.iter().map(|t| j.store.take_path(id, &t.line).map(|p| (p, t.at_ms))).collect::<Result<_, _>>()?;
-        let gain = -o.duck_db.abs();
+        let gain = if o.mute_original { f32::NEG_INFINITY } else { -o.duck_db.abs() };
         ffmpeg().mix(&j.store.proxy_path(id), &takes, &j.plan.ducks, gain, &dir.join(format!("{name} (dubbed).mp4")), &mut |p| progress(p))?;
     }
     if o.original {
@@ -178,7 +181,7 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options) -> std::io::Result<PathBu
         "exportedMs": now_ms(),
         "characters": j.script.characters.iter().map(|c| serde_json::json!({ "id": c.id, "name": c.name, "colour": c.colour })).collect::<Vec<_>>(),
         "lines": lines,
-        "originalVoiceDb": -o.duck_db.abs(),
+        "originalVoiceDb": if o.mute_original { serde_json::Value::Null } else { serde_json::json!(-o.duck_db.abs()) },
     });
     std::fs::write(dir.join("letsdubit.json"), serde_json::to_vec_pretty(&about)?)?;
     progress(100);

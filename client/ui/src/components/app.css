@@ -339,7 +339,7 @@ progress{accent-color:var(--primary);height:6px}
 .export-grid{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:1px;min-height:0;background:var(--line)}
 .export-grid>.main{background:var(--surface);display:flex;flex-direction:column;min-width:0}
 .export-row{display:grid;grid-template-columns:28px minmax(0,1fr) 100px;align-items:center;height:40px;padding:0 12px;border-bottom:1px solid var(--line-soft);cursor:pointer}
-.export-mix{display:grid;grid-template-columns:200px minmax(0,1fr) 64px;align-items:center;gap:12px;height:44px;padding:0 12px;border-bottom:1px solid var(--line-soft)}
+.export-mix{display:grid;grid-template-columns:200px minmax(0,1fr) 64px auto;align-items:center;gap:12px;height:44px;padding:0 12px;border-bottom:1px solid var(--line-soft)}
 .export-files{background:var(--surface);display:flex;flex-direction:column;min-height:0}
 .export-files pre{margin:0;padding:12px;font:12px/1.8 'Geist Mono',ui-monospace,monospace;color:var(--text-2);overflow:auto}
 .footer-status .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
@@ -365,3 +365,4 @@ progress{accent-color:var(--primary);height:6px}
 .role-tag>.menu-swatch{margin:0;width:8px;height:8px}
 .dialog-tags{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
 .hit-who>.role-tag{max-width:100%;overflow:hidden;font-weight:400}
+.export-mute{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);cursor:pointer}
