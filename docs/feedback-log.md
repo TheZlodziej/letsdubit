@@ -4,7 +4,7 @@ Every request, newest first. Status is one of: **Done** (with the commit), **In 
 
 ## 17 Dec, 03:20 (Jakub, DUB-29)
 
-- **Done:** editor: right-click a line (list or timeline) → Move to › another character, or New character… (named straight away).
+- **Done:** editor: right-click a line (list or timeline) → Move to › New character… (named straight away; first, 03:37) or another character.
 - **Done:** Record: the take's waveform is one smooth shape placed by time, the same live and saved (it was bars that jumped about).
 - **Done:** Record: the line's start and end have handles on the Subtitles track: drag them, or ← → for 0.1 s. Saved to the project. Not for players in someone else's party (the host owns the lines).
 - **Done:** Record: pressing the tracks moves the playhead, during a preview too; the take carries on from there.

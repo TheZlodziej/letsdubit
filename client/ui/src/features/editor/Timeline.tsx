@@ -14,12 +14,13 @@ const WAVE_PER_SECOND = 50;
 type Drag = { id: string; mode: "move" | "in" | "out"; x: number; y: number; sx: number; sy: number; last: { clientX: number; clientY: number }; line: Line; lane: number; moved: boolean; key: string };
 type Lane = { id: string | null; name: string; colour: string };
 
-/** Move to › each other character, then New character… (Jakub, 17 Dec 03:20). */
+/** Move to › New character…, then each other character (Jakub, 17 Dec 03:20). */
 export function moveToItem(script: Script, l: Line, moveTo: (l: Line, to: Character | null) => void): MenuItem {
   return {
     label: "Move to", icon: "users", items: [
-      ...script.characters.filter((c) => c.id !== l.character).map((c) => ({ label: c.name, icon: "users" as const, onSelect: () => moveTo(l, c) })),
+      // First, so it's easy to find among many characters (Jakub, 17 Dec 03:37).
       { label: "New character…", icon: "plus", onSelect: () => moveTo(l, null) },
+      ...script.characters.filter((c) => c.id !== l.character).map((c) => ({ label: c.name, icon: "users" as const, onSelect: () => moveTo(l, c) })),
     ],
   };
 }
