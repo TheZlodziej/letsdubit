@@ -26,3 +26,12 @@ describe("Long paths are shortened (DUB-29)", () => {
     }
   });
 });
+
+// Jakub, 17 Dec 15:18: "when exporting video, "Show folder" button should say "Show in folder"".
+describe("Show in folder (DUB-29)", () => {
+  it("no button says Show folder", () => {
+    for (const f of ["features/export/ExportScreen.tsx", "features/result/ResultScreen.tsx"]) {
+      expect(readFileSync(resolve(__dirname, "../../client/ui/src", f), "utf8"), f).not.toContain(">Show folder<");
+    }
+  });
+});

@@ -86,7 +86,7 @@ describe("Export (DUB-13)", () => {
     expect(screen.getByRole("button", { name: "Exporting 40%" })).toBeTruthy();
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
     expect(screen.getByRole("status").textContent).toContain("Saved to D:\\Dubbing\\Space Pirates 2026-12-16");
-    fireEvent.click(screen.getByRole("button", { name: "Show folder" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show in folder" }));
     expect(exporter.shown).toEqual(["D:\\Dubbing\\Space Pirates 2026-12-16"]);
   });
 
