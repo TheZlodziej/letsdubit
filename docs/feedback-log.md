@@ -2,6 +2,18 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 23:54, play test (DUB-33)
+
+- "in any table that exists in the app...": numbers right, text left, times, statuses and icons centred, by shared `.c-num` / `.c-mid` classes on every table (Projects, Dubbed videos, editor, lobby cast and people, Progress, Local server). Test: table-alignment.test.tsx.
+- "timestamp should contain time too": the export's folder and zip name have the time on the user's clock, "2026-12-18 00-11". Test: core export.rs folder-name test.
+- ""N of M kept" is useless info": Record says "N left". Tests: finish-early.test.tsx, record-line.test.tsx.
+- "Once you record all lines instead of Next line there should be [finish your takes] button...": once every line has a take, Finish your takes (Enter) keeps them all and goes to Progress (host) or the lobby with everyone's progress (player). Before, a take left un-kept on another line sent you back there. Test: finish-early.test.tsx.
+- "need an option to change mic while dubbing": Record has a Microphone picker next to the level; the pick is remembered. "preview microphone in lobby": the player's lobby has Test mic. Test: mic-while-dubbing.test.tsx.
+- "no original waveform preview in the web when someone joins a party": players' Original comes from each line's clip, decoded in the browser. Test: mic-while-dubbing.test.tsx.
+- "when re-exporting do not allow players to download (and cancel the downloads...)": exporting again takes the result back from every player (ResultWithdrawn) and drops pieces still on their way; the new export is shared when it's done. Tests: core_host, core_player, codec-json.
+- "when re-exported the video the preview stopped working": the preview gets a new address each export. Test: export.test.tsx.
+- "it kicked one of the players, she couldn't rejoin and couldn't download fully exported version": the host sent the whole export to the relay at once; the relay drops a player whose queue passes 64 frames, and every rejoin sent it all again. Pieces now go 32 at a time, one more as each arrives (Got). Tests: core_host "a_big_result_goes_a_window_at_a_time", core_player "every_piece_that_arrives_is_answered".
+
 ## 17 Dec 23:20, one name for one action (DUB-32)
 
 - "the Delete line should be Remove line to stay consistent. Add consitency check to the workflow so this doesnt happen next time": the lines list menu says Remove line / Remove selected. tests/ui/consistent-names.test.ts reads every menu label and fails when one thing has two synonymous verbs (Delete / Remove). CLAUDE.md and the workflow doc's UI review checklist gained the check.
