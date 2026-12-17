@@ -647,8 +647,8 @@ export function EditorScreen({ project, projects, onDirty }: {
         </ConfirmDialog>
       )}
       {askLines && ticked.length >= 2 && (
-        <ConfirmDialog title={`Remove ${ticked.length} lines?`} yes="Remove lines" no="Cancel" wide onYes={removeTicked} onNo={() => setAskLines(false)}>
-          <div className="hits" role="list" aria-label="Lines to remove">{affected("gone", lines.filter((l) => ticked.includes(l.id)))}</div>
+        <ConfirmDialog title={`Remove ${ticked.length} lines?`} yes="Remove lines" no="Cancel" onYes={removeTicked} onNo={() => setAskLines(false)}>
+          {`You're about to remove ${ticked.length} lines.`}
         </ConfirmDialog>
       )}
       {askingMany && (

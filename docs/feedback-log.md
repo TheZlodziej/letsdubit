@@ -9,6 +9,7 @@ Every request, newest first. Status is one of: **Done** (with the commit), **In 
 ## 17 Dec 12:43, ask before removing lines; plain titles (DUB-29)
 
 - "if you remove more than 1 line at a time, show a confirmation dialog": Remove N lines (button, Delete or the timeline menu with lines ticked) asks first, listing the lines with their character chips. One line still goes without asking. Test: line-editor tick test.
+- 12:49 "Do not show what lines will be removed. Just say that you are about to remove X lines.": the list is gone; it says "You're about to remove N lines."
 - "Do not apply that ... rules to dialog/popup titles. Only the content.": Remove character's title is plain text again; chips stay in the text.
 - Seen in my copy: chips in the line lists were bold. Not any more (stylesheet test).
 
