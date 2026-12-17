@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 20:27, the local lobby shows only its link (DUB-31)
+
+- "In local mode, when creating a lobby, do not show address of server and websocket. Make it just the wbsite pointed to this lobby url and copy button under it (when you click on the text it should also copy it)": the Local lobby panel shows only the website link to this lobby (`https://<this computer>:<port>/?server=wss://…`), which copies when clicked, with one Copy link button under it. Without a website (no web app, no Browser link base) it falls back to the server's address and Copy address. Test: local-multiplayer.test.tsx "a local lobby shows only its website link".
+
 ## 17 Dec 20:24, grey device icons (DUB-31)
 
 - "Use grey icons for connected users (to show their devices. Show only their ip. Use similar style in lobby": the Connected list's device icon is grey (muted), with only the address under the name. The host's and player's lobby People rows use the same grey device icon by the name, then the dot; the Device column is gone. The lobby doesn't know players' addresses (online players come through the relay), so it shows none. Tests: local-multiplayer.test.tsx "the device icon is grey", "the lobby's People rows look the same".

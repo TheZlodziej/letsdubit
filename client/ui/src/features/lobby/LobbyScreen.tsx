@@ -4,7 +4,7 @@ import type { CastCharacter, ClipboardPort, Hosting, LobbyView, CastPart as Part
 import { Icon } from "../../components/Icon";
 import { ConnectionStatus, hostConnection } from "../../components/ConnectionStatus";
 import { checkRelay, checkWeb, relayMessage, webMessage } from "../profile/rules";
-import { browserLink, localUrl, sharedUrl, webAppAddress, webAppLink, websiteOf } from "../local-server/address";
+import { browserLink, localUrl, sharedUrl, webAppLink, websiteOf } from "../local-server/address";
 import { inParty } from "./inParty";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Select } from "../../components/Select";
@@ -137,10 +137,8 @@ function CodePanel({ view, relay, clipboard, onHost, onCopied, canHost, onNewCod
 }
 
 /** Local (DUB-31): the server holds one lobby, joined with its address instead of a code. */
-function LocalPanel({ view, relay, clipboard, onHost, onCopied, canHost, address, link, webApp }: Props & {
+function LocalPanel({ view, relay, clipboard, onHost, onCopied, canHost, address, link }: Props & {
   relay: string; canHost: boolean; onCopied: (said: string) => void; address: string; link: string | null;
-  /** The web app this server hosts, when it does (DUB-31). */
-  webApp: string | null;
 }) {
   const copy = async (text: string, said: string) => {
     try {
@@ -169,11 +167,13 @@ function LocalPanel({ view, relay, clipboard, onHost, onCopied, canHost, address
   if (view.status !== "open" && view.status !== "reconnecting") return <div className="code-box"><span className="lbl">Opening the lobby…</span></div>;
   return (
     <div className="code-box">
-      {webApp && <button type="button" className="mono code code-address" aria-label={`${webApp}, click to copy`} title="Web app, click to copy" onClick={() => copy(webApp, "Address copied")}>{webApp}</button>}
-      <button type="button" className="mono code code-address" aria-label={`${address}, click to copy`} title="Server, click to copy" onClick={() => copy(address, "Address copied")}>{address}</button>
+      {/* Only the website link to this lobby (Jakub, 17 Dec 20:27); the server's address when there is no website. */}
+      <button type="button" className="mono code code-address" aria-label={`${link ?? address}, click to copy`} title="Click to copy"
+        onClick={() => copy(link ?? address, link ? "Link copied" : "Address copied")}>{link ?? address}</button>
       <span className="code-actions">
-        <button type="button" className="btn" onClick={() => copy(address, "Address copied")}><Icon name="copy" size={14} />Copy address</button>
-        {link && <button type="button" className="btn" title="A link for players joining from a browser" onClick={() => copy(link, "Link copied")}><Icon name="link" size={14} />Copy browser link</button>}
+        {link
+          ? <button type="button" className="btn" onClick={() => copy(link, "Link copied")}><Icon name="copy" size={14} />Copy link</button>
+          : <button type="button" className="btn" onClick={() => copy(address, "Address copied")}><Icon name="copy" size={14} />Copy address</button>}
       </span>
     </div>
   );
@@ -338,7 +338,7 @@ export function LobbyScreen(props: Props) {
           {mode === "online" && <CodePanel {...props} onHost={host} relay={target} canHost={canHost} onCopied={setCopied} />}
           {mode === "local" && (localOn || hosting) && (
             <LocalPanel {...props} onHost={host} relay={target} canHost={canHost} onCopied={setCopied}
-              address={server ? sharedUrl(server) : ""} webApp={server?.web ? webAppAddress(server) : null}
+              address={server ? sharedUrl(server) : ""}
               link={!server ? null : server.web ? webAppLink(server) : website ? browserLink(website, sharedUrl(server)) : null} />
           )}
           <div className="phd"><span>People</span><span className="count mono">{people.length}</span></div>
