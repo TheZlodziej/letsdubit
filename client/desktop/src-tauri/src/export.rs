@@ -252,6 +252,12 @@ fn forget(data: &Path, folder: &str) -> std::io::Result<()> {
     std::fs::write(videos_file(data), serde_json::to_vec_pretty(&all)?)
 }
 
+/// Gives a dubbed video another name in the list; its folder and files keep theirs (Jakub, 17 Dec 16:07).
+fn rename_video(data: &Path, folder: &str, name: &str) -> std::io::Result<()> {
+    let _ = (data, folder, name);
+    Ok(())
+}
+
 #[tauri::command]
 pub fn videos_remove(state: State<AppState>, folder: String) -> Result<(), String> {
     forget(&state.data, &folder).map_err(|e| format!("Couldn't delete it: {e}"))
@@ -415,6 +421,19 @@ mod tests {
         std::fs::create_dir_all(&stranger).unwrap();
         assert!(forget(&data, &stranger.display().to_string()).is_err(), "a folder the list doesn't know");
         assert!(stranger.exists());
+    }
+
+    #[test]
+    fn a_dubbed_video_can_be_renamed_in_the_list() {
+        let data = std::env::temp_dir().join(format!("letsdubit-rename-{}", now_ms()));
+        let a = data.join("a");
+        std::fs::create_dir_all(&a).unwrap();
+        remember(&data, video(&a, "Pilot", 1)).unwrap();
+        rename_video(&data, &a.display().to_string(), "  Pilot, take two ").unwrap();
+        assert_eq!(listed(&data)[0].project, "Pilot, take two");
+        assert!(a.is_dir(), "the folder keeps its name");
+        assert!(rename_video(&data, &a.display().to_string(), "  ").is_err(), "a name is needed");
+        assert!(rename_video(&data, "C:\\nowhere", "X").is_err());
     }
 
     #[test]

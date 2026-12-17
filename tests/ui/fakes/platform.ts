@@ -486,5 +486,7 @@ export class FakeVideos implements VideosPort {
   async list() { return structuredClone(this.rows); }
   show(path: string) { this.shown.push(path); }
   removed: string[] = [];
+  renamed: [string, string][] = [];
+  async rename(folder: string, name: string) { this.renamed.push([folder, name]); this.rows = this.rows.map((v) => (v.folder === folder ? { ...v, project: name } : v)); }
   async remove(folder: string) { this.removed.push(folder); this.rows = this.rows.filter((v) => v.folder !== folder); }
 }

@@ -185,7 +185,7 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
     // No Show in folder button: it's in the row's menu, by right-click or ⋯ (Jakub, 17 Dec 16:06).
     expect(within(rows[0]).queryByRole("button", { name: /in folder/ })).toBeNull();
     fireEvent.contextMenu(rows[0]);
-    expect(within(screen.getByRole("menu", { name: "Pilot actions" })).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Show in folder", "Delete"]);
+    expect(within(screen.getByRole("menu", { name: "Pilot actions" })).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Show in folder", "Rename", "Delete"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Show in folder" }));
     expect(videos.shown).toEqual(["C:\\V\\Pilot 2026-12-17\\Pilot (dubbed).mp4"]);
     fireEvent.click(within(rows[1]).getByRole("button", { name: "More for Muffin" }));
@@ -237,6 +237,32 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
     await act(async () => { fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" })); });
     expect(videos.removed).toEqual(["C:\\V\\Pilot 2026-12-17"]);
     await waitFor(() => expect(screen.getAllByRole("row").map((r) => r.textContent)).toEqual([expect.stringContaining("Muffin")]));
+  });
+
+  // Jakub, 17 Dec 16:07: "add search for that, allow renaming".
+  it("Search finds videos by name or cast; Rename from the menu", async () => {
+    const d = desktop();
+    const videos = new FakeVideos();
+    videos.rows = [
+      { folder: "C:\\V\\Pilot", video: null, project: "Pilot", voices: ["Vela, Ola"], lengthMs: 1000, dubbedMs: 2 },
+      { folder: "C:\\V\\Muffin", video: null, project: "Muffin", voices: ["Bolt, Jakub"], lengthMs: 1000, dubbedMs: 1 },
+    ];
+    render(<App platform={{ ...d.platform, videos }} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Dubbed videos" }));
+    await screen.findAllByRole("row");
+    const search = screen.getByRole("searchbox", { name: "Search dubbed videos" });
+    fireEvent.change(search, { target: { value: "muf" } });
+    expect(screen.getAllByRole("row").map((r) => r.textContent)).toEqual([expect.stringContaining("Muffin")]);
+    fireEvent.change(search, { target: { value: "ola" } });
+    expect(screen.getAllByRole("row").map((r) => r.textContent)).toEqual([expect.stringContaining("Pilot")]);
+    fireEvent.change(search, { target: { value: "" } });
+    fireEvent.contextMenu(screen.getAllByRole("row")[0]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+    const dialog = screen.getByRole("dialog", { name: "Rename Pilot" });
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Pilot, take two" } });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Rename" })); });
+    expect(videos.renamed).toEqual([["C:\\V\\Pilot", "Pilot, take two"]]);
+    await waitFor(() => expect(screen.getAllByRole("row")[0].textContent).toContain("Pilot, take two"));
   });
 
   it("says so when there are none", async () => {
