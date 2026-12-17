@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 12:18, line editor waveform (DUB-29)
+
+- "change to similar waveform in lines editor": the Original track draws bars like dubbing (3px wide, 1px apart, resting at 2px, each its time's loudest moment), fixed to the timeline so scrolling doesn't shimmer. Tests: tests/ui/editor-wave.test.ts.
+
 ## 17 Dec 03:52, one drop-down everywhere (DUB-29)
 
 - "use that select component you made everywhere instead of the default one": a shared `Select` (components/Select.tsx) replaces all 8 browser selects (Project, Played by, Microphone, Quality, Characters, Spoken language, the Record character filter, the line's Character). Character options show their colour square. Tests: tests/ui/select.test.tsx, including one that fails if any screen uses `<select>` again.

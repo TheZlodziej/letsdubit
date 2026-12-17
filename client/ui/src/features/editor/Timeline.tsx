@@ -408,6 +408,26 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
   );
 }
 
+const BAR = 3, STEP = 4, TRACK = 28;
+
+/**
+ * The original sound as bars like dubbing's (Jakub, 17 Dec 12:18): 3px wide, 1px apart, resting at 2px. Each
+ * bar is its time's loudest moment. Bars sit at fixed places on the timeline, so scrolling doesn't shimmer.
+ * `from` and `shown` are the part in view, in timeline px; the bars' x is from `from`.
+ */
+export function waveBars(data: Uint8Array, pps: number, from: number, shown: number) {
+  const perPx = WAVE_PER_SECOND / pps;
+  const out: { x: number; y: number; w: number; h: number }[] = [];
+  for (let at = Math.ceil(from / STEP) * STEP; at < from + shown; at += STEP) {
+    const a = Math.floor(at * perPx), b = Math.max(a + 1, Math.floor((at + STEP) * perPx));
+    let peak = 0;
+    for (let i = a; i < b && i < data.length; i++) peak = Math.max(peak, data[i]);
+    const h = 2 + (peak / 255) * (TRACK - 4);
+    out.push({ x: at - from, y: (TRACK - h) / 2, w: BAR, h });
+  }
+  return out;
+}
+
 /** The original sound's loudness, drawn only for the part in view (a long video is wider than a canvas can be). */
 function Wave({ data, pps, view, width }: { data: Uint8Array | null; pps: number; view: { left: number; width: number }; width: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -425,14 +445,8 @@ function Wave({ data, pps, view, width }: { data: Uint8Array | null; pps: number
     g.scale(dpr, dpr);
     g.clearRect(0, 0, shown, 28);
     g.fillStyle = getComputedStyle(cv).color;
-    const perPx = WAVE_PER_SECOND / pps;
-    for (let px = 0; px < shown; px++) {
-      const a = Math.floor((from + px) * perPx), b = Math.max(a + 1, Math.floor((from + px + 1) * perPx));
-      let peak = 0;
-      for (let i = a; i < b && i < data.length; i++) peak = Math.max(peak, data[i]);
-      const h = Math.max(1, (peak / 255) * 26);
-      g.fillRect(px, 14 - h / 2, 1, h);
-    }
+    g.globalAlpha = 0.9;
+    for (const r of waveBars(data, pps, from, shown)) g.fillRect(r.x, r.y, r.w, r.h);
   }, [data, pps, from, shown]);
   return (
     <div style={{ position: "relative", width, height: 28 }} aria-hidden="true">
