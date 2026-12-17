@@ -350,6 +350,14 @@ progress{accent-color:var(--primary);height:6px}
 .srv-web-url .fld{border-color:transparent;background:transparent;padding:0;color:var(--text-2)}
 .srv-url[data-off]{opacity:.5}
 .srv-table{border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.srv-log-bar{display:flex;align-items:center;gap:12px;padding:8px 12px;border-top:1px solid var(--line)}
+.srv-log-find{position:relative;flex:1;max-width:360px}
+.srv-log-find .fld{width:100%;box-sizing:border-box}
+.srv-auto{display:inline-flex;align-items:center;gap:8px;color:var(--text-2);font-size:13px;cursor:pointer}
+.switch{position:relative;width:30px;height:18px;padding:0;border-radius:9px;cursor:pointer;border:1px solid var(--line-strong);background:var(--sunken)}
+.switch>span{position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--text-2)}
+.switch[aria-checked="true"]{border-color:var(--primary);background:var(--primary)}
+.switch[aria-checked="true"]>span{left:14px;background:var(--on-primary)}
 .srv-person{height:auto;min-height:44px;padding-top:6px;padding-bottom:6px}
 .srv-who{display:flex;flex-direction:column;gap:2px;min-width:0}
 .srv-name{display:flex;align-items:center;gap:10px;min-width:0}

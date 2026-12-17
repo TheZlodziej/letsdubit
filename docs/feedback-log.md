@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 19:58, log search and auto-scroll (DUB-31)
+
+- "server logs table should have auto scroll button and search bar on the bottom (first search bar, then auto scroll toggle)": a bar under the log holds a Search field (shows only matching lines) and then an Auto-scroll switch, on by default. Scrolling up turns it off; scrolling back to the end, or switching it on, follows new lines again. Tests: local-multiplayer.test.tsx "Server log: search and auto-scroll".
+
 ## 17 Dec 19:56, the sidebar's server dot (DUB-31)
 
 - "the dot in collapsed list should be green. in expanded I think you should do the same (dot in corner of icon) because the running string doesnt fit there": the Running tag is gone; a green dot sits in the corner of the Local server icon while the server runs, open or collapsed. Test: local-multiplayer.test.tsx "Local server in the sidebar shows when it's on".

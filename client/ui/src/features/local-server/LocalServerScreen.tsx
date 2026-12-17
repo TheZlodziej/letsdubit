@@ -59,10 +59,17 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
   const [menu, setMenu] = useState<{ id: number; x: number; y: number } | null>(null);
   // The log follows new lines while you're at its end (DUB-25).
   const logRef = useRef<HTMLDivElement>(null);
-  const follow = useRef(true);
+  // Auto-scroll and search under the log (Jakub, 17 Dec 19:58). Scrolling up turns auto-scroll off, back to the end on.
+  const [auto, setAuto] = useState(true);
+  const [find, setFind] = useState("");
   const onLogScroll = () => {
     const el = logRef.current;
-    if (el) follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+    if (el) setAuto(el.scrollHeight - el.scrollTop - el.clientHeight < 24);
+  };
+  const toggleAuto = () => {
+    const el = logRef.current;
+    if (!auto && el) el.scrollTop = el.scrollHeight;
+    setAuto(!auto);
   };
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
@@ -81,8 +88,8 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
   useEffect(() => { setNow(Date.now()); }, [status]);
   useLayoutEffect(() => {
     const el = logRef.current;
-    if (el && follow.current) el.scrollTop = el.scrollHeight;
-  }, [lines]);
+    if (el && auto) el.scrollTop = el.scrollHeight;
+  }, [lines, find, auto]);
 
   async function start(e: FormEvent) {
     e.preventDefault();
@@ -129,7 +136,19 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
             </span>
           </div>
           <div ref={logRef} role="log" aria-label="Server log" className="srv-log mono" onScroll={onLogScroll}>
-            {lines.map((l, i) => <div key={i}><span className="lbl">{clock(l.at)}</span> {l.text}</div>)}
+            {lines.filter((l) => l.text.toLowerCase().includes(find.trim().toLowerCase()))
+              .map((l, i) => <div key={i}><span className="lbl">{clock(l.at)}</span> {l.text}</div>)}
+          </div>
+          <div className="srv-log-bar">
+            <span className="srv-log-find">
+              <span style={{ position: "absolute", left: 8, top: 7, color: "var(--muted)" }}><Icon name="search" /></span>
+              <input className="fld" type="search" aria-label="Search the log" placeholder="Search" value={find}
+                onChange={(e) => setFind(e.target.value)} style={{ paddingLeft: 30 }} />
+            </span>
+            <label className="srv-auto">
+              Auto-scroll
+              <button type="button" role="switch" aria-checked={auto} aria-label="Auto-scroll" className="switch" onClick={toggleAuto}><span /></button>
+            </label>
           </div>
         </section>
         <Splitter label="Resize server panel" axis="x" sign={-1} value={sideW} min={280} max={700} onChange={setSideW} />
