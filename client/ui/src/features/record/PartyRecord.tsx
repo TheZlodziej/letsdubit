@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ClipFile, MicPort, PlayerPort, Project, ProjectsPort } from "../../ports";
 import { RecordScreen } from "./RecordScreen";
 import { PartyTakes } from "./partyTakes";
+import { clipPeaks } from "./clipPeaks";
 
 interface Props {
   player: PlayerPort;
@@ -28,7 +29,7 @@ export function PartyRecord({ player, code, mic, deviceId, onMic, onDone, onSett
     // Only what Record reads: the lines. The video comes from each line's clip.
     const projects = { script: async () => ({ characters: [], lines }) } as unknown as ProjectsPort;
     const takes = new PartyTakes(lines, (line, at, rec) => void player.sendTake?.(line, at, rec));
-    const byLine = new Map(clips.map((c) => [c.line.id, { url: c.url, leadMs: c.leadMs }]));
+    const byLine = new Map(clips.map((c) => [c.line.id, { url: c.url, leadMs: c.leadMs, peaks: () => clipPeaks(c.url) }]));
     return { project, projects, takes, clip: (id: string) => byLine.get(id) ?? null };
   }, [clips, code, player]);
   if (!parts) return null;

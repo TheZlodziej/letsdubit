@@ -18,7 +18,7 @@ export interface RecordScreenProps {
   /** A mic picked here (Jakub, 17 Dec 23:54): the app remembers it. */
   onMic?: (deviceId: string) => void;
   /** A player in a party (DUB-12): each line plays from its own clip, which starts `leadMs` before the line. */
-  clips?: (line: string) => { url: string; leadMs: number } | null;
+  clips?: (line: string) => { url: string; leadMs: number; peaks?: () => Promise<Uint8Array> } | null;
   /** Finish: back to the Lobby. */
   onDone: () => void;
   onSettings: () => void;
@@ -87,6 +87,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const [tracksH, setTracksH] = useState(178);
   const [listW, setListW] = useState(300);
   const [takeWave, setTakeWave] = useState<Uint8Array | null>(null);
+  // A player's Original: the loudness of the line's clip, from where the clip starts (Jakub, 17 Dec 23:54).
+  const [clipLoud, setClipLoud] = useState<{ line: string; at: number; w: Uint8Array } | null>(null);
   const [all, setAll] = useState<LineTake[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("ready");
@@ -147,6 +149,14 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   }, [mic, device]);
 
   const line = lines?.find((l) => l.id === picked) ?? null;
+  useEffect(() => {
+    const clip = picked && line ? clips?.(picked) : null;
+    if (!clip?.peaks || !line) return;
+    let live = true;
+    const at = line.startMs - clip.leadMs;
+    clip.peaks().then((w) => live && setClipLoud({ line: line.id, at, w }), () => {});
+    return () => { live = false; };
+  }, [picked, line?.startMs, clips]);
   // Where the video's time 0 is in the project's time: the clip's start, or 0 for the whole video.
   const baseOf = (id: string | null): number => {
     const l = id ? lines?.find((x) => x.id === id) : null;
@@ -431,7 +441,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // The tracks show the cue: pre-roll, the line and the tail.
   const span = c ? Math.max(1, c.stopMs - c.fromMs) : 1;
   const at = (ms: number) => `${((ms - (c?.fromMs ?? 0)) / span) * 100}%`;
-  const wave = c && loud ? barsOf(c.fromMs, span, fifty(loud, 0)) : [];
+  const wave = !c ? [] : clipLoud && clipLoud.line === picked ? barsOf(c.fromMs, span, fifty(clipLoud.w, clipLoud.at)) : loud ? barsOf(c.fromMs, span, fifty(loud, 0)) : [];
   const takeFrom = mine?.startMs != null ? mine.startMs + offset : null;
   // Your take, at rest until there's sound: the saved one, or live as you record.
   const takeBars = !c ? [] : phase === "rec" ? barsOf(c.fromMs, span, heard.current)
