@@ -291,9 +291,10 @@ mod tests {
 
     #[test]
     fn a_pause_or_a_long_stretch_starts_a_new_line() {
-        let words = [w(0, 500, "One"), w(1400, 1800, "two"), w(1800, 2000, "three")];
-        let s = script(&words, &[t(0, 3000, 0)], &[], 30_000);
-        assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["One", "two three"]);
+        // Jakub, 17 Dec 18:33: "if a character has lines that are like less then 3s apart you should just join them together".
+        let words = [w(0, 500, "One"), w(3400, 3800, "two"), w(3800, 4000, "three"), w(6900, 7200, "four")];
+        let s = script(&words, &[t(0, 8000, 0)], &[], 30_000);
+        assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["One", "two three four"]);
         let long: Vec<Word> = (0..30).map(|i| w(i * 500, i * 500 + 450, "la")).collect();
         let s = script(&long, &[t(0, 20_000, 0)], &[], 30_000);
         assert!(s.lines.len() == 2 && s.lines.iter().all(|l| l.end_ms - l.start_ms <= LINE_MAX_MS), "{:?}", s.lines);
@@ -370,15 +371,15 @@ mod tests {
 
     #[test]
     fn a_sound_becomes_its_own_line_for_the_voice_heard_there_in_time_order() {
-        // A pause before the words, and another voice after them: lines of their own.
-        let words = [w(1500, 2000, "Hold"), w(2000, 2500, "on.")];
-        let turns = [t(1400, 2600, 3), t(2900, 4000, 8)];
-        let s = script(&words, &turns, &[snd(3000, 3900, SoundKind::Laugh), snd(200, 700, SoundKind::Sigh)], 10_000);
+        // A pause of 3 s before the words, and another voice after them: lines of their own.
+        let words = [w(4000, 4500, "Hold"), w(4500, 5000, "on.")];
+        let turns = [t(3900, 5100, 3), t(5400, 6500, 8)];
+        let s = script(&words, &turns, &[snd(5500, 6400, SoundKind::Laugh), snd(200, 1000, SoundKind::Sigh)], 10_000);
         let lines: Vec<_> = s.lines.iter().map(|l| (l.id.as_str(), l.character.as_deref(), l.start_ms, l.end_ms, l.text.as_str())).collect();
         assert_eq!(lines, [
-            ("l1", Some("v1"), 200, 700, "*sighs*"),
-            ("l2", Some("v1"), 1500, 2500, "Hold on."),
-            ("l3", Some("v2"), 3000, 3900, "*laughs*"),
+            ("l1", Some("v1"), 200, 1000, "*sighs*"),
+            ("l2", Some("v1"), 4000, 5000, "Hold on."),
+            ("l3", Some("v2"), 5500, 6400, "*laughs*"),
         ]);
         assert!(crate::script::check_script(&s, 10_000).is_ok());
     }
