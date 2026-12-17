@@ -30,3 +30,4 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-24 | Join a party on any server: Party server field (local address or online) | G3 | feat/DUB-24-join-server | [join-server/](join-server/) |
 | DUB-25 | Lobby and Local server feedback: Start recording, read-only addresses, codes made on start and regenerated, Local server tab redesign | G3 (play-checked 16 Dec) | feat/DUB-25-lobby-server-feedback | [lobby-server-feedback/](lobby-server-feedback/) |
 | DUB-26 | Record screen feedback: splitters, play before recording, take waveform, leave with a warning, Stop keeps the take, arrow keys, character colour and filter | G3 (play-checked 17 Dec) | feat/DUB-26-record-feedback | [record-feedback/](record-feedback/) |
+| DUB-27 | Lobby mode names: Singleplayer, Local, Online; no note under Singleplayer | Design | feat/DUB-27-lobby-mode-names | [lobby-mode-names/](lobby-mode-names/) |
