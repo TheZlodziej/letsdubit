@@ -116,7 +116,7 @@ describe("Your take's waveform (DUB-26)", () => {
     fireEvent.click(items()[1]);
     await waitFor(() => expect(s.takes.calls).toContain("waveform b"));
     const track = document.querySelector('[data-track="take"]')!;
-    await waitFor(() => expect(track.querySelectorAll(".rec-wave-take span").length).toBeGreaterThan(0));
+    await waitFor(() => expect(track.querySelectorAll(".rec-wave-take path").length).toBe(1));
     expect(root().style.getPropertyValue("--primary")).toBe("#E5484D");
   });
 
@@ -208,13 +208,10 @@ describe("Subtitle and waveform (Jakub, 17 Dec 01:17)", () => {
     tick(10.2);
     act(() => s.mic.level!(0.2));
     tick(10.4);
-    const live = document.querySelectorAll('[data-track="take"] [data-live] span');
-    expect(live.length).toBe(2);
-    // One bar each 0.1 s at most, so they stay wide enough to see (in my copy 120 bars in 0.6 s drew nothing).
-    for (let i = 0; i < 40; i++) act(() => s.mic.level!(0.5));
-    tick(10.5);
-    expect(document.querySelectorAll('[data-track="take"] [data-live] span').length).toBe(5);
-    expect((live[0] as HTMLElement).style.height).not.toBe((live[1] as HTMLElement).style.height);
+    // DUB-29: a shape, not bars (Jakub, 17 Dec 03:20: "live waveform is trash"); its height follows the mic.
+    const d = document.querySelector('[data-track="take"] [data-live] path')!.getAttribute("d")!;
+    const ys = [...d.matchAll(/L[\d.]+,([\d.]+)/g)].map((m) => Number(m[1]));
+    expect(new Set(ys).size).toBeGreaterThan(2);
   });
 
   it("a retake draws live too, in place of the old take", async () => {
@@ -224,7 +221,7 @@ describe("Subtitle and waveform (Jakub, 17 Dec 01:17)", () => {
     tick(7); tick(10);
     act(() => s.mic.level!(0.5));
     tick(10.2);
-    expect(document.querySelectorAll('[data-track="take"] [data-live] span').length).toBe(1);
+    expect(document.querySelectorAll('[data-track="take"] [data-live] path').length).toBe(1);
   });
 });
 
@@ -326,6 +323,6 @@ describe("Leaving Record (DUB-26)", () => {
 
 describe("Splitter styles (DUB-26)", () => {
   it("the take waveform uses the primary colour", () => {
-    expect(css).toMatch(/\.rec-wave-take span\{[^}]*background:var\(--primary\)/);
+    expect(css).toMatch(/\.rec-wave-take path\{[^}]*fill:var\(--primary\)/);
   });
 });
