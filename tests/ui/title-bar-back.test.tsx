@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { Project, Script } from "../../client/ui/src/ports";
-import { desktop, FakeMic, FakeTakes } from "./fakes/platform";
+import { desktop, FakeMic, FakeTakes, hostingDesktop } from "./fakes/platform";
 
 const editable = (): Project => ({ id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Date.now(), state: "ready", percent: null });
 
@@ -119,5 +119,78 @@ describe("The editor's footer back goes (Jakub, 17 Dec 02:02)", () => {
     fireEvent.click(back());
     fireEvent.click(within(screen.getByRole("alertdialog", { name: "Leave without saving?" })).getByRole("button", { name: /Leave/ }));
     await screen.findByRole("button", { name: "Edit Pilot" });
+  });
+});
+
+// "Can you test the top bar back button on every screen and also add forward button?" (Jakub, 17 Dec 02:08)
+describe("Back and Forward through every screen (Jakub, 17 Dec 02:08)", () => {
+  const fwd = () => screen.getByRole("button", { name: "Forward" }) as HTMLButtonElement;
+  const here = () => document.querySelector('nav a[aria-current="page"]')?.getAttribute("aria-label") ?? document.querySelector('nav a[aria-current="page"]')?.textContent;
+
+  it("Forward is a window-sized button after Back, off until you go back, and says where it goes", async () => {
+    render(<App platform={desktop().platform} />);
+    await h1("Projects");
+    expect(screen.queryByRole("button", { name: "Forward" })).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    await h1("Settings");
+    expect(screen.queryByRole("button", { name: "Forward" })).toBeNull();
+    fireEvent.click(back());
+    await h1("Projects");
+    await waitFor(() => expect(fwd().title).toBe("Forward to Settings"));
+    expect(fwd().className).toBe("wc");
+    expect(back().nextElementSibling).toBe(fwd());
+    fireEvent.mouseEnter(fwd());
+    expect(title()).toBe("Forward to Settings");
+    fireEvent.mouseLeave(fwd());
+    fireEvent.click(fwd());
+    await h1("Settings");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Forward" })).toBeNull());
+  });
+
+  it("going somewhere new after Back drops Forward", async () => {
+    render(<App platform={desktop().platform} />);
+    await h1("Projects");
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    await h1("Settings");
+    fireEvent.click(back());
+    await h1("Projects");
+    await waitFor(() => expect(fwd()).toBeTruthy());
+    fireEvent.click(screen.getByRole("link", { name: "Join a party" }));
+    await h1("Join a party");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Forward" })).toBeNull());
+  });
+
+  it("walks back through every screen and forward again", async () => {
+    const d = hostingDesktop();
+    d.projects.rows = [editable()];
+    render(<App platform={d.platform} />);
+    await h1("Projects");
+    // Projects, the editor, Dubbed videos, Host a party, Join a party, Local server, Settings.
+    const steps: [string, () => Promise<unknown>, () => void][] = [
+      ["editor", () => screen.findByLabelText("Pilot video"), () => fireEvent.click(screen.getByRole("button", { name: "Edit Pilot" }))],
+      ["Dubbed videos", () => h1("Dubbed videos"), () => fireEvent.click(screen.getByRole("link", { name: "Dubbed videos" }))],
+      ["Host a party", () => screen.findByRole("complementary", { name: "Lobby" }), () => fireEvent.click(screen.getByRole("link", { name: "Host a party" }))],
+      ["Join a party", () => h1("Join a party"), () => fireEvent.click(screen.getByRole("link", { name: "Join a party" }))],
+      ["Local server", () => h1("Local server"), () => fireEvent.click(screen.getByRole("link", { name: "Local server" }))],
+      ["Settings", () => h1("Settings"), () => fireEvent.click(screen.getByRole("link", { name: "Settings" }))],
+    ];
+    await screen.findByRole("button", { name: "Edit Pilot" });
+    for (const [, shown, open] of steps) { open(); await shown(); }
+    const names = ["Projects", "Pilot", "Dubbed videos", "Host a party", "Join a party", "Local server"];
+    // Back from Settings to Projects, one screen at a time, each saying where it goes.
+    for (let i = steps.length - 1; i >= 0; i--) {
+      await waitFor(() => expect(back().title).toBe(`Back to ${names[i]}`));
+      fireEvent.click(back());
+      if (i === 0) await h1("Projects"); else await steps[i - 1][1]();
+    }
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Back" })).toBeNull());
+    // And Forward all the way again.
+    for (const [name, shown] of steps) {
+      await waitFor(() => expect(fwd().title).toBe(`Forward to ${name === "editor" ? "Pilot" : name}`));
+      fireEvent.click(fwd());
+      await shown();
+    }
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Forward" })).toBeNull());
+    void here;
   });
 });
