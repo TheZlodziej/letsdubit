@@ -137,6 +137,8 @@ impl<C: Codec> HostSession<C> {
     pub fn start_recording(&mut self) -> Vec<Effect> {
         self.recording = true;
         self.result = None;
+        // Every game starts clean (Jakub, 17 Dec 22:24); the app cleared the project's takes too.
+        self.kept.clear();
         self.share()
     }
 

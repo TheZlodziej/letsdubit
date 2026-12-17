@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 22:24, every game starts clean (DUB-31)
+
+- "remove all the memory about lines previously made - it should be a fresh start every time you make new lobby. The only time you should be able to restore is when someone disconnected but the lobby is still there and you rejoin to the same game (round).": Start recording (and Dub alone) now clears the project's takes without asking, and the host's lobby forgets the last game's kept lines. The Start over / Continue question is gone. Rejoining a running round doesn't go through Start, so it keeps everything. Exporting again still works until the next game starts. Tests: dubbing-feedback.test.tsx "a project with takes from before starts clean, without asking" (changed from DUB-29's Start over tests), export.test.tsx "each game in a party starts clean", core_host "a_new_game_starts_with_nothing_kept".
+
 ## 17 Dec 22:14, exporting again asks and replaces (DUB-31)
 
 - "Ask if user wants to export again if he already did and that it's gonna override the previous export": a second Export to the same destination asks "Export again? This replaces the previous export." and then exports into the last export's folder, removing its old files and its Dubbed videos entry. Only a folder the Dubbed videos list knows is replaced; a different destination makes a new export without asking. Tests: export.test.tsx "exporting again asks first, then replaces the last export", export.rs "exporting_again_replaces_the_last_export_and_nothing_else".
