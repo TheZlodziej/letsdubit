@@ -212,6 +212,16 @@ describe("Subtitle and waveform (Jakub, 17 Dec 01:17)", () => {
     expect(live.length).toBe(2);
     expect((live[0] as HTMLElement).style.height).not.toBe((live[1] as HTMLElement).style.height);
   });
+
+  it("a retake draws live too, in place of the old take", async () => {
+    const s = await ready((t) => t.seed("p", "b", "recorded", 10_000));
+    fireEvent.click(items()[1]);
+    fireEvent.click(button(/^Retake/));
+    tick(7); tick(10);
+    act(() => s.mic.level!(0.5));
+    tick(10.2);
+    expect(document.querySelectorAll('[data-track="take"] [data-live] span').length).toBe(1);
+  });
 });
 
 describe("Arrow keys (DUB-26)", () => {
