@@ -67,13 +67,24 @@ describe("Editor: Move to (DUB-29)", () => {
     expect(css).toMatch(/\.menu-swatch\{[^}]*width:12px[^}]*height:12px/);
   });
 
-  it("the line's Character picker colours only its square, not the names (Jakub, 17 Dec 03:39)", async () => {
+  it("the line's Character picker: the name in plain text with a colour square, and the same in its list (Jakub, 17 Dec 03:42)", async () => {
     await openEditor();
     fireEvent.click(rows()[1]);
-    const pick = await screen.findByLabelText("Character", { selector: "select" }) as HTMLSelectElement;
+    const form = screen.getByRole("region", { name: "Selected line" });
+    const pick = within(form).getByRole("button", { name: "Character" });
+    expect(pick.getAttribute("aria-haspopup")).toBe("menu");
+    expect(pick.textContent).toBe("Bolt");
     expect(pick.style.color).toBe("");
-    for (const o of pick.querySelectorAll("option")) expect((o as HTMLOptionElement).style.color).toBe("");
-    expect((pick.parentElement as HTMLElement).style.getPropertyValue("--c")).toBe("#E5484D");
+    expect((pick.querySelector(".menu-swatch") as HTMLElement).style.background).toBe("rgb(229, 72, 77)");
+    fireEvent.click(pick);
+    const menu = screen.getByRole("menu", { name: "Character" });
+    const opts = within(menu).getAllByRole("menuitem");
+    expect(opts.map((o) => o.textContent)).toEqual(["Nobody", "Vela", "Bolt"]);
+    expect((opts[1].querySelector(".menu-swatch") as HTMLElement).style.background).toBe("rgb(139, 92, 246)");
+    expect(opts[1].style.color).toBe("");
+    fireEvent.click(opts[1]);
+    await waitFor(() => expect(rows()[1].textContent).toContain("Vela"));
+    expect(within(form).getByRole("button", { name: "Character" }).textContent).toBe("Vela");
   });
 
   it("New character… makes one, moves the line to it and opens its name", async () => {

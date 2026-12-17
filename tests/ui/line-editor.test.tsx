@@ -118,7 +118,9 @@ describe("Line editor (DUB-8)", () => {
     const form = screen.getByRole("region", { name: "Selected line" });
     expect(lines()[0].getAttribute("aria-selected")).toBe("true");
     fireEvent.change(within(form).getByLabelText("Text"), { target: { value: "Captain!" } });
-    fireEvent.change(within(form).getByLabelText("Character"), { target: { value: "v" } });
+    // DUB-29: our own list, so it can show colour squares (Jakub, 17 Dec 03:42).
+    fireEvent.click(within(form).getByRole("button", { name: "Character" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "Character" })).getByRole("menuitem", { name: "Vela" }));
     const out = within(form).getByLabelText("Out") as HTMLInputElement;
     expect(out.value).toBe("0:14.4");
     fireEvent.change(out, { target: { value: "0:15" } });
@@ -532,14 +534,13 @@ describe("Line editor feedback, round 5 (Jakub, 15 Dec)", () => {
   it("\"Stretch the character input to full line\" and \"add colors to easily tell the characters apart\"", async () => {
     await openEditor(SCRIPT);
     fireEvent.click(lines()[0]);
-    const pick = within(form()).getByLabelText("Character") as HTMLSelectElement;
+    // DUB-29 (Jakub, 17 Dec 03:42): the name in plain text, its colour in a square beside it.
+    const pick = within(form()).getByRole("button", { name: "Character" });
     expect(pick.closest("[style*='max-width']")).toBeNull();
-    // DUB-29 (Jakub, 17 Dec 03:39): only the square is coloured, not the names.
     expect(pick.style.color).toBe("");
-    expect((pick.parentElement as HTMLElement).style.getPropertyValue("--c")).toBe(SCRIPT.characters[0].colour);
+    expect((pick.querySelector(".menu-swatch") as HTMLElement).style.background).toBe("rgb(146, 112, 237)");
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.who-pick select\{[^}]*width:100%/);
-    expect(css).toMatch(/\.who-pick::before\{[^}]*background:var\(--c\)/);
+    expect(css).toMatch(/\.who-pick\{[^}]*width:100%/);
   });
 
   it("\"ctrl-z should work to undo\": each change undoes in turn, a burst of typing is one step, Ctrl+Y redoes", async () => {
