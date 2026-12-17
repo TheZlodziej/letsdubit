@@ -2,9 +2,9 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
-## 17 Dec 21:00, the connection dot on the icon (DUB-31)
+## 17 Dec 21:00 and 21:09, connection dots in one column (DUB-31)
 
-- "connection status can be also next to the icon (in corner) so they line up": the dot moved onto the top-right corner of the device icon (like the sidebar's server dot), in the Connected list and the host's and player's lobbies; the last cell holds only the ⋮ or ×. Test: local-multiplayer.test.tsx "The connection dot sits on the device icon".
+- 21:00 "connection status can be also next to the icon (in corner) so they line up"; 21:09 "actually no, the dots on the other side are fine but just make them in one column": the dot on the icon was undone; in the Connected list the dot and the ⋮ now have columns of their own, so the host's dot lines up with the players'. The lobbies already had separate columns. Test: local-multiplayer.test.tsx "Connection dots line up in one column".
 
 ## 17 Dec 20:57, players get the result (DUB-31)
 

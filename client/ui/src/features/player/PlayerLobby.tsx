@@ -5,7 +5,7 @@ import { ConnectionStatus, playerConnection } from "../../components/ConnectionS
 import { MicPicker } from "./MicPanel";
 import type { Mic } from "./useMic";
 
-const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr)" };
+const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 16px" };
 const CAST_COLS = { gridTemplateColumns: "36px 56px minmax(0, 1.4fr) 60px minmax(0, 1.4fr) 90px" };
 
 /** A connection problem, shown in the footer's status area instead of "Waiting for …". */
@@ -94,9 +94,11 @@ export function PlayerLobby({ view, mic, onAgain, onLeave }: { view: PlayerView;
           {people.map((p) => (
             <div key={p.key} className="person" style={PEOPLE_COLS}>
               <span className="srv-name">
-                <DeviceIcon device={p.device} link={p.connected ? "connected" : "away"} />
+                <DeviceIcon device={p.device} />
                 <span style={{ fontWeight: 500, color: p.connected ? "var(--text)" : "var(--muted)" }}>{p.name}</span>
               </span>
+              <span className="person-dot" style={p.connected ? { background: "var(--ok)" } : { border: "1.5px solid var(--muted)" }}
+                title={p.connected ? "Connected" : "Disconnected"} />
             </div>
           ))}
         </aside>

@@ -38,7 +38,8 @@ function since(ms: number, now: number) {
 
 const personName = (p: ServerPerson) => (p.role === "connecting" ? "Connecting…" : p.role === "host" ? `${p.name} (host)` : p.name);
 
-const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 96px 48px" };
+// The dot and the ⋮ in columns of their own, so every dot lines up (Jakub, 17 Dec 21:09).
+const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 96px 16px 30px" };
 
 /** H7 Local server (DUB-22, redesigned in DUB-25): the log fills the main pane; status, settings, Start or Stop, addresses and who is connected on the right. */
 export function LocalServerScreen({ server, clipboard, status, setStatus, refresh, onStopping, onStarted }: {
@@ -179,18 +180,22 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
           <div className="phd"><span>Connected</span><span className="count mono">{people.length}</span></div>
           <div role="table" aria-label="Connected">
             <div role="row" className="th" style={PEOPLE_COLS}>
-              <span role="columnheader">Name</span><span role="columnheader">Connected for</span><span role="columnheader" />
+              <span role="columnheader">Name</span><span role="columnheader">Connected for</span><span role="columnheader" /><span role="columnheader" />
             </div>
             {people.map((p) => (
               <div key={p.id} role="row" className="person srv-person" style={PEOPLE_COLS}>
                 <span role="cell" className="srv-name">
-                <DeviceIcon device={p.device} link={p.role === "connecting" ? "connecting" : "connected"} />
+                <DeviceIcon device={p.device} />
                 <span className="srv-who">
                   <span style={{ fontWeight: 500, color: "var(--text)" }}>{personName(p)}</span>
                   <span className="lbl mono">{p.address}</span>
                 </span>
                 </span>
                 <span role="cell" className="lbl mono">{since(p.since, now)}</span>
+                <span role="cell" className="srv-end">
+                  <span className="person-dot" title={p.role === "connecting" ? "Connecting" : "Connected"}
+                    style={p.role === "connecting" ? { background: "var(--warn)" } : { background: "var(--ok)" }} />
+                </span>
                 <span role="cell" className="srv-end">
                   {/* The host is you: disconnecting would end your own party. */}
                   {p.role !== "host" && <button type="button" className="tp" aria-label={`More for ${p.name || p.address}`} title="More"
