@@ -1029,17 +1029,18 @@ describe("Merging from a line's right-click menu (DUB-29)", () => {
     fireEvent.click(screen.getByLabelText("Tick line 1"));
     fireEvent.click(screen.getByLabelText("Tick line 2"));
     fireEvent.contextMenu(lines()[1]);
-    expect(items()).toEqual(["Move to", "Merge selected", "Merge with next line"]);
+    // "merge with next line should appear only if you have one line selected" (Jakub, 17 Dec 15:04)
+    expect(items()).toEqual(["Move to", "Merge selected"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Merge selected" }));
     expect(lines()).toHaveLength(2);
     expect(lines()[0].textContent).toContain("Hold the course, Bolt. The engines won't take it!");
   });
 
-  it("Merge with next line merges only the line right-clicked, even with others ticked", async () => {
+  it("with one line ticked, Merge with next line merges the line right-clicked", async () => {
     await openEditor(SCRIPT);
     fireEvent.click(screen.getByLabelText("Tick line 1"));
-    fireEvent.click(screen.getByLabelText("Tick line 3"));
     fireEvent.contextMenu(lines()[1]);
+    expect(items()).toEqual(["Move to", "Merge with next line"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Merge with next line" }));
     expect(lines()).toHaveLength(2);
     expect(lines()[1].textContent).toContain("The engines won't take it! Ha!");
@@ -1052,12 +1053,19 @@ describe("Merging from a line's right-click menu (DUB-29)", () => {
     expect((screen.getByRole("menuitem", { name: "Merge with next line" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("the timeline's Merge with next line also merges only that line", async () => {
+  it("the timeline's menu: Merge with next line with one line ticked, Merge selected with more", async () => {
     await openEditor(SCRIPT);
+    const block = () => screen.getByRole("region", { name: "Timeline" }).querySelectorAll(".tl-block")[1] as HTMLElement;
+    const names = () => within(screen.getByRole("menu", { name: "Line actions" })).getAllByRole("menuitem").map((m) => m.textContent);
     fireEvent.click(screen.getByLabelText("Tick line 1"));
     fireEvent.click(screen.getByLabelText("Tick line 3"));
-    const block = screen.getByRole("region", { name: "Timeline" }).querySelectorAll(".tl-block")[1] as HTMLElement;
-    fireEvent.contextMenu(block);
+    fireEvent.contextMenu(block());
+    expect(names()).toContain("Merge selected");
+    expect(names()).not.toContain("Merge with next line");
+    fireEvent.keyDown(screen.getByRole("menu", { name: "Line actions" }), { key: "Escape" });
+    fireEvent.click(screen.getByLabelText("Tick line 3"));
+    fireEvent.contextMenu(block());
+    expect(names()).not.toContain("Merge selected");
     fireEvent.click(screen.getByRole("menuitem", { name: "Merge with next line" }));
     expect(lines()).toHaveLength(2);
     expect(lines()[1].textContent).toContain("The engines won't take it! Ha!");
