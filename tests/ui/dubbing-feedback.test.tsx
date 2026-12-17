@@ -1,0 +1,194 @@
+// DUB-29, second round (Jakub, 17 Dec 03:51): "the subtitle should not be selectable on the timeline", "when you start
+// another party with the same project, it continues from where you left instead of starting over", "dubbed videos are
+// not showing on the list", "waveform more detailed ... more like 'original' one but more dense ... starting with all
+// samples at 0 and then updating each sample", "character filter in dubbing screen needs to not have default on-focus
+// border", "some of the buttons dont use theme's text color so they end up being black on dark mode".
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../../client/ui/src/App";
+import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
+import type { Project, Script } from "../../client/ui/src/ports";
+import { desktop, FakeMic, FakeProjects, FakeTakes, FakeVideos } from "./fakes/platform";
+
+const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+const tokens = readFileSync(resolve(__dirname, "../../client/ui/src/tokens/tokens.css"), "utf8");
+const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Date.now(), state: "ready", percent: null };
+const SCRIPT: Script = {
+  characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }, { id: "b", name: "Bolt", colour: "#E5484D" }],
+  lines: [
+    { id: "a", character: "v", startMs: 1_200, endMs: 2_000, text: "Hold the course, Bolt." },
+    { id: "b", character: "b", startMs: 10_000, endMs: 12_000, text: "Nobody touches the map but me." },
+    { id: "c", character: "v", startMs: 20_000, endMs: 21_500, text: "Seal it and keep moving." },
+  ],
+};
+
+let frames: FrameRequestCallback[] = [];
+beforeEach(() => {
+  frames = [];
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => { frames.push(cb); return frames.length; });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+function takesFor(seed?: (t: FakeTakes) => void) {
+  const takes = new FakeTakes();
+  takes.lines.p = SCRIPT.lines.map(({ id, startMs, endMs }) => ({ id, startMs, endMs }));
+  seed?.(takes);
+  return takes;
+}
+const items = () => within(screen.getByRole("navigation", { name: "Your lines" })).getAllByRole("button");
+const video = () => screen.getByLabelText("Pilot video") as HTMLVideoElement;
+const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
+const tick = (s: number) => act(() => {
+  video().currentTime = s;
+  const now = frames;
+  frames = [];
+  for (const f of now) f(s * 1000);
+});
+
+async function record(seed?: (t: FakeTakes) => void) {
+  const projects = new FakeProjects();
+  projects.rows = [PILOT];
+  projects.scripts.p = structuredClone(SCRIPT);
+  projects.loud = new Uint8Array(1500).fill(100);
+  const mic = new FakeMic("allowed");
+  render(<RecordScreen project={PILOT} projects={projects} takes={takesFor(seed)} mic={mic} onDone={() => {}} onSettings={() => {}} />);
+  await waitFor(() => expect(items()).toHaveLength(3));
+  return { mic };
+}
+const bars = (track: string) => [...document.querySelectorAll(`[data-track="${track}"] .rec-wave > span`)] as HTMLElement[];
+const h = (b: HTMLElement) => parseFloat(b.style.height);
+
+describe("Dubbing tracks (DUB-29, 03:51)", () => {
+  it("the subtitle on the tracks can't be selected", () => {
+    expect(css).toMatch(/\.rec-tracks\{[^}]*user-select:none/);
+  });
+
+  it("Original is denser bars: 160 across the cue, 1 px apart", async () => {
+    await record();
+    fireEvent.click(items()[1]);
+    await waitFor(() => expect(bars("original")).toHaveLength(160));
+    expect(css).toMatch(/\.rec-wave\{[^}]*gap:1px/);
+  });
+
+  it("your take is bars like Original's: all at rest, filling in as you record", async () => {
+    const { mic } = await record();
+    fireEvent.click(items()[1]);
+    fireEvent.click(button(/^Record/));
+    tick(7); tick(10);
+    // 7 s to 13 s over 160 bars: 37.5 ms each. The line starts at bar 80.
+    let take = bars("take");
+    expect(take).toHaveLength(160);
+    expect(take.every((b) => h(b) === 2)).toBe(true);
+    act(() => mic.level!(0.8));
+    tick(10.3);
+    take = bars("take");
+    expect(h(take[80])).toBeGreaterThan(20);
+    expect(h(take[79])).toBe(2);
+    expect(h(take[100])).toBe(2);
+    expect(css).toMatch(/\.rec-wave-take>span\{[^}]*background:var\(--primary\)/);
+  });
+
+  it("a saved take is the same bars, at rest outside the take", async () => {
+    await record((t) => t.seed("p", "b", "recorded", 10_000));
+    fireEvent.click(items()[1]);
+    await waitFor(() => expect(h(bars("take")[90])).toBeGreaterThan(2));
+    expect(bars("take")).toHaveLength(160);
+    expect(h(bars("take")[40])).toBe(2);
+  });
+});
+
+describe("Dubbing screen looks (DUB-29, 03:51)", () => {
+  it("fields have no browser focus ring; their border takes the colour", () => {
+    expect(css).toMatch(/\.dp \.fld:focus-visible\{[^}]*outline:none[^}]*border-color:var\(--primary\)/);
+  });
+
+  it("text on primary buttons is the theme's light text in dark mode", () => {
+    expect(tokens).toMatch(/--on-primary: light-dark\(#FFFFFF, #ECEDEF\)/);
+  });
+});
+
+describe("Starting over (DUB-29, 03:51)", () => {
+  async function start(seed?: (t: FakeTakes) => void) {
+    const d = desktop();
+    const takes = takesFor(seed);
+    d.projects.rows = [PILOT];
+    d.projects.scripts.p = structuredClone(SCRIPT);
+    render(<App platform={{ ...d.platform, takes, mic: new FakeMic("allowed") }} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await screen.findByRole("option", { name: "Pilot" });
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
+    const go = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
+    await waitFor(() => expect(go.disabled).toBe(false));
+    fireEvent.click(go);
+    return takes;
+  }
+
+  it("a project with takes from before asks; Start over clears them", async () => {
+    const takes = await start((t) => t.seed("p", "a", "kept", 1_200));
+    const ask = await screen.findByRole("alertdialog", { name: "Start over?" });
+    fireEvent.click(within(ask).getByRole("button", { name: "Start over" }));
+    await waitFor(() => expect(items()).toHaveLength(3));
+    expect(takes.calls).toContain("clear");
+    expect(screen.queryAllByRole("img", { name: "Kept" })).toHaveLength(0);
+  });
+
+  it("Continue keeps them", async () => {
+    const takes = await start((t) => t.seed("p", "a", "kept", 1_200));
+    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Start over?" })).getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(items()).toHaveLength(3));
+    expect(takes.calls).not.toContain("clear");
+    expect(screen.getAllByRole("img", { name: "Kept" })).toHaveLength(1);
+  });
+
+  it("Escape stays on Host a party", async () => {
+    await start((t) => t.seed("p", "a", "kept", 1_200));
+    await screen.findByRole("alertdialog", { name: "Start over?" });
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(screen.getByRole("button", { name: "Start recording" })).toBeTruthy();
+  });
+
+  it("a fresh project starts without asking", async () => {
+    const takes = await start();
+    await waitFor(() => expect(items()).toHaveLength(3));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(takes.calls).not.toContain("clear");
+  });
+});
+
+describe("Dubbed videos (DUB-29, 03:51)", () => {
+  it("lists what you exported, newest first, with a way to its folder", async () => {
+    const d = desktop();
+    const videos = new FakeVideos();
+    videos.rows = [
+      { folder: "C:\\V\\Pilot 2026-12-17", video: "C:\\V\\Pilot 2026-12-17\\Pilot (dubbed).mp4", project: "Pilot", voices: ["Vela, Ola", "Bolt, Jakub"], lengthMs: 125_000, dubbedMs: Date.now() },
+      { folder: "C:\\V\\Muffin 2026-12-15", video: null, project: "Muffin", voices: [], lengthMs: 75_000, dubbedMs: Date.now() - 2 * 86_400_000 },
+    ];
+    render(<App platform={{ ...d.platform, videos }} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Dubbed videos" }));
+    const rows = await screen.findAllByRole("row");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringContaining("Pilot"), expect.stringContaining("Muffin"),
+    ]);
+    expect(rows[0].textContent).toContain("Vela, Ola; Bolt, Jakub");
+    expect(rows[0].textContent).toContain("2:05");
+    expect(rows[0].textContent).toContain("Today");
+    expect(screen.queryByText("No dubbed videos yet")).toBeNull();
+    fireEvent.click(within(rows[0]).getByRole("button", { name: "Show Pilot in folder" }));
+    expect(videos.shown).toEqual(["C:\\V\\Pilot 2026-12-17\\Pilot (dubbed).mp4"]);
+    fireEvent.click(within(rows[1]).getByRole("button", { name: "Show Muffin in folder" }));
+    expect(videos.shown.at(-1)).toBe("C:\\V\\Muffin 2026-12-15");
+  });
+
+  it("says so when there are none", async () => {
+    const d = desktop();
+    render(<App platform={{ ...d.platform, videos: new FakeVideos() }} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Dubbed videos" }));
+    expect(await screen.findByText("No dubbed videos yet")).toBeTruthy();
+  });
+});

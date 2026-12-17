@@ -250,29 +250,4 @@ describe("Record: the line's start and end (DUB-29)", () => {
     expect(screen.queryByRole("slider", { name: "Line start" })).toBeNull();
   });
 });
-
-describe("Record: the take's waveform (DUB-29)", () => {
-  it("live, it's one smooth shape placed by time, the same kind as a saved take", async () => {
-    const { mic } = await ready();
-    fireEvent.click(items()[1]);
-    fireEvent.click(button(/^Record/));
-    tick(7); tick(10);
-    act(() => mic.level!(0.8));
-    tick(10.3);
-    act(() => mic.level!(0.2));
-    tick(10.6);
-    const live = document.querySelector('[data-track="take"] [data-live]') as SVGElement;
-    expect(live.tagName.toLowerCase()).toBe("svg");
-    const d = live.querySelector("path")!.getAttribute("d")!;
-    // From the line's start (10 s is half way through 7 s to 13 s, x = 500 of 1000) to now (10.6 s, x = 600).
-    expect(d.startsWith("M500,")).toBe(true);
-    expect(d).toContain("L600,");
-  });
-
-  it("a saved take is drawn the same way", async () => {
-    await ready((t) => t.seed("p", "b", "recorded", 10_000));
-    fireEvent.click(items()[1]);
-    await waitFor(() => expect(document.querySelector('[data-track="take"] svg.rec-wave-take path')).toBeTruthy());
-    expect(css).toMatch(/\.rec-wave-take path\{[^}]*fill:var\(--primary\)/);
-  });
-});
+// The take waveform tests moved to dubbing-feedback.test.tsx: bars again, denser (Jakub, 17 Dec 03:51).

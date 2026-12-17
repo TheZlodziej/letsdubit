@@ -1,7 +1,7 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechModelInfo, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechModelInfo, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, DubbedVideo, VideosPort } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -345,6 +345,8 @@ export class FakeTakes implements TakesPort {
     Object.assign(this.row(p, l), { state: state === "later" ? "todo" : state, startMs, offsetMs, flag: state === "later" });
   }
   async list(p: string) { this.calls.push("list"); return this.view(p); }
+  /** Starts the project over: no takes, nothing left for later (DUB-29). */
+  async clear(p: string) { this.calls.push("clear"); this.rows[p] = {}; }
   /** A recorded line's loudness, 50 a second (DUB-26). */
   async waveform(p: string, l: string) { this.calls.push(`waveform ${l}`); return new Uint8Array(200).fill(this.row(p, l).startMs == null ? 0 : 180); }
   saved: { line: string; startMs: number; recording: Recording }[] = [];
@@ -474,5 +476,13 @@ export class FakeExport implements ExportPort {
     this.progress = onProgress;
     return new Promise<string>((ok, no) => { this.finish = ok; this.fail = no; });
   }
+  show(path: string) { this.shown.push(path); }
+}
+
+/** Dubbed videos (DUB-29): the exports made on this computer, newest first. */
+export class FakeVideos implements VideosPort {
+  rows: DubbedVideo[] = [];
+  shown: string[] = [];
+  async list() { return structuredClone(this.rows); }
   show(path: string) { this.shown.push(path); }
 }

@@ -116,7 +116,7 @@ describe("Your take's waveform (DUB-26)", () => {
     fireEvent.click(items()[1]);
     await waitFor(() => expect(s.takes.calls).toContain("waveform b"));
     const track = document.querySelector('[data-track="take"]')!;
-    await waitFor(() => expect(track.querySelectorAll(".rec-wave-take path").length).toBe(1));
+    await waitFor(() => expect([...track.querySelectorAll(".rec-wave-take > span")].some((b) => parseFloat((b as HTMLElement).style.height) > 2)).toBe(true));
     expect(root().style.getPropertyValue("--primary")).toBe("#E5484D");
   });
 
@@ -195,8 +195,8 @@ describe("Subtitle and waveform (Jakub, 17 Dec 01:17)", () => {
   });
 
   it("the take's waveform has no box around it", () => {
-    expect(css).toMatch(/\.rec-take\.rec-wave-take\{[^}]*border:0/);
-    expect(css).toMatch(/\.rec-take\.rec-wave-take\{[^}]*background:none/);
+    expect(css).not.toMatch(/\.rec-wave-take\{[^}]*border:1px/);
+    expect(document.querySelector(".rec-take.rec-wave-take")).toBeNull();
   });
 
   it("the waveform draws live from the mic while recording", async () => {
@@ -208,10 +208,9 @@ describe("Subtitle and waveform (Jakub, 17 Dec 01:17)", () => {
     tick(10.2);
     act(() => s.mic.level!(0.2));
     tick(10.4);
-    // DUB-29: a shape, not bars (Jakub, 17 Dec 03:20: "live waveform is trash"); its height follows the mic.
-    const d = document.querySelector('[data-track="take"] [data-live] path')!.getAttribute("d")!;
-    const ys = [...d.matchAll(/L[\d.]+,([\d.]+)/g)].map((m) => Number(m[1]));
-    expect(new Set(ys).size).toBeGreaterThan(2);
+    // DUB-29 (Jakub, 17 Dec 03:51): bars like Original's, at rest until recorded; their height follows the mic.
+    const hs = [...document.querySelectorAll('[data-track="take"] [data-live] > span')].map((b) => (b as HTMLElement).style.height);
+    expect(new Set(hs).size).toBeGreaterThan(2);
   });
 
   it("a retake draws live too, in place of the old take", async () => {
@@ -221,7 +220,7 @@ describe("Subtitle and waveform (Jakub, 17 Dec 01:17)", () => {
     tick(7); tick(10);
     act(() => s.mic.level!(0.5));
     tick(10.2);
-    expect(document.querySelectorAll('[data-track="take"] [data-live] path').length).toBe(1);
+    expect([...document.querySelectorAll('[data-track="take"] [data-live] > span')].some((b) => parseFloat((b as HTMLElement).style.height) > 2)).toBe(true);
   });
 });
 
@@ -323,6 +322,6 @@ describe("Leaving Record (DUB-26)", () => {
 
 describe("Splitter styles (DUB-26)", () => {
   it("the take waveform uses the primary colour", () => {
-    expect(css).toMatch(/\.rec-wave-take path\{[^}]*fill:var\(--primary\)/);
+    expect(css).toMatch(/\.rec-wave-take>span\{[^}]*background:var\(--primary\)/);
   });
 });
