@@ -261,6 +261,67 @@ describe("Local server: Connected list (DUB-31)", () => {
     expect(host.querySelector(".person-dot[title=Connected]")).toBeTruthy();
     const ola = within(table).getByRole("row", { name: /Ola/ });
     expect(ola.querySelector('[data-icon="browser"]')).toBeTruthy();
-    expect(within(ola).getByRole("button", { name: "Disconnect Ola" })).toBeTruthy();
+    expect(within(ola).getByRole("button", { name: "More for Ola" })).toBeTruthy();
+  });
+});
+
+// Jakub, 17 Dec 19:53 (mock): "the right side of the server should look similar to this. except make the uri a
+// non-editable input (or editable but both ports will change at the same time when you edit one of them."
+describe("Local server: the Server panel (DUB-31)", () => {
+  const open = async (d: ReturnType<typeof hostingDesktop>) => {
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
+    return screen.findByRole("complementary", { name: "Server" });
+  };
+
+  it("a header with Server, the status and Start or Stop", async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    const side = await open(d);
+    const head = side.querySelector(".srv-head") as HTMLElement;
+    expect(within(head).getByRole("heading", { name: "Server" })).toBeTruthy();
+    expect(within(head).getByRole("status").textContent).toBe("Stopped");
+    fireEvent.click(within(head).getByRole("button", { name: "Start" }));
+    await waitFor(() => expect(within(head).getByRole("status").textContent).toBe("Running"));
+    expect(within(head).getByRole("button", { name: "Stop" })).toBeTruthy();
+  });
+
+  it("Server address and Web app are cards side by side; the web app's address follows the port and can't be typed in", async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    const side = await open(d);
+    const cards = side.querySelector(".srv-cards") as HTMLElement;
+    const srv = within(cards).getByRole("group", { name: "Server address" });
+    const web = within(cards).getByRole("group", { name: "Web app" });
+    expect(within(web).getByRole("radiogroup", { name: "Web app" })).toBeTruthy();
+    const webUrl = within(web).getByLabelText("Web app address") as HTMLInputElement;
+    expect(webUrl.readOnly).toBe(true);
+    expect(webUrl.value).toBe("https://192.168.1.20:6767");
+    fireEvent.change(within(srv).getByLabelText("Port"), { target: { value: "7000" } });
+    expect(webUrl.value).toBe("https://192.168.1.20:7000");
+    // Copy is an icon.
+    expect(within(srv).getByRole("button", { name: "Copy server address" }).textContent).toBe("");
+    expect(within(web).getByRole("button", { name: "Copy web app address" }).textContent).toBe("");
+  });
+
+  it("Connected has a count, and each player's row a ⋮ menu with Disconnect", async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    await d.server.start(6767);
+    d.server.state = { ...d.server.state, people: [
+      { id: 1, name: "Jakub", role: "host", device: "desktop", address: "127.0.0.1", since: Date.now() - 8000 },
+      { id: 2, name: "Ola", role: "player", device: "browser", address: "192.168.1.30", since: Date.now() - 3000 },
+    ] };
+    const side = await open(d);
+    expect(await within(side).findByRole("heading", { name: "Connected" })).toBeTruthy();
+    expect(side.querySelector(".srv-count")?.textContent).toBe("2");
+    const table = within(side).getByRole("table", { name: "Connected" });
+    expect(within(within(table).getByRole("row", { name: /Jakub/ })).queryByRole("button", { name: /More/ })).toBeNull();
+    fireEvent.click(within(table).getByRole("button", { name: "More for Ola" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Disconnect" }));
+    await waitFor(() => expect(d.server.disconnected).toEqual([2]));
+  });
+
+  it("the cards sit side by side and wrap when the panel is narrow", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.srv-cards\{[^}]*display:grid[^}]*grid-template-columns:repeat\(auto-fit,minmax\(/);
+    expect(css).toMatch(/\.srv-card\{[^}]*border:1px solid var\(--line\)/);
   });
 });
