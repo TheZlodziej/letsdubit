@@ -88,6 +88,8 @@ describe("Dub alone (DUB-11 AC1)", () => {
     const dub = await screen.findByRole("button", { name: "Start recording" });
     await waitFor(() => expect((dub as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(dub);
+    // Takes from before: carry on (DUB-29 asks Start over or Continue).
+    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Start over?" })).getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(items()).toHaveLength(3));
     expect(items().map((b) => b.textContent)).toEqual([
       expect.stringContaining("Hold the course"), expect.stringContaining("Nobody touches"), expect.stringContaining("Seal it"),

@@ -1,6 +1,6 @@
 // DUB-13: Export (canvas H6): what to include, the mix, where, and the folder it makes.
 import { describe, expect, it } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ExportScreen, size } from "../../client/ui/src/features/export/ExportScreen";
 import { App } from "../../client/ui/src/App";
 import { desktop, FakeExport, FakeMic, FakePicker, FakeTakes, hostingDesktop, JAKUB } from "./fakes/platform";
@@ -116,6 +116,8 @@ describe("Export (DUB-13)", () => {
     const dub = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(dub.disabled).toBe(false));
     fireEvent.click(dub);
+    // Takes from before: carry on (DUB-29 asks Start over or Continue).
+    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Start over?" })).getByRole("button", { name: "Continue" }));
     const finish = await screen.findByRole("button", { name: /^Finish/ }) as HTMLButtonElement;
     await waitFor(() => expect(finish.disabled).toBe(false));
     fireEvent.click(finish);
