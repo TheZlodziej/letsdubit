@@ -1,5 +1,5 @@
 // DUB-6: the Projects tab creates projects from a video.
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -625,5 +625,36 @@ describe("Stopping, and a steady progress bar (DUB-29)", () => {
     await waitFor(() => expect(slots()).toEqual(["bar", "stop", "Delete", "More"]));
     act(() => void d.projects.update("p1", { state: "finding", step: "words", percent: 33 }));
     await waitFor(() => expect(slots()).toEqual(["bar", "Stop", "Delete", "More"]));
+  });
+});
+
+// Jakub, 17 Dec 15:11: "name column in Projects should be resizable" and "columns that contain number should be
+// justified to right, columns with string to left and time(lenth) - center".
+describe("The Projects table's columns (DUB-29)", () => {
+  const head = () => screen.getByText("Name", { selector: ".th span" }).closest(".th") as HTMLElement;
+
+  it("the Name column can be made wider or narrower, and keeps its width", async () => {
+    localStorage.clear();
+    await projects();
+    const bar = screen.getByRole("separator", { name: "Resize the Name column" });
+    expect(head().style.gridTemplateColumns.startsWith("minmax(160px, 2.4fr)")).toBe(true);
+    (bar.parentElement as HTMLElement).getBoundingClientRect = () => ({ left: 0, right: 300, top: 0, bottom: 20, width: 300, height: 20, x: 0, y: 0, toJSON() {} });
+    fireEvent.pointerDown(bar, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerMove(bar, { clientX: 420, pointerId: 1 });
+    fireEvent.pointerUp(bar, { clientX: 420, pointerId: 1 });
+    expect(head().style.gridTemplateColumns.startsWith("420px ")).toBe(true);
+    expect(row("space-pirates-ep4").style.gridTemplateColumns).toBe(head().style.gridTemplateColumns);
+    fireEvent.keyDown(bar, { key: "ArrowLeft" });
+    expect(head().style.gridTemplateColumns.startsWith("404px ")).toBe(true);
+    cleanup();
+    await projects();
+    expect(head().style.gridTemplateColumns.startsWith("404px ")).toBe(true);
+  });
+
+  it("numbers sit right, words left, the length in the middle", async () => {
+    await projects();
+    const align = (cells: HTMLElement[]) => cells.slice(0, 5).map((c) => c.style.textAlign || "left");
+    expect(align([...head().children] as HTMLElement[])).toEqual(["left", "right", "right", "center", "left"]);
+    expect(align([...row("space-pirates-ep4").children] as HTMLElement[])).toEqual(["left", "right", "right", "center", "left"]);
   });
 });
