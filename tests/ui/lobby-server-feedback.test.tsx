@@ -104,7 +104,7 @@ describe("Local server tab (DUB-25)", () => {
     act(() => d.host.emit(OPEN));
     await openServerTab();
     fireEvent.click(btn("Start"));
-    await screen.findByText("Running");
+    await within(screen.getByRole("main")).findByText("Running");
     expect(d.host.started).toEqual([]);
   });
 
