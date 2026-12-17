@@ -60,6 +60,18 @@ describe("Export (DUB-13)", () => {
     expect(b.title).toBe("Include something first");
   });
 
+  // Jakub, 17 Dec 12:58: "There is still no option to remove original audio completely in the dubbed parts."
+  it("Mute takes the original voices away completely under the takes", async () => {
+    const { exporter } = open();
+    await screen.findByText("812 MB");
+    const mute = screen.getByRole("checkbox", { name: "Mute the original voices" }) as HTMLInputElement;
+    fireEvent.click(mute);
+    expect((screen.getByLabelText("Original voices") as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText("Muted")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    expect(exporter.runs[0].options).toMatchObject({ muteOriginal: true });
+  });
+
   it("exports with the mix and folder chosen, shows progress, then where it went", async () => {
     const { exporter } = open();
     await screen.findByText("812 MB");
