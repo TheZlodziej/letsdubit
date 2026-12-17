@@ -15,38 +15,38 @@ Nothing else changes: no new setting, no new screen.
 
 ## How
 
-Whisper is trained to leave these sounds out, so it isn't used for them. sherpa-onnx, already used for telling
-voices apart, also has audio tagging: a small model trained on AudioSet says which sounds are in a clip.
+Whisper, which already writes down what is said (Jakub, 17 Dec 17:54: "weren't you supposed to use the whisper for
+this?"). No new model and no new step in the progress.
 
-- **Model:** CED tiny (`sherpa-onnx-ced-tiny-audio-tagging-2024-04-19.tar.bz2`, 27 MB, from the sherpa-onnx
-  releases). Downloaded with the other lines-recognition models.
-- **Finding them:** the speech sound (16 kHz mono, already made) is tagged in 1 s windows every 0.5 s. A window
-  counts when one of these AudioSet sounds scores at least 0.3:
+- **Letting Whisper write sounds:** whisper.cpp leaves out non-speech tags unless told otherwise, so
+  `suppress_nst` is turned off, and the prompt it starts from is a short line with tags in it
+  (`(laughs) Oh. (sighs)`), which nudges it to write them. It will still miss some; those can be added by hand in
+  the line editor.
+- **Reading the tags:** a word, or several words, in round or square brackets or asterisks is a tag. Tags naming
+  a laugh, sigh, gasp, cry, scream or groan become sounds; any other tag (`[Music]`, `(applause)`) is left out of
+  the lines.
 
-  | Line text | AudioSet labels |
+  | Line text | Tags (any case, any form of the word) |
   |---|---|
-  | `*laughs*` | Laughter, Baby laughter, Giggle, Snicker, Belly laugh, Chuckle, chortle |
-  | `*sighs*` | Sigh |
-  | `*gasps*` | Gasp |
-  | `*cries*` | Crying, sobbing; Whimper |
-  | `*screams*` | Screaming |
-  | `*groans*` | Groan |
+  | `*laughs*` | laugh, laughs, laughing, laughter, chuckles, giggles |
+  | `*sighs*` | sigh, sighs, sighing |
+  | `*gasps*` | gasp, gasps, gasping |
+  | `*cries*` | cries, crying, sobs, sobbing, whimpers |
+  | `*screams*` | scream, screams, screaming |
+  | `*groans*` | groan, groans, groaning |
 
-  Windows of the same kind that touch or are at most 0.5 s apart join into one sound.
-- **Into lines:** a sound becomes a line unless words cover most of it (laughing while talking stays part of the
-  spoken line). The part of a sound that words overlap is cut off; what is left must be at least 300 ms.
-  Its character is the voice turn it overlaps most, as for words.
+  A sound lasts as long as Whisper's tag does. Sounds of the same kind at most 0.5 s apart join into one.
+- **Into lines:** as before: a sound becomes a line unless words cover most of it; the part words overlap is cut
+  off and what is left must be at least 300 ms. Its character is the voice turn it overlaps most.
 
 ## Architecture
 
-- `client/core`: a `Sounds` port (`sounds(wav, progress) -> Vec<Sound>`, `Sound { start_ms, end_ms, kind }`,
-  `SoundKind`), `detect::script` takes the sounds as well, and the window joining lives in core (std only).
-- `client/adapters/sherpa`: `SherpaSounds` implements `Sounds` with sherpa-onnx `AudioTagging`; it returns the
-  raw tagged windows' kinds and times, mapped from label names.
-- `client/desktop` (composition root) passes it to `find_and_save`.
-- A new step in the progress ("Finding laughs and sighs") between voices and grouping.
+- `client/core` (std only): `detect::SoundKind::from_tag`, `detect::split_sounds(words) -> (words, sounds)`,
+  `join_sounds`, and `detect::script(words, turns, sounds, length)`. `speech::find` splits Whisper's words.
+- `client/adapters/whisper`: `suppress_nst` off and the prompt.
+- Nothing else: no new port, model, download or progress step.
 
 ## Not in this task
 
 - Breathing, coughs, sniffs: very frequent and rarely worth dubbing.
-- Finding sounds again in projects made before this (Find lines again does it, if that exists; otherwise later).
+- Finding sounds again in projects made before this.
