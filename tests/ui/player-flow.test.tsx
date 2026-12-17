@@ -82,7 +82,7 @@ describe("P2 Lobby for players", () => {
     await inLobby();
     expect(screen.getByText("Jakub (host)")).toBeTruthy();
     expect(screen.getByText("Ola (you)")).toBeTruthy();
-        expect(screen.getByText("4", { selector: ".phd .lbl" })).toBeTruthy();
+        expect(screen.getByText("4", { selector: ".phd .count" })).toBeTruthy();
     expect(screen.getByText("Party KXR-428")).toBeTruthy();
   });
 
