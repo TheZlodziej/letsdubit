@@ -122,6 +122,26 @@ mod tests {
         assert_eq!(u32::from_le_bytes(z[header + 14..header + 18].try_into().unwrap()), 0x6751_fc53);
     }
 
+    // Python's zipfile and Windows refused the first zips: the central directory had two bytes too many.
+    #[test]
+    fn the_central_directory_is_where_its_end_says_and_names_each_file() {
+        let z = zip(&files());
+        let end = z.len() - 22;
+        let mut at = u32::from_le_bytes(z[end + 16..end + 20].try_into().unwrap()) as usize;
+        let mut offsets = vec![];
+        for (name, _) in files() {
+            assert_eq!(&z[at..at + 4], b"PK\x01\x02");
+            let n = u16::from_le_bytes([z[at + 28], z[at + 29]]) as usize;
+            offsets.push(u32::from_le_bytes(z[at + 42..at + 46].try_into().unwrap()) as usize);
+            assert_eq!(&z[at + 46..at + 46 + n], name.as_bytes());
+            at += 46 + n;
+        }
+        assert_eq!(at, end, "the end follows the last entry");
+        for o in offsets {
+            assert_eq!(&z[o..o + 4], b"PK\x03\x04", "each entry points at its local header");
+        }
+    }
+
     #[test]
     fn anything_else_is_not_a_zip() {
         assert_eq!(unzip(b"not a zip"), None);
