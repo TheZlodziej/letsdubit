@@ -97,7 +97,7 @@ describe("Where to host (DUB-22)", () => {
     expect(await within(screen.getByRole("main")).findByText("Running")).toBeTruthy();
     expect(d.server.started).toEqual([6767, 7788]);
     // One address: the port field's mask, copied with the button next to it (Jakub, 16 Dec 23:56).
-    fireEvent.click(btn("Copy server address"));
+    fireEvent.click(btn("Copy websocket address"));
     await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7788"));
     fireEvent.click(btn("Stop"));
     expect(await screen.findByText("Stopped")).toBeTruthy();

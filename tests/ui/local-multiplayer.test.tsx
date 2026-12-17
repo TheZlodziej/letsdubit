@@ -121,22 +121,16 @@ describe("Local multiplayer (DUB-31)", () => {
   // Jakub, 17 Dec 16:55: "do self-signed https" (for the web app the local server can host); 17:14: "the web app
   // label and toggle is too big - match it with the server address, you can do select button with (enable/disable).
   // By default use enable"; 17:46: "the web server was supposed to be a toggle switch".
-  it("Local server: Web app is an Enabled / Disabled toggle under Server address, Enabled at first; it starts the server serving the web app too", async () => {
+  // Changed by Jakub, 17 Dec 20:23: "Remove ws:// from the server address (hide it). we will use the same input for both. Host the webapp by default. add Copy websocket address and copy website address next to each other."
+  it("Local server always hosts the web app too; there is no switch for it", async () => {
     const d = hostingDesktop(JAKUB, "local");
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
-    const web = await screen.findByRole("radiogroup", { name: "Web app" });
-    const on = () => within(web).getByRole("radio", { name: "Enabled" }) as HTMLButtonElement;
-    const off = () => within(web).getByRole("radio", { name: "Disabled" }) as HTMLButtonElement;
-    expect([on().getAttribute("aria-checked"), off().getAttribute("aria-checked")]).toEqual(["true", "false"]);
-    expect(web.classList.contains("seg")).toBe(true);
-    fireEvent.click(off());
-    expect(off().getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(on());
+    await screen.findByRole("heading", { level: 1, name: "Local server" });
+    expect(screen.queryByRole("radiogroup", { name: "Web app" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     await waitFor(() => expect(d.server.webs).toEqual([true]));
-    await waitFor(() => expect(off().disabled).toBe(true));
-    fireEvent.click(screen.getByRole("button", { name: "Copy web app address" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Copy website address" }));
     await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:6767"));
   });
 
@@ -152,21 +146,6 @@ describe("Local multiplayer (DUB-31)", () => {
   });
 
   // Jakub, 17 Dec 17:13: "The address the host gave you." should not be there.
-  it("Web app Disabled starts the server without it", async () => {
-    const d = hostingDesktop(JAKUB, "local");
-    render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
-    await screen.findByRole("heading", { level: 1, name: "Local server" });
-    fireEvent.click(within(await screen.findByRole("radiogroup", { name: "Web app" })).getByRole("radio", { name: "Disabled" }));
-    fireEvent.click(screen.getByRole("button", { name: "Start" }));
-    await waitFor(() => expect(d.server.webs).toEqual([false]));
-  });
-
-  it("the Web app toggle is as tall as the Server address field", () => {
-    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.srv-web-seg\{[^}]*height:30px[^}]*box-sizing:border-box/);
-    expect(css).toMatch(/\.fld\{[^}]*height:30px/);
-  });
 
   it("Party server has no line of help under it", async () => {
     const d = desktopJoiner({ saved: "ws://192.168.1.20:7777" });
@@ -288,15 +267,25 @@ describe("Local server: the Server panel (DUB-31)", () => {
     expect(css).not.toMatch(/\.srv-card|\.srv-pill|\.srv-head/);
   });
 
-  it("the web app's address follows the port and can't be typed in", async () => {
+  // Changed by Jakub, 17 Dec 20:23: "Remove ws:// from the server address (hide it). we will use the same input for both. Host the webapp by default. add Copy websocket address and copy website address next to each other."
+  it("one address field without ws://; Copy websocket address and Copy website address side by side", async () => {
     const d = hostingDesktop(JAKUB, "local");
     const side = await open(d);
-    const webUrl = within(side).getByLabelText("Web app address") as HTMLInputElement;
-    expect(webUrl.readOnly).toBe(true);
-    expect(webUrl.value).toBe("https://192.168.1.20:6767");
+    expect(within(side).queryByLabelText("Web app address")).toBeNull();
+    expect(side.querySelector(".fld-pre")?.textContent).toBe("192.168.1.20:");
     fireEvent.change(within(side).getByLabelText("Port"), { target: { value: "7000" } });
-    expect(webUrl.value).toBe("https://192.168.1.20:7000");
-    expect(within(side).getByRole("button", { name: "Copy web app address" }).textContent).toBe("Copy");
+    fireEvent.click(within(side).getByRole("button", { name: "Start" }));
+    const ws = await within(side).findByRole("button", { name: "Copy websocket address" });
+    const web = within(side).getByRole("button", { name: "Copy website address" });
+    expect(ws.parentElement).toBe(web.parentElement);
+    expect(ws.parentElement!.className).toBe("srv-copies");
+    await waitFor(() => expect(ws.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(ws);
+    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7000"));
+    fireEvent.click(web);
+    await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:7000"));
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.srv-copies\{[^}]*display:flex/);
   });
 
   it("Connected has a count, and each player's row a ⋮ menu with Disconnect", async () => {
@@ -385,8 +374,10 @@ describe("Server log: search and auto-scroll (DUB-31)", () => {
     expect(log.scrollTop).toBe(900);
   });
 
-  it("the bar sits under the log with the panel's line above it", () => {
+  // Jakub, 17 Dec 20:23: "auto scroll justified to the right".
+  it("the bar sits under the log with the panel's line above it; Auto-scroll on the right", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.srv-auto\{[^}]*margin-left:auto/);
     expect(css).toMatch(/\.srv-log-bar\{[^}]*display:flex[^}]*border-top:1px solid var\(--line\)/);
   });
 });

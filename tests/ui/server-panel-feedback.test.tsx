@@ -230,9 +230,10 @@ describe("Local server tab, fourth round (DUB-25)", () => {
     const port = within(side).getByLabelText("Port") as HTMLInputElement;
     expect(port.value).toBe("6767");
     const field = port.closest(".fld-mask")!;
-    expect(field.textContent).toContain("ws://192.168.1.20:");
-    const copy = within(side).getByRole("button", { name: "Copy server address" }) as HTMLButtonElement;
-    expect(field.parentElement!.contains(copy)).toBe(true);
+    // One field for both addresses, no ws:// (Jakub, 17 Dec 20:23); the two Copy buttons sit under it.
+    expect(field.textContent).toBe("192.168.1.20:");
+    const copy = within(side).getByRole("button", { name: "Copy websocket address" }) as HTMLButtonElement;
+    expect(copy.closest(".srv-copies")).toBeTruthy();
     expect(copy.disabled).toBe(true);
     fireEvent.change(port, { target: { value: "7790" } });
     fireEvent.click(btn("Start"));
