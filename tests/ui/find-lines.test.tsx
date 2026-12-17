@@ -25,7 +25,7 @@ describe("Lines are found when a project is made (DUB-7)", () => {
   it("New project takes hints for finding lines and passes them on", async () => {
     const { d, dialog } = await newProject(true);
     await choose(within(dialog).getByLabelText("Characters"), "3");
-    fireEvent.change(within(dialog).getByLabelText("Spoken language"), { target: { value: "pl" } });
+    await choose(within(dialog).getByLabelText("Spoken language"), "pl");
     fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
     await waitFor(() => expect(d.projects.hints).toEqual([{ characters: 3, language: "pl" }]));
     fireEvent.click(await screen.findByRole("button", { name: "New project" }));

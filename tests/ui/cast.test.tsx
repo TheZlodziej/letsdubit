@@ -23,7 +23,7 @@ async function hostWithProject(mode: "online" | "alone" = "online") {
   d.projects.scripts.a = SCRIPT;
   render(<App platform={d.platform} />);
   fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-  fireEvent.change(await screen.findByLabelText("Project"), { target: { value: "a" } });
+  await choose(() => screen.getByLabelText("Project"), "a");
   await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
   return d;
 }
@@ -43,7 +43,7 @@ describe("Assign characters to players (DUB-9)", () => {
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [OLA] }));
     const vela = await screen.findByLabelText("Vela played by") as HTMLButtonElement;
     expect(optionsOf(vela)).toEqual(["Choose a player", "Jakub (you)", "Ola", "Keep original voice"]);
-    fireEvent.change(vela, { target: { value: "player:Ola" } });
+    await choose(vela, "player:Ola");
     expect(d.host.parts.at(-1)).toEqual(["v", { kind: "player", name: "Ola" }]);
     await waitFor(() => expect((screen.getByLabelText("Vela played by") as HTMLButtonElement).value).toBe("player:Ola"));
     await choose(() => screen.getByLabelText("Bolt played by"), "original");

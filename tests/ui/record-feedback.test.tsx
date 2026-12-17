@@ -284,7 +284,7 @@ describe("Leaving Record (DUB-26)", () => {
     d.projects.scripts.p = SCRIPT;
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    fireEvent.change(await screen.findByLabelText("Project"), { target: { value: "p" } });
+    await choose(() => screen.getByLabelText("Project"), "p");
     await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [{ peer: 1, name: "Ola", device: "desktop", connected: true, micReady: true }], cast: [
       { id: "v", part: { kind: "player", name: "Ola" }, clips: { sent: 2, failed: 0, total: 2 }, kept: 0 },

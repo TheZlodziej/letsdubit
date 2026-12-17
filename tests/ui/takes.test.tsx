@@ -6,6 +6,7 @@ import { PlayerLobby } from "../../client/ui/src/features/player/PlayerLobby";
 import { PartyTakes } from "../../client/ui/src/features/record/partyTakes";
 import { desktopPlayer, hostingDesktop, JAKUB, PLAYER_IDLE } from "./fakes/platform";
 import type { Mic } from "../../client/ui/src/features/player";
+import { choose, optionsOf } from "./fakes/select";
 
 const SCRIPT = {
   characters: [{ id: "v", name: "Vela", colour: "#A98BFF" }, { id: "b", name: "Bolt", colour: "#F57BBE" }],
@@ -24,7 +25,7 @@ async function lobby() {
   d.projects.scripts.a = SCRIPT;
   render(<App platform={d.platform} />);
   fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-  fireEvent.change(await screen.findByLabelText("Project"), { target: { value: "a" } });
+  await choose(() => screen.getByLabelText("Project"), "a");
   await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
   return d;
 }

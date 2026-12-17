@@ -94,7 +94,7 @@ describe("Export (DUB-13)", () => {
     d.projects.scripts.a = { characters: [{ id: "v", name: "Vela", colour: "#A98BFF" }], lines: [{ id: "1", character: "v", startMs: 0, endMs: 1000, text: "Hi" }] };
     render(<App platform={{ ...d.platform, exporter }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    fireEvent.change(await screen.findByLabelText("Project"), { target: { value: "a" } });
+    await choose(() => screen.getByLabelText("Project"), "a");
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [], recording: true, cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 1 }] }));
     fireEvent.click(await screen.findByRole("link", { name: "Record" }));
     fireEvent.click(await screen.findByRole("button", { name: "End recording" }));
