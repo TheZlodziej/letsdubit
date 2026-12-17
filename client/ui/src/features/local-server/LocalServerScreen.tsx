@@ -48,6 +48,9 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
   onStarted?: (s: ServerStatus) => void;
 }) {
   const [port, setPort] = useState("6767");
+  // The web app over self-signed https on the same port (Jakub, 17 Dec 16:55).
+  const [webOn, setWeb] = useState(false);
+  useEffect(() => { if (status?.running) setWeb(!!status.web); }, [status?.running, status?.web]);
   useEffect(() => { if (status?.running) setPort(String(status.port)); }, [status?.running, status?.port]);
   // The splitter (DUB-25): the right pane's width.
   const [sideW, setSideW] = useState(380);
@@ -85,7 +88,7 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
     setBusy(true);
     setProblem("");
     try {
-      const s = await server.start(Number(port));
+      const s = await server.start(Number(port), webOn);
       setStatus(s);
       onStarted?.(s);
     } catch (x) {
@@ -110,6 +113,7 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
   // The address players type: this computer's, then the port (DUB-25).
   const here = status?.here ?? "127.0.0.1";
   const address = `ws://${here}:${running ? status!.port : port}`;
+  const webAddress = `https://${here}:${running ? status!.port : port}`;
   return (
     <form className="form-page" aria-labelledby="srv-title" onSubmit={start}>
       <h1 id="srv-title" className="phd">Local server</h1>
@@ -144,6 +148,22 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
                 <button type="button" className="btn" aria-label="Copy server address" disabled={!running} onClick={() => void copy(address, "Address copied")}><Icon name="copy" size={14} />Copy</button>
               </span>
             </div>
+            <span className="srv-web">
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "var(--text-2)", cursor: running ? "default" : "pointer" }}>
+                <button type="button" role="switch" aria-checked={webOn} aria-label="Web app" disabled={running} onClick={() => setWeb(!webOn)}
+                  style={{ position: "relative", width: 30, height: 18, padding: 0, borderRadius: 9, cursor: "inherit", opacity: running ? 0.6 : 1,
+                    border: `1px solid ${webOn ? "var(--primary)" : "var(--line-strong)"}`, background: webOn ? "var(--primary)" : "var(--sunken)" }}>
+                  <span style={{ position: "absolute", top: 2, left: webOn ? 14 : 2, width: 12, height: 12, borderRadius: "50%", background: webOn ? "var(--on-primary)" : "var(--text-2)" }} />
+                </button>
+                Web app
+              </label>
+              {running && status?.web && (
+                <span className="srv-url">
+                  <span className="fld mono" style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center" }}>{webAddress}</span>
+                  <button type="button" className="btn" aria-label="Copy web app address" onClick={() => void copy(webAddress, "Address copied")}><Icon name="copy" size={14} />Copy</button>
+                </span>
+              )}
+            </span>
             {err && <span className="err">{err}</span>}
             {problem && <span role="alert" className="err">{problem}</span>}
             {running

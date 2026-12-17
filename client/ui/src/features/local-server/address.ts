@@ -16,3 +16,9 @@ export function websiteOf(webUrl: string, onlineRelay: string): string | null {
 
 /** A link that opens the website on this server's party (DUB-31): <site>/?server=ws://192.168.1.20:6767. */
 export const browserLink = (website: string, server: string) => `${website}/?server=${server}`;
+
+/** The web app this server hosts (DUB-31), opened on its own party over wss://. */
+export const webAppLink = (s: Pick<ServerStatus, "port" | "here">) => {
+  const host = `${s.here || "127.0.0.1"}:${s.port}`;
+  return `https://${host}/?server=wss://${host}`;
+};

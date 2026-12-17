@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 16:55, the local server hosts the web app (DUB-31)
+
+- "do self-signed https": the Local server tab has a Web app switch. With it on, the server's port also serves the web app over https with a self-signed certificate (made once, kept in the app's data folder), and the web app joins over wss:// on the same port; plain http there is sent to https. Desktop apps still join over ws://. The lobby's Copy browser link then gives `https://<address>:<port>/?server=wss://<address>:<port>`. Players click through the browser's warning once. Tests: relay_web.rs, local_server.rs `the_certificate_is_made_once_and_kept`, local-multiplayer.test.tsx.
+
 ## 17 Dec 16:55, link parameters (DUB-31)
 
 - "code=null|number (null=local lobby) ... server=string (server address that is default put int)": the website's Join a party fills Party server from `?server=` (it can still be changed) and Lobby code from `?code=`. No code, or `code=null`, means a local server's party: no code field. Test: local-multiplayer.test.tsx.

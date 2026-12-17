@@ -3,7 +3,7 @@ import type { CastCharacter, ClipboardPort, Hosting, LobbyView, CastPart as Part
 import { Icon } from "../../components/Icon";
 import { ConnectionStatus, hostConnection } from "../../components/ConnectionStatus";
 import { checkRelay, checkWeb, relayMessage, webMessage } from "../profile/rules";
-import { browserLink, localUrl, sharedUrl, websiteOf } from "../local-server/address";
+import { browserLink, localUrl, sharedUrl, webAppLink, websiteOf } from "../local-server/address";
 import { inParty } from "./inParty";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Select } from "../../components/Select";
@@ -333,7 +333,8 @@ export function LobbyScreen(props: Props) {
           {mode === "online" && <CodePanel {...props} onHost={host} relay={target} canHost={canHost} onCopied={setCopied} />}
           {mode === "local" && (localOn || hosting) && (
             <LocalPanel {...props} onHost={host} relay={target} canHost={canHost} onCopied={setCopied}
-              address={server ? sharedUrl(server) : ""} link={server && website ? browserLink(website, sharedUrl(server)) : null} />
+              address={server ? sharedUrl(server) : ""}
+              link={!server ? null : server.web ? webAppLink(server) : website ? browserLink(website, sharedUrl(server)) : null} />
           )}
           <div className="phd"><span>People</span><span className="lbl mono" style={{ fontWeight: 400 }}>{people.length}</span></div>
           <div className="th" style={PEOPLE_COLS}><span /><span>Name</span><span>Device</span><span /></div>

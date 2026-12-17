@@ -1082,7 +1082,7 @@ fn main() {
                 player,
                 player_view,
                 projects_root: roots.clone(),
-                data,
+                data: data.clone(),
                 party_project: party_project.clone(),
                 party_cast,
                 importing: Arc::default(),
@@ -1091,7 +1091,7 @@ fn main() {
                 stopping: Arc::default(),
             });
             std::thread::spawn(move || clip_maker(clip_rx, maker, roots, party_project));
-            app.manage(local_server::LocalServer::default());
+            app.manage(local_server::LocalServer::new(data.clone(), local_server::web_dir(app)));
             Ok(())
         })
         .plugin(tauri_plugin_dialog::init())
