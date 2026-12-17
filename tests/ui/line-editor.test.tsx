@@ -657,7 +657,23 @@ describe("Feedback, 15 Dec afternoon (Jakub)", () => {
     fireEvent.click(lines()[2], { shiftKey: true });
     expect(lines().filter((o) => o.hasAttribute("data-ticked"))).toHaveLength(3);
     fireEvent.click(screen.getByRole("button", { name: "Remove 3 lines" }));
+    // "if you remove more than 1 line at a time, show a confirmation dialog" (Jakub, 17 Dec 12:43).
+    const ask = screen.getByRole("alertdialog", { name: "Remove 3 lines?" });
+    expect(within(ask).getByRole("list", { name: "Lines to remove" }).querySelectorAll("[data-hit]")).toHaveLength(3);
+    expect(ask.querySelector("[data-hit] .hit-who .role-tag")!.textContent).toBe("Vela");
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(lines()).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Remove 3 lines" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove lines" }));
     expect(lines()).toHaveLength(0);
+  });
+
+  it("removing one line asks nothing (Jakub, 17 Dec 12:43: only more than one)", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(lines()[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove line" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(lines()).toHaveLength(2);
   });
 
   it("Merge voices from the characters table: a Merge button and a right-click menu", async () => {
