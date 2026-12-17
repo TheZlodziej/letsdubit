@@ -365,3 +365,22 @@ fn the_next_game_drops_the_last_result() {
     s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: vec![], recording: true }));
     assert_eq!(s.view().result, None);
 }
+
+/// Jakub, 17 Dec 23:54: exporting again cancels a download on its way and hides the last one.
+#[test]
+fn a_withdrawn_result_is_dropped_even_half_way() {
+    let codec = TableCodec::default();
+    let saved = Result::default();
+    let mut s = joined(&codec).with_result(Box::new(saved.clone()));
+    let zip = vec![7u8; 600 * 1024];
+    let mut frames = result_frames(&codec, 7, &zip).into_iter();
+    s.frame(frames.next().unwrap());
+    s.frame(frames.next().unwrap());
+    s.frame(deliver(&codec, 0, &GameMessage::ResultWithdrawn));
+    assert_eq!(s.view().result, None);
+    for f in frames {
+        s.frame(f);
+    }
+    assert_eq!(s.view().result, None, "the rest of the old pieces is ignored");
+    assert!(saved.0.lock().unwrap().is_empty());
+}

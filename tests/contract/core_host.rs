@@ -552,3 +552,17 @@ fn a_new_game_starts_with_nothing_kept() {
     s.start_recording();
     assert_eq!(s.view().cast[1].kept, 0);
 }
+
+/// Jakub, 17 Dec 23:54: "when re-exporting do not allow players to download (and cancel the downloads if they had
+/// any...)". Exporting again takes the last result back from everyone until the new one is shared.
+#[test]
+fn exporting_again_takes_the_result_back() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.share_result(vec![1, 2, 3], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    let e = s.withdraw_result();
+    let told: Vec<_> = e.iter().filter_map(|x| if let Effect::Send(f) = x { sent_message(&codec, f) } else { None }).collect();
+    assert_eq!(told, vec![(Route::Peer(1), GameMessage::ResultWithdrawn)]);
+    let e = s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    assert!(result_to(&codec, &e).is_empty(), "nothing to download meanwhile");
+}

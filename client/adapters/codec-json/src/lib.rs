@@ -237,6 +237,14 @@ mod tests {
         assert_eq!(JsonCodec.decode(&bytes), Some(m));
     }
 
+    /// DUB-33: exporting again takes the result back.
+    #[test]
+    fn a_withdrawn_result_round_trips() {
+        let bytes = JsonCodec.encode(&GameMessage::ResultWithdrawn);
+        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"result_withdrawn"}"#);
+        assert_eq!(JsonCodec.decode(&bytes), Some(GameMessage::ResultWithdrawn));
+    }
+
     /// DUB-12: a take's announcement, and recording and kept in the lobby.
     #[test]
     fn a_take_and_progress_round_trip() {
