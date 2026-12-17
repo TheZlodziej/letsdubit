@@ -10,10 +10,11 @@ interface Props {
   mic: MicPort;
   deviceId: string | null;
   onDone: () => void;
+  onMic?: (deviceId: string) => void;
   onSettings: () => void;
 }
 
-export function PartyRecord({ player, code, mic, deviceId, onDone, onSettings }: Props) {
+export function PartyRecord({ player, code, mic, deviceId, onMic, onDone, onSettings }: Props) {
   const [clips, setClips] = useState<ClipFile[] | null>(null);
   useEffect(() => {
     let on = true;
@@ -35,5 +36,5 @@ export function PartyRecord({ player, code, mic, deviceId, onDone, onSettings }:
     return <main className="main"><div className="empty"><span>No clips yet. They arrive once the host gives you a part.</span></div></main>;
   }
   return <RecordScreen project={parts.project} projects={parts.projects} takes={parts.takes} mic={mic} deviceId={deviceId}
-    clips={parts.clip} onDone={onDone} onSettings={onSettings} />;
+    clips={parts.clip} onMic={onMic} onDone={onDone} onSettings={onSettings} />;
 }

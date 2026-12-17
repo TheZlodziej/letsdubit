@@ -88,7 +88,8 @@ export function PlayerLobby({ view, mic, onAgain, onLeave }: { view: PlayerView;
             {mic.state === "allowed" && <span style={{ fontSize: 12, fontWeight: 400, color: "var(--ok)" }}>Ready</span>}
           </div>
           <div style={{ padding: 12, display: "flex", flexDirection: "column", gap: 10, borderBottom: "1px solid var(--line)" }}>
-            <MicPicker mic={mic} label="Microphone" meterHeight={8} />
+            {/* Test mic while waiting for the start (Jakub, 17 Dec 23:54). */}
+            <MicPicker mic={mic} label="Microphone" meterHeight={8} test />
           </div>
           <div className="phd"><span>People</span><span className="count mono">{people.length}</span></div>
           {people.map((p) => (

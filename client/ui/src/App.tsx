@@ -199,14 +199,14 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       break;
     case "record":
       content = playerRecording && platform.player && platform.mic
-        ? <PartyRecord player={platform.player} code={player.code} mic={platform.mic} deviceId={platform.micChoice?.load() ?? null}
+        ? <PartyRecord player={platform.player} code={player.code} mic={platform.mic} deviceId={platform.micChoice?.load() ?? null} onMic={(id) => platform.micChoice?.save(id)}
             onDone={() => go("lobby")} onSettings={() => go("settings")} />
         : partyRecording && !dubbing
         ? <SessionScreen view={hosting!} script={partyScript} hostName={profile.name} onRecord={() => void recordOwn()}
             onEnd={platform.exporter ? () => { void platform.host?.endRecording?.(); setEnded(true); go("result", true); } : undefined} />
         : dubbing && platform.projects && platform.takes && platform.mic
         ? <RecordScreen key={dubbing.id} project={dubbing} projects={partyRecording && hostsOwn ? hostsOwn : platform.projects} takes={platform.takes} mic={platform.mic}
-            deviceId={platform.micChoice?.load() ?? null} onDone={() => { if (partyRecording) setDubbing(null); else go(platform.exporter ? "result" : "lobby", true); }} onSettings={() => go("settings")}
+            deviceId={platform.micChoice?.load() ?? null} onMic={(id) => platform.micChoice?.save(id)} onDone={() => { if (partyRecording) setDubbing(null); else go(platform.exporter ? "result" : "lobby", true); }} onSettings={() => go("settings")}
             />
         : null;
       break;
@@ -373,7 +373,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
       {resultNow
         ? <ResultScreen view={view} player={port} onLobby={() => setScreen("lobby")} />
         : recordNow
-        ? <PartyRecord player={port} code={view.code} mic={platform.mic!} deviceId={platform.micChoice?.load() ?? null}
+        ? <PartyRecord player={port} code={view.code} mic={platform.mic!} deviceId={platform.micChoice?.load() ?? null} onMic={(id) => platform.micChoice?.save(id)}
             onDone={() => setScreen("lobby")} onSettings={() => setScreen("lobby")} />
         : joining
         ? <JoinScreen code={view.code || (platform.joinCode ?? "")} name={view.name || (names?.load() ?? "")} view={view} mic={mic} local={platform.localServer}

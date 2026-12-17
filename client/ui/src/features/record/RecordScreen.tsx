@@ -1,6 +1,6 @@
 // P3 Record for the host dubbing alone (DUB-11): pick a line, count in, record, listen, keep or redo.
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Character, Line, LineTake, MicPort, MicState, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
+import type { Character, Line, LineTake, MicDevice, MicPort, MicState, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { Splitter } from "../editor/Splitter";
 import { clock } from "../editor/script";
@@ -15,6 +15,8 @@ export interface RecordScreenProps {
   mic: MicPort;
   /** The microphone picked in Settings; null: the default one. */
   deviceId?: string | null;
+  /** A mic picked here (Jakub, 17 Dec 23:54): the app remembers it. */
+  onMic?: (deviceId: string) => void;
   /** A player in a party (DUB-12): each line plays from its own clip, which starts `leadMs` before the line. */
   clips?: (line: string) => { url: string; leadMs: number } | null;
   /** Finish: back to the Lobby. */
@@ -72,7 +74,10 @@ const barHeight = (v: number) => `${2 + Math.min(1, v) * 30}px`;
 
 const offsetText = (ms: number) => `${ms < 0 ? "−" : "+"}${Math.abs(ms / 1000).toFixed(2)} s`;
 
-export function RecordScreen({ project, projects, takes, mic, deviceId = null, clips, onDone, onSettings }: RecordScreenProps) {
+export function RecordScreen({ project, projects, takes, mic, deviceId = null, onMic, clips, onDone, onSettings }: RecordScreenProps) {
+  // Changing the mic while dubbing (Jakub, 17 Dec 23:54).
+  const [device, setDevice] = useState(deviceId);
+  const [devices, setDevices] = useState<MicDevice[]>([]);
   const [lines, setLines] = useState<Line[] | null>(null);
   const [chars, setChars] = useState<Character[]>([]);
   const [askEarly, setAskEarly] = useState(false);
@@ -133,9 +138,13 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
 
   useEffect(() => {
     let live = true;
-    mic.open(deviceId, (l) => { if (!live) return; setLevel(l); if (phaseRef.current === "rec") heard.current.push([lastT.current, l]); }).then((s) => live && setMicState(s));
+    mic.open(device, (l) => { if (!live) return; setLevel(l); if (phaseRef.current === "rec") heard.current.push([lastT.current, l]); }).then(async (s) => {
+      if (!live) return;
+      setMicState(s);
+      if (s === "allowed") { const list = await mic.devices(); if (live) setDevices(list); }
+    });
     return () => { live = false; mic.close(); };
-  }, [mic, deviceId]);
+  }, [mic, device]);
 
   const line = lines?.find((l) => l.id === picked) ?? null;
   // Where the video's time 0 is in the project's time: the clip's start, or 0 for the whole video.
@@ -523,6 +532,12 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
           <span className="meter" aria-label="Microphone level" style={{ width: 96 }}>
             {Array.from({ length: 10 }, (_, k) => <span key={k} className={k < Math.round(level * 10) ? "on" : undefined} />)}
           </span>
+          {devices.length > 0 && (
+            <span style={{ width: 200 }}>
+              <Select label="Microphone" value={device ?? ""} placeholder="Default microphone" disabled={busy}
+                onChange={(v) => { setDevice(v); onMic?.(v); }} options={devices.map((d) => ({ value: d.id, label: d.label || "Microphone" }))} />
+            </span>
+          )}
           {micState === "blocked" || micState === "missing"
             ? <><span style={{ fontSize: 12, color: "var(--rec-text)" }}>{micState === "blocked" ? "The microphone is blocked, so you can't record." : "No microphone found, so you can't record."}</span>
                 <button type="button" className="tb" onClick={onSettings}>Settings</button></>
