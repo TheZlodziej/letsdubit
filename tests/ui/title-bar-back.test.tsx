@@ -195,3 +195,40 @@ describe("Back and Forward through every screen (Jakub, 17 Dec 02:08)", () => {
     void here;
   });
 });
+
+// Found walking every screen in my copy (17 Dec 02:08 check).
+describe("Back and Forward edge cases (DUB-28)", () => {
+  it("in React's StrictMode (the dev app) the first view has no Back", async () => {
+    const { StrictMode } = await import("react");
+    render(<StrictMode><App platform={desktop().platform} /></StrictMode>);
+    await h1("Projects");
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    await h1("Settings");
+    fireEvent.click(back());
+    await h1("Projects");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Back" })).toBeNull());
+  });
+
+  it("after leaving Record, Forward doesn't offer the empty Record screen", async () => {
+    const d = desktop();
+    const takes = new FakeTakes();
+    takes.lines.p = [{ id: "a", startMs: 1_200, endMs: 2_000 }];
+    d.projects.rows = [PILOT];
+    d.projects.scripts.p = SCRIPT;
+    render(<App platform={{ ...d.platform, takes, mic: new FakeMic() }} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await screen.findByRole("option", { name: "Pilot" });
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
+    const go = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
+    await waitFor(() => expect(go.disabled).toBe(false));
+    fireEvent.click(go);
+    await screen.findByRole("navigation", { name: "Your lines" });
+    await waitFor(() => expect(back().title).toBe("Back to Host a party"));
+    fireEvent.click(back());
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Stop dubbing" }));
+    await screen.findByRole("button", { name: "Start recording" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole("button", { name: "Forward" })).toBeNull();
+  });
+});
