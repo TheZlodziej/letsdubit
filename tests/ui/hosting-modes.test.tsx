@@ -208,7 +208,7 @@ describe("Where to host (DUB-22)", () => {
     d.server.state.people = [{ id: 1, name: "Jakub", role: "host", device: "desktop", address: "127.0.0.1", since: Date.now() }];
     await openHost(d);
     act(() => d.host.emit({ ...OPEN, joinLink: "http://localhost:8080/j/KXR-428" }));
-    fireEvent.click(within(panel()).getByRole("button", { name: "Copy browser link" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Copy link" }));
     await waitFor(() => expect(d.clipboard.text).not.toContain("/j/"));
     fireEvent.click(screen.getByRole("link", { name: "Local server" }));
     const list = await screen.findByRole("table", { name: "Connected" });

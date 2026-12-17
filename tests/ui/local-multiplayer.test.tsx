@@ -42,9 +42,12 @@ describe("Local multiplayer (DUB-31)", () => {
     act(() => d.host.emit(OPEN));
     expect(panel().textContent).not.toContain("KXR-428");
     expect(within(panel()).queryByRole("button", { name: /New code/ })).toBeNull();
-    fireEvent.click(within(panel()).getByRole("button", { name: "ws://192.168.1.20:7777, click to copy" }));
-    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7777"));
-    fireEvent.click(within(panel()).getByRole("button", { name: "Copy browser link" }));
+    // Only the website link to this lobby, copied by clicking it or Copy link (Jakub, 17 Dec 20).
+    expect(within(panel()).queryByRole("button", { name: "ws://192.168.1.20:7777, click to copy" })).toBeNull();
+    fireEvent.click(within(panel()).getByRole("button", { name: "http://localhost:8080/?server=ws://192.168.1.20:7777, click to copy" }));
+    await waitFor(() => expect(d.clipboard.text).toBe("http://localhost:8080/?server=ws://192.168.1.20:7777"));
+    d.clipboard.text = "";
+    fireEvent.click(within(panel()).getByRole("button", { name: "Copy link" }));
     await waitFor(() => expect(d.clipboard.text).toBe("http://localhost:8080/?server=ws://192.168.1.20:7777"));
   });
 
@@ -62,7 +65,7 @@ describe("Local multiplayer (DUB-31)", () => {
     const d = hostingDesktop({ ...JAKUB, webUrl: "" }, "local");
     await hostLocal(d);
     act(() => d.host.emit(OPEN));
-    fireEvent.click(await within(panel()).findByRole("button", { name: "Copy browser link" }));
+    fireEvent.click(await within(panel()).findByRole("button", { name: "Copy link" }));
     await waitFor(() => expect(d.clipboard.text).toBe("https://relay.example.net/?server=ws://192.168.1.20:7777"));
   });
 
@@ -141,7 +144,7 @@ describe("Local multiplayer (DUB-31)", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
     await screen.findByRole("radiogroup", { name: "Where to host" });
     act(() => d.host.emit(OPEN));
-    fireEvent.click(within(panel()).getByRole("button", { name: "Copy browser link" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Copy link" }));
     await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:7777/?server=wss://192.168.1.20:7777"));
   });
 
@@ -155,18 +158,23 @@ describe("Local multiplayer (DUB-31)", () => {
     expect(screen.queryByText("The address the host gave you.")).toBeNull();
   });
 
-  // Jakub, 17 Dec 17:13: "If the web app is hosted, it should show both web app and websocket url".
-  it("with the web app on, the lobby shows both the web app's and the server's address", async () => {
+  // Was "show both web app and websocket url" (17 Dec 17:13); changed by Jakub, 17 Dec 20:27: "In local mode, when creating a lobby, do not show address of server and websocket. Make it just the wbsite pointed to this lobby url and copy button under it (when you click on the text it should also copy it)".
+  it("a local lobby shows only its website link, with Copy link under it", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777, true);
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
     await screen.findByRole("radiogroup", { name: "Where to host" });
     act(() => d.host.emit(OPEN));
-    fireEvent.click(within(panel()).getByRole("button", { name: "https://192.168.1.20:7777, click to copy" }));
-    await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:7777"));
-    fireEvent.click(within(panel()).getByRole("button", { name: "ws://192.168.1.20:7777, click to copy" }));
-    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7777"));
+    const link = "https://192.168.1.20:7777/?server=wss://192.168.1.20:7777";
+    const text = within(panel()).getByRole("button", { name: `${link}, click to copy` });
+    expect(panel().textContent).not.toContain("ws://192.168.1.20:7777C");
+    expect(within(panel()).queryByRole("button", { name: "https://192.168.1.20:7777, click to copy" })).toBeNull();
+    expect(within(panel()).queryByRole("button", { name: "Copy address" })).toBeNull();
+    const copy = within(panel()).getByRole("button", { name: "Copy link" });
+    expect(text.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(text);
+    await waitFor(() => expect(d.clipboard.text).toBe(link));
   });
 
   // Jakub, 17 Dec 17:13: "When someone joins and starts the game nothing happens for the browser guy".
