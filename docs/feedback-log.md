@@ -2,6 +2,11 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 20:05, the Server panel stays in the app's design (DUB-31)
+
+- "this was supposed to be just inspiration of how to present the data. We need to stay consistant with the design": the cards, header pill and header Stop are gone; the panel is back to the app's layout (status, labelled fields, full-width Start or Stop, a Connected header over the table). Kept from the mock: the web app's address as a read-only field that follows the port, the count badge, the device icon rows, and Disconnect in each player's ⋮ menu. The old panel tests are back. Test: local-multiplayer.test.tsx "keeps the app's layout".
+- Lesson: a mock Jakub sends shows what data to show, not a new look; match the canvas.
+
 ## 17 Dec 19:58, log search and auto-scroll (DUB-31)
 
 - "server logs table should have auto scroll button and search bar on the bottom (first search bar, then auto scroll toggle)": a bar under the log holds a Search field (shows only matching lines) and then an Auto-scroll switch, on by default. Scrolling up turns it off; scrolling back to the end, or switching it on, follows new lines again. Tests: local-multiplayer.test.tsx "Server log: search and auto-scroll".
