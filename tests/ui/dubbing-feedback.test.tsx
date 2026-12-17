@@ -182,9 +182,14 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
     // The save date itself, not "Just now" (Jakub, 17 Dec 15:17: "creation (save) date").
     expect(rows[0].textContent).toContain(savedAt(videos.rows[0].dubbedMs));
     expect(screen.queryByText("No dubbed videos yet")).toBeNull();
-    fireEvent.click(within(rows[0]).getByRole("button", { name: "Show Pilot in folder" }));
+    // No Show in folder button: it's in the row's menu, by right-click or ⋯ (Jakub, 17 Dec 16:06).
+    expect(within(rows[0]).queryByRole("button", { name: /in folder/ })).toBeNull();
+    fireEvent.contextMenu(rows[0]);
+    expect(within(screen.getByRole("menu", { name: "Pilot actions" })).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Show in folder", "Delete"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show in folder" }));
     expect(videos.shown).toEqual(["C:\\V\\Pilot 2026-12-17\\Pilot (dubbed).mp4"]);
-    fireEvent.click(within(rows[1]).getByRole("button", { name: "Show Muffin in folder" }));
+    fireEvent.click(within(rows[1]).getByRole("button", { name: "More for Muffin" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show in folder" }));
     expect(videos.shown.at(-1)).toBe("C:\\V\\Muffin 2026-12-15");
   });
 
