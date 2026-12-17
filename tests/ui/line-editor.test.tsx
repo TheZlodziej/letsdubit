@@ -160,9 +160,14 @@ describe("Line editor (DUB-8)", () => {
     const ask = screen.getByRole("alertdialog", { name: "Remove Vela?" });
     expect(ask.textContent).toContain("Vela says 1 lines");
     // "highlight unassigned ... so people know that unassigned is a role" (Jakub, 17 Dec 12:33).
-    const tag = ask.querySelector(".role-tag") as HTMLElement;
+    const tag = ask.querySelector(".role-tag[data-role=unassigned]") as HTMLElement;
     expect(tag.textContent).toBe("Unassigned");
     expect((tag.querySelector(".menu-swatch") as HTMLElement).style.background).toBe("var(--ink-grey)");
+    // "apply this rule to any popup/confirm dialog that mentions a character" (Jakub, 17 Dec 12:40).
+    const vela = [...ask.querySelectorAll(".role-tag:not([data-role])")] as HTMLElement[];
+    expect(vela.map((t) => t.textContent)).toEqual(["Vela", "Vela"]);
+    expect(ask.querySelector("h2")!.contains(vela[0])).toBe(true);
+    expect((vela[1].querySelector(".menu-swatch") as HTMLElement).style.background).not.toBe("");
     fireEvent.click(within(ask).getByRole("button", { name: "Remove character" }));
     expect(chars().map((c) => c.textContent)).toEqual(["1Bolt"]);
     expect(lines()[0].textContent).toContain("Unassigned");

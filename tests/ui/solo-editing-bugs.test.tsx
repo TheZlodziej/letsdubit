@@ -203,6 +203,11 @@ describe("Solo editing bugs, 16 Dec: ticking", () => {
     fireEvent.click(screen.getByLabelText("Tick Voice 1"));
     fireEvent.click(screen.getByLabelText("Tick Voice 3"));
     expect(screen.getByRole("button", { name: "Remove 2 characters" })).toBeTruthy();
+    // The dialog names them as chips (Jakub, 17 Dec 12:40).
+    fireEvent.click(screen.getByRole("button", { name: "Remove 2 characters" }));
+    const ask = screen.getByRole("alertdialog", { name: "Remove 2 characters?" });
+    expect([...ask.querySelectorAll(".role-tag:not([data-role])")].map((t) => t.textContent)).toEqual(["Voice 1", "Voice 3"]);
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
     fireEvent.contextMenu(within(chars).getByText("Voice 1"));
     fireEvent.click(screen.getByRole("menuitem", { name: "Merge into" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Voice 2" }));

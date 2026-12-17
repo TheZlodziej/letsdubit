@@ -314,6 +314,8 @@ describe("The Delete and save dialog with many lines (Jakub, 16 Dec morning)", (
     expect(list.querySelectorAll("[data-hit]")).toHaveLength(30);
     expect(within(list).getByRole("heading", { name: /^Removed \(\d+\)$/ })).toBeTruthy();
     expect(list.querySelector("[data-hit] .hit-who")!.textContent).toBe("Vela");
+    // The character as a chip with its square (Jakub, 17 Dec 12:40: any dialog that mentions a character).
+    expect(list.querySelector("[data-hit] .hit-who .role-tag .menu-swatch")).toBeTruthy();
     expect(list.querySelector("[data-hit] .hit-text")!.textContent).toBe("Line number 1");
     expect(ask.textContent).not.toMatch(/Lines \d+, \d+/);
   });
