@@ -2,6 +2,16 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec, 03:51 (Jakub, DUB-29)
+
+- **Done:** the subtitle on the dubbing tracks can't be selected.
+- **Done:** starting a recording on a project with takes from before asks "Start over?": Start over deletes them, Continue keeps them, Escape backs out.
+- **Done:** Dubbed videos lists every export made on this computer (newest first, while its folder exists), with Show in folder. It was an empty placeholder.
+- **Done:** Original and Your take are both 160 bars across the cue, 1 px apart; your take starts all at rest and fills in as you record (replaces the 03:20 smooth shape).
+- **Done:** fields have no browser focus ring; their border takes the primary colour instead.
+- **Done:** primary buttons use the theme's light text in dark mode (#ECEDEF, was the design sheet's #0A1A33).
+- Tests: `tests/ui/dubbing-feedback.test.tsx`, `tests/contract/core_take.rs`, export.rs inline. Checked in my copy.
+
 ## 17 Dec, 03:20 (Jakub, DUB-29)
 
 - **Done:** editor: right-click a line (list or timeline) → Move to › New character… (named straight away; first, 03:37) or another character, each with a square in its colour (also in Merge into). The line's Character picker shows the name in plain text with a colour square, and its list does the same (03:39, 03:42; our own list, since a browser select can't draw squares).
