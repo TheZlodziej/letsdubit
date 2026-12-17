@@ -52,7 +52,7 @@ describe("Editor: Move to (DUB-29)", () => {
     fireEvent.contextMenu(rows()[0], { clientX: 50, clientY: 50 });
     fireEvent.click(screen.getByRole("menuitem", { name: "Move to" }));
     const sub = screen.getByRole("menu", { name: "Move to" });
-    expect(within(sub).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Bolt", "New character…"]);
+    expect(within(sub).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["New character…", "Bolt"]); // New character… first: there may be many characters (Jakub, 17 Dec 03:37).
     fireEvent.click(within(sub).getByRole("menuitem", { name: "Bolt" }));
     await waitFor(() => expect(rows()[0].textContent).toContain("Bolt"));
   });
