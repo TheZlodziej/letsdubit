@@ -120,9 +120,9 @@ fn found_lines_get_a_second_more_on_each_side() {
     let disk = Disk::new(&dir);
     let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
     let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
-    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
+    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Laughs, &Now, &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
     let s = disk.script.borrow().clone().unwrap();
-    assert_eq!(s.lines.iter().map(|l| (l.text.as_str(), l.start_ms, l.end_ms)).collect::<Vec<_>>(), [("Hold on.", 0, 3000), ("No!", 1200, 3600)]);
+    assert_eq!(s.lines.iter().map(|l| (l.text.as_str(), l.start_ms, l.end_ms)).collect::<Vec<_>>(), [("Hold on.", 0, 3000), ("No!", 1200, 3600), ("*laughs*", 1700, 5200)]);
 }
 
 #[test]
@@ -141,7 +141,7 @@ fn a_new_project_finds_its_characters_and_lines_saves_them_and_is_ready() {
     assert_eq!(s.characters.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Person 1", "Person 2"]);
     // The laugh after "No!" is a line of its own, for the voice heard last (DUB-30).
     assert_eq!(s.lines.iter().map(|l| (l.character.as_deref(), l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(),
-        [(Some("v1"), 1000, 2000, "Hold on."), (Some("v2"), 2200, 2600, "No!"), (Some("v2"), 2700, 4200, "*laughs*")]);
+        [(Some("v1"), 0, 3000, "Hold on."), (Some("v2"), 1200, 3600, "No!"), (Some("v2"), 1700, 5200, "*laughs*")]);
     assert_eq!((whisper.0.borrow().as_deref(), *voices.0.borrow()), (Some("en"), Some(2)));
     assert_eq!(steps.iter().map(|s| s.0).fold(Vec::new(), |mut v, s| { if v.last() != Some(&s) { v.push(s) } v }), [Step::Sound, Step::Words, Step::Voices, Step::Sounds, Step::Group]);
     // The sound is made once and kept.
