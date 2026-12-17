@@ -216,8 +216,10 @@ describe("Local multiplayer (DUB-31)", () => {
 
 // Jakub, 17 Dec 19:51: "can you add this kind of tag in the tabs list on the left when the local server is on. If its
 // collapsed, just yellow dot in the corner of an icon."
+// Changed by Jakub, 17 Dec 19:56: "the dot in collapsed list should be green. in expanded I think you should do the same
+// (dot in corner of icon) because the running string doesnt fit there".
 describe("Local server in the sidebar shows when it's on (DUB-31)", () => {
-  it("a Running tag while it runs; collapsed, a dot on the icon", async () => {
+  it("a dot on the icon while it runs, open or collapsed; no Running tag", async () => {
     const d = hostingDesktop(JAKUB, "local");
     render(<App platform={d.platform} />);
     const item = () => screen.getByRole("link", { name: "Local server" });
@@ -225,20 +227,20 @@ describe("Local server in the sidebar shows when it's on (DUB-31)", () => {
     expect(item().querySelector(".sb-tag")).toBeNull();
     fireEvent.click(item());
     fireEvent.click(await screen.findByRole("button", { name: "Start" }));
-    await waitFor(() => expect(item().querySelector(".sb-tag")?.textContent).toBe("Running"));
-    expect(item().querySelector(".sb-dot")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    await waitFor(() => expect(item().querySelector(".sb-icon .sb-icon-dot")).toBeTruthy());
     expect(item().querySelector(".sb-tag")).toBeNull();
-    expect(item().querySelector(".sb-dot")).toBeTruthy();
+    expect(item().textContent).toBe("Local server");
+    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(item().querySelector(".sb-icon .sb-icon-dot")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
-    await waitFor(() => expect(item().querySelector(".sb-tag")).toBeNull());
+    await waitFor(() => expect(item().querySelector(".sb-icon-dot")).toBeNull());
   });
 
-  it("the tag is green like Running on the Local server tab, the dot yellow", () => {
+  it("the dot is green, in the icon's corner", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.sb-tag\{[^}]*color:var\(--ok\)[^}]*\}/);
-    expect(css).toMatch(/\.sb-dot\{[^}]*position:absolute[^}]*background:var\(--warn\)[^}]*\}/);
+    expect(css).toMatch(/\.sb-icon-dot\{[^}]*position:absolute[^}]*background:var\(--ok\)[^}]*\}/);
+    expect(css).not.toContain(".sb-tag");
   });
 });
 
