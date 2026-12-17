@@ -87,6 +87,7 @@ export function EditorScreen({ project, projects, onDirty }: {
   // Characters ticked for Merge or Remove together, like lines.
   const [tickedCharsAll, setTickedChars] = useState<string[]>([]);
   const [askingMany, setAskingMany] = useState<string[] | null>(null);
+  const [askLines, setAskLines] = useState(false);
   const [selChar, setSelChar] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
@@ -340,20 +341,22 @@ export function EditorScreen({ project, projects, onDirty }: {
     if (s && l && tooLong(s, l.id)) return;
     if (s && l) { edit(s); setSelLine(l.id); }
   };
+  // More than one line asks first (Jakub, 17 Dec 12:43).
   const remove = (l: Line | null = one ?? line) => {
-    if (ticked.length >= 2) {
-      const left = lines.filter((x) => !ticked.includes(x.id));
-      edit(removeLines(script, ticked));
-      setSelLine(left.find((x) => x.startMs >= (line?.startMs ?? 0))?.id ?? left[left.length - 1]?.id ?? null);
-      setStatus(`Removed ${ticked.length} lines`);
-      setTicked([]);
-      return;
-    }
+    if (ticked.length >= 2) return setAskLines(true);
     if (!l) return;
     const i = lines.indexOf(l);
     const next = lines[i + 1] ?? lines[i - 1];
     edit(removeLine(script, l.id));
     setSelLine(next?.id ?? null);
+  };
+  const removeTicked = () => {
+    setAskLines(false);
+    const left = lines.filter((x) => !ticked.includes(x.id));
+    edit(removeLines(script, ticked));
+    setSelLine(left.find((x) => x.startMs >= (line?.startMs ?? 0))?.id ?? left[left.length - 1]?.id ?? null);
+    setStatus(`Removed ${ticked.length} lines`);
+    setTicked([]);
   };
   const pickColour = (c: Character) => {
     const input = document.getElementById(`colour-${c.id}`) as HTMLInputElement | null;
@@ -643,6 +646,11 @@ export function EditorScreen({ project, projects, onDirty }: {
           {gone.length + shortened.length > 0 && <div className="hits" role="list" aria-label="Lines that change">{affected("gone", gone)}{affected("short", shortened)}</div>}
         </ConfirmDialog>
       )}
+      {askLines && ticked.length >= 2 && (
+        <ConfirmDialog title={`Remove ${ticked.length} lines?`} yes="Remove lines" no="Cancel" wide onYes={removeTicked} onNo={() => setAskLines(false)}>
+          <div className="hits" role="list" aria-label="Lines to remove">{affected("gone", lines.filter((l) => ticked.includes(l.id)))}</div>
+        </ConfirmDialog>
+      )}
       {askingMany && (
         <ConfirmDialog title={`Remove ${askingMany.length} characters?`} yes="Remove characters" no="Cancel"
           onYes={() => removeTickedChars(askingMany)} onNo={() => setAskingMany(null)}>
@@ -658,7 +666,7 @@ export function EditorScreen({ project, projects, onDirty }: {
       )}
       {menu && <Menu label={menu.label} at={menu} items={menu.items} onClose={() => setMenu(null)} />}
       {asked && (
-        <ConfirmDialog name={`Remove ${asked.name}?`} title={<>Remove <CharTag name={asked.name} colour={asked.colour} />?</>} yes="Remove character" no="Cancel"
+        <ConfirmDialog title={`Remove ${asked.name}?`} yes="Remove character" no="Cancel"
           onYes={() => { edit(removeCharacter(script, asked.id)); setSelChar(null); setAsking(null); }} onNo={() => setAsking(null)}>
           <CharTag name={asked.name} colour={asked.colour} /> says {script.lines.filter((l) => l.character === asked.id).length} lines. They become <RoleTag /> until you pick someone else.
         </ConfirmDialog>

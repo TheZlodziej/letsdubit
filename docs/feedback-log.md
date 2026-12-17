@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 12:43, ask before removing lines; plain titles (DUB-29)
+
+- "if you remove more than 1 line at a time, show a confirmation dialog": Remove N lines (button, Delete or the timeline menu with lines ticked) asks first, listing the lines with their character chips. One line still goes without asking. Test: line-editor tick test.
+- "Do not apply that ... rules to dialog/popup titles. Only the content.": Remove character's title is plain text again; chips stay in the text.
+- Seen in my copy: chips in the line lists were bold. Not any more (stylesheet test).
+
 ## 17 Dec 12:40, character chips in every dialog (DUB-29)
 
 - "apply this rule to any popup/confirm dialog that mentions a character": a shared `CharTag` (components/CharTag.tsx) shows a character as a chip with its colour square. Used in Remove character (title and text), Remove N characters (now lists them) and the cut dialog's list of lines that change. No other dialog names a character. Tests: line-editor, solo-editing-bugs B20, clip-cut list.
