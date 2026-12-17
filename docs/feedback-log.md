@@ -2,6 +2,11 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 03:52, one drop-down everywhere (DUB-29)
+
+- "use that select component you made everywhere instead of the default one": a shared `Select` (components/Select.tsx) replaces all 8 browser selects (Project, Played by, Microphone, Quality, Characters, Spoken language, the Record character filter, the line's Character). Character options show their colour square. Tests: tests/ui/select.test.tsx, including one that fails if any screen uses `<select>` again.
+- Seen in my copy: the focused option had the browser's blue ring. `.mi:focus-visible{outline:none}` (stylesheet test).
+
 ## 17 Dec, 03:51 (Jakub, DUB-29)
 
 - **Done:** the subtitle on the dubbing tracks can't be selected.
