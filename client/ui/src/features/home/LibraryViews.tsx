@@ -1,16 +1,23 @@
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
+import { Menu, type MenuItem } from "../../components/Menu";
 import { shortPath } from "../../components/shortPath";
 import type { DubbedVideo, VideosPort } from "../../ports";
 import { length, savedAt } from "../projects/format";
 
-const COLS = "minmax(0, 2.4fr) minmax(0, 1.6fr) 80px 150px 200px";
+const COLS = "minmax(0, 2.4fr) minmax(0, 1.6fr) 80px 150px 80px";
 
 /** H1 Dubbed videos: what you exported on this computer, newest first (DUB-29). */
 export function VideosView({ videos }: { videos?: VideosPort }) {
   const [rows, setRows] = useState<DubbedVideo[] | null>(null);
   const [asked, setAsked] = useState<DubbedVideo | null>(null);
+  // Show in folder and Delete, by right-click or ⋯ (Jakub, 17 Dec 16:06).
+  const [menu, setMenu] = useState<{ v: DubbedVideo; x: number; y: number } | null>(null);
+  const items = (v: DubbedVideo): MenuItem[] => [
+    { label: "Show in folder", icon: "folder", onSelect: () => videos?.show(v.video ?? v.folder) },
+    { label: "Delete", icon: "trash", onSelect: () => setAsked(v), danger: true },
+  ];
   const [problem, setProblem] = useState("");
   // For good: its folder and everything in it (Jakub, 17 Dec 15:49).
   const remove = async (v: DubbedVideo) => {
@@ -43,7 +50,8 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
       {rows && rows.length > 0 && (
         <div role="table" aria-label="Dubbed videos" className="tbl">
           {rows.map((v) => (
-            <div key={`${v.folder}-${v.dubbedMs}`} role="row" className="tr" style={{ gridTemplateColumns: COLS }}>
+            <div key={`${v.folder}-${v.dubbedMs}`} role="row" className="tr" style={{ gridTemplateColumns: COLS }}
+              onContextMenu={(e) => { e.preventDefault(); setMenu({ v, x: e.clientX, y: e.clientY }); }}>
               <span role="cell" style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                 <Picture url={v.pictureUrl ?? null} />
                 <span className="ed-cut" style={{ fontWeight: 500 }}>{v.project}</span>
@@ -52,14 +60,15 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
               <span role="cell" className="mono" style={{ textAlign: "center" }}>{length(v.lengthMs)}</span>
               <span role="cell" style={{ color: "var(--text-2)" }}>{savedAt(v.dubbedMs)}</span>
               <span role="cell" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6 }}>
-                <button type="button" className="tb" aria-label={`Show ${v.project} in folder`} title="Show in folder"
-                  onClick={() => videos?.show(v.video ?? v.folder)}><Icon name="folder" />Show in folder</button>
                 <button type="button" className="tp" aria-label={`Delete ${v.project}`} title="Delete" onClick={() => setAsked(v)}><Icon name="trash" /></button>
+                <button type="button" className="tp" aria-label={`More for ${v.project}`} aria-haspopup="menu" title="More"
+                  onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ v, x: r.right - 210, y: r.bottom + 4 }); }}><Icon name="more" /></button>
               </span>
             </div>
           ))}
         </div>
       )}
+      {menu && <Menu label={`${menu.v.project} actions`} at={menu} items={items(menu.v)} onClose={() => setMenu(null)} />}
       {problem && <div role="status" style={{ padding: "8px 12px", color: "var(--rec-text)" }}>{problem}</div>}
       {asked && (
         <ConfirmDialog title={`Delete ${asked.project}?`} yes="Delete" no="Cancel" onYes={() => void remove(asked)} onNo={() => setAsked(null)}>
