@@ -112,6 +112,22 @@ describe("Export (DUB-13)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "End recording" }));
     await waitFor(() => expect(box("Dubbed video").checked).toBe(true));
     expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-current")).toBe("page");
+    // Jakub, 17 Dec 21:26: "When the host started new game the player's screen should also go to new game (or make everyone join back lobby first before you can start next one) * Players do not see download button * Host (desktop) should also see video preview if this doesnt happen yet * Cannot start another game in the same lobby (the button is blocked, it still shows old lobby state)".
+    // Ending ends recording for everyone, so the next game can start; Export stays open.
+    await waitFor(() => expect(d.host.recordingEnds).toBe(1));
+    expect(box("Dubbed video").checked).toBe(true);
+  });
+
+  it("after exporting, the host watches the dubbed video right there", async () => {
+    const { exporter } = open();
+    exporter.previewOf = "asset://export/dubbed.mp4";
+    await screen.findByText("812 MB");
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
+    const video = await screen.findByLabelText("Dubbed video");
+    expect(video.tagName).toBe("VIDEO");
+    expect(video.getAttribute("src")).toBe("asset://export/dubbed.mp4");
+    expect(exporter.previewed).toEqual(["D:\\Dubbing\\Space Pirates 2026-12-16"]);
   });
 
   it("dubbing alone, Finish opens Export for that project", async () => {

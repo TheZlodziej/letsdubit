@@ -474,6 +474,10 @@ export class FakeExport implements ExportPort {
   finish: ((folder: string) => void) | null = null;
   fail: ((e: Error) => void) | null = null;
   async info() { return structuredClone(this.infoOf); }
+  /** The exported video to watch (DUB-31). */
+  previewOf: string | null = null;
+  previewed: string[] = [];
+  async preview(folder: string) { this.previewed.push(folder); return this.previewOf; }
   run(project: string, options: ExportOptions, onProgress: (p: number) => void) {
     this.runs.push({ project, options });
     this.progress = onProgress;

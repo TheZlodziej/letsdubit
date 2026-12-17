@@ -86,6 +86,38 @@ describe("The host's Export (DUB-14)", () => {
   });
 });
 
+describe("Players' next game and downloads (DUB-31)", () => {
+  // Jakub, 17 Dec 21:26: "When the host started new game the player's screen should also go to new game (or make everyone join back lobby first before you can start next one) * Players do not see download button * Host (desktop) should also see video preview if this doesnt happen yet * Cannot start another game in the same lobby (the button is blocked, it still shows old lobby state)".
+  it("a player goes to Result when the host ends recording, and to Record when the next game starts", async () => {
+    const d = await joined();
+    act(() => d.player.emit({ recording: false }));
+    await waitFor(() => expect(result().getAttribute("aria-current")).toBe("page"));
+    expect(await screen.findByText("Waiting for the host to export")).toBeTruthy();
+    act(() => d.player.emit({ recording: true, result: null }));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Record" }).getAttribute("aria-current")).toBe("page"));
+  });
+
+  it("a browser player goes back to Record when the next game starts", async () => {
+    const b = browser("KXR-428");
+    render(<App platform={b.platform} />);
+    await screen.findByRole("button", { name: "Join party" });
+    act(() => b.player.emit({ status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [], roles: ROLES, recording: true }));
+    act(() => b.player.emit({ recording: false }));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-current")).toBe("page"));
+    act(() => b.player.emit({ recording: true, result: null }));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Record" }).getAttribute("aria-current")).toBe("page"));
+  });
+
+  it("each download has a Download button you can see", async () => {
+    const d = await joined();
+    d.player.files = { video: "asset://result/dubbed.mp4", subtitles: "asset://result/dubbed.vtt", sizes: { video: 812 * MB, subtitles: 14 * 1024 } };
+    act(() => d.player.emit({ result: { got: 3, of: 3 } }));
+    const buttons = await screen.findAllByRole("button", { name: /^Download / });
+    expect(buttons.map((b) => b.textContent)).toEqual(["Download", "Download"]);
+    expect(buttons[0].classList.contains("btn")).toBe(true);
+  });
+});
+
 // Jakub, 17 Dec 20:57: "the players do not see the final result after everyone is done playing and cannot export anything".
 describe("Players get to the result by themselves (DUB-31)", () => {
   const FILES = { video: "blob:dubbed", subtitles: "blob:vtt", sizes: { video: 8 * MB, subtitles: 1024 } };

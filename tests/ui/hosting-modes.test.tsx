@@ -182,13 +182,37 @@ describe("Where to host (DUB-22)", () => {
     expect(await within(await screen.findByRole("complementary", { name: "Lobby" })).findByRole("status", { name: "Connected" })).toBeTruthy();
   });
 
-  it("AC9: with someone in the party the mode can't change", async () => {
+  // Changed by Jakub, 17 Dec 21:27: "cannot close lobby once hosted (cannot switch to singleplayer or online...) - if anyone is playing this should also trigger a warning that everyone will be disconnected".
+  it("AC9: with someone in the party, changing the mode warns that everyone will be disconnected", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777);
     await openHost(d);
     act(() => d.host.emit({ ...OPEN, players: [{ peer: 2, name: "Ola", device: "browser", connected: true, micReady: true }] }));
-    expect((mode("Singleplayer") as HTMLButtonElement).disabled).toBe(true);
-    expect((mode("Singleplayer") as HTMLButtonElement).title).toBe("Ola is in your party");
+    expect((mode("Singleplayer") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(mode("Singleplayer"));
+    const ask = await screen.findByRole("alertdialog", { name: "Close the lobby?" });
+    expect(ask.textContent).toContain("Ola will be disconnected.");
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(d.host.leaves).toBe(0);
+    expect(mode("Local").getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(mode("Singleplayer"));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Close the lobby" }));
+    await waitFor(() => expect(d.host.leaves).toBe(1));
+    expect(mode("Singleplayer").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("Close lobby closes it: at once when it's empty, after the warning when someone is in it", async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    await d.server.start(7777);
+    await openHost(d);
+    act(() => d.host.emit(OPEN));
+    fireEvent.click(await screen.findByRole("button", { name: "Close lobby" }));
+    await waitFor(() => expect(d.host.leaves).toBe(1));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    act(() => d.host.emit({ ...OPEN, players: [{ peer: 2, name: "Ola", device: "browser", connected: true, micReady: true }] }));
+    fireEvent.click(await screen.findByRole("button", { name: "Close lobby" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Close the lobby?" })).getByRole("button", { name: "Close the lobby" }));
+    await waitFor(() => expect(d.host.leaves).toBe(2));
     // Stopping the server with people on it asks first (Jakub, 16 Dec 23:32): server-panel-feedback.test.tsx.
   });
 
