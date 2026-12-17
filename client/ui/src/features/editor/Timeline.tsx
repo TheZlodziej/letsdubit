@@ -35,6 +35,8 @@ export interface TimelineActions {
   play: (l: Line) => void;
   split: (l: Line) => void;
   mergeNext: (l: Line) => void;
+  /** With two or more lines ticked, the menu offers this instead of Merge with next line (Jakub, 17 Dec 15:04). */
+  mergeSelected?: () => void;
   remove: (l: Line) => void;
   renameCharacter: (c: Character) => void;
   pickColour: (c: Character) => void;
@@ -213,7 +215,9 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
         { label: "Play line", icon: "play", onSelect: () => act.play(l) },
         ...(act.moveTo ? [moveToItem(script, l, act.moveTo)] : []),
         { label: "Split at playhead", icon: "split", onSelect: () => act.split(l), disabled: !inside },
-        { label: "Merge with next line", icon: "merge", onSelect: () => act.mergeNext(l), disabled: i >= script.lines.length - 1 },
+        act.mergeSelected
+          ? { label: "Merge selected", icon: "merge", onSelect: act.mergeSelected }
+          : { label: "Merge with next line", icon: "merge", onSelect: () => act.mergeNext(l), disabled: i >= script.lines.length - 1 },
         { label: "Remove line", icon: "trash", onSelect: () => act.remove(l), danger: true },
       ],
     });

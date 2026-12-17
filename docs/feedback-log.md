@@ -6,6 +6,7 @@ Every request, newest first. Status is one of: **Done** (with the commit), **In 
 
 - "When the lines are being generated, the x/delete/... buttons are missaligned with the rest": the progress squeezed the row's buttons. The buttons no longer shrink (`.tp` flex-shrink 0) and, while a project is worked on, its progress takes the Edited column as well. Tests: projects "keeps its buttons in line" (layout and stylesheet).
 - "you should be able to merge them with right click (Merge selected) or do Merge with next line too": a line's right-click menu in the list has Merge selected (with two or more lines ticked) and Merge with next line. Merge with next line, there and on the timeline, merges only that line with the next, whatever is ticked. Tests: line-editor "Merging from a line's right-click menu".
+- 15:04 "merge with next line should appear only if you have one line selected": with two or more lines ticked the menus (list and timeline) show Merge selected instead of Merge with next line.
 
 ## 17 Dec 13:18, ticks stay; a second around found lines (DUB-29)
 

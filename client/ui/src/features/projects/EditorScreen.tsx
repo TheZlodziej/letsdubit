@@ -553,8 +553,10 @@ export function EditorScreen({ project, projects, onDirty }: {
                   onClick={(e) => { if (e.ctrlKey || e.metaKey) tick(l); else if (e.shiftKey) tickTo(l); else pick(l); }}
                   onContextMenu={(e) => { e.preventDefault(); pick(l, true); setMenu({ x: e.clientX, y: e.clientY, label: "Line actions", items: [
                     moveToItem(script, l, moveTo),
-                    ...(ticked.length >= 2 ? [{ label: "Merge selected", icon: "merge" as const, onSelect: mergeTicked }] : []),
-                    { label: "Merge with next line", icon: "merge" as const, onSelect: () => mergeWithNextLine(l), disabled: lines.findIndex((x) => x.id === l.id) >= lines.length - 1 },
+                    // Merge with next line only with one line (or none) ticked (Jakub, 17 Dec 15:04).
+                    ticked.length >= 2
+                      ? { label: "Merge selected", icon: "merge" as const, onSelect: mergeTicked }
+                      : { label: "Merge with next line", icon: "merge" as const, onSelect: () => mergeWithNextLine(l), disabled: lines.findIndex((x) => x.id === l.id) >= lines.length - 1 },
                   ] }); }}>
                   <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" className="tick" aria-label={`Tick line ${n}`} checked={ticked.includes(l.id)}
                     onChange={() => toggle(l)} /></label>
@@ -626,7 +628,7 @@ export function EditorScreen({ project, projects, onDirty }: {
             if (at >= span[0] && at < span[1]) seek(span[1] < lengthMs - 50 ? span[1] : Math.max(0, span[0] - 1));
             setStatus(`Marked ${clock(span[0])} to ${clock(span[1])} to delete. It's deleted when you save.`); },
           keepPart: (i) => { markCuts(cutsRef.current.filter((_, j) => j !== i)); setStatus("Brought the part back"); },
-          seek, select: pick, change, addAt, play: playLine, split, mergeNext: mergeWithNextLine, remove,
+          seek, select: pick, change, addAt, play: playLine, split, mergeNext: mergeWithNextLine, mergeSelected: ticked.length >= 2 ? mergeTicked : undefined, remove,
           renameCharacter: (c) => { setSelChar(c.id); setRenaming(c.id); },
           pickColour,
           mergeCharacter: (from, into) => { edit(mergeCharacters(script, from.id, into.id)); setSelChar(into.id); },
