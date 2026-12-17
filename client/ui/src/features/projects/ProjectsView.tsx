@@ -10,7 +10,35 @@ import { edited, length } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
 
 // The name keeps room for a few words when the window is narrow (DUB-18: names vanished).
-export const COLS = { gridTemplateColumns: "minmax(160px, 2.4fr) 100px 60px 80px 100px 200px" };
+/** The Name column: flexible until it's resized, then that width, kept (Jakub, 17 Dec 15:11). */
+const NAME_WIDTH = "letsdubit.projects.nameWidth";
+const NAME_MIN = 160, NAME_MAX = 900;
+const savedName = () => { const n = Number(localStorage.getItem(NAME_WIDTH)); return n >= NAME_MIN && n <= NAME_MAX ? n : null; };
+const cols = (name: number | null) => ({ gridTemplateColumns: `${name ? `minmax(160px, ${name}px)` : "minmax(160px, 2.4fr)"} 100px 60px 80px 100px ${name ? "minmax(200px, 1fr)" : "200px"}`, columnGap: 12 });
+export const COLS = cols(null);
+// Numbers sit right, words left, the length in the middle (Jakub, 17 Dec 15:11).
+const NUM = { textAlign: "right" } as const, MID = { textAlign: "center" } as const;
+
+function NameResize({ value, onChange }: { value: number | null; onChange: (v: number) => void }) {
+  const start = useRef<{ x: number; w: number } | null>(null);
+  const clamp = (v: number) => Math.max(NAME_MIN, Math.min(NAME_MAX, Math.round(v)));
+  return (
+    <span role="separator" aria-orientation="vertical" aria-label="Resize the Name column" aria-valuemin={NAME_MIN} aria-valuemax={NAME_MAX}
+      aria-valuenow={value ?? undefined} tabIndex={0} className="col-resize"
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        start.current = { x: e.clientX, w: e.currentTarget.parentElement!.getBoundingClientRect().width };
+      }}
+      onPointerMove={(e) => { const s = start.current; if (s) onChange(clamp(s.w + e.clientX - s.x)); }}
+      onPointerUp={() => { start.current = null; }}
+      onKeyDown={(e) => {
+        const d = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0;
+        if (!d) return;
+        e.preventDefault();
+        onChange(clamp((value ?? e.currentTarget.parentElement!.getBoundingClientRect().width) + d));
+      }} />
+  );
+}
 
 /** What each project offers, for its row, its ⋯ button and right-click. */
 export interface ProjectActions {
@@ -53,6 +81,9 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   const [removing, setRemoving] = useState<Project | null>(null);
   const [renaming, setRenaming] = useState<Project | null>(null);
   const [menu, setMenu] = useState<{ p: Project; x: number; y: number } | null>(null);
+  const [nameWidth, setNameWidthNow] = useState(savedName);
+  const setNameWidth = (w: number) => { setNameWidthNow(w); localStorage.setItem(NAME_WIDTH, String(w)); };
+  const grid = cols(nameWidth);
   // Stopping can take a few seconds (whisper stops between steps): say so at once (Jakub, 17 Dec 15:09).
   const [stopping, setStopping] = useState<string[]>([]);
   useEffect(() => {
@@ -113,8 +144,9 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
         <span style={{ flex: 1 }} />
         <button type="button" className="btn pri" disabled={!projects || !picker} onClick={() => setAdding(true)}><Icon name="plus" />New project</button>
       </div>
-      <div className="th" style={COLS}>
-        <span>Name</span><span>Characters</span><span>Lines</span><span>Length</span><span>Edited</span><span />
+      <div className="th" style={grid}>
+        <span style={{ position: "relative" }}>Name<NameResize value={nameWidth} onChange={setNameWidth} /></span>
+        <span style={NUM}>Characters</span><span style={NUM}>Lines</span><span style={MID}>Length</span><span>Edited</span><span />
       </div>
       <div style={{ flex: 1, overflow: "auto" }}>
         {rows !== null && rows.length === 0 && (
@@ -124,7 +156,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
           </div>
         )}
         {shown.map((p) => (
-          <Row key={p.id} p={p} a={actions} projects={projects} stopping={stopping.includes(p.id)}
+          <Row key={p.id} p={p} a={actions} projects={projects} stopping={stopping.includes(p.id)} grid={grid}
             onMenu={(x, y) => setMenu({ p, x, y })} />
         ))}
       </div>
@@ -173,7 +205,7 @@ function Thumb({ p, projects }: { p: Project; projects?: ProjectsPort }) {
   );
 }
 
-function Row({ p, a, projects, onMenu, stopping = false }: { p: Project; a: ProjectActions; projects?: ProjectsPort; onMenu: (x: number, y: number) => void; stopping?: boolean }) {
+function Row({ p, a, projects, onMenu, stopping = false, grid = COLS }: { p: Project; a: ProjectActions; projects?: ProjectsPort; onMenu: (x: number, y: number) => void; stopping?: boolean; grid?: React.CSSProperties }) {
   const work = stopping ? "Stopping…" : p.state === "downloading" ? "Downloading from YouTube" : p.state === "copying" ? "Making playback copy" : p.state === "finding" ? stepName(p.step) : null;
   const note = work ? [work, "var(--muted)"]
     : p.state === "unreadable" ? ["Can't read this video", "var(--rec-text)"]
@@ -181,7 +213,7 @@ function Row({ p, a, projects, onMenu, stopping = false }: { p: Project; a: Proj
     : p.state === "unfinished" ? [p.error || "Unfinished: try again", "var(--warn)"] : null;
   const copying = busy(p);
   return (
-    <div className="tr" style={COLS} data-project={p.id}
+    <div className="tr" style={grid} data-project={p.id}
       onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
       onDoubleClick={(e) => { if (p.state === "ready" && !(e.target as HTMLElement).closest("button")) a.edit(p); }}>
       <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
@@ -191,9 +223,9 @@ function Row({ p, a, projects, onMenu, stopping = false }: { p: Project; a: Proj
           {note && <span style={{ fontSize: 12, color: note[1] }}>{note[0]}</span>}
         </span>
       </span>
-      <span className="mono" data-count="characters" style={{ color: "var(--text-2)" }}>{p.characters ?? ""}</span>
-      <span className="mono" data-count="lines" style={{ color: "var(--text-2)" }}>{p.lines ?? ""}</span>
-      <span className="mono" style={{ color: "var(--text-2)" }}>{length(p.lengthMs)}</span>
+      <span className="mono" data-count="characters" style={{ color: "var(--text-2)", ...NUM }}>{p.characters ?? ""}</span>
+      <span className="mono" data-count="lines" style={{ color: "var(--text-2)", ...NUM }}>{p.lines ?? ""}</span>
+      <span className="mono" style={{ color: "var(--text-2)", ...MID }}>{length(p.lengthMs)}</span>
       {!copying && <span style={{ color: "var(--muted)" }}>{edited(p.editedMs)}</span>}
       {/* While it's worked on, the progress takes the Edited column too, so the buttons keep their size (Jakub, 17 Dec 14:57). */}
       <span style={{ display: "flex", gap: 6, justifyContent: "flex-end", alignItems: "center", gridColumn: copying ? "5 / 7" : undefined }}>

@@ -366,3 +366,6 @@ progress{accent-color:var(--primary);height:6px}
 .dialog-tags{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
 .hit-who>.role-tag{max-width:100%;overflow:hidden;font-weight:400}
 .export-mute{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);cursor:pointer}
+/* A table column's right edge, dragged to resize it (Projects Name, 17 Dec 15:11). */
+.col-resize{position:absolute;top:-8px;bottom:-8px;right:-7px;width:3px;cursor:col-resize;touch-action:none;outline:0}
+.col-resize:hover,.col-resize:focus-visible{background:var(--primary)}

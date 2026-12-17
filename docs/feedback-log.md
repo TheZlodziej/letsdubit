@@ -2,6 +2,11 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 15:11, Projects columns (DUB-29)
+
+- "name column in Projects should be resizable": a handle on the Name header's right edge (drag, or focus it and use ← →) sets the column's width, kept between visits. In a narrow window it still gives way, so the row's buttons stay in sight. Test: projects "the Name column can be made wider or narrower".
+- "columns that contain number should be justified to right, columns with string to left and time(lenth) - center": Characters and Lines sit right, Length in the middle, Name and Edited left, headers too. Test: projects "numbers sit right".
+
 ## 17 Dec 15:09, Stopping…; a steady progress bar (DUB-29)
 
 - "the stop button doesn't do anything when generating lines (at least not immediately…)": Stop (button or menu) at once shows "Stopping…" under the name and greys out Stop until the work has stopped. Whisper only checks for Stop between its steps, so it can take a few seconds. Tests: projects "Stop shows Stopping… at once".
