@@ -59,6 +59,14 @@ describe("Finish early (DUB-29)", () => {
     expect((await takes.list("p")).find((t) => t.line === "a")?.state).toBe("kept");
   });
 
+  it("the screen's keys rest while it asks", async () => {
+    const { takes } = await open((t) => t.seed("p", "a", "kept", 1_200));
+    fireEvent.click(screen.getByRole("button", { name: "Finish early" }));
+    fireEvent.keyDown(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Keep recording" }), { key: "l" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect((await takes.list("p")).some((t) => t.state === "later")).toBe(false);
+  });
+
   it("isn't there once every line has a take", async () => {
     await open((t) => { t.seed("p", "a", "kept", 1_200); t.seed("p", "b", "kept", 10_000); t.seed("p", "c", "kept", 20_000); });
     expect(screen.queryByRole("button", { name: "Finish early" })).toBeNull();
