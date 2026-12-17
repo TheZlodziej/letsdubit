@@ -193,7 +193,6 @@ impl Media for Ffmpeg {
     }
 
     fn mix(&self, video: &Path, takes: &[(PathBuf, u64)], ducks: &[(u64, u64)], gain_db: f32, out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
-        let secs = |ms: u64| format!("{:.3}", ms as f64 / 1000.0);
         // The takes are read inside the filter (amovie), named relative to their
         // folder, so neither the command line nor the filter needs long paths.
         let folder = takes.first().and_then(|(p, _)| p.parent()).map(Path::to_path_buf).unwrap_or_default();

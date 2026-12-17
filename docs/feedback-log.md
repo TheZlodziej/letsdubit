@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 13:17, build warnings (DUB-29)
+
+- "2 warnings when building": the Mute change left an unused `secs` in the ffmpeg adapter's `mix`. Removed. Unused code is now an error in every crate (`[workspace.lints.rust] unused = deny`, `[lints] workspace = true` in each Cargo.toml), so `pnpm test` fails on it. Test: tests/architecture/tests/lint_rule.rs.
+
 ## 17 Dec 13:02, right-click a character's timeline cell (DUB-29)
 
 - "timeline character cell should open context menu when right clicking (on top of 3 dots button)": right-clicking the character's name cell in the editor timeline opens the same menu as its … button, at the pointer. Test: line-editor "right-clicking a character's cell".

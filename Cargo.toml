@@ -22,6 +22,10 @@ members = [
     "tests/bot",
 ]
 
+# Unused code fails the build, so warnings never pile up (Jakub, 17 Dec 13:17).
+[workspace.lints.rust]
+unused = { level = "deny", priority = -1 }
+
 [workspace.package]
 edition = "2024"
 license = "UNLICENSED"

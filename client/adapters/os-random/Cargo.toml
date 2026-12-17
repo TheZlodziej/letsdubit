@@ -9,3 +9,6 @@ publish.workspace = true
 [dependencies]
 letsdubit-core = { path = "../../core" }
 getrandom = "0.3"
+
+[lints]
+workspace = true

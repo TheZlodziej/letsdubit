@@ -8,3 +8,6 @@ publish.workspace = true
 # Media with the FFmpeg command-line tools (ffprobe, ffmpeg). No crates.
 [dependencies]
 letsdubit-core = { path = "../../core" }
+
+[lints]
+workspace = true

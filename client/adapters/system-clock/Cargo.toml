@@ -8,3 +8,6 @@ publish.workspace = true
 # Clock from the operating system's time.
 [dependencies]
 letsdubit-core = { path = "../../core" }
+
+[lints]
+workspace = true

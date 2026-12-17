@@ -20,3 +20,6 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync",
 [[test]]
 name = "runtime_lobby"
 path = "../../tests/integration/runtime_lobby.rs"
+
+[lints]
+workspace = true
