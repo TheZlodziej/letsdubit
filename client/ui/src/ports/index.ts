@@ -334,6 +334,8 @@ export interface ExportInfo {
 }
 
 export interface ExportOptions {
+  /** The last export's folder, which this one replaces (Jakub, 17 Dec 22:14). */
+  replace?: string;
   video: boolean;
   subtitles: boolean;
   voices: boolean;

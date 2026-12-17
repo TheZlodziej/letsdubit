@@ -92,6 +92,24 @@ describe("Export (DUB-13)", () => {
     expect(exporter.shown).toEqual(["D:\\Dubbing\\Space Pirates 2026-12-16"]);
   });
 
+  // Jakub, 17 Dec 22:14: "Ask if user wants to export again if he already did and that it's gonna override the previous export".
+  it("exporting again asks first, then replaces the last export", async () => {
+    const { exporter } = open();
+    await screen.findByText("812 MB");
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    expect(exporter.runs[0].options.replace).toBeUndefined();
+    await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Export again?" });
+    expect(ask.textContent).toContain("This replaces the previous export.");
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(exporter.runs).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Export again" }));
+    await waitFor(() => expect(exporter.runs).toHaveLength(2));
+    expect(exporter.runs[1].options.replace).toBe("D:\\Dubbing\\Space Pirates 2026-12-16");
+  });
+
   it("says what went wrong when the export fails", async () => {
     const { exporter } = open();
     await screen.findByText("812 MB");

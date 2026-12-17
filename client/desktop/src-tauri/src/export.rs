@@ -133,6 +133,12 @@ fn fresh(parent: &Path, name: &str) -> PathBuf {
     dir
 }
 
+/// Where an export goes: a new folder, or the last export's when it replaces it.
+fn target(data: &Path, parent: &Path, name: &str, replace: Option<&str>) -> std::io::Result<PathBuf> {
+    let _ = (data, replace);
+    Ok(fresh(parent, name))
+}
+
 fn run(app: &AppHandle, j: Job, id: &str, o: &Options) -> std::io::Result<PathBuf> {
     let dir = fresh(Path::new(&o.folder), &folder_name(&j.project.name, now_ms()));
     std::fs::create_dir_all(&dir)?;
@@ -462,6 +468,27 @@ mod tests {
         std::fs::create_dir_all(&stranger).unwrap();
         assert!(forget(&data, &stranger.display().to_string()).is_err(), "a folder the list doesn't know");
         assert!(stranger.exists());
+    }
+
+    // Jakub, 17 Dec 22:14: "Ask if user wants to export again if he already did and that it's gonna override the previous export".
+    #[test]
+    fn exporting_again_replaces_the_last_export_and_nothing_else() {
+        let data = std::env::temp_dir().join(format!("letsdubit-again-{}", now_ms()));
+        let last = data.join("Space Pirates 2026-12-17");
+        std::fs::create_dir_all(last.join("voices")).unwrap();
+        std::fs::write(last.join("voices").join("1.wav"), b"x").unwrap();
+        remember(&data, video(&last, "Space Pirates", 1)).unwrap();
+        let again = target(&data, &data, "Space Pirates 2026-12-17", Some(&last.display().to_string())).unwrap();
+        assert_eq!(again, last, "the same folder");
+        assert!(!last.join("voices").exists(), "the old files are gone");
+        assert!(listed(&data).is_empty(), "the old entry is gone; the new export adds its own");
+        // A folder the list doesn't know is never deleted: the export goes to a new one.
+        let stranger = data.join("Mine");
+        std::fs::create_dir_all(&stranger).unwrap();
+        let elsewhere = target(&data, &data, "Mine", Some(&stranger.display().to_string())).unwrap();
+        assert_eq!(elsewhere, data.join("Mine (2)"));
+        assert!(stranger.exists());
+        assert_eq!(target(&data, &data, "Mine", None).unwrap(), data.join("Mine (2)"));
     }
 
     #[test]
