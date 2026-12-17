@@ -35,7 +35,7 @@ describe("An empty party locks nothing (DUB-25)", () => {
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
     act(() => d.host.emit(OPEN));
-    fireEvent.click(mode("Local network"));
+    fireEvent.click(mode("Local"));
     expect(d.host.leaves).toBe(0);
   });
 

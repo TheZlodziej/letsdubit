@@ -133,7 +133,8 @@ function CodePanel({ view, relay, clipboard, onHost, onCopied, canHost, onNewCod
   );
 }
 
-const MODES: [Hosting, string][] = [["alone", "Alone"], ["local", "Local network"], ["online", "Online"]];
+// Jakub (17 Dec 01:20): Singleplayer, Local, Online.
+const MODES: [Hosting, string][] = [["alone", "Singleplayer"], ["local", "Local"], ["online", "Online"]];
 
 /** Online: the relay address (and browser link base), with Use default. */
 function OnlineFields({ relay, setRelay, web, setWeb, fallback, locked }: {
@@ -289,7 +290,6 @@ export function LobbyScreen(props: Props) {
                   ))}
                 </span>
               )}
-              {mode === "alone" && <span className="lbl">No server: you dub every line yourself. Pick Local network or Online to dub with others.</span>}
               {mode === "local" && !localOn && props.onOpenServer
                 && <button type="button" className="btn code-make" onClick={props.onOpenServer}><Icon name="server" size={14} />Open Local server</button>}
               {mode === "online" && <OnlineFields relay={relay} setRelay={setRelay} web={web} setWeb={setWeb} fallback={fallback} locked={locked} />}

@@ -2,6 +2,11 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec, 01:20 (Jakub, DUB-27)
+
+- **Done:** Where to host reads Singleplayer, Local, Online.
+- **Done:** no note under Singleplayer. Test: `tests/ui/hosting-modes.test.tsx`.
+
 ## 17 Dec, 01:17 (Jakub, DUB-26)
 
 - **Done:** the subtitle on the tracks uses the character's colour.
