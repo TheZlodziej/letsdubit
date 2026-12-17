@@ -325,3 +325,23 @@ describe("Local server: the Server panel (DUB-31)", () => {
     expect(css).toMatch(/\.srv-card\{[^}]*border:1px solid var\(--line\)/);
   });
 });
+
+// Jakub, 17 Dec 19:53: "The number in the corner with the background should be applied to every table or window that
+// has count in the corner."
+describe("Counts in a corner (DUB-31)", () => {
+  const src = (f: string) => readFileSync(resolve(__dirname, "../../client/ui/src/features", f), "utf8");
+  it("every header count is the same badge", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.count\{[^}]*background:var\(--raised\)[^}]*border-radius:4px/);
+    for (const [file, what] of [
+      ["lobby/LobbyScreen.tsx", "people.length"],
+      ["player/PlayerLobby.tsx", "people.length"],
+      ["projects/EditorScreen.tsx", "script.characters.length"],
+      ["projects/EditorScreen.tsx", "lines.length}</span></div>"],
+      ["local-server/LocalServerScreen.tsx", "people.length"],
+    ]) {
+      const line = src(file).split("\n").find((l) => l.includes(what) && l.includes("phd") || (l.includes(what) && l.includes("srv-card-h")));
+      expect(line, `${file} ${what}`).toMatch(/className="count[ "]/);
+    }
+  });
+});
