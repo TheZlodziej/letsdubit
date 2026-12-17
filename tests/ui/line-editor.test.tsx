@@ -998,3 +998,23 @@ describe("The tick column is easy to hit (DUB-29)", () => {
     expect(css).toMatch(/\.th>\.tick-cell\{[^}]*margin:-8px 0 -8px -12px[^}]*padding:8px 0 8px 12px/);
   });
 });
+
+// Jakub, 17 Dec 13:18: "When i change line in the lines editor lines table it unchecks everything (should not be a case)".
+describe("Picking a row keeps the ticks (DUB-29)", () => {
+  it("clicking another line keeps the ticked lines ticked", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(screen.getByLabelText("Tick line 1"));
+    fireEvent.click(screen.getByLabelText("Tick line 2"));
+    fireEvent.click(lines()[2]);
+    expect(lines()[2].getAttribute("aria-selected")).toBe("true");
+    expect(lines().map((l) => l.hasAttribute("data-ticked"))).toEqual([true, true, false]);
+  });
+
+  it("clicking another character keeps the ticked characters ticked", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(screen.getByLabelText("Tick Vela"));
+    fireEvent.click(chars()[1]);
+    expect(chars()[1].getAttribute("aria-selected")).toBe("true");
+    expect(chars().map((c) => c.hasAttribute("data-ticked"))).toEqual([true, false]);
+  });
+});
