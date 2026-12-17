@@ -74,4 +74,6 @@ pub enum GameMessage {
     /// Host to all players: the host is exporting again; the last result, and any of it still on its way, is gone
     /// until the new one comes (Jakub, 17 Dec 23:54).
     ResultWithdrawn,
+    /// Player to host: a piece arrived; the host sends the next (Jakub, 17 Dec 23:54).
+    Got,
 }

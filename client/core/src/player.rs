@@ -342,7 +342,12 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                         }
                         _ => {}
                     },
-                    Ok(Payload::Chunk(c)) => self.piece(c),
+                    Ok(Payload::Chunk(c)) => {
+                        self.piece(c);
+                        // Each piece is answered, so the host sends the next (Jakub, 17 Dec 23:54).
+                        let got = Payload::Message(self.codec.encode(&GameMessage::Got)).encode();
+                        return vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload: got })];
+                    }
                     Err(_) => {}
                 }
                 vec![]
