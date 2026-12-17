@@ -366,6 +366,12 @@ mod tests {
         assert_eq!(keep_picture(&data, &data.join("missing.jpg"), 43), None);
     }
 
+    /// Without it the WebView may not load the pictures (seen in the app, 17 Dec).
+    #[test]
+    fn the_pictures_folder_may_be_shown() {
+        assert!(include_str!("main.rs").contains(r#"allow_directory(data.join("video-pictures"), false)"#));
+    }
+
     #[test]
     fn videos_saved_before_pictures_still_list() {
         let data = std::env::temp_dir().join(format!("letsdubit-old-videos-{}", now_ms()));
