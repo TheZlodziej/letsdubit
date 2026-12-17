@@ -228,10 +228,11 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
       ],
     });
   };
-  const characterMenu = (e: React.MouseEvent, c: Character) => {
+  // From the … button: under it. From a right-click on the cell: where you clicked (Jakub, 17 Dec 13:02).
+  const characterMenu = (e: React.MouseEvent, c: Character, at?: { x: number; y: number }) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setMenu({
-      x: r.left, y: r.bottom + 4, label: `Actions for ${c.name}`, items: [
+      x: at?.x ?? r.left, y: at?.y ?? r.bottom + 4, label: `Actions for ${c.name}`, items: [
         { label: "Rename", icon: "rename", onSelect: () => act.renameCharacter(c) },
         { label: "Change colour", icon: "palette", onSelect: () => act.pickColour(c) },
         ...(script.characters.length > 1 ? [{
@@ -366,7 +367,8 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
             const c = script.characters.find((x) => x.id === lane.id);
             return (
               <div key={lane.id ?? "none"} className="tl-lane" data-lane={lane.name} data-lane-at={li}>
-                <span className="tl-label" style={{ boxShadow: `inset 3px 0 0 ${lane.colour}`, color: lane.colour }}>
+                <span className="tl-label" style={{ boxShadow: `inset 3px 0 0 ${lane.colour}`, color: lane.colour }}
+                  onContextMenu={c ? (e) => { e.preventDefault(); characterMenu(e, c, { x: e.clientX, y: e.clientY }); } : undefined}>
                   <span className="ed-cut" style={{ flex: 1, paddingRight: 0 }}>{lane.name}</span>
                   {c && (
                     <button type="button" className="tb tl-more" aria-haspopup="menu" aria-label={`Actions for ${c.name}`} onClick={(e) => characterMenu(e, c)}>

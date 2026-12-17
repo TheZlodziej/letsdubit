@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 13:02, right-click a character's timeline cell (DUB-29)
+
+- "timeline character cell should open context menu when right clicking (on top of 3 dots button)": right-clicking the character's name cell in the editor timeline opens the same menu as its … button, at the pointer. Test: line-editor "right-clicking a character's cell".
+
 ## 17 Dec 12:58, mute the original voices in Export (DUB-29)
 
 - "There is still no option to remove original audio completely in the dubbed parts.": Export's Mix row has a Mute switch next to the Original voices slider. With it on, the slider is greyed out and reads "Muted", and the original sound is silent wherever a take plays (volume 0 instead of the dB cut); letsdubit.json then has originalVoiceDb null. Checked in a real export: -91 dB under the take against -19 dB in the original. Tests: export "Mute takes the original voices away", ffmpeg `a_muted_original_is_silent_under_the_takes...`.
