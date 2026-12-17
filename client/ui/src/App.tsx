@@ -100,6 +100,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // A player goes to Record when the host starts recording (Jakub, 17 Dec 17:13: "nothing happens for the browser guy").
   const playerStarted = player.status === "joined" && !!player.recording;
   useEffect(() => { if (playerStarted) setPlace("record"); }, [playerStarted]);
+  // And to Result once the dubbed video starts coming (Jakub, 17 Dec 20:57: "the players do not see the final result").
+  const resultComing = inLobby(player) && isLive(player.status) && !!player.result;
+  useEffect(() => { if (resultComing) setPlace("result"); }, [resultComing]);
 
   // The party's script, for the host's Progress page (DUB-12).
   const recordingNow = !!lobby?.recording && inSession(lobby?.status);
@@ -283,7 +286,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       // Your lobby before a party is Host a party's page (B10).
       sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "result") && !party ? "host" : place} go={go} party={partyName} server={!!platform.server} serverOn={!!serverStatus?.running}
         recording={partyRecording || playerRecording}
-        result={(!!platform.exporter && (partyRecording || (!party && !!dubbing))) || (playerRecording && !!player.result)}
+        result={(!!platform.exporter && (partyRecording || (!party && !!dubbing))) || resultComing}
         // One party at a time (DUB-18): no hosting while in someone's party, no joining while hosting.
         off={{ ...(live ? { host: "Leave the party you joined first" } : {}), ...(inSession(lobby?.status) ? { join: "You're hosting a party" } : {}) }} />}>
       {content}
@@ -336,20 +339,26 @@ function BrowserApp({ platform }: { platform: Platform }) {
   const { player: port, names } = platform;
   const view = usePlayer(port);
   const mic = useMic(platform.mic, (r) => port?.setMicReady(r), platform.micChoice);
-  const [screen, setScreen] = useState<"join" | "lobby" | "record">("join");
+  const [screen, setScreen] = useState<"join" | "lobby" | "record" | "result">("join");
   useEffect(() => { if (view.status === "joined") setScreen("lobby"); }, [view.status]);
   // Record opens when the host starts recording (Jakub, 17 Dec 17:13: "nothing happens for the browser guy").
   const recording = view.status === "joined" && !!view.recording;
   useEffect(() => { if (recording) setScreen("record"); }, [recording]);
+  // Result opens once the dubbed video starts coming (Jakub, 17 Dec 20:57).
+  const resultComing = view.status === "joined" && !!view.result;
+  useEffect(() => { if (resultComing) setScreen("result"); }, [resultComing]);
   const nav = useBackNav(screen, setScreen);
   const joining = screen === "join" || !inLobby(view);
   const recordNow = !joining && screen === "record" && recording && port && platform.mic;
+  const resultNow = !joining && screen === "result" && resultComing && port;
 
   return (
-    <Shell title={joining ? "Join a party" : recordNow ? "Record" : view.code ? `Lobby ${view.code}` : "Lobby"} window={platform} onBack={nav.canBack ? nav.back : undefined}
-      sidebar={<Sidebar current={joining ? "join" : recordNow ? "record" : "lobby"} go={(p) => { if (p === "lobby" || p === "record") setScreen(p); }}
-        party={joining || !isLive(view.status) ? null : view.code} library={false} recording={recording} />}>
-      {recordNow
+    <Shell title={joining ? "Join a party" : recordNow ? "Record" : resultNow ? "Result" : view.code ? `Lobby ${view.code}` : "Lobby"} window={platform} onBack={nav.canBack ? nav.back : undefined}
+      sidebar={<Sidebar current={joining ? "join" : recordNow ? "record" : resultNow ? "result" : "lobby"} go={(p) => { if (p === "lobby" || p === "record" || p === "result") setScreen(p); }}
+        party={joining || !isLive(view.status) ? null : view.code} library={false} recording={recording} result={resultComing} />}>
+      {resultNow
+        ? <ResultScreen view={view} player={port} onLobby={() => setScreen("lobby")} />
+        : recordNow
         ? <PartyRecord player={port} code={view.code} mic={platform.mic!} deviceId={platform.micChoice?.load() ?? null}
             onDone={() => setScreen("lobby")} onSettings={() => setScreen("lobby")} />
         : joining

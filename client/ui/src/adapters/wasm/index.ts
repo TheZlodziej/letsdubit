@@ -2,7 +2,7 @@
 // decides; this adapter owns the WebSocket and the timers and carries out
 // the effects it returns. The composition root passes in the wasm class, so
 // this file does not depend on the generated package.
-import type { ClipFile, PlayerPort, PlayerView } from "../../ports";
+import type { ClipFile, PlayerPort, PlayerView, ResultFiles } from "../../ports";
 
 /** The wasm `PlayerClient`: every call returns effects as JSON. */
 export interface PlayerCore {
@@ -18,6 +18,9 @@ export interface PlayerCore {
   clips(): string;
   clipBytes(i: number): Uint8Array;
   sendTake(line: string, startMs: bigint, samples: Float32Array, rate: number): string;
+  /** The dubbed video the host sent, empty until it is all in, and its subtitles ("srt" or "vtt") (DUB-31). */
+  resultVideo(): Uint8Array;
+  resultText(kind: "srt" | "vtt"): string;
   free(): void;
 }
 
@@ -39,6 +42,7 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
   let micReady = false;
   let view = IDLE;
   let clipUrls: string[] = [];
+  let resultUrls: string[] = [];
   const listeners = new Set<(v: PlayerView) => void>();
   type Timer = ReturnType<typeof setTimeout> | undefined;
   const timers: Record<"retry" | "ping" | "silence" | "connect", Timer> = { retry: undefined, ping: undefined, silence: undefined, connect: undefined };
@@ -108,8 +112,9 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
       clear("retry");
       hangUp();
       core?.free();
-      for (const u of clipUrls) URL.revokeObjectURL(u);
+      for (const u of [...clipUrls, ...resultUrls]) URL.revokeObjectURL(u);
       clipUrls = [];
+      resultUrls = [];
       core = make(server || relayUrl, code, name);
       core.setMicReady(micReady);
       apply(core.join());
@@ -128,6 +133,26 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
       const list = JSON.parse(core.clips()) as Omit<ClipFile, "url">[];
       clipUrls = list.map((_, i) => URL.createObjectURL(new Blob([core!.clipBytes(i) as BlobPart], { type: "video/mp4" })));
       return list.map((c, i) => ({ ...c, url: clipUrls[i] }));
+    },
+    async result(): Promise<ResultFiles | null> {
+      const video = core?.resultVideo();
+      if (!core || !video?.length) return null;
+      for (const u of resultUrls) URL.revokeObjectURL(u);
+      const vtt = core.resultText("vtt");
+      resultUrls = [URL.createObjectURL(new Blob([video as BlobPart], { type: "video/mp4" })), URL.createObjectURL(new Blob([vtt], { type: "text/vtt" }))];
+      return { video: resultUrls[0], subtitles: resultUrls[1], sizes: { video: video.length, subtitles: new Blob([core.resultText("srt")]).size } };
+    },
+    // A browser downloads the file; it lands in the browser's downloads folder (DUB-31).
+    async saveResult(what) {
+      if (!core) throw new Error("Not in a party");
+      const [blob, name] = what === "video"
+        ? [new Blob([core.resultVideo() as BlobPart], { type: "video/mp4" }), "Dubbed video.mp4"]
+        : [new Blob([core.resultText("srt")], { type: "application/x-subrip" }), "Subtitles.srt"];
+      const url = URL.createObjectURL(blob);
+      const a = Object.assign(document.createElement("a"), { href: url, download: name });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      return name;
     },
     async sendTake(line, startMs, rec) {
       if (core) apply(core.sendTake(line, BigInt(Math.max(0, Math.round(startMs))), rec.samples, rec.rate));

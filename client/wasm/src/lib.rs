@@ -4,8 +4,8 @@
 //!
 //! `[{"connect":"wss://…"},{"send":[1,3,…]},{"retryAfterMs":1000},{"disconnect":true}]`
 
-use letsdubit_codec_json::views::PlayerJson;
 use letsdubit_codec_json::JsonCodec;
+use letsdubit_codec_json::views::PlayerJson;
 use letsdubit_core::player::PlayerSession;
 use letsdubit_core::session::{Effect, Session};
 use letsdubit_protocol::{Device, RelayFrame};
@@ -35,14 +35,29 @@ fn effects(fx: Vec<Effect>) -> String {
 }
 
 #[wasm_bindgen]
-pub struct PlayerClient(PlayerSession<JsonCodec>, MemoryClips);
+pub struct PlayerClient(PlayerSession<JsonCodec>, MemoryClips, MemoryResult);
 
 #[wasm_bindgen]
 impl PlayerClient {
     #[wasm_bindgen(constructor)]
     pub fn new(relay_url: String, code: String, name: String) -> Self {
-        let clips = MemoryClips::default();
-        Self(PlayerSession::new(relay_url, code, name, Device::Browser, JsonCodec).with_clips(Box::new(clips.clone())), clips)
+        let (clips, result) = (MemoryClips::default(), MemoryResult::default());
+        let session = PlayerSession::new(relay_url, code, name, Device::Browser, JsonCodec)
+            .with_clips(Box::new(clips.clone()))
+            .with_result(Box::new(result.clone()));
+        Self(session, clips, result)
+    }
+
+    /// The dubbed video the host sent (DUB-31); empty until all of it is in.
+    #[wasm_bindgen(js_name = resultVideo)]
+    pub fn result_video(&self) -> Vec<u8> {
+        self.2.video()
+    }
+
+    /// Its subtitles: `kind` is "srt" or "vtt".
+    #[wasm_bindgen(js_name = resultText)]
+    pub fn result_text(&self, kind: &str) -> String {
+        self.2.text(kind)
     }
 
     /// The clips the host sent (DUB-31): `[{"line":{…},"leadMs":2000}]`; `clipBytes(i)` is the i-th one's video.
@@ -57,8 +72,18 @@ impl PlayerClient {
 
     /// A kept take for the host (DUB-31): mono samples at `rate`.
     #[wasm_bindgen(js_name = sendTake)]
-    pub fn send_take(&mut self, line: String, start_ms: u64, samples: Vec<f32>, rate: u32) -> String {
-        effects(self.0.send_take(&line, start_ms, letsdubit_core::wav::encode_mono16(&samples, rate)))
+    pub fn send_take(
+        &mut self,
+        line: String,
+        start_ms: u64,
+        samples: Vec<f32>,
+        rate: u32,
+    ) -> String {
+        effects(self.0.send_take(
+            &line,
+            start_ms,
+            letsdubit_core::wav::encode_mono16(&samples, rate),
+        ))
     }
 
     pub fn join(&mut self) -> String {
@@ -102,12 +127,46 @@ impl PlayerClient {
     }
 }
 
+/// The dubbed video and its subtitles, kept in memory like the clips (DUB-31).
+#[derive(Clone, Default)]
+struct MemoryResult(std::sync::Arc<std::sync::Mutex<(Vec<u8>, String, String)>>);
+
+impl letsdubit_core::ports::ResultStore for MemoryResult {
+    fn save(&self, video: &[u8], srt: &str, vtt: &str) -> std::io::Result<()> {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) =
+            (video.to_vec(), srt.to_string(), vtt.to_string());
+        Ok(())
+    }
+}
+
+impl MemoryResult {
+    fn video(&self) -> Vec<u8> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).0.clone()
+    }
+
+    fn text(&self, kind: &str) -> String {
+        let r = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if kind == "vtt" {
+            r.2.clone()
+        } else {
+            r.1.clone()
+        }
+    }
+}
+
 /// The clips the host sent, kept in memory: a browser has no folder for them (DUB-31).
 #[derive(Clone, Default)]
-struct MemoryClips(std::sync::Arc<std::sync::Mutex<Vec<(letsdubit_core::game::LineInfo, u64, Vec<u8>)>>>);
+struct MemoryClips(
+    std::sync::Arc<std::sync::Mutex<Vec<(letsdubit_core::game::LineInfo, u64, Vec<u8>)>>>,
+);
 
 impl letsdubit_core::ports::ClipStore for MemoryClips {
-    fn save(&self, line: &letsdubit_core::game::LineInfo, lead_ms: u64, bytes: &[u8]) -> std::io::Result<()> {
+    fn save(
+        &self,
+        line: &letsdubit_core::game::LineInfo,
+        lead_ms: u64,
+        bytes: &[u8],
+    ) -> std::io::Result<()> {
         let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
         all.retain(|(l, _, _)| l.id != line.id);
         all.push((line.clone(), lead_ms, bytes.to_vec()));
@@ -137,7 +196,13 @@ impl MemoryClips {
         let list: Vec<_> = all
             .iter()
             .map(|(l, lead, _)| Clip {
-                line: Line { id: &l.id, character: &l.character, start_ms: l.start_ms, end_ms: l.end_ms, text: &l.text },
+                line: Line {
+                    id: &l.id,
+                    character: &l.character,
+                    start_ms: l.start_ms,
+                    end_ms: l.end_ms,
+                    text: &l.text,
+                },
                 lead_ms: *lead,
             })
             .collect();
@@ -145,7 +210,12 @@ impl MemoryClips {
     }
 
     fn bytes(&self, i: usize) -> Vec<u8> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).get(i).map(|c| c.2.clone()).unwrap_or_default()
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(i)
+            .map(|c| c.2.clone())
+            .unwrap_or_default()
     }
 }
 
@@ -159,7 +229,13 @@ mod tests {
     #[test]
     fn a_browser_keeps_its_clips_and_lists_them() {
         let clips = MemoryClips::default();
-        let line = LineInfo { id: "2".into(), character: "v".into(), start_ms: 2000, end_ms: 3000, text: "Go".into() };
+        let line = LineInfo {
+            id: "2".into(),
+            character: "v".into(),
+            start_ms: 2000,
+            end_ms: 3000,
+            text: "Go".into(),
+        };
         clips.save(&line, 2000, b"mp4").unwrap();
         clips.save(&line, 1500, b"newer").unwrap();
         assert_eq!(

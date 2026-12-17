@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 20:57, players get the result (DUB-31)
+
+- "the players do not see the final result after everyone is done playing and cannot export anything": a browser player had no Result screen and its wasm player dropped the dubbed video; a desktop player had to find Result in the sidebar, and it turned off when the host ended recording. Now the browser keeps the dubbed video in memory (wasm `MemoryResult`) and downloads the video or subtitles; both apps open Result by themselves once the video starts coming, and it stays on after recording ends. The host still has to Export with Dubbed video ticked; that's what sends it. Checked: host exported, Edge's Result opened with the same bytes as the exported file (SHA-256 matched) and Download made "Dubbed video.mp4". Tests: result.test.tsx "Players get to the result by themselves", wasm `a_browser_keeps_the_dubbed_video`.
+
 ## 17 Dec 20:47, ?server=local (DUB-31)
 
 - "actually can the query parameter be local and you'd just use the local address + ws://...": the lobby's link is now `https://<this computer>:<port>/?server=local`, and the web app reads `local` as the address it was loaded from, over wss:// (an https page can't open ws://). A full ws:// or wss:// address still works. Checked: Edge opened `https://127.0.0.1:6799/?server=local`, filled wss://127.0.0.1:6799 and joined. Test: local-multiplayer.test.tsx "the link's query names the server".
