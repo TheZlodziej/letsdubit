@@ -69,7 +69,7 @@ describe("Export (DUB-13)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     await waitFor(() => expect((screen.getByLabelText("Export folder") as HTMLInputElement).value).toBe("D:\\Dubbing"));
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
-    expect(exporter.runs).toEqual([{ project: "a", options: { video: true, subtitles: false, voices: true, original: true, duckDb: 20, folder: "D:\\Dubbing" } }]);
+    expect(exporter.runs).toEqual([{ project: "a", options: { video: true, subtitles: false, voices: true, original: true, duckDb: 20, muteOriginal: false, folder: "D:\\Dubbing" } }]);
     act(() => exporter.progress!(40));
     expect(screen.getByRole("button", { name: "Exporting 40%" })).toBeTruthy();
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
