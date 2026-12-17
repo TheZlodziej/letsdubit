@@ -50,12 +50,20 @@ impl ServerCertVerifier for AnyCert {
         Ok(HandshakeSignatureValid::assertion())
     }
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        rustls::crypto::CryptoProvider::get_default().expect("ring is the provider").signature_verification_algorithms.supported_schemes()
+        ring().signature_verification_algorithms.supported_schemes()
     }
 }
 
+/// The same provider the server uses (no post-quantum key exchange; fine for a test).
+#[allow(deprecated)]
+fn ring() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 async fn tls(addr: SocketAddr) -> tokio_rustls::client::TlsStream<TcpStream> {
-    let config = rustls::ClientConfig::builder()
+    let config = rustls::ClientConfig::builder_with_provider(Arc::new(ring()))
+        .with_safe_default_protocol_versions()
+        .unwrap()
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(AnyCert))
         .with_no_client_auth();
