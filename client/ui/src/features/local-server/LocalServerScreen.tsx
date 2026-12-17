@@ -49,12 +49,9 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
   onStarted?: (s: ServerStatus) => void;
 }) {
   const [port, setPort] = useState("6767");
-  // The web app over self-signed https on the same port (Jakub, 17 Dec 16:55).
-  const [webOn, setWeb] = useState(true);
-  useEffect(() => { if (status?.running) setWeb(!!status.web); }, [status?.running, status?.web]);
   useEffect(() => { if (status?.running) setPort(String(status.port)); }, [status?.running, status?.port]);
   // The splitter (DUB-25): the right pane's width.
-  const [sideW, setSideW] = useState(380);
+  const [sideW, setSideW] = useState(420);
   const [asking, setAsking] = useState(false);
   const [menu, setMenu] = useState<{ id: number; x: number; y: number } | null>(null);
   // The log follows new lines while you're at its end (DUB-25).
@@ -97,7 +94,7 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
     setBusy(true);
     setProblem("");
     try {
-      const s = await server.start(Number(port), webOn);
+      const s = await server.start(Number(port), true);
       setStatus(s);
       onStarted?.(s);
     } catch (x) {
@@ -160,28 +157,16 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
             </span>
             <div>
               <label className="ilb" htmlFor="srv-port">Server address</label>
-              <span className="srv-url">
-                <span className="fld fld-mask mono" data-disabled={running || undefined}>
-                  <span className="fld-pre">ws://{here}:</span>
+              {/* One field for the websocket and the website: same host and port (Jakub, 17 Dec 20:23). */}
+              <span className="fld fld-mask mono" data-disabled={running || undefined}>
+                  <span className="fld-pre">{here}:</span>
                   <input id="srv-port" aria-label="Port" inputMode="numeric" value={port} disabled={running} spellCheck={false}
                     aria-invalid={!!err || undefined} onChange={(e) => { setPort(e.target.value); setProblem(""); }} />
-                </span>
-                <button type="button" className="btn" aria-label="Copy server address" disabled={!running} onClick={() => void copy(address, "Address copied")}><Icon name="copy" size={14} />Copy</button>
               </span>
             </div>
-            <div>
-              <span className="ilb" id="srv-web">Web app</span>
-              <span role="radiogroup" aria-labelledby="srv-web" className="seg srv-web-seg">
-                {([[true, "Enabled"], [false, "Disabled"]] as const).map(([v, label]) => (
-                  <button key={label} type="button" role="radio" aria-checked={webOn === v} disabled={running} onClick={() => setWeb(v)}>{label}</button>
-                ))}
-              </span>
-              {/* Follows the port above: the web app is on the same one (Jakub, 17 Dec 19:53). */}
-              <span className="srv-url" data-off={!webOn || undefined} style={{ marginTop: 6 }}>
-                <input className="fld mono" aria-label="Web app address" readOnly value={webAddress} />
-                <button type="button" className="btn" aria-label="Copy web app address" disabled={!running || !status?.web}
-                  onClick={() => void copy(webAddress, "Address copied")}><Icon name="copy" size={14} />Copy</button>
-              </span>
+            <div className="srv-copies">
+              <button type="button" className="btn" disabled={!running} onClick={() => void copy(address, "Address copied")}><Icon name="copy" size={14} />Copy websocket address</button>
+              <button type="button" className="btn" disabled={!running || !status?.web} onClick={() => void copy(webAddress, "Address copied")}><Icon name="copy" size={14} />Copy website address</button>
             </div>
             {err && <span className="err">{err}</span>}
             {problem && <span role="alert" className="err">{problem}</span>}

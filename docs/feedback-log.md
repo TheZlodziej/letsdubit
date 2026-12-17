@@ -2,6 +2,11 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 20:23, one address field and Auto-scroll on the right (DUB-31)
+
+- "auto scroll justified to the right": the Auto-scroll switch sits at the right end of the log's bar.
+- "Remove ws:// from the server address (hide it). we will use the same input for both. Host the webapp by default. add Copy websocket address and copy website address next to each other": the field shows `192.168.1.134:` and the port; the Web app switch and the separate web address field are gone, and the server always hosts the web app. Under the field, Copy websocket address and Copy website address sit side by side. The panel starts 420 px wide so both buttons fit. Tests: local-multiplayer.test.tsx "one address field without ws://", "always hosts the web app".
+
 ## 17 Dec 20:05, the Server panel stays in the app's design (DUB-31)
 
 - "this was supposed to be just inspiration of how to present the data. We need to stay consistant with the design": the cards, header pill and header Stop are gone; the panel is back to the app's layout (status, labelled fields, full-width Start or Stop, a Connected header over the table). Kept from the mock: the web app's address as a read-only field that follows the port, the count badge, the device icon rows, and Disconnect in each player's ⋮ menu. The old panel tests are back. Test: local-multiplayer.test.tsx "keeps the app's layout".

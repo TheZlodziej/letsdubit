@@ -106,8 +106,6 @@ h1.phd,h2.phd{margin:0}
 .seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:4px;background:var(--bg)}
 .seg>button{border:0;border-radius:3px;padding:4px 12px;font:13px var(--font-sans);cursor:pointer;background:transparent;color:var(--text-2)}
 .seg>button[aria-checked="true"]{background:var(--primary);color:var(--on-primary)}
-.srv-web-seg{display:flex;height:30px;box-sizing:border-box;justify-self:start}
-.srv-web-seg>button{padding:0 12px}
 .lobby{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:1px;min-height:0;background:var(--line)}
 .lobby-side{background:var(--surface);display:flex;flex-direction:column;min-height:0}
 .lobby-main{background:var(--surface);display:flex;flex-direction:column;min-width:0;min-height:0}
@@ -339,11 +337,12 @@ progress{accent-color:var(--primary);height:6px}
 .fld-mask input{flex:1;min-width:48px;width:100%;background:none;border:0;padding:0;color:var(--text);font:inherit;outline:0}
 .fld-mask:focus-within{border-color:var(--primary)}
 .count{padding:1px 7px;background:var(--raised);border-radius:4px;font-size:12px;font-weight:400;color:var(--text-2)}
-.srv-url[data-off]{opacity:.5}
+.srv-copies{display:flex;gap:6px}
+.srv-copies>.btn{flex:1;justify-content:center;min-width:0;padding:0 8px;overflow:hidden}
 .srv-log-bar{display:flex;align-items:center;gap:12px;padding:8px 12px;border-top:1px solid var(--line)}
 .srv-log-find{position:relative;flex:1;max-width:360px}
 .srv-log-find .fld{width:100%;box-sizing:border-box}
-.srv-auto{display:inline-flex;align-items:center;gap:8px;color:var(--text-2);font-size:13px;cursor:pointer}
+.srv-auto{margin-left:auto;display:inline-flex;align-items:center;gap:8px;color:var(--text-2);font-size:13px;cursor:pointer}
 .switch{position:relative;width:30px;height:18px;padding:0;border-radius:9px;cursor:pointer;border:1px solid var(--line-strong);background:var(--sunken)}
 .switch>span{position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--text-2)}
 .switch[aria-checked="true"]{border-color:var(--primary);background:var(--primary)}
