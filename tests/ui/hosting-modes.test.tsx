@@ -3,7 +3,7 @@
 // server on selected port, see users connected and disconnect them", "relay server ... enter
 // a url, but you can revert it to the default one", "Connection status should not appear on
 // the bar anymore", "debug logs on self-hosted one ... a button that shows logs".
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { desktopPlayer, hostingDesktop, JAKUB } from "./fakes/platform";
@@ -169,6 +169,25 @@ describe("Where to host (DUB-22)", () => {
     await screen.findByRole("radiogroup", { name: "Where to host" });
     act(() => d.host.emit(OPEN));
     expect(within(panel()).getByRole("status", { name: "Connected" })).toBeTruthy();
+  });
+
+  // Jakub, 17 Dec 21:26: "lobby in local/singleplayer should not show connected status. only in online gameplay through relay."
+  it("a local lobby shows no connection status, for the host or a player", async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    await d.server.start(7777);
+    await openHost(d);
+    act(() => d.host.emit(OPEN));
+    await screen.findByRole("button", { name: "Close lobby" });
+    expect(within(panel()).queryByRole("status")).toBeNull();
+    cleanup();
+    const p = desktopPlayer();
+    render(<App platform={p.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Join a party" }));
+    await screen.findByLabelText("Lobby code");
+    act(() => p.player.emit({ status: "joined", code: "", name: "Ola", me: 2, hostName: "Jakub", people: [] }));
+    const side = await screen.findByRole("complementary", { name: "Lobby" });
+    await within(side).findByText("You play");
+    expect(within(side).queryByRole("status")).toBeNull();
   });
 
   it("AC8: a player's lobby shows the connection", async () => {
