@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 12:42, Finish early (DUB-29)
+
+- "finish early button when dubbing (it should keep the unrecorded lines as the original)": Finish early in the Record footer (while some line has no take) asks "Finish early? N lines have no take. They keep the original voice." Finish keeps any recorded take not yet kept and goes on, as Finish does; Export already uses the original voice for lines with no take. The screen's keys rest while a dialog asks. Tests: tests/ui/finish-early.test.tsx.
+
 ## 17 Dec 12:43, ask before removing lines; plain titles (DUB-29)
 
 - "if you remove more than 1 line at a time, show a confirmation dialog": Remove N lines (button, Delete or the timeline menu with lines ticked) asks first, listing the lines with their character chips. One line still goes without asking. Test: line-editor tick test.

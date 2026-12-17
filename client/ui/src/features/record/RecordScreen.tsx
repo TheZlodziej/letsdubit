@@ -6,6 +6,7 @@ import { Splitter } from "../editor/Splitter";
 import { clock } from "../editor/script";
 import { byCharacter, countdown, cue, firstLine, nextLine } from "./cue";
 import { Select } from "../../components/Select";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 
 export interface RecordScreenProps {
   project: Project;
@@ -74,6 +75,7 @@ const offsetText = (ms: number) => `${ms < 0 ? "−" : "+"}${Math.abs(ms / 1000)
 export function RecordScreen({ project, projects, takes, mic, deviceId = null, clips, onDone, onSettings }: RecordScreenProps) {
   const [lines, setLines] = useState<Line[] | null>(null);
   const [chars, setChars] = useState<Character[]>([]);
+  const [askEarly, setAskEarly] = useState(false);
   // One character at a time (DUB-26): "" shows every character's lines.
   const [only, setOnly] = useState("");
   // Splitters (DUB-26): the tracks' height and the line list's width.
@@ -359,7 +361,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if ((e.target as HTMLElement).closest?.("input, textarea, select, [role=separator], [role=slider], [role=combobox], [role=listbox]")) return;
+    if ((e.target as HTMLElement).closest?.("input, textarea, select, [role=separator], [role=slider], [role=combobox], [role=listbox], [role=alertdialog]")) return;
     const busy = phaseRef.current === "count" || phaseRef.current === "rec";
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (k === "Escape" && (busy || phaseRef.current === "preview")) stop();
@@ -395,6 +397,17 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
     if (to) pick(to);
   };
   const kept = all.filter((t) => t.state === "kept").length;
+  // Finish early: lines with no take keep the original voice; a take not yet kept is kept (Jakub, 17 Dec 12:42).
+  const untaken = all.filter((t) => t.state !== "kept" && t.state !== "recorded").length;
+  async function finishEarly() {
+    setAskEarly(false);
+    try {
+      for (const t of all.filter((t) => t.state === "recorded")) await takes.keep(project.id, t.line);
+      onDone();
+    } catch (e) {
+      setNote(String(e));
+    }
+  }
   const charOf = (l: Line | null) => (l ? chars.find((x) => x.id === l.character) ?? null : null);
   const who = charOf(line);
   const busy = phase === "count" || phase === "rec";
@@ -517,6 +530,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
         {busy || phase === "preview"
           ? <button type="button" className="btn rec-stop" onClick={stop}><span aria-hidden="true" className="rec-stop-dot" />Stop<span className="kbd">Esc</span></button>
           : <>
+              {untaken > 0 && <button type="button" className="btn" onClick={() => setAskEarly(true)} disabled={phase !== "ready"}>Finish early</button>}
               <button type="button" className="btn" aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
                 <Icon name="flag" size={14} />Leave for later<span className="kbd">L</span></button>
               <button type="button" className="btn" onClick={record} disabled={!canRecord || phase !== "ready"}>
@@ -527,6 +541,11 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
                 {last ? "Finish" : "Next line"}<span className="kbd">Enter</span></button>
             </>}
       </footer>
+      {askEarly && (
+        <ConfirmDialog title="Finish early?" yes="Finish" no="Keep recording" onYes={() => void finishEarly()} onNo={() => setAskEarly(false)}>
+          {untaken === 1 ? "1 line has no take. It keeps the original voice." : `${untaken} lines have no take. They keep the original voice.`}
+        </ConfirmDialog>
+      )}
     </div>
   );
 }
