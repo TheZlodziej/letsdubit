@@ -4,7 +4,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { App } from "../../client/ui/src/App";
 import { PlayerLobby } from "../../client/ui/src/features/player/PlayerLobby";
 import { PartyTakes } from "../../client/ui/src/features/record/partyTakes";
-import { desktopPlayer, hostingDesktop, JAKUB, PLAYER_IDLE } from "./fakes/platform";
+import { desktopPlayer, FakeMic, FakeTakes, hostingDesktop, JAKUB, PLAYER_IDLE } from "./fakes/platform";
+import type { Platform } from "../../client/ui/src/ports";
 import type { Mic } from "../../client/ui/src/features/player";
 import { choose, optionsOf } from "./fakes/select";
 
@@ -19,8 +20,9 @@ const SCRIPT = {
 const OLA = { peer: 1, name: "Ola", device: "desktop" as const, connected: true, micReady: true };
 const ALL = { sent: 2, failed: 0, total: 2 };
 
-async function lobby() {
-  const d = hostingDesktop(JAKUB, "online");
+async function lobby(more: Partial<Platform> = {}) {
+  const base = hostingDesktop(JAKUB, "online");
+  const d = { ...base, platform: { ...base.platform, ...more } };
   d.projects.rows = [{ id: "a", name: "Space Pirates", lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null }];
   d.projects.scripts.a = SCRIPT;
   render(<App platform={d.platform} />);
@@ -109,7 +111,7 @@ describe("Players record (DUB-12)", () => {
 // Jakub, 17 Dec 17:13: "I assigned different characters to player and the host got all of them anyway".
 describe("The host records only their own characters (DUB-31)", () => {
   it("Record from Progress lists the host's lines, not the players'", async () => {
-    const d = await lobby();
+    const d = await lobby({ takes: new FakeTakes(), mic: new FakeMic() });
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [OLA], cast: [
       { id: "v", part: { kind: "player", name: "Ola" }, clips: ALL, kept: 0 },
       { id: "b", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 0 },
