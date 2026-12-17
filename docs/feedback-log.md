@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 21:00, the connection dot on the icon (DUB-31)
+
+- "connection status can be also next to the icon (in corner) so they line up": the dot moved onto the top-right corner of the device icon (like the sidebar's server dot), in the Connected list and the host's and player's lobbies; the last cell holds only the ⋮ or ×. Test: local-multiplayer.test.tsx "The connection dot sits on the device icon".
+
 ## 17 Dec 20:57, players get the result (DUB-31)
 
 - "the players do not see the final result after everyone is done playing and cannot export anything": a browser player had no Result screen and its wasm player dropped the dubbed video; a desktop player had to find Result in the sidebar, and it turned off when the host ended recording. Now the browser keeps the dubbed video in memory (wasm `MemoryResult`) and downloads the video or subtitles; both apps open Result by themselves once the video starts coming, and it stays on after recording ends. The host still has to Export with Dubbed video ticked; that's what sends it. Checked: host exported, Edge's Result opened with the same bytes as the exported file (SHA-256 matched) and Download made "Dubbed video.mp4". Tests: result.test.tsx "Players get to the result by themselves", wasm `a_browser_keeps_the_dubbed_video`.

@@ -184,7 +184,7 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
             {people.map((p) => (
               <div key={p.id} role="row" className="person srv-person" style={PEOPLE_COLS}>
                 <span role="cell" className="srv-name">
-                <DeviceIcon device={p.device} />
+                <DeviceIcon device={p.device} link={p.role === "connecting" ? "connecting" : "connected"} />
                 <span className="srv-who">
                   <span style={{ fontWeight: 500, color: "var(--text)" }}>{personName(p)}</span>
                   <span className="lbl mono">{p.address}</span>
@@ -192,8 +192,6 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
                 </span>
                 <span role="cell" className="lbl mono">{since(p.since, now)}</span>
                 <span role="cell" className="srv-end">
-                  <span className="person-dot" title={p.role === "connecting" ? "Connecting" : "Connected"}
-                    style={p.role === "connecting" ? { background: "var(--warn)" } : { background: "var(--ok)" }} />
                   {/* The host is you: disconnecting would end your own party. */}
                   {p.role !== "host" && <button type="button" className="tp" aria-label={`More for ${p.name || p.address}`} title="More"
                     style={{ width: 26, height: 26 }} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ id: p.id, x: r.right - 200, y: r.bottom + 4 }); }}>
