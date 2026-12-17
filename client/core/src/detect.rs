@@ -163,6 +163,47 @@ fn voice_of(w: &Word, turns: &[Turn]) -> Option<u32> {
     Some(best.speaker)
 }
 
+/// How far a change of voice may move to reach a sentence end: words, and their length.
+const SHIFT_WORDS: usize = 2;
+const SHIFT_MS: u64 = 1_500;
+
+/// Word times and voice turns don't quite line up, so a line's last words can go to the next voice, or the next
+/// line's first words to the last one (Jakub, 17 Dec 18:34). A change of voice a word or two off a sentence end
+/// moves to it.
+fn at_sentence_ends(words: &[&Word], mut voices: Vec<Option<u32>>) -> Vec<Option<u32>> {
+    let ends = |w: &Word| w.text.trim().trim_end_matches(['"', '\'', ')', ']', '”', '’']).ends_with(['.', '!', '?', '…']);
+    // Sentence boundaries: before word j when word j - 1 ends a sentence.
+    let boundary = |j: usize| j > 0 && j < words.len() && ends(words[j - 1]);
+    let mut k = 1;
+    while k < words.len() {
+        if voices[k] == voices[k - 1] || boundary(k) {
+            k += 1;
+            continue;
+        }
+        let near = (1..=SHIFT_WORDS)
+            .flat_map(|d| [k.checked_add(d), k.checked_sub(d)])
+            .flatten()
+            .find(|&j| boundary(j) && {
+                let (a, b) = (j.min(k), j.max(k));
+                words[b - 1].end_ms.saturating_sub(words[a].start_ms) <= SHIFT_MS
+            });
+        match near {
+            Some(j) if j > k => {
+                let v = voices[k - 1];
+                voices[k..j].iter_mut().for_each(|x| *x = v);
+                k = j;
+            }
+            Some(j) => {
+                let v = voices[k];
+                voices[j..k].iter_mut().for_each(|x| *x = v);
+                k += 1;
+            }
+            None => k += 1,
+        }
+    }
+    voices
+}
+
 /// Characters (Person 1, Person 2, … in order of first line) and their lines.
 /// A line ends when the voice changes, after a pause of [`PAUSE_MS`], or once it
 /// runs [`LINE_MAX_MS`]. Words nobody's voice covers go to the nearest voice;
@@ -170,9 +211,9 @@ fn voice_of(w: &Word, turns: &[Turn]) -> Option<u32> {
 pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64) -> Script {
     let mut words: Vec<&Word> = words.iter().filter(|w| !w.text.trim().is_empty() && w.start_ms < length_ms).collect();
     words.sort_by_key(|w| w.start_ms);
+    let voices = at_sentence_ends(&words, words.iter().map(|w| voice_of(w, turns)).collect());
     let mut groups: Vec<(Option<u32>, u64, u64, Vec<&str>)> = Vec::new();
-    for w in words {
-        let v = voice_of(w, turns);
+    for (w, v) in words.into_iter().zip(voices) {
         let end = w.end_ms.min(length_ms).max(w.start_ms);
         match groups.last_mut() {
             Some((gv, start, gend, text)) if *gv == v && w.start_ms.saturating_sub(*gend) < PAUSE_MS && end - *start <= LINE_MAX_MS => {
