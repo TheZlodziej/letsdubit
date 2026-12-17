@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 22:14, exporting again asks and replaces (DUB-31)
+
+- "Ask if user wants to export again if he already did and that it's gonna override the previous export": a second Export to the same destination asks "Export again? This replaces the previous export." and then exports into the last export's folder, removing its old files and its Dubbed videos entry. Only a folder the Dubbed videos list knows is replaced; a different destination makes a new export without asking. Tests: export.test.tsx "exporting again asks first, then replaces the last export", export.rs "exporting_again_replaces_the_last_export_and_nothing_else".
+
 ## 17 Dec 22:14, players get the whole export zipped; Export shows the video on the left (DUB-31)
 
 - "The player should be able to download the same stuff as host just zipped.": after exporting, the host zips the export folder and sends it; players download one zip named after the folder (desktop and browser), and the dubbed video inside it still plays on Result. The zip is made with the standard library (stored entries, `client/core/src/zip.rs`), no new dependency. Tests: zip.rs unit tests, core_player "the_result_is_counted_as_it_comes_and_saved_once_whole", clips.rs "the_result_is_kept_with_its_subtitles_and_the_zip", wasm "a_browser_keeps_the_dubbed_video", result.test.tsx zip downloads.

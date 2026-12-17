@@ -46,6 +46,9 @@ pub struct Options {
     #[serde(default)]
     mute_original: bool,
     folder: String,
+    /// The last export's folder, which this one replaces (Jakub, 17 Dec 22:14).
+    #[serde(default)]
+    replace: Option<String>,
 }
 
 fn now_ms() -> u64 {
@@ -134,13 +137,16 @@ fn fresh(parent: &Path, name: &str) -> PathBuf {
 }
 
 /// Where an export goes: a new folder, or the last export's when it replaces it.
+/// Only a folder the Dubbed videos list knows is replaced; it is deleted with its entry first.
 fn target(data: &Path, parent: &Path, name: &str, replace: Option<&str>) -> std::io::Result<PathBuf> {
-    let _ = (data, replace);
+    if let Some(last) = replace.filter(|r| read_videos(data).iter().any(|v| v.folder == *r)) {
+        forget(data, last)?;
+        return Ok(PathBuf::from(last));
+    }
     Ok(fresh(parent, name))
 }
 
-fn run(app: &AppHandle, j: Job, id: &str, o: &Options) -> std::io::Result<PathBuf> {
-    let dir = fresh(Path::new(&o.folder), &folder_name(&j.project.name, now_ms()));
+fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: PathBuf) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(&dir)?;
     let name = file_name(&j.project.name);
     let progress = |p: u8| {
@@ -308,7 +314,8 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     }
     let (project_name, length_ms) = (j.project.name.clone(), j.project.length_ms.unwrap_or(0));
     let (store, shown) = (state.store(), j.project.clone());
-    let dir = tauri::async_runtime::spawn_blocking(move || run(&a, j, &id, &options))
+    let to = target(&state.data, Path::new(&options.folder), &folder_name(&j.project.name, now_ms()), options.replace.as_deref()).map_err(|e| format!("Couldn't replace the last export: {e}"))?;
+    let dir = tauri::async_runtime::spawn_blocking(move || run(&a, j, &id, &options, to))
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("Couldn't export: {e}"))?;
