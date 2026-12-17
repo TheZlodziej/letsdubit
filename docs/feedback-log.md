@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec, 02:08 (Jakub, DUB-28): Back on every screen, Forward
+
+- **Done:** a Forward button beside Back, window-button size, shown once you've gone back; hover says where it goes ("Forward to Settings"); it asks first like Back (Record, unsaved changes).
+- **Checked:** Back then Forward through every screen (Projects, the editor, Dubbed videos, Host a party, Join a party, Local server, Settings, Record), in tests and with real clicks in my copy.
+- **Fixed (found in that walk):** the dev app put the first screen in history twice, so Back showed on the first screen; Forward after leaving Record opened an empty Record screen. Tests: `tests/ui/title-bar-back.test.tsx`.
+
 ## 17 Dec, 02:02 (Jakub, DUB-28): editor
 
 - **Done:** the editor's footer "Projects" back button is gone. Opening the editor is now a step in Back's history, so the title bar's Back closes it ("Back to Projects"), asking first when there are unsaved changes. Tests: `tests/ui/title-bar-back.test.tsx`.

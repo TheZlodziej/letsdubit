@@ -69,8 +69,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [leavingTo, setLeavingTo] = useState<Place | "quit" | null>(null);
   // Leaving Record asks first (DUB-26).
   const [leavingRecord, setLeavingRecord] = useState<Place | null>(null);
-  // Leaving Record by the title bar's Back: asked first, then history goes back (DUB-28).
-  const byBack = useRef(false);
+  // Leaving by the title bar's Back or Forward: asked first, then history moves (DUB-28).
+  const byBack = useRef<"back" | "forward" | null>(null);
   const leftRecord = useRef(false);
   // Where Settings' Back goes.
   const [before, setBefore] = useState<Place>("projects");
@@ -81,9 +81,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   if (editing) edited.current.set(editing.id, editing);
   const nav = useBackNav<string>(editing ? `edit:${editing.id}` : place, (v) => {
     const p = v.startsWith("edit:") ? edited.current.get(v.slice(5)) : undefined;
-    if (p) { setPlace("projects"); setEditing(p); } else if (!v.startsWith("edit:")) goRef.current(v as Place);
+    if (p) { leftRecord.current = false; setPlace("projects"); setEditing(p); } else if (!v.startsWith("edit:")) goRef.current(v as Place);
   });
-  const backTo = nav.previous?.startsWith("edit:") ? edited.current.get(nav.previous.slice(5))?.name : undefined;
   const onDirty = useCallback((d: boolean) => setUnsaved(d), []);
   useEffect(() => { platform.profile.load().then(setProfile); }, [platform]);
   useEffect(() => platform.host?.subscribe(setLobby), [platform]);
@@ -210,7 +209,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const goNow = (p: Place) => {
     setEditing(null);
     if (p === "settings" && place !== "settings") setBefore(place);
-    setPlace(p === "host" ? "lobby" : p);
+    setPlace(p === "host" || (p === "record" && !recordShows) ? "lobby" : p);
   };
   // What leaving Record ends (DUB-26): your party's recording, the party you play in, or dubbing alone.
   const recordEnds = place !== "record" ? null : playerRecording ? "player" : partyRecording ? "host" : dubbing ? "alone" : null;
@@ -226,15 +225,21 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     if (recordEnds === "host") void platform.host?.endRecording?.();
     if (recordEnds === "player") void platform.player?.leave();
     setDubbing(null);
-    if (byBack.current) { byBack.current = false; leftRecord.current = true; nav.back(); } else goNow(p);
+    if (byBack.current) { const dir = byBack.current; byBack.current = null; leftRecord.current = true; if (dir === "back") nav.back(); else nav.forward(); } else goNow(p);
   };
-  // Back asks first where leaving does (Record, unsaved changes), then goes back in history.
-  const back = () => {
-    const to = nav.previous?.startsWith("edit:") ? "projects" : nav.previous as Place | null;
-    if (recordEnds && to && to !== "result") { byBack.current = true; setLeavingRecord(to); }
-    else if ((place === "settings" || editing) && unsaved && to) { byBack.current = true; setLeavingTo(to); }
-    else nav.back();
+  // Back and Forward ask first where leaving does (Record, unsaved changes), then move in history.
+  // Record has nothing to show once its recording is over: Forward skips it, and history landing there goes to Host a party.
+  const recordShows = !!dubbing || partyRecording || playerRecording;
+  const next = nav.next === "record" && !recordShows ? null : nav.next;
+  const step = (dir: "back" | "forward") => {
+    const v = dir === "back" ? nav.previous : nav.next;
+    const to = v?.startsWith("edit:") ? "projects" : v as Place | null;
+    if (recordEnds && to && to !== "result") { byBack.current = dir; setLeavingRecord(to); }
+    else if ((place === "settings" || editing) && unsaved && to) { byBack.current = dir; setLeavingTo(to); }
+    else if (dir === "back") nav.back(); else nav.forward();
   };
+  // What Back's and Forward's hover call a view: the editor by its project's name.
+  const viewName = (v: string | null) => (!v ? undefined : v.startsWith("edit:") ? edited.current.get(v.slice(5))?.name : backName(v as Place, !!party));
   const RECORD_ENDS = {
     alone: { title: "Stop dubbing?", text: "A take you're recording is lost. Kept takes stay in the project.", yes: "Stop dubbing" },
     host: { title: "End the recording?", text: "Recording ends for everyone in the party.", yes: "End the recording" },
@@ -250,7 +255,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   };
 
   return (
-    <Shell title={place === "lobby" && party ? `Lobby ${party}` : place === "projects" && editing ? editing.name : place === "record" && !party ? "Dub alone" : ""} window={{ ...platform, window: frame }} onBack={nav.canBack ? back : undefined} backTo={backTo ?? (nav.previous && !nav.previous.startsWith("edit:") ? backName(nav.previous as Place, !!party) : undefined)}
+    <Shell title={place === "lobby" && party ? `Lobby ${party}` : place === "projects" && editing ? editing.name : place === "record" && !party ? "Dub alone" : ""} window={{ ...platform, window: frame }} onBack={nav.canBack ? () => step("back") : undefined} backTo={viewName(nav.previous)}
+      onForward={next ? () => step("forward") : undefined} forwardTo={viewName(next)}
       // Your lobby before a party is Host a party's page (B10).
       sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "result") && !party ? "host" : place} go={go} party={party} server={!!platform.server}
         recording={partyRecording || playerRecording}
@@ -259,16 +265,16 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         off={{ ...(live ? { host: "Leave the party you joined first" } : {}), ...(inSession(lobby?.status) ? { join: "You're hosting a party" } : {}) }} />}>
       {content}
       {leavingRecord && recordEnds && (
-        <ConfirmDialog title={RECORD_ENDS[recordEnds].title} yes={RECORD_ENDS[recordEnds].yes} no="Cancel" onYes={leaveRecord} onNo={() => { byBack.current = false; setLeavingRecord(null); }}>
+        <ConfirmDialog title={RECORD_ENDS[recordEnds].title} yes={RECORD_ENDS[recordEnds].yes} no="Cancel" onYes={leaveRecord} onNo={() => { byBack.current = null; setLeavingRecord(null); }}>
           {RECORD_ENDS[recordEnds].text}
         </ConfirmDialog>
       )}
       {leavingTo && (
-        <LeaveDialog onStay={() => { byBack.current = false; setLeavingTo(null); }}
+        <LeaveDialog onStay={() => { byBack.current = null; setLeavingTo(null); }}
           onLeave={() => {
             const p = leavingTo; setLeavingTo(null); setUnsaved(false);
             if (p === "quit") platform.window?.close();
-            else if (byBack.current) { byBack.current = false; leftRecord.current = true; nav.back(); }
+            else if (byBack.current) { const dir = byBack.current; byBack.current = null; leftRecord.current = true; if (dir === "back") nav.back(); else nav.forward(); }
             else goNow(p);
           }} />
       )}
@@ -282,11 +288,11 @@ function backName(p: Place, party: boolean): string {
   return names[p];
 }
 
-function Shell({ title, window, onBack, backTo, sidebar, children }:
-  { title: string; window: Platform; onBack?: () => void; backTo?: string; sidebar: ReactNode; children: ReactNode }) {
+function Shell({ title, window, onBack, backTo, onForward, forwardTo, sidebar, children }:
+  { title: string; window: Platform; onBack?: () => void; backTo?: string; onForward?: () => void; forwardTo?: string; sidebar: ReactNode; children: ReactNode }) {
   return (
     <div className="app">
-      <TitleBar title={title} window={window.window} onBack={onBack} backTo={backTo} />
+      <TitleBar title={title} window={window.window} onBack={onBack} backTo={backTo} onForward={onForward} forwardTo={forwardTo} />
       <div className="body">
         {sidebar}
         <div className="column">{children}</div>
