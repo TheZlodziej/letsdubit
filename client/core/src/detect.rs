@@ -357,14 +357,15 @@ mod tests {
 
     #[test]
     fn a_sound_becomes_its_own_line_for_the_voice_heard_there_in_time_order() {
-        let words = [w(1000, 1500, "Hold"), w(1500, 2000, "on.")];
-        let turns = [t(900, 2100, 3), t(2400, 3500, 8)];
-        let s = script(&words, &turns, &[snd(2500, 3400, SoundKind::Laugh), snd(200, 700, SoundKind::Sigh)], 10_000);
+        // A pause before the words, and another voice after them: lines of their own.
+        let words = [w(1500, 2000, "Hold"), w(2000, 2500, "on.")];
+        let turns = [t(1400, 2600, 3), t(2900, 4000, 8)];
+        let s = script(&words, &turns, &[snd(3000, 3900, SoundKind::Laugh), snd(200, 700, SoundKind::Sigh)], 10_000);
         let lines: Vec<_> = s.lines.iter().map(|l| (l.id.as_str(), l.character.as_deref(), l.start_ms, l.end_ms, l.text.as_str())).collect();
         assert_eq!(lines, [
             ("l1", Some("v1"), 200, 700, "*sighs*"),
-            ("l2", Some("v1"), 1000, 2000, "Hold on."),
-            ("l3", Some("v2"), 2500, 3400, "*laughs*"),
+            ("l2", Some("v1"), 1500, 2500, "Hold on."),
+            ("l3", Some("v2"), 3000, 3900, "*laughs*"),
         ]);
         assert!(crate::script::check_script(&s, 10_000).is_ok());
     }
@@ -376,9 +377,9 @@ mod tests {
         // Covered by words: no line of its own.
         let s = script(&words, &turns, &[snd(1100, 1900, SoundKind::Laugh)], 10_000);
         assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["Ha, funny."]);
-        // Going on after the words: the part after them.
+        // Going on after the words: the part after them, in the same line (Jakub, 17 Dec 18:21).
         let s = script(&words, &turns, &[snd(1500, 3000, SoundKind::Laugh)], 10_000);
-        assert_eq!(s.lines.iter().map(|l| (l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(), [(1000, 2000, "Ha, funny."), (2000, 3000, "*laughs*")]);
+        assert_eq!(s.lines.iter().map(|l| (l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(), [(1000, 3000, "Ha, funny. *laughs*")]);
         // Less than 300 ms left: left out.
         let s = script(&words, &turns, &[snd(1500, 2250, SoundKind::Laugh)], 10_000);
         assert_eq!(s.lines.len(), 1);
