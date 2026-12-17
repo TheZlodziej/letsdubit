@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec, 02:02 (Jakub, DUB-28): editor
+
+- **Done:** the editor's footer "Projects" back button is gone. Opening the editor is now a step in Back's history, so the title bar's Back closes it ("Back to Projects"), asking first when there are unsaved changes. Tests: `tests/ui/title-bar-back.test.tsx`.
+
 ## 17 Dec, 02:02 (Jakub, DUB-28)
 
 - **Done:** the logo in the title bar does nothing when clicked; only the arrow goes back. Test: `tests/ui/title-bar-back.test.tsx`.

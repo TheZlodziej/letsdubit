@@ -39,8 +39,8 @@ function loadSizes(): Sizes {
 const LINE_COLS = "24px 32px 88px 100px minmax(0, 1fr)";
 const CHAR_COLS = "24px 32px 64px minmax(0, 1fr)";
 
-export function EditorScreen({ project, projects, onDirty, onBack }: {
-  project: Project; projects: ProjectsPort; onDirty: (dirty: boolean) => void; onBack: () => void;
+export function EditorScreen({ project, projects, onDirty }: {
+  project: Project; projects: ProjectsPort; onDirty: (dirty: boolean) => void;
 }) {
   const [status, setStatus] = useNote();
   // The project's row as it changes (a cut makes a new video while the editor stays open).
@@ -614,7 +614,6 @@ export function EditorScreen({ project, projects, onDirty, onBack }: {
         }} />
       </div>
       <footer className="footer">
-        <button type="button" className="tb" onClick={onBack}><Icon name="back" />Projects</button>
         <div className="footer-status">
           {error
             ? <span role="alert" className="err" style={{ margin: 0 }}>{error}</span>
