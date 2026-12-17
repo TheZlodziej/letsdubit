@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 18:33, lines close together (DUB-30)
+
+- "if a character has lines that are like less then 3s apart you should just join them together": the pause that starts a new line went from 0.8 s to 3 s (a line still stops at 12 s, and when another voice speaks). Test: detect.rs `a_pause_or_a_long_stretch_starts_a_new_line`.
+
 ## 17 Dec 18:21, laughs and sighs (DUB-30)
 
 - "weren't you supposed to use the whisper for this?": laughs and sighs now come from Whisper's own sound tags (`(laughs)`, `[sighs]`), with non-speech tags allowed and a prompt that has tags in it. The CED sound model, its download and its progress step are gone. Tests: detect.rs tag tests, whisper `whisper_may_write_sound_tags_and_is_nudged_to`, core_speech.rs.
