@@ -116,7 +116,7 @@ describe("Ready (DUB-11)", () => {
     await ready();
     expect(current().textContent).toContain("Hold the course");
     expect(screen.getByText("Not recorded")).toBeTruthy();
-    expect(screen.getByText("0 of 3 kept")).toBeTruthy();
+    expect(screen.getByText("3 left")).toBeTruthy(); // Was "0 of 3 kept" (changed by DUB-33, Jakub 17 Dec 23:54)
     // Preview plays the line before anything is recorded (Jakub, 17 Dec 00:49).
     expect((button(/^Preview/) as HTMLButtonElement).disabled).toBe(false);
     expect((button(/^Next line/) as HTMLButtonElement).disabled).toBe(true);
@@ -346,7 +346,7 @@ describe("Lines changed after their take (DUB-11 AC12)", () => {
   it("a moved line asks to be recorded again", async () => {
     await ready({ seed: (t) => t.seed("p", "b", "moved", 9_000) });
     expect(within(items()[1]).getByRole("img").getAttribute("aria-label")).toBe("Times changed, record again");
-    expect(screen.getByText("0 of 3 kept")).toBeTruthy();
+    expect(screen.getByText("3 left")).toBeTruthy(); // Was "0 of 3 kept" (changed by DUB-33, Jakub 17 Dec 23:54)
   });
 });
 
