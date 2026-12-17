@@ -104,7 +104,8 @@ describe("Dubbing tracks (DUB-29, 03:51)", () => {
 
 describe("Dubbing screen looks (DUB-29, 03:51)", () => {
   it("fields have no browser focus ring; their border takes the colour", () => {
-    expect(css).toMatch(/\.dp \.fld:focus-visible\{[^}]*outline:none[^}]*border-color:var\(--primary\)/);
+    // No ".dp" wraps the app, so the rule is on .fld itself.
+    expect(css).toMatch(/\n\.fld:focus-visible\{[^}]*outline:none[^}]*border-color:var\(--primary\)/);
   });
 
   it("text on primary buttons is the theme's light text in dark mode", () => {
