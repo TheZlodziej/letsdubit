@@ -20,7 +20,7 @@ export function moveToItem(script: Script, l: Line, moveTo: (l: Line, to: Charac
     label: "Move to", icon: "users", items: [
       // First, so it's easy to find among many characters (Jakub, 17 Dec 03:37).
       { label: "New character…", icon: "plus", onSelect: () => moveTo(l, null) },
-      ...script.characters.filter((c) => c.id !== l.character).map((c) => ({ label: c.name, icon: "users" as const, onSelect: () => moveTo(l, c) })),
+      ...script.characters.filter((c) => c.id !== l.character).map((c) => ({ label: c.name, icon: "users" as const, swatch: c.colour, onSelect: () => moveTo(l, c) })),
     ],
   };
 }
@@ -236,7 +236,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
         { label: "Change colour", icon: "palette", onSelect: () => act.pickColour(c) },
         ...(script.characters.length > 1 ? [{
           label: "Merge into", icon: "merge" as const,
-          items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users" as const, onSelect: () => act.mergeCharacter(c, o) })),
+          items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users" as const, swatch: o.colour, onSelect: () => act.mergeCharacter(c, o) })),
         }] : []),
       ],
     });

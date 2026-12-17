@@ -247,7 +247,7 @@ export function EditorScreen({ project, projects, onDirty }: {
       { label: "Change colour", icon: "palette", onSelect: () => pickColour(c) },
       ...(script.characters.length > 1 ? [{
           label: "Merge into", icon: "merge" as const,
-          items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users" as const, onSelect: () => mergeChar(c, o) })),
+          items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users" as const, swatch: o.colour, onSelect: () => mergeChar(c, o) })),
         }] : []),
       { label: "Remove", icon: "trash", danger: true, onSelect: () => onRemoveCharacter(c.id) },
     ],
