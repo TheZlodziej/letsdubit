@@ -1072,6 +1072,8 @@ fn main() {
             // A player's clips from the host (DUB-10, DUB-12).
             let _ = app.asset_protocol_scope().allow_directory(data.join("clips"), false);
             let _ = app.asset_protocol_scope().allow_directory(data.join("result"), false);
+            // Dubbed videos' pictures (DUB-29).
+            let _ = app.asset_protocol_scope().allow_directory(data.join("video-pictures"), false);
             let maker = host.clone();
             app.manage(AppState {
                 profiles: ProfileFile::in_folder(&data),
