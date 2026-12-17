@@ -82,12 +82,10 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, se
             <span style={{ display: "flex", gap: 6 }}>
               <input id="srv" className="fld mono" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} placeholder="ws://192.168.1.134:7777"
                 value={server} onChange={(e) => setServer(e.target.value)} aria-invalid={(!!server && !!serverErr) || undefined}
-                aria-describedby="srv-msg" style={{ flex: 1, minWidth: 0 }} />
+                aria-describedby={server && serverErr ? "srv-msg" : undefined} style={{ flex: 1, minWidth: 0 }} />
               {where?.online && kind === "online" && <button type="button" className="btn" onClick={() => setServer(where.online!)}>Use online</button>}
             </span>
-            {server && serverErr
-              ? <span id="srv-msg" role="alert" className="err">{relayMessage[serverErr]}</span>
-              : <span id="srv-msg" className="lbl">The address the host gave you.</span>}
+            {server && serverErr && <span id="srv-msg" role="alert" className="err">{relayMessage[serverErr]}</span>}
           </div>
         )}
         {needCode && <div>

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./tokens/tokens.css";
 import "./components/app.css";
-import type { CastCharacter, CastPart, Hosting, LobbyView, Platform, Profile, ProfileDraft, Project, Script, Theme } from "./ports";
+import type { CastCharacter, CastPart, Hosting, LobbyView, Platform, Profile, ProfileDraft, Project, ProjectsPort, Script, Theme } from "./ports";
 import { StartScreen } from "./features/start/StartScreen";
 import { SetupWizard } from "./features/setup/SetupWizard";
 import { TitleBar } from "./components/TitleBar";
@@ -97,6 +97,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
 
   const save = async (d: ProfileDraft) => setProfile(await platform.profile.save(d));
 
+  // A player goes to Record when the host starts recording (Jakub, 17 Dec 17:13: "nothing happens for the browser guy").
+  const playerStarted = player.status === "joined" && !!player.recording;
+  useEffect(() => { if (playerStarted) setPlace("record"); }, [playerStarted]);
+
   // The party's script, for the host's Progress page (DUB-12).
   const recordingNow = !!lobby?.recording && inSession(lobby?.status);
   const [partyScript, setPartyScript] = useState<Script | null>(null);
@@ -106,6 +110,16 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     platform.projects.script(partyProject).then((sc) => on && setPartyScript(sc), () => {});
     return () => { on = false; };
   }, [recordingNow, partyProject, platform.projects]);
+  // In a party the host records only the characters they kept (Jakub, 17 Dec 17:13: "the host got all of them anyway").
+  const mine = (lobby?.cast ?? []).filter((c) => c.part.kind === "host").map((c) => c.id).join(",");
+  // The store with only `script` changed: its other methods stay, whether it is a class or a plain object.
+  const hostsOwn = useMemo(() => platform.projects && Object.assign(Object.create(platform.projects) as ProjectsPort, {
+    script: async (id: string) => {
+      const sc = await platform.projects!.script(id);
+      const keep = new Set(mine.split(","));
+      return { ...sc, lines: sc.lines.filter((l) => keep.has(l.character ?? "")) };
+    },
+  }), [platform.projects, mine]);
   if (profile === undefined) return null;
   if (profile === null || setup) {
     const showTheme = (t: Theme) => { document.documentElement.style.colorScheme = SCHEME[t]; };
@@ -174,7 +188,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         ? <SessionScreen view={hosting!} script={partyScript} hostName={profile.name} onRecord={() => void recordOwn()}
             onEnd={platform.exporter ? () => go("result") : undefined} />
         : dubbing && platform.projects && platform.takes && platform.mic
-        ? <RecordScreen key={dubbing.id} project={dubbing} projects={platform.projects} takes={platform.takes} mic={platform.mic}
+        ? <RecordScreen key={dubbing.id} project={dubbing} projects={partyRecording && hostsOwn ? hostsOwn : platform.projects} takes={platform.takes} mic={platform.mic}
             deviceId={platform.micChoice?.load() ?? null} onDone={() => { if (partyRecording) setDubbing(null); else go(platform.exporter ? "result" : "lobby", true); }} onSettings={() => go("settings")}
             />
         : null;
@@ -322,16 +336,23 @@ function BrowserApp({ platform }: { platform: Platform }) {
   const { player: port, names } = platform;
   const view = usePlayer(port);
   const mic = useMic(platform.mic, (r) => port?.setMicReady(r), platform.micChoice);
-  const [screen, setScreen] = useState<"join" | "lobby">("join");
+  const [screen, setScreen] = useState<"join" | "lobby" | "record">("join");
   useEffect(() => { if (view.status === "joined") setScreen("lobby"); }, [view.status]);
+  // Record opens when the host starts recording (Jakub, 17 Dec 17:13: "nothing happens for the browser guy").
+  const recording = view.status === "joined" && !!view.recording;
+  useEffect(() => { if (recording) setScreen("record"); }, [recording]);
   const nav = useBackNav(screen, setScreen);
   const joining = screen === "join" || !inLobby(view);
+  const recordNow = !joining && screen === "record" && recording && port && platform.mic;
 
   return (
-    <Shell title={joining ? "Join a party" : view.code ? `Lobby ${view.code}` : "Lobby"} window={platform} onBack={nav.canBack ? nav.back : undefined}
-      sidebar={<Sidebar current={joining ? "join" : "lobby"} go={() => {}} party={joining || !isLive(view.status) ? null : view.code}
-        library={false} />}>
-      {joining
+    <Shell title={joining ? "Join a party" : recordNow ? "Record" : view.code ? `Lobby ${view.code}` : "Lobby"} window={platform} onBack={nav.canBack ? nav.back : undefined}
+      sidebar={<Sidebar current={joining ? "join" : recordNow ? "record" : "lobby"} go={(p) => { if (p === "lobby" || p === "record") setScreen(p); }}
+        party={joining || !isLive(view.status) ? null : view.code} library={false} recording={recording} />}>
+      {recordNow
+        ? <PartyRecord player={port} code={view.code} mic={platform.mic!} deviceId={platform.micChoice?.load() ?? null}
+            onDone={() => setScreen("lobby")} onSettings={() => setScreen("lobby")} />
+        : joining
         ? <JoinScreen code={view.code || (platform.joinCode ?? "")} name={view.name || (names?.load() ?? "")} view={view} mic={mic} local={platform.localServer}
             onJoin={(code, name, server) => { names?.save(name); void port?.join(code, name, server); }} />
         : <PlayerLobby view={view} mic={mic} onAgain={() => setScreen("join")} onLeave={() => { void port?.leave(); setScreen("join"); }} />}

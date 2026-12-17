@@ -108,7 +108,9 @@ struct MemoryClips(std::sync::Arc<std::sync::Mutex<Vec<(letsdubit_core::game::Li
 
 impl letsdubit_core::ports::ClipStore for MemoryClips {
     fn save(&self, line: &letsdubit_core::game::LineInfo, lead_ms: u64, bytes: &[u8]) -> std::io::Result<()> {
-        let _ = (line, lead_ms, bytes);
+        let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        all.retain(|(l, _, _)| l.id != line.id);
+        all.push((line.clone(), lead_ms, bytes.to_vec()));
         Ok(())
     }
 }
@@ -116,13 +118,34 @@ impl letsdubit_core::ports::ClipStore for MemoryClips {
 impl MemoryClips {
     /// `[{"line":{…},"leadMs":2000}]`, in the order `bytes` numbers them.
     fn list(&self) -> String {
-        let _ = &self.0;
-        "[]".into()
+        let all = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Line<'a> {
+            id: &'a str,
+            character: &'a str,
+            start_ms: u64,
+            end_ms: u64,
+            text: &'a str,
+        }
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Clip<'a> {
+            line: Line<'a>,
+            lead_ms: u64,
+        }
+        let list: Vec<_> = all
+            .iter()
+            .map(|(l, lead, _)| Clip {
+                line: Line { id: &l.id, character: &l.character, start_ms: l.start_ms, end_ms: l.end_ms, text: &l.text },
+                lead_ms: *lead,
+            })
+            .collect();
+        serde_json::to_string(&list).expect("clips always serialize")
     }
 
     fn bytes(&self, i: usize) -> Vec<u8> {
-        let _ = i;
-        vec![]
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).get(i).map(|c| c.2.clone()).unwrap_or_default()
     }
 }
 

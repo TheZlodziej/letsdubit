@@ -2,7 +2,7 @@
 // decides; this adapter owns the WebSocket and the timers and carries out
 // the effects it returns. The composition root passes in the wasm class, so
 // this file does not depend on the generated package.
-import type { PlayerPort, PlayerView } from "../../ports";
+import type { ClipFile, PlayerPort, PlayerView } from "../../ports";
 
 /** The wasm `PlayerClient`: every call returns effects as JSON. */
 export interface PlayerCore {
@@ -14,6 +14,10 @@ export interface PlayerCore {
   leave(): string;
   setMicReady(ready: boolean): string;
   view(): string;
+  /** The clips the host sent, as JSON; clipBytes(i) is the i-th one's video (DUB-31). */
+  clips(): string;
+  clipBytes(i: number): Uint8Array;
+  sendTake(line: string, startMs: bigint, samples: Float32Array, rate: number): string;
   free(): void;
 }
 
@@ -34,6 +38,7 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
   let ws: WebSocket | null = null;
   let micReady = false;
   let view = IDLE;
+  let clipUrls: string[] = [];
   const listeners = new Set<(v: PlayerView) => void>();
   type Timer = ReturnType<typeof setTimeout> | undefined;
   const timers: Record<"retry" | "ping" | "silence" | "connect", Timer> = { retry: undefined, ping: undefined, silence: undefined, connect: undefined };
@@ -103,6 +108,8 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
       clear("retry");
       hangUp();
       core?.free();
+      for (const u of clipUrls) URL.revokeObjectURL(u);
+      clipUrls = [];
       core = make(server || relayUrl, code, name);
       core.setMicReady(micReady);
       apply(core.join());
@@ -114,6 +121,16 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
     setMicReady(ready) {
       micReady = ready;
       if (core) apply(core.setMicReady(ready));
+    },
+    async clips(): Promise<ClipFile[]> {
+      if (!core) return [];
+      for (const u of clipUrls) URL.revokeObjectURL(u);
+      const list = JSON.parse(core.clips()) as Omit<ClipFile, "url">[];
+      clipUrls = list.map((_, i) => URL.createObjectURL(new Blob([core!.clipBytes(i) as BlobPart], { type: "video/mp4" })));
+      return list.map((c, i) => ({ ...c, url: clipUrls[i] }));
+    },
+    async sendTake(line, startMs, rec) {
+      if (core) apply(core.sendTake(line, BigInt(Math.max(0, Math.round(startMs))), rec.samples, rec.rate));
     },
     subscribe(cb) {
       listeners.add(cb);

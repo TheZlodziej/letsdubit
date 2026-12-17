@@ -2,6 +2,15 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 17:13, local multiplayer play test (DUB-31)
+
+- "The address the host gave you." under Party server is gone.
+- With the web app hosted, the lobby shows both addresses: the https web app and the ws:// server.
+- "the web app label and toggle is too big": Web app is now a select (Enabled / Disabled) laid out like Server address, Enabled by default. The old switch test was changed for it.
+- "nothing happens for the browser guy": the browser app had no Record screen and the web player kept no clips. Now a player (browser or desktop) goes to Record when the host starts; the web player keeps the host's clips in memory and sends kept takes back.
+- "the host got all of them anyway": the host's Record from Progress lists only the characters set to the host.
+- Tests: local-multiplayer.test.tsx, takes.test.tsx, client/wasm `a_browser_keeps_its_clips_and_lists_them`.
+
 ## 17 Dec 16:55, the local server hosts the web app (DUB-31)
 
 - "do self-signed https": the Local server tab has a Web app switch. With it on, the server's port also serves the web app over https with a self-signed certificate (made once, kept in the app's data folder), and the web app joins over wss:// on the same port; plain http there is sent to https. Desktop apps still join over ws://. The lobby's Copy browser link then gives `https://<address>:<port>/?server=wss://<address>:<port>`. Players click through the browser's warning once. Tests: relay_web.rs, local_server.rs `the_certificate_is_made_once_and_kept`, local-multiplayer.test.tsx.

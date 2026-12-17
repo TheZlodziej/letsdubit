@@ -329,7 +329,6 @@ progress{accent-color:var(--primary);height:6px}
 .srv-top .srv-go{width:100%;justify-content:center}
 .srv-icon{display:inline-flex}
 .srv-url{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
-.srv-web{display:flex;flex-direction:column;gap:8px}
 .fld-mask{display:flex;align-items:center;gap:0;padding-right:0}
 .fld-mask[data-disabled]{opacity:.7}
 .fld-pre{color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
