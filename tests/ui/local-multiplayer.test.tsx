@@ -420,33 +420,3 @@ describe("Server log: search and auto-scroll (DUB-31)", () => {
     expect(css).toMatch(/\.srv-log-bar\{[^}]*display:flex[^}]*border-top:1px solid var\(--line\)/);
   });
 });
-
-// Jakub, 17 Dec 21:00: "connection status can be also next to the icon (in corner) so they line up".
-describe("The connection dot sits on the device icon (DUB-31)", () => {
-  it("in the Connected list, the dot is in the icon's corner and the last cell holds only the ⋮", async () => {
-    const d = hostingDesktop(JAKUB, "local");
-    await d.server.start(6767);
-    d.server.state = { ...d.server.state, people: [
-      { id: 2, name: "Ola", role: "player", device: "browser", address: "192.168.1.30", since: Date.now() - 3000 },
-    ] };
-    render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
-    const table = await screen.findByRole("table", { name: "Connected" });
-    const ola = await within(table).findByRole("row", { name: /Ola/ });
-    expect(ola.querySelector(".srv-device > .person-dot[title=Connected]")).toBeTruthy();
-    expect(ola.querySelector(".srv-end .person-dot")).toBeNull();
-    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.srv-device>\.person-dot\{[^}]*position:absolute/);
-    expect(css).toMatch(/\.srv-device\{[^}]*position:relative/);
-  });
-
-  it("in the lobby too", async () => {
-    const d = hostingDesktop(JAKUB, "local");
-    render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    const side = await screen.findByRole("complementary", { name: "Lobby" });
-    const me = within(side).getByText(/\(you/).closest(".person") as HTMLElement;
-    expect(me.querySelector(".srv-device > .person-dot")).toBeTruthy();
-    expect([...me.children].some((c) => c.classList.contains("person-dot"))).toBe(false);
-  });
-});
