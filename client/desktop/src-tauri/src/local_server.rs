@@ -3,12 +3,12 @@
 
 use letsdubit_protocol::Device;
 use letsdubit_relay::adapters::addresses::{share_urls, this_computer};
-use letsdubit_relay::adapters::web::{Site, self_signed};
+use letsdubit_relay::adapters::web::{self_signed, Site};
 use letsdubit_relay::adapters::{random::OsRandom, ws::WsListener};
-use letsdubit_relay::rooms::{HOST_AWAY_LIMIT, Hub};
-use letsdubit_relay::{Control, Role, serve_owned};
-use serde::Serialize;
 use std::path::{Path, PathBuf};
+use letsdubit_relay::rooms::{Hub, HOST_AWAY_LIMIT};
+use letsdubit_relay::{serve_owned, Control, Role};
+use serde::Serialize;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::async_runtime::JoinHandle;
@@ -36,12 +36,7 @@ pub struct LocalServer {
 
 impl LocalServer {
     pub fn new(data: PathBuf, web_dir: Option<PathBuf>) -> Self {
-        Self {
-            running: Default::default(),
-            log: Default::default(),
-            data,
-            web_dir,
-        }
+        Self { running: Default::default(), log: Default::default(), data, web_dir }
     }
 }
 
@@ -49,9 +44,7 @@ impl LocalServer {
 pub fn web_dir(app: &tauri::App) -> Option<PathBuf> {
     let bundled = app.path().resource_dir().ok().map(|d| d.join("web"));
     #[cfg(debug_assertions)]
-    let bundled = bundled
-        .filter(|d| d.join("index.html").is_file())
-        .or_else(|| Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist")));
+    let bundled = bundled.filter(|d| d.join("index.html").is_file()).or_else(|| Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist")));
     bundled.filter(|d| d.join("index.html").is_file())
 }
 
@@ -88,22 +81,12 @@ pub struct StatusDto {
 }
 
 fn ms(t: SystemTime) -> u64 {
-    t.duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
+    t.duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
 async fn status_of(r: &Option<Running>) -> StatusDto {
     let Some(r) = r else {
-        return StatusDto {
-            running: false,
-            port: 6767,
-            here: here(),
-            ipv6_off: false,
-            addresses: vec![],
-            people: vec![],
-            web: false,
-        };
+        return StatusDto { running: false, port: 6767, here: here(), ipv6_off: false, addresses: vec![], people: vec![], web: false };
     };
     let people = r
         .control
@@ -111,37 +94,16 @@ async fn status_of(r: &Option<Running>) -> StatusDto {
         .await
         .into_iter()
         .map(|p| {
-            let device = |d: Device| {
-                if d == Device::Browser {
-                    "browser"
-                } else {
-                    "desktop"
-                }
-            };
+            let device = |d: Device| if d == Device::Browser { "browser" } else { "desktop" };
             let (name, role, dev) = match p.role {
                 Role::Host { name } => (name, "host", "desktop"),
                 Role::Player { name, device: d } => (name, "player", device(d)),
                 Role::Connecting => (String::new(), "connecting", "desktop"),
             };
-            PersonDto {
-                id: p.id,
-                name,
-                role,
-                device: dev,
-                address: p.address.map(|a| a.ip().to_string()).unwrap_or_default(),
-                since: ms(p.since),
-            }
+            PersonDto { id: p.id, name, role, device: dev, address: p.address.map(|a| a.ip().to_string()).unwrap_or_default(), since: ms(p.since) }
         })
         .collect();
-    StatusDto {
-        running: true,
-        port: r.port,
-        here: here(),
-        ipv6_off: r.ipv6_off,
-        addresses: share_urls(&this_computer(), r.port),
-        people,
-        web: r.web,
-    }
+    StatusDto { running: true, port: r.port, here: here(), ipv6_off: r.ipv6_off, addresses: share_urls(&this_computer(), r.port), people, web: r.web }
 }
 
 #[tauri::command]
@@ -155,18 +117,11 @@ fn here() -> String {
 }
 
 fn host_of(url: Option<&str>) -> String {
-    url.and_then(|u| u.strip_prefix("ws://"))
-        .and_then(|h| h.rsplit_once(':'))
-        .map(|(h, _)| h.to_string())
-        .unwrap_or_else(|| "127.0.0.1".into())
+    url.and_then(|u| u.strip_prefix("ws://")).and_then(|h| h.rsplit_once(':')).map(|(h, _)| h.to_string()).unwrap_or_else(|| "127.0.0.1".into())
 }
 
 #[tauri::command]
-pub async fn server_start(
-    state: State<'_, LocalServer>,
-    port: u16,
-    web: Option<bool>,
-) -> Result<StatusDto, String> {
+pub async fn server_start(state: State<'_, LocalServer>, port: u16, web: Option<bool>) -> Result<StatusDto, String> {
     let web = web.unwrap_or(false);
     if port < 1024 {
         return Err("Use a port from 1024 to 65535".into());
@@ -177,13 +132,8 @@ pub async fn server_start(
             let dir = state.web_dir.clone().ok_or("This build has no web app")?;
             let mut names: Vec<String> = this_computer().iter().map(|ip| ip.to_string()).collect();
             names.extend(["localhost".to_string(), "127.0.0.1".to_string()]);
-            let (cert_pem, key_pem) = certificate(&state.data, names)
-                .map_err(|e| format!("Couldn't make the certificate: {e}"))?;
-            Some(Site {
-                dir,
-                cert_pem,
-                key_pem,
-            })
+            let (cert_pem, key_pem) = certificate(&state.data, names).map_err(|e| format!("Couldn't make the certificate: {e}"))?;
+            Some(Site { dir, cert_pem, key_pem })
         } else {
             None
         };
@@ -192,20 +142,13 @@ pub async fn server_start(
             None => WsListener::bind(("::", port)).await,
         };
         let listener = bound.map_err(|e| {
-            if e.kind() == std::io::ErrorKind::AddrInUse {
-                format!("Port {port} is in use, pick another")
-            } else {
-                format!("Couldn't start the server: {e}")
-            }
+            if e.kind() == std::io::ErrorKind::AddrInUse { format!("Port {port} is in use, pick another") } else { format!("Couldn't start the server: {e}") }
         })?;
         let ipv6_off = listener.ipv6_off();
         let log = state.log.clone();
         let line = move |text: String| {
             let mut l = log.lock().unwrap();
-            l.push(LogLineDto {
-                at: ms(SystemTime::now()),
-                text,
-            });
+            l.push(LogLineDto { at: ms(SystemTime::now()), text });
             let extra = l.len().saturating_sub(LOG_LINES);
             l.drain(..extra);
         };
@@ -216,15 +159,8 @@ pub async fn server_start(
         if ipv6_off {
             line("IPv6 is off on this computer, listening on IPv4 only".into());
         }
-        let (server, control) =
-            serve_owned(listener, Hub::one_lobby(OsRandom, HOST_AWAY_LIMIT), line);
-        *running = Some(Running {
-            port,
-            web,
-            ipv6_off,
-            control,
-            task: tauri::async_runtime::spawn(server),
-        });
+        let (server, control) = serve_owned(listener, Hub::one_lobby(OsRandom, HOST_AWAY_LIMIT), line);
+        *running = Some(Running { port, web, ipv6_off, control, task: tauri::async_runtime::spawn(server) });
     }
     Ok(status_of(&running).await)
 }
@@ -265,9 +201,7 @@ pub fn defaults_relay() -> String {
     struct Defaults {
         relay_url: Option<String>,
     }
-    let path = std::env::current_exe()
-        .ok()
-        .and_then(|exe| Some(exe.parent()?.join("defaults.json")));
+    let path = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join("defaults.json")));
     path.and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|text| serde_json::from_str::<Defaults>(&text).ok())
         .and_then(|d| d.relay_url)
@@ -277,14 +211,8 @@ pub fn defaults_relay() -> String {
 /// The local server's self-signed certificate and key (PEM), kept in the app's data folder so players
 /// click through the browser's warning once, not on every start (DUB-31).
 fn certificate(data: &Path, names: Vec<String>) -> std::io::Result<(String, String)> {
-    let (cert, key) = (
-        data.join("local-server-cert.pem"),
-        data.join("local-server-key.pem"),
-    );
-    if let (Ok(c), Ok(k)) = (
-        std::fs::read_to_string(&cert),
-        std::fs::read_to_string(&key),
-    ) {
+    let (cert, key) = (data.join("local-server-cert.pem"), data.join("local-server-key.pem"));
+    if let (Ok(c), Ok(k)) = (std::fs::read_to_string(&cert), std::fs::read_to_string(&key)) {
         return Ok((c, k));
     }
     let (c, k) = self_signed(names)?;

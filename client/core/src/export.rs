@@ -42,12 +42,7 @@ pub fn plan(script: &Script, takes: &Takes, who: &dyn Fn(&str) -> Option<String>
     let mut placed = Vec::new();
     for (t, l, at) in &kept {
         let ch = l.character.as_deref().unwrap_or("");
-        let name = script
-            .characters
-            .iter()
-            .find(|c| c.id == ch)
-            .map(|c| c.name.clone())
-            .unwrap_or_default();
+        let name = script.characters.iter().find(|c| c.id == ch).map(|c| c.name.clone()).unwrap_or_default();
         let dir = file_name(&match who(ch) {
             Some(p) => format!("{name}, {p}"),
             None => name,
@@ -62,56 +57,26 @@ pub fn plan(script: &Script, takes: &Takes, who: &dyn Fn(&str) -> Option<String>
                 1
             }
         };
-        placed.push(Placed {
-            line: t.line.clone(),
-            at_ms: *at,
-            length_ms: t.length_ms,
-            dir,
-            file: format!("{n:03}.wav"),
-        });
+        placed.push(Placed { line: t.line.clone(), at_ms: *at, length_ms: t.length_ms, dir, file: format!("{n:03}.wav") });
     }
     let mut ducks: Vec<(u64, u64)> = Vec::new();
     for p in &placed {
-        let (a, b) = (
-            p.at_ms.saturating_sub(DUCK_PAD_MS),
-            p.at_ms + p.length_ms + DUCK_PAD_MS,
-        );
+        let (a, b) = (p.at_ms.saturating_sub(DUCK_PAD_MS), p.at_ms + p.length_ms + DUCK_PAD_MS);
         match ducks.last_mut() {
             Some(last) if a <= last.1 => last.1 = last.1.max(b),
             _ => ducks.push((a, b)),
         }
     }
-    let original_lines = script
-        .lines
-        .iter()
-        .filter(|l| !placed.iter().any(|p| p.line == l.id))
-        .count();
-    Plan {
-        takes: placed,
-        ducks,
-        original_lines,
-    }
+    let original_lines = script.lines.iter().filter(|l| !placed.iter().any(|p| p.line == l.id)).count();
+    Plan { takes: placed, ducks, original_lines }
 }
 
 /// A name a file or folder can have: no `\ / : * ? " < > |`, no control characters, no dots or spaces at the end.
 pub fn file_name(s: &str) -> String {
-    let swapped: String = s
-        .chars()
-        .map(|c| {
-            if "\\/:*?\"<>|".contains(c) || c.is_control() {
-                ' '
-            } else {
-                c
-            }
-        })
-        .collect();
+    let swapped: String = s.chars().map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c }).collect();
     let joined = swapped.split_whitespace().collect::<Vec<_>>().join(" ");
     let out = joined.trim_end_matches(['.', ' ']).to_string();
-    if out.is_empty() {
-        "Untitled".into()
-    } else {
-        out
-    }
+    if out.is_empty() { "Untitled".into() } else { out }
 }
 
 /// `<project> <yyyy-mm-dd>` for the day `ms` (since 1970, UTC) falls on.
@@ -130,13 +95,7 @@ pub fn folder_name(project: &str, ms: u64) -> String {
 }
 
 fn time(ms: u64, sep: char) -> String {
-    format!(
-        "{:02}:{:02}:{:02}{sep}{:03}",
-        ms / 3_600_000,
-        ms / 60_000 % 60,
-        ms / 1_000 % 60,
-        ms % 1_000
-    )
+    format!("{:02}:{:02}:{:02}{sep}{:03}", ms / 3_600_000, ms / 60_000 % 60, ms / 1_000 % 60, ms % 1_000)
 }
 
 fn in_order(script: &Script) -> Vec<&crate::script::Line> {
@@ -150,31 +109,13 @@ pub fn srt(script: &Script) -> String {
     in_order(script)
         .iter()
         .enumerate()
-        .map(|(i, l)| {
-            format!(
-                "{}\n{} --> {}\n{}\n\n",
-                i + 1,
-                time(l.start_ms, ','),
-                time(l.end_ms, ','),
-                l.text
-            )
-        })
+        .map(|(i, l)| format!("{}\n{} --> {}\n{}\n\n", i + 1, time(l.start_ms, ','), time(l.end_ms, ','), l.text))
         .collect()
 }
 
 /// The lines as WebVTT subtitles.
 pub fn vtt(script: &Script) -> String {
-    let cues: String = in_order(script)
-        .iter()
-        .map(|l| {
-            format!(
-                "{} --> {}\n{}\n\n",
-                time(l.start_ms, '.'),
-                time(l.end_ms, '.'),
-                l.text
-            )
-        })
-        .collect();
+    let cues: String = in_order(script).iter().map(|l| format!("{} --> {}\n{}\n\n", time(l.start_ms, '.'), time(l.end_ms, '.'), l.text)).collect();
     format!("WEBVTT\n\n{cues}")
 }
 
@@ -185,37 +126,15 @@ mod tests {
     use crate::take::Take;
 
     fn script() -> Script {
-        let c = |id: &str, name: &str| Character {
-            id: id.into(),
-            name: name.into(),
-            colour: "#A98BFF".into(),
-        };
-        let l = |id: &str, ch: &str, s: u64, e: u64, t: &str| Line {
-            id: id.into(),
-            character: Some(ch.into()),
-            start_ms: s,
-            end_ms: e,
-            text: t.into(),
-        };
+        let c = |id: &str, name: &str| Character { id: id.into(), name: name.into(), colour: "#A98BFF".into() };
+        let l = |id: &str, ch: &str, s: u64, e: u64, t: &str| Line { id: id.into(), character: Some(ch.into()), start_ms: s, end_ms: e, text: t.into() };
         Script {
             characters: vec![c("v", "Vela"), c("b", "Bolt/Two")],
-            lines: vec![
-                l("2", "b", 5_000, 6_500, "No."),
-                l("1", "v", 1_000, 2_000, "Hi there"),
-                l("3", "v", 3_723_400, 3_724_000, "Late"),
-            ],
+            lines: vec![l("2", "b", 5_000, 6_500, "No."), l("1", "v", 1_000, 2_000, "Hi there"), l("3", "v", 3_723_400, 3_724_000, "Late")],
         }
     }
     fn take(line: &str, start: u64, len: u64, offset: i64, kept: bool) -> Take {
-        Take {
-            line: line.into(),
-            start_ms: start,
-            length_ms: len,
-            offset_ms: offset,
-            kept,
-            line_start_ms: 0,
-            line_end_ms: 0,
-        }
+        Take { line: line.into(), start_ms: start, length_ms: len, offset_ms: offset, kept, line_start_ms: 0, line_end_ms: 0 }
     }
     fn who(id: &str) -> Option<String> {
         (id == "v").then(|| "Ola".to_string())
@@ -223,84 +142,32 @@ mod tests {
 
     #[test]
     fn kept_takes_are_laid_down_where_they_were_moved_to() {
-        let t = Takes {
-            takes: vec![
-                take("1", 900, 1_300, 50, true),
-                take("2", 4_900, 1_800, -100, true),
-                take("3", 3_723_000, 900, 0, false),
-            ],
-            later: vec![],
-        };
+        let t = Takes { takes: vec![take("1", 900, 1_300, 50, true), take("2", 4_900, 1_800, -100, true), take("3", 3_723_000, 900, 0, false)], later: vec![] };
         let p = plan(&script(), &t, &who);
-        assert_eq!(
-            p.takes
-                .iter()
-                .map(|x| (x.line.as_str(), x.at_ms, x.length_ms))
-                .collect::<Vec<_>>(),
-            vec![("1", 950, 1_300), ("2", 4_800, 1_800)]
-        );
+        assert_eq!(p.takes.iter().map(|x| (x.line.as_str(), x.at_ms, x.length_ms)).collect::<Vec<_>>(), vec![("1", 950, 1_300), ("2", 4_800, 1_800)]);
         assert_eq!(p.original_lines, 1);
     }
 
     #[test]
     fn the_original_is_turned_down_around_each_take_and_close_ones_merge() {
-        let t = Takes {
-            takes: vec![
-                take("1", 1_000, 1_000, 0, true),
-                take("2", 2_100, 500, 0, true),
-            ],
-            later: vec![],
-        };
+        let t = Takes { takes: vec![take("1", 1_000, 1_000, 0, true), take("2", 2_100, 500, 0, true)], later: vec![] };
         assert_eq!(plan(&script(), &t, &who).ducks, vec![(900, 2_700)]);
-        let t = Takes {
-            takes: vec![
-                take("1", 50, 1_000, 0, true),
-                take("2", 5_000, 500, 0, true),
-            ],
-            later: vec![],
-        };
-        assert_eq!(
-            plan(&script(), &t, &who).ducks,
-            vec![(0, 1_150), (4_900, 5_600)]
-        );
+        let t = Takes { takes: vec![take("1", 50, 1_000, 0, true), take("2", 5_000, 500, 0, true)], later: vec![] };
+        assert_eq!(plan(&script(), &t, &who).ducks, vec![(0, 1_150), (4_900, 5_600)]);
     }
 
     #[test]
     fn takes_of_lines_that_are_gone_are_left_out() {
-        let t = Takes {
-            takes: vec![take("9", 0, 500, 0, true)],
-            later: vec![],
-        };
-        assert_eq!(
-            plan(&script(), &t, &who),
-            Plan {
-                takes: vec![],
-                ducks: vec![],
-                original_lines: 3
-            }
-        );
+        let t = Takes { takes: vec![take("9", 0, 500, 0, true)], later: vec![] };
+        assert_eq!(plan(&script(), &t, &who), Plan { takes: vec![], ducks: vec![], original_lines: 3 });
     }
 
     #[test]
     fn voices_go_in_a_folder_per_character_and_player_numbered_in_time_order() {
-        let t = Takes {
-            takes: vec![
-                take("3", 3_723_400, 500, 0, true),
-                take("1", 1_000, 500, 0, true),
-                take("2", 5_000, 500, 0, true),
-            ],
-            later: vec![],
-        };
+        let t = Takes { takes: vec![take("3", 3_723_400, 500, 0, true), take("1", 1_000, 500, 0, true), take("2", 5_000, 500, 0, true)], later: vec![] };
         let p = plan(&script(), &t, &who);
-        let files: Vec<_> = p
-            .takes
-            .iter()
-            .map(|x| format!("{}/{}", x.dir, x.file))
-            .collect();
-        assert_eq!(
-            files,
-            vec!["Vela, Ola/001.wav", "Bolt Two/001.wav", "Vela, Ola/002.wav"]
-        );
+        let files: Vec<_> = p.takes.iter().map(|x| format!("{}/{}", x.dir, x.file)).collect();
+        assert_eq!(files, vec!["Vela, Ola/001.wav", "Bolt Two/001.wav", "Vela, Ola/002.wav"]);
     }
 
     #[test]
@@ -313,10 +180,7 @@ mod tests {
 
     #[test]
     fn the_folder_is_named_after_the_project_and_the_day() {
-        assert_eq!(
-            folder_name("Space Pirates ep3", 1_797_465_600_000),
-            "Space Pirates ep3 2026-12-17"
-        );
+        assert_eq!(folder_name("Space Pirates ep3", 1_797_465_600_000), "Space Pirates ep3 2026-12-17");
         assert_eq!(folder_name("x", 0), "x 1970-01-01");
         assert_eq!(folder_name("Leap", 951_782_400_000), "Leap 2000-02-29");
     }

@@ -3,10 +3,7 @@
 use std::io;
 
 fn bad(why: &str) -> io::Error {
-    io::Error::new(
-        io::ErrorKind::InvalidData,
-        format!("not a 16-bit mono WAV: {why}"),
-    )
+    io::Error::new(io::ErrorKind::InvalidData, format!("not a 16-bit mono WAV: {why}"))
 }
 
 fn u16_at(b: &[u8], i: usize) -> u16 {
@@ -29,20 +26,13 @@ pub fn mono16(bytes: &[u8]) -> io::Result<(Vec<f32>, u32)> {
         let body = at + 8;
         let end = (body + len).min(bytes.len());
         if id == b"fmt " {
-            if end - body < 16
-                || u16_at(bytes, body) != 1
-                || u16_at(bytes, body + 2) != 1
-                || u16_at(bytes, body + 14) != 16
-            {
+            if end - body < 16 || u16_at(bytes, body) != 1 || u16_at(bytes, body + 2) != 1 || u16_at(bytes, body + 14) != 16 {
                 return Err(bad("not PCM, mono, 16-bit"));
             }
             rate = Some(u32_at(bytes, body + 4));
         } else if id == b"data" {
             let rate = rate.ok_or_else(|| bad("data before fmt"))?;
-            let samples = bytes[body..end]
-                .chunks_exact(2)
-                .map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0)
-                .collect();
+            let samples = bytes[body..end].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0).collect();
             return Ok((samples, rate));
         }
         at = body + len + (len & 1);
@@ -83,13 +73,8 @@ pub fn peaks(samples: &[f32], rate: u32, per_second: u32) -> Vec<u8> {
     let n = (samples.len() as f64 / step).ceil() as usize;
     (0..n)
         .map(|i| {
-            let (a, b) = (
-                ((i as f64) * step).round() as usize,
-                (((i + 1) as f64) * step).round().min(samples.len() as f64) as usize,
-            );
-            let top = samples[a.min(b)..b]
-                .iter()
-                .fold(0f32, |m, s| m.max(s.abs()));
+            let (a, b) = (((i as f64) * step).round() as usize, (((i + 1) as f64) * step).round().min(samples.len() as f64) as usize);
+            let top = samples[a.min(b)..b].iter().fold(0f32, |m, s| m.max(s.abs()));
             (top.min(1.0) * 255.0).round() as u8
         })
         .collect()

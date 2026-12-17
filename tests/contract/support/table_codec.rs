@@ -20,25 +20,15 @@ impl Codec for TableCodec {
 }
 
 /// The game message inside a relay Send frame, if it is one.
-pub fn sent_message(
-    codec: &TableCodec,
-    frame: &letsdubit_protocol::ClientFrame,
-) -> Option<(letsdubit_protocol::Route, GameMessage)> {
+pub fn sent_message(codec: &TableCodec, frame: &letsdubit_protocol::ClientFrame) -> Option<(letsdubit_protocol::Route, GameMessage)> {
     use letsdubit_protocol::{ClientFrame, Payload};
-    let ClientFrame::Send { to, payload } = frame else {
-        return None;
-    };
-    let Ok(Payload::Message(bytes)) = Payload::decode(payload) else {
-        return None;
-    };
+    let ClientFrame::Send { to, payload } = frame else { return None };
+    let Ok(Payload::Message(bytes)) = Payload::decode(payload) else { return None };
     Some((*to, codec.decode(&bytes)?))
 }
 
 /// A relay Deliver frame carrying a game message.
 pub fn deliver(codec: &TableCodec, from: u32, m: &GameMessage) -> letsdubit_protocol::RelayFrame {
     use letsdubit_protocol::{Payload, RelayFrame};
-    RelayFrame::Deliver {
-        from,
-        payload: Payload::Message(codec.encode(m)).encode(),
-    }
+    RelayFrame::Deliver { from, payload: Payload::Message(codec.encode(m)).encode() }
 }

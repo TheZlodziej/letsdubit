@@ -36,9 +36,7 @@ pub const LINE_MIN_MS: u64 = 200;
 
 /// Character colours in the order Add hands them out: the canvas's inks first
 /// (between their light and dark values, so they read on both), then four more.
-pub const PALETTE: [&str; 8] = [
-    "#9270ED", "#E6579F", "#2FBAA4", "#EC8443", "#4F8EF7", "#3FB950", "#D29922", "#E5534B",
-];
+pub const PALETTE: [&str; 8] = ["#9270ED", "#E6579F", "#2FBAA4", "#EC8443", "#4F8EF7", "#3FB950", "#D29922", "#E5534B"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScriptError {
@@ -108,10 +106,7 @@ pub fn check_script(script: &Script, length_ms: u64) -> Result<Script, ScriptErr
             return Err(ScriptError::SameId);
         }
         line_ids.push(&l.id);
-        if l.character
-            .as_deref()
-            .is_some_and(|c| !character_ids.contains(&c))
-        {
+        if l.character.as_deref().is_some_and(|c| !character_ids.contains(&c)) {
             return Err(ScriptError::UnknownCharacter(i));
         }
         if l.end_ms < l.start_ms + LINE_MIN_MS {
@@ -134,31 +129,11 @@ pub fn check_script(script: &Script, length_ms: u64) -> Result<Script, ScriptErr
 /// The next character Add makes: "Character N" (the first free N) with the
 /// first palette colour not in use (cycling once all are taken).
 pub fn next_character(script: &Script, id: String) -> Character {
-    let taken = |n: &str| {
-        script
-            .characters
-            .iter()
-            .any(|c| c.name.eq_ignore_ascii_case(n))
-    };
-    let name = (1..)
-        .map(|n| format!("Character {n}"))
-        .find(|n| !taken(n))
-        .unwrap_or_default();
-    let used = |p: &&str| {
-        script
-            .characters
-            .iter()
-            .any(|c| c.colour.eq_ignore_ascii_case(p))
-    };
-    let colour = PALETTE
-        .iter()
-        .find(|p| !used(p))
-        .unwrap_or(&PALETTE[script.characters.len() % PALETTE.len()]);
-    Character {
-        id,
-        name,
-        colour: colour.to_string(),
-    }
+    let taken = |n: &str| script.characters.iter().any(|c| c.name.eq_ignore_ascii_case(n));
+    let name = (1..).map(|n| format!("Character {n}")).find(|n| !taken(n)).unwrap_or_default();
+    let used = |p: &&str| script.characters.iter().any(|c| c.colour.eq_ignore_ascii_case(p));
+    let colour = PALETTE.iter().find(|p| !used(p)).unwrap_or(&PALETTE[script.characters.len() % PALETTE.len()]);
+    Character { id, name, colour: colour.to_string() }
 }
 
 #[derive(Debug)]
@@ -172,18 +147,8 @@ pub enum SaveScriptError {
 }
 
 /// Checks and saves the script, and marks the project edited.
-pub fn save_script(
-    store: &impl ProjectStore,
-    clock: &impl Clock,
-    id: &str,
-    script: &Script,
-) -> Result<Script, SaveScriptError> {
-    let mut p = store
-        .list()
-        .map_err(SaveScriptError::Io)?
-        .into_iter()
-        .find(|p| p.id == id)
-        .ok_or(SaveScriptError::Gone)?;
+pub fn save_script(store: &impl ProjectStore, clock: &impl Clock, id: &str, script: &Script) -> Result<Script, SaveScriptError> {
+    let mut p = store.list().map_err(SaveScriptError::Io)?.into_iter().find(|p| p.id == id).ok_or(SaveScriptError::Gone)?;
     let length = match (p.state, p.length_ms) {
         (ProjectState::Ready, Some(l)) => l,
         _ => return Err(SaveScriptError::NotReady),
@@ -200,126 +165,39 @@ mod tests {
     use super::*;
 
     fn ch(id: &str, name: &str) -> Character {
-        Character {
-            id: id.into(),
-            name: name.into(),
-            colour: "#4f8ef7".into(),
-        }
+        Character { id: id.into(), name: name.into(), colour: "#4f8ef7".into() }
     }
     fn line(id: &str, who: Option<&str>, a: u64, b: u64) -> Line {
-        Line {
-            id: id.into(),
-            character: who.map(Into::into),
-            start_ms: a,
-            end_ms: b,
-            text: " Hi ".into(),
-        }
+        Line { id: id.into(), character: who.map(Into::into), start_ms: a, end_ms: b, text: " Hi ".into() }
     }
 
     #[test]
     fn a_good_script_is_tidied_and_sorted() {
-        let s = Script {
-            characters: vec![ch("a", " Captain ")],
-            lines: vec![
-                line("2", Some("a"), 5000, 7000),
-                line("1", None, 1000, 2000),
-            ],
-        };
+        let s = Script { characters: vec![ch("a", " Captain ")], lines: vec![line("2", Some("a"), 5000, 7000), line("1", None, 1000, 2000)] };
         let out = check_script(&s, 10_000).unwrap();
         assert_eq!(out.characters[0].name, "Captain");
         assert_eq!(out.characters[0].colour, "#4F8EF7");
-        assert_eq!(
-            out.lines.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(),
-            ["1", "2"]
-        );
+        assert_eq!(out.lines.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), ["1", "2"]);
         assert_eq!(out.lines[0].text, "Hi");
     }
 
     #[test]
     fn bad_scripts_say_what_is_wrong() {
-        let ok = |c: Vec<Character>, l: Vec<Line>| {
-            check_script(
-                &Script {
-                    characters: c,
-                    lines: l,
-                },
-                10_000,
-            )
-        };
-        assert_eq!(
-            ok(vec![ch("a", "  ")], vec![]),
-            Err(ScriptError::NameEmpty(0))
-        );
-        assert_eq!(
-            ok(vec![ch("a", &"x".repeat(41))], vec![]),
-            Err(ScriptError::NameTooLong(0))
-        );
-        assert_eq!(
-            ok(vec![ch("a", "A\tB")], vec![]),
-            Err(ScriptError::NameControl(0))
-        );
-        assert_eq!(
-            ok(vec![ch("a", "Cap"), ch("b", "cap")], vec![]),
-            Err(ScriptError::NameTaken(1))
-        );
-        assert_eq!(
-            ok(
-                vec![Character {
-                    colour: "red".into(),
-                    ..ch("a", "A")
-                }],
-                vec![]
-            ),
-            Err(ScriptError::Colour(0))
-        );
-        assert_eq!(
-            ok(vec![ch("a", "A"), ch("a", "B")], vec![]),
-            Err(ScriptError::SameId)
-        );
-        assert_eq!(
-            ok(vec![], vec![line("1", Some("x"), 0, 1000)]),
-            Err(ScriptError::UnknownCharacter(0))
-        );
-        assert_eq!(
-            ok(vec![], vec![line("1", None, 1000, 1000)]),
-            Err(ScriptError::TooShort(0))
-        );
-        assert_eq!(
-            ok(vec![], vec![line("1", None, 1000, 1199)]),
-            Err(ScriptError::TooShort(0))
-        );
-        assert_eq!(
-            ok(vec![], vec![line("1", None, 9000, 10_001)]),
-            Err(ScriptError::PastEnd(0))
-        );
-        assert_eq!(
-            ok(
-                vec![],
-                vec![Line {
-                    text: "x".repeat(501),
-                    ..line("1", None, 0, 1000)
-                }]
-            ),
-            Err(ScriptError::TextTooLong(0))
-        );
-        assert_eq!(
-            ok(
-                vec![],
-                vec![line("1", None, 0, 1000), line("1", None, 0, 1000)]
-            ),
-            Err(ScriptError::SameId)
-        );
-        assert!(
-            ok(
-                vec![],
-                vec![line("1", None, 0, 1000), line("2", None, 500, 1500)]
-            )
-            .is_ok(),
-            "lines may overlap"
-        );
-        let many = (0..41)
-            .map(|i| ch(&i.to_string(), &format!("C{i}")))
-            .collect();
+        let ok = |c: Vec<Character>, l: Vec<Line>| check_script(&Script { characters: c, lines: l }, 10_000);
+        assert_eq!(ok(vec![ch("a", "  ")], vec![]), Err(ScriptError::NameEmpty(0)));
+        assert_eq!(ok(vec![ch("a", &"x".repeat(41))], vec![]), Err(ScriptError::NameTooLong(0)));
+        assert_eq!(ok(vec![ch("a", "A\tB")], vec![]), Err(ScriptError::NameControl(0)));
+        assert_eq!(ok(vec![ch("a", "Cap"), ch("b", "cap")], vec![]), Err(ScriptError::NameTaken(1)));
+        assert_eq!(ok(vec![Character { colour: "red".into(), ..ch("a", "A") }], vec![]), Err(ScriptError::Colour(0)));
+        assert_eq!(ok(vec![ch("a", "A"), ch("a", "B")], vec![]), Err(ScriptError::SameId));
+        assert_eq!(ok(vec![], vec![line("1", Some("x"), 0, 1000)]), Err(ScriptError::UnknownCharacter(0)));
+        assert_eq!(ok(vec![], vec![line("1", None, 1000, 1000)]), Err(ScriptError::TooShort(0)));
+        assert_eq!(ok(vec![], vec![line("1", None, 1000, 1199)]), Err(ScriptError::TooShort(0)));
+        assert_eq!(ok(vec![], vec![line("1", None, 9000, 10_001)]), Err(ScriptError::PastEnd(0)));
+        assert_eq!(ok(vec![], vec![Line { text: "x".repeat(501), ..line("1", None, 0, 1000) }]), Err(ScriptError::TextTooLong(0)));
+        assert_eq!(ok(vec![], vec![line("1", None, 0, 1000), line("1", None, 0, 1000)]), Err(ScriptError::SameId));
+        assert!(ok(vec![], vec![line("1", None, 0, 1000), line("2", None, 500, 1500)]).is_ok(), "lines may overlap");
+        let many = (0..41).map(|i| ch(&i.to_string(), &format!("C{i}"))).collect();
         assert_eq!(ok(many, vec![]), Err(ScriptError::TooManyCharacters));
     }
 
@@ -327,20 +205,10 @@ mod tests {
     fn add_character_picks_a_free_name_and_colour() {
         let mut s = Script::default();
         let a = next_character(&s, "a".into());
-        assert_eq!(
-            (a.name.as_str(), a.colour.as_str()),
-            ("Character 1", PALETTE[0])
-        );
+        assert_eq!((a.name.as_str(), a.colour.as_str()), ("Character 1", PALETTE[0]));
         s.characters.push(a);
-        s.characters.push(Character {
-            id: "b".into(),
-            name: "character 3".into(),
-            colour: PALETTE[2].to_lowercase(),
-        });
+        s.characters.push(Character { id: "b".into(), name: "character 3".into(), colour: PALETTE[2].to_lowercase() });
         let c = next_character(&s, "c".into());
-        assert_eq!(
-            (c.name.as_str(), c.colour.as_str()),
-            ("Character 2", PALETTE[1])
-        );
+        assert_eq!((c.name.as_str(), c.colour.as_str()), ("Character 2", PALETTE[1]));
     }
 }

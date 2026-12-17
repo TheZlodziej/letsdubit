@@ -39,13 +39,7 @@ impl From<Profile> for ProfileDto {
             Theme::Light => "light",
             Theme::Dark => "dark",
         };
-        Self {
-            name: p.name,
-            relay_url: p.relay_url,
-            web_url: p.web_url,
-            theme,
-            install_id: p.install_id,
-        }
+        Self { name: p.name, relay_url: p.relay_url, web_url: p.web_url, theme, install_id: p.install_id }
     }
 }
 
@@ -91,22 +85,8 @@ impl ProjectDto {
             Unreadable => "unreadable",
             Unfinished => "unfinished",
         };
-        Self {
-            id: p.id.clone(),
-            name: p.name.clone(),
-            length_ms: p.length_ms,
-            edited_ms: p.edited_ms,
-            state,
-            percent,
-            characters: None,
-            lines: None,
-            step: None,
-            error: None,
-            clip: p.clip.as_ref().map(|c| ClipDto {
-                source_ms: c.source_ms,
-                parts: c.parts.iter().map(|&(a, b)| [a, b]).collect(),
-            }),
-        }
+        Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent, characters: None, lines: None, step: None, error: None,
+            clip: p.clip.as_ref().map(|c| ClipDto { source_ms: c.source_ms, parts: c.parts.iter().map(|&(a, b)| [a, b]).collect() }) }
     }
 
     pub fn with_error(mut self, error: Option<String>) -> Self {
@@ -152,26 +132,8 @@ pub struct ScriptDto {
 impl From<&Script> for ScriptDto {
     fn from(s: &Script) -> Self {
         Self {
-            characters: s
-                .characters
-                .iter()
-                .map(|c| CharacterDto {
-                    id: c.id.clone(),
-                    name: c.name.clone(),
-                    colour: c.colour.clone(),
-                })
-                .collect(),
-            lines: s
-                .lines
-                .iter()
-                .map(|l| LineDto {
-                    id: l.id.clone(),
-                    character: l.character.clone(),
-                    start_ms: l.start_ms,
-                    end_ms: l.end_ms,
-                    text: l.text.clone(),
-                })
-                .collect(),
+            characters: s.characters.iter().map(|c| CharacterDto { id: c.id.clone(), name: c.name.clone(), colour: c.colour.clone() }).collect(),
+            lines: s.lines.iter().map(|l| LineDto { id: l.id.clone(), character: l.character.clone(), start_ms: l.start_ms, end_ms: l.end_ms, text: l.text.clone() }).collect(),
         }
     }
 }
@@ -179,26 +141,8 @@ impl From<&Script> for ScriptDto {
 impl From<ScriptDto> for Script {
     fn from(s: ScriptDto) -> Self {
         Self {
-            characters: s
-                .characters
-                .into_iter()
-                .map(|c| Character {
-                    id: c.id,
-                    name: c.name,
-                    colour: c.colour,
-                })
-                .collect(),
-            lines: s
-                .lines
-                .into_iter()
-                .map(|l| Line {
-                    id: l.id,
-                    character: l.character,
-                    start_ms: l.start_ms,
-                    end_ms: l.end_ms,
-                    text: l.text,
-                })
-                .collect(),
+            characters: s.characters.into_iter().map(|c| Character { id: c.id, name: c.name, colour: c.colour }).collect(),
+            lines: s.lines.into_iter().map(|l| Line { id: l.id, character: l.character, start_ms: l.start_ms, end_ms: l.end_ms, text: l.text }).collect(),
         }
     }
 }
@@ -218,13 +162,7 @@ impl From<&letsdubit_core::take::LineTake> for LineTakeDto {
         use letsdubit_core::take::LineState::*;
         Self {
             line: t.line.clone(),
-            state: match t.state {
-                Todo => "todo",
-                Recorded => "recorded",
-                Kept => "kept",
-                Later => "later",
-                Moved => "moved",
-            },
+            state: match t.state { Todo => "todo", Recorded => "recorded", Kept => "kept", Later => "later", Moved => "moved" },
             start_ms: t.take.as_ref().map(|t| t.start_ms),
             offset_ms: t.take.as_ref().map_or(0, |t| t.offset_ms),
         }

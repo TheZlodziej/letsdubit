@@ -1,14 +1,10 @@
 //! DUB-7: downloading the speech model and finding lines when a project is made, with fake tools.
 
 use letsdubit_core::detect::{Turn, Word};
-use letsdubit_core::ports::{
-    Clock, Downloader, Media, Progress, ProjectStore, Speakers, SpeechToText,
-};
+use letsdubit_core::ports::{Clock, Downloader, Media, Progress, ProjectStore, Speakers, SpeechToText};
 use letsdubit_core::project::{Project, ProjectState};
 use letsdubit_core::script::Script;
-use letsdubit_core::speech::{
-    DetectError, Hints, MODEL, Step, choose, download_model, find_and_save, missing,
-};
+use letsdubit_core::speech::{choose, download_model, find_and_save, missing, DetectError, Hints, Step, MODEL};
 use std::cell::RefCell;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -28,58 +24,28 @@ struct Disk {
 }
 impl Disk {
     fn new(dir: &Path) -> Self {
-        Disk {
-            dir: dir.into(),
-            states: RefCell::default(),
-            script: RefCell::default(),
-        }
+        Disk { dir: dir.into(), states: RefCell::default(), script: RefCell::default() }
     }
 }
 fn project(state: ProjectState) -> Project {
-    Project {
-        id: "p".into(),
-        name: "Pilot".into(),
-        source: "a.mp4".into(),
-        video: "p/original.mp4".into(),
-        state,
-        length_ms: Some(10_000),
-        edited_ms: 0,
-        link: None,
-        clip: None,
-    }
+    Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), state, length_ms: Some(10_000), edited_ms: 0, link: None, clip: None }
 }
 struct Now;
 impl Clock for Now {
-    fn now_ms(&self) -> u64 {
-        5
-    }
+    fn now_ms(&self) -> u64 { 5 }
 }
 impl ProjectStore for Disk {
-    fn list(&self) -> io::Result<Vec<Project>> {
-        unreachable!()
-    }
-    fn swap_proxy(&self, _: &str, _: &Path) -> io::Result<()> {
-        unreachable!()
-    }
+    fn list(&self) -> io::Result<Vec<Project>> { unreachable!() }
+    fn swap_proxy(&self, _: &str, _: &Path) -> io::Result<()> { unreachable!() }
     fn save(&self, p: &Project) -> io::Result<()> {
         self.states.borrow_mut().push(p.state);
         Ok(())
     }
-    fn remove(&self, _: &str) -> io::Result<()> {
-        Ok(())
-    }
-    fn copy_in(&self, _: &str, _: &Path) -> io::Result<PathBuf> {
-        unreachable!()
-    }
-    fn proxy_path(&self, _: &str) -> PathBuf {
-        self.dir.join("proxy.mp4")
-    }
-    fn cache_path(&self, _: &str, name: &str) -> PathBuf {
-        self.dir.join(name)
-    }
-    fn load_script(&self, _: &str) -> io::Result<Script> {
-        Ok(Script::default())
-    }
+    fn remove(&self, _: &str) -> io::Result<()> { Ok(()) }
+    fn copy_in(&self, _: &str, _: &Path) -> io::Result<PathBuf> { unreachable!() }
+    fn proxy_path(&self, _: &str) -> PathBuf { self.dir.join("proxy.mp4") }
+    fn cache_path(&self, _: &str, name: &str) -> PathBuf { self.dir.join(name) }
+    fn load_script(&self, _: &str) -> io::Result<Script> { Ok(Script::default()) }
     fn save_script(&self, _: &str, s: &Script) -> io::Result<()> {
         *self.script.borrow_mut() = Some(s.clone());
         Ok(())
@@ -89,27 +55,11 @@ impl ProjectStore for Disk {
 #[derive(Default)]
 struct Ffmpeg(RefCell<u32>);
 impl Media for Ffmpeg {
-    fn available(&self) -> bool {
-        true
-    }
-    fn length_ms(&self, _: &Path) -> Option<u64> {
-        None
-    }
-    fn make_proxy(
-        &self,
-        _: &Path,
-        _: &Path,
-        _: &[(u64, u64)],
-        _: &mut dyn FnMut(u8),
-    ) -> io::Result<()> {
-        Ok(())
-    }
-    fn picture(&self, _: &Path, _: u64, _: &Path) -> io::Result<()> {
-        Ok(())
-    }
-    fn waveform(&self, _: &Path, _: u32, _: &Path) -> io::Result<()> {
-        Ok(())
-    }
+    fn available(&self) -> bool { true }
+    fn length_ms(&self, _: &Path) -> Option<u64> { None }
+    fn make_proxy(&self, _: &Path, _: &Path, _: &[(u64, u64)], _: &mut dyn FnMut(u8)) -> io::Result<()> { Ok(()) }
+    fn picture(&self, _: &Path, _: u64, _: &Path) -> io::Result<()> { Ok(()) }
+    fn waveform(&self, _: &Path, _: u32, _: &Path) -> io::Result<()> { Ok(()) }
     fn speech(&self, video: &Path, out: &Path) -> io::Result<()> {
         assert!(video.ends_with("proxy.mp4"));
         *self.0.borrow_mut() += 1;
@@ -119,33 +69,16 @@ impl Media for Ffmpeg {
 
 struct Whisper(RefCell<Option<String>>);
 impl SpeechToText for Whisper {
-    fn words(
-        &self,
-        wav: &Path,
-        language: Option<&str>,
-        progress: Progress,
-    ) -> io::Result<Vec<Word>> {
+    fn words(&self, wav: &Path, language: Option<&str>, progress: Progress) -> io::Result<Vec<Word>> {
         assert!(wav.ends_with("speech.wav"));
         *self.0.borrow_mut() = language.map(String::from);
         if !progress(50) {
             return Err(io::Error::new(io::ErrorKind::Interrupted, "stopped"));
         }
         Ok(vec![
-            Word {
-                start_ms: 1000,
-                end_ms: 1500,
-                text: "Hold".into(),
-            },
-            Word {
-                start_ms: 1500,
-                end_ms: 2000,
-                text: "on.".into(),
-            },
-            Word {
-                start_ms: 2200,
-                end_ms: 2600,
-                text: "No!".into(),
-            },
+            Word { start_ms: 1000, end_ms: 1500, text: "Hold".into() },
+            Word { start_ms: 1500, end_ms: 2000, text: "on.".into() },
+            Word { start_ms: 2200, end_ms: 2600, text: "No!".into() },
         ])
     }
 }
@@ -155,18 +88,7 @@ impl Speakers for Voices {
     fn turns(&self, _: &Path, count: Option<u32>, progress: Progress) -> io::Result<Vec<Turn>> {
         *self.0.borrow_mut() = count;
         progress(100);
-        Ok(vec![
-            Turn {
-                start_ms: 900,
-                end_ms: 2100,
-                speaker: 1,
-            },
-            Turn {
-                start_ms: 2100,
-                end_ms: 2700,
-                speaker: 0,
-            },
-        ])
+        Ok(vec![Turn { start_ms: 900, end_ms: 2100, speaker: 1 }, Turn { start_ms: 2100, end_ms: 2700, speaker: 0 }])
     }
 }
 
@@ -186,36 +108,11 @@ fn found_lines_get_a_second_more_on_each_side() {
     let models = dir.join("models");
     with_model(&models);
     let disk = Disk::new(&dir);
-    let (ffmpeg, whisper, voices) = (
-        Ffmpeg::default(),
-        Whisper(RefCell::new(None)),
-        Voices(RefCell::new(None)),
-    );
-    let hints = Hints {
-        characters: Some(2),
-        language: Some("en".into()),
-        skip: false,
-    };
-    find_and_save(
-        &disk,
-        &ffmpeg,
-        &whisper,
-        &voices,
-        &Now,
-        &models,
-        project(ProjectState::Ready),
-        &hints,
-        &mut |_, _| true,
-    )
-    .unwrap();
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
+    let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
+    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
     let s = disk.script.borrow().clone().unwrap();
-    assert_eq!(
-        s.lines
-            .iter()
-            .map(|l| (l.text.as_str(), l.start_ms, l.end_ms))
-            .collect::<Vec<_>>(),
-        [("Hold on.", 0, 3000), ("No!", 1200, 3600)]
-    );
+    assert_eq!(s.lines.iter().map(|l| (l.text.as_str(), l.start_ms, l.end_ms)).collect::<Vec<_>>(), [("Hold on.", 0, 3000), ("No!", 1200, 3600)]);
 }
 
 #[test]
@@ -224,140 +121,37 @@ fn a_new_project_finds_its_characters_and_lines_saves_them_and_is_ready() {
     let models = dir.join("models");
     with_model(&models);
     let disk = Disk::new(&dir);
-    let (ffmpeg, whisper, voices) = (
-        Ffmpeg::default(),
-        Whisper(RefCell::new(None)),
-        Voices(RefCell::new(None)),
-    );
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
     let mut steps = Vec::new();
-    let hints = Hints {
-        characters: Some(2),
-        language: Some("en".into()),
-        skip: false,
-    };
-    let p = find_and_save(
-        &disk,
-        &ffmpeg,
-        &whisper,
-        &voices,
-        &Now,
-        &models,
-        project(ProjectState::Ready),
-        &hints,
-        &mut |st, n| {
-            steps.push((st, n));
-            true
-        },
-    )
-    .unwrap();
+    let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
+    let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |st, n| { steps.push((st, n)); true }).unwrap();
     assert_eq!((p.state, p.edited_ms), (ProjectState::Ready, 5));
-    assert_eq!(
-        *disk.states.borrow(),
-        [ProjectState::Finding, ProjectState::Ready]
-    );
+    assert_eq!(*disk.states.borrow(), [ProjectState::Finding, ProjectState::Ready]);
     let s = disk.script.borrow().clone().unwrap();
-    assert_eq!(
-        s.characters
-            .iter()
-            .map(|c| c.name.as_str())
-            .collect::<Vec<_>>(),
-        ["Person 1", "Person 2"]
-    );
-    assert_eq!(
-        s.lines
-            .iter()
-            .map(|l| (l.character.as_deref(), l.text.as_str()))
-            .collect::<Vec<_>>(),
-        [(Some("v1"), "Hold on."), (Some("v2"), "No!")]
-    );
-    assert_eq!(
-        (whisper.0.borrow().as_deref(), *voices.0.borrow()),
-        (Some("en"), Some(2))
-    );
-    assert_eq!(
-        steps.iter().map(|s| s.0).fold(Vec::new(), |mut v, s| {
-            if v.last() != Some(&s) {
-                v.push(s)
-            }
-            v
-        }),
-        [Step::Sound, Step::Words, Step::Voices, Step::Group]
-    );
+    assert_eq!(s.characters.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Person 1", "Person 2"]);
+    assert_eq!(s.lines.iter().map(|l| (l.character.as_deref(), l.text.as_str())).collect::<Vec<_>>(), [(Some("v1"), "Hold on."), (Some("v2"), "No!")]);
+    assert_eq!((whisper.0.borrow().as_deref(), *voices.0.borrow()), (Some("en"), Some(2)));
+    assert_eq!(steps.iter().map(|s| s.0).fold(Vec::new(), |mut v, s| { if v.last() != Some(&s) { v.push(s) } v }), [Step::Sound, Step::Words, Step::Voices, Step::Group]);
     // The sound is made once and kept.
-    find_and_save(
-        &disk,
-        &ffmpeg,
-        &whisper,
-        &voices,
-        &Now,
-        &models,
-        project(ProjectState::Ready),
-        &Hints::default(),
-        &mut |_, _| true,
-    )
-    .unwrap();
-    assert_eq!(
-        (
-            *ffmpeg.0.borrow(),
-            whisper.0.borrow().clone(),
-            *voices.0.borrow()
-        ),
-        (1, None, None)
-    );
+    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true).unwrap();
+    assert_eq!((*ffmpeg.0.borrow(), whisper.0.borrow().clone(), *voices.0.borrow()), (1, None, None));
 }
 
 #[test]
 fn it_needs_the_model_and_the_playback_copy_and_a_stop_leaves_the_project_unfinished() {
     let dir = temp("refuse");
     let models = dir.join("models");
-    let (ffmpeg, whisper, voices) = (
-        Ffmpeg::default(),
-        Whisper(RefCell::new(None)),
-        Voices(RefCell::new(None)),
-    );
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
     let disk = Disk::new(&dir);
-    let r = find_and_save(
-        &disk,
-        &ffmpeg,
-        &whisper,
-        &voices,
-        &Now,
-        &models,
-        project(ProjectState::Ready),
-        &Hints::default(),
-        &mut |_, _| true,
-    );
+    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true);
     assert!(matches!(r, Err(DetectError::NoModel)), "{r:?}");
     with_model(&models);
-    let r = find_and_save(
-        &disk,
-        &ffmpeg,
-        &whisper,
-        &voices,
-        &Now,
-        &models,
-        project(ProjectState::Copying),
-        &Hints::default(),
-        &mut |_, _| true,
-    );
+    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Copying), &Hints::default(), &mut |_, _| true);
     assert!(matches!(r, Err(DetectError::NotReady)), "{r:?}");
     assert!(disk.states.borrow().is_empty(), "a refusal changes nothing");
-    let r = find_and_save(
-        &disk,
-        &ffmpeg,
-        &whisper,
-        &voices,
-        &Now,
-        &models,
-        project(ProjectState::Ready),
-        &Hints::default(),
-        &mut |st, _| st != Step::Words,
-    );
+    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |st, _| st != Step::Words);
     assert!(matches!(r, Err(DetectError::Stopped)), "{r:?}");
-    assert_eq!(
-        *disk.states.borrow(),
-        [ProjectState::Finding, ProjectState::Unfinished]
-    );
+    assert_eq!(*disk.states.borrow(), [ProjectState::Finding, ProjectState::Unfinished]);
     assert!(disk.script.borrow().is_none());
 }
 
@@ -365,31 +159,16 @@ fn it_needs_the_model_and_the_playback_copy_and_a_stop_leaves_the_project_unfini
 fn a_video_where_nobody_speaks_is_ready_with_no_lines() {
     struct Quiet;
     impl SpeechToText for Quiet {
-        fn words(&self, _: &Path, _: Option<&str>, _: Progress) -> io::Result<Vec<Word>> {
-            Ok(vec![])
-        }
+        fn words(&self, _: &Path, _: Option<&str>, _: Progress) -> io::Result<Vec<Word>> { Ok(vec![]) }
     }
     impl Speakers for Quiet {
-        fn turns(&self, _: &Path, _: Option<u32>, _: Progress) -> io::Result<Vec<Turn>> {
-            Ok(vec![])
-        }
+        fn turns(&self, _: &Path, _: Option<u32>, _: Progress) -> io::Result<Vec<Turn>> { Ok(vec![]) }
     }
     let dir = temp("quiet");
     let models = dir.join("models");
     with_model(&models);
     let disk = Disk::new(&dir);
-    let p = find_and_save(
-        &disk,
-        &Ffmpeg::default(),
-        &Quiet,
-        &Quiet,
-        &Now,
-        &models,
-        project(ProjectState::Ready),
-        &Hints::default(),
-        &mut |_, _| true,
-    )
-    .unwrap();
+    let p = find_and_save(&disk, &Ffmpeg::default(), &Quiet, &Quiet, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true).unwrap();
     assert_eq!(p.state, ProjectState::Ready);
     assert_eq!(disk.script.borrow().clone().unwrap(), Script::default());
 }
@@ -399,12 +178,7 @@ struct Net {
     fail: Option<&'static str>,
 }
 impl Downloader for Net {
-    fn fetch(
-        &self,
-        url: &str,
-        out: &Path,
-        progress: &mut dyn FnMut(u64, u64) -> bool,
-    ) -> io::Result<()> {
+    fn fetch(&self, url: &str, out: &Path, progress: &mut dyn FnMut(u64, u64) -> bool) -> io::Result<()> {
         if self.fail.is_some_and(|f| url.contains(f)) {
             return Err(io::Error::other("offline"));
         }
@@ -424,35 +198,17 @@ impl Downloader for Net {
 #[test]
 fn the_model_downloads_once_and_a_failed_file_is_fetched_again() {
     let dir = temp("download");
-    let net = Net {
-        got: RefCell::new(vec![]),
-        fail: Some("campplus"),
-    };
+    let net = Net { got: RefCell::new(vec![]), fail: Some("campplus") };
     choose(&dir, "large-v3-turbo").unwrap();
     let mut seen = Vec::new();
-    assert!(
-        download_model(&net, &dir, &mut |n| {
-            seen.push(n);
-            true
-        })
-        .is_err()
-    );
-    assert_eq!(
-        missing(&dir).iter().map(|f| f.path).collect::<Vec<_>>(),
-        [MODEL[2].path]
-    );
+    assert!(download_model(&net, &dir, &mut |n| { seen.push(n); true }).is_err());
+    assert_eq!(missing(&dir).iter().map(|f| f.path).collect::<Vec<_>>(), [MODEL[2].path]);
     assert!(seen.windows(2).all(|w| w[0] <= w[1]) && !seen.is_empty());
-    let net = Net {
-        got: RefCell::new(vec![]),
-        fail: None,
-    };
+    let net = Net { got: RefCell::new(vec![]), fail: None };
     download_model(&net, &dir, &mut |_| true).unwrap();
     assert_eq!(*net.got.borrow(), [MODEL[2].url]);
     assert!(missing(&dir).is_empty());
-    assert!(
-        !dir.join("sherpa-onnx-pyannote-segmentation-3-0.tar.bz2.part")
-            .exists()
-    );
+    assert!(!dir.join("sherpa-onnx-pyannote-segmentation-3-0.tar.bz2.part").exists());
 }
 
 /// Jakub, 16 Dec: "Add an option to skip automatic generation (Automatic subs enabled by default)".
@@ -460,40 +216,12 @@ fn the_model_downloads_once_and_a_failed_file_is_fetched_again() {
 fn skipping_finds_nothing_needs_no_model_and_the_project_is_ready() {
     let dir = temp("skip");
     let models = dir.join("models");
-    let (ffmpeg, whisper, voices) = (
-        Ffmpeg::default(),
-        Whisper(RefCell::new(None)),
-        Voices(RefCell::new(None)),
-    );
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
     let disk = Disk::new(&dir);
-    assert!(
-        !Hints::default().skip,
-        "finding lines is on unless turned off"
-    );
-    let hints = Hints {
-        skip: true,
-        ..Hints::default()
-    };
-    let p = find_and_save(
-        &disk,
-        &ffmpeg,
-        &whisper,
-        &voices,
-        &Now,
-        &models,
-        project(ProjectState::Ready),
-        &hints,
-        &mut |_, _| panic!("nothing is found"),
-    )
-    .unwrap();
+    assert!(!Hints::default().skip, "finding lines is on unless turned off");
+    let hints = Hints { skip: true, ..Hints::default() };
+    let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |_, _| panic!("nothing is found")).unwrap();
     assert_eq!(p.state, ProjectState::Ready);
-    assert_eq!(
-        (
-            *ffmpeg.0.borrow(),
-            whisper.0.borrow().clone(),
-            *voices.0.borrow()
-        ),
-        (0, None, None)
-    );
+    assert_eq!((*ffmpeg.0.borrow(), whisper.0.borrow().clone(), *voices.0.borrow()), (0, None, None));
     assert!(disk.states.borrow().is_empty());
 }
