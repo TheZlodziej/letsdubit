@@ -59,7 +59,7 @@ export function PlayerLobby({ view, mic, onAgain, onLeave }: { view: PlayerView;
               ))}
         </main>
         <aside className="lobby-side" aria-label="Lobby">
-          <div className="phd"><span>You play</span><ConnectionStatus connection={playerConnection(view)} /></div>
+          <div className="phd"><span>You play</span>{view.code && <ConnectionStatus connection={playerConnection(view)} />}</div>
           {mine.length
             ? <ul aria-label="Your characters" style={{ listStyle: "none", margin: 0, padding: "6px 0", borderBottom: "1px solid var(--line)" }}>
                 {mine.map((r, i) => {

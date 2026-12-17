@@ -322,7 +322,8 @@ export function LobbyScreen(props: Props) {
         <aside className="lobby-side" aria-label="Lobby">
           <div className="phd">
             <span>{!hosting ? "Host a party" : mode === "local" ? "Lobby" : "Lobby code"}</span>
-            {mode !== "alone" && hosting && <ConnectionStatus connection={hostConnection(view)} />}
+            {/* Only through a relay (Jakub, 17 Dec 21:26). */}
+            {mode === "online" && hosting && <ConnectionStatus connection={hostConnection(view)} />}
           </div>
           <div className="host-where">
               {props.onHosting && (

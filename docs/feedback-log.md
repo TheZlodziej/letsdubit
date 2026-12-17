@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 21:26, no connection status off the relay (DUB-31)
+
+- "lobby in local/singleplayer should not show connected status. only in online gameplay through relay.": the host's lobby shows it only when hosting Online, and a player's lobby only in a relay lobby (one with a code). Test: hosting-modes.test.tsx "a local lobby shows no connection status".
+
 ## 17 Dec 21:26 and 21:27, the next game, downloads, the host's preview and closing the lobby (DUB-31)
 
 - "When the host started new game the player's screen should also go to new game": End recording now ends recording for everyone (it used to only open Export), players go to Result and wait there, and the next Start recording takes them back to Record. The next game drops the last game's video for players and for anyone who joins later. Tests: result.test.tsx "Players' next game and downloads", export.test.tsx "End recording opens Export", core_player "the_next_game_drops_the_last_result", core_host "the_next_game_forgets_the_last_result".
