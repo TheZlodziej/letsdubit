@@ -1,7 +1,7 @@
 //! The speech model (downloaded once) and finding lines in a project's video.
 
 use crate::detect;
-use crate::ports::{Clock, Downloader, Media, ProjectStore, Sounds, Speakers, SpeechToText};
+use crate::ports::{Clock, Downloader, Media, ProjectStore, Speakers, SpeechToText};
 use crate::project::{Project, ProjectState};
 use crate::script::Script;
 use std::io;
@@ -17,9 +17,8 @@ pub struct ModelFile {
     pub archive: bool,
 }
 
-/// Whisper large-v3-turbo (Jakub picked the accurate one), pyannote segmentation, a CAM++ voice print
-/// and CED tiny, which hears laughs and sighs (DUB-30).
-pub const MODEL: [ModelFile; 4] = [
+/// Whisper large-v3-turbo (Jakub picked the accurate one), pyannote segmentation and a CAM++ voice print.
+pub const MODEL: [ModelFile; 3] = [
     ModelFile {
         path: "ggml-large-v3-turbo-q5_0.bin",
         url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
@@ -37,12 +36,6 @@ pub const MODEL: [ModelFile; 4] = [
         url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
         bytes: 29_596_979,
         archive: false,
-    },
-    ModelFile {
-        path: "sherpa-onnx-ced-tiny-audio-tagging-2024-04-19/model.int8.onnx",
-        url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/audio-tagging-models/sherpa-onnx-ced-tiny-audio-tagging-2024-04-19.tar.bz2",
-        bytes: 27_200_000,
-        archive: true,
     },
 ];
 
@@ -88,8 +81,7 @@ pub const STT: [SttModel; 3] = [
 ];
 
 /// Telling the voices apart: the same for every speech-to-text model.
-/// The files every model needs: voices, and laughs and sighs (DUB-30).
-const VOICE_FILES: [ModelFile; 3] = [MODEL[1], MODEL[2], MODEL[3]];
+const VOICE_FILES: [ModelFile; 2] = [MODEL[1], MODEL[2]];
 /// Models added from a file are copied here, and their ids start with this.
 const OWN: &str = "own";
 const OWN_ID: &str = "own:";
@@ -292,7 +284,6 @@ pub enum Step {
     Sound,
     Words,
     Voices,
-    Sounds,
     Group,
 }
 
@@ -319,7 +310,6 @@ pub fn find_and_save(
     media: &impl Media,
     stt: &impl SpeechToText,
     voices: &impl Speakers,
-    sounds: &impl Sounds,
     clock: &impl Clock,
     models: &Path,
     mut p: Project,
@@ -338,7 +328,7 @@ pub fn find_and_save(
     }
     p.state = ProjectState::Finding;
     store.save(&p).map_err(DetectError::Io)?;
-    let found = find(store, media, stt, voices, sounds, &p.id, length, hints, progress)
+    let found = find(store, media, stt, voices, &p.id, length, hints, progress)
         .and_then(|s| store.save_script(&p.id, &s).map_err(DetectError::Io));
     p.state = if found.is_ok() { ProjectState::Ready } else { ProjectState::Unfinished };
     p.edited_ms = clock.now_ms();
@@ -351,7 +341,6 @@ fn find(
     media: &impl Media,
     stt: &impl SpeechToText,
     voices: &impl Speakers,
-    sounds: &impl Sounds,
     id: &str,
     length: u64,
     hints: &Hints,
@@ -366,11 +355,12 @@ fn find(
     }
     let words = stt.words(&wav, hints.language.as_deref(), &mut |n| progress(Step::Words, n)).map_err(stopped)?;
     let turns = voices.turns(&wav, hints.characters, &mut |n| progress(Step::Voices, n)).map_err(stopped)?;
-    let heard = sounds.sounds(&wav, &mut |n| progress(Step::Sounds, n)).map_err(stopped)?;
     if !progress(Step::Group, 0) {
         return Err(DetectError::Stopped);
     }
-    let s = detect::pad(detect::script(&words, &turns, &heard, length), length);
+    // Laughs and sighs Whisper wrote down become lines of their own (DUB-30).
+    let (words, sounds) = detect::split_sounds(&words);
+    let s = detect::pad(detect::script(&words, &turns, &sounds, length), length);
     progress(Step::Group, 100);
     Ok(s)
 }
@@ -384,9 +374,6 @@ pub fn segmentation_model(models: &Path) -> PathBuf {
 }
 pub fn voice_model(models: &Path) -> PathBuf {
     models.join(MODEL[2].path)
-}
-pub fn sound_model(models: &Path) -> PathBuf {
-    models.join(MODEL[3].path)
 }
 
 #[cfg(test)]
@@ -475,7 +462,7 @@ mod model_tests {
         assert_eq!((own.name.as_str(), own.ready, own.bytes), ("my-polish", true, 17));
         choose(&dir, &id).unwrap();
         assert_eq!(whisper_model(&dir), dir.join("own").join("my-polish.bin"));
-        // Only the voice files are needed (DUB-30 adds no model: Whisper writes the laughs).
+        // Only the voice files are needed.
         assert_eq!(missing(&dir).len(), 2);
         remove_model(&dir, &id).unwrap();
         assert!(!models(&dir).iter().any(|m| m.own));

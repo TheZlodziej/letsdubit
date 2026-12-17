@@ -61,9 +61,8 @@ fn join_words(pieces: &[Piece]) -> Vec<Word> {
         .collect()
 }
 
-/// The text Whisper starts from (DUB-30): a stub until the change.
-#[allow(dead_code)]
-const PROMPT: &str = "";
+/// The text Whisper starts from: tags in it nudge it to write laughs and sighs down too (DUB-30).
+const PROMPT: &str = "(sighs) Well... (laughs) Oh!";
 
 /// Whisper times are in hundredths of a second.
 fn ms(t: i64) -> u64 {
@@ -93,7 +92,9 @@ impl SpeechToText for Whisper {
                 p.set_language(Some(&language));
                 p.set_n_threads(std::thread::available_parallelism().map_or(4, |n| n.get()).min(8) as i32);
                 p.set_token_timestamps(true);
-                p.set_suppress_nst(true);
+                // Laughs and sighs are non-speech tags: let Whisper write them (DUB-30).
+                p.set_suppress_nst(false);
+                p.set_initial_prompt(PROMPT);
                 p.set_print_progress(false);
                 p.set_print_realtime(false);
                 p.set_print_special(false);

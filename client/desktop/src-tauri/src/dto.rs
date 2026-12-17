@@ -56,7 +56,7 @@ pub struct ProjectDto {
     /// Counts from the script; `None` when it wasn't read.
     characters: Option<usize>,
     lines: Option<usize>,
-    /// While finding lines: "sound", "words", "voices", "sounds" or "group".
+    /// While finding lines: "sound", "words", "voices" or "group".
     #[serde(skip_serializing_if = "Option::is_none")]
     step: Option<&'static str>,
     /// Why it's unfinished, right after it failed.

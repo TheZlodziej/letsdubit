@@ -33,8 +33,26 @@ pub enum SoundKind {
 impl SoundKind {
     /// The kind a tag Whisper wrote names (its words, without the brackets), if it's one that's dubbed.
     pub fn from_tag(tag: &str) -> Option<Self> {
-        let _ = tag;
-        None
+        use SoundKind::*;
+        let lower = tag.to_lowercase();
+        lower.split(|c: char| !c.is_alphabetic()).find_map(|w| {
+            let is = |stems: &[&str]| stems.iter().any(|s| w.starts_with(s));
+            Some(if is(&["laugh", "chuckl", "giggl"]) {
+                Laugh
+            } else if is(&["sigh"]) {
+                Sigh
+            } else if is(&["gasp"]) {
+                Gasp
+            } else if matches!(w, "cry" | "cries" | "crying") || is(&["sob", "whimper"]) {
+                Cry
+            } else if is(&["scream"]) {
+                Scream
+            } else if is(&["groan"]) {
+                Groan
+            } else {
+                return None;
+            })
+        })
     }
     /// The line's text.
     pub fn text(self) -> &'static str {
@@ -59,7 +77,37 @@ pub struct Sound {
 
 /// Takes the tags Whisper wrote (words in `()`, `[]` or `**`) out of the words; those naming a sound become sounds.
 pub fn split_sounds(words: &[Word]) -> (Vec<Word>, Vec<Sound>) {
-    (words.to_vec(), vec![])
+    let closer = |w: &str| match w.trim().chars().next() {
+        Some('(') => Some(')'),
+        Some('[') => Some(']'),
+        Some('*') => Some('*'),
+        _ => None,
+    };
+    let closes = |w: &str, c: char, first: bool| {
+        let t = w.trim().trim_end_matches(|x: char| matches!(x, '.' | ',' | '!' | '?' | ';' | ':'));
+        t.ends_with(c) && !(first && t.chars().count() < 2)
+    };
+    let (mut spoken, mut sounds) = (Vec::new(), Vec::new());
+    let mut i = 0;
+    while i < words.len() {
+        let w = &words[i];
+        // A tag: this word and the next few, up to the one that closes it.
+        let end = closer(&w.text).and_then(|c| (i..words.len().min(i + 8)).find(|&j| closes(&words[j].text, c, j == i)));
+        match end {
+            Some(j) => {
+                let tag: Vec<&str> = words[i..=j].iter().map(|w| w.text.as_str()).collect();
+                if let Some(kind) = SoundKind::from_tag(&tag.join(" ")) {
+                    sounds.push(Sound { start_ms: w.start_ms, end_ms: words[j].end_ms, kind });
+                }
+                i = j + 1;
+            }
+            None => {
+                spoken.push(w.clone());
+                i += 1;
+            }
+        }
+    }
+    (spoken, sounds)
 }
 
 /// Sounds of one kind at most this far apart are one sound.

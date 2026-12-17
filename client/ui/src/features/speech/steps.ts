@@ -5,7 +5,6 @@ export const STEPS: [FindStep, string][] = [
   ["sound", "Getting the sound"],
   ["words", "Writing down what is said"],
   ["voices", "Telling the voices apart"],
-  ["sounds", "Listening for laughs and sighs"],
   ["group", "Grouping lines into characters"],
 ];
 export const stepName = (s: FindStep | null | undefined) => STEPS.find(([k]) => k === s)?.[1] ?? "Finding lines";

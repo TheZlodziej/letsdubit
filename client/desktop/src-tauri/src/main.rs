@@ -32,9 +32,9 @@ use letsdubit_profile_file::ProfileFile;
 use letsdubit_protocol::Device;
 use letsdubit_relay_ws::WsConnector;
 use letsdubit_runtime::{channel, run, Handle};
-use letsdubit_core::speech::{add_own, choose, chosen, download_model, find_and_save, missing, model_bytes, models, ready, remove_model, segmentation_model, sound_model, voice_model, whisper_model, DetectError, Hints, Step};
+use letsdubit_core::speech::{add_own, choose, chosen, download_model, find_and_save, missing, model_bytes, models, ready, remove_model, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
 use letsdubit_http_download::Http;
-use letsdubit_sherpa::{Diarization, Tagger};
+use letsdubit_sherpa::Diarization;
 use letsdubit_whisper::Whisper;
 use letsdubit_yt_dlp::YtDlp;
 use letsdubit_core::ports::VideoSource;
@@ -650,8 +650,7 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
                 let mut last = None;
                 let stt = Whisper::new(whisper_model(&models));
                 let voices = Diarization::new(segmentation_model(&models), voice_model(&models));
-                let sounds = Tagger::new(sound_model(&models));
-                let found = find_and_save(&store, &ffmpeg(), &stt, &voices, &sounds, &SystemClock, &models, p.clone(), &hints, &mut |step, n| {
+                let found = find_and_save(&store, &ffmpeg(), &stt, &voices, &SystemClock, &models, p.clone(), &hints, &mut |step, n| {
                     if last != Some((step, n)) {
                         last = Some((step, n));
                         let _ = app.emit("project", ProjectDto::new(&finding, Some(n)).with_step(step_name(step)));
@@ -980,7 +979,6 @@ fn step_name(s: Step) -> &'static str {
         Step::Sound => "sound",
         Step::Words => "words",
         Step::Voices => "voices",
-        Step::Sounds => "sounds",
         Step::Group => "group",
     }
 }
