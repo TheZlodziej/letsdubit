@@ -85,8 +85,14 @@ export function ExportScreen({ project, exporter, picker, sharing = false }: Pro
 
   return (
     <>
+      {/* The dubbed video on the left, the settings and the files on the right (Jakub, 17 Dec 22:14). */}
       <div className="export-grid">
-        <main className="main" style={{ padding: 0 }}>
+        <main className="main export-stage">
+          {preview
+            ? <video className="result-video" src={preview} controls aria-label="Dubbed video" />
+            : <p className="lbl" style={{ color: "#C9CED6" }}>{busy ? `Exporting ${percent}%` : "Not exported yet"}</p>}
+        </main>
+        <aside className="export-side">
           <div className="phd"><span>Include</span></div>
           {PARTS.map(([k, name]) => (
             <label key={k} className="export-row">
@@ -104,16 +110,10 @@ export function ExportScreen({ project, exporter, picker, sharing = false }: Pro
           </div>
           <div className="phd" style={{ marginTop: 12 }}><span>Destination</span></div>
           <div style={{ display: "flex", gap: 6, padding: "10px 12px" }}>
-            <input className="fld mono" aria-label="Export folder" readOnly value={folder} style={{ maxWidth: 420 }} />
+            <input className="fld mono" aria-label="Export folder" readOnly value={folder} />
             {picker && <button type="button" className="btn" disabled={busy} onClick={() => void change()}>Change</button>}
           </div>
-          {preview && <>
-            <div className="phd" style={{ marginTop: 12 }}><span>Preview</span></div>
-            <video className="export-preview" src={preview} controls aria-label="Dubbed video" />
-          </>}
-        </main>
-        <aside className="export-files">
-          <div className="phd"><span>Files</span><span className="lbl mono files-total" style={{ fontWeight: 400 }}>{size(total)}</span></div>
+          <div className="phd" style={{ marginTop: 12 }}><span>Files</span><span className="lbl mono files-total" style={{ fontWeight: 400 }}>{size(total)}</span></div>
           <pre aria-label="Files">{info ? tree(info, on) : ""}</pre>
         </aside>
       </div>

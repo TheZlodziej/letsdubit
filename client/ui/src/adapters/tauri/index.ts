@@ -55,9 +55,9 @@ const player: PlayerPort = {
     const r = await invoke<ResultFiles | null>("player_result");
     // The same names each party: a new query makes the webview read them again.
     const t = Date.now();
-    return r && { ...r, video: `${convertFileSrc(r.video)}?t=${t}`, subtitles: `${convertFileSrc(r.subtitles)}?t=${t}` };
+    return r && { ...r, video: r.video && `${convertFileSrc(r.video)}?t=${t}`, subtitles: `${convertFileSrc(r.subtitles)}?t=${t}` };
   },
-  saveResult: (what) => invoke<string>("player_result_save", { what }),
+  saveResult: () => invoke<string>("player_result_save"),
   showFile: (path) => void invoke("export_show", { path }),
   sendTake: (line, startMs, rec) => {
     const s = rec.samples;

@@ -2,6 +2,11 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 22:14, players get the whole export zipped; Export shows the video on the left (DUB-31)
+
+- "The player should be able to download the same stuff as host just zipped.": after exporting, the host zips the export folder and sends it; players download one zip named after the folder (desktop and browser), and the dubbed video inside it still plays on Result. The zip is made with the standard library (stored entries, `client/core/src/zip.rs`), no new dependency. Tests: zip.rs unit tests, core_player "the_result_is_counted_as_it_comes_and_saved_once_whole", clips.rs "the_result_is_kept_with_its_subtitles_and_the_zip", wasm "a_browser_keeps_the_dubbed_video", result.test.tsx zip downloads.
+- "The host should see the final thing on the left and right side export settings and files structure.": Export now has the dubbed video on the left and Include, Mix, Destination and Files on the right. Test: export.test.tsx "the video is on the left; the settings and the files are on the right".
+
 ## 17 Dec 21:26, no connection status off the relay (DUB-31)
 
 - "lobby in local/singleplayer should not show connected status. only in online gameplay through relay.": the host's lobby shows it only when hosting Online, and a player's lobby only in a relay lobby (one with a code). Test: hosting-modes.test.tsx "a local lobby shows no connection status".

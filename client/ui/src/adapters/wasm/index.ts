@@ -20,7 +20,8 @@ export interface PlayerCore {
   sendTake(line: string, startMs: bigint, samples: Float32Array, rate: number): string;
   /** The dubbed video the host sent, empty until it is all in, and its subtitles ("srt" or "vtt") (DUB-31). */
   resultVideo(): Uint8Array;
-  resultText(kind: "srt" | "vtt"): string;
+  resultZip(): Uint8Array;
+  resultText(kind: "srt" | "vtt" | "name"): string;
   free(): void;
 }
 
@@ -135,20 +136,19 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
       return list.map((c, i) => ({ ...c, url: clipUrls[i] }));
     },
     async result(): Promise<ResultFiles | null> {
-      const video = core?.resultVideo();
-      if (!core || !video?.length) return null;
+      const zip = core?.resultZip();
+      if (!core || !zip?.length) return null;
       for (const u of resultUrls) URL.revokeObjectURL(u);
-      const vtt = core.resultText("vtt");
-      resultUrls = [URL.createObjectURL(new Blob([video as BlobPart], { type: "video/mp4" })), URL.createObjectURL(new Blob([vtt], { type: "text/vtt" }))];
-      return { video: resultUrls[0], subtitles: resultUrls[1], sizes: { video: video.length, subtitles: new Blob([core.resultText("srt")]).size } };
+      const video = core.resultVideo();
+      resultUrls = [URL.createObjectURL(new Blob([core.resultText("vtt")], { type: "text/vtt" }))];
+      if (video.length) resultUrls.push(URL.createObjectURL(new Blob([video as BlobPart], { type: "video/mp4" })));
+      return { video: resultUrls[1] ?? null, subtitles: resultUrls[0], zip: { name: core.resultText("name"), size: zip.length } };
     },
-    // A browser downloads the file; it lands in the browser's downloads folder (DUB-31).
-    async saveResult(what) {
+    // A browser downloads the host's whole export, zipped; it lands in the browser's downloads folder (Jakub, 17 Dec 22:14).
+    async saveResult() {
       if (!core) throw new Error("Not in a party");
-      const [blob, name] = what === "video"
-        ? [new Blob([core.resultVideo() as BlobPart], { type: "video/mp4" }), "Dubbed video.mp4"]
-        : [new Blob([core.resultText("srt")], { type: "application/x-subrip" }), "Subtitles.srt"];
-      const url = URL.createObjectURL(blob);
+      const name = core.resultText("name");
+      const url = URL.createObjectURL(new Blob([core.resultZip() as BlobPart], { type: "application/zip" }));
       const a = Object.assign(document.createElement("a"), { href: url, download: name });
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);

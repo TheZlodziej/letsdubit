@@ -356,9 +356,11 @@ progress{accent-color:var(--primary);height:6px}
 .export-grid{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:1px;min-height:0;background:var(--line)}
 .export-grid>.main{background:var(--surface);display:flex;flex-direction:column;min-width:0}
 .export-row{display:grid;grid-template-columns:28px minmax(0,1fr) 100px;align-items:center;height:40px;padding:0 12px;border-bottom:1px solid var(--line-soft);cursor:pointer}
-.export-mix{display:grid;grid-template-columns:200px minmax(0,1fr) 64px auto;align-items:center;gap:12px;height:44px;padding:0 12px;border-bottom:1px solid var(--line-soft)}
-.export-files{background:var(--surface);display:flex;flex-direction:column;min-height:0}
-.export-files pre{margin:0;padding:12px;font:12px/1.8 'Geist Mono',ui-monospace,monospace;color:var(--text-2);overflow:auto}
+.export-mix{display:grid;grid-template-columns:110px minmax(0,1fr) 56px auto;align-items:center;gap:12px;height:44px;padding:0 12px;border-bottom:1px solid var(--line-soft)}
+.export-files,.export-side{background:var(--surface);display:flex;flex-direction:column;min-height:0}
+.export-side{overflow:auto}
+.export-grid>.export-stage{padding:0;background:#000;justify-content:center;align-items:center}
+.export-files pre,.export-side pre{margin:0;padding:12px;font:12px/1.8 'Geist Mono',ui-monospace,monospace;color:var(--text-2);overflow:auto}
 .footer-status .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
 .footer-status.err{margin:0;font-size:13px}
 @media (max-width:900px){.export-grid{grid-template-columns:minmax(0,1fr)}}
@@ -366,7 +368,6 @@ progress{accent-color:var(--primary);height:6px}
 .result-video{width:100%;max-height:100%;background:#000}
 .result-dl{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;min-height:52px;padding:6px 12px;border-bottom:1px solid var(--line-soft);color:var(--text-2)}
 .result-dl>span{display:flex;flex-direction:column;gap:2px;min-width:0}
-.export-preview{display:block;width:calc(100% - 24px);max-width:720px;margin:10px 12px;background:#000;border-radius:4px}
 .result-cast{list-style:none;margin:0;padding:0}
 .result-cast li{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;height:36px;padding:0 12px;border-bottom:1px solid var(--line-soft)}
 .menu-swatch{width:12px;height:12px;flex-shrink:0;border-radius:2px;margin:0 2px}
