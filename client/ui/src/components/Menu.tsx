@@ -71,7 +71,7 @@ function Items({ items, onClose, back }: { items: MenuItem[]; onClose: () => voi
             aria-haspopup={it.items ? "menu" : undefined} aria-expanded={it.items ? open === it.label : undefined}
             onKeyDown={(e) => { if (it.items && e.key === "ArrowRight") { e.preventDefault(); setOpen(it.label); } }}
             onClick={() => { if (it.items) return setOpen(it.label); onClose(); it.onSelect?.(); }}>
-            {it.swatch ? <span aria-hidden="true" className="menu-swatch" style={{ background: it.swatch }} /> : <Icon name={it.icon} />}{it.label}
+            {it.swatch ? <span aria-hidden="true" className="menu-swatch" data-none={it.swatch === "transparent" || undefined} style={{ background: it.swatch }} /> : <Icon name={it.icon} />}{it.label}
             {it.items && <span className="mi-more"><Icon name="right" size={14} /></span>}
           </button>
           {it.items && open === it.label && (

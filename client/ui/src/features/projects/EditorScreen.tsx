@@ -680,18 +680,22 @@ function LineForm({ line, script, time, lengthMs, onChange }: {
   line: Line; script: Script; time: number; lengthMs: number; onChange: (s: Script, key?: string) => void;
 }) {
   const who = script.characters.find((c) => c.id === line.character);
+  const [picking, setPicking] = useState<{ x: number; y: number } | null>(null);
   return (
     <section aria-label="Selected line" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div>
         <label className="ilb" htmlFor="ln-who">Character</label>
-        {/* Only the square is coloured (Jakub, 17 Dec 03:39). */}
-        <span className="who-pick" style={{ ["--c" as string]: who?.colour ?? "transparent" }}>
-          <select id="ln-who" className="fld" value={line.character ?? ""}
-            onChange={(e) => onChange(updateLine(script, line.id, { character: e.target.value || null }))}>
-            <option value="">Nobody</option>
-            {script.characters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </span>
+        {/* Our own list, so the name stays plain text with its colour in a square, in the list too (Jakub, 17 Dec 03:42). */}
+        <button type="button" id="ln-who" className="fld who-pick" aria-label="Character" aria-haspopup="menu" aria-expanded={!!picking}
+          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setPicking({ x: r.left, y: r.bottom + 4 }); }}>
+          <span aria-hidden="true" className="menu-swatch" data-none={who ? undefined : true} style={{ background: who?.colour ?? "transparent" }} />
+          <span className="who-pick-name">{who?.name ?? "Nobody"}</span>
+          <Icon name="down" size={14} />
+        </button>
+        {picking && <Menu label="Character" at={picking} onClose={() => setPicking(null)} items={[
+          { label: "Nobody", icon: "users", swatch: "transparent", onSelect: () => onChange(updateLine(script, line.id, { character: null })) },
+          ...script.characters.map((c) => ({ label: c.name, icon: "users" as const, swatch: c.colour, onSelect: () => onChange(updateLine(script, line.id, { character: c.id })) })),
+        ]} />}
       </div>
       <div>
         <label className="ilb" htmlFor="ln-text">Text</label>
