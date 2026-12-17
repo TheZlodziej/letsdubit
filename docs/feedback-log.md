@@ -2,6 +2,11 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 15:09, Stopping…; a steady progress bar (DUB-29)
+
+- "the stop button doesn't do anything when generating lines (at least not immediately…)": Stop (button or menu) at once shows "Stopping…" under the name and greys out Stop until the work has stopped. Whisper only checks for Stop between its steps, so it can take a few seconds. Tests: projects "Stop shows Stopping… at once".
+- "when making playback copy the progress bar should not span the edit/stop column": while the playback copy is made, an empty space keeps the Stop button's place, so the bar is the same width before and after. Test: projects "keeps the Stop button's place".
+
 ## 17 Dec 14:57, project row buttons; merge from the right-click menu (DUB-29)
 
 - "When the lines are being generated, the x/delete/... buttons are missaligned with the rest": the progress squeezed the row's buttons. The buttons no longer shrink (`.tp` flex-shrink 0) and, while a project is worked on, its progress takes the Edited column as well. Tests: projects "keeps its buttons in line" (layout and stylesheet).

@@ -29,13 +29,13 @@ const stoppable = (p: Project) => p.state === "downloading" || p.state === "find
 /** Making the playback copy or finding lines: it can't be edited, renamed or deleted yet. */
 const busy = (p: Project) => p.state === "downloading" || p.state === "copying" || p.state === "finding";
 
-export function menuItems(p: Project, a: ProjectActions): MenuItem[] {
+export function menuItems(p: Project, a: ProjectActions, stopping = false): MenuItem[] {
   const ready = p.state === "ready";
   const copying = busy(p);
   return [
     ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p) }, { label: "Host party", icon: "users" as const, onSelect: () => a.host(p) }] : []),
     ...(p.state === "unfinished" ? [{ label: "Try again", icon: "redo" as const, onSelect: () => a.retry(p) }] : []),
-    ...(stoppable(p) ? [{ label: "Stop", icon: "close" as const, onSelect: () => a.stop(p) }] : []),
+    ...(stoppable(p) ? [{ label: stopping ? "Stopping…" : "Stop", icon: "close" as const, onSelect: () => a.stop(p), disabled: stopping }] : []),
     { label: "Rename", icon: "rename", onSelect: () => a.rename(p), disabled: copying },
     { label: "Reveal in File Explorer", icon: "folder", onSelect: () => a.reveal(p) },
     { label: "Delete", icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
@@ -53,6 +53,11 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   const [removing, setRemoving] = useState<Project | null>(null);
   const [renaming, setRenaming] = useState<Project | null>(null);
   const [menu, setMenu] = useState<{ p: Project; x: number; y: number } | null>(null);
+  // Stopping can take a few seconds (whisper stops between steps): say so at once (Jakub, 17 Dec 15:09).
+  const [stopping, setStopping] = useState<string[]>([]);
+  useEffect(() => {
+    setStopping((ids) => (ids.some((id) => !rows?.find((r) => r.id === id && stoppable(r))) ? ids.filter((id) => rows?.find((r) => r.id === id && stoppable(r))) : ids));
+  }, [rows]);
 
   // Events heard for each project: a command's answer is older than any event that came first
   // (the desktop starts the work before it answers), so it mustn't replace them.
@@ -82,7 +87,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
     rename: setRenaming,
     reveal: (p) => void run(() => projects!.reveal(p.id)),
     retry: (p) => void run(() => answer(p.id, () => projects!.retry(p.id))),
-    stop: (p) => void run(() => projects!.stop(p.id)),
+    stop: (p) => { setStopping((ids) => (ids.includes(p.id) ? ids : [...ids, p.id])); void run(() => projects!.stop(p.id)); },
     remove: setRemoving,
   };
   const remove = (p: Project) => run(async () => {
@@ -119,7 +124,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
           </div>
         )}
         {shown.map((p) => (
-          <Row key={p.id} p={p} a={actions} projects={projects}
+          <Row key={p.id} p={p} a={actions} projects={projects} stopping={stopping.includes(p.id)}
             onMenu={(x, y) => setMenu({ p, x, y })} />
         ))}
       </div>
@@ -128,7 +133,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
           <div role="status" className="footer-status">{status}</div>
         </footer>
       )}
-      {menu && <Menu label={`${menu.p.name} actions`} at={menu} items={menuItems(menu.p, actions)} onClose={() => setMenu(null)} />}
+      {menu && <Menu label={`${menu.p.name} actions`} at={menu} items={menuItems(menu.p, actions, stopping.includes(menu.p.id))} onClose={() => setMenu(null)} />}
       {adding && picker && projects && (
         <NewProjectDialog picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined}
           lookLink={projects ? (t) => projects.lookLink(t) : undefined} readClipboard={clipboard?.read ? () => clipboard.read!() : undefined}
@@ -168,8 +173,8 @@ function Thumb({ p, projects }: { p: Project; projects?: ProjectsPort }) {
   );
 }
 
-function Row({ p, a, projects, onMenu }: { p: Project; a: ProjectActions; projects?: ProjectsPort; onMenu: (x: number, y: number) => void }) {
-  const work = p.state === "downloading" ? "Downloading from YouTube" : p.state === "copying" ? "Making playback copy" : p.state === "finding" ? stepName(p.step) : null;
+function Row({ p, a, projects, onMenu, stopping = false }: { p: Project; a: ProjectActions; projects?: ProjectsPort; onMenu: (x: number, y: number) => void; stopping?: boolean }) {
+  const work = stopping ? "Stopping…" : p.state === "downloading" ? "Downloading from YouTube" : p.state === "copying" ? "Making playback copy" : p.state === "finding" ? stepName(p.step) : null;
   const note = work ? [work, "var(--muted)"]
     : p.state === "unreadable" ? ["Can't read this video", "var(--rec-text)"]
     : p.state === "ready" && p.error ? [p.error, "var(--rec-text)"]
@@ -202,8 +207,10 @@ function Row({ p, a, projects, onMenu }: { p: Project; a: ProjectActions; projec
           </span>
         )}
         {stoppable(p) && (
-          <button type="button" className="tp" aria-label={`Stop ${p.name}`} title="Stop" onClick={() => a.stop(p)}><Icon name="close" /></button>
+          <button type="button" className="tp" aria-label={`Stop ${p.name}`} title={stopping ? "Stopping…" : "Stop"} disabled={stopping} onClick={() => a.stop(p)}><Icon name="close" /></button>
         )}
+        {/* The Stop button's place, kept while the playback copy is made, so the bar doesn't change width (Jakub, 17 Dec 15:09). */}
+        {p.state === "copying" && <span aria-hidden="true" data-slot="stop" style={{ width: 30, flexShrink: 0 }} />}
         {p.state === "unfinished" && (
           <button type="button" className="tp" aria-label={`Try again ${p.name}`} title="Try again" onClick={() => a.retry(p)}><Icon name="redo" /></button>
         )}
