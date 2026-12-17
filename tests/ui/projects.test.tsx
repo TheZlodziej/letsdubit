@@ -583,7 +583,7 @@ describe("A project being worked on keeps its buttons in line (DUB-29)", () => {
     const cells = [...r.children] as HTMLElement[];
     expect(cells).toHaveLength(5);
     expect(cells[4].style.gridColumn).toBe("5 / 7");
-    expect(cells[4].querySelector("[data-percent]")!.parentElement!.style.minWidth).toBe("0px");
+    expect(cells[4].querySelector("[data-percent]")!.parentElement!.style.minWidth).toMatch(/^0(px)?$/);
   });
 
   it("the row's buttons never squeeze", () => {
