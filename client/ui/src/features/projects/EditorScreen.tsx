@@ -481,8 +481,8 @@ export function EditorScreen({ project, projects, onDirty }: {
                 }}><Icon name="trash" />{tickedChars.length >= 2 ? `Remove ${tickedChars.length}` : "Remove"}</button>
             </div>
             <div className="th" style={{ gridTemplateColumns: CHAR_COLS }}>
-              <input type="checkbox" className="tick" aria-label="Tick all characters" checked={script.characters.length > 0 && tickedChars.length === script.characters.length}
-                onChange={(e) => setTickedChars(e.target.checked ? script.characters.map((c) => c.id) : [])} />
+              <label className="tick-cell"><input type="checkbox" className="tick" aria-label="Tick all characters" checked={script.characters.length > 0 && tickedChars.length === script.characters.length}
+                onChange={(e) => setTickedChars(e.target.checked ? script.characters.map((c) => c.id) : [])} /></label>
               <span>#</span><span>Colour</span><span>Name</span>
             </div>
             <div role="listbox" aria-label="Characters" className="ed-chars">
@@ -490,8 +490,8 @@ export function EditorScreen({ project, projects, onDirty }: {
                 <div key={c.id} role="option" aria-selected={c.id === selChar} data-ticked={tickedChars.includes(c.id) || undefined} className="ed-row" style={{ gridTemplateColumns: CHAR_COLS }}
                   onClick={(e) => { if (e.ctrlKey || e.metaKey) tickChar(c); else if (e.shiftKey) tickCharsTo(c); else { setTickedChars([]); setSelChar(c.id); } }}
                   onContextMenu={(e) => { e.preventDefault(); setSelChar(c.id); charMenu(e.clientX, e.clientY, c); }}>
-                  <input type="checkbox" className="tick" aria-label={`Tick ${c.name}`} checked={tickedChars.includes(c.id)}
-                    onClick={(e) => e.stopPropagation()} onChange={() => toggleChar(c)} />
+                  <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" className="tick" aria-label={`Tick ${c.name}`} checked={tickedChars.includes(c.id)}
+                    onChange={() => toggleChar(c)} /></label>
                   <span className="mono" style={{ color: "var(--muted)" }}>{i + 1}</span>
                   <input type="color" id={`colour-${c.id}`} className="swatch" aria-label={`Colour of ${c.name}`} title="Change colour" value={c.colour.toLowerCase()}
                     onClick={(e) => e.stopPropagation()} onChange={(e) => edit(setColour(script, c.id, e.target.value), `colour:${c.id}`)} />
@@ -537,8 +537,8 @@ export function EditorScreen({ project, projects, onDirty }: {
           </div>
           <div className="th" style={{ gridTemplateColumns: LINE_COLS }}>
             {/* Only the lines the search shows (DUB-18: Remove took hidden ones too). */}
-            <input type="checkbox" className="tick" aria-label="Tick all lines" checked={shown.length > 0 && shown.every(({ l }) => ticked.includes(l.id))}
-              onChange={(e) => setTicked(e.target.checked ? shown.map(({ l }) => l.id) : [])} />
+            <label className="tick-cell"><input type="checkbox" className="tick" aria-label="Tick all lines" checked={shown.length > 0 && shown.every(({ l }) => ticked.includes(l.id))}
+              onChange={(e) => setTicked(e.target.checked ? shown.map(({ l }) => l.id) : [])} /></label>
             <span>#</span><span>In</span><span>Character</span><span>Text</span>
           </div>
           <div role="listbox" aria-label="Lines" className="ed-lines">
@@ -551,8 +551,8 @@ export function EditorScreen({ project, projects, onDirty }: {
                   title={fate === null ? "In a part marked to delete: removed when you save" : fate ? `Shortened to ${clock(fate[0])}–${clock(fate[1])} when you save (it crosses a deleted part)` : undefined}
                   onClick={(e) => { if (e.ctrlKey || e.metaKey) tick(l); else if (e.shiftKey) tickTo(l); else { setTicked([]); pick(l); } }}
                   onContextMenu={(e) => { e.preventDefault(); pick(l, true); setMenu({ x: e.clientX, y: e.clientY, label: "Line actions", items: [moveToItem(script, l, moveTo)] }); }}>
-                  <input type="checkbox" className="tick" aria-label={`Tick line ${n}`} checked={ticked.includes(l.id)}
-                    onClick={(e) => e.stopPropagation()} onChange={() => toggle(l)} />
+                  <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" className="tick" aria-label={`Tick line ${n}`} checked={ticked.includes(l.id)}
+                    onChange={() => toggle(l)} /></label>
                   <span className="mono" style={{ color: "var(--muted)" }}>{n}</span>
                   <span className="mono ed-in" style={{ color: fate ? undefined : "var(--text-2)" }}>{clock(fate ? fate[0] : l.startMs)}</span>
                   <span className="ed-cut" style={{ color: c?.colour ?? "var(--muted)", fontWeight: 500 }}>{c?.name ?? "Unassigned"}</span>

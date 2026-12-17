@@ -161,6 +161,9 @@ progress{accent-color:var(--primary);height:6px}
 .ed-row[aria-selected="true"]{background:var(--primary-tint);box-shadow:inset 2px 0 0 var(--primary)}
 .ed-row[data-ticked]{background:var(--primary-tint)}
 .tick{width:14px;height:14px;margin:0;accent-color:var(--primary);cursor:pointer}
+/* The whole cell ticks, with the row's left padding (Jakub, 17 Dec 12:50). */
+.tick-cell{align-self:stretch;display:flex;align-items:center;margin-left:-12px;padding-left:12px;cursor:pointer}
+.th>.tick-cell{margin:-8px 0 -8px -12px;padding:8px 0 8px 12px}
 .ed-cut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:8px}
 .stage{position:relative;flex:0 0 40%;min-height:0;background:#000;display:grid;place-items:center;overflow:hidden;color-scheme:only dark}
 .stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;cursor:pointer}

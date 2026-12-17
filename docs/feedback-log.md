@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 12:50, the whole tick cell ticks (DUB-29)
+
+- "click anywhere in the checkbox column so it's easier to hit": each tick box (lines, characters, both Tick all) sits in a label that fills its cell, the row's height and its left padding. Clicking it ticks without picking the row. Tests: line-editor "tick column" (behaviour and stylesheet).
+
 ## 17 Dec 12:42, Finish early (DUB-29)
 
 - "finish early button when dubbing (it should keep the unrecorded lines as the original)": Finish early in the Record footer (while some line has no take) asks "Finish early? N lines have no take. They keep the original voice." Finish keeps any recorded take not yet kept and goes on, as Finish does; Export already uses the original voice for lines with no take. The screen's keys rest while a dialog asks. Tests: tests/ui/finish-early.test.tsx.
