@@ -375,7 +375,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
     else if (k === "r") record();
     else if (k === "l") void later();
     else if (k === " ") preview();
-    else if (k === "Enter" && !(e.target as HTMLElement).closest?.("button, a")) void keepAndGo();
+    else if (k === "Enter" && !(e.target as HTMLElement).closest?.("button, a")) void (allTaken ? finishEarly() : keepAndGo());
     else if (k === ",") move(offsetOf(picked ?? "") - STEP_MS);
     else if (k === ".") move(offsetOf(picked ?? "") + STEP_MS);
     else return;
@@ -396,9 +396,10 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
     const to = (theirs.find((t) => t.state !== "kept") ?? theirs[0])?.line;
     if (to) pick(to);
   };
-  const kept = all.filter((t) => t.state === "kept").length;
   // Finish early: lines with no take keep the original voice; a take not yet kept is kept (Jakub, 17 Dec 12:42).
   const untaken = all.filter((t) => t.state !== "kept" && t.state !== "recorded").length;
+  // Every line has a take: Finish your takes keeps them all and goes to everyone's progress (Jakub, 17 Dec 23:54).
+  const allTaken = all.length > 0 && untaken === 0;
   async function finishEarly() {
     setAskEarly(false);
     try {
@@ -487,7 +488,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
         <Splitter label="Resize line list" axis="x" sign={-1} value={listW} min={220} max={560} onChange={setListW} />
         <nav aria-label="Your lines" className="rec-lines" style={{ width: listW }}>
           <div className="rec-lines-h">
-            <span style={{ fontWeight: 500 }}>Your lines</span><span className="lbl">{kept} of {all.length} kept</span>
+            <span style={{ fontWeight: 500 }}>Your lines</span><span className="lbl">{untaken} left</span>
           </div>
           {chars.length > 1 && (
             <div className="rec-filter"><span className="lbl" aria-hidden="true">Character</span>
@@ -537,8 +538,11 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
                 {hasTake ? <Icon name="redo" size={14} /> : <span aria-hidden="true" className="rec-dot" />}{hasTake ? "Retake" : "Record"}<span className="kbd">R</span></button>
               <button type="button" className="btn" onClick={preview} disabled={!line || src == null || phase !== "ready"}>
                 <Icon name="play" size={14} />Preview<span className="kbd">Space</span></button>
-              <button type="button" className="btn pri" onClick={() => void keepAndGo()} disabled={!hasTake || phase !== "ready"}>
-                {last ? "Finish" : "Next line"}<span className="kbd">Enter</span></button>
+              {allTaken
+                ? <button type="button" className="btn pri" onClick={() => void finishEarly()} disabled={phase !== "ready"}>
+                    Finish your takes<span className="kbd">Enter</span></button>
+                : <button type="button" className="btn pri" onClick={() => void keepAndGo()} disabled={!hasTake || phase !== "ready"}>
+                    {last ? "Finish" : "Next line"}<span className="kbd">Enter</span></button>}
             </>}
       </footer>
       {askEarly && (
