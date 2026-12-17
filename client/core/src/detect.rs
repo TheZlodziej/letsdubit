@@ -370,6 +370,17 @@ mod tests {
         assert!(crate::script::check_script(&s, 10_000).is_ok());
     }
 
+    /// Jakub, 17 Dec 18:21: "It detected a sigh and here we go but it put it as separate stuff even though their
+    /// starting time differes in 0.6s... It even assigned them to the same person."
+    #[test]
+    fn a_sigh_just_before_the_same_voice_speaks_is_one_line_with_the_words() {
+        let words = [w(1600, 1900, "Here"), w(1900, 2100, "we"), w(2100, 2400, "go.")];
+        let turns = [t(900, 2500, 0), t(2600, 4000, 1)];
+        let s = script(&words, &turns, &[snd(1000, 1500, SoundKind::Sigh), snd(2700, 3500, SoundKind::Laugh)], 10_000);
+        assert_eq!(s.lines.iter().map(|l| (l.character.as_deref(), l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(),
+            [(Some("v1"), 1000, 2400, "*sighs* Here we go."), (Some("v2"), 2700, 3500, "*laughs*")]);
+    }
+
     #[test]
     fn laughing_while_talking_stays_part_of_the_spoken_line() {
         let words = [w(1000, 1500, "Ha,"), w(1500, 2000, "funny.")];
