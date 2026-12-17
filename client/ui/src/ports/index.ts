@@ -462,6 +462,8 @@ export interface VideosPort {
   show(path: string): void;
   /** Deletes its folder and everything in it, for good, and takes it off the list. */
   remove(folder: string): Promise<void>;
+  /** Its name in the list; the folder and files keep theirs. */
+  rename(folder: string, name: string): Promise<void>;
 }
 
 /** Where to host a party (DUB-22). */

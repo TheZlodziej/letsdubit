@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
+import { NameDialog } from "../../components/NameDialog";
 import { shortPath } from "../../components/shortPath";
 import type { DubbedVideo, VideosPort } from "../../ports";
 import { length, savedAt } from "../projects/format";
@@ -12,10 +13,16 @@ const COLS = "minmax(0, 2.4fr) minmax(0, 1.6fr) 80px 150px 80px";
 export function VideosView({ videos }: { videos?: VideosPort }) {
   const [rows, setRows] = useState<DubbedVideo[] | null>(null);
   const [asked, setAsked] = useState<DubbedVideo | null>(null);
+  // Search by name or cast; rename in the list (Jakub, 17 Dec 16:07).
+  const [query, setQuery] = useState("");
+  const [renaming, setRenaming] = useState<DubbedVideo | null>(null);
+  const q = query.trim().toLowerCase();
+  const shown = (rows ?? []).filter((v) => !q || v.project.toLowerCase().includes(q) || v.voices.some((x) => x.toLowerCase().includes(q)));
   // Show in folder and Delete, by right-click or ⋯ (Jakub, 17 Dec 16:06).
   const [menu, setMenu] = useState<{ v: DubbedVideo; x: number; y: number } | null>(null);
   const items = (v: DubbedVideo): MenuItem[] => [
     { label: "Show in folder", icon: "folder", onSelect: () => videos?.show(v.video ?? v.folder) },
+    { label: "Rename", icon: "rename", onSelect: () => setRenaming(v) },
     { label: "Delete", icon: "trash", onSelect: () => setAsked(v), danger: true },
   ];
   const [problem, setProblem] = useState("");
@@ -38,6 +45,13 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
   return (
     <>
       <h1 className="phd">Dubbed videos</h1>
+      <div className="toolbar">
+        <div style={{ position: "relative", width: 260 }}>
+          <span style={{ position: "absolute", left: 8, top: 7, color: "var(--muted)" }}><Icon name="search" /></span>
+          <input className="fld" type="search" aria-label="Search dubbed videos" placeholder="Search" style={{ paddingLeft: 30 }}
+            value={query} onChange={(e) => setQuery(e.target.value)} disabled={!rows?.length} />
+        </div>
+      </div>
       <div className="th" style={{ gridTemplateColumns: COLS }}>
         <span>Name</span><span>Cast</span><span style={{ textAlign: "center" }}>Length</span><span>Saved</span><span />
       </div>
@@ -49,7 +63,7 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
       )}
       {rows && rows.length > 0 && (
         <div role="table" aria-label="Dubbed videos" className="tbl">
-          {rows.map((v) => (
+          {shown.map((v) => (
             <div key={`${v.folder}-${v.dubbedMs}`} role="row" className="tr" style={{ gridTemplateColumns: COLS }}
               onContextMenu={(e) => { e.preventDefault(); setMenu({ v, x: e.clientX, y: e.clientY }); }}>
               <span role="cell" style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
@@ -69,6 +83,13 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
         </div>
       )}
       {menu && <Menu label={`${menu.v.project} actions`} at={menu} items={items(menu.v)} onClose={() => setMenu(null)} />}
+      {renaming && videos && (
+        <NameDialog title={`Rename ${renaming.project}`} label="Name" value={renaming.project} yes="Rename" onClose={() => setRenaming(null)}
+          save={async (name) => {
+            await videos.rename(renaming.folder, name);
+            setRows((r) => r?.map((x) => (x.folder === renaming.folder ? { ...x, project: name.trim() } : x)) ?? null);
+          }} />
+      )}
       {problem && <div role="status" style={{ padding: "8px 12px", color: "var(--rec-text)" }}>{problem}</div>}
       {asked && (
         <ConfirmDialog title={`Delete ${asked.project}?`} yes="Delete" no="Cancel" onYes={() => void remove(asked)} onNo={() => setAsked(null)}>

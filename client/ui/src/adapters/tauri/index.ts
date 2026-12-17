@@ -182,6 +182,7 @@ const videos: VideosPort = {
     .map(({ picture, ...v }) => ({ ...v, pictureUrl: picture ? convertFileSrc(picture) : null })),
   show: (path) => void invoke("export_show", { path }),
   remove: (folder) => invoke("videos_remove", { folder }),
+  rename: (folder, name) => invoke("videos_rename", { folder, name }),
 };
 
 export function tauriPlatform(): Platform {

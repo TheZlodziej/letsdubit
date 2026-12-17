@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 16:07, search and rename dubbed videos (DUB-29)
+
+- "add search for that, allow renaming": Dubbed videos has a Search box (by name or cast), and the row menu has Rename. Renaming changes the name in the list; the folder and files keep theirs. Tests: dubbing-feedback "Search finds videos by name or cast; Rename from the menu", export.rs `a_dubbed_video_can_be_renamed_in_the_list`.
+
 ## 17 Dec 16:06, a dubbed video's menu (DUB-29)
 
 - "Remove Show in folder from the dubbed videos list. Add context menu with available options.": the Show in folder button is gone. Right-click a row, or its ⋯ button, for Show in folder and Delete. The delete button stays. Test: dubbing-feedback "lists what you exported".

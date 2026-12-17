@@ -1112,6 +1112,7 @@ fn main() {
             export::export_show,
             export::videos_list,
             export::videos_remove,
+            export::videos_rename,
             export::player_result,
             export::player_result_save,
             player_clips,

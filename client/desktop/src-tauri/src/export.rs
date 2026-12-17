@@ -254,8 +254,21 @@ fn forget(data: &Path, folder: &str) -> std::io::Result<()> {
 
 /// Gives a dubbed video another name in the list; its folder and files keep theirs (Jakub, 17 Dec 16:07).
 fn rename_video(data: &Path, folder: &str, name: &str) -> std::io::Result<()> {
-    let _ = (data, folder, name);
-    Ok(())
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(std::io::Error::other("Type a name"));
+    }
+    let mut all = read_videos(data);
+    let Some(v) = all.iter_mut().find(|v| v.folder == folder) else {
+        return Err(std::io::Error::other("that isn't a dubbed video"));
+    };
+    v.project = name.to_string();
+    std::fs::write(videos_file(data), serde_json::to_vec_pretty(&all)?)
+}
+
+#[tauri::command]
+pub fn videos_rename(state: State<AppState>, folder: String, name: String) -> Result<(), String> {
+    rename_video(&state.data, &folder, &name).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
