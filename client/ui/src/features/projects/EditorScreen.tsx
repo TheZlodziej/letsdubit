@@ -557,10 +557,10 @@ export function EditorScreen({ project, projects, onDirty }: {
                     ticked.length >= 2
                       ? { label: "Merge selected", icon: "merge" as const, onSelect: mergeTicked }
                       : { label: "Merge with next line", icon: "merge" as const, onSelect: () => mergeWithNextLine(l), disabled: lines.findIndex((x) => x.id === l.id) >= lines.length - 1 },
-                    // Delete from the list's menu too (Jakub, 17 Dec 23:02); more than one asks first.
+                    // Remove from the list's menu too (Jakub, 17 Dec 23:02), named like the timeline's (23:20); more than one asks first.
                     ticked.length >= 2
-                      ? { label: "Delete selected", icon: "trash" as const, onSelect: () => setAskLines(true), danger: true }
-                      : { label: "Delete line", icon: "trash" as const, onSelect: () => remove(l), danger: true },
+                      ? { label: "Remove selected", icon: "trash" as const, onSelect: () => setAskLines(true), danger: true }
+                      : { label: "Remove line", icon: "trash" as const, onSelect: () => remove(l), danger: true },
                   ] }); }}>
                   <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" className="tick" aria-label={`Tick line ${n}`} checked={ticked.includes(l.id)}
                     onChange={() => toggle(l)} /></label>
