@@ -91,7 +91,9 @@ pub fn folder_name(project: &str, ms: u64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{} {y:04}-{m:02}-{d:02}", file_name(project))
+    // The time too (Jakub, 17 Dec 23:54); "-" because a file name can't hold ":".
+    let mins = (ms % 86_400_000) / 60_000;
+    format!("{} {y:04}-{m:02}-{d:02} {:02}-{:02}", file_name(project), mins / 60, mins % 60)
 }
 
 fn time(ms: u64, sep: char) -> String {

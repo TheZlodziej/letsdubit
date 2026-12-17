@@ -165,11 +165,12 @@ const speech: SpeechPort = {
 };
 
 const exporter: ExportPort = {
-  info: (project) => invoke<ExportInfo>("export_info", { project }),
+  // The user's clock, for the time in the export's name (Jakub, 17 Dec 23:54).
+  info: (project) => invoke<ExportInfo>("export_info", { project, offsetMin: -new Date().getTimezoneOffset() }),
   async run(project, options, onProgress) {
     const unlisten = await listen<number>("export", (e) => onProgress(e.payload));
     try {
-      return await invoke<string>("export_run", { project, options });
+      return await invoke<string>("export_run", { project, options, offsetMin: -new Date().getTimezoneOffset() });
     } finally {
       unlisten();
     }

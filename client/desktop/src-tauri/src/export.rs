@@ -34,6 +34,11 @@ pub struct Info {
     sizes: Sizes,
 }
 
+/// Now on the user's clock: the UI sends its offset from UTC in minutes (the app has no time-zone library).
+fn local_ms(offset_min: Option<i64>) -> u64 {
+    (now_ms() as i64 + offset_min.unwrap_or(0) * 60_000).max(0) as u64
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Options {
@@ -101,7 +106,7 @@ fn job(state: &AppState, id: &str) -> Result<Job, String> {
 }
 
 #[tauri::command]
-pub fn export_info(app: AppHandle, state: State<AppState>, project: String) -> Result<Info, String> {
+pub fn export_info(app: AppHandle, state: State<AppState>, project: String, offset_min: Option<i64>) -> Result<Info, String> {
     let j = job(&state, &project)?;
     let mut voices: Vec<String> = Vec::new();
     for t in &j.plan.takes {
@@ -112,7 +117,7 @@ pub fn export_info(app: AppHandle, state: State<AppState>, project: String) -> R
     let voice_bytes = j.plan.takes.iter().filter_map(|t| j.store.take_path(&project, &t.line).ok()).map(|p| size(&p)).sum();
     Ok(Info {
         folder: folder(&app, &state.data),
-        name: folder_name(&j.project.name, now_ms()),
+        name: folder_name(&j.project.name, local_ms(offset_min)),
         project: file_name(&j.project.name),
         voices,
         original_lines: j.plan.original_lines,
@@ -294,7 +299,7 @@ pub fn videos_list(state: State<AppState>) -> Vec<Video> {
 }
 
 #[tauri::command]
-pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: String, options: Options) -> Result<String, String> {
+pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: String, options: Options, offset_min: Option<i64>) -> Result<String, String> {
     if !(options.video || options.subtitles || options.voices || options.original) {
         return Err("Include something first".into());
     }
@@ -314,7 +319,7 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     }
     let (project_name, length_ms) = (j.project.name.clone(), j.project.length_ms.unwrap_or(0));
     let (store, shown) = (state.store(), j.project.clone());
-    let to = target(&state.data, Path::new(&options.folder), &folder_name(&j.project.name, now_ms()), options.replace.as_deref()).map_err(|e| format!("Couldn't replace the last export: {e}"))?;
+    let to = target(&state.data, Path::new(&options.folder), &folder_name(&j.project.name, local_ms(offset_min)), options.replace.as_deref()).map_err(|e| format!("Couldn't replace the last export: {e}"))?;
     let dir = tauri::async_runtime::spawn_blocking(move || run(&a, j, &id, &options, to))
         .await
         .map_err(|e| e.to_string())?
