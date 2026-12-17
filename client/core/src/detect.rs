@@ -31,18 +31,10 @@ pub enum SoundKind {
 }
 
 impl SoundKind {
-    /// The kind an AudioSet label names, if it's one that's dubbed.
-    pub fn from_label(label: &str) -> Option<Self> {
-        use SoundKind::*;
-        Some(match label {
-            "Laughter" | "Baby laughter" | "Giggle" | "Snicker" | "Belly laugh" | "Chuckle, chortle" => Laugh,
-            "Sigh" => Sigh,
-            "Gasp" => Gasp,
-            "Crying, sobbing" | "Whimper" => Cry,
-            "Screaming" => Scream,
-            "Groan" => Groan,
-            _ => return None,
-        })
+    /// The kind a tag Whisper wrote names (its words, without the brackets), if it's one that's dubbed.
+    pub fn from_tag(tag: &str) -> Option<Self> {
+        let _ = tag;
+        None
     }
     /// The line's text.
     pub fn text(self) -> &'static str {
@@ -63,6 +55,11 @@ pub struct Sound {
     pub start_ms: u64,
     pub end_ms: u64,
     pub kind: SoundKind,
+}
+
+/// Takes the tags Whisper wrote (words in `()`, `[]` or `**`) out of the words; those naming a sound become sounds.
+pub fn split_sounds(words: &[Word]) -> (Vec<Word>, Vec<Sound>) {
+    (words.to_vec(), vec![])
 }
 
 /// Sounds of one kind at most this far apart are one sound.
@@ -262,19 +259,39 @@ mod tests {
         Sound { start_ms, end_ms, kind }
     }
 
-    /// DUB-30 (Jakub, 17 Dec): "I'd like only *laughs* and *sighs*, etc. so when recording a dub, you can also do that".
+    /// DUB-30 (Jakub, 17 Dec): "I'd like only *laughs* and *sighs*, etc. so when recording a dub, you can also do that";
+    /// 17:54: "weren't you supposed to use the whisper for this?"
     #[test]
-    fn audioset_labels_for_laughs_sighs_and_the_like_are_kept_and_the_rest_left_out() {
+    fn whisper_tags_for_laughs_sighs_and_the_like_are_read_and_the_rest_left_out() {
         use SoundKind::*;
-        let kinds: Vec<_> = ["Laughter", "Baby laughter", "Giggle", "Snicker", "Belly laugh", "Chuckle, chortle", "Sigh", "Gasp", "Crying, sobbing", "Whimper", "Screaming", "Groan"]
+        let kinds: Vec<_> = ["laughs", "Laughing", "LAUGHTER", "laugh", "chuckles", "giggles", "sighs", "sighing", "gasps", "cries", "crying", "sobbing", "whimpers", "screams", "screaming", "groans", "laughs softly", "nervous laughter"]
             .iter()
-            .map(|l| SoundKind::from_label(l))
+            .map(|t| SoundKind::from_tag(t))
             .collect();
-        assert_eq!(kinds, [Some(Laugh), Some(Laugh), Some(Laugh), Some(Laugh), Some(Laugh), Some(Laugh), Some(Sigh), Some(Gasp), Some(Cry), Some(Cry), Some(Scream), Some(Groan)]);
-        for l in ["Speech", "Breathing", "Cough", "Music", "Sniff", ""] {
-            assert_eq!(SoundKind::from_label(l), None, "{l}");
+        assert_eq!(kinds, [Some(Laugh), Some(Laugh), Some(Laugh), Some(Laugh), Some(Laugh), Some(Laugh), Some(Sigh), Some(Sigh), Some(Gasp), Some(Cry), Some(Cry), Some(Cry), Some(Cry), Some(Scream), Some(Scream), Some(Groan), Some(Laugh), Some(Laugh)]);
+        for t in ["Music", "applause", "coughs", "breathing", "BLANK_AUDIO", "speaking Polish", ""] {
+            assert_eq!(SoundKind::from_tag(t), None, "{t}");
         }
         assert_eq!([Laugh, Sigh, Gasp, Cry, Scream, Groan].map(SoundKind::text), ["*laughs*", "*sighs*", "*gasps*", "*cries*", "*screams*", "*groans*"]);
+    }
+
+    #[test]
+    fn tags_are_taken_out_of_the_words_and_sounds_kept() {
+        let words = [
+            w(0, 400, "(sighs)"),
+            w(500, 900, "Well,"),
+            w(900, 1200, "no."),
+            w(1300, 1600, "[Laughs"),
+            w(1600, 2100, "nervously]."),
+            w(2200, 2600, "*gasps*"),
+            w(2700, 3000, "[Music]"),
+            w(3000, 3300, "(applause"),
+            w(3300, 3500, "continues)"),
+            w(3600, 3900, "Go"),
+        ];
+        let (spoken, sounds) = split_sounds(&words);
+        assert_eq!(spoken.iter().map(|w| w.text.as_str()).collect::<Vec<_>>(), ["Well,", "no.", "Go"]);
+        assert_eq!(sounds, [snd(0, 400, SoundKind::Sigh), snd(1300, 2100, SoundKind::Laugh), snd(2200, 2600, SoundKind::Gasp)]);
     }
 
     #[test]

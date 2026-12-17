@@ -61,6 +61,10 @@ fn join_words(pieces: &[Piece]) -> Vec<Word> {
         .collect()
 }
 
+/// The text Whisper starts from (DUB-30): a stub until the change.
+#[allow(dead_code)]
+const PROMPT: &str = "";
+
 /// Whisper times are in hundredths of a second.
 fn ms(t: i64) -> u64 {
     t.max(0) as u64 * 10
@@ -149,6 +153,15 @@ mod tests {
         flag.store(true, Ordering::Relaxed);
         assert!(unsafe { abort_when_stopped(p) });
         assert!(!unsafe { abort_when_stopped(std::ptr::null_mut()) });
+    }
+
+    /// DUB-30 (Jakub, 17 Dec: "weren't you supposed to use the whisper for this?"): Whisper writes laughs and sighs.
+    #[test]
+    fn whisper_may_write_sound_tags_and_is_nudged_to() {
+        let src = include_str!("lib.rs");
+        assert!(src.contains(&["set_suppress_nst(", "false)"].concat()), "non-speech tags are not suppressed");
+        assert!(src.contains(&["set_initial_prompt(", "PROMPT)"].concat()));
+        assert!(PROMPT.contains("(laughs)") && PROMPT.contains("(sighs)"), "{PROMPT}");
     }
 
     /// Regression: whisper-rs 0.16's set_abort_callback_safe casts its closure to the

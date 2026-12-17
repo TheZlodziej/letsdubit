@@ -475,8 +475,8 @@ mod model_tests {
         assert_eq!((own.name.as_str(), own.ready, own.bytes), ("my-polish", true, 17));
         choose(&dir, &id).unwrap();
         assert_eq!(whisper_model(&dir), dir.join("own").join("my-polish.bin"));
-        // Only the voice files and the sound model are needed (DUB-30).
-        assert_eq!(missing(&dir).len(), 3);
+        // Only the voice files are needed (DUB-30 adds no model: Whisper writes the laughs).
+        assert_eq!(missing(&dir).len(), 2);
         remove_model(&dir, &id).unwrap();
         assert!(!models(&dir).iter().any(|m| m.own));
         assert_eq!(chosen(&dir), None);
