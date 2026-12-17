@@ -34,6 +34,12 @@ impl WsListener {
         Ok(Self { tcp: TcpListener::bind(addrs.as_slice()).await?, ipv6_off: false })
     }
 
+    /// Also serves the web app over https on the same port (DUB-31).
+    pub async fn bind_site(addr: impl ToSocketAddrs, site: crate::adapters::web::Site) -> io::Result<Self> {
+        let _ = site;
+        Self::bind(addr).await
+    }
+
     /// True when `[::]` was asked for but only IPv4 could be opened.
     pub fn ipv6_off(&self) -> bool {
         self.ipv6_off

@@ -3,4 +3,5 @@
 pub mod addresses;
 pub mod fake;
 pub mod random;
+pub mod web;
 pub mod ws;
