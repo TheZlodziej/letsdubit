@@ -540,3 +540,15 @@ fn the_next_game_forgets_the_last_result() {
     let e = s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
     assert!(result_to(&codec, &e).is_empty());
 }
+
+/// Jakub, 17 Dec 22:24: every game starts clean, so the last game's kept takes don't count.
+#[test]
+fn a_new_game_starts_with_nothing_kept() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c2", Part::Host);
+    s.set_kept(vec!["3".into()]);
+    assert_eq!(s.view().cast[1].kept, 1);
+    s.start_recording();
+    assert_eq!(s.view().cast[1].kept, 0);
+}
