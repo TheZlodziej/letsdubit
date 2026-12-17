@@ -384,6 +384,24 @@ mod tests {
         assert!(crate::script::check_script(&s, 10_000).is_ok());
     }
 
+    /// Jakub, 17 Dec 18:34: "when a line ends and another one starts, sometimes the ending goes to wrong character".
+    #[test]
+    fn a_voice_change_a_word_or_two_off_a_sentence_end_moves_to_it() {
+        let words = [w(0, 400, "We"), w(400, 800, "go"), w(800, 1200, "home."), w(1300, 1700, "Okay,"), w(1700, 2100, "sure.")];
+        let lines = |turns: &[Turn]| {
+            let s = script(&words, turns, &[], 10_000);
+            s.lines.iter().map(|l| (l.character.clone().unwrap_or_default(), l.text.clone())).collect::<Vec<_>>()
+        };
+        let right = [("v1".to_string(), "We go home.".to_string()), ("v2".to_string(), "Okay, sure.".to_string())];
+        // The second voice starts early and takes "home.".
+        assert_eq!(lines(&[t(0, 750, 0), t(750, 2200, 1)]), right);
+        // The first voice runs late and takes "Okay,".
+        assert_eq!(lines(&[t(0, 1750, 0), t(1750, 2200, 1)]), right);
+        // Without a sentence end close by, the voices decide.
+        let s = script(&[w(0, 400, "We"), w(400, 800, "go"), w(800, 1200, "home"), w(1300, 1700, "okay"), w(1700, 2100, "sure")], &[t(0, 750, 0), t(750, 2200, 1)], &[], 10_000);
+        assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["We go", "home okay sure"]);
+    }
+
     /// Jakub, 17 Dec 18:21: "It detected a sigh and here we go but it put it as separate stuff even though their
     /// starting time differes in 0.6s... It even assigned them to the same person."
     #[test]
