@@ -127,6 +127,24 @@ describe("Export (DUB-13)", () => {
     expect(exporter.runs[1].options.replace).toBe("D:\\Dubbing\\Space Pirates 2026-12-16");
   });
 
+  // Jakub, 17 Dec 23:54: "when re-exported the video the preview stopped working". The same file name again would
+  // play what the webview kept of the last one.
+  it("after exporting again the preview loads the new video, not the old one", async () => {
+    const { exporter } = open();
+    exporter.previewOf = "asset://D/Space Pirates (dubbed).mp4";
+    await screen.findByText("812 MB");
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
+    const first = (await screen.findByLabelText("Dubbed video")).getAttribute("src");
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Export again" }));
+    await waitFor(() => expect(exporter.runs).toHaveLength(2));
+    await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
+    const second = (await screen.findByLabelText("Dubbed video")).getAttribute("src");
+    expect(second).toContain("asset://D/Space Pirates (dubbed).mp4");
+    expect(second).not.toBe(first);
+  });
+
   it("says what went wrong when the export fails", async () => {
     const { exporter } = open();
     await screen.findByText("812 MB");
