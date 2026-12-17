@@ -116,7 +116,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false }: Pro
           : <div role="status" className="footer-status">
               {saved
                 ? <><span className="dot" style={{ background: "var(--ok)" }} /><span title={saved}>Saved to {shortPath(saved)}{sent ? ". Sent to the players." : ""}</span>
-                    <button type="button" className="btn" onClick={() => exporter.show(saved)}>Show folder</button></>
+                    <button type="button" className="btn" onClick={() => exporter.show(saved)}>Show in folder</button></>
                 : info && info.originalLines > 0
                   ? <><span className="dot" style={{ background: "var(--warn)" }} /><span>{info.originalLines} {info.originalLines === 1 ? "line uses" : "lines use"} the original voice</span></>
                   : null}

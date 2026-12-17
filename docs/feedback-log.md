@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 15:18, Show in folder (DUB-29)
+
+- "Show folder button should say Show in folder": Export's and the result screen's button now read Show in folder, like Dubbed videos. Tests: short-path "Show in folder", export, result.
+
 ## 17 Dec 15:17, Dubbed videos: picture and save date (DUB-29)
 
 - "Dubbed videos should show a preview image and creation (save) date in the table": each export keeps a copy of the project's picture (`video-pictures/<saved>.jpg` in the app's data, shown through the asset scope), and the list shows it before the name. The Saved column reads "17 Dec 2026, 15:21". Videos exported before this have an empty frame. Tests: dubbing-feedback "shows a picture of each video", export.rs `a_dubbed_video_keeps_a_copy_of_its_picture`, `the_pictures_folder_may_be_shown`, `videos_saved_before_pictures_still_list`.
