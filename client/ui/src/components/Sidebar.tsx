@@ -55,18 +55,20 @@ export function Sidebar({ current, go, party, library = true, server = false, of
           <Item place="videos" label="Dubbed videos" icon="videos" {...common} />
           <Item place="host" label="Host a party" icon="users" {...common} />
           <Item place="join" label="Join a party" icon="join" {...common} />
-          {server && <Item place="server" label="Local server" icon="server" {...common} />}
         </>
       )}
-      {party && (
+      {party !== null && (
         <>
-          <div className="sbh"><span hidden={!open}>Party {party}</span></div>
+          {/* A local party has no code (DUB-31). */}
+          <div className="sbh"><span hidden={!open}>{party ? `Party ${party}` : "Party"}</span></div>
           <Item place="lobby" label="Lobby" icon="lobby" {...common} />
           <Item place="record" label="Record" icon="mic" disabled={!recording} {...common} />
           <Item place="result" label="Result" icon="result" disabled={!result} {...common} />
         </>
       )}
       <span style={{ flex: 1 }} />
+      {/* Next to Settings (Jakub, 17 Dec 16:13). */}
+      {library && server && <Item place="server" label="Local server" icon="server" {...common} />}
       {library && <Item place="settings" label="Settings" icon="settings" {...common} />}
     </nav>
   );

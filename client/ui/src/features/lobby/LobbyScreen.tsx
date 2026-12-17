@@ -3,7 +3,7 @@ import type { CastCharacter, ClipboardPort, Hosting, LobbyView, CastPart as Part
 import { Icon } from "../../components/Icon";
 import { ConnectionStatus, hostConnection } from "../../components/ConnectionStatus";
 import { checkRelay, checkWeb, relayMessage, webMessage } from "../profile/rules";
-import { localUrl } from "../local-server/address";
+import { browserLink, localUrl, sharedUrl, websiteOf } from "../local-server/address";
 import { inParty } from "./inParty";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Select } from "../../components/Select";
@@ -134,6 +134,46 @@ function CodePanel({ view, relay, clipboard, onHost, onCopied, canHost, onNewCod
   );
 }
 
+/** Local (DUB-31): the server holds one lobby, joined with its address instead of a code. */
+function LocalPanel({ view, relay, clipboard, onHost, onCopied, canHost, address, link }: Props & {
+  relay: string; canHost: boolean; onCopied: (said: string) => void; address: string; link: string | null;
+}) {
+  const copy = async (text: string, said: string) => {
+    try {
+      await clipboard.write(text);
+      onCopied(said);
+    } catch {
+      onCopied("Couldn't copy. Select the address and copy it yourself.");
+    }
+  };
+  if (view.status === "idle") {
+    return (
+      <div className="code-box" data-not-hosting>
+        <button type="button" className="btn pri code-make" disabled={!canHost} onClick={() => onHost(relay)}><Icon name="link" size={14} />Open the lobby</button>
+      </div>
+    );
+  }
+  const again = (said: string) => (
+    <div className="code-box">
+      <span role="alert">{said}</span>
+      <span><button type="button" className="btn" onClick={() => onHost(relay)}>Try again</button></span>
+    </div>
+  );
+  if (view.status === "taken") return again("This server already has a party.");
+  if (view.status === "unreachable") return again("Can't reach the local server.");
+  if (view.status === "closed") return again("This lobby closed.");
+  if (view.status !== "open" && view.status !== "reconnecting") return <div className="code-box"><span className="lbl">Opening the lobby…</span></div>;
+  return (
+    <div className="code-box">
+      <button type="button" className="mono code code-address" aria-label={`${address}, click to copy`} title="Click to copy" onClick={() => copy(address, "Address copied")}>{address}</button>
+      <span className="code-actions">
+        <button type="button" className="btn" onClick={() => copy(address, "Address copied")}><Icon name="copy" size={14} />Copy address</button>
+        {link && <button type="button" className="btn" title="A link for players joining from a browser" onClick={() => copy(link, "Link copied")}><Icon name="link" size={14} />Copy browser link</button>}
+      </span>
+    </div>
+  );
+}
+
 // Jakub (17 Dec 01:20): Singleplayer, Local, Online.
 const MODES: [Hosting, string][] = [["alone", "Singleplayer"], ["local", "Local"], ["online", "Online"]];
 
@@ -191,6 +231,7 @@ export function LobbyScreen(props: Props) {
   };
   const onlineOk = relay.trim() !== "" && !checkRelay(relay) && !checkWeb(web);
   const localOn = !!server?.running;
+  const website = websiteOf(profile.webUrl ?? "", fallback || profile.relayUrl);
   const target = mode === "local" ? (localOn ? localUrl(server!) : "") : relay.trim();
   const canHost = mode === "local" ? localOn : onlineOk;
   const host = (url: string) => {
@@ -273,7 +314,7 @@ export function LobbyScreen(props: Props) {
         </main>
         <aside className="lobby-side" aria-label="Lobby">
           <div className="phd">
-            <span>{hosting ? "Lobby code" : "Host a party"}</span>
+            <span>{!hosting ? "Host a party" : mode === "local" ? "Lobby" : "Lobby code"}</span>
             {mode !== "alone" && hosting && <ConnectionStatus connection={hostConnection(view)} />}
           </div>
           <div className="host-where">
@@ -289,9 +330,10 @@ export function LobbyScreen(props: Props) {
                 && <button type="button" className="btn code-make" onClick={props.onOpenServer}><Icon name="server" size={14} />Open Local server</button>}
               {mode === "online" && <OnlineFields relay={relay} setRelay={setRelay} web={web} setWeb={setWeb} fallback={fallback} locked={locked} />}
           </div>
-          {mode !== "alone" && (mode === "online" || localOn || hosting) && (
-            // The local server serves no web page, so there is no browser link to copy.
-            <CodePanel {...props} view={mode === "local" ? { ...view, joinLink: null } : view} onHost={host} relay={target} canHost={canHost} onCopied={setCopied} />
+          {mode === "online" && <CodePanel {...props} onHost={host} relay={target} canHost={canHost} onCopied={setCopied} />}
+          {mode === "local" && (localOn || hosting) && (
+            <LocalPanel {...props} onHost={host} relay={target} canHost={canHost} onCopied={setCopied}
+              address={server ? sharedUrl(server) : ""} link={server && website ? browserLink(website, sharedUrl(server)) : null} />
           )}
           <div className="phd"><span>People</span><span className="lbl mono" style={{ fontWeight: 400 }}>{people.length}</span></div>
           <div className="th" style={PEOPLE_COLS}><span /><span>Name</span><span>Device</span><span /></div>

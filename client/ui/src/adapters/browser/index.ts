@@ -185,7 +185,8 @@ export function browserPlatform(player?: PlayerPort, relayUrl?: string): Platfor
     mic: browserMic(),
     names: browserNames(),
     micChoice: browserMicChoice(),
-    joinCode: joinCodeFrom(location.pathname),
+    joinCode: joinCodeFrom(location.pathname) ?? codeFrom(location.search),
+    localServer: serverFrom(location.search),
     relay: browserRelayWatch(),
     relayUrl,
   };
@@ -209,12 +210,11 @@ export function carryOverKeys(): void {
 
 /** The party server named in a link: ?server=ws://192.168.1.20:6767 (DUB-31). Only ws:// and wss://. */
 export function serverFrom(search: string): string | undefined {
-  void search;
-  return undefined;
+  const s = new URLSearchParams(search).get("server")?.trim();
+  return s && /^wss?:\/\/./.test(s) ? s : undefined;
 }
 
 /** The code in a link's query: ?code=KXR-428 (DUB-31). */
 export function codeFrom(search: string): string | undefined {
-  void search;
-  return undefined;
+  return new URLSearchParams(search).get("code")?.trim() || undefined;
 }

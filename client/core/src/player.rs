@@ -101,7 +101,8 @@ impl<C: Codec + Clone> PlayerSession<C> {
     pub fn new(relay_url: String, code: String, name: String, device: Device, codec: C) -> Self {
         Self {
             relay_url,
-            code: normalize_code(&code),
+            // No code: the server's one lobby (DUB-31).
+            code: if code.trim().is_empty() { Some(String::new()) } else { normalize_code(&code) },
             typed_code: code.trim().to_string(),
             name: name.trim().to_string(),
             device,

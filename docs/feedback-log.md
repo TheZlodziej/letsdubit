@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 16:13, local multiplayer (DUB-31)
+
+- "the local lobby should not need a code": the server the app runs holds one party; a second is refused ("This server already has a party."). Host a party, Local: Open the lobby, then the address players join shows where the code was (click to copy), with Copy address and Copy browser link; no New code. Join a party has Local / Online: Local asks for the server's address only. Tests: hub.rs `a_one_lobby_server_*`, core_host, core_player `no_code_joins_the_servers_one_party`, local-multiplayer.test.tsx.
+- "the online website should allow players to join to local server ... through url": `<website>/?server=ws://192.168.1.20:6767` opens Join a party for that server, name and microphone only. The website is the Browser link base, else the site of the build's online relay. `?code=` fills a code. Test: local-multiplayer.test.tsx.
+- "Local server ... should be located next to the settings": it sits at the bottom of the sidebar, above Settings. Test: local-multiplayer.test.tsx.
+
 ## 17 Dec 16:07, search and rename dubbed videos (DUB-29)
 
 - "add search for that, allow renaming": Dubbed videos has a Search box (by name or cast), and the row menu has Rename. Renaming changes the name in the list; the folder and files keep theirs. Tests: dubbing-feedback "Search finds videos by name or cast; Rename from the menu", export.rs `a_dubbed_video_can_be_renamed_in_the_list`.

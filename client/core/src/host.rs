@@ -323,7 +323,7 @@ impl<C: Codec> HostSession<C> {
     /// Host a party (also Try again and Host a new party).
     pub fn host(&mut self) -> Vec<Effect> {
         match self.status {
-            Status::Idle | Status::Unreachable | Status::Closed => {
+            Status::Idle | Status::Unreachable | Status::Closed | Status::Taken => {
                 self.reset(Status::Connecting);
                 vec![Effect::Connect(self.relay_url.clone())]
             }
@@ -426,6 +426,10 @@ impl<C: Codec> Session for HostSession<C> {
                 self.broadcast()
             }
             RelayFrame::Deliver { from, payload } if from != HOST => self.player_message(from, &payload),
+            RelayFrame::Error(ErrorCode::LobbyExists) => {
+                self.reset(Status::Taken);
+                vec![Effect::Disconnect]
+            }
             RelayFrame::LobbyClosed | RelayFrame::Error(ErrorCode::NoSuchLobby | ErrorCode::BadToken) => {
                 self.reset(Status::Closed);
                 vec![Effect::Disconnect]

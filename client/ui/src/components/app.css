@@ -111,6 +111,7 @@ h1.phd,h2.phd{margin:0}
 .code-box{padding:14px 12px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--line)}
 .code-make{width:100%;justify-content:center}
 .code{font-size:34px;font-weight:500;letter-spacing:0.08em;color:var(--primary);text-align:center;background:none;border:0;padding:0;cursor:pointer;width:100%}
+.code.code-address{font-size:18px;letter-spacing:0;overflow-wrap:anywhere}
 .code-actions{display:flex;gap:6px}
 .code-actions .btn{flex:1;justify-content:center}
 .person{display:grid;align-items:center;height:32px;padding:0 12px;border-bottom:1px solid var(--line-soft)}

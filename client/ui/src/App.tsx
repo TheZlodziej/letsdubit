@@ -326,11 +326,11 @@ function BrowserApp({ platform }: { platform: Platform }) {
   const joining = screen === "join" || !inLobby(view);
 
   return (
-    <Shell title={joining ? "Join a party" : `Lobby ${view.code}`} window={platform} onBack={nav.canBack ? nav.back : undefined}
+    <Shell title={joining ? "Join a party" : view.code ? `Lobby ${view.code}` : "Lobby"} window={platform} onBack={nav.canBack ? nav.back : undefined}
       sidebar={<Sidebar current={joining ? "join" : "lobby"} go={() => {}} party={joining || !isLive(view.status) ? null : view.code}
         library={false} />}>
       {joining
-        ? <JoinScreen code={view.code || (platform.joinCode ?? "")} name={view.name || (names?.load() ?? "")} view={view} mic={mic}
+        ? <JoinScreen code={view.code || (platform.joinCode ?? "")} name={view.name || (names?.load() ?? "")} view={view} mic={mic} local={platform.localServer}
             onJoin={(code, name) => { names?.save(name); void port?.join(code, name); }} />
         : <PlayerLobby view={view} mic={mic} onAgain={() => setScreen("join")} onLeave={() => { void port?.leave(); setScreen("join"); }} />}
     </Shell>

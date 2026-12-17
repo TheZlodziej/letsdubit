@@ -120,7 +120,7 @@ pub async fn server_start(state: State<'_, LocalServer>, port: u16) -> Result<St
         if ipv6_off {
             line("IPv6 is off on this computer, listening on IPv4 only".into());
         }
-        let (server, control) = serve_owned(listener, Hub::new(OsRandom, HOST_AWAY_LIMIT), line);
+        let (server, control) = serve_owned(listener, Hub::one_lobby(OsRandom, HOST_AWAY_LIMIT), line);
         *running = Some(Running { port, ipv6_off, control, task: tauri::async_runtime::spawn(server) });
     }
     Ok(status_of(&running).await)
