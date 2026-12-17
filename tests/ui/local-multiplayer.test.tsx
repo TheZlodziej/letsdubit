@@ -244,6 +244,33 @@ describe("Local server: Connected list (DUB-31)", () => {
     expect(ola.querySelector('[data-icon="browser"]')).toBeTruthy();
     expect(within(ola).getByRole("button", { name: "More for Ola" })).toBeTruthy();
   });
+
+  // Jakub, 17 Dec 20:24: "Use grey icons for connected users (to show their devices. Show only their ip. Use similar style in lobby".
+  it("the device icon is grey, with only the address under the name", async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    await d.server.start(6767);
+    d.server.state = { ...d.server.state, people: [
+      { id: 2, name: "Ola", role: "player", device: "browser", address: "192.168.1.30", since: Date.now() - 3000 },
+    ] };
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
+    const table = await screen.findByRole("table", { name: "Connected" });
+    const ola = await within(table).findByRole("row", { name: /Ola/ });
+    expect(ola.querySelector(".srv-who")?.textContent).toBe("Ola192.168.1.30");
+    expect(within(ola).getByRole("img", { name: "Browser" })).toBeTruthy();
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.srv-device\{[^}]*color:var\(--muted\)/);
+  });
+
+  it("the lobby's People rows look the same: a grey device icon by the name, no Device column", async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    const side = await screen.findByRole("complementary", { name: "Lobby" });
+    expect(within(side).queryByText("Device")).toBeNull();
+    const me = within(side).getByText(/\(you/).closest(".person") as HTMLElement;
+    expect(me.querySelector(".srv-device [data-icon=desktop]")).toBeTruthy();
+  });
 });
 
 // Jakub, 17 Dec 19:53 (mock): "the right side of the server should look similar to this. except make the uri a

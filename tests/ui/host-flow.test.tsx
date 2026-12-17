@@ -91,7 +91,8 @@ describe("hosting a party (H4)", () => {
       { peer: 2, name: "Sam", device: "desktop", connected: false, micReady: false },
     ] }));
     expect(screen.getByText("Ola")).toBeTruthy();
-    expect(screen.getByText("Browser")).toBeTruthy();
+    // A grey device icon in place of the word since Jakub, 17 Dec 20:24: "Use grey icons for connected users (to show their devices. Show only their ip. Use similar style in lobby".
+    expect(screen.getByRole("img", { name: "Browser" }).closest(".person")?.textContent).toContain("Ola");
     expect(screen.getByText("3", { selector: ".phd .count" })).toBeTruthy();
   });
 

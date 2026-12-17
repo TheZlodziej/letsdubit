@@ -132,7 +132,9 @@ describe("Where to host (DUB-22)", () => {
     const list = await screen.findByRole("table", { name: "Connected" });
     expect(within(list).getByText("Ola")).toBeTruthy();
     expect(within(list).getByText("192.168.1.31")).toBeTruthy();
-    expect(within(list).getByText("Browser")).toBeTruthy();
+    // The device is a grey icon, the address alone under the name (Jakub, 17 Dec 20:24).
+    expect(within(list).getByRole("img", { name: "Browser" })).toBeTruthy();
+    expect(within(list).queryByText("Browser")).toBeNull();
     expect(within(list).getByText("Jakub (host)")).toBeTruthy();
     // From the row's ⋮ menu (Jakub, 17 Dec 19:53 mock).
     fireEvent.click(btn("More for Ola"));
