@@ -460,6 +460,8 @@ export interface VideosPort {
   list(): Promise<DubbedVideo[]>;
   /** Opens the file manager at it. */
   show(path: string): void;
+  /** Deletes its folder and everything in it, for good, and takes it off the list. */
+  remove(folder: string): Promise<void>;
 }
 
 /** Where to host a party (DUB-22). */

@@ -1111,6 +1111,7 @@ fn main() {
             export::export_run,
             export::export_show,
             export::videos_list,
+            export::videos_remove,
             export::player_result,
             export::player_result_save,
             player_clips,

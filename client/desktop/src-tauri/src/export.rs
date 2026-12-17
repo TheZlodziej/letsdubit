@@ -238,8 +238,23 @@ fn listed(data: &Path) -> Vec<Video> {
 /// Deletes a dubbed video's folder, its picture and its entry, for good (Jakub, 17 Dec 15:49). Only a folder the
 /// list knows is deleted.
 fn forget(data: &Path, folder: &str) -> std::io::Result<()> {
-    let _ = (data, folder);
-    Ok(())
+    let mut all = read_videos(data);
+    let Some(i) = all.iter().position(|v| v.folder == folder) else {
+        return Err(std::io::Error::other("that isn't a dubbed video"));
+    };
+    let v = all.remove(i);
+    if Path::new(&v.folder).is_dir() {
+        std::fs::remove_dir_all(&v.folder)?;
+    }
+    if let Some(p) = &v.picture {
+        let _ = std::fs::remove_file(p);
+    }
+    std::fs::write(videos_file(data), serde_json::to_vec_pretty(&all)?)
+}
+
+#[tauri::command]
+pub fn videos_remove(state: State<AppState>, folder: String) -> Result<(), String> {
+    forget(&state.data, &folder).map_err(|e| format!("Couldn't delete it: {e}"))
 }
 
 #[tauri::command]

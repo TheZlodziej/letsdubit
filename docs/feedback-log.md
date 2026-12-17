@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 15:49, delete a dubbed video (DUB-29)
+
+- "No way to remove dubbed videos from the list (warn that its permanent delete)": each row in Dubbed videos has a delete button. It asks "Delete <name>?" and says the folder and everything in it are deleted from the computer and it can't be undone. Delete removes the folder, its picture and its entry; only a folder the list knows can be deleted. Tests: dubbing-feedback "Delete asks first", export.rs `deleting_a_dubbed_video_removes_its_folder_picture_and_entry_but_nothing_else`.
+
 ## 17 Dec 15:18, Show in folder (DUB-29)
 
 - "Show folder button should say Show in folder": Export's and the result screen's button now read Show in folder, like Dubbed videos. Tests: short-path "Show in folder", export, result.

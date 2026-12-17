@@ -181,6 +181,7 @@ const videos: VideosPort = {
   list: async () => (await invoke<(DubbedVideo & { picture?: string | null })[]>("videos_list"))
     .map(({ picture, ...v }) => ({ ...v, pictureUrl: picture ? convertFileSrc(picture) : null })),
   show: (path) => void invoke("export_show", { path }),
+  remove: (folder) => invoke("videos_remove", { folder }),
 };
 
 export function tauriPlatform(): Platform {

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
+import { shortPath } from "../../components/shortPath";
 import type { DubbedVideo, VideosPort } from "../../ports";
 import { length, savedAt } from "../projects/format";
 
@@ -8,6 +10,18 @@ const COLS = "minmax(0, 2.4fr) minmax(0, 1.6fr) 80px 150px 200px";
 /** H1 Dubbed videos: what you exported on this computer, newest first (DUB-29). */
 export function VideosView({ videos }: { videos?: VideosPort }) {
   const [rows, setRows] = useState<DubbedVideo[] | null>(null);
+  const [asked, setAsked] = useState<DubbedVideo | null>(null);
+  const [problem, setProblem] = useState("");
+  // For good: its folder and everything in it (Jakub, 17 Dec 15:49).
+  const remove = async (v: DubbedVideo) => {
+    setAsked(null);
+    try {
+      await videos!.remove(v.folder);
+      setRows((r) => r?.filter((x) => x.folder !== v.folder) ?? null);
+    } catch (e) {
+      setProblem(String(e));
+    }
+  };
   useEffect(() => {
     let live = true;
     if (!videos) { setRows([]); return; }
@@ -37,13 +51,20 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
               <span role="cell" className="ed-cut" style={{ color: "var(--text-2)" }}>{v.voices.join("; ")}</span>
               <span role="cell" className="mono" style={{ textAlign: "center" }}>{length(v.lengthMs)}</span>
               <span role="cell" style={{ color: "var(--text-2)" }}>{savedAt(v.dubbedMs)}</span>
-              <span role="cell" style={{ display: "flex", justifyContent: "flex-end" }}>
+              <span role="cell" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6 }}>
                 <button type="button" className="tb" aria-label={`Show ${v.project} in folder`} title="Show in folder"
                   onClick={() => videos?.show(v.video ?? v.folder)}><Icon name="folder" />Show in folder</button>
+                <button type="button" className="tp" aria-label={`Delete ${v.project}`} title="Delete" onClick={() => setAsked(v)}><Icon name="trash" /></button>
               </span>
             </div>
           ))}
         </div>
+      )}
+      {problem && <div role="status" style={{ padding: "8px 12px", color: "var(--rec-text)" }}>{problem}</div>}
+      {asked && (
+        <ConfirmDialog title={`Delete ${asked.project}?`} yes="Delete" no="Cancel" onYes={() => void remove(asked)} onNo={() => setAsked(null)}>
+          {`This deletes ${shortPath(asked.folder)} and everything in it from your computer. It can't be undone.`}
+        </ConfirmDialog>
       )}
     </>
   );
