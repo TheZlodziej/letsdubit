@@ -18,6 +18,10 @@ Every request, newest first. Status is one of: **Done** (with the commit), **In 
 
 - "weren't you supposed to use the whisper for this?": laughs and sighs now come from Whisper's own sound tags (`(laughs)`, `[sighs]`), with non-speech tags allowed and a prompt that has tags in it. The CED sound model, its download and its progress step are gone. Tests: detect.rs tag tests, whisper `whisper_may_write_sound_tags_and_is_nudged_to`, core_speech.rs.
 - "It detected a sigh and here we go but it put it as separate stuff even though their starting time differes in 0.6s... It even assigned them to the same person": a sound next to the same voice's words, with less than the 0.8 s line pause between, joins their line (`*sighs* Here we go.`). Test: detect.rs `a_sigh_just_before_the_same_voice_speaks_is_one_line_with_the_words`.
+## 17 Dec 23:02, Delete in the lines list menu (DUB-31)
+
+- "lines list missing right click > delete (context menu)": right-clicking a line in the editor's list now offers Delete line (or Delete selected with two or more ticked, which asks first like the Delete key). Tests: line-editor.test.tsx "Deleting from a line's right-click menu".
+
 ## 17 Dec 22:50, Export footer (DUB-31)
 
 - "No back to lobby button for the host. If a user presses it before exporting warn him.": Export has Back to lobby. Before anything is exported it asks "Back to the lobby? This game isn't exported yet." Test: export.test.tsx "End recording opens Export for the party's project".
