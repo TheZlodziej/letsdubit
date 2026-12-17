@@ -365,7 +365,7 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     await openEditor(SCRIPT);
     const block = lane("Bolt").querySelector(".tl-block") as HTMLElement;
     fireEvent.contextMenu(block, { clientX: 300, clientY: 300 });
-    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Play line", "Split at playhead", "Merge with next line", "Remove line"]);
+    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Play line", "Move to", "Split at playhead", "Merge with next line", "Remove line"]); // Move to: DUB-29.
     fireEvent.click(screen.getByRole("menuitem", { name: "Remove line" }));
     expect(lines()).toHaveLength(2);
   });
