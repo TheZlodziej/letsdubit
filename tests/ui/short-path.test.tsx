@@ -20,10 +20,11 @@ describe("Long paths are shortened (DUB-29)", () => {
   });
 
   it("Export and the result screen show it shortened, the whole path on hover", () => {
+    // The path is a button that opens the folder now (Jakub, 17 Dec 22:50), in one place both screens use.
+    const notices = readFileSync(resolve(__dirname, "../../client/ui/src/components/Notices.tsx"), "utf8");
+    expect(notices).toMatch(/title=\{saved\}[^>]*>\{shortPath\(saved\)\}<\/button>/);
     for (const f of ["features/export/ExportScreen.tsx", "features/result/ResultScreen.tsx"]) {
-      const src = readFileSync(resolve(__dirname, "../../client/ui/src", f), "utf8");
-      // The path is a button that opens the folder now (Jakub, 17 Dec 22:50).
-      expect(src, f).toMatch(/title=\{saved\}[^>]*>\{shortPath\(saved\)\}<\/button>/);
+      expect(readFileSync(resolve(__dirname, "../../client/ui/src", f), "utf8"), f).toMatch(/<SavedTo saved=\{saved\}/);
     }
   });
 });
