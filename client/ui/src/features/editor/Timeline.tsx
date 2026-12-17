@@ -14,6 +14,16 @@ const WAVE_PER_SECOND = 50;
 type Drag = { id: string; mode: "move" | "in" | "out"; x: number; y: number; sx: number; sy: number; last: { clientX: number; clientY: number }; line: Line; lane: number; moved: boolean; key: string };
 type Lane = { id: string | null; name: string; colour: string };
 
+/** Move to › each other character, then New character… (Jakub, 17 Dec 03:20). */
+export function moveToItem(script: Script, l: Line, moveTo: (l: Line, to: Character | null) => void): MenuItem {
+  return {
+    label: "Move to", icon: "users", items: [
+      ...script.characters.filter((c) => c.id !== l.character).map((c) => ({ label: c.name, icon: "users" as const, onSelect: () => moveTo(l, c) })),
+      { label: "New character…", icon: "plus", onSelect: () => moveTo(l, null) },
+    ],
+  };
+}
+
 export interface TimelineActions {
   seek: (ms: number) => void;
   /** Picks a line; `stay` keeps the playhead where it is (a right-click, B25). */
@@ -28,6 +38,8 @@ export interface TimelineActions {
   renameCharacter: (c: Character) => void;
   pickColour: (c: Character) => void;
   mergeCharacter: (from: Character, into: Character) => void;
+  /** Gives the line to another character, or (null) to a new one (DUB-29). */
+  moveTo?: (l: Line, to: Character | null) => void;
   /** Marks a part of the video (playback time) to cut out; `null` puts a marked part back. */
   cutOut?: (span: [number, number]) => void;
   keepPart?: (index: number) => void;
@@ -198,6 +210,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
       x: e.clientX, y: e.clientY, label: "Line actions", items: [
         ...cutItems(msAt(e.clientX, (e.currentTarget as HTMLElement).parentElement ?? e.currentTarget)),
         { label: "Play line", icon: "play", onSelect: () => act.play(l) },
+        ...(act.moveTo ? [moveToItem(script, l, act.moveTo)] : []),
         { label: "Split at playhead", icon: "split", onSelect: () => act.split(l), disabled: !inside },
         { label: "Merge with next line", icon: "merge", onSelect: () => act.mergeNext(l), disabled: i >= script.lines.length - 1 },
         { label: "Remove line", icon: "trash", onSelect: () => act.remove(l), danger: true },

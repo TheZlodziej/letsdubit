@@ -6,7 +6,7 @@ import { Menu, type MenuItem } from "../../components/Menu";
 import { afterCuts, effectiveCuts, joined, partsWithout, shifted } from "../editor/cuts";
 import type { Character, Line, Project, ProjectsPort, Script } from "../../ports";
 import { Splitter } from "../editor/Splitter";
-import { Timeline } from "../editor/Timeline";
+import { moveToItem, Timeline } from "../editor/Timeline";
 import {
   addCharacter, addLine, clock, mergeCharacters, mergeLines, mergeWithNext, removeLines, parseClock, removeCharacter, removeLine, renameCharacter, sameScript, setColour, setIn, setOut,
   splitLine, updateLine,
@@ -295,6 +295,14 @@ export function EditorScreen({ project, projects, onDirty }: {
     setSelChar(c.id);
     setRenaming(c.id);
   };
+  // Move to (DUB-29): to someone else, or to a new character named straight away.
+  const moveTo = (l: Line, to: Character | null) => {
+    if (to) { edit(updateLine(script, l.id, { character: to.id })); setSelChar(to.id); return; }
+    const [s, c] = addCharacter(script);
+    edit(updateLine(s, l.id, { character: c.id }));
+    setSelChar(c.id);
+    setRenaming(c.id);
+  };
   const onRemoveCharacter = (id: string) => {
     if (script.lines.some((l) => l.character === id)) setAsking(id);
     else { edit(removeCharacter(script, id)); setSelChar(null); }
@@ -536,7 +544,8 @@ export function EditorScreen({ project, projects, onDirty }: {
                 <div key={l.id} role="option" tabIndex={-1} aria-selected={l.id === selLine} data-line={l.id} data-ticked={ticked.includes(l.id) || undefined} className="ed-row" style={{ gridTemplateColumns: LINE_COLS }}
                   data-cut={fate === null ? "gone" : fate ? "short" : undefined}
                   title={fate === null ? "In a part marked to delete: removed when you save" : fate ? `Shortened to ${clock(fate[0])}–${clock(fate[1])} when you save (it crosses a deleted part)` : undefined}
-                  onClick={(e) => { if (e.ctrlKey || e.metaKey) tick(l); else if (e.shiftKey) tickTo(l); else { setTicked([]); pick(l); } }}>
+                  onClick={(e) => { if (e.ctrlKey || e.metaKey) tick(l); else if (e.shiftKey) tickTo(l); else { setTicked([]); pick(l); } }}
+                  onContextMenu={(e) => { e.preventDefault(); pick(l, true); setMenu({ x: e.clientX, y: e.clientY, label: "Line actions", items: [moveToItem(script, l, moveTo)] }); }}>
                   <input type="checkbox" className="tick" aria-label={`Tick line ${n}`} checked={ticked.includes(l.id)}
                     onClick={(e) => e.stopPropagation()} onChange={() => toggle(l)} />
                   <span className="mono" style={{ color: "var(--muted)" }}>{n}</span>
@@ -611,6 +620,7 @@ export function EditorScreen({ project, projects, onDirty }: {
           renameCharacter: (c) => { setSelChar(c.id); setRenaming(c.id); },
           pickColour,
           mergeCharacter: (from, into) => { edit(mergeCharacters(script, from.id, into.id)); setSelChar(into.id); },
+          moveTo,
         }} />
       </div>
       <footer className="footer">
