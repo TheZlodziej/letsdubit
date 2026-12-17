@@ -5,6 +5,7 @@ import { Icon } from "../../components/Icon";
 import { Splitter } from "../editor/Splitter";
 import { clock } from "../editor/script";
 import { byCharacter, countdown, cue, firstLine, nextLine } from "./cue";
+import { Select } from "../../components/Select";
 
 export interface RecordScreenProps {
   project: Project;
@@ -358,7 +359,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if ((e.target as HTMLElement).closest?.("input, textarea, select, [role=separator], [role=slider]")) return;
+    if ((e.target as HTMLElement).closest?.("input, textarea, select, [role=separator], [role=slider], [role=combobox], [role=listbox]")) return;
     const busy = phaseRef.current === "count" || phaseRef.current === "rec";
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (k === "Escape" && (busy || phaseRef.current === "preview")) stop();
@@ -477,10 +478,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
           </div>
           {chars.length > 1 && (
             <div className="rec-filter"><span className="lbl" aria-hidden="true">Character</span>
-              <select className="fld" aria-label="Character" value={only} onChange={(e) => filter(e.target.value)}>
-                <option value="">All characters</option>
-                {chars.filter((x) => lines?.some((l) => l.character === x.id)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-              </select>
+              <Select label="Character" value={only} onChange={filter} options={[{ value: "", label: "All characters" },
+                ...chars.filter((x) => lines?.some((l) => l.character === x.id)).map((x) => ({ value: x.id, label: x.name, swatch: x.colour }))]} />
             </div>
           )}
           {/* Only the lines scroll; the header and filter stay put (DUB-29). */}

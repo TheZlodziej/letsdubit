@@ -6,6 +6,7 @@ import { checkRelay, checkWeb, relayMessage, webMessage } from "../profile/rules
 import { localUrl } from "../local-server/address";
 import { inParty } from "./inParty";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { Select } from "../../components/Select";
 
 interface Props {
   view: LobbyView;
@@ -246,11 +247,9 @@ export function LobbyScreen(props: Props) {
           <div className="toolbar">
             <label className="lbl" htmlFor="proj" style={{ paddingLeft: 4 }}>Project</label>
             {ready && ready.length > 0
-              ? <select id="proj" className="fld" style={{ width: 260 }} value={picked?.id ?? ""} onChange={(e) => onProject?.(e.target.value)}>
-                  {!picked && <option value="" disabled>Pick a project</option>}
-                  {ready.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-              : <select id="proj" className="fld" style={{ width: 260 }} disabled><option>No projects yet</option></select>}
+              ? <Select id="proj" style={{ width: 260 }} value={picked?.id ?? ""} placeholder="Pick a project" onChange={(v) => onProject?.(v)}
+                  options={ready.map((p) => ({ value: p.id, label: p.name }))} />
+              : <Select id="proj" style={{ width: 260 }} value="" placeholder="No projects yet" options={[]} onChange={() => {}} disabled />}
           </div>
           <div className="th" style={CAST_COLS}><span>#</span><span>Colour</span><span>Character</span><span>Lines</span><span>Played by</span><span>Clips sent</span></div>
           {!picked
@@ -264,13 +263,9 @@ export function LobbyScreen(props: Props) {
                     <span style={{ fontWeight: 500, color: "var(--text)" }}>{c.name}</span>
                     <span className="mono">{cast.lines.filter((l) => l.character === c.id).length}</span>
                     {choosing
-                      ? <select className="fld" aria-label={`${c.name} played by`} value={partValue(partOf(c.id))}
-                          onChange={(e) => props.onAssign!(c.id, valuePart(e.target.value))}>
-                          <option value="">Choose a player</option>
-                          <option value="host">{profile.name} (you)</option>
-                          {view.players.map((p) => <option key={p.peer} value={`player:${p.name}`}>{p.name}</option>)}
-                          <option value="original">Keep original voice</option>
-                        </select>
+                      ? <Select label={`${c.name} played by`} value={partValue(partOf(c.id))} onChange={(v) => props.onAssign!(c.id, valuePart(v))}
+                          options={[{ value: "", label: "Choose a player" }, { value: "host", label: `${profile.name} (you)` },
+                            ...view.players.map((p) => ({ value: `player:${p.name}`, label: p.name })), { value: "original", label: "Keep original voice" }]} />
                       : <span className="lbl">{alone ? "You" : "Nobody yet"}</span>}
                     <span className={clipsSent(c.id).endsWith("failed") ? "err" : "lbl"}>{clipsSent(c.id)}</span>
                   </div>

@@ -5,6 +5,7 @@ import { fitName, length } from "./format";
 import { ClipTime } from "./ClipTime";
 import { SpeechModel } from "../speech/SpeechModel";
 import { LANGUAGES } from "../speech/steps";
+import { Select } from "../../components/Select";
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 const isVideo = (path: string) => VIDEO_EXTENSIONS.includes(fileName(path).split(".").pop()?.toLowerCase() ?? "");
@@ -243,9 +244,8 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
         {source === "link" && linked && (linked.heights?.length ?? 0) > 0 && (
           <div className="dialog-f" style={{ marginTop: 0 }}>
             <label className="ilb" htmlFor="new-quality">Quality</label>
-            <select id="new-quality" className="fld" value={quality ?? ""} onChange={(e) => setQuality(Number(e.target.value))}>
-              {linked.heights!.map((h) => <option key={h} value={h}>{`${h}p`}{h > 1080 ? " (big download)" : ""}</option>)}
-            </select>
+            <Select id="new-quality" value={String(quality ?? "")} onChange={(v) => setQuality(Number(v))}
+              options={linked.heights!.map((h) => ({ value: String(h), label: `${h}p${h > 1080 ? " (big download)" : ""}` }))} />
           </div>
         )}
         {typeof part === "string" && (from !== null || to !== null) && <span role="alert" className="err" style={{ margin: "-8px 0 16px" }}>{part}</span>}
@@ -256,16 +256,12 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
         {auto && <div style={{ display: "flex", gap: 12 }}>
           <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
             <label className="ilb" htmlFor="new-chars">Characters</label>
-            <select id="new-chars" className="fld" value={characters} onChange={(e) => setCharacters(e.target.value)}>
-              <option value="">Detect automatically</option>
-              {[2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>Exactly {n}</option>)}
-            </select>
+            <Select id="new-chars" value={characters} onChange={setCharacters}
+              options={[{ value: "", label: "Detect automatically" }, ...[2, 3, 4, 5, 6, 7, 8].map((n) => ({ value: String(n), label: `Exactly ${n}` }))]} />
           </div>
           <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
             <label className="ilb" htmlFor="new-lang">Spoken language</label>
-            <select id="new-lang" className="fld" value={language} onChange={(e) => setLanguage(e.target.value)}>
-              {LANGUAGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            <Select id="new-lang" value={language} onChange={setLanguage} options={LANGUAGES.map(([v, l]) => ({ value: v, label: l }))} />
           </div>
         </div>}
         {auto && speech && model === false && (
