@@ -32,3 +32,9 @@ export function fitName(raw: string): string {
   const chars = [...one];
   return chars.length <= NAME_MAX ? one : `${chars.slice(0, NAME_MAX - 1).join("").trimEnd()}…`;
 }
+
+/** When a dubbed video was saved: "17 Dec 2026, 15:07" (Jakub, 17 Dec 15:17). */
+export function savedAt(at: number): string {
+  void at;
+  return "";
+}

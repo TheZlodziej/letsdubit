@@ -198,6 +198,16 @@ pub struct Video {
     voices: Vec<String>,
     length_ms: u64,
     dubbed_ms: u64,
+    /// A picture of it (`keep_picture`); none for videos saved before 17 Dec.
+    #[serde(default)]
+    picture: Option<String>,
+}
+
+/// A copy of the project's picture for a dubbed video, kept in the app's data as `video-pictures/<at>.jpg` (Jakub,
+/// 17 Dec 15:17: "Dubbed videos should show a preview image").
+fn keep_picture(data: &Path, from: &Path, at: u64) -> Option<String> {
+    let _ = (data, from, at);
+    None
 }
 
 fn videos_file(data: &Path) -> PathBuf {
@@ -271,6 +281,7 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
             voices,
             length_ms,
             dubbed_ms: now_ms(),
+            picture: None,
         },
     );
     Ok(dir.display().to_string())
@@ -333,7 +344,30 @@ mod tests {
     use super::*;
 
     fn video(folder: &Path, project: &str, at: u64) -> Video {
-        Video { folder: folder.display().to_string(), video: None, project: project.into(), voices: vec!["Vela, Ola".into()], length_ms: 1000, dubbed_ms: at }
+        Video { folder: folder.display().to_string(), video: None, project: project.into(), voices: vec!["Vela, Ola".into()], length_ms: 1000, dubbed_ms: at, picture: None }
+    }
+
+    #[test]
+    fn a_dubbed_video_keeps_a_copy_of_its_picture() {
+        let data = std::env::temp_dir().join(format!("letsdubit-pictures-{}", now_ms()));
+        std::fs::create_dir_all(&data).unwrap();
+        let from = data.join("picture.jpg");
+        std::fs::write(&from, b"jpeg").unwrap();
+        let kept = keep_picture(&data, &from, 42).expect("kept");
+        assert_eq!(Path::new(&kept), data.join("video-pictures").join("42.jpg"));
+        assert_eq!(std::fs::read(&kept).unwrap(), b"jpeg");
+        assert_eq!(keep_picture(&data, &data.join("missing.jpg"), 43), None);
+    }
+
+    #[test]
+    fn videos_saved_before_pictures_still_list() {
+        let data = std::env::temp_dir().join(format!("letsdubit-old-videos-{}", now_ms()));
+        let folder = data.join("a");
+        std::fs::create_dir_all(&folder).unwrap();
+        let old = format!(r#"[{{"folder":{:?},"video":null,"project":"Pilot","voices":[],"lengthMs":1000,"dubbedMs":5}}]"#, folder.display().to_string());
+        std::fs::write(data.join("videos.json"), old).unwrap();
+        let v = listed(&data);
+        assert_eq!((v.len(), v[0].picture.as_deref()), (1, None));
     }
 
     #[test]

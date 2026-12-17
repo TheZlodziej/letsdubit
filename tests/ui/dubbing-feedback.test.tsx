@@ -3,6 +3,7 @@
 // not showing on the list", "waveform more detailed ... more like 'original' one but more dense ... starting with all
 // samples at 0 and then updating each sample", "character filter in dubbing screen needs to not have default on-focus
 // border", "some of the buttons dont use theme's text color so they end up being black on dark mode".
+import { savedAt } from "../../client/ui/src/features/projects/format";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -178,12 +179,36 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
     ]);
     expect(rows[0].textContent).toContain("Vela, Ola; Bolt, Jakub");
     expect(rows[0].textContent).toContain("2:05");
-    expect(rows[0].textContent).toContain("Just now");
+    // The save date itself, not "Just now" (Jakub, 17 Dec 15:17: "creation (save) date").
+    expect(rows[0].textContent).toContain(savedAt(videos.rows[0].dubbedMs));
     expect(screen.queryByText("No dubbed videos yet")).toBeNull();
     fireEvent.click(within(rows[0]).getByRole("button", { name: "Show Pilot in folder" }));
     expect(videos.shown).toEqual(["C:\\V\\Pilot 2026-12-17\\Pilot (dubbed).mp4"]);
     fireEvent.click(within(rows[1]).getByRole("button", { name: "Show Muffin in folder" }));
     expect(videos.shown.at(-1)).toBe("C:\\V\\Muffin 2026-12-15");
+  });
+
+  // Jakub, 17 Dec 15:17: "Dubbed videos should show a preview image and creation (save) date in the table".
+  it("shows a picture of each video, and the date and time it was saved", async () => {
+    const d = desktop();
+    const videos = new FakeVideos();
+    const at = new Date(2026, 11, 17, 15, 7).getTime();
+    videos.rows = [
+      { folder: "C:\\V\\Pilot", video: null, project: "Pilot", voices: [], lengthMs: 1000, dubbedMs: at, pictureUrl: "asset://pilot.jpg" },
+      { folder: "C:\\V\\Old", video: null, project: "Old", voices: [], lengthMs: 1000, dubbedMs: at, pictureUrl: null },
+    ];
+    render(<App platform={{ ...d.platform, videos }} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Dubbed videos" }));
+    const rows = await screen.findAllByRole("row");
+    expect(rows[0].querySelector("img.thumb")?.getAttribute("src")).toBe("asset://pilot.jpg");
+    expect(rows[1].querySelector("img")).toBeNull();
+    expect(rows[1].querySelector("span.thumb")).toBeTruthy();
+    expect(rows[0].textContent).toContain("17 Dec 2026, 15:07");
+    expect(screen.getByText("Saved", { selector: ".th span" })).toBeTruthy();
+  });
+
+  it("the save date reads day, month, year and time", () => {
+    expect(savedAt(new Date(2026, 0, 5, 9, 3).getTime())).toBe("5 Jan 2026, 09:03");
   });
 
   it("says so when there are none", async () => {
