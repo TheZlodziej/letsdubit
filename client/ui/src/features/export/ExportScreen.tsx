@@ -1,6 +1,6 @@
 // H6 Export (DUB-13): what to include, how loud the original voices stay, where it goes.
-import { shortPath } from "../../components/shortPath";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { Notices, SavedTo } from "../../components/Notices";
 import { useEffect, useState } from "react";
 import type { ExportInfo, ExportPort, PickerPort } from "../../ports";
 
@@ -40,9 +40,11 @@ interface Props {
   picker?: PickerPort;
   /** The dubbed video goes to the party's players (DUB-14). */
   sharing?: boolean;
+  /** Back to the lobby; asks first if nothing is exported yet (Jakub, 17 Dec 22:50). */
+  onLobby?: () => void;
 }
 
-export function ExportScreen({ project, exporter, picker, sharing = false }: Props) {
+export function ExportScreen({ project, exporter, picker, sharing = false, onLobby }: Props) {
   const [info, setInfo] = useState<ExportInfo | null>(null);
   const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: true, voices: true, original: true });
   const [duck, setDuck] = useState(15);
@@ -52,6 +54,8 @@ export function ExportScreen({ project, exporter, picker, sharing = false }: Pro
   const [preview, setPreview] = useState<string | null>(null);
   // Exporting again replaces the last export, after asking (Jakub, 17 Dec 22:14).
   const [asking, setAsking] = useState(false);
+  // Leaving before exporting asks first (Jakub, 17 Dec 22:50).
+  const [leaving, setLeaving] = useState(false);
   // A different destination makes a new export instead.
   const [savedIn, setSavedIn] = useState<string | null>(null);
   const [folder, setFolder] = useState("");
@@ -128,17 +132,22 @@ export function ExportScreen({ project, exporter, picker, sharing = false }: Pro
         {error
           ? <div role="alert" className="footer-status err">{error}</div>
           : <div role="status" className="footer-status">
-              {saved
-                ? <><span className="dot" style={{ background: "var(--ok)" }} /><span title={saved}>Saved to {shortPath(saved)}{sent ? ". Sent to the players." : ""}</span>
-                    <button type="button" className="btn" onClick={() => exporter.show(saved)}>Show in folder</button></>
-                : info && info.originalLines > 0
-                  ? <><span className="dot" style={{ background: "var(--warn)" }} /><span>{info.originalLines} {info.originalLines === 1 ? "line uses" : "lines use"} the original voice</span></>
-                  : null}
+              <Notices items={[
+                saved && <SavedTo saved={saved} show={(p) => exporter.show(p)} />,
+                saved && sent && <span>Sent to the players</span>,
+                info && info.originalLines > 0 && <span className="notice"><span className="dot" style={{ background: "var(--warn)" }} />{info.originalLines} {info.originalLines === 1 ? "line uses" : "lines use"} the original voice</span>,
+              ]} />
             </div>}
+        {onLobby && <button type="button" className="btn" disabled={busy} onClick={() => (saved ? onLobby() : setLeaving(true))}>Back to lobby</button>}
         <button type="button" className="btn pri" disabled={none || busy || !info} title={none ? "Include something first" : undefined} onClick={() => (last ? setAsking(true) : void go())}>
           {busy ? `Exporting ${percent}%` : "Export"}
         </button>
       </footer>
+      {leaving && onLobby && (
+        <ConfirmDialog title="Back to the lobby?" yes="Back to lobby" no="Cancel" onNo={() => setLeaving(false)} onYes={() => { setLeaving(false); onLobby(); }}>
+          This game isn't exported yet.
+        </ConfirmDialog>
+      )}
       {asking && last && (
         <ConfirmDialog title="Export again?" yes="Export again" no="Cancel" onNo={() => setAsking(false)}
           onYes={() => { setAsking(false); void go(last); }}>

@@ -219,7 +219,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       // The host exports the party's project, or the one dubbed alone (DUB-13).
       const id = partyResult ? partyProject : dubbing?.id ?? null;
       content = id && platform.exporter
-        ? <ExportScreen key={id} project={id} exporter={platform.exporter} picker={platform.picker} sharing={partyResult && (hosting?.players.length ?? 0) > 0} />
+        ? <ExportScreen key={id} project={id} exporter={platform.exporter} picker={platform.picker} sharing={partyResult && (hosting?.players.length ?? 0) > 0}
+            onLobby={() => go("lobby", true)} />
         : null;
       break;
     }

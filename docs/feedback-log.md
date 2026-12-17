@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 22:50, Export footer (DUB-31)
+
+- "No back to lobby button for the host. If a user presses it before exporting warn him.": Export has Back to lobby. Before anything is exported it asks "Back to the lobby? This game isn't exported yet." Test: export.test.tsx "End recording opens Export for the party's project".
+- "Show in folder btuton shouldnt exist. Instead do clickable directory that will do the same": the path after "Saved to" is a button that opens the folder, on Export and on the player's Result (components/Notices.tsx). Tests: export.test.tsx, result.test.tsx, short-path.test.tsx.
+- "Split different notifications with pipes (|)": the status bar shows each notice once, separated by a muted "|". Test: export.test.tsx "notices in the status bar are split by pipes" (checks the .footer-sep rule).
+
 ## 17 Dec 22:24, every game starts clean (DUB-31)
 
 - "remove all the memory about lines previously made - it should be a fresh start every time you make new lobby. The only time you should be able to restore is when someone disconnected but the lobby is still there and you rejoin to the same game (round).": Start recording (and Dub alone) now clears the project's takes without asking, and the host's lobby forgets the last game's kept lines. The Start over / Continue question is gone. Rejoining a running round doesn't go through Start, so it keeps everything. Exporting again still works until the next game starts. Tests: dubbing-feedback.test.tsx "a project with takes from before starts clean, without asking" (changed from DUB-29's Start over tests), export.test.tsx "each game in a party starts clean", core_host "a_new_game_starts_with_nothing_kept".

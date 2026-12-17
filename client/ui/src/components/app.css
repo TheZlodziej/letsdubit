@@ -363,6 +363,10 @@ progress{accent-color:var(--primary);height:6px}
 .export-files pre,.export-side pre{margin:0;padding:12px;font:12px/1.8 'Geist Mono',ui-monospace,monospace;color:var(--text-2);overflow:auto}
 .footer-status .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
 .footer-status.err{margin:0;font-size:13px}
+.footer-sep{color:var(--muted)}
+.notice{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.path-link{padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.path-link:hover{color:var(--text)}
 @media (max-width:900px){.export-grid{grid-template-columns:minmax(0,1fr)}}
 /* Watch the result (DUB-14, canvas P5) */
 .result-video{width:100%;max-height:100%;background:#000}
