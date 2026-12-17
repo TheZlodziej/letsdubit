@@ -44,17 +44,17 @@ export function PlayerLobby({ view, mic, onAgain, onLeave }: { view: PlayerView;
       <div className="lobby">
         <main className="lobby-main">
           <div className="phd"><span>Cast</span></div>
-          <div className="th" style={CAST_COLS}><span>#</span><span>Colour</span><span>Character</span><span>Lines</span><span>Played by</span><span>{view.recording ? "Kept" : ""}</span></div>
+          <div className="th" style={CAST_COLS}><span className="c-num">#</span><span className="c-mid">Colour</span><span>Character</span><span className="c-num">Lines</span><span>Played by</span><span className="c-num">{view.recording ? "Kept" : ""}</span></div>
           {roles.length === 0
             ? <div className="empty"><span>The cast shows up here once {host} picks a project.</span></div>
             : roles.map((r, i) => (
                 <div key={r.name + i} className="person" style={CAST_COLS} data-character={r.name}>
-                  <span className="lbl mono">{i + 1}</span>
-                  <span style={{ width: 14, height: 14, background: r.colour }} aria-label={`Colour ${r.colour}`} />
+                  <span className="lbl mono c-num">{i + 1}</span>
+                  <span className="c-mid" style={{ width: 14, height: 14, background: r.colour }} aria-label={`Colour ${r.colour}`} />
                   <span style={{ fontWeight: 500, color: "var(--text)" }}>{r.name}</span>
-                  <span className="mono">{r.lines}</span>
+                  <span className="mono c-num">{r.lines}</span>
                   <span className="lbl">{r.playedBy === view.name ? "You" : r.playedBy ?? "Nobody yet"}</span>
-                  <span className="lbl mono">{view.recording && r.playedBy ? `${Math.min(r.kept ?? 0, r.lines)} / ${r.lines}` : ""}</span>
+                  <span className="lbl mono c-num">{view.recording && r.playedBy ? `${Math.min(r.kept ?? 0, r.lines)} / ${r.lines}` : ""}</span>
                 </div>
               ))}
         </main>

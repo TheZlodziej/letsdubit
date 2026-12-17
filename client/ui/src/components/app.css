@@ -363,6 +363,10 @@ progress{accent-color:var(--primary);height:6px}
 .export-files pre,.export-side pre{margin:0;padding:12px;font:12px/1.8 'Geist Mono',ui-monospace,monospace;color:var(--text-2);overflow:auto}
 .footer-status .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
 .footer-status.err{margin:0;font-size:13px}
+/* Table columns (Jakub, 17 Dec 23:54): numbers right, text left, times, statuses and icons in the middle. */
+.c-num{text-align:right;justify-self:end;justify-content:flex-end}
+.c-mid{text-align:center;justify-self:center;justify-content:center}
+.swatch.c-mid{padding:4px 6px}
 .footer-sep{color:var(--muted)}
 .notice{display:inline-flex;align-items:center;gap:8px;min-width:0}
 .path-link{padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
