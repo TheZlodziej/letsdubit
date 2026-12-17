@@ -128,6 +128,7 @@ describe("Record: Stop and jump during a preview (DUB-29)", () => {
   it("pressing the tracks moves the playhead, and the take carries on from there", async () => {
     await ready((t) => t.seed("p", "b", "recorded", 10_000));
     fireEvent.click(items()[1]);
+    await waitFor(() => expect(document.querySelector("audio[data-take]")).toBeTruthy());
     // Line b's cue runs 7 s to 13 s: the middle of the tracks is 10 s.
     fireEvent.click(button(/^Preview/));
     tick(7); tick(10.5);
