@@ -93,8 +93,11 @@ fn join(words: &[&str]) -> String {
 pub const LINE_PAD_MS: u64 = 1000;
 
 /// Each line a little longer on both sides, kept inside the video.
-pub fn pad(s: Script, length_ms: u64) -> Script {
-    let _ = length_ms;
+pub fn pad(mut s: Script, length_ms: u64) -> Script {
+    for l in &mut s.lines {
+        l.start_ms = l.start_ms.saturating_sub(LINE_PAD_MS);
+        l.end_ms = (l.end_ms + LINE_PAD_MS).min(length_ms.max(l.end_ms));
+    }
     s
 }
 

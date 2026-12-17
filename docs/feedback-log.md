@@ -2,6 +2,11 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 13:18, ticks stay; a second around found lines (DUB-29)
+
+- "When i change line in the lines editor lines table it unchecks everything": a plain click on a line (or a character) picks it and leaves the ticks alone. Tests: line-editor "Picking a row keeps the ticks".
+- "after detecting a line, add a second on each side": found lines start 1 s earlier and end 1 s later, kept inside the video (`detect::pad`, `LINE_PAD_MS`). Lines found before this keep their times. Tests: detect `pad_adds_a_second_each_side_inside_the_video`, contract `found_lines_get_a_second_more_on_each_side`.
+
 ## 17 Dec 13:17, build warnings (DUB-29)
 
 - "2 warnings when building": the Mute change left an unused `secs` in the ffmpeg adapter's `mix`. Removed. Unused code is now an error in every crate (`[workspace.lints.rust] unused = deny`, `[lints] workspace = true` in each Cargo.toml), so `pnpm test` fails on it. Test: tests/architecture/tests/lint_rule.rs.
