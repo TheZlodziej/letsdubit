@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 19:56, the sidebar's server dot (DUB-31)
+
+- "the dot in collapsed list should be green. in expanded I think you should do the same (dot in corner of icon) because the running string doesnt fit there": the Running tag is gone; a green dot sits in the corner of the Local server icon while the server runs, open or collapsed. Test: local-multiplayer.test.tsx "Local server in the sidebar shows when it's on".
+
 ## 17 Dec 19:53, count badges (DUB-31)
 
 - "The number in the corner with the background should be applied to every table or window that has count in the corner": one `.count` badge (raised background, rounded) now shows the counts for the editor's Characters and Lines, the host's and player's lobby People, and the Server panel's Connected. Progress "x / y" and the export's total size are not counts and stay plain. Test: local-multiplayer.test.tsx "Counts in a corner".

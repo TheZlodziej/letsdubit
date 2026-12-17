@@ -27,7 +27,7 @@ export const NARROW = "(max-width: 720px)";
 
 function Item({ place, label, icon, current, go, open, disabled = false, off, tag }:
   { place: Place; label: string; icon: IconName; current: Place; go: (p: Place) => void; open: boolean; disabled?: boolean; off?: Partial<Record<Place, string>>;
-    /** A status shown beside the label, or as a dot on the icon when collapsed (DUB-31). */
+    /** A status shown as a green dot on the icon (DUB-31). */
     tag?: string }) {
   const why = off?.[place];
   const no = disabled || !!why;
@@ -35,9 +35,8 @@ function Item({ place, label, icon, current, go, open, disabled = false, off, ta
   return (
     <a className="sbi" href={`#${place}`} aria-current={place === current ? "page" : undefined}
       aria-label={label} title={why ?? label} aria-disabled={no || undefined} onClick={click}>
-      <span className="sb-icon"><Icon name={icon} />{tag && !open && <span className="sb-dot" aria-hidden="true" />}</span>
+      <span className="sb-icon"><Icon name={icon} />{tag && <span className="sb-icon-dot" title={tag} aria-hidden="true" />}</span>
       <span hidden={!open}>{label}</span>
-      {tag && open && <span className="sb-tag">{tag}</span>}
     </a>
   );
 }

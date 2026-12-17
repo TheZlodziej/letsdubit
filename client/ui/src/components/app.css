@@ -54,9 +54,7 @@ a{color:var(--primary)}a:hover{color:var(--link-hover)}
 .sbi{display:flex;align-items:center;gap:10px;height:32px;padding:0 10px;border:0;border-radius:4px;background:transparent;color:var(--text-2);font:500 13px var(--font-sans);text-decoration:none;cursor:pointer;white-space:nowrap;overflow:hidden;flex-shrink:0;box-sizing:border-box;width:100%;text-align:left}
 .sbi svg{flex-shrink:0}
 .sb-icon{position:relative;display:inline-flex;flex-shrink:0}
-.sb-dot{position:absolute;top:-2px;right:-3px;width:7px;height:7px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--surface)}
-.sb-tag{margin-left:auto;display:inline-flex;align-items:center;gap:3px;height:18px;padding:0 5px;flex-shrink:0;border:1px solid var(--ok-line);border-radius:10px;background:var(--ok-bg);color:var(--ok);font:500 10.5px var(--font-sans)}
-.sb-tag::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--ok)}
+.sb-icon-dot{position:absolute;top:-2px;right:-3px;width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 2px var(--surface)}
 a.sbi:hover,button.sbi:hover{background:var(--raised);color:var(--text)}
 .sbi[aria-current="page"]{background:var(--raised);color:var(--text);box-shadow:inset 2px 0 0 var(--primary)}
 .sbh{height:24px;padding:8px 10px 0;font-size:11px;font-weight:500;color:var(--muted);white-space:nowrap;overflow:hidden}
