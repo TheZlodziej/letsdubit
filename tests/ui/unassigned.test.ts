@@ -20,6 +20,12 @@ describe("A line with no character is called Unassigned everywhere (DUB-29)", ()
   it("removing a character says its lines become Unassigned, shown as a role with its grey square", () => {
     expect(editor.match(/become <RoleTag \/>/g)?.length).toBe(2);
     expect(css).toMatch(/\.role-tag\{[^}]*display:inline-flex/);
-    expect(css).toMatch(/\.role-tag\{[^}]*font-weight:500/);
+    // "maybe add like a darker background too? right now its not matching the text (because its little bigger than
+    // the rest of the text)" (Jakub, 17 Dec 12:35): a chip on a darker background, in the text's own size and weight.
+    const rule = css.match(/\.role-tag\{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toMatch(/background:var\(--bg\)/);
+    expect(rule).toMatch(/line-height:1\b/);
+    expect(rule).not.toMatch(/font-weight/);
+    expect(css).toMatch(/\.role-tag>\.menu-swatch\{[^}]*width:8px;height:8px/);
   });
 });
