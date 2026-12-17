@@ -79,6 +79,10 @@ describe("The app's own Select (DUB-29)", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
+  it("the focused option is shaded like a hovered one, with no browser focus ring (seen in my copy)", () => {
+    expect(css).toMatch(/\.mi:focus-visible\{[^}]*outline:none/);
+  });
+
   it("off, it doesn't open", () => {
     render(<Host disabled />);
     expect(pick().disabled).toBe(true);
