@@ -572,3 +572,22 @@ describe("Settings: choosing the model (Jakub, 16 Dec)", () => {
     expect(screen.getByRole("alertdialog").textContent).toContain("You can add the file again later.");
   });
 });
+
+// Jakub, 17 Dec 14:57: "When the lines are being generated, the x/delete/... buttons are missaligned with the rest".
+describe("A project being worked on keeps its buttons in line (DUB-29)", () => {
+  it("its progress takes the Edited column too, so the buttons keep their place", async () => {
+    const d = await projects();
+    await newProject();
+    act(() => void d.projects.update("p1", { state: "finding", step: "words", percent: 33, lengthMs: 247_000 }));
+    const r = await waitFor(() => { const x = row("space-pirates-ep4"); expect(x.querySelector("[data-percent]")).toBeTruthy(); return x; });
+    const cells = [...r.children] as HTMLElement[];
+    expect(cells).toHaveLength(5);
+    expect(cells[4].style.gridColumn).toBe("5 / 7");
+    expect(cells[4].querySelector("[data-percent]")!.parentElement!.style.minWidth).toBe("0px");
+  });
+
+  it("the row's buttons never squeeze", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.tp\{[^}]*width:30px[^}]*flex-shrink:0/);
+  });
+});
