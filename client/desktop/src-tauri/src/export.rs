@@ -185,6 +185,45 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options) -> std::io::Result<PathBu
     Ok(dir)
 }
 
+/// A dubbed video made on this computer (DUB-29), kept in `videos.json` in the app's data.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Video {
+    folder: String,
+    video: Option<String>,
+    project: String,
+    voices: Vec<String>,
+    length_ms: u64,
+    dubbed_ms: u64,
+}
+
+fn videos_file(data: &Path) -> PathBuf {
+    data.join("videos.json")
+}
+
+fn read_videos(data: &Path) -> Vec<Video> {
+    std::fs::read_to_string(videos_file(data)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// Adds an export to the list.
+fn remember(data: &Path, v: Video) -> std::io::Result<()> {
+    let mut all = read_videos(data);
+    all.push(v);
+    std::fs::write(videos_file(data), serde_json::to_vec_pretty(&all)?)
+}
+
+/// The exports whose folder is still there, newest first.
+fn listed(data: &Path) -> Vec<Video> {
+    let mut all: Vec<Video> = read_videos(data).into_iter().filter(|v| Path::new(&v.folder).is_dir()).collect();
+    all.sort_by(|a, b| b.dubbed_ms.cmp(&a.dubbed_ms));
+    all
+}
+
+#[tauri::command]
+pub fn videos_list(state: State<AppState>) -> Vec<Video> {
+    listed(&state.data)
+}
+
 #[tauri::command]
 pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: String, options: Options) -> Result<String, String> {
     if !(options.video || options.subtitles || options.voices || options.original) {
@@ -198,6 +237,13 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     let vtt_text = vtt(&j.script);
     let id = project.clone();
     let video = options.video;
+    let mut voices: Vec<String> = Vec::new();
+    for t in &j.plan.takes {
+        if !voices.contains(&t.dir) {
+            voices.push(t.dir.clone());
+        }
+    }
+    let (project_name, length_ms) = (j.project.name.clone(), j.project.length_ms.unwrap_or(0));
     let dir = tauri::async_runtime::spawn_blocking(move || run(&a, j, &id, &options))
         .await
         .map_err(|e| e.to_string())?
@@ -211,6 +257,19 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
             }
         }
     }
+    // Listed under Dubbed videos (DUB-29).
+    let file = dir.join(format!("{name} (dubbed).mp4"));
+    let _ = remember(
+        &state.data,
+        Video {
+            folder: dir.display().to_string(),
+            video: if video && file.is_file() { Some(file.display().to_string()) } else { None },
+            project: project_name,
+            voices,
+            length_ms,
+            dubbed_ms: now_ms(),
+        },
+    );
     Ok(dir.display().to_string())
 }
 
@@ -264,4 +323,28 @@ pub fn player_result_save(app: AppHandle, state: State<AppState>, what: String) 
     }
     std::fs::copy(state.data.join("result").join(from), &to).map_err(|e| format!("Couldn't save: {e}"))?;
     Ok(to.display().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn video(folder: &Path, project: &str, at: u64) -> Video {
+        Video { folder: folder.display().to_string(), video: None, project: project.into(), voices: vec!["Vela, Ola".into()], length_ms: 1000, dubbed_ms: at }
+    }
+
+    #[test]
+    fn exports_are_listed_newest_first_while_their_folder_is_there() {
+        let data = std::env::temp_dir().join(format!("letsdubit-videos-{}", now_ms()));
+        let (a, b, gone) = (data.join("a"), data.join("b"), data.join("gone"));
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        assert!(listed(&data).is_empty(), "nothing exported yet");
+        remember(&data, video(&a, "Pilot", 1)).unwrap();
+        remember(&data, video(&gone, "Gone", 3)).unwrap();
+        remember(&data, video(&b, "Muffin", 2)).unwrap();
+        let names: Vec<String> = listed(&data).into_iter().map(|v| v.project).collect();
+        assert_eq!(names, vec!["Muffin", "Pilot"]);
+        let _ = std::fs::remove_dir_all(&data);
+    }
 }

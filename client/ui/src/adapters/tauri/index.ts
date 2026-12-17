@@ -5,7 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
-import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ResultFiles } from "../../ports";
+import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ResultFiles, DubbedVideo, VideosPort } from "../../ports";
 import { VIDEO_EXTENSIONS } from "../../ports";
 import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice, browserJoinServer } from "../browser";
 
@@ -74,6 +74,7 @@ const player: PlayerPort = {
 
 const takes: TakesPort = {
   list: (project) => invoke("takes_list", { project }),
+  clear: (project) => invoke("takes_clear", { project }),
   save: (project, line, startMs, rec) => {
     const s = rec.samples;
     const body = new Uint8Array(s.buffer.slice(s.byteOffset, s.byteOffset + s.byteLength));
@@ -176,7 +177,12 @@ const exporter: ExportPort = {
   show: (path) => void invoke("export_show", { path }),
 };
 
+const videos: VideosPort = {
+  list: () => invoke<DubbedVideo[]>("videos_list"),
+  show: (path) => void invoke("export_show", { path }),
+};
+
 export function tauriPlatform(): Platform {
   const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
-  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, defaultRelay: () => invoke<string>("defaults_relay"), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech, exporter };
+  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, defaultRelay: () => invoke<string>("defaults_relay"), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech, exporter, videos };
 }

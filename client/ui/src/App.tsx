@@ -66,6 +66,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [editing, setEditing] = useState<Project | null>(null);
   // The project being dubbed alone (DUB-11).
   const [dubbing, setDubbing] = useState<Project | null>(null);
+  // A project with takes from before asks to start over or carry on (Jakub, 17 Dec 03:51).
+  const [askOver, setAskOver] = useState<{ id: string; then: () => void } | null>(null);
   const [leavingTo, setLeavingTo] = useState<Place | "quit" | null>(null);
   // Leaving Record asks first (DUB-26).
   const [leavingRecord, setLeavingRecord] = useState<Place | null>(null);
@@ -132,11 +134,16 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const hosting = lobby && lobby.status !== "idle" ? lobby : null;
   const party = live ? player.code : hosting?.code ?? null;
 
-  const dubAlone = platform.takes && platform.mic ? (p: Project) => { setDubbing(p); setPlace("record"); } : undefined;
+  const fresh = (id: string | null, then: () => void) => {
+    const t = platform.takes;
+    if (!id || !t?.clear) return then();
+    t.list(id).then((all) => (all.some((x) => x.state !== "todo") ? setAskOver({ id, then }) : then()), then);
+  };
+  const dubAlone = platform.takes && platform.mic ? (p: Project) => fresh(p.id, () => { setDubbing(p); setPlace("record"); }) : undefined;
   // Recording with players (DUB-12): the host's Progress page, and Record for the host's own characters.
   const partyRecording = !!hosting?.recording && inSession(hosting?.status);
   const playerRecording = playing && live && !!player.recording;
-  const startRecording = platform.host?.startRecording ? () => { void platform.host!.startRecording!(); setDubbing(null); setPlace("record"); } : undefined;
+  const startRecording = platform.host?.startRecording ? () => fresh(partyProject, () => { void platform.host!.startRecording!(); setDubbing(null); setPlace("record"); }) : undefined;
   const recordOwn = async () => {
     const p = (await platform.projects?.list())?.find((x) => x.id === partyProject);
     if (p) setDubbing(p);
@@ -183,7 +190,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         : null;
       break;
     }
-    case "videos": content = <main className="main"><VideosView /></main>; break;
+    case "videos": content = <main className="main"><VideosView videos={platform.videos} /></main>; break;
     case "server":
       content = platform.server
         ? <main className="main"><LocalServerScreen server={platform.server} clipboard={platform.clipboard} status={serverStatus} setStatus={setServerStatus}
@@ -264,6 +271,13 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         // One party at a time (DUB-18): no hosting while in someone's party, no joining while hosting.
         off={{ ...(live ? { host: "Leave the party you joined first" } : {}), ...(inSession(lobby?.status) ? { join: "You're hosting a party" } : {}) }} />}>
       {content}
+      {askOver && (
+        <ConfirmDialog title="Start over?" yes="Continue" no="Start over" onCancel={() => setAskOver(null)}
+          onYes={() => { const a = askOver; setAskOver(null); a.then(); }}
+          onNo={() => { const a = askOver; setAskOver(null); void platform.takes?.clear?.(a.id).then(a.then, a.then); }}>
+          This project has takes from before. Starting over deletes them.
+        </ConfirmDialog>
+      )}
       {leavingRecord && recordEnds && (
         <ConfirmDialog title={RECORD_ENDS[recordEnds].title} yes={RECORD_ENDS[recordEnds].yes} no="Cancel" onYes={leaveRecord} onNo={() => { byBack.current = null; setLeavingRecord(null); }}>
           {RECORD_ENDS[recordEnds].text}

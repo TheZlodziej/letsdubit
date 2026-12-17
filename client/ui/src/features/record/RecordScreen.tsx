@@ -48,35 +48,25 @@ function StatusIcon({ state }: { state: TakeState }) {
   );
 }
 
-/**
- * A take's loudness as one mirrored shape across the cue (DUB-29: the live bars were "trash"). `pts` are
- * [project ms, 0..1]; live and saved takes draw the same way, placed by time.
- */
-function TakeShape({ pts, from, span, live }: { pts: [number, number][]; from: number; span: number; live?: boolean }) {
-  if (pts.length === 0) return null;
-  const x = (ms: number) => +(((ms - from) / span) * 1000).toFixed(1);
-  const y = (v: number, sign: number) => +(50 + sign * Math.min(1, v) * 46).toFixed(1);
-  const top = pts.map(([t, v]) => `${x(t)},${y(v, -1)}`);
-  const bottom = [...pts].reverse().map(([t, v]) => `${x(t)},${y(v, 1)}`);
-  const d = `M${top[0]}${[...top.slice(1), ...bottom].map((p) => ` L${p}`).join("").replace(/ /g, "")}Z`;
-  return (
-    <svg className="rec-take rec-wave-take" data-live={live || undefined} viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-      <path d={d} />
-    </svg>
-  );
-}
+/** Bars across the cue, for Original and Your take alike (Jakub, 17 Dec 03:51: "more like original but more dense"). */
+const BARS = 160;
 
-/** The loudest level in each `ms` slice, so the shape stays smooth however often the mic reports. */
-function slices(pts: [number, number][], ms: number): [number, number][] {
-  const out: [number, number][] = [];
+/** The loudest value (0..1) in each bar's time; bars with nothing in them stay at rest (0). */
+function barsOf(from: number, span: number, pts: Iterable<[number, number]>): number[] {
+  const out = new Array<number>(BARS).fill(0);
   for (const [t, v] of pts) {
-    const k = Math.floor(t / ms) * ms;
-    const last = out[out.length - 1];
-    if (last && last[0] === k) last[1] = Math.max(last[1], v);
-    else out.push([k, v]);
+    const i = Math.floor(((t - from) / span) * BARS);
+    if (i >= 0 && i < BARS && v > out[i]) out[i] = v;
   }
   return out;
 }
+
+/** 50 values a second (0..255) from `at`, as [ms, 0..1]. */
+function* fifty(w: Uint8Array, at: number, upTo = w.length): Generator<[number, number]> {
+  for (let k = 0; k < Math.min(upTo, w.length); k++) yield [at + k * 20, w[k] / 255];
+}
+
+const barHeight = (v: number) => `${2 + Math.min(1, v) * 30}px`;
 
 const offsetText = (ms: number) => `${ms < 0 ? "−" : "+"}${Math.abs(ms / 1000).toFixed(2)} s`;
 
@@ -417,15 +407,11 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
   // The tracks show the cue: pre-roll, the line and the tail.
   const span = c ? Math.max(1, c.stopMs - c.fromMs) : 1;
   const at = (ms: number) => `${((ms - (c?.fromMs ?? 0)) / span) * 100}%`;
-  const bars = 80;
-  const wave = c && loud ? Array.from({ length: bars }, (_, i) => loud[Math.floor(((c.fromMs + (i * span) / bars) / 1000) * 50)] ?? 0) : [];
+  const wave = c && loud ? barsOf(c.fromMs, span, fifty(loud, 0)) : [];
   const takeFrom = mine?.startMs != null ? mine.startMs + offset : null;
-  // The saved take: 50 values a second from where it starts.
-  const takePts: [number, number][] = takeWave && takeFrom != null
-    ? Array.from(takeWave.slice(0, Math.ceil(takeLen / 20) + 1), (b, i): [number, number] => [takeFrom + i * 20, b / 255]) : [];
-  // The live take, up to now.
-  const livePts: [number, number][] = phase === "rec" && heard.current.length
-    ? [...slices(heard.current, 40), [now, heard.current[heard.current.length - 1][1]]] : [];
+  // Your take, at rest until there's sound: the saved one, or live as you record.
+  const takeBars = !c ? [] : phase === "rec" ? barsOf(c.fromMs, span, heard.current)
+    : takeWave && takeFrom != null ? barsOf(c.fromMs, span, fifty(takeWave, takeFrom, Math.ceil(takeLen / 20) + 1)) : [];
   // Players record the host's lines as they are; everyone else can move a line's start and end.
   const edges = !clips && !!line && !!c && !busy;
 
@@ -462,14 +448,14 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
               <button type="button" role="switch" aria-checked={muted} aria-label="Mute the original" title={muted ? "Muted during your line" : "Mute during your line"}
                 className="rec-mute" onClick={() => setMuted((m) => !m)}><Icon name={muted ? "mute" : "volume"} size={14} /></button>
             </span><div className="ar rec-wave" onPointerDown={jump}>
-              {wave.map((b, i) => <span key={i} style={{ height: `${2 + (b / 255) * 30}px`, opacity: busy && phase === "rec" ? 0.35 : 0.9 }} />)}
+              {wave.map((b, i) => <span key={i} style={{ height: barHeight(b), opacity: busy && phase === "rec" ? 0.35 : 0.9 }} />)}
             </div></div>
             <div className="rec-trk" data-track="take"><span className="nm" style={{ color: "var(--primary)" }}>Your take</span><div className="ar" onPointerDown={jump}>
-              {takeFrom != null && c && phase !== "rec"
-                ? <TakeShape pts={takePts} from={c.fromMs} span={span} />
-                : phase === "rec" && c
-                  ? <TakeShape pts={livePts} from={c.fromMs} span={span} live />
-                  : <span className="rec-none">Not recorded</span>}
+              {c && (phase === "rec" || takeFrom != null)
+                ? <span className="rec-wave rec-wave-take" data-live={phase === "rec" || undefined}>
+                    {takeBars.map((b, i) => <span key={i} style={{ height: barHeight(b) }} />)}
+                  </span>
+                : <span className="rec-none">Not recorded</span>}
             </div></div>
             {c && <span aria-hidden="true" className="rec-line-start" style={{ left: `calc(112px + (100% - 112px) * ${(c.recordMs - c.fromMs) / span})` }} />}
             {c && now >= c.fromMs && now <= c.stopMs + 500 && <span aria-hidden="true" className="rec-head" style={{ left: `calc(112px + (100% - 112px) * ${Math.min(1, (now - c.fromMs) / span)})` }} />}

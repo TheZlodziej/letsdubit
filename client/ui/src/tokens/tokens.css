@@ -21,7 +21,7 @@
   --text-2: light-dark(#2F333A, #D2D5DA);
   --muted: light-dark(#5C6370, #A2A8B3);
   --primary: light-dark(#1F6FEB, #5B9BFF);
-  --on-primary: light-dark(#FFFFFF, #0A1A33);
+  --on-primary: light-dark(#FFFFFF, #ECEDEF); /* the theme's light text in dark mode (Jakub, 17 Dec 03:51) */
   --primary-tint: light-dark(#E6EFFD, #1B2A44);
   --focus: light-dark(#1F6FEB, #8AB8FF);
   --link-hover: light-dark(#1554B8, #8AB8FF);
