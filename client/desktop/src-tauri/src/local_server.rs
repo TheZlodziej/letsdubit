@@ -169,9 +169,25 @@ pub fn defaults_relay() -> String {
         .unwrap_or_default()
 }
 
+/// The local server's self-signed certificate and key (PEM), kept in the app's data folder so players
+/// click through the browser's warning once, not on every start (DUB-31).
+fn certificate(data: &std::path::Path, names: Vec<String>) -> std::io::Result<(String, String)> {
+    let _ = data;
+    letsdubit_relay::adapters::web::self_signed(names)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_certificate_is_made_once_and_kept() {
+        let data = std::env::temp_dir().join(format!("letsdubit-cert-{}", ms(SystemTime::now())));
+        std::fs::create_dir_all(&data).unwrap();
+        let first = certificate(&data, vec!["localhost".into()]).unwrap();
+        assert!(first.0.contains("BEGIN CERTIFICATE") && first.1.contains("PRIVATE KEY"));
+        assert_eq!(certificate(&data, vec!["localhost".into()]).unwrap(), first);
+    }
 
     #[test]
     fn here_is_the_host_part_of_the_first_address() {

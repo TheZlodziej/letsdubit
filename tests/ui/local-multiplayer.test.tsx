@@ -116,6 +116,33 @@ describe("Local multiplayer (DUB-31)", () => {
     expect(b.player.joins).toEqual([{ code: "KXR-428", name: "Ola", server: "wss://dub.example.net/relay" }]);
   });
 
+  // Jakub, 17 Dec 16:55: "do self-signed https" (for the web app the local server can host).
+  it("Local server: a Web app switch, off at first, starts the server serving the web app too", async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
+    const web = await screen.findByRole("switch", { name: "Web app" });
+    expect(web.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(web);
+    expect(web.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await waitFor(() => expect(d.server.webs).toEqual([true]));
+    await waitFor(() => expect((screen.getByRole("switch", { name: "Web app" }) as HTMLButtonElement).disabled).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "Copy web app address" }));
+    await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:6767"));
+  });
+
+  it("with the web app on, the lobby's browser link opens it on this server", async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    await d.server.start(7777, true);
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await screen.findByRole("radiogroup", { name: "Where to host" });
+    act(() => d.host.emit(OPEN));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Copy browser link" }));
+    await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:7777/?server=wss://192.168.1.20:7777"));
+  });
+
   it("the link's query names the server, and ?code= the lobby (code=null: none)", () => {
     expect(serverFrom("?server=ws://192.168.1.20:7777")).toBe("ws://192.168.1.20:7777");
     expect(serverFrom("?server=ws%3A%2F%2F%5Bfd00%3A%3A20%5D%3A7777")).toBe("ws://[fd00::20]:7777");

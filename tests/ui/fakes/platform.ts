@@ -422,11 +422,14 @@ export class FakeLocalServer implements LocalServerPort {
   failStart: string | null = null;
   lines: LogLine[] = [];
   async status() { return this.state; }
-  async start(port: number) {
+  /** Whether each start served the web app too (DUB-31). */
+  webs: boolean[] = [];
+  async start(port: number, web = false) {
     this.started.push(port);
+    this.webs.push(web);
     if (this.failStart) { const e = this.failStart; this.failStart = null; throw e; }
     const addresses = [`ws://192.168.1.20:${port}`, `ws://[fd00::20]:${port}`];
-    this.state = { ...this.state, running: true, port, addresses };
+    this.state = { ...this.state, running: true, port, addresses, web };
     return this.state;
   }
   async stop() { this.stops++; this.state = { ...this.state, running: false, addresses: [], people: [] }; }

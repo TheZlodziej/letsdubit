@@ -502,6 +502,8 @@ export interface ServerStatus {
   ipv6Off: boolean;
   /** ws:// addresses players can type. */
   addresses: string[];
+  /** Also serving the web app, over https on the same port (DUB-31). */
+  web?: boolean;
   people: ServerPerson[];
 }
 
@@ -515,7 +517,7 @@ export interface LogLine {
 export interface LocalServerPort {
   status(): Promise<ServerStatus>;
   /** Fails with the reason, e.g. "Port 7777 is in use, pick another". */
-  start(port: number): Promise<ServerStatus>;
+  start(port: number, web?: boolean): Promise<ServerStatus>;
   stop(): Promise<void>;
   disconnect(id: number): Promise<void>;
   logs(): Promise<LogLine[]>;
