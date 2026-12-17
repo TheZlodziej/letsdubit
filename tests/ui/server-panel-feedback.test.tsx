@@ -65,30 +65,31 @@ describe("Local server tab, second round (DUB-25)", () => {
   });
 
   // Simpler icons (Jakub, 16 Dec 23:56): a circle with one mark, two shapes at most.
-  it("the status has its own simple icon for running and stopped", async () => {
+  // Since Jakub's mock (17 Dec 19:53): a pill with a dot, green while running.
+  it("the status is a pill with a dot, green while running", async () => {
     const d = hostingDesktop();
     await openServerTab(d);
     const side = await screen.findByRole("complementary", { name: "Server" });
-    const off = within(side).getByRole("status").querySelector('[data-icon="stopped"]')!;
-    expect(off).toBeTruthy();
-    expect(off.children.length).toBeLessThanOrEqual(2);
+    const pill = within(side).getByRole("status");
+    expect(pill.className).toBe("srv-pill");
+    expect(pill.hasAttribute("data-running")).toBe(false);
     fireEvent.click(btn("Start"));
-    await within(side).findByText("Running");
-    const on = within(side).getByRole("status").querySelector('[data-icon="running"]')!;
-    expect(on).toBeTruthy();
-    expect(on.children.length).toBeLessThanOrEqual(2);
+    await waitFor(() => expect(within(side).getByRole("status").hasAttribute("data-running")).toBe(true));
+    expect(rule(".srv-pill[data-running]")).toContain("color:var(--ok)");
+    expect(rule(".srv-pill::before")).toContain("border-radius:50%");
   });
 
-  it("Stop is a plain danger button: full width, the usual height", async () => {
+  // Since Jakub's mock (17 Dec 19:53): Stop sits in the panel's header, at its own width, with a square.
+  it("Stop is a plain danger button in the header, the usual height", async () => {
     const d = hostingDesktop();
     await d.server.start(7777);
     await openServerTab(d);
     const stop = await within(await screen.findByRole("complementary", { name: "Server" })).findByRole("button", { name: "Stop" });
-    expect(stop.className).toBe("btn danger srv-go");
+    expect(stop.className).toBe("btn danger");
+    expect(stop.closest(".srv-head")).toBeTruthy();
+    expect(stop.querySelector('[data-icon="stop"]')).toBeTruthy();
     expect(rule(".btn.danger")).toContain("color:var(--rec-text)");
     expect(rule(".btn.danger")).not.toContain("height");
-    expect(rule(".srv-top .srv-go")).toContain("width:100%");
-    expect(rule(".srv-top .srv-go")).not.toContain("height");
     expect(css).not.toContain(".btn-stop");
   });
 
@@ -148,12 +149,11 @@ describe("Local server tab, third round (DUB-25)", () => {
     const side = await screen.findByRole("complementary", { name: "Server" });
     expect(within(side).getByLabelText("Port")).toBeTruthy();
     const start = within(side).getByRole("button", { name: "Start" });
-    expect(start.classList.contains("srv-go")).toBe(true);
+    expect(start.closest(".srv-head")).toBeTruthy();
     fireEvent.click(start);
     const stop = await within(side).findByRole("button", { name: "Stop" });
-    expect(stop.classList.contains("srv-go")).toBe(true);
+    expect(stop.closest(".srv-head")).toBeTruthy();
     expect(within(side).queryByRole("button", { name: "Start" })).toBeNull();
-    expect(rule(".srv-top .srv-go")).toContain("width:100%");
   });
 
   it("the log is the whole main pane", async () => {
@@ -260,8 +260,9 @@ describe("Server address label (DUB-25)", () => {
   it("the field is labelled Server address, not Port", async () => {
     await openServerTab(hostingDesktop());
     const side = await screen.findByRole("complementary", { name: "Server" });
-    const label = side.querySelector('label[for="srv-port"]')!;
-    expect(label.textContent).toBe("Server address");
+    // The card's title since Jakub's mock (17 Dec 19:53).
+    const card = within(side).getByRole("group", { name: "Server address" });
+    expect(within(card).getByLabelText("Port")).toBeTruthy();
     expect(within(side).queryByText("Port", { selector: "label" })).toBeNull();
   });
 });
