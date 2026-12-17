@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { ClipboardPort, LocalServerPort, LogLine, ServerPerson, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
+import { Menu } from "../../components/Menu";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { Splitter } from "../editor/Splitter";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -53,8 +54,9 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
   useEffect(() => { if (status?.running) setWeb(!!status.web); }, [status?.running, status?.web]);
   useEffect(() => { if (status?.running) setPort(String(status.port)); }, [status?.running, status?.port]);
   // The splitter (DUB-25): the right pane's width.
-  const [sideW, setSideW] = useState(380);
+  const [sideW, setSideW] = useState(500);
   const [asking, setAsking] = useState(false);
+  const [menu, setMenu] = useState<{ id: number; x: number; y: number } | null>(null);
   // The log follows new lines while you're at its end (DUB-25).
   const logRef = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
@@ -132,68 +134,76 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
         </section>
         <Splitter label="Resize server panel" axis="x" sign={-1} value={sideW} min={280} max={700} onChange={setSideW} />
         <aside className="srv-side" aria-label="Server" style={{ width: sideW }}>
-          <div className="srv-top">
-            <span role="status" className="srv-state" data-running={running || undefined}>
-              <span className="srv-icon" style={{ color: running ? "var(--ok)" : "var(--muted)" }}><Icon name={running ? "running" : "stopped"} size={16} /></span>
-              {running ? "Running" : "Stopped"}
-            </span>
-            <div>
-              <label className="ilb" htmlFor="srv-port">Server address</label>
+          <div className="srv-head">
+            <span className="srv-title"><Icon name="server" size={20} /><h2 className="srv-h">Server</h2></span>
+            <span role="status" className="srv-pill" data-running={running || undefined}>{running ? "Running" : "Stopped"}</span>
+            {running
+              ? <button type="button" className="btn danger" disabled={busy} onClick={() => (others.length ? setAsking(true) : void stop())}>
+                  <Icon name="stop" size={14} />Stop</button>
+              : <button type="submit" className="btn pri" disabled={!!err || busy}><Icon name="play" size={14} />Start</button>}
+          </div>
+          <div className="srv-cards">
+            <div role="group" aria-labelledby="srv-addr-h" className="srv-card">
+              <span className="srv-card-h" id="srv-addr-h"><Icon name="broadcast" size={16} />Server address</span>
               <span className="srv-url">
                 <span className="fld fld-mask mono" data-disabled={running || undefined}>
                   <span className="fld-pre">ws://{here}:</span>
                   <input id="srv-port" aria-label="Port" inputMode="numeric" value={port} disabled={running} spellCheck={false}
                     aria-invalid={!!err || undefined} onChange={(e) => { setPort(e.target.value); setProblem(""); }} />
                 </span>
-                <button type="button" className="btn" aria-label="Copy server address" disabled={!running} onClick={() => void copy(address, "Address copied")}><Icon name="copy" size={14} />Copy</button>
+                <button type="button" className="btn srv-copy" aria-label="Copy server address" title="Copy" disabled={!running} onClick={() => void copy(address, "Address copied")}><Icon name="copy" size={14} /></button>
               </span>
             </div>
-            <div>
-              <span className="ilb" id="srv-web">Web app</span>
-              <span className="srv-url">
-                <span role="radiogroup" aria-labelledby="srv-web" className="seg srv-web-seg">
-                  {([[true, "Enabled"], [false, "Disabled"]] as const).map(([v, label]) => (
-                    <button key={label} type="button" role="radio" aria-checked={webOn === v} disabled={running} onClick={() => setWeb(v)}>{label}</button>
-                  ))}
+            <div role="group" aria-labelledby="srv-web" className="srv-card">
+              <span className="srv-card-h" id="srv-web"><Icon name="globe" size={16} />Web app</span>
+              <span role="radiogroup" aria-labelledby="srv-web" className="seg srv-web-seg">
+                {([[true, "Enabled"], [false, "Disabled"]] as const).map(([v, label]) => (
+                  <button key={label} type="button" role="radio" aria-checked={webOn === v} disabled={running} onClick={() => setWeb(v)}>{label}</button>
+                ))}
+              </span>
+              <span className="srv-url" data-off={!webOn || undefined}>
+                <span className="srv-web-url">
+                  <Icon name="external" size={14} />
+                  {/* Follows the port above: the web app is on the same one (Jakub, 17 Dec 19:53). */}
+                  <input className="fld mono" aria-label="Web app address" readOnly value={webAddress} />
                 </span>
-                {running && status?.web
-                  ? <button type="button" className="btn" aria-label="Copy web app address" onClick={() => void copy(webAddress, "Address copied")}><Icon name="copy" size={14} />Copy</button>
-                  : <span />}
+                <button type="button" className="btn srv-copy" aria-label="Copy web app address" title="Copy" disabled={!running || !status?.web}
+                  onClick={() => void copy(webAddress, "Address copied")}><Icon name="copy" size={14} /></button>
               </span>
-              {running && status?.web && <span className="lbl mono">{webAddress}</span>}
             </div>
-            {err && <span className="err">{err}</span>}
-            {problem && <span role="alert" className="err">{problem}</span>}
-            {running
-              ? <button type="button" className="btn danger srv-go" disabled={busy} onClick={() => (others.length ? setAsking(true) : void stop())}>
-                  <Icon name="close" size={14} />Stop</button>
-              : <button type="submit" className="btn pri srv-go" disabled={!!err || busy}><Icon name="play" size={14} />Start</button>}
           </div>
-          <div className="phd"><span>Connected</span><span className="lbl mono" style={{ fontWeight: 400 }}>{people.length}</span></div>
-          <div role="table" aria-label="Connected">
-            <div role="row" className="th" style={PEOPLE_COLS}>
-              <span role="columnheader">Name</span><span role="columnheader">Connected for</span><span role="columnheader" />
-            </div>
-            {people.map((p) => (
-              <div key={p.id} role="row" className="person srv-person" style={PEOPLE_COLS}>
-                <span role="cell" className="srv-name">
-                <span className="srv-device"><Icon name={p.device === "browser" ? "browser" : "desktop"} size={18} /></span>
-                <span className="srv-who">
-                  <span style={{ fontWeight: 500, color: "var(--text)" }}>{personName(p)}</span>
-                  <span className="lbl"><span>{p.device === "browser" ? "Browser" : "Desktop"}</span> <span className="mono">{p.address}</span></span>
-                </span>
-                </span>
-                <span role="cell" className="lbl mono">{since(p.since, now)}</span>
-                <span role="cell" className="srv-end">
-                  <span className="person-dot" title={p.role === "connecting" ? "Connecting" : "Connected"}
-                    style={p.role === "connecting" ? { background: "var(--warn)" } : { background: "var(--ok)" }} />
-                  {/* The host is you: disconnecting would end your own party. */}
-                  {p.role !== "host" && <button type="button" className="tp" aria-label={`Disconnect ${p.name || p.address}`} title="Disconnect"
-                    style={{ width: 26, height: 26 }} onClick={() => void server.disconnect(p.id).then(refresh)}><Icon name="close" size={14} /></button>}
-                </span>
+          {err && <span className="err">{err}</span>}
+          {problem && <span role="alert" className="err">{problem}</span>}
+          <div className="srv-card srv-people">
+            <span className="srv-card-h"><Icon name="users" size={16} /><h3 className="srv-h">Connected</h3><span className="srv-count mono">{people.length}</span></span>
+            <div role="table" aria-label="Connected" className="srv-table">
+              <div role="row" className="th" style={PEOPLE_COLS}>
+                <span role="columnheader">Name</span><span role="columnheader">Connected for</span><span role="columnheader" />
               </div>
-            ))}
+              {people.map((p) => (
+                <div key={p.id} role="row" className="person srv-person" style={PEOPLE_COLS}>
+                  <span role="cell" className="srv-name">
+                    <span className="srv-device"><Icon name={p.device === "browser" ? "browser" : "desktop"} size={18} /></span>
+                    <span className="srv-who">
+                      <span style={{ fontWeight: 500, color: "var(--text)" }}>{personName(p)}</span>
+                      <span className="lbl"><span>{p.device === "browser" ? "Browser" : "Desktop"}</span> <span className="mono">{p.address}</span></span>
+                    </span>
+                  </span>
+                  <span role="cell" className="lbl mono">{since(p.since, now)}</span>
+                  <span role="cell" className="srv-end">
+                    <span className="person-dot" title={p.role === "connecting" ? "Connecting" : "Connected"}
+                      style={p.role === "connecting" ? { background: "var(--warn)" } : { background: "var(--ok)" }} />
+                    {/* The host is you: disconnecting would end your own party. */}
+                    {p.role !== "host" && <button type="button" className="tp" aria-label={`More for ${p.name || p.address}`} title="More"
+                      style={{ width: 26, height: 26 }} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ id: p.id, x: r.right - 200, y: r.bottom + 4 }); }}>
+                      <Icon name="more" size={14} /></button>}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
+          {menu && <Menu label="Person" at={menu} onClose={() => setMenu(null)}
+            items={[{ label: "Disconnect", icon: "close", danger: true, onSelect: () => void server.disconnect(menu.id).then(refresh) }]} />}
         </aside>
       </div>
       {asking && others.length > 0 && (

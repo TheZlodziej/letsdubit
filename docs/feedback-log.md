@@ -2,6 +2,11 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 19:53, the Server panel (DUB-31)
+
+- "the right side of the server should look similar to this. except make the uri a non-editable input (or editable but both ports will change at the same time": the panel has a header (Server, a Running / Stopped pill, Start or Stop), two cards side by side (Server address with the editable port; Web app with the Enabled / Disabled toggle and its address, read-only, following the port as you type) with icon-only Copy buttons, and a Connected card with a count, each row's device icon, a green dot and a ⋮ menu with Disconnect for players. The panel is 500 px wide by default so both addresses fit. Old panel tests (status icon, full-width Stop, Server address label, × Disconnect) changed to match. Tests: local-multiplayer.test.tsx "the Server panel".
+- Not in it: the header's ⋮ menu from the mock (nothing to put in it yet).
+
 ## 17 Dec 19:51, Connected list (DUB-31)
 
 - "this is how connected users should look like" (screenshot): each row of the Local server's Connected list has the device's icon (a monitor, or a browser window, in the primary colour) before the name over "Desktop 127.0.0.1", how long, and a green dot (yellow while connecting) at the end, beside Disconnect. Test: local-multiplayer.test.tsx "Connected list".

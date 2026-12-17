@@ -57,6 +57,11 @@ const paths = {
   /** People's devices (DUB-31): a monitor, and a browser window. */
   desktop: (<><rect x="3" y="4" width="18" height="12" rx="1" /><path d="M9 20h6M12 16v4" /></>),
   browser: (<><rect x="3" y="4" width="18" height="16" rx="1" /><path d="M3 9h18M6.5 6.5h.01M9 6.5h.01" /></>),
+  /** The Server panel's cards (DUB-31): an address sent out, the web, a link out, and Stop. */
+  broadcast: (<><circle cx="12" cy="12" r="1.5" /><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8" /></>),
+  globe: (<><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z" /></>),
+  external: (<><path d="M14 4h6v6M20 4l-9 9" /><path d="M18 14v6H4V6h6" /></>),
+  stop: <rect x="6" y="6" width="12" height="12" rx="1" />,
   link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
 };
 
