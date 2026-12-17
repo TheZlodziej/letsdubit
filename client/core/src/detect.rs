@@ -148,8 +148,8 @@ fn uncovered(s: &Sound, spoken: &[(u64, u64)]) -> (u64, u64) {
     free.into_iter().max_by_key(|(x, y)| y - x).unwrap_or((s.start_ms, s.start_ms))
 }
 
-/// A pause this long starts a new line.
-pub const PAUSE_MS: u64 = 800;
+/// A pause this long starts a new line; shorter ones keep a character's words in one line (Jakub, 17 Dec: "less then 3s apart you should just join them").
+pub const PAUSE_MS: u64 = 3_000;
 /// A line is cut once it runs this long.
 pub const LINE_MAX_MS: u64 = 12_000;
 /// The shortest line the editor accepts.
