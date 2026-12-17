@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 12:40, character chips in every dialog (DUB-29)
+
+- "apply this rule to any popup/confirm dialog that mentions a character": a shared `CharTag` (components/CharTag.tsx) shows a character as a chip with its colour square. Used in Remove character (title and text), Remove N characters (now lists them) and the cut dialog's list of lines that change. No other dialog names a character. Tests: line-editor, solo-editing-bugs B20, clip-cut list.
+
 ## 17 Dec 12:33, Unassigned looks like a role (DUB-29)
 
 - "highlight unassigned ... so people know that unassigned is a role": in both Remove character dialogs, Unassigned shows with a grey square and medium weight, like a character. Tests: line-editor remove test, tests/ui/unassigned.test.ts (stylesheet rule).

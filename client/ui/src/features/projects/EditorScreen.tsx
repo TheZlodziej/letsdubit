@@ -16,6 +16,7 @@ import {
 const TEXT_MAX = 500;
 import { length } from "./format";
 import { Select } from "../../components/Select";
+import { CharTag, RoleTag } from "../../components/CharTag";
 
 const EMPTY: Script = { characters: [], lines: [] };
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
@@ -438,7 +439,7 @@ export function EditorScreen({ project, projects, onDirty }: {
         return (
           <div key={l.id} className="hit" data-hit={kind}>
             <span className="mono hit-n">{lines.indexOf(l) + 1}</span>
-            <span className="hit-who" style={{ color: c?.colour ?? "var(--muted)" }}>{c?.name ?? "Unassigned"}</span>
+            <span className="hit-who"><CharTag name={c?.name ?? "Unassigned"} colour={c?.colour ?? "var(--ink-grey)"} role={c ? undefined : "unassigned"} /></span>
             <span className="hit-text">{l.text || "No text"}</span>
             {to && <span className="mono hit-to" title="Its times in the saved video">{clock(shifted(to[0], taken))}–{clock(shifted(to[1], taken))}</span>}
           </div>
@@ -645,6 +646,7 @@ export function EditorScreen({ project, projects, onDirty }: {
       {askingMany && (
         <ConfirmDialog title={`Remove ${askingMany.length} characters?`} yes="Remove characters" no="Cancel"
           onYes={() => removeTickedChars(askingMany)} onNo={() => setAskingMany(null)}>
+          <span className="dialog-tags">{askingMany.map((id) => script.characters.find((c) => c.id === id)).filter((c) => !!c).map((c) => <CharTag key={c.id} name={c.name} colour={c.colour} />)}</span>
           Their lines become <RoleTag /> until you pick someone else.
         </ConfirmDialog>
       )}
@@ -656,9 +658,9 @@ export function EditorScreen({ project, projects, onDirty }: {
       )}
       {menu && <Menu label={menu.label} at={menu} items={menu.items} onClose={() => setMenu(null)} />}
       {asked && (
-        <ConfirmDialog title={`Remove ${asked.name}?`} yes="Remove character" no="Cancel"
+        <ConfirmDialog name={`Remove ${asked.name}?`} title={<>Remove <CharTag name={asked.name} colour={asked.colour} />?</>} yes="Remove character" no="Cancel"
           onYes={() => { edit(removeCharacter(script, asked.id)); setSelChar(null); setAsking(null); }} onNo={() => setAsking(null)}>
-          {asked.name} says {script.lines.filter((l) => l.character === asked.id).length} lines. They become <RoleTag /> until you pick someone else.
+          <CharTag name={asked.name} colour={asked.colour} /> says {script.lines.filter((l) => l.character === asked.id).length} lines. They become <RoleTag /> until you pick someone else.
         </ConfirmDialog>
       )}
     </main>
@@ -736,9 +738,4 @@ function TimeField({ id, label, ms, playhead, onSet }: { id: string; label: stri
       {bad && <span id={`${id}-e`} className="err">Type a time like 1:23.4</span>}
     </div>
   );
-}
-
-/** "Unassigned" as a role, with its grey square like a character's (Jakub, 17 Dec 12:33). */
-function RoleTag() {
-  return <span className="role-tag"><span aria-hidden="true" className="menu-swatch" style={{ background: "var(--ink-grey)" }} />Unassigned</span>;
 }

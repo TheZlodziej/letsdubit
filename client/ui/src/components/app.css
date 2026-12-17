@@ -360,3 +360,5 @@ progress{accent-color:var(--primary);height:6px}
 .sel-list [aria-selected="true"]{font-weight:600}
 .role-tag{display:inline-flex;align-items:center;gap:5px;padding:2px 6px;line-height:1;background:var(--bg);border:1px solid var(--line-soft);border-radius:3px;color:var(--text);white-space:nowrap}
 .role-tag>.menu-swatch{margin:0;width:8px;height:8px}
+.dialog-tags{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+.hit-who>.role-tag{max-width:100%;overflow:hidden}
