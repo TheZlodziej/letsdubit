@@ -29,11 +29,17 @@ describe("Where to host (DUB-22)", () => {
   it("AC1: Alone is picked the first time: no code, Start recording; the choice is remembered", async () => {
     const d = hostingDesktop();
     await openHost(d);
-    expect(mode("Alone").getAttribute("aria-checked")).toBe("true");
+    expect(mode("Singleplayer").getAttribute("aria-checked")).toBe("true");
     expect(screen.queryByRole("button", { name: /Generate a code/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Start recording" })).toBeTruthy();
     fireEvent.click(mode("Online"));
     expect(d.hosting.saved).toEqual(["online"]);
+  });
+
+  it("the modes are Singleplayer, Local and Online, with no note under Singleplayer (Jakub, 17 Dec 01:20)", async () => {
+    await openHost(hostingDesktop());
+    expect(within(where()).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Singleplayer", "Local", "Online"]);
+    expect(screen.queryByText(/No server: you dub every line yourself/)).toBeNull();
   });
 
   it("AC1: opens on the remembered choice", async () => {
@@ -177,8 +183,8 @@ describe("Where to host (DUB-22)", () => {
     await d.server.start(7777);
     await openHost(d);
     act(() => d.host.emit({ ...OPEN, players: [{ peer: 2, name: "Ola", device: "browser", connected: true, micReady: true }] }));
-    expect((mode("Alone") as HTMLButtonElement).disabled).toBe(true);
-    expect((mode("Alone") as HTMLButtonElement).title).toBe("Ola is in your party");
+    expect((mode("Singleplayer") as HTMLButtonElement).disabled).toBe(true);
+    expect((mode("Singleplayer") as HTMLButtonElement).title).toBe("Ola is in your party");
     // Stopping the server with people on it asks first (Jakub, 16 Dec 23:32): server-panel-feedback.test.tsx.
   });
 
