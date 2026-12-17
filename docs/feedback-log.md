@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 20:47, ?server=local (DUB-31)
+
+- "actually can the query parameter be local and you'd just use the local address + ws://...": the lobby's link is now `https://<this computer>:<port>/?server=local`, and the web app reads `local` as the address it was loaded from, over wss:// (an https page can't open ws://). A full ws:// or wss:// address still works. Checked: Edge opened `https://127.0.0.1:6799/?server=local`, filled wss://127.0.0.1:6799 and joined. Test: local-multiplayer.test.tsx "the link's query names the server".
+
 ## 17 Dec 20:27, the local lobby shows only its link (DUB-31)
 
 - "In local mode, when creating a lobby, do not show address of server and websocket. Make it just the wbsite pointed to this lobby url and copy button under it (when you click on the text it should also copy it)": the Local lobby panel shows only the website link to this lobby (`https://<this computer>:<port>/?server=wss://…`), which copies when clicked, with one Copy link button under it. Without a website (no web app, no Browser link base) it falls back to the server's address and Copy address. Test: local-multiplayer.test.tsx "a local lobby shows only its website link".

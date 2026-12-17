@@ -208,9 +208,11 @@ export function carryOverKeys(): void {
   } catch { /* private mode: nothing kept anyway */ }
 }
 
-/** The party server named in a link: ?server=ws://192.168.1.20:6767 (DUB-31). Only ws:// and wss://. */
-export function serverFrom(search: string): string | undefined {
+/** The party server named in a link: ?server=ws://192.168.1.20:6767 (DUB-31). Only ws:// and wss://.
+ *  ?server=local is the server that served this page, over wss:// on https (Jakub, 17 Dec 20:47). */
+export function serverFrom(search: string, page: { protocol: string; host: string } = location): string | undefined {
   const s = new URLSearchParams(search).get("server")?.trim();
+  if (s === "local") return `${page.protocol === "https:" ? "wss" : "ws"}://${page.host}`;
   return s && /^wss?:\/\/./.test(s) ? s : undefined;
 }
 
