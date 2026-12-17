@@ -68,7 +68,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // The project being dubbed alone (DUB-11).
   const [dubbing, setDubbing] = useState<Project | null>(null);
   // A project with takes from before asks to start over or carry on (Jakub, 17 Dec 03:51).
-  const [askOver, setAskOver] = useState<{ id: string; then: () => void } | null>(null);
   const [leavingTo, setLeavingTo] = useState<Place | "quit" | null>(null);
   // Leaving Record asks first (DUB-26).
   const [leavingRecord, setLeavingRecord] = useState<Place | null>(null);
@@ -165,10 +164,12 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // A local party's code is the relay's own: nobody needs it (DUB-31).
   const partyName = party !== null && !live && hostMode === "local" ? "" : party;
 
+  // Every game starts clean: the last one's takes are cleared (Jakub, 17 Dec 22:24). Rejoining a running round doesn't
+  // come through here, so it keeps them.
   const fresh = (id: string | null, then: () => void) => {
     const t = platform.takes;
     if (!id || !t?.clear) return then();
-    t.list(id).then((all) => (all.some((x) => x.state !== "todo") ? setAskOver({ id, then }) : then()), then);
+    t.clear(id).then(then, then);
   };
   const dubAlone = platform.takes && platform.mic ? (p: Project) => fresh(p.id, () => { setDubbing(p); setPlace("record"); }) : undefined;
   // Recording with players (DUB-12): the host's Progress page, and Record for the host's own characters.
@@ -303,13 +304,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         // One party at a time (DUB-18): no hosting while in someone's party, no joining while hosting.
         off={{ ...(live ? { host: "Leave the party you joined first" } : {}), ...(inSession(lobby?.status) ? { join: "You're hosting a party" } : {}) }} />}>
       {content}
-      {askOver && (
-        <ConfirmDialog title="Start over?" yes="Continue" no="Start over" onCancel={() => setAskOver(null)}
-          onYes={() => { const a = askOver; setAskOver(null); a.then(); }}
-          onNo={() => { const a = askOver; setAskOver(null); void platform.takes?.clear?.(a.id).then(a.then, a.then); }}>
-          This project has takes from before. Starting over deletes them.
-        </ConfirmDialog>
-      )}
       {closing && (
         <ConfirmDialog title="Close the lobby?" yes="Close the lobby" no="Cancel" onNo={() => setClosing(null)}
           onYes={() => { const c = closing; setClosing(null); if (c.to) moveTo(c.to); else void platform.host?.leave?.(); }}>
