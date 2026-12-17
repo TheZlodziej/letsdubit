@@ -644,13 +644,13 @@ describe("The Projects table's columns (DUB-29)", () => {
     fireEvent(bar, new MouseEvent("pointerdown", { bubbles: true, clientX: 300 }));
     fireEvent(bar, new MouseEvent("pointermove", { bubbles: true, clientX: 420 }));
     fireEvent(bar, new MouseEvent("pointerup", { bubbles: true, clientX: 420 }));
-    expect(head().style.gridTemplateColumns).toMatch(/^420px /);
+    expect(head().style.gridTemplateColumns).toMatch(/^minmax\(160px, 420px\) /);
     expect(row("space-pirates-ep4").style.gridTemplateColumns).toBe(head().style.gridTemplateColumns);
     fireEvent.keyDown(bar, { key: "ArrowLeft" });
-    expect(head().style.gridTemplateColumns.startsWith("404px ")).toBe(true);
+    expect(head().style.gridTemplateColumns.startsWith("minmax(160px, 404px) ")).toBe(true);
     cleanup();
     await projects();
-    expect(head().style.gridTemplateColumns.startsWith("404px ")).toBe(true);
+    expect(head().style.gridTemplateColumns.startsWith("minmax(160px, 404px) ")).toBe(true);
   });
 
   it("numbers sit right, words left, the length in the middle", async () => {
