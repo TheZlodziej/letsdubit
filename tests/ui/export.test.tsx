@@ -88,8 +88,25 @@ describe("Export (DUB-13)", () => {
     expect(screen.getByRole("button", { name: "Exporting 40%" })).toBeTruthy();
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
     expect(screen.getByRole("status").textContent).toContain("Saved to D:\\Dubbing\\Space Pirates 2026-12-16");
-    fireEvent.click(screen.getByRole("button", { name: "Show in folder" }));
+    // Changed by Jakub, 17 Dec 22:50: "No back to lobby button for the host. If a user presses it before exporting warn him. * Show in folder btuton shouldnt exist. Instead do clickable directory that will do the same * Split different notifications with pipes (|)".
+    expect(screen.queryByRole("button", { name: "Show in folder" })).toBeNull();
+    fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "D:\\Dubbing\\Space Pirates 2026-12-16" }));
     expect(exporter.shown).toEqual(["D:\\Dubbing\\Space Pirates 2026-12-16"]);
+  });
+
+  // Jakub, 17 Dec 22:50: "No back to lobby button for the host. If a user presses it before exporting warn him. * Show in folder btuton shouldnt exist. Instead do clickable directory that will do the same * Split different notifications with pipes (|)".
+  it("notices in the status bar are split by pipes", async () => {
+    const exporter = new FakeExport();
+    render(<ExportScreen project="a" exporter={exporter} sharing />);
+    await screen.findByText("812 MB");
+    const status = () => screen.getByRole("status");
+    expect(status().textContent).toBe("2 lines use the original voice");
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
+    expect(status().textContent).toBe("Saved to D:\\Dubbing\\Space Pirates 2026-12-16|Sent to the players|2 lines use the original voice");
+    expect(status().querySelectorAll(".footer-sep")).toHaveLength(2);
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.footer-sep\{[^}]*color:var\(--muted\)/);
   });
 
   // Jakub, 17 Dec 22:14: "Ask if user wants to export again if he already did and that it's gonna override the previous export".
@@ -136,6 +153,17 @@ describe("Export (DUB-13)", () => {
     // Ending ends recording for everyone, so the next game can start; Export stays open.
     await waitFor(() => expect(d.host.recordingEnds).toBe(1));
     expect(box("Dubbed video").checked).toBe(true);
+    // Jakub, 17 Dec 22:50: "No back to lobby button for the host. If a user presses it before exporting warn him. * Show in folder btuton shouldnt exist. Instead do clickable directory that will do the same * Split different notifications with pipes (|)".
+    fireEvent.click(screen.getByRole("button", { name: "Back to lobby" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Back to the lobby?" });
+    expect(ask.textContent).toContain("This game isn't exported yet.");
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-current")).toBe("page");
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
+    fireEvent.click(screen.getByRole("button", { name: "Back to lobby" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await waitFor(() => expect(screen.getByRole("link", { name: "Lobby" }).getAttribute("aria-current")).toBe("page"));
   });
 
   // Jakub, 17 Dec 22:14: "The host should see the final thing on the left and right side export settings and files structure."

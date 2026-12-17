@@ -60,7 +60,9 @@ describe("Watch the result (DUB-14)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Download Space Pirates 2026-12-17.zip" }));
     await waitFor(() => expect(d.player.savedResult).toEqual(["zip"]));
     expect((await screen.findByRole("status")).textContent).toContain("Saved to D:\\Videos\\Let's dub it!\\Space Pirates 2026-12-17.zip");
-    fireEvent.click(screen.getByRole("button", { name: "Show in folder" }));
+    // Changed by Jakub, 17 Dec 22:50: the path itself opens the folder; no Show in folder button.
+    expect(screen.queryByRole("button", { name: "Show in folder" })).toBeNull();
+    fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "D:\\Videos\\Let's dub it!\\Space Pirates 2026-12-17.zip" }));
     expect(d.player.shownFiles).toEqual(["D:\\Videos\\Let's dub it!\\Space Pirates 2026-12-17.zip"]);
   });
 });
