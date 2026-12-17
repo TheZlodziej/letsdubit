@@ -41,6 +41,8 @@ pub enum ErrorCode {
     NotInLobby = 10,
     NoSuchPeer = 11,
     AlreadyInLobby = 12,
+    /// A server that holds one lobby has one already (DUB-31).
+    LobbyExists = 13,
 }
 
 impl ErrorCode {
@@ -59,6 +61,7 @@ impl ErrorCode {
             10 => NotInLobby,
             11 => NoSuchPeer,
             12 => AlreadyInLobby,
+            13 => LobbyExists,
             _ => return Err(DecodeError::Malformed),
         })
     }

@@ -30,7 +30,7 @@ export interface ProfilePort {
   newComputerId(): Promise<Profile>;
 }
 
-export type LobbyStatus = "idle" | "connecting" | "open" | "reconnecting" | "unreachable" | "closed";
+export type LobbyStatus = "idle" | "connecting" | "open" | "reconnecting" | "unreachable" | "closed" | "taken";
 
 /** Someone in a lobby other than the host. */
 export interface Player {
@@ -524,6 +524,8 @@ export interface LocalServerPort {
 
 export interface Platform {
   device: Device;
+  /** Browser: the local server the page was opened for (?server=…): its one party is joined without a code (DUB-31). */
+  localServer?: string;
   clipboard: ClipboardPort;
   profile?: ProfilePort;
   host?: HostPort;

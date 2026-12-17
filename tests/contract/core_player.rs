@@ -41,6 +41,16 @@ fn joining_connects_then_asks_with_the_typed_code_and_name() {
     assert_eq!((v.status, v.me, v.code.as_str(), v.name.as_str()), (PlayerStatus::Joined, Some(3), "KXR-428", "Ola"));
 }
 
+// DUB-31: a local server's one party is joined without a code.
+#[test]
+fn no_code_joins_the_servers_one_party() {
+    let mut s = PlayerSession::new("ws://192.168.1.20:6767".into(), "  ".into(), "Ola".into(), Device::Browser, TableCodec::default());
+    assert_eq!(s.join(), vec![Effect::Connect("ws://192.168.1.20:6767".into())]);
+    assert_eq!(s.connected(), vec![Effect::Send(ClientFrame::Join { code: String::new(), name: "Ola".into(), device: Device::Browser })]);
+    s.frame(RelayFrame::Joined { peer: 3, rejoined: false });
+    assert_eq!((s.view().status, s.view().code.as_str()), (PlayerStatus::Joined, ""));
+}
+
 #[test]
 fn refusals_say_why_and_hang_up() {
     for (code, why) in [

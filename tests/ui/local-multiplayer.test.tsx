@@ -1,0 +1,101 @@
+// DUB-31, Jakub (17 Dec 16:13): "the local lobby should not need a code because you cannot make 2 lobbies on the
+// same self-hosted server"; "the online website should allow players to join to local server (preferrably through
+// url - lobby params in query params)"; Local server "should be located next to the settings (on the bottom on the
+// left bar)".
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { App } from "../../client/ui/src/App";
+import { codeFrom, serverFrom } from "../../client/ui/src/adapters/browser";
+import { browser, desktopJoiner, hostingDesktop, JAKUB } from "./fakes/platform";
+
+const OPEN = { status: "open" as const, code: "KXR-428", joinLink: null, players: [] };
+const panel = () => screen.getByRole("complementary", { name: "Lobby" });
+
+async function hostLocal(d: ReturnType<typeof hostingDesktop>) {
+  await d.server.start(7777);
+  render(<App platform={d.platform} />);
+  fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+  await screen.findByRole("radiogroup", { name: "Where to host" });
+}
+
+describe("Local multiplayer (DUB-31)", () => {
+  it("Local server sits at the bottom of the sidebar, next to Settings", async () => {
+    const d = hostingDesktop();
+    render(<App platform={d.platform} />);
+    const nav = await screen.findByRole("navigation", { name: "App" });
+    const links = within(nav).getAllByRole("link").map((a) => a.getAttribute("aria-label"));
+    expect(links.slice(-2)).toEqual(["Local server", "Settings"]);
+    // Below the gap that pushes Settings down, not with the Library items.
+    const server = within(nav).getByRole("link", { name: "Local server" });
+    expect(server.previousElementSibling?.getAttribute("aria-label")).not.toBe("Join a party");
+    expect(server.previousElementSibling?.tagName).toBe("SPAN");
+  });
+
+  it("a local lobby is opened, not given a code, and shows the address players join", async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    await hostLocal(d);
+    expect(screen.queryByRole("button", { name: /Generate a code/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open the lobby" }));
+    expect(d.host.started).toEqual(["ws://127.0.0.1:7777"]);
+    act(() => d.host.emit(OPEN));
+    expect(panel().textContent).not.toContain("KXR-428");
+    expect(within(panel()).queryByRole("button", { name: /New code/ })).toBeNull();
+    fireEvent.click(within(panel()).getByRole("button", { name: "ws://192.168.1.20:7777, click to copy" }));
+    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7777"));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Copy browser link" }));
+    await waitFor(() => expect(d.clipboard.text).toBe("http://localhost:8080/?server=ws://192.168.1.20:7777"));
+  });
+
+  it("the browser link uses the online relay's website when there is no Browser link base", async () => {
+    const d = hostingDesktop({ ...JAKUB, webUrl: "" }, "local");
+    await hostLocal(d);
+    act(() => d.host.emit(OPEN));
+    fireEvent.click(await within(panel()).findByRole("button", { name: "Copy browser link" }));
+    await waitFor(() => expect(d.clipboard.text).toBe("https://relay.example.net/?server=ws://192.168.1.20:7777"));
+  });
+
+  it("a server that has a party already says so", async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    await hostLocal(d);
+    act(() => d.host.emit({ status: "taken", code: null, joinLink: null, players: [] }));
+    expect(within(panel()).getByRole("alert").textContent).toBe("This server already has a party.");
+    fireEvent.click(within(panel()).getByRole("button", { name: "Try again" }));
+    expect(d.host.started).toEqual(["ws://127.0.0.1:7777"]);
+  });
+
+  it("joining on the desktop: Local asks for the server only and joins without a code", async () => {
+    const d = desktopJoiner({ saved: "ws://192.168.1.20:7777" });
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Join a party" }));
+    const kind = await screen.findByRole("radiogroup", { name: "Where the party is" });
+    expect(within(kind).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Local", "Online"]);
+    fireEvent.click(within(kind).getByRole("radio", { name: "Local" }));
+    expect(screen.queryByLabelText("Lobby code")).toBeNull();
+    expect((screen.getByLabelText("Party server") as HTMLInputElement).value).toBe("ws://192.168.1.20:7777");
+    fireEvent.click(screen.getByRole("button", { name: "Join party" }));
+    expect(d.player.joins).toEqual([{ code: "", name: "Jakub", server: "ws://192.168.1.20:7777" }]);
+    fireEvent.click(within(kind).getByRole("radio", { name: "Online" }));
+    expect(screen.getByLabelText("Lobby code")).toBeTruthy();
+  });
+
+  it("the website opened with ?server= joins that server's party: name and microphone, no code", async () => {
+    const b = browser();
+    render(<App platform={{ ...b.platform, localServer: "ws://192.168.1.20:7777" }} />);
+    await screen.findByRole("button", { name: "Join party" });
+    expect(screen.queryByLabelText("Lobby code")).toBeNull();
+    expect(screen.getByText("ws://192.168.1.20:7777")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Ola" } });
+    await waitFor(() => expect((screen.getByRole("button", { name: "Join party" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Join party" }));
+    expect(b.player.joins).toEqual([{ code: "", name: "Ola", server: undefined }]);
+  });
+
+  it("the link's query names the server, and ?code= the lobby", () => {
+    expect(serverFrom("?server=ws://192.168.1.20:7777")).toBe("ws://192.168.1.20:7777");
+    expect(serverFrom("?server=ws%3A%2F%2F%5Bfd00%3A%3A20%5D%3A7777")).toBe("ws://[fd00::20]:7777");
+    expect(serverFrom("?server=http://evil")).toBeUndefined();
+    expect(serverFrom("")).toBeUndefined();
+    expect(codeFrom("?code=kxr-428")).toBe("kxr-428");
+    expect(codeFrom("?x=1")).toBeUndefined();
+  });
+});

@@ -21,6 +21,8 @@ pub enum Status {
     Unreachable,
     /// The relay forgot the lobby.
     Closed,
+    /// The server holds one party and has one already (DUB-31).
+    Taken,
 }
 
 /// What the UI shows.

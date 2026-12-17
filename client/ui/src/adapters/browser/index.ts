@@ -206,3 +206,15 @@ export function carryOverKeys(): void {
     }
   } catch { /* private mode: nothing kept anyway */ }
 }
+
+/** The party server named in a link: ?server=ws://192.168.1.20:6767 (DUB-31). Only ws:// and wss://. */
+export function serverFrom(search: string): string | undefined {
+  void search;
+  return undefined;
+}
+
+/** The code in a link's query: ?code=KXR-428 (DUB-31). */
+export function codeFrom(search: string): string | undefined {
+  void search;
+  return undefined;
+}

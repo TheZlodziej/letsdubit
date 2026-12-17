@@ -37,6 +37,7 @@ fn relay_frames() -> Vec<RelayFrame> {
         RelayFrame::Error(ErrorCode::NameTaken),
         RelayFrame::Error(ErrorCode::VersionMismatch),
         RelayFrame::Error(ErrorCode::AlreadyInLobby),
+        RelayFrame::Error(ErrorCode::LobbyExists),
     ]
 }
 

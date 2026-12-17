@@ -69,6 +69,11 @@ impl<R: Random> Hub<R> {
         Self { random, away_limit, lobbies: HashMap::new(), members: HashMap::new() }
     }
 
+    /// A hub for a server run in the app (DUB-31): one lobby at most, joined without a code.
+    pub fn one_lobby(random: R, away_limit: Duration) -> Self {
+        Self::new(random, away_limit)
+    }
+
     pub fn lobby_count(&self) -> usize {
         self.lobbies.len()
     }
@@ -374,6 +379,52 @@ mod tests {
 
     fn join(h: &mut Hub<Counter>, conn: ConnId, code: &str, name: &str, now: Instant) -> Vec<Out> {
         frame(h, conn, ClientFrame::Join { code: code.into(), name: name.into(), device: Device::Browser }, now)
+    }
+
+    fn one_hub() -> Hub<Counter> {
+        Hub::one_lobby(Counter(0x9E37_79B9_7F4A_7C15), HOST_AWAY_LIMIT)
+    }
+
+    // Jakub, 17 Dec 16:13: "the local lobby should not need a code because you cannot make 2 lobbies on the
+    // same self-hosted server".
+    #[test]
+    fn a_one_lobby_server_refuses_a_second_lobby() {
+        let mut h = one_hub();
+        let now = Instant::now();
+        create(&mut h, 1, now);
+        assert_eq!(
+            frame(&mut h, 2, ClientFrame::CreateLobby { install_id: "j".into(), host_name: "Ola".into() }, now),
+            vec![Out::Send(2, RelayFrame::Error(ErrorCode::LobbyExists))]
+        );
+        assert_eq!(h.lobby_count(), 1);
+    }
+
+    #[test]
+    fn a_one_lobby_server_is_joined_without_a_code() {
+        let mut h = one_hub();
+        let now = Instant::now();
+        assert_eq!(join(&mut h, 2, "", "Ola", now), vec![Out::Send(2, RelayFrame::Error(ErrorCode::NoSuchLobby))]);
+        create(&mut h, 1, now);
+        assert_eq!(join(&mut h, 2, "", "Ola", now)[0], Out::Send(2, RelayFrame::Joined { peer: 1, rejoined: false }));
+        assert_eq!(join(&mut h, 3, "ABC-123", "Bolt", now)[0], Out::Send(3, RelayFrame::Joined { peer: 2, rejoined: false }));
+    }
+
+    #[test]
+    fn a_one_lobby_server_takes_a_new_lobby_once_the_old_one_closes() {
+        let mut h = one_hub();
+        let now = Instant::now();
+        create(&mut h, 1, now);
+        frame(&mut h, 1, ClientFrame::Leave, now);
+        create(&mut h, 2, now);
+    }
+
+    #[test]
+    fn a_relay_with_codes_still_needs_one() {
+        let mut h = hub();
+        let now = Instant::now();
+        create(&mut h, 1, now);
+        create(&mut h, 2, now);
+        assert_eq!(join(&mut h, 3, "", "Ola", now), vec![Out::Send(3, RelayFrame::Error(ErrorCode::NoSuchLobby))]);
     }
 
     #[test]

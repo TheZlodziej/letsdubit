@@ -56,6 +56,17 @@ fn an_unreachable_relay_is_reported_and_can_be_retried() {
     assert_eq!(s.host(), vec![Effect::Connect("ws://nowhere:1".into())]);
 }
 
+// DUB-31: a local server holds one party.
+#[test]
+fn a_server_that_has_a_party_already_says_so_and_can_be_retried() {
+    let mut s = session("ws://192.168.1.20:6767");
+    s.host();
+    s.connected();
+    assert_eq!(s.frame(RelayFrame::Error(ErrorCode::LobbyExists)), vec![Effect::Disconnect]);
+    assert_eq!(s.view().status, Status::Taken);
+    assert_eq!(s.host(), vec![Effect::Connect("ws://192.168.1.20:6767".into())]);
+}
+
 #[test]
 fn a_drop_reconnects_with_backoff_and_resumes() {
     let mut s = open_session();
