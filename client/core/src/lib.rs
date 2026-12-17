@@ -15,5 +15,6 @@ pub mod session;
 pub mod speech;
 pub mod take;
 pub mod wav;
-pub mod work;
 pub mod youtube;
+pub mod zip;
+pub mod work;

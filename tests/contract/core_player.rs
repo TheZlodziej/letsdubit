@@ -293,17 +293,18 @@ fn recording_started_comes_from_the_host() {
 
 /// DUB-14: the dubbed video arrives announced, then in pieces, and is saved with its subtitles.
 #[derive(Clone, Default)]
-struct Result(std::sync::Arc<std::sync::Mutex<Vec<(Vec<u8>, String, String)>>>);
+struct Result(std::sync::Arc<std::sync::Mutex<Vec<letsdubit_core::ports::ResultBundle>>>);
 impl letsdubit_core::ports::ResultStore for Result {
-    fn save(&self, video: &[u8], srt: &str, vtt: &str) -> std::io::Result<()> {
-        self.0.lock().unwrap().push((video.to_vec(), srt.into(), vtt.into()));
+    fn save(&self, r: &letsdubit_core::ports::ResultBundle) -> std::io::Result<()> {
+        self.0.lock().unwrap().push(r.clone());
         Ok(())
     }
 }
 
-fn result_frames(codec: &TableCodec, file_id: u64, video: &[u8]) -> Vec<RelayFrame> {
-    let mut v = vec![deliver(codec, 0, &GameMessage::Result { file_id, pieces: split(file_id, video).len() as u32, srt: "1\n".into(), vtt: "WEBVTT\n".into() })];
-    for c in split(file_id, video) {
+/// The host's whole export comes as a zip (Jakub, 17 Dec 22:14).
+fn result_frames(codec: &TableCodec, file_id: u64, zip: &[u8]) -> Vec<RelayFrame> {
+    let mut v = vec![deliver(codec, 0, &GameMessage::Result { file_id, pieces: split(file_id, zip).len() as u32, name: "Space Pirates 2026-12-17.zip".into(), srt: "1\n".into(), vtt: "WEBVTT\n".into() })];
+    for c in split(file_id, zip) {
         v.push(RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() });
     }
     v
@@ -316,7 +317,11 @@ fn the_result_is_counted_as_it_comes_and_saved_once_whole() {
     let mut s = joined(&codec).with_result(Box::new(saved.clone()));
     assert_eq!(s.view().result, None);
     let video = vec![4u8; 600 * 1024];
-    let mut frames = result_frames(&codec, 7, &video).into_iter();
+    let zip = letsdubit_core::zip::zip(&[
+        ("Space Pirates 2026-12-17/Space Pirates (dubbed).mp4".into(), video.clone()),
+        ("Space Pirates 2026-12-17/subtitles/dubbed.srt".into(), b"1\n".to_vec()),
+    ]);
+    let mut frames = result_frames(&codec, 7, &zip).into_iter();
     s.frame(frames.next().unwrap());
     assert_eq!(s.view().result, Some((0, 3)), "announced: three pieces to come");
     s.frame(frames.next().unwrap());
@@ -326,7 +331,9 @@ fn the_result_is_counted_as_it_comes_and_saved_once_whole() {
         s.frame(f);
     }
     assert_eq!(s.view().result, Some((3, 3)));
-    assert_eq!(*saved.0.lock().unwrap(), vec![(video, "1\n".to_string(), "WEBVTT\n".to_string())]);
+    // The whole zip to download, and the dubbed video from it to watch.
+    let r = letsdubit_core::ports::ResultBundle { name: "Space Pirates 2026-12-17.zip".into(), zip, video, srt: "1\n".into(), vtt: "WEBVTT\n".into() };
+    assert_eq!(*saved.0.lock().unwrap(), vec![r]);
 }
 
 #[test]

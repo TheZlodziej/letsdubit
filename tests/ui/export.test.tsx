@@ -1,5 +1,7 @@
 // DUB-13: Export (canvas H6): what to include, the mix, where, and the folder it makes.
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ExportScreen, size } from "../../client/ui/src/features/export/ExportScreen";
 import { App } from "../../client/ui/src/App";
@@ -116,6 +118,24 @@ describe("Export (DUB-13)", () => {
     // Ending ends recording for everyone, so the next game can start; Export stays open.
     await waitFor(() => expect(d.host.recordingEnds).toBe(1));
     expect(box("Dubbed video").checked).toBe(true);
+  });
+
+  // Jakub, 17 Dec 22:14: "The host should see the final thing on the left and right side export settings and files structure."
+  it("the video is on the left; the settings and the files are on the right", async () => {
+    const { exporter } = open();
+    exporter.previewOf = "asset://export/dubbed.mp4";
+    await screen.findByText("812 MB");
+    const side = document.querySelector("aside.export-side") as HTMLElement;
+    for (const label of ["Include", "Mix", "Destination", "Files"]) expect(within(side).getByText(label)).toBeTruthy();
+    expect(within(side).getByLabelText("Export folder")).toBeTruthy();
+    expect(within(side).getByLabelText("Files")).toBeTruthy();
+    const stage = document.querySelector("main.export-stage") as HTMLElement;
+    expect(stage.querySelector("video")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
+    await waitFor(() => expect(stage.querySelector("video")?.getAttribute("src")).toBe("asset://export/dubbed.mp4"));
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.export-stage\{[^}]*background:#000/);
   });
 
   it("after exporting, the host watches the dubbed video right there", async () => {

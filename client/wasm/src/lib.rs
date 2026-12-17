@@ -54,7 +54,13 @@ impl PlayerClient {
         self.2.video()
     }
 
-    /// Its subtitles: `kind` is "srt" or "vtt".
+    /// The host's whole export as a zip (Jakub, 17 Dec 22:14); empty until all of it is in.
+    #[wasm_bindgen(js_name = resultZip)]
+    pub fn result_zip(&self) -> Vec<u8> {
+        self.2.zip()
+    }
+
+    /// Its subtitles: `kind` is "srt" or "vtt"; "name" is the zip's file name.
     #[wasm_bindgen(js_name = resultText)]
     pub fn result_text(&self, kind: &str) -> String {
         self.2.text(kind)
@@ -129,27 +135,33 @@ impl PlayerClient {
 
 /// The dubbed video and its subtitles, kept in memory like the clips (DUB-31).
 #[derive(Clone, Default)]
-struct MemoryResult(std::sync::Arc<std::sync::Mutex<(Vec<u8>, String, String)>>);
+struct MemoryResult(std::sync::Arc<std::sync::Mutex<Option<letsdubit_core::ports::ResultBundle>>>);
 
 impl letsdubit_core::ports::ResultStore for MemoryResult {
-    fn save(&self, video: &[u8], srt: &str, vtt: &str) -> std::io::Result<()> {
-        *self.0.lock().unwrap_or_else(|e| e.into_inner()) =
-            (video.to_vec(), srt.to_string(), vtt.to_string());
+    fn save(&self, r: &letsdubit_core::ports::ResultBundle) -> std::io::Result<()> {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(r.clone());
         Ok(())
     }
 }
 
 impl MemoryResult {
     fn video(&self) -> Vec<u8> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).0.clone()
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|r| r.video.clone()).unwrap_or_default()
     }
 
+    /// The host's whole export, zipped (Jakub, 17 Dec 22:14).
+    fn zip(&self) -> Vec<u8> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|r| r.zip.clone()).unwrap_or_default()
+    }
+
+    /// "vtt", "srt" or the zip's "name".
     fn text(&self, kind: &str) -> String {
         let r = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if kind == "vtt" {
-            r.2.clone()
-        } else {
-            r.1.clone()
+        let Some(r) = r.as_ref() else { return String::new() };
+        match kind {
+            "vtt" => r.vtt.clone(),
+            "name" => r.name.clone(),
+            _ => r.srt.clone(),
         }
     }
 }
@@ -251,8 +263,11 @@ mod tests {
         use letsdubit_core::ports::ResultStore;
         let r = MemoryResult::default();
         assert!(r.video().is_empty());
-        r.save(b"mp4", "1\nsrt", "WEBVTT").unwrap();
+        r.save(&letsdubit_core::ports::ResultBundle { name: "Space Pirates.zip".into(), zip: b"PK".to_vec(), video: b"mp4".to_vec(), srt: "1\nsrt".into(), vtt: "WEBVTT".into() }).unwrap();
         assert_eq!(r.video(), b"mp4");
+        // Jakub, 17 Dec 22:14: the whole export, zipped, to download.
+        assert_eq!(r.zip(), b"PK");
+        assert_eq!(r.text("name"), "Space Pirates.zip");
         assert_eq!(r.text("srt"), "1\nsrt");
         assert_eq!(r.text("vtt"), "WEBVTT");
     }

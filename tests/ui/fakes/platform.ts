@@ -274,7 +274,7 @@ export class FakePlayer implements PlayerPort {
   savedResult: string[] = [];
   shownFiles: string[] = [];
   async result() { return this.files; }
-  async saveResult(what: "video" | "subtitles") { this.savedResult.push(what); return what === "video" ? "D:\\Videos\\Let's dub it!\\Space Pirates (dubbed).mp4" : "D:\\Videos\\Let's dub it!\\Space Pirates.srt"; }
+  async saveResult() { this.savedResult.push("zip"); return `D:\\Videos\\Let's dub it!\\${this.files?.zip.name ?? "Dubbed.zip"}`; }
   showFile(path: string) { this.shownFiles.push(path); }
   async leave() { this.leaves++; }
   setMicReady(ready: boolean) { this.mic.push(ready); }

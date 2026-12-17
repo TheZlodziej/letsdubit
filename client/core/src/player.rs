@@ -4,7 +4,7 @@
 use letsdubit_protocol::{display_code, normalize_code, ClientFrame, Device, ErrorCode, PeerId, Payload, RelayFrame, Route, HOST};
 
 use crate::game::{GameMessage, LineInfo, Person, Role};
-use crate::ports::{ClipStore, ResultStore};
+use crate::ports::{ClipStore, ResultBundle, ResultStore};
 use letsdubit_protocol::chunk::Assembler;
 use std::collections::{BTreeMap, BTreeSet};
 use crate::ports::Codec;
@@ -60,7 +60,7 @@ pub struct PlayerView {
 /// A file on its way: a clip with its line, or the dubbed video with its subtitles.
 enum Incoming {
     Clip { line: LineInfo, character: String, lead_ms: u64, pieces: Option<Assembler> },
-    Result { srt: String, vtt: String, pieces: Option<Assembler> },
+    Result { name: String, srt: String, vtt: String, pieces: Option<Assembler> },
 }
 
 impl Incoming {
@@ -174,10 +174,12 @@ impl<C: Codec + Clone> PlayerSession<C> {
                     self.saved.entry(character).or_default().insert(line.id);
                 }
             }
-            Incoming::Result { srt, vtt, pieces } => {
-                let Ok(bytes) = pieces.expect("just made").finish() else { return };
+            Incoming::Result { name, srt, vtt, pieces } => {
+                let Ok(zip) = pieces.expect("just made").finish() else { return };
+                // The dubbed video, taken out of the zip to watch.
+                let video = crate::zip::unzip(&zip).and_then(|f| f.into_iter().find(|(n, _)| n.ends_with(" (dubbed).mp4"))).map(|(_, b)| b).unwrap_or_default();
                 if let Some(store) = &self.result_store {
-                    let _ = store.save(&bytes, &srt, &vtt);
+                    let _ = store.save(&ResultBundle { name, zip, video, srt, vtt });
                 }
             }
         }
@@ -325,12 +327,12 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                         Some(GameMessage::Clip { line, character, lead_ms, file_id }) => {
                             self.incoming.insert(file_id, Incoming::Clip { line, character, lead_ms, pieces: None });
                         }
-                        Some(GameMessage::Result { file_id, pieces, srt, vtt }) => {
+                        Some(GameMessage::Result { file_id, pieces, name, srt, vtt }) => {
                             // A newer result replaces one still on its way.
                             if let Some((old, ..)) = self.result {
                                 self.incoming.remove(&old);
                             }
-                            self.incoming.insert(file_id, Incoming::Result { srt, vtt, pieces: None });
+                            self.incoming.insert(file_id, Incoming::Result { name, srt, vtt, pieces: None });
                             self.result = Some((file_id, 0, pieces));
                         }
                         _ => {}

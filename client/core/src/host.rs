@@ -87,7 +87,8 @@ pub struct HostSession<C: Codec> {
     takes_in: BTreeMap<(u32, u64), (String, u64, Option<Assembler>)>,
     attempt: usize,
     /// The dubbed video and its subtitles (SRT, VTT), once exported (DUB-14).
-    result: Option<std::sync::Arc<(Vec<u8>, String, String)>>,
+    /// The last export, zipped, with its name and subtitles (DUB-14, Jakub 17 Dec 22:14).
+    result: Option<std::sync::Arc<(Vec<u8>, String, String, String)>>,
 }
 
 impl<C: Codec> HostSession<C> {
@@ -228,8 +229,8 @@ impl<C: Codec> HostSession<C> {
     /// the pieces, to that player only. Nothing if they are away or do not
     /// play that line.
     /// The dubbed video goes to everyone there, and to whoever joins later (DUB-14).
-    pub fn share_result(&mut self, video: Vec<u8>, srt: String, vtt: String) -> Vec<Effect> {
-        self.result = Some(std::sync::Arc::new((video, srt, vtt)));
+    pub fn share_result(&mut self, zip: Vec<u8>, name: String, srt: String, vtt: String) -> Vec<Effect> {
+        self.result = Some(std::sync::Arc::new((zip, name, srt, vtt)));
         if self.status != Status::Open {
             return vec![];
         }
@@ -243,7 +244,7 @@ impl<C: Codec> HostSession<C> {
         self.next_file += 1;
         let to = Route::Peer(peer);
         let pieces = split(file_id, &r.0);
-        let msg = GameMessage::Result { file_id, pieces: pieces.len() as u32, srt: r.1.clone(), vtt: r.2.clone() };
+        let msg = GameMessage::Result { file_id, pieces: pieces.len() as u32, name: r.1.clone(), srt: r.2.clone(), vtt: r.3.clone() };
         let mut fx = vec![Effect::Send(ClientFrame::Send { to, payload: Payload::Message(self.codec.encode(&msg)).encode() })];
         fx.extend(pieces.into_iter().map(|c| Effect::Send(ClientFrame::Send { to, payload: Payload::Chunk(c).encode() })));
         fx
