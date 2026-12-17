@@ -24,6 +24,8 @@ describe("Title bar Back (DUB-28)", () => {
     expect(back().className).toBe("wc");
     expect(back().getAttribute("style")).toBeNull();
     expect(css).toMatch(/\.wc\{[^}]*width:44px;height:36px[^}]*border-radius:0/);
+    // In the zero-width slot it shrank to 26 px in my copy: it mustn't shrink.
+    expect(css).toMatch(/\.titlebar-back \.wc\{[^}]*flex-shrink:0/);
   });
 
   it("hovering shows where it goes, in the bar and as its tooltip", async () => {
