@@ -9,6 +9,8 @@ import { App } from "../../client/ui/src/App";
 import type { Project, Script } from "../../client/ui/src/ports";
 import { desktop, FakeMic, FakeTakes } from "./fakes/platform";
 
+const editable = (): Project => ({ id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Date.now(), state: "ready", percent: null });
+
 const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
 const h1 = (name: string) => screen.findByRole("heading", { level: 1, name });
 const back = () => screen.getByRole("button", { name: "Back" }) as HTMLButtonElement;
@@ -85,5 +87,37 @@ describe("Record's footer back goes (DUB-28)", () => {
     fireEvent.click(back());
     fireEvent.click(within(screen.getByRole("alertdialog", { name: "Stop dubbing?" })).getByRole("button", { name: "Stop dubbing" }));
     await screen.findByRole("button", { name: "Start recording" });
+  });
+});
+
+describe("The editor's footer back goes (Jakub, 17 Dec 02:02)", () => {
+  async function openEditor() {
+    const d = desktop();
+    d.projects.rows = [editable()];
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Pilot" }));
+    await screen.findByLabelText("Pilot video");
+    return d;
+  }
+
+  it("no Projects button in the editor's footer; the title bar's Back closes the editor", async () => {
+    await openEditor();
+    expect(within(document.querySelector("footer")!).queryByRole("button", { name: "Projects" })).toBeNull();
+    await waitFor(() => expect(back().title).toBe("Back to Projects"));
+    fireEvent.click(back());
+    await screen.findByRole("button", { name: "Edit Pilot" });
+    expect(screen.queryByLabelText("Pilot video")).toBeNull();
+  });
+
+  it("with unsaved changes Back asks first; Keep editing stays in the editor", async () => {
+    await openEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Add character" }));
+    await waitFor(() => expect(back().title).toBe("Back to Projects"));
+    fireEvent.click(back());
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Leave without saving?" })).getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText("Pilot video")).toBeTruthy();
+    fireEvent.click(back());
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Leave without saving?" })).getByRole("button", { name: /Leave/ }));
+    await screen.findByRole("button", { name: "Edit Pilot" });
   });
 });
