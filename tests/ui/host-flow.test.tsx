@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
 import { desktop, JAKUB } from "./fakes/platform";
+import { choose, optionsOf } from "./fakes/select";
 
 const OPEN = { status: "open" as const, code: "KXR-428", joinLink: "https://dub.example.net/j/KXR-428", players: [] };
 
@@ -143,8 +144,7 @@ describe("Hosting waits for a code (Jakub, 16 Dec)", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
     expect(d.host.starts).toBe(0);
     expect(screen.getByText("Jakub (you)")).toBeTruthy();
-    await screen.findByRole("option", { name: "Pilot" });
-    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
+    await choose(() => screen.getByLabelText("Project"), "p");
     const vela = await screen.findByText("Vela");
     expect(within(vela.closest("[data-character]") as HTMLElement).getByText("You")).toBeTruthy();
     // Others can still be invited.

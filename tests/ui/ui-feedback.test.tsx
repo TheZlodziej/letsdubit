@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
 import { browser, desktopPlayer } from "./fakes/platform";
+import { choose, optionsOf } from "./fakes/select";
 
 const PLAYERS = [
   { peer: 1, name: "Ola", device: "browser" as const, connected: true, micReady: true },
@@ -69,9 +70,7 @@ describe("Join a party in the browser", () => {
   it("keeps the microphone the player picked", async () => {
     const b = browser("KXR-428");
     render(<App platform={b.platform} />);
-    const pick = await screen.findByLabelText("Microphone");
-    await screen.findByRole("option", { name: "Built-in microphone" });
-    fireEvent.change(pick, { target: { value: "built-in" } });
+    await choose(() => screen.getByLabelText("Microphone"), "built-in");
     await waitFor(() => expect(b.mic.opened.at(-1)).toBe("built-in"));
     expect(b.micChoice.id).toBe("built-in");
   });
@@ -82,11 +81,10 @@ describe("Settings", () => {
     const d = desktopPlayer();
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    const pick = await screen.findByLabelText("Microphone");
-    await screen.findByRole("option", { name: "USB headset microphone" });
+    await screen.findByLabelText("Microphone");
     act(() => d.mic.level?.(0.25));
     expect(screen.getByLabelText("Input level").querySelectorAll(".on").length).toBe(5);
-    fireEvent.change(pick, { target: { value: "built-in" } });
+    await choose(() => screen.getByLabelText("Microphone"), "built-in");
     await waitFor(() => expect(d.micChoice.id).toBe("built-in"));
 
     fireEvent.click(screen.getByRole("link", { name: "Join a party" }));

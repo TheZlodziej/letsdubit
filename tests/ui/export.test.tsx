@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { ExportScreen, size } from "../../client/ui/src/features/export/ExportScreen";
 import { App } from "../../client/ui/src/App";
 import { desktop, FakeExport, FakeMic, FakePicker, FakeTakes, hostingDesktop, JAKUB } from "./fakes/platform";
+import { choose, optionsOf } from "./fakes/select";
 
 const MB = 1024 * 1024;
 
@@ -111,8 +112,7 @@ describe("Export (DUB-13)", () => {
     takes.seed("p", "a", "kept", 1_000);
     render(<App platform={{ ...d.platform, takes, mic: new FakeMic(), exporter }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    await screen.findByRole("option", { name: "Pilot" });
-    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
+    await choose(() => screen.getByLabelText("Project"), "p");
     const dub = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(dub.disabled).toBe(false));
     fireEvent.click(dub);

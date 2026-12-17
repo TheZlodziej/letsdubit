@@ -7,6 +7,7 @@ import { App } from "../../client/ui/src/App";
 import { edited, length } from "../../client/ui/src/features/projects/format";
 import { desktop, FakeMic, FakeTakes } from "./fakes/platform";
 import type { Project } from "../../client/ui/src/ports";
+import { choose, optionsOf } from "./fakes/select";
 
 const NOW = new Date(2026, 11, 14, 15, 0).getTime();
 
@@ -146,9 +147,8 @@ describe("Projects tab (DUB-6)", () => {
     fireEvent.contextMenu(await waitFor(() => row("Cooking show blooper")));
     fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
     act(() => d.host.emit({ status: "open", code: "TCT-552" }));
-    const pick = (await screen.findByLabelText("Project")) as HTMLSelectElement;
-    await waitFor(() => expect(pick.selectedOptions[0]?.textContent).toBe("Cooking show blooper"));
-    expect([...pick.options].map((o) => o.textContent)).toContain("Space Pirates, episode 3");
+    await waitFor(() => expect(screen.getByLabelText("Project").textContent).toBe("Cooking show blooper"));
+    expect(optionsOf(() => screen.getByLabelText("Project"))).toContain("Space Pirates, episode 3");
     expect(screen.queryByText("No projects yet")).toBeNull();
     expect(screen.queryByText("Pick a project to see its characters here.")).toBeNull();
     expect(screen.queryByText(/No project picked/)).toBeNull();

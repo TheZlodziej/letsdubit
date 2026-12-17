@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
 import { browser, desktop, desktopPlayer, JAKUB } from "./fakes/platform";
+import { choose, optionsOf } from "./fakes/select";
 
 const JOINED = { status: "joined" as const, me: 2, hostName: "Jakub", people: [
   { peer: 1, name: "Marek", device: "desktop" as const, connected: true, micReady: true },
@@ -37,7 +38,7 @@ describe("P1 Join in the browser", () => {
     const b = browser("KXR-428");
     render(<App platform={b.platform} />);
     expect(await screen.findByText("Allowed")).toBeTruthy();
-    expect(screen.getByRole("option", { name: "USB headset microphone" })).toBeTruthy();
+    expect(optionsOf(() => screen.getByLabelText("Microphone"))).toContain("USB headset microphone");
     act(() => b.mic.level?.(0.5));
     expect(screen.getByLabelText("Input level").querySelectorAll(".on").length).toBe(10);
     expect(b.player.mic.at(-1)).toBe(true);

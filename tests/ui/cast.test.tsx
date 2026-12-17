@@ -5,6 +5,7 @@ import { App } from "../../client/ui/src/App";
 import { PlayerLobby } from "../../client/ui/src/features/player/PlayerLobby";
 import { hostingDesktop, JAKUB, PLAYER_IDLE } from "./fakes/platform";
 import type { Mic } from "../../client/ui/src/features/player";
+import { choose, optionsOf } from "./fakes/select";
 
 const SCRIPT = {
   characters: [{ id: "v", name: "Vela", colour: "#A98BFF" }, { id: "b", name: "Bolt", colour: "#F57BBE" }],
@@ -40,12 +41,12 @@ describe("Assign characters to players (DUB-9)", () => {
   it("Played by lists the host, each player and Keep original voice, and gives the part", async () => {
     const d = await hostWithProject();
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [OLA] }));
-    const vela = await screen.findByLabelText("Vela played by") as HTMLSelectElement;
-    expect([...vela.options].map((o) => o.textContent)).toEqual(["Choose a player", "Jakub (you)", "Ola", "Keep original voice"]);
+    const vela = await screen.findByLabelText("Vela played by") as HTMLButtonElement;
+    expect(optionsOf(vela)).toEqual(["Choose a player", "Jakub (you)", "Ola", "Keep original voice"]);
     fireEvent.change(vela, { target: { value: "player:Ola" } });
     expect(d.host.parts.at(-1)).toEqual(["v", { kind: "player", name: "Ola" }]);
-    await waitFor(() => expect((screen.getByLabelText("Vela played by") as HTMLSelectElement).value).toBe("player:Ola"));
-    fireEvent.change(screen.getByLabelText("Bolt played by"), { target: { value: "original" } });
+    await waitFor(() => expect((screen.getByLabelText("Vela played by") as HTMLButtonElement).value).toBe("player:Ola"));
+    await choose(() => screen.getByLabelText("Bolt played by"), "original");
     expect(d.host.parts.at(-1)).toEqual(["b", { kind: "original" }]);
   });
 
@@ -53,9 +54,9 @@ describe("Assign characters to players (DUB-9)", () => {
     const d = await hostWithProject();
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [OLA] }));
     expect(await screen.findByText("2 characters without a player")).toBeTruthy();
-    fireEvent.change(await screen.findByLabelText("Vela played by"), { target: { value: "host" } });
+    await choose(await screen.findByLabelText("Vela played by"), "host");
     expect(await screen.findByText("1 character without a player")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Bolt played by"), { target: { value: "player:Ola" } });
+    await choose(() => screen.getByLabelText("Bolt played by"), "player:Ola");
     expect(await screen.findByText("Everyone has a part")).toBeTruthy();
   });
 

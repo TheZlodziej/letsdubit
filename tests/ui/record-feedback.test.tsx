@@ -14,6 +14,7 @@ import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import { peaks } from "../../client/ui/src/features/record/peaks";
 import type { Project, Script } from "../../client/ui/src/ports";
 import { desktop, desktopPlayer, FakeMic, FakeProjects, FakeTakes, hostingDesktop, JAKUB } from "./fakes/platform";
+import { choose, optionsOf } from "./fakes/select";
 
 const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
 const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Date.now(), state: "ready", percent: null };
@@ -144,18 +145,18 @@ describe("The character you record (DUB-26)", () => {
 
   it("a Character filter shows one character's lines", async () => {
     await ready();
-    const filter = screen.getByLabelText("Character") as HTMLSelectElement;
-    expect([...filter.options].map((o) => o.text)).toEqual(["All characters", "Vela", "Bolt"]);
-    fireEvent.change(filter, { target: { value: "b" } });
+    const filter = screen.getByLabelText("Character");
+    expect(optionsOf(filter)).toEqual(["All characters", "Vela", "Bolt"]);
+    await choose(filter, "b");
     expect(items().map((b) => b.textContent)).toEqual([expect.stringContaining("Nobody touches")]);
     expect(current().textContent).toContain("Nobody touches");
   });
 
   it("with a character picked, Next line moves the filter on to the next character", async () => {
     const s = await ready((t) => { t.seed("p", "a", "kept", 1_200); t.seed("p", "c", "kept", 20_000); t.seed("p", "b", "recorded", 10_000); });
-    const filter = screen.getByLabelText("Character") as HTMLSelectElement;
-    fireEvent.change(filter, { target: { value: "v" } });
-    fireEvent.change(filter, { target: { value: "b" } });
+    const filter = () => screen.getByLabelText("Character");
+    await choose(filter, "v");
+    await choose(filter, "b");
     expect(current().textContent).toContain("Nobody touches");
     fireEvent.click(button(/^Finish/));
     await waitFor(() => expect(s.done).toHaveBeenCalled());
@@ -163,8 +164,8 @@ describe("The character you record (DUB-26)", () => {
 
   it("Next line keeps to the same character, then moves on with the filter", async () => {
     const s = await ready((t) => t.seed("p", "a", "recorded", 1_200));
-    const filter = screen.getByLabelText("Character") as HTMLSelectElement;
-    fireEvent.change(filter, { target: { value: "v" } });
+    const filter = () => screen.getByLabelText("Character");
+    await choose(filter, "v");
     expect(current().textContent).toContain("Hold the course");
     fireEvent.click(button(/^Next line/));
     await waitFor(() => expect(current().textContent).toContain("Seal it"));
@@ -172,7 +173,7 @@ describe("The character you record (DUB-26)", () => {
     tick(17); tick(20); tick(22.5);
     await waitFor(() => expect(s.takes.saved).toHaveLength(1));
     fireEvent.click(button(/^Next line/));
-    await waitFor(() => expect(filter.value).toBe("b"));
+    await waitFor(() => expect((filter() as HTMLButtonElement).value).toBe("b"));
     expect(current().textContent).toContain("Nobody touches");
   });
 });
@@ -247,8 +248,7 @@ describe("Leaving Record (DUB-26)", () => {
     d.projects.scripts.p = SCRIPT;
     render(<App platform={{ ...d.platform, takes: p.takes, mic: p.mic }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    await screen.findByRole("option", { name: "Pilot" });
-    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
+    await choose(() => screen.getByLabelText("Project"), "p");
     const go = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(go.disabled).toBe(false));
     fireEvent.click(go);

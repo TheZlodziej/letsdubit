@@ -11,6 +11,7 @@ import { App } from "../../client/ui/src/App";
 import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import type { Project, Script } from "../../client/ui/src/ports";
 import { desktop, FakeMic, FakeProjects, FakeTakes, FakeVideos } from "./fakes/platform";
+import { choose, optionsOf } from "./fakes/select";
 
 const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
 const tokens = readFileSync(resolve(__dirname, "../../client/ui/src/tokens/tokens.css"), "utf8");
@@ -121,8 +122,7 @@ describe("Starting over (DUB-29, 03:51)", () => {
     d.projects.scripts.p = structuredClone(SCRIPT);
     render(<App platform={{ ...d.platform, takes, mic: new FakeMic("allowed") }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    await screen.findByRole("option", { name: "Pilot" });
-    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
+    await choose(() => screen.getByLabelText("Project"), "p");
     const go = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(go.disabled).toBe(false));
     fireEvent.click(go);

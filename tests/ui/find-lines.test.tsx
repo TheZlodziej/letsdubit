@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { Project } from "../../client/ui/src/ports";
 import { desktop } from "./fakes/platform";
+import { choose, optionsOf } from "./fakes/select";
 
 const row = (name: string) => screen.getByText(name, { selector: "[data-name]" }).closest(".tr") as HTMLElement;
 
@@ -23,7 +24,7 @@ async function newProject(modelReady: boolean) {
 describe("Lines are found when a project is made (DUB-7)", () => {
   it("New project takes hints for finding lines and passes them on", async () => {
     const { d, dialog } = await newProject(true);
-    fireEvent.change(within(dialog).getByLabelText("Characters"), { target: { value: "3" } });
+    await choose(within(dialog).getByLabelText("Characters"), "3");
     fireEvent.change(within(dialog).getByLabelText("Spoken language"), { target: { value: "pl" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
     await waitFor(() => expect(d.projects.hints).toEqual([{ characters: 3, language: "pl" }]));

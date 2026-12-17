@@ -11,6 +11,7 @@ import { App } from "../../client/ui/src/App";
 import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import type { Project, Script } from "../../client/ui/src/ports";
 import { desktop, FakeMic, FakeProjects, FakeTakes } from "./fakes/platform";
+import { choose, optionsOf } from "./fakes/select";
 
 if (!("PointerEvent" in globalThis)) {
   (globalThis as Record<string, unknown>).PointerEvent = class extends MouseEvent {
@@ -71,20 +72,20 @@ describe("Editor: Move to (DUB-29)", () => {
     await openEditor();
     fireEvent.click(rows()[1]);
     const form = screen.getByRole("region", { name: "Selected line" });
-    const pick = within(form).getByRole("button", { name: "Character" });
-    expect(pick.getAttribute("aria-haspopup")).toBe("menu");
+    const pick = within(form).getByRole("combobox", { name: "Character" });
+    expect(pick.getAttribute("aria-haspopup")).toBe("listbox");
     expect(pick.textContent).toBe("Bolt");
     expect(pick.style.color).toBe("");
     expect((pick.querySelector(".menu-swatch") as HTMLElement).style.background).toBe("rgb(229, 72, 77)");
     fireEvent.click(pick);
-    const menu = screen.getByRole("menu", { name: "Character" });
-    const opts = within(menu).getAllByRole("menuitem");
+    const menu = screen.getByRole("listbox", { name: "Character" });
+    const opts = within(menu).getAllByRole("option");
     expect(opts.map((o) => o.textContent)).toEqual(["Nobody", "Vela", "Bolt"]);
     expect((opts[1].querySelector(".menu-swatch") as HTMLElement).style.background).toBe("rgb(139, 92, 246)");
     expect(opts[1].style.color).toBe("");
     fireEvent.click(opts[1]);
     await waitFor(() => expect(rows()[1].textContent).toContain("Vela"));
-    expect(within(form).getByRole("button", { name: "Character" }).textContent).toBe("Vela");
+    expect(within(form).getByRole("combobox", { name: "Character" }).textContent).toBe("Vela");
   });
 
   it("New character… makes one, moves the line to it and opens its name", async () => {

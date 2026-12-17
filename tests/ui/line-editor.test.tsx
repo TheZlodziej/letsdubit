@@ -119,8 +119,7 @@ describe("Line editor (DUB-8)", () => {
     expect(lines()[0].getAttribute("aria-selected")).toBe("true");
     fireEvent.change(within(form).getByLabelText("Text"), { target: { value: "Captain!" } });
     // DUB-29: our own list, so it can show colour squares (Jakub, 17 Dec 03:42).
-    fireEvent.click(within(form).getByRole("button", { name: "Character" }));
-    fireEvent.click(within(screen.getByRole("menu", { name: "Character" })).getByRole("menuitem", { name: "Vela" }));
+    await choose(within(form).getByLabelText("Character"), "v");
     const out = within(form).getByLabelText("Out") as HTMLInputElement;
     expect(out.value).toBe("0:14.4");
     fireEvent.change(out, { target: { value: "0:15" } });
@@ -535,7 +534,7 @@ describe("Line editor feedback, round 5 (Jakub, 15 Dec)", () => {
     await openEditor(SCRIPT);
     fireEvent.click(lines()[0]);
     // DUB-29 (Jakub, 17 Dec 03:42): the name in plain text, its colour in a square beside it.
-    const pick = within(form()).getByRole("button", { name: "Character" });
+    const pick = within(form()).getByRole("combobox", { name: "Character" });
     expect(pick.closest("[style*='max-width']")).toBeNull();
     expect(pick.style.color).toBe("");
     expect((pick.querySelector(".menu-swatch") as HTMLElement).style.background).toBe("rgb(146, 112, 237)");
@@ -891,6 +890,7 @@ describe("Right-click anywhere on the tracks (Jakub, 16 Dec)", () => {
 });
 
 import { place } from "../../client/ui/src/components/Menu";
+import { choose, optionsOf } from "./fakes/select";
 
 describe("The Merge into submenu stays on screen (Jakub, 16 Dec)", () => {
   const box = (r: { left: number; top: number; width: number; height: number }, flipped?: { left: number }) => {
