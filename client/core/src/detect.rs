@@ -163,16 +163,16 @@ fn voice_of(w: &Word, turns: &[Turn]) -> Option<u32> {
     Some(best.speaker)
 }
 
-/// How far a change of voice may move to reach a sentence end: words, and their length.
-const SHIFT_WORDS: usize = 2;
-const SHIFT_MS: u64 = 1_500;
+/// How long the rest of a sentence may be for its first voice to keep it.
+const SENTENCE_MS: u64 = 4_000;
 
 /// Word times and voice turns don't quite line up, so a line's last words can go to the next voice, or the next
-/// line's first words to the last one (Jakub, 17 Dec 18:34). A change of voice a word or two off a sentence end
-/// moves to it.
+/// line's first word to the last one (Jakub, 17 Dec 18:34, 19:03: "The begining of the sentence starts correct but
+/// then end goes to another person"). Whoever starts a sentence keeps it to its end, unless the rest runs longer
+/// than [`SENTENCE_MS`]; a change one word into a sentence moves back to its start.
 fn at_sentence_ends(words: &[&Word], mut voices: Vec<Option<u32>>) -> Vec<Option<u32>> {
     let ends = |w: &Word| w.text.trim().trim_end_matches(['"', '\'', ')', ']', '”', '’']).ends_with(['.', '!', '?', '…']);
-    // Sentence boundaries: before word j when word j - 1 ends a sentence.
+    // A sentence boundary before word j: word j - 1 ends a sentence.
     let boundary = |j: usize| j > 0 && j < words.len() && ends(words[j - 1]);
     let mut k = 1;
     while k < words.len() {
@@ -180,25 +180,20 @@ fn at_sentence_ends(words: &[&Word], mut voices: Vec<Option<u32>>) -> Vec<Option
             k += 1;
             continue;
         }
-        let near = (1..=SHIFT_WORDS)
-            .flat_map(|d| [k.checked_add(d), k.checked_sub(d)])
-            .flatten()
-            .find(|&j| boundary(j) && {
-                let (a, b) = (j.min(k), j.max(k));
-                words[b - 1].end_ms.saturating_sub(words[a].start_ms) <= SHIFT_MS
-            });
-        match near {
-            Some(j) if j > k => {
+        if boundary(k - 1) {
+            // One word into the sentence: it starts with the new voice.
+            voices[k - 1] = voices[k];
+            k += 1;
+            continue;
+        }
+        let end = (k + 1..=words.len()).find(|&j| j == words.len() || boundary(j));
+        match end {
+            Some(j) if words[j - 1].end_ms.saturating_sub(words[k].start_ms) <= SENTENCE_MS && (j < words.len() || ends(words[j - 1])) => {
                 let v = voices[k - 1];
                 voices[k..j].iter_mut().for_each(|x| *x = v);
                 k = j;
             }
-            Some(j) => {
-                let v = voices[k];
-                voices[j..k].iter_mut().for_each(|x| *x = v);
-                k += 1;
-            }
-            None => k += 1,
+            _ => k += 1,
         }
     }
     voices

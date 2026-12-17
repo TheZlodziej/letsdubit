@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 19:03, sentence ends to the next person (DUB-30)
+
+- "The begining of the sentence starts correct but then end goes to another person that has a line right after": whoever starts a sentence now keeps it to its end (when the rest is at most 4 s); a change one word into a sentence moves back to its start. Replaces the two-word limit from 18:34. Test: detect.rs `whoever_starts_a_sentence_keeps_it_to_its_end`.
+
 ## 17 Dec 18:34, line endings to the wrong character (DUB-30)
 
 - "when a line ends and another one starts, sometimes the ending goes to wrong character": word times and voice turns don't line up exactly, so a change of voice landing one or two words (at most 1.5 s) off a sentence end now moves to that sentence end. Test: detect.rs `a_voice_change_a_word_or_two_off_a_sentence_end_moves_to_it`.
