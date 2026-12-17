@@ -75,6 +75,7 @@ h1.phd,h2.phd{margin:0}
 .titlebar-home:hover{color:var(--text)}
 .titlebar-back{width:0;align-self:stretch;display:flex;align-items:stretch;overflow:visible}
 .titlebar-back .wc{flex-shrink:0}
+.wc:disabled{color:var(--muted);opacity:.5;cursor:default;background:transparent}
 .titlebar-title{flex:1;text-align:center;color:var(--text-2);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .titlebar-controls{width:200px;display:flex;justify-content:flex-end;align-items:center}
 .body{flex:1;display:flex;min-height:0}

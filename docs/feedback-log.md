@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec, 02:17 (Jakub, DUB-28)
+
+- **Done:** Back and Forward always sit side by side like a browser's; an arrow with nowhere to go is greyed out. The setup wizard keeps only its own Back. Test: `tests/ui/title-bar-back.test.tsx`.
+
 ## 17 Dec, 02:08 (Jakub, DUB-28): Back on every screen, Forward
 
 - **Done:** a Forward button beside Back, window-button size, shown once you've gone back; hover says where it goes ("Forward to Settings"); it asks first like Back (Record, unsaved changes).

@@ -3,8 +3,9 @@ import type { WindowPort } from "../ports";
 import { Icon, LogoMark } from "./Icon";
 
 /** Title bar from the canvas: wordmark, centred title, window controls (desktop only). */
-export function TitleBar({ title = "", window, onBack, backTo, onForward, forwardTo }: {
-  title?: string; window?: WindowPort; onBack?: () => void; backTo?: string; onForward?: () => void; forwardTo?: string;
+export function TitleBar({ title = "", window, arrows = false, onBack, backTo, onForward, forwardTo }: {
+  /** Back and Forward show where the app has history (not in the setup wizard, which has its own Back). */
+  title?: string; window?: WindowPort; arrows?: boolean; onBack?: () => void; backTo?: string; onForward?: () => void; forwardTo?: string;
 }) {
   // Hovering Back or Forward shows where it goes in the bar (DUB-28).
   const [hover, setHover] = useState<"back" | "forward" | null>(null);
@@ -17,10 +18,13 @@ export function TitleBar({ title = "", window, onBack, backTo, onForward, forwar
         <LogoMark />Let&apos;s dub it!
       </span>
       <span className="titlebar-back">
-        {onBack && <button type="button" className="wc" aria-label="Back" title={where} onClick={() => { setHover(null); onBack(); }}
-          onMouseEnter={() => setHover("back")} onMouseLeave={() => setHover(null)}><Icon name="back" size={14} thin /></button>}
-        {onForward && <button type="button" className="wc" aria-label="Forward" title={ahead} onClick={() => { setHover(null); onForward(); }}
-          onMouseEnter={() => setHover("forward")} onMouseLeave={() => setHover(null)}><Icon name="right" size={14} thin /></button>}
+        {/* Side by side like a browser's, off when there's nowhere to go (Jakub, 17 Dec 02:17). */}
+        {arrows && <>
+        <button type="button" className="wc" aria-label="Back" title={onBack ? where : undefined} disabled={!onBack} onClick={() => { setHover(null); onBack?.(); }}
+          onMouseEnter={() => setHover("back")} onMouseLeave={() => setHover(null)}><Icon name="back" size={14} thin /></button>
+        <button type="button" className="wc" aria-label="Forward" title={onForward ? ahead : undefined} disabled={!onForward} onClick={() => { setHover(null); onForward?.(); }}
+          onMouseEnter={() => setHover("forward")} onMouseLeave={() => setHover(null)}><Icon name="right" size={14} thin /></button>
+        </>}
       </span>
       <span data-tauri-drag-region className="titlebar-title">{hover === "back" && onBack ? where : hover === "forward" && onForward ? ahead : title}</span>
       <span className="titlebar-controls">

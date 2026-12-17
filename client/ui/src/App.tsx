@@ -292,7 +292,7 @@ function Shell({ title, window, onBack, backTo, onForward, forwardTo, sidebar, c
   { title: string; window: Platform; onBack?: () => void; backTo?: string; onForward?: () => void; forwardTo?: string; sidebar: ReactNode; children: ReactNode }) {
   return (
     <div className="app">
-      <TitleBar title={title} window={window.window} onBack={onBack} backTo={backTo} onForward={onForward} forwardTo={forwardTo} />
+      <TitleBar title={title} window={window.window} arrows onBack={onBack} backTo={backTo} onForward={onForward} forwardTo={forwardTo} />
       <div className="body">
         {sidebar}
         <div className="column">{children}</div>
