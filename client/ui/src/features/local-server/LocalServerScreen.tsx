@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import type { ClipboardPort, LocalServerPort, LogLine, ServerPerson, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { Menu } from "../../components/Menu";
+import { DeviceIcon } from "../../components/DeviceIcon";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { Splitter } from "../editor/Splitter";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -183,10 +184,10 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
             {people.map((p) => (
               <div key={p.id} role="row" className="person srv-person" style={PEOPLE_COLS}>
                 <span role="cell" className="srv-name">
-                <span className="srv-device"><Icon name={p.device === "browser" ? "browser" : "desktop"} size={18} /></span>
+                <DeviceIcon device={p.device} />
                 <span className="srv-who">
                   <span style={{ fontWeight: 500, color: "var(--text)" }}>{personName(p)}</span>
-                  <span className="lbl"><span>{p.device === "browser" ? "Browser" : "Desktop"}</span> <span className="mono">{p.address}</span></span>
+                  <span className="lbl mono">{p.address}</span>
                 </span>
                 </span>
                 <span role="cell" className="lbl mono">{since(p.since, now)}</span>

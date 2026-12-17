@@ -1,3 +1,4 @@
+import { DeviceIcon } from "../../components/DeviceIcon";
 import { useEffect, useState } from "react";
 import type { CastCharacter, ClipboardPort, Hosting, LobbyView, CastPart as Part, Profile, Project, ProjectsPort, Script, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
@@ -71,7 +72,8 @@ function useCast(projects: ProjectsPort | undefined, id: string | null): Script 
   return script;
 }
 
-const PEOPLE_COLS = { gridTemplateColumns: "16px minmax(0, 1fr) 80px 30px" };
+// A grey device icon by the name, then the dot (Jakub, 17 Dec 20:24: like the Server panel's Connected list).
+const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 16px 30px" };
 const CAST_COLS = { gridTemplateColumns: "36px 56px minmax(0, 1.4fr) 60px minmax(0, 1.6fr) minmax(0, 1.2fr)" };
 
 
@@ -340,13 +342,15 @@ export function LobbyScreen(props: Props) {
               link={!server ? null : server.web ? webAppLink(server) : website ? browserLink(website, sharedUrl(server)) : null} />
           )}
           <div className="phd"><span>People</span><span className="count mono">{people.length}</span></div>
-          <div className="th" style={PEOPLE_COLS}><span /><span>Name</span><span>Device</span><span /></div>
+          <div className="th" style={PEOPLE_COLS}><span>Name</span><span /><span /></div>
           {people.map((p) => (
             <div key={p.key} className="person" style={PEOPLE_COLS}>
+              <span className="srv-name">
+                <DeviceIcon device={p.device} />
+                <span style={{ fontWeight: 500, color: p.connected ? "var(--text)" : "var(--muted)" }}>{p.name}</span>
+              </span>
               <span className="person-dot" style={p.connected ? { background: "var(--ok)" } : { border: "1.5px solid var(--muted)" }}
                 title={p.connected ? "Connected" : "Disconnected"} />
-              <span style={{ fontWeight: 500, color: p.connected ? "var(--text)" : "var(--muted)" }}>{p.name}</span>
-              <span className="lbl">{p.device}</span>
               {p.peer !== null
                 ? <button type="button" className="tp" aria-label={`Remove ${p.name}`} title={`Remove ${p.name} from the party`}
                     onClick={() => onRemove(p.peer!)} style={{ width: 26, height: 26 }}><Icon name="close" size={14} /></button>

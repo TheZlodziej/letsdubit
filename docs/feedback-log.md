@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 20:24, grey device icons (DUB-31)
+
+- "Use grey icons for connected users (to show their devices. Show only their ip. Use similar style in lobby": the Connected list's device icon is grey (muted), with only the address under the name. The host's and player's lobby People rows use the same grey device icon by the name, then the dot; the Device column is gone. The lobby doesn't know players' addresses (online players come through the relay), so it shows none. Tests: local-multiplayer.test.tsx "the device icon is grey", "the lobby's People rows look the same".
+
 ## 17 Dec 20:23, one address field and Auto-scroll on the right (DUB-31)
 
 - "auto scroll justified to the right": the Auto-scroll switch sits at the right end of the log's bar.
