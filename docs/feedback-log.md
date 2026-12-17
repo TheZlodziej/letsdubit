@@ -2,6 +2,11 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec, 02:02 (Jakub, DUB-28)
+
+- **Done:** the logo in the title bar does nothing when clicked; only the arrow goes back. Test: `tests/ui/title-bar-back.test.tsx`.
+- 01:34 "weird hitbox": I couldn't reproduce it in my copy (real clicks at every edge of the arrow worked); the logo going home was likely what felt like a misplaced hitbox.
+
 ## 17 Dec, 01:19 (Jakub, DUB-28)
 
 - **Done:** the title bar's Back is window-button size (44 by 36, full bar height, square), like Minimise, Maximise and Close.

@@ -239,7 +239,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   };
 
   return (
-    <Shell title={place === "lobby" && party ? `Lobby ${party}` : place === "projects" && editing ? editing.name : place === "record" && !party ? "Dub alone" : ""} window={{ ...platform, window: frame }} onHome={() => go("projects")} onBack={nav.canBack ? back : undefined} backTo={nav.previous ? backName(nav.previous, !!party) : undefined}
+    <Shell title={place === "lobby" && party ? `Lobby ${party}` : place === "projects" && editing ? editing.name : place === "record" && !party ? "Dub alone" : ""} window={{ ...platform, window: frame }} onBack={nav.canBack ? back : undefined} backTo={nav.previous ? backName(nav.previous, !!party) : undefined}
       // Your lobby before a party is Host a party's page (B10).
       sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "result") && !party ? "host" : place} go={go} party={party} server={!!platform.server}
         recording={partyRecording || playerRecording}
@@ -266,11 +266,11 @@ function backName(p: Place, party: boolean): string {
   return names[p];
 }
 
-function Shell({ title, window, onHome, onBack, backTo, sidebar, children }:
-  { title: string; window: Platform; onHome?: () => void; onBack?: () => void; backTo?: string; sidebar: ReactNode; children: ReactNode }) {
+function Shell({ title, window, onBack, backTo, sidebar, children }:
+  { title: string; window: Platform; onBack?: () => void; backTo?: string; sidebar: ReactNode; children: ReactNode }) {
   return (
     <div className="app">
-      <TitleBar title={title} window={window.window} onHome={onHome} onBack={onBack} backTo={backTo} />
+      <TitleBar title={title} window={window.window} onBack={onBack} backTo={backTo} />
       <div className="body">
         {sidebar}
         <div className="column">{children}</div>
