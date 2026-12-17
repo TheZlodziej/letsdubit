@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 19:51, Connected list (DUB-31)
+
+- "this is how connected users should look like" (screenshot): each row of the Local server's Connected list has the device's icon (a monitor, or a browser window, in the primary colour) before the name over "Desktop 127.0.0.1", how long, and a green dot (yellow while connecting) at the end, beside Disconnect. Test: local-multiplayer.test.tsx "Connected list".
+
 ## 17 Dec 19:51, Local server status in the sidebar (DUB-31)
 
 - "can you add this kind of tag in the tabs list on the left when the local server is on. If its collapsed, just yellow dot in the corner of an icon": the Local server item shows a green Running tag while the server runs; with the sidebar collapsed, a yellow dot sits on the icon's corner. Tests: local-multiplayer.test.tsx (tag, dot, stylesheet colours).
