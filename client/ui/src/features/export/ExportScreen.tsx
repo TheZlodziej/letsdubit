@@ -1,4 +1,5 @@
 // H6 Export (DUB-13): what to include, how loud the original voices stay, where it goes.
+import { shortPath } from "../../components/shortPath";
 import { useEffect, useState } from "react";
 import type { ExportInfo, ExportPort, PickerPort } from "../../ports";
 
@@ -114,7 +115,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false }: Pro
           ? <div role="alert" className="footer-status err">{error}</div>
           : <div role="status" className="footer-status">
               {saved
-                ? <><span className="dot" style={{ background: "var(--ok)" }} /><span>Saved to {saved}{sent ? ". Sent to the players." : ""}</span>
+                ? <><span className="dot" style={{ background: "var(--ok)" }} /><span title={saved}>Saved to {shortPath(saved)}{sent ? ". Sent to the players." : ""}</span>
                     <button type="button" className="btn" onClick={() => exporter.show(saved)}>Show folder</button></>
                 : info && info.originalLines > 0
                   ? <><span className="dot" style={{ background: "var(--warn)" }} /><span>{info.originalLines} {info.originalLines === 1 ? "line uses" : "lines use"} the original voice</span></>

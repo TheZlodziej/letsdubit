@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 15:16, a long "Saved to" path (DUB-29)
+
+- "saved to... notification should trim the path to certain amount of characters when its too long": Export's and the result screen's "Saved to" show at most 60 characters of the path, the drive and its end with "…" between; the whole path shows on hover. Tests: tests/ui/short-path.test.tsx.
+
 ## 17 Dec 15:11, Projects columns (DUB-29)
 
 - "name column in Projects should be resizable": a handle on the Name header's right edge (drag, or focus it and use ← →) sets the column's width, kept between visits. In a narrow window it still gives way, so the row's buttons stay in sight. Test: projects "the Name column can be made wider or narrower".
