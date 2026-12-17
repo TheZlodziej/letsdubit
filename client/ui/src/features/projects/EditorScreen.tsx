@@ -684,11 +684,12 @@ function LineForm({ line, script, time, lengthMs, onChange }: {
     <section aria-label="Selected line" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div>
         <label className="ilb" htmlFor="ln-who">Character</label>
+        {/* Only the square is coloured (Jakub, 17 Dec 03:39). */}
         <span className="who-pick" style={{ ["--c" as string]: who?.colour ?? "transparent" }}>
-          <select id="ln-who" className="fld" value={line.character ?? ""} style={{ color: who?.colour }}
+          <select id="ln-who" className="fld" value={line.character ?? ""}
             onChange={(e) => onChange(updateLine(script, line.id, { character: e.target.value || null }))}>
-            <option value="" style={{ color: "var(--text)" }}>Nobody</option>
-            {script.characters.map((c) => <option key={c.id} value={c.id} style={{ color: c.colour }}>{c.name}</option>)}
+            <option value="">Nobody</option>
+            {script.characters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </span>
       </div>
