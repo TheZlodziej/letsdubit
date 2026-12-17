@@ -363,7 +363,7 @@ export interface PickerPort {
 export const VIDEO_EXTENSIONS = ["mp4", "mov", "mkv", "webm", "avi", "m4v"];
 
 /** The steps of Find lines, in order. */
-export type FindStep = "sound" | "words" | "voices" | "group";
+export type FindStep = "sound" | "words" | "voices" | "sounds" | "group";
 export interface FindHints {
   /** Exactly this many characters; null detects them. */
   characters: number | null;

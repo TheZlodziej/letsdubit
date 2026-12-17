@@ -88,7 +88,8 @@ pub const STT: [SttModel; 3] = [
 ];
 
 /// Telling the voices apart: the same for every speech-to-text model.
-const VOICE_FILES: [ModelFile; 2] = [MODEL[1], MODEL[2]];
+/// The files every model needs: voices, and laughs and sighs (DUB-30).
+const VOICE_FILES: [ModelFile; 3] = [MODEL[1], MODEL[2], MODEL[3]];
 /// Models added from a file are copied here, and their ids start with this.
 const OWN: &str = "own";
 const OWN_ID: &str = "own:";
@@ -350,7 +351,7 @@ fn find(
     media: &impl Media,
     stt: &impl SpeechToText,
     voices: &impl Speakers,
-    _sounds: &impl Sounds,
+    sounds: &impl Sounds,
     id: &str,
     length: u64,
     hints: &Hints,
@@ -365,10 +366,11 @@ fn find(
     }
     let words = stt.words(&wav, hints.language.as_deref(), &mut |n| progress(Step::Words, n)).map_err(stopped)?;
     let turns = voices.turns(&wav, hints.characters, &mut |n| progress(Step::Voices, n)).map_err(stopped)?;
+    let heard = sounds.sounds(&wav, &mut |n| progress(Step::Sounds, n)).map_err(stopped)?;
     if !progress(Step::Group, 0) {
         return Err(DetectError::Stopped);
     }
-    let s = detect::pad(detect::script(&words, &turns, &[], length), length);
+    let s = detect::pad(detect::script(&words, &turns, &heard, length), length);
     progress(Step::Group, 100);
     Ok(s)
 }

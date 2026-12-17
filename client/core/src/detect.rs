@@ -32,12 +32,28 @@ pub enum SoundKind {
 
 impl SoundKind {
     /// The kind an AudioSet label names, if it's one that's dubbed.
-    pub fn from_label(_label: &str) -> Option<Self> {
-        None
+    pub fn from_label(label: &str) -> Option<Self> {
+        use SoundKind::*;
+        Some(match label {
+            "Laughter" | "Baby laughter" | "Giggle" | "Snicker" | "Belly laugh" | "Chuckle, chortle" => Laugh,
+            "Sigh" => Sigh,
+            "Gasp" => Gasp,
+            "Crying, sobbing" | "Whimper" => Cry,
+            "Screaming" => Scream,
+            "Groan" => Groan,
+            _ => return None,
+        })
     }
     /// The line's text.
     pub fn text(self) -> &'static str {
-        ""
+        match self {
+            SoundKind::Laugh => "*laughs*",
+            SoundKind::Sigh => "*sighs*",
+            SoundKind::Gasp => "*gasps*",
+            SoundKind::Cry => "*cries*",
+            SoundKind::Scream => "*screams*",
+            SoundKind::Groan => "*groans*",
+        }
     }
 }
 
@@ -56,7 +72,35 @@ pub const SOUND_MIN_MS: u64 = 300;
 
 /// Joins tagged windows of the same kind that touch or are at most [`SOUND_GAP_MS`] apart, in time order.
 pub fn join_sounds(windows: &[Sound]) -> Vec<Sound> {
-    windows.to_vec()
+    let mut sorted = windows.to_vec();
+    sorted.sort_by_key(|s| (s.start_ms, s.end_ms));
+    let mut out: Vec<Sound> = Vec::new();
+    for w in sorted {
+        match out.iter_mut().rev().find(|o| o.kind == w.kind) {
+            Some(o) if w.start_ms <= o.end_ms + SOUND_GAP_MS => o.end_ms = o.end_ms.max(w.end_ms),
+            _ => out.push(w),
+        }
+    }
+    out.sort_by_key(|s| s.start_ms);
+    out
+}
+
+/// What is left of a sound once the spoken lines over it are taken out: its longest uncovered stretch.
+fn uncovered(s: &Sound, spoken: &[(u64, u64)]) -> (u64, u64) {
+    let mut free = vec![(s.start_ms, s.end_ms)];
+    for &(a, b) in spoken {
+        free = free
+            .into_iter()
+            .flat_map(|(x, y)| {
+                if b <= x || a >= y {
+                    vec![(x, y)]
+                } else {
+                    [(x, a.max(x)), (b.min(y), y)].into_iter().filter(|(p, q)| q > p).collect()
+                }
+            })
+            .collect();
+    }
+    free.into_iter().max_by_key(|(x, y)| y - x).unwrap_or((s.start_ms, s.start_ms))
 }
 
 /// A pause this long starts a new line.
@@ -78,7 +122,7 @@ fn voice_of(w: &Word, turns: &[Turn]) -> Option<u32> {
 /// A line ends when the voice changes, after a pause of [`PAUSE_MS`], or once it
 /// runs [`LINE_MAX_MS`]. Words nobody's voice covers go to the nearest voice;
 /// with no voices at all every line is said by nobody.
-pub fn script(words: &[Word], turns: &[Turn], _sounds: &[Sound], length_ms: u64) -> Script {
+pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64) -> Script {
     let mut words: Vec<&Word> = words.iter().filter(|w| !w.text.trim().is_empty() && w.start_ms < length_ms).collect();
     words.sort_by_key(|w| w.start_ms);
     let mut groups: Vec<(Option<u32>, u64, u64, Vec<&str>)> = Vec::new();
@@ -93,6 +137,18 @@ pub fn script(words: &[Word], turns: &[Turn], _sounds: &[Sound], length_ms: u64)
             _ => groups.push((v, w.start_ms, end, vec![w.text.trim()])),
         }
     }
+    // Sounds people make, minus the time words cover (DUB-30).
+    let spoken: Vec<(u64, u64)> = groups.iter().map(|g| (g.1, g.2)).collect();
+    for snd in join_sounds(sounds) {
+        let (start, end) = uncovered(&snd, &spoken);
+        let end = end.min(length_ms);
+        if start >= length_ms || end.saturating_sub(start) < SOUND_MIN_MS {
+            continue;
+        }
+        let v = voice_of(&Word { start_ms: start, end_ms: end, text: String::new() }, turns);
+        groups.push((v, start, end, vec![snd.kind.text()]));
+    }
+    groups.sort_by_key(|g| g.1);
     let mut order: Vec<u32> = Vec::new();
     let mut lines = Vec::new();
     for (i, (v, start, end, text)) in groups.into_iter().enumerate() {
