@@ -211,6 +211,29 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
     expect(savedAt(new Date(2026, 0, 5, 9, 3).getTime())).toBe("5 Jan 2026, 09:03");
   });
 
+  // Jakub, 17 Dec 15:49: "No way to remove dubbed videos from the list (warn that its permanent delete)".
+  it("Delete asks first, saying it's permanent, then removes the video and its files", async () => {
+    const d = desktop();
+    const videos = new FakeVideos();
+    videos.rows = [
+      { folder: "C:\\V\\Pilot 2026-12-17", video: null, project: "Pilot", voices: [], lengthMs: 1000, dubbedMs: 2 },
+      { folder: "C:\\V\\Muffin 2026-12-15", video: null, project: "Muffin", voices: [], lengthMs: 1000, dubbedMs: 1 },
+    ];
+    render(<App platform={{ ...d.platform, videos }} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Dubbed videos" }));
+    const rows = await screen.findAllByRole("row");
+    fireEvent.click(within(rows[0]).getByRole("button", { name: "Delete Pilot" }));
+    const ask = screen.getByRole("alertdialog", { name: "Delete Pilot?" });
+    expect(ask.textContent).toContain("C:\\V\\Pilot 2026-12-17");
+    expect(ask.textContent).toContain("can't be undone");
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(videos.removed).toEqual([]);
+    fireEvent.click(within(rows[0]).getByRole("button", { name: "Delete Pilot" }));
+    await act(async () => { fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" })); });
+    expect(videos.removed).toEqual(["C:\\V\\Pilot 2026-12-17"]);
+    await waitFor(() => expect(screen.getAllByRole("row").map((r) => r.textContent)).toEqual([expect.stringContaining("Muffin")]));
+  });
+
   it("says so when there are none", async () => {
     const d = desktop();
     render(<App platform={{ ...d.platform, videos: new FakeVideos() }} />);

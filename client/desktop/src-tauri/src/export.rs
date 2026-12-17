@@ -235,6 +235,13 @@ fn listed(data: &Path) -> Vec<Video> {
     all
 }
 
+/// Deletes a dubbed video's folder, its picture and its entry, for good (Jakub, 17 Dec 15:49). Only a folder the
+/// list knows is deleted.
+fn forget(data: &Path, folder: &str) -> std::io::Result<()> {
+    let _ = (data, folder);
+    Ok(())
+}
+
 #[tauri::command]
 pub fn videos_list(state: State<AppState>) -> Vec<Video> {
     listed(&state.data)
@@ -370,6 +377,29 @@ mod tests {
     #[test]
     fn the_pictures_folder_may_be_shown() {
         assert!(include_str!("main.rs").contains(r#"allow_directory(data.join("video-pictures"), false)"#));
+    }
+
+    #[test]
+    fn deleting_a_dubbed_video_removes_its_folder_picture_and_entry_but_nothing_else() {
+        let data = std::env::temp_dir().join(format!("letsdubit-forget-{}", now_ms()));
+        let (a, b) = (data.join("a"), data.join("b"));
+        std::fs::create_dir_all(a.join("voices")).unwrap();
+        std::fs::write(a.join("voices").join("1.wav"), b"x").unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        let from = data.join("p.jpg");
+        std::fs::write(&from, b"jpeg").unwrap();
+        let mut va = video(&a, "A", 1);
+        va.picture = keep_picture(&data, &from, 1);
+        remember(&data, va.clone()).unwrap();
+        remember(&data, video(&b, "B", 2)).unwrap();
+        forget(&data, &a.display().to_string()).unwrap();
+        assert!(!a.exists(), "the folder is gone");
+        assert!(!Path::new(va.picture.as_deref().unwrap()).exists(), "the picture is gone");
+        assert_eq!(listed(&data).iter().map(|v| v.project.as_str()).collect::<Vec<_>>(), ["B"]);
+        let stranger = data.join("not-listed");
+        std::fs::create_dir_all(&stranger).unwrap();
+        assert!(forget(&data, &stranger.display().to_string()).is_err(), "a folder the list doesn't know");
+        assert!(stranger.exists());
     }
 
     #[test]
