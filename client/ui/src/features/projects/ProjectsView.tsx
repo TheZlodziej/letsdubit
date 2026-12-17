@@ -189,13 +189,14 @@ function Row({ p, a, projects, onMenu }: { p: Project; a: ProjectActions; projec
       <span className="mono" data-count="characters" style={{ color: "var(--text-2)" }}>{p.characters ?? ""}</span>
       <span className="mono" data-count="lines" style={{ color: "var(--text-2)" }}>{p.lines ?? ""}</span>
       <span className="mono" style={{ color: "var(--text-2)" }}>{length(p.lengthMs)}</span>
-      <span style={{ color: "var(--muted)" }}>{copying ? "" : edited(p.editedMs)}</span>
-      <span style={{ display: "flex", gap: 6, justifyContent: "flex-end", alignItems: "center" }}>
+      {!copying && <span style={{ color: "var(--muted)" }}>{edited(p.editedMs)}</span>}
+      {/* While it's worked on, the progress takes the Edited column too, so the buttons keep their size (Jakub, 17 Dec 14:57). */}
+      <span style={{ display: "flex", gap: 6, justifyContent: "flex-end", alignItems: "center", gridColumn: copying ? "5 / 7" : undefined }}>
         {p.state === "ready" && (
           <button type="button" className="tp" aria-label={`Edit ${p.name}`} title="Edit" onClick={() => a.edit(p)}><Icon name="edit" /></button>
         )}
         {copying && (
-          <span style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, maxWidth: 180, color: "var(--primary)" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0, color: "var(--primary)" }}>
             <span className="mono" data-percent style={{ width: 36 }}>{p.percent ?? 0}%</span>
             <progress max={100} value={p.percent ?? 0} aria-label={work ?? ""} style={{ flex: 1 }} />
           </span>
