@@ -69,6 +69,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [leavingTo, setLeavingTo] = useState<Place | "quit" | null>(null);
   // Leaving Record asks first (DUB-26).
   const [leavingRecord, setLeavingRecord] = useState<Place | null>(null);
+  // Leaving Record by the title bar's Back: asked first, then history goes back (DUB-28).
+  const byBack = useRef(false);
+  const leftRecord = useRef(false);
   // Where Settings' Back goes.
   const [before, setBefore] = useState<Place>("projects");
   // Back between views and the window's history (DUB-25); go is defined below the early return.
@@ -158,7 +161,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         : dubbing && platform.projects && platform.takes && platform.mic
         ? <RecordScreen key={dubbing.id} project={dubbing} projects={platform.projects} takes={platform.takes} mic={platform.mic}
             deviceId={platform.micChoice?.load() ?? null} onDone={() => { if (partyRecording) setDubbing(null); else go(platform.exporter ? "result" : "lobby", true); }} onSettings={() => go("settings")}
-            onBack={partyRecording ? undefined : () => go("lobby")} />
+            />
         : null;
       break;
     case "result": {
@@ -206,6 +209,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const recordEnds = place !== "record" ? null : playerRecording ? "player" : partyRecording ? "host" : dubbing ? "alone" : null;
   // Settings or the editor with unsaved changes asks before you leave; so does Record (DUB-26).
   const go = (p: Place, done = false) => {
+    if (leftRecord.current) { leftRecord.current = false; return goNow(p); }
     if (recordEnds && !done && p !== "record" && p !== "result") return setLeavingRecord(p);
     return (place === "settings" || editing) && unsaved && (p !== place || editing) ? setLeavingTo(p) : goNow(p);
   };
@@ -215,7 +219,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     if (recordEnds === "host") void platform.host?.endRecording?.();
     if (recordEnds === "player") void platform.player?.leave();
     setDubbing(null);
-    goNow(p);
+    if (byBack.current) { byBack.current = false; leftRecord.current = true; nav.back(); } else goNow(p);
+  };
+  const back = () => {
+    if (recordEnds && nav.previous && nav.previous !== "result") { byBack.current = true; setLeavingRecord(nav.previous); } else nav.back();
   };
   const RECORD_ENDS = {
     alone: { title: "Stop dubbing?", text: "A take you're recording is lost. Kept takes stay in the project.", yes: "Stop dubbing" },
@@ -232,7 +239,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   };
 
   return (
-    <Shell title={place === "lobby" && party ? `Lobby ${party}` : place === "projects" && editing ? editing.name : place === "record" && !party ? "Dub alone" : ""} window={{ ...platform, window: frame }} onHome={() => go("projects")} onBack={nav.canBack ? nav.back : undefined}
+    <Shell title={place === "lobby" && party ? `Lobby ${party}` : place === "projects" && editing ? editing.name : place === "record" && !party ? "Dub alone" : ""} window={{ ...platform, window: frame }} onHome={() => go("projects")} onBack={nav.canBack ? back : undefined} backTo={nav.previous ? backName(nav.previous, !!party) : undefined}
       // Your lobby before a party is Host a party's page (B10).
       sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "result") && !party ? "host" : place} go={go} party={party} server={!!platform.server}
         recording={partyRecording || playerRecording}
@@ -241,7 +248,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         off={{ ...(live ? { host: "Leave the party you joined first" } : {}), ...(inSession(lobby?.status) ? { join: "You're hosting a party" } : {}) }} />}>
       {content}
       {leavingRecord && recordEnds && (
-        <ConfirmDialog title={RECORD_ENDS[recordEnds].title} yes={RECORD_ENDS[recordEnds].yes} no="Cancel" onYes={leaveRecord} onNo={() => setLeavingRecord(null)}>
+        <ConfirmDialog title={RECORD_ENDS[recordEnds].title} yes={RECORD_ENDS[recordEnds].yes} no="Cancel" onYes={leaveRecord} onNo={() => { byBack.current = false; setLeavingRecord(null); }}>
           {RECORD_ENDS[recordEnds].text}
         </ConfirmDialog>
       )}
@@ -253,11 +260,17 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   );
 }
 
-function Shell({ title, window, onHome, onBack, sidebar, children }:
-  { title: string; window: Platform; onHome?: () => void; onBack?: () => void; sidebar: ReactNode; children: ReactNode }) {
+/** What Back's hover calls the view it goes to (DUB-28). */
+function backName(p: Place, party: boolean): string {
+  const names: Record<Place, string> = { projects: "Projects", videos: "Dubbed videos", host: "Host a party", lobby: party ? "Lobby" : "Host a party", join: "Join a party", server: "Local server", settings: "Settings", record: "Record", result: "Result" };
+  return names[p];
+}
+
+function Shell({ title, window, onHome, onBack, backTo, sidebar, children }:
+  { title: string; window: Platform; onHome?: () => void; onBack?: () => void; backTo?: string; sidebar: ReactNode; children: ReactNode }) {
   return (
     <div className="app">
-      <TitleBar title={title} window={window.window} onHome={onHome} onBack={onBack} />
+      <TitleBar title={title} window={window.window} onHome={onHome} onBack={onBack} backTo={backTo} />
       <div className="body">
         {sidebar}
         <div className="column">{children}</div>

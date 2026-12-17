@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec, 01:19 (Jakub, DUB-28)
+
+- **Done:** the title bar's Back is window-button size (44 by 36, full bar height, square), like Minimise, Maximise and Close.
+- **Done:** hovering Back shows where it goes in the title bar ("Back to Settings"), and as its tooltip.
+- **Done:** Record's footer "Host a party" button (added in DUB-26) is gone; the title bar's Back asks first and goes back. Settings' and the editor's footer back buttons were already there and stay. Tests: `tests/ui/title-bar-back.test.tsx`.
+
 ## 17 Dec, 01:20 (Jakub, DUB-27)
 
 - **Done:** Where to host reads Singleplayer, Local, Online.
