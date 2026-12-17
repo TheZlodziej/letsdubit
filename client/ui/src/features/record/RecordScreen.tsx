@@ -390,7 +390,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
             const ch = charOf(l);
             return (
               <button key={l.id} type="button" className="rec-ln" aria-current={l.id === picked ? "step" : undefined} onClick={() => pick(l.id)}
-                style={ch ? { "--who": ch.colour } as React.CSSProperties : undefined}>
+                // Each row in its own character's colour, its status dot too (Jakub, 17 Dec 01:14).
+                style={ch ? { "--who": ch.colour, "--primary": ch.colour, "--primary-tint": `color-mix(in oklab, ${ch.colour} 18%, transparent)` } as React.CSSProperties : undefined}>
                 <span className="rec-ln-top">
                   <span className="mono" style={{ fontSize: 12, color: "var(--muted)" }}>{clock(l.startMs)}</span>
                   {ch && <span className="rec-ln-who">{ch.name}</span>}

@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec, 01:14 (Jakub, DUB-26)
+
+- **Done:** each line's status dot uses its own character's colour, not the picked line's. Test: `tests/ui/record-feedback.test.tsx`.
+
 ## 17 Dec, 00:49 (Jakub, DUB-26): Record screen
 
 All **Done** on `feat/DUB-26-record-feedback`. Tests: `tests/ui/record-feedback.test.tsx`, `tests/contract/core_host.rs`, `wav.rs`.
