@@ -438,7 +438,7 @@ export function EditorScreen({ project, projects, onDirty }: {
         return (
           <div key={l.id} className="hit" data-hit={kind}>
             <span className="mono hit-n">{lines.indexOf(l) + 1}</span>
-            <span className="hit-who" style={{ color: c?.colour ?? "var(--muted)" }}>{c?.name ?? "Nobody"}</span>
+            <span className="hit-who" style={{ color: c?.colour ?? "var(--muted)" }}>{c?.name ?? "Unassigned"}</span>
             <span className="hit-text">{l.text || "No text"}</span>
             {to && <span className="mono hit-to" title="Its times in the saved video">{clock(shifted(to[0], taken))}–{clock(shifted(to[1], taken))}</span>}
           </div>
@@ -551,7 +551,7 @@ export function EditorScreen({ project, projects, onDirty }: {
                     onClick={(e) => e.stopPropagation()} onChange={() => toggle(l)} />
                   <span className="mono" style={{ color: "var(--muted)" }}>{n}</span>
                   <span className="mono ed-in" style={{ color: fate ? undefined : "var(--text-2)" }}>{clock(fate ? fate[0] : l.startMs)}</span>
-                  <span className="ed-cut" style={{ color: c?.colour ?? "var(--muted)", fontWeight: 500 }}>{c?.name ?? "Nobody"}</span>
+                  <span className="ed-cut" style={{ color: c?.colour ?? "var(--muted)", fontWeight: 500 }}>{c?.name ?? "Unassigned"}</span>
                   <span className="ed-cut" style={{ color: l.text ? undefined : "var(--muted)" }}>{l.text || "No text"}</span>
                 </div>
               );
@@ -645,7 +645,7 @@ export function EditorScreen({ project, projects, onDirty }: {
       {askingMany && (
         <ConfirmDialog title={`Remove ${askingMany.length} characters?`} yes="Remove characters" no="Cancel"
           onYes={() => removeTickedChars(askingMany)} onNo={() => setAskingMany(null)}>
-          Their lines stay, said by nobody, until you pick someone else.
+          Their lines become unassigned until you pick someone else.
         </ConfirmDialog>
       )}
       {recutting && (
@@ -658,7 +658,7 @@ export function EditorScreen({ project, projects, onDirty }: {
       {asked && (
         <ConfirmDialog title={`Remove ${asked.name}?`} yes="Remove character" no="Cancel"
           onYes={() => { edit(removeCharacter(script, asked.id)); setSelChar(null); setAsking(null); }} onNo={() => setAsking(null)}>
-          {asked.name} says {script.lines.filter((l) => l.character === asked.id).length} lines. They stay, said by nobody, until you pick someone else.
+          {asked.name} says {script.lines.filter((l) => l.character === asked.id).length} lines. They become unassigned until you pick someone else.
         </ConfirmDialog>
       )}
     </main>
@@ -688,7 +688,7 @@ function LineForm({ line, script, time, lengthMs, onChange }: {
         {/* Our own list, so the name stays plain text with its colour in a square, in the list too (Jakub, 17 Dec 03:42). */}
         <Select id="ln-who" label="Character" className="who-pick" value={line.character ?? ""}
           onChange={(v) => onChange(updateLine(script, line.id, { character: v || null }))}
-          options={[{ value: "", label: "Nobody", swatch: "transparent" }, ...script.characters.map((c) => ({ value: c.id, label: c.name, swatch: c.colour }))]} />
+          options={[{ value: "", label: "Unassigned", swatch: "transparent" }, ...script.characters.map((c) => ({ value: c.id, label: c.name, swatch: c.colour }))]} />
       </div>
       <div>
         <label className="ilb" htmlFor="ln-text">Text</label>

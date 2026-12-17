@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 12:29, Unassigned everywhere (DUB-29)
+
+- A line with no character said "Nobody" in the line list, the cut list and the Character picker, and "said by nobody" when removing a character; the timeline said "Unassigned". All say Unassigned now. Tests: tests/ui/unassigned.test.ts. A character with no player still says "Nobody yet" in the lobby (that's about players, not lines).
+
 ## 17 Dec 12:18, line editor waveform (DUB-29)
 
 - "change to similar waveform in lines editor": the Original track draws bars like dubbing (3px wide, 1px apart, resting at 2px, each its time's loudest moment), fixed to the timeline so scrolling doesn't shimmer. Tests: tests/ui/editor-wave.test.ts.
