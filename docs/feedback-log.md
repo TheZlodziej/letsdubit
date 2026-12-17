@@ -2,6 +2,11 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 18:21, laughs and sighs (DUB-30)
+
+- "weren't you supposed to use the whisper for this?": laughs and sighs now come from Whisper's own sound tags (`(laughs)`, `[sighs]`), with non-speech tags allowed and a prompt that has tags in it. The CED sound model, its download and its progress step are gone. Tests: detect.rs tag tests, whisper `whisper_may_write_sound_tags_and_is_nudged_to`, core_speech.rs.
+- "It detected a sigh and here we go but it put it as separate stuff even though their starting time differes in 0.6s... It even assigned them to the same person": a sound next to the same voice's words, with less than the 0.8 s line pause between, joins their line (`*sighs* Here we go.`). Test: detect.rs `a_sigh_just_before_the_same_voice_speaks_is_one_line_with_the_words`.
+
 ## 17 Dec 16:07, search and rename dubbed videos (DUB-29)
 
 - "add search for that, allow renaming": Dubbed videos has a Search box (by name or cast), and the row menu has Rename. Renaming changes the name in the list; the folder and files keep theirs. Tests: dubbing-feedback "Search finds videos by name or cast; Rename from the menu", export.rs `a_dubbed_video_can_be_renamed_in_the_list`.

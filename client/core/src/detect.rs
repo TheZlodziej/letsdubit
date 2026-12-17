@@ -194,6 +194,19 @@ pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64) 
         groups.push((v, start, end, vec![snd.kind.text()]));
     }
     groups.sort_by_key(|g| g.1);
+    // A sound next to the same voice's words, with no real pause, is part of their line (Jakub, 17 Dec 18:21).
+    let is_sound = |text: &[&str]| text.len() == 1 && text[0].starts_with('*');
+    let mut joined: Vec<(Option<u32>, u64, u64, Vec<&str>)> = Vec::new();
+    for g in groups {
+        match joined.last_mut() {
+            Some(last) if last.0 == g.0 && (is_sound(&last.3) || is_sound(&g.3)) && g.1.saturating_sub(last.2) < PAUSE_MS && g.2.max(last.2) - last.1 <= LINE_MAX_MS => {
+                last.2 = last.2.max(g.2);
+                last.3.extend(g.3);
+            }
+            _ => joined.push(g),
+        }
+    }
+    let groups = joined;
     let mut order: Vec<u32> = Vec::new();
     let mut lines = Vec::new();
     for (i, (v, start, end, text)) in groups.into_iter().enumerate() {
