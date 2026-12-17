@@ -178,7 +178,7 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
     ]);
     expect(rows[0].textContent).toContain("Vela, Ola; Bolt, Jakub");
     expect(rows[0].textContent).toContain("2:05");
-    expect(rows[0].textContent).toContain("Today");
+    expect(rows[0].textContent).toContain("Just now");
     expect(screen.queryByText("No dubbed videos yet")).toBeNull();
     fireEvent.click(within(rows[0]).getByRole("button", { name: "Show Pilot in folder" }));
     expect(videos.shown).toEqual(["C:\\V\\Pilot 2026-12-17\\Pilot (dubbed).mp4"]);
