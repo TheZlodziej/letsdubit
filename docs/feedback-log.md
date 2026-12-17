@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 23:02, Delete in the lines list menu (DUB-31)
+
+- "lines list missing right click > delete (context menu)": right-clicking a line in the editor's list now offers Delete line (or Delete selected with two or more ticked, which asks first like the Delete key). Tests: line-editor.test.tsx "Deleting from a line's right-click menu".
+
 ## 17 Dec 22:50, Export footer (DUB-31)
 
 - "No back to lobby button for the host. If a user presses it before exporting warn him.": Export has Back to lobby. Before anything is exported it asks "Back to the lobby? This game isn't exported yet." Test: export.test.tsx "End recording opens Export for the party's project".
