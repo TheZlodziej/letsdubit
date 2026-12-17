@@ -36,6 +36,7 @@ const host: HostPort = {
   leave: () => invoke("host_leave"),
   setCast: (cast, project) => invoke("host_set_cast", { cast, project: project ?? null }),
   startRecording: () => invoke("host_start_recording"),
+  endRecording: () => invoke("host_end_recording"),
   assign: (id, part) => invoke("host_assign", { id, part }),
   subscribe(listener) {
     let stopped = false;
@@ -81,6 +82,7 @@ const takes: TakesPort = {
   keep: (project, line) => invoke("take_keep", { project, line }),
   move: (project, line, offsetMs) => invoke("take_move", { project, line, offsetMs }),
   later: (project, line, on) => invoke("take_later", { project, line, on }),
+  waveform: async (project, line) => new Uint8Array(await invoke<ArrayBuffer>("take_waveform", { project, line })),
   // A retake writes the same file: a new query makes the player read it again.
   audioUrl: async (project, line) => `${convertFileSrc(await invoke<string>("take_path", { project, line }))}?t=${Date.now()}`,
 };

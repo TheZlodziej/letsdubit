@@ -135,6 +135,12 @@ impl<C: Codec> HostSession<C> {
         self.share()
     }
 
+    /// Recording ends for everyone: the host left Record (DUB-26).
+    pub fn stop_recording(&mut self) -> Vec<Effect> {
+        self.recording = false;
+        self.share()
+    }
+
     /// The lines that already have a kept take (the host's own, from the project).
     pub fn set_kept(&mut self, lines: Vec<String>) -> Vec<Effect> {
         self.kept = lines.into_iter().collect();

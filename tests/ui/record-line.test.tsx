@@ -92,8 +92,8 @@ describe("Dub alone (DUB-11 AC1)", () => {
     expect(items().map((b) => b.textContent)).toEqual([
       expect.stringContaining("Hold the course"), expect.stringContaining("Nobody touches"), expect.stringContaining("Seal it"),
     ]);
-    // The first line without a kept take is picked.
-    expect(current().textContent).toContain("Nobody touches");
+    // The first line without a kept take, one character at a time (DUB-26): Vela's next line before Bolt's.
+    expect(current().textContent).toContain("Seal it");
     expect(screen.getByText("Dub alone", { selector: "header *" })).toBeTruthy();
   });
 
@@ -117,7 +117,8 @@ describe("Ready (DUB-11)", () => {
     expect(current().textContent).toContain("Hold the course");
     expect(screen.getByText("Not recorded")).toBeTruthy();
     expect(screen.getByText("0 of 3 kept")).toBeTruthy();
-    expect((button(/^Preview/) as HTMLButtonElement).disabled).toBe(true);
+    // Preview plays the line before anything is recorded (Jakub, 17 Dec 00:49).
+    expect((button(/^Preview/) as HTMLButtonElement).disabled).toBe(false);
     expect((button(/^Next line/) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(items()[1]);
     expect(current().textContent).toContain("Nobody touches");
@@ -183,7 +184,8 @@ describe("Auto-stop (DUB-11 AC3)", () => {
 });
 
 describe("Stop (DUB-11 AC4)", () => {
-  it("Stop during the countdown or the recording keeps nothing", async () => {
+  // Stop during the recording ends the take and keeps it (Jakub, 17 Dec 00:49): record-feedback.test.tsx.
+  it("Stop during the countdown keeps nothing", async () => {
     const s = await ready();
     fireEvent.click(items()[1]);
     fireEvent.click(button(/^Record/));
@@ -191,7 +193,7 @@ describe("Stop (DUB-11 AC4)", () => {
     fireEvent.click(button(/^Stop/));
     expect(button(/^Record/)).toBeTruthy();
     fireEvent.click(button(/^Record/));
-    tick(7); tick(10.5);
+    tick(8.5);
     fireEvent.keyDown(document.body, { key: "Escape" });
     await waitFor(() => expect(s.mic.recording).toBe(false));
     expect(s.takes.saved).toHaveLength(0);
@@ -279,7 +281,8 @@ describe("Next line (DUB-11 AC8)", () => {
     await waitFor(() => expect(s.takes.calls).toContain("keep b"));
     await waitFor(() => expect(screen.getByText("1 of 3 kept")).toBeTruthy());
     expect(within(items()[1]).getByRole("img").getAttribute("aria-label")).toBe("Kept");
-    expect(current().textContent).toContain("Seal it");
+    // One character at a time (Jakub, 17 Dec 00:49): Bolt has no more lines, so Vela's first one to do.
+    expect(current().textContent).toContain("Hold the course");
   });
 
   it("on the last line to do the button says Finish and goes back to the Lobby", async () => {
@@ -302,7 +305,8 @@ describe("Leave for later (DUB-11 AC9)", () => {
     fireEvent.keyDown(document.body, { key: "l" });
     await waitFor(() => expect(s.takes.calls).toContain("later b true"));
     await waitFor(() => expect(within(items()[1]).getByRole("img").getAttribute("aria-label")).toBe("Left for later"));
-    expect(current().textContent).toContain("Seal it");
+    // One character at a time: Bolt has no more lines, so Vela's first one to do.
+    expect(current().textContent).toContain("Hold the course");
     fireEvent.click(items()[1]);
     fireEvent.click(button(/^Record/));
     tick(7); tick(10); tick(13);

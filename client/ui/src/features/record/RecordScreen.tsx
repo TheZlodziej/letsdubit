@@ -1,9 +1,10 @@
 // P3 Record for the host dubbing alone (DUB-11): pick a line, count in, record, listen, keep or redo.
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Line, LineTake, MicPort, MicState, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
+import type { Character, Line, LineTake, MicPort, MicState, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
 import { Icon } from "../../components/Icon";
+import { Splitter } from "../editor/Splitter";
 import { clock } from "../editor/script";
-import { countdown, cue, firstLine, nextLine } from "./cue";
+import { byCharacter, countdown, cue, firstLine, nextLine } from "./cue";
 
 export interface RecordScreenProps {
   project: Project;
@@ -16,6 +17,8 @@ export interface RecordScreenProps {
   clips?: (line: string) => { url: string; leadMs: number } | null;
   /** Finish: back to the Lobby. */
   onDone: () => void;
+  /** Back to Host a party (DUB-26); the app asks first. */
+  onBack?: () => void;
   onSettings: () => void;
 }
 
@@ -47,10 +50,24 @@ function StatusIcon({ state }: { state: TakeState }) {
   );
 }
 
+/** At most `n` bars (one each 0.1 s, so they stay wide enough to see): the loudest level of each run (the live waveform). */
+function liveBars(levels: number[], n: number): number[] {
+  if (levels.length <= n) return levels;
+  const step = levels.length / n;
+  return Array.from({ length: n }, (_, i) => Math.max(...levels.slice(Math.floor(i * step), Math.max(Math.floor(i * step) + 1, Math.floor((i + 1) * step)))));
+}
+
 const offsetText = (ms: number) => `${ms < 0 ? "−" : "+"}${Math.abs(ms / 1000).toFixed(2)} s`;
 
-export function RecordScreen({ project, projects, takes, mic, deviceId = null, clips, onDone, onSettings }: RecordScreenProps) {
+export function RecordScreen({ project, projects, takes, mic, deviceId = null, clips, onDone, onBack, onSettings }: RecordScreenProps) {
   const [lines, setLines] = useState<Line[] | null>(null);
+  const [chars, setChars] = useState<Character[]>([]);
+  // One character at a time (DUB-26): "" shows every character's lines.
+  const [only, setOnly] = useState("");
+  // Splitters (DUB-26): the tracks' height and the line list's width.
+  const [tracksH, setTracksH] = useState(178);
+  const [listW, setListW] = useState(300);
+  const [takeWave, setTakeWave] = useState<Uint8Array | null>(null);
   const [all, setAll] = useState<LineTake[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("ready");
@@ -67,6 +84,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
   const frame = useRef(0);
   const recStart = useRef(0);
   const takePlaying = useRef(false);
+  // The mic's level while recording, for the live waveform (Jakub, 17 Dec 01:17).
+  const heard = useRef<number[]>([]);
   // The offset as last asked for, so quick presses add up before the store answers.
   const offsets = useRef<Record<string, number>>({});
 
@@ -77,8 +96,10 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
     Promise.all([projects.script(project.id), takes.list(project.id)]).then(([s, t]) => {
       if (!live) return;
       setLines([...s.lines].sort((a, b) => a.startMs - b.startMs));
+      setChars(s.characters);
+      const seq = byCharacter(t, s.lines, s.characters);
       setAll(t);
-      setPicked(firstLine(t));
+      setPicked(firstLine(seq));
     });
     if (!clips) {
       projects.videoUrl(project.id).then((u) => live && setVideo(u), () => live && setNote("The playback copy is missing. Try again from Projects."));
@@ -89,7 +110,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
 
   useEffect(() => {
     let live = true;
-    mic.open(deviceId, (l) => live && setLevel(l)).then((s) => live && setMicState(s));
+    mic.open(deviceId, (l) => { if (!live) return; setLevel(l); if (phaseRef.current === "rec") heard.current.push(l); }).then((s) => live && setMicState(s));
     return () => { live = false; mic.close(); };
   }, [mic, deviceId]);
 
@@ -112,6 +133,14 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
     if (!picked || mine?.startMs == null) return;
     let live = true;
     takes.audioUrl(project.id, picked).then((u) => live && setTakeUrl(u), () => {});
+    return () => { live = false; };
+  }, [project.id, takes, picked, mine?.startMs, mine?.state]);
+  // Its loudness, for the take's waveform (DUB-26).
+  useEffect(() => {
+    setTakeWave(null);
+    if (!picked || mine?.startMs == null || !takes.waveform) return;
+    let live = true;
+    takes.waveform(project.id, picked).then((w) => live && setTakeWave(w), () => {});
     return () => { live = false; };
   }, [project.id, takes, picked, mine?.startMs, mine?.state]);
 
@@ -163,6 +192,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
     const p = phaseRef.current;
     if (p === "count" && t >= c.recordMs) {
       recStart.current = Math.round(t);
+      heard.current = [];
       mic.startRecording();
       go("rec");
     }
@@ -170,15 +200,15 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
       v.volume = DUCK;
       if (t >= c.stopMs || v.ended) return void finishTake();
     }
-    if (p === "preview" && mine?.startMs != null) {
-      const at = mine.startMs + offsetOf(mine.line);
+    if (p === "preview") {
+      const at = mine?.startMs != null ? mine.startMs + offsetOf(mine.line) : null;
       const a = takeEl.current;
-      if (a && !takePlaying.current && t >= at - 1 && t < c.stopMs) {
+      if (a && at != null && !takePlaying.current && t >= at - 1 && t < c.stopMs) {
         a.currentTime = Math.max(0, (t - at) / 1000);
         void a.play();
         takePlaying.current = true;
       }
-      v.volume = t >= c.recordMs && t < c.stopMs ? DUCK : 1;
+      v.volume = mine?.startMs != null && t >= c.recordMs && t < c.stopMs ? DUCK : 1;
       if (t >= c.stopMs + 500 || v.ended) { halt(); go("ready"); return; }
     }
     frame.current = requestAnimationFrame(loop);
@@ -196,12 +226,13 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
 
   const canRecord = micState === "allowed" && !!line && src != null;
   const record = () => { if (canRecord && phaseRef.current === "ready") start("count"); };
-  const preview = () => { if (hasTake && phaseRef.current === "ready") start("preview"); };
+  // Plays the line, with your take when there is one (DUB-26: also before recording).
+  const preview = () => { if (line && src != null && phaseRef.current === "ready") start("preview"); };
 
   function stop() {
-    const p = phaseRef.current;
+    // Stop while recording ends the take and keeps it (DUB-26).
+    if (phaseRef.current === "rec") return void finishTake();
     halt();
-    if (p === "rec") void mic.stopTake().catch(() => {});
     go("ready");
     if (line) seek(line.startMs);
   }
@@ -215,8 +246,13 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
   };
 
   const after = (t: LineTake[], from: string) => {
-    const n = nextLine(t, from);
-    if (n) pick(n);
+    const n = nextLine(byCharacter(t, lines ?? [], chars), from);
+    if (n) {
+      // With one character shown, the list moves on with the next one.
+      const who = lines?.find((l) => l.id === n)?.character ?? "";
+      if (only && who && who !== only) setOnly(who);
+      pick(n);
+    }
     return n;
   };
 
@@ -246,11 +282,17 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if ((e.target as HTMLElement).closest?.("input, textarea, select")) return;
+    if ((e.target as HTMLElement).closest?.("input, textarea, select, [role=separator]")) return;
     const busy = phaseRef.current === "count" || phaseRef.current === "rec";
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (k === "Escape" && (busy || phaseRef.current === "preview")) stop();
     else if (busy) return;
+    else if (k === "ArrowDown" || k === "ArrowUp") {
+      const ids = shown.map((l) => l.id);
+      const i = ids.indexOf(picked ?? "");
+      const to = ids[Math.max(0, Math.min(ids.length - 1, i + (k === "ArrowDown" ? 1 : -1)))];
+      if (to && to !== picked) pick(to);
+    }
     else if (k === "r") record();
     else if (k === "l") void later();
     else if (k === " ") preview();
@@ -266,11 +308,27 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
     return () => removeEventListener("keydown", on);
   }, []);
 
+  // The list: every line, or one character's (DUB-26).
+  const shown = (lines ?? []).filter((l) => !only || l.character === only);
+  const filter = (id: string) => {
+    setOnly(id);
+    if (!id || lines?.find((l) => l.id === picked)?.character === id) return;
+    const theirs = byCharacter(all, lines ?? [], chars).filter((t) => lines?.find((l) => l.id === t.line)?.character === id);
+    const to = (theirs.find((t) => t.state !== "kept") ?? theirs[0])?.line;
+    if (to) pick(to);
+  };
   const kept = all.filter((t) => t.state === "kept").length;
+  const charOf = (l: Line | null) => (l ? chars.find((x) => x.id === l.character) ?? null : null);
+  const who = charOf(line);
   const busy = phase === "count" || phase === "rec";
   const count = phase === "count" && c ? countdown(c, now) : null;
   const offset = picked ? offsetOf(picked) : 0;
-  const last = picked != null && nextLine(all.map((t) => (t.line === picked ? { ...t, state: "kept" as const } : t)), picked) === null;
+  const last = picked != null && nextLine(byCharacter(all, lines ?? [], chars).map((t) => (t.line === picked ? { ...t, state: "kept" as const } : t)), picked) === null;
+  // The character you record colours the screen (DUB-26).
+  const tint = who ? { "--primary": who.colour, "--primary-tint": `color-mix(in oklab, ${who.colour} 18%, transparent)` } as React.CSSProperties : undefined;
+  const takeBars = 40;
+  const takeLen = mine?.startMs != null && c ? Math.max(1, c.stopMs - mine.startMs) : 1;
+  const takeWaveBars = takeWave ? Array.from({ length: takeBars }, (_, i) => takeWave[Math.floor(((i * takeLen) / takeBars / 1000) * 50)] ?? 0) : [];
 
   // The tracks show the cue: pre-roll, the line and the tail.
   const span = c ? Math.max(1, c.stopMs - c.fromMs) : 1;
@@ -280,7 +338,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
   const takeFrom = mine?.startMs != null ? mine.startMs + offset : null;
 
   return (
-    <div className="rec">
+    <div className="rec" style={tint}>
       <div className="rec-body">
         <main className="rec-main">
           <div className="stage rec-stage">
@@ -289,8 +347,11 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
               onLoadedMetadata={() => { if (clips && line && phaseRef.current === "ready") seek(line.startMs); }} />}
             {count != null && <div className="rec-count"><span role="timer" aria-label="Countdown">{count}</span></div>}
             {phase === "rec" && <span className="rec-badge"><span aria-hidden="true" />REC</span>}
+            {who && <span className="rec-who"><span aria-hidden="true" className="rec-who-dot" />{who.name}</span>}
             {line && <span className="stage-subs"><span className="stage-sub">{line.text}</span></span>}
           </div>
+          <Splitter label="Resize video" axis="y" sign={-1} value={tracksH} min={120} max={400} onChange={setTracksH} />
+          <div className="rec-under" style={{ height: tracksH }}>
           {takeUrl && <audio ref={takeEl} data-take src={takeUrl} preload="auto" />}
           <section aria-label="Tracks" className="rec-tracks">
             <div className="rec-trk"><span className="nm">Subtitles</span><div className="ar">
@@ -299,33 +360,54 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
             <div className="rec-trk"><span className="nm">Original</span><div className="ar rec-wave">
               {wave.map((b, i) => <span key={i} style={{ height: `${2 + (b / 255) * 30}px`, opacity: busy && phase === "rec" ? 0.35 : 0.9 }} />)}
             </div></div>
-            <div className="rec-trk"><span className="nm" style={{ color: "var(--ink-violet)" }}>Your take</span><div className="ar">
-              {takeFrom != null && c
-                ? <span className="rec-take" style={{ left: at(takeFrom), width: `${((c.stopMs - (mine!.startMs ?? 0)) / span) * 100}%` }} />
+            <div className="rec-trk" data-track="take"><span className="nm" style={{ color: "var(--primary)" }}>Your take</span><div className="ar">
+              {takeFrom != null && c && phase !== "rec"
+                ? <span className="rec-take rec-wave-take" style={{ left: at(takeFrom), width: `${(takeLen / span) * 100}%` }}>
+                    {takeWaveBars.map((b, i) => <span key={i} style={{ height: `${2 + (b / 255) * 30}px` }} />)}
+                  </span>
                 : phase === "rec" && c
-                  ? <span className="rec-take" data-live style={{ left: at(recStart.current), width: `${(Math.max(0, now - recStart.current) / span) * 100}%` }} />
+                  ? <span className="rec-take rec-wave-take" data-live style={{ left: at(recStart.current), width: `${(Math.max(0, now - recStart.current) / span) * 100}%` }}>
+                      {liveBars(heard.current, Math.max(1, Math.round((now - recStart.current) / 100))).map((b, i) => <span key={i} style={{ height: `${2 + b * 30}px` }} />)}
+                    </span>
                   : <span className="rec-none">Not recorded</span>}
             </div></div>
             {c && <span aria-hidden="true" className="rec-line-start" style={{ left: `calc(112px + (100% - 112px) * ${(c.recordMs - c.fromMs) / span})` }} />}
             {c && now >= c.fromMs && now <= c.stopMs + 500 && <span aria-hidden="true" className="rec-head" style={{ left: `calc(112px + (100% - 112px) * ${Math.min(1, (now - c.fromMs) / span)})` }} />}
           </section>
-          {hasTake && (
-            <div role="group" aria-label="Take start" className="rec-slip">
-              <span className="lbl" style={{ width: 100 }}>Take start</span>
-              <button type="button" className="btn" aria-label="Move take 0.1 seconds earlier" onClick={() => move(offset - STEP_MS)}><Icon name="back" size={14} /><span className="kbd">,</span></button>
-              <output className="mono" data-moved={offset !== 0 || undefined}>{offsetText(offset)}</output>
-              <button type="button" className="btn" aria-label="Move take 0.1 seconds later" onClick={() => move(offset + STEP_MS)}><span className="kbd">.</span><Icon name="right" size={14} /></button>
-              <button type="button" className="tb" onClick={() => move(0)}>Reset</button>
+          {/* Take start shows before the first take too, off until there is one (DUB-26). */}
+          <div role="group" aria-label="Take start" className="rec-slip">
+            <span className="lbl" style={{ width: 100 }}>Take start</span>
+            <button type="button" className="btn" disabled={!hasTake || busy} aria-label="Move take 0.1 seconds earlier" onClick={() => move(offset - STEP_MS)}><Icon name="back" size={14} /><span className="kbd">,</span></button>
+            <output className="mono" data-moved={offset !== 0 || undefined}>{offsetText(offset)}</output>
+            <button type="button" className="btn" disabled={!hasTake || busy} aria-label="Move take 0.1 seconds later" onClick={() => move(offset + STEP_MS)}><span className="kbd">.</span><Icon name="right" size={14} /></button>
+            <button type="button" className="tb" disabled={!hasTake || busy} onClick={() => move(0)}>Reset</button>
+          </div>
+          </div>
+        </main>
+        <Splitter label="Resize line list" axis="x" sign={-1} value={listW} min={220} max={560} onChange={setListW} />
+        <nav aria-label="Your lines" className="rec-lines" style={{ width: listW }}>
+          <div className="rec-lines-h">
+            <span style={{ fontWeight: 500 }}>Your lines</span><span className="lbl">{kept} of {all.length} kept</span>
+          </div>
+          {chars.length > 1 && (
+            <div className="rec-filter"><span className="lbl" aria-hidden="true">Character</span>
+              <select className="fld" aria-label="Character" value={only} onChange={(e) => filter(e.target.value)}>
+                <option value="">All characters</option>
+                {chars.filter((x) => lines?.some((l) => l.character === x.id)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
             </div>
           )}
-        </main>
-        <nav aria-label="Your lines" className="rec-lines">
-          <div className="rec-lines-h"><span style={{ fontWeight: 500 }}>Your lines</span><span className="lbl">{kept} of {all.length} kept</span></div>
-          {lines?.map((l) => {
+          {shown.map((l) => {
             const t = all.find((x) => x.line === l.id);
+            const ch = charOf(l);
             return (
-              <button key={l.id} type="button" className="rec-ln" aria-current={l.id === picked ? "step" : undefined} onClick={() => pick(l.id)}>
-                <span className="mono" style={{ fontSize: 12, color: "var(--muted)" }}>{clock(l.startMs)}</span>
+              <button key={l.id} type="button" className="rec-ln" aria-current={l.id === picked ? "step" : undefined} onClick={() => pick(l.id)}
+                // Each row in its own character's colour, its status dot too (Jakub, 17 Dec 01:14).
+                style={ch ? { "--who": ch.colour, "--primary": ch.colour, "--primary-tint": `color-mix(in oklab, ${ch.colour} 18%, transparent)` } as React.CSSProperties : undefined}>
+                <span className="rec-ln-top">
+                  <span className="mono" style={{ fontSize: 12, color: "var(--muted)" }}>{clock(l.startMs)}</span>
+                  {ch && <span className="rec-ln-who">{ch.name}</span>}
+                </span>
                 <StatusIcon state={t?.state ?? "todo"} />
                 <span className="rec-ln-text">{l.text}</span>
               </button>
@@ -334,6 +416,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
         </nav>
       </div>
       <footer className="footer">
+        {onBack && <button type="button" className="btn" aria-label="Back to Host a party" onClick={onBack}><Icon name="back" size={14} />Host a party</button>}
         <div role="status" className="footer-status">
           <span className="mono" style={{ fontSize: 14 }}>{clock(Math.max(0, now))}</span>
           <span className="meter" aria-label="Microphone level" style={{ width: 96 }}>
@@ -351,7 +434,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
                 <Icon name="flag" size={14} />Leave for later<span className="kbd">L</span></button>
               <button type="button" className="btn" onClick={record} disabled={!canRecord || phase !== "ready"}>
                 {hasTake ? <Icon name="redo" size={14} /> : <span aria-hidden="true" className="rec-dot" />}{hasTake ? "Retake" : "Record"}<span className="kbd">R</span></button>
-              <button type="button" className="btn" onClick={preview} disabled={!hasTake || phase !== "ready"}>
+              <button type="button" className="btn" onClick={preview} disabled={!line || src == null || phase !== "ready"}>
                 <Icon name="play" size={14} />Preview<span className="kbd">Space</span></button>
               <button type="button" className="btn pri" onClick={() => void keepAndGo()} disabled={!hasTake || phase !== "ready"}>
                 {last ? "Finish" : "Next line"}<span className="kbd">Enter</span></button>

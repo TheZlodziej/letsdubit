@@ -2,6 +2,30 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec, 01:17 (Jakub, DUB-26)
+
+- **Done:** the subtitle on the tracks uses the character's colour.
+- **Done:** your take's waveform draws live while recording (also on a retake), with no box around it. Tests: `tests/ui/record-feedback.test.tsx`.
+
+## 17 Dec, 01:14 (Jakub, DUB-26)
+
+- **Done:** each line's status dot uses its own character's colour, not the picked line's. Test: `tests/ui/record-feedback.test.tsx`.
+
+## 17 Dec, 00:49 (Jakub, DUB-26): Record screen
+
+All **Done** on `feat/DUB-26-record-feedback`. Tests: `tests/ui/record-feedback.test.tsx`, `tests/contract/core_host.rs`, `wav.rs`.
+
+- Splitters: Resize video (tracks height) and Resize line list.
+- Preview plays a line before anything is recorded.
+- Your take shows as a waveform in the character's colour.
+- Host a party button in Record's footer; leaving asks first ("Stop dubbing?").
+- Stop ends the take and keeps it (Stop during the countdown still cancels).
+- Switching tabs while recording asks: dubbing alone "Stop dubbing?", hosting "End the recording?" (ends it for everyone), playing "Leave the party?".
+- Up and Down arrows move between lines.
+- Take start shows before the first take, its buttons off.
+- The character you record is the screen's primary colour and its name shows on the video and in the list.
+- Character filter on the list; Next line stays on one character, then moves to the next (the filter follows).
+
 ## 17 Dec, 00:47 (Jakub, DUB-25)
 
 - The port field's label reads Server address. Test: `tests/ui/server-panel-feedback.test.tsx`.

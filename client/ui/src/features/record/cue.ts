@@ -1,5 +1,5 @@
 // When a take starts and stops, and which line comes next (DUB-11).
-import type { LineTake } from "../../ports";
+import type { Character, Line, LineTake } from "../../ports";
 
 /** The video plays this long before the line, with a countdown. */
 export const PRE_ROLL_MS = 3000;
@@ -30,4 +30,19 @@ export function nextLine(takes: LineTake[], current: string): string | null {
   const at = takes.findIndex((t) => t.line === current);
   const order = [...takes.slice(at + 1), ...takes.slice(0, at + 1)].filter((t) => t.line !== current);
   return (order.find(todo) ?? order.find((t) => t.state === "later"))?.line ?? null;
+}
+
+/**
+ * One character at a time (DUB-26): the takes ordered by character, each character's lines in time order.
+ * Characters go in the order they first speak; lines nobody says go last.
+ */
+export function byCharacter(takes: LineTake[], lines: Pick<Line, "id" | "character" | "startMs">[], characters: Pick<Character, "id">[]): LineTake[] {
+  const of = new Map(lines.map((l) => [l.id, l]));
+  const first = new Map<string, number>();
+  for (const l of [...lines].sort((a, b) => a.startMs - b.startMs)) if (l.character && !first.has(l.character)) first.set(l.character, first.size);
+  const rank = (id: string) => {
+    const c = of.get(id)?.character;
+    return c && first.has(c) ? first.get(c)! : c && characters.some((x) => x.id === c) ? first.size : Number.MAX_SAFE_INTEGER;
+  };
+  return takes.map((t, i) => ({ t, i })).sort((a, b) => rank(a.t.line) - rank(b.t.line) || a.i - b.i).map(({ t }) => t);
 }

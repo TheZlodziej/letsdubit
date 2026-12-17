@@ -44,6 +44,9 @@ export class FakeHost implements HostPort {
   async newCode(relayUrl: string) { this.newCodes.push(relayUrl); }
   recordingStarts = 0;
   async startRecording() { this.recordingStarts++; this.emit({ recording: true }); }
+  /** Recording ended for everyone (DUB-26). */
+  recordingEnds = 0;
+  async endRecording() { this.recordingEnds++; this.emit({ recording: false }); }
   /** The project each cast came from (DUB-10). */
   castProjects: (string | undefined)[] = [];
   async setCast(c: CastCharacter[], project?: string) { this.casts.push(c); this.castProjects.push(project); this.emit({ cast: c.map((x) => ({ id: x.id, part: { kind: "nobody" } as CastPart, clips: { sent: 0, failed: 0, total: x.lines } })) }); }
@@ -342,6 +345,8 @@ export class FakeTakes implements TakesPort {
     Object.assign(this.row(p, l), { state: state === "later" ? "todo" : state, startMs, offsetMs, flag: state === "later" });
   }
   async list(p: string) { this.calls.push("list"); return this.view(p); }
+  /** A recorded line's loudness, 50 a second (DUB-26). */
+  async waveform(p: string, l: string) { this.calls.push(`waveform ${l}`); return new Uint8Array(200).fill(this.row(p, l).startMs == null ? 0 : 180); }
   saved: { line: string; startMs: number; recording: Recording }[] = [];
   async save(p: string, l: string, startMs: number, recording: Recording) {
     this.calls.push(`save ${l}`);

@@ -249,7 +249,19 @@ progress{accent-color:var(--primary);height:6px}
 .rec-main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--surface)}
 .rec-stage{flex:1 1 auto;min-height:200px}
 .rec-stage video{cursor:default}
-.rec-lines{width:300px;flex-shrink:0;min-height:0;background:var(--surface);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow-y:auto;scrollbar-gutter:stable}
+/* DUB-26: splitters, the character you record, your take as a waveform. */
+.rec-under{flex-shrink:0;min-height:0;display:flex;flex-direction:column;overflow-y:auto}
+.rec-under>.rec-tracks{flex:1}
+.rec-who{position:absolute;top:12px;right:12px;display:inline-flex;align-items:center;gap:6px;background:rgba(5,7,10,.6);color:#FFFFFF;font:500 13px var(--font-sans);padding:4px 10px;border-radius:3px}
+.rec-who-dot{width:8px;height:8px;border-radius:50%;background:var(--primary)}
+.rec-filter{display:flex;align-items:center;gap:8px;padding:0 12px 8px}
+.rec-filter .fld{flex:1;min-width:0}
+.rec-ln-top{display:flex;align-items:center;gap:8px;min-width:0}
+.rec-ln-who{font-size:12px;color:var(--who,var(--muted));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rec-wave-take{display:flex;align-items:center;gap:1px;padding:0 1px;overflow:hidden}
+.rec-wave-take span{flex:1;background:var(--primary);border-radius:1px}
+.rec-take.rec-wave-take{border:0;background:none}
+.rec-lines{flex-shrink:0;min-height:0;background:var(--surface);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow-y:auto;scrollbar-gutter:stable}
 .rec-lines-h{position:sticky;top:0;z-index:1;background:var(--surface);flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:10px 12px 8px}
 .rec-ln{display:grid;grid-template-columns:1fr auto;column-gap:8px;row-gap:2px;padding:8px 12px;border:0;border-left:2px solid transparent;background:transparent;color:var(--text);font:13px var(--font-sans);text-align:left;cursor:pointer;flex-shrink:0;border-radius:0}
 .rec-ln:hover{background:var(--raised)}
@@ -265,8 +277,8 @@ progress{accent-color:var(--primary);height:6px}
 .rec-trk>.ar{flex:1;position:relative;overflow:hidden}
 .rec-wave{display:flex;align-items:center;gap:2px;padding:0 1px}
 .rec-wave>span{flex:1;background:var(--line-dim);border-radius:1px}
-.rec-sub{position:absolute;top:8px;bottom:8px;border:1px solid var(--ink-violet);background:color-mix(in oklab,var(--ink-violet) 35%,transparent);border-radius:2px;padding:0 6px;font-size:12px;font-weight:500;line-height:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box}
-.rec-take{position:absolute;top:6px;bottom:6px;border:1px solid var(--ink-violet);background:color-mix(in oklab,var(--ink-violet) 25%,transparent);border-radius:2px;box-sizing:border-box}
+.rec-sub{position:absolute;top:8px;bottom:8px;border:1px solid var(--primary);background:color-mix(in oklab,var(--primary) 35%,transparent);border-radius:2px;padding:0 6px;font-size:12px;font-weight:500;line-height:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box}
+.rec-take{position:absolute;top:6px;bottom:6px;border:1px solid var(--primary);background:color-mix(in oklab,var(--primary) 18%,transparent);border-radius:2px;box-sizing:border-box}
 .rec-none{position:absolute;left:8px;top:14px;font-size:12px;color:var(--muted)}
 .rec-line-start{position:absolute;top:0;bottom:0;width:2px;background:var(--primary);pointer-events:none}
 .rec-head{position:absolute;top:0;bottom:0;width:1px;background:var(--text);pointer-events:none}
