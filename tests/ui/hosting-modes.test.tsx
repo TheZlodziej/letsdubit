@@ -111,13 +111,13 @@ describe("Where to host (DUB-22)", () => {
     expect(btn("Start").disabled).toBe(true);
   });
 
-  it("AC5: with the local server running, Generate a code makes the lobby on it and shows the addresses", async () => {
+  // DUB-31: a local lobby has no code; it is opened, and shows the address players join (local-multiplayer.test.tsx).
+  it("AC5: with the local server running, Open the lobby makes the lobby on it", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777);
     await openHost(d);
-    fireEvent.click(await screen.findByRole("button", { name: /Generate a code/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open the lobby" }));
     expect(d.host.started).toEqual(["ws://127.0.0.1:7777"]);
-    expect(panel().textContent).not.toContain("ws://192.168.1.20:7777");
   });
 
   it("AC6: lists who is connected and disconnects them", async () => {
@@ -196,15 +196,16 @@ describe("Where to host (DUB-22)", () => {
     expect(screen.queryByLabelText("Relay server")).toBeNull();
   });
 
-  // Found checking in the app: the local server serves no web page, and disconnecting
-  // yourself would end your own party.
-  it("Local network offers no browser link, and your own row in the server tab has no Disconnect", async () => {
+  // Found checking in the app: the relay's /j/ code link doesn't fit a local server (DUB-31 links with
+  // ?server= instead), and disconnecting yourself would end your own party.
+  it("Local network offers no /j/ code link, and your own row in the server tab has no Disconnect", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777);
     d.server.state.people = [{ id: 1, name: "Jakub", role: "host", device: "desktop", address: "127.0.0.1", since: Date.now() }];
     await openHost(d);
     act(() => d.host.emit({ ...OPEN, joinLink: "http://localhost:8080/j/KXR-428" }));
-    expect(screen.queryByRole("button", { name: "Copy browser link" })).toBeNull();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Copy browser link" }));
+    await waitFor(() => expect(d.clipboard.text).not.toContain("/j/"));
     fireEvent.click(screen.getByRole("link", { name: "Local server" }));
     const list = await screen.findByRole("table", { name: "Connected" });
     await within(list).findByText("Jakub (host)");

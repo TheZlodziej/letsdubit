@@ -43,11 +43,14 @@ describe("Lobby (DUB-25)", () => {
     expect(rule(".code-make")).toContain("width:100%");
   });
 
-  it("with the local server on: the lobby shows no server address (Jakub, 16 Dec 23:05)", async () => {
+  // 16 Dec 23:05 the lobby showed no server address: the code was what players needed. DUB-31 (17 Dec 16:13)
+  // drops the local code, so the address players join takes its place once the lobby is open; there is still no
+  // Party server field.
+  it("with the local server on: no Party server field, and no address until the lobby is open", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777);
     await openHost(d);
-    await within(panel()).findByRole("button", { name: /Generate a code/ });
+    await within(panel()).findByRole("button", { name: "Open the lobby" });
     expect(within(panel()).queryByLabelText(/Party server/)).toBeNull();
     expect(panel().textContent).not.toContain("ws://");
   });
@@ -62,9 +65,9 @@ describe("Lobby (DUB-25)", () => {
 
   // As a confirm dialog (Jakub, 16 Dec 23:06): "Are you sure you want to regenerate the code? Following users
   // will be disconnected: ...".
+  // Online: a local lobby has no code to renew (DUB-31).
   it("New code with people connected asks in a dialog who will be disconnected", async () => {
-    const d = hostingDesktop(JAKUB, "local");
-    await d.server.start(7777);
+    const d = hostingDesktop(JAKUB, "online");
     await openHost(d);
     act(() => d.host.emit({ ...OPEN, players: [OLA, SAM, { ...SAM, peer: 4, name: "Kim", connected: false }] }));
     fireEvent.click(btn("New code"));
@@ -79,7 +82,7 @@ describe("Lobby (DUB-25)", () => {
     fireEvent.click(btn("New code"));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Make a new code" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    await waitFor(() => expect(d.host.newCodes).toEqual(["ws://127.0.0.1:7777"]));
+    await waitFor(() => expect(d.host.newCodes).toEqual([JAKUB.relayUrl]));
   });
 });
 
