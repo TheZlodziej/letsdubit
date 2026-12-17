@@ -133,6 +133,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     : { onRelay: keepRelay };
   const hosting = lobby && lobby.status !== "idle" ? lobby : null;
   const party = live ? player.code : hosting?.code ?? null;
+  // A local party's code is the relay's own: nobody needs it (DUB-31).
+  const partyName = party !== null && !live && hostMode === "local" ? "" : party;
 
   const fresh = (id: string | null, then: () => void) => {
     const t = platform.takes;
@@ -262,10 +264,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   };
 
   return (
-    <Shell title={place === "lobby" && party ? `Lobby ${party}` : place === "projects" && editing ? editing.name : place === "record" && !party ? "Dub alone" : ""} window={{ ...platform, window: frame }} onBack={nav.canBack ? () => step("back") : undefined} backTo={viewName(nav.previous)}
+    <Shell title={place === "lobby" && party ? (partyName ? `Lobby ${partyName}` : "Lobby") : place === "projects" && editing ? editing.name : place === "record" && !party ? "Dub alone" : ""} window={{ ...platform, window: frame }} onBack={nav.canBack ? () => step("back") : undefined} backTo={viewName(nav.previous)}
       onForward={next ? () => step("forward") : undefined} forwardTo={viewName(next)}
       // Your lobby before a party is Host a party's page (B10).
-      sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "result") && !party ? "host" : place} go={go} party={party} server={!!platform.server}
+      sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "result") && !party ? "host" : place} go={go} party={partyName} server={!!platform.server}
         recording={partyRecording || playerRecording}
         result={(!!platform.exporter && (partyRecording || (!party && !!dubbing))) || (playerRecording && !!player.result)}
         // One party at a time (DUB-18): no hosting while in someone's party, no joining while hosting.
