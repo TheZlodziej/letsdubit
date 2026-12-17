@@ -210,6 +210,10 @@ describe("Subtitle and waveform (Jakub, 17 Dec 01:17)", () => {
     tick(10.4);
     const live = document.querySelectorAll('[data-track="take"] [data-live] span');
     expect(live.length).toBe(2);
+    // One bar each 0.1 s at most, so they stay wide enough to see (in my copy 120 bars in 0.6 s drew nothing).
+    for (let i = 0; i < 40; i++) act(() => s.mic.level!(0.5));
+    tick(10.5);
+    expect(document.querySelectorAll('[data-track="take"] [data-live] span').length).toBe(5);
     expect((live[0] as HTMLElement).style.height).not.toBe((live[1] as HTMLElement).style.height);
   });
 
