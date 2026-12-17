@@ -88,24 +88,41 @@ describe("Local multiplayer (DUB-31)", () => {
     expect(screen.getByLabelText("Lobby code")).toBeTruthy();
   });
 
-  it("the website opened with ?server= joins that server's party: name and microphone, no code", async () => {
+  // Jakub, 17 Dec 16:55: "code=null|number (null=local lobby) [null is local, if passed the thing will automatically
+  // fill in]", "server=string (server address that is default put int)".
+  it("the website opened with ?server= and no code: the address filled in, name and microphone, no code", async () => {
     const b = browser();
     render(<App platform={{ ...b.platform, localServer: "ws://192.168.1.20:7777" }} />);
     await screen.findByRole("button", { name: "Join party" });
     expect(screen.queryByLabelText("Lobby code")).toBeNull();
-    expect(screen.getByText("ws://192.168.1.20:7777")).toBeTruthy();
+    const field = screen.getByLabelText("Party server") as HTMLInputElement;
+    expect(field.value).toBe("ws://192.168.1.20:7777");
+    fireEvent.change(field, { target: { value: "ws://192.168.1.21:7777" } });
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Ola" } });
     await waitFor(() => expect((screen.getByRole("button", { name: "Join party" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Join party" }));
-    expect(b.player.joins).toEqual([{ code: "", name: "Ola", server: undefined }]);
+    expect(b.player.joins).toEqual([{ code: "", name: "Ola", server: "ws://192.168.1.21:7777" }]);
   });
 
-  it("the link's query names the server, and ?code= the lobby", () => {
+  it("the website opened with ?server= and ?code=: both filled in", async () => {
+    const b = browser("KXR428");
+    render(<App platform={{ ...b.platform, localServer: "wss://dub.example.net/relay" }} />);
+    await screen.findByRole("button", { name: "Join party" });
+    expect((screen.getByLabelText("Lobby code") as HTMLInputElement).value).toBe("KXR428");
+    expect((screen.getByLabelText("Party server") as HTMLInputElement).value).toBe("wss://dub.example.net/relay");
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Ola" } });
+    await waitFor(() => expect((screen.getByRole("button", { name: "Join party" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Join party" }));
+    expect(b.player.joins).toEqual([{ code: "KXR-428", name: "Ola", server: "wss://dub.example.net/relay" }]);
+  });
+
+  it("the link's query names the server, and ?code= the lobby (code=null: none)", () => {
     expect(serverFrom("?server=ws://192.168.1.20:7777")).toBe("ws://192.168.1.20:7777");
     expect(serverFrom("?server=ws%3A%2F%2F%5Bfd00%3A%3A20%5D%3A7777")).toBe("ws://[fd00::20]:7777");
     expect(serverFrom("?server=http://evil")).toBeUndefined();
     expect(serverFrom("")).toBeUndefined();
     expect(codeFrom("?code=kxr-428")).toBe("kxr-428");
+    expect(codeFrom("?code=null")).toBeUndefined();
     expect(codeFrom("?x=1")).toBeUndefined();
   });
 });
