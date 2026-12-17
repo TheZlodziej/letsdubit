@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { codeFrom, serverFrom } from "../../client/ui/src/adapters/browser";
 import { browser, desktopJoiner, hostingDesktop, JAKUB } from "./fakes/platform";
-import { choose, optionsOf } from "./fakes/select";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 const OPEN = { status: "open" as const, code: "KXR-428", joinLink: null, players: [] };
 const panel = () => screen.getByRole("complementary", { name: "Lobby" });
@@ -119,20 +120,22 @@ describe("Local multiplayer (DUB-31)", () => {
 
   // Jakub, 17 Dec 16:55: "do self-signed https" (for the web app the local server can host); 17:14: "the web app
   // label and toggle is too big - match it with the server address, you can do select button with (enable/disable).
-  // By default use enable".
-  it("Local server: Web app is a select under Server address, Enabled at first; it starts the server serving the web app too", async () => {
+  // By default use enable"; 17:46: "the web server was supposed to be a toggle switch".
+  it("Local server: Web app is an Enabled / Disabled toggle under Server address, Enabled at first; it starts the server serving the web app too", async () => {
     const d = hostingDesktop(JAKUB, "local");
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
-    const web = () => screen.getByLabelText("Web app");
-    await waitFor(() => expect(web().textContent).toBe("Enabled"));
-    expect(screen.queryByRole("switch", { name: "Web app" })).toBeNull();
-    expect(optionsOf(web)).toEqual(["Enabled", "Disabled"]);
-    await choose(web, "off");
-    await choose(web, "on");
+    const web = await screen.findByRole("radiogroup", { name: "Web app" });
+    const on = () => within(web).getByRole("radio", { name: "Enabled" }) as HTMLButtonElement;
+    const off = () => within(web).getByRole("radio", { name: "Disabled" }) as HTMLButtonElement;
+    expect([on().getAttribute("aria-checked"), off().getAttribute("aria-checked")]).toEqual(["true", "false"]);
+    expect(web.classList.contains("seg")).toBe(true);
+    fireEvent.click(off());
+    expect(off().getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(on());
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     await waitFor(() => expect(d.server.webs).toEqual([true]));
-    await waitFor(() => expect(web().getAttribute("aria-disabled") === "true" || (web() as HTMLButtonElement).disabled).toBe(true));
+    await waitFor(() => expect(off().disabled).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Copy web app address" }));
     await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:6767"));
   });
@@ -154,10 +157,15 @@ describe("Local multiplayer (DUB-31)", () => {
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
     await screen.findByRole("heading", { level: 1, name: "Local server" });
-    expect(screen.queryByRole("switch", { name: "Web app" })).toBeNull();
-    await choose(() => screen.getByLabelText("Web app"), "off");
+    fireEvent.click(within(await screen.findByRole("radiogroup", { name: "Web app" })).getByRole("radio", { name: "Disabled" }));
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     await waitFor(() => expect(d.server.webs).toEqual([false]));
+  });
+
+  it("the Web app toggle is as tall as the Server address field", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.srv-web-seg\{[^}]*height:30px[^}]*box-sizing:border-box/);
+    expect(css).toMatch(/\.fld\{[^}]*height:30px/);
   });
 
   it("Party server has no line of help under it", async () => {
