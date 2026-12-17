@@ -279,7 +279,7 @@ describe("Next line (DUB-11 AC8)", () => {
     await recordB(s);
     fireEvent.keyDown(document.body, { key: "Enter" });
     await waitFor(() => expect(s.takes.calls).toContain("keep b"));
-    await waitFor(() => expect(screen.getByText("1 of 3 kept")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("2 left")).toBeTruthy());
     expect(within(items()[1]).getByRole("img").getAttribute("aria-label")).toBe("Kept");
     // One character at a time (Jakub, 17 Dec 00:49): Bolt has no more lines, so Vela's first one to do.
     expect(current().textContent).toContain("Hold the course");
@@ -319,7 +319,7 @@ describe("Leave for later (DUB-11 AC9)", () => {
 describe("Coming back (DUB-11 AC10)", () => {
   it("shows what was kept, flagged and moved last time", async () => {
     await ready({ seed: (t) => { t.seed("p", "a", "kept", 1_200, -100); t.seed("p", "c", "later"); } });
-    expect(screen.getByText("1 of 3 kept")).toBeTruthy();
+    expect(screen.getByText("2 left")).toBeTruthy();
     expect(within(items()[0]).getByRole("img").getAttribute("aria-label")).toBe("Kept");
     expect(within(items()[2]).getByRole("img").getAttribute("aria-label")).toBe("Left for later");
     fireEvent.click(items()[0]);
