@@ -1,7 +1,7 @@
 //! Export (DUB-13): the dubbed video, subtitles, voices and the original, in one folder.
 
-use super::{ffmpeg, AppState};
-use letsdubit_core::export::{file_name, folder_name, plan, srt, vtt, Plan};
+use super::{AppState, ffmpeg};
+use letsdubit_core::export::{Plan, file_name, folder_name, plan, srt, vtt};
 use letsdubit_core::game::Part;
 use letsdubit_core::ports::{Media, ProjectStore, TakeStore};
 use letsdubit_core::script::Script;
@@ -49,7 +49,10 @@ pub struct Options {
 }
 
 fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 fn size(p: &Path) -> u64 {
@@ -63,7 +66,10 @@ fn folder(app: &AppHandle, data: &Path) -> String {
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| {
-            let base = app.path().video_dir().unwrap_or_else(|_| data.to_path_buf());
+            let base = app
+                .path()
+                .video_dir()
+                .unwrap_or_else(|_| data.to_path_buf());
             base.join("Let's dub it!").display().to_string()
         })
 }
@@ -77,7 +83,12 @@ struct Job {
 
 fn job(state: &AppState, id: &str) -> Result<Job, String> {
     let store = state.store();
-    let project = store.list().map_err(|e| e.to_string())?.into_iter().find(|p| p.id == id).ok_or("The project is gone")?;
+    let project = store
+        .list()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or("The project is gone")?;
     let script = store.load_script(id).map_err(|e| e.to_string())?;
     let takes = store.load_takes(id).map_err(|e| e.to_string())?;
     let host = state.profiles_name();
@@ -94,11 +105,20 @@ fn job(state: &AppState, id: &str) -> Result<Job, String> {
         }
     };
     let plan = plan(&script, &takes, &who);
-    Ok(Job { project, script, plan, store })
+    Ok(Job {
+        project,
+        script,
+        plan,
+        store,
+    })
 }
 
 #[tauri::command]
-pub fn export_info(app: AppHandle, state: State<AppState>, project: String) -> Result<Info, String> {
+pub fn export_info(
+    app: AppHandle,
+    state: State<AppState>,
+    project: String,
+) -> Result<Info, String> {
     let j = job(&state, &project)?;
     let mut voices: Vec<String> = Vec::new();
     for t in &j.plan.takes {
@@ -106,7 +126,13 @@ pub fn export_info(app: AppHandle, state: State<AppState>, project: String) -> R
             voices.push(t.dir.clone());
         }
     }
-    let voice_bytes = j.plan.takes.iter().filter_map(|t| j.store.take_path(&project, &t.line).ok()).map(|p| size(&p)).sum();
+    let voice_bytes = j
+        .plan
+        .takes
+        .iter()
+        .filter_map(|t| j.store.take_path(&project, &t.line).ok())
+        .map(|p| size(&p))
+        .sum();
     Ok(Info {
         folder: folder(&app, &state.data),
         name: folder_name(&j.project.name, now_ms()),
@@ -134,20 +160,42 @@ fn fresh(parent: &Path, name: &str) -> PathBuf {
 }
 
 fn run(app: &AppHandle, j: Job, id: &str, o: &Options) -> std::io::Result<PathBuf> {
-    let dir = fresh(Path::new(&o.folder), &folder_name(&j.project.name, now_ms()));
+    let dir = fresh(
+        Path::new(&o.folder),
+        &folder_name(&j.project.name, now_ms()),
+    );
     std::fs::create_dir_all(&dir)?;
     let name = file_name(&j.project.name);
     let progress = |p: u8| {
         let _ = app.emit("export", p);
     };
     if o.video {
-        let takes: Vec<(PathBuf, u64)> = j.plan.takes.iter().map(|t| j.store.take_path(id, &t.line).map(|p| (p, t.at_ms))).collect::<Result<_, _>>()?;
-        let gain = if o.mute_original { f32::NEG_INFINITY } else { -o.duck_db.abs() };
-        ffmpeg().mix(&j.store.proxy_path(id), &takes, &j.plan.ducks, gain, &dir.join(format!("{name} (dubbed).mp4")), &mut |p| progress(p))?;
+        let takes: Vec<(PathBuf, u64)> = j
+            .plan
+            .takes
+            .iter()
+            .map(|t| j.store.take_path(id, &t.line).map(|p| (p, t.at_ms)))
+            .collect::<Result<_, _>>()?;
+        let gain = if o.mute_original {
+            f32::NEG_INFINITY
+        } else {
+            -o.duck_db.abs()
+        };
+        ffmpeg().mix(
+            &j.store.proxy_path(id),
+            &takes,
+            &j.plan.ducks,
+            gain,
+            &dir.join(format!("{name} (dubbed).mp4")),
+            &mut |p| progress(p),
+        )?;
     }
     if o.original {
         let video = j.store.folder_of(id).join(&j.project.video);
-        let ext = video.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_else(|| "mp4".into());
+        let ext = video
+            .extension()
+            .map(|e| e.to_string_lossy().to_string())
+            .unwrap_or_else(|| "mp4".into());
         std::fs::create_dir_all(dir.join("original"))?;
         std::fs::copy(&video, dir.join("original").join(format!("{name}.{ext}")))?;
     }
@@ -183,7 +231,10 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options) -> std::io::Result<PathBu
         "lines": lines,
         "originalVoiceDb": if o.mute_original { serde_json::Value::Null } else { serde_json::json!(-o.duck_db.abs()) },
     });
-    std::fs::write(dir.join("letsdubit.json"), serde_json::to_vec_pretty(&about)?)?;
+    std::fs::write(
+        dir.join("letsdubit.json"),
+        serde_json::to_vec_pretty(&about)?,
+    )?;
     progress(100);
     Ok(dir)
 }
@@ -218,7 +269,10 @@ fn videos_file(data: &Path) -> PathBuf {
 }
 
 fn read_videos(data: &Path) -> Vec<Video> {
-    std::fs::read_to_string(videos_file(data)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    std::fs::read_to_string(videos_file(data))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
 }
 
 /// Adds an export to the list.
@@ -230,7 +284,10 @@ fn remember(data: &Path, v: Video) -> std::io::Result<()> {
 
 /// The exports whose folder is still there, newest first.
 fn listed(data: &Path) -> Vec<Video> {
-    let mut all: Vec<Video> = read_videos(data).into_iter().filter(|v| Path::new(&v.folder).is_dir()).collect();
+    let mut all: Vec<Video> = read_videos(data)
+        .into_iter()
+        .filter(|v| Path::new(&v.folder).is_dir())
+        .collect();
     all.sort_by(|a, b| b.dubbed_ms.cmp(&a.dubbed_ms));
     all
 }
@@ -282,7 +339,12 @@ pub fn videos_list(state: State<AppState>) -> Vec<Video> {
 }
 
 #[tauri::command]
-pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: String, options: Options) -> Result<String, String> {
+pub async fn export_run(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    project: String,
+    options: Options,
+) -> Result<String, String> {
     if !(options.video || options.subtitles || options.voices || options.original) {
         return Err("Include something first".into());
     }
@@ -318,13 +380,22 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     // Listed under Dubbed videos (DUB-29), with a copy of the project's picture.
     let file = dir.join(format!("{name} (dubbed).mp4"));
     let at = now_ms();
-    let taken = tauri::async_runtime::spawn_blocking(move || letsdubit_core::project::project_picture(&store, &ffmpeg(), &shown).ok()).await.ok().flatten();
+    let taken = tauri::async_runtime::spawn_blocking(move || {
+        letsdubit_core::project::project_picture(&store, &ffmpeg(), &shown).ok()
+    })
+    .await
+    .ok()
+    .flatten();
     let picture = taken.and_then(|p| keep_picture(&state.data, &p, at));
     let _ = remember(
         &state.data,
         Video {
             folder: dir.display().to_string(),
-            video: if video && file.is_file() { Some(file.display().to_string()) } else { None },
+            video: if video && file.is_file() {
+                Some(file.display().to_string())
+            } else {
+                None
+            },
             project: project_name,
             voices,
             length_ms,
@@ -337,7 +408,20 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
 
 #[tauri::command]
 pub fn export_show(path: String) -> Result<(), String> {
-    letsdubit_project_folder::reveal(Path::new(&path)).map_err(|e| format!("Can't show the folder: {e}"))
+    letsdubit_project_folder::reveal(Path::new(&path))
+        .map_err(|e| format!("Can't show the folder: {e}"))
+}
+
+/// The dubbed video in an export folder, for the host to watch after exporting (Jakub, 17 Dec 21:26).
+#[tauri::command]
+pub fn export_preview(app: AppHandle, folder: String) -> Option<String> {
+    let video = std::fs::read_dir(&folder)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.to_string_lossy().ends_with(" (dubbed).mp4"))?;
+    app.asset_protocol_scope().allow_file(&video).ok()?;
+    Some(video.display().to_string())
 }
 
 #[derive(Serialize)]
@@ -362,13 +446,20 @@ pub fn player_result(state: State<AppState>) -> Option<ResultFiles> {
     video.exists().then(|| ResultFiles {
         video: video.display().to_string(),
         subtitles: dir.join("dubbed.vtt").display().to_string(),
-        sizes: ResultSizes { video: size(&video), subtitles: size(&dir.join("dubbed.srt")) },
+        sizes: ResultSizes {
+            video: size(&video),
+            subtitles: size(&dir.join("dubbed.srt")),
+        },
     })
 }
 
 /// A copy of the dubbed video or its subtitles in the export folder; answers with the file.
 #[tauri::command]
-pub fn player_result_save(app: AppHandle, state: State<AppState>, what: String) -> Result<String, String> {
+pub fn player_result_save(
+    app: AppHandle,
+    state: State<AppState>,
+    what: String,
+) -> Result<String, String> {
     let (from, ext) = match what.as_str() {
         "video" => ("dubbed.mp4", "mp4"),
         "subtitles" => ("dubbed.srt", "srt"),
@@ -383,7 +474,8 @@ pub fn player_result_save(app: AppHandle, state: State<AppState>, what: String) 
         to = to_dir.join(format!("{base} ({n}).{ext}"));
         n += 1;
     }
-    std::fs::copy(state.data.join("result").join(from), &to).map_err(|e| format!("Couldn't save: {e}"))?;
+    std::fs::copy(state.data.join("result").join(from), &to)
+        .map_err(|e| format!("Couldn't save: {e}"))?;
     Ok(to.display().to_string())
 }
 
@@ -392,7 +484,15 @@ mod tests {
     use super::*;
 
     fn video(folder: &Path, project: &str, at: u64) -> Video {
-        Video { folder: folder.display().to_string(), video: None, project: project.into(), voices: vec!["Vela, Ola".into()], length_ms: 1000, dubbed_ms: at, picture: None }
+        Video {
+            folder: folder.display().to_string(),
+            video: None,
+            project: project.into(),
+            voices: vec!["Vela, Ola".into()],
+            length_ms: 1000,
+            dubbed_ms: at,
+            picture: None,
+        }
     }
 
     #[test]
@@ -410,7 +510,10 @@ mod tests {
     /// Without it the WebView may not load the pictures (seen in the app, 17 Dec).
     #[test]
     fn the_pictures_folder_may_be_shown() {
-        assert!(include_str!("main.rs").contains(r#"allow_directory(data.join("video-pictures"), false)"#));
+        assert!(
+            include_str!("main.rs")
+                .contains(r#"allow_directory(data.join("video-pictures"), false)"#)
+        );
     }
 
     #[test]
@@ -428,11 +531,23 @@ mod tests {
         remember(&data, video(&b, "B", 2)).unwrap();
         forget(&data, &a.display().to_string()).unwrap();
         assert!(!a.exists(), "the folder is gone");
-        assert!(!Path::new(va.picture.as_deref().unwrap()).exists(), "the picture is gone");
-        assert_eq!(listed(&data).iter().map(|v| v.project.as_str()).collect::<Vec<_>>(), ["B"]);
+        assert!(
+            !Path::new(va.picture.as_deref().unwrap()).exists(),
+            "the picture is gone"
+        );
+        assert_eq!(
+            listed(&data)
+                .iter()
+                .map(|v| v.project.as_str())
+                .collect::<Vec<_>>(),
+            ["B"]
+        );
         let stranger = data.join("not-listed");
         std::fs::create_dir_all(&stranger).unwrap();
-        assert!(forget(&data, &stranger.display().to_string()).is_err(), "a folder the list doesn't know");
+        assert!(
+            forget(&data, &stranger.display().to_string()).is_err(),
+            "a folder the list doesn't know"
+        );
         assert!(stranger.exists());
     }
 
@@ -445,7 +560,10 @@ mod tests {
         rename_video(&data, &a.display().to_string(), "  Pilot, take two ").unwrap();
         assert_eq!(listed(&data)[0].project, "Pilot, take two");
         assert!(a.is_dir(), "the folder keeps its name");
-        assert!(rename_video(&data, &a.display().to_string(), "  ").is_err(), "a name is needed");
+        assert!(
+            rename_video(&data, &a.display().to_string(), "  ").is_err(),
+            "a name is needed"
+        );
         assert!(rename_video(&data, "C:\\nowhere", "X").is_err());
     }
 
@@ -454,7 +572,10 @@ mod tests {
         let data = std::env::temp_dir().join(format!("letsdubit-old-videos-{}", now_ms()));
         let folder = data.join("a");
         std::fs::create_dir_all(&folder).unwrap();
-        let old = format!(r#"[{{"folder":{:?},"video":null,"project":"Pilot","voices":[],"lengthMs":1000,"dubbedMs":5}}]"#, folder.display().to_string());
+        let old = format!(
+            r#"[{{"folder":{:?},"video":null,"project":"Pilot","voices":[],"lengthMs":1000,"dubbedMs":5}}]"#,
+            folder.display().to_string()
+        );
         std::fs::write(data.join("videos.json"), old).unwrap();
         let v = listed(&data);
         assert_eq!((v.len(), v[0].picture.as_deref()), (1, None));

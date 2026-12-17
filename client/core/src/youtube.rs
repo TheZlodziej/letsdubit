@@ -5,7 +5,10 @@
 /// Anything else is `None`, so nothing else ever reaches the downloader.
 pub fn parse_link(text: &str) -> Option<String> {
     let t = text.trim();
-    let rest = t.strip_prefix("https://").or_else(|| t.strip_prefix("http://")).unwrap_or(t);
+    let rest = t
+        .strip_prefix("https://")
+        .or_else(|| t.strip_prefix("http://"))
+        .unwrap_or(t);
     let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
     let host = host.to_ascii_lowercase();
     let (path, query) = path.split_once('?').unwrap_or((path, ""));
@@ -15,14 +18,21 @@ pub fn parse_link(text: &str) -> Option<String> {
         "youtube.com" | "www.youtube.com" | "m.youtube.com" | "music.youtube.com" => {
             let mut parts = path.split('/');
             match parts.next()? {
-                "watch" => query.split('#').next()?.split('&').find_map(|kv| kv.strip_prefix("v="))?,
+                "watch" => query
+                    .split('#')
+                    .next()?
+                    .split('&')
+                    .find_map(|kv| kv.strip_prefix("v="))?,
                 "shorts" | "live" | "embed" => parts.next()?,
                 _ => return None,
             }
         }
         _ => return None,
     };
-    let ok = id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    let ok = id.len() == 11
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
     ok.then(|| format!("https://www.youtube.com/watch?v={id}"))
 }
 
@@ -40,7 +50,11 @@ pub enum PartError {
 pub const PART_MIN_MS: u64 = 1000;
 
 /// From and To as typed (`None` = the start, the end). A part that is the whole video is `(None, None)`.
-pub fn check_part(from: Option<u64>, to: Option<u64>, length_ms: u64) -> Result<(Option<u64>, Option<u64>), PartError> {
+pub fn check_part(
+    from: Option<u64>,
+    to: Option<u64>,
+    length_ms: u64,
+) -> Result<(Option<u64>, Option<u64>), PartError> {
     let start = from.unwrap_or(0);
     let end = to.unwrap_or(length_ms);
     if start >= length_ms {
@@ -52,7 +66,10 @@ pub fn check_part(from: Option<u64>, to: Option<u64>, length_ms: u64) -> Result<
     if end < start + PART_MIN_MS {
         return Err(PartError::TooShort);
     }
-    Ok(((start > 0).then_some(start), (end < length_ms).then_some(end)))
+    Ok((
+        (start > 0).then_some(start),
+        (end < length_ms).then_some(end),
+    ))
 }
 
 #[cfg(test)]
@@ -103,12 +120,33 @@ mod tests {
     fn a_part_is_kept_inside_the_video_and_at_least_a_second_long() {
         assert_eq!(check_part(None, None, 60_000), Ok((None, None)));
         assert_eq!(check_part(Some(0), Some(60_000), 60_000), Ok((None, None)));
-        assert_eq!(check_part(Some(10_000), None, 60_000), Ok((Some(10_000), None)));
-        assert_eq!(check_part(None, Some(20_500), 60_000), Ok((None, Some(20_500))));
-        assert_eq!(check_part(Some(10_000), Some(11_000), 60_000), Ok((Some(10_000), Some(11_000))));
-        assert_eq!(check_part(Some(10_000), Some(10_999), 60_000), Err(PartError::TooShort));
-        assert_eq!(check_part(Some(20_000), Some(10_000), 60_000), Err(PartError::TooShort));
-        assert_eq!(check_part(Some(60_000), None, 60_000), Err(PartError::FromPastEnd));
-        assert_eq!(check_part(None, Some(60_001), 60_000), Err(PartError::ToPastEnd));
+        assert_eq!(
+            check_part(Some(10_000), None, 60_000),
+            Ok((Some(10_000), None))
+        );
+        assert_eq!(
+            check_part(None, Some(20_500), 60_000),
+            Ok((None, Some(20_500)))
+        );
+        assert_eq!(
+            check_part(Some(10_000), Some(11_000), 60_000),
+            Ok((Some(10_000), Some(11_000)))
+        );
+        assert_eq!(
+            check_part(Some(10_000), Some(10_999), 60_000),
+            Err(PartError::TooShort)
+        );
+        assert_eq!(
+            check_part(Some(20_000), Some(10_000), 60_000),
+            Err(PartError::TooShort)
+        );
+        assert_eq!(
+            check_part(Some(60_000), None, 60_000),
+            Err(PartError::FromPastEnd)
+        );
+        assert_eq!(
+            check_part(None, Some(60_001), 60_000),
+            Err(PartError::ToPastEnd)
+        );
     }
 }

@@ -1,7 +1,7 @@
 //! Keeping only parts of a project's video (DUB-17). Parts are spans of the
 //! whole video, in its own time; the playback copy plays them one after another.
 
-use crate::script::{Script, LINE_MIN_MS};
+use crate::script::{LINE_MIN_MS, Script};
 
 /// From and To, in ms of the whole video.
 pub type Span = (u64, u64);
@@ -125,11 +125,18 @@ pub fn move_lines(script: &Script, old: &[Span], new: &[Span]) -> Script {
         }
         if let Some(&(start, end)) = joined.first() {
             if end >= start + LINE_MIN_MS {
-                lines.push(crate::script::Line { start_ms: start, end_ms: end, ..l.clone() });
+                lines.push(crate::script::Line {
+                    start_ms: start,
+                    end_ms: end,
+                    ..l.clone()
+                });
             }
         }
     }
-    Script { characters: script.characters.clone(), lines }
+    Script {
+        characters: script.characters.clone(),
+        lines,
+    }
 }
 
 #[cfg(test)]
@@ -138,15 +145,30 @@ mod tests {
     use crate::script::Line;
 
     fn line(id: &str, a: u64, b: u64) -> Line {
-        Line { id: id.into(), character: None, start_ms: a, end_ms: b, text: id.into() }
+        Line {
+            id: id.into(),
+            character: None,
+            start_ms: a,
+            end_ms: b,
+            text: id.into(),
+        }
     }
 
     #[test]
     fn parts_are_put_in_order_joined_when_they_overlap_and_kept_inside_the_video() {
-        assert_eq!(check_parts(&[(50_000, 70_000), (0, 10_000), (8_000, 12_000)], 60_000), Ok(vec![(0, 12_000), (50_000, 60_000)]));
+        assert_eq!(
+            check_parts(&[(50_000, 70_000), (0, 10_000), (8_000, 12_000)], 60_000),
+            Ok(vec![(0, 12_000), (50_000, 60_000)])
+        );
         assert_eq!(check_parts(&[], 60_000), Err(ClipError::Empty));
-        assert_eq!(check_parts(&[(60_000, 61_000)], 60_000), Err(ClipError::PastEnd));
-        assert_eq!(check_parts(&[(1_000, 1_500)], 60_000), Err(ClipError::TooShort));
+        assert_eq!(
+            check_parts(&[(60_000, 61_000)], 60_000),
+            Err(ClipError::PastEnd)
+        );
+        assert_eq!(
+            check_parts(&[(1_000, 1_500)], 60_000),
+            Err(ClipError::TooShort)
+        );
         assert_eq!(playback_ms(&[(0, 12_000), (50_000, 60_000)]), 22_000);
     }
 
@@ -163,15 +185,45 @@ mod tests {
 
     #[test]
     fn cutting_moves_lines_with_the_video_ends_them_at_a_cut_and_drops_cut_out_ones() {
-        let s = Script { characters: vec![], lines: vec![line("a", 2_000, 4_000), line("b", 12_000, 18_000), line("c", 30_000, 32_000), line("d", 58_000, 59_000)] };
+        let s = Script {
+            characters: vec![],
+            lines: vec![
+                line("a", 2_000, 4_000),
+                line("b", 12_000, 18_000),
+                line("c", 30_000, 32_000),
+                line("d", 58_000, 59_000),
+            ],
+        };
         // Keep 0-5 s and 15-40 s of a 60 s video.
         let got = move_lines(&s, &[(0, 60_000)], &[(0, 5_000), (15_000, 40_000)]);
-        let t: Vec<_> = got.lines.iter().map(|l| (l.id.as_str(), l.start_ms, l.end_ms)).collect();
-        assert_eq!(t, vec![("a", 2_000, 4_000), ("b", 5_000, 8_000), ("c", 20_000, 22_000)]);
+        let t: Vec<_> = got
+            .lines
+            .iter()
+            .map(|l| (l.id.as_str(), l.start_ms, l.end_ms))
+            .collect();
+        assert_eq!(
+            t,
+            vec![
+                ("a", 2_000, 4_000),
+                ("b", 5_000, 8_000),
+                ("c", 20_000, 22_000)
+            ]
+        );
         // Putting the whole video back moves them home (b keeps what was left of it).
         let back = move_lines(&got, &[(0, 5_000), (15_000, 40_000)], &[(0, 60_000)]);
-        let t: Vec<_> = back.lines.iter().map(|l| (l.id.as_str(), l.start_ms, l.end_ms)).collect();
-        assert_eq!(t, vec![("a", 2_000, 4_000), ("b", 15_000, 18_000), ("c", 30_000, 32_000)]);
+        let t: Vec<_> = back
+            .lines
+            .iter()
+            .map(|l| (l.id.as_str(), l.start_ms, l.end_ms))
+            .collect();
+        assert_eq!(
+            t,
+            vec![
+                ("a", 2_000, 4_000),
+                ("b", 15_000, 18_000),
+                ("c", 30_000, 32_000)
+            ]
+        );
     }
 
     /// DUB-18 #4 (review): a line crossing the join of an earlier cut was cut back to the
@@ -180,9 +232,21 @@ mod tests {
     fn a_later_cut_keeps_lines_that_cross_an_earlier_join() {
         // Parts 0-4, 8-10 and 20-47 s: playback joins at 4 s and 6 s. Line 5.02-7 s crosses the 6 s join.
         let old = [(0, 4_000), (8_000, 10_000), (20_000, 47_000)];
-        let s = Script { characters: vec![], lines: vec![line("x", 5_020, 7_000)] };
+        let s = Script {
+            characters: vec![],
+            lines: vec![line("x", 5_020, 7_000)],
+        };
         // Cut 30-31 s of playback (44-45 s of the whole video).
-        let got = move_lines(&s, &old, &[(0, 4_000), (8_000, 10_000), (20_000, 44_000), (45_000, 47_000)]);
+        let got = move_lines(
+            &s,
+            &old,
+            &[
+                (0, 4_000),
+                (8_000, 10_000),
+                (20_000, 44_000),
+                (45_000, 47_000),
+            ],
+        );
         assert_eq!((got.lines[0].start_ms, got.lines[0].end_ms), (5_020, 7_000));
     }
 
@@ -190,8 +254,14 @@ mod tests {
     /// line over all of it; it keeps its first piece, ending where the restored video starts.
     #[test]
     fn widening_the_parts_does_not_stretch_a_line_over_restored_video() {
-        let s = Script { characters: vec![], lines: vec![line("x", 8_000, 12_000)] };
+        let s = Script {
+            characters: vec![],
+            lines: vec![line("x", 8_000, 12_000)],
+        };
         let got = move_lines(&s, &[(0, 10_000), (40_000, 60_000)], &[(0, 60_000)]);
-        assert_eq!((got.lines[0].start_ms, got.lines[0].end_ms), (8_000, 10_000));
+        assert_eq!(
+            (got.lines[0].start_ms, got.lines[0].end_ms),
+            (8_000, 10_000)
+        );
     }
 }

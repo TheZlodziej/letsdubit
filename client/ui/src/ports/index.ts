@@ -350,6 +350,8 @@ export interface ExportPort {
   run(project: string, options: ExportOptions, onProgress: (percent: number) => void): Promise<string>;
   /** Opens the folder in the file manager. */
   show(path: string): void;
+  /** The dubbed video in an export folder, as a URL to play, if it has one (DUB-31). */
+  preview?(folder: string): Promise<string | null>;
 }
 
 export interface PickerPort {

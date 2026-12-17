@@ -73,13 +73,19 @@ fn view(takes: &Takes, script: &Script) -> Vec<LineTake> {
             let take = takes.takes.iter().find(|t| t.line == l.id).cloned();
             let later = takes.later.iter().any(|x| *x == l.id);
             let state = match &take {
-                Some(t) if t.line_start_ms != l.start_ms || t.line_end_ms != l.end_ms => LineState::Moved,
+                Some(t) if t.line_start_ms != l.start_ms || t.line_end_ms != l.end_ms => {
+                    LineState::Moved
+                }
                 Some(t) if t.kept => LineState::Kept,
                 _ if later => LineState::Later,
                 Some(_) => LineState::Recorded,
                 None => LineState::Todo,
             };
-            LineTake { line: l.id.clone(), state, take }
+            LineTake {
+                line: l.id.clone(),
+                state,
+                take,
+            }
         })
         .collect()
 }
@@ -88,7 +94,12 @@ fn view(takes: &Takes, script: &Script) -> Vec<LineTake> {
 fn load(store: &impl TakeStore, project: &str, script: &Script) -> io::Result<Takes> {
     let mut takes = store.load_takes(project)?;
     let has = |id: &str| script.lines.iter().any(|l| l.id == id);
-    let gone: Vec<String> = takes.takes.iter().filter(|t| !has(&t.line)).map(|t| t.line.clone()).collect();
+    let gone: Vec<String> = takes
+        .takes
+        .iter()
+        .filter(|t| !has(&t.line))
+        .map(|t| t.line.clone())
+        .collect();
     let flags = takes.later.len();
     takes.later.retain(|id| has(id));
     if !gone.is_empty() || flags != takes.later.len() {
@@ -101,26 +112,64 @@ fn load(store: &impl TakeStore, project: &str, script: &Script) -> io::Result<Ta
     Ok(takes)
 }
 
-fn with_take(store: &impl TakeStore, project: &str, script: &Script, line: &str, change: impl FnOnce(&mut Take)) -> Result<Vec<LineTake>, TakeError> {
+fn with_take(
+    store: &impl TakeStore,
+    project: &str,
+    script: &Script,
+    line: &str,
+    change: impl FnOnce(&mut Take),
+) -> Result<Vec<LineTake>, TakeError> {
     let mut takes = load(store, project, script)?;
-    let t = takes.takes.iter_mut().find(|t| t.line == line).ok_or(TakeError::NoTake)?;
+    let t = takes
+        .takes
+        .iter_mut()
+        .find(|t| t.line == line)
+        .ok_or(TakeError::NoTake)?;
     change(t);
     store.save_takes(project, &takes)?;
     Ok(view(&takes, script))
 }
 
 /// Every line in time order with its take; drops the takes of lines that are gone.
-pub fn line_takes(store: &impl TakeStore, project: &str, script: &Script) -> io::Result<Vec<LineTake>> {
+pub fn line_takes(
+    store: &impl TakeStore,
+    project: &str,
+    script: &Script,
+) -> io::Result<Vec<LineTake>> {
     Ok(view(&load(store, project, script)?, script))
 }
 
 /// Saves a new recording for the line in place of its old one, not kept yet.
-pub fn save_take(store: &impl TakeStore, project: &str, script: &Script, line: &str, start_ms: u64, samples: &[f32], rate: u32) -> Result<Vec<LineTake>, TakeError> {
-    let l = script.lines.iter().find(|l| l.id == line).ok_or(TakeError::NoSuchLine)?;
+pub fn save_take(
+    store: &impl TakeStore,
+    project: &str,
+    script: &Script,
+    line: &str,
+    start_ms: u64,
+    samples: &[f32],
+    rate: u32,
+) -> Result<Vec<LineTake>, TakeError> {
+    let l = script
+        .lines
+        .iter()
+        .find(|l| l.id == line)
+        .ok_or(TakeError::NoSuchLine)?;
     let mut takes = load(store, project, script)?;
     store.write_take_audio(project, line, &crate::wav::encode_mono16(samples, rate))?;
-    let length_ms = if rate == 0 { 0 } else { samples.len() as u64 * 1000 / rate as u64 };
-    let take = Take { line: line.into(), start_ms, length_ms, offset_ms: 0, kept: false, line_start_ms: l.start_ms, line_end_ms: l.end_ms };
+    let length_ms = if rate == 0 {
+        0
+    } else {
+        samples.len() as u64 * 1000 / rate as u64
+    };
+    let take = Take {
+        line: line.into(),
+        start_ms,
+        length_ms,
+        offset_ms: 0,
+        kept: false,
+        line_start_ms: l.start_ms,
+        line_end_ms: l.end_ms,
+    };
     match takes.takes.iter_mut().find(|t| t.line == line) {
         Some(t) => *t = take,
         None => takes.takes.push(take),
@@ -130,9 +179,18 @@ pub fn save_take(store: &impl TakeStore, project: &str, script: &Script, line: &
 }
 
 /// Keeps the line's take and takes its left-for-later flag away.
-pub fn keep_take(store: &impl TakeStore, project: &str, script: &Script, line: &str) -> Result<Vec<LineTake>, TakeError> {
+pub fn keep_take(
+    store: &impl TakeStore,
+    project: &str,
+    script: &Script,
+    line: &str,
+) -> Result<Vec<LineTake>, TakeError> {
     let mut takes = load(store, project, script)?;
-    let t = takes.takes.iter_mut().find(|t| t.line == line).ok_or(TakeError::NoTake)?;
+    let t = takes
+        .takes
+        .iter_mut()
+        .find(|t| t.line == line)
+        .ok_or(TakeError::NoTake)?;
     t.kept = true;
     takes.later.retain(|x| x != line);
     store.save_takes(project, &takes)?;
@@ -140,12 +198,26 @@ pub fn keep_take(store: &impl TakeStore, project: &str, script: &Script, line: &
 }
 
 /// Moves the line's take, at most `OFFSET_MAX_MS` either way.
-pub fn move_take(store: &impl TakeStore, project: &str, script: &Script, line: &str, offset_ms: i64) -> Result<Vec<LineTake>, TakeError> {
-    with_take(store, project, script, line, |t| t.offset_ms = offset_ms.clamp(-OFFSET_MAX_MS, OFFSET_MAX_MS))
+pub fn move_take(
+    store: &impl TakeStore,
+    project: &str,
+    script: &Script,
+    line: &str,
+    offset_ms: i64,
+) -> Result<Vec<LineTake>, TakeError> {
+    with_take(store, project, script, line, |t| {
+        t.offset_ms = offset_ms.clamp(-OFFSET_MAX_MS, OFFSET_MAX_MS)
+    })
 }
 
 /// Flags the line as left for later, or takes the flag away.
-pub fn leave_for_later(store: &impl TakeStore, project: &str, script: &Script, line: &str, on: bool) -> Result<Vec<LineTake>, TakeError> {
+pub fn leave_for_later(
+    store: &impl TakeStore,
+    project: &str,
+    script: &Script,
+    line: &str,
+    on: bool,
+) -> Result<Vec<LineTake>, TakeError> {
     if !script.lines.iter().any(|l| l.id == line) {
         return Err(TakeError::NoSuchLine);
     }

@@ -2,6 +2,14 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 21:26 and 21:27, the next game, downloads, the host's preview and closing the lobby (DUB-31)
+
+- "When the host started new game the player's screen should also go to new game": End recording now ends recording for everyone (it used to only open Export), players go to Result and wait there, and the next Start recording takes them back to Record. The next game drops the last game's video for players and for anyone who joins later. Tests: result.test.tsx "Players' next game and downloads", export.test.tsx "End recording opens Export", core_player "the_next_game_drops_the_last_result", core_host "the_next_game_forgets_the_last_result".
+- "Players do not see download button": each download is now a row with a Download button. Test: "each download has a Download button you can see".
+- "Host (desktop) should also see video preview": after exporting with Dubbed video ticked, Export shows a Preview player. Test: export.test.tsx "after exporting, the host watches the dubbed video right there".
+- "Cannot start another game in the same lobby": the lobby kept recording on because End didn't end it; fixed with the first item.
+- "cannot close lobby once hosted ... this should also trigger a warning": a Close lobby button in the lobby footer, and the hosting mode can change again; with people in the lobby both ask "Close the lobby?" and name who will be disconnected. Tests: hosting-modes.test.tsx AC9 (changed) and "Close lobby closes it".
+
 ## 17 Dec 21:00 and 21:09, connection dots in one column (DUB-31)
 
 - 21:00 "connection status can be also next to the icon (in corner) so they line up"; 21:09 "actually no, the dots on the other side are fine but just make them in one column": the dot on the icon was undone; in the Connected list the dot and the ⋮ now have columns of their own, so the host's dot lines up with the players'. The lobbies already had separate columns. Test: local-multiplayer.test.tsx "Connection dots line up in one column".

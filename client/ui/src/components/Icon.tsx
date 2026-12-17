@@ -32,6 +32,7 @@ const paths = {
   // Rename: a text box with a cursor (Edit is the pencil).
   rename: (<><path d="M4 7h9M4 17h9M4 7v10M13 7v10" /><path d="M17 5v14M15 5h4M15 19h4" /></>),
   copy: (<><rect x="8" y="8" width="12" height="12" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>),
+  download: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
   play: <path d="M8 5v14l11-7z" />,
   pause: <path d="M8 5v14M16 5v14" />,
   check: <path d="M4.5 12.5l5 5 10-11" />,

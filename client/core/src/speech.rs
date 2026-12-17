@@ -121,7 +121,12 @@ pub fn models(dir: &Path) -> Vec<ModelInfo> {
         .flatten()
         .filter(|e| e.path().extension().is_some_and(|x| x == "bin"))
         .map(|e| {
-            let stem = e.path().file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let stem = e
+                .path()
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
             ModelInfo {
                 id: format!("{OWN_ID}{stem}"),
                 name: stem,
@@ -140,7 +145,10 @@ pub fn models(dir: &Path) -> Vec<ModelInfo> {
 /// The id of the model new projects use: the one chosen while it's still offered, else one that's
 /// here. None until there's one: nothing is picked for you (Jakub, 16 Dec: "Do not suggest any models").
 pub fn chosen(dir: &Path) -> Option<String> {
-    let id = std::fs::read_to_string(dir.join(CHOSEN)).unwrap_or_default().trim().to_string();
+    let id = std::fs::read_to_string(dir.join(CHOSEN))
+        .unwrap_or_default()
+        .trim()
+        .to_string();
     let all = models(dir);
     if all.iter().any(|m| m.id == id) {
         return Some(id);
@@ -156,7 +164,10 @@ pub fn ready(dir: &Path) -> bool {
 /// Makes `id` the model new projects use.
 pub fn choose(dir: &Path, id: &str) -> io::Result<()> {
     if !models(dir).iter().any(|m| m.id == id) {
-        return Err(io::Error::new(io::ErrorKind::NotFound, format!("There's no model called {id}")));
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("There's no model called {id}"),
+        ));
     }
     std::fs::create_dir_all(dir)?;
     std::fs::write(dir.join(CHOSEN), id)
@@ -165,13 +176,24 @@ pub fn choose(dir: &Path, id: &str) -> io::Result<()> {
 /// Copies a Whisper model file (ggml, as whisper.cpp uses) into the models folder and returns its id.
 pub fn add_own(dir: &Path, file: &Path) -> io::Result<String> {
     let mut magic = [0u8; 4];
-    std::io::Read::read_exact(&mut std::fs::File::open(file)?, &mut magic)
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "That file is too short to be a model"))?;
+    std::io::Read::read_exact(&mut std::fs::File::open(file)?, &mut magic).map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "That file is too short to be a model",
+        )
+    })?;
     // ggml files start with "ggml" as a little-endian number.
     if &magic != b"lmgg" {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "That isn't a Whisper model for whisper.cpp (a ggml .bin file)"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "That isn't a Whisper model for whisper.cpp (a ggml .bin file)",
+        ));
     }
-    let stem = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let stem = file
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
     std::fs::create_dir_all(dir.join(OWN))?;
     let part = dir.join(OWN).join(format!("{stem}.bin.part"));
     std::fs::copy(file, &part)?;
@@ -190,40 +212,65 @@ fn stt_path(dir: &Path, id: &str) -> PathBuf {
 /// What the chosen model needs: its file (unless added from a file) and the voice files.
 fn needed(dir: &Path) -> Vec<ModelFile> {
     let id = chosen(dir).unwrap_or_default();
-    STT.iter().filter(|m| m.id == id).map(|m| m.file).chain(VOICE_FILES).collect()
+    STT.iter()
+        .filter(|m| m.id == id)
+        .map(|m| m.file)
+        .chain(VOICE_FILES)
+        .collect()
 }
 
 /// The size of the chosen model with the voice files.
 pub fn model_bytes(dir: &Path) -> u64 {
     let id = chosen(dir).unwrap_or_default();
-    let stt = models(dir).into_iter().find(|m| m.id == id).map_or(0, |m| m.bytes);
+    let stt = models(dir)
+        .into_iter()
+        .find(|m| m.id == id)
+        .map_or(0, |m| m.bytes);
     stt + VOICE_FILES.iter().map(|f| f.bytes).sum::<u64>()
 }
 
 /// The files of the chosen model not yet in `dir` (only the voice files while none is chosen).
 pub fn missing(dir: &Path) -> Vec<ModelFile> {
-    needed(dir).into_iter().filter(|f| !dir.join(f.path).is_file()).collect()
+    needed(dir)
+        .into_iter()
+        .filter(|f| !dir.join(f.path).is_file())
+        .collect()
 }
 
 /// Downloads whatever the chosen model is missing. `progress` gets 0–100 over all of it; a file
 /// only lands under its name once it's whole, so a stopped download starts again.
-pub fn download_model(dl: &impl Downloader, dir: &Path, progress: &mut dyn FnMut(u8) -> bool) -> io::Result<()> {
+pub fn download_model(
+    dl: &impl Downloader,
+    dir: &Path,
+    progress: &mut dyn FnMut(u8) -> bool,
+) -> io::Result<()> {
     if chosen(dir).is_none() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Pick a model first"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Pick a model first",
+        ));
     }
     let todo = missing(dir);
     let total: u64 = todo.iter().map(|f| f.bytes).sum::<u64>().max(1);
     let mut before = 0;
     for f in todo {
         let out = dir.join(f.path);
-        let part = dir.join(format!("{}.part", f.url.rsplit('/').next().unwrap_or("download")));
+        let part = dir.join(format!(
+            "{}.part",
+            f.url.rsplit('/').next().unwrap_or("download")
+        ));
         std::fs::create_dir_all(out.parent().unwrap_or(dir))?;
-        dl.fetch(f.url, &part, &mut |done, _| progress(((before + done.min(f.bytes)) * 100 / total) as u8))?;
+        dl.fetch(f.url, &part, &mut |done, _| {
+            progress(((before + done.min(f.bytes)) * 100 / total) as u8)
+        })?;
         if f.archive {
             dl.unpack(&part, dir)?;
             let _ = std::fs::remove_file(&part);
             if !out.is_file() {
-                return Err(io::Error::new(io::ErrorKind::InvalidData, format!("{} was not in the download", f.path)));
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("{} was not in the download", f.path),
+                ));
             }
         } else {
             std::fs::rename(&part, &out)?;
@@ -241,7 +288,10 @@ fn remove_file(dir: &Path, f: &ModelFile) -> io::Result<()> {
         (true, Some(folder)) if folder != dir => std::fs::remove_dir_all(folder),
         _ => std::fs::remove_file(&path),
     };
-    let _ = std::fs::remove_file(dir.join(format!("{}.part", f.url.rsplit('/').next().unwrap_or("download"))));
+    let _ = std::fs::remove_file(dir.join(format!(
+        "{}.part",
+        f.url.rsplit('/').next().unwrap_or("download")
+    )));
     match gone {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
@@ -257,7 +307,12 @@ pub fn remove_model(dir: &Path, id: &str) -> io::Result<()> {
             Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
             _ => {}
         },
-        None => return Err(io::Error::new(io::ErrorKind::NotFound, format!("There's no model called {id}"))),
+        None => {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("There's no model called {id}"),
+            ));
+        }
     }
     if !models(dir).iter().any(|m| m.ready) {
         for f in VOICE_FILES {
@@ -298,7 +353,11 @@ pub enum DetectError {
 }
 
 fn stopped(e: io::Error) -> DetectError {
-    if e.kind() == io::ErrorKind::Interrupted { DetectError::Stopped } else { DetectError::Io(e) }
+    if e.kind() == io::ErrorKind::Interrupted {
+        DetectError::Stopped
+    } else {
+        DetectError::Io(e)
+    }
 }
 
 /// Runs right after the playback copy is made: finds the characters and lines
@@ -330,7 +389,11 @@ pub fn find_and_save(
     store.save(&p).map_err(DetectError::Io)?;
     let found = find(store, media, stt, voices, &p.id, length, hints, progress)
         .and_then(|s| store.save_script(&p.id, &s).map_err(DetectError::Io));
-    p.state = if found.is_ok() { ProjectState::Ready } else { ProjectState::Unfinished };
+    p.state = if found.is_ok() {
+        ProjectState::Ready
+    } else {
+        ProjectState::Unfinished
+    };
     p.edited_ms = clock.now_ms();
     store.save(&p).map_err(DetectError::Io)?;
     found.map(|_| p)
@@ -351,10 +414,18 @@ fn find(
     }
     let wav: PathBuf = store.cache_path(id, "speech.wav");
     if !wav.exists() {
-        media.speech(&store.proxy_path(id), &wav).map_err(DetectError::Io)?;
+        media
+            .speech(&store.proxy_path(id), &wav)
+            .map_err(DetectError::Io)?;
     }
-    let words = stt.words(&wav, hints.language.as_deref(), &mut |n| progress(Step::Words, n)).map_err(stopped)?;
-    let turns = voices.turns(&wav, hints.characters, &mut |n| progress(Step::Voices, n)).map_err(stopped)?;
+    let words = stt
+        .words(&wav, hints.language.as_deref(), &mut |n| {
+            progress(Step::Words, n)
+        })
+        .map_err(stopped)?;
+    let turns = voices
+        .turns(&wav, hints.characters, &mut |n| progress(Step::Voices, n))
+        .map_err(stopped)?;
     if !progress(Step::Group, 0) {
         return Err(DetectError::Stopped);
     }
@@ -379,7 +450,8 @@ mod model_tests {
     use super::*;
 
     fn temp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("letsdubit-model-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("letsdubit-model-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -422,8 +494,18 @@ mod model_tests {
     #[test]
     fn a_chosen_model_is_used_and_needs_only_its_own_file() {
         let dir = temp("choose");
-        assert_eq!(models(&dir).iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["Whisper Large v3 Turbo", "Whisper Small", "Whisper Base"]);
-        assert!(models(&dir).iter().all(|m| !m.about.is_empty() && m.bytes > 0 && !m.ready));
+        assert_eq!(
+            models(&dir)
+                .iter()
+                .map(|m| m.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Whisper Large v3 Turbo", "Whisper Small", "Whisper Base"]
+        );
+        assert!(
+            models(&dir)
+                .iter()
+                .all(|m| !m.about.is_empty() && m.bytes > 0 && !m.ready)
+        );
         // Nothing is picked for you while no model is here.
         assert_eq!(chosen(&dir), None);
         assert!(!ready(&dir));
@@ -436,7 +518,10 @@ mod model_tests {
         choose(&dir, "base").unwrap();
         assert_eq!(chosen(&dir).as_deref(), Some("base"));
         assert!(!ready(&dir));
-        assert_eq!(missing(&dir).iter().map(|f| f.path).collect::<Vec<_>>(), ["ggml-base-q5_1.bin"]);
+        assert_eq!(
+            missing(&dir).iter().map(|f| f.path).collect::<Vec<_>>(),
+            ["ggml-base-q5_1.bin"]
+        );
         assert_eq!(whisper_model(&dir), dir.join("ggml-base-q5_1.bin"));
         assert!(choose(&dir, "huge").is_err());
         // Removing one model keeps the voice files while another is here.
@@ -457,7 +542,10 @@ mod model_tests {
         let id = add_own(&dir, &src.join("my-polish.bin")).unwrap();
         assert_eq!(id, "own:my-polish");
         let own = models(&dir).into_iter().find(|m| m.own).unwrap();
-        assert_eq!((own.name.as_str(), own.ready, own.bytes), ("my-polish", true, 17));
+        assert_eq!(
+            (own.name.as_str(), own.ready, own.bytes),
+            ("my-polish", true, 17)
+        );
         choose(&dir, &id).unwrap();
         assert_eq!(whisper_model(&dir), dir.join("own").join("my-polish.bin"));
         // Only the voice files are needed.

@@ -1,4 +1,5 @@
 // P5 Watch the result (DUB-14): the dubbed video, downloads, and who played whom.
+import { Icon } from "../../components/Icon";
 import { shortPath } from "../../components/shortPath";
 import { useEffect, useState } from "react";
 import type { PlayerPort, PlayerView, ResultFiles } from "../../ports";
@@ -46,9 +47,12 @@ export function ResultScreen({ view, player, onLobby }: Props) {
         <aside className="export-files">
           <div className="phd"><span>Download</span></div>
           {downloads.map((d) => (
-            <button key={d.what} type="button" className="result-dl" aria-label={`Download ${d.name}`} disabled={!player.saveResult} onClick={() => void save(d.what)}>
-              <span style={{ fontWeight: 500, color: "var(--text)" }}>{d.name}</span><span className="lbl mono">{d.meta}</span>
-            </button>
+            <div key={d.what} className="result-dl">
+              <span><span style={{ fontWeight: 500, color: "var(--text)" }}>{d.name}</span><span className="lbl mono">{d.meta}</span></span>
+              {/* A real button, so players see they can download (Jakub, 17 Dec 21:26). */}
+              <button type="button" className="btn" aria-label={`Download ${d.name}`} disabled={!player.saveResult} onClick={() => void save(d.what)}>
+                <Icon name="download" size={14} />Download</button>
+            </div>
           ))}
           <div className="phd" style={{ marginTop: 12 }}><span>Cast</span></div>
           <ul aria-label="Cast" className="result-cast">

@@ -23,6 +23,7 @@ import { PlayerLobby, inLobby, useMic, usePlayer } from "./features/player";
 import { localUrl } from "./features/local-server/address";
 import { useBackNav } from "./components/useBackNav";
 import { ConfirmDialog } from "./components/ConfirmDialog";
+import { useGameOver } from "./features/result/useGameOver";
 
 const SCHEME: Record<Theme, string> = { system: "light dark", light: "light", dark: "dark" };
 
@@ -101,7 +102,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const playerStarted = player.status === "joined" && !!player.recording;
   useEffect(() => { if (playerStarted) setPlace("record"); }, [playerStarted]);
   // And to Result once the dubbed video starts coming (Jakub, 17 Dec 20:57: "the players do not see the final result").
-  const resultComing = inLobby(player) && isLive(player.status) && !!player.result;
+  const resultComing = useGameOver(inLobby(player) && isLive(player.status) && !!player.recording, inLobby(player) && isLive(player.status) && !!player.result);
   useEffect(() => { if (resultComing) setPlace("result"); }, [resultComing]);
 
   // The party's script, for the host's Progress page (DUB-12).
@@ -123,6 +124,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       return { ...sc, lines: sc.lines.filter((l) => keep.has(l.character ?? "")) };
     },
   }), [platform.projects, mine]);
+  // The host ended a game: recording is over for everyone, and Result exports it (Jakub, 17 Dec 21:26).
+  const [ended, setEnded] = useState(false);
+  const [closing, setClosing] = useState<{ to: Hosting | null; who: string } | null>(null);
   if (profile === undefined) return null;
   if (profile === null || setup) {
     const showTheme = (t: Theme) => { document.documentElement.style.colorScheme = SCHEME[t]; };
@@ -137,15 +141,23 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     void platform.host?.start(relayUrl);
     setPlace("lobby");
   };
-  const pickMode = (h: Hosting) => {
-    // An empty party is left when hosting moves elsewhere (DUB-25); with people in it the choice is locked.
+  const moveTo = (h: Hosting) => {
+    // The party is left when hosting moves elsewhere (DUB-25).
     if (h !== hostMode && inSession(lobby?.status)) void platform.host?.leave?.();
     setHostMode(h);
     platform.hosting?.save(h);
   };
+  // Closing the lobby, or hosting elsewhere, with people in it warns first (Jakub, 17 Dec 21:27).
+  const closeOr = (to: Hosting | null, now: () => void) => {
+    const who = (lobby?.players ?? []).filter((p) => p.connected).map((p) => p.name);
+    if (inSession(lobby?.status) && who.length) setClosing({ to, who: who.length === 1 ? who[0] : `${who.slice(0, -1).join(", ")} and ${who[who.length - 1]}` });
+    else now();
+  };
+  const pickMode = (h: Hosting) => { if (h === hostMode) return; closeOr(h, () => moveTo(h)); };
+  const closeLobby = () => closeOr(null, () => void platform.host?.leave?.());
   const keepRelay = (relayUrl: string, webUrl: string) => void save({ name: profile.name, relayUrl, webUrl, theme: profile.theme }).catch(() => {});
   const hostingProps = platform.hosting
-    ? { hosting: hostMode, onHosting: pickMode, server: platform.server ? serverStatus : undefined, onOpenServer: platform.server ? () => go("server") : undefined,
+    ? { hosting: hostMode, onHosting: pickMode, onClose: platform.host?.leave ? closeLobby : undefined, server: platform.server ? serverStatus : undefined, onOpenServer: platform.server ? () => go("server") : undefined,
         defaultRelay: platform.defaultRelay, onRelay: keepRelay }
     : { onRelay: keepRelay };
   const hosting = lobby && lobby.status !== "idle" ? lobby : null;
@@ -162,7 +174,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // Recording with players (DUB-12): the host's Progress page, and Record for the host's own characters.
   const partyRecording = !!hosting?.recording && inSession(hosting?.status);
   const playerRecording = playing && live && !!player.recording;
-  const startRecording = platform.host?.startRecording ? () => fresh(partyProject, () => { void platform.host!.startRecording!(); setDubbing(null); setPlace("record"); }) : undefined;
+  const partyResult = (partyRecording || ended) && inSession(hosting?.status);
+  const startRecording = platform.host?.startRecording ? () => fresh(partyProject, () => { void platform.host!.startRecording!(); setEnded(false); setDubbing(null); setPlace("record"); }) : undefined;
   const recordOwn = async () => {
     const p = (await platform.projects?.list())?.find((x) => x.id === partyProject);
     if (p) setDubbing(p);
@@ -189,7 +202,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
             onDone={() => go("lobby")} onSettings={() => go("settings")} />
         : partyRecording && !dubbing
         ? <SessionScreen view={hosting!} script={partyScript} hostName={profile.name} onRecord={() => void recordOwn()}
-            onEnd={platform.exporter ? () => go("result") : undefined} />
+            onEnd={platform.exporter ? () => { void platform.host?.endRecording?.(); setEnded(true); go("result", true); } : undefined} />
         : dubbing && platform.projects && platform.takes && platform.mic
         ? <RecordScreen key={dubbing.id} project={dubbing} projects={partyRecording && hostsOwn ? hostsOwn : platform.projects} takes={platform.takes} mic={platform.mic}
             deviceId={platform.micChoice?.load() ?? null} onDone={() => { if (partyRecording) setDubbing(null); else go(platform.exporter ? "result" : "lobby", true); }} onSettings={() => go("settings")}
@@ -203,9 +216,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         break;
       }
       // The host exports the party's project, or the one dubbed alone (DUB-13).
-      const id = partyRecording ? partyProject : dubbing?.id ?? null;
+      const id = partyResult ? partyProject : dubbing?.id ?? null;
       content = id && platform.exporter
-        ? <ExportScreen key={id} project={id} exporter={platform.exporter} picker={platform.picker} sharing={partyRecording && (hosting?.players.length ?? 0) > 0} />
+        ? <ExportScreen key={id} project={id} exporter={platform.exporter} picker={platform.picker} sharing={partyResult && (hosting?.players.length ?? 0) > 0} />
         : null;
       break;
     }
@@ -286,7 +299,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       // Your lobby before a party is Host a party's page (B10).
       sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "result") && !party ? "host" : place} go={go} party={partyName} server={!!platform.server} serverOn={!!serverStatus?.running}
         recording={partyRecording || playerRecording}
-        result={(!!platform.exporter && (partyRecording || (!party && !!dubbing))) || resultComing}
+        result={(!!platform.exporter && (partyResult || (!party && !!dubbing))) || resultComing}
         // One party at a time (DUB-18): no hosting while in someone's party, no joining while hosting.
         off={{ ...(live ? { host: "Leave the party you joined first" } : {}), ...(inSession(lobby?.status) ? { join: "You're hosting a party" } : {}) }} />}>
       {content}
@@ -295,6 +308,12 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
           onYes={() => { const a = askOver; setAskOver(null); a.then(); }}
           onNo={() => { const a = askOver; setAskOver(null); void platform.takes?.clear?.(a.id).then(a.then, a.then); }}>
           This project has takes from before. Starting over deletes them.
+        </ConfirmDialog>
+      )}
+      {closing && (
+        <ConfirmDialog title="Close the lobby?" yes="Close the lobby" no="Cancel" onNo={() => setClosing(null)}
+          onYes={() => { const c = closing; setClosing(null); if (c.to) moveTo(c.to); else void platform.host?.leave?.(); }}>
+          {closing.who} will be disconnected.
         </ConfirmDialog>
       )}
       {leavingRecord && recordEnds && (
@@ -345,7 +364,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
   const recording = view.status === "joined" && !!view.recording;
   useEffect(() => { if (recording) setScreen("record"); }, [recording]);
   // Result opens once the dubbed video starts coming (Jakub, 17 Dec 20:57).
-  const resultComing = view.status === "joined" && !!view.result;
+  const resultComing = useGameOver(recording, view.status === "joined" && !!view.result);
   useEffect(() => { if (resultComing) setScreen("result"); }, [resultComing]);
   const nav = useBackNav(screen, setScreen);
   const joining = screen === "join" || !inLobby(view);

@@ -175,6 +175,7 @@ const exporter: ExportPort = {
     }
   },
   show: (path) => void invoke("export_show", { path }),
+  preview: async (folder) => { const p = await invoke<string | null>("export_preview", { folder }); return p ? convertFileSrc(p) : null; },
 };
 
 const videos: VideosPort = {

@@ -36,6 +36,8 @@ interface Props {
   onCast?: (cast: CastCharacter[], project?: string) => void;
   /** Gives a character to someone (DUB-9). */
   onAssign?: (id: string, part: Part) => void;
+  /** Closes the hosted lobby; asks first when people are in it (Jakub, 17 Dec 21:27). */
+  onClose?: () => void;
   /** Starts recording with the players (DUB-12). */
   onStartRecording?: () => void;
   /** Leaves the party and hosts it again with a new code (DUB-25). */
@@ -326,8 +328,8 @@ export function LobbyScreen(props: Props) {
               {props.onHosting && (
                 <span role="radiogroup" aria-label="Where to host" className="seg">
                   {MODES.map(([id, label]) => (
-                    <button key={id} type="button" role="radio" aria-checked={id === mode} disabled={locked && id !== mode}
-                      title={locked && id !== mode ? lockedBy! : undefined} onClick={() => props.onHosting!(id)}>{label}</button>
+                    // Changing it with people in the party asks first (Jakub, 17 Dec 21:27).
+                    <button key={id} type="button" role="radio" aria-checked={id === mode} onClick={() => props.onHosting!(id)}>{label}</button>
                   ))}
                 </span>
               )}
@@ -372,6 +374,7 @@ export function LobbyScreen(props: Props) {
                       ? <><span aria-hidden="true">✕ </span><span>{unplayed === 1 ? "1 character without a player" : `${unplayed} characters without a player`}</span></>
                       : <><span aria-hidden="true" style={{ color: "var(--ok)" }}>✓ </span><span>Everyone has a part</span></>)}</span>}
         </div>
+        {hosting && props.onClose && <button type="button" className="btn" onClick={props.onClose}>Close lobby</button>}
         <button type="button" className="btn pri" disabled={!startOk} title={startWhy}
           onClick={() => { if (!picked) return; if (alone) props.onDubAlone?.(picked); else props.onStartRecording?.(); }}>Start recording</button>
       </footer>

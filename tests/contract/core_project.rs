@@ -1,9 +1,14 @@
 //! DUB-6: importing a video into a project, with fake disk and video tools.
 
-use letsdubit_core::ports::{Clock, LinkInfo, Media, Progress, ProjectStore, Random, VideoSource};
 use letsdubit_core::clip::Clip;
-use letsdubit_core::project::{check_project_name, finish_import, recut, start_import_part, RecutError, rename_project, ProjectNameError, RenameError, list_projects, name_from_file, preview_video, download_link, needs_download, start_link_import, Link, remove_project, retry_import, start_import, ImportError, Project, ProjectState, RetryError};
-use letsdubit_core::script::{save_script, Character, Line, SaveScriptError, Script, ScriptError};
+use letsdubit_core::ports::{Clock, LinkInfo, Media, Progress, ProjectStore, Random, VideoSource};
+use letsdubit_core::project::{
+    ImportError, Link, Project, ProjectNameError, ProjectState, RecutError, RenameError,
+    RetryError, check_project_name, download_link, finish_import, list_projects, name_from_file,
+    needs_download, preview_video, recut, remove_project, rename_project, retry_import,
+    start_import, start_import_part, start_link_import,
+};
+use letsdubit_core::script::{Character, Line, SaveScriptError, Script, ScriptError, save_script};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io;
@@ -34,7 +39,10 @@ impl ProjectStore for Disk {
         if source.to_str() == Some("missing.mp4") {
             return Err(io::Error::new(io::ErrorKind::NotFound, "gone"));
         }
-        let to = Path::new(id).join(format!("original.{}", source.extension().unwrap().to_str().unwrap()));
+        let to = Path::new(id).join(format!(
+            "original.{}",
+            source.extension().unwrap().to_str().unwrap()
+        ));
         self.files.borrow_mut().push(to.clone());
         Ok(to)
     }
@@ -71,8 +79,17 @@ impl Media for Ffmpeg {
     fn length_ms(&self, video: &Path) -> Option<u64> {
         (video.extension().is_some_and(|e| e != "txt")).then_some(1_300_000)
     }
-    fn make_proxy(&self, video: &Path, out: &Path, parts: &[(u64, u64)], progress: &mut dyn FnMut(u8)) -> io::Result<()> {
-        assert!(parts.iter().all(|&(a, b)| a < b && b <= 1_300_000), "{parts:?}");
+    fn make_proxy(
+        &self,
+        video: &Path,
+        out: &Path,
+        parts: &[(u64, u64)],
+        progress: &mut dyn FnMut(u8),
+    ) -> io::Result<()> {
+        assert!(
+            parts.iter().all(|&(a, b)| a < b && b <= 1_300_000),
+            "{parts:?}"
+        );
         for p in [0, 40, 100] {
             progress(p);
         }
@@ -85,7 +102,8 @@ impl Media for Ffmpeg {
     }
     fn waveform(&self, _: &Path, _: u32, _: &Path) -> io::Result<()> {
         Ok(())
-    }    fn speech(&self, _: &Path, _: &Path) -> io::Result<()> {
+    }
+    fn speech(&self, _: &Path, _: &Path) -> io::Result<()> {
         Ok(())
     }
 }
@@ -105,13 +123,23 @@ impl Random for Same {
 }
 
 fn ffmpeg() -> Ffmpeg {
-    Ffmpeg { here: true, made: RefCell::default(), parts: RefCell::default() }
+    Ffmpeg {
+        here: true,
+        made: RefCell::default(),
+        parts: RefCell::default(),
+    }
 }
 
 #[test]
 fn a_project_is_named_after_the_file() {
-    assert_eq!(name_from_file(Path::new("C:/videos/space-pirates-ep4.mkv")), "space-pirates-ep4");
-    assert_eq!(name_from_file(Path::new("/home/ola/Nature doc.final.mp4")), "Nature doc.final");
+    assert_eq!(
+        name_from_file(Path::new("C:/videos/space-pirates-ep4.mkv")),
+        "space-pirates-ep4"
+    );
+    assert_eq!(
+        name_from_file(Path::new("/home/ola/Nature doc.final.mp4")),
+        "Nature doc.final"
+    );
     // DUB-18 #12 (review): a long file name made a name the project check refuses.
     let long = name_from_file(Path::new(&format!("C:/v/{}.mp4", "x".repeat(120))));
     assert!(check_project_name(&long).is_ok(), "{long}");
@@ -121,16 +149,36 @@ fn a_project_is_named_after_the_file() {
 #[test]
 fn importing_shows_the_row_at_once_then_finishes_it() {
     let (disk, media) = (Disk::default(), ffmpeg());
-    let p = start_import(&disk, &media, &At(1_000), &mut Same(7), Path::new("C:/videos/space-pirates-ep4.mkv"), None).unwrap();
-    assert_eq!((p.name.as_str(), p.state, p.length_ms, p.edited_ms), ("space-pirates-ep4", ProjectState::Copying, None, 1_000));
+    let p = start_import(
+        &disk,
+        &media,
+        &At(1_000),
+        &mut Same(7),
+        Path::new("C:/videos/space-pirates-ep4.mkv"),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        (p.name.as_str(), p.state, p.length_ms, p.edited_ms),
+        ("space-pirates-ep4", ProjectState::Copying, None, 1_000)
+    );
     assert_eq!(disk.list().unwrap(), vec![p.clone()]);
 
     let mut seen = vec![];
     let done = finish_import(&disk, &media, &At(9_000), p.clone(), &mut |n| seen.push(n)).unwrap();
     assert_eq!(seen, vec![0, 40, 100]);
-    assert_eq!((done.state, done.length_ms, done.edited_ms), (ProjectState::Ready, Some(1_300_000), 9_000));
+    assert_eq!(
+        (done.state, done.length_ms, done.edited_ms),
+        (ProjectState::Ready, Some(1_300_000), 9_000)
+    );
     assert_eq!(done.video, Path::new(&p.id).join("original.mkv"));
-    assert_eq!(media.made.borrow()[0], (Path::new(&p.id).join("original.mkv"), Path::new(&p.id).join("proxy.mp4")));
+    assert_eq!(
+        media.made.borrow()[0],
+        (
+            Path::new(&p.id).join("original.mkv"),
+            Path::new(&p.id).join("proxy.mp4")
+        )
+    );
     assert_eq!(disk.list().unwrap(), vec![done]);
 }
 
@@ -138,7 +186,15 @@ fn importing_shows_the_row_at_once_then_finishes_it() {
 #[test]
 fn a_file_that_is_not_a_video_is_marked_unreadable_and_can_be_removed() {
     let (disk, media) = (Disk::default(), ffmpeg());
-    let p = start_import(&disk, &media, &At(1), &mut Same(1), Path::new("C:/docs/notes.txt"), None).unwrap();
+    let p = start_import(
+        &disk,
+        &media,
+        &At(1),
+        &mut Same(1),
+        Path::new("C:/docs/notes.txt"),
+        None,
+    )
+    .unwrap();
     let done = finish_import(&disk, &media, &At(2), p, &mut |_| {}).unwrap();
     assert_eq!(done.state, ProjectState::Unreadable);
     assert!(media.made.borrow().is_empty());
@@ -151,8 +207,19 @@ fn a_file_that_is_not_a_video_is_marked_unreadable_and_can_be_removed() {
 #[test]
 fn without_ffmpeg_nothing_is_added() {
     let disk = Disk::default();
-    let media = Ffmpeg { here: false, made: RefCell::default(), parts: RefCell::default() };
-    let got = start_import(&disk, &media, &At(1), &mut Same(1), Path::new("a.mp4"), None);
+    let media = Ffmpeg {
+        here: false,
+        made: RefCell::default(),
+        parts: RefCell::default(),
+    };
+    let got = start_import(
+        &disk,
+        &media,
+        &At(1),
+        &mut Same(1),
+        Path::new("a.mp4"),
+        None,
+    );
     assert!(matches!(got, Err(ImportError::MediaMissing)));
     assert!(disk.list().unwrap().is_empty());
 }
@@ -161,14 +228,45 @@ fn without_ffmpeg_nothing_is_added() {
 #[test]
 fn listing_puts_the_newest_first_and_marks_cut_off_copies() {
     let (disk, media) = (Disk::default(), ffmpeg());
-    let old = start_import(&disk, &media, &At(100), &mut Same(1), Path::new("old.mp4"), None).unwrap();
+    let old = start_import(
+        &disk,
+        &media,
+        &At(100),
+        &mut Same(1),
+        Path::new("old.mp4"),
+        None,
+    )
+    .unwrap();
     let old = finish_import(&disk, &media, &At(200), old, &mut |_| {}).unwrap();
-    let cut = start_import(&disk, &media, &At(300), &mut Same(2), Path::new("cut.mp4"), None).unwrap();
-    let running = start_import(&disk, &media, &At(400), &mut Same(3), Path::new("running.mp4"), None).unwrap();
+    let cut = start_import(
+        &disk,
+        &media,
+        &At(300),
+        &mut Same(2),
+        Path::new("cut.mp4"),
+        None,
+    )
+    .unwrap();
+    let running = start_import(
+        &disk,
+        &media,
+        &At(400),
+        &mut Same(3),
+        Path::new("running.mp4"),
+        None,
+    )
+    .unwrap();
 
     let list = list_projects(&disk, std::slice::from_ref(&running.id)).unwrap();
     let names: Vec<_> = list.iter().map(|p| (p.name.as_str(), p.state)).collect();
-    assert_eq!(names, vec![("running", ProjectState::Copying), ("cut", ProjectState::Unfinished), ("old", ProjectState::Ready)]);
+    assert_eq!(
+        names,
+        vec![
+            ("running", ProjectState::Copying),
+            ("cut", ProjectState::Unfinished),
+            ("old", ProjectState::Ready)
+        ]
+    );
 
     let unfinished = list[1].clone();
     let done = finish_import(&disk, &media, &At(500), unfinished, &mut |_| {}).unwrap();
@@ -181,19 +279,49 @@ fn listing_puts_the_newest_first_and_marks_cut_off_copies() {
 #[test]
 fn trying_again_shows_copying_and_runs_one_copy_at_a_time() {
     let (disk, media) = (Disk::default(), ffmpeg());
-    let cut = start_import(&disk, &media, &At(1), &mut Same(1), Path::new("cut.mp4"), None).unwrap();
+    let cut = start_import(
+        &disk,
+        &media,
+        &At(1),
+        &mut Same(1),
+        Path::new("cut.mp4"),
+        None,
+    )
+    .unwrap();
     let again = retry_import(&disk, &media, &[], &cut.id).unwrap();
-    assert_eq!((again.id.as_str(), again.state), (cut.id.as_str(), ProjectState::Copying));
-    assert!(matches!(retry_import(&disk, &media, std::slice::from_ref(&cut.id), &cut.id), Err(RetryError::Running)));
-    assert!(matches!(retry_import(&disk, &media, &[], "nope"), Err(RetryError::Gone)));
+    assert_eq!(
+        (again.id.as_str(), again.state),
+        (cut.id.as_str(), ProjectState::Copying)
+    );
+    assert!(matches!(
+        retry_import(&disk, &media, std::slice::from_ref(&cut.id), &cut.id),
+        Err(RetryError::Running)
+    ));
+    assert!(matches!(
+        retry_import(&disk, &media, &[], "nope"),
+        Err(RetryError::Gone)
+    ));
 }
 
 /// A source file that vanished before the copy: unreadable, not a crash.
 #[test]
 fn a_source_that_is_gone_is_unreadable() {
     let (disk, media) = (Disk::default(), ffmpeg());
-    let p = start_import(&disk, &media, &At(1), &mut Same(1), Path::new("missing.mp4"), None).unwrap();
-    assert_eq!(finish_import(&disk, &media, &At(2), p, &mut |_| {}).unwrap().state, ProjectState::Unreadable);
+    let p = start_import(
+        &disk,
+        &media,
+        &At(1),
+        &mut Same(1),
+        Path::new("missing.mp4"),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish_import(&disk, &media, &At(2), p, &mut |_| {})
+            .unwrap()
+            .state,
+        ProjectState::Unreadable
+    );
 }
 
 /// DUB-18 #1 (review): a project cut off while finding lines already has its copy of the
@@ -202,27 +330,69 @@ fn a_source_that_is_gone_is_unreadable() {
 #[test]
 fn trying_again_uses_the_copy_already_in_the_project() {
     let (disk, media) = (Disk::default(), ffmpeg());
-    let p = start_import(&disk, &media, &At(1), &mut Same(1), Path::new("moved.mp4"), None).unwrap();
+    let p = start_import(
+        &disk,
+        &media,
+        &At(1),
+        &mut Same(1),
+        Path::new("moved.mp4"),
+        None,
+    )
+    .unwrap();
     let done = finish_import(&disk, &media, &At(2), p, &mut |_| {}).unwrap();
     // The picked file was moved away after the import, and the app closed while finding lines.
-    disk.save(&Project { source: "missing.mp4".into(), state: ProjectState::Finding, ..done.clone() }).unwrap();
+    disk.save(&Project {
+        source: "missing.mp4".into(),
+        state: ProjectState::Finding,
+        ..done.clone()
+    })
+    .unwrap();
     let again = retry_import(&disk, &media, &[], &done.id).unwrap();
     let redone = finish_import(&disk, &media, &At(3), again, &mut |_| {}).unwrap();
-    assert_eq!((redone.state, redone.video), (ProjectState::Ready, done.video));
+    assert_eq!(
+        (redone.state, redone.video),
+        (ProjectState::Ready, done.video)
+    );
     // A YouTube project: its download is deleted once copied in.
     let tube = Tube::default();
-    let l = start_link_import(&disk, &media, &At(1), &mut Same(2), link("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), "Rick").unwrap();
+    let l = start_link_import(
+        &disk,
+        &media,
+        &At(1),
+        &mut Same(2),
+        link("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+        "Rick",
+    )
+    .unwrap();
     let got = download_link(&disk, &tube, &At(2), l, &mut |_| true).unwrap();
     let done = finish_import(&disk, &media, &At(3), got, &mut |_| {}).unwrap();
-    disk.save(&Project { source: "missing.mp4".into(), state: ProjectState::Finding, ..done.clone() }).unwrap();
+    disk.save(&Project {
+        source: "missing.mp4".into(),
+        state: ProjectState::Finding,
+        ..done.clone()
+    })
+    .unwrap();
     let again = retry_import(&disk, &media, &[], &done.id).unwrap();
-    assert_eq!(finish_import(&disk, &media, &At(4), again, &mut |_| {}).unwrap().state, ProjectState::Ready);
+    assert_eq!(
+        finish_import(&disk, &media, &At(4), again, &mut |_| {})
+            .unwrap()
+            .state,
+        ProjectState::Ready
+    );
 }
 
 #[test]
 fn ids_are_uuids() {
     let (disk, media) = (Disk::default(), ffmpeg());
-    let p = start_import(&disk, &media, &At(1), &mut Same(0xab), Path::new("a.mp4"), None).unwrap();
+    let p = start_import(
+        &disk,
+        &media,
+        &At(1),
+        &mut Same(0xab),
+        Path::new("a.mp4"),
+        None,
+    )
+    .unwrap();
     assert_eq!(p.id, "abababab-abab-4bab-abab-abababababab");
 }
 
@@ -230,19 +400,49 @@ fn ids_are_uuids() {
 #[test]
 fn a_project_can_be_named_at_import_and_renamed_later() {
     let (disk, media) = (Disk::default(), ffmpeg());
-    let p = start_import(&disk, &media, &At(1), &mut Same(1), Path::new("ep4.mkv"), Some("  Space Pirates  ")).unwrap();
+    let p = start_import(
+        &disk,
+        &media,
+        &At(1),
+        &mut Same(1),
+        Path::new("ep4.mkv"),
+        Some("  Space Pirates  "),
+    )
+    .unwrap();
     assert_eq!(p.name, "Space Pirates");
-    assert!(matches!(start_import(&disk, &media, &At(1), &mut Same(2), Path::new("a.mkv"), Some("  ")), Err(ImportError::Name(ProjectNameError::Empty))));
+    assert!(matches!(
+        start_import(
+            &disk,
+            &media,
+            &At(1),
+            &mut Same(2),
+            Path::new("a.mkv"),
+            Some("  ")
+        ),
+        Err(ImportError::Name(ProjectNameError::Empty))
+    ));
 
     // Renamed while the copy runs: the finished copy keeps the new name.
     let renamed = rename_project(&disk, &At(5), &p.id, "Space Pirates, ep. 4").unwrap();
-    assert_eq!((renamed.name.as_str(), renamed.edited_ms), ("Space Pirates, ep. 4", 5));
+    assert_eq!(
+        (renamed.name.as_str(), renamed.edited_ms),
+        ("Space Pirates, ep. 4", 5)
+    );
     let done = finish_import(&disk, &media, &At(9), p, &mut |_| {}).unwrap();
     assert_eq!(done.name, "Space Pirates, ep. 4");
-    assert_eq!(list_projects(&disk, &[]).unwrap()[0].name, "Space Pirates, ep. 4");
+    assert_eq!(
+        list_projects(&disk, &[]).unwrap()[0].name,
+        "Space Pirates, ep. 4"
+    );
 
-    assert!(matches!(rename_project(&disk, &At(6), "nope", "x"), Err(RenameError::Gone)));
-    assert!(matches!(rename_project(&disk, &At(6), &done.id, "a\tb"), Err(RenameError::Name(ProjectNameError::Control))));
+    assert!(matches!(
+        rename_project(&disk, &At(6), "nope", "x"),
+        Err(RenameError::Gone)
+    ));
+    assert!(matches!(
+        rename_project(&disk, &At(6), &done.id, "a\tb"),
+        Err(RenameError::Name(ProjectNameError::Control))
+    ));
 }
 
 #[test]
@@ -250,38 +450,95 @@ fn project_names_are_one_line_of_80_characters_at_most() {
     assert_eq!(check_project_name(" Pilot "), Ok("Pilot".into()));
     assert_eq!(check_project_name(""), Err(ProjectNameError::Empty));
     assert_eq!(check_project_name(&"a".repeat(80)), Ok("a".repeat(80)));
-    assert_eq!(check_project_name(&"a".repeat(81)), Err(ProjectNameError::TooLong));
-    assert_eq!(check_project_name("two\nlines"), Err(ProjectNameError::Control));
+    assert_eq!(
+        check_project_name(&"a".repeat(81)),
+        Err(ProjectNameError::TooLong)
+    );
+    assert_eq!(
+        check_project_name("two\nlines"),
+        Err(ProjectNameError::Control)
+    );
 }
 
 // DUB-8: the host's characters and lines are saved with the project.
 #[test]
 fn a_script_is_checked_saved_and_marks_the_project_edited() {
     let disk = Disk::default();
-    let p = Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), length_ms: Some(20_000), edited_ms: 1, state: ProjectState::Ready, link: None, clip: None };
+    let p = Project {
+        id: "p".into(),
+        name: "Pilot".into(),
+        source: "a.mp4".into(),
+        video: "p/original.mp4".into(),
+        length_ms: Some(20_000),
+        edited_ms: 1,
+        state: ProjectState::Ready,
+        link: None,
+        clip: None,
+    };
     disk.save(&p).unwrap();
-    let cap = Character { id: "c1".into(), name: "Captain".into(), colour: "#4F8EF7".into() };
-    let at = |id: &str, a, b| Line { id: id.into(), character: Some("c1".into()), start_ms: a, end_ms: b, text: "Ahoy".into() };
-    let script = Script { characters: vec![cap], lines: vec![at("2", 5000, 6000), at("1", 1000, 2000)] };
+    let cap = Character {
+        id: "c1".into(),
+        name: "Captain".into(),
+        colour: "#4F8EF7".into(),
+    };
+    let at = |id: &str, a, b| Line {
+        id: id.into(),
+        character: Some("c1".into()),
+        start_ms: a,
+        end_ms: b,
+        text: "Ahoy".into(),
+    };
+    let script = Script {
+        characters: vec![cap],
+        lines: vec![at("2", 5000, 6000), at("1", 1000, 2000)],
+    };
 
     let saved = save_script(&disk, &At(99), "p", &script).unwrap();
     assert_eq!(saved.lines[0].id, "1");
     assert_eq!(disk.load_script("p").unwrap(), saved);
     assert_eq!(disk.list().unwrap()[0].edited_ms, 99);
 
-    let late = Script { lines: vec![at("3", 19_000, 21_000)], ..script.clone() };
-    assert!(matches!(save_script(&disk, &At(100), "p", &late), Err(SaveScriptError::Script(ScriptError::PastEnd(0)))));
-    assert_eq!(disk.load_script("p").unwrap(), saved, "a refused script leaves the saved one");
-    assert!(matches!(save_script(&disk, &At(100), "gone", &script), Err(SaveScriptError::Gone)));
-    disk.save(&Project { id: "q".into(), state: ProjectState::Copying, length_ms: None, ..p }).unwrap();
-    assert!(matches!(save_script(&disk, &At(100), "q", &script), Err(SaveScriptError::NotReady)));
+    let late = Script {
+        lines: vec![at("3", 19_000, 21_000)],
+        ..script.clone()
+    };
+    assert!(matches!(
+        save_script(&disk, &At(100), "p", &late),
+        Err(SaveScriptError::Script(ScriptError::PastEnd(0)))
+    ));
+    assert_eq!(
+        disk.load_script("p").unwrap(),
+        saved,
+        "a refused script leaves the saved one"
+    );
+    assert!(matches!(
+        save_script(&disk, &At(100), "gone", &script),
+        Err(SaveScriptError::Gone)
+    ));
+    disk.save(&Project {
+        id: "q".into(),
+        state: ProjectState::Copying,
+        length_ms: None,
+        ..p
+    })
+    .unwrap();
+    assert!(matches!(
+        save_script(&disk, &At(100), "q", &script),
+        Err(SaveScriptError::NotReady)
+    ));
 }
 
 #[test]
 fn a_video_is_previewed_before_it_becomes_a_project_and_other_files_are_refused() {
     let m = ffmpeg();
-    assert_eq!(preview_video(&m, Path::new("C:/v/ep4.mkv"), Path::new("C:/tmp/p.jpg")), Some((1_300_000, true)));
-    assert_eq!(preview_video(&m, Path::new("C:/v/notes.txt"), Path::new("C:/tmp/p.jpg")), None);
+    assert_eq!(
+        preview_video(&m, Path::new("C:/v/ep4.mkv"), Path::new("C:/tmp/p.jpg")),
+        Some((1_300_000, true))
+    );
+    assert_eq!(
+        preview_video(&m, Path::new("C:/v/notes.txt"), Path::new("C:/tmp/p.jpg")),
+        None
+    );
 }
 
 /// yt-dlp, faked: records what it was asked for; "fail" in the link makes it fail.
@@ -291,55 +548,142 @@ struct Tube {
 }
 impl VideoSource for Tube {
     fn look(&self, _: &str) -> io::Result<LinkInfo> {
-        Ok(LinkInfo { title: "Rick".into(), length_ms: 212_000, picture: None, heights: vec![1080, 720] })
+        Ok(LinkInfo {
+            title: "Rick".into(),
+            length_ms: 212_000,
+            picture: None,
+            heights: vec![1080, 720],
+        })
     }
-    fn fetch(&self, url: &str, from: Option<u64>, to: Option<u64>, max_height: Option<u32>, out: &Path, progress: Progress) -> io::Result<()> {
-        self.asked.borrow_mut().push((url.into(), from, to, max_height, out.into()));
+    fn fetch(
+        &self,
+        url: &str,
+        from: Option<u64>,
+        to: Option<u64>,
+        max_height: Option<u32>,
+        out: &Path,
+        progress: Progress,
+    ) -> io::Result<()> {
+        self.asked
+            .borrow_mut()
+            .push((url.into(), from, to, max_height, out.into()));
         for n in [0, 50, 100] {
             if !progress(n) {
                 return Err(io::Error::new(io::ErrorKind::Interrupted, "stopped"));
             }
         }
-        if url.contains("fail") { Err(io::Error::other("HTTP 403")) } else { Ok(()) }
+        if url.contains("fail") {
+            Err(io::Error::other("HTTP 403"))
+        } else {
+            Ok(())
+        }
     }
 }
 
 fn link(url: &str) -> Link {
-    Link { url: url.into(), from_ms: Some(60_000), to_ms: Some(90_000), max_height: Some(720) }
+    Link {
+        url: url.into(),
+        from_ms: Some(60_000),
+        to_ms: Some(90_000),
+        max_height: Some(720),
+    }
 }
 
 /// DUB-16: a link project is listed at once as Downloading, downloads just its part, then is copied in like a file.
 #[test]
 fn a_link_downloads_its_part_then_imports_like_a_file() {
     let (disk, media, tube) = (Disk::default(), ffmpeg(), Tube::default());
-    let p = start_link_import(&disk, &media, &At(1_000), &mut Same(7), link("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), " Rick ").unwrap();
-    assert_eq!((p.name.as_str(), p.state), ("Rick", ProjectState::Downloading));
+    let p = start_link_import(
+        &disk,
+        &media,
+        &At(1_000),
+        &mut Same(7),
+        link("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+        " Rick ",
+    )
+    .unwrap();
+    assert_eq!(
+        (p.name.as_str(), p.state),
+        ("Rick", ProjectState::Downloading)
+    );
     assert_eq!(p.source, Path::new(&p.id).join("download.mp4"));
     assert!(needs_download(&p));
-    assert_eq!(list_projects(&disk, &[p.id.clone()]).unwrap()[0].state, ProjectState::Downloading);
-    assert_eq!(list_projects(&disk, &[]).unwrap()[0].state, ProjectState::Unfinished, "cut off when the app closed");
+    assert_eq!(
+        list_projects(&disk, &[p.id.clone()]).unwrap()[0].state,
+        ProjectState::Downloading
+    );
+    assert_eq!(
+        list_projects(&disk, &[]).unwrap()[0].state,
+        ProjectState::Unfinished,
+        "cut off when the app closed"
+    );
 
     let mut seen = vec![];
-    let got = download_link(&disk, &tube, &At(2_000), p.clone(), &mut |n| { seen.push(n); true }).unwrap();
+    let got = download_link(&disk, &tube, &At(2_000), p.clone(), &mut |n| {
+        seen.push(n);
+        true
+    })
+    .unwrap();
     assert_eq!(seen, vec![0, 50, 100]);
-    assert_eq!(tube.asked.borrow()[0], ("https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), Some(60_000), Some(90_000), Some(720), p.source.clone()), "the quality picked is downloaded (Jakub, 16 Dec)");
+    assert_eq!(
+        tube.asked.borrow()[0],
+        (
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(),
+            Some(60_000),
+            Some(90_000),
+            Some(720),
+            p.source.clone()
+        ),
+        "the quality picked is downloaded (Jakub, 16 Dec)"
+    );
     assert_eq!(got.state, ProjectState::Copying);
     let done = finish_import(&disk, &media, &At(3_000), got, &mut |_| {}).unwrap();
-    assert_eq!((done.state, done.video.clone()), (ProjectState::Ready, Path::new(&p.id).join("original.mp4")));
-    assert_eq!(disk.list().unwrap()[0].link, Some(link("https://www.youtube.com/watch?v=dQw4w9WgXcQ")));
+    assert_eq!(
+        (done.state, done.video.clone()),
+        (ProjectState::Ready, Path::new(&p.id).join("original.mp4"))
+    );
+    assert_eq!(
+        disk.list().unwrap()[0].link,
+        Some(link("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
+    );
 }
 
 #[test]
 fn a_failed_or_stopped_download_leaves_the_project_unfinished_to_try_again() {
     let (disk, media, tube) = (Disk::default(), ffmpeg(), Tube::default());
-    let p = start_link_import(&disk, &media, &At(1_000), &mut Same(7), link("https://www.youtube.com/watch?v=fail0000000"), "Clip").unwrap();
+    let p = start_link_import(
+        &disk,
+        &media,
+        &At(1_000),
+        &mut Same(7),
+        link("https://www.youtube.com/watch?v=fail0000000"),
+        "Clip",
+    )
+    .unwrap();
     let e = download_link(&disk, &tube, &At(5_000), p.clone(), &mut |_| true).unwrap_err();
     assert_eq!(e.to_string(), "HTTP 403");
-    assert_eq!((disk.list().unwrap()[0].state, disk.list().unwrap()[0].edited_ms), (ProjectState::Unfinished, 5_000));
-    let p2 = start_link_import(&disk, &media, &At(1_000), &mut Same(8), link("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), "Clip").unwrap();
+    assert_eq!(
+        (
+            disk.list().unwrap()[0].state,
+            disk.list().unwrap()[0].edited_ms
+        ),
+        (ProjectState::Unfinished, 5_000)
+    );
+    let p2 = start_link_import(
+        &disk,
+        &media,
+        &At(1_000),
+        &mut Same(8),
+        link("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+        "Clip",
+    )
+    .unwrap();
     let e = download_link(&disk, &tube, &At(5_000), p2, &mut |n| n < 50).unwrap_err();
     assert_eq!(e.kind(), io::ErrorKind::Interrupted);
-    assert!(start_link_import(&disk, &media, &At(1_000), &mut Same(9), link("x"), "  ").is_err(), "a name is needed");
+    assert!(
+        start_link_import(&disk, &media, &At(1_000), &mut Same(9), link("x"), "  ").is_err(),
+        "a name is needed"
+    );
     let file = Project { link: None, ..p };
     assert!(!needs_download(&file), "a picked file is never downloaded");
 }
@@ -348,36 +692,126 @@ fn a_failed_or_stopped_download_leaves_the_project_unfinished_to_try_again() {
 #[test]
 fn a_file_imported_with_from_and_to_plays_just_that_part() {
     let (disk, media) = (Disk::default(), ffmpeg());
-    let p = start_import_part(&disk, &media, &At(1), &mut Same(1), Path::new("a.mp4"), None, Some((60_000, 90_000))).unwrap();
+    let p = start_import_part(
+        &disk,
+        &media,
+        &At(1),
+        &mut Same(1),
+        Path::new("a.mp4"),
+        None,
+        Some((60_000, 90_000)),
+    )
+    .unwrap();
     let done = finish_import(&disk, &media, &At(2), p, &mut |_| {}).unwrap();
     assert_eq!(media.parts.borrow()[0], vec![(60_000, 90_000)]);
     assert_eq!(done.length_ms, Some(30_000));
-    assert_eq!(done.clip, Some(Clip { source_ms: 1_300_000, parts: vec![(60_000, 90_000)] }));
+    assert_eq!(
+        done.clip,
+        Some(Clip {
+            source_ms: 1_300_000,
+            parts: vec![(60_000, 90_000)]
+        })
+    );
     // Without a part, the whole video, and no clip kept.
-    let whole = start_import_part(&disk, &media, &At(1), &mut Same(2), Path::new("b.mp4"), None, None).unwrap();
+    let whole = start_import_part(
+        &disk,
+        &media,
+        &At(1),
+        &mut Same(2),
+        Path::new("b.mp4"),
+        None,
+        None,
+    )
+    .unwrap();
     let whole = finish_import(&disk, &media, &At(2), whole, &mut |_| {}).unwrap();
-    assert_eq!((media.parts.borrow()[1].clone(), whole.clip, whole.length_ms), (vec![(0, 1_300_000)], None, Some(1_300_000)));
+    assert_eq!(
+        (media.parts.borrow()[1].clone(), whole.clip, whole.length_ms),
+        (vec![(0, 1_300_000)], None, Some(1_300_000))
+    );
 }
 
 /// DUB-17: the clip can be changed later; the lines move with the video and the old copy is replaced.
 #[test]
 fn recut_makes_a_new_copy_of_the_parts_and_moves_the_lines() {
     let (disk, media) = (Disk::default(), ffmpeg());
-    let p = start_import(&disk, &media, &At(1), &mut Same(1), Path::new("a.mp4"), None).unwrap();
+    let p = start_import(
+        &disk,
+        &media,
+        &At(1),
+        &mut Same(1),
+        Path::new("a.mp4"),
+        None,
+    )
+    .unwrap();
     let p = finish_import(&disk, &media, &At(2), p, &mut |_| {}).unwrap();
-    let l = |id: &str, a: u64, b: u64| Line { id: id.into(), character: None, start_ms: a, end_ms: b, text: id.into() };
-    disk.save_script(&p.id, &Script { characters: vec![], lines: vec![l("a", 2_000, 4_000), l("b", 12_000, 18_000), l("c", 30_000, 32_000)] }).unwrap();
+    let l = |id: &str, a: u64, b: u64| Line {
+        id: id.into(),
+        character: None,
+        start_ms: a,
+        end_ms: b,
+        text: id.into(),
+    };
+    disk.save_script(
+        &p.id,
+        &Script {
+            characters: vec![],
+            lines: vec![
+                l("a", 2_000, 4_000),
+                l("b", 12_000, 18_000),
+                l("c", 30_000, 32_000),
+            ],
+        },
+    )
+    .unwrap();
     let mut seen = vec![];
-    let cut = recut(&disk, &media, &At(9), &p.id, &[(15_000, 40_000), (0, 5_000)], &mut |n| seen.push(n)).unwrap();
+    let cut = recut(
+        &disk,
+        &media,
+        &At(9),
+        &p.id,
+        &[(15_000, 40_000), (0, 5_000)],
+        &mut |n| seen.push(n),
+    )
+    .unwrap();
     assert_eq!(seen, vec![0, 40, 100]);
-    assert_eq!(media.parts.borrow().last().unwrap(), &vec![(0, 5_000), (15_000, 40_000)]);
+    assert_eq!(
+        media.parts.borrow().last().unwrap(),
+        &vec![(0, 5_000), (15_000, 40_000)]
+    );
     assert_eq!(*disk.swapped.borrow(), vec![p.id.clone()]);
     assert_eq!((cut.length_ms, cut.edited_ms), (Some(30_000), 9));
-    let lines: Vec<_> = disk.load_script(&p.id).unwrap().lines.into_iter().map(|l| (l.id, l.start_ms, l.end_ms)).collect();
-    assert_eq!(lines, vec![("a".into(), 2_000, 4_000), ("b".into(), 5_000, 8_000), ("c".into(), 20_000, 22_000)]);
+    let lines: Vec<_> = disk
+        .load_script(&p.id)
+        .unwrap()
+        .lines
+        .into_iter()
+        .map(|l| (l.id, l.start_ms, l.end_ms))
+        .collect();
+    assert_eq!(
+        lines,
+        vec![
+            ("a".into(), 2_000, 4_000),
+            ("b".into(), 5_000, 8_000),
+            ("c".into(), 20_000, 22_000)
+        ]
+    );
     // Back to the whole video: no clip.
-    let back = recut(&disk, &media, &At(10), &p.id, &[(0, 1_300_000)], &mut |_| {}).unwrap();
+    let back = recut(
+        &disk,
+        &media,
+        &At(10),
+        &p.id,
+        &[(0, 1_300_000)],
+        &mut |_| {},
+    )
+    .unwrap();
     assert_eq!((back.clip, back.length_ms), (None, Some(1_300_000)));
-    assert!(matches!(recut(&disk, &media, &At(10), &p.id, &[(0, 500)], &mut |_| {}), Err(RecutError::Parts(_))));
-    assert!(matches!(recut(&disk, &media, &At(10), "nope", &[(0, 5_000)], &mut |_| {}), Err(RecutError::Gone)));
+    assert!(matches!(
+        recut(&disk, &media, &At(10), &p.id, &[(0, 500)], &mut |_| {}),
+        Err(RecutError::Parts(_))
+    ));
+    assert!(matches!(
+        recut(&disk, &media, &At(10), "nope", &[(0, 5_000)], &mut |_| {}),
+        Err(RecutError::Gone)
+    ));
 }

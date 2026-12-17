@@ -43,12 +43,19 @@ mod tests {
         let old = p.join(OLD_ID);
         std::fs::create_dir_all(old.join("projects").join("a")).unwrap();
         std::fs::write(old.join("profile.json"), "{}").unwrap();
-        std::fs::write(old.join("projects-folder.txt"), old.join("projects").display().to_string()).unwrap();
+        std::fs::write(
+            old.join("projects-folder.txt"),
+            old.join("projects").display().to_string(),
+        )
+        .unwrap();
         assert!(carry_over(&p).unwrap());
         let new = p.join(ID);
         assert!(!old.exists());
         assert!(new.join("profile.json").exists() && new.join("projects").join("a").exists());
-        assert_eq!(std::fs::read_to_string(new.join("projects-folder.txt")).unwrap(), new.join("projects").display().to_string());
+        assert_eq!(
+            std::fs::read_to_string(new.join("projects-folder.txt")).unwrap(),
+            new.join("projects").display().to_string()
+        );
         let _ = std::fs::remove_dir_all(p);
     }
 
@@ -58,7 +65,10 @@ mod tests {
         std::fs::create_dir_all(p.join(OLD_ID)).unwrap();
         std::fs::write(p.join(OLD_ID).join("projects-folder.txt"), "D:\\Dubs").unwrap();
         assert!(carry_over(&p).unwrap());
-        assert_eq!(std::fs::read_to_string(p.join(ID).join("projects-folder.txt")).unwrap(), "D:\\Dubs");
+        assert_eq!(
+            std::fs::read_to_string(p.join(ID).join("projects-folder.txt")).unwrap(),
+            "D:\\Dubs"
+        );
         let _ = std::fs::remove_dir_all(p);
     }
 
@@ -71,7 +81,10 @@ mod tests {
         std::fs::write(p.join(ID).join("profile.json"), "new").unwrap();
         assert!(!carry_over(&p).unwrap());
         assert!(p.join(OLD_ID).exists());
-        assert_eq!(std::fs::read_to_string(p.join(ID).join("profile.json")).unwrap(), "new");
+        assert_eq!(
+            std::fs::read_to_string(p.join(ID).join("profile.json")).unwrap(),
+            "new"
+        );
         let _ = std::fs::remove_dir_all(p);
     }
 }

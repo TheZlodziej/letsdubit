@@ -47,6 +47,8 @@ export function ExportScreen({ project, exporter, picker, sharing = false }: Pro
   const [duck, setDuck] = useState(15);
   // Takes the original voices away completely under the takes (Jakub, 17 Dec 12:58).
   const [mute, setMute] = useState(false);
+  // The dubbed video, to watch once it's exported (Jakub, 17 Dec 21:26).
+  const [preview, setPreview] = useState<string | null>(null);
   const [folder, setFolder] = useState("");
   const [percent, setPercent] = useState<number | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -68,11 +70,12 @@ export function ExportScreen({ project, exporter, picker, sharing = false }: Pro
     if (f) setFolder(f);
   };
   const go = async () => {
-    setError(""); setSaved(null); setSent(false); setPercent(0);
+    setError(""); setSaved(null); setSent(false); setPreview(null); setPercent(0);
     try {
       const made = await exporter.run(project, { ...on, duckDb: duck, muteOriginal: mute, folder }, setPercent);
       setSaved(made);
       setSent(sharing && on.video);
+      if (on.video) setPreview((await exporter.preview?.(made)) ?? null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -104,6 +107,10 @@ export function ExportScreen({ project, exporter, picker, sharing = false }: Pro
             <input className="fld mono" aria-label="Export folder" readOnly value={folder} style={{ maxWidth: 420 }} />
             {picker && <button type="button" className="btn" disabled={busy} onClick={() => void change()}>Change</button>}
           </div>
+          {preview && <>
+            <div className="phd" style={{ marginTop: 12 }}><span>Preview</span></div>
+            <video className="export-preview" src={preview} controls aria-label="Dubbed video" />
+          </>}
         </main>
         <aside className="export-files">
           <div className="phd"><span>Files</span><span className="lbl mono files-total" style={{ fontWeight: 400 }}>{size(total)}</span></div>

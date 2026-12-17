@@ -24,7 +24,10 @@ pub trait Random {
 pub trait RelayConnector: Send + Sync + 'static {
     type Sender: FrameSender;
     type Receiver: FrameReceiver;
-    fn connect(&self, url: &str) -> impl Future<Output = io::Result<(Self::Sender, Self::Receiver)>> + Send;
+    fn connect(
+        &self,
+        url: &str,
+    ) -> impl Future<Output = io::Result<(Self::Sender, Self::Receiver)>> + Send;
 }
 
 pub trait FrameSender: Send + 'static {
@@ -95,7 +98,13 @@ pub trait Media {
     fn length_ms(&self, video: &Path) -> Option<u64>;
     /// Writes the playback copy of `parts` of the video (ms spans, in order, played one after
     /// another; the whole video is one part), calling `progress` with 0 to 100.
-    fn make_proxy(&self, video: &Path, out: &Path, parts: &[crate::clip::Span], progress: &mut dyn FnMut(u8)) -> io::Result<()>;
+    fn make_proxy(
+        &self,
+        video: &Path,
+        out: &Path,
+        parts: &[crate::clip::Span],
+        progress: &mut dyn FnMut(u8),
+    ) -> io::Result<()>;
     /// Writes one frame, at `at_ms`, as a small JPEG.
     fn picture(&self, video: &Path, at_ms: u64, out: &Path) -> io::Result<()>;
     /// Writes how loud the sound is: one byte (0 to 255) per 1/`per_second` s.
@@ -108,7 +117,15 @@ pub trait Media {
     }
     /// The dubbed video (DUB-13): `video`'s picture, its sound turned down by
     /// `gain_db` in `ducks` (silent when it is minus infinity), and each take (WAV) laid down at its time.
-    fn mix(&self, _video: &Path, _takes: &[(PathBuf, u64)], _ducks: &[(u64, u64)], _gain_db: f32, _out: &Path, _progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    fn mix(
+        &self,
+        _video: &Path,
+        _takes: &[(PathBuf, u64)],
+        _ducks: &[(u64, u64)],
+        _gain_db: f32,
+        _out: &Path,
+        _progress: &mut dyn FnMut(u8),
+    ) -> io::Result<()> {
         Err(io::Error::other("can't mix"))
     }
 }
@@ -129,7 +146,15 @@ pub trait VideoSource {
     fn look(&self, url: &str) -> io::Result<LinkInfo>;
     /// Downloads `from_ms` to `to_ms` (`None` = the start, the end) into `out` as MP4.
     /// Downloads From to To, at most `max_height` high (`None`: the best it has).
-    fn fetch(&self, url: &str, from_ms: Option<u64>, to_ms: Option<u64>, max_height: Option<u32>, out: &Path, progress: Progress) -> io::Result<()>;
+    fn fetch(
+        &self,
+        url: &str,
+        from_ms: Option<u64>,
+        to_ms: Option<u64>,
+        max_height: Option<u32>,
+        out: &Path,
+        progress: Progress,
+    ) -> io::Result<()>;
 }
 
 /// Progress callbacks return `false` to stop; the work then ends with `ErrorKind::Interrupted`.
@@ -138,19 +163,34 @@ pub type Progress<'a> = &'a mut dyn FnMut(u8) -> bool;
 /// Writes down what is said, word by word (whisper.cpp).
 pub trait SpeechToText {
     /// `language` is a code like "en"; `None` detects it.
-    fn words(&self, wav: &Path, language: Option<&str>, progress: Progress) -> io::Result<Vec<crate::detect::Word>>;
+    fn words(
+        &self,
+        wav: &Path,
+        language: Option<&str>,
+        progress: Progress,
+    ) -> io::Result<Vec<crate::detect::Word>>;
 }
 
 /// Tells the voices apart (speaker diarization).
 pub trait Speakers {
     /// `count` is how many voices there are, when the host knows.
-    fn turns(&self, wav: &Path, count: Option<u32>, progress: Progress) -> io::Result<Vec<crate::detect::Turn>>;
+    fn turns(
+        &self,
+        wav: &Path,
+        count: Option<u32>,
+        progress: Progress,
+    ) -> io::Result<Vec<crate::detect::Turn>>;
 }
 
 /// Fetches files from the internet.
 pub trait Downloader {
     /// Downloads `url` into `out`; `progress(done, total)` returns `false` to stop.
-    fn fetch(&self, url: &str, out: &Path, progress: &mut dyn FnMut(u64, u64) -> bool) -> io::Result<()>;
+    fn fetch(
+        &self,
+        url: &str,
+        out: &Path,
+        progress: &mut dyn FnMut(u64, u64) -> bool,
+    ) -> io::Result<()>;
     /// Unpacks a .zip or .tar.* archive into `dir`.
     fn unpack(&self, archive: &Path, dir: &Path) -> io::Result<()>;
 }

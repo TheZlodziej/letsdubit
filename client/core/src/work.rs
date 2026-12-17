@@ -3,7 +3,7 @@
 use crate::ports::Progress;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 /// What the work reads and writes while it runs.
@@ -30,7 +30,10 @@ impl Watch {
 /// ten times a second. When `progress` returns false, `work` sees
 /// [`Watch::stopped`] and this returns `Interrupted` at once, without waiting
 /// for work that can't stop halfway.
-pub fn watched<T: Send + 'static>(work: impl FnOnce(Watch) -> io::Result<T> + Send + 'static, progress: Progress) -> io::Result<T> {
+pub fn watched<T: Send + 'static>(
+    work: impl FnOnce(Watch) -> io::Result<T> + Send + 'static,
+    progress: Progress,
+) -> io::Result<T> {
     let watch = Watch::default();
     let (tx, rx) = mpsc::channel();
     let w = watch.clone();
@@ -50,7 +53,9 @@ pub fn watched<T: Send + 'static>(work: impl FnOnce(Watch) -> io::Result<T> + Se
         match rx.recv_timeout(Duration::from_millis(100)) {
             Ok(done) => return done,
             Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => return Err(io::Error::other("the work ended without an answer")),
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return Err(io::Error::other("the work ended without an answer"));
+            }
         }
     }
 }

@@ -1,11 +1,18 @@
 //! DUB-4 AC2: profile rules, checked against the same cases as the UI.
 
-use letsdubit_core::profile::{check_name, check_relay, check_web, join_link, Profile, ProfileError, RelayError, Theme, WebError};
+use letsdubit_core::profile::{
+    Profile, ProfileError, RelayError, Theme, WebError, check_name, check_relay, check_web,
+    join_link,
+};
 use letsdubit_protocol::NameError;
 use serde_json::Value;
 
 fn cases() -> Value {
-    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/profile-cases.json")).unwrap();
+    let text = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/profile-cases.json"
+    ))
+    .unwrap();
     serde_json::from_str(&text).unwrap()
 }
 
@@ -44,7 +51,12 @@ fn relays_follow_the_shared_cases() {
 fn join_links_follow_the_shared_cases() {
     for c in cases()["links"].as_array().unwrap() {
         assert_eq!(
-            join_link(c["relay"].as_str().unwrap(), c["web"].as_str().unwrap(), c["code"].as_str().unwrap()).as_deref(),
+            join_link(
+                c["relay"].as_str().unwrap(),
+                c["web"].as_str().unwrap(),
+                c["code"].as_str().unwrap()
+            )
+            .as_deref(),
             c["link"].as_str(),
             "{c}"
         );
@@ -53,10 +65,27 @@ fn join_links_follow_the_shared_cases() {
 
 #[test]
 fn a_profile_is_built_from_checked_fields() {
-    let p = Profile::new(" Jakub ", " wss://dub.example.net/relay ", "", Theme::System, "install-1".into()).unwrap();
-    assert_eq!((p.name.as_str(), p.relay_url.as_str()), ("Jakub", "wss://dub.example.net/relay"));
+    let p = Profile::new(
+        " Jakub ",
+        " wss://dub.example.net/relay ",
+        "",
+        Theme::System,
+        "install-1".into(),
+    )
+    .unwrap();
+    assert_eq!(
+        (p.name.as_str(), p.relay_url.as_str()),
+        ("Jakub", "wss://dub.example.net/relay")
+    );
     let bad = Profile::new("", "https://x", "ws://x", Theme::Dark, "install-1".into()).unwrap_err();
-    assert_eq!(bad, ProfileError { name: Some(NameError::Empty), relay: Some(RelayError::Scheme), web: Some(WebError::Scheme) });
+    assert_eq!(
+        bad,
+        ProfileError {
+            name: Some(NameError::Empty),
+            relay: Some(RelayError::Scheme),
+            web: Some(WebError::Scheme)
+        }
+    );
 }
 
 /// Jakub: Copy browser link's base is a setting (dev builds fill in the web app's address).
@@ -78,5 +107,10 @@ fn a_profile_needs_no_relay_address() {
     let p = Profile::new("Jakub", "", "", Theme::System, "install-1".into()).unwrap();
     assert_eq!(p.relay_url, "");
     // A relay typed in must still be right.
-    assert_eq!(Profile::new("Jakub", "http://x", "", Theme::System, "i".into()).unwrap_err().relay, Some(RelayError::Scheme));
+    assert_eq!(
+        Profile::new("Jakub", "http://x", "", Theme::System, "i".into())
+            .unwrap_err()
+            .relay,
+        Some(RelayError::Scheme)
+    );
 }

@@ -2,7 +2,7 @@
 //! the theme, and a random computer ID made on first launch.
 
 use crate::ports::{ProfileStore, Random};
-use letsdubit_protocol::{display_code, validate_name, NameError};
+use letsdubit_protocol::{NameError, display_code, validate_name};
 use std::io;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,7 +126,10 @@ pub fn join_link(relay_url: &str, web_url: &str, code: &str) -> Option<String> {
     }
     let url = relay_url.trim();
     let (secure, rest) = split_scheme(url).unwrap_or((true, url));
-    let (host, path) = rest.split_once('/').map(|(h, p)| (h, format!("/{p}"))).unwrap_or((rest, String::new()));
+    let (host, path) = rest
+        .split_once('/')
+        .map(|(h, p)| (h, format!("/{p}")))
+        .unwrap_or((rest, String::new()));
     let path = path.trim_end_matches('/').strip_suffix("/relay")?;
     let scheme = if secure { "https" } else { "http" };
     Some(format!("{scheme}://{host}{path}/j/{code}"))
@@ -139,16 +142,43 @@ pub fn new_install_id(random: &mut impl Random) -> String {
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
     let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
-    format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..])
+    format!(
+        "{}-{}-{}-{}-{}",
+        &h[..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..]
+    )
 }
 
 impl Profile {
-    pub fn new(name: &str, relay_url: &str, web_url: &str, theme: Theme, install_id: String) -> Result<Self, ProfileError> {
+    pub fn new(
+        name: &str,
+        relay_url: &str,
+        web_url: &str,
+        theme: Theme,
+        install_id: String,
+    ) -> Result<Self, ProfileError> {
         // No relay yet is fine (the setup wizard doesn't ask); one typed in must be right.
-        let relay = if relay_url.trim().is_empty() { Ok(String::new()) } else { check_relay(relay_url) };
+        let relay = if relay_url.trim().is_empty() {
+            Ok(String::new())
+        } else {
+            check_relay(relay_url)
+        };
         match (check_name(name), relay, check_web(web_url)) {
-            (Ok(name), Ok(relay_url), Ok(web_url)) => Ok(Self { name, relay_url, web_url, theme, install_id }),
-            (n, r, w) => Err(ProfileError { name: n.err(), relay: r.err(), web: w.err() }),
+            (Ok(name), Ok(relay_url), Ok(web_url)) => Ok(Self {
+                name,
+                relay_url,
+                web_url,
+                theme,
+                install_id,
+            }),
+            (n, r, w) => Err(ProfileError {
+                name: n.err(),
+                relay: r.err(),
+                web: w.err(),
+            }),
         }
     }
 }
@@ -172,13 +202,17 @@ pub fn save_profile(
         Some(p) => p.install_id,
         None => new_install_id(random),
     };
-    let profile = Profile::new(name, relay_url, web_url, theme, install_id).map_err(SaveError::Invalid)?;
+    let profile =
+        Profile::new(name, relay_url, web_url, theme, install_id).map_err(SaveError::Invalid)?;
     store.save(&profile).map_err(SaveError::Io)?;
     Ok(profile)
 }
 
 /// Gives this computer a fresh ID (Settings, Regenerate); the rest stays.
-pub fn new_computer_id(store: &impl ProfileStore, random: &mut impl Random) -> Result<Profile, SaveError> {
+pub fn new_computer_id(
+    store: &impl ProfileStore,
+    random: &mut impl Random,
+) -> Result<Profile, SaveError> {
     let mut profile = store
         .load()
         .map_err(SaveError::Io)?
@@ -214,25 +248,58 @@ mod tests {
     #[test]
     fn first_save_makes_a_computer_id_and_later_saves_keep_it() {
         let store = Memory(RefCell::new(None));
-        let p = save_profile(&store, &mut Fixed(0xab), "Jakub", "ws://localhost:7777", "", Theme::System).unwrap();
+        let p = save_profile(
+            &store,
+            &mut Fixed(0xab),
+            "Jakub",
+            "ws://localhost:7777",
+            "",
+            Theme::System,
+        )
+        .unwrap();
         assert_eq!(p.install_id, "abababab-abab-4bab-abab-abababababab");
-        let p = save_profile(&store, &mut Fixed(0x01), "Kuba", "ws://localhost:7777", "", Theme::Dark).unwrap();
-        assert_eq!((p.name.as_str(), p.install_id.as_str()), ("Kuba", "abababab-abab-4bab-abab-abababababab"));
+        let p = save_profile(
+            &store,
+            &mut Fixed(0x01),
+            "Kuba",
+            "ws://localhost:7777",
+            "",
+            Theme::Dark,
+        )
+        .unwrap();
+        assert_eq!(
+            (p.name.as_str(), p.install_id.as_str()),
+            ("Kuba", "abababab-abab-4bab-abab-abababababab")
+        );
     }
 
     #[test]
     fn regenerate_gives_a_new_computer_id_and_keeps_the_rest() {
         let store = Memory(RefCell::new(None));
-        save_profile(&store, &mut Fixed(0xab), "Jakub", "ws://localhost:7777", "", Theme::Dark).unwrap();
+        save_profile(
+            &store,
+            &mut Fixed(0xab),
+            "Jakub",
+            "ws://localhost:7777",
+            "",
+            Theme::Dark,
+        )
+        .unwrap();
         let p = new_computer_id(&store, &mut Fixed(0x12)).unwrap();
-        assert_eq!((p.name.as_str(), p.install_id.as_str(), p.theme), ("Jakub", "12121212-1212-4212-9212-121212121212", Theme::Dark));
+        assert_eq!(
+            (p.name.as_str(), p.install_id.as_str(), p.theme),
+            ("Jakub", "12121212-1212-4212-9212-121212121212", Theme::Dark)
+        );
         assert_eq!(store.load().unwrap(), Some(p));
     }
 
     #[test]
     fn an_invalid_profile_is_not_saved() {
         let store = Memory(RefCell::new(None));
-        assert!(matches!(save_profile(&store, &mut Fixed(1), "", "ws://x", "", Theme::System), Err(SaveError::Invalid(_))));
+        assert!(matches!(
+            save_profile(&store, &mut Fixed(1), "", "ws://x", "", Theme::System),
+            Err(SaveError::Invalid(_))
+        ));
         assert_eq!(store.load().unwrap(), None);
     }
 }

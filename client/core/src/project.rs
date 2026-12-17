@@ -1,6 +1,6 @@
 //! Projects: a video the host imported, with its playback copy (the proxy).
 
-use crate::clip::{check_parts, move_lines, playback_ms, Clip, ClipError, Span};
+use crate::clip::{Clip, ClipError, Span, check_parts, move_lines, playback_ms};
 use crate::ports::{Clock, Media, ProjectStore, Random, VideoSource};
 use crate::profile::new_install_id;
 use std::io;
@@ -87,9 +87,19 @@ pub enum RenameError {
 }
 
 /// Renames a project (any state; a copy in progress keeps the new name).
-pub fn rename_project(store: &impl ProjectStore, clock: &impl Clock, id: &str, raw: &str) -> Result<Project, RenameError> {
+pub fn rename_project(
+    store: &impl ProjectStore,
+    clock: &impl Clock,
+    id: &str,
+    raw: &str,
+) -> Result<Project, RenameError> {
     let name = check_project_name(raw).map_err(RenameError::Name)?;
-    let mut p = store.list().map_err(RenameError::Io)?.into_iter().find(|p| p.id == id).ok_or(RenameError::Gone)?;
+    let mut p = store
+        .list()
+        .map_err(RenameError::Io)?
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or(RenameError::Gone)?;
     p.name = name;
     p.edited_ms = clock.now_ms();
     store.save(&p).map_err(RenameError::Io)?;
@@ -99,8 +109,15 @@ pub fn rename_project(store: &impl ProjectStore, clock: &impl Clock, id: &str, r
 /// "C:/videos/space-pirates-ep4.mkv" gives "space-pirates-ep4".
 /// A long name is cut to 80 characters, ending with "…", so it passes `check_project_name`.
 pub fn name_from_file(path: &Path) -> String {
-    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let one: String = stem.split(|c: char| c.is_control() || c.is_whitespace()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let one: String = stem
+        .split(|c: char| c.is_control() || c.is_whitespace())
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
     if one.chars().count() <= PROJECT_NAME_MAX {
         one
     } else {
@@ -121,7 +138,10 @@ pub fn start_import_part(
 ) -> Result<Project, ImportError> {
     let mut p = start_import(store, media, clock, random, source, name)?;
     if let Some(part) = part {
-        p.clip = Some(Clip { source_ms: 0, parts: vec![part] });
+        p.clip = Some(Clip {
+            source_ms: 0,
+            parts: vec![part],
+        });
         store.save(&p).map_err(ImportError::Io)?;
     }
     Ok(p)
@@ -198,15 +218,34 @@ pub fn needs_download(p: &Project) -> bool {
 
 /// Downloads a linked project's part (slow: run it off the UI). Gives the project ready for
 /// `finish_import`, or saves it as Unfinished when the download fails or is stopped.
-pub fn download_link(store: &impl ProjectStore, source: &impl VideoSource, clock: &impl Clock, mut p: Project, progress: crate::ports::Progress) -> io::Result<Project> {
-    let link = p.link.clone().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "not a linked project"))?;
+pub fn download_link(
+    store: &impl ProjectStore,
+    source: &impl VideoSource,
+    clock: &impl Clock,
+    mut p: Project,
+    progress: crate::ports::Progress,
+) -> io::Result<Project> {
+    let link = p
+        .link
+        .clone()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "not a linked project"))?;
     p.state = ProjectState::Downloading;
     keep_saved_name(store, &mut p)?;
     store.save(&p)?;
-    let got = source.fetch(&link.url, link.from_ms, link.to_ms, link.max_height, &p.source, progress);
+    let got = source.fetch(
+        &link.url,
+        link.from_ms,
+        link.to_ms,
+        link.max_height,
+        &p.source,
+        progress,
+    );
     keep_saved_name(store, &mut p)?;
     match got {
-        Ok(()) => Ok(Project { state: ProjectState::Copying, ..p }),
+        Ok(()) => Ok(Project {
+            state: ProjectState::Copying,
+            ..p
+        }),
         Err(e) => {
             let _ = std::fs::remove_file(&p.source);
             p.state = ProjectState::Unfinished;
@@ -231,7 +270,11 @@ pub fn finish_import(
     // Try again after the copy was made (cut off while finding lines): the picked file may be
     // gone, and a download is deleted once copied in, so keep the copy the project has.
     let copied = !p.video.as_os_str().is_empty() && media.length_ms(&p.video).is_some();
-    let video = if copied { Ok(p.video.clone()) } else { store.copy_in(&p.id, &p.source) };
+    let video = if copied {
+        Ok(p.video.clone())
+    } else {
+        store.copy_in(&p.id, &p.source)
+    };
     let done = match video {
         Err(_) => None,
         Ok(video) => {
@@ -241,15 +284,28 @@ pub fn finish_import(
                 Some(len) => {
                     // The part picked at import, when it fits the video; else all of it.
                     let whole = vec![(0, len)];
-                    let parts = p.clip.as_ref().and_then(|c| check_parts(&c.parts, len).ok()).unwrap_or_else(|| whole.clone());
-                    p.clip = (parts != whole).then(|| Clip { source_ms: len, parts: parts.clone() });
+                    let parts = p
+                        .clip
+                        .as_ref()
+                        .and_then(|c| check_parts(&c.parts, len).ok())
+                        .unwrap_or_else(|| whole.clone());
+                    p.clip = (parts != whole).then(|| Clip {
+                        source_ms: len,
+                        parts: parts.clone(),
+                    });
                     p.length_ms = Some(playback_ms(&parts));
-                    media.make_proxy(&p.video, &store.proxy_path(&p.id), &parts, progress).ok()
+                    media
+                        .make_proxy(&p.video, &store.proxy_path(&p.id), &parts, progress)
+                        .ok()
                 }
             }
         }
     };
-    p.state = if done.is_some() { ProjectState::Ready } else { ProjectState::Unreadable };
+    p.state = if done.is_some() {
+        ProjectState::Ready
+    } else {
+        ProjectState::Unreadable
+    };
     // A download is only needed until it's copied in.
     if done.is_some() && p.link.is_some() {
         let _ = std::fs::remove_file(&p.source);
@@ -270,15 +326,28 @@ pub enum RetryError {
 }
 
 /// The project to copy again, marked as copying (hand it to `finish_import`).
-pub fn retry_import(store: &impl ProjectStore, media: &impl Media, running: &[String], id: &str) -> Result<Project, RetryError> {
+pub fn retry_import(
+    store: &impl ProjectStore,
+    media: &impl Media,
+    running: &[String],
+    id: &str,
+) -> Result<Project, RetryError> {
     if !media.available() {
         return Err(RetryError::MediaMissing);
     }
     if running.iter().any(|r| r == id) {
         return Err(RetryError::Running);
     }
-    let p = store.list().map_err(RetryError::Io)?.into_iter().find(|p| p.id == id).ok_or(RetryError::Gone)?;
-    Ok(Project { state: ProjectState::Copying, ..p })
+    let p = store
+        .list()
+        .map_err(RetryError::Io)?
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or(RetryError::Gone)?;
+    Ok(Project {
+        state: ProjectState::Copying,
+        ..p
+    })
 }
 
 /// The name may have been changed (Rename) since `p` was read.
@@ -293,7 +362,11 @@ fn keep_saved_name(store: &impl ProjectStore, p: &mut Project) -> io::Result<()>
 pub fn list_projects(store: &impl ProjectStore, running: &[String]) -> io::Result<Vec<Project>> {
     let mut list = store.list()?;
     for p in &mut list {
-        if matches!(p.state, ProjectState::Downloading | ProjectState::Copying | ProjectState::Finding) && !running.contains(&p.id) {
+        if matches!(
+            p.state,
+            ProjectState::Downloading | ProjectState::Copying | ProjectState::Finding
+        ) && !running.contains(&p.id)
+        {
             p.state = ProjectState::Unfinished;
         }
     }
@@ -308,12 +381,20 @@ pub fn remove_project(store: &impl ProjectStore, id: &str) -> io::Result<()> {
 /// Loudness bytes per second of video in `waveform.bin`.
 pub const WAVEFORM_PER_SECOND: u32 = 50;
 
-fn cached(store: &impl ProjectStore, id: &str, name: &str, make: impl FnOnce(&Path, &Path) -> io::Result<()>) -> io::Result<PathBuf> {
+fn cached(
+    store: &impl ProjectStore,
+    id: &str,
+    name: &str,
+    make: impl FnOnce(&Path, &Path) -> io::Result<()>,
+) -> io::Result<PathBuf> {
     let out = store.cache_path(id, name);
     if !out.exists() {
         let proxy = store.proxy_path(id);
         if !proxy.exists() {
-            return Err(io::Error::new(io::ErrorKind::NotFound, "the playback copy is missing"));
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "the playback copy is missing",
+            ));
         }
         make(&proxy, &out)?;
     }
@@ -321,9 +402,19 @@ fn cached(store: &impl ProjectStore, id: &str, name: &str, make: impl FnOnce(&Pa
 }
 
 /// A frame from the start of the video, made once (1 s in, past fade-ins, unless the video is shorter).
-pub fn project_picture(store: &impl ProjectStore, media: &impl Media, p: &Project) -> io::Result<PathBuf> {
-    let at = if p.length_ms.unwrap_or(0) > 2000 { 1000 } else { 0 };
-    cached(store, &p.id, "picture.jpg", |v, out| media.picture(v, at, out))
+pub fn project_picture(
+    store: &impl ProjectStore,
+    media: &impl Media,
+    p: &Project,
+) -> io::Result<PathBuf> {
+    let at = if p.length_ms.unwrap_or(0) > 2000 {
+        1000
+    } else {
+        0
+    };
+    cached(store, &p.id, "picture.jpg", |v, out| {
+        media.picture(v, at, out)
+    })
 }
 
 /// A look at a video before it becomes a project: its length and a picture
@@ -335,8 +426,14 @@ pub fn preview_video(media: &impl Media, video: &Path, out: &Path) -> Option<(u6
 }
 
 /// The sound's loudness, made once: `WAVEFORM_PER_SECOND` bytes per second.
-pub fn project_waveform(store: &impl ProjectStore, media: &impl Media, id: &str) -> io::Result<PathBuf> {
-    cached(store, id, "waveform.bin", |v, out| media.waveform(v, WAVEFORM_PER_SECOND, out))
+pub fn project_waveform(
+    store: &impl ProjectStore,
+    media: &impl Media,
+    id: &str,
+) -> io::Result<PathBuf> {
+    cached(store, id, "waveform.bin", |v, out| {
+        media.waveform(v, WAVEFORM_PER_SECOND, out)
+    })
 }
 
 #[derive(Debug)]
@@ -358,18 +455,33 @@ pub fn recut(
     parts: &[Span],
     progress: &mut dyn FnMut(u8),
 ) -> Result<Project, RecutError> {
-    let mut p = store.list().map_err(RecutError::Io)?.into_iter().find(|p| p.id == id).ok_or(RecutError::Gone)?;
+    let mut p = store
+        .list()
+        .map_err(RecutError::Io)?
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or(RecutError::Gone)?;
     let source_ms = media.length_ms(&p.video).ok_or(RecutError::VideoMissing)?;
     let whole = vec![(0, source_ms)];
-    let old = p.clip.as_ref().map_or_else(|| whole.clone(), |c| c.parts.clone());
+    let old = p
+        .clip
+        .as_ref()
+        .map_or_else(|| whole.clone(), |c| c.parts.clone());
     let new = check_parts(parts, source_ms).map_err(RecutError::Parts)?;
     let proxy = store.proxy_path(id);
     let tmp = proxy.with_extension("new.mp4");
-    media.make_proxy(&p.video, &tmp, &new, progress).map_err(RecutError::Io)?;
+    media
+        .make_proxy(&p.video, &tmp, &new, progress)
+        .map_err(RecutError::Io)?;
     let script = store.load_script(id).map_err(RecutError::Io)?;
     store.swap_proxy(id, &tmp).map_err(RecutError::Io)?;
-    store.save_script(id, &move_lines(&script, &old, &new)).map_err(RecutError::Io)?;
-    p.clip = (new != whole).then(|| Clip { source_ms, parts: new.clone() });
+    store
+        .save_script(id, &move_lines(&script, &old, &new))
+        .map_err(RecutError::Io)?;
+    p.clip = (new != whole).then(|| Clip {
+        source_ms,
+        parts: new.clone(),
+    });
     p.length_ms = Some(playback_ms(&new));
     p.edited_ms = clock.now_ms();
     store.save(&p).map_err(RecutError::Io)?;
