@@ -165,9 +165,11 @@ describe("Line editor (DUB-8)", () => {
     expect((tag.querySelector(".menu-swatch") as HTMLElement).style.background).toBe("var(--ink-grey)");
     // "apply this rule to any popup/confirm dialog that mentions a character" (Jakub, 17 Dec 12:40).
     const vela = [...ask.querySelectorAll(".role-tag:not([data-role])")] as HTMLElement[];
-    expect(vela.map((t) => t.textContent)).toEqual(["Vela", "Vela"]);
-    expect(ask.querySelector("h2")!.contains(vela[0])).toBe(true);
-    expect((vela[1].querySelector(".menu-swatch") as HTMLElement).style.background).not.toBe("");
+    expect(vela.map((t) => t.textContent)).toEqual(["Vela"]);
+    expect((vela[0].querySelector(".menu-swatch") as HTMLElement).style.background).not.toBe("");
+    // "Do not apply that ... rules to dialog/popup titles. Only the content." (Jakub, 17 Dec 12:44)
+    expect(ask.querySelector("h2")!.querySelector(".role-tag")).toBeNull();
+    expect(ask.querySelector("h2")!.textContent).toBe("Remove Vela?");
     fireEvent.click(within(ask).getByRole("button", { name: "Remove character" }));
     expect(chars().map((c) => c.textContent)).toEqual(["1Bolt"]);
     expect(lines()[0].textContent).toContain("Unassigned");
