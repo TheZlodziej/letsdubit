@@ -320,6 +320,10 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     let (project_name, length_ms) = (j.project.name.clone(), j.project.length_ms.unwrap_or(0));
     let (store, shown) = (state.store(), j.project.clone());
     let to = target(&state.data, Path::new(&options.folder), &folder_name(&j.project.name, local_ms(offset_min)), options.replace.as_deref()).map_err(|e| format!("Couldn't replace the last export: {e}"))?;
+    // Exporting again: the players can't download the last one meanwhile (Jakub, 17 Dec 23:54).
+    if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
+        state.host.act(|h| h.withdraw_result());
+    }
     let dir = tauri::async_runtime::spawn_blocking(move || run(&a, j, &id, &options, to))
         .await
         .map_err(|e| e.to_string())?

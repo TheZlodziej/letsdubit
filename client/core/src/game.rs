@@ -71,4 +71,7 @@ pub enum GameMessage {
     /// with this file id, named `name`; the subtitles come along to watch it
     /// with (DUB-14, Jakub 17 Dec 22:14).
     Result { file_id: u64, pieces: u32, name: String, srt: String, vtt: String },
+    /// Host to all players: the host is exporting again; the last result, and any of it still on its way, is gone
+    /// until the new one comes (Jakub, 17 Dec 23:54).
+    ResultWithdrawn,
 }

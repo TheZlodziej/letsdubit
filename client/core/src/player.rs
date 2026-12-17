@@ -335,6 +335,11 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             self.incoming.insert(file_id, Incoming::Result { name, srt, vtt, pieces: None });
                             self.result = Some((file_id, 0, pieces));
                         }
+                        Some(GameMessage::ResultWithdrawn) => {
+                            if let Some((old, ..)) = self.result.take() {
+                                self.incoming.remove(&old);
+                            }
+                        }
                         _ => {}
                     },
                     Ok(Payload::Chunk(c)) => self.piece(c),

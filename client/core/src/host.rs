@@ -240,6 +240,16 @@ impl<C: Codec> HostSession<C> {
         peers.into_iter().flat_map(|p| self.result_to(p)).collect()
     }
 
+    /// Exporting again (Jakub, 17 Dec 23:54): nobody can download the last result meanwhile, and whoever was
+    /// getting it stops.
+    pub fn withdraw_result(&mut self) -> Vec<Effect> {
+        if self.result.take().is_none() || self.status != Status::Open {
+            return vec![];
+        }
+        let msg = Payload::Message(self.codec.encode(&GameMessage::ResultWithdrawn)).encode();
+        self.players.iter().filter(|p| p.connected).map(|p| Effect::Send(ClientFrame::Send { to: Route::Peer(p.peer), payload: msg.clone() })).collect()
+    }
+
     fn result_to(&mut self, peer: u32) -> Vec<Effect> {
         let Some(r) = self.result.clone() else { return vec![] };
         let file_id = self.next_file;

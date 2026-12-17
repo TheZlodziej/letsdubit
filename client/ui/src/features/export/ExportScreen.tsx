@@ -86,7 +86,9 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
       setSaved(made);
       setSavedIn(folder);
       setSent(sharing);
-      if (on.video) setPreview((await exporter.preview?.(made)) ?? null);
+      // A new address each export, or the webview plays what it kept of the last one (Jakub, 17 Dec 23:54).
+      const url = on.video ? (await exporter.preview?.(made)) ?? null : null;
+      setPreview(url && `${url}${url.includes("?") ? "&" : "?"}v=${Date.now()}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
