@@ -42,6 +42,14 @@ describe("Title bar Back (DUB-28)", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
   });
 
+  it("the arrows have their own room, so the title's drag area never lies under them (Jakub, 17 Dec 02:24)", () => {
+    // In my copy, pressing the middle of Back landed on the title (a window drag area) overlapping it.
+    expect(css).toMatch(/\.titlebar-back\{[^}]*width:88px/);
+    expect(css).not.toMatch(/\.titlebar-back\{[^}]*overflow:visible/);
+    // The title stays centred in the window.
+    expect(css).toMatch(/\.titlebar-title\{[^}]*margin-right:88px/);
+  });
+
   it("hovering shows where it goes, in the bar and as its tooltip", async () => {
     render(<App platform={desktop().platform} />);
     await h1("Projects");
