@@ -168,6 +168,26 @@ describe("Export (DUB-13)", () => {
     expect(exporter.previewed).toEqual(["D:\\Dubbing\\Space Pirates 2026-12-16"]);
   });
 
+  // Jakub, 17 Dec 22:24: a fresh start every game; only rejoining a running round brings takes back.
+  it("each game in a party starts clean: the takes from the last one are cleared, without asking", async () => {
+    const d = hostingDesktop(JAKUB, "online");
+    const takes = new FakeTakes();
+    d.projects.rows = [{ id: "a", name: "Space Pirates", lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null }];
+    d.projects.scripts.a = { characters: [{ id: "v", name: "Vela", colour: "#A98BFF" }], lines: [{ id: "1", character: "v", startMs: 0, endMs: 1000, text: "Hi" }] };
+    takes.lines.a = [{ id: "1", startMs: 0, endMs: 1000 }];
+    takes.seed("a", "1", "kept", 0);
+    render(<App platform={{ ...d.platform, takes, mic: new FakeMic(), exporter: new FakeExport() }} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await choose(() => screen.getByLabelText("Project"), "a");
+    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [], cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 1 }] }));
+    const go = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
+    await waitFor(() => expect(go.disabled).toBe(false));
+    fireEvent.click(go);
+    await waitFor(() => expect(d.host.recordingStarts).toBe(1));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(takes.calls).toContain("clear");
+  });
+
   it("dubbing alone, Finish opens Export for that project", async () => {
     const d = desktop();
     const takes = new FakeTakes();
