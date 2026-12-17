@@ -534,8 +534,8 @@ describe("Line editor feedback, round 5 (Jakub, 15 Dec)", () => {
     fireEvent.click(lines()[0]);
     const pick = within(form()).getByLabelText("Character") as HTMLSelectElement;
     expect(pick.closest("[style*='max-width']")).toBeNull();
-    expect(pick.style.color).toBe("rgb(146, 112, 237)");
-    expect([...pick.options].map((o) => o.style.color)).toEqual(["var(--text)", "rgb(146, 112, 237)", "rgb(230, 87, 159)"]);
+    // DUB-29 (Jakub, 17 Dec 03:39): only the square is coloured, not the names.
+    expect(pick.style.color).toBe("");
     expect((pick.parentElement as HTMLElement).style.getPropertyValue("--c")).toBe(SCRIPT.characters[0].colour);
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\.who-pick select\{[^}]*width:100%/);
