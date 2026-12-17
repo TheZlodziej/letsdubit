@@ -661,8 +661,11 @@ describe("Feedback, 15 Dec afternoon (Jakub)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove 3 lines" }));
     // "if you remove more than 1 line at a time, show a confirmation dialog" (Jakub, 17 Dec 12:43).
     const ask = screen.getByRole("alertdialog", { name: "Remove 3 lines?" });
-    expect(within(ask).getByRole("list", { name: "Lines to remove" }).querySelectorAll("[data-hit]")).toHaveLength(3);
-    expect(ask.querySelector("[data-hit] .hit-who .role-tag")!.textContent).toBe("Vela");
+    // "Do not show what lines will be removed. Just say that you are about to remove X lines." (Jakub, 17 Dec 12:49)
+    expect(within(ask).queryByRole("list")).toBeNull();
+    expect(ask.querySelector("[data-hit]")).toBeNull();
+    expect(ask.querySelector(".dialog-p")!.textContent).toBe("You're about to remove 3 lines.");
+    expect(ask.classList.contains("dialog-wide")).toBe(false);
     fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
     expect(lines()).toHaveLength(3);
     fireEvent.click(screen.getByRole("button", { name: "Remove 3 lines" }));
