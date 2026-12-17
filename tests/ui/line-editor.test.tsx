@@ -1018,3 +1018,48 @@ describe("Picking a row keeps the ticks (DUB-29)", () => {
     expect(chars().map((c) => c.hasAttribute("data-ticked"))).toEqual([true, false]);
   });
 });
+
+// Jakub, 17 Dec 14:57: "when selecting multiple lines in lines editor on the list you should be able to merge them
+// with right click (Merge selected) or do Merge with next line too".
+describe("Merging from a line's right-click menu (DUB-29)", () => {
+  const items = () => within(screen.getByRole("menu", { name: "Line actions" })).getAllByRole("menuitem").map((m) => m.textContent);
+
+  it("with lines ticked: Merge selected merges the ticked lines", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(screen.getByLabelText("Tick line 1"));
+    fireEvent.click(screen.getByLabelText("Tick line 2"));
+    fireEvent.contextMenu(lines()[1]);
+    expect(items()).toEqual(["Move to", "Merge selected", "Merge with next line"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Merge selected" }));
+    expect(lines()).toHaveLength(2);
+    expect(lines()[0].textContent).toContain("Hold the course, Bolt. The engines won't take it!");
+  });
+
+  it("Merge with next line merges only the line right-clicked, even with others ticked", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(screen.getByLabelText("Tick line 1"));
+    fireEvent.click(screen.getByLabelText("Tick line 3"));
+    fireEvent.contextMenu(lines()[1]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Merge with next line" }));
+    expect(lines()).toHaveLength(2);
+    expect(lines()[1].textContent).toContain("The engines won't take it! Ha!");
+  });
+
+  it("with nothing ticked there is no Merge selected, and the last line can't merge with a next one", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.contextMenu(lines()[2]);
+    expect(items()).toEqual(["Move to", "Merge with next line"]);
+    expect((screen.getByRole("menuitem", { name: "Merge with next line" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("the timeline's Merge with next line also merges only that line", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(screen.getByLabelText("Tick line 1"));
+    fireEvent.click(screen.getByLabelText("Tick line 3"));
+    const block = screen.getByRole("region", { name: "Timeline" }).querySelectorAll(".tl-block")[1] as HTMLElement;
+    fireEvent.contextMenu(block);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Merge with next line" }));
+    expect(lines()).toHaveLength(2);
+    expect(lines()[1].textContent).toContain("The engines won't take it! Ha!");
+  });
+});
