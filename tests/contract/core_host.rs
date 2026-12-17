@@ -528,3 +528,14 @@ fn nothing_is_shared_before_there_is_a_party() {
     let mut s = HostSession::new("install-1".into(), "ws://r".into(), "Jakub".into(), codec.clone());
     assert!(s.share_result(vec![1], String::new(), "WEBVTT\n".into()).is_empty());
 }
+
+/// Jakub, 17 Dec 21:26: a new game in the same lobby: someone who joins then doesn't get the last game's video.
+#[test]
+fn the_next_game_forgets_the_last_result() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.share_result(vec![1, 2, 3], "1\n".into(), "WEBVTT\n".into());
+    s.start_recording();
+    let e = s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    assert!(result_to(&codec, &e).is_empty());
+}

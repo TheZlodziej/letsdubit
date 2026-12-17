@@ -343,3 +343,18 @@ fn clips_and_the_result_arrive_side_by_side() {
     assert_eq!(clips.0.lock().unwrap().len(), 1);
     assert_eq!(saved.0.lock().unwrap().len(), 1);
 }
+
+/// Jakub, 17 Dec 21:26: the next game in the same lobby starts clean for the players.
+#[test]
+fn the_next_game_drops_the_last_result() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec).with_result(Box::new(Result::default()));
+    for f in result_frames(&codec, 7, &[1, 2, 3]) {
+        s.frame(f);
+    }
+    assert_eq!(s.view().result, Some((1, 1)));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: vec![], recording: false }));
+    assert_eq!(s.view().result, Some((1, 1)), "still the last game");
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: vec![], recording: true }));
+    assert_eq!(s.view().result, None);
+}
