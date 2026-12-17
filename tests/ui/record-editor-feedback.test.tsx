@@ -80,7 +80,7 @@ describe("Editor: Move to (DUB-29)", () => {
     fireEvent.click(pick);
     const menu = screen.getByRole("listbox", { name: "Character" });
     const opts = within(menu).getAllByRole("option");
-    expect(opts.map((o) => o.textContent)).toEqual(["Nobody", "Vela", "Bolt"]);
+    expect(opts.map((o) => o.textContent)).toEqual(["Unassigned", "Vela", "Bolt"]);
     expect((opts[1].querySelector(".menu-swatch") as HTMLElement).style.background).toBe("rgb(139, 92, 246)");
     expect(opts[1].style.color).toBe("");
     fireEvent.click(opts[1]);

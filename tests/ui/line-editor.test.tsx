@@ -153,7 +153,7 @@ describe("Line editor (DUB-8)", () => {
     expect(lines().map((l) => l.textContent?.slice(0, 1))).toEqual(["1", "2"]);
   });
 
-  it("removing a character with lines asks first, and its lines become nobody's", async () => {
+  it("removing a character with lines asks first, and its lines become unassigned", async () => {
     await openEditor(SCRIPT);
     fireEvent.click(chars()[0]);
     fireEvent.click(screen.getByRole("button", { name: "Remove character" }));
@@ -161,7 +161,7 @@ describe("Line editor (DUB-8)", () => {
     expect(ask.textContent).toContain("Vela says 1 lines");
     fireEvent.click(within(ask).getByRole("button", { name: "Remove character" }));
     expect(chars().map((c) => c.textContent)).toEqual(["1Bolt"]);
-    expect(lines()[0].textContent).toContain("Nobody");
+    expect(lines()[0].textContent).toContain("Unassigned");
   });
 
   it("\"There is no timeline\": a track per character and Unassigned, a block per line, and the playhead", async () => {
