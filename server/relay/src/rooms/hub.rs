@@ -62,16 +62,18 @@ pub struct Hub<R: Random> {
     lobbies: HashMap<String, Lobby>,
     /// Which lobby and peer each connection is.
     members: HashMap<ConnId, (String, PeerId)>,
+    /// One lobby at most, joined without a code (DUB-31).
+    one: bool,
 }
 
 impl<R: Random> Hub<R> {
     pub fn new(random: R, away_limit: Duration) -> Self {
-        Self { random, away_limit, lobbies: HashMap::new(), members: HashMap::new() }
+        Self { random, away_limit, lobbies: HashMap::new(), members: HashMap::new(), one: false }
     }
 
     /// A hub for a server run in the app (DUB-31): one lobby at most, joined without a code.
     pub fn one_lobby(random: R, away_limit: Duration) -> Self {
-        Self::new(random, away_limit)
+        Self { one: true, ..Self::new(random, away_limit) }
     }
 
     pub fn lobby_count(&self) -> usize {
@@ -203,6 +205,9 @@ impl<R: Random> Hub<R> {
         if self.members.contains_key(&conn) {
             return Self::error(conn, ErrorCode::AlreadyInLobby);
         }
+        if self.one && !self.lobbies.is_empty() {
+            return Self::error(conn, ErrorCode::LobbyExists);
+        }
         let code = self.new_code();
         let host_token = self.new_token();
         self.lobbies.insert(
@@ -245,7 +250,9 @@ impl<R: Random> Hub<R> {
         if self.members.contains_key(&conn) {
             return Self::error(conn, ErrorCode::AlreadyInLobby);
         }
-        let Some(code) = normalize_code(code) else { return Self::error(conn, ErrorCode::NoSuchLobby) };
+        // A one-lobby server's lobby needs no code.
+        let code = if self.one { self.lobbies.keys().next().cloned() } else { normalize_code(code) };
+        let Some(code) = code else { return Self::error(conn, ErrorCode::NoSuchLobby) };
         let Some(lobby) = self.lobbies.get_mut(&code) else { return Self::error(conn, ErrorCode::NoSuchLobby) };
         let Ok(name) = validate_name(name) else { return Self::error(conn, ErrorCode::NameInvalid) };
         let key = name_key(&name);
