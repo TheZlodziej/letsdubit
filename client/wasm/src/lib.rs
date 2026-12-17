@@ -169,6 +169,18 @@ mod tests {
         assert_eq!(clips.bytes(0), b"newer");
     }
 
+    // Jakub, 17 Dec 20:57: "the players do not see the final result ... and cannot export anything".
+    #[test]
+    fn a_browser_keeps_the_dubbed_video() {
+        use letsdubit_core::ports::ResultStore;
+        let r = MemoryResult::default();
+        assert!(r.video().is_empty());
+        r.save(b"mp4", "1\nsrt", "WEBVTT").unwrap();
+        assert_eq!(r.video(), b"mp4");
+        assert_eq!(r.text("srt"), "1\nsrt");
+        assert_eq!(r.text("vtt"), "WEBVTT");
+    }
+
     #[test]
     fn joining_returns_effects_as_json() {
         let mut c = PlayerClient::new("ws://r".into(), "KXR-428".into(), "Ola".into());

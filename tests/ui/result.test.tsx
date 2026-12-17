@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
 import { ExportScreen } from "../../client/ui/src/features/export/ExportScreen";
-import { desktopPlayer, FakeExport } from "./fakes/platform";
+import { browser, desktopPlayer, FakeExport } from "./fakes/platform";
 
 const MB = 1024 * 1024;
 const ROLES = [
@@ -83,5 +83,38 @@ describe("The host's Export (DUB-14)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
     expect(screen.getByRole("status").textContent).not.toContain("Sent to the players");
+  });
+});
+
+// Jakub, 17 Dec 20:57: "the players do not see the final result after everyone is done playing and cannot export anything".
+describe("Players get to the result by themselves (DUB-31)", () => {
+  const FILES = { video: "blob:dubbed", subtitles: "blob:vtt", sizes: { video: 8 * MB, subtitles: 1024 } };
+
+  it("a desktop player's app opens Result once the dubbed video starts coming", async () => {
+    const d = await joined();
+    act(() => d.player.emit({ result: { got: 1, of: 3 } }));
+    await waitFor(() => expect(result().getAttribute("aria-current")).toBe("page"));
+    expect(await screen.findByText("Getting the dubbed video 33%")).toBeTruthy();
+  });
+
+  it("Result stays on for a player after the host ends recording", async () => {
+    const d = await joined();
+    act(() => d.player.emit({ result: { got: 1, of: 3 } }));
+    act(() => d.player.emit({ recording: false }));
+    await waitFor(() => expect(result().getAttribute("aria-disabled")).toBeNull());
+  });
+
+  it("a browser player gets Result too: the video, the cast and downloads", async () => {
+    const b = browser("KXR-428");
+    render(<App platform={b.platform} />);
+    await screen.findByRole("button", { name: "Join party" });
+    act(() => b.player.emit({ status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [], roles: ROLES, recording: true }));
+    b.player.files = FILES;
+    act(() => b.player.emit({ result: { got: 3, of: 3 } }));
+    await waitFor(() => expect(document.querySelector("video")?.getAttribute("src")).toBe("blob:dubbed"));
+    expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-current")).toBe("page");
+    expect(within(screen.getByRole("list", { name: "Cast" })).getByText("Vela")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Download Dubbed video/ }));
+    await waitFor(() => expect(b.player.savedResult).toEqual(["video"]));
   });
 });
