@@ -46,6 +46,16 @@ describe("Local multiplayer (DUB-31)", () => {
     await waitFor(() => expect(d.clipboard.text).toBe("http://localhost:8080/?server=ws://192.168.1.20:7777"));
   });
 
+  // Found in my play check: the relay's code still showed in the title bar and the sidebar.
+  it("a local lobby's code shows nowhere: the title says Lobby, the sidebar Party", async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    await hostLocal(d);
+    act(() => d.host.emit(OPEN));
+    await waitFor(() => expect(document.title).not.toContain("KXR-428"));
+    expect(document.body.textContent).not.toContain("KXR-428");
+    expect(within(screen.getByRole("navigation", { name: "App" })).getByText("Party")).toBeTruthy();
+  });
+
   it("the browser link uses the online relay's website when there is no Browser link base", async () => {
     const d = hostingDesktop({ ...JAKUB, webUrl: "" }, "local");
     await hostLocal(d);
