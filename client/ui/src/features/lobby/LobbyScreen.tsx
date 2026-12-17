@@ -339,7 +339,7 @@ export function LobbyScreen(props: Props) {
               address={server ? sharedUrl(server) : ""} webApp={server?.web ? webAppAddress(server) : null}
               link={!server ? null : server.web ? webAppLink(server) : website ? browserLink(website, sharedUrl(server)) : null} />
           )}
-          <div className="phd"><span>People</span><span className="lbl mono" style={{ fontWeight: 400 }}>{people.length}</span></div>
+          <div className="phd"><span>People</span><span className="count mono">{people.length}</span></div>
           <div className="th" style={PEOPLE_COLS}><span /><span>Name</span><span>Device</span><span /></div>
           {people.map((p) => (
             <div key={p.key} className="person" style={PEOPLE_COLS}>

@@ -89,7 +89,7 @@ export function PlayerLobby({ view, mic, onAgain, onLeave }: { view: PlayerView;
           <div style={{ padding: 12, display: "flex", flexDirection: "column", gap: 10, borderBottom: "1px solid var(--line)" }}>
             <MicPicker mic={mic} label="Microphone" meterHeight={8} />
           </div>
-          <div className="phd"><span>People</span><span className="lbl mono" style={{ fontWeight: 400 }}>{people.length}</span></div>
+          <div className="phd"><span>People</span><span className="count mono">{people.length}</span></div>
           {people.map((p) => (
             <div key={p.key} className="person" style={PEOPLE_COLS}>
               <span className="person-dot" style={p.connected ? { background: "var(--ok)" } : { border: "1.5px solid var(--muted)" }}

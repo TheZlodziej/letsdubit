@@ -175,7 +175,7 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
           {err && <span className="err">{err}</span>}
           {problem && <span role="alert" className="err">{problem}</span>}
           <div className="srv-card srv-people">
-            <span className="srv-card-h"><Icon name="users" size={16} /><h3 className="srv-h">Connected</h3><span className="srv-count mono">{people.length}</span></span>
+            <span className="srv-card-h"><Icon name="users" size={16} /><h3 className="srv-h">Connected</h3><span className="count mono" style={{ marginLeft: "auto" }}>{people.length}</span></span>
             <div role="table" aria-label="Connected" className="srv-table">
               <div role="row" className="th" style={PEOPLE_COLS}>
                 <span role="columnheader">Name</span><span role="columnheader">Connected for</span><span role="columnheader" />

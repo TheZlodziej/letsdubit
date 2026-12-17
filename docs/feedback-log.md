@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 19:53, count badges (DUB-31)
+
+- "The number in the corner with the background should be applied to every table or window that has count in the corner": one `.count` badge (raised background, rounded) now shows the counts for the editor's Characters and Lines, the host's and player's lobby People, and the Server panel's Connected. Progress "x / y" and the export's total size are not counts and stay plain. Test: local-multiplayer.test.tsx "Counts in a corner".
+
 ## 17 Dec 19:53, the Server panel (DUB-31)
 
 - "the right side of the server should look similar to this. except make the uri a non-editable input (or editable but both ports will change at the same time": the panel has a header (Server, a Running / Stopped pill, Start or Stop), two cards side by side (Server address with the editable port; Web app with the Enabled / Disabled toggle and its address, read-only, following the port as you type) with icon-only Copy buttons, and a Connected card with a count, each row's device icon, a green dot and a ⋮ menu with Disconnect for players. The panel is 500 px wide by default so both addresses fit. Old panel tests (status icon, full-width Stop, Server address label, × Disconnect) changed to match. Tests: local-multiplayer.test.tsx "the Server panel".
