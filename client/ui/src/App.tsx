@@ -333,7 +333,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
         library={false} />}>
       {joining
         ? <JoinScreen code={view.code || (platform.joinCode ?? "")} name={view.name || (names?.load() ?? "")} view={view} mic={mic} local={platform.localServer}
-            onJoin={(code, name) => { names?.save(name); void port?.join(code, name); }} />
+            onJoin={(code, name, server) => { names?.save(name); void port?.join(code, name, server); }} />
         : <PlayerLobby view={view} mic={mic} onAgain={() => setScreen("join")} onLeave={() => { void port?.leave(); setScreen("join"); }} />}
     </Shell>
   );

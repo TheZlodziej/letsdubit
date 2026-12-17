@@ -216,5 +216,6 @@ export function serverFrom(search: string): string | undefined {
 
 /** The code in a link's query: ?code=KXR-428 (DUB-31). */
 export function codeFrom(search: string): string | undefined {
-  return new URLSearchParams(search).get("code")?.trim() || undefined;
+  const code = new URLSearchParams(search).get("code")?.trim();
+  return code && code !== "null" ? code : undefined;
 }

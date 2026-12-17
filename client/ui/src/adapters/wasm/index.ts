@@ -98,12 +98,12 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
   }
 
   return {
-    async join(code, name) {
+    async join(code, name, server) {
       if (view.status === "connecting" || view.status === "joined" || view.status === "reconnecting") return;
       clear("retry");
       hangUp();
       core?.free();
-      core = make(relayUrl, code, name);
+      core = make(server || relayUrl, code, name);
       core.setMicReady(micReady);
       apply(core.join());
     },

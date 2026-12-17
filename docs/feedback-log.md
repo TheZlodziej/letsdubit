@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 16:55, link parameters (DUB-31)
+
+- "code=null|number (null=local lobby) ... server=string (server address that is default put int)": the website's Join a party fills Party server from `?server=` (it can still be changed) and Lobby code from `?code=`. No code, or `code=null`, means a local server's party: no code field. Test: local-multiplayer.test.tsx.
+
 ## 17 Dec 16:13, local multiplayer (DUB-31)
 
 - "the local lobby should not need a code": the server the app runs holds one party; a second is refused ("This server already has a party."). Host a party, Local: Open the lobby, then the address players join shows where the code was (click to copy), with Copy address and Copy browser link; no New code. Join a party has Local / Online: Local asks for the server's address only. Tests: hub.rs `a_one_lobby_server_*`, core_host, core_player `no_code_joins_the_servers_one_party`, local-multiplayer.test.tsx.

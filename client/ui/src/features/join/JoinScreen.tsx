@@ -13,7 +13,7 @@ interface Props {
   mic: Mic;
   /** Desktop (DUB-24): the party server's address to start with, and the online default if the build has one. */
   server?: { initial: string; online: string | null };
-  /** Browser opened with ?server=… (DUB-31): that server's one party, joined without a code. */
+  /** Browser opened with ?server=… (DUB-31): the address filled in; with no code it is a local server's party. */
   local?: string;
   onJoin: (code: string, name: string, server?: string) => void;
 }
@@ -22,11 +22,12 @@ interface Props {
 export function JoinScreen({ code: initialCode, name: initialName, view, mic, server: where, local, onJoin }: Props) {
   const [code, setCode] = useState(initialCode);
   // Desktop: a local server's party needs only its address, an online one a code (DUB-31).
-  const [kind, setKind] = useState<"local" | "online">("online");
-  const needCode = !local && !(where && kind === "local");
+  const [kind, setKind] = useState<"local" | "online">(local !== undefined && !initialCode ? "local" : "online");
+  const field = !!where || local !== undefined;
+  const needCode = !(field && kind === "local");
   const [typed, setServer] = useState<string | null>(null);
-  const server = typed ?? where?.initial ?? "";
-  const serverErr = where ? checkRelay(server) : null;
+  const server = typed ?? local ?? where?.initial ?? "";
+  const serverErr = field ? checkRelay(server) : null;
   const [name, setName] = useState(initialName);
   const [tried, setTried] = useState<{ code: string; name: string } | null>(null);
   const formatted = formatCode(code);
@@ -54,7 +55,7 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, se
     e.preventDefault();
     if (!ok) return;
     setTried({ code, name });
-    onJoin(needCode ? formatted! : "", name.trim(), where ? server.trim() : undefined);
+    onJoin(needCode ? formatted! : "", name.trim(), field ? server.trim() : undefined);
   }
 
   async function paste() {
@@ -75,20 +76,14 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, se
             ))}
           </span>
         )}
-        {local && (
-          <div>
-            <span className="ilb">Party server</span>
-            <span className="mono">{local}</span>
-          </div>
-        )}
-        {where && (
+        {field && (
           <div>
             <label className="ilb" htmlFor="srv">Party server</label>
             <span style={{ display: "flex", gap: 6 }}>
               <input id="srv" className="fld mono" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} placeholder="ws://192.168.1.134:7777"
                 value={server} onChange={(e) => setServer(e.target.value)} aria-invalid={(!!server && !!serverErr) || undefined}
                 aria-describedby="srv-msg" style={{ flex: 1, minWidth: 0 }} />
-              {where.online && kind === "online" && <button type="button" className="btn" onClick={() => setServer(where.online!)}>Use online</button>}
+              {where?.online && kind === "online" && <button type="button" className="btn" onClick={() => setServer(where.online!)}>Use online</button>}
             </span>
             {server && serverErr
               ? <span id="srv-msg" role="alert" className="err">{relayMessage[serverErr]}</span>
