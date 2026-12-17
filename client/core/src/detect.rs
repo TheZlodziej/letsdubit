@@ -292,7 +292,7 @@ mod tests {
     #[test]
     fn a_pause_or_a_long_stretch_starts_a_new_line() {
         // Jakub, 17 Dec 18:33: "if a character has lines that are like less then 3s apart you should just join them together".
-        let words = [w(0, 500, "One"), w(3400, 3800, "two"), w(3800, 4000, "three"), w(6900, 7200, "four")];
+        let words = [w(0, 500, "One"), w(3500, 3800, "two"), w(3800, 4000, "three"), w(6900, 7200, "four")];
         let s = script(&words, &[t(0, 8000, 0)], &[], 30_000);
         assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["One", "two three four"]);
         let long: Vec<Word> = (0..30).map(|i| w(i * 500, i * 500 + 450, "la")).collect();
