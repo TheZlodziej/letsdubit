@@ -44,8 +44,8 @@ fn header(out: &mut Vec<u8>, sig: u32, offset: Option<u32>, name: &str, crc: u32
     out.extend_from_slice(&(name.len() as u16).to_le_bytes());
     out.extend_from_slice(&0u16.to_le_bytes());
     if let Some(offset) = offset {
-        out.extend_from_slice(&[0; 8]);
-        out.extend_from_slice(&[0; 4]);
+        // Comment length, first disk, internal and external attributes.
+        out.extend_from_slice(&[0; 10]);
         out.extend_from_slice(&offset.to_le_bytes());
     }
     out.extend_from_slice(name.as_bytes());
