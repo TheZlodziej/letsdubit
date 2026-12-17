@@ -45,3 +45,18 @@ describe("Trying the mic in the lobby (DUB-33)", () => {
     expect(port.recording).toBe(true);
   });
 });
+
+// Jakub, 17 Dec 23:54: "no original waveform preview in the web when someone joins a party".
+describe("A player's Original waveform (DUB-33)", () => {
+  it("comes from the line's clip", async () => {
+    const projects = new FakeProjects();
+    projects.scripts.p = SCRIPT;
+    const takes = new FakeTakes();
+    takes.lines.p = [{ id: "a", startMs: 1_200, endMs: 2_000 }];
+    const loud = new Uint8Array(500).fill(200);
+    render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={() => {}} onSettings={() => {}}
+      clips={() => ({ url: "clip://a", leadMs: 1_000, peaks: () => Promise.resolve(loud) })} />);
+    const bars = () => [...document.querySelectorAll('[data-track="original"] .rec-wave > span')] as HTMLElement[];
+    await waitFor(() => expect(bars().filter((b) => parseFloat(b.style.height) > 20).length).toBeGreaterThan(100));
+  });
+});
