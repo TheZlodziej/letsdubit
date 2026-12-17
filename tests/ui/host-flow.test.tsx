@@ -92,7 +92,7 @@ describe("hosting a party (H4)", () => {
     ] }));
     expect(screen.getByText("Ola")).toBeTruthy();
     expect(screen.getByText("Browser")).toBeTruthy();
-    expect(screen.getByText("3", { selector: ".phd .lbl" })).toBeTruthy();
+    expect(screen.getByText("3", { selector: ".phd .count" })).toBeTruthy();
   });
 
   it("shows Reconnecting and then Connected in the sidebar", async () => {

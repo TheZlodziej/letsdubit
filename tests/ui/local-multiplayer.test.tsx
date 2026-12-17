@@ -311,7 +311,7 @@ describe("Local server: the Server panel (DUB-31)", () => {
     ] };
     const side = await open(d);
     expect(await within(side).findByRole("heading", { name: "Connected" })).toBeTruthy();
-    expect(side.querySelector(".srv-count")?.textContent).toBe("2");
+    expect(side.querySelector(".srv-card-h .count")?.textContent).toBe("2");
     const table = within(side).getByRole("table", { name: "Connected" });
     expect(within(within(table).getByRole("row", { name: /Jakub/ })).queryByRole("button", { name: /More/ })).toBeNull();
     fireEvent.click(within(table).getByRole("button", { name: "More for Ola" }));
