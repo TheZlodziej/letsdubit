@@ -2,6 +2,35 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec, 02:24 (Jakub, DUB-28)
+
+- **Done:** pressing the arrows grabbed the window: the title (a window drag area) overlapped them, so a press in the middle of Back started a drag. The arrows now have their own 88 px and the title is centred around them. Checked with real presses at the edges and middle of each arrow in my copy: no drags. Test: `tests/ui/title-bar-back.test.tsx`. This was also the 01:34 "weird hitbox".
+
+## 17 Dec, 02:17 (Jakub, DUB-28)
+
+- **Done:** Back and Forward always sit side by side like a browser's; an arrow with nowhere to go is greyed out. The setup wizard keeps only its own Back. Test: `tests/ui/title-bar-back.test.tsx`.
+
+## 17 Dec, 02:08 (Jakub, DUB-28): Back on every screen, Forward
+
+- **Done:** a Forward button beside Back, window-button size, shown once you've gone back; hover says where it goes ("Forward to Settings"); it asks first like Back (Record, unsaved changes).
+- **Checked:** Back then Forward through every screen (Projects, the editor, Dubbed videos, Host a party, Join a party, Local server, Settings, Record), in tests and with real clicks in my copy.
+- **Fixed (found in that walk):** the dev app put the first screen in history twice, so Back showed on the first screen; Forward after leaving Record opened an empty Record screen. Tests: `tests/ui/title-bar-back.test.tsx`.
+
+## 17 Dec, 02:02 (Jakub, DUB-28): editor
+
+- **Done:** the editor's footer "Projects" back button is gone. Opening the editor is now a step in Back's history, so the title bar's Back closes it ("Back to Projects"), asking first when there are unsaved changes. Tests: `tests/ui/title-bar-back.test.tsx`.
+
+## 17 Dec, 02:02 (Jakub, DUB-28)
+
+- **Done:** the logo in the title bar does nothing when clicked; only the arrow goes back. Test: `tests/ui/title-bar-back.test.tsx`.
+- 01:34 "weird hitbox": I couldn't reproduce it in my copy (real clicks at every edge of the arrow worked); the logo going home was likely what felt like a misplaced hitbox.
+
+## 17 Dec, 01:19 (Jakub, DUB-28)
+
+- **Done:** the title bar's Back is window-button size (44 by 36, full bar height, square), like Minimise, Maximise and Close.
+- **Done:** hovering Back shows where it goes in the title bar ("Back to Settings"), and as its tooltip.
+- **Done:** Record's footer "Host a party" button (added in DUB-26) is gone; the title bar's Back asks first and goes back. Settings' and the editor's footer back buttons were already there and stay. Tests: `tests/ui/title-bar-back.test.tsx`.
+
 ## 17 Dec, 01:20 (Jakub, DUB-27)
 
 - **Done:** Where to host reads Singleplayer, Local, Online.

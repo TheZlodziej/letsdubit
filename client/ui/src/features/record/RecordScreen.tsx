@@ -17,8 +17,6 @@ export interface RecordScreenProps {
   clips?: (line: string) => { url: string; leadMs: number } | null;
   /** Finish: back to the Lobby. */
   onDone: () => void;
-  /** Back to Host a party (DUB-26); the app asks first. */
-  onBack?: () => void;
   onSettings: () => void;
 }
 
@@ -59,7 +57,7 @@ function liveBars(levels: number[], n: number): number[] {
 
 const offsetText = (ms: number) => `${ms < 0 ? "−" : "+"}${Math.abs(ms / 1000).toFixed(2)} s`;
 
-export function RecordScreen({ project, projects, takes, mic, deviceId = null, clips, onDone, onBack, onSettings }: RecordScreenProps) {
+export function RecordScreen({ project, projects, takes, mic, deviceId = null, clips, onDone, onSettings }: RecordScreenProps) {
   const [lines, setLines] = useState<Line[] | null>(null);
   const [chars, setChars] = useState<Character[]>([]);
   // One character at a time (DUB-26): "" shows every character's lines.
@@ -416,7 +414,6 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
         </nav>
       </div>
       <footer className="footer">
-        {onBack && <button type="button" className="btn" aria-label="Back to Host a party" onClick={onBack}><Icon name="back" size={14} />Host a party</button>}
         <div role="status" className="footer-status">
           <span className="mono" style={{ fontSize: 14 }}>{clock(Math.max(0, now))}</span>
           <span className="meter" aria-label="Microphone level" style={{ width: 96 }}>

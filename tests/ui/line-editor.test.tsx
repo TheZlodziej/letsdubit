@@ -250,7 +250,7 @@ describe("Line editor (DUB-8)", () => {
     expect(d.projects.saved).toHaveLength(1);
     // Let the editor tell the app it's saved (an effect) before leaving.
     await act(async () => {});
-    fireEvent.click(screen.getByRole("button", { name: "Projects" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
     const row = (await screen.findByText("Pilot", { selector: "[data-name]" }, { timeout: 4000 })).closest(".tr") as HTMLElement;
     expect(row.querySelector('[data-count="characters"]')?.textContent).toBe("2");
     expect(row.querySelector('[data-count="lines"]')?.textContent).toBe("4");
@@ -777,7 +777,7 @@ describe("Feedback, 16 Dec", () => {
     const rename = screen.getByRole("menuitem", { name: "Rename" });
     expect(rename.querySelector("svg")!.getAttribute("data-icon")).toBe("rename");
     fireEvent.keyDown(document.body, { key: "Escape" });
-    fireEvent.click(screen.getByRole("button", { name: "Projects" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
     const row = (await screen.findByText("Pilot", { selector: "[data-name]" })).closest(".tr") as HTMLElement;
     expect(within(row).getByRole("button", { name: "Edit Pilot" }).querySelector("svg")!.getAttribute("data-icon")).toBe("edit");
     fireEvent.contextMenu(row);

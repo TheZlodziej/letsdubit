@@ -197,7 +197,7 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
     expect(video.getAttribute("src")).toMatch(/^asset:\/\/localhost\/a\/proxy.mp4\?v=/);
     expect(screen.getByRole("region", { name: "Characters and lines" })).toBeTruthy();
     expect(document.querySelector(".titlebar-title")?.textContent).toBe("Space Pirates");
-    fireEvent.click(screen.getByRole("button", { name: "Projects" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByRole("heading", { name: "Projects" })).toBeTruthy();
     expect(d.projects.removed).toEqual([]);
   });

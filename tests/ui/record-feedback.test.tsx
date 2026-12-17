@@ -260,14 +260,15 @@ describe("Leaving Record (DUB-26)", () => {
     return d;
   }
 
-  it("dubbing alone: Host a party in Record asks, then goes back", async () => {
+  // The footer's Host a party button went (Jakub, 17 Dec 01:19): the title bar's Back does it.
+  it("dubbing alone: Back in the title bar asks, then goes back", async () => {
     await dubAlone();
-    fireEvent.click(button("Back to Host a party"));
+    fireEvent.click(button("Back"));
     const ask = screen.getByRole("alertdialog", { name: "Stop dubbing?" });
     expect(ask.textContent).toContain("A take you're recording is lost. Kept takes stay in the project.");
     fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
     expect(items()).toHaveLength(3);
-    fireEvent.click(button("Back to Host a party"));
+    fireEvent.click(button("Back"));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Stop dubbing" }));
     await screen.findByRole("button", { name: "Start recording" });
     expect(screen.queryByRole("navigation", { name: "Your lines" })).toBeNull();

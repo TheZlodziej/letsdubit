@@ -58,7 +58,7 @@ describe("Back (DUB-25)", () => {
   it("no Back on the first view; after moving, Back returns to the view before", async () => {
     render(<App platform={desktop().platform} />);
     await h1("Projects");
-    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    expect((screen.getByRole("button", { name: "Back" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     await h1("Settings");
     fireEvent.click(screen.getByRole("link", { name: "Host a party" }));
@@ -67,7 +67,7 @@ describe("Back (DUB-25)", () => {
     await h1("Settings");
     fireEvent.click(btn("Back"));
     await h1("Projects");
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Back" })).toBeNull());
+    await waitFor(() => expect((screen.getByRole("button", { name: "Back" }) as HTMLButtonElement).disabled).toBe(true));
   });
 
   it("the window's history Back does the same, and Forward goes on again", async () => {
