@@ -10,7 +10,7 @@ export async function choose(t: Target, value: string) {
   await waitFor(() => {
     const el = get(t);
     if (el.getAttribute("aria-expanded") !== "true") fireEvent.click(el);
-    const o = list()?.querySelector<HTMLElement>(`[role=option][data-value="${CSS.escape(value)}"]`);
+    const o = list()?.querySelector<HTMLElement>(`[role=option][data-value="${value.replace(/["\\]/g, "\\$&")}"]`);
     if (!o) throw new Error(`no option ${value}`);
     fireEvent.click(o);
   });
