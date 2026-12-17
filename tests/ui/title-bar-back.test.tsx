@@ -28,6 +28,18 @@ describe("Title bar Back (DUB-28)", () => {
     expect(css).toMatch(/\.titlebar-back \.wc\{[^}]*flex-shrink:0/);
   });
 
+  it("the logo does nothing when clicked: only the arrow goes back (Jakub, 17 Dec 02:02)", async () => {
+    render(<App platform={desktop().platform} />);
+    await h1("Projects");
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    await h1("Settings");
+    expect(screen.queryByRole("link", { name: "Home" })).toBeNull();
+    const logo = document.querySelector(".titlebar-home")!;
+    expect(logo.tagName).toBe("SPAN");
+    fireEvent.click(logo);
+    expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
+  });
+
   it("hovering shows where it goes, in the bar and as its tooltip", async () => {
     render(<App platform={desktop().platform} />);
     await h1("Projects");
