@@ -130,10 +130,10 @@ describe("Back and Forward through every screen (Jakub, 17 Dec 02:08)", () => {
   it("Forward is a window-sized button after Back, off until you go back, and says where it goes", async () => {
     render(<App platform={desktop().platform} />);
     await h1("Projects");
-    expect(screen.queryByRole("button", { name: "Forward" })).toBeNull();
+    expect((screen.getByRole("button", { name: "Forward" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     await h1("Settings");
-    expect(screen.queryByRole("button", { name: "Forward" })).toBeNull();
+    expect((screen.getByRole("button", { name: "Forward" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(back());
     await h1("Projects");
     await waitFor(() => expect(fwd().title).toBe("Forward to Settings"));
@@ -145,7 +145,21 @@ describe("Back and Forward through every screen (Jakub, 17 Dec 02:08)", () => {
     fireEvent.mouseLeave(fwd());
     fireEvent.click(fwd());
     await h1("Settings");
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Forward" })).toBeNull());
+    await waitFor(() => expect((screen.getByRole("button", { name: "Forward" }) as HTMLButtonElement).disabled).toBe(true));
+  });
+
+  it("Back and Forward are always side by side, like a browser's; off when there's nowhere to go (Jakub, 17 Dec 02:17)", async () => {
+    render(<App platform={desktop().platform} />);
+    await h1("Projects");
+    const pair = () => [...document.querySelectorAll(".titlebar-back button")].map((b) => `${b.getAttribute("aria-label")}${(b as HTMLButtonElement).disabled ? " off" : ""}`);
+    expect(pair()).toEqual(["Back off", "Forward off"]);
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    await h1("Settings");
+    await waitFor(() => expect(pair()).toEqual(["Back", "Forward off"]));
+    fireEvent.click(back());
+    await h1("Projects");
+    await waitFor(() => expect(pair()).toEqual(["Back off", "Forward"]));
+    expect(css).toMatch(/\.wc:disabled\{[^}]*cursor:default/);
   });
 
   it("going somewhere new after Back drops Forward", async () => {
@@ -158,7 +172,7 @@ describe("Back and Forward through every screen (Jakub, 17 Dec 02:08)", () => {
     await waitFor(() => expect(fwd()).toBeTruthy());
     fireEvent.click(screen.getByRole("link", { name: "Join a party" }));
     await h1("Join a party");
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Forward" })).toBeNull());
+    await waitFor(() => expect((screen.getByRole("button", { name: "Forward" }) as HTMLButtonElement).disabled).toBe(true));
   });
 
   it("walks back through every screen and forward again", async () => {
@@ -184,14 +198,14 @@ describe("Back and Forward through every screen (Jakub, 17 Dec 02:08)", () => {
       fireEvent.click(back());
       if (i === 0) await h1("Projects"); else await steps[i - 1][1]();
     }
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Back" })).toBeNull());
+    await waitFor(() => expect((screen.getByRole("button", { name: "Back" }) as HTMLButtonElement).disabled).toBe(true));
     // And Forward all the way again.
     for (const [name, shown] of steps) {
       await waitFor(() => expect(fwd().title).toBe(`Forward to ${name === "editor" ? "Pilot" : name}`));
       fireEvent.click(fwd());
       await shown();
     }
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Forward" })).toBeNull());
+    await waitFor(() => expect((screen.getByRole("button", { name: "Forward" }) as HTMLButtonElement).disabled).toBe(true));
     void here;
   });
 });
@@ -202,12 +216,12 @@ describe("Back and Forward edge cases (DUB-28)", () => {
     const { StrictMode } = await import("react");
     render(<StrictMode><App platform={desktop().platform} /></StrictMode>);
     await h1("Projects");
-    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    expect((screen.getByRole("button", { name: "Back" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     await h1("Settings");
     fireEvent.click(back());
     await h1("Projects");
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Back" })).toBeNull());
+    await waitFor(() => expect((screen.getByRole("button", { name: "Back" }) as HTMLButtonElement).disabled).toBe(true));
   });
 
   it("after leaving Record, Forward doesn't offer the empty Record screen", async () => {
@@ -229,6 +243,6 @@ describe("Back and Forward edge cases (DUB-28)", () => {
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Stop dubbing" }));
     await screen.findByRole("button", { name: "Start recording" });
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryByRole("button", { name: "Forward" })).toBeNull();
+    expect((screen.getByRole("button", { name: "Forward" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
