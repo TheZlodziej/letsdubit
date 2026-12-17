@@ -566,3 +566,40 @@ fn exporting_again_takes_the_result_back() {
     let e = s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
     assert!(result_to(&codec, &e).is_empty(), "nothing to download meanwhile");
 }
+
+/// Jakub, 17 Dec 23:54: "when we were playing it kicked one of the players, she couldn't rejoin and couldn't download
+/// fully exported version". The whole export went to the relay at once; it drops a player whose queue overflows (64
+/// frames), and every rejoin sent it all again. Pieces now go a few at a time, as the player says they arrived.
+fn chunks_to(e: &[Effect], peer: u32) -> usize {
+    e.iter()
+        .filter(|x| matches!(x, Effect::Send(ClientFrame::Send { to: Route::Peer(p), payload }) if *p == peer && matches!(Payload::decode(payload), Ok(Payload::Chunk(_)))))
+        .count()
+}
+
+#[test]
+fn a_big_result_goes_a_window_at_a_time() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    let e = s.share_result(vec![1u8; 40 * 256 * 1024], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    assert_eq!(chunks_to(&e, 1), 32, "no more than 32 pieces on their way");
+    let mut more = 0;
+    for _ in 0..5 {
+        more += chunks_to(&s.frame(deliver(&codec, 1, &GameMessage::Got)), 1);
+    }
+    assert_eq!(more, 5, "one more for each that arrived");
+    let mut rest = 0;
+    for _ in 0..40 {
+        rest += chunks_to(&s.frame(deliver(&codec, 1, &GameMessage::Got)), 1);
+    }
+    assert_eq!(rest, 3, "then the last ones, and nothing more");
+}
+
+#[test]
+fn someone_who_drops_out_gets_it_again_from_the_start_a_window_at_a_time() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.share_result(vec![1u8; 40 * 256 * 1024], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    s.frame(RelayFrame::PeerAway { peer: 1 });
+    let e = s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: true });
+    assert_eq!(chunks_to(&e, 1), 32);
+}

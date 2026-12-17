@@ -240,6 +240,14 @@ mod tests {
         assert_eq!(JsonCodec.decode(&bytes), Some(m));
     }
 
+    /// DUB-33: a player says a piece arrived.
+    #[test]
+    fn got_round_trips() {
+        let bytes = JsonCodec.encode(&GameMessage::Got);
+        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"got"}"#);
+        assert_eq!(JsonCodec.decode(&bytes), Some(GameMessage::Got));
+    }
+
     /// DUB-33: exporting again takes the result back.
     #[test]
     fn a_withdrawn_result_round_trips() {

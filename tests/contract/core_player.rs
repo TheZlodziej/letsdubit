@@ -384,3 +384,17 @@ fn a_withdrawn_result_is_dropped_even_half_way() {
     assert_eq!(s.view().result, None, "the rest of the old pieces is ignored");
     assert!(saved.0.lock().unwrap().is_empty());
 }
+
+/// Jakub, 17 Dec 23:54: the host sends pieces as they arrive, so every piece is answered.
+#[test]
+fn every_piece_that_arrives_is_answered() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec).with_result(Box::new(Result::default()));
+    let mut frames = result_frames(&codec, 7, &vec![7u8; 600 * 1024]).into_iter();
+    assert!(s.frame(frames.next().unwrap()).is_empty(), "the announcement isn't a piece");
+    for f in frames {
+        let e = s.frame(f);
+        let told: Vec<_> = e.iter().filter_map(|x| if let Effect::Send(f) = x { sent_message(&codec, f) } else { None }).collect();
+        assert_eq!(told, vec![(Route::Host, GameMessage::Got)]);
+    }
+}
