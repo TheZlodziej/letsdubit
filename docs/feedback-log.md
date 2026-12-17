@@ -2,6 +2,11 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec, 01:17 (Jakub, DUB-26)
+
+- **Done:** the subtitle on the tracks uses the character's colour.
+- **Done:** your take's waveform draws live while recording (also on a retake), with no box around it. Tests: `tests/ui/record-feedback.test.tsx`.
+
 ## 17 Dec, 01:14 (Jakub, DUB-26)
 
 - **Done:** each line's status dot uses its own character's colour, not the picked line's. Test: `tests/ui/record-feedback.test.tsx`.

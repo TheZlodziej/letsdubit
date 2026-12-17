@@ -50,6 +50,13 @@ function StatusIcon({ state }: { state: TakeState }) {
   );
 }
 
+/** At most `n` bars (one each 0.1 s, so they stay wide enough to see): the loudest level of each run (the live waveform). */
+function liveBars(levels: number[], n: number): number[] {
+  if (levels.length <= n) return levels;
+  const step = levels.length / n;
+  return Array.from({ length: n }, (_, i) => Math.max(...levels.slice(Math.floor(i * step), Math.max(Math.floor(i * step) + 1, Math.floor((i + 1) * step)))));
+}
+
 const offsetText = (ms: number) => `${ms < 0 ? "−" : "+"}${Math.abs(ms / 1000).toFixed(2)} s`;
 
 export function RecordScreen({ project, projects, takes, mic, deviceId = null, clips, onDone, onBack, onSettings }: RecordScreenProps) {
@@ -77,6 +84,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
   const frame = useRef(0);
   const recStart = useRef(0);
   const takePlaying = useRef(false);
+  // The mic's level while recording, for the live waveform (Jakub, 17 Dec 01:17).
+  const heard = useRef<number[]>([]);
   // The offset as last asked for, so quick presses add up before the store answers.
   const offsets = useRef<Record<string, number>>({});
 
@@ -101,7 +110,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
 
   useEffect(() => {
     let live = true;
-    mic.open(deviceId, (l) => live && setLevel(l)).then((s) => live && setMicState(s));
+    mic.open(deviceId, (l) => { if (!live) return; setLevel(l); if (phaseRef.current === "rec") heard.current.push(l); }).then((s) => live && setMicState(s));
     return () => { live = false; mic.close(); };
   }, [mic, deviceId]);
 
@@ -183,6 +192,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
     const p = phaseRef.current;
     if (p === "count" && t >= c.recordMs) {
       recStart.current = Math.round(t);
+      heard.current = [];
       mic.startRecording();
       go("rec");
     }
@@ -351,12 +361,14 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
               {wave.map((b, i) => <span key={i} style={{ height: `${2 + (b / 255) * 30}px`, opacity: busy && phase === "rec" ? 0.35 : 0.9 }} />)}
             </div></div>
             <div className="rec-trk" data-track="take"><span className="nm" style={{ color: "var(--primary)" }}>Your take</span><div className="ar">
-              {takeFrom != null && c
+              {takeFrom != null && c && phase !== "rec"
                 ? <span className="rec-take rec-wave-take" style={{ left: at(takeFrom), width: `${(takeLen / span) * 100}%` }}>
                     {takeWaveBars.map((b, i) => <span key={i} style={{ height: `${2 + (b / 255) * 30}px` }} />)}
                   </span>
                 : phase === "rec" && c
-                  ? <span className="rec-take" data-live style={{ left: at(recStart.current), width: `${(Math.max(0, now - recStart.current) / span) * 100}%` }} />
+                  ? <span className="rec-take rec-wave-take" data-live style={{ left: at(recStart.current), width: `${(Math.max(0, now - recStart.current) / span) * 100}%` }}>
+                      {liveBars(heard.current, Math.max(1, Math.round((now - recStart.current) / 100))).map((b, i) => <span key={i} style={{ height: `${2 + b * 30}px` }} />)}
+                    </span>
                   : <span className="rec-none">Not recorded</span>}
             </div></div>
             {c && <span aria-hidden="true" className="rec-line-start" style={{ left: `calc(112px + (100% - 112px) * ${(c.recordMs - c.fromMs) / span})` }} />}
