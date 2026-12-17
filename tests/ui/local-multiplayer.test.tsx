@@ -213,3 +213,31 @@ describe("Local multiplayer (DUB-31)", () => {
     expect(codeFrom("?x=1")).toBeUndefined();
   });
 });
+
+// Jakub, 17 Dec 19:51: "can you add this kind of tag in the tabs list on the left when the local server is on. If its
+// collapsed, just yellow dot in the corner of an icon."
+describe("Local server in the sidebar shows when it's on (DUB-31)", () => {
+  it("a Running tag while it runs; collapsed, a dot on the icon", async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    render(<App platform={d.platform} />);
+    const item = () => screen.getByRole("link", { name: "Local server" });
+    await waitFor(() => expect(item()).toBeTruthy());
+    expect(item().querySelector(".sb-tag")).toBeNull();
+    fireEvent.click(item());
+    fireEvent.click(await screen.findByRole("button", { name: "Start" }));
+    await waitFor(() => expect(item().querySelector(".sb-tag")?.textContent).toBe("Running"));
+    expect(item().querySelector(".sb-dot")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(item().querySelector(".sb-tag")).toBeNull();
+    expect(item().querySelector(".sb-dot")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(item().querySelector(".sb-tag")).toBeNull());
+  });
+
+  it("the tag is green like Running on the Local server tab, the dot yellow", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.sb-tag\{[^}]*color:var\(--ok\)[^}]*\}/);
+    expect(css).toMatch(/\.sb-dot\{[^}]*position:absolute[^}]*background:var\(--warn\)[^}]*\}/);
+  });
+});
