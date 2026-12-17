@@ -443,6 +443,21 @@ mod tests {
         assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["We go", "home okay sure"]);
     }
 
+    /// Jakub, 17 Dec 19:03: "The begining of the sentence starts correct but then end goes to another person that has a
+    /// line right after".
+    #[test]
+    fn whoever_starts_a_sentence_keeps_it_to_its_end() {
+        let words = [w(0, 300, "I"), w(300, 600, "told"), w(600, 900, "you"), w(900, 1200, "we"), w(1200, 1500, "should"), w(1500, 1800, "turn"),
+            w(1800, 2100, "back"), w(2100, 2500, "now."), w(2700, 3000, "Fine."), w(3000, 3400, "Go.")];
+        let s = script(&words, &[t(0, 1000, 0), t(1000, 3500, 1)], &[], 10_000);
+        assert_eq!(s.lines.iter().map(|l| (l.character.clone().unwrap_or_default(), l.text.clone())).collect::<Vec<_>>(),
+            [("v1".to_string(), "I told you we should turn back now.".to_string()), ("v2".to_string(), "Fine. Go.".to_string())]);
+        // A sentence that runs on too long is split where the voice changes.
+        let long: Vec<Word> = (0..20).map(|i| w(i * 400, i * 400 + 350, if i == 19 { "end." } else { "la" })).collect();
+        let s = script(&long, &[t(0, 1000, 0), t(1000, 9000, 1)], &[], 10_000);
+        assert_eq!(s.lines.len(), 2);
+    }
+
     /// Jakub, 17 Dec 18:21: "It detected a sigh and here we go but it put it as separate stuff even though their
     /// starting time differes in 0.6s... It even assigned them to the same person."
     #[test]
