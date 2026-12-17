@@ -157,3 +157,12 @@ pub fn leave_for_later(store: &impl TakeStore, project: &str, script: &Script, l
     store.save_takes(project, &takes)?;
     Ok(view(&takes, script))
 }
+
+/// Starts the project's dubbing over: every recording and left-for-later flag goes (DUB-29).
+pub fn start_over(store: &impl TakeStore, project: &str) -> io::Result<()> {
+    let old = store.load_takes(project)?;
+    for t in &old.takes {
+        store.remove_take_audio(project, &t.line)?;
+    }
+    store.save_takes(project, &Takes::default())
+}

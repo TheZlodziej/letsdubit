@@ -528,6 +528,12 @@ fn script_of(store: &ProjectFolder, id: &str) -> Result<Script, TakeError> {
     store.load_script(id).map_err(TakeError::Io)
 }
 
+/// Starts the project's dubbing over: no takes from before (DUB-29).
+#[tauri::command]
+fn takes_clear(state: State<AppState>, project: String) -> Result<(), String> {
+    letsdubit_core::take::start_over(&state.store(), &project).map_err(|e| format!("Couldn't start over: {e}"))
+}
+
 /// Every line of the project with its take, in time order (DUB-11).
 #[tauri::command]
 fn takes_list(state: State<AppState>, project: String) -> TakesResult {
@@ -1066,6 +1072,8 @@ fn main() {
             // A player's clips from the host (DUB-10, DUB-12).
             let _ = app.asset_protocol_scope().allow_directory(data.join("clips"), false);
             let _ = app.asset_protocol_scope().allow_directory(data.join("result"), false);
+            // Dubbed videos' pictures (DUB-29).
+            let _ = app.asset_protocol_scope().allow_directory(data.join("video-pictures"), false);
             let maker = host.clone();
             app.manage(AppState {
                 profiles: ProfileFile::in_folder(&data),
@@ -1102,6 +1110,9 @@ fn main() {
             export::export_info,
             export::export_run,
             export::export_show,
+            export::videos_list,
+            export::videos_remove,
+            export::videos_rename,
             export::player_result,
             export::player_result_save,
             player_clips,
@@ -1113,7 +1124,7 @@ fn main() {
             player_view,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder,
             speech_model, speech_model_download, speech_model_remove, speech_model_choose, speech_model_add, speech_stop, project_stop,
-            takes_list, take_save, take_keep, take_move, take_later, take_path, take_waveform, host_end_recording
+            takes_list, takes_clear, take_save, take_keep, take_move, take_later, take_path, take_waveform, host_end_recording
         ])
         .build(tauri::generate_context!())
         .expect("failed to start Let's dub it!");

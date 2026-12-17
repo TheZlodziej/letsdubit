@@ -9,3 +9,6 @@ publish.workspace = true
 [dependencies]
 letsdubit-core = { path = "../../core" }
 sherpa-onnx = "2.0.4"
+
+[lints]
+workspace = true

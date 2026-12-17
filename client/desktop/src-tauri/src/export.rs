@@ -42,6 +42,9 @@ pub struct Options {
     voices: bool,
     original: bool,
     duck_db: f32,
+    /// Silent under the takes (Jakub, 17 Dec 12:58).
+    #[serde(default)]
+    mute_original: bool,
     folder: String,
 }
 
@@ -139,7 +142,7 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options) -> std::io::Result<PathBu
     };
     if o.video {
         let takes: Vec<(PathBuf, u64)> = j.plan.takes.iter().map(|t| j.store.take_path(id, &t.line).map(|p| (p, t.at_ms))).collect::<Result<_, _>>()?;
-        let gain = -o.duck_db.abs();
+        let gain = if o.mute_original { f32::NEG_INFINITY } else { -o.duck_db.abs() };
         ffmpeg().mix(&j.store.proxy_path(id), &takes, &j.plan.ducks, gain, &dir.join(format!("{name} (dubbed).mp4")), &mut |p| progress(p))?;
     }
     if o.original {
@@ -178,11 +181,104 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options) -> std::io::Result<PathBu
         "exportedMs": now_ms(),
         "characters": j.script.characters.iter().map(|c| serde_json::json!({ "id": c.id, "name": c.name, "colour": c.colour })).collect::<Vec<_>>(),
         "lines": lines,
-        "originalVoiceDb": -o.duck_db.abs(),
+        "originalVoiceDb": if o.mute_original { serde_json::Value::Null } else { serde_json::json!(-o.duck_db.abs()) },
     });
     std::fs::write(dir.join("letsdubit.json"), serde_json::to_vec_pretty(&about)?)?;
     progress(100);
     Ok(dir)
+}
+
+/// A dubbed video made on this computer (DUB-29), kept in `videos.json` in the app's data.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Video {
+    folder: String,
+    video: Option<String>,
+    project: String,
+    voices: Vec<String>,
+    length_ms: u64,
+    dubbed_ms: u64,
+    /// A picture of it (`keep_picture`); none for videos saved before 17 Dec.
+    #[serde(default)]
+    picture: Option<String>,
+}
+
+/// A copy of the project's picture for a dubbed video, kept in the app's data as `video-pictures/<at>.jpg` (Jakub,
+/// 17 Dec 15:17: "Dubbed videos should show a preview image").
+fn keep_picture(data: &Path, from: &Path, at: u64) -> Option<String> {
+    let dir = data.join("video-pictures");
+    std::fs::create_dir_all(&dir).ok()?;
+    let to = dir.join(format!("{at}.jpg"));
+    std::fs::copy(from, &to).ok()?;
+    Some(to.display().to_string())
+}
+
+fn videos_file(data: &Path) -> PathBuf {
+    data.join("videos.json")
+}
+
+fn read_videos(data: &Path) -> Vec<Video> {
+    std::fs::read_to_string(videos_file(data)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// Adds an export to the list.
+fn remember(data: &Path, v: Video) -> std::io::Result<()> {
+    let mut all = read_videos(data);
+    all.push(v);
+    std::fs::write(videos_file(data), serde_json::to_vec_pretty(&all)?)
+}
+
+/// The exports whose folder is still there, newest first.
+fn listed(data: &Path) -> Vec<Video> {
+    let mut all: Vec<Video> = read_videos(data).into_iter().filter(|v| Path::new(&v.folder).is_dir()).collect();
+    all.sort_by(|a, b| b.dubbed_ms.cmp(&a.dubbed_ms));
+    all
+}
+
+/// Deletes a dubbed video's folder, its picture and its entry, for good (Jakub, 17 Dec 15:49). Only a folder the
+/// list knows is deleted.
+fn forget(data: &Path, folder: &str) -> std::io::Result<()> {
+    let mut all = read_videos(data);
+    let Some(i) = all.iter().position(|v| v.folder == folder) else {
+        return Err(std::io::Error::other("that isn't a dubbed video"));
+    };
+    let v = all.remove(i);
+    if Path::new(&v.folder).is_dir() {
+        std::fs::remove_dir_all(&v.folder)?;
+    }
+    if let Some(p) = &v.picture {
+        let _ = std::fs::remove_file(p);
+    }
+    std::fs::write(videos_file(data), serde_json::to_vec_pretty(&all)?)
+}
+
+/// Gives a dubbed video another name in the list; its folder and files keep theirs (Jakub, 17 Dec 16:07).
+fn rename_video(data: &Path, folder: &str, name: &str) -> std::io::Result<()> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(std::io::Error::other("Type a name"));
+    }
+    let mut all = read_videos(data);
+    let Some(v) = all.iter_mut().find(|v| v.folder == folder) else {
+        return Err(std::io::Error::other("that isn't a dubbed video"));
+    };
+    v.project = name.to_string();
+    std::fs::write(videos_file(data), serde_json::to_vec_pretty(&all)?)
+}
+
+#[tauri::command]
+pub fn videos_rename(state: State<AppState>, folder: String, name: String) -> Result<(), String> {
+    rename_video(&state.data, &folder, &name).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn videos_remove(state: State<AppState>, folder: String) -> Result<(), String> {
+    forget(&state.data, &folder).map_err(|e| format!("Couldn't delete it: {e}"))
+}
+
+#[tauri::command]
+pub fn videos_list(state: State<AppState>) -> Vec<Video> {
+    listed(&state.data)
 }
 
 #[tauri::command]
@@ -198,6 +294,14 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     let vtt_text = vtt(&j.script);
     let id = project.clone();
     let video = options.video;
+    let mut voices: Vec<String> = Vec::new();
+    for t in &j.plan.takes {
+        if !voices.contains(&t.dir) {
+            voices.push(t.dir.clone());
+        }
+    }
+    let (project_name, length_ms) = (j.project.name.clone(), j.project.length_ms.unwrap_or(0));
+    let (store, shown) = (state.store(), j.project.clone());
     let dir = tauri::async_runtime::spawn_blocking(move || run(&a, j, &id, &options))
         .await
         .map_err(|e| e.to_string())?
@@ -211,6 +315,23 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
             }
         }
     }
+    // Listed under Dubbed videos (DUB-29), with a copy of the project's picture.
+    let file = dir.join(format!("{name} (dubbed).mp4"));
+    let at = now_ms();
+    let taken = tauri::async_runtime::spawn_blocking(move || letsdubit_core::project::project_picture(&store, &ffmpeg(), &shown).ok()).await.ok().flatten();
+    let picture = taken.and_then(|p| keep_picture(&state.data, &p, at));
+    let _ = remember(
+        &state.data,
+        Video {
+            folder: dir.display().to_string(),
+            video: if video && file.is_file() { Some(file.display().to_string()) } else { None },
+            project: project_name,
+            voices,
+            length_ms,
+            dubbed_ms: at,
+            picture,
+        },
+    );
     Ok(dir.display().to_string())
 }
 
@@ -264,4 +385,93 @@ pub fn player_result_save(app: AppHandle, state: State<AppState>, what: String) 
     }
     std::fs::copy(state.data.join("result").join(from), &to).map_err(|e| format!("Couldn't save: {e}"))?;
     Ok(to.display().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn video(folder: &Path, project: &str, at: u64) -> Video {
+        Video { folder: folder.display().to_string(), video: None, project: project.into(), voices: vec!["Vela, Ola".into()], length_ms: 1000, dubbed_ms: at, picture: None }
+    }
+
+    #[test]
+    fn a_dubbed_video_keeps_a_copy_of_its_picture() {
+        let data = std::env::temp_dir().join(format!("letsdubit-pictures-{}", now_ms()));
+        std::fs::create_dir_all(&data).unwrap();
+        let from = data.join("picture.jpg");
+        std::fs::write(&from, b"jpeg").unwrap();
+        let kept = keep_picture(&data, &from, 42).expect("kept");
+        assert_eq!(Path::new(&kept), data.join("video-pictures").join("42.jpg"));
+        assert_eq!(std::fs::read(&kept).unwrap(), b"jpeg");
+        assert_eq!(keep_picture(&data, &data.join("missing.jpg"), 43), None);
+    }
+
+    /// Without it the WebView may not load the pictures (seen in the app, 17 Dec).
+    #[test]
+    fn the_pictures_folder_may_be_shown() {
+        assert!(include_str!("main.rs").contains(r#"allow_directory(data.join("video-pictures"), false)"#));
+    }
+
+    #[test]
+    fn deleting_a_dubbed_video_removes_its_folder_picture_and_entry_but_nothing_else() {
+        let data = std::env::temp_dir().join(format!("letsdubit-forget-{}", now_ms()));
+        let (a, b) = (data.join("a"), data.join("b"));
+        std::fs::create_dir_all(a.join("voices")).unwrap();
+        std::fs::write(a.join("voices").join("1.wav"), b"x").unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        let from = data.join("p.jpg");
+        std::fs::write(&from, b"jpeg").unwrap();
+        let mut va = video(&a, "A", 1);
+        va.picture = keep_picture(&data, &from, 1);
+        remember(&data, va.clone()).unwrap();
+        remember(&data, video(&b, "B", 2)).unwrap();
+        forget(&data, &a.display().to_string()).unwrap();
+        assert!(!a.exists(), "the folder is gone");
+        assert!(!Path::new(va.picture.as_deref().unwrap()).exists(), "the picture is gone");
+        assert_eq!(listed(&data).iter().map(|v| v.project.as_str()).collect::<Vec<_>>(), ["B"]);
+        let stranger = data.join("not-listed");
+        std::fs::create_dir_all(&stranger).unwrap();
+        assert!(forget(&data, &stranger.display().to_string()).is_err(), "a folder the list doesn't know");
+        assert!(stranger.exists());
+    }
+
+    #[test]
+    fn a_dubbed_video_can_be_renamed_in_the_list() {
+        let data = std::env::temp_dir().join(format!("letsdubit-rename-{}", now_ms()));
+        let a = data.join("a");
+        std::fs::create_dir_all(&a).unwrap();
+        remember(&data, video(&a, "Pilot", 1)).unwrap();
+        rename_video(&data, &a.display().to_string(), "  Pilot, take two ").unwrap();
+        assert_eq!(listed(&data)[0].project, "Pilot, take two");
+        assert!(a.is_dir(), "the folder keeps its name");
+        assert!(rename_video(&data, &a.display().to_string(), "  ").is_err(), "a name is needed");
+        assert!(rename_video(&data, "C:\\nowhere", "X").is_err());
+    }
+
+    #[test]
+    fn videos_saved_before_pictures_still_list() {
+        let data = std::env::temp_dir().join(format!("letsdubit-old-videos-{}", now_ms()));
+        let folder = data.join("a");
+        std::fs::create_dir_all(&folder).unwrap();
+        let old = format!(r#"[{{"folder":{:?},"video":null,"project":"Pilot","voices":[],"lengthMs":1000,"dubbedMs":5}}]"#, folder.display().to_string());
+        std::fs::write(data.join("videos.json"), old).unwrap();
+        let v = listed(&data);
+        assert_eq!((v.len(), v[0].picture.as_deref()), (1, None));
+    }
+
+    #[test]
+    fn exports_are_listed_newest_first_while_their_folder_is_there() {
+        let data = std::env::temp_dir().join(format!("letsdubit-videos-{}", now_ms()));
+        let (a, b, gone) = (data.join("a"), data.join("b"), data.join("gone"));
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        assert!(listed(&data).is_empty(), "nothing exported yet");
+        remember(&data, video(&a, "Pilot", 1)).unwrap();
+        remember(&data, video(&gone, "Gone", 3)).unwrap();
+        remember(&data, video(&b, "Muffin", 2)).unwrap();
+        let names: Vec<String> = listed(&data).into_iter().map(|v| v.project).collect();
+        assert_eq!(names, vec!["Muffin", "Pilot"]);
+        let _ = std::fs::remove_dir_all(&data);
+    }
 }

@@ -8,6 +8,8 @@ export interface MenuItem {
   /** A submenu that opens beside it (Merge into, Jakub 16 Dec). */
   items?: MenuItem[];
   disabled?: boolean;
+  /** A square in this colour in place of the icon (a character, Jakub 17 Dec 03:37). */
+  swatch?: string;
   /** Shown in red, after a divider (Delete). */
   danger?: boolean;
 }
@@ -69,7 +71,7 @@ function Items({ items, onClose, back }: { items: MenuItem[]; onClose: () => voi
             aria-haspopup={it.items ? "menu" : undefined} aria-expanded={it.items ? open === it.label : undefined}
             onKeyDown={(e) => { if (it.items && e.key === "ArrowRight") { e.preventDefault(); setOpen(it.label); } }}
             onClick={() => { if (it.items) return setOpen(it.label); onClose(); it.onSelect?.(); }}>
-            <Icon name={it.icon} />{it.label}
+            {it.swatch ? <span aria-hidden="true" className="menu-swatch" data-none={it.swatch === "transparent" || undefined} style={{ background: it.swatch }} /> : <Icon name={it.icon} />}{it.label}
             {it.items && <span className="mi-more"><Icon name="right" size={14} /></span>}
           </button>
           {it.items && open === it.label && (

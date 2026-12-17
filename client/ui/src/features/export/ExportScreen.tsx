@@ -1,4 +1,5 @@
 // H6 Export (DUB-13): what to include, how loud the original voices stay, where it goes.
+import { shortPath } from "../../components/shortPath";
 import { useEffect, useState } from "react";
 import type { ExportInfo, ExportPort, PickerPort } from "../../ports";
 
@@ -44,6 +45,8 @@ export function ExportScreen({ project, exporter, picker, sharing = false }: Pro
   const [info, setInfo] = useState<ExportInfo | null>(null);
   const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: true, voices: true, original: true });
   const [duck, setDuck] = useState(15);
+  // Takes the original voices away completely under the takes (Jakub, 17 Dec 12:58).
+  const [mute, setMute] = useState(false);
   const [folder, setFolder] = useState("");
   const [percent, setPercent] = useState<number | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -67,7 +70,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false }: Pro
   const go = async () => {
     setError(""); setSaved(null); setSent(false); setPercent(0);
     try {
-      const made = await exporter.run(project, { ...on, duckDb: duck, folder }, setPercent);
+      const made = await exporter.run(project, { ...on, duckDb: duck, muteOriginal: mute, folder }, setPercent);
       setSaved(made);
       setSent(sharing && on.video);
     } catch (e) {
@@ -92,8 +95,9 @@ export function ExportScreen({ project, exporter, picker, sharing = false }: Pro
           <div className="phd" style={{ marginTop: 12 }}><span>Mix</span></div>
           <div className="export-mix">
             <label htmlFor="duck">Original voices</label>
-            <input id="duck" type="range" min={0} max={30} value={duck} disabled={busy} onChange={(e) => setDuck(Number(e.target.value))} />
-            <span className="mono lbl" style={{ textAlign: "right" }}>−{duck} dB</span>
+            <input id="duck" type="range" min={0} max={30} value={duck} disabled={busy || mute} onChange={(e) => setDuck(Number(e.target.value))} />
+            <span className="mono lbl" style={{ textAlign: "right" }}>{mute ? "Muted" : `−${duck} dB`}</span>
+            <label className="export-mute"><input type="checkbox" aria-label="Mute the original voices" checked={mute} disabled={busy} onChange={(e) => setMute(e.target.checked)} />Mute</label>
           </div>
           <div className="phd" style={{ marginTop: 12 }}><span>Destination</span></div>
           <div style={{ display: "flex", gap: 6, padding: "10px 12px" }}>
@@ -111,8 +115,8 @@ export function ExportScreen({ project, exporter, picker, sharing = false }: Pro
           ? <div role="alert" className="footer-status err">{error}</div>
           : <div role="status" className="footer-status">
               {saved
-                ? <><span className="dot" style={{ background: "var(--ok)" }} /><span>Saved to {saved}{sent ? ". Sent to the players." : ""}</span>
-                    <button type="button" className="btn" onClick={() => exporter.show(saved)}>Show folder</button></>
+                ? <><span className="dot" style={{ background: "var(--ok)" }} /><span title={saved}>Saved to {shortPath(saved)}{sent ? ". Sent to the players." : ""}</span>
+                    <button type="button" className="btn" onClick={() => exporter.show(saved)}>Show in folder</button></>
                 : info && info.originalLines > 0
                   ? <><span className="dot" style={{ background: "var(--warn)" }} /><span>{info.originalLines} {info.originalLines === 1 ? "line uses" : "lines use"} the original voice</span></>
                   : null}

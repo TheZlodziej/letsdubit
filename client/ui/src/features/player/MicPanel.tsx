@@ -1,5 +1,6 @@
 import type { Mic } from "./useMic";
 import { TestMic } from "./TestMic";
+import { Select } from "../../components/Select";
 
 const SEGMENTS = 20;
 
@@ -23,11 +24,8 @@ export function MicPicker({ mic, id, label, meterHeight, test = false }: { mic: 
   if (mic.state !== "allowed") return <span role="alert" className="lbl">{MIC_HELP[mic.state]}</span>;
   return (
     <>
-      <select id={id} aria-label={label} className="fld" value={mic.device ?? ""}
-        onChange={(e) => mic.choose(e.target.value)}>
-        {mic.devices.length === 0 && <option value="">Default microphone</option>}
-        {mic.devices.map((d) => <option key={d.id} value={d.id}>{d.label || "Microphone"}</option>)}
-      </select>
+      <Select id={id} label={label} value={mic.device ?? ""} onChange={(v) => mic.choose(v)} placeholder="Default microphone"
+        options={mic.devices.length === 0 ? [{ value: "", label: "Default microphone" }] : mic.devices.map((d) => ({ value: d.id, label: d.label || "Microphone" }))} />
       <Meter level={mic.level} label="Input level" height={meterHeight} />
       {test && mic.port && <TestMic port={mic.port} />}
     </>

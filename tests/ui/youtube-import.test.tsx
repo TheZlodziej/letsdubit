@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { partOf } from "../../client/ui/src/features/projects/NewProjectDialog";
 import { desktop } from "./fakes/platform";
+import { choose, optionsOf } from "./fakes/select";
 
 const LINK = "https://youtu.be/dQw4w9WgXcQ";
 
@@ -187,10 +188,10 @@ describe("Quality (Jakub, 16 Dec)", () => {
     const { d, dialog } = await linkDialog();
     fireEvent.paste(within(dialog).getByLabelText("YouTube link"), { clipboardData: { getData: () => LINK } });
     await within(dialog).findByText("Space Pirates trailer");
-    const q = within(dialog).getByLabelText("Quality") as HTMLSelectElement;
-    expect([...q.options].map((o) => o.textContent)).toEqual(["2160p (big download)", "1080p", "720p", "480p", "360p"]);
+    const q = within(dialog).getByLabelText("Quality") as HTMLButtonElement;
+    expect(optionsOf(q)).toEqual(["2160p (big download)", "1080p", "720p", "480p", "360p"]);
     expect(q.value).toBe("1080");
-    fireEvent.change(q, { target: { value: "480" } });
+    await choose(q, "480");
     fireEvent.click(create(dialog));
     await waitFor(() => expect(d.projects.linked).toHaveLength(1));
     expect(d.projects.linked[0].part.maxHeight).toBe(480);

@@ -358,7 +358,7 @@ fn find(
     if !progress(Step::Group, 0) {
         return Err(DetectError::Stopped);
     }
-    let s = detect::script(&words, &turns, length);
+    let s = detect::pad(detect::script(&words, &turns, length), length);
     progress(Step::Group, 100);
     Ok(s)
 }

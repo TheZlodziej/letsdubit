@@ -1,9 +1,10 @@
 // DUB-13: Export (canvas H6): what to include, the mix, where, and the folder it makes.
 import { describe, expect, it } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ExportScreen, size } from "../../client/ui/src/features/export/ExportScreen";
 import { App } from "../../client/ui/src/App";
 import { desktop, FakeExport, FakeMic, FakePicker, FakeTakes, hostingDesktop, JAKUB } from "./fakes/platform";
+import { choose, optionsOf } from "./fakes/select";
 
 const MB = 1024 * 1024;
 
@@ -59,6 +60,18 @@ describe("Export (DUB-13)", () => {
     expect(b.title).toBe("Include something first");
   });
 
+  // Jakub, 17 Dec 12:58: "There is still no option to remove original audio completely in the dubbed parts."
+  it("Mute takes the original voices away completely under the takes", async () => {
+    const { exporter } = open();
+    await screen.findByText("812 MB");
+    const mute = screen.getByRole("checkbox", { name: "Mute the original voices" }) as HTMLInputElement;
+    fireEvent.click(mute);
+    expect((screen.getByLabelText("Original voices") as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText("Muted")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    expect(exporter.runs[0].options).toMatchObject({ muteOriginal: true });
+  });
+
   it("exports with the mix and folder chosen, shows progress, then where it went", async () => {
     const { exporter } = open();
     await screen.findByText("812 MB");
@@ -68,12 +81,12 @@ describe("Export (DUB-13)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     await waitFor(() => expect((screen.getByLabelText("Export folder") as HTMLInputElement).value).toBe("D:\\Dubbing"));
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
-    expect(exporter.runs).toEqual([{ project: "a", options: { video: true, subtitles: false, voices: true, original: true, duckDb: 20, folder: "D:\\Dubbing" } }]);
+    expect(exporter.runs).toEqual([{ project: "a", options: { video: true, subtitles: false, voices: true, original: true, duckDb: 20, muteOriginal: false, folder: "D:\\Dubbing" } }]);
     act(() => exporter.progress!(40));
     expect(screen.getByRole("button", { name: "Exporting 40%" })).toBeTruthy();
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
     expect(screen.getByRole("status").textContent).toContain("Saved to D:\\Dubbing\\Space Pirates 2026-12-16");
-    fireEvent.click(screen.getByRole("button", { name: "Show folder" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show in folder" }));
     expect(exporter.shown).toEqual(["D:\\Dubbing\\Space Pirates 2026-12-16"]);
   });
 
@@ -93,7 +106,7 @@ describe("Export (DUB-13)", () => {
     d.projects.scripts.a = { characters: [{ id: "v", name: "Vela", colour: "#A98BFF" }], lines: [{ id: "1", character: "v", startMs: 0, endMs: 1000, text: "Hi" }] };
     render(<App platform={{ ...d.platform, exporter }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    fireEvent.change(await screen.findByLabelText("Project"), { target: { value: "a" } });
+    await choose(() => screen.getByLabelText("Project"), "a");
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [], recording: true, cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 1 }] }));
     fireEvent.click(await screen.findByRole("link", { name: "Record" }));
     fireEvent.click(await screen.findByRole("button", { name: "End recording" }));
@@ -111,11 +124,12 @@ describe("Export (DUB-13)", () => {
     takes.seed("p", "a", "kept", 1_000);
     render(<App platform={{ ...d.platform, takes, mic: new FakeMic(), exporter }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    await screen.findByRole("option", { name: "Pilot" });
-    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
+    await choose(() => screen.getByLabelText("Project"), "p");
     const dub = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(dub.disabled).toBe(false));
     fireEvent.click(dub);
+    // Takes from before: carry on (DUB-29 asks Start over or Continue).
+    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Start over?" })).getByRole("button", { name: "Continue" }));
     const finish = await screen.findByRole("button", { name: /^Finish/ }) as HTMLButtonElement;
     await waitFor(() => expect(finish.disabled).toBe(false));
     fireEvent.click(finish);

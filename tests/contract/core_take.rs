@@ -2,7 +2,7 @@
 
 use letsdubit_core::ports::TakeStore;
 use letsdubit_core::script::{Line, Script};
-use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, save_take, LineState, TakeError, Takes, OFFSET_MAX_MS};
+use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, save_take, start_over, LineState, TakeError, Takes, OFFSET_MAX_MS};
 use letsdubit_core::wav::{encode_mono16, mono16};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -158,4 +158,19 @@ fn wav_round_trip_keeps_rate_and_samples() {
     for (got, want) in s.iter().zip(want) {
         assert!((got - want).abs() < 1.0 / 16_000.0, "{got} vs {want}");
     }
+}
+
+/// DUB-29 (Jakub, 17 Dec 03:51): a new party with the same project "continues from where you left instead of starting over".
+#[test]
+fn starting_over_drops_every_take_and_later_flag() {
+    let disk = Disk::default();
+    save_take(&disk, "p", &script(), "b", 10_000, &VOICE, 48_000).unwrap();
+    keep_take(&disk, "p", &script(), "b").unwrap();
+    leave_for_later(&disk, "p", &script(), "c", true).unwrap();
+    save_take(&disk, "q", &script(), "a", 1_200, &VOICE, 48_000).unwrap();
+    start_over(&disk, "p").unwrap();
+    let all = line_takes(&disk, "p", &script()).unwrap();
+    assert_eq!(states(&all), vec![("a", LineState::Todo), ("b", LineState::Todo), ("c", LineState::Todo)]);
+    assert!(disk.audio.borrow().get(&("p".to_string(), "b".to_string())).is_none(), "the old recording is gone");
+    assert!(disk.audio.borrow().get(&("q".to_string(), "a".to_string())).is_some(), "other projects keep theirs");
 }

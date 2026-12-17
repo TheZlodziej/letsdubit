@@ -9,3 +9,6 @@ publish.workspace = true
 [dependencies]
 letsdubit-core = { path = "../../core" }
 ureq = "2"
+
+[lints]
+workspace = true

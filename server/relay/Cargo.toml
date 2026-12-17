@@ -33,3 +33,6 @@ path = "../../tests/integration/relay_owner.rs"
 [[test]]
 name = "relay_lobby"
 path = "../../tests/integration/relay_lobby.rs"
+
+[lints]
+workspace = true

@@ -9,3 +9,6 @@ publish.workspace = true
 [dependencies]
 letsdubit-core = { path = "../../core" }
 whisper-rs = "0.16"
+
+[lints]
+workspace = true

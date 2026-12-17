@@ -1,5 +1,5 @@
 // DUB-6: the Projects tab creates projects from a video.
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -7,6 +7,7 @@ import { App } from "../../client/ui/src/App";
 import { edited, length } from "../../client/ui/src/features/projects/format";
 import { desktop, FakeMic, FakeTakes } from "./fakes/platform";
 import type { Project } from "../../client/ui/src/ports";
+import { choose, optionsOf } from "./fakes/select";
 
 const NOW = new Date(2026, 11, 14, 15, 0).getTime();
 
@@ -146,9 +147,8 @@ describe("Projects tab (DUB-6)", () => {
     fireEvent.contextMenu(await waitFor(() => row("Cooking show blooper")));
     fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
     act(() => d.host.emit({ status: "open", code: "TCT-552" }));
-    const pick = (await screen.findByLabelText("Project")) as HTMLSelectElement;
-    await waitFor(() => expect(pick.selectedOptions[0]?.textContent).toBe("Cooking show blooper"));
-    expect([...pick.options].map((o) => o.textContent)).toContain("Space Pirates, episode 3");
+    await waitFor(() => expect(screen.getByLabelText("Project").textContent).toBe("Cooking show blooper"));
+    expect(optionsOf(() => screen.getByLabelText("Project"))).toContain("Space Pirates, episode 3");
     expect(screen.queryByText("No projects yet")).toBeNull();
     expect(screen.queryByText("Pick a project to see its characters here.")).toBeNull();
     expect(screen.queryByText(/No project picked/)).toBeNull();
@@ -570,5 +570,95 @@ describe("Settings: choosing the model (Jakub, 16 Dec)", () => {
     expect(own.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Remove whisper-polish" }));
     expect(screen.getByRole("alertdialog").textContent).toContain("You can add the file again later.");
+  });
+});
+
+// Jakub, 17 Dec 14:57: "When the lines are being generated, the x/delete/... buttons are missaligned with the rest".
+describe("A project being worked on keeps its buttons in line (DUB-29)", () => {
+  it("its progress takes the Edited column too, so the buttons keep their place", async () => {
+    const d = await projects();
+    await newProject();
+    act(() => void d.projects.update("p1", { state: "finding", step: "words", percent: 33, lengthMs: 247_000 }));
+    const r = await waitFor(() => { const x = row("space-pirates-ep4"); expect(x.querySelector("[data-percent]")).toBeTruthy(); return x; });
+    const cells = [...r.children] as HTMLElement[];
+    expect(cells).toHaveLength(5);
+    expect(cells[4].style.gridColumn).toBe("5 / 7");
+    expect(cells[4].querySelector("[data-percent]")!.parentElement!.style.minWidth).toMatch(/^0(px)?$/);
+  });
+
+  it("the row's buttons never squeeze", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.tp\{[^}]*width:30px[^}]*flex-shrink:0/);
+  });
+});
+
+// Jakub, 17 Dec 15:09: "the stop button doesn't do anything when generating lines (at least not immediately, so it looks
+// like a bug. it should show stopping state or something)" and "when making playback copy the progress bar should not span
+// the edit/stop column because it looks weird when it jumps from one width to another".
+describe("Stopping, and a steady progress bar (DUB-29)", () => {
+  it("Stop shows Stopping… at once, until the work has stopped", async () => {
+    const d = await projects();
+    await newProject();
+    let finish = () => {};
+    d.projects.stop = (id: string) => new Promise<void>((done) => { finish = () => { d.projects.update(id, { state: "unfinished", percent: null, error: "Stopped" }); done(); }; });
+    act(() => void d.projects.update("p1", { state: "finding", step: "words", percent: 33, lengthMs: 247_000 }));
+    const stop = await screen.findByRole("button", { name: "Stop space-pirates-ep4" }) as HTMLButtonElement;
+    fireEvent.click(stop);
+    await waitFor(() => expect(row("space-pirates-ep4").textContent).toContain("Stopping…"));
+    expect(stop.disabled).toBe(true);
+    fireEvent.click(within(row("space-pirates-ep4")).getByRole("button", { name: "More for space-pirates-ep4" }));
+    expect((screen.getByRole("menuitem", { name: "Stopping…" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await act(async () => finish());
+    await waitFor(() => expect(row("space-pirates-ep4").textContent).toContain("Stopped"));
+    expect(row("space-pirates-ep4").textContent).not.toContain("Stopping…");
+  });
+
+  it("making the playback copy keeps the Stop button's place, so the bar doesn't change width", async () => {
+    const d = await projects();
+    await newProject();
+    const slots = () => {
+      const cell = row("space-pirates-ep4").children[4] as HTMLElement;
+      return [...cell.children].map((c) => c.getAttribute("aria-label")?.split(" ")[0] ?? (c.querySelector("progress") ? "bar" : c.getAttribute("data-slot")));
+    };
+    act(() => void d.projects.update("p1", { state: "copying", step: null, percent: 10, lengthMs: 247_000 }));
+    await waitFor(() => expect(slots()).toEqual(["bar", "stop", "Delete", "More"]));
+    act(() => void d.projects.update("p1", { state: "finding", step: "words", percent: 33 }));
+    await waitFor(() => expect(slots()).toEqual(["bar", "Stop", "Delete", "More"]));
+  });
+});
+
+// Jakub, 17 Dec 15:11: "name column in Projects should be resizable" and "columns that contain number should be
+// justified to right, columns with string to left and time(lenth) - center".
+describe("The Projects table's columns (DUB-29)", () => {
+  const head = () => screen.getByText("Name", { selector: ".th span" }).closest(".th") as HTMLElement;
+
+  it("the Name column can be made wider or narrower, and keeps its width", async () => {
+    localStorage.clear();
+    await projects();
+    await newProject();
+    await screen.findByText("space-pirates-ep4");
+    const bar = screen.getByRole("separator", { name: "Resize the Name column" });
+    expect(head().style.gridTemplateColumns.startsWith("minmax(160px, 2.4fr)")).toBe(true);
+    (bar.parentElement as HTMLElement).getBoundingClientRect = () => ({ left: 0, right: 300, top: 0, bottom: 20, width: 300, height: 20, x: 0, y: 0, toJSON() {} });
+    fireEvent(bar, new MouseEvent("pointerdown", { bubbles: true, clientX: 300 }));
+    fireEvent(bar, new MouseEvent("pointermove", { bubbles: true, clientX: 420 }));
+    fireEvent(bar, new MouseEvent("pointerup", { bubbles: true, clientX: 420 }));
+    expect(head().style.gridTemplateColumns).toMatch(/^minmax\(160px, 420px\) /);
+    expect(row("space-pirates-ep4").style.gridTemplateColumns).toBe(head().style.gridTemplateColumns);
+    fireEvent.keyDown(bar, { key: "ArrowLeft" });
+    expect(head().style.gridTemplateColumns.startsWith("minmax(160px, 404px) ")).toBe(true);
+    cleanup();
+    await projects();
+    expect(head().style.gridTemplateColumns.startsWith("minmax(160px, 404px) ")).toBe(true);
+  });
+
+  it("numbers sit right, words left, the length in the middle", async () => {
+    await projects();
+    await newProject();
+    await screen.findByText("space-pirates-ep4");
+    const align = (cells: HTMLElement[]) => cells.slice(0, 5).map((c) => c.style.textAlign || "left");
+    expect(align([...head().children] as HTMLElement[])).toEqual(["left", "right", "right", "center", "left"]);
+    expect(align([...row("space-pirates-ep4").children] as HTMLElement[])).toEqual(["left", "right", "right", "center", "left"]);
   });
 });

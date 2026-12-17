@@ -100,6 +100,21 @@ fn with_model(dir: &Path) {
     }
 }
 
+/// Jakub, 17 Dec 13:18: "after detecting a line, add a second on each side [start and end] (just to make it easier
+/// to dub)". Never before the start of the video.
+#[test]
+fn found_lines_get_a_second_more_on_each_side() {
+    let dir = temp("pad");
+    let models = dir.join("models");
+    with_model(&models);
+    let disk = Disk::new(&dir);
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
+    let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
+    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
+    let s = disk.script.borrow().clone().unwrap();
+    assert_eq!(s.lines.iter().map(|l| (l.text.as_str(), l.start_ms, l.end_ms)).collect::<Vec<_>>(), [("Hold on.", 0, 3000), ("No!", 1200, 3600)]);
+}
+
 #[test]
 fn a_new_project_finds_its_characters_and_lines_saves_them_and_is_ready() {
     let dir = temp("find");

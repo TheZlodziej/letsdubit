@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { Project, Script } from "../../client/ui/src/ports";
 import { desktop, FakeMic, FakeTakes, hostingDesktop } from "./fakes/platform";
+import { choose, optionsOf } from "./fakes/select";
 
 const editable = (): Project => ({ id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Date.now(), state: "ready", percent: null });
 
@@ -83,8 +84,7 @@ describe("Record's footer back goes (DUB-28)", () => {
     d.projects.scripts.p = SCRIPT;
     render(<App platform={{ ...d.platform, takes, mic: new FakeMic() }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    await screen.findByRole("option", { name: "Pilot" });
-    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
+    await choose(() => screen.getByLabelText("Project"), "p");
     const go = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(go.disabled).toBe(false));
     fireEvent.click(go);
@@ -240,8 +240,7 @@ describe("Back and Forward edge cases (DUB-28)", () => {
     d.projects.scripts.p = SCRIPT;
     render(<App platform={{ ...d.platform, takes, mic: new FakeMic() }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    await screen.findByRole("option", { name: "Pilot" });
-    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
+    await choose(() => screen.getByLabelText("Project"), "p");
     const go = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(go.disabled).toBe(false));
     fireEvent.click(go);

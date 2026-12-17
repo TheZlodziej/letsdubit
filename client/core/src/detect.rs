@@ -89,8 +89,28 @@ fn join(words: &[&str]) -> String {
     s
 }
 
+/// Room around each found line, so it is easier to dub (Jakub, 17 Dec 13:18).
+pub const LINE_PAD_MS: u64 = 1000;
+
+/// Each line a little longer on both sides, kept inside the video.
+pub fn pad(mut s: Script, length_ms: u64) -> Script {
+    for l in &mut s.lines {
+        l.start_ms = l.start_ms.saturating_sub(LINE_PAD_MS);
+        l.end_ms = (l.end_ms + LINE_PAD_MS).min(length_ms.max(l.end_ms));
+    }
+    s
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn pad_adds_a_second_each_side_inside_the_video() {
+        let line = |id: &str, a: u64, b: u64| crate::script::Line { id: id.into(), character: None, start_ms: a, end_ms: b, text: String::new() };
+        let s = Script { characters: vec![], lines: vec![line("a", 400, 2000), line("b", 5000, 6000), line("c", 9500, 9900)] };
+        let p = super::pad(s, 10_000);
+        assert_eq!(p.lines.iter().map(|l| (l.start_ms, l.end_ms)).collect::<Vec<_>>(), [(0, 3000), (4000, 7000), (8500, 10_000)]);
+    }
+
     use super::*;
 
     fn w(start_ms: u64, end_ms: u64, text: &str) -> Word {

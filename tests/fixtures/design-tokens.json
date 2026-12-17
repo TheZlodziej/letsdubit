@@ -14,7 +14,7 @@
     "--text-2": ["#2F333A", "#D2D5DA"],
     "--muted": ["#5C6370", "#A2A8B3"],
     "--primary": ["#1F6FEB", "#5B9BFF"],
-    "--on-primary": ["#FFFFFF", "#0A1A33"],
+    "--on-primary": ["#FFFFFF", "#ECEDEF"],
     "--primary-tint": ["#E6EFFD", "#1B2A44"],
     "--focus": ["#1F6FEB", "#8AB8FF"],
     "--link-hover": ["#1554B8", "#8AB8FF"],

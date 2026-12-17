@@ -5,6 +5,7 @@ import { App } from "../../client/ui/src/App";
 import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import type { MicState, Project, Script } from "../../client/ui/src/ports";
 import { desktop, FakeMic, FakeProjects, FakeTakes } from "./fakes/platform";
+import { choose, optionsOf } from "./fakes/select";
 
 const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Date.now(), state: "ready", percent: null };
 const SCRIPT: Script = {
@@ -83,11 +84,12 @@ describe("Dub alone (DUB-11 AC1)", () => {
     takes.seed("p", "a", "kept", 1_200);
     render(<App platform={{ ...d.platform, takes, mic }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    await screen.findByRole("option", { name: "Pilot" });
-    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
+    await choose(() => screen.getByLabelText("Project"), "p");
     const dub = await screen.findByRole("button", { name: "Start recording" });
     await waitFor(() => expect((dub as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(dub);
+    // Takes from before: carry on (DUB-29 asks Start over or Continue).
+    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Start over?" })).getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(items()).toHaveLength(3));
     expect(items().map((b) => b.textContent)).toEqual([
       expect.stringContaining("Hold the course"), expect.stringContaining("Nobody touches"), expect.stringContaining("Seal it"),
@@ -103,8 +105,7 @@ describe("Dub alone (DUB-11 AC1)", () => {
     d.projects.scripts.p = { characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }], lines: [] };
     render(<App platform={{ ...d.platform, takes: new FakeTakes(), mic: new FakeMic() }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    await screen.findByRole("option", { name: "Pilot" });
-    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p" } });
+    await choose(() => screen.getByLabelText("Project"), "p");
     const dub = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(dub.title).toBe("Find or add lines first"));
     expect(dub.disabled).toBe(true);

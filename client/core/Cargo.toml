@@ -35,3 +35,6 @@ path = "../../tests/contract/core_speech.rs"
 [[test]]
 name = "core_take"
 path = "../../tests/contract/core_take.rs"
+
+[lints]
+workspace = true

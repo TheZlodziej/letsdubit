@@ -118,7 +118,8 @@ describe("Line editor (DUB-8)", () => {
     const form = screen.getByRole("region", { name: "Selected line" });
     expect(lines()[0].getAttribute("aria-selected")).toBe("true");
     fireEvent.change(within(form).getByLabelText("Text"), { target: { value: "Captain!" } });
-    fireEvent.change(within(form).getByLabelText("Character"), { target: { value: "v" } });
+    // DUB-29: our own list, so it can show colour squares (Jakub, 17 Dec 03:42).
+    await choose(within(form).getByLabelText("Character"), "v");
     const out = within(form).getByLabelText("Out") as HTMLInputElement;
     expect(out.value).toBe("0:14.4");
     fireEvent.change(out, { target: { value: "0:15" } });
@@ -152,15 +153,26 @@ describe("Line editor (DUB-8)", () => {
     expect(lines().map((l) => l.textContent?.slice(0, 1))).toEqual(["1", "2"]);
   });
 
-  it("removing a character with lines asks first, and its lines become nobody's", async () => {
+  it("removing a character with lines asks first, and its lines become unassigned", async () => {
     await openEditor(SCRIPT);
     fireEvent.click(chars()[0]);
     fireEvent.click(screen.getByRole("button", { name: "Remove character" }));
     const ask = screen.getByRole("alertdialog", { name: "Remove Vela?" });
     expect(ask.textContent).toContain("Vela says 1 lines");
+    // "highlight unassigned ... so people know that unassigned is a role" (Jakub, 17 Dec 12:33).
+    const tag = ask.querySelector(".role-tag[data-role=unassigned]") as HTMLElement;
+    expect(tag.textContent).toBe("Unassigned");
+    expect((tag.querySelector(".menu-swatch") as HTMLElement).style.background).toBe("var(--ink-grey)");
+    // "apply this rule to any popup/confirm dialog that mentions a character" (Jakub, 17 Dec 12:40).
+    const vela = [...ask.querySelectorAll(".role-tag:not([data-role])")] as HTMLElement[];
+    expect(vela.map((t) => t.textContent)).toEqual(["Vela"]);
+    expect((vela[0].querySelector(".menu-swatch") as HTMLElement).style.background).not.toBe("");
+    // "Do not apply that ... rules to dialog/popup titles. Only the content." (Jakub, 17 Dec 12:44)
+    expect(ask.querySelector("h2")!.querySelector(".role-tag")).toBeNull();
+    expect(ask.querySelector("h2")!.textContent).toBe("Remove Vela?");
     fireEvent.click(within(ask).getByRole("button", { name: "Remove character" }));
     expect(chars().map((c) => c.textContent)).toEqual(["1Bolt"]);
-    expect(lines()[0].textContent).toContain("Nobody");
+    expect(lines()[0].textContent).toContain("Unassigned");
   });
 
   it("\"There is no timeline\": a track per character and Unassigned, a block per line, and the playhead", async () => {
@@ -365,7 +377,7 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     await openEditor(SCRIPT);
     const block = lane("Bolt").querySelector(".tl-block") as HTMLElement;
     fireEvent.contextMenu(block, { clientX: 300, clientY: 300 });
-    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Play line", "Split at playhead", "Merge with next line", "Remove line"]);
+    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Play line", "Move to", "Split at playhead", "Merge with next line", "Remove line"]); // Move to: DUB-29.
     fireEvent.click(screen.getByRole("menuitem", { name: "Remove line" }));
     expect(lines()).toHaveLength(2);
   });
@@ -403,6 +415,19 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     fireEvent.click(within(screen.getByRole("menu", { name: "Merge into" })).getByRole("menuitem", { name: "Vela" }));
     expect(chars().map((c) => c.textContent)).toEqual(["1Vela"]);
     expect(lane("Vela").querySelectorAll(".tl-block")).toHaveLength(2);
+  });
+
+  // Jakub, 17 Dec 13:02: "lines editor timeline character cell should open context menu when right clicking (on top of
+  // 3 dots button)".
+  it("canvas: right-clicking a character's cell opens its menu where you clicked", async () => {
+    await openEditor(SCRIPT);
+    const cell = lane("Bolt").querySelector(".tl-label") as HTMLElement;
+    const right = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 120 });
+    fireEvent(within(cell).getByText("Bolt"), right);
+    expect(right.defaultPrevented).toBe(true);
+    const menu = screen.getByRole("menu", { name: "Actions for Bolt" });
+    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename", "Change colour", "Merge into"]);
+    expect([menu.style.left, menu.style.top]).toEqual(["40px", "120px"]);
   });
 
   it("canvas: the original sound is drawn above the tracks", async () => {
@@ -532,14 +557,13 @@ describe("Line editor feedback, round 5 (Jakub, 15 Dec)", () => {
   it("\"Stretch the character input to full line\" and \"add colors to easily tell the characters apart\"", async () => {
     await openEditor(SCRIPT);
     fireEvent.click(lines()[0]);
-    const pick = within(form()).getByLabelText("Character") as HTMLSelectElement;
+    // DUB-29 (Jakub, 17 Dec 03:42): the name in plain text, its colour in a square beside it.
+    const pick = within(form()).getByRole("combobox", { name: "Character" });
     expect(pick.closest("[style*='max-width']")).toBeNull();
-    expect(pick.style.color).toBe("rgb(146, 112, 237)");
-    expect([...pick.options].map((o) => o.style.color)).toEqual(["var(--text)", "rgb(146, 112, 237)", "rgb(230, 87, 159)"]);
-    expect((pick.parentElement as HTMLElement).style.getPropertyValue("--c")).toBe(SCRIPT.characters[0].colour);
+    expect(pick.style.color).toBe("");
+    expect((pick.querySelector(".menu-swatch") as HTMLElement).style.background).toBe("rgb(146, 112, 237)");
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.who-pick select\{[^}]*width:100%/);
-    expect(css).toMatch(/\.who-pick::before\{[^}]*background:var\(--c\)/);
+    expect(css).toMatch(/\.who-pick\{[^}]*width:100%/);
   });
 
   it("\"ctrl-z should work to undo\": each change undoes in turn, a burst of typing is one step, Ctrl+Y redoes", async () => {
@@ -648,7 +672,26 @@ describe("Feedback, 15 Dec afternoon (Jakub)", () => {
     fireEvent.click(lines()[2], { shiftKey: true });
     expect(lines().filter((o) => o.hasAttribute("data-ticked"))).toHaveLength(3);
     fireEvent.click(screen.getByRole("button", { name: "Remove 3 lines" }));
+    // "if you remove more than 1 line at a time, show a confirmation dialog" (Jakub, 17 Dec 12:43).
+    const ask = screen.getByRole("alertdialog", { name: "Remove 3 lines?" });
+    // "Do not show what lines will be removed. Just say that you are about to remove X lines." (Jakub, 17 Dec 12:49)
+    expect(within(ask).queryByRole("list")).toBeNull();
+    expect(ask.querySelector("[data-hit]")).toBeNull();
+    expect(ask.querySelector(".dialog-p")!.textContent).toBe("You're about to remove 3 lines.");
+    expect(ask.classList.contains("dialog-wide")).toBe(false);
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(lines()).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Remove 3 lines" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove lines" }));
     expect(lines()).toHaveLength(0);
+  });
+
+  it("removing one line asks nothing (Jakub, 17 Dec 12:43: only more than one)", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(lines()[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove line" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(lines()).toHaveLength(2);
   });
 
   it("Merge voices from the characters table: a Merge button and a right-click menu", async () => {
@@ -890,6 +933,7 @@ describe("Right-click anywhere on the tracks (Jakub, 16 Dec)", () => {
 });
 
 import { place } from "../../client/ui/src/components/Menu";
+import { choose, optionsOf } from "./fakes/select";
 
 describe("The Merge into submenu stays on screen (Jakub, 16 Dec)", () => {
   const box = (r: { left: number; top: number; width: number; height: number }, flipped?: { left: number }) => {
@@ -923,5 +967,107 @@ describe("The Merge into submenu stays on screen (Jakub, 16 Dec)", () => {
     place(el);
     expect(el.style.top).toBe("");
     expect("left" in el.dataset).toBe(false);
+  });
+});
+
+// Jakub, 17 Dec 12:50: "I want to be able to click anywhere in the checkbox column so it's easier to hit, not just the
+// checkbox (very small hitbox)".
+describe("The tick column is easy to hit (DUB-29)", () => {
+  const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+
+  it("a click anywhere in a line's tick cell ticks it, and doesn't pick the line", async () => {
+    await openEditor(SCRIPT);
+    const cell = within(lines()[1]).getByLabelText("Tick line 2").closest(".tick-cell") as HTMLElement;
+    expect(cell.tagName).toBe("LABEL");
+    fireEvent.click(cell);
+    expect(lines()[1].hasAttribute("data-ticked")).toBe(true);
+    expect(lines()[1].getAttribute("aria-selected")).toBe("false");
+    fireEvent.click(cell);
+    expect(lines()[1].hasAttribute("data-ticked")).toBe(false);
+  });
+
+  it("so do the characters' and both Tick all cells", async () => {
+    await openEditor(SCRIPT);
+    for (const name of ["Tick Vela", "Tick all characters", "Tick all lines"]) {
+      expect(screen.getByLabelText(name).closest(".tick-cell")?.tagName, name).toBe("LABEL");
+    }
+  });
+
+  it("the cell fills the row's height and its left padding", () => {
+    expect(css).toMatch(/\.tick-cell\{[^}]*align-self:stretch[^}]*margin-left:-12px[^}]*padding-left:12px/);
+    expect(css).toMatch(/\.th>\.tick-cell\{[^}]*margin:-8px 0 -8px -12px[^}]*padding:8px 0 8px 12px/);
+  });
+});
+
+// Jakub, 17 Dec 13:18: "When i change line in the lines editor lines table it unchecks everything (should not be a case)".
+describe("Picking a row keeps the ticks (DUB-29)", () => {
+  it("clicking another line keeps the ticked lines ticked", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(screen.getByLabelText("Tick line 1"));
+    fireEvent.click(screen.getByLabelText("Tick line 2"));
+    fireEvent.click(lines()[2]);
+    expect(lines()[2].getAttribute("aria-selected")).toBe("true");
+    expect(lines().map((l) => l.hasAttribute("data-ticked"))).toEqual([true, true, false]);
+  });
+
+  it("clicking another character keeps the ticked characters ticked", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(screen.getByLabelText("Tick Vela"));
+    fireEvent.click(chars()[1]);
+    expect(chars()[1].getAttribute("aria-selected")).toBe("true");
+    expect(chars().map((c) => c.hasAttribute("data-ticked"))).toEqual([true, false]);
+  });
+});
+
+// Jakub, 17 Dec 14:57: "when selecting multiple lines in lines editor on the list you should be able to merge them
+// with right click (Merge selected) or do Merge with next line too".
+describe("Merging from a line's right-click menu (DUB-29)", () => {
+  const items = () => within(screen.getByRole("menu", { name: "Line actions" })).getAllByRole("menuitem").map((m) => m.textContent);
+
+  it("with lines ticked: Merge selected merges the ticked lines", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(screen.getByLabelText("Tick line 1"));
+    fireEvent.click(screen.getByLabelText("Tick line 2"));
+    fireEvent.contextMenu(lines()[1]);
+    // "merge with next line should appear only if you have one line selected" (Jakub, 17 Dec 15:04)
+    expect(items()).toEqual(["Move to", "Merge selected"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Merge selected" }));
+    expect(lines()).toHaveLength(2);
+    expect(lines()[0].textContent).toContain("Hold the course, Bolt. The engines won't take it!");
+  });
+
+  it("with one line ticked, Merge with next line merges the line right-clicked", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.click(screen.getByLabelText("Tick line 1"));
+    fireEvent.contextMenu(lines()[1]);
+    expect(items()).toEqual(["Move to", "Merge with next line"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Merge with next line" }));
+    expect(lines()).toHaveLength(2);
+    expect(lines()[1].textContent).toContain("The engines won't take it! Ha!");
+  });
+
+  it("with nothing ticked there is no Merge selected, and the last line can't merge with a next one", async () => {
+    await openEditor(SCRIPT);
+    fireEvent.contextMenu(lines()[2]);
+    expect(items()).toEqual(["Move to", "Merge with next line"]);
+    expect((screen.getByRole("menuitem", { name: "Merge with next line" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("the timeline's menu: Merge with next line with one line ticked, Merge selected with more", async () => {
+    await openEditor(SCRIPT);
+    const block = () => screen.getByRole("region", { name: "Timeline" }).querySelectorAll(".tl-block")[1] as HTMLElement;
+    const names = () => within(screen.getByRole("menu", { name: "Line actions" })).getAllByRole("menuitem").map((m) => m.textContent);
+    fireEvent.click(screen.getByLabelText("Tick line 1"));
+    fireEvent.click(screen.getByLabelText("Tick line 3"));
+    fireEvent.contextMenu(block());
+    expect(names()).toContain("Merge selected");
+    expect(names()).not.toContain("Merge with next line");
+    fireEvent.keyDown(screen.getByRole("menu", { name: "Line actions" }), { key: "Escape" });
+    fireEvent.click(screen.getByLabelText("Tick line 3"));
+    fireEvent.contextMenu(block());
+    expect(names()).not.toContain("Merge selected");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Merge with next line" }));
+    expect(lines()).toHaveLength(2);
+    expect(lines()[1].textContent).toContain("The engines won't take it! Ha!");
   });
 });

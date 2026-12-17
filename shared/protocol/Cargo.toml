@@ -19,3 +19,6 @@ path = "../../tests/contract/protocol_chunks.rs"
 [[test]]
 name = "protocol_rules"
 path = "../../tests/contract/protocol_rules.rs"
+
+[lints]
+workspace = true

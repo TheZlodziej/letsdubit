@@ -5,6 +5,8 @@ import { Icon } from "../../components/Icon";
 import { Splitter } from "../editor/Splitter";
 import { clock } from "../editor/script";
 import { byCharacter, countdown, cue, firstLine, nextLine } from "./cue";
+import { Select } from "../../components/Select";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 
 export interface RecordScreenProps {
   project: Project;
@@ -48,18 +50,32 @@ function StatusIcon({ state }: { state: TakeState }) {
   );
 }
 
-/** At most `n` bars (one each 0.1 s, so they stay wide enough to see): the loudest level of each run (the live waveform). */
-function liveBars(levels: number[], n: number): number[] {
-  if (levels.length <= n) return levels;
-  const step = levels.length / n;
-  return Array.from({ length: n }, (_, i) => Math.max(...levels.slice(Math.floor(i * step), Math.max(Math.floor(i * step) + 1, Math.floor((i + 1) * step)))));
+/** Bars across the cue, for Original and Your take alike (Jakub, 17 Dec 03:51: "more like original but more dense"). */
+const BARS = 160;
+
+/** The loudest value (0..1) in each bar's time; bars with nothing in them stay at rest (0). */
+function barsOf(from: number, span: number, pts: Iterable<[number, number]>): number[] {
+  const out = new Array<number>(BARS).fill(0);
+  for (const [t, v] of pts) {
+    const i = Math.floor(((t - from) / span) * BARS);
+    if (i >= 0 && i < BARS && v > out[i]) out[i] = v;
+  }
+  return out;
 }
+
+/** 50 values a second (0..255) from `at`, as [ms, 0..1]. */
+function* fifty(w: Uint8Array, at: number, upTo = w.length): Generator<[number, number]> {
+  for (let k = 0; k < Math.min(upTo, w.length); k++) yield [at + k * 20, w[k] / 255];
+}
+
+const barHeight = (v: number) => `${2 + Math.min(1, v) * 30}px`;
 
 const offsetText = (ms: number) => `${ms < 0 ? "−" : "+"}${Math.abs(ms / 1000).toFixed(2)} s`;
 
 export function RecordScreen({ project, projects, takes, mic, deviceId = null, clips, onDone, onSettings }: RecordScreenProps) {
   const [lines, setLines] = useState<Line[] | null>(null);
   const [chars, setChars] = useState<Character[]>([]);
+  const [askEarly, setAskEarly] = useState(false);
   // One character at a time (DUB-26): "" shows every character's lines.
   const [only, setOnly] = useState("");
   // Splitters (DUB-26): the tracks' height and the line list's width.
@@ -83,7 +99,16 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
   const recStart = useRef(0);
   const takePlaying = useRef(false);
   // The mic's level while recording, for the live waveform (Jakub, 17 Dec 01:17).
-  const heard = useRef<number[]>([]);
+  const heard = useRef<[number, number][]>([]);
+  // The video time the last frame saw, to place each mic level (DUB-29).
+  const lastT = useRef(0);
+  // Mute the original completely during your line, instead of turning it down (DUB-29).
+  const [muted, setMuted] = useState(false);
+  const mutedRef = useRef(false);
+  mutedRef.current = muted;
+  // A line edge being dragged on the Subtitles track (DUB-29).
+  const dragging = useRef<{ edge: "start" | "end"; from: number; span: number; left: number; width: number } | null>(null);
+  const rowsBox = useRef<HTMLDivElement>(null);
   // The offset as last asked for, so quick presses add up before the store answers.
   const offsets = useRef<Record<string, number>>({});
 
@@ -108,7 +133,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
 
   useEffect(() => {
     let live = true;
-    mic.open(deviceId, (l) => { if (!live) return; setLevel(l); if (phaseRef.current === "rec") heard.current.push(l); }).then((s) => live && setMicState(s));
+    mic.open(deviceId, (l) => { if (!live) return; setLevel(l); if (phaseRef.current === "rec") heard.current.push([lastT.current, l]); }).then((s) => live && setMicState(s));
     return () => { live = false; mic.close(); };
   }, [mic, deviceId]);
 
@@ -165,6 +190,9 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
   // Stand at the first line once the lines are in.
   useEffect(() => { if (line && phaseRef.current === "ready") { base.current = baseOf(line.id); seek(line.startMs); } }, [lines]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The current line comes into view whenever it changes (DUB-29).
+  useEffect(() => { rowsBox.current?.querySelector('[aria-current="step"]')?.scrollIntoView?.({ block: "nearest" }); }, [picked, only, lines]);
+
   const offsetOf = (id: string) => offsets.current[id] ?? all.find((t) => t.line === id)?.offsetMs ?? 0;
 
   async function finishTake() {
@@ -186,6 +214,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
     const v = player.current;
     if (!v || !c) return;
     const t = v.currentTime * 1000 + base.current;
+    lastT.current = t;
     setNow(t);
     const p = phaseRef.current;
     if (p === "count" && t >= c.recordMs) {
@@ -195,7 +224,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
       go("rec");
     }
     if (phaseRef.current === "rec") {
-      v.volume = DUCK;
+      v.volume = mutedRef.current ? 0 : DUCK;
       if (t >= c.stopMs || v.ended) return void finishTake();
     }
     if (p === "preview") {
@@ -206,7 +235,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
         void a.play();
         takePlaying.current = true;
       }
-      v.volume = mine?.startMs != null && t >= c.recordMs && t < c.stopMs ? DUCK : 1;
+      v.volume = mine?.startMs != null && t >= c.recordMs && t < c.stopMs ? (mutedRef.current ? 0 : DUCK) : 1;
       if (t >= c.stopMs + 500 || v.ended) { halt(); go("ready"); return; }
     }
     frame.current = requestAnimationFrame(loop);
@@ -226,6 +255,58 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
   const record = () => { if (canRecord && phaseRef.current === "ready") start("count"); };
   // Plays the line, with your take when there is one (DUB-26: also before recording).
   const preview = () => { if (line && src != null && phaseRef.current === "ready") start("preview"); };
+
+  // Pressing the tracks moves the playhead, during a preview too (DUB-29); the take catches up on the next frame.
+  const jump = (e: React.PointerEvent<HTMLElement>) => {
+    if (!c || phaseRef.current === "count" || phaseRef.current === "rec" || phaseRef.current === "saving") return;
+    const r = e.currentTarget.getBoundingClientRect();
+    if (r.width <= 0) return;
+    const ms = Math.round(Math.max(c.fromMs, Math.min(c.stopMs, c.fromMs + ((e.clientX - r.left) / r.width) * span)));
+    takeEl.current?.pause();
+    takePlaying.current = false;
+    seek(ms);
+  };
+
+  // The line's start and end, from the Subtitles track (DUB-29). Saved to the project's script.
+  const setEdge = (edge: "start" | "end", ms: number, save: boolean) => {
+    if (!line) return;
+    const id = line.id;
+    const startMs = edge === "start" ? Math.max(0, Math.min(line.endMs - 200, ms)) : line.startMs;
+    const endMs = edge === "end" ? Math.min(project.lengthMs ?? Infinity, Math.max(line.startMs + 200, ms)) : line.endMs;
+    setLines((ls) => ls && ls.map((l) => (l.id === id ? { ...l, startMs, endMs } : l)).sort((a, b) => a.startMs - b.startMs));
+    if (!save) return;
+    projects.script(project.id)
+      .then((s) => projects.saveScript(project.id, { ...s, lines: s.lines.map((l) => (l.id === id ? { ...l, startMs, endMs } : l)) }))
+      .then(() => takes.list(project.id))
+      .then(setAll, (e) => setNote(String(e instanceof Error ? e.message : e)));
+  };
+  const edgeKeys = (edge: "start" | "end") => (e: React.KeyboardEvent) => {
+    if (!line || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const was = edge === "start" ? line.startMs : line.endMs;
+    setEdge(edge, was + (e.key === "ArrowLeft" ? -STEP_MS : STEP_MS), true);
+  };
+  const edgeDown = (edge: "start" | "end") => (e: React.PointerEvent<HTMLElement>) => {
+    if (!c) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const r = (e.currentTarget.parentElement ?? e.currentTarget).getBoundingClientRect();
+    dragging.current = { edge, from: c.fromMs, span, left: r.left, width: r.width || 1 };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const edgeAt = (e: React.PointerEvent) => {
+    const d = dragging.current!;
+    return Math.round((d.from + ((e.clientX - d.left) / d.width) * d.span) / 10) * 10;
+  };
+  const edgeMove = (e: React.PointerEvent) => { if (dragging.current) setEdge(dragging.current.edge, edgeAt(e), false); };
+  const edgeUp = (e: React.PointerEvent) => {
+    const d = dragging.current;
+    if (!d) return;
+    const ms = edgeAt(e);
+    dragging.current = null;
+    setEdge(d.edge, ms, true);
+  };
 
   function stop() {
     // Stop while recording ends the take and keeps it (DUB-26).
@@ -280,7 +361,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if ((e.target as HTMLElement).closest?.("input, textarea, select, [role=separator]")) return;
+    if ((e.target as HTMLElement).closest?.("input, textarea, select, [role=separator], [role=slider], [role=combobox], [role=listbox], [role=alertdialog]")) return;
     const busy = phaseRef.current === "count" || phaseRef.current === "rec";
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (k === "Escape" && (busy || phaseRef.current === "preview")) stop();
@@ -316,6 +397,17 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
     if (to) pick(to);
   };
   const kept = all.filter((t) => t.state === "kept").length;
+  // Finish early: lines with no take keep the original voice; a take not yet kept is kept (Jakub, 17 Dec 12:42).
+  const untaken = all.filter((t) => t.state !== "kept" && t.state !== "recorded").length;
+  async function finishEarly() {
+    setAskEarly(false);
+    try {
+      for (const t of all.filter((t) => t.state === "recorded")) await takes.keep(project.id, t.line);
+      onDone();
+    } catch (e) {
+      setNote(String(e));
+    }
+  }
   const charOf = (l: Line | null) => (l ? chars.find((x) => x.id === l.character) ?? null : null);
   const who = charOf(line);
   const busy = phase === "count" || phase === "rec";
@@ -324,16 +416,18 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
   const last = picked != null && nextLine(byCharacter(all, lines ?? [], chars).map((t) => (t.line === picked ? { ...t, state: "kept" as const } : t)), picked) === null;
   // The character you record colours the screen (DUB-26).
   const tint = who ? { "--primary": who.colour, "--primary-tint": `color-mix(in oklab, ${who.colour} 18%, transparent)` } as React.CSSProperties : undefined;
-  const takeBars = 40;
   const takeLen = mine?.startMs != null && c ? Math.max(1, c.stopMs - mine.startMs) : 1;
-  const takeWaveBars = takeWave ? Array.from({ length: takeBars }, (_, i) => takeWave[Math.floor(((i * takeLen) / takeBars / 1000) * 50)] ?? 0) : [];
 
   // The tracks show the cue: pre-roll, the line and the tail.
   const span = c ? Math.max(1, c.stopMs - c.fromMs) : 1;
   const at = (ms: number) => `${((ms - (c?.fromMs ?? 0)) / span) * 100}%`;
-  const bars = 80;
-  const wave = c && loud ? Array.from({ length: bars }, (_, i) => loud[Math.floor(((c.fromMs + (i * span) / bars) / 1000) * 50)] ?? 0) : [];
+  const wave = c && loud ? barsOf(c.fromMs, span, fifty(loud, 0)) : [];
   const takeFrom = mine?.startMs != null ? mine.startMs + offset : null;
+  // Your take, at rest until there's sound: the saved one, or live as you record.
+  const takeBars = !c ? [] : phase === "rec" ? barsOf(c.fromMs, span, heard.current)
+    : takeWave && takeFrom != null ? barsOf(c.fromMs, span, fifty(takeWave, takeFrom, Math.ceil(takeLen / 20) + 1)) : [];
+  // Players record the host's lines as they are; everyone else can move a line's start and end.
+  const edges = !clips && !!line && !!c && !busy;
 
   return (
     <div className="rec" style={tint}>
@@ -352,22 +446,30 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
           <div className="rec-under" style={{ height: tracksH }}>
           {takeUrl && <audio ref={takeEl} data-take src={takeUrl} preload="auto" />}
           <section aria-label="Tracks" className="rec-tracks">
-            <div className="rec-trk"><span className="nm">Subtitles</span><div className="ar">
+            <div className="rec-trk" data-track="subtitles"><span className="nm">Subtitles</span><div className="ar" onPointerDown={jump}>
               {line && c && <span className="rec-sub" style={{ left: at(line.startMs), width: `${((line.endMs - line.startMs) / span) * 100}%` }}>{line.text}</span>}
+              {edges && line && (["start", "end"] as const).map((edge) => {
+                const ms = edge === "start" ? line.startMs : line.endMs;
+                return (
+                  <span key={edge} role="slider" tabIndex={0} className="rec-edge" data-edge={edge} aria-label={edge === "start" ? "Line start" : "Line end"}
+                    title={edge === "start" ? "Line start (drag, or ← →)" : "Line end (drag, or ← →)"}
+                    aria-valuemin={0} aria-valuemax={project.lengthMs ?? undefined} aria-valuenow={ms} aria-valuetext={clock(ms)} style={{ left: at(ms) }}
+                    onKeyDown={edgeKeys(edge)} onPointerDown={edgeDown(edge)} onPointerMove={edgeMove} onPointerUp={edgeUp} onPointerCancel={edgeUp} />
+                );
+              })}
             </div></div>
-            <div className="rec-trk"><span className="nm">Original</span><div className="ar rec-wave">
-              {wave.map((b, i) => <span key={i} style={{ height: `${2 + (b / 255) * 30}px`, opacity: busy && phase === "rec" ? 0.35 : 0.9 }} />)}
+            <div className="rec-trk" data-track="original"><span className="nm">Original
+              <button type="button" role="switch" aria-checked={muted} aria-label="Mute the original" title={muted ? "Muted during your line" : "Mute during your line"}
+                className="rec-mute" onClick={() => setMuted((m) => !m)}><Icon name={muted ? "mute" : "volume"} size={14} /></button>
+            </span><div className="ar rec-wave" onPointerDown={jump}>
+              {wave.map((b, i) => <span key={i} style={{ height: barHeight(b), opacity: busy && phase === "rec" ? 0.35 : 0.9 }} />)}
             </div></div>
-            <div className="rec-trk" data-track="take"><span className="nm" style={{ color: "var(--primary)" }}>Your take</span><div className="ar">
-              {takeFrom != null && c && phase !== "rec"
-                ? <span className="rec-take rec-wave-take" style={{ left: at(takeFrom), width: `${(takeLen / span) * 100}%` }}>
-                    {takeWaveBars.map((b, i) => <span key={i} style={{ height: `${2 + (b / 255) * 30}px` }} />)}
+            <div className="rec-trk" data-track="take"><span className="nm" style={{ color: "var(--primary)" }}>Your take</span><div className="ar" onPointerDown={jump}>
+              {c && (phase === "rec" || takeFrom != null)
+                ? <span className="rec-wave rec-wave-take" data-live={phase === "rec" || undefined}>
+                    {takeBars.map((b, i) => <span key={i} style={{ height: barHeight(b) }} />)}
                   </span>
-                : phase === "rec" && c
-                  ? <span className="rec-take rec-wave-take" data-live style={{ left: at(recStart.current), width: `${(Math.max(0, now - recStart.current) / span) * 100}%` }}>
-                      {liveBars(heard.current, Math.max(1, Math.round((now - recStart.current) / 100))).map((b, i) => <span key={i} style={{ height: `${2 + b * 30}px` }} />)}
-                    </span>
-                  : <span className="rec-none">Not recorded</span>}
+                : <span className="rec-none">Not recorded</span>}
             </div></div>
             {c && <span aria-hidden="true" className="rec-line-start" style={{ left: `calc(112px + (100% - 112px) * ${(c.recordMs - c.fromMs) / span})` }} />}
             {c && now >= c.fromMs && now <= c.stopMs + 500 && <span aria-hidden="true" className="rec-head" style={{ left: `calc(112px + (100% - 112px) * ${Math.min(1, (now - c.fromMs) / span)})` }} />}
@@ -389,12 +491,12 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
           </div>
           {chars.length > 1 && (
             <div className="rec-filter"><span className="lbl" aria-hidden="true">Character</span>
-              <select className="fld" aria-label="Character" value={only} onChange={(e) => filter(e.target.value)}>
-                <option value="">All characters</option>
-                {chars.filter((x) => lines?.some((l) => l.character === x.id)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-              </select>
+              <Select label="Character" value={only} onChange={filter} options={[{ value: "", label: "All characters" },
+                ...chars.filter((x) => lines?.some((l) => l.character === x.id)).map((x) => ({ value: x.id, label: x.name, swatch: x.colour }))]} />
             </div>
           )}
+          {/* Only the lines scroll; the header and filter stay put (DUB-29). */}
+          <div className="rec-rows" ref={rowsBox}>
           {shown.map((l) => {
             const t = all.find((x) => x.line === l.id);
             const ch = charOf(l);
@@ -411,6 +513,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
               </button>
             );
           })}
+          </div>
         </nav>
       </div>
       <footer className="footer">
@@ -424,9 +527,10 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
                 <button type="button" className="tb" onClick={onSettings}>Settings</button></>
             : note && <span style={{ fontSize: 12, color: "var(--rec-text)" }}>{note}</span>}
         </div>
-        {busy
+        {busy || phase === "preview"
           ? <button type="button" className="btn rec-stop" onClick={stop}><span aria-hidden="true" className="rec-stop-dot" />Stop<span className="kbd">Esc</span></button>
           : <>
+              {untaken > 0 && <button type="button" className="btn" onClick={() => setAskEarly(true)} disabled={phase !== "ready"}>Finish early</button>}
               <button type="button" className="btn" aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
                 <Icon name="flag" size={14} />Leave for later<span className="kbd">L</span></button>
               <button type="button" className="btn" onClick={record} disabled={!canRecord || phase !== "ready"}>
@@ -437,6 +541,11 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
                 {last ? "Finish" : "Next line"}<span className="kbd">Enter</span></button>
             </>}
       </footer>
+      {askEarly && (
+        <ConfirmDialog title="Finish early?" yes="Finish" no="Keep recording" onYes={() => void finishEarly()} onNo={() => setAskEarly(false)}>
+          {untaken === 1 ? "1 line has no take. It keeps the original voice." : `${untaken} lines have no take. They keep the original voice.`}
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

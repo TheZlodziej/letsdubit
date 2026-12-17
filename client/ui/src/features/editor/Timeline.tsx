@@ -14,6 +14,17 @@ const WAVE_PER_SECOND = 50;
 type Drag = { id: string; mode: "move" | "in" | "out"; x: number; y: number; sx: number; sy: number; last: { clientX: number; clientY: number }; line: Line; lane: number; moved: boolean; key: string };
 type Lane = { id: string | null; name: string; colour: string };
 
+/** Move to › New character…, then each other character (Jakub, 17 Dec 03:20). */
+export function moveToItem(script: Script, l: Line, moveTo: (l: Line, to: Character | null) => void): MenuItem {
+  return {
+    label: "Move to", icon: "users", items: [
+      // First, so it's easy to find among many characters (Jakub, 17 Dec 03:37).
+      { label: "New character…", icon: "plus", onSelect: () => moveTo(l, null) },
+      ...script.characters.filter((c) => c.id !== l.character).map((c) => ({ label: c.name, icon: "users" as const, swatch: c.colour, onSelect: () => moveTo(l, c) })),
+    ],
+  };
+}
+
 export interface TimelineActions {
   seek: (ms: number) => void;
   /** Picks a line; `stay` keeps the playhead where it is (a right-click, B25). */
@@ -24,10 +35,14 @@ export interface TimelineActions {
   play: (l: Line) => void;
   split: (l: Line) => void;
   mergeNext: (l: Line) => void;
+  /** With two or more lines ticked, the menu offers this instead of Merge with next line (Jakub, 17 Dec 15:04). */
+  mergeSelected?: () => void;
   remove: (l: Line) => void;
   renameCharacter: (c: Character) => void;
   pickColour: (c: Character) => void;
   mergeCharacter: (from: Character, into: Character) => void;
+  /** Gives the line to another character, or (null) to a new one (DUB-29). */
+  moveTo?: (l: Line, to: Character | null) => void;
   /** Marks a part of the video (playback time) to cut out; `null` puts a marked part back. */
   cutOut?: (span: [number, number]) => void;
   keepPart?: (index: number) => void;
@@ -198,8 +213,11 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
       x: e.clientX, y: e.clientY, label: "Line actions", items: [
         ...cutItems(msAt(e.clientX, (e.currentTarget as HTMLElement).parentElement ?? e.currentTarget)),
         { label: "Play line", icon: "play", onSelect: () => act.play(l) },
+        ...(act.moveTo ? [moveToItem(script, l, act.moveTo)] : []),
         { label: "Split at playhead", icon: "split", onSelect: () => act.split(l), disabled: !inside },
-        { label: "Merge with next line", icon: "merge", onSelect: () => act.mergeNext(l), disabled: i >= script.lines.length - 1 },
+        act.mergeSelected
+          ? { label: "Merge selected", icon: "merge", onSelect: act.mergeSelected }
+          : { label: "Merge with next line", icon: "merge", onSelect: () => act.mergeNext(l), disabled: i >= script.lines.length - 1 },
         { label: "Remove line", icon: "trash", onSelect: () => act.remove(l), danger: true },
       ],
     });
@@ -214,15 +232,16 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
       ],
     });
   };
-  const characterMenu = (e: React.MouseEvent, c: Character) => {
+  // From the … button: under it. From a right-click on the cell: where you clicked (Jakub, 17 Dec 13:02).
+  const characterMenu = (e: React.MouseEvent, c: Character, at?: { x: number; y: number }) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setMenu({
-      x: r.left, y: r.bottom + 4, label: `Actions for ${c.name}`, items: [
+      x: at?.x ?? r.left, y: at?.y ?? r.bottom + 4, label: `Actions for ${c.name}`, items: [
         { label: "Rename", icon: "rename", onSelect: () => act.renameCharacter(c) },
         { label: "Change colour", icon: "palette", onSelect: () => act.pickColour(c) },
         ...(script.characters.length > 1 ? [{
           label: "Merge into", icon: "merge" as const,
-          items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users" as const, onSelect: () => act.mergeCharacter(c, o) })),
+          items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users" as const, swatch: o.colour, onSelect: () => act.mergeCharacter(c, o) })),
         }] : []),
       ],
     });
@@ -352,7 +371,8 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
             const c = script.characters.find((x) => x.id === lane.id);
             return (
               <div key={lane.id ?? "none"} className="tl-lane" data-lane={lane.name} data-lane-at={li}>
-                <span className="tl-label" style={{ boxShadow: `inset 3px 0 0 ${lane.colour}`, color: lane.colour }}>
+                <span className="tl-label" style={{ boxShadow: `inset 3px 0 0 ${lane.colour}`, color: lane.colour }}
+                  onContextMenu={c ? (e) => { e.preventDefault(); characterMenu(e, c, { x: e.clientX, y: e.clientY }); } : undefined}>
                   <span className="ed-cut" style={{ flex: 1, paddingRight: 0 }}>{lane.name}</span>
                   {c && (
                     <button type="button" className="tb tl-more" aria-haspopup="menu" aria-label={`Actions for ${c.name}`} onClick={(e) => characterMenu(e, c)}>
@@ -394,6 +414,26 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
   );
 }
 
+const BAR = 3, STEP = 4, TRACK = 28;
+
+/**
+ * The original sound as bars like dubbing's (Jakub, 17 Dec 12:18): 3px wide, 1px apart, resting at 2px. Each
+ * bar is its time's loudest moment. Bars sit at fixed places on the timeline, so scrolling doesn't shimmer.
+ * `from` and `shown` are the part in view, in timeline px; the bars' x is from `from`.
+ */
+export function waveBars(data: Uint8Array, pps: number, from: number, shown: number) {
+  const perPx = WAVE_PER_SECOND / pps;
+  const out: { x: number; y: number; w: number; h: number }[] = [];
+  for (let at = Math.ceil(from / STEP) * STEP; at < from + shown; at += STEP) {
+    const a = Math.floor(at * perPx), b = Math.max(a + 1, Math.floor((at + STEP) * perPx));
+    let peak = 0;
+    for (let i = a; i < b && i < data.length; i++) peak = Math.max(peak, data[i]);
+    const h = 2 + (peak / 255) * (TRACK - 4);
+    out.push({ x: at - from, y: (TRACK - h) / 2, w: BAR, h });
+  }
+  return out;
+}
+
 /** The original sound's loudness, drawn only for the part in view (a long video is wider than a canvas can be). */
 function Wave({ data, pps, view, width }: { data: Uint8Array | null; pps: number; view: { left: number; width: number }; width: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -411,14 +451,8 @@ function Wave({ data, pps, view, width }: { data: Uint8Array | null; pps: number
     g.scale(dpr, dpr);
     g.clearRect(0, 0, shown, 28);
     g.fillStyle = getComputedStyle(cv).color;
-    const perPx = WAVE_PER_SECOND / pps;
-    for (let px = 0; px < shown; px++) {
-      const a = Math.floor((from + px) * perPx), b = Math.max(a + 1, Math.floor((from + px + 1) * perPx));
-      let peak = 0;
-      for (let i = a; i < b && i < data.length; i++) peak = Math.max(peak, data[i]);
-      const h = Math.max(1, (peak / 255) * 26);
-      g.fillRect(px, 14 - h / 2, 1, h);
-    }
+    g.globalAlpha = 0.9;
+    for (const r of waveBars(data, pps, from, shown)) g.fillRect(r.x, r.y, r.w, r.h);
   }, [data, pps, from, shown]);
   return (
     <div style={{ position: "relative", width, height: 28 }} aria-hidden="true">

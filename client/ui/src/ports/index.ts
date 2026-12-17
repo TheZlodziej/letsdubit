@@ -339,6 +339,8 @@ export interface ExportOptions {
   original: boolean;
   /** How far the original voices are turned down under the takes, in dB (positive). */
   duckDb: number;
+  /** The original voices are silent under the takes (duckDb is ignored). */
+  muteOriginal: boolean;
   folder: string;
 }
 
@@ -435,6 +437,33 @@ export interface TakesPort {
   audioUrl(project: string, line: string): Promise<string>;
   /** The take's loudness, 50 bytes a second (DUB-26). */
   waveform?(project: string, line: string): Promise<Uint8Array>;
+  /** Starts the project over: no takes, nothing left for later (DUB-29). */
+  clear?(project: string): Promise<void>;
+}
+
+/** A dubbed video exported on this computer (DUB-29). */
+export interface DubbedVideo {
+  folder: string;
+  /** The dubbed video file, when one was made. */
+  video: string | null;
+  project: string;
+  /** "<Character>, <Player>" for each voice. */
+  voices: string[];
+  lengthMs: number;
+  dubbedMs: number;
+  /** A picture of it, to show; none for videos saved before 17 Dec. */
+  pictureUrl?: string | null;
+}
+
+export interface VideosPort {
+  /** Newest first. */
+  list(): Promise<DubbedVideo[]>;
+  /** Opens the file manager at it. */
+  show(path: string): void;
+  /** Deletes its folder and everything in it, for good, and takes it off the list. */
+  remove(folder: string): Promise<void>;
+  /** Its name in the list; the folder and files keep theirs. */
+  rename(folder: string, name: string): Promise<void>;
 }
 
 /** Where to host a party (DUB-22). */
@@ -509,6 +538,7 @@ export interface Platform {
   picker?: PickerPort;
   /** Export the dubbed video (DUB-13). */
   exporter?: ExportPort;
+  videos?: VideosPort;
   speech?: SpeechPort;
   hosting?: HostingChoice;
   joinServer?: JoinServerStore;

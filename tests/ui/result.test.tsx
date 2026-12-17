@@ -60,7 +60,7 @@ describe("Watch the result (DUB-14)", () => {
     fireEvent.click(video);
     await waitFor(() => expect(d.player.savedResult).toEqual(["video"]));
     expect((await screen.findByRole("status")).textContent).toContain("Saved to D:\\Videos\\Let's dub it!\\Space Pirates (dubbed).mp4");
-    fireEvent.click(screen.getByRole("button", { name: "Show folder" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show in folder" }));
     expect(d.player.shownFiles).toEqual(["D:\\Videos\\Let's dub it!\\Space Pirates (dubbed).mp4"]);
   });
 });

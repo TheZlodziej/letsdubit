@@ -2,6 +2,123 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 16:07, search and rename dubbed videos (DUB-29)
+
+- "add search for that, allow renaming": Dubbed videos has a Search box (by name or cast), and the row menu has Rename. Renaming changes the name in the list; the folder and files keep theirs. Tests: dubbing-feedback "Search finds videos by name or cast; Rename from the menu", export.rs `a_dubbed_video_can_be_renamed_in_the_list`.
+
+## 17 Dec 16:06, a dubbed video's menu (DUB-29)
+
+- "Remove Show in folder from the dubbed videos list. Add context menu with available options.": the Show in folder button is gone. Right-click a row, or its ⋯ button, for Show in folder and Delete. The delete button stays. Test: dubbing-feedback "lists what you exported".
+
+## 17 Dec 15:49, delete a dubbed video (DUB-29)
+
+- "No way to remove dubbed videos from the list (warn that its permanent delete)": each row in Dubbed videos has a delete button. It asks "Delete <name>?" and says the folder and everything in it are deleted from the computer and it can't be undone. Delete removes the folder, its picture and its entry; only a folder the list knows can be deleted. Tests: dubbing-feedback "Delete asks first", export.rs `deleting_a_dubbed_video_removes_its_folder_picture_and_entry_but_nothing_else`.
+
+## 17 Dec 15:18, Show in folder (DUB-29)
+
+- "Show folder button should say Show in folder": Export's and the result screen's button now read Show in folder, like Dubbed videos. Tests: short-path "Show in folder", export, result.
+
+## 17 Dec 15:17, Dubbed videos: picture and save date (DUB-29)
+
+- "Dubbed videos should show a preview image and creation (save) date in the table": each export keeps a copy of the project's picture (`video-pictures/<saved>.jpg` in the app's data, shown through the asset scope), and the list shows it before the name. The Saved column reads "17 Dec 2026, 15:21". Videos exported before this have an empty frame. Tests: dubbing-feedback "shows a picture of each video", export.rs `a_dubbed_video_keeps_a_copy_of_its_picture`, `the_pictures_folder_may_be_shown`, `videos_saved_before_pictures_still_list`.
+
+## 17 Dec 15:16, a long "Saved to" path (DUB-29)
+
+- "saved to... notification should trim the path to certain amount of characters when its too long": Export's and the result screen's "Saved to" show at most 60 characters of the path, the drive and its end with "…" between; the whole path shows on hover. Tests: tests/ui/short-path.test.tsx.
+
+## 17 Dec 15:11, Projects columns (DUB-29)
+
+- "name column in Projects should be resizable": a handle on the Name header's right edge (drag, or focus it and use ← →) sets the column's width, kept between visits. In a narrow window it still gives way, so the row's buttons stay in sight. Test: projects "the Name column can be made wider or narrower".
+- "columns that contain number should be justified to right, columns with string to left and time(lenth) - center": Characters and Lines sit right, Length in the middle, Name and Edited left, headers too. Test: projects "numbers sit right".
+
+## 17 Dec 15:09, Stopping…; a steady progress bar (DUB-29)
+
+- "the stop button doesn't do anything when generating lines (at least not immediately…)": Stop (button or menu) at once shows "Stopping…" under the name and greys out Stop until the work has stopped. Whisper only checks for Stop between its steps, so it can take a few seconds. Tests: projects "Stop shows Stopping… at once".
+- "when making playback copy the progress bar should not span the edit/stop column": while the playback copy is made, an empty space keeps the Stop button's place, so the bar is the same width before and after. Test: projects "keeps the Stop button's place".
+
+## 17 Dec 14:57, project row buttons; merge from the right-click menu (DUB-29)
+
+- "When the lines are being generated, the x/delete/... buttons are missaligned with the rest": the progress squeezed the row's buttons. The buttons no longer shrink (`.tp` flex-shrink 0) and, while a project is worked on, its progress takes the Edited column as well. Tests: projects "keeps its buttons in line" (layout and stylesheet).
+- "you should be able to merge them with right click (Merge selected) or do Merge with next line too": a line's right-click menu in the list has Merge selected (with two or more lines ticked) and Merge with next line. Merge with next line, there and on the timeline, merges only that line with the next, whatever is ticked. Tests: line-editor "Merging from a line's right-click menu".
+- 15:04 "merge with next line should appear only if you have one line selected": with two or more lines ticked the menus (list and timeline) show Merge selected instead of Merge with next line.
+
+## 17 Dec 13:18, ticks stay; a second around found lines (DUB-29)
+
+- "When i change line in the lines editor lines table it unchecks everything": a plain click on a line (or a character) picks it and leaves the ticks alone. Tests: line-editor "Picking a row keeps the ticks".
+- "after detecting a line, add a second on each side": found lines start 1 s earlier and end 1 s later, kept inside the video (`detect::pad`, `LINE_PAD_MS`). Lines found before this keep their times. Tests: detect `pad_adds_a_second_each_side_inside_the_video`, contract `found_lines_get_a_second_more_on_each_side`.
+
+## 17 Dec 13:17, build warnings (DUB-29)
+
+- "2 warnings when building": the Mute change left an unused `secs` in the ffmpeg adapter's `mix`. Removed. Unused code is now an error in every crate (`[workspace.lints.rust] unused = deny`, `[lints] workspace = true` in each Cargo.toml), so `pnpm test` fails on it. Test: tests/architecture/tests/lint_rule.rs.
+
+## 17 Dec 13:02, right-click a character's timeline cell (DUB-29)
+
+- "timeline character cell should open context menu when right clicking (on top of 3 dots button)": right-clicking the character's name cell in the editor timeline opens the same menu as its … button, at the pointer. Test: line-editor "right-clicking a character's cell".
+
+## 17 Dec 12:58, mute the original voices in Export (DUB-29)
+
+- "There is still no option to remove original audio completely in the dubbed parts.": Export's Mix row has a Mute switch next to the Original voices slider. With it on, the slider is greyed out and reads "Muted", and the original sound is silent wherever a take plays (volume 0 instead of the dB cut); letsdubit.json then has originalVoiceDb null. Checked in a real export: -91 dB under the take against -19 dB in the original. Tests: export "Mute takes the original voices away", ffmpeg `a_muted_original_is_silent_under_the_takes...`.
+
+## 17 Dec 12:50, the whole tick cell ticks (DUB-29)
+
+- "click anywhere in the checkbox column so it's easier to hit": each tick box (lines, characters, both Tick all) sits in a label that fills its cell, the row's height and its left padding. Clicking it ticks without picking the row. Tests: line-editor "tick column" (behaviour and stylesheet).
+
+## 17 Dec 12:42, Finish early (DUB-29)
+
+- "finish early button when dubbing (it should keep the unrecorded lines as the original)": Finish early in the Record footer (while some line has no take) asks "Finish early? N lines have no take. They keep the original voice." Finish keeps any recorded take not yet kept and goes on, as Finish does; Export already uses the original voice for lines with no take. The screen's keys rest while a dialog asks. Tests: tests/ui/finish-early.test.tsx.
+
+## 17 Dec 12:43, ask before removing lines; plain titles (DUB-29)
+
+- "if you remove more than 1 line at a time, show a confirmation dialog": Remove N lines (button, Delete or the timeline menu with lines ticked) asks first, listing the lines with their character chips. One line still goes without asking. Test: line-editor tick test.
+- 12:49 "Do not show what lines will be removed. Just say that you are about to remove X lines.": the list is gone; it says "You're about to remove N lines."
+- "Do not apply that ... rules to dialog/popup titles. Only the content.": Remove character's title is plain text again; chips stay in the text.
+- Seen in my copy: chips in the line lists were bold. Not any more (stylesheet test).
+
+## 17 Dec 12:40, character chips in every dialog (DUB-29)
+
+- "apply this rule to any popup/confirm dialog that mentions a character": a shared `CharTag` (components/CharTag.tsx) shows a character as a chip with its colour square. Used in Remove character (title and text), Remove N characters (now lists them) and the cut dialog's list of lines that change. No other dialog names a character. Tests: line-editor, solo-editing-bugs B20, clip-cut list.
+
+## 17 Dec 12:33, Unassigned looks like a role (DUB-29)
+
+- "highlight unassigned ... so people know that unassigned is a role": in both Remove character dialogs, Unassigned shows with a grey square and medium weight, like a character. Tests: line-editor remove test, tests/ui/unassigned.test.ts (stylesheet rule).
+- 12:35 "maybe add like a darker background too? ... its little bigger than the rest of the text": now a chip on the darker app background with a thin border, in the text's own size and weight, with a smaller square.
+
+## 17 Dec 12:29, Unassigned everywhere (DUB-29)
+
+- A line with no character said "Nobody" in the line list, the cut list and the Character picker, and "said by nobody" when removing a character; the timeline said "Unassigned". All say Unassigned now. Tests: tests/ui/unassigned.test.ts. A character with no player still says "Nobody yet" in the lobby (that's about players, not lines).
+
+## 17 Dec 12:18, line editor waveform (DUB-29)
+
+- "change to similar waveform in lines editor": the Original track draws bars like dubbing (3px wide, 1px apart, resting at 2px, each its time's loudest moment), fixed to the timeline so scrolling doesn't shimmer. Tests: tests/ui/editor-wave.test.ts.
+
+## 17 Dec 03:52, one drop-down everywhere (DUB-29)
+
+- "use that select component you made everywhere instead of the default one": a shared `Select` (components/Select.tsx) replaces all 8 browser selects (Project, Played by, Microphone, Quality, Characters, Spoken language, the Record character filter, the line's Character). Character options show their colour square. Tests: tests/ui/select.test.tsx, including one that fails if any screen uses `<select>` again.
+- Seen in my copy: the focused option had the browser's blue ring. `.mi:focus-visible{outline:none}` (stylesheet test).
+
+## 17 Dec, 03:51 (Jakub, DUB-29)
+
+- **Done:** the subtitle on the dubbing tracks can't be selected.
+- **Done:** starting a recording on a project with takes from before asks "Start over?": Start over deletes them, Continue keeps them, Escape backs out.
+- **Done:** Dubbed videos lists every export made on this computer (newest first, while its folder exists), with Show in folder. It was an empty placeholder.
+- **Done:** Original and Your take are both 160 bars across the cue, 1 px apart; your take starts all at rest and fills in as you record (replaces the 03:20 smooth shape).
+- **Done:** fields have no browser focus ring; their border takes the primary colour instead.
+- **Done:** primary buttons use the theme's light text in dark mode (#ECEDEF, was the design sheet's #0A1A33).
+- Tests: `tests/ui/dubbing-feedback.test.tsx`, `tests/contract/core_take.rs`, export.rs inline. Checked in my copy.
+
+## 17 Dec, 03:20 (Jakub, DUB-29)
+
+- **Done:** editor: right-click a line (list or timeline) → Move to › New character… (named straight away; first, 03:37) or another character, each with a square in its colour (also in Merge into). The line's Character picker shows the name in plain text with a colour square, and its list does the same (03:39, 03:42; our own list, since a browser select can't draw squares).
+- **Done:** Record: the take's waveform is one smooth shape placed by time, the same live and saved (it was bars that jumped about).
+- **Done:** Record: the line's start and end have handles on the Subtitles track: drag them, or ← → for 0.1 s. Saved to the project. Not for players in someone else's party (the host owns the lines).
+- **Done:** Record: pressing the tracks moves the playhead, during a preview too; the take carries on from there.
+- **Done:** Record: Stop (Esc) shows while previewing.
+- **Done:** Record: the header and Character filter stay put; only the lines scroll.
+- **Done:** Record: the current line scrolls into view whenever it changes.
+- **Done:** Record: a switch on the Original track mutes the original completely during your line.
+- Tests: `tests/ui/record-editor-feedback.test.tsx`. Checked in my copy.
+- Line detection that gets times wrong ("maybe another model can detect this"): not changed here; handles let you fix it.
+
 ## 17 Dec, 02:24 (Jakub, DUB-28)
 
 - **Done:** pressing the arrows grabbed the window: the title (a window drag area) overlapped them, so a press in the middle of Back started a drag. The arrows now have their own 88 px and the title is centred around them. Checked with real presses at the edges and middle of each arrow in my copy: no drags. Test: `tests/ui/title-bar-back.test.tsx`. This was also the 01:34 "weird hitbox".

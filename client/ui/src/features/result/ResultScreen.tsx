@@ -1,4 +1,5 @@
 // P5 Watch the result (DUB-14): the dubbed video, downloads, and who played whom.
+import { shortPath } from "../../components/shortPath";
 import { useEffect, useState } from "react";
 import type { PlayerPort, PlayerView, ResultFiles } from "../../ports";
 import { size } from "../export/ExportScreen";
@@ -66,8 +67,8 @@ export function ResultScreen({ view, player, onLobby }: Props) {
           ? <div role="alert" className="footer-status err">{error}</div>
           : <div role="status" className="footer-status">
               {saved
-                ? <><span className="dot" style={{ background: "var(--ok)" }} /><span>Saved to {saved}</span>
-                    {player.showFile && <button type="button" className="btn" onClick={() => player.showFile!(saved)}>Show folder</button>}</>
+                ? <><span className="dot" style={{ background: "var(--ok)" }} /><span title={saved}>Saved to {shortPath(saved)}</span>
+                    {player.showFile && <button type="button" className="btn" onClick={() => player.showFile!(saved)}>Show in folder</button>}</>
                 : whole ? <><span className="dot" style={{ background: "var(--ok)" }} /><span>Finished</span></> : null}
             </div>}
         <button type="button" className="btn" onClick={onLobby}>Back to lobby</button>

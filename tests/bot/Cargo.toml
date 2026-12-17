@@ -13,3 +13,6 @@ letsdubit-protocol = { path = "../../shared/protocol" }
 letsdubit-relay-ws = { path = "../../client/adapters/relay-ws" }
 letsdubit-runtime = { path = "../../client/runtime" }
 tokio = { version = "1", features = ["io-std", "io-util", "macros", "rt-multi-thread", "signal", "sync", "time"] }
+
+[lints]
+workspace = true

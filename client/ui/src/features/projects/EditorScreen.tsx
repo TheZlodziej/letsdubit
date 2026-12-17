@@ -6,7 +6,7 @@ import { Menu, type MenuItem } from "../../components/Menu";
 import { afterCuts, effectiveCuts, joined, partsWithout, shifted } from "../editor/cuts";
 import type { Character, Line, Project, ProjectsPort, Script } from "../../ports";
 import { Splitter } from "../editor/Splitter";
-import { Timeline } from "../editor/Timeline";
+import { moveToItem, Timeline } from "../editor/Timeline";
 import {
   addCharacter, addLine, clock, mergeCharacters, mergeLines, mergeWithNext, removeLines, parseClock, removeCharacter, removeLine, renameCharacter, sameScript, setColour, setIn, setOut,
   splitLine, updateLine,
@@ -15,6 +15,8 @@ import {
 /** The most letters a line can have; the core refuses more when saving. */
 const TEXT_MAX = 500;
 import { length } from "./format";
+import { Select } from "../../components/Select";
+import { CharTag, RoleTag } from "../../components/CharTag";
 
 const EMPTY: Script = { characters: [], lines: [] };
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
@@ -85,6 +87,7 @@ export function EditorScreen({ project, projects, onDirty }: {
   // Characters ticked for Merge or Remove together, like lines.
   const [tickedCharsAll, setTickedChars] = useState<string[]>([]);
   const [askingMany, setAskingMany] = useState<string[] | null>(null);
+  const [askLines, setAskLines] = useState(false);
   const [selChar, setSelChar] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
@@ -247,7 +250,7 @@ export function EditorScreen({ project, projects, onDirty }: {
       { label: "Change colour", icon: "palette", onSelect: () => pickColour(c) },
       ...(script.characters.length > 1 ? [{
           label: "Merge into", icon: "merge" as const,
-          items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users" as const, onSelect: () => mergeChar(c, o) })),
+          items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users" as const, swatch: o.colour, onSelect: () => mergeChar(c, o) })),
         }] : []),
       { label: "Remove", icon: "trash", danger: true, onSelect: () => onRemoveCharacter(c.id) },
     ],
@@ -295,6 +298,14 @@ export function EditorScreen({ project, projects, onDirty }: {
     setSelChar(c.id);
     setRenaming(c.id);
   };
+  // Move to (DUB-29): to someone else, or to a new character named straight away.
+  const moveTo = (l: Line, to: Character | null) => {
+    if (to) { edit(updateLine(script, l.id, { character: to.id })); setSelChar(to.id); return; }
+    const [s, c] = addCharacter(script);
+    edit(updateLine(s, l.id, { character: c.id }));
+    setSelChar(c.id);
+    setRenaming(c.id);
+  };
   const onRemoveCharacter = (id: string) => {
     if (script.lines.some((l) => l.character === id)) setAsking(id);
     else { edit(removeCharacter(script, id)); setSelChar(null); }
@@ -317,33 +328,36 @@ export function EditorScreen({ project, projects, onDirty }: {
     setError(`Merged, the line would have ${n} letters. A line can have ${TEXT_MAX} at most.`);
     return true;
   };
-  const mergeNext = (l: Line | null = one ?? line) => {
-    if (ticked.length >= 2) {
-      // Into the selected line when it's ticked, else the one ticked first.
-      const into = selLine && ticked.includes(selLine) ? selLine : ticked[0];
-      const s = mergeLines(script, ticked, into);
-      if (s && tooLong(s, into)) return;
-      if (s) { edit(s); setSelLine(into); setTicked([]); setStatus(`Merged ${ticked.length} lines into line ${lines.findIndex((x) => x.id === into) + 1}`); }
-      return;
-    }
+  const mergeTicked = () => {
+    // Into the selected line when it's ticked, else the one ticked first.
+    const into = selLine && ticked.includes(selLine) ? selLine : ticked[0];
+    const s = mergeLines(script, ticked, into);
+    if (s && tooLong(s, into)) return;
+    if (s) { edit(s); setSelLine(into); setTicked([]); setStatus(`Merged ${ticked.length} lines into line ${lines.findIndex((x) => x.id === into) + 1}`); }
+  };
+  // Just this line and the next, whatever is ticked (right-click menus, Jakub 17 Dec 14:57).
+  const mergeWithNextLine = (l: Line | null) => {
     const s = l && mergeWithNext(script, l.id);
     if (s && l && tooLong(s, l.id)) return;
-    if (s && l) { edit(s); setSelLine(l.id); }
+    if (s && l) { edit(s); setSelLine(l.id); setTicked((t) => t.filter((x) => s.lines.some((y) => y.id === x))); }
   };
+  const mergeNext = (l: Line | null = one ?? line) => (ticked.length >= 2 ? mergeTicked() : mergeWithNextLine(l));
+  // More than one line asks first (Jakub, 17 Dec 12:43).
   const remove = (l: Line | null = one ?? line) => {
-    if (ticked.length >= 2) {
-      const left = lines.filter((x) => !ticked.includes(x.id));
-      edit(removeLines(script, ticked));
-      setSelLine(left.find((x) => x.startMs >= (line?.startMs ?? 0))?.id ?? left[left.length - 1]?.id ?? null);
-      setStatus(`Removed ${ticked.length} lines`);
-      setTicked([]);
-      return;
-    }
+    if (ticked.length >= 2) return setAskLines(true);
     if (!l) return;
     const i = lines.indexOf(l);
     const next = lines[i + 1] ?? lines[i - 1];
     edit(removeLine(script, l.id));
     setSelLine(next?.id ?? null);
+  };
+  const removeTicked = () => {
+    setAskLines(false);
+    const left = lines.filter((x) => !ticked.includes(x.id));
+    edit(removeLines(script, ticked));
+    setSelLine(left.find((x) => x.startMs >= (line?.startMs ?? 0))?.id ?? left[left.length - 1]?.id ?? null);
+    setStatus(`Removed ${ticked.length} lines`);
+    setTicked([]);
   };
   const pickColour = (c: Character) => {
     const input = document.getElementById(`colour-${c.id}`) as HTMLInputElement | null;
@@ -429,7 +443,7 @@ export function EditorScreen({ project, projects, onDirty }: {
         return (
           <div key={l.id} className="hit" data-hit={kind}>
             <span className="mono hit-n">{lines.indexOf(l) + 1}</span>
-            <span className="hit-who" style={{ color: c?.colour ?? "var(--muted)" }}>{c?.name ?? "Nobody"}</span>
+            <span className="hit-who"><CharTag name={c?.name ?? "Unassigned"} colour={c?.colour ?? "var(--ink-grey)"} role={c ? undefined : "unassigned"} /></span>
             <span className="hit-text">{l.text || "No text"}</span>
             {to && <span className="mono hit-to" title="Its times in the saved video">{clock(shifted(to[0], taken))}–{clock(shifted(to[1], taken))}</span>}
           </div>
@@ -468,17 +482,17 @@ export function EditorScreen({ project, projects, onDirty }: {
                 }}><Icon name="trash" />{tickedChars.length >= 2 ? `Remove ${tickedChars.length}` : "Remove"}</button>
             </div>
             <div className="th" style={{ gridTemplateColumns: CHAR_COLS }}>
-              <input type="checkbox" className="tick" aria-label="Tick all characters" checked={script.characters.length > 0 && tickedChars.length === script.characters.length}
-                onChange={(e) => setTickedChars(e.target.checked ? script.characters.map((c) => c.id) : [])} />
+              <label className="tick-cell"><input type="checkbox" className="tick" aria-label="Tick all characters" checked={script.characters.length > 0 && tickedChars.length === script.characters.length}
+                onChange={(e) => setTickedChars(e.target.checked ? script.characters.map((c) => c.id) : [])} /></label>
               <span>#</span><span>Colour</span><span>Name</span>
             </div>
             <div role="listbox" aria-label="Characters" className="ed-chars">
               {script.characters.map((c, i) => (
                 <div key={c.id} role="option" aria-selected={c.id === selChar} data-ticked={tickedChars.includes(c.id) || undefined} className="ed-row" style={{ gridTemplateColumns: CHAR_COLS }}
-                  onClick={(e) => { if (e.ctrlKey || e.metaKey) tickChar(c); else if (e.shiftKey) tickCharsTo(c); else { setTickedChars([]); setSelChar(c.id); } }}
+                  onClick={(e) => { if (e.ctrlKey || e.metaKey) tickChar(c); else if (e.shiftKey) tickCharsTo(c); else setSelChar(c.id); }}
                   onContextMenu={(e) => { e.preventDefault(); setSelChar(c.id); charMenu(e.clientX, e.clientY, c); }}>
-                  <input type="checkbox" className="tick" aria-label={`Tick ${c.name}`} checked={tickedChars.includes(c.id)}
-                    onClick={(e) => e.stopPropagation()} onChange={() => toggleChar(c)} />
+                  <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" className="tick" aria-label={`Tick ${c.name}`} checked={tickedChars.includes(c.id)}
+                    onChange={() => toggleChar(c)} /></label>
                   <span className="mono" style={{ color: "var(--muted)" }}>{i + 1}</span>
                   <input type="color" id={`colour-${c.id}`} className="swatch" aria-label={`Colour of ${c.name}`} title="Change colour" value={c.colour.toLowerCase()}
                     onClick={(e) => e.stopPropagation()} onChange={(e) => edit(setColour(script, c.id, e.target.value), `colour:${c.id}`)} />
@@ -524,8 +538,8 @@ export function EditorScreen({ project, projects, onDirty }: {
           </div>
           <div className="th" style={{ gridTemplateColumns: LINE_COLS }}>
             {/* Only the lines the search shows (DUB-18: Remove took hidden ones too). */}
-            <input type="checkbox" className="tick" aria-label="Tick all lines" checked={shown.length > 0 && shown.every(({ l }) => ticked.includes(l.id))}
-              onChange={(e) => setTicked(e.target.checked ? shown.map(({ l }) => l.id) : [])} />
+            <label className="tick-cell"><input type="checkbox" className="tick" aria-label="Tick all lines" checked={shown.length > 0 && shown.every(({ l }) => ticked.includes(l.id))}
+              onChange={(e) => setTicked(e.target.checked ? shown.map(({ l }) => l.id) : [])} /></label>
             <span>#</span><span>In</span><span>Character</span><span>Text</span>
           </div>
           <div role="listbox" aria-label="Lines" className="ed-lines">
@@ -536,12 +550,19 @@ export function EditorScreen({ project, projects, onDirty }: {
                 <div key={l.id} role="option" tabIndex={-1} aria-selected={l.id === selLine} data-line={l.id} data-ticked={ticked.includes(l.id) || undefined} className="ed-row" style={{ gridTemplateColumns: LINE_COLS }}
                   data-cut={fate === null ? "gone" : fate ? "short" : undefined}
                   title={fate === null ? "In a part marked to delete: removed when you save" : fate ? `Shortened to ${clock(fate[0])}–${clock(fate[1])} when you save (it crosses a deleted part)` : undefined}
-                  onClick={(e) => { if (e.ctrlKey || e.metaKey) tick(l); else if (e.shiftKey) tickTo(l); else { setTicked([]); pick(l); } }}>
-                  <input type="checkbox" className="tick" aria-label={`Tick line ${n}`} checked={ticked.includes(l.id)}
-                    onClick={(e) => e.stopPropagation()} onChange={() => toggle(l)} />
+                  onClick={(e) => { if (e.ctrlKey || e.metaKey) tick(l); else if (e.shiftKey) tickTo(l); else pick(l); }}
+                  onContextMenu={(e) => { e.preventDefault(); pick(l, true); setMenu({ x: e.clientX, y: e.clientY, label: "Line actions", items: [
+                    moveToItem(script, l, moveTo),
+                    // Merge with next line only with one line (or none) ticked (Jakub, 17 Dec 15:04).
+                    ticked.length >= 2
+                      ? { label: "Merge selected", icon: "merge" as const, onSelect: mergeTicked }
+                      : { label: "Merge with next line", icon: "merge" as const, onSelect: () => mergeWithNextLine(l), disabled: lines.findIndex((x) => x.id === l.id) >= lines.length - 1 },
+                  ] }); }}>
+                  <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" className="tick" aria-label={`Tick line ${n}`} checked={ticked.includes(l.id)}
+                    onChange={() => toggle(l)} /></label>
                   <span className="mono" style={{ color: "var(--muted)" }}>{n}</span>
                   <span className="mono ed-in" style={{ color: fate ? undefined : "var(--text-2)" }}>{clock(fate ? fate[0] : l.startMs)}</span>
-                  <span className="ed-cut" style={{ color: c?.colour ?? "var(--muted)", fontWeight: 500 }}>{c?.name ?? "Nobody"}</span>
+                  <span className="ed-cut" style={{ color: c?.colour ?? "var(--muted)", fontWeight: 500 }}>{c?.name ?? "Unassigned"}</span>
                   <span className="ed-cut" style={{ color: l.text ? undefined : "var(--muted)" }}>{l.text || "No text"}</span>
                 </div>
               );
@@ -607,10 +628,11 @@ export function EditorScreen({ project, projects, onDirty }: {
             if (at >= span[0] && at < span[1]) seek(span[1] < lengthMs - 50 ? span[1] : Math.max(0, span[0] - 1));
             setStatus(`Marked ${clock(span[0])} to ${clock(span[1])} to delete. It's deleted when you save.`); },
           keepPart: (i) => { markCuts(cutsRef.current.filter((_, j) => j !== i)); setStatus("Brought the part back"); },
-          seek, select: pick, change, addAt, play: playLine, split, mergeNext, remove,
+          seek, select: pick, change, addAt, play: playLine, split, mergeNext: mergeWithNextLine, mergeSelected: ticked.length >= 2 ? mergeTicked : undefined, remove,
           renameCharacter: (c) => { setSelChar(c.id); setRenaming(c.id); },
           pickColour,
           mergeCharacter: (from, into) => { edit(mergeCharacters(script, from.id, into.id)); setSelChar(into.id); },
+          moveTo,
         }} />
       </div>
       <footer className="footer">
@@ -631,10 +653,16 @@ export function EditorScreen({ project, projects, onDirty }: {
           {gone.length + shortened.length > 0 && <div className="hits" role="list" aria-label="Lines that change">{affected("gone", gone)}{affected("short", shortened)}</div>}
         </ConfirmDialog>
       )}
+      {askLines && ticked.length >= 2 && (
+        <ConfirmDialog title={`Remove ${ticked.length} lines?`} yes="Remove lines" no="Cancel" onYes={removeTicked} onNo={() => setAskLines(false)}>
+          {`You're about to remove ${ticked.length} lines.`}
+        </ConfirmDialog>
+      )}
       {askingMany && (
         <ConfirmDialog title={`Remove ${askingMany.length} characters?`} yes="Remove characters" no="Cancel"
           onYes={() => removeTickedChars(askingMany)} onNo={() => setAskingMany(null)}>
-          Their lines stay, said by nobody, until you pick someone else.
+          <span className="dialog-tags">{askingMany.map((id) => script.characters.find((c) => c.id === id)).filter((c) => !!c).map((c) => <CharTag key={c.id} name={c.name} colour={c.colour} />)}</span>
+          Their lines become <RoleTag /> until you pick someone else.
         </ConfirmDialog>
       )}
       {recutting && (
@@ -647,7 +675,7 @@ export function EditorScreen({ project, projects, onDirty }: {
       {asked && (
         <ConfirmDialog title={`Remove ${asked.name}?`} yes="Remove character" no="Cancel"
           onYes={() => { edit(removeCharacter(script, asked.id)); setSelChar(null); setAsking(null); }} onNo={() => setAsking(null)}>
-          {asked.name} says {script.lines.filter((l) => l.character === asked.id).length} lines. They stay, said by nobody, until you pick someone else.
+          <CharTag name={asked.name} colour={asked.colour} /> says {script.lines.filter((l) => l.character === asked.id).length} lines. They become <RoleTag /> until you pick someone else.
         </ConfirmDialog>
       )}
     </main>
@@ -674,13 +702,10 @@ function LineForm({ line, script, time, lengthMs, onChange }: {
     <section aria-label="Selected line" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div>
         <label className="ilb" htmlFor="ln-who">Character</label>
-        <span className="who-pick" style={{ ["--c" as string]: who?.colour ?? "transparent" }}>
-          <select id="ln-who" className="fld" value={line.character ?? ""} style={{ color: who?.colour }}
-            onChange={(e) => onChange(updateLine(script, line.id, { character: e.target.value || null }))}>
-            <option value="" style={{ color: "var(--text)" }}>Nobody</option>
-            {script.characters.map((c) => <option key={c.id} value={c.id} style={{ color: c.colour }}>{c.name}</option>)}
-          </select>
-        </span>
+        {/* Our own list, so the name stays plain text with its colour in a square, in the list too (Jakub, 17 Dec 03:42). */}
+        <Select id="ln-who" label="Character" className="who-pick" value={line.character ?? ""}
+          onChange={(v) => onChange(updateLine(script, line.id, { character: v || null }))}
+          options={[{ value: "", label: "Unassigned", swatch: "transparent" }, ...script.characters.map((c) => ({ value: c.id, label: c.name, swatch: c.colour }))]} />
       </div>
       <div>
         <label className="ilb" htmlFor="ln-text">Text</label>

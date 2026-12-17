@@ -139,6 +139,17 @@ impl Ffmpeg {
     }
 }
 
+/// The original sound under the takes: turned down by `gain_db`, or silent with `None`.
+pub(crate) fn under_takes(ducks: &[(u64, u64)], gain_db: Option<f32>) -> String {
+    if ducks.is_empty() {
+        return "anull".into();
+    }
+    let secs = |ms: u64| format!("{:.3}", ms as f64 / 1000.0);
+    let when: Vec<String> = ducks.iter().map(|(a, b)| format!("between(t,{},{})", secs(*a), secs(*b))).collect();
+    let volume = gain_db.map_or("0".to_string(), |g| format!("{g}dB"));
+    format!("volume=volume={volume}:enable='{}'", when.join("+"))
+}
+
 impl Media for Ffmpeg {
     fn available(&self) -> bool {
         let ok = |n: &str| self.tool(n).arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
@@ -182,7 +193,6 @@ impl Media for Ffmpeg {
     }
 
     fn mix(&self, video: &Path, takes: &[(PathBuf, u64)], ducks: &[(u64, u64)], gain_db: f32, out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
-        let secs = |ms: u64| format!("{:.3}", ms as f64 / 1000.0);
         // The takes are read inside the filter (amovie), named relative to their
         // folder, so neither the command line nor the filter needs long paths.
         let folder = takes.first().and_then(|(p, _)| p.parent()).map(Path::to_path_buf).unwrap_or_default();
@@ -190,12 +200,7 @@ impl Media for Ffmpeg {
             return Err(io::Error::other("the takes must be in one folder"));
         }
         let mut graph = String::from("[0:a]");
-        if ducks.is_empty() {
-            graph.push_str("anull");
-        } else {
-            let when: Vec<String> = ducks.iter().map(|(a, b)| format!("between(t,{},{})", secs(*a), secs(*b))).collect();
-            graph.push_str(&format!("volume=volume={gain_db}dB:enable='{}'", when.join("+")));
-        }
+        graph.push_str(&under_takes(ducks, gain_db.is_finite().then_some(gain_db)));
         graph.push_str("[bg];\n");
         for (i, (path, at)) in takes.iter().enumerate() {
             let name = path.file_name().map(|n| n.to_string_lossy().replace('\'', "")).unwrap_or_default();
@@ -360,6 +365,14 @@ fn loudness(raw: &[u8], chunk: usize) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    /// Jakub, 17 Dec 12:58: "no option to remove original audio completely in the dubbed parts".
+    #[test]
+    fn a_muted_original_is_silent_under_the_takes_and_otherwise_turned_down() {
+        assert_eq!(super::under_takes(&[(1000, 2500)], Some(-15.0)), "volume=volume=-15dB:enable='between(t,1.000,2.500)'");
+        assert_eq!(super::under_takes(&[(1000, 2500), (4000, 5000)], None), "volume=volume=0:enable='between(t,1.000,2.500)+between(t,4.000,5.000)'");
+        assert_eq!(super::under_takes(&[], None), "anull");
+    }
+
     use super::*;
 
     #[test]
