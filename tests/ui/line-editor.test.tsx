@@ -159,6 +159,10 @@ describe("Line editor (DUB-8)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove character" }));
     const ask = screen.getByRole("alertdialog", { name: "Remove Vela?" });
     expect(ask.textContent).toContain("Vela says 1 lines");
+    // "highlight unassigned ... so people know that unassigned is a role" (Jakub, 17 Dec 12:33).
+    const tag = ask.querySelector(".role-tag") as HTMLElement;
+    expect(tag.textContent).toBe("Unassigned");
+    expect((tag.querySelector(".menu-swatch") as HTMLElement).style.background).toBe("var(--ink-grey)");
     fireEvent.click(within(ask).getByRole("button", { name: "Remove character" }));
     expect(chars().map((c) => c.textContent)).toEqual(["1Bolt"]);
     expect(lines()[0].textContent).toContain("Unassigned");

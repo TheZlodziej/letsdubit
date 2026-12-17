@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
+const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
 const editor = readFileSync(resolve(__dirname, "../../client/ui/src/features/projects/EditorScreen.tsx"), "utf8");
 
 describe("A line with no character is called Unassigned everywhere (DUB-29)", () => {
@@ -16,7 +17,9 @@ describe("A line with no character is called Unassigned everywhere (DUB-29)", ()
     expect(editor).toMatch(/\{ value: "", label: "Unassigned"/);
   });
 
-  it("removing a character says its lines become unassigned", () => {
-    expect(editor.match(/become unassigned/g)?.length).toBe(2);
+  it("removing a character says its lines become Unassigned, shown as a role with its grey square", () => {
+    expect(editor.match(/become <RoleTag \/>/g)?.length).toBe(2);
+    expect(css).toMatch(/\.role-tag\{[^}]*display:inline-flex/);
+    expect(css).toMatch(/\.role-tag\{[^}]*font-weight:500/);
   });
 });
