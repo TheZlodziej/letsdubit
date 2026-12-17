@@ -241,3 +241,26 @@ describe("Local server in the sidebar shows when it's on (DUB-31)", () => {
     expect(css).toMatch(/\.sb-dot\{[^}]*position:absolute[^}]*background:var\(--warn\)[^}]*\}/);
   });
 });
+
+// Jakub, 17 Dec 19:51: "this is how connected users should look like" (a device icon, the name over "Desktop
+// 127.0.0.1", how long, a green dot).
+describe("Local server: Connected list (DUB-31)", () => {
+  it("each person has their device's icon, name over device and address, time, and a green dot", async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    await d.server.start(6767);
+    d.server.state = { ...d.server.state, people: [
+      { id: 1, name: "Jakub", role: "host", device: "desktop", address: "127.0.0.1", since: Date.now() - 8000 },
+      { id: 2, name: "Ola", role: "player", device: "browser", address: "192.168.1.30", since: Date.now() - 3000 },
+    ] };
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
+    const table = await screen.findByRole("table", { name: "Connected" });
+    const host = await within(table).findByRole("row", { name: /Jakub/ });
+    expect(host.querySelector('[data-icon="desktop"]')).toBeTruthy();
+    expect(within(host).getByText("Jakub (host)")).toBeTruthy();
+    expect(host.querySelector(".person-dot[title=Connected]")).toBeTruthy();
+    const ola = within(table).getByRole("row", { name: /Ola/ });
+    expect(ola.querySelector('[data-icon="browser"]')).toBeTruthy();
+    expect(within(ola).getByRole("button", { name: "Disconnect Ola" })).toBeTruthy();
+  });
+});
