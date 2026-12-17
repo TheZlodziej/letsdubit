@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec, 02:24 (Jakub, DUB-28)
+
+- **Done:** pressing the arrows grabbed the window: the title (a window drag area) overlapped them, so a press in the middle of Back started a drag. The arrows now have their own 88 px and the title is centred around them. Checked with real presses at the edges and middle of each arrow in my copy: no drags. Test: `tests/ui/title-bar-back.test.tsx`. This was also the 01:34 "weird hitbox".
+
 ## 17 Dec, 02:17 (Jakub, DUB-28)
 
 - **Done:** Back and Forward always sit side by side like a browser's; an arrow with nowhere to go is greyed out. The setup wizard keeps only its own Back. Test: `tests/ui/title-bar-back.test.tsx`.

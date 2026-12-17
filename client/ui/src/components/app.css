@@ -73,10 +73,10 @@ h1.phd,h2.phd{margin:0}
 .titlebar{display:flex;align-items:center;height:36px;flex-shrink:0;padding-left:12px;background:var(--surface);border-bottom:1px solid var(--line);user-select:none;font-size:13px}
 .titlebar-home{display:inline-flex;align-items:center;gap:8px;width:200px;color:var(--text);text-decoration:none;font-weight:600;letter-spacing:-0.02em}
 .titlebar-home:hover{color:var(--text)}
-.titlebar-back{width:0;align-self:stretch;display:flex;align-items:stretch;overflow:visible}
+.titlebar-back{width:88px;flex-shrink:0;align-self:stretch;display:flex;align-items:stretch}
 .titlebar-back .wc{flex-shrink:0}
 .wc:disabled{color:var(--muted);opacity:.5;cursor:default;background:transparent}
-.titlebar-title{flex:1;text-align:center;color:var(--text-2);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.titlebar-title{flex:1;margin-right:88px;text-align:center;color:var(--text-2);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .titlebar-controls{width:200px;display:flex;justify-content:flex-end;align-items:center}
 .body{flex:1;display:flex;min-height:0}
 .sidebar{flex-shrink:0;display:flex;flex-direction:column;gap:2px;padding:8px;box-sizing:border-box;background:var(--surface);border-right:1px solid var(--line);overflow:hidden}
