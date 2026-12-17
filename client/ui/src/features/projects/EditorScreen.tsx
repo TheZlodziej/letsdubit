@@ -328,19 +328,20 @@ export function EditorScreen({ project, projects, onDirty }: {
     setError(`Merged, the line would have ${n} letters. A line can have ${TEXT_MAX} at most.`);
     return true;
   };
-  const mergeNext = (l: Line | null = one ?? line) => {
-    if (ticked.length >= 2) {
-      // Into the selected line when it's ticked, else the one ticked first.
-      const into = selLine && ticked.includes(selLine) ? selLine : ticked[0];
-      const s = mergeLines(script, ticked, into);
-      if (s && tooLong(s, into)) return;
-      if (s) { edit(s); setSelLine(into); setTicked([]); setStatus(`Merged ${ticked.length} lines into line ${lines.findIndex((x) => x.id === into) + 1}`); }
-      return;
-    }
+  const mergeTicked = () => {
+    // Into the selected line when it's ticked, else the one ticked first.
+    const into = selLine && ticked.includes(selLine) ? selLine : ticked[0];
+    const s = mergeLines(script, ticked, into);
+    if (s && tooLong(s, into)) return;
+    if (s) { edit(s); setSelLine(into); setTicked([]); setStatus(`Merged ${ticked.length} lines into line ${lines.findIndex((x) => x.id === into) + 1}`); }
+  };
+  // Just this line and the next, whatever is ticked (right-click menus, Jakub 17 Dec 14:57).
+  const mergeWithNextLine = (l: Line | null) => {
     const s = l && mergeWithNext(script, l.id);
     if (s && l && tooLong(s, l.id)) return;
-    if (s && l) { edit(s); setSelLine(l.id); }
+    if (s && l) { edit(s); setSelLine(l.id); setTicked((t) => t.filter((x) => s.lines.some((y) => y.id === x))); }
   };
+  const mergeNext = (l: Line | null = one ?? line) => (ticked.length >= 2 ? mergeTicked() : mergeWithNextLine(l));
   // More than one line asks first (Jakub, 17 Dec 12:43).
   const remove = (l: Line | null = one ?? line) => {
     if (ticked.length >= 2) return setAskLines(true);
@@ -550,7 +551,11 @@ export function EditorScreen({ project, projects, onDirty }: {
                   data-cut={fate === null ? "gone" : fate ? "short" : undefined}
                   title={fate === null ? "In a part marked to delete: removed when you save" : fate ? `Shortened to ${clock(fate[0])}–${clock(fate[1])} when you save (it crosses a deleted part)` : undefined}
                   onClick={(e) => { if (e.ctrlKey || e.metaKey) tick(l); else if (e.shiftKey) tickTo(l); else pick(l); }}
-                  onContextMenu={(e) => { e.preventDefault(); pick(l, true); setMenu({ x: e.clientX, y: e.clientY, label: "Line actions", items: [moveToItem(script, l, moveTo)] }); }}>
+                  onContextMenu={(e) => { e.preventDefault(); pick(l, true); setMenu({ x: e.clientX, y: e.clientY, label: "Line actions", items: [
+                    moveToItem(script, l, moveTo),
+                    ...(ticked.length >= 2 ? [{ label: "Merge selected", icon: "merge" as const, onSelect: mergeTicked }] : []),
+                    { label: "Merge with next line", icon: "merge" as const, onSelect: () => mergeWithNextLine(l), disabled: lines.findIndex((x) => x.id === l.id) >= lines.length - 1 },
+                  ] }); }}>
                   <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" className="tick" aria-label={`Tick line ${n}`} checked={ticked.includes(l.id)}
                     onChange={() => toggle(l)} /></label>
                   <span className="mono" style={{ color: "var(--muted)" }}>{n}</span>
@@ -621,7 +626,7 @@ export function EditorScreen({ project, projects, onDirty }: {
             if (at >= span[0] && at < span[1]) seek(span[1] < lengthMs - 50 ? span[1] : Math.max(0, span[0] - 1));
             setStatus(`Marked ${clock(span[0])} to ${clock(span[1])} to delete. It's deleted when you save.`); },
           keepPart: (i) => { markCuts(cutsRef.current.filter((_, j) => j !== i)); setStatus("Brought the part back"); },
-          seek, select: pick, change, addAt, play: playLine, split, mergeNext, remove,
+          seek, select: pick, change, addAt, play: playLine, split, mergeNext: mergeWithNextLine, remove,
           renameCharacter: (c) => { setSelChar(c.id); setRenaming(c.id); },
           pickColour,
           mergeCharacter: (from, into) => { edit(mergeCharacters(script, from.id, into.id)); setSelChar(into.id); },
