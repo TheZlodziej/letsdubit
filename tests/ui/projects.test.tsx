@@ -591,3 +591,39 @@ describe("A project being worked on keeps its buttons in line (DUB-29)", () => {
     expect(css).toMatch(/\.tp\{[^}]*width:30px[^}]*flex-shrink:0/);
   });
 });
+
+// Jakub, 17 Dec 15:09: "the stop button doesn't do anything when generating lines (at least not immediately, so it looks
+// like a bug. it should show stopping state or something)" and "when making playback copy the progress bar should not span
+// the edit/stop column because it looks weird when it jumps from one width to another".
+describe("Stopping, and a steady progress bar (DUB-29)", () => {
+  it("Stop shows Stopping… at once, until the work has stopped", async () => {
+    const d = await projects();
+    await newProject();
+    let finish = () => {};
+    d.projects.stop = (id: string) => new Promise<void>((done) => { finish = () => { d.projects.update(id, { state: "unfinished", percent: null, error: "Stopped" }); done(); }; });
+    act(() => void d.projects.update("p1", { state: "finding", step: "words", percent: 33, lengthMs: 247_000 }));
+    const stop = await screen.findByRole("button", { name: "Stop space-pirates-ep4" }) as HTMLButtonElement;
+    fireEvent.click(stop);
+    await waitFor(() => expect(row("space-pirates-ep4").textContent).toContain("Stopping…"));
+    expect(stop.disabled).toBe(true);
+    fireEvent.click(within(row("space-pirates-ep4")).getByRole("button", { name: "More for space-pirates-ep4" }));
+    expect((screen.getByRole("menuitem", { name: "Stopping…" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await act(async () => finish());
+    await waitFor(() => expect(row("space-pirates-ep4").textContent).toContain("Stopped"));
+    expect(row("space-pirates-ep4").textContent).not.toContain("Stopping…");
+  });
+
+  it("making the playback copy keeps the Stop button's place, so the bar doesn't change width", async () => {
+    const d = await projects();
+    await newProject();
+    const slots = () => {
+      const cell = row("space-pirates-ep4").children[4] as HTMLElement;
+      return [...cell.children].map((c) => c.getAttribute("aria-label")?.split(" ")[0] ?? (c.querySelector("progress") ? "bar" : c.getAttribute("data-slot")));
+    };
+    act(() => void d.projects.update("p1", { state: "copying", step: null, percent: 10, lengthMs: 247_000 }));
+    await waitFor(() => expect(slots()).toEqual(["bar", "stop", "Delete", "More"]));
+    act(() => void d.projects.update("p1", { state: "finding", step: "words", percent: 33 }));
+    await waitFor(() => expect(slots()).toEqual(["bar", "Stop", "Delete", "More"]));
+  });
+});
