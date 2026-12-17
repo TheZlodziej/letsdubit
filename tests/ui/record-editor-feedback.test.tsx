@@ -67,6 +67,15 @@ describe("Editor: Move to (DUB-29)", () => {
     expect(css).toMatch(/\.menu-swatch\{[^}]*width:12px[^}]*height:12px/);
   });
 
+  it("the line's Character picker colours only its square, not the names (Jakub, 17 Dec 03:39)", async () => {
+    await openEditor();
+    fireEvent.click(rows()[1]);
+    const pick = await screen.findByLabelText("Character", { selector: "select" }) as HTMLSelectElement;
+    expect(pick.style.color).toBe("");
+    for (const o of pick.querySelectorAll("option")) expect((o as HTMLOptionElement).style.color).toBe("");
+    expect((pick.parentElement as HTMLElement).style.getPropertyValue("--c")).toBe("#E5484D");
+  });
+
   it("New character… makes one, moves the line to it and opens its name", async () => {
     await openEditor();
     fireEvent.contextMenu(rows()[2], { clientX: 50, clientY: 50 });
