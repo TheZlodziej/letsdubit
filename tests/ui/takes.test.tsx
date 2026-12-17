@@ -105,3 +105,21 @@ describe("Players record (DUB-12)", () => {
     expect(within(vela).getByText("12 / 31")).toBeTruthy();
   });
 });
+
+// Jakub, 17 Dec 17:13: "I assigned different characters to player and the host got all of them anyway".
+describe("The host records only their own characters (DUB-31)", () => {
+  it("Record from Progress lists the host's lines, not the players'", async () => {
+    const d = await lobby();
+    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [OLA], cast: [
+      { id: "v", part: { kind: "player", name: "Ola" }, clips: ALL, kept: 0 },
+      { id: "b", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 0 },
+    ] }));
+    await waitFor(() => expect(start().disabled).toBe(false));
+    fireEvent.click(start());
+    act(() => d.host.emit({ recording: true }));
+    fireEvent.click(within(await screen.findByRole("row", { name: /Bolt/ })).getByRole("button", { name: "Record" }));
+    expect((await screen.findAllByText("No")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Hi")).toBeNull();
+    expect(screen.queryByText("Go")).toBeNull();
+  });
+});

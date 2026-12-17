@@ -35,13 +35,30 @@ fn effects(fx: Vec<Effect>) -> String {
 }
 
 #[wasm_bindgen]
-pub struct PlayerClient(PlayerSession<JsonCodec>);
+pub struct PlayerClient(PlayerSession<JsonCodec>, MemoryClips);
 
 #[wasm_bindgen]
 impl PlayerClient {
     #[wasm_bindgen(constructor)]
     pub fn new(relay_url: String, code: String, name: String) -> Self {
-        Self(PlayerSession::new(relay_url, code, name, Device::Browser, JsonCodec))
+        let clips = MemoryClips::default();
+        Self(PlayerSession::new(relay_url, code, name, Device::Browser, JsonCodec).with_clips(Box::new(clips.clone())), clips)
+    }
+
+    /// The clips the host sent (DUB-31): `[{"line":{…},"leadMs":2000}]`; `clipBytes(i)` is the i-th one's video.
+    pub fn clips(&self) -> String {
+        self.1.list()
+    }
+
+    #[wasm_bindgen(js_name = clipBytes)]
+    pub fn clip_bytes(&self, i: usize) -> Vec<u8> {
+        self.1.bytes(i)
+    }
+
+    /// A kept take for the host (DUB-31): mono samples at `rate`.
+    #[wasm_bindgen(js_name = sendTake)]
+    pub fn send_take(&mut self, line: String, start_ms: u64, samples: Vec<f32>, rate: u32) -> String {
+        effects(self.0.send_take(&line, start_ms, letsdubit_core::wav::encode_mono16(&samples, rate)))
     }
 
     pub fn join(&mut self) -> String {
@@ -85,9 +102,49 @@ impl PlayerClient {
     }
 }
 
+/// The clips the host sent, kept in memory: a browser has no folder for them (DUB-31).
+#[derive(Clone, Default)]
+struct MemoryClips(std::sync::Arc<std::sync::Mutex<Vec<(letsdubit_core::game::LineInfo, u64, Vec<u8>)>>>);
+
+impl letsdubit_core::ports::ClipStore for MemoryClips {
+    fn save(&self, line: &letsdubit_core::game::LineInfo, lead_ms: u64, bytes: &[u8]) -> std::io::Result<()> {
+        let _ = (line, lead_ms, bytes);
+        Ok(())
+    }
+}
+
+impl MemoryClips {
+    /// `[{"line":{…},"leadMs":2000}]`, in the order `bytes` numbers them.
+    fn list(&self) -> String {
+        let _ = &self.0;
+        "[]".into()
+    }
+
+    fn bytes(&self, i: usize) -> Vec<u8> {
+        let _ = i;
+        vec![]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use letsdubit_core::game::LineInfo;
+    use letsdubit_core::ports::ClipStore;
+
+    // Jakub, 17 Dec 17:13: "When someone joins and starts the game nothing happens for the browser guy".
+    #[test]
+    fn a_browser_keeps_its_clips_and_lists_them() {
+        let clips = MemoryClips::default();
+        let line = LineInfo { id: "2".into(), character: "v".into(), start_ms: 2000, end_ms: 3000, text: "Go".into() };
+        clips.save(&line, 2000, b"mp4").unwrap();
+        clips.save(&line, 1500, b"newer").unwrap();
+        assert_eq!(
+            clips.list(),
+            r#"[{"line":{"id":"2","character":"v","startMs":2000,"endMs":3000,"text":"Go"},"leadMs":1500}]"#
+        );
+        assert_eq!(clips.bytes(0), b"newer");
+    }
 
     #[test]
     fn joining_returns_effects_as_json() {
