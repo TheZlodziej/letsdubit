@@ -206,8 +206,11 @@ pub struct Video {
 /// A copy of the project's picture for a dubbed video, kept in the app's data as `video-pictures/<at>.jpg` (Jakub,
 /// 17 Dec 15:17: "Dubbed videos should show a preview image").
 fn keep_picture(data: &Path, from: &Path, at: u64) -> Option<String> {
-    let _ = (data, from, at);
-    None
+    let dir = data.join("video-pictures");
+    std::fs::create_dir_all(&dir).ok()?;
+    let to = dir.join(format!("{at}.jpg"));
+    std::fs::copy(from, &to).ok()?;
+    Some(to.display().to_string())
 }
 
 fn videos_file(data: &Path) -> PathBuf {
@@ -257,6 +260,7 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
         }
     }
     let (project_name, length_ms) = (j.project.name.clone(), j.project.length_ms.unwrap_or(0));
+    let (store, shown) = (state.store(), j.project.clone());
     let dir = tauri::async_runtime::spawn_blocking(move || run(&a, j, &id, &options))
         .await
         .map_err(|e| e.to_string())?
@@ -270,8 +274,11 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
             }
         }
     }
-    // Listed under Dubbed videos (DUB-29).
+    // Listed under Dubbed videos (DUB-29), with a copy of the project's picture.
     let file = dir.join(format!("{name} (dubbed).mp4"));
+    let at = now_ms();
+    let taken = tauri::async_runtime::spawn_blocking(move || letsdubit_core::project::project_picture(&store, &ffmpeg(), &shown).ok()).await.ok().flatten();
+    let picture = taken.and_then(|p| keep_picture(&state.data, &p, at));
     let _ = remember(
         &state.data,
         Video {
@@ -280,8 +287,8 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
             project: project_name,
             voices,
             length_ms,
-            dubbed_ms: now_ms(),
-            picture: None,
+            dubbed_ms: at,
+            picture,
         },
     );
     Ok(dir.display().to_string())

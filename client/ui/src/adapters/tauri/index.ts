@@ -178,7 +178,8 @@ const exporter: ExportPort = {
 };
 
 const videos: VideosPort = {
-  list: () => invoke<DubbedVideo[]>("videos_list"),
+  list: async () => (await invoke<(DubbedVideo & { picture?: string | null })[]>("videos_list"))
+    .map(({ picture, ...v }) => ({ ...v, pictureUrl: picture ? convertFileSrc(picture) : null })),
   show: (path) => void invoke("export_show", { path }),
 };
 

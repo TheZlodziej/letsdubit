@@ -451,6 +451,8 @@ export interface DubbedVideo {
   voices: string[];
   lengthMs: number;
   dubbedMs: number;
+  /** A picture of it, to show; none for videos saved before 17 Dec. */
+  pictureUrl?: string | null;
 }
 
 export interface VideosPort {
