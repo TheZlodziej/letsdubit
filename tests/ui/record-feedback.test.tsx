@@ -188,6 +188,32 @@ describe("Line status dots (Jakub, 17 Dec 01:14)", () => {
   });
 });
 
+describe("Subtitle and waveform (Jakub, 17 Dec 01:17)", () => {
+  it("the subtitle on the tracks uses the character's colour", () => {
+    expect(css).toMatch(/\.rec-sub\{[^}]*border:1px solid var\(--primary\)/);
+    expect(css).toMatch(/\.rec-sub\{[^}]*background:color-mix\(in oklab,var\(--primary\)/);
+  });
+
+  it("the take's waveform has no box around it", () => {
+    expect(css).toMatch(/\.rec-take\.rec-wave-take\{[^}]*border:0/);
+    expect(css).toMatch(/\.rec-take\.rec-wave-take\{[^}]*background:none/);
+  });
+
+  it("the waveform draws live from the mic while recording", async () => {
+    const s = await ready();
+    fireEvent.click(items()[1]);
+    fireEvent.click(button(/^Record/));
+    tick(7); tick(10);
+    act(() => s.mic.level!(0.8));
+    tick(10.2);
+    act(() => s.mic.level!(0.2));
+    tick(10.4);
+    const live = document.querySelectorAll('[data-track="take"] [data-live] span');
+    expect(live.length).toBe(2);
+    expect((live[0] as HTMLElement).style.height).not.toBe((live[1] as HTMLElement).style.height);
+  });
+});
+
 describe("Arrow keys (DUB-26)", () => {
   it("Down and Up move between the lines in the list", async () => {
     await ready();
