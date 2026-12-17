@@ -2,6 +2,19 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec, 03:20 (Jakub, DUB-29)
+
+- **Done:** editor: right-click a line (list or timeline) → Move to › another character, or New character… (named straight away).
+- **Done:** Record: the take's waveform is one smooth shape placed by time, the same live and saved (it was bars that jumped about).
+- **Done:** Record: the line's start and end have handles on the Subtitles track: drag them, or ← → for 0.1 s. Saved to the project. Not for players in someone else's party (the host owns the lines).
+- **Done:** Record: pressing the tracks moves the playhead, during a preview too; the take carries on from there.
+- **Done:** Record: Stop (Esc) shows while previewing.
+- **Done:** Record: the header and Character filter stay put; only the lines scroll.
+- **Done:** Record: the current line scrolls into view whenever it changes.
+- **Done:** Record: a switch on the Original track mutes the original completely during your line.
+- Tests: `tests/ui/record-editor-feedback.test.tsx`. Checked in my copy.
+- Line detection that gets times wrong ("maybe another model can detect this"): not changed here; handles let you fix it.
+
 ## 17 Dec, 02:24 (Jakub, DUB-28)
 
 - **Done:** pressing the arrows grabbed the window: the title (a window drag area) overlapped them, so a press in the middle of Back started a drag. The arrows now have their own 88 px and the title is centred around them. Checked with real presses at the edges and middle of each arrow in my copy: no drags. Test: `tests/ui/title-bar-back.test.tsx`. This was also the 01:34 "weird hitbox".
