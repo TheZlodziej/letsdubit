@@ -197,7 +197,7 @@ describe("Export (DUB-13)", () => {
     expect(stage.querySelector("video")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
-    await waitFor(() => expect(stage.querySelector("video")?.getAttribute("src")).toBe("asset://export/dubbed.mp4"));
+    await waitFor(() => expect(stage.querySelector("video")?.getAttribute("src")).toMatch(/^asset:\/\/export\/dubbed.mp4\?v=/));
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\.export-stage\{[^}]*background:#000/);
   });
@@ -210,7 +210,7 @@ describe("Export (DUB-13)", () => {
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
     const video = await screen.findByLabelText("Dubbed video");
     expect(video.tagName).toBe("VIDEO");
-    expect(video.getAttribute("src")).toBe("asset://export/dubbed.mp4");
+    expect(video.getAttribute("src")).toMatch(/^asset:\/\/export\/dubbed.mp4\?v=/); // a new address each export (DUB-33)
     expect(exporter.previewed).toEqual(["D:\\Dubbing\\Space Pirates 2026-12-16"]);
   });
 
