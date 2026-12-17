@@ -79,6 +79,10 @@ impl SpeechToText for Whisper {
             Word { start_ms: 1000, end_ms: 1500, text: "Hold".into() },
             Word { start_ms: 1500, end_ms: 2000, text: "on.".into() },
             Word { start_ms: 2200, end_ms: 2600, text: "No!".into() },
+            // A laugh Whisper wrote down (DUB-30), and a tag that isn't one.
+            Word { start_ms: 2700, end_ms: 3500, text: "(laughs".into() },
+            Word { start_ms: 3500, end_ms: 4200, text: "loudly)".into() },
+            Word { start_ms: 4200, end_ms: 4400, text: "[Music]".into() },
         ])
     }
 }
@@ -112,7 +116,7 @@ fn found_lines_get_a_second_more_on_each_side() {
     let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
     find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
     let s = disk.script.borrow().clone().unwrap();
-    assert_eq!(s.lines.iter().map(|l| (l.text.as_str(), l.start_ms, l.end_ms)).collect::<Vec<_>>(), [("Hold on.", 0, 3000), ("No!", 1200, 3600)]);
+    assert_eq!(s.lines.iter().map(|l| (l.text.as_str(), l.start_ms, l.end_ms)).collect::<Vec<_>>(), [("Hold on.", 0, 3000), ("No! *laughs*", 1200, 5200)]);
 }
 
 #[test]
@@ -129,7 +133,9 @@ fn a_new_project_finds_its_characters_and_lines_saves_them_and_is_ready() {
     assert_eq!(*disk.states.borrow(), [ProjectState::Finding, ProjectState::Ready]);
     let s = disk.script.borrow().clone().unwrap();
     assert_eq!(s.characters.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Person 1", "Person 2"]);
-    assert_eq!(s.lines.iter().map(|l| (l.character.as_deref(), l.text.as_str())).collect::<Vec<_>>(), [(Some("v1"), "Hold on."), (Some("v2"), "No!")]);
+    // The laugh right after "No!", same voice, joins its line; [Music] is left out (DUB-30).
+    assert_eq!(s.lines.iter().map(|l| (l.character.as_deref(), l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(),
+        [(Some("v1"), 0, 3000, "Hold on."), (Some("v2"), 1200, 5200, "No! *laughs*")]);
     assert_eq!((whisper.0.borrow().as_deref(), *voices.0.borrow()), (Some("en"), Some(2)));
     assert_eq!(steps.iter().map(|s| s.0).fold(Vec::new(), |mut v, s| { if v.last() != Some(&s) { v.push(s) } v }), [Step::Sound, Step::Words, Step::Voices, Step::Group]);
     // The sound is made once and kept.

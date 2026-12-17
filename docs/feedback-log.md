@@ -2,6 +2,23 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 17 Dec 19:03, sentence ends to the next person (DUB-30)
+
+- "The begining of the sentence starts correct but then end goes to another person that has a line right after": whoever starts a sentence now keeps it to its end (when the rest is at most 4 s); a change one word into a sentence moves back to its start. Replaces the two-word limit from 18:34. Test: detect.rs `whoever_starts_a_sentence_keeps_it_to_its_end`.
+
+## 17 Dec 18:34, line endings to the wrong character (DUB-30)
+
+- "when a line ends and another one starts, sometimes the ending goes to wrong character": word times and voice turns don't line up exactly, so a change of voice landing one or two words (at most 1.5 s) off a sentence end now moves to that sentence end. Test: detect.rs `a_voice_change_a_word_or_two_off_a_sentence_end_moves_to_it`.
+
+## 17 Dec 18:33, lines close together (DUB-30)
+
+- "if a character has lines that are like less then 3s apart you should just join them together": the pause that starts a new line went from 0.8 s to 3 s (a line still stops at 12 s, and when another voice speaks). Test: detect.rs `a_pause_or_a_long_stretch_starts_a_new_line`.
+
+## 17 Dec 18:21, laughs and sighs (DUB-30)
+
+- "weren't you supposed to use the whisper for this?": laughs and sighs now come from Whisper's own sound tags (`(laughs)`, `[sighs]`), with non-speech tags allowed and a prompt that has tags in it. The CED sound model, its download and its progress step are gone. Tests: detect.rs tag tests, whisper `whisper_may_write_sound_tags_and_is_nudged_to`, core_speech.rs.
+- "It detected a sigh and here we go but it put it as separate stuff even though their starting time differes in 0.6s... It even assigned them to the same person": a sound next to the same voice's words, with less than the 0.8 s line pause between, joins their line (`*sighs* Here we go.`). Test: detect.rs `a_sigh_just_before_the_same_voice_speaks_is_one_line_with_the_words`.
+
 ## 17 Dec 16:07, search and rename dubbed videos (DUB-29)
 
 - "add search for that, allow renaming": Dubbed videos has a Search box (by name or cast), and the row menu has Rename. Renaming changes the name in the list; the folder and files keep theirs. Tests: dubbing-feedback "Search finds videos by name or cast; Rename from the menu", export.rs `a_dubbed_video_can_be_renamed_in_the_list`.

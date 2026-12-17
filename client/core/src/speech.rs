@@ -358,7 +358,9 @@ fn find(
     if !progress(Step::Group, 0) {
         return Err(DetectError::Stopped);
     }
-    let s = detect::pad(detect::script(&words, &turns, length), length);
+    // Laughs and sighs Whisper wrote down become lines of their own (DUB-30).
+    let (words, sounds) = detect::split_sounds(&words);
+    let s = detect::pad(detect::script(&words, &turns, &sounds, length), length);
     progress(Step::Group, 100);
     Ok(s)
 }
