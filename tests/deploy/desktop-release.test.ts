@@ -101,6 +101,20 @@ describe("Desktop release workflow", () => {
   });
 });
 
+describe("sidecars script", () => {
+  // Regression, 18 Dec: the first release failed on Windows with EXDEV, because the temp folder (C:)
+  // and the checkout (D:) are on different drives and a rename can't cross them.
+  it("copies the unpacked programs out of the temp folder instead of renaming them", () => {
+    const script = read("scripts/sidecars.mjs");
+    expect(script).not.toContain("renameSync(");
+    expect(script).toContain("copyFileSync(found, target(name))");
+  });
+
+  it("lets every platform finish building, so one failure shows the others' results too", () => {
+    expect(build().strategy?.["fail-fast"]).toBe(false);
+  });
+});
+
 describe("README", () => {
   // AC5
   it("says where to download the app and how to get past SmartScreen and Gatekeeper", () => {
