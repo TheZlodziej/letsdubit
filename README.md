@@ -51,6 +51,26 @@ docker compose up -d --build
 
 Full server guide (requirements, ports, HTTPS, changing ports): [docs/server-setup.md](docs/server-setup.md).
 
+### Download the desktop app
+
+Every push to `main` that passes CI builds the app and replaces the [`desktop-latest` release](https://github.com/thezlodziej/letsdubit/releases/tag/desktop-latest). These links always give the newest build:
+
+| Platform | File |
+| --- | --- |
+| Windows x64 | [letsdubit-windows-x64-setup.exe](https://github.com/thezlodziej/letsdubit/releases/latest/download/letsdubit-windows-x64-setup.exe) (yt-dlp, Deno and FFmpeg included) |
+| macOS (Apple Silicon and Intel) | [letsdubit-macos-universal.dmg](https://github.com/thezlodziej/letsdubit/releases/latest/download/letsdubit-macos-universal.dmg) |
+| Linux x64 | [letsdubit-linux-x86_64.AppImage](https://github.com/thezlodziej/letsdubit/releases/latest/download/letsdubit-linux-x86_64.AppImage) or [letsdubit-linux-amd64.deb](https://github.com/thezlodziej/letsdubit/releases/latest/download/letsdubit-linux-amd64.deb) |
+
+The builds are not code-signed, so the first start asks once:
+
+- Windows: SmartScreen says "Windows protected your PC". Click More info, then Run anyway.
+- macOS: open the app once, then System Settings, Privacy & Security, Open Anyway (or run `xattr -cr "/Applications/Let’s dub it!.app"`).
+- Linux: `chmod +x letsdubit-linux-x86_64.AppImage` before running it, or `sudo apt install ./letsdubit-linux-amd64.deb`.
+
+On macOS and Linux, yt-dlp, Deno and FFmpeg are not bundled yet: install them (e.g. `brew install yt-dlp deno ffmpeg`) for New project from a YouTube link and Export.
+
+The repository variable `LETSDUBIT_WEB_URL` (Settings, Secrets and variables, Actions, Variables) sets the builds' default "Copy browser link" base, like `--web-url` below.
+
 ### Build the desktop app (Docker only)
 
 Windows (PowerShell): `./tools/build-desktop.ps1 [-Linux] [-Windows]`

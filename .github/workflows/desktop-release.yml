@@ -1,0 +1,130 @@
+name: Desktop release
+
+# After CI passes on a push to main: build the desktop app on Windows, macOS and Linux runners,
+# then replace the GitHub Release "desktop-latest" with the new files under fixed names, so
+# https://github.com/<repo>/releases/latest/download/<file> always gives the newest build (DUB-34).
+# The builds are not code-signed: see "Download the desktop app" in the README.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+# Queued, not cancelled: a newer push waits and then publishes last.
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Only CI runs of pushes to main in this repository: a fork's pull request from a branch
+    # called main also completes CI, and must not publish a release.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref_name == 'main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          # The desktop package's build script fetches yt-dlp, Deno and FFmpeg and bundles them.
+          - os: windows-latest
+            targets: ""
+            build: pnpm --filter @letsdubit/desktop run build --bundles nsis
+            files: target/release/bundle/nsis/*-setup.exe=letsdubit-windows-x64-setup.exe
+          # One dmg for Apple Silicon and Intel. No sidecars yet: the app uses the programs on PATH.
+          - os: macos-latest
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+            build: pnpm --filter @letsdubit/desktop exec tauri build --target universal-apple-darwin --bundles dmg
+            files: target/universal-apple-darwin/release/bundle/dmg/*.dmg=letsdubit-macos-universal.dmg
+          # The oldest supported Ubuntu, so the AppImage runs on older distributions too.
+          - os: ubuntu-22.04
+            targets: ""
+            build: pnpm --filter @letsdubit/desktop exec tauri build --bundles appimage,deb
+            files: >-
+              target/release/bundle/appimage/*.AppImage=letsdubit-linux-x86_64.AppImage
+              target/release/bundle/deb/*.deb=letsdubit-linux-amd64.deb
+    runs-on: ${{ matrix.os }}
+    env:
+      # Optional repository variable: the default "Copy browser link" base (empty = the relay's server).
+      LETSDUBIT_WEB_URL: ${{ vars.LETSDUBIT_WEB_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - name: Linux packages for Tauri
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev file
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: desktop-release
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the installers
+        run: ${{ matrix.build }}
+        env:
+          # macOS only: ad-hoc signing, so Gatekeeper offers Open Anyway instead of "damaged".
+          # Ignored on Windows and Linux.
+          APPLE_SIGNING_IDENTITY: "-"
+      - name: Collect the files under their release names
+        shell: bash
+        env:
+          FILES: ${{ matrix.files }}
+        run: |
+          shopt -s nullglob
+          mkdir -p out
+          read -ra pairs <<< "$FILES"
+          for pair in "${pairs[@]}"; do
+            matches=( ${pair%%=*} )
+            if [ "${#matches[@]}" -ne 1 ]; then
+              echo "Expected one file for ${pair%%=*}, found ${#matches[@]}"; exit 1
+            fi
+            cp "${matches[0]}" "out/${pair#*=}"
+          done
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: out/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: dist
+      - name: Replace the desktop-latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -l dist
+          if gh release view desktop-latest > /dev/null 2>&1; then
+            gh release delete desktop-latest --cleanup-tag --yes
+          fi
+          gh release create desktop-latest dist/* --target "$SHA" --latest \
+            --title "Let's dub it! desktop app (latest build)" \
+            --notes "Built from $SHA on main. Windows: letsdubit-windows-x64-setup.exe. macOS (Apple Silicon and Intel): letsdubit-macos-universal.dmg. Linux: letsdubit-linux-x86_64.AppImage or letsdubit-linux-amd64.deb. These builds are not code-signed: see \"Download the desktop app\" in the README for the first-run steps."
