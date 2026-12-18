@@ -1,0 +1,113 @@
+// DUB-34: the Desktop release workflow publishes the desktop app on every push to main or dev that passes CI,
+// with that branch's server as the default Online relay.
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { parse } from "yaml";
+
+const root = resolve(__dirname, "../..");
+const read = (p: string) => (existsSync(resolve(root, p)) ? readFileSync(resolve(root, p), "utf8") : "");
+const workflow = () => (parse(read(".github/workflows/desktop-release.yml")) ?? {}) as Record<string, any>;
+const build = () => workflow().jobs?.build ?? {};
+const release = () => workflow().jobs?.release ?? {};
+const platforms = (): any[] => build().strategy?.matrix?.include ?? [];
+const platform = (os: RegExp) => platforms().find((p) => os.test(String(p.os))) ?? {};
+const steps = (job: any): any[] => job.steps ?? [];
+const runs = (job: any) => steps(job).map((s) => String(s.run ?? "")).join("\n");
+
+const FILES = [
+  "letsdubit-windows-x64-setup.exe",
+  "letsdubit-macos-universal.dmg",
+  "letsdubit-linux-x86_64.AppImage",
+  "letsdubit-linux-amd64.deb",
+];
+
+describe("Desktop release workflow", () => {
+  // AC1
+  it("follows CI on main and dev", () => {
+    expect(workflow().on?.workflow_run).toEqual({ workflows: ["CI"], types: ["completed"], branches: ["main", "dev"] });
+  });
+
+  it("builds only for successful CI runs of pushes to main or dev in this repository", () => {
+    const cond = String(build().if ?? "");
+    expect(cond).toContain("github.event.workflow_run.conclusion == 'success'");
+    expect(cond).toContain("github.event.workflow_run.event == 'push'");
+    expect(cond).toContain("github.event.workflow_run.head_repository.full_name == github.repository");
+    expect(cond).toContain(`contains(fromJSON('["main", "dev"]'), github.event.workflow_run.head_branch)`);
+    expect(cond).toContain(`contains(fromJSON('["main", "dev"]'), github.ref_name)`);
+  });
+
+  it("builds on Windows, macOS and Linux runners, at the commit CI checked", () => {
+    expect(platforms().map((p) => p.os).sort()).toEqual(["macos-latest", "ubuntu-22.04", "windows-latest"]);
+    const checkout = steps(build()).find((s) => String(s.uses).startsWith("actions/checkout"));
+    expect(checkout?.with?.ref).toBe("${{ env.SHA }}");
+  });
+
+  it("queues runs per branch instead of cancelling them, so the newest push publishes last", () => {
+    expect(workflow().concurrency).toMatchObject({
+      group: "desktop-release-${{ github.event.workflow_run.head_branch || github.ref_name }}",
+      "cancel-in-progress": false,
+    });
+  });
+
+  // AC2
+  it("bundles yt-dlp, Deno and FFmpeg on Windows through the desktop build script", () => {
+    expect(platform(/windows/).build).toBe("pnpm --filter @letsdubit/desktop run build --bundles nsis");
+    const script = JSON.parse(read("client/desktop/package.json")).scripts.build;
+    expect(script).toContain("sidecars.mjs");
+    expect(script).toContain("tauri.sidecars.json");
+  });
+
+  // AC3
+  it("builds a universal, ad-hoc signed dmg on macOS", () => {
+    const mac = platform(/macos/);
+    expect(mac.build).toContain("--target universal-apple-darwin");
+    expect(mac.build).toContain("--bundles dmg");
+    expect(mac.targets).toBe("aarch64-apple-darwin,x86_64-apple-darwin");
+    const sign = steps(build()).find((s) => s.env?.APPLE_SIGNING_IDENTITY !== undefined);
+    expect(sign?.env?.APPLE_SIGNING_IDENTITY).toBe("-");
+  });
+
+  it("builds an AppImage and a deb on Ubuntu 22.04, with Tauri's Linux packages", () => {
+    expect(platform(/ubuntu/).build).toContain("--bundles appimage,deb");
+    expect(runs(build())).toContain("libwebkit2gtk-4.1-dev");
+  });
+
+  it("names each file as the release lists it", () => {
+    const names = platforms().flatMap((p) => String(p.files).split(/\s+/).filter(Boolean).map((f) => f.split("=")[1]));
+    expect(names.sort()).toEqual([...FILES].sort());
+  });
+
+  // AC4
+  it("publishes only after every build passed: main replaces desktop-latest (Latest), dev the pre-release desktop-dev", () => {
+    expect(release().needs).toBe("build");
+    expect(workflow().permissions).toEqual({ contents: "write" });
+    const run = runs(release());
+    expect(run).toMatch(/if \[ "\$BRANCH" = main \]; then\s+tag=desktop-latest;[^\n]*kind=\(--latest\)/);
+    expect(run).toMatch(/else\s+tag=desktop-dev;[^\n]*kind=\(--prerelease --latest=false\)/);
+    const del = run.indexOf('gh release delete "$tag"');
+    const create = run.indexOf('gh release create "$tag"');
+    expect(del).toBeGreaterThan(-1);
+    expect(run).toContain("--cleanup-tag");
+    expect(create).toBeGreaterThan(del);
+    expect(run).toContain('--target "$SHA"');
+    expect(run).toContain('"${kind[@]}"');
+  });
+
+  it("bakes in the branch's server: play.letsdubit.pl for main, dev.letsdubit.pl for dev", () => {
+    const server = "${{ (github.event.workflow_run.head_branch || github.ref_name) == 'main' && 'play.letsdubit.pl' || 'dev.letsdubit.pl' }}";
+    expect(build().env?.LETSDUBIT_RELAY_URL).toBe(`wss://${server}/relay`);
+    expect(build().env?.LETSDUBIT_WEB_URL).toBe(`https://${server}`);
+    expect(read("client/desktop/src-tauri/src/local_server.rs")).toContain('option_env!("LETSDUBIT_RELAY_URL")');
+  });
+});
+
+describe("README", () => {
+  // AC5
+  it("says where to download the app and how to get past SmartScreen and Gatekeeper", () => {
+    const readme = read("README.md");
+    expect(readme).toContain("releases/latest/download/letsdubit-windows-x64-setup.exe");
+    for (const f of FILES) expect(readme).toContain(f);
+    expect(readme).toContain("Run anyway");
+    expect(readme).toContain("Open Anyway");
+  });
+});

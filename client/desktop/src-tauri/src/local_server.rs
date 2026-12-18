@@ -193,18 +193,27 @@ pub fn server_clear_logs(state: State<'_, LocalServer>) {
 }
 
 /// The Online relay a deployment ships with: `defaults.json` beside the app,
-/// `{ "relayUrl": "wss://…" }`. Empty when there is none.
+/// `{ "relayUrl": "wss://…" }`, else the one set when building the app (LETSDUBIT_RELAY_URL;
+/// the release workflow sets it per branch, DUB-34). Empty when there is none.
 #[tauri::command]
 pub fn defaults_relay() -> String {
+    let path = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join("defaults.json")));
+    online_relay(path.and_then(|p| std::fs::read_to_string(p).ok()).as_deref(), option_env!("LETSDUBIT_RELAY_URL"))
+}
+
+/// `defaults.json`'s relay when it names one, else the build's.
+fn online_relay(defaults_json: Option<&str>, built: Option<&str>) -> String {
     #[derive(serde::Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Defaults {
         relay_url: Option<String>,
     }
-    let path = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join("defaults.json")));
-    path.and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|text| serde_json::from_str::<Defaults>(&text).ok())
+    defaults_json
+        .and_then(|text| serde_json::from_str::<Defaults>(text).ok())
         .and_then(|d| d.relay_url)
+        .filter(|u| !u.trim().is_empty())
+        .or_else(|| built.map(str::to_string))
+        .map(|u| u.trim().to_string())
         .unwrap_or_default()
 }
 
@@ -224,6 +233,21 @@ fn certificate(data: &Path, names: Vec<String>) -> std::io::Result<(String, Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn online_relay_is_the_builds_without_defaults_json() {
+        assert_eq!(online_relay(None, Some("wss://play.letsdubit.pl/relay")), "wss://play.letsdubit.pl/relay");
+        assert_eq!(online_relay(Some("{}"), Some("wss://dev.letsdubit.pl/relay")), "wss://dev.letsdubit.pl/relay");
+        assert_eq!(online_relay(Some(r#"{"relayUrl":""}"#), Some("wss://dev.letsdubit.pl/relay")), "wss://dev.letsdubit.pl/relay");
+        assert_eq!(online_relay(None, None), "");
+    }
+
+    #[test]
+    fn online_relay_prefers_defaults_json() {
+        let json = r#"{"relayUrl":"wss://party.example/relay"}"#;
+        assert_eq!(online_relay(Some(json), Some("wss://play.letsdubit.pl/relay")), "wss://party.example/relay");
+        assert_eq!(online_relay(Some("not json"), Some("wss://play.letsdubit.pl/relay")), "wss://play.letsdubit.pl/relay");
+    }
 
     #[test]
     fn the_certificate_is_made_once_and_kept() {
