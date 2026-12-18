@@ -68,7 +68,7 @@ Players use `https://<domain>` in a browser and `wss://<domain>/relay` as the de
 1. Use Raspberry Pi OS Lite (64-bit), or any 64-bit Linux on ARM. The images are ARM64 only.
 2. Install Docker: `curl -fsSL https://get.docker.com | sudo sh`, then `sudo usermod -aG docker $USER`, and log in again.
 3. Install cloudflared as a service with the command the Cloudflare dashboard shows when you create the tunnel (Zero Trust → Networks → Tunnels → Create a tunnel → Cloudflared → Debian, 64-bit ARM).
-4. Get one clone per branch, each with its own `.env`, and start them:
+4. Get one clone per branch, each with its own `.env`, and start them (the images must exist first, see step 5):
 
    ```
    git clone -b main https://github.com/thezlodziej/letsdubit.git ~/letsdubit-main
