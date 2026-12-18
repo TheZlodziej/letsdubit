@@ -368,9 +368,20 @@ mod tests {
     /// Jakub, 17 Dec 12:58: "no option to remove original audio completely in the dubbed parts".
     #[test]
     fn a_muted_original_is_silent_under_the_takes_and_otherwise_turned_down() {
-        assert_eq!(super::under_takes(&[(1000, 2500)], Some(-15.0)), "volume=volume=-15dB:enable='between(t,1.000,2.500)'");
-        assert_eq!(super::under_takes(&[(1000, 2500), (4000, 5000)], None), "volume=volume=0:enable='between(t,1.000,2.500)+between(t,4.000,5.000)'");
-        assert_eq!(super::under_takes(&[], None), "anull");
+        assert_eq!(super::under_takes(&[(1000, 2500, -15.0)]), "volume=volume=-15dB:enable='between(t,1.000,2.500)'");
+        let m = f32::NEG_INFINITY;
+        assert_eq!(super::under_takes(&[(1000, 2500, m), (4000, 5000, m)]), "volume=volume=0:enable='between(t,1.000,2.500)+between(t,4.000,5.000)'");
+        assert_eq!(super::under_takes(&[]), "anull");
+    }
+
+    /// Jakub, 18 Dec 03:56: where someone nobody dubbed speaks under a take, a muted original is only turned down.
+    #[test]
+    fn each_part_under_the_takes_has_its_own_level() {
+        let m = f32::NEG_INFINITY;
+        assert_eq!(
+            super::under_takes(&[(900, 1500, m), (1500, 2100, -15.0), (4000, 5000, m)]),
+            "volume=volume=0:enable='between(t,0.900,1.500)+between(t,4.000,5.000)',volume=volume=-15dB:enable='between(t,1.500,2.100)'"
+        );
     }
 
     use super::*;
