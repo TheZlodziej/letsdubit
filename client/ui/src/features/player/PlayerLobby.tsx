@@ -17,7 +17,7 @@ function problem(view: PlayerView): string | null {
 }
 
 /** P2 Lobby for a player: you play, microphone, people, cast; or why the party ended. */
-export function PlayerLobby({ view, mic, onAgain, onLeave }: { view: PlayerView; mic: Mic; onAgain: () => void; onLeave?: () => void }) {
+export function PlayerLobby({ view, mic, onAgain, onLeave, onRecord }: { view: PlayerView; mic: Mic; onAgain: () => void; onLeave?: () => void; onRecord?: () => void }) {
   if (view.status === "ended") {
     return (
       <main className="ended">
@@ -112,9 +112,11 @@ export function PlayerLobby({ view, mic, onAgain, onLeave }: { view: PlayerView;
           <svg className="spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" strokeWidth="2.4" aria-hidden="true">
             <circle cx="12" cy="12" r="7" opacity=".3" /><path d="M12 5a7 7 0 0 1 7 7" />
           </svg>
-          <span>Waiting for {host} to start</span>
+          <span>{view.recording ? "Recording" : `Waiting for ${host} to start`}</span>
             </>}
         </div>
+        {/* Back to Record, one button for all my characters (Jakub, 18 Dec 01:01). */}
+        {view.recording && mine.length > 0 && onRecord && <button type="button" className="btn pri" onClick={onRecord}><Icon name="mic" size={14} />Record your lines</button>}
         {onLeave && <button type="button" className="btn" onClick={onLeave}><Icon name="close" size={14} />Leave party</button>}
       </footer>
     </>

@@ -2,7 +2,7 @@
 import type { LobbyView, Script } from "../../ports";
 import { Icon } from "../../components/Icon";
 
-const COLS = { gridTemplateColumns: "56px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) 110px" };
+const COLS = { gridTemplateColumns: "56px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr)" };
 
 interface Props {
   view: LobbyView;
@@ -33,7 +33,7 @@ export function SessionScreen({ view, script, hostName, onRecord, onEnd }: Props
         <div role="table" aria-label="Progress">
           <div role="row" className="th" style={COLS}>
             <span role="columnheader" className="c-mid">Colour</span><span role="columnheader">Character</span><span role="columnheader">Player</span>
-            <span role="columnheader" className="c-num">Kept</span><span role="columnheader" className="c-mid">Status</span><span role="columnheader" />
+            <span role="columnheader" className="c-num">Kept</span><span role="columnheader" className="c-mid">Status</span>
           </div>
           {rows.map(({ c, part, of, kept, who, status }) => (
             <div key={c.id} role="row" aria-label={c.name} className="tr" style={COLS}>
@@ -47,13 +47,14 @@ export function SessionScreen({ view, script, hostName, onRecord, onEnd }: Props
                 </>}
               </span>
               <span role="cell" className="lbl c-mid" style={status === "Done" ? { color: "var(--ok)" } : status === "Away" ? { color: "var(--warn)" } : undefined}>{status}</span>
-              <span role="cell">{part.kind === "host" && <button type="button" className="btn" onClick={onRecord}><Icon name="mic" size={14} />Record</button>}</span>
             </div>
           ))}
         </div>
       </main>
       <footer className="footer">
         <div role="status" className="footer-status"><span className="mono">{total[0]} / {total[1]}</span>&nbsp;<span className="lbl">kept</span></div>
+        {/* One button for all the host's characters (Jakub, 18 Dec 01:01). */}
+        {rows.some((r) => r.part.kind === "host") && <button type="button" className="btn" onClick={onRecord}><Icon name="mic" size={14} />Record your lines</button>}
         <button type="button" className="btn pri" disabled={!onEnd} onClick={onEnd}>End recording</button>
       </footer>
     </>

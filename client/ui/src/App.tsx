@@ -187,7 +187,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     case "lobby":
       // A party you're in comes first; your own lobby beats one you joined that has ended.
       content = playing && (live || !hosting)
-        ? <PlayerLobby view={player} mic={mic} onAgain={() => setPlace("join")} onLeave={() => { void platform.player?.leave(); setPlace("join"); }} />
+        ? <PlayerLobby view={player} mic={mic} onAgain={() => setPlace("join")} onRecord={() => go("record")} onLeave={() => { void platform.player?.leave(); setPlace("join"); }} />
         : hosting
           ? <LobbyScreen view={hosting} profile={profile} clipboard={platform.clipboard} onHost={host}
               onRemove={(peer) => void platform.host?.remove(peer)}
@@ -378,7 +378,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
         : joining
         ? <JoinScreen code={view.code || (platform.joinCode ?? "")} name={view.name || (names?.load() ?? "")} view={view} mic={mic} local={platform.localServer}
             onJoin={(code, name, server) => { names?.save(name); void port?.join(code, name, server); }} />
-        : <PlayerLobby view={view} mic={mic} onAgain={() => setScreen("join")} onLeave={() => { void port?.leave(); setScreen("join"); }} />}
+        : <PlayerLobby view={view} mic={mic} onAgain={() => setScreen("join")} onRecord={() => setScreen("record")} onLeave={() => { void port?.leave(); setScreen("join"); }} />}
     </Shell>
   );
 }
