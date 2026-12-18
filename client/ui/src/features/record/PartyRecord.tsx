@@ -28,7 +28,7 @@ export function PartyRecord({ player, code, mic, deviceId, onMic, onDone, onSett
     const project: Project = { id: "party", name: `Party ${code}`, lengthMs: 0, editedMs: 0, state: "ready", percent: null };
     // Only what Record reads: the lines. The video comes from each line's clip.
     const projects = { script: async () => ({ characters: [], lines }) } as unknown as ProjectsPort;
-    const takes = new PartyTakes(lines, (line, at, rec) => void player.sendTake?.(line, at, rec));
+    const takes = new PartyTakes(lines, (line, at, rec, tries) => void player.sendTake?.(line, at, rec, tries));
     const byLine = new Map(clips.map((c) => [c.line.id, { url: c.url, leadMs: c.leadMs, peaks: () => clipPeaks(c.url) }]));
     return { project, projects, takes, clip: (id: string) => byLine.get(id) ?? null };
   }, [clips, code, player]);

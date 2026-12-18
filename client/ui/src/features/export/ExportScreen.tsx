@@ -1,8 +1,9 @@
 // H6 Export (DUB-13): what to include, how loud the original voices stay, where it goes.
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Notices, SavedTo } from "../../components/Notices";
+import { CastTakes } from "../../components/CastTakes";
 import { useEffect, useState } from "react";
-import type { ExportInfo, ExportPort, PickerPort } from "../../ports";
+import type { ExportInfo, ExportPort, PickerPort, Role } from "../../ports";
 
 /** "812 MB", "28 KB", "1.2 GB" (1024-based, like the file manager). */
 export function size(bytes: number): string {
@@ -42,9 +43,11 @@ interface Props {
   sharing?: boolean;
   /** Back to the lobby; asks first if nothing is exported yet (Jakub, 17 Dec 22:50). */
   onLobby?: () => void;
+  /** The party's cast with its takes, for the stats at the end (DUB-36). */
+  cast?: Pick<Role, "name" | "colour" | "playedBy" | "takes">[];
 }
 
-export function ExportScreen({ project, exporter, picker, sharing = false, onLobby }: Props) {
+export function ExportScreen({ project, exporter, picker, sharing = false, onLobby, cast }: Props) {
   const [info, setInfo] = useState<ExportInfo | null>(null);
   const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: true, voices: true, original: true });
   const [duck, setDuck] = useState(15);
@@ -128,6 +131,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
           </div>
           <div className="phd" style={{ marginTop: 12 }}><span>Files</span><span className="lbl mono files-total" style={{ fontWeight: 400 }}>{size(total)}</span></div>
           <pre aria-label="Files">{info ? tree(info, on) : ""}</pre>
+          {cast && cast.length > 0 && <CastTakes roles={cast} />}
         </aside>
       </div>
       <footer className="footer">

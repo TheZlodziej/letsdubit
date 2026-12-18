@@ -59,10 +59,10 @@ const player: PlayerPort = {
   },
   saveResult: () => invoke<string>("player_result_save"),
   showFile: (path) => void invoke("export_show", { path }),
-  sendTake: (line, startMs, rec) => {
+  sendTake: (line, startMs, rec, tries = 1) => {
     const s = rec.samples;
     const body = new Uint8Array(s.buffer.slice(s.byteOffset, s.byteOffset + s.byteLength));
-    return invoke("player_send_take", body, { headers: { line, "start-ms": String(Math.round(startMs)), rate: String(rec.rate) } });
+    return invoke("player_send_take", body, { headers: { line, "start-ms": String(Math.round(startMs)), rate: String(rec.rate), tries: String(tries) } });
   },
   subscribe(listener) {
     let stopped = false;

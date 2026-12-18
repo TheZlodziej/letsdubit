@@ -176,6 +176,12 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const partyRecording = !!hosting?.recording && inSession(hosting?.status);
   const playerRecording = playing && live && !!player.recording;
   const partyResult = (partyRecording || ended) && inSession(hosting?.status);
+  // Who played whom and their takes, for the stats on Export (DUB-36).
+  const castTakes = (partyScript?.characters ?? []).map((c) => {
+    const part = hosting?.cast?.find((x) => x.id === c.id);
+    const playedBy = part?.part.kind === "host" ? profile.name : part?.part.kind === "player" ? part.part.name : null;
+    return { name: c.name, colour: c.colour, playedBy, takes: part?.takes ?? 0 };
+  });
   const startRecording = platform.host?.startRecording ? () => fresh(partyProject, () => { void platform.host!.startRecording!(); setEnded(false); setDubbing(null); setPlace("record"); }) : undefined;
   const recordOwn = async () => {
     const p = (await platform.projects?.list())?.find((x) => x.id === partyProject);
@@ -220,7 +226,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       const id = partyResult ? partyProject : dubbing?.id ?? null;
       content = id && platform.exporter
         ? <ExportScreen key={id} project={id} exporter={platform.exporter} picker={platform.picker} sharing={partyResult && (hosting?.players.length ?? 0) > 0}
-            onLobby={() => go("lobby", true)} />
+            onLobby={() => go("lobby", true)} cast={partyResult ? castTakes : undefined} />
         : null;
       break;
     }
