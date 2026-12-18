@@ -238,8 +238,11 @@ fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>, project: Opti
         })
         .unwrap_or_default();
     let kept = project.as_deref().map(|p| kept_lines(&state.store(), p)).unwrap_or_default();
-    *state.party_project.lock().unwrap() = project;
+    let was = std::mem::replace(&mut *state.party_project.lock().unwrap(), project.clone());
     state.host.act(move |s| {
+        if was != project {
+            s.new_project();
+        }
         s.set_lines(lines);
         s.set_kept(kept);
         s.set_cast(cast.into_iter().map(Into::into).collect())

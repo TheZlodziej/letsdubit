@@ -1,7 +1,8 @@
 import { useState, type MouseEvent } from "react";
 import { Icon, type IconName } from "./Icon";
 
-export type Place = "projects" | "videos" | "host" | "join" | "server" | "settings" | "lobby" | "record" | "result";
+/** In a party "record" is Progress and "dub" is recording your own lines (DUB-38). */
+export type Place = "projects" | "videos" | "host" | "join" | "server" | "settings" | "lobby" | "record" | "dub" | "result";
 
 interface Props {
   current: Place;
@@ -33,7 +34,7 @@ function Item({ place, label, icon, current, go, open, disabled = false, off, ta
   const no = disabled || !!why;
   const click = (e: MouseEvent) => { e.preventDefault(); if (!no) go(place); };
   return (
-    <a className="sbi" href={`#${place}`} aria-current={place === current ? "page" : undefined}
+    <a className="sbi" href={`#${place}`} aria-current={place === (current === "dub" ? "record" : current) ? "page" : undefined}
       aria-label={label} title={why ?? label} aria-disabled={no || undefined} onClick={click}>
       <span className="sb-icon"><Icon name={icon} />{tag && <span className="sb-icon-dot" title={tag} aria-hidden="true" />}</span>
       <span hidden={!open}>{label}</span>

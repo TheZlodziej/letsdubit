@@ -150,6 +150,20 @@ impl<C: Codec + Clone> PlayerSession<C> {
         self
     }
 
+    /// Clips of characters this player no longer plays go, also ones on their way (Jakub, 18 Dec 12:52: "changed
+    /// player's assignment but the old lines stayed"). The host sends them again if the character comes back.
+    fn drop_lost_clips(&mut self) {
+        let mine: BTreeSet<String> = self.roles.iter().filter(|r| r.played_by.as_deref() == Some(self.name.as_str())).map(|r| r.name.clone()).collect();
+        self.incoming.retain(|_, i| !matches!(i, Incoming::Clip { character, .. } if !mine.contains(character)));
+        let lost: Vec<String> = self.saved.iter().filter(|(c, _)| !mine.contains(*c)).flat_map(|(_, l)| l.iter().cloned()).collect();
+        self.saved.retain(|c, _| mine.contains(c));
+        if let Some(store) = &self.clip_store {
+            for line in lost {
+                let _ = store.remove(&line);
+            }
+        }
+    }
+
     fn piece(&mut self, c: letsdubit_protocol::chunk::Chunk) {
         let Some(inc) = self.incoming.get_mut(&c.file_id) else { return };
         let id = c.file_id;
@@ -316,6 +330,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             self.host_name = Some(host_name);
                             self.people = players;
                             self.roles = roles;
+                            self.drop_lost_clips();
                             // The next game starts clean (Jakub, 17 Dec 21:26).
                             if recording && !self.recording {
                                 if let Some((old, ..)) = self.result.take() {

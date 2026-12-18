@@ -122,12 +122,13 @@ describe("The host goes between Progress and dubbing (DUB-38)", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
     await choose(() => screen.getByLabelText("Project"), "p");
     await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
+    await waitFor(() => expect(d.host.casts.length).toBeGreaterThan(0));
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [{ peer: 1, name: "Ola", device: "browser", connected: true, micReady: true }], recording: false,
       cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 0 }] }));
     const start = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(start.disabled).toBe(false));
     fireEvent.click(start);
-    await progress();
+    await screen.findByRole("row", { name: "Vela" });
     return d;
   }
 

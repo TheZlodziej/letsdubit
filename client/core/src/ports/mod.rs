@@ -63,6 +63,8 @@ pub trait ResultStore {
 
 pub trait ClipStore {
     fn save(&self, line: &crate::game::LineInfo, lead_ms: u64, bytes: &[u8]) -> io::Result<()>;
+    /// Its character went to someone else (DUB-38). A line with no clip is fine.
+    fn remove(&self, line: &str) -> io::Result<()>;
 }
 
 /// Keeps the takes players send the host, as kept takes of the party's project (DUB-12).

@@ -43,6 +43,20 @@ impl ClipStore for ClipFolder {
         let about = ClipLine { id: &line.id, character: &line.character, start_ms: line.start_ms, end_ms: line.end_ms, text: &line.text, lead_ms };
         std::fs::write(self.dir.join(format!("{}.json", line.id)), serde_json::to_vec(&about).map_err(io::Error::other)?)
     }
+
+    fn remove(&self, line: &str) -> io::Result<()> {
+        if !plain(line) {
+            return Err(io::Error::other("not a line id"));
+        }
+        // The line first: without it the clip isn't listed, even if the video is still open somewhere.
+        for ext in ["json", "mp4"] {
+            match std::fs::remove_file(self.dir.join(format!("{line}.{ext}"))) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
 }
 
 /// What the host sent (DUB-14): `dubbed.mp4` (if the export had it), `dubbed.srt`, `dubbed.vtt`,

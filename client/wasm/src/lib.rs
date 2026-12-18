@@ -186,6 +186,12 @@ impl letsdubit_core::ports::ClipStore for MemoryClips {
         all.push((line.clone(), lead_ms, bytes.to_vec()));
         Ok(())
     }
+
+    fn remove(&self, line: &str) -> std::io::Result<()> {
+        let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        all.retain(|(l, _, _)| l.id != line);
+        Ok(())
+    }
 }
 
 impl MemoryClips {

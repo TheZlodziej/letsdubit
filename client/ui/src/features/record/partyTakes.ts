@@ -20,6 +20,9 @@ export class PartyTakes implements TakesPort {
   private rows = new Map<string, Row>();
   constructor(private lines: { id: string; startMs: number; endMs: number }[], private send: (line: string, startMs: number, rec: Recording, tries: number) => void) {}
 
+  /** The lines this player has clips for, read each time Record opens. */
+  setLines(lines: { id: string; startMs: number; endMs: number }[]) { this.lines = lines; }
+
   private row(id: string): Row {
     let r = this.rows.get(id);
     if (!r) { r = { state: "todo", startMs: null, offsetMs: 0, rec: null, url: null, tries: 0 }; this.rows.set(id, r); }

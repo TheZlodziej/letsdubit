@@ -65,8 +65,8 @@ export function TestMic({ port }: { port: MicPort }) {
       {phase.at === "done" && (
         <>
           <button type="button" className="btn" onClick={() => play(phase.clip)} style={{ width: 128, justifyContent: "center" }}><Icon name="play" size={14} />Play back</button>
-          {/* A refresh icon (Jakub, 18 Dec 03:56). */}
-          <button type="button" className="tb" aria-label="Record again" title="Record again" onClick={record}><Icon name="redo" size={14} /></button>
+          {/* A refresh icon (Jakub, 18 Dec 03:56), counter-clockwise, in a square button (12:52). */}
+          <button type="button" className="btn sq" aria-label="Record again" title="Record again" onClick={record}><Icon name="undo" size={14} /></button>
         </>
       )}
       {phase.at === "play" && (

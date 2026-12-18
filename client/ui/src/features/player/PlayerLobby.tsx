@@ -4,12 +4,13 @@ import { Icon } from "../../components/Icon";
 import { ConnectionStatus, playerConnection } from "../../components/ConnectionStatus";
 import { MicPicker } from "./MicPanel";
 import type { Mic } from "./useMic";
+import { RecordYourLines } from "./RecordYourLines";
 
 const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 16px" };
 const CAST_COLS = { gridTemplateColumns: "36px 56px minmax(0, 1.4fr) 60px minmax(0, 1.4fr) 90px" };
 
 /** A connection problem, shown in the footer's status area instead of "Waiting for …". */
-function problem(view: PlayerView): string | null {
+export function problem(view: PlayerView): string | null {
   const host = view.hostName ?? "The host";
   return view.status === "reconnecting" ? "Connection lost. Reconnecting…"
     : view.hostAway ? `${host} lost connection. Waiting for them to come back.`
@@ -116,7 +117,7 @@ export function PlayerLobby({ view, mic, onAgain, onLeave, onRecord }: { view: P
             </>}
         </div>
         {/* Back to Record, one button for all my characters (Jakub, 18 Dec 01:01). */}
-        {view.recording && mine.length > 0 && onRecord && <button type="button" className="btn pri" onClick={onRecord}><Icon name="mic" size={14} />Record your lines</button>}
+        {view.recording && onRecord && <RecordYourLines view={view} onRecord={onRecord} />}
         {onLeave && <button type="button" className="btn" onClick={onLeave}><Icon name="close" size={14} />Leave party</button>}
       </footer>
     </>
