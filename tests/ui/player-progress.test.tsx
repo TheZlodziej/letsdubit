@@ -63,7 +63,7 @@ describe.each(["browser", "desktop"])("A player's Progress, %s (DUB-38)", (where
     await progress();
     fireEvent.click(screen.getByRole("button", { name: "Record your lines" }));
     const list = () => screen.findByRole("navigation", { name: "Your lines" });
-    await list();
+    await within(await list()).findByRole("button", { name: /Hold the course/ });
     fireEvent.keyDown(document.body, { key: "l" });
     const flagged = async () => within(await list()).findAllByRole("img", { name: "Left for later" });
     await flagged();
@@ -121,6 +121,7 @@ describe("The host goes between Progress and dubbing (DUB-38)", () => {
     render(<App platform={{ ...d.platform, takes, mic: new FakeMic(), exporter: new FakeExport() }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
     await choose(() => screen.getByLabelText("Project"), "p");
+    await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [{ peer: 1, name: "Ola", device: "browser", connected: true, micReady: true }], recording: false,
       cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 0 }] }));
     const start = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
@@ -132,7 +133,7 @@ describe("The host goes between Progress and dubbing (DUB-38)", () => {
 
   it("Back from dubbing goes to Progress and doesn't ask", async () => {
     const d = await hosting();
-    fireEvent.click(screen.getByRole("button", { name: "Record your lines" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Record your lines" }));
     await screen.findByRole("navigation", { name: "Your lines" });
     await waitFor(() => expect(back().title).toBe("Back to Progress"));
     fireEvent.click(back());

@@ -668,7 +668,7 @@ fn clips_still_waiting_to_go_stop_when_the_character_moves_on() {
     let mut s = party(&codec);
     s.assign("c1", Part::Player("Ola".into()));
     s.send_clip("Ola", "1", 0, vec![1; 40 * letsdubit_protocol::chunk::CHUNK_SIZE]);
-    assert_eq!(s.send_clip("Ola", "2", 0, vec![1]).len(), 1, "announced only, or waiting");
+    assert_eq!(s.send_clip("Ola", "2", 0, vec![1]), vec![], "waits behind the first");
     s.assign("c1", Part::Host);
     for _ in 0..32 {
         assert_eq!(s.frame(deliver(&codec, 1, &GameMessage::Got)), vec![]);

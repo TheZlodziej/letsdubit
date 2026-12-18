@@ -78,12 +78,13 @@ describe("Players record (DUB-12)", () => {
     d.player.clipFiles = [{ line: { id: "2", character: "v", startMs: 2000, endMs: 3000, text: "Go" }, leadMs: 2000, url: "asset://clips/2.mp4" }];
     render(<App platform={d.platform} />);
     await screen.findByRole("link", { name: "Join a party" });
-    act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Jakub", me: 1, hostName: "Marek", people: [], recording: false }));
+    act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Jakub", me: 1, hostName: "Marek", people: [], recording: false, roles: [{ name: "Vela", colour: "#A98BFF", lines: 1, playedBy: "Jakub" }] }));
     const rec = await screen.findByRole("link", { name: "Record" });
     expect(rec.getAttribute("aria-disabled")).toBe("true");
     act(() => d.player.emit({ recording: true }));
     await waitFor(() => expect(screen.getByRole("link", { name: "Record" }).getAttribute("aria-disabled")).toBeNull());
-    fireEvent.click(screen.getByRole("link", { name: "Record" }));
+    // Progress first (Jakub, 18 Dec 12:52: "should also start in it", DUB-38).
+    fireEvent.click(await screen.findByRole("button", { name: "Record your lines" }));
     expect((await screen.findAllByText("Go")).length).toBeGreaterThan(0);
     expect((document.querySelector("video") as HTMLVideoElement).getAttribute("src")).toBe("asset://clips/2.mp4");
   });

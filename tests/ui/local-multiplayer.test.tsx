@@ -178,14 +178,16 @@ describe("Local multiplayer (DUB-31)", () => {
   });
 
   // Jakub, 17 Dec 17:13: "When someone joins and starts the game nothing happens for the browser guy".
-  it("a browser player's Record opens when the host starts, with their lines from the clips", async () => {
+  it("a browser player's Progress opens when the host starts, and Record from it, with their lines from the clips", async () => {
     const b = browser();
     b.player.clipFiles = [{ line: { id: "2", character: "v", startMs: 2000, endMs: 3000, text: "Go" }, leadMs: 2000, url: "blob:clip-2" }];
     render(<App platform={{ ...b.platform, localServer: "ws://192.168.1.20:7777" }} />);
     await screen.findByRole("button", { name: "Join party" });
-    act(() => b.player.emit({ status: "joined", code: "", name: "Ola", me: 1, hostName: "Jakub", people: [], recording: false }));
+    act(() => b.player.emit({ status: "joined", code: "", name: "Ola", me: 1, hostName: "Jakub", people: [], recording: false, roles: [{ name: "Vela", colour: "#A98BFF", lines: 1, playedBy: "Ola" }] }));
     await screen.findByRole("complementary", { name: "Lobby" });
     act(() => b.player.emit({ recording: true }));
+    // Progress first (Jakub, 18 Dec 12:52: "should also start in it", DUB-38).
+    fireEvent.click(await screen.findByRole("button", { name: "Record your lines" }));
     expect((await screen.findAllByText("Go")).length).toBeGreaterThan(0);
     await waitFor(() => expect(document.querySelector("video")?.getAttribute("src")).toBe("blob:clip-2"));
   });
