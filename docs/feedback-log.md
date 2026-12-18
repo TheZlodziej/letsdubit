@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 18 Dec, online play and the rest of the play test (DUB-34, 35, 36)
+
+- "Okay let's work on the server version now with relay": an Online party was played end to end against a relay on this PC (join by `/j/CODE`, clips, waveform, takes, export download, rejoin). Found and fixed: table headers ran together ("LinesPlayed by"), the code buttons cut off "New code", the player's lobby rows ran together ("3You"), and a player who rejoined got 2 of 3 clips (the clip maker remembered them; each rejoin is now a new round). Tests: table-alignment.test.tsx, core_host "someone_who_comes_back_is_wanted_in_a_new_round". "skip deployment to real server for now".
+- "there should be just one and that you should be able to see how other players are doing": one Record your lines button in the host's Progress footer and in the player's lobby while recording; the per-character buttons are gone. Test: one-record-button.test.tsx.
+- "fun stats like who did how many takes for each character": every recording counts; a kept take tells the host how many takes its line took; Export and Result show takes per character and "Most takes". Tests: take-stats.test.tsx, core_host, core_player, codec-json.
+
 ## 17 Dec 23:54, play test (DUB-33)
 
 - "in any table that exists in the app...": numbers right, text left, times, statuses and icons centred, by shared `.c-num` / `.c-mid` classes on every table (Projects, Dubbed videos, editor, lobby cast and people, Progress, Local server). Test: table-alignment.test.tsx.
