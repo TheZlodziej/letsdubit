@@ -39,7 +39,8 @@ jobs:
        contains(fromJSON('["main", "dev"]'), github.event.workflow_run.head_branch) &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     strategy:
-      fail-fast: true
+      # Every platform finishes, so one failure still shows the others; the release needs all three.
+      fail-fast: false
       matrix:
         include:
           # The desktop package's build script fetches yt-dlp, Deno and FFmpeg and bundles them.
