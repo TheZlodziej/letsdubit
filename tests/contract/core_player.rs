@@ -260,10 +260,10 @@ fn a_take_goes_to_the_host_in_pieces() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
     let wav = vec![9u8; 300 * 1024];
-    let e = s.send_take("2", 2100, wav.clone());
+    let e = s.send_take("2", 2100, wav.clone(), 1);
     let frames: Vec<&ClientFrame> = e.iter().map(|x| match x { Effect::Send(f) => f, _ => panic!("{x:?}") }).collect();
     assert_eq!(frames.len(), 3);
-    let Some((Route::Host, GameMessage::Take { line, start_ms, file_id })) = sent_message(&codec, frames[0]) else { panic!() };
+    let Some((Route::Host, GameMessage::Take { line, start_ms, file_id, .. })) = sent_message(&codec, frames[0]) else { panic!() };
     assert_eq!((line.as_str(), start_ms), ("2", 2100));
     let mut a: Option<letsdubit_protocol::chunk::Assembler> = None;
     for f in &frames[1..] {
@@ -279,7 +279,7 @@ fn a_take_goes_to_the_host_in_pieces() {
 fn no_take_is_sent_before_joining() {
     let codec = TableCodec::default();
     let mut s = session(&codec);
-    assert_eq!(s.send_take("2", 0, vec![1]), vec![]);
+    assert_eq!(s.send_take("2", 0, vec![1], 1), vec![]);
 }
 
 #[test]
@@ -397,4 +397,15 @@ fn every_piece_that_arrives_is_answered() {
         let told: Vec<_> = e.iter().filter_map(|x| if let Effect::Send(f) = x { sent_message(&codec, f) } else { None }).collect();
         assert_eq!(told, vec![(Route::Host, GameMessage::Got)]);
     }
+}
+
+/// DUB-36: a kept take says how many takes its line took.
+#[test]
+fn a_take_says_how_many_takes_it_took() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    let e = s.send_take("2", 2100, vec![9u8; 10], 5);
+    let Some(Effect::Send(f)) = e.first() else { panic!() };
+    let Some((Route::Host, GameMessage::Take { tries, .. })) = sent_message(&codec, f) else { panic!() };
+    assert_eq!(tries, 5);
 }

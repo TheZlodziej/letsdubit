@@ -403,7 +403,7 @@ impl letsdubit_core::ports::TakeSink for Sink {
 }
 
 fn take_frames(codec: &TableCodec, from: u32, line: &str, file_id: u64, wav: &[u8]) -> Vec<RelayFrame> {
-    let mut v = vec![deliver(codec, from, &GameMessage::Take { line: line.into(), start_ms: 2100, file_id })];
+    let mut v = vec![deliver(codec, from, &GameMessage::Take { line: line.into(), start_ms: 2100, file_id, tries: 1 })];
     for c in letsdubit_protocol::chunk::split(file_id, wav) {
         v.push(RelayFrame::Deliver { from, payload: Payload::Chunk(c).encode() });
     }
@@ -602,4 +602,26 @@ fn someone_who_drops_out_gets_it_again_from_the_start_a_window_at_a_time() {
     s.frame(RelayFrame::PeerAway { peer: 1 });
     let e = s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: true });
     assert_eq!(chunks_to(&e, 1), 32);
+}
+
+/// Jakub, 17 Dec 23:54: "fun stats like who did how many takes for each character". A kept take says how many
+/// takes its line took; the host counts its own; each character adds them up, from zero each game.
+#[test]
+fn takes_are_counted_for_the_stats_at_the_end() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c1", Part::Player("Ola".into()));
+    s.assign("c2", Part::Host);
+    s.start_recording();
+    s.tried("3");
+    s.tried("3");
+    s.frame(deliver(&codec, 1, &GameMessage::Take { line: "1".into(), start_ms: 2100, file_id: 9, tries: 4 }));
+    s.frame(deliver(&codec, 1, &GameMessage::Take { line: "2".into(), start_ms: 5100, file_id: 10, tries: 1 }));
+    // Kept again after more takes: the newer count stands.
+    s.frame(deliver(&codec, 1, &GameMessage::Take { line: "1".into(), start_ms: 2100, file_id: 11, tries: 6 }));
+    assert_eq!(s.view().cast.iter().map(|c| c.takes).collect::<Vec<_>>(), vec![7, 2, 0]);
+    let roles = last_roles(&codec, &s.tried("3"));
+    assert_eq!(roles.iter().map(|r| r.takes).collect::<Vec<_>>(), vec![7, 3, 0]);
+    s.start_recording();
+    assert_eq!(s.view().cast.iter().map(|c| c.takes).collect::<Vec<_>>(), vec![0, 0, 0], "a new game starts from zero");
 }

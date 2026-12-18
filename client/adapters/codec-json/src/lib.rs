@@ -211,7 +211,7 @@ mod tests {
         let state = GameMessage::LobbyState {
             host_name: "Jakub".into(),
             players: vec![],
-            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()), kept: 0 }],
+            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()), kept: 0, takes: 0 }],
             recording: false,
         };
         let bytes = JsonCodec.encode(&state);
@@ -259,21 +259,28 @@ mod tests {
         assert_eq!(JsonCodec.decode(&bytes), Some(GameMessage::ResultWithdrawn));
     }
 
+    /// DUB-36: a take from an older app, without its count, still reads.
+    #[test]
+    fn a_take_without_tries_reads_as_one() {
+        let bytes = br#"{"type":"take","line":"2","startMs":2100,"fileId":4}"#;
+        assert_eq!(JsonCodec.decode(bytes), Some(GameMessage::Take { line: "2".into(), start_ms: 2100, file_id: 4, tries: 1 }));
+    }
+
     /// DUB-12: a take's announcement, and recording and kept in the lobby.
     #[test]
     fn a_take_and_progress_round_trip() {
-        let m = GameMessage::Take { line: "2".into(), start_ms: 2100, file_id: 4 };
+        let m = GameMessage::Take { line: "2".into(), start_ms: 2100, file_id: 4, tries: 3 };
         let bytes = JsonCodec.encode(&m);
-        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"take","line":"2","startMs":2100,"fileId":4}"#);
+        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"take","line":"2","startMs":2100,"fileId":4,"tries":3}"#);
         assert_eq!(JsonCodec.decode(&bytes), Some(m));
         let state = GameMessage::LobbyState {
             host_name: "Jakub".into(),
             players: vec![],
-            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: None, kept: 12 }],
+            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: None, kept: 12, takes: 20 }],
             recording: true,
         };
         let bytes = JsonCodec.encode(&state);
-        assert!(String::from_utf8(bytes.clone()).unwrap().contains(r#""kept":12}],"recording":true"#));
+        assert!(String::from_utf8(bytes.clone()).unwrap().contains(r#""kept":12,"takes":20}],"recording":true"#));
         assert_eq!(JsonCodec.decode(&bytes), Some(state));
     }
 }
