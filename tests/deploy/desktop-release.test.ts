@@ -51,7 +51,7 @@ describe("Desktop release workflow", () => {
 
   // AC2
   it("bundles yt-dlp, Deno and FFmpeg on Windows through the desktop build script", () => {
-    expect(platform(/windows/).build).toBe("pnpm --filter @letsdubit/desktop run build --bundles nsis");
+    expect(platform(/windows/).build).toMatch(/^pnpm --filter @letsdubit\/desktop run build --bundles nsis( |$)/);
     const script = JSON.parse(read("client/desktop/package.json")).scripts.build;
     expect(script).toContain("sidecars.mjs");
     expect(script).toContain("tauri.sidecars.json");

@@ -529,6 +529,17 @@ export interface LocalServerPort {
   clearLogs(): Promise<void>;
 }
 
+/** A newer version of the desktop app on its release, and the version running now (DUB-35). */
+export interface UpdateOffer { version: string; current: string }
+
+/** In-app updates (DUB-35): desktop release builds only. */
+export interface UpdatesPort {
+  /** A newer version, or null: none, no network, or a build that doesn't update. Never rejects. */
+  check(): Promise<UpdateOffer | null>;
+  /** Downloads it, checks its signature, installs it and restarts the app; progress in whole percent. Rejects with why. */
+  install(progress: (percent: number) => void): Promise<void>;
+}
+
 export interface Platform {
   device: Device;
   /** Browser: the local server the page was opened for (?server=…): its one party is joined without a code (DUB-31). */
@@ -552,6 +563,7 @@ export interface Platform {
   hosting?: HostingChoice;
   joinServer?: JoinServerStore;
   server?: LocalServerPort;
+  updates?: UpdatesPort;
   /** The Online relay the deployment ships with ("" when none). */
   defaultRelay?: () => Promise<string>;
   /** The relay a browser uses (desktop takes it from the profile). */

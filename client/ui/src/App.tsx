@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./tokens/tokens.css";
 import "./components/app.css";
-import type { CastCharacter, CastPart, Hosting, LobbyView, Platform, Profile, ProfileDraft, Project, ProjectsPort, Script, Theme } from "./ports";
+import type { CastCharacter, CastPart, Hosting, LobbyView, Platform, Profile, ProfileDraft, Project, ProjectsPort, Script, Theme, UpdateOffer } from "./ports";
 import { StartScreen } from "./features/start/StartScreen";
 import { SetupWizard } from "./features/setup/SetupWizard";
 import { TitleBar } from "./components/TitleBar";
@@ -23,6 +23,7 @@ import { PlayerLobby, inLobby, useMic, usePlayer } from "./features/player";
 import { localUrl } from "./features/local-server/address";
 import { useBackNav } from "./components/useBackNav";
 import { ConfirmDialog } from "./components/ConfirmDialog";
+import { UpdateDialog } from "./components/UpdateDialog";
 import { useGameOver } from "./features/result/useGameOver";
 
 const SCHEME: Record<Theme, string> = { system: "light dark", light: "light", dark: "dark" };
@@ -96,6 +97,16 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   }, [player.status]);
 
   const save = async (d: ProfileDraft) => setProfile(await platform.profile.save(d));
+
+  // In-app updates (DUB-35): asked once per start, after the setup wizard.
+  const [update, setUpdate] = useState<UpdateOffer | null>(null);
+  const checked = useRef(false);
+  const settled = !!profile && !setup;
+  useEffect(() => {
+    if (!settled || checked.current || !platform.updates) return;
+    checked.current = true;
+    platform.updates.check().then(setUpdate, () => {});
+  }, [settled, platform.updates]);
 
   // A player goes to Record when the host starts recording (Jakub, 17 Dec 17:13: "nothing happens for the browser guy").
   const playerStarted = player.status === "joined" && !!player.recording;
@@ -287,6 +298,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     player: { title: "Leave the party?", text: "The recording is still going on. You leave it and the party.", yes: "Leave the party" },
   } as const;
   goRef.current = go;
+  // An update waits until nothing is going on: no party, no recording, nothing being edited (DUB-35).
+  const busy = live || inSession(lobby?.status) || place === "record" || !!editing || unsaved || !!closing || !!leavingTo || !!leavingRecord;
   // The window's Close asks too (B2).
   const w = platform.window;
   const frame = w && {
@@ -315,6 +328,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         <ConfirmDialog title={RECORD_ENDS[recordEnds].title} yes={RECORD_ENDS[recordEnds].yes} no="Cancel" onYes={leaveRecord} onNo={() => { byBack.current = null; setLeavingRecord(null); }}>
           {RECORD_ENDS[recordEnds].text}
         </ConfirmDialog>
+      )}
+      {update && platform.updates && !busy && (
+        <UpdateDialog offer={update} updates={platform.updates} onClose={() => setUpdate(null)} />
       )}
       {leavingTo && (
         <LeaveDialog onStay={() => { byBack.current = null; setLeavingTo(null); }}

@@ -83,7 +83,7 @@ describe("Desktop release workflow, updates (AC1, AC2)", () => {
   it("writes the release config before building, with the key and the branch", () => {
     const step = steps(build()).find((s) => String(s.run ?? "").includes("scripts/updater.mjs config"));
     expect(step?.run).toContain("node scripts/updater.mjs config client/desktop/src-tauri/tauri.release.json");
-    expect(step?.env?.PUBKEY).toBe("${{ vars.TAURI_UPDATER_PUBKEY }}");
+    expect(step?.env?.PUBKEY).toBe("${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && vars.TAURI_UPDATER_PUBKEY || '' }}");
   });
 
   it("every platform builds with the release config and signs with the updater key", () => {
@@ -116,7 +116,7 @@ describe("Desktop release workflow, updates (AC1, AC2)", () => {
 
   it("only collects update files when the key is set, so releases still work before it is", () => {
     const collect = steps(build()).find((s) => String(s.run ?? "").includes("UPDATER_FILES"));
-    expect(collect?.env?.SIGNED).toBe("${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}");
+    expect(collect?.env?.SIGNED).toBe("${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && vars.TAURI_UPDATER_PUBKEY != '' }}");
     expect(collect?.run).toContain('if [ "$SIGNED" = true ]');
   });
 

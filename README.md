@@ -73,6 +73,25 @@ Pushes to `dev` do the same into the pre-release [`desktop-dev`](https://github.
 
 A build's default Online server comes from `LETSDUBIT_RELAY_URL` at build time; a `defaults.json` next to the app (`{ "relayUrl": "wss://…" }`) overrides it, and Settings or the lobby can change it.
 
+### Updates
+
+The app checks its own release when it starts (a `main` build asks `desktop-latest`, a `dev` build asks `desktop-dev`). If there's a newer version, an **Update available** dialog offers **Update and restart**: the app downloads it, checks its signature, installs it and starts again. Later asks again on the next start. It never asks during a party, a recording, or while something is being edited.
+
+| Installed from | Updates with |
+| --- | --- |
+| Windows setup `.exe` | the new setup, in a small progress window |
+| macOS `.dmg` | `letsdubit-macos-universal.app.tar.gz`, replacing the app |
+| Linux `.AppImage` | the new AppImage, replacing the file |
+| Linux `.deb` | the new `.deb` (asks for your password, `pkexec dpkg -i`) |
+
+Each run of Desktop release numbers its builds `0.1.<run number>`, and the release also holds `latest.json` (the version, and each platform's file and signature). Builds from before in-app updates (0.1.0) need one more download by hand. Builds made without the key (local builds, `pnpm dev:desktop`) never ask.
+
+Setting up the updater key (once; it's free and separate from OS code signing):
+
+1. `pnpm --filter @letsdubit/desktop exec tauri signer generate -w ~/.tauri/letsdubit-updater.key` and choose a password. Keep the private key safe: losing it means installed apps can't update any more, and a new key needs one more manual download.
+2. In GitHub, Settings, Secrets and variables, Actions: add the secrets `TAURI_SIGNING_PRIVATE_KEY` (the contents of `letsdubit-updater.key`) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and on the Variables tab the variable `TAURI_UPDATER_PUBKEY` (the contents of `letsdubit-updater.key.pub`).
+3. The next push to `main` or `dev` publishes signed builds and `latest.json`. Until the key is there, releases are made as before, without updates.
+
 ### Build the desktop app (Docker only)
 
 Windows (PowerShell): `./tools/build-desktop.ps1 [-Linux] [-Windows]`
