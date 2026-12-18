@@ -86,14 +86,14 @@ describe("Publish workflow", () => {
   });
 
   // AC3
-  it("deploys over SSH through the Cloudflare Tunnel with an Access service token, after the images", () => {
+  it("deploys over SSH through the Cloudflare Tunnel, with the Access service token only if set, after the images", () => {
     const job = publish().jobs?.deploy ?? {};
     expect(job.needs).toBe("images");
     const run = (job.steps ?? []).map((s: any) => s.run ?? "").join("\n");
     expect(run).toContain('ProxyCommand="cloudflared access ssh --hostname %h"');
-    const env = Object.assign({}, ...(job.steps ?? []).map((s: any) => s.env ?? {}));
-    expect(env.TUNNEL_SERVICE_TOKEN_ID).toBeDefined();
-    expect(env.TUNNEL_SERVICE_TOKEN_SECRET).toBeDefined();
+    // The Access service token is optional (Jakub, 18 Dec): passed on only when its secret is set.
+    expect(run).toContain('if [ -n "$CF_ACCESS_CLIENT_ID" ]; then');
+    expect(run).toContain('export TUNNEL_SERVICE_TOKEN_ID="$CF_ACCESS_CLIENT_ID" TUNNEL_SERVICE_TOKEN_SECRET="$CF_ACCESS_CLIENT_SECRET"');
   });
 
   it("tags images with the branch and tells the Pi which branch to update", () => {

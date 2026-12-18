@@ -41,6 +41,7 @@ describe("server setup guide, Raspberry Pi", () => {
     "PI_SSH_HOST",
     "PI_SSH_USER",
     'command="',
+    "PasswordAuthentication no",
   ])("mentions %s", (needle) => {
     expect(section()).toContain(needle);
   });

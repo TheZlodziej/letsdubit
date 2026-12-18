@@ -96,32 +96,40 @@ In the domain's SSL/TLS → Edge Certificates, turn on Always Use HTTPS. Browser
 
 ### Deploys from GitHub
 
-The Publish workflow builds images tagged with the branch, connects with `cloudflared access ssh` using a Cloudflare Access service token, and runs `deploy/pi/update.sh <branch>` on the Pi. That script pulls the branch's clone and images and restarts what changed. GitHub only runs Publish after CI if `publish.yml` is on `main`, so merge it to `main` once before relying on it.
+The Publish workflow builds images tagged with the branch, connects to `ssh.<domain>` with `cloudflared access ssh`, and runs `deploy/pi/update.sh <branch>` on the Pi. That script pulls the branch's clone and images and restarts what changed. GitHub only runs Publish after CI if `publish.yml` is on `main`, so merge it to `main` once before relying on it.
 
-1. In Cloudflare Zero Trust, Access → Service credentials → Service Tokens: create a token named `github-deploy`. Copy its Client ID and Client Secret.
-2. Access → Applications → Add an application → Self-hosted, domain `ssh.<domain>`. Add a policy with action **Service Auth** that includes the `github-deploy` token. Without this application, anyone could reach the Pi's SSH port.
-3. On your computer, make a key for GitHub: `ssh-keygen -t ed25519 -N "" -f pi-deploy`.
-4. On the Pi, allow that key to run the update script and nothing else (the workflow sends the branch, `main` or `dev`, and the script refuses anything else). Add one line to `~/.ssh/authorized_keys`:
+Anyone can reach `ssh.<domain>` through Cloudflare, so the Pi must accept keys only.
+
+1. On the Pi, check that you can log in with your own key, then turn off password login:
+
+   ```
+   printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\n' | sudo tee /etc/ssh/sshd_config.d/10-keys-only.conf
+   sudo sshd -t && sudo systemctl reload ssh
+   ```
+
+   `sudo sshd -T | grep -i passwordauthentication` should then print `passwordauthentication no`.
+2. On your computer, make a key for GitHub: `ssh-keygen -t ed25519 -N "" -f pi-deploy`.
+3. On the Pi, allow that key to run the update script and nothing else (the workflow sends the branch, `main` or `dev`, and the script refuses anything else). Add one line to `~/.ssh/authorized_keys`:
 
    ```
    command="/home/<user>/letsdubit-main/deploy/pi/update.sh",restrict <contents of pi-deploy.pub>
    ```
 
-5. On the Pi, print the host key line GitHub should trust: `echo "ssh.<domain> $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"`.
-6. In the repository, open Settings → Secrets and variables → Actions:
+4. On the Pi, print the host key line GitHub should trust: `echo "ssh.<domain> $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"`.
+5. In the repository, open Settings → Secrets and variables → Actions:
 
    | Kind | Name | Value |
    | --- | --- | --- |
-   | Secret | `CF_ACCESS_CLIENT_ID` | the token's Client ID |
-   | Secret | `CF_ACCESS_CLIENT_SECRET` | the token's Client Secret |
    | Secret | `PI_SSH_KEY` | the contents of `pi-deploy` (the private key) |
-   | Secret | `PI_KNOWN_HOSTS` | the line from step 5 |
+   | Secret | `PI_KNOWN_HOSTS` | the line from step 4 |
    | Variable | `PI_SSH_HOST` | `ssh.<domain>` |
    | Variable | `PI_SSH_USER` | your user on the Pi |
 
-7. Run the Publish workflow once by hand. Its deploy job ends with the list of running containers. Delete `pi-deploy` from your computer afterwards.
+6. Run the Publish workflow once by hand. Its deploy job ends with the list of running containers. Delete `pi-deploy` from your computer afterwards.
 
-Until `PI_SSH_HOST` is set, the workflow publishes the images and skips the deploy. To update by hand, run `~/letsdubit-main/deploy/pi/update.sh main` (or `dev`) on the Pi. To SSH into the Pi yourself through the tunnel, add an Allow policy with your email to the Access application and use `cloudflared access ssh --hostname ssh.<domain>` as the ProxyCommand.
+Until `PI_SSH_HOST` is set, the workflow publishes the images and skips the deploy. To update by hand, run `~/letsdubit-main/deploy/pi/update.sh main` (or `dev`) on the Pi. To SSH into the Pi yourself through the tunnel, use `cloudflared access ssh --hostname ssh.<domain>` as the ProxyCommand.
+
+Optional, to keep `ssh.<domain>` closed to everyone but GitHub (and you): in Cloudflare Zero Trust, create a service token (Access → Service credentials → Service Tokens) and a self-hosted Access application for `ssh.<domain>` with a **Service Auth** policy that includes the token (plus an Allow policy with your email for your own logins). Then add the secrets `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` with the token's Client ID and Client Secret; the workflow uses them when they are set.
 
 ## Connection drops
 

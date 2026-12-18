@@ -75,8 +75,9 @@ jobs:
           sudo dpkg -i cloudflared.deb
       - name: Run update.sh for this branch on the Pi through the tunnel
         env:
-          TUNNEL_SERVICE_TOKEN_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
-          TUNNEL_SERVICE_TOKEN_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          # Optional: only when a Cloudflare Access app guards the SSH hostname.
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           PI_SSH_KEY: ${{ secrets.PI_SSH_KEY }}
           PI_KNOWN_HOSTS: ${{ secrets.PI_KNOWN_HOSTS }}
           PI_SSH_HOST: ${{ vars.PI_SSH_HOST }}
@@ -86,6 +87,9 @@ jobs:
           printf '%s\n' "$PI_SSH_KEY" > ~/.ssh/pi
           chmod 600 ~/.ssh/pi
           printf '%s\n' "$PI_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          if [ -n "$CF_ACCESS_CLIENT_ID" ]; then
+            export TUNNEL_SERVICE_TOKEN_ID="$CF_ACCESS_CLIENT_ID" TUNNEL_SERVICE_TOKEN_SECRET="$CF_ACCESS_CLIENT_SECRET"
+          fi
           # The key's forced command runs deploy/pi/update.sh; the command sent is the branch.
           ssh -i ~/.ssh/pi -o ProxyCommand="cloudflared access ssh --hostname %h" \
             "$PI_SSH_USER@$PI_SSH_HOST" "$BRANCH"
