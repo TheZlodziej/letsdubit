@@ -229,7 +229,7 @@ fn last_roles(codec: &TableCodec, effects: &[Effect]) -> Vec<Role> {
 }
 
 fn role(name: &str, lines: u32, colour: &str, by: Option<&str>) -> Role {
-    Role { name: name.into(), colour: colour.into(), lines, played_by: by.map(Into::into), kept: 0 }
+    Role { name: name.into(), colour: colour.into(), lines, played_by: by.map(Into::into), kept: 0, takes: 0 }
 }
 
 #[test]
