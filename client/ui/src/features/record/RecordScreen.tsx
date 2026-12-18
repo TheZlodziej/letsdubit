@@ -21,6 +21,8 @@ export interface RecordScreenProps {
   clips?: (line: string) => { url: string; leadMs: number; peaks?: () => Promise<Uint8Array> } | null;
   /** Finish: back to the Lobby. */
   onDone: () => void;
+  /** In a party (DUB-37): no Finish early; Back goes to the lobby, keeping takes not kept yet. */
+  party?: boolean;
   onSettings: () => void;
 }
 
@@ -74,7 +76,7 @@ const barHeight = (v: number) => `${2 + Math.min(1, v) * 30}px`;
 
 const offsetText = (ms: number) => `${ms < 0 ? "−" : "+"}${Math.abs(ms / 1000).toFixed(2)} s`;
 
-export function RecordScreen({ project, projects, takes, mic, deviceId = null, onMic, clips, onDone, onSettings }: RecordScreenProps) {
+export function RecordScreen({ project, projects, takes, mic, deviceId = null, onMic, clips, onDone, onSettings, party = false }: RecordScreenProps) {
   // Changing the mic while dubbing (Jakub, 17 Dec 23:54).
   const [device, setDevice] = useState(deviceId);
   const [devices, setDevices] = useState<MicDevice[]>([]);
@@ -90,6 +92,13 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // A player's Original: the loudness of the line's clip, from where the clip starts (Jakub, 17 Dec 23:54).
   const [clipLoud, setClipLoud] = useState<{ line: string; at: number; w: Uint8Array } | null>(null);
   const [all, setAll] = useState<LineTake[]>([]);
+  // Leaving a party's Record (Back to the lobby) keeps takes not kept yet, as Finish early did (DUB-37).
+  const latest = useRef<LineTake[]>([]);
+  latest.current = all;
+  useEffect(() => () => {
+    if (!party) return;
+    for (const t of latest.current.filter((t) => t.state === "recorded")) void takes.keep(project.id, t.line).catch(() => {});
+  }, [party, takes, project.id]);
   const [picked, setPicked] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("ready");
   const [now, setNow] = useState(0);
@@ -394,7 +403,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     else if (k === "r") record();
     else if (k === "l") void later();
     else if (k === " ") preview();
-    else if (k === "Enter" && !(e.target as HTMLElement).closest?.("button, a")) void (allTaken ? finishEarly() : keepAndGo());
+    else if (k === "Enter" && !(e.target as HTMLElement).closest?.("button, a")) void (finishing ? (allTaken || hasTake) && finishEarly() : keepAndGo());
     else if (k === ",") move(offsetOf(picked ?? "") - STEP_MS);
     else if (k === ".") move(offsetOf(picked ?? "") + STEP_MS);
     else return;
@@ -419,6 +428,9 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const untaken = all.filter((t) => t.state !== "kept" && t.state !== "recorded").length;
   // Every line has a take: Finish your takes keeps them all and goes to everyone's progress (Jakub, 17 Dec 23:54).
   const allTaken = all.length > 0 && untaken === 0;
+  // Nothing else needs a take (the rest are kept, recorded or left for later): Next line becomes Finish (Jakub, 18 Dec 03:56).
+  const noneLeft = picked != null && all.every((t) => t.line === picked || t.state === "kept" || t.state === "recorded" || t.state === "later");
+  const finishing = allTaken || noneLeft;
   async function finishEarly() {
     setAskEarly(false);
     try {
@@ -556,16 +568,16 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
         {busy || phase === "preview"
           ? <button type="button" className="btn rec-stop" onClick={stop}><span aria-hidden="true" className="rec-stop-dot" />Stop<span className="kbd">Esc</span></button>
           : <>
-              {untaken > 0 && <button type="button" className="btn" onClick={() => setAskEarly(true)} disabled={phase !== "ready"}>Finish early</button>}
+              {untaken > 0 && !party && <button type="button" className="btn" onClick={() => setAskEarly(true)} disabled={phase !== "ready"}>Finish early</button>}
               <button type="button" className="btn" aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
                 <Icon name="flag" size={14} />Leave for later<span className="kbd">L</span></button>
               <button type="button" className="btn" onClick={record} disabled={!canRecord || phase !== "ready"}>
                 {hasTake ? <Icon name="redo" size={14} /> : <span aria-hidden="true" className="rec-dot" />}{hasTake ? "Retake" : "Record"}<span className="kbd">R</span></button>
               <button type="button" className="btn" onClick={preview} disabled={!line || src == null || phase !== "ready"}>
                 <Icon name="play" size={14} />Preview<span className="kbd">Space</span></button>
-              {allTaken
-                ? <button type="button" className="btn pri" onClick={() => void finishEarly()} disabled={phase !== "ready"}>
-                    Finish your takes<span className="kbd">Enter</span></button>
+              {finishing
+                ? <button type="button" className="btn pri" onClick={() => void finishEarly()} disabled={(!allTaken && !hasTake) || phase !== "ready"}>
+                    Finish<span className="kbd">Enter</span></button>
                 : <button type="button" className="btn pri" onClick={() => void keepAndGo()} disabled={!hasTake || phase !== "ready"}>
                     {last ? "Finish" : "Next line"}<span className="kbd">Enter</span></button>}
             </>}

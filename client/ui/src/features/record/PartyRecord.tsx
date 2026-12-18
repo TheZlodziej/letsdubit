@@ -36,6 +36,6 @@ export function PartyRecord({ player, code, mic, deviceId, onMic, onDone, onSett
   if (clips!.length === 0) {
     return <main className="main"><div className="empty"><span>No clips yet. They arrive once the host gives you a part.</span></div></main>;
   }
-  return <RecordScreen project={parts.project} projects={parts.projects} takes={parts.takes} mic={mic} deviceId={deviceId}
+  return <RecordScreen party project={parts.project} projects={parts.projects} takes={parts.takes} mic={mic} deviceId={deviceId}
     clips={parts.clip} onMic={onMic} onDone={onDone} onSettings={onSettings} />;
 }

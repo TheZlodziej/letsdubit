@@ -16,6 +16,9 @@ export function size(bytes: number): string {
 }
 
 type Part = "video" | "subtitles" | "voices" | "original";
+const ALL: Record<Part, boolean> = { video: true, subtitles: true, voices: true, original: true };
+/** The slider goes this far down; one more step mutes. */
+const MAX_DUCK = 40;
 const PARTS: [Part, string][] = [["video", "Dubbed video"], ["subtitles", "Subtitles"], ["voices", "Voice lines"], ["original", "Original video"]];
 
 /** The folder it will make, as a tree. */
@@ -50,9 +53,10 @@ interface Props {
 export function ExportScreen({ project, exporter, picker, sharing = false, onLobby, cast }: Props) {
   const [info, setInfo] = useState<ExportInfo | null>(null);
   const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: true, voices: true, original: true });
+  // One slider: 0 to 40 dB down, and the far right mutes them (Jakub, 18 Dec 03:56).
   const [duck, setDuck] = useState(15);
   // Takes the original voices away completely under the takes (Jakub, 17 Dec 12:58).
-  const [mute, setMute] = useState(false);
+  const mute = duck > MAX_DUCK;
   // The dubbed video, to watch once it's exported (Jakub, 17 Dec 21:26).
   const [preview, setPreview] = useState<string | null>(null);
   // Exporting again replaces the last export, after asking (Jakub, 17 Dec 22:14).
@@ -85,7 +89,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
   const go = async (replace?: string) => {
     setError(""); setSaved(null); setSent(false); setPreview(null); setPercent(0);
     try {
-      const made = await exporter.run(project, { ...on, duckDb: duck, muteOriginal: mute, folder, ...(replace ? { replace } : {}) }, setPercent);
+      const made = await exporter.run(project, { ...on, duckDb: Math.min(duck, MAX_DUCK), muteOriginal: mute, folder, ...(replace ? { replace } : {}) }, setPercent);
       setSaved(made);
       setSavedIn(folder);
       setSent(sharing);
@@ -120,9 +124,8 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
           <div className="phd" style={{ marginTop: 12 }}><span>Mix</span></div>
           <div className="export-mix">
             <label htmlFor="duck">Original voices</label>
-            <input id="duck" type="range" min={0} max={30} value={duck} disabled={busy || mute} onChange={(e) => setDuck(Number(e.target.value))} />
-            <span className="mono lbl" style={{ textAlign: "right" }}>{mute ? "Muted" : `−${duck} dB`}</span>
-            <label className="export-mute"><input type="checkbox" aria-label="Mute the original voices" checked={mute} disabled={busy} onChange={(e) => setMute(e.target.checked)} />Mute</label>
+            <input id="duck" type="range" min={0} max={MAX_DUCK + 1} value={duck} disabled={busy} onChange={(e) => setDuck(Number(e.target.value))} />
+            <span className="mono lbl" style={{ textAlign: "right" }}>{mute ? "Muted" : duck === 0 ? "0 dB" : `−${duck} dB`}</span>
           </div>
           <div className="phd" style={{ marginTop: 12 }}><span>Destination</span></div>
           <div style={{ display: "flex", gap: 6, padding: "10px 12px" }}>
@@ -130,7 +133,8 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
             {picker && <button type="button" className="btn" disabled={busy} onClick={() => void change()}>Change</button>}
           </div>
           <div className="phd" style={{ marginTop: 12 }}><span>Files</span><span className="lbl mono files-total" style={{ fontWeight: 400 }}>{size(total)}</span></div>
-          <pre aria-label="Files">{info ? tree(info, on) : ""}</pre>
+          {/* Room for every file, so ticking boxes doesn't move the panel (Jakub, 18 Dec 03:56). */}
+          <pre aria-label="Files" style={{ minHeight: info ? `${tree(info, ALL).split("\n").length}lh` : undefined }}>{info ? tree(info, on) : ""}</pre>
           {cast && cast.length > 0 && <CastTakes roles={cast} />}
         </aside>
       </div>

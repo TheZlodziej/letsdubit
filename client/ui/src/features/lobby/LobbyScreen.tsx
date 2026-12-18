@@ -219,6 +219,8 @@ export function LobbyScreen(props: Props) {
   // Someone is in your party: changing where it's hosted would drop them (DUB-22). An empty party is just left (DUB-25).
   const lockedBy = view.status === "closed" || view.status === "unreachable" ? null : inParty(view);
   const locked = !!lockedBy;
+  // While a lobby is open its relay and link base stay as they are; close it to change them (Jakub, 18 Dec 03:56).
+  const lobbyOpen = hosting && view.status !== "closed" && view.status !== "unreachable";
   const [relay, setRelayField] = useState(profile.relayUrl);
   const [web, setWeb] = useState(profile.webUrl ?? "");
   const [fallback, setFallback] = useState("");
@@ -336,7 +338,7 @@ export function LobbyScreen(props: Props) {
               )}
               {mode === "local" && !localOn && props.onOpenServer
                 && <button type="button" className="btn code-make" onClick={props.onOpenServer}><Icon name="server" size={14} />Open Local server</button>}
-              {mode === "online" && <OnlineFields relay={relay} setRelay={setRelay} web={web} setWeb={setWeb} fallback={fallback} locked={locked} />}
+              {mode === "online" && <OnlineFields relay={relay} setRelay={setRelay} web={web} setWeb={setWeb} fallback={fallback} locked={locked || lobbyOpen} />}
           </div>
           {mode === "online" && <CodePanel {...props} onHost={host} relay={target} canHost={canHost} onCopied={setCopied} />}
           {mode === "local" && (localOn || hosting) && (

@@ -73,6 +73,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [leavingRecord, setLeavingRecord] = useState<Place | null>(null);
   // Leaving by the title bar's Back or Forward: asked first, then history moves (DUB-28).
   const byBack = useRef<"back" | "forward" | null>(null);
+  // The last save of the relay and link base, so hosting starts after it (DUB-37).
+  const saving = useRef<Promise<unknown> | null>(null);
   const leftRecord = useRef(false);
   // Where Settings' Back goes.
   const [before, setBefore] = useState<Place>("projects");
@@ -136,8 +138,12 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   }
 
   // Hosting starts only when asked (Generate a code), not on opening the page (Jakub, 16 Dec).
+  // A new relay or link base is saved first, or the host reads the old one (Jakub, 18 Dec 03:56: "copy link doesnt
+  // take into account browser link base").
   const host = (relayUrl: string) => {
-    void platform.host?.start(relayUrl);
+    const start = () => void platform.host?.start(relayUrl);
+    if (saving.current) void saving.current.then(start);
+    else start();
     setPlace("lobby");
   };
   const moveTo = (h: Hosting) => {
@@ -154,7 +160,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   };
   const pickMode = (h: Hosting) => { if (h === hostMode) return; closeOr(h, () => moveTo(h)); };
   const closeLobby = () => closeOr(null, () => void platform.host?.leave?.());
-  const keepRelay = (relayUrl: string, webUrl: string) => void save({ name: profile.name, relayUrl, webUrl, theme: profile.theme }).catch(() => {});
+  const keepRelay = (relayUrl: string, webUrl: string) => {
+    const p: Promise<unknown> = save({ name: profile.name, relayUrl, webUrl, theme: profile.theme }).catch(() => {}).finally(() => { if (saving.current === p) saving.current = null; });
+    saving.current = p;
+  };
   const hostingProps = platform.hosting
     ? { hosting: hostMode, onHosting: pickMode, onClose: platform.host?.leave ? closeLobby : undefined, server: platform.server ? serverStatus : undefined, onOpenServer: platform.server ? () => go("server") : undefined,
         defaultRelay: platform.defaultRelay, onRelay: keepRelay }
@@ -211,7 +220,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         ? <SessionScreen view={hosting!} script={partyScript} hostName={profile.name} onRecord={() => void recordOwn()}
             onEnd={platform.exporter ? () => { void platform.host?.endRecording?.(); setEnded(true); go("result", true); } : undefined} />
         : dubbing && platform.projects && platform.takes && platform.mic
-        ? <RecordScreen key={dubbing.id} project={dubbing} projects={partyRecording && hostsOwn ? hostsOwn : platform.projects} takes={platform.takes} mic={platform.mic}
+        ? <RecordScreen key={dubbing.id} party={partyRecording} project={dubbing} projects={partyRecording && hostsOwn ? hostsOwn : platform.projects} takes={platform.takes} mic={platform.mic}
             deviceId={platform.micChoice?.load() ?? null} onMic={(id) => platform.micChoice?.save(id)} onDone={() => { if (partyRecording) setDubbing(null); else go(platform.exporter ? "result" : "lobby", true); }} onSettings={() => go("settings")}
             />
         : null;

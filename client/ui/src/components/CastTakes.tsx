@@ -17,7 +17,7 @@ export function CastTakes({ roles }: { roles: Pick<Role, "name" | "colour" | "pl
             <span style={{ display: "inline-block", width: 12, height: 12, background: r.colour }} aria-hidden="true" />
             <span>{r.name}</span>
             <span className="lbl">{r.playedBy ?? "Original voice"}</span>
-            <span className="lbl mono c-num">{r.playedBy && r.takes ? takes(r.takes) : ""}</span>
+            <span className="lbl mono c-num">{r.playedBy ? takes(r.takes ?? 0) : ""}</span>
           </li>
         ))}
       </ul>

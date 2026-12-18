@@ -1,6 +1,8 @@
 // H5 Session (DUB-12): everyone's progress while recording; the host records their own characters from here.
 import type { LobbyView, Script } from "../../ports";
 import { Icon } from "../../components/Icon";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { useState } from "react";
 
 const COLS = { gridTemplateColumns: "56px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr)" };
 
@@ -26,6 +28,10 @@ export function SessionScreen({ view, script, hostName, onRecord, onEnd }: Props
     return { c, part, of, kept, who, status };
   });
   const total = rows.filter((r) => r.part.kind !== "original").reduce((n, r) => [n[0] + r.kept, n[1] + r.of], [0, 0]);
+  // Ending before every line is kept asks first (Jakub, 18 Dec 03:56).
+  const [asking, setAsking] = useState(false);
+  const left = total[1] - total[0];
+  const end = () => (left > 0 ? setAsking(true) : onEnd?.());
   return (
     <>
       <main className="main" style={{ padding: 0 }}>
@@ -55,8 +61,13 @@ export function SessionScreen({ view, script, hostName, onRecord, onEnd }: Props
         <div role="status" className="footer-status"><span className="mono">{total[0]} / {total[1]}</span>&nbsp;<span className="lbl">kept</span></div>
         {/* One button for all the host's characters (Jakub, 18 Dec 01:01). */}
         {rows.some((r) => r.part.kind === "host") && <button type="button" className="btn" onClick={onRecord}><Icon name="mic" size={14} />Record your lines</button>}
-        <button type="button" className="btn pri" disabled={!onEnd} onClick={onEnd}>End recording</button>
+        <button type="button" className="btn pri" disabled={!onEnd} onClick={end}>End recording</button>
       </footer>
+      {asking && (
+        <ConfirmDialog title="End recording?" yes="End recording" no="Keep recording" onYes={() => { setAsking(false); onEnd?.(); }} onNo={() => setAsking(false)}>
+          {left === 1 ? "1 line has no take yet. It keeps the original voice." : `${left} lines have no take yet. They keep the original voice.`}
+        </ConfirmDialog>
+      )}
     </>
   );
 }
