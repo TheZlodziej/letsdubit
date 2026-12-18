@@ -41,3 +41,4 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-35 | One Record your lines button for the host and players, beside everyone's progress | G3 (played in my copy 18 Dec) | feat/DUB-35-one-record-button | [one-record-button/](one-record-button/) |
 | DUB-36 | Take stats at the end: takes per character and who took the most, on Export and Result | G3 (played in my copy 18 Dec) | feat/DUB-36-take-stats | [take-stats/](take-stats/) |
 | DUB-37 | Play test 18 Dec: one link style, hosting settings locked, Finish, End recording asks, stats, steady Export, one slider, overlaps stay audible | G2 (tests pass) | feat/DUB-37-playtest-2 | [playtest-2/](playtest-2/) |
+| DUB-38 | Players start on Progress, Back from dubbing goes there, a lost character's lines go, Back stays out of a finished game | G3 (played in my copy 18 Dec) | feat/DUB-38-player-progress | [player-progress/](player-progress/) |

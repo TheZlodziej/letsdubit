@@ -2,6 +2,17 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 18 Dec 12:52, play test (DUB-38)
+
+- "The players do not see progress screen (they should be, and should also start in it)": players land on Progress, the host's table without End recording; Record your lines opens Record once their clips are in. **Done.**
+- "You cannot go back to progress screen from dubbing": Back and Finish go to Progress, for host and players; a player's takes stay for the whole game. **Done.**
+- "changed player's assignment but the old lines stayed": a player kept every clip they were ever sent. They now drop the clips of a character they lose, and get them again if it comes back. Picking another project in the same lobby had the same cause (found lines are l1, l2… in each): it now starts with nobody cast and nothing sent. **Done.**
+- "History for game (back arrow) should be erased after game ends": **Done** for parties. Dubbing alone keeps Back from Export to Record, the only way to redo a line.
+- "is multiple file downloading possible?": answered in the thread; nothing built.
+- "the record again refresh icon ... counter clock-wise ... a button with an icon (like a square one)": **Done.**
+
+Tests: player-progress.test.tsx, core_player "clips_of_a_character_given_to_someone_else_are_dropped", core_host "a_character_taken_away_and_given_back_is_sent_again" and "another_project_starts_with_nobody_cast_and_nothing_sent".
+
 ## 18 Dec 03:56, play test (DUB-37)
 
 - "local has ?server and online has /j/{code}. Maybe we should use a single notation": the local link is now `/j/local`; old `?server=` links still work. **Done.**
