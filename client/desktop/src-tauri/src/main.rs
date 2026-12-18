@@ -317,7 +317,9 @@ fn player_send_take(state: State<AppState>, request: tauri::ipc::Request) -> Res
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Couldn't send the take: no sound".into()) };
     let samples: Vec<f32> = bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
     let wav = letsdubit_core::wav::encode_mono16(&samples, rate);
-    state.player.act(move |s| s.send_take(&line, start_ms, wav));
+    // How many takes the line took (DUB-36); an older page sends none.
+    let tries: u32 = header("tries").ok().and_then(|t| t.parse().ok()).unwrap_or(1);
+    state.player.act(move |s| s.send_take(&line, start_ms, wav, tries));
     Ok(())
 }
 
@@ -552,6 +554,11 @@ fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResul
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Couldn't save the take: no sound".into()) };
     let samples: Vec<f32> = bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
     let store = state.store();
+    // The host's own takes count for the stats at the end (DUB-36).
+    if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
+        let l = line.clone();
+        state.host.act(move |s| s.tried(&l));
+    }
     takes_answer(script_of(&store, &project).and_then(|s| save_take(&store, &project, &s, &line, start_ms, &samples, rate)))
 }
 

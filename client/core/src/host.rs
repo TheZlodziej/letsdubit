@@ -47,6 +47,8 @@ pub struct Cast {
     pub clips: ClipCount,
     /// Lines of this character with a kept take (DUB-12).
     pub kept: u32,
+    /// Takes recorded for this character's lines (DUB-36).
+    pub takes: u32,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -96,6 +98,8 @@ pub struct HostSession<C: Codec> {
     in_flight: BTreeMap<u32, u32>,
     /// The file ids the result went out under, so exporting again can take back what hasn't gone yet.
     result_files: BTreeSet<u64>,
+    /// Takes recorded for each line this game, for the stats at the end (DUB-36).
+    tries: BTreeMap<String, u32>,
 }
 
 /// Pieces on their way to one player at most: 8 MB, well under the relay's 64-frame queue.
@@ -103,7 +107,7 @@ const WINDOW: u32 = 32;
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), result_files: BTreeSet::new() }
+        Self { install_id, relay_url, web_url: String::new(), host_name, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), result_files: BTreeSet::new(), tries: BTreeMap::new() }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -123,7 +127,7 @@ impl<C: Codec> HostSession<C> {
             code: self.lobby.as_ref().map(|(c, _)| display_code(c)),
             join_link: self.lobby.as_ref().and_then(|(c, _)| join_link(&self.relay_url, &self.web_url, c)),
             players: self.players.clone(),
-            cast: self.cast.iter().map(|c| Cast { clips: self.count(c), kept: self.kept_of(&c.character.id), ..c.clone() }).collect(),
+            cast: self.cast.iter().map(|c| Cast { clips: self.count(c), kept: self.kept_of(&c.character.id), takes: self.takes_of(&c.character.id), ..c.clone() }).collect(),
             recording: self.recording,
         }
     }
@@ -138,6 +142,16 @@ impl<C: Codec> HostSession<C> {
         self.take_sink = Some(sink);
     }
 
+    fn takes_of(&self, character: &str) -> u32 {
+        self.lines.iter().filter(|l| l.character == character).map(|l| self.tries.get(&l.id).copied().unwrap_or(0)).sum()
+    }
+
+    /// The host recorded a take of their own (DUB-36).
+    pub fn tried(&mut self, line: &str) -> Vec<Effect> {
+        *self.tries.entry(line.to_string()).or_default() += 1;
+        self.share()
+    }
+
     fn kept_of(&self, character: &str) -> u32 {
         self.lines.iter().filter(|l| l.character == character && self.kept.contains(&l.id)).count() as u32
     }
@@ -149,6 +163,7 @@ impl<C: Codec> HostSession<C> {
         self.drop_result();
         // Every game starts clean (Jakub, 17 Dec 22:24); the app cleared the project's takes too.
         self.kept.clear();
+        self.tries.clear();
         self.share()
     }
 
@@ -336,7 +351,7 @@ impl<C: Codec> HostSession<C> {
     /// cast again changes nothing.
     pub fn set_cast(&mut self, characters: Vec<Character>) -> Vec<Effect> {
         let part = |id: &str| self.cast.iter().find(|c| c.character.id == id).map_or(Part::Nobody, |c| c.part.clone());
-        self.cast = characters.into_iter().map(|character| Cast { part: part(&character.id), character, clips: ClipCount::default(), kept: 0 }).collect();
+        self.cast = characters.into_iter().map(|character| Cast { part: part(&character.id), character, clips: ClipCount::default(), kept: 0, takes: 0 }).collect();
         self.share()
     }
 
@@ -372,6 +387,7 @@ impl<C: Codec> HostSession<C> {
                     Part::Nobody | Part::Original => None,
                 },
                 kept: self.kept_of(&c.character.id),
+                takes: self.takes_of(&c.character.id),
             })
             .collect()
     }
@@ -417,9 +433,11 @@ impl<C: Codec> HostSession<C> {
             Err(_) => return vec![],
         };
         match self.codec.decode(&bytes) {
-            Some(GameMessage::Take { line, start_ms, file_id }) => {
+            Some(GameMessage::Take { line, start_ms, file_id, tries }) => {
+                // The player counts every take of the line; the newest count stands (DUB-36).
+                self.tries.insert(line.clone(), tries);
                 self.takes_in.insert((from, file_id), (line, start_ms, None));
-                vec![]
+                self.share()
             }
             Some(GameMessage::Got) => {
                 if let Some(n) = self.in_flight.get_mut(&from) {

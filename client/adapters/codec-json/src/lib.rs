@@ -21,6 +21,10 @@ pub struct PersonJson {
     pub mic_ready: bool,
 }
 
+fn one() -> u32 {
+    1
+}
+
 fn is_zero(n: &u32) -> bool {
     *n == 0
 }
@@ -35,17 +39,19 @@ pub struct RoleJson {
     pub played_by: Option<String>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub kept: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub takes: u32,
 }
 
 impl From<&Role> for RoleJson {
     fn from(r: &Role) -> Self {
-        Self { name: r.name.clone(), colour: r.colour.clone(), lines: r.lines, played_by: r.played_by.clone(), kept: r.kept }
+        Self { name: r.name.clone(), colour: r.colour.clone(), lines: r.lines, played_by: r.played_by.clone(), kept: r.kept, takes: r.takes }
     }
 }
 
 impl From<RoleJson> for Role {
     fn from(r: RoleJson) -> Self {
-        Self { name: r.name, colour: r.colour, lines: r.lines, played_by: r.played_by, kept: r.kept }
+        Self { name: r.name, colour: r.colour, lines: r.lines, played_by: r.played_by, kept: r.kept, takes: r.takes }
     }
 }
 
@@ -75,7 +81,7 @@ enum MessageJson {
     #[serde(rename_all = "camelCase")]
     Clip { line: LineJson, character: String, lead_ms: u64, file_id: u64 },
     #[serde(rename_all = "camelCase")]
-    Take { line: String, start_ms: u64, file_id: u64 },
+    Take { line: String, start_ms: u64, file_id: u64, #[serde(default = "one")] tries: u32 },
     #[serde(rename_all = "camelCase")]
     Result { file_id: u64, pieces: u32, name: String, srt: String, vtt: String },
     ResultWithdrawn,
@@ -151,7 +157,7 @@ impl Codec for JsonCodec {
             GameMessage::Clip { line, character, lead_ms, file_id } => {
                 MessageJson::Clip { line: line.into(), character: character.clone(), lead_ms: *lead_ms, file_id: *file_id }
             }
-            GameMessage::Take { line, start_ms, file_id } => MessageJson::Take { line: line.clone(), start_ms: *start_ms, file_id: *file_id },
+            GameMessage::Take { line, start_ms, file_id, tries } => MessageJson::Take { line: line.clone(), start_ms: *start_ms, file_id: *file_id, tries: *tries },
             GameMessage::Result { file_id, pieces, name, srt, vtt } => MessageJson::Result { file_id: *file_id, pieces: *pieces, name: name.clone(), srt: srt.clone(), vtt: vtt.clone() },
             GameMessage::ResultWithdrawn => MessageJson::ResultWithdrawn,
             GameMessage::Got => MessageJson::Got,
@@ -169,7 +175,7 @@ impl Codec for JsonCodec {
             },
             MessageJson::PlayerStatus { mic_ready } => GameMessage::PlayerStatus { mic_ready },
             MessageJson::Clip { line, character, lead_ms, file_id } => GameMessage::Clip { line: line.into(), character, lead_ms, file_id },
-            MessageJson::Take { line, start_ms, file_id } => GameMessage::Take { line, start_ms, file_id },
+            MessageJson::Take { line, start_ms, file_id, tries } => GameMessage::Take { line, start_ms, file_id, tries },
             MessageJson::Result { file_id, pieces, name, srt, vtt } => GameMessage::Result { file_id, pieces, name, srt, vtt },
             MessageJson::ResultWithdrawn => GameMessage::ResultWithdrawn,
             MessageJson::Got => GameMessage::Got,
