@@ -625,3 +625,19 @@ fn takes_are_counted_for_the_stats_at_the_end() {
     s.start_recording();
     assert_eq!(s.view().cast.iter().map(|c| c.takes).collect::<Vec<_>>(), vec![0, 0, 0], "a new game starts from zero");
 }
+
+/// Found playing online, 18 Dec: after Ola rejoined she got 2 of her 3 clips. The clip maker remembers what it made
+/// for each player, and a rejoin asks for the same lines again. Each time someone comes back is a new round.
+#[test]
+fn someone_who_comes_back_is_wanted_in_a_new_round() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c1", Part::Player("Ola".into()));
+    let before: Vec<u32> = s.wanted().iter().map(|w| w.round).collect();
+    s.frame(RelayFrame::PeerAway { peer: 1 });
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: true });
+    let after: Vec<u32> = s.wanted().iter().map(|w| w.round).collect();
+    assert_eq!(before.len(), 2);
+    assert_eq!(after.len(), 2);
+    assert!(after.iter().all(|a| before.iter().all(|b| a > b)), "{before:?} then {after:?}");
+}
