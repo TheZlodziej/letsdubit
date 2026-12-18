@@ -1,36 +1,42 @@
 name: Desktop release
 
-# After CI passes on a push to main: build the desktop app on Windows, macOS and Linux runners,
-# then replace the GitHub Release "desktop-latest" with the new files under fixed names, so
-# https://github.com/<repo>/releases/latest/download/<file> always gives the newest build (DUB-34).
+# After CI passes on a push to main or dev: build the desktop app on Windows, macOS and Linux runners,
+# with that branch's server as the default Online relay, then replace the branch's GitHub Release
+# with the new files under fixed names (DUB-34):
+#   main: play.letsdubit.pl, release "desktop-latest", marked Latest, so
+#         https://github.com/<repo>/releases/latest/download/<file> always gives the newest build.
+#   dev:  dev.letsdubit.pl, pre-release "desktop-dev" (releases/download/desktop-dev/<file>).
 # The builds are not code-signed: see "Download the desktop app" in the README.
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 env:
+  BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
   SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+  # The server each branch deploys to (DUB-33): play.letsdubit.pl for main, dev.letsdubit.pl for dev.
+  SERVER: ${{ (github.event.workflow_run.head_branch || github.ref_name) == 'main' && 'play.letsdubit.pl' || 'dev.letsdubit.pl' }}
 
-# Queued, not cancelled: a newer push waits and then publishes last.
+# Queued, not cancelled: a newer push to the same branch waits and then publishes last.
 concurrency:
-  group: desktop-release
+  group: desktop-release-${{ github.event.workflow_run.head_branch || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   build:
-    # Only CI runs of pushes to main in this repository: a fork's pull request from a branch
+    # Only CI runs of pushes to main or dev in this repository: a fork's pull request from a branch
     # called main also completes CI, and must not publish a release.
     if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref_name == 'main') ||
+      (github.event_name == 'workflow_dispatch' && contains(fromJSON('["main", "dev"]'), github.ref_name)) ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.head_branch == 'main' &&
+       contains(fromJSON('["main", "dev"]'), github.event.workflow_run.head_branch) &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     strategy:
       fail-fast: true
@@ -55,8 +61,9 @@ jobs:
               target/release/bundle/deb/*.deb=letsdubit-linux-amd64.deb
     runs-on: ${{ matrix.os }}
     env:
-      # Optional repository variable: the default "Copy browser link" base (empty = the relay's server).
-      LETSDUBIT_WEB_URL: ${{ vars.LETSDUBIT_WEB_URL }}
+      # The default Online relay and "Copy browser link" base; Settings can change both.
+      LETSDUBIT_RELAY_URL: wss://${{ (github.event.workflow_run.head_branch || github.ref_name) == 'main' && 'play.letsdubit.pl' || 'dev.letsdubit.pl' }}/relay
+      LETSDUBIT_WEB_URL: https://${{ (github.event.workflow_run.head_branch || github.ref_name) == 'main' && 'play.letsdubit.pl' || 'dev.letsdubit.pl' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -116,15 +123,19 @@ jobs:
           pattern: desktop-*
           merge-multiple: true
           path: dist
-      - name: Replace the desktop-latest release
+      - name: Replace the branch's release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
           ls -l dist
-          if gh release view desktop-latest > /dev/null 2>&1; then
-            gh release delete desktop-latest --cleanup-tag --yes
+          if [ "$BRANCH" = main ]; then
+            tag=desktop-latest; title="Let's dub it! desktop app (latest build)"; kind=(--latest)
+          else
+            tag=desktop-dev; title="Let's dub it! desktop app (dev build)"; kind=(--prerelease --latest=false)
           fi
-          gh release create desktop-latest dist/* --target "$SHA" --latest \
-            --title "Let's dub it! desktop app (latest build)" \
-            --notes "Built from $SHA on main. Windows: letsdubit-windows-x64-setup.exe. macOS (Apple Silicon and Intel): letsdubit-macos-universal.dmg. Linux: letsdubit-linux-x86_64.AppImage or letsdubit-linux-amd64.deb. These builds are not code-signed: see \"Download the desktop app\" in the README for the first-run steps."
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release delete "$tag" --cleanup-tag --yes
+          fi
+          gh release create "$tag" dist/* --target "$SHA" "${kind[@]}" --title "$title" \
+            --notes "Built from $SHA on $BRANCH. Online server: wss://$SERVER/relay. Windows: letsdubit-windows-x64-setup.exe. macOS (Apple Silicon and Intel): letsdubit-macos-universal.dmg. Linux: letsdubit-linux-x86_64.AppImage or letsdubit-linux-amd64.deb. These builds are not code-signed: see \"Download the desktop app\" in the README for the first-run steps."

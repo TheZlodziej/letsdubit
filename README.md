@@ -53,7 +53,7 @@ Full server guide (requirements, ports, HTTPS, changing ports): [docs/server-set
 
 ### Download the desktop app
 
-Every push to `main` that passes CI builds the app and replaces the [`desktop-latest` release](https://github.com/thezlodziej/letsdubit/releases/tag/desktop-latest). These links always give the newest build:
+Every push to `main` that passes CI builds the app and replaces the [`desktop-latest` release](https://github.com/thezlodziej/letsdubit/releases/tag/desktop-latest), whose default Online server is `wss://play.letsdubit.pl/relay`. These links always give the newest build:
 
 | Platform | File |
 | --- | --- |
@@ -69,7 +69,9 @@ The builds are not code-signed, so the first start asks once:
 
 On macOS and Linux, yt-dlp, Deno and FFmpeg are not bundled yet: install them (e.g. `brew install yt-dlp deno ffmpeg`) for New project from a YouTube link and Export.
 
-The repository variable `LETSDUBIT_WEB_URL` (Settings, Secrets and variables, Actions, Variables) sets the builds' default "Copy browser link" base, like `--web-url` below.
+Pushes to `dev` do the same into the pre-release [`desktop-dev`](https://github.com/thezlodziej/letsdubit/releases/tag/desktop-dev) (same file names, `releases/download/desktop-dev/<file>`), with `wss://dev.letsdubit.pl/relay` as the Online server.
+
+A build's default Online server comes from `LETSDUBIT_RELAY_URL` at build time; a `defaults.json` next to the app (`{ "relayUrl": "wss://…" }`) overrides it, and Settings or the lobby can change it.
 
 ### Build the desktop app (Docker only)
 
