@@ -19,3 +19,27 @@ describe("server setup guide", () => {
     expect(text).toContain("LETSDUBIT_RELAY_PORT");
   });
 });
+
+// DUB-33 AC5: the Raspberry Pi with Cloudflare Tunnel section.
+describe("server setup guide, Raspberry Pi", () => {
+  const section = () => {
+    const text = existsSync(guide) ? readFileSync(guide, "utf8") : "";
+    const start = text.indexOf("## Raspberry Pi with Cloudflare Tunnel");
+    return start < 0 ? "" : text.slice(start, text.indexOf("\n## ", start + 1) >>> 0);
+  };
+
+  it.each([
+    "http://localhost:8080",
+    "wss://<domain>/relay",
+    "deploy/pi",
+    "CF_ACCESS_CLIENT_ID",
+    "CF_ACCESS_CLIENT_SECRET",
+    "PI_SSH_KEY",
+    "PI_KNOWN_HOSTS",
+    "PI_SSH_HOST",
+    "PI_SSH_USER",
+    'command="',
+  ])("mentions %s", (needle) => {
+    expect(section()).toContain(needle);
+  });
+});
