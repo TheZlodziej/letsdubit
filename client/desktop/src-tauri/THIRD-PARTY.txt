@@ -1,0 +1,7 @@
+Let's dub it! ships these programs unchanged, next to the app:
+
+yt-dlp - public domain (Unlicense). https://github.com/yt-dlp/yt-dlp
+Deno - MIT License. https://github.com/denoland/deno
+FFmpeg and ffprobe - LGPL 2.1 or later, built by BtbN without GPL parts.
+  https://ffmpeg.org  Build and source: https://github.com/BtbN/FFmpeg-Builds
+  The FFmpeg source for the shipped version is at https://github.com/FFmpeg/FFmpeg

@@ -1,0 +1,382 @@
+//! A player's side of a lobby, as a state machine without any I/O. Runs on
+//! desktop and, compiled to WebAssembly, in the browser.
+
+use letsdubit_protocol::{display_code, normalize_code, ClientFrame, Device, ErrorCode, PeerId, Payload, RelayFrame, Route, HOST};
+
+use crate::game::{GameMessage, LineInfo, Person, Role};
+use crate::ports::{ClipStore, ResultBundle, ResultStore};
+use letsdubit_protocol::chunk::Assembler;
+use std::collections::{BTreeMap, BTreeSet};
+use crate::ports::Codec;
+use crate::session::{backoff, Effect, Session};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JoinError {
+    NameTaken,
+    NameInvalid,
+    NoSuchLobby,
+    LobbyFull,
+    /// The relay speaks another protocol version.
+    Outdated,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EndReason {
+    LobbyClosed,
+    Kicked,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayerStatus {
+    Idle,
+    Connecting,
+    Joined,
+    Reconnecting,
+    Unreachable,
+    Refused(JoinError),
+    Ended(EndReason),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayerView {
+    pub status: PlayerStatus,
+    /// "KXR-428", as typed if it is not a valid code.
+    pub code: String,
+    pub name: String,
+    pub me: Option<PeerId>,
+    pub host_away: bool,
+    pub host_name: Option<String>,
+    pub people: Vec<Person>,
+    /// Every character and who plays it (DUB-9).
+    pub roles: Vec<Role>,
+    /// Clips saved, per character name (DUB-10).
+    pub clips: Vec<(String, u32)>,
+    /// The host started recording (DUB-12).
+    pub recording: bool,
+    /// The dubbed video on its way: pieces in, of how many (DUB-14).
+    pub result: Option<(u32, u32)>,
+}
+
+/// A file on its way: a clip with its line, or the dubbed video with its subtitles.
+enum Incoming {
+    Clip { line: LineInfo, character: String, lead_ms: u64, pieces: Option<Assembler> },
+    Result { name: String, srt: String, vtt: String, pieces: Option<Assembler> },
+}
+
+impl Incoming {
+    fn pieces(&mut self) -> &mut Option<Assembler> {
+        match self {
+            Incoming::Clip { pieces, .. } | Incoming::Result { pieces, .. } => pieces,
+        }
+    }
+}
+
+pub struct PlayerSession<C: Codec + Clone> {
+    relay_url: String,
+    code: Option<String>,
+    typed_code: String,
+    name: String,
+    device: Device,
+    codec: C,
+    status: PlayerStatus,
+    me: Option<PeerId>,
+    host_away: bool,
+    host_name: Option<String>,
+    people: Vec<Person>,
+    roles: Vec<Role>,
+    mic_ready: bool,
+    attempt: usize,
+    clip_store: Option<Box<dyn ClipStore + Send>>,
+    result_store: Option<Box<dyn ResultStore + Send>>,
+    incoming: BTreeMap<u64, Incoming>,
+    /// The dubbed video: its file id and pieces in, of how many.
+    result: Option<(u64, u32, u32)>,
+    /// Lines saved, per character name.
+    saved: BTreeMap<String, BTreeSet<String>>,
+    recording: bool,
+    next_file: u64,
+}
+
+impl<C: Codec + Clone> PlayerSession<C> {
+    pub fn new(relay_url: String, code: String, name: String, device: Device, codec: C) -> Self {
+        Self {
+            relay_url,
+            // No code: the server's one lobby (DUB-31).
+            code: if code.trim().is_empty() { Some(String::new()) } else { normalize_code(&code) },
+            typed_code: code.trim().to_string(),
+            name: name.trim().to_string(),
+            device,
+            codec,
+            status: PlayerStatus::Idle,
+            me: None,
+            host_away: false,
+            host_name: None,
+            people: Vec::new(),
+            roles: Vec::new(),
+            mic_ready: false,
+            attempt: 0,
+            clip_store: None,
+            result_store: None,
+            incoming: BTreeMap::new(),
+            result: None,
+            saved: BTreeMap::new(),
+            recording: false,
+            next_file: 1,
+        }
+    }
+
+    /// Sends a kept take to the host: the announcement, then the pieces (DUB-12).
+    pub fn send_take(&mut self, line: &str, start_ms: u64, wav: Vec<u8>) -> Vec<Effect> {
+        if self.status != PlayerStatus::Joined {
+            return vec![];
+        }
+        let file_id = self.next_file;
+        self.next_file += 1;
+        let msg = GameMessage::Take { line: line.to_string(), start_ms, file_id };
+        let mut fx = vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Message(self.codec.encode(&msg)).encode() })];
+        fx.extend(letsdubit_protocol::chunk::split(file_id, &wav).into_iter().map(|c| Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Chunk(c).encode() })));
+        fx
+    }
+
+    /// Where clips from the host are kept (DUB-10); without it they are dropped.
+    pub fn with_clips(mut self, store: Box<dyn ClipStore + Send>) -> Self {
+        self.clip_store = Some(store);
+        self
+    }
+
+    /// Where the dubbed video is kept (DUB-14); without it, it is dropped.
+    pub fn with_result(mut self, store: Box<dyn ResultStore + Send>) -> Self {
+        self.result_store = Some(store);
+        self
+    }
+
+    fn piece(&mut self, c: letsdubit_protocol::chunk::Chunk) {
+        let Some(inc) = self.incoming.get_mut(&c.file_id) else { return };
+        let id = c.file_id;
+        let a = inc.pieces().get_or_insert_with(|| Assembler::new(&c));
+        if a.add(c).is_err() {
+            return;
+        }
+        let missing = a.missing();
+        let (count, missing) = (missing.len() as u32 + a.have(), missing.len() as u32);
+        if let Some(r) = self.result.as_mut().filter(|r| r.0 == id) {
+            *r = (id, count - missing, count);
+        }
+        if missing > 0 {
+            return;
+        }
+        match self.incoming.remove(&id).expect("just found") {
+            Incoming::Clip { line, character, lead_ms, pieces } => {
+                let Ok(bytes) = pieces.expect("just made").finish() else { return };
+                if let Some(store) = &self.clip_store
+                    && store.save(&line, lead_ms, &bytes).is_ok()
+                {
+                    self.saved.entry(character).or_default().insert(line.id);
+                }
+            }
+            Incoming::Result { name, srt, vtt, pieces } => {
+                let Ok(zip) = pieces.expect("just made").finish() else { return };
+                // The dubbed video, taken out of the zip to watch.
+                let video = crate::zip::unzip(&zip).and_then(|f| f.into_iter().find(|(n, _)| n.ends_with(" (dubbed).mp4"))).map(|(_, b)| b).unwrap_or_default();
+                if let Some(store) = &self.result_store {
+                    let _ = store.save(&ResultBundle { name, zip, video, srt, vtt });
+                }
+            }
+        }
+    }
+
+    pub fn view(&self) -> PlayerView {
+        PlayerView {
+            status: self.status,
+            code: self.code.as_deref().map(display_code).unwrap_or_else(|| self.typed_code.clone()),
+            name: self.name.clone(),
+            me: self.me,
+            host_away: self.host_away,
+            host_name: self.host_name.clone(),
+            people: self.people.clone(),
+            roles: self.roles.clone(),
+            clips: self.saved.iter().map(|(k, v)| (k.clone(), v.len() as u32)).collect(),
+            recording: self.recording,
+            result: self.result.map(|(_, got, of)| (got, of)),
+        }
+    }
+
+    pub fn join(&mut self) -> Vec<Effect> {
+        match self.status {
+            PlayerStatus::Idle | PlayerStatus::Unreachable | PlayerStatus::Refused(_) | PlayerStatus::Ended(_) => {
+                self.me = None;
+                self.host_away = false;
+                self.host_name = None;
+                self.people.clear();
+                self.roles.clear();
+                self.attempt = 0;
+                if self.code.is_none() {
+                    self.status = PlayerStatus::Refused(JoinError::NoSuchLobby);
+                    return vec![];
+                }
+                self.status = PlayerStatus::Connecting;
+                vec![Effect::Connect(self.relay_url.clone())]
+            }
+            _ => vec![],
+        }
+    }
+
+    /// Joins another party with this session (keeping the mic status), unless
+    /// it is in one already.
+    pub fn start(&mut self, relay_url: String, code: String, name: String) -> Vec<Effect> {
+        if matches!(self.status, PlayerStatus::Connecting | PlayerStatus::Joined | PlayerStatus::Reconnecting) {
+            return vec![];
+        }
+        let mic = self.mic_ready;
+        let clips = self.clip_store.take();
+        let result = self.result_store.take();
+        *self = Self::new(relay_url, code, name, self.device, self.codec.clone());
+        self.mic_ready = mic;
+        self.clip_store = clips;
+        self.result_store = result;
+        self.join()
+    }
+
+    pub fn mic_ready(&self) -> bool {
+        self.mic_ready
+    }
+
+    /// The mic works (or stopped working). Sent to the host once joined.
+    pub fn set_mic_ready(&mut self, ready: bool) -> Vec<Effect> {
+        self.mic_ready = ready;
+        if self.status == PlayerStatus::Joined { self.status_to_host() } else { vec![] }
+    }
+
+    fn status_to_host(&self) -> Vec<Effect> {
+        let msg = GameMessage::PlayerStatus { mic_ready: self.mic_ready };
+        let payload = Payload::Message(self.codec.encode(&msg)).encode();
+        vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload })]
+    }
+
+    fn end(&mut self, why: EndReason) -> Vec<Effect> {
+        self.status = PlayerStatus::Ended(why);
+        self.me = None;
+        vec![Effect::Disconnect]
+    }
+
+    fn refused(&mut self, code: ErrorCode) -> Vec<Effect> {
+        let why = match code {
+            ErrorCode::NameTaken => JoinError::NameTaken,
+            ErrorCode::NameInvalid => JoinError::NameInvalid,
+            ErrorCode::LobbyFull => JoinError::LobbyFull,
+            ErrorCode::VersionMismatch => JoinError::Outdated,
+            _ => JoinError::NoSuchLobby,
+        };
+        self.status = PlayerStatus::Refused(why);
+        vec![Effect::Disconnect]
+    }
+}
+
+impl<C: Codec + Clone> Session for PlayerSession<C> {
+    fn connected(&mut self) -> Vec<Effect> {
+        match (self.status, &self.code) {
+            (PlayerStatus::Connecting | PlayerStatus::Reconnecting, Some(code)) => {
+                vec![Effect::Send(ClientFrame::Join { code: code.clone(), name: self.name.clone(), device: self.device })]
+            }
+            _ => vec![],
+        }
+    }
+
+    fn frame(&mut self, frame: RelayFrame) -> Vec<Effect> {
+        match (self.status, frame) {
+            (PlayerStatus::Connecting | PlayerStatus::Reconnecting, RelayFrame::Joined { peer, .. }) => {
+                self.status = PlayerStatus::Joined;
+                self.me = Some(peer);
+                self.attempt = 0;
+                if self.mic_ready { self.status_to_host() } else { vec![] }
+            }
+            (PlayerStatus::Connecting, RelayFrame::Error(code)) => self.refused(code),
+            // The relay still holds our old connection: wait for it to notice, then try again.
+            (PlayerStatus::Reconnecting, RelayFrame::Error(ErrorCode::NameTaken)) => {
+                let mut fx = vec![Effect::Disconnect];
+                fx.extend(self.connection_lost());
+                fx
+            }
+            (PlayerStatus::Reconnecting, RelayFrame::Error(ErrorCode::NoSuchLobby)) => self.end(EndReason::LobbyClosed),
+            (PlayerStatus::Reconnecting, RelayFrame::Error(code)) => self.refused(code),
+            (_, RelayFrame::HostAway) => {
+                self.host_away = true;
+                vec![]
+            }
+            (PlayerStatus::Joined, RelayFrame::HostBack) => {
+                self.host_away = false;
+                if self.mic_ready { self.status_to_host() } else { vec![] }
+            }
+            (PlayerStatus::Joined | PlayerStatus::Reconnecting, RelayFrame::LobbyClosed) => self.end(EndReason::LobbyClosed),
+            (PlayerStatus::Joined | PlayerStatus::Reconnecting, RelayFrame::Kicked) => self.end(EndReason::Kicked),
+            (PlayerStatus::Joined, RelayFrame::Deliver { from: HOST, payload }) => {
+                match Payload::decode(&payload) {
+                    Ok(Payload::Message(bytes)) => match self.codec.decode(&bytes) {
+                        Some(GameMessage::LobbyState { host_name, players, roles, recording }) => {
+                            self.host_name = Some(host_name);
+                            self.people = players;
+                            self.roles = roles;
+                            // The next game starts clean (Jakub, 17 Dec 21:26).
+                            if recording && !self.recording {
+                                if let Some((old, ..)) = self.result.take() {
+                                    self.incoming.remove(&old);
+                                }
+                            }
+                            self.recording = recording;
+                        }
+                        Some(GameMessage::Clip { line, character, lead_ms, file_id }) => {
+                            self.incoming.insert(file_id, Incoming::Clip { line, character, lead_ms, pieces: None });
+                        }
+                        Some(GameMessage::Result { file_id, pieces, name, srt, vtt }) => {
+                            // A newer result replaces one still on its way.
+                            if let Some((old, ..)) = self.result {
+                                self.incoming.remove(&old);
+                            }
+                            self.incoming.insert(file_id, Incoming::Result { name, srt, vtt, pieces: None });
+                            self.result = Some((file_id, 0, pieces));
+                        }
+                        _ => {}
+                    },
+                    Ok(Payload::Chunk(c)) => self.piece(c),
+                    Err(_) => {}
+                }
+                vec![]
+            }
+            _ => vec![],
+        }
+    }
+
+    fn connection_lost(&mut self) -> Vec<Effect> {
+        match self.status {
+            PlayerStatus::Connecting => {
+                self.status = PlayerStatus::Unreachable;
+                vec![]
+            }
+            PlayerStatus::Joined | PlayerStatus::Reconnecting => {
+                self.status = PlayerStatus::Reconnecting;
+                let wait = backoff(self.attempt);
+                self.attempt += 1;
+                vec![Effect::RetryAfter(wait)]
+            }
+            _ => vec![],
+        }
+    }
+
+    fn retry_due(&mut self) -> Vec<Effect> {
+        match self.status {
+            PlayerStatus::Reconnecting => vec![Effect::Connect(self.relay_url.clone())],
+            _ => vec![],
+        }
+    }
+
+    fn leave(&mut self) -> Vec<Effect> {
+        match self.status {
+            PlayerStatus::Connecting | PlayerStatus::Joined | PlayerStatus::Reconnecting => {
+                self.status = PlayerStatus::Idle;
+                self.me = None;
+                vec![Effect::Send(ClientFrame::Leave), Effect::Disconnect]
+            }
+            _ => vec![],
+        }
+    }
+}

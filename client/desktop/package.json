@@ -1,0 +1,22 @@
+{
+  "name": "@letsdubit/desktop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "predev": "node ../../scripts/sidecars.mjs",
+    "dev": "tauri dev",
+    "build": "node ../../scripts/sidecars.mjs && tauri build --config src-tauri/tauri.sidecars.json",
+    "build:frontend": "vite build",
+    "dev:frontend": "vite"
+  },
+  "dependencies": {
+    "@letsdubit/ui": "workspace:*",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.9.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "vite": "^7.0.0"
+  }
+}

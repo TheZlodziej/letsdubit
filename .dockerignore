@@ -1,0 +1,7 @@
+**/node_modules
+**/target
+**/dist
+**/gen
+.git
+deploy/**/.env
+dist

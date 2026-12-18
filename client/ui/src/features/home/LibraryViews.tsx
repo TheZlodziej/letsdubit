@@ -1,0 +1,107 @@
+import { useEffect, useState } from "react";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { Icon } from "../../components/Icon";
+import { Menu, type MenuItem } from "../../components/Menu";
+import { NameDialog } from "../../components/NameDialog";
+import { shortPath } from "../../components/shortPath";
+import type { DubbedVideo, VideosPort } from "../../ports";
+import { length, savedAt } from "../projects/format";
+
+const COLS = "minmax(0, 2.4fr) minmax(0, 1.6fr) 80px 150px 80px";
+
+/** H1 Dubbed videos: what you exported on this computer, newest first (DUB-29). */
+export function VideosView({ videos }: { videos?: VideosPort }) {
+  const [rows, setRows] = useState<DubbedVideo[] | null>(null);
+  const [asked, setAsked] = useState<DubbedVideo | null>(null);
+  // Search by name or cast; rename in the list (Jakub, 17 Dec 16:07).
+  const [query, setQuery] = useState("");
+  const [renaming, setRenaming] = useState<DubbedVideo | null>(null);
+  const q = query.trim().toLowerCase();
+  const shown = (rows ?? []).filter((v) => !q || v.project.toLowerCase().includes(q) || v.voices.some((x) => x.toLowerCase().includes(q)));
+  // Show in folder and Delete, by right-click or ⋯ (Jakub, 17 Dec 16:06).
+  const [menu, setMenu] = useState<{ v: DubbedVideo; x: number; y: number } | null>(null);
+  const items = (v: DubbedVideo): MenuItem[] => [
+    { label: "Show in folder", icon: "folder", onSelect: () => videos?.show(v.video ?? v.folder) },
+    { label: "Rename", icon: "rename", onSelect: () => setRenaming(v) },
+    { label: "Delete", icon: "trash", onSelect: () => setAsked(v), danger: true },
+  ];
+  const [problem, setProblem] = useState("");
+  // For good: its folder and everything in it (Jakub, 17 Dec 15:49).
+  const remove = async (v: DubbedVideo) => {
+    setAsked(null);
+    try {
+      await videos!.remove(v.folder);
+      setRows((r) => r?.filter((x) => x.folder !== v.folder) ?? null);
+    } catch (e) {
+      setProblem(String(e));
+    }
+  };
+  useEffect(() => {
+    let live = true;
+    if (!videos) { setRows([]); return; }
+    videos.list().then((v) => live && setRows(v), () => live && setRows([]));
+    return () => { live = false; };
+  }, [videos]);
+  return (
+    <>
+      <h1 className="phd">Dubbed videos</h1>
+      <div className="toolbar">
+        <div style={{ position: "relative", width: 260 }}>
+          <span style={{ position: "absolute", left: 8, top: 7, color: "var(--muted)" }}><Icon name="search" /></span>
+          <input className="fld" type="search" aria-label="Search dubbed videos" placeholder="Search" style={{ paddingLeft: 30 }}
+            value={query} onChange={(e) => setQuery(e.target.value)} disabled={!rows?.length} />
+        </div>
+      </div>
+      <div className="th" style={{ gridTemplateColumns: COLS }}>
+        <span>Name</span><span>Cast</span><span style={{ textAlign: "center" }}>Length</span><span>Saved</span><span />
+      </div>
+      {rows && rows.length === 0 && (
+        <div className="empty">
+          <strong>No dubbed videos yet</strong>
+          <span>Finished parties show up here.</span>
+        </div>
+      )}
+      {rows && rows.length > 0 && (
+        <div role="table" aria-label="Dubbed videos" className="tbl">
+          {shown.map((v) => (
+            <div key={`${v.folder}-${v.dubbedMs}`} role="row" className="tr" style={{ gridTemplateColumns: COLS }}
+              onContextMenu={(e) => { e.preventDefault(); setMenu({ v, x: e.clientX, y: e.clientY }); }}>
+              <span role="cell" style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                <Picture url={v.pictureUrl ?? null} />
+                <span className="ed-cut" style={{ fontWeight: 500 }}>{v.project}</span>
+              </span>
+              <span role="cell" className="ed-cut" style={{ color: "var(--text-2)" }}>{v.voices.join("; ")}</span>
+              <span role="cell" className="mono" style={{ textAlign: "center" }}>{length(v.lengthMs)}</span>
+              <span role="cell" style={{ color: "var(--text-2)" }}>{savedAt(v.dubbedMs)}</span>
+              <span role="cell" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6 }}>
+                <button type="button" className="tp" aria-label={`Delete ${v.project}`} title="Delete" onClick={() => setAsked(v)}><Icon name="trash" /></button>
+                <button type="button" className="tp" aria-label={`More for ${v.project}`} aria-haspopup="menu" title="More"
+                  onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ v, x: r.right - 210, y: r.bottom + 4 }); }}><Icon name="more" /></button>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {menu && <Menu label={`${menu.v.project} actions`} at={menu} items={items(menu.v)} onClose={() => setMenu(null)} />}
+      {renaming && videos && (
+        <NameDialog title={`Rename ${renaming.project}`} label="Name" value={renaming.project} yes="Rename" onClose={() => setRenaming(null)}
+          save={async (name) => {
+            await videos.rename(renaming.folder, name);
+            setRows((r) => r?.map((x) => (x.folder === renaming.folder ? { ...x, project: name.trim() } : x)) ?? null);
+          }} />
+      )}
+      {problem && <div role="status" style={{ padding: "8px 12px", color: "var(--rec-text)" }}>{problem}</div>}
+      {asked && (
+        <ConfirmDialog title={`Delete ${asked.project}?`} yes="Delete" no="Cancel" onYes={() => void remove(asked)} onNo={() => setAsked(null)}>
+          {`This deletes ${shortPath(asked.folder)} and everything in it from your computer. It can't be undone.`}
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
+/** The video's picture, or an empty frame when there is none (Jakub, 17 Dec 15:17). */
+function Picture({ url }: { url: string | null }) {
+  const [broken, setBroken] = useState(false);
+  return url && !broken ? <img className="thumb" src={url} alt="" onError={() => setBroken(true)} /> : <span className="thumb" />;
+}

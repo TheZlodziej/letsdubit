@@ -1,0 +1,25 @@
+[package]
+name = "letsdubit-runtime"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Runs any core Session over a RelayConnector with tokio. Used by the desktop app and the bot.
+[dependencies]
+letsdubit-core = { path = "../core" }
+letsdubit-protocol = { path = "../../shared/protocol" }
+tokio = { version = "1", features = ["macros", "sync", "time"] }
+
+[dev-dependencies]
+letsdubit-codec-json = { path = "../adapters/codec-json" }
+letsdubit-relay = { path = "../../server/relay" }
+letsdubit-relay-ws = { path = "../adapters/relay-ws" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time"] }
+
+[[test]]
+name = "runtime_lobby"
+path = "../../tests/integration/runtime_lobby.rs"
+
+[lints]
+workspace = true

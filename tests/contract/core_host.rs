@@ -1,0 +1,554 @@
+//! DUB-4 AC3, AC4, AC6: the host's lobby session, without any network.
+
+#[path = "support/table_codec.rs"]
+mod table_codec;
+
+use letsdubit_core::game::{Character, GameMessage, LineInfo, Part, Person, Role};
+use letsdubit_core::host::{HostSession, Status};
+use letsdubit_core::session::{Effect, Session};
+use letsdubit_protocol::chunk::Assembler;
+use letsdubit_protocol::{ClientFrame, Device, ErrorCode, Payload, PlayerInfo, RelayFrame, Route};
+use std::time::Duration;
+use table_codec::{deliver, sent_message, TableCodec};
+
+fn session(relay: &str) -> HostSession<TableCodec> {
+    HostSession::new("install-1".into(), relay.into(), "Jakub".into(), TableCodec::default())
+}
+
+fn person(peer: u32, name: &str, device: Device, connected: bool, mic_ready: bool) -> Person {
+    Person { peer, name: name.into(), device, connected, mic_ready }
+}
+
+const CODE: &str = "KXR428";
+const TOKEN: &str = "0123456789abcdef0123456789abcdef";
+
+fn open_session() -> HostSession<TableCodec> {
+    let mut s = session("wss://dub.example.net/relay");
+    s.host();
+    s.connected();
+    s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
+    s
+}
+
+#[test]
+fn hosting_connects_then_asks_for_a_lobby() {
+    let mut s = session("ws://localhost:7777");
+    assert_eq!(s.view().status, Status::Idle);
+    assert_eq!(s.host(), vec![Effect::Connect("ws://localhost:7777".into())]);
+    assert_eq!(s.view().status, Status::Connecting);
+    assert_eq!(s.connected(), vec![Effect::Send(ClientFrame::CreateLobby { install_id: "install-1".into(), host_name: "Jakub".into() })]);
+}
+
+#[test]
+fn the_lobby_opens_with_a_display_code_and_link() {
+    let v = open_session().view();
+    assert_eq!(v.status, Status::Open);
+    assert_eq!(v.code.as_deref(), Some("KXR-428"));
+    assert_eq!(v.join_link.as_deref(), Some("https://dub.example.net/j/KXR-428"));
+}
+
+#[test]
+fn an_unreachable_relay_is_reported_and_can_be_retried() {
+    let mut s = session("ws://nowhere:1");
+    s.host();
+    assert_eq!(s.connection_lost(), vec![]);
+    assert_eq!(s.view().status, Status::Unreachable);
+    assert_eq!(s.host(), vec![Effect::Connect("ws://nowhere:1".into())]);
+}
+
+// DUB-31: a local server holds one party.
+#[test]
+fn a_server_that_has_a_party_already_says_so_and_can_be_retried() {
+    let mut s = session("ws://192.168.1.20:6767");
+    s.host();
+    s.connected();
+    assert_eq!(s.frame(RelayFrame::Error(ErrorCode::LobbyExists)), vec![Effect::Disconnect]);
+    assert_eq!(s.view().status, Status::Taken);
+    assert_eq!(s.host(), vec![Effect::Connect("ws://192.168.1.20:6767".into())]);
+}
+
+#[test]
+fn a_drop_reconnects_with_backoff_and_resumes() {
+    let mut s = open_session();
+    let mut waits = Vec::new();
+    for _ in 0..6 {
+        let fx = s.connection_lost();
+        assert_eq!(s.view().status, Status::Reconnecting);
+        let [Effect::RetryAfter(d)] = fx[..] else { panic!("expected one RetryAfter, got {fx:?}") };
+        waits.push(d.as_secs());
+        assert_eq!(s.retry_due(), vec![Effect::Connect("wss://dub.example.net/relay".into())]);
+    }
+    assert_eq!(waits, vec![1, 2, 4, 8, 15, 15]);
+    assert_eq!(
+        s.connected(),
+        vec![Effect::Send(ClientFrame::ResumeHost { code: CODE.into(), host_token: TOKEN.into() })]
+    );
+    s.frame(RelayFrame::HostResumed { code: CODE.into(), players: vec![] });
+    assert_eq!(s.view().status, Status::Open);
+    assert_eq!(s.view().code.as_deref(), Some("KXR-428"));
+    // The backoff starts over after a successful resume.
+    let [Effect::RetryAfter(d)] = s.connection_lost()[..] else { panic!() };
+    assert_eq!(d, Duration::from_secs(1));
+}
+
+#[test]
+fn a_forgotten_lobby_closes_the_session() {
+    let mut s = open_session();
+    s.connection_lost();
+    s.retry_due();
+    s.connected();
+    s.frame(RelayFrame::Error(ErrorCode::NoSuchLobby));
+    assert_eq!(s.view().status, Status::Closed);
+    assert_eq!(s.view().code, None);
+}
+
+#[test]
+fn players_are_tracked_from_relay_frames() {
+    let mut s = open_session();
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+    s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    s.frame(RelayFrame::PeerAway { peer: 2 });
+    let v = s.view();
+    assert_eq!(v.players.len(), 2);
+    assert!(v.players[0].connected && !v.players[1].connected);
+    s.frame(RelayFrame::PeerLeft { peer: 1 });
+    s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: true });
+    assert_eq!(s.view().players, vec![person(2, "Sam", Device::Desktop, true, false)]);
+}
+
+#[test]
+fn resuming_replaces_the_player_list() {
+    let mut s = open_session();
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+    s.connection_lost();
+    s.retry_due();
+    s.connected();
+    let players = vec![PlayerInfo { peer: 3, name: "Marek".into(), device: Device::Desktop, connected: true }];
+    s.frame(RelayFrame::HostResumed { code: CODE.into(), players });
+    assert_eq!(s.view().players, vec![person(3, "Marek", Device::Desktop, true, false)]);
+}
+
+#[test]
+fn leaving_tells_the_relay_and_resets() {
+    let mut s = open_session();
+    assert_eq!(s.leave(), vec![Effect::Send(ClientFrame::Leave), Effect::Disconnect]);
+    assert_eq!(s.view().status, Status::Idle);
+    assert_eq!(s.view().code, None);
+}
+
+#[test]
+fn a_late_drop_after_leaving_does_nothing() {
+    let mut s = open_session();
+    s.leave();
+    assert_eq!(s.connection_lost(), vec![]);
+    assert_eq!(s.view().status, Status::Idle);
+}
+
+#[test]
+fn every_change_in_people_is_sent_to_all_players() {
+    let codec = TableCodec::default();
+    let mut s = HostSession::new("install-1".into(), "ws://x".into(), "Jakub".into(), codec.clone());
+    s.host();
+    s.connected();
+    s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
+    let fx = s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+    let [Effect::Send(f)] = &fx[..] else { panic!("{fx:?}") };
+    assert_eq!(
+        sent_message(&codec, f),
+        Some((
+            Route::AllPlayers,
+            GameMessage::LobbyState { host_name: "Jakub".into(), roles: vec![], recording: false, players: vec![person(1, "Ola", Device::Browser, true, false)] }
+        ))
+    );
+    assert_eq!(s.frame(RelayFrame::PeerAway { peer: 1 }).len(), 1);
+    assert_eq!(s.frame(RelayFrame::PeerLeft { peer: 1 }).len(), 1);
+}
+
+#[test]
+fn a_player_reporting_mic_ready_shows_and_is_shared() {
+    let codec = TableCodec::default();
+    let mut s = HostSession::new("install-1".into(), "ws://x".into(), "Jakub".into(), codec.clone());
+    s.host();
+    s.connected();
+    s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+    let fx = s.frame(deliver(&codec, 1, &GameMessage::PlayerStatus { mic_ready: true }));
+    assert!(s.view().players[0].mic_ready);
+    let [Effect::Send(f)] = &fx[..] else { panic!("{fx:?}") };
+    let Some((_, GameMessage::LobbyState { players, .. })) = sent_message(&codec, f) else { panic!() };
+    assert!(players[0].mic_ready);
+    // Garbage from a player changes nothing.
+    assert_eq!(s.frame(RelayFrame::Deliver { from: 1, payload: vec![9, 9] }), vec![]);
+}
+
+#[test]
+fn the_host_can_remove_a_player_who_is_there() {
+    let mut s = open_session();
+    s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    assert_eq!(s.remove(2), vec![Effect::Send(ClientFrame::Kick { peer: 2 })]);
+    assert_eq!(s.remove(9), vec![], "nobody with that peer");
+    s.frame(RelayFrame::PeerLeft { peer: 2 });
+    assert_eq!(s.view().players, vec![]);
+}
+
+/// Jakub: "Copy browser link" gave the relay's websocket address. A bare relay
+/// has no web client, so there is no link unless the app was built with a join page.
+#[test]
+fn a_bare_relay_gives_no_browser_link_unless_built_with_a_join_page() {
+    for (web, link) in [("", None), ("http://localhost:8080", Some("http://localhost:8080/j/KXR-428"))] {
+        let mut s = session("ws://localhost:7777").with_web_url(web.into());
+        s.host();
+        s.connected();
+        s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
+        assert_eq!(s.view().join_link.as_deref(), link);
+    }
+}
+
+/// Changing the browser link base in Settings updates a party that is open.
+#[test]
+fn changing_the_link_base_updates_an_open_party() {
+    let mut s = open_session();
+    s.set_web_url("http://localhost:8080".into());
+    assert_eq!(s.view().join_link.as_deref(), Some("http://localhost:8080/j/KXR-428"));
+}
+
+// DUB-9: the host gives each character a part, and every player hears who plays what.
+
+fn chars() -> Vec<Character> {
+    vec![
+        Character { id: "c1".into(), name: "Vela".into(), colour: "#A98BFF".into(), lines: 31 },
+        Character { id: "c2".into(), name: "Bolt".into(), colour: "#F57BBE".into(), lines: 24 },
+        Character { id: "c3".into(), name: "Narrator".into(), colour: "#FFA36B".into(), lines: 12 },
+    ]
+}
+
+fn last_roles(codec: &TableCodec, effects: &[Effect]) -> Vec<Role> {
+    let Some(Effect::Send(f)) = effects.last() else { panic!("nothing sent: {effects:?}") };
+    let Some((Route::AllPlayers, GameMessage::LobbyState { roles, .. })) = sent_message(codec, f) else { panic!() };
+    roles
+}
+
+fn role(name: &str, lines: u32, colour: &str, by: Option<&str>) -> Role {
+    Role { name: name.into(), colour: colour.into(), lines, played_by: by.map(Into::into), kept: 0 }
+}
+
+#[test]
+fn a_new_cast_starts_with_nobody_and_parts_are_shared() {
+    let codec = TableCodec::default();
+    let mut s = HostSession::new("install-1".into(), "ws://r".into(), "Jakub".into(), codec.clone());
+    s.host();
+    s.connected();
+    s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+    let e = s.set_cast(chars());
+    assert_eq!(last_roles(&codec, &e).iter().map(|r| r.played_by.clone()).collect::<Vec<_>>(), vec![None, None, None]);
+    assert!(s.view().cast.iter().all(|c| c.part == Part::Nobody));
+    s.assign("c1", Part::Player("Ola".into()));
+    s.assign("c2", Part::Host);
+    let e = s.assign("c3", Part::Original);
+    assert_eq!(last_roles(&codec, &e), vec![
+        role("Vela", 31, "#A98BFF", Some("Ola")),
+        role("Bolt", 24, "#F57BBE", Some("Jakub")),
+        role("Narrator", 12, "#FFA36B", None),
+    ]);
+    assert_eq!(s.view().cast[2].part, Part::Original);
+}
+
+#[test]
+fn a_cast_set_before_the_lobby_opens_sends_nothing_yet() {
+    let mut s = session("ws://r");
+    assert_eq!(s.set_cast(chars()), vec![]);
+    assert_eq!(s.assign("c1", Part::Host), vec![]);
+    assert_eq!(s.view().cast[0].part, Part::Host);
+}
+
+#[test]
+fn someone_who_leaves_frees_their_parts_but_a_dropout_keeps_them() {
+    let codec = TableCodec::default();
+    let mut s = HostSession::new("install-1".into(), "ws://r".into(), "Jakub".into(), codec.clone());
+    s.host();
+    s.connected();
+    s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+    s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    s.set_cast(chars());
+    s.assign("c1", Part::Player("Ola".into()));
+    s.assign("c2", Part::Player("Sam".into()));
+    s.frame(RelayFrame::PeerAway { peer: 2 });
+    assert_eq!(s.view().cast[1].part, Part::Player("Sam".into()));
+    let e = s.frame(RelayFrame::PeerLeft { peer: 1 });
+    assert_eq!(s.view().cast[0].part, Part::Nobody);
+    assert_eq!(last_roles(&codec, &e)[0].played_by, None);
+    let e = s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: true });
+    assert_eq!(last_roles(&codec, &e)[1].played_by.as_deref(), Some("Sam"));
+}
+
+#[test]
+fn a_part_for_an_unknown_character_is_ignored() {
+    let mut s = open_session();
+    s.set_cast(chars());
+    assert_eq!(s.assign("nope", Part::Host), vec![]);
+}
+
+// DUB-10: each player gets a clip of every line of their characters.
+
+fn lines() -> Vec<LineInfo> {
+    vec![
+        LineInfo { id: "1".into(), character: "c1".into(), start_ms: 2000, end_ms: 3000, text: "Hi".into() },
+        LineInfo { id: "2".into(), character: "c1".into(), start_ms: 5000, end_ms: 6000, text: "Go".into() },
+        LineInfo { id: "3".into(), character: "c2".into(), start_ms: 8000, end_ms: 9000, text: "No".into() },
+    ]
+}
+
+fn party(codec: &TableCodec) -> HostSession<TableCodec> {
+    let mut s = HostSession::new("install-1".into(), "ws://r".into(), "Jakub".into(), codec.clone());
+    s.host();
+    s.connected();
+    s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+    s.set_cast(chars());
+    s.set_lines(lines());
+    s
+}
+
+fn counts(s: &HostSession<TableCodec>) -> Vec<(u32, u32, u32)> {
+    s.view().cast.iter().map(|c| (c.clips.sent, c.clips.failed, c.clips.total)).collect()
+}
+
+#[test]
+fn a_players_lines_are_wanted_once_they_have_a_part() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    assert!(s.wanted().is_empty(), "nobody has a part yet");
+    s.assign("c1", Part::Player("Ola".into()));
+    s.assign("c2", Part::Host);
+    let w: Vec<(String, String)> = s.wanted().into_iter().map(|w| (w.player, w.line.id)).collect();
+    assert_eq!(w, vec![("Ola".into(), "1".into()), ("Ola".into(), "2".into())]);
+    assert_eq!(counts(&s), vec![(0, 0, 2), (0, 0, 1), (0, 0, 0)]);
+}
+
+#[test]
+fn a_clip_goes_to_that_player_only_announced_then_in_pieces() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c1", Part::Player("Ola".into()));
+    let bytes = vec![7u8; 300 * 1024];
+    let e = s.send_clip("Ola", "1", 2000, bytes.clone());
+    let frames: Vec<&ClientFrame> = e.iter().map(|x| match x { Effect::Send(f) => f, _ => panic!("{x:?}") }).collect();
+    assert_eq!(frames.len(), 1 + 2, "announcement and two pieces");
+    let Some((Route::Peer(1), GameMessage::Clip { line, character, lead_ms, file_id })) = sent_message(&codec, frames[0]) else { panic!() };
+    assert_eq!((line.id.as_str(), line.text.as_str(), character.as_str(), lead_ms), ("1", "Hi", "Vela", 2000));
+    let mut pieces = Vec::new();
+    for f in &frames[1..] {
+        let ClientFrame::Send { to: Route::Peer(1), payload } = f else { panic!() };
+        let Ok(Payload::Chunk(c)) = Payload::decode(payload) else { panic!() };
+        assert_eq!(c.file_id, file_id);
+        pieces.push(c);
+    }
+    let mut a = Assembler::new(&pieces[0]);
+    for c in pieces { a.add(c).unwrap(); }
+    assert_eq!(a.finish().unwrap(), bytes);
+    let w: Vec<String> = s.wanted().into_iter().map(|w| w.line.id).collect();
+    assert_eq!(w, vec!["2".to_string()]);
+    assert_eq!(counts(&s)[0], (1, 0, 2));
+}
+
+#[test]
+fn nothing_is_sent_to_someone_who_is_away_or_not_playing_that_line() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c1", Part::Player("Ola".into()));
+    assert_eq!(s.send_clip("Ola", "3", 0, vec![1]), vec![], "line 3 is Bolt's");
+    s.frame(RelayFrame::PeerAway { peer: 1 });
+    assert!(s.wanted().is_empty());
+    assert_eq!(s.send_clip("Ola", "1", 0, vec![1]), vec![]);
+}
+
+#[test]
+fn a_player_who_comes_back_is_sent_everything_again() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c1", Part::Player("Ola".into()));
+    s.send_clip("Ola", "1", 0, vec![1]);
+    s.send_clip("Ola", "2", 0, vec![1]);
+    assert!(s.wanted().is_empty());
+    s.frame(RelayFrame::PeerAway { peer: 1 });
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: true });
+    assert_eq!(s.wanted().len(), 2);
+    assert_eq!(counts(&s)[0], (0, 0, 2));
+}
+
+#[test]
+fn a_failed_clip_is_counted_and_not_wanted_until_the_part_changes() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c1", Part::Player("Ola".into()));
+    s.clip_failed("1");
+    assert_eq!(s.wanted().len(), 1);
+    assert_eq!(counts(&s)[0], (0, 1, 2));
+    s.assign("c1", Part::Host);
+    s.assign("c1", Part::Player("Ola".into()));
+    assert_eq!(s.wanted().len(), 2);
+}
+
+// DUB-12: takes come back from players; everyone sees what is kept.
+
+#[derive(Clone, Default)]
+struct Sink(std::sync::Arc<std::sync::Mutex<Vec<(String, u64, Vec<u8>)>>>);
+impl letsdubit_core::ports::TakeSink for Sink {
+    fn take(&self, line: &str, start_ms: u64, wav: &[u8]) -> std::io::Result<()> {
+        self.0.lock().unwrap().push((line.into(), start_ms, wav.to_vec()));
+        Ok(())
+    }
+}
+
+fn take_frames(codec: &TableCodec, from: u32, line: &str, file_id: u64, wav: &[u8]) -> Vec<RelayFrame> {
+    let mut v = vec![deliver(codec, from, &GameMessage::Take { line: line.into(), start_ms: 2100, file_id })];
+    for c in letsdubit_protocol::chunk::split(file_id, wav) {
+        v.push(RelayFrame::Deliver { from, payload: Payload::Chunk(c).encode() });
+    }
+    v
+}
+
+fn roles_now(codec: &TableCodec, e: &[Effect]) -> (bool, Vec<u32>) {
+    let Some(Effect::Send(f)) = e.last() else { panic!("nothing sent: {e:?}") };
+    let Some((Route::AllPlayers, GameMessage::LobbyState { roles, recording, .. })) = sent_message(codec, f) else { panic!() };
+    (recording, roles.iter().map(|r| r.kept).collect())
+}
+
+#[test]
+fn starting_recording_is_shared_with_everyone() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    assert!(!s.view().recording);
+    let e = s.start_recording();
+    assert!(s.view().recording);
+    assert!(roles_now(&codec, &e).0);
+}
+
+// DUB-26: leaving Record while hosting ends the recording for everyone.
+#[test]
+fn ending_recording_is_shared_with_everyone() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.start_recording();
+    let e = s.stop_recording();
+    assert!(!s.view().recording);
+    assert!(!roles_now(&codec, &e).0);
+}
+
+#[test]
+fn a_players_take_is_saved_and_counted_for_everyone() {
+    let codec = TableCodec::default();
+    let sink = Sink::default();
+    let mut s = party(&codec).with_takes(Box::new(sink.clone()));
+    s.assign("c1", Part::Player("Ola".into()));
+    s.start_recording();
+    let wav = vec![5u8; 400 * 1024];
+    let mut last = vec![];
+    for f in take_frames(&codec, 1, "2", 4, &wav) {
+        last = s.frame(f);
+    }
+    assert_eq!(*sink.0.lock().unwrap(), vec![("2".to_string(), 2100, wav)]);
+    assert_eq!(roles_now(&codec, &last).1, vec![1, 0, 0]);
+    assert_eq!(s.view().cast[0].kept, 1);
+}
+
+#[test]
+fn a_take_for_a_line_the_player_does_not_play_is_dropped() {
+    let codec = TableCodec::default();
+    let sink = Sink::default();
+    let mut s = party(&codec).with_takes(Box::new(sink.clone()));
+    s.assign("c1", Part::Player("Ola".into()));
+    s.start_recording();
+    for f in take_frames(&codec, 1, "3", 4, b"wav") {
+        s.frame(f);
+    }
+    assert!(sink.0.lock().unwrap().is_empty());
+    assert_eq!(s.view().cast[1].kept, 0);
+}
+
+#[test]
+fn the_hosts_own_kept_takes_count_too() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c2", Part::Host);
+    s.set_kept(vec!["3".into()]);
+    assert_eq!(s.view().cast[1].kept, 1);
+    s.kept("3", false);
+    assert_eq!(s.view().cast[1].kept, 0);
+}
+
+// DUB-14: the dubbed video goes to every player.
+fn result_to(codec: &TableCodec, e: &[Effect]) -> Vec<(u32, String, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut pieces: std::collections::BTreeMap<(u32, u64), Assembler> = Default::default();
+    let mut srts: std::collections::BTreeMap<(u32, u64), String> = Default::default();
+    for x in e {
+        let Effect::Send(f) = x else { continue };
+        if let Some((Route::Peer(p), GameMessage::Result { file_id, name, srt, vtt, .. })) = sent_message(codec, f) {
+            assert!(vtt.starts_with("WEBVTT"));
+            assert_eq!(name, "Space Pirates.zip", "the zip's name goes along (Jakub, 17 Dec 22:14)");
+            srts.insert((p, file_id), srt);
+            continue;
+        }
+        let ClientFrame::Send { to: Route::Peer(p), payload } = f else { continue };
+        let Ok(Payload::Chunk(c)) = Payload::decode(payload) else { continue };
+        let k = (*p, c.file_id);
+        pieces.entry(k).or_insert_with(|| Assembler::new(&c)).add(c).unwrap();
+    }
+    for (k, a) in pieces {
+        out.push((k.0, srts.remove(&k).expect("announced"), a.finish().unwrap()));
+    }
+    out
+}
+
+#[test]
+fn the_result_goes_to_every_player_there() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    s.frame(RelayFrame::PeerAway { peer: 2 });
+    let video = vec![5u8; 300 * 1024];
+    let e = s.share_result(video.clone(), "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    assert_eq!(result_to(&codec, &e), vec![(1, "1\n".to_string(), video)], "Sam is away");
+}
+
+#[test]
+fn someone_who_joins_after_the_export_gets_the_result_too() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.share_result(vec![1, 2, 3], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    let e = s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    assert_eq!(result_to(&codec, &e), vec![(2, "1\n".to_string(), vec![1, 2, 3])]);
+}
+
+#[test]
+fn nothing_is_shared_before_there_is_a_party() {
+    let codec = TableCodec::default();
+    let mut s = HostSession::new("install-1".into(), "ws://r".into(), "Jakub".into(), codec.clone());
+    assert!(s.share_result(vec![1], "x.zip".into(), String::new(), "WEBVTT\n".into()).is_empty());
+}
+
+/// Jakub, 17 Dec 21:26: a new game in the same lobby: someone who joins then doesn't get the last game's video.
+#[test]
+fn the_next_game_forgets_the_last_result() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.share_result(vec![1, 2, 3], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    s.start_recording();
+    let e = s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    assert!(result_to(&codec, &e).is_empty());
+}
+
+/// Jakub, 17 Dec 22:24: every game starts clean, so the last game's kept takes don't count.
+#[test]
+fn a_new_game_starts_with_nothing_kept() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c2", Part::Host);
+    s.set_kept(vec!["3".into()]);
+    assert_eq!(s.view().cast[1].kept, 1);
+    s.start_recording();
+    assert_eq!(s.view().cast[1].kept, 0);
+}

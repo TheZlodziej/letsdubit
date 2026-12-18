@@ -1,0 +1,176 @@
+//! WebSocket adapter over tokio-tungstenite.
+
+use crate::ports::{Connection, Incoming, Listener, Outgoing};
+use futures_util::{SinkExt, StreamExt};
+use std::io;
+use std::net::SocketAddr;
+use crate::adapters::web::{Io, Served, Site};
+use std::sync::Arc;
+use tokio::net::{TcpListener, ToSocketAddrs};
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+use letsdubit_protocol::MAX_FRAME;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use tokio_tungstenite::{accept_async_with_config, tungstenite::Message, WebSocketStream};
+
+pub struct WsListener {
+    arriving: Arriving,
+    local: SocketAddr,
+    ipv6_off: bool,
+}
+
+enum Arriving {
+    /// Every connection is a WebSocket.
+    Direct(TcpListener),
+    /// With the web app (DUB-31): a task sorts connections and passes on the WebSockets.
+    Sorted(mpsc::Receiver<(Io, SocketAddr)>, JoinHandle<()>),
+}
+
+impl Drop for WsListener {
+    fn drop(&mut self) {
+        if let Arriving::Sorted(_, task) = &self.arriving {
+            task.abort();
+        }
+    }
+}
+
+impl WsListener {
+    /// `[::]:port` listens on IPv6 and IPv4 at once (one dual-stack socket).
+    /// If this computer can't do IPv6, it listens on `0.0.0.0:port` instead
+    /// and `ipv6_off` says so. Any other address binds as given.
+    pub async fn bind(addr: impl ToSocketAddrs) -> io::Result<Self> {
+        let (tcp, ipv6_off) = listen(addr).await?;
+        Ok(Self { local: tcp.local_addr()?, arriving: Arriving::Direct(tcp), ipv6_off })
+    }
+
+    /// Also serves the web app over https on the same port (DUB-31).
+    pub async fn bind_site(addr: impl ToSocketAddrs, site: Site) -> io::Result<Self> {
+        let served = Arc::new(Served::new(site)?);
+        let (tcp, ipv6_off) = listen(addr).await?;
+        let local = tcp.local_addr()?;
+        let (tx, rx) = mpsc::channel(64);
+        let task = tokio::spawn(async move {
+            while let Ok((stream, peer)) = tcp.accept().await {
+                let (served, tx) = (served.clone(), tx.clone());
+                // Each on its own task, so a slow client cannot hold up everyone else.
+                tokio::spawn(async move {
+                    if let Some(io) = served.sort(stream).await {
+                        let _ = tx.send((io, peer)).await;
+                    }
+                });
+            }
+        });
+        Ok(Self { arriving: Arriving::Sorted(rx, task), local, ipv6_off })
+    }
+
+    /// True when `[::]` was asked for but only IPv4 could be opened.
+    pub fn ipv6_off(&self) -> bool {
+        self.ipv6_off
+    }
+
+    pub fn local_addr(&self) -> SocketAddr {
+        self.local
+    }
+}
+
+/// The listening socket, and whether IPv6 had to be left out.
+async fn listen(addr: impl ToSocketAddrs) -> io::Result<(TcpListener, bool)> {
+    let addrs: Vec<SocketAddr> = tokio::net::lookup_host(addr).await?.collect();
+    if let [SocketAddr::V6(v6)] = addrs.as_slice() {
+        if v6.ip().is_unspecified() {
+            return match dual_stack(SocketAddr::V6(*v6)) {
+                Ok(tcp) => Ok((tcp, false)),
+                Err(_) => Ok((TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], v6.port()))).await?, true)),
+            };
+        }
+    }
+    Ok((TcpListener::bind(addrs.as_slice()).await?, false))
+}
+
+fn dual_stack(addr: SocketAddr) -> io::Result<TcpListener> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    let socket = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP))?;
+    socket.set_only_v6(false)?;
+    #[cfg(unix)]
+    socket.set_reuse_address(true)?;
+    socket.set_nonblocking(true)?;
+    socket.bind(&addr.into())?;
+    socket.listen(1024)?;
+    TcpListener::from_std(socket.into())
+}
+
+impl Listener for WsListener {
+    type Conn = WsConnection;
+
+    async fn accept(&mut self) -> io::Result<WsConnection> {
+        // The WebSocket handshake runs later, on the connection's own task,
+        // so a slow client cannot hold up everyone else's accept.
+        let (io, peer) = match &mut self.arriving {
+            Arriving::Direct(tcp) => tcp.accept().await.map(|(s, p)| (Io::plain(s), p))?,
+            Arriving::Sorted(rx, _) => rx.recv().await.ok_or(io::ErrorKind::BrokenPipe)?,
+        };
+        Ok(WsConnection { state: State::Handshake(Some(io)), peer })
+    }
+}
+
+pub struct WsConnection {
+    state: State,
+    peer: SocketAddr,
+}
+
+enum State {
+    Handshake(Option<Io>),
+    Open(Box<WebSocketStream<Io>>),
+    Closed,
+}
+
+impl WsConnection {
+    async fn ws(&mut self) -> Option<&mut WebSocketStream<Io>> {
+        if let State::Handshake(stream) = &mut self.state {
+            let stream = stream.take()?;
+            // Frames larger than the protocol allows are refused by the library.
+            let config = WebSocketConfig::default().max_message_size(Some(MAX_FRAME)).max_frame_size(Some(MAX_FRAME));
+            self.state = match accept_async_with_config(stream, Some(config)).await {
+                Ok(ws) => State::Open(Box::new(ws)),
+                Err(_) => State::Closed,
+            };
+        }
+        match &mut self.state {
+            State::Open(ws) => Some(ws),
+            _ => None,
+        }
+    }
+}
+
+impl Connection for WsConnection {
+    fn peer_addr(&self) -> Option<SocketAddr> {
+        // An IPv4 client on the dual-stack socket shows as ::ffff:a.b.c.d.
+        Some(match self.peer {
+            SocketAddr::V6(v6) => v6.ip().to_ipv4_mapped().map_or(self.peer, |v4| SocketAddr::from((v4, v6.port()))),
+            v4 => v4,
+        })
+    }
+
+    async fn recv(&mut self) -> Option<Incoming> {
+        let ws = self.ws().await?;
+        loop {
+            match ws.next().await? {
+                Ok(Message::Text(t)) => return Some(Incoming::Text(t.to_string())),
+                Ok(Message::Binary(b)) => return Some(Incoming::Binary(b.to_vec())),
+                Ok(Message::Close(_)) | Err(_) => return None,
+                Ok(_) => continue, // ping/pong frames are handled by the library
+            }
+        }
+    }
+
+    async fn send(&mut self, msg: Outgoing) -> io::Result<()> {
+        let frame = match msg {
+            Outgoing::Text(t) => Message::text(t),
+            Outgoing::Binary(b) => Message::binary(b),
+        };
+        match self.ws().await {
+            Some(ws) => ws.send(frame).await.map_err(io::Error::other),
+            None => Err(io::ErrorKind::NotConnected.into()),
+        }
+    }
+}

@@ -1,0 +1,24 @@
+[package]
+name = "letsdubit-protocol"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Standard library only: see tests/architecture.
+[dependencies]
+
+[[test]]
+name = "protocol_frames"
+path = "../../tests/contract/protocol_frames.rs"
+
+[[test]]
+name = "protocol_chunks"
+path = "../../tests/contract/protocol_chunks.rs"
+
+[[test]]
+name = "protocol_rules"
+path = "../../tests/contract/protocol_rules.rs"
+
+[lints]
+workspace = true

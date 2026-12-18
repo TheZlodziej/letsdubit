@@ -1,0 +1,644 @@
+//! Lobbies in memory: codes, host tokens, players and routing. Sans-IO: the
+//! runtime feeds frames and the time in, and delivers the `Out` list it gets back.
+
+use crate::ports::Random;
+use letsdubit_protocol::{
+    name_key, normalize_code, validate_name, ClientFrame, DecodeError, Device, ErrorCode, PeerId, PlayerInfo,
+    RelayFrame, Route, CODE_DIGITS, CODE_LETTERS, HOST, MAX_PLAYERS,
+};
+use std::collections::{BTreeMap, HashMap};
+use std::time::{Duration, Instant};
+
+/// How long a lobby waits for its host to come back.
+pub const HOST_AWAY_LIMIT: Duration = Duration::from_secs(5 * 60);
+
+/// One client connection, numbered by the runtime.
+pub type ConnId = u64;
+
+/// Who a connection is, for the server owner's list (DUB-22).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Member {
+    Host { code: String, name: String },
+    Player { code: String, name: String, device: Device },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Out {
+    Send(ConnId, RelayFrame),
+    /// Deliver what was sent so far, then close the connection.
+    Close(ConnId),
+}
+
+struct Player {
+    name: String,
+    device: Device,
+    conn: Option<ConnId>,
+}
+
+struct Lobby {
+    host_token: String,
+    host: Option<ConnId>,
+    host_away_since: Option<Instant>,
+    players: BTreeMap<PeerId, Player>,
+    next_peer: PeerId,
+    /// Names of players removed while they were away: their app rejoins by name when it
+    /// gets through, and is told it was removed instead (once; then the name is free).
+    removed: Vec<String>,
+    /// The host's name (as `name_key`), which players can't take.
+    host_name: String,
+    /// The host's name as they typed it, for the server owner's list.
+    host_shown: String,
+}
+
+impl Lobby {
+    fn connected_players(&self) -> impl Iterator<Item = ConnId> + '_ {
+        self.players.values().filter_map(|p| p.conn)
+    }
+}
+
+pub struct Hub<R: Random> {
+    random: R,
+    away_limit: Duration,
+    lobbies: HashMap<String, Lobby>,
+    /// Which lobby and peer each connection is.
+    members: HashMap<ConnId, (String, PeerId)>,
+    /// One lobby at most, joined without a code (DUB-31).
+    one: bool,
+}
+
+impl<R: Random> Hub<R> {
+    pub fn new(random: R, away_limit: Duration) -> Self {
+        Self { random, away_limit, lobbies: HashMap::new(), members: HashMap::new(), one: false }
+    }
+
+    /// A hub for a server run in the app (DUB-31): one lobby at most, joined without a code.
+    pub fn one_lobby(random: R, away_limit: Duration) -> Self {
+        Self { one: true, ..Self::new(random, away_limit) }
+    }
+
+    pub fn lobby_count(&self) -> usize {
+        self.lobbies.len()
+    }
+
+    /// Who this connection is, once it hosts or joined a lobby.
+    pub fn member(&self, conn: ConnId) -> Option<Member> {
+        let (code, peer) = self.members.get(&conn)?;
+        let lobby = self.lobbies.get(code)?;
+        if *peer == HOST {
+            return Some(Member::Host { code: code.clone(), name: lobby.host_shown.clone() });
+        }
+        let p = lobby.players.get(peer)?;
+        Some(Member::Player { code: code.clone(), name: p.name.clone(), device: p.device })
+    }
+
+    /// The server stops: every lobby closes and everyone is told.
+    pub fn close_all(&mut self) -> Vec<Out> {
+        let codes: Vec<String> = self.lobbies.keys().cloned().collect();
+        codes.iter().flat_map(|c| self.close(c)).collect()
+    }
+
+    /// The server's owner disconnects someone: a player is removed as if the host
+    /// removed them, a host's lobby closes, anyone else is just closed.
+    pub fn drop_member(&mut self, conn: ConnId) -> Vec<Out> {
+        let mut out = match self.members.get(&conn).cloned() {
+            Some((code, HOST)) => self.close(&code),
+            Some((code, peer)) => {
+                self.members.remove(&conn);
+                let lobby = self.lobbies.get_mut(&code).expect("members point at lobbies");
+                lobby.players.remove(&peer);
+                let mut out: Vec<Out> = lobby.host.map(|h| Out::Send(h, RelayFrame::PeerLeft { peer })).into_iter().collect();
+                out.push(Out::Send(conn, RelayFrame::Kicked));
+                out
+            }
+            None => vec![],
+        };
+        out.push(Out::Close(conn));
+        out
+    }
+
+    pub fn on_frame(&mut self, conn: ConnId, bytes: &[u8], now: Instant) -> Vec<Out> {
+        let frame = match ClientFrame::decode(bytes) {
+            Ok(f) => f,
+            Err(e) => {
+                let code = match e {
+                    DecodeError::Version(_) => ErrorCode::VersionMismatch,
+                    DecodeError::TooLarge => ErrorCode::TooLarge,
+                    DecodeError::Malformed => ErrorCode::Malformed,
+                };
+                return vec![Out::Send(conn, RelayFrame::Error(code))];
+            }
+        };
+        match frame {
+            ClientFrame::CreateLobby { host_name, .. } => self.create(conn, &host_name),
+            ClientFrame::ResumeHost { code, host_token } => self.resume(conn, &code, &host_token),
+            ClientFrame::Join { code, name, device } => self.join(conn, &code, &name, device),
+            ClientFrame::Send { to, payload } => self.route(conn, to, payload),
+            ClientFrame::Kick { peer } => self.kick(conn, peer),
+            ClientFrame::Leave => self.leave(conn, now),
+        }
+    }
+
+    /// The connection is gone: a host becomes away, a player keeps their place.
+    pub fn on_disconnect(&mut self, conn: ConnId, now: Instant) -> Vec<Out> {
+        let Some((code, peer)) = self.members.remove(&conn) else { return vec![] };
+        let lobby = self.lobbies.get_mut(&code).expect("members point at lobbies");
+        if peer == HOST {
+            lobby.host = None;
+            lobby.host_away_since = Some(now);
+            lobby.connected_players().map(|c| Out::Send(c, RelayFrame::HostAway)).collect()
+        } else {
+            lobby.players.get_mut(&peer).expect("member is a player").conn = None;
+            lobby.host.map(|h| Out::Send(h, RelayFrame::PeerAway { peer })).into_iter().collect()
+        }
+    }
+
+    /// Closes lobbies whose host stayed away too long.
+    pub fn on_tick(&mut self, now: Instant) -> Vec<Out> {
+        let expired: Vec<String> = self
+            .lobbies
+            .iter()
+            .filter(|(_, l)| l.host_away_since.is_some_and(|t| now.duration_since(t) >= self.away_limit))
+            .map(|(code, _)| code.clone())
+            .collect();
+        expired.into_iter().flat_map(|code| self.close(&code)).collect()
+    }
+
+    fn error(conn: ConnId, code: ErrorCode) -> Vec<Out> {
+        vec![Out::Send(conn, RelayFrame::Error(code))]
+    }
+
+    fn random_from(&mut self, alphabet: &[u8]) -> u8 {
+        // Rejection sampling keeps every symbol equally likely.
+        let limit = 256 - 256 % alphabet.len();
+        loop {
+            let mut b = [0u8];
+            self.random.fill(&mut b);
+            if (b[0] as usize) < limit {
+                return alphabet[b[0] as usize % alphabet.len()];
+            }
+        }
+    }
+
+    fn new_code(&mut self) -> String {
+        loop {
+            let mut code = Vec::with_capacity(6);
+            for _ in 0..3 {
+                code.push(self.random_from(CODE_LETTERS));
+            }
+            for _ in 0..3 {
+                code.push(self.random_from(CODE_DIGITS));
+            }
+            let code = String::from_utf8(code).expect("ASCII alphabet");
+            if !self.lobbies.contains_key(&code) {
+                return code;
+            }
+        }
+    }
+
+    fn new_token(&mut self) -> String {
+        let mut bytes = [0u8; 16];
+        self.random.fill(&mut bytes);
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    fn create(&mut self, conn: ConnId, host_name: &str) -> Vec<Out> {
+        if self.members.contains_key(&conn) {
+            return Self::error(conn, ErrorCode::AlreadyInLobby);
+        }
+        if self.one && !self.lobbies.is_empty() {
+            return Self::error(conn, ErrorCode::LobbyExists);
+        }
+        let code = self.new_code();
+        let host_token = self.new_token();
+        self.lobbies.insert(
+            code.clone(),
+            Lobby { host_token: host_token.clone(), host: Some(conn), host_away_since: None, players: BTreeMap::new(), next_peer: 1, removed: Vec::new(), host_name: name_key(host_name.trim()), host_shown: host_name.trim().to_string() },
+        );
+        self.members.insert(conn, (code.clone(), HOST));
+        vec![Out::Send(conn, RelayFrame::LobbyCreated { code, host_token })]
+    }
+
+    fn resume(&mut self, conn: ConnId, code: &str, token: &str) -> Vec<Out> {
+        if self.members.contains_key(&conn) {
+            return Self::error(conn, ErrorCode::AlreadyInLobby);
+        }
+        let Some(code) = normalize_code(code) else { return Self::error(conn, ErrorCode::NoSuchLobby) };
+        let Some(lobby) = self.lobbies.get_mut(&code) else { return Self::error(conn, ErrorCode::NoSuchLobby) };
+        if lobby.host_token != token {
+            return Self::error(conn, ErrorCode::BadToken);
+        }
+        let mut out = Vec::new();
+        if let Some(old) = lobby.host.take() {
+            // The host came back before the relay noticed the old connection died.
+            self.members.remove(&old);
+            out.push(Out::Close(old));
+        }
+        lobby.host = Some(conn);
+        lobby.host_away_since = None;
+        let players = lobby
+            .players
+            .iter()
+            .map(|(&peer, p)| PlayerInfo { peer, name: p.name.clone(), device: p.device, connected: p.conn.is_some() })
+            .collect();
+        out.push(Out::Send(conn, RelayFrame::HostResumed { code: code.clone(), players }));
+        out.extend(lobby.connected_players().map(|c| Out::Send(c, RelayFrame::HostBack)));
+        self.members.insert(conn, (code, HOST));
+        out
+    }
+
+    fn join(&mut self, conn: ConnId, code: &str, name: &str, device: Device) -> Vec<Out> {
+        if self.members.contains_key(&conn) {
+            return Self::error(conn, ErrorCode::AlreadyInLobby);
+        }
+        // A one-lobby server's lobby needs no code.
+        let code = if self.one { self.lobbies.keys().next().cloned() } else { normalize_code(code) };
+        let Some(code) = code else { return Self::error(conn, ErrorCode::NoSuchLobby) };
+        let Some(lobby) = self.lobbies.get_mut(&code) else { return Self::error(conn, ErrorCode::NoSuchLobby) };
+        let Ok(name) = validate_name(name) else { return Self::error(conn, ErrorCode::NameInvalid) };
+        let key = name_key(&name);
+        if let Some(i) = lobby.removed.iter().position(|k| *k == key) {
+            lobby.removed.remove(i);
+            return vec![Out::Send(conn, RelayFrame::Kicked), Out::Close(conn)];
+        }
+        if !lobby.host_name.is_empty() && key == lobby.host_name {
+            return Self::error(conn, ErrorCode::NameTaken);
+        }
+        let existing = lobby.players.iter_mut().find(|(_, p)| name_key(&p.name) == key);
+        let (peer, rejoined) = match existing {
+            Some((_, p)) if p.conn.is_some() => return Self::error(conn, ErrorCode::NameTaken),
+            Some((&peer, p)) => {
+                p.conn = Some(conn);
+                p.device = device;
+                (peer, true)
+            }
+            None => {
+                // The host is one of the people in the lobby.
+                if lobby.players.len() + 1 >= MAX_PLAYERS {
+                    return Self::error(conn, ErrorCode::LobbyFull);
+                }
+                let peer = lobby.next_peer;
+                lobby.next_peer += 1;
+                lobby.players.insert(peer, Player { name: name.clone(), device, conn: Some(conn) });
+                (peer, false)
+            }
+        };
+        let shown = lobby.players[&peer].name.clone();
+        let mut out = vec![Out::Send(conn, RelayFrame::Joined { peer, rejoined })];
+        match lobby.host {
+            Some(h) => out.push(Out::Send(h, RelayFrame::PeerJoined { peer, name: shown, device, rejoined })),
+            None => out.push(Out::Send(conn, RelayFrame::HostAway)),
+        }
+        self.members.insert(conn, (code, peer));
+        out
+    }
+
+    fn route(&mut self, conn: ConnId, to: Route, payload: Vec<u8>) -> Vec<Out> {
+        let Some((code, from)) = self.members.get(&conn) else { return Self::error(conn, ErrorCode::NotInLobby) };
+        let lobby = &self.lobbies[code];
+        let from = *from;
+        let deliver = |c: ConnId| Out::Send(c, RelayFrame::Deliver { from, payload: payload.clone() });
+        match (from == HOST, to) {
+            (false, Route::Host) => lobby.host.map(deliver).into_iter().collect(),
+            (false, _) => Self::error(conn, ErrorCode::NotHost),
+            (true, Route::Peer(peer)) => match lobby.players.get(&peer) {
+                None => Self::error(conn, ErrorCode::NoSuchPeer),
+                // A player who is away gets what they missed when they rejoin (the host re-sends).
+                Some(p) => p.conn.map(deliver).into_iter().collect(),
+            },
+            (true, Route::AllPlayers) => lobby.connected_players().map(deliver).collect(),
+            (true, Route::Host) => Self::error(conn, ErrorCode::NoSuchPeer),
+        }
+    }
+
+    fn kick(&mut self, conn: ConnId, peer: PeerId) -> Vec<Out> {
+        let Some((code, from)) = self.members.get(&conn).cloned() else { return Self::error(conn, ErrorCode::NotInLobby) };
+        if from != HOST {
+            return Self::error(conn, ErrorCode::NotHost);
+        }
+        let lobby = self.lobbies.get_mut(&code).expect("members point at lobbies");
+        let Some(player) = lobby.players.remove(&peer) else { return Self::error(conn, ErrorCode::NoSuchPeer) };
+        let mut out = vec![Out::Send(conn, RelayFrame::PeerLeft { peer })];
+        if let Some(c) = player.conn {
+            self.members.remove(&c);
+            out.push(Out::Send(c, RelayFrame::Kicked));
+            out.push(Out::Close(c));
+        } else {
+            lobby.removed.push(name_key(&player.name));
+        }
+        out
+    }
+
+    fn leave(&mut self, conn: ConnId, _now: Instant) -> Vec<Out> {
+        let Some((code, peer)) = self.members.get(&conn).cloned() else { return vec![] };
+        if peer == HOST {
+            return self.close(&code);
+        }
+        self.members.remove(&conn);
+        let lobby = self.lobbies.get_mut(&code).expect("members point at lobbies");
+        lobby.players.remove(&peer);
+        lobby.host.map(|h| Out::Send(h, RelayFrame::PeerLeft { peer })).into_iter().collect()
+    }
+
+    /// Forgets a lobby and tells everyone still in it.
+    fn close(&mut self, code: &str) -> Vec<Out> {
+        let Some(lobby) = self.lobbies.remove(code) else { return vec![] };
+        let mut out = Vec::new();
+        for c in lobby.connected_players().chain(lobby.host) {
+            self.members.remove(&c);
+            out.push(Out::Send(c, RelayFrame::LobbyClosed));
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Seeded xorshift: predictable codes and tokens, with a period long enough
+    /// that `new_code` always finds a free code.
+    struct Counter(u64);
+    impl Random for Counter {
+        fn fill(&mut self, buf: &mut [u8]) {
+            for b in buf {
+                self.0 ^= self.0 << 13;
+                self.0 ^= self.0 >> 7;
+                self.0 ^= self.0 << 17;
+                *b = (self.0 >> 24) as u8;
+            }
+        }
+    }
+
+    fn hub() -> Hub<Counter> {
+        Hub::new(Counter(0x9E37_79B9_7F4A_7C15), HOST_AWAY_LIMIT)
+    }
+
+    fn frame(h: &mut Hub<Counter>, conn: ConnId, f: ClientFrame, now: Instant) -> Vec<Out> {
+        h.on_frame(conn, &f.encode(), now)
+    }
+
+    fn create(h: &mut Hub<Counter>, conn: ConnId, now: Instant) -> (String, String) {
+        match &frame(h, conn, ClientFrame::CreateLobby { install_id: "i".into(), host_name: "Jakub".into() }, now)[..] {
+            [Out::Send(c, RelayFrame::LobbyCreated { code, host_token })] if *c == conn => (code.clone(), host_token.clone()),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn join(h: &mut Hub<Counter>, conn: ConnId, code: &str, name: &str, now: Instant) -> Vec<Out> {
+        frame(h, conn, ClientFrame::Join { code: code.into(), name: name.into(), device: Device::Browser }, now)
+    }
+
+    fn one_hub() -> Hub<Counter> {
+        Hub::one_lobby(Counter(0x9E37_79B9_7F4A_7C15), HOST_AWAY_LIMIT)
+    }
+
+    // Jakub, 17 Dec 16:13: "the local lobby should not need a code because you cannot make 2 lobbies on the
+    // same self-hosted server".
+    #[test]
+    fn a_one_lobby_server_refuses_a_second_lobby() {
+        let mut h = one_hub();
+        let now = Instant::now();
+        create(&mut h, 1, now);
+        assert_eq!(
+            frame(&mut h, 2, ClientFrame::CreateLobby { install_id: "j".into(), host_name: "Ola".into() }, now),
+            vec![Out::Send(2, RelayFrame::Error(ErrorCode::LobbyExists))]
+        );
+        assert_eq!(h.lobby_count(), 1);
+    }
+
+    #[test]
+    fn a_one_lobby_server_is_joined_without_a_code() {
+        let mut h = one_hub();
+        let now = Instant::now();
+        assert_eq!(join(&mut h, 2, "", "Ola", now), vec![Out::Send(2, RelayFrame::Error(ErrorCode::NoSuchLobby))]);
+        create(&mut h, 1, now);
+        assert_eq!(join(&mut h, 2, "", "Ola", now)[0], Out::Send(2, RelayFrame::Joined { peer: 1, rejoined: false }));
+        assert_eq!(join(&mut h, 3, "ABC-123", "Bolt", now)[0], Out::Send(3, RelayFrame::Joined { peer: 2, rejoined: false }));
+    }
+
+    #[test]
+    fn a_one_lobby_server_takes_a_new_lobby_once_the_old_one_closes() {
+        let mut h = one_hub();
+        let now = Instant::now();
+        create(&mut h, 1, now);
+        frame(&mut h, 1, ClientFrame::Leave, now);
+        create(&mut h, 2, now);
+    }
+
+    #[test]
+    fn a_relay_with_codes_still_needs_one() {
+        let mut h = hub();
+        let now = Instant::now();
+        create(&mut h, 1, now);
+        create(&mut h, 2, now);
+        assert_eq!(join(&mut h, 3, "", "Ola", now), vec![Out::Send(3, RelayFrame::Error(ErrorCode::NoSuchLobby))]);
+    }
+
+    #[test]
+    fn codes_have_the_lobby_shape_and_are_unique() {
+        let mut h = hub();
+        let now = Instant::now();
+        let codes: Vec<String> = (0..50).map(|c| create(&mut h, c, now).0).collect();
+        for c in &codes {
+            assert_eq!(normalize_code(c).as_ref(), Some(c));
+        }
+        let mut unique = codes.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), codes.len());
+    }
+
+    #[test]
+    fn a_host_cannot_open_two_lobbies_on_one_connection() {
+        let mut h = hub();
+        let now = Instant::now();
+        create(&mut h, 1, now);
+        assert_eq!(
+            frame(&mut h, 1, ClientFrame::CreateLobby { install_id: "i".into(), host_name: "Jakub".into() }, now),
+            vec![Out::Send(1, RelayFrame::Error(ErrorCode::AlreadyInLobby))]
+        );
+    }
+
+    #[test]
+    fn the_lobby_waits_five_minutes_for_its_host() {
+        let mut h = hub();
+        let t0 = Instant::now();
+        let (code, _) = create(&mut h, 1, t0);
+        join(&mut h, 2, &code, "Ola", t0);
+        assert_eq!(h.on_disconnect(1, t0), vec![Out::Send(2, RelayFrame::HostAway)]);
+        assert_eq!(h.on_tick(t0 + HOST_AWAY_LIMIT - Duration::from_secs(1)), vec![]);
+        assert_eq!(h.on_tick(t0 + HOST_AWAY_LIMIT), vec![Out::Send(2, RelayFrame::LobbyClosed)]);
+        assert_eq!(h.lobby_count(), 0);
+    }
+
+    #[test]
+    fn a_resumed_host_stops_the_clock() {
+        let mut h = hub();
+        let t0 = Instant::now();
+        let (code, token) = create(&mut h, 1, t0);
+        h.on_disconnect(1, t0);
+        frame(&mut h, 3, ClientFrame::ResumeHost { code, host_token: token }, t0);
+        assert_eq!(h.on_tick(t0 + HOST_AWAY_LIMIT * 2), vec![]);
+        assert_eq!(h.lobby_count(), 1);
+    }
+
+    #[test]
+    fn a_host_resuming_over_a_stale_connection_replaces_it() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, token) = create(&mut h, 1, now);
+        let out = frame(&mut h, 2, ClientFrame::ResumeHost { code: code.clone(), host_token: token }, now);
+        assert_eq!(out[0], Out::Close(1));
+        assert!(matches!(out[1], Out::Send(2, RelayFrame::HostResumed { .. })));
+        // The old connection's late disconnect changes nothing.
+        assert_eq!(h.on_disconnect(1, now), vec![]);
+        assert_eq!(h.on_tick(now + HOST_AWAY_LIMIT), vec![]);
+    }
+
+    #[test]
+    fn names_are_unique_ignoring_case_and_rejoin_keeps_the_place() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        assert_eq!(
+            join(&mut h, 2, &code, "Ola", now),
+            vec![
+                Out::Send(2, RelayFrame::Joined { peer: 1, rejoined: false }),
+                Out::Send(1, RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false }),
+            ]
+        );
+        assert_eq!(join(&mut h, 3, &code, "oLA", now), vec![Out::Send(3, RelayFrame::Error(ErrorCode::NameTaken))]);
+        assert_eq!(h.on_disconnect(2, now), vec![Out::Send(1, RelayFrame::PeerAway { peer: 1 })]);
+        let out = join(&mut h, 3, &code, "oLA", now);
+        assert_eq!(out[0], Out::Send(3, RelayFrame::Joined { peer: 1, rejoined: true }));
+    }
+
+    #[test]
+    fn eight_people_fit_including_the_host() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 100, now);
+        for i in 0..7 {
+            assert!(matches!(join(&mut h, i, &code, &format!("P{i}"), now)[0], Out::Send(_, RelayFrame::Joined { .. })));
+        }
+        assert_eq!(join(&mut h, 7, &code, "Late", now), vec![Out::Send(7, RelayFrame::Error(ErrorCode::LobbyFull))]);
+    }
+
+    #[test]
+    fn codes_are_typed_loosely() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        let typed = format!(" {}-{} ", code[..3].to_lowercase(), &code[3..]);
+        assert!(matches!(join(&mut h, 2, &typed, "Ola", now)[0], Out::Send(2, RelayFrame::Joined { .. })));
+        assert_eq!(join(&mut h, 3, "ZZZ999", "Sam", now), vec![Out::Send(3, RelayFrame::Error(ErrorCode::NoSuchLobby))]);
+        assert_eq!(join(&mut h, 4, &code, "  ", now), vec![Out::Send(4, RelayFrame::Error(ErrorCode::NameInvalid))]);
+    }
+
+    #[test]
+    fn players_can_only_talk_to_the_host() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        join(&mut h, 2, &code, "Ola", now);
+        join(&mut h, 3, &code, "Sam", now);
+        let send = |to| ClientFrame::Send { to, payload: vec![7] };
+        assert_eq!(frame(&mut h, 2, send(Route::Peer(2)), now), vec![Out::Send(2, RelayFrame::Error(ErrorCode::NotHost))]);
+        assert_eq!(frame(&mut h, 2, send(Route::AllPlayers), now), vec![Out::Send(2, RelayFrame::Error(ErrorCode::NotHost))]);
+        let all = frame(&mut h, 1, send(Route::AllPlayers), now);
+        assert_eq!(all.len(), 2);
+        assert_eq!(frame(&mut h, 1, send(Route::Peer(9)), now), vec![Out::Send(1, RelayFrame::Error(ErrorCode::NoSuchPeer))]);
+        assert_eq!(frame(&mut h, 9, send(Route::Host), now), vec![Out::Send(9, RelayFrame::Error(ErrorCode::NotInLobby))]);
+    }
+
+    #[test]
+    fn kicking_frees_the_name_and_closes_the_player() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        join(&mut h, 2, &code, "Ola", now);
+        assert_eq!(frame(&mut h, 2, ClientFrame::Kick { peer: 1 }, now), vec![Out::Send(2, RelayFrame::Error(ErrorCode::NotHost))]);
+        assert_eq!(
+            frame(&mut h, 1, ClientFrame::Kick { peer: 1 }, now),
+            vec![Out::Send(1, RelayFrame::PeerLeft { peer: 1 }), Out::Send(2, RelayFrame::Kicked), Out::Close(2)]
+        );
+        assert!(matches!(join(&mut h, 3, &code, "Ola", now)[0], Out::Send(3, RelayFrame::Joined { rejoined: false, .. })));
+    }
+
+    /// DUB-18 #27 (review): a player could join with the host's name ("Jakub (host)" and "jakub").
+    #[test]
+    fn players_cannot_take_the_host_name() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        assert_eq!(join(&mut h, 2, &code, "jakub", now), vec![Out::Send(2, RelayFrame::Error(ErrorCode::NameTaken))]);
+    }
+
+    /// DUB-18 #5 (review): a player removed while away rejoined as a new player when their
+    /// connection came back, and never heard they were removed.
+    #[test]
+    fn a_player_removed_while_away_is_told_when_they_come_back() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        join(&mut h, 2, &code, "Ola", now);
+        h.on_disconnect(2, now);
+        assert_eq!(frame(&mut h, 1, ClientFrame::Kick { peer: 1 }, now), vec![Out::Send(1, RelayFrame::PeerLeft { peer: 1 })]);
+        assert_eq!(join(&mut h, 3, &code, "ola", now), vec![Out::Send(3, RelayFrame::Kicked), Out::Close(3)]);
+        // Then the name is free again.
+        assert!(matches!(join(&mut h, 4, &code, "Ola", now)[0], Out::Send(4, RelayFrame::Joined { rejoined: false, .. })));
+    }
+
+    #[test]
+    fn a_player_leaving_frees_their_name() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        join(&mut h, 2, &code, "Ola", now);
+        assert_eq!(frame(&mut h, 2, ClientFrame::Leave, now), vec![Out::Send(1, RelayFrame::PeerLeft { peer: 1 })]);
+        assert!(matches!(join(&mut h, 3, &code, "Ola", now)[0], Out::Send(3, RelayFrame::Joined { rejoined: false, .. })));
+    }
+
+    #[test]
+    fn joining_while_the_host_is_away_says_so() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        h.on_disconnect(1, now);
+        assert_eq!(join(&mut h, 2, &code, "Ola", now)[1], Out::Send(2, RelayFrame::HostAway));
+    }
+
+    #[test]
+    fn bad_bytes_get_an_error_back() {
+        let mut h = hub();
+        let now = Instant::now();
+        assert_eq!(h.on_frame(1, &[1, 99], now), vec![Out::Send(1, RelayFrame::Error(ErrorCode::Malformed))]);
+    }
+
+    #[test]
+    fn says_who_a_connection_is() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        join(&mut h, 2, &code, "Ola", now);
+        assert_eq!(h.member(1), Some(Member::Host { code: code.clone(), name: "Jakub".into() }));
+        assert_eq!(h.member(2), Some(Member::Player { code, name: "Ola".into(), device: Device::Browser }));
+        assert_eq!(h.member(3), None);
+    }
+
+    #[test]
+    fn dropping_a_player_removes_them_and_tells_the_host() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        join(&mut h, 2, &code, "Ola", now);
+        assert_eq!(
+            h.drop_member(2),
+            vec![Out::Send(1, RelayFrame::PeerLeft { peer: 1 }), Out::Send(2, RelayFrame::Kicked), Out::Close(2)]
+        );
+        assert_eq!(h.member(2), None);
+        assert_eq!(h.drop_member(1), vec![Out::Send(1, RelayFrame::LobbyClosed), Out::Close(1)]);
+        assert_eq!(h.lobby_count(), 0);
+        assert_eq!(h.drop_member(9), vec![Out::Close(9)]);
+    }
+}

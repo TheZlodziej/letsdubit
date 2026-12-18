@@ -1,0 +1,14 @@
+﻿# sherpa-onnx only ships Windows libraries built with the static C runtime (/MT),
+# so the whole app links it statically too.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# whisper-rs passes CMAKE_* variables to whisper.cpp's CMake: build it with /MT
+# as well. Only MSVC reads these.
+[env]
+CMAKE_POLICY_DEFAULT_CMP0091 = "NEW"
+CMAKE_MSVC_RUNTIME_LIBRARY = "MultiThreaded"
+CMAKE_PROJECT_INCLUDE = { value = ".cargo/whisper-msvc.cmake", relative = true }

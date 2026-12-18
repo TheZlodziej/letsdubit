@@ -1,0 +1,38 @@
+// Jakub, 17 Dec 23:20: "the Delete line should be Remove line to stay consistent. Add consitency check to the workflow
+// so this doesnt happen next time". One thing, one verb: menu labels may not name the same thing with two synonyms.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const SRC = resolve(__dirname, "../../client/ui/src");
+const SYNONYMS = [["Delete", "Remove"]];
+
+function files(dir: string): string[] {
+  return readdirSync(dir).flatMap((f) => {
+    const p = join(dir, f);
+    return statSync(p).isDirectory() ? files(p) : p.endsWith(".tsx") ? [p] : [];
+  });
+}
+
+const labels = files(SRC).flatMap((f) => [...readFileSync(f, "utf8").matchAll(/label: ["`]([^"`]+)["`]/g)].map((m) => m[1]));
+
+describe("One name for one action (DUB-32)", () => {
+  it("finds the menu labels", () => {
+    expect(labels).toContain("Merge with next line");
+  });
+
+  it("no thing is named with two verbs that mean the same", () => {
+    const clashes: string[] = [];
+    for (const group of SYNONYMS) {
+      const used = new Map<string, Set<string>>();
+      for (const l of labels) {
+        const [verb, ...rest] = l.split(" ");
+        const thing = rest.join(" ").toLowerCase();
+        if (!group.includes(verb) || !thing) continue;
+        used.set(thing, (used.get(thing) ?? new Set()).add(verb));
+      }
+      for (const [thing, verbs] of used) if (verbs.size > 1) clashes.push(`${[...verbs].join(" / ")} ${thing}`);
+    }
+    expect(clashes).toEqual([]);
+  });
+});

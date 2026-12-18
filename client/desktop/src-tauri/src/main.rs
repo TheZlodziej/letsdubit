@@ -1,0 +1,1142 @@
+//! Desktop composition root: picks the adapters (profile file, OS random,
+//! WebSocket relay, JSON codec, whisper.cpp, sherpa-onnx, HTTP download) and answers the UI's ports through Tauri commands.
+
+// Hide the extra console window on Windows release builds.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod carry_over;
+mod dto;
+mod export;
+mod local_server;
+
+use dto::{DraftDto, ProfileDto, ProjectDto, ScriptDto};
+use letsdubit_codec_json::views::{CharacterJson, LobbyJson, PartJson, PlayerJson};
+use letsdubit_codec_json::JsonCodec;
+use letsdubit_core::host::HostSession;
+use letsdubit_core::player::PlayerSession;
+use letsdubit_core::ports::{ProfileStore, ProjectStore};
+use letsdubit_core::script::{save_script, SaveScriptError, Script, ScriptError};
+use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, save_take, TakeError};
+use letsdubit_core::profile::{check_relay, new_computer_id, save_profile, Profile, SaveError};
+use letsdubit_core::clip::ClipError;
+use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
+use letsdubit_ffmpeg::Ffmpeg;
+use letsdubit_project_folder::{ClipFolder, ProjectFolder, ResultFolder};
+use letsdubit_core::game::LineInfo;
+use letsdubit_core::host::Wanted;
+use letsdubit_core::ports::Media;
+use letsdubit_system_clock::SystemClock;
+use letsdubit_core::session::Session;
+use letsdubit_os_random::OsRandom;
+use letsdubit_profile_file::ProfileFile;
+use letsdubit_protocol::Device;
+use letsdubit_relay_ws::WsConnector;
+use letsdubit_runtime::{channel, run, Handle};
+use letsdubit_core::speech::{add_own, choose, chosen, download_model, find_and_save, missing, model_bytes, models, ready, remove_model, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
+use letsdubit_http_download::Http;
+use letsdubit_sherpa::Diarization;
+use letsdubit_whisper::Whisper;
+use letsdubit_yt_dlp::YtDlp;
+use letsdubit_core::ports::VideoSource;
+use letsdubit_core::youtube::{check_part, parse_link, PartError};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+
+type Host = HostSession<JsonCodec>;
+type Player = PlayerSession<JsonCodec>;
+
+struct AppState {
+    profiles: ProfileFile,
+    host: Handle<Host>,
+    lobby: Arc<Mutex<LobbyJson>>,
+    player: Handle<Player>,
+    player_view: Arc<Mutex<PlayerJson>>,
+    /// Where projects go (Settings, Storage), kept in `projects-folder.txt`.
+    projects_root: Arc<Mutex<PathBuf>>,
+    data: PathBuf,
+    /// Projects whose playback copy is being made right now.
+    importing: Arc<Mutex<Vec<String>>>,
+    /// Set by Stop; the speech model download that is running ends.
+    speech_stop: Arc<AtomicBool>,
+    /// Projects whose download or line finding the host stopped.
+    stopping: Arc<Mutex<Vec<String>>>,
+    /// A model download is running (a second one would write the same files).
+    speech_downloading: Arc<AtomicBool>,
+    /// The project the lobby's cast is from; its clips are made from its playback copy (DUB-10).
+    party_project: Arc<Mutex<Option<String>>>,
+    /// Who plays each character of the party, for Export (DUB-13).
+    party_cast: export::Cast,
+}
+
+/// The folder the app's own programs ship in (Tauri sidecars sit next to the app's exe).
+/// A debug build also takes yt-dlp and Deno from `src-tauri/binaries` (fetched by `pnpm sidecars`).
+fn bundled(name: &str) -> Option<PathBuf> {
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    let path = std::env::current_exe().ok()?.parent()?.join(file);
+    if path.exists() {
+        return Some(path);
+    }
+    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries").join(format!("{name}-x86_64-pc-windows-msvc{}", std::env::consts::EXE_SUFFIX));
+    (cfg!(debug_assertions) && dev.exists()).then_some(dev)
+}
+
+/// FFmpeg: LETSDUBIT_FFMPEG_DIR, else the copy shipped with the app, else PATH.
+fn ffmpeg_dir() -> Option<PathBuf> {
+    match std::env::var_os("LETSDUBIT_FFMPEG_DIR") {
+        Some(d) if !d.is_empty() => Some(d.into()),
+        // Only next to the exe: the fetched copies have the target in their names.
+        _ => bundled("ffmpeg").filter(|p| p.file_stem().is_some_and(|n| n == "ffmpeg")).and_then(|p| p.parent().map(PathBuf::from)),
+    }
+}
+
+fn ffmpeg() -> Ffmpeg {
+    Ffmpeg::new(ffmpeg_dir().unwrap_or_default())
+}
+
+/// yt-dlp. The shipped copy is copied into `<data>/tools` (and kept when it's newer), so it can
+/// update itself when YouTube changes; without a shipped copy, the one on PATH.
+fn yt_dlp(data: &std::path::Path) -> YtDlp {
+    let deno = bundled("deno");
+    let Some(shipped) = bundled("yt-dlp") else { return YtDlp::new("yt-dlp", deno, ffmpeg_dir(), false) };
+    let own = data.join("tools").join(shipped.file_name().unwrap());
+    let modified = |p: &std::path::Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    if !own.exists() || modified(&shipped) > modified(&own) {
+        let _ = std::fs::create_dir_all(own.parent().unwrap());
+        if std::fs::copy(&shipped, &own).is_err() {
+            return YtDlp::new(shipped, deno, ffmpeg_dir(), false);
+        }
+    }
+    YtDlp::new(own, deno, ffmpeg_dir(), true)
+}
+
+impl AppState {
+    fn store(&self) -> ProjectFolder {
+        ProjectFolder::new(self.projects_root.lock().unwrap().clone())
+    }
+    /// The profile's name, or "Host" before there is one.
+    fn profiles_name(&self) -> String {
+        self.profiles.load().ok().flatten().map(|p| p.name).unwrap_or_else(|| "Host".into())
+    }
+    /// The speech model's files.
+    fn models(&self) -> PathBuf {
+        self.data.join("models")
+    }
+}
+
+/// Copy browser link's default base, set when building the app
+/// (LETSDUBIT_WEB_URL); Settings can change it. Debug builds default to the
+/// local web client; a release built without it links to the relay's server
+/// when the relay sits under /relay.
+const WEB_URL: &str = match option_env!("LETSDUBIT_WEB_URL") {
+    Some(url) => url,
+    None if cfg!(debug_assertions) => "http://localhost:8080",
+    None => "",
+};
+
+/// The profile with the build's link base filled in when none was saved.
+fn with_default_web(mut p: Profile) -> Profile {
+    if p.web_url.is_empty() {
+        p.web_url = WEB_URL.trim_end_matches('/').into();
+    }
+    p
+}
+
+#[tauri::command]
+fn profile_load(state: State<AppState>) -> Result<Option<ProfileDto>, String> {
+    state.profiles.load().map(|p| p.map(|p| with_default_web(p).into())).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn profile_save(state: State<AppState>, draft: DraftDto) -> Result<ProfileDto, String> {
+    match save_profile(&state.profiles, &mut OsRandom, &draft.name, &draft.relay_url, &draft.web_url, dto::theme_from(&draft.theme)) {
+        Ok(p) => {
+            let p = with_default_web(p);
+            let web = p.web_url.clone();
+            state.host.act(move |s| {
+                s.set_web_url(web);
+                vec![]
+            });
+            Ok(p.into())
+        }
+        Err(SaveError::Invalid(e)) => Err(format!("{e:?}")),
+        Err(SaveError::Io(e)) => Err(format!("Can't save your settings: {e}")),
+    }
+}
+
+#[tauri::command]
+fn profile_new_id(state: State<AppState>) -> Result<ProfileDto, String> {
+    match new_computer_id(&state.profiles, &mut OsRandom) {
+        Ok(p) => Ok(with_default_web(p).into()),
+        Err(SaveError::Invalid(e)) => Err(format!("{e:?}")),
+        Err(SaveError::Io(e)) => Err(format!("Can't save your settings: {e}")),
+    }
+}
+
+#[tauri::command]
+fn host_start(state: State<AppState>, relay: String) -> Result<(), String> {
+    let p = with_default_web(state.profiles.load().map_err(|e| e.to_string())?.ok_or("Set up a profile first")?);
+    // The relay picked in Host a party: the local server or the Online one (DUB-22).
+    let relay = check_relay(&relay).map_err(|e| format!("Not a relay address: {e:?}"))?;
+    let (roots, party) = (state.projects_root.clone(), state.party_project.clone());
+    let root_now = state.projects_root.lock().unwrap().clone();
+    state.host.act(move |s| {
+        let mut fresh = HostSession::new(p.install_id, relay, p.name, JsonCodec).with_web_url(p.web_url);
+        // The cast picked before hosting carries over (DUB-9).
+        fresh.set_lines(s.lines().to_vec());
+        fresh.set_takes(Box::new(PartyTakes { root: roots, project: party.clone() }));
+        if let Some(p) = party.lock().unwrap().as_deref() {
+            fresh.set_kept(kept_lines(&ProjectFolder::new(root_now.clone()), p));
+        }
+        fresh.set_cast(s.view().cast.into_iter().map(|c| c.character).collect());
+        for c in s.view().cast {
+            fresh.assign(&c.character.id, c.part);
+        }
+        let fx = fresh.host();
+        // Only start over when no party is running; host() is a no-op otherwise.
+        if !fx.is_empty() {
+            *s = fresh;
+        }
+        fx
+    });
+    Ok(())
+}
+
+/// Leaves the party: hosting moved elsewhere or the local server stops under it (DUB-25).
+#[tauri::command]
+async fn host_leave(state: State<'_, AppState>) -> Result<(), String> {
+    state.host.leave(Duration::from_secs(2)).await;
+    Ok(())
+}
+
+/// New code (DUB-25): leaves the lobby, then hosts it again on the same server.
+#[tauri::command]
+async fn host_new_code(state: State<'_, AppState>, relay: String) -> Result<(), String> {
+    state.host.leave(Duration::from_secs(2)).await;
+    host_start(state, relay)
+}
+
+#[tauri::command]
+fn host_remove(state: State<AppState>, peer: u32) {
+    state.host.act(move |s| s.remove(peer));
+}
+
+/// The picked project's characters (DUB-9), and its lines for the clips (DUB-10).
+#[tauri::command]
+fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>, project: Option<String>) {
+    let lines: Vec<LineInfo> = project
+        .as_deref()
+        .and_then(|p| state.store().load_script(p).ok())
+        .map(|sc| {
+            sc.lines
+                .into_iter()
+                .filter_map(|l| Some(LineInfo { id: l.id, character: l.character?, start_ms: l.start_ms, end_ms: l.end_ms, text: l.text }))
+                .collect()
+        })
+        .unwrap_or_default();
+    let kept = project.as_deref().map(|p| kept_lines(&state.store(), p)).unwrap_or_default();
+    *state.party_project.lock().unwrap() = project;
+    state.host.act(move |s| {
+        s.set_lines(lines);
+        s.set_kept(kept);
+        s.set_cast(cast.into_iter().map(Into::into).collect())
+    });
+}
+
+/// Recording starts for everyone (DUB-12).
+#[tauri::command]
+fn host_start_recording(state: State<AppState>) {
+    state.host.act(|s| s.start_recording());
+}
+
+/// The host left Record: recording ends for everyone (DUB-26).
+#[tauri::command]
+fn host_end_recording(state: State<AppState>) {
+    state.host.act(|s| s.stop_recording());
+}
+
+/// The lines of the party's project that have a kept take (DUB-12).
+fn kept_lines(store: &ProjectFolder, project: &str) -> Vec<String> {
+    script_of(store, project)
+        .and_then(|sc| line_takes(store, project, &sc).map_err(TakeError::Io))
+        .map(|t| t.into_iter().filter(|l| l.state == letsdubit_core::take::LineState::Kept).map(|l| l.line).collect())
+        .unwrap_or_default()
+}
+
+/// Takes from players become kept takes of the party's project (DUB-12).
+struct PartyTakes {
+    root: Arc<Mutex<PathBuf>>,
+    project: Arc<Mutex<Option<String>>>,
+}
+
+impl letsdubit_core::ports::TakeSink for PartyTakes {
+    fn take(&self, line: &str, start_ms: u64, wav: &[u8]) -> std::io::Result<()> {
+        let id = self.project.lock().unwrap().clone().ok_or_else(|| std::io::Error::other("no party project"))?;
+        let store = ProjectFolder::new(self.root.lock().unwrap().clone());
+        let (samples, rate) = letsdubit_core::wav::mono16(wav)?;
+        let fail = |e: TakeError| std::io::Error::other(format!("{e:?}"));
+        let sc = script_of(&store, &id).map_err(fail)?;
+        save_take(&store, &id, &sc, line, start_ms, &samples, rate).map_err(fail)?;
+        keep_take(&store, &id, &sc, line).map_err(fail)?;
+        Ok(())
+    }
+}
+
+/// The clips the host sent this party: each line, its lead, and the file (DUB-10).
+#[tauri::command]
+fn player_clips(state: State<AppState>) -> Vec<serde_json::Value> {
+    let dir = state.data.join("clips");
+    let Ok(read) = std::fs::read_dir(&dir) else { return vec![] };
+    read.filter_map(|e| e.ok())
+        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+        .filter_map(|e| {
+            let v: serde_json::Value = serde_json::from_slice(&std::fs::read(e.path()).ok()?).ok()?;
+            let video = e.path().with_extension("mp4");
+            video.exists().then(|| {
+                serde_json::json!({
+                    "line": { "id": v["id"], "character": v["character"], "startMs": v["startMs"], "endMs": v["endMs"], "text": v["text"] },
+                    "leadMs": v["leadMs"],
+                    "url": video.to_string_lossy(),
+                })
+            })
+        })
+        .collect()
+}
+
+/// A kept take goes to the host (DUB-12): the body is the samples (32-bit
+/// floats, little-endian); the headers say which line, where it starts and the rate.
+#[tauri::command]
+fn player_send_take(state: State<AppState>, request: tauri::ipc::Request) -> Result<(), String> {
+    let header = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).map(str::to_string).ok_or(format!("Couldn't send the take: no {k}"));
+    let line = header("line")?;
+    let start_ms: u64 = header("start-ms")?.parse().map_err(|_| "Couldn't send the take: bad start".to_string())?;
+    let rate: u32 = header("rate")?.parse().map_err(|_| "Couldn't send the take: bad rate".to_string())?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Couldn't send the take: no sound".into()) };
+    let samples: Vec<f32> = bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    let wav = letsdubit_core::wav::encode_mono16(&samples, rate);
+    state.player.act(move |s| s.send_take(&line, start_ms, wav));
+    Ok(())
+}
+
+/// A clip starts this long before its line and ends this long after it (DUB-10).
+const CLIP_LEAD_MS: u64 = 2000;
+const CLIP_TAIL_MS: u64 = 1000;
+
+/// Makes the clips players are waiting for and hands them to the host session.
+/// Each batch is the full list still wanted; a clip already being made is not
+/// made twice.
+fn clip_maker(jobs: std::sync::mpsc::Receiver<Vec<Wanted>>, host: Handle<Host>, root: Arc<Mutex<PathBuf>>, project: Arc<Mutex<Option<String>>>) {
+    let mut made: Vec<(String, String)> = Vec::new();
+    while let Ok(mut batch) = jobs.recv() {
+        // Only the newest list matters.
+        while let Ok(newer) = jobs.try_recv() {
+            batch = newer;
+        }
+        made.retain(|k| batch.iter().any(|w| (&w.player, &w.line.id) == (&k.0, &k.1)));
+        let Some(id) = project.lock().unwrap().clone() else { continue };
+        let store = ProjectFolder::new(root.lock().unwrap().clone());
+        for w in batch {
+            let key = (w.player.clone(), w.line.id.clone());
+            if made.contains(&key) {
+                continue;
+            }
+            made.push(key);
+            let from = w.line.start_ms.saturating_sub(CLIP_LEAD_MS);
+            let dir = store.folder_of(&id).join("clips");
+            let out = dir.join(format!("{}.mp4", w.line.id));
+            let bytes = (if out.exists() { Ok(()) } else { std::fs::create_dir_all(&dir).and_then(|_| ffmpeg().clip(&store.proxy_path(&id), &out, from, w.line.end_ms + CLIP_TAIL_MS)) })
+                .and_then(|_| std::fs::read(&out));
+            let (player, line, lead) = (w.player, w.line.id, w.line.start_ms - from);
+            match bytes {
+                Ok(b) => host.act(move |s| s.send_clip(&player, &line, lead, b)),
+                Err(e) => {
+                    eprintln!("can't make the clip of line {line}: {e}");
+                    let _ = std::fs::remove_file(&out);
+                    host.act(move |s| {
+                        s.clip_failed(&line);
+                        vec![]
+                    })
+                }
+            };
+        }
+    }
+}
+
+/// Gives a character to someone (DUB-9).
+#[tauri::command]
+fn host_assign(state: State<AppState>, id: String, part: PartJson) {
+    state.host.act(move |s| s.assign(&id, part.into()));
+}
+
+#[tauri::command]
+fn host_view(state: State<AppState>) -> LobbyJson {
+    state.lobby.lock().unwrap().clone()
+}
+
+#[tauri::command]
+/// Joins through the party server the player typed (DUB-24).
+fn player_join(state: State<AppState>, code: String, name: String, relay: String) -> Result<(), String> {
+    let relay = check_relay(&relay).map_err(|e| format!("Not a relay address: {e:?}"))?;
+    // Clips are for one party (DUB-10).
+    let _ = std::fs::remove_dir_all(state.data.join("clips"));
+    let _ = std::fs::remove_dir_all(state.data.join("result"));
+    state.player.act(move |s| s.start(relay, code, name));
+    Ok(())
+}
+
+#[tauri::command]
+async fn player_leave(state: State<'_, AppState>) -> Result<(), String> {
+    state.player.leave(Duration::from_secs(2)).await;
+    Ok(())
+}
+
+#[tauri::command]
+fn player_mic(state: State<AppState>, ready: bool) {
+    state.player.act(move |s| s.set_mic_ready(ready));
+}
+
+#[tauri::command]
+fn player_view(state: State<AppState>) -> PlayerJson {
+    state.player_view.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn projects_list(state: State<AppState>) -> Result<Vec<ProjectDto>, String> {
+    let running = state.importing.lock().unwrap().clone();
+    let list = list_projects(&state.store(), &running).map_err(|e| format!("Can't read the projects folder: {e}"))?;
+    let store = state.store();
+    Ok(list
+        .iter()
+        .map(|p| {
+            let row = ProjectDto::new(p, None);
+            match p.state {
+                ProjectState::Ready => store.load_script(&p.id).map(|s| row.with_counts(&s)).unwrap_or_else(|_| ProjectDto::new(p, None)),
+                _ => row,
+            }
+        })
+        .collect())
+}
+
+/// What to show when a script can't be saved. Lines count from 1, in the order the editor lists them.
+fn script_message(e: ScriptError, s: &Script) -> String {
+    let who = |i: usize| s.characters.get(i).map(|c| c.name.trim().to_string()).unwrap_or_default();
+    match e {
+        ScriptError::TooManyCharacters => "A project can have up to 40 characters".into(),
+        ScriptError::NameEmpty(i) => format!("Character {} needs a name", i + 1),
+        ScriptError::NameTooLong(i) => format!("{}: use 40 letters or fewer", who(i)),
+        ScriptError::NameControl(i) => format!("{}: use one line, without tabs", who(i)),
+        ScriptError::NameTaken(i) => format!("Two characters are called {}", who(i)),
+        ScriptError::Colour(i) => format!("{} needs a colour", who(i)),
+        ScriptError::SameId => "Two items have the same id. Close the editor and open the project again.".into(),
+        ScriptError::UnknownCharacter(i) => format!("Line {} names a character that was removed", i + 1),
+        ScriptError::TooShort(i) => format!("Line {}: Out must be at least 0.2 s after In", i + 1),
+        ScriptError::PastEnd(i) => format!("Line {} ends after the video does", i + 1),
+        ScriptError::TextTooLong(i) => format!("Line {}: use 500 letters or fewer", i + 1),
+    }
+}
+
+/// A small picture from the start of the project's video (made the first time).
+#[tauri::command]
+async fn project_picture_path(state: State<'_, AppState>, id: String) -> Result<String, String> {
+    let store = state.store();
+    let running = state.importing.lock().unwrap().clone();
+    let p = list_projects(&store, &running).map_err(|e| e.to_string())?.into_iter().find(|p| p.id == id && matches!(p.state, ProjectState::Ready | ProjectState::Finding)).ok_or("Not ready")?;
+    tauri::async_runtime::spawn_blocking(move || project_picture(&store, &ffmpeg(), &p))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(|p| p.display().to_string())
+        .map_err(|e| format!("Can't take a picture: {e}"))
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PreviewDto {
+    length_ms: u64,
+    picture: Option<String>,
+}
+
+/// A look at a video picked in New project. Errors when it can't be read.
+#[tauri::command]
+async fn video_preview(app: tauri::AppHandle, state: State<'_, AppState>, path: String) -> Result<PreviewDto, String> {
+    let dir = state.data.join("previews");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let _ = app.asset_protocol_scope().allow_directory(&dir, false);
+    let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let out = dir.join(format!("{n}.jpg"));
+    tauri::async_runtime::spawn_blocking(move || {
+        // Only the newest preview is kept.
+        if let Ok(old) = std::fs::read_dir(out.parent().unwrap()) {
+            for f in old.flatten() {
+                let _ = std::fs::remove_file(f.path());
+            }
+        }
+        preview_video(&ffmpeg(), std::path::Path::new(&path), &out)
+            .map(|(length_ms, pic)| PreviewDto { length_ms, picture: pic.then(|| out.display().to_string()) })
+            .ok_or_else(|| "Can't read this video".to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// How loud the video is, 50 bytes per second (made the first time).
+#[tauri::command]
+async fn project_waveform_bytes(state: State<'_, AppState>, id: String) -> Result<tauri::ipc::Response, String> {
+    let store = state.store();
+    let bytes = tauri::async_runtime::spawn_blocking(move || project_waveform(&store, &ffmpeg(), &id).and_then(std::fs::read))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("Can't read the sound: {e}"))?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// The project's characters and lines.
+#[tauri::command]
+fn project_script(state: State<AppState>, id: String) -> Result<ScriptDto, String> {
+    state.store().load_script(&id).map(|s| ScriptDto::from(&s)).map_err(|e| format!("Can't read the lines: {e}"))
+}
+
+#[tauri::command]
+fn project_script_save(state: State<AppState>, id: String, script: ScriptDto) -> Result<ScriptDto, String> {
+    if state.importing.lock().unwrap().contains(&id) {
+        return Err("Save once the playback copy is made".into());
+    }
+    let script = Script::from(script);
+    match save_script(&state.store(), &SystemClock, &id, &script) {
+        Ok(s) => Ok(ScriptDto::from(&s)),
+        Err(SaveScriptError::Script(e)) => Err(script_message(e, &script)),
+        Err(SaveScriptError::Gone) => Err("That project is gone".into()),
+        Err(SaveScriptError::NotReady) => Err("Save once the playback copy is made".into()),
+        Err(SaveScriptError::Io(e)) => Err(format!("Can't save the lines: {e}")),
+    }
+}
+
+type TakesResult = Result<Vec<dto::LineTakeDto>, String>;
+
+fn takes_answer(r: Result<Vec<letsdubit_core::take::LineTake>, TakeError>) -> TakesResult {
+    match r {
+        Ok(v) => Ok(v.iter().map(dto::LineTakeDto::from).collect()),
+        Err(TakeError::NoSuchLine) => Err("That line is gone. Open Dub alone again.".into()),
+        Err(TakeError::NoTake) => Err("Record the line first".into()),
+        Err(TakeError::Io(e)) => Err(format!("Couldn't save the take: {e}")),
+    }
+}
+
+fn script_of(store: &ProjectFolder, id: &str) -> Result<Script, TakeError> {
+    store.load_script(id).map_err(TakeError::Io)
+}
+
+/// Starts the project's dubbing over: no takes from before (DUB-29).
+#[tauri::command]
+fn takes_clear(state: State<AppState>, project: String) -> Result<(), String> {
+    letsdubit_core::take::start_over(&state.store(), &project).map_err(|e| format!("Couldn't start over: {e}"))
+}
+
+/// Every line of the project with its take, in time order (DUB-11).
+#[tauri::command]
+fn takes_list(state: State<AppState>, project: String) -> TakesResult {
+    let store = state.store();
+    takes_answer(script_of(&store, &project).and_then(|s| line_takes(&store, &project, &s).map_err(TakeError::Io)))
+}
+
+/// A new recording for a line: the body is the samples (32-bit floats, little-endian);
+/// the headers say which project and line, where in the video it began and its rate.
+#[tauri::command]
+fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResult {
+    let header = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).map(str::to_string).ok_or(format!("Couldn't save the take: no {k}"));
+    let (project, line) = (header("project")?, header("line")?);
+    let start_ms: u64 = header("start-ms")?.parse().map_err(|_| "Couldn't save the take: bad start".to_string())?;
+    let rate: u32 = header("rate")?.parse().map_err(|_| "Couldn't save the take: bad rate".to_string())?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Couldn't save the take: no sound".into()) };
+    let samples: Vec<f32> = bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    let store = state.store();
+    takes_answer(script_of(&store, &project).and_then(|s| save_take(&store, &project, &s, &line, start_ms, &samples, rate)))
+}
+
+#[tauri::command]
+fn take_keep(state: State<AppState>, project: String, line: String) -> TakesResult {
+    let store = state.store();
+    let answer = takes_answer(script_of(&store, &project).and_then(|s| keep_take(&store, &project, &s, &line)));
+    // The host's own takes count in everyone's progress (DUB-12).
+    if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
+        let kept = kept_lines(&store, &project);
+        state.host.act(move |s| s.set_kept(kept));
+    }
+    answer
+}
+
+#[tauri::command]
+fn take_move(state: State<AppState>, project: String, line: String, offset_ms: i64) -> TakesResult {
+    let store = state.store();
+    takes_answer(script_of(&store, &project).and_then(|s| move_take(&store, &project, &s, &line, offset_ms)))
+}
+
+#[tauri::command]
+fn take_later(state: State<AppState>, project: String, line: String, on: bool) -> TakesResult {
+    let store = state.store();
+    takes_answer(script_of(&store, &project).and_then(|s| leave_for_later(&store, &project, &s, &line, on)))
+}
+
+/// The take's loudness, for its waveform (DUB-26).
+#[tauri::command]
+async fn take_waveform(state: State<'_, AppState>, project: String, line: String) -> Result<tauri::ipc::Response, String> {
+    let path = state.store().take_path(&project, &line).map_err(|e| e.to_string())?;
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        letsdubit_core::wav::read_mono16(&path).map(|(s, rate)| letsdubit_core::wav::peaks(&s, rate, letsdubit_core::project::WAVEFORM_PER_SECOND))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// Where the line's take is on disk, for the player.
+#[tauri::command]
+fn take_path(state: State<AppState>, project: String, line: String) -> Result<String, String> {
+    let path = state.store().take_path(&project, &line).map_err(|e| e.to_string())?;
+    if path.exists() { Ok(path.display().to_string()) } else { Err("Record the line first".into()) }
+}
+
+/// Makes the playback copy, then finds the characters and lines, on its own
+/// thread, sending `project` events.
+fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mutex<Vec<String>>>, stopping: Arc<Mutex<Vec<String>>>, data: PathBuf, p: Project, hints: Hints) {
+    importing.lock().unwrap().push(p.id.clone());
+    stopping.lock().unwrap().retain(|id| *id != p.id);
+    let models = data.join("models");
+    let id = p.id.clone();
+    let go_on = move || !stopping.lock().unwrap().contains(&id);
+    std::thread::spawn(move || {
+        // A project from a link downloads its part first.
+        let p = if needs_download(&p) {
+            let downloading = Project { state: ProjectState::Downloading, ..p.clone() };
+            let mut last = None;
+            let got = download_link(&store, &yt_dlp(&data), &SystemClock, p.clone(), &mut |n| {
+                if last != Some(n) {
+                    last = Some(n);
+                    let _ = app.emit("project", ProjectDto::new(&downloading, Some(n)));
+                }
+                go_on()
+            });
+            match got {
+                Ok(p) => p,
+                Err(e) => {
+                    importing.lock().unwrap().retain(|id| *id != p.id);
+                    let failed = Project { state: ProjectState::Unfinished, ..p };
+                    let _ = app.emit("project", ProjectDto::new(&failed, None).with_error(Some(match e.kind() {
+                        std::io::ErrorKind::Interrupted => "Stopped".to_string(),
+                        std::io::ErrorKind::NotFound => "yt-dlp is missing. Run `pnpm sidecars`, or install yt-dlp, then try again.".to_string(),
+                        _ => format!("Can't download it: {e}"),
+                    })));
+                    return;
+                }
+            }
+        } else {
+            p
+        };
+        let row = p.clone();
+        let mut last = None;
+        let done = finish_import(&store, &ffmpeg(), &SystemClock, p, &mut |n| {
+            if last != Some(n) {
+                last = Some(n);
+                let _ = app.emit("project", ProjectDto::new(&row, Some(n)));
+            }
+        });
+        let mut error = None;
+        let p = match done {
+            Ok(p) if p.state == ProjectState::Ready => {
+                let finding = Project { state: ProjectState::Finding, ..p.clone() };
+                let mut last = None;
+                let stt = Whisper::new(whisper_model(&models));
+                let voices = Diarization::new(segmentation_model(&models), voice_model(&models));
+                let found = find_and_save(&store, &ffmpeg(), &stt, &voices, &SystemClock, &models, p.clone(), &hints, &mut |step, n| {
+                    if last != Some((step, n)) {
+                        last = Some((step, n));
+                        let _ = app.emit("project", ProjectDto::new(&finding, Some(n)).with_step(step_name(step)));
+                    }
+                    go_on()
+                });
+                match found {
+                    Ok(p) => p,
+                    Err(e) => {
+                        error = Some(detect_message(e));
+                        Project { state: ProjectState::Unfinished, ..p }
+                    }
+                }
+            }
+            Ok(p) => p,
+            Err(_) => Project { state: ProjectState::Unfinished, ..row.clone() },
+        };
+        importing.lock().unwrap().retain(|id| *id != row.id);
+        let mut done = ProjectDto::new(&p, None).with_error(error);
+        if p.state == ProjectState::Ready {
+            if let Ok(s) = store.load_script(&p.id) {
+                done = done.with_counts(&s);
+            }
+        }
+        let _ = app.emit("project", done);
+    });
+}
+
+fn detect_message(e: DetectError) -> String {
+    match e {
+        DetectError::Stopped => "Stopped".into(),
+        DetectError::NotReady => "The playback copy is missing".into(),
+        DetectError::NoModel => "Download the speech model first (Settings, Speech model)".into(),
+        DetectError::Io(e) => format!("Can't find lines: {e}"),
+    }
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn project_create(app: AppHandle, state: State<AppState>, path: String, name: Option<String>, characters: Option<u32>, language: Option<String>, from_ms: Option<u64>, to_ms: Option<u64>, skip: Option<bool>) -> Result<ProjectDto, String> {
+    let skip = skip.unwrap_or(false);
+    if !skip && !ready(&state.models()) {
+        return Err("Download the speech model first".into());
+    }
+    let store = state.store();
+    // The part to keep; the end is checked against the video once it's copied in.
+    let part = (from_ms.is_some() || to_ms.is_some()).then(|| (from_ms.unwrap_or(0), to_ms.unwrap_or(u64::MAX)));
+    let p = match start_import_part(&store, &ffmpeg(), &SystemClock, &mut OsRandom, std::path::Path::new(&path), name.as_deref(), part) {
+        Ok(p) => p,
+        Err(ImportError::MediaMissing) => return Err("FFmpeg is missing. Install it, then try again.".into()),
+        Err(ImportError::Name(e)) => return Err(name_message(e).into()),
+        Err(ImportError::Io(e)) => return Err(format!("Can't create the project: {e}")),
+    };
+    let row = ProjectDto::new(&p, Some(0));
+    import_in_background(app, store, state.importing.clone(), state.stopping.clone(), state.data.clone(), p, Hints { characters, language, skip });
+    Ok(row)
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LinkDto {
+    url: String,
+    title: String,
+    length_ms: u64,
+    picture_url: Option<String>,
+    heights: Vec<u32>,
+}
+
+/// The text on the clipboard, for New project's Paste button (the webview won't read it).
+#[tauri::command]
+fn clipboard_text() -> Result<String, String> {
+    arboard::Clipboard::new().and_then(|mut c| c.get_text()).map_err(|_| "The clipboard has no text".to_string())
+}
+
+/// Looks up a pasted link: only YouTube video links are taken.
+#[tauri::command]
+async fn link_look(state: State<'_, AppState>, text: String) -> Result<LinkDto, String> {
+    let url = parse_link(&text).ok_or("Paste a link to a YouTube video")?;
+    let data = state.data.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let info = yt_dlp(&data).look(&url).map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => "yt-dlp is missing. Run `pnpm sidecars`, or install yt-dlp, then try again.".to_string(),
+            _ => format!("Can't open that video: {e}"),
+        })?;
+        Ok(LinkDto { url, title: info.title, length_ms: info.length_ms, picture_url: info.picture, heights: info.heights })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// New project from a link: downloads From to To (in ms, `None` = start, end) at most
+/// `max_height` high (`None`: the best), then as `project_create`.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn project_create_link(app: AppHandle, state: State<AppState>, url: String, length_ms: u64, from_ms: Option<u64>, to_ms: Option<u64>, max_height: Option<u32>, name: String, characters: Option<u32>, language: Option<String>, skip: Option<bool>) -> Result<ProjectDto, String> {
+    let skip = skip.unwrap_or(false);
+    if !skip && !ready(&state.models()) {
+        return Err("Download the speech model first".into());
+    }
+    let url = parse_link(&url).ok_or("Paste a link to a YouTube video")?;
+    let (from_ms, to_ms) = check_part(from_ms, to_ms, length_ms).map_err(|e| match e {
+        PartError::FromPastEnd => "From is past the end of the video",
+        PartError::ToPastEnd => "To is past the end of the video",
+        PartError::TooShort => "To must be at least 1 second after From",
+    })?;
+    let store = state.store();
+    let p = match start_link_import(&store, &ffmpeg(), &SystemClock, &mut OsRandom, Link { url, from_ms, to_ms, max_height }, &name) {
+        Ok(p) => p,
+        Err(ImportError::MediaMissing) => return Err("FFmpeg is missing. Install it, then try again.".into()),
+        Err(ImportError::Name(e)) => return Err(name_message(e).into()),
+        Err(ImportError::Io(e)) => return Err(format!("Can't create the project: {e}")),
+    };
+    let row = ProjectDto::new(&p, Some(0));
+    import_in_background(app, store, state.importing.clone(), state.stopping.clone(), state.data.clone(), p, Hints { characters, language, skip });
+    Ok(row)
+}
+
+/// Makes the playback copy again from `parts` of the whole video ([from, to] ms) and moves the
+/// lines with it. The row shows the progress; the result comes as a "project" event.
+#[tauri::command]
+fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<[u64; 2]>) -> Result<ProjectDto, String> {
+    if state.importing.lock().unwrap().contains(&id) {
+        return Err("The playback copy is already being made".into());
+    }
+    let store = state.store();
+    let p = store.list().map_err(|e| format!("Can't read the project: {e}"))?.into_iter().find(|p| p.id == id).ok_or("That project is gone")?;
+    let copying = Project { state: ProjectState::Copying, ..p.clone() };
+    state.importing.lock().unwrap().push(id.clone());
+    let importing = state.importing.clone();
+    let parts: Vec<(u64, u64)> = parts.into_iter().map(|[a, b]| (a, b)).collect();
+    let row = ProjectDto::new(&copying, Some(0));
+    std::thread::spawn(move || {
+        let mut last = None;
+        let done = recut(&store, &ffmpeg(), &SystemClock, &id, &parts, &mut |n| {
+            if last != Some(n) {
+                last = Some(n);
+                let _ = app.emit("project", ProjectDto::new(&copying, Some(n)));
+            }
+        });
+        importing.lock().unwrap().retain(|r| *r != id);
+        let (p, error) = match done {
+            Ok(p) => (p, None),
+            Err(e) => (p, Some(match e {
+                RecutError::Parts(ClipError::Empty) => "Keep at least one part".to_string(),
+                RecutError::Parts(ClipError::PastEnd) => "A part starts past the end of the video".to_string(),
+                RecutError::Parts(ClipError::TooShort) => "Each part must be at least 1 second long".to_string(),
+                RecutError::VideoMissing => "The project's copy of the video is missing".to_string(),
+                RecutError::Gone => "That project is gone".to_string(),
+                RecutError::Io(e) => format!("Can't cut the video: {e}"),
+            })),
+        };
+        let mut out = ProjectDto::new(&p, None).with_error(error);
+        if let Ok(s) = store.load_script(&p.id) {
+            out = out.with_counts(&s);
+        }
+        let _ = app.emit("project", out);
+    });
+    Ok(row)
+}
+
+#[tauri::command]
+fn project_retry(app: AppHandle, state: State<AppState>, id: String) -> Result<ProjectDto, String> {
+    let store = state.store();
+    let running = state.importing.lock().unwrap().clone();
+    let p = match retry_import(&store, &ffmpeg(), &running, &id) {
+        Ok(p) => p,
+        Err(RetryError::MediaMissing) => return Err("FFmpeg is missing. Install it, then try again.".into()),
+        Err(RetryError::Running) => return Err("The playback copy is already being made".into()),
+        Err(RetryError::Gone) => return Err("That project is gone".into()),
+        Err(RetryError::Io(e)) => return Err(format!("Can't read the project: {e}")),
+    };
+    if !ready(&state.models()) {
+        return Err("Download the speech model first".into());
+    }
+    let row = ProjectDto::new(&p, Some(0));
+    import_in_background(app, store, state.importing.clone(), state.stopping.clone(), state.data.clone(), p, Hints::default());
+    Ok(row)
+}
+
+/// Stops a project's download or line finding; it ends up Unfinished, to try again or delete.
+#[tauri::command]
+fn project_stop(state: State<AppState>, id: String) {
+    if state.importing.lock().unwrap().contains(&id) {
+        state.stopping.lock().unwrap().push(id);
+    }
+}
+
+#[tauri::command]
+fn project_remove(state: State<AppState>, id: String) -> Result<(), String> {
+    if state.importing.lock().unwrap().contains(&id) {
+        return Err("Wait for the playback copy to finish".into());
+    }
+    remove_project(&state.store(), &id).map_err(|e| format!("Can't remove the project: {e}"))
+}
+
+fn name_message(e: ProjectNameError) -> &'static str {
+    match e {
+        ProjectNameError::Empty => "Type a name",
+        ProjectNameError::TooLong => "Use 80 characters or fewer",
+        ProjectNameError::Control => "Use one line, without tabs",
+    }
+}
+
+#[tauri::command]
+fn project_rename(state: State<AppState>, id: String, name: String) -> Result<ProjectDto, String> {
+    let running = state.importing.lock().unwrap().clone();
+    if running.contains(&id) {
+        return Err("Rename it once the playback copy is made".into());
+    }
+    match rename_project(&state.store(), &SystemClock, &id, &name) {
+        Ok(p) => Ok(ProjectDto::new(&list_projects(&state.store(), &running).ok().and_then(|l| l.into_iter().find(|x| x.id == p.id)).unwrap_or(p), None)),
+        Err(RenameError::Name(e)) => Err(name_message(e).into()),
+        Err(RenameError::Gone) => Err("That project is gone".into()),
+        Err(RenameError::Io(e)) => Err(format!("Can't rename the project: {e}")),
+    }
+}
+
+#[tauri::command]
+fn project_reveal(state: State<AppState>, id: String) -> Result<(), String> {
+    letsdubit_project_folder::reveal(&state.store().folder_of(&id)).map_err(|e| format!("Can't show the folder: {e}"))
+}
+
+/// The playback copy, for the editor's player.
+#[tauri::command]
+fn project_video(state: State<AppState>, id: String) -> Result<String, String> {
+    let path = letsdubit_core::ports::ProjectStore::proxy_path(&state.store(), &id);
+    if path.exists() { Ok(path.display().to_string()) } else { Err("The playback copy is missing. Try again from Projects.".into()) }
+}
+
+#[tauri::command]
+fn projects_folder(state: State<AppState>) -> String {
+    state.projects_root.lock().unwrap().display().to_string()
+}
+
+#[tauri::command]
+fn projects_set_folder(app: AppHandle, state: State<AppState>, path: String) -> Result<String, String> {
+    let dir = PathBuf::from(&path);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Can't use that folder: {e}"))?;
+    std::fs::write(state.data.join("projects-folder.txt"), &path).map_err(|e| format!("Can't save the folder: {e}"))?;
+    let _ = app.asset_protocol_scope().allow_directory(&dir, true);
+    *state.projects_root.lock().unwrap() = dir;
+    Ok(path)
+}
+
+#[derive(serde::Serialize)]
+struct SpeechModelInfoDto {
+    id: String,
+    name: String,
+    about: String,
+    bytes: u64,
+    ready: bool,
+    own: bool,
+}
+
+#[derive(serde::Serialize)]
+struct SpeechModelDto {
+    /// The chosen model and the voice files are here.
+    ready: bool,
+    /// What is left to download, or the whole model once it's here.
+    bytes: u64,
+    chosen: Option<String>,
+    models: Vec<SpeechModelInfoDto>,
+}
+
+#[tauri::command]
+fn speech_model(state: State<AppState>) -> SpeechModelDto {
+    let dir = state.models();
+    let left: u64 = missing(&dir).iter().map(|f| f.bytes).sum();
+    SpeechModelDto {
+        ready: ready(&dir),
+        bytes: if left == 0 { model_bytes(&dir) } else { left },
+        chosen: chosen(&dir),
+        // None picked yet: Settings and New project list them to pick from.
+        models: models(&dir)
+            .into_iter()
+            .map(|m| SpeechModelInfoDto { id: m.id, name: m.name, about: m.about, bytes: m.bytes, ready: m.ready, own: m.own })
+            .collect(),
+    }
+}
+
+/// Makes `id` the model new projects use (not while one downloads).
+#[tauri::command]
+fn speech_model_choose(state: State<AppState>, id: String) -> Result<(), String> {
+    if state.speech_downloading.load(Ordering::SeqCst) {
+        return Err("Stop the download first".into());
+    }
+    choose(&state.models(), &id).map_err(|e| e.to_string())
+}
+
+/// Copies a model file in and makes it the one in use.
+#[tauri::command]
+async fn speech_model_add(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    if state.speech_downloading.load(Ordering::SeqCst) {
+        return Err("Stop the download first".into());
+    }
+    let dir = state.models();
+    tauri::async_runtime::spawn_blocking(move || add_own(&dir, std::path::Path::new(&path)).and_then(|id| choose(&dir, &id)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn speech_model_download(state: State<'_, AppState>, progress: Channel<u8>) -> Result<(), String> {
+    let (dir, stop, running) = (state.models(), state.speech_stop.clone(), state.speech_downloading.clone());
+    if running.swap(true, Ordering::SeqCst) {
+        return Err("The model is already downloading".into());
+    }
+    stop.store(false, Ordering::Relaxed);
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        std::fs::create_dir_all(&dir)?;
+        download_model(&Http, &dir, &mut |n| {
+            let _ = progress.send(n);
+            !stop.load(Ordering::Relaxed)
+        })
+    })
+    .await;
+    running.store(false, Ordering::SeqCst);
+    done
+    .map_err(|e| e.to_string())?
+    .map_err(|e| if e.kind() == std::io::ErrorKind::Interrupted { "Stopped".into() } else { e.to_string() })
+}
+
+fn step_name(s: Step) -> &'static str {
+    match s {
+        Step::Sound => "sound",
+        Step::Words => "words",
+        Step::Voices => "voices",
+        Step::Group => "group",
+    }
+}
+
+/// Removes the downloaded model, unless it's downloading or a project is being made.
+#[tauri::command]
+fn speech_model_remove(state: State<AppState>, id: String) -> Result<(), String> {
+    if state.speech_downloading.load(Ordering::SeqCst) {
+        return Err("Stop the download first".into());
+    }
+    if !state.importing.lock().unwrap().is_empty() {
+        return Err("Wait until the projects being made are ready".into());
+    }
+    remove_model(&state.models(), &id).map_err(|e| format!("Can't remove the model: {e}"))
+}
+
+#[tauri::command]
+fn speech_stop(state: State<AppState>) {
+    state.speech_stop.store(true, Ordering::Relaxed);
+}
+
+/// Runs a session; keeps its latest view for `*_view` and emits it as `event`.
+fn spawn<S: Session + Send + 'static, V: serde::Serialize + Clone + Send + 'static>(
+    app: &AppHandle,
+    session: S,
+    event: &'static str,
+    view: impl Fn(&S) -> V + Send + 'static,
+) -> (Handle<S>, Arc<Mutex<V>>) {
+    let shared = Arc::new(Mutex::new(view(&session)));
+    let (handle, cmds) = channel();
+    let (app, keep) = (app.clone(), shared.clone());
+    tauri::async_runtime::spawn(run(WsConnector, session, cmds, move |s: &S| {
+        let v = view(s);
+        *keep.lock().unwrap() = v.clone();
+        let _ = app.emit(event, v);
+    }));
+    (handle, shared)
+}
+
+fn main() {
+    // A playback copy in progress must stop when the app closes.
+    if let Err(e) = letsdubit_ffmpeg::end_with_app() {
+        eprintln!("can't tie FFmpeg to the app: {e}");
+    }
+    // DUB-23: bring the data kept under the app's old name along (the profile and
+    // projects, and the webview's saved settings). Test runs set their own folder.
+    if std::env::var_os("LETSDUBIT_DATA_DIR").is_none() {
+        for base in ["APPDATA", "LOCALAPPDATA"] {
+            if let Some(dir) = std::env::var_os(base) {
+                if let Err(e) = carry_over::carry_over(std::path::Path::new(&dir)) {
+                    eprintln!("can't move the old {base} folder: {e}");
+                }
+            }
+        }
+    }
+    let app = tauri::Builder::default()
+        .setup(|app| {
+            // LETSDUBIT_DATA_DIR keeps test runs away from your own profile.
+            let data = match std::env::var_os("LETSDUBIT_DATA_DIR") {
+                Some(dir) => dir.into(),
+                None => app.path().app_data_dir()?,
+            };
+            let projects_root = std::fs::read_to_string(data.join("projects-folder.txt"))
+                .ok()
+                .map(|s| PathBuf::from(s.trim()))
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| data.join("projects"));
+            let idle_host = HostSession::new(String::new(), String::new(), String::new(), JsonCodec);
+            let (clip_jobs, clip_rx) = std::sync::mpsc::channel::<Vec<Wanted>>();
+            let clip_jobs = Mutex::new(clip_jobs);
+            let roots = Arc::new(Mutex::new(projects_root.clone()));
+            let party_project: Arc<Mutex<Option<String>>> = Arc::default();
+            let idle_host = idle_host.with_takes(Box::new(PartyTakes { root: roots.clone(), project: party_project.clone() }));
+            let party_cast: export::Cast = Arc::default();
+            let cast_of = party_cast.clone();
+            let (host, lobby) = spawn(app.handle(), idle_host, "lobby", move |s: &Host| {
+                let v = s.view();
+                *cast_of.lock().unwrap() = v.cast.iter().map(|c| (c.character.id.clone(), c.part.clone())).collect();
+                let w = s.wanted();
+                if !w.is_empty() {
+                    let _ = clip_jobs.lock().unwrap().send(w);
+                }
+                LobbyJson::from(&v)
+            });
+            let idle_player = PlayerSession::new(String::new(), String::new(), String::new(), Device::Desktop, JsonCodec)
+                .with_clips(Box::new(ClipFolder::new(data.join("clips"))))
+                .with_result(Box::new(ResultFolder::new(data.join("result"))));
+            let (player, player_view) = spawn(app.handle(), idle_player, "player", |s: &Player| PlayerJson::from(&s.view()));
+            // The editor plays each project's proxy.mp4 straight from its folder.
+            let _ = app.asset_protocol_scope().allow_directory(&projects_root, true);
+            // A player's clips from the host (DUB-10, DUB-12).
+            let _ = app.asset_protocol_scope().allow_directory(data.join("clips"), false);
+            let _ = app.asset_protocol_scope().allow_directory(data.join("result"), false);
+            // Dubbed videos' pictures (DUB-29).
+            let _ = app.asset_protocol_scope().allow_directory(data.join("video-pictures"), false);
+            let maker = host.clone();
+            app.manage(AppState {
+                profiles: ProfileFile::in_folder(&data),
+                host,
+                lobby,
+                player,
+                player_view,
+                projects_root: roots.clone(),
+                data: data.clone(),
+                party_project: party_project.clone(),
+                party_cast,
+                importing: Arc::default(),
+                speech_stop: Arc::default(),
+                speech_downloading: Arc::default(),
+                stopping: Arc::default(),
+            });
+            std::thread::spawn(move || clip_maker(clip_rx, maker, roots, party_project));
+            app.manage(local_server::LocalServer::new(data.clone(), local_server::web_dir(app)));
+            Ok(())
+        })
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            profile_load, profile_save, profile_new_id,
+            host_start,
+            host_new_code,
+            host_leave,
+            host_view,
+            local_server::server_status, local_server::server_start, local_server::server_stop,
+            local_server::server_disconnect, local_server::server_logs, local_server::server_clear_logs,
+            local_server::defaults_relay,
+            host_remove,
+            host_set_cast,
+            host_start_recording,
+            export::export_info,
+            export::export_run,
+            export::export_show,
+            export::export_preview,
+            export::videos_list,
+            export::videos_remove,
+            export::videos_rename,
+            export::player_result,
+            export::player_result_save,
+            player_clips,
+            player_send_take,
+            host_assign,
+            player_join,
+            player_leave,
+            player_mic,
+            player_view,
+            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder,
+            speech_model, speech_model_download, speech_model_remove, speech_model_choose, speech_model_add, speech_stop, project_stop,
+            takes_list, takes_clear, take_save, take_keep, take_move, take_later, take_path, take_waveform, host_end_recording
+        ])
+        .build(tauri::generate_context!())
+        .expect("failed to start Let's dub it!");
+
+    app.run(|app, event| {
+        if let RunEvent::Exit = event {
+            // Closing the app ends the party or leaves it: tell the relay, but never hang on it.
+            let state = app.state::<AppState>();
+            tauri::async_runtime::block_on(async {
+                tokio::join!(state.host.leave(Duration::from_secs(2)), state.player.leave(Duration::from_secs(2)));
+            });
+        }
+    });
+}

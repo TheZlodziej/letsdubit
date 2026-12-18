@@ -4,3 +4,36 @@ The next key is the highest key below plus one. Keys are never reused.
 
 | Key | Task | Status | Branch | Docs |
 | --- | --- | --- | --- | --- |
+| DUB-1 | Project skeleton | Ready to merge | feat/DUB-1-project-skeleton | [project-skeleton/](project-skeleton/) |
+| DUB-2 | Relay skeleton: relay in Docker, server compose, HTTPS, setup guide | Ready to merge | feat/DUB-2-relay-skeleton | [relay-skeleton/](relay-skeleton/) |
+| DUB-3 | Shared protocol: messages, envelope, 256 KB chunking | Ready to merge | feat/DUB-3-shared-protocol | [shared-protocol/](shared-protocol/) |
+| DUB-4 | Host creates a lobby and gets a code (desktop host) | Ready to merge | feat/DUB-4-host-lobby | [host-lobby/](host-lobby/) |
+| DUB-5 | Players join by code with a unique name, rejoin keeps the place (desktop and browser) | Ready to merge | feat/DUB-5-player-join | [player-join/](player-join/) |
+| DUB-6 | Import a video and make the playback proxy | Ready to merge | feat/DUB-6-video-import | [video-import/](video-import/) |
+| DUB-7 | Detect lines and characters (speech-to-text, speakers) | Gameplay test (G3) | feat/DUB-7-line-detection | [line-detection/](line-detection/) |
+| DUB-8 | Line editor | In progress | feat/DUB-8-line-editor | [line-editor/](line-editor/) |
+| DUB-9 | Assign characters to players | G3 | feat/DUB-9-cast | [cast/](cast/) |
+| DUB-10 | Send line clips to players, My lines screen | G3 | feat/DUB-10-clips | [clips/](clips/) |
+| DUB-11 | Record a line: countdown, pre-roll, auto-stop, keep or retry (host alone first) | Gameplay test (G3) | feat/DUB-11-record-line | [record-line/](record-line/) |
+| DUB-12 | Send takes to the host, progress for everyone | G3 | feat/DUB-12-takes | [takes/](takes/) |
+| DUB-13 | Export with ducking, export folder, subtitles | G3 | feat/DUB-13-export | [export/](export/) |
+| DUB-14 | Share the result with every player, watch-result screen | G3 | feat/DUB-14-result | [result/](result/) |
+| DUB-15 | UI feedback: settings mic, lobby side panel, remove players, host tab, join layout | Ready to merge | feat/DUB-15-ui-feedback | [ui-feedback/](ui-feedback/) |
+| DUB-16 | New project from a YouTube link (part only), with yt-dlp, Deno and FFmpeg bundled | Gameplay test (G3) | feat/DUB-16-youtube-import | [youtube-import/](youtube-import/) |
+| DUB-17 | Keep only parts of the video: From/To for files, clip start, end and cuts in the line editor | Gameplay test (G3) | feat/DUB-17-clip-cut | [clip-cut/](clip-cut/) |
+| DUB-18 | Fix the 15 Dec review findings (verify each, regression test, fix) | In progress | feat/DUB-18-review-fixes | [review-fixes/](review-fixes/) |
+| DUB-19 | Editor feedback, 16 Dec: undo cuts, video pane width, Rename icon, YouTube quality | Gameplay test (G3) | feat/DUB-19-editor-feedback | [editor-feedback/](editor-feedback/) |
+| DUB-20 | IPv6: relay and local server listen on IPv6 and IPv4, bracketed addresses accepted | Gameplay test (G3) | feat/DUB-20-ipv6 | [ipv6/](ipv6/) |
+| DUB-21 | Setup wizard replaces first launch; Run setup again in Settings | Gameplay test (G3) | feat/DUB-21-setup-wizard | [setup-wizard/](setup-wizard/) |
+| DUB-22 | Where to host: alone, local server tab (port, people, logs) or online relay; status moves to the party tab | Gameplay test (G3) | feat/DUB-22-hosting-modes | [hosting-modes/](hosting-modes/) |
+| DUB-23 | Rename everything to Let's dub it!, carrying saved data, projects and settings over | Gameplay test (G3) | feat/DUB-23-rename | [rename/](rename/) |
+| DUB-24 | Join a party on any server: Party server field (local address or online) | G3 | feat/DUB-24-join-server | [join-server/](join-server/) |
+| DUB-25 | Lobby and Local server feedback: Start recording, read-only addresses, codes made on start and regenerated, Local server tab redesign | G3 (play-checked 16 Dec) | feat/DUB-25-lobby-server-feedback | [lobby-server-feedback/](lobby-server-feedback/) |
+| DUB-26 | Record screen feedback: splitters, play before recording, take waveform, leave with a warning, Stop keeps the take, arrow keys, character colour and filter | G3 (play-checked 17 Dec) | feat/DUB-26-record-feedback | [record-feedback/](record-feedback/) |
+| DUB-27 | Lobby mode names: Singleplayer, Local, Online; no note under Singleplayer | G3 (tests only: text change) | feat/DUB-27-lobby-mode-names | [lobby-mode-names/](lobby-mode-names/) |
+| DUB-28 | Title bar Back: window-button size, hover shows where it goes; Record footer back removed | G3 (play-checked 17 Dec) | feat/DUB-28-title-bar-back | [title-bar-back/](title-bar-back/) |
+| DUB-29 | Record, editor, export and library feedback: Move to, live waveform, own drop-downs, Finish early, Mute original, merge and tick fixes, a second around found lines, Projects columns and Stopping…, Dubbed videos picture, date, menu, search, rename and delete | G3 (play-checked 17 Dec) | feat/DUB-29-record-editor-feedback | [record-editor-feedback/](record-editor-feedback/) |
+| DUB-30 | Laughs and sighs found as their own lines to dub (Whisper writes the sound tags); a character's lines under 3 s apart joined; sentences kept by whoever starts them | G3 (Jakub tried it 17 Dec) | feat/DUB-30-laughs-and-sighs | [laughs-and-sighs/](laughs-and-sighs/) |
+| DUB-31 | Local multiplayer: one lobby per local server and no code, Local / Online on Join, website ?server= and ?code= links, the local server hosts the web app over self-signed https, Local server next to Settings | G3 (play-checked 17 Dec) | feat/DUB-31-local-multiplayer | [local-multiplayer/](local-multiplayer/) |
+| DUB-32 | One name for one action: lines list says Remove line; a test fails on synonym labels; consistency check in the workflow | G3 (tests: label change) | feat/DUB-32-consistent-names | [consistent-names/](consistent-names/) |
+| DUB-33 | Raspberry Pi deploy: Pi compose on port 8080 behind a Cloudflare Tunnel, ARM64 images to ghcr.io, deploy over SSH through the tunnel after CI on main and dev, one server each (8080, 8081) | Gameplay test | feat/DUB-33-pi-deploy | [pi-deploy/](pi-deploy/) |

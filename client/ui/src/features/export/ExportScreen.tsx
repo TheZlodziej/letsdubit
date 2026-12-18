@@ -1,0 +1,159 @@
+// H6 Export (DUB-13): what to include, how loud the original voices stay, where it goes.
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { Notices, SavedTo } from "../../components/Notices";
+import { useEffect, useState } from "react";
+import type { ExportInfo, ExportPort, PickerPort } from "../../ports";
+
+/** "812 MB", "28 KB", "1.2 GB" (1024-based, like the file manager). */
+export function size(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let v = bytes;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  const n = i === 0 || v >= 10 ? Math.round(v).toString() : (Math.round(v * 10) / 10).toString();
+  return `${n} ${units[i]}`;
+}
+
+type Part = "video" | "subtitles" | "voices" | "original";
+const PARTS: [Part, string][] = [["video", "Dubbed video"], ["subtitles", "Subtitles"], ["voices", "Voice lines"], ["original", "Original video"]];
+
+/** The folder it will make, as a tree. */
+function tree(info: ExportInfo, on: Record<Part, boolean>): string {
+  const rows: string[][] = [];
+  if (on.video) rows.push([`${info.project} (dubbed).mp4`]);
+  if (on.original) rows.push(["original/", `${info.project}.mp4`]);
+  if (on.subtitles) rows.push(["subtitles/", "dubbed.srt", "dubbed.vtt"]);
+  if (on.voices && info.voices.length) rows.push(["voices/", ...info.voices.map((v) => `${v}/`)]);
+  rows.push(["letsdubit.json"]);
+  const out = [`${info.name}/`];
+  rows.forEach(([head, ...kids], i) => {
+    const last = i === rows.length - 1;
+    out.push(`${last ? "└─" : "├─"} ${head}`);
+    kids.forEach((k, j) => out.push(`${last ? "  " : "│"}  ${j === kids.length - 1 ? "└─" : "├─"} ${k}`));
+  });
+  return out.join("\n");
+}
+
+interface Props {
+  project: string;
+  exporter: ExportPort;
+  picker?: PickerPort;
+  /** The dubbed video goes to the party's players (DUB-14). */
+  sharing?: boolean;
+  /** Back to the lobby; asks first if nothing is exported yet (Jakub, 17 Dec 22:50). */
+  onLobby?: () => void;
+}
+
+export function ExportScreen({ project, exporter, picker, sharing = false, onLobby }: Props) {
+  const [info, setInfo] = useState<ExportInfo | null>(null);
+  const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: true, voices: true, original: true });
+  const [duck, setDuck] = useState(15);
+  // Takes the original voices away completely under the takes (Jakub, 17 Dec 12:58).
+  const [mute, setMute] = useState(false);
+  // The dubbed video, to watch once it's exported (Jakub, 17 Dec 21:26).
+  const [preview, setPreview] = useState<string | null>(null);
+  // Exporting again replaces the last export, after asking (Jakub, 17 Dec 22:14).
+  const [asking, setAsking] = useState(false);
+  // Leaving before exporting asks first (Jakub, 17 Dec 22:50).
+  const [leaving, setLeaving] = useState(false);
+  // A different destination makes a new export instead.
+  const [savedIn, setSavedIn] = useState<string | null>(null);
+  const [folder, setFolder] = useState("");
+  const [percent, setPercent] = useState<number | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    exporter.info(project).then((i) => { if (live) { setInfo(i); setFolder(i.folder); } }, (e) => live && setError(String(e)));
+    return () => { live = false; };
+  }, [exporter, project]);
+
+  const last = saved && savedIn === folder ? saved : null;
+  const total = info ? PARTS.reduce((n, [k]) => n + (on[k] ? info.sizes[k] : 0), 0) : 0;
+  const none = !PARTS.some(([k]) => on[k]);
+  const busy = percent !== null;
+
+  const change = async () => {
+    const f = await picker?.folder();
+    if (f) setFolder(f);
+  };
+  const go = async (replace?: string) => {
+    setError(""); setSaved(null); setSent(false); setPreview(null); setPercent(0);
+    try {
+      const made = await exporter.run(project, { ...on, duckDb: duck, muteOriginal: mute, folder, ...(replace ? { replace } : {}) }, setPercent);
+      setSaved(made);
+      setSavedIn(folder);
+      setSent(sharing);
+      if (on.video) setPreview((await exporter.preview?.(made)) ?? null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setPercent(null);
+    }
+  };
+
+  return (
+    <>
+      {/* The dubbed video on the left, the settings and the files on the right (Jakub, 17 Dec 22:14). */}
+      <div className="export-grid">
+        <main className="main export-stage">
+          {preview
+            ? <video className="result-video" src={preview} controls aria-label="Dubbed video" />
+            : <p className="lbl" style={{ color: "#C9CED6" }}>{busy ? `Exporting ${percent}%` : "Not exported yet"}</p>}
+        </main>
+        <aside className="export-side">
+          <div className="phd"><span>Include</span></div>
+          {PARTS.map(([k, name]) => (
+            <label key={k} className="export-row">
+              <input type="checkbox" checked={on[k]} disabled={busy} onChange={(e) => setOn({ ...on, [k]: e.target.checked })} />
+              <span>{name}</span>
+              <span className="mono lbl" style={{ textAlign: "right" }}>{info ? size(info.sizes[k]) : ""}</span>
+            </label>
+          ))}
+          <div className="phd" style={{ marginTop: 12 }}><span>Mix</span></div>
+          <div className="export-mix">
+            <label htmlFor="duck">Original voices</label>
+            <input id="duck" type="range" min={0} max={30} value={duck} disabled={busy || mute} onChange={(e) => setDuck(Number(e.target.value))} />
+            <span className="mono lbl" style={{ textAlign: "right" }}>{mute ? "Muted" : `−${duck} dB`}</span>
+            <label className="export-mute"><input type="checkbox" aria-label="Mute the original voices" checked={mute} disabled={busy} onChange={(e) => setMute(e.target.checked)} />Mute</label>
+          </div>
+          <div className="phd" style={{ marginTop: 12 }}><span>Destination</span></div>
+          <div style={{ display: "flex", gap: 6, padding: "10px 12px" }}>
+            <input className="fld mono" aria-label="Export folder" readOnly value={folder} />
+            {picker && <button type="button" className="btn" disabled={busy} onClick={() => void change()}>Change</button>}
+          </div>
+          <div className="phd" style={{ marginTop: 12 }}><span>Files</span><span className="lbl mono files-total" style={{ fontWeight: 400 }}>{size(total)}</span></div>
+          <pre aria-label="Files">{info ? tree(info, on) : ""}</pre>
+        </aside>
+      </div>
+      <footer className="footer">
+        {error
+          ? <div role="alert" className="footer-status err">{error}</div>
+          : <div role="status" className="footer-status">
+              <Notices items={[
+                saved && <SavedTo saved={saved} show={(p) => exporter.show(p)} />,
+                saved && sent && <span>Sent to the players</span>,
+                info && info.originalLines > 0 && <span className="notice"><span className="dot" style={{ background: "var(--warn)" }} />{info.originalLines} {info.originalLines === 1 ? "line uses" : "lines use"} the original voice</span>,
+              ]} />
+            </div>}
+        {onLobby && <button type="button" className="btn" disabled={busy} onClick={() => (saved ? onLobby() : setLeaving(true))}>Back to lobby</button>}
+        <button type="button" className="btn pri" disabled={none || busy || !info} title={none ? "Include something first" : undefined} onClick={() => (last ? setAsking(true) : void go())}>
+          {busy ? `Exporting ${percent}%` : "Export"}
+        </button>
+      </footer>
+      {leaving && onLobby && (
+        <ConfirmDialog title="Back to the lobby?" yes="Back to lobby" no="Cancel" onNo={() => setLeaving(false)} onYes={() => { setLeaving(false); onLobby(); }}>
+          This game isn't exported yet.
+        </ConfirmDialog>
+      )}
+      {asking && last && (
+        <ConfirmDialog title="Export again?" yes="Export again" no="Cancel" onNo={() => setAsking(false)}
+          onYes={() => { setAsking(false); void go(last); }}>
+          This replaces the previous export.
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}

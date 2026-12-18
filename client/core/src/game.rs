@@ -1,0 +1,74 @@
+//! Messages between the host and players, carried inside the relay's
+//! Send/Deliver frames. Encoded by a `Codec` (JSON on every platform).
+
+use letsdubit_protocol::{Device, PeerId};
+
+/// Someone in the lobby other than the host, as everyone sees them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Person {
+    pub peer: PeerId,
+    pub name: String,
+    pub device: Device,
+    pub connected: bool,
+    pub mic_ready: bool,
+}
+
+/// A character of the project being dubbed, as the host's lobby lists it (DUB-9).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Character {
+    pub id: String,
+    pub name: String,
+    pub colour: String,
+    pub lines: u32,
+}
+
+/// Who voices a character. Players are kept by name, so a rejoin keeps them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Part {
+    Nobody,
+    Host,
+    Player(String),
+    /// The original voice stays.
+    Original,
+}
+
+/// A character as every player sees it: `played_by` is a name, or None for
+/// nobody yet or the original voice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Role {
+    pub name: String,
+    pub colour: String,
+    pub lines: u32,
+    pub played_by: Option<String>,
+    /// Lines with a kept take (DUB-12).
+    pub kept: u32,
+}
+
+/// A line of the project, as a clip carries it (DUB-10).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LineInfo {
+    pub id: String,
+    /// The character's id.
+    pub character: String,
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GameMessage {
+    /// Host to all players, after every change in the lobby or the cast.
+    LobbyState { host_name: String, players: Vec<Person>, roles: Vec<Role>, recording: bool },
+    /// Player to host.
+    PlayerStatus { mic_ready: bool },
+    /// Host to one player: the clip of a line follows as pieces with this
+    /// file id; the line starts `lead_ms` into it (DUB-10).
+    Clip { line: LineInfo, character: String, lead_ms: u64, file_id: u64 },
+    /// Player to host: a kept take of a line follows as pieces; it starts at
+    /// `start_ms` in the video (DUB-12).
+    Take { line: String, start_ms: u64, file_id: u64 },
+    /// Host to one player: the host's whole export follows as a zip in pieces
+    /// with this file id, named `name`; the subtitles come along to watch it
+    /// with (DUB-14, Jakub 17 Dec 22:14).
+    Result { file_id: u64, pieces: u32, name: String, srt: String, vtt: String },
+}

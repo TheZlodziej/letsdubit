@@ -1,0 +1,166 @@
+// Browser player: the Rust PlayerSession compiled to WebAssembly (client/wasm)
+// decides; this adapter owns the WebSocket and the timers and carries out
+// the effects it returns. The composition root passes in the wasm class, so
+// this file does not depend on the generated package.
+import type { ClipFile, PlayerPort, PlayerView, ResultFiles } from "../../ports";
+
+/** The wasm `PlayerClient`: every call returns effects as JSON. */
+export interface PlayerCore {
+  join(): string;
+  connected(): string;
+  frame(bytes: Uint8Array): string;
+  connectionLost(): string;
+  retryDue(): string;
+  leave(): string;
+  setMicReady(ready: boolean): string;
+  view(): string;
+  /** The clips the host sent, as JSON; clipBytes(i) is the i-th one's video (DUB-31). */
+  clips(): string;
+  clipBytes(i: number): Uint8Array;
+  sendTake(line: string, startMs: bigint, samples: Float32Array, rate: number): string;
+  /** The dubbed video the host sent, empty until it is all in, and its subtitles ("srt" or "vtt") (DUB-31). */
+  resultVideo(): Uint8Array;
+  resultZip(): Uint8Array;
+  resultText(kind: "srt" | "vtt" | "name"): string;
+  free(): void;
+}
+
+export type MakeCore = (relayUrl: string, code: string, name: string) => PlayerCore;
+
+type Effect = { connect: string } | { send: number[] } | { retryAfterMs: number } | { disconnect: true };
+
+const PING_MS = 10_000;
+const SILENCE_MS = 30_000;
+const CONNECT_MS = 10_000;
+
+const IDLE: PlayerView = {
+  status: "idle", error: null, ended: null, code: "", name: "", me: null, hostAway: false, hostName: null, people: [],
+};
+
+export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
+  let core: PlayerCore | null = null;
+  let ws: WebSocket | null = null;
+  let micReady = false;
+  let view = IDLE;
+  let clipUrls: string[] = [];
+  let resultUrls: string[] = [];
+  const listeners = new Set<(v: PlayerView) => void>();
+  type Timer = ReturnType<typeof setTimeout> | undefined;
+  const timers: Record<"retry" | "ping" | "silence" | "connect", Timer> = { retry: undefined, ping: undefined, silence: undefined, connect: undefined };
+
+  const clear = (k: keyof typeof timers) => { clearTimeout(timers[k]); clearInterval(timers[k]); timers[k] = undefined; };
+
+  function hangUp() {
+    const old = ws;
+    ws = null;
+    clear("ping"); clear("silence"); clear("connect");
+    if (old) {
+      old.onopen = old.onmessage = old.onclose = old.onerror = null;
+      old.close();
+    }
+  }
+
+  function heard() {
+    clear("silence");
+    timers.silence = setTimeout(lost, SILENCE_MS);
+  }
+
+  function lost() {
+    hangUp();
+    if (core) apply(core.connectionLost());
+  }
+
+  function connect(url: string) {
+    hangUp();
+    let socket: WebSocket;
+    try {
+      socket = new WebSocket(url);
+    } catch {
+      return void queueMicrotask(lost);
+    }
+    ws = socket;
+    socket.binaryType = "arraybuffer";
+    timers.connect = setTimeout(lost, CONNECT_MS);
+    socket.onopen = () => {
+      clear("connect");
+      timers.ping = setInterval(() => socket.send("ping"), PING_MS);
+      heard();
+      if (core) apply(core.connected());
+    };
+    socket.onmessage = (e) => {
+      heard();
+      if (e.data instanceof ArrayBuffer && core) apply(core.frame(new Uint8Array(e.data)));
+    };
+    socket.onclose = socket.onerror = () => { if (ws === socket) lost(); };
+  }
+
+  function apply(json: string) {
+    for (const fx of JSON.parse(json) as Effect[]) {
+      if ("connect" in fx) connect(fx.connect);
+      else if ("send" in fx) ws?.send(new Uint8Array(fx.send));
+      else if ("retryAfterMs" in fx) {
+        clear("retry");
+        timers.retry = setTimeout(() => core && apply(core.retryDue()), fx.retryAfterMs);
+      } else hangUp();
+    }
+    if (core) view = JSON.parse(core.view()) as PlayerView;
+    for (const cb of listeners) cb(view);
+  }
+
+  return {
+    async join(code, name, server) {
+      if (view.status === "connecting" || view.status === "joined" || view.status === "reconnecting") return;
+      clear("retry");
+      hangUp();
+      core?.free();
+      for (const u of [...clipUrls, ...resultUrls]) URL.revokeObjectURL(u);
+      clipUrls = [];
+      resultUrls = [];
+      core = make(server || relayUrl, code, name);
+      core.setMicReady(micReady);
+      apply(core.join());
+    },
+    async leave() {
+      clear("retry");
+      if (core) apply(core.leave());
+    },
+    setMicReady(ready) {
+      micReady = ready;
+      if (core) apply(core.setMicReady(ready));
+    },
+    async clips(): Promise<ClipFile[]> {
+      if (!core) return [];
+      for (const u of clipUrls) URL.revokeObjectURL(u);
+      const list = JSON.parse(core.clips()) as Omit<ClipFile, "url">[];
+      clipUrls = list.map((_, i) => URL.createObjectURL(new Blob([core!.clipBytes(i) as BlobPart], { type: "video/mp4" })));
+      return list.map((c, i) => ({ ...c, url: clipUrls[i] }));
+    },
+    async result(): Promise<ResultFiles | null> {
+      const zip = core?.resultZip();
+      if (!core || !zip?.length) return null;
+      for (const u of resultUrls) URL.revokeObjectURL(u);
+      const video = core.resultVideo();
+      resultUrls = [URL.createObjectURL(new Blob([core.resultText("vtt")], { type: "text/vtt" }))];
+      if (video.length) resultUrls.push(URL.createObjectURL(new Blob([video as BlobPart], { type: "video/mp4" })));
+      return { video: resultUrls[1] ?? null, subtitles: resultUrls[0], zip: { name: core.resultText("name"), size: zip.length } };
+    },
+    // A browser downloads the host's whole export, zipped; it lands in the browser's downloads folder (Jakub, 17 Dec 22:14).
+    async saveResult() {
+      if (!core) throw new Error("Not in a party");
+      const name = core.resultText("name");
+      const url = URL.createObjectURL(new Blob([core.resultZip() as BlobPart], { type: "application/zip" }));
+      const a = Object.assign(document.createElement("a"), { href: url, download: name });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      return name;
+    },
+    async sendTake(line, startMs, rec) {
+      if (core) apply(core.sendTake(line, BigInt(Math.max(0, Math.round(startMs))), rec.samples, rec.rate));
+    },
+    subscribe(cb) {
+      listeners.add(cb);
+      cb(view);
+      return () => listeners.delete(cb);
+    },
+  };
+}

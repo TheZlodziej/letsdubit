@@ -1,0 +1,36 @@
+[workspace]
+resolver = "3"
+members = [
+    "client/adapters/codec-json",
+    "client/adapters/ffmpeg",
+    "client/adapters/http-download",
+    "client/adapters/os-random",
+    "client/adapters/profile-file",
+    "client/adapters/project-folder",
+    "client/adapters/relay-ws",
+    "client/adapters/sherpa",
+    "client/adapters/system-clock",
+    "client/adapters/whisper",
+    "client/adapters/yt-dlp",
+    "client/core",
+    "client/desktop/src-tauri",
+    "client/runtime",
+    "client/wasm",
+    "server/relay",
+    "shared/protocol",
+    "tests/architecture",
+    "tests/bot",
+]
+
+# Unused code fails the build, so warnings never pile up (Jakub, 17 Dec 13:17).
+[workspace.lints.rust]
+unused = { level = "deny", priority = -1 }
+
+[workspace.package]
+edition = "2024"
+license = "UNLICENSED"
+publish = false
+
+# whisper.cpp is built by CMake from the profile's opt-level: keep it fast in debug builds too.
+[profile.dev.package.whisper-rs-sys]
+opt-level = 3

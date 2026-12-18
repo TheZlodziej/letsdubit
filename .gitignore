@@ -14,3 +14,13 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+
+# Tauri generated
+client/desktop/src-tauri/gen/
+
+# WebAssembly player core, built by `pnpm --filter @letsdubit/web wasm`
+client/web/src/wasm/
+
+# Programs shipped with the desktop app, fetched by `pnpm sidecars`
+client/desktop/src-tauri/binaries/

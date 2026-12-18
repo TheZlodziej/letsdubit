@@ -1,0 +1,186 @@
+//! What the UI receives, shaped like client/ui/src/ports (camelCase). Shared by
+//! the desktop bridge (Tauri) and the browser bridge (WebAssembly).
+
+use letsdubit_core::game::{Character, Part};
+use letsdubit_core::host::{LobbyView, Status};
+use letsdubit_core::player::{EndReason, JoinError, PlayerStatus, PlayerView};
+use serde::{Deserialize, Serialize};
+
+use crate::{PersonJson, RoleJson};
+
+/// Who plays a character, as the UI sends and receives it (DUB-9).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum PartJson {
+    Nobody,
+    Host,
+    Player { name: String },
+    Original,
+}
+
+impl From<&Part> for PartJson {
+    fn from(p: &Part) -> Self {
+        match p {
+            Part::Nobody => Self::Nobody,
+            Part::Host => Self::Host,
+            Part::Player(name) => Self::Player { name: name.clone() },
+            Part::Original => Self::Original,
+        }
+    }
+}
+
+impl From<PartJson> for Part {
+    fn from(p: PartJson) -> Self {
+        match p {
+            PartJson::Nobody => Self::Nobody,
+            PartJson::Host => Self::Host,
+            PartJson::Player { name } => Self::Player(name),
+            PartJson::Original => Self::Original,
+        }
+    }
+}
+
+/// A project's character, as the UI sends it when a project is picked.
+#[derive(Deserialize, Clone)]
+pub struct CharacterJson {
+    pub id: String,
+    pub name: String,
+    pub colour: String,
+    pub lines: u32,
+}
+
+impl From<CharacterJson> for Character {
+    fn from(c: CharacterJson) -> Self {
+        Self { id: c.id, name: c.name, colour: c.colour, lines: c.lines }
+    }
+}
+
+#[derive(Serialize, Clone)]
+pub struct CastJson {
+    id: String,
+    part: PartJson,
+    /// Clips of this character's lines sent to its player (DUB-10).
+    clips: ClipsJson,
+    /// Lines with a kept take (DUB-12).
+    kept: u32,
+}
+
+#[derive(Serialize, Clone)]
+pub struct ClipsJson {
+    sent: u32,
+    failed: u32,
+    total: u32,
+}
+
+/// Clips a player has, per character name (DUB-10).
+#[derive(Serialize, Clone)]
+pub struct HaveJson {
+    character: String,
+    count: u32,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct LobbyJson {
+    status: &'static str,
+    code: Option<String>,
+    join_link: Option<String>,
+    players: Vec<PersonJson>,
+    cast: Vec<CastJson>,
+    recording: bool,
+}
+
+impl From<&LobbyView> for LobbyJson {
+    fn from(v: &LobbyView) -> Self {
+        let status = match v.status {
+            Status::Idle => "idle",
+            Status::Connecting => "connecting",
+            Status::Open => "open",
+            Status::Reconnecting => "reconnecting",
+            Status::Unreachable => "unreachable",
+            Status::Closed => "closed",
+            Status::Taken => "taken",
+        };
+        Self {
+            status, code: v.code.clone(), join_link: v.join_link.clone(), players: v.players.iter().map(Into::into).collect(),
+            cast: v.cast.iter().map(|c| CastJson {
+                    id: c.character.id.clone(),
+                    part: (&c.part).into(),
+                    clips: ClipsJson { sent: c.clips.sent, failed: c.clips.failed, total: c.clips.total },
+                    kept: c.kept,
+                }).collect(),
+            recording: v.recording,
+        }
+    }
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerJson {
+    status: &'static str,
+    error: Option<&'static str>,
+    ended: Option<&'static str>,
+    code: String,
+    name: String,
+    me: Option<u32>,
+    host_away: bool,
+    host_name: Option<String>,
+    people: Vec<PersonJson>,
+    roles: Vec<RoleJson>,
+    clips: Vec<HaveJson>,
+    recording: bool,
+    /// The dubbed video on its way (DUB-14).
+    result: Option<GotJson>,
+}
+
+#[derive(Serialize, Clone, Default, PartialEq, Debug)]
+pub struct GotJson {
+    got: u32,
+    of: u32,
+}
+
+impl From<&PlayerView> for PlayerJson {
+    fn from(v: &PlayerView) -> Self {
+        let (status, error, ended) = match v.status {
+            PlayerStatus::Idle => ("idle", None, None),
+            PlayerStatus::Connecting => ("connecting", None, None),
+            PlayerStatus::Joined => ("joined", None, None),
+            PlayerStatus::Reconnecting => ("reconnecting", None, None),
+            PlayerStatus::Unreachable => ("unreachable", None, None),
+            PlayerStatus::Refused(e) => (
+                "refused",
+                Some(match e {
+                    JoinError::NameTaken => "name_taken",
+                    JoinError::NameInvalid => "name_invalid",
+                    JoinError::NoSuchLobby => "no_such_lobby",
+                    JoinError::LobbyFull => "lobby_full",
+                    JoinError::Outdated => "outdated",
+                }),
+                None,
+            ),
+            PlayerStatus::Ended(r) => (
+                "ended",
+                None,
+                Some(match r {
+                    EndReason::LobbyClosed => "lobby_closed",
+                    EndReason::Kicked => "kicked",
+                }),
+            ),
+        };
+        Self {
+            status,
+            error,
+            ended,
+            code: v.code.clone(),
+            name: v.name.clone(),
+            me: v.me,
+            host_away: v.host_away,
+            host_name: v.host_name.clone(),
+            people: v.people.iter().map(Into::into).collect(),
+            roles: v.roles.iter().map(Into::into).collect(),
+            clips: v.clips.iter().map(|(character, count)| HaveJson { character: character.clone(), count: *count }).collect(),
+            recording: v.recording,
+            result: v.result.map(|(got, of)| GotJson { got, of }),
+        }
+    }
+}

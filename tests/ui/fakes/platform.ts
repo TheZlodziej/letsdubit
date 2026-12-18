@@ -1,0 +1,499 @@
+// In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
+import type {
+  ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechModelInfo, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, DubbedVideo, VideosPort } from "../../../client/ui/src/ports";
+
+export class FakeProfile implements ProfilePort {
+  saved: ProfileDraft[] = [];
+  constructor(public current: Profile | null = null) {}
+  async load() { return this.current; }
+  async save(d: ProfileDraft) {
+    this.saved.push(d);
+    this.current = { ...d, name: d.name.trim(), relayUrl: d.relayUrl.trim(), webUrl: d.webUrl.trim(), installId: this.current?.installId ?? "dp-7f3a-91c2-e04b" };
+    return this.current;
+  }
+  newIds = 0;
+  failNewId = false;
+  async newComputerId() {
+    if (this.failNewId) throw "Command profile_new_id not found";
+    this.newIds++;
+    this.current = { ...this.current!, installId: "dp-0000-1111-2222" };
+    return this.current;
+  }
+}
+
+export const IDLE: LobbyView = { status: "idle", code: null, joinLink: null, players: [] };
+
+export class FakeHost implements HostPort {
+  starts = 0;
+  /** The relay each start used (DUB-22). */
+  started: string[] = [];
+  removed: number[] = [];
+  /** Casts set and parts given (DUB-9). */
+  casts: CastCharacter[][] = [];
+  parts: [string, CastPart][] = [];
+  private listeners = new Set<(v: LobbyView) => void>();
+  view: LobbyView = IDLE;
+  async start(relayUrl: string) { this.starts++; this.started.push(relayUrl); }
+  async remove(peer: number) { this.removed.push(peer); }
+  /** Left the party (DUB-25: switching where to host, stopping the server). */
+  leaves = 0;
+  async leave() { this.leaves++; this.emit(IDLE); }
+  /** New code: the lobby left and hosted again on this server (DUB-25). */
+  newCodes: string[] = [];
+  async newCode(relayUrl: string) { this.newCodes.push(relayUrl); }
+  recordingStarts = 0;
+  async startRecording() { this.recordingStarts++; this.emit({ recording: true }); }
+  /** Recording ended for everyone (DUB-26). */
+  recordingEnds = 0;
+  async endRecording() { this.recordingEnds++; this.emit({ recording: false }); }
+  /** The project each cast came from (DUB-10). */
+  castProjects: (string | undefined)[] = [];
+  async setCast(c: CastCharacter[], project?: string) { this.casts.push(c); this.castProjects.push(project); this.emit({ cast: c.map((x) => ({ id: x.id, part: { kind: "nobody" } as CastPart, clips: { sent: 0, failed: 0, total: x.lines } })) }); }
+  async assign(id: string, part: CastPart) { this.parts.push([id, part]); this.emit({ cast: (this.view.cast ?? []).map((c) => c.id === id ? { ...c, part } : c) }); }
+  subscribe(cb: (v: LobbyView) => void) {
+    this.listeners.add(cb);
+    cb(this.view);
+    return () => this.listeners.delete(cb);
+  }
+  emit(v: Partial<LobbyView>) {
+    this.view = { ...this.view, ...v };
+    for (const cb of this.listeners) cb(this.view);
+  }
+}
+
+export class FakeClipboard implements ClipboardPort {
+  text = "";
+  async write(t: string) { this.text = t; }
+  async read() { return this.text; }
+}
+
+export class FakeWindow implements WindowPort {
+  calls: string[] = [];
+  minimise() { this.calls.push("minimise"); }
+  toggleMaximise() { this.calls.push("toggleMaximise"); }
+  close() { this.calls.push("close"); }
+}
+
+export const JAKUB: Profile = { name: "Jakub", relayUrl: "wss://dub.example.net/relay", webUrl: "http://localhost:8080", theme: "dark", installId: "dp-7f3a-91c2-e04b" };
+
+export class FakeRelay implements RelayWatch {
+  watching: string[] = [];
+  on: ((s: RelayState) => void) | null = null;
+  stopped = 0;
+  watch(url: string, on: (s: RelayState) => void) {
+    this.watching.push(url);
+    this.on = on;
+    return () => { this.stopped++; this.on = null; };
+  }
+}
+
+export class FakeProjects implements ProjectsPort {
+  rows: Project[] = [];
+  created: string[] = [];
+  retried: string[] = [];
+  removed: string[] = [];
+  revealed: string[] = [];
+  /** Names given to create(), in order (undefined = the file's). */
+  names: (string | undefined)[] = [];
+  failCreate: string | null = null;
+  where = "C:\\Users\\jakub\\AppData\\Roaming\\Let's dub it!\\projects";
+  listeners: ((p: Project) => void)[] = [];
+  async list() { return [...this.rows]; }
+  /** Links looked up; "vimeo" isn't a YouTube link, "private" can't be opened. */
+  looked: string[] = [];
+  async lookLink(text: string) {
+    this.looked.push(text);
+    if (!/youtu/.test(text)) throw "Paste a link to a YouTube video";
+    if (/private/.test(text)) throw "Can't open that video: Video unavailable";
+    return { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Space Pirates trailer", lengthMs: 212_000, pictureUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg", heights: [2160, 1080, 720, 480, 360] };
+  }
+  /** Links made into projects, in order. */
+  linked: { part: LinkPart; name: string; hints?: FindHints }[] = [];
+  async createFromLink(part: LinkPart, name: string, hints?: FindHints) {
+    if (this.failCreate) throw this.failCreate;
+    this.linked.push({ part, name, hints });
+    const p: Project = { id: `p${this.rows.length + 1}`, name, lengthMs: null, editedMs: Date.now(), state: "downloading", percent: 0 };
+    this.rows = [p, ...this.rows];
+    return p;
+  }
+  /** Hints given to create(), in order. */
+  hints: (FindHints | undefined)[] = [];
+  /** Parts given to create(), in order. */
+  parts: (Part | undefined)[] = [];
+  /** recut() calls, in order. */
+  recuts: { id: string; parts: [number, number][] }[] = [];
+  async recut(id: string, parts: [number, number][]) {
+    this.recuts.push({ id, parts });
+    return this.update(id, { state: "copying", percent: 0 });
+  }
+  async create(path: string, given?: string, hints?: FindHints, part?: Part) {
+    if (this.failCreate) throw this.failCreate;
+    this.created.push(path);
+    this.parts.push(part);
+    this.names.push(given);
+    this.hints.push(hints);
+    const name = given ?? path.split(/[\\/]/).pop()!.replace(/\.[^.]*$/, "");
+    const p: Project = { id: `p${this.created.length}`, name, lengthMs: null, editedMs: Date.now(), state: "copying", percent: 0 };
+    this.rows.unshift(p);
+    return p;
+  }
+  stopped: string[] = [];
+  async stop(id: string) { this.stopped.push(id); this.update(id, { state: "unfinished", percent: null, error: "Stopped" }); }
+  async retry(id: string) { this.retried.push(id); return this.update(id, { state: "copying", percent: 0 }); }
+  async remove(id: string) { this.removed.push(id); this.rows = this.rows.filter((r) => r.id !== id); }
+  async rename(id: string, name: string) {
+    if (!name.trim()) throw "Type a name";
+    return this.update(id, { name: name.trim(), editedMs: Date.now() });
+  }
+  async reveal(id: string) { this.revealed.push(id); }
+  async videoUrl(id: string) { return `asset://localhost/${id}/proxy.mp4`; }
+  /** Paths previewed in New project; files named unreadable.* can't be read. */
+  previewed: string[] = [];
+  async preview(path: string) {
+    this.previewed.push(path);
+    if (/unreadable\./.test(path)) throw "Can't read this video";
+    return { lengthMs: 1_325_000, pictureUrl: `asset://localhost/preview.jpg` };
+  }
+  async pictureUrl(id: string) { return `asset://localhost/${id}/picture.jpg`; }
+  /** Loudness the fake video has: 50 per second. */
+  loud = new Uint8Array(0);
+  async waveform() { return this.loud; }
+  scripts: Record<string, Script> = {};
+  /** Saved scripts, in order. */
+  saved: Script[] = [];
+  failSave: string | null = null;
+  async script(id: string) { return structuredClone(this.scripts[id] ?? { characters: [], lines: [] }); }
+  async saveScript(id: string, s: Script) {
+    if (this.failSave) throw this.failSave;
+    const out = structuredClone({ ...s, lines: [...s.lines].sort((a, b) => a.startMs - b.startMs) });
+    this.scripts[id] = out;
+    this.saved.push(out);
+    this.update(id, { characters: out.characters.length, lines: out.lines.length, editedMs: Date.now() });
+    return structuredClone(out);
+  }
+  subscribe(l: (p: Project) => void) { this.listeners.push(l); return () => { this.listeners = this.listeners.filter((x) => x !== l); }; }
+  async folder() { return this.where; }
+  async setFolder(path: string) { this.where = path; return path; }
+  /** Sends a progress or finished row, as the desktop's events do. */
+  update(id: string, change: Partial<Project>) {
+    const p = { ...this.rows.find((r) => r.id === id)!, ...change };
+    this.rows = this.rows.map((r) => (r.id === id ? p : r));
+    for (const l of this.listeners) l(p);
+    return p;
+  }
+}
+
+export class FakePicker implements PickerPort {
+  next: string | null = "C:\\videos\\space-pirates-ep4.mkv";
+  nextFolder: string | null = "D:\\Dubbing";
+  drags: ((d: FileDrag) => void)[] = [];
+  async video() { return this.next; }
+  async folder() { return this.nextFolder; }
+  onFileDrag(l: (d: FileDrag) => void) { this.drags.push(l); return () => { this.drags = this.drags.filter((x) => x !== l); }; }
+  /** A file dragged in from the file manager. */
+  drag(d: FileDrag) { for (const l of this.drags) l(d); }
+}
+
+/** Downloads and Find lines run until the test calls step/finish/fail (or the app calls stop). */
+export class FakeSpeech implements SpeechPort {
+  chosen: string | null = "large-v3-turbo";
+  list: SpeechModelInfo[] = [
+    { id: "large-v3-turbo", name: "Whisper Large v3 Turbo", about: "The most accurate, in about 100 languages. The slowest to find lines.", bytes: 574_041_195, ready: true, own: false },
+    { id: "small", name: "Whisper Small", about: "About three times quicker. Makes more mistakes with names, accents and quiet speech.", bytes: 190_085_487, ready: false, own: false },
+    { id: "base", name: "Whisper Base", about: "The quickest and smallest. Fine for clear English; often wrong otherwise.", bytes: 59_707_625, ready: false, own: false },
+  ];
+  get ready() { return this.list.find((m) => m.id === this.chosen)?.ready ?? false; }
+  set ready(r: boolean) { const m = this.list.find((x) => x.id === this.chosen); if (m) m.ready = r; }
+  /** No model here and none picked (Jakub, 16 Dec: none is picked for you). */
+  none() { this.chosen = null; for (const m of this.list) m.ready = false; }
+  bytes = 610_596_618;
+  chose: string[] = [];
+  async choose(id: string) { this.chose.push(id); this.chosen = id; }
+  /** What Add a model file picks: null cancels. */
+  ownFile: string | null = null;
+  async addOwn() {
+    if (!this.ownFile) return false;
+    const id = `own:${this.ownFile}`;
+    this.list.push({ id, name: this.ownFile, about: "Added from a file.", bytes: 1_000_000, ready: true, own: true });
+    this.chosen = id;
+    return true;
+  }
+  downloads = 0;
+  stopped = 0;
+  private run: { done: () => void; fail: (e: unknown) => void; progress: Set<(p: number) => void>; percent: number; promise: Promise<void> } | null = null;
+  async model() { return { ready: this.ready, bytes: this.bytes, chosen: this.chosen, models: this.list.map((m) => ({ ...m })) }; }
+  download(progress: (p: number) => void) {
+    if (this.run) { this.run.progress.add(progress); return this.run.promise; }
+    this.downloads++;
+    let done = () => {}, fail: (e: unknown) => void = () => {};
+    const promise = new Promise<void>((res, rej) => { done = () => { this.ready = true; res(); }; fail = rej; });
+    this.run = { done, fail, progress: new Set([progress]), percent: 0, promise };
+    return promise;
+  }
+  running() { return this.run?.percent ?? null; }
+  step(percent: number) { this.run!.percent = percent; for (const p of this.run!.progress) p(percent); }
+  finish() { const r = this.run!; this.run = null; r.done(); }
+  fail(e: string) { const r = this.run!; this.run = null; r.fail(e); }
+  stop() { this.stopped++; if (this.run) this.fail("Stopped"); }
+  removed: string[] = [];
+  async remove(id: string) {
+    this.removed.push(id);
+    const m = this.list.find((x) => x.id === id)!;
+    if (m.own) this.list = this.list.filter((x) => x !== m);
+    else m.ready = false;
+    if (!this.list.some((x) => x.id === this.chosen)) this.chosen = this.list.find((x) => x.ready)?.id ?? null;
+  }
+}
+
+export function desktop(profile: Profile | null = JAKUB) {
+  const p = { profile: new FakeProfile(profile), host: new FakeHost(), clipboard: new FakeClipboard(), window: new FakeWindow(), relay: new FakeRelay(), projects: new FakeProjects(), picker: new FakePicker(), speech: new FakeSpeech() };
+  const platform: Platform = { device: "desktop", ...p };
+  return { platform, ...p };
+}
+
+
+export const PLAYER_IDLE: PlayerView = {
+  status: "idle", error: null, ended: null, code: "", name: "", me: null, hostAway: false, hostName: null, people: [],
+};
+
+export class FakePlayer implements PlayerPort {
+  joins: { code: string; name: string; server?: string }[] = [];
+  leaves = 0;
+  mic: boolean[] = [];
+  private listeners = new Set<(v: PlayerView) => void>();
+  view: PlayerView = PLAYER_IDLE;
+  async join(code: string, name: string, server?: string) { this.joins.push({ code, name, server }); this.emit({ status: "connecting", code, name }); }
+  /** Clips the host sent (DUB-10) and takes sent back (DUB-12). */
+  clipFiles: ClipFile[] = [];
+  sent: { line: string; startMs: number; samples: number }[] = [];
+  async clips() { return this.clipFiles; }
+  async sendTake(line: string, startMs: number, rec: Recording) { this.sent.push({ line, startMs, samples: rec.samples.length }); }
+  /** The dubbed video once it is in (DUB-14). */
+  files: ResultFiles | null = null;
+  savedResult: string[] = [];
+  shownFiles: string[] = [];
+  async result() { return this.files; }
+  async saveResult() { this.savedResult.push("zip"); return `D:\\Videos\\Let's dub it!\\${this.files?.zip.name ?? "Dubbed.zip"}`; }
+  showFile(path: string) { this.shownFiles.push(path); }
+  async leave() { this.leaves++; }
+  setMicReady(ready: boolean) { this.mic.push(ready); }
+  subscribe(cb: (v: PlayerView) => void) {
+    this.listeners.add(cb);
+    cb(this.view);
+    return () => this.listeners.delete(cb);
+  }
+  emit(v: Partial<PlayerView>) {
+    this.view = { ...this.view, ...v };
+    for (const cb of this.listeners) cb(this.view);
+  }
+}
+
+export class FakeMic implements MicPort {
+  constructor(public state: MicState = "allowed", public list: MicDevice[] = [{ id: "usb", label: "USB headset microphone" }, { id: "built-in", label: "Built-in microphone" }]) {}
+  level: ((l: number) => void) | null = null;
+  opened: (string | null)[] = [];
+  async open(deviceId: string | null, onLevel: (l: number) => void) {
+    this.opened.push(deviceId);
+    this.level = onLevel;
+    return this.state;
+  }
+  async devices() { return this.state === "allowed" ? this.list : []; }
+  close() { this.level = null; this.monitoring = false; }
+  recording = false;
+  played = 0;
+  ended: (() => void) | null = null;
+  monitoring = false;
+  startRecording() { this.recording = true; }
+  async stopRecording() {
+    this.recording = false;
+    return {
+      seconds: 3,
+      play: (onEnd: () => void) => { this.played++; this.ended = onEnd; return () => { this.ended = null; }; },
+    };
+  }
+  monitor(on: boolean) { this.monitoring = on; }
+  /** Takes handed out by stopTake. */
+  takes = 0;
+  async stopTake(): Promise<Recording> {
+    this.recording = false;
+    this.takes++;
+    return { rate: 48_000, samples: new Float32Array(48_000 * 3) };
+  }
+}
+
+/** Takes in memory, with the core's rules: lines in time order, a retake waits to be kept again,
+ *  keeping takes the later flag away. `lines` is each project's lines (id, start, end). */
+export class FakeTakes implements TakesPort {
+  lines: Record<string, { id: string; startMs: number; endMs: number }[]> = {};
+  rows: Record<string, Record<string, { state: TakeState; startMs: number | null; offsetMs: number; flag: boolean }>> = {};
+  calls: string[] = [];
+  failSave = false;
+  private row(p: string, l: string) {
+    this.rows[p] ??= {};
+    return (this.rows[p][l] ??= { state: "todo", startMs: null, offsetMs: 0, flag: false });
+  }
+  private view(p: string): LineTake[] {
+    return [...(this.lines[p] ?? [])].sort((a, b) => a.startMs - b.startMs).map((l) => {
+      const r = this.row(p, l.id);
+      const state: TakeState = r.state === "kept" || r.state === "moved" ? r.state : r.flag ? "later" : r.state;
+      return { line: l.id, state, startMs: r.startMs, offsetMs: r.offsetMs };
+    });
+  }
+  /** Sets a line's state as if it had been saved earlier. */
+  seed(p: string, l: string, state: TakeState, startMs: number | null = null, offsetMs = 0) {
+    Object.assign(this.row(p, l), { state: state === "later" ? "todo" : state, startMs, offsetMs, flag: state === "later" });
+  }
+  async list(p: string) { this.calls.push("list"); return this.view(p); }
+  /** Starts the project over: no takes, nothing left for later (DUB-29). */
+  async clear(p: string) { this.calls.push("clear"); this.rows[p] = {}; }
+  /** A recorded line's loudness, 50 a second (DUB-26). */
+  async waveform(p: string, l: string) { this.calls.push(`waveform ${l}`); return new Uint8Array(200).fill(this.row(p, l).startMs == null ? 0 : 180); }
+  saved: { line: string; startMs: number; recording: Recording }[] = [];
+  async save(p: string, l: string, startMs: number, recording: Recording) {
+    this.calls.push(`save ${l}`);
+    if (this.failSave) throw "Couldn't save the take";
+    this.saved.push({ line: l, startMs, recording });
+    Object.assign(this.row(p, l), { state: "recorded", startMs, offsetMs: 0 });
+    return this.view(p);
+  }
+  async keep(p: string, l: string) {
+    this.calls.push(`keep ${l}`);
+    Object.assign(this.row(p, l), { state: "kept", flag: false });
+    return this.view(p);
+  }
+  async move(p: string, l: string, offsetMs: number) {
+    this.calls.push(`move ${l} ${offsetMs}`);
+    this.row(p, l).offsetMs = offsetMs;
+    return this.view(p);
+  }
+  async later(p: string, l: string, on: boolean) {
+    this.calls.push(`later ${l} ${on}`);
+    this.row(p, l).flag = on;
+    return this.view(p);
+  }
+  async audioUrl(p: string, l: string) { return `take://${p}/${l}`; }
+}
+
+export class MemoryNames implements NameStore {
+  constructor(public name = "") {}
+  load() { return this.name; }
+  save(n: string) { this.name = n; }
+}
+
+export class MemoryMicChoice implements MicChoice {
+  constructor(public id: string | null = null) {}
+  load() { return this.id; }
+  save(id: string) { this.id = id; }
+}
+
+/** A browser player opening the join link (or the start page when code is undefined). */
+export function browser(code?: string, lastName = "") {
+  const p = { player: new FakePlayer(), mic: new FakeMic(), clipboard: new FakeClipboard(), names: new MemoryNames(lastName), micChoice: new MemoryMicChoice(), relay: new FakeRelay() };
+  const platform: Platform = { device: "browser", joinCode: code, relayUrl: "ws://party.test/relay", ...p };
+  return { platform, ...p };
+}
+
+/** The desktop app with player and mic ports too. */
+export function desktopPlayer(profile: Profile | null = JAKUB) {
+  const d = desktop(profile);
+  const player = new FakePlayer();
+  const mic = new FakeMic();
+  const micChoice = new MemoryMicChoice();
+  const platform: Platform = { ...d.platform, player, mic, micChoice };
+  return { ...d, platform, player, mic, micChoice };
+}
+
+/** Where to host, remembered (DUB-22). */
+export class FakeHostingChoice implements HostingChoice {
+  saved: Hosting[] = [];
+  constructor(public current: Hosting | null = null) {}
+  load() { return this.current; }
+  save(h: Hosting) { this.saved.push(h); this.current = h; }
+}
+
+/** The local server on this computer (DUB-22). */
+export class FakeLocalServer implements LocalServerPort {
+  state: ServerStatus = { running: false, port: 6767, here: "192.168.1.20", ipv6Off: false, addresses: [], people: [] };
+  started: number[] = [];
+  stops = 0;
+  disconnected: number[] = [];
+  /** The next start fails with this. */
+  failStart: string | null = null;
+  lines: LogLine[] = [];
+  async status() { return this.state; }
+  /** Whether each start served the web app too (DUB-31). */
+  webs: boolean[] = [];
+  async start(port: number, web = false) {
+    this.started.push(port);
+    this.webs.push(web);
+    if (this.failStart) { const e = this.failStart; this.failStart = null; throw e; }
+    const addresses = [`ws://192.168.1.20:${port}`, `ws://[fd00::20]:${port}`];
+    this.state = { ...this.state, running: true, port, addresses, web };
+    return this.state;
+  }
+  async stop() { this.stops++; this.state = { ...this.state, running: false, addresses: [], people: [] }; }
+  async disconnect(id: number) { this.disconnected.push(id); this.state = { ...this.state, people: this.state.people.filter((p) => p.id !== id) }; }
+  async logs() { return this.lines; }
+  async clearLogs() { this.lines = []; }
+}
+
+export function hostingDesktop(profile: Profile | null = JAKUB, choice: Hosting | null = null) {
+  const d = desktop(profile);
+  const extra = { hosting: new FakeHostingChoice(choice), server: new FakeLocalServer(), defaultRelay: async () => "wss://relay.example.net/relay" };
+  return { ...d, ...extra, platform: { ...d.platform, ...extra } as Platform };
+}
+
+/** The party server last joined through, remembered (DUB-24). */
+export class MemoryJoinServer {
+  saved: string[] = [];
+  constructor(public current: string | null = null) {}
+  load() { return this.current; }
+  save(v: string) { this.saved.push(v); this.current = v; }
+}
+
+/** A desktop player with a remembered party server and the build's default relay (DUB-24). */
+export function desktopJoiner(o: { saved?: string | null; profile?: Profile; online?: string } = {}) {
+  const d = desktopPlayer(o.profile ?? { ...JAKUB, relayUrl: "" });
+  const joinServer = new MemoryJoinServer(o.saved ?? null);
+  const platform: Platform = { ...d.platform, joinServer, defaultRelay: o.online === undefined ? undefined : async () => o.online! };
+  return { ...d, platform, joinServer };
+}
+
+const MB = 1024 * 1024;
+/** Export (DUB-13): sizes and names as the desktop works them out; runs report progress then the folder made. */
+export class FakeExport implements ExportPort {
+  infoOf: ExportInfo = {
+    folder: "C:\\Users\\Jakub\\Videos\\Let's dub it!", name: "Space Pirates 2026-12-16", project: "Space Pirates",
+    voices: ["Vela, Ola", "Bolt, Jakub"], originalLines: 2,
+    sizes: { video: 812 * MB, subtitles: 28 * 1024, voices: 64 * MB, original: 1.2 * 1024 * MB },
+  };
+  runs: { project: string; options: ExportOptions }[] = [];
+  shown: string[] = [];
+  progress: ((p: number) => void) | null = null;
+  finish: ((folder: string) => void) | null = null;
+  fail: ((e: Error) => void) | null = null;
+  async info() { return structuredClone(this.infoOf); }
+  /** The exported video to watch (DUB-31). */
+  previewOf: string | null = null;
+  previewed: string[] = [];
+  async preview(folder: string) { this.previewed.push(folder); return this.previewOf; }
+  run(project: string, options: ExportOptions, onProgress: (p: number) => void) {
+    this.runs.push({ project, options });
+    this.progress = onProgress;
+    return new Promise<string>((ok, no) => { this.finish = ok; this.fail = no; });
+  }
+  show(path: string) { this.shown.push(path); }
+}
+
+/** Dubbed videos (DUB-29): the exports made on this computer, newest first. */
+export class FakeVideos implements VideosPort {
+  rows: DubbedVideo[] = [];
+  shown: string[] = [];
+  async list() { return structuredClone(this.rows); }
+  show(path: string) { this.shown.push(path); }
+  removed: string[] = [];
+  renamed: [string, string][] = [];
+  async rename(folder: string, name: string) { this.renamed.push([folder, name]); this.rows = this.rows.map((v) => (v.folder === folder ? { ...v, project: name } : v)); }
+  async remove(folder: string) { this.removed.push(folder); this.rows = this.rows.filter((v) => v.folder !== folder); }
+}
