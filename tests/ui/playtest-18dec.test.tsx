@@ -130,7 +130,7 @@ describe("6 and 7. Record: Finish, and no Finish early in a party", () => {
   it("Next line is Finish once no other line needs a take, and it keeps the take and goes back", async () => {
     const { done, takes } = await open((t) => { t.seed("p", "a", "recorded", 1_200); t.seed("p", "b", "kept", 10_000); t.seed("p", "c", "later"); });
     expect(screen.queryByRole("button", { name: /^Next line/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^Finish/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Finish\s*Enter$/ }));
     await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
     expect((await takes.list("p")).find((t) => t.line === "a")?.state).toBe("kept");
   });
