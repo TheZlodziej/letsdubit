@@ -10,3 +10,5 @@
 | AC5 | Raspberry Pi section mentions the route, `wss://<domain>/relay`, secrets, variables and the forced command | tests/docs/server-setup.test.ts |
 
 The workflow is also checked with actionlint 1.7.7.
+
+Two stacks: both compose projects (`LETSDUBIT_BRANCH=main` on 8080, `dev` on 8081) ran at once with stand-in images; `/relay` on each answered pong; `update.sh foo` exits 2 with its usage line.

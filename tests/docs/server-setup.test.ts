@@ -30,6 +30,8 @@ describe("server setup guide, Raspberry Pi", () => {
 
   it.each([
     "http://localhost:8080",
+    "http://localhost:8081",
+    "LETSDUBIT_BRANCH",
     "wss://<domain>/relay",
     "deploy/pi",
     "CF_ACCESS_CLIENT_ID",

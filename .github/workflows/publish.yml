@@ -1,21 +1,26 @@
 name: Publish
 
-# After CI passes on a push to main: build ARM64 server images, push them to
-# ghcr.io, then deploy them to the Pi over SSH through the Cloudflare Tunnel.
+# After CI passes on a push to main or dev: build ARM64 server images tagged with the
+# branch, push them to ghcr.io, then deploy that branch's server on the Pi over SSH
+# through the Cloudflare Tunnel.
 # See "Raspberry Pi with Cloudflare Tunnel" in docs/server-setup.md.
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
   contents: read
   packages: write
 
+env:
+  BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
 concurrency:
-  group: publish
+  group: publish-${{ github.event.workflow_run.head_branch || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -23,7 +28,7 @@ jobs:
     # Only CI runs of pushes in this repository: a fork's pull request from a branch
     # called main also completes CI, and must not reach the secrets.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' && contains(fromJSON('["main", "dev"]'), github.ref_name)) ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
@@ -38,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ env.SHA }}
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -52,11 +57,11 @@ jobs:
           platforms: linux/arm64
           push: true
           tags: |
-            ghcr.io/thezlodziej/letsdubit-${{ matrix.name }}:latest
-            ghcr.io/thezlodziej/letsdubit-${{ matrix.name }}:${{ github.event.workflow_run.head_sha || github.sha }}
+            ghcr.io/thezlodziej/letsdubit-${{ matrix.name }}:${{ env.BRANCH }}
+            ghcr.io/thezlodziej/letsdubit-${{ matrix.name }}:${{ env.SHA }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          cache-from: type=gha,scope=${{ matrix.name }}-${{ env.BRANCH }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}-${{ env.BRANCH }}
 
   deploy:
     needs: images
@@ -68,7 +73,7 @@ jobs:
         run: |
           curl -fsSL -o cloudflared.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
           sudo dpkg -i cloudflared.deb
-      - name: Run update.sh on the Pi through the tunnel
+      - name: Run update.sh for this branch on the Pi through the tunnel
         env:
           TUNNEL_SERVICE_TOKEN_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           TUNNEL_SERVICE_TOKEN_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
@@ -81,6 +86,6 @@ jobs:
           printf '%s\n' "$PI_SSH_KEY" > ~/.ssh/pi
           chmod 600 ~/.ssh/pi
           printf '%s\n' "$PI_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          # The key's forced command runs deploy/pi/update.sh whatever is asked here.
+          # The key's forced command runs deploy/pi/update.sh; the command sent is the branch.
           ssh -i ~/.ssh/pi -o ProxyCommand="cloudflared access ssh --hostname %h" \
-            "$PI_SSH_USER@$PI_SSH_HOST" update
+            "$PI_SSH_USER@$PI_SSH_HOST" "$BRANCH"

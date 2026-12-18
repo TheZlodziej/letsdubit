@@ -26,10 +26,21 @@ describe("Pi compose file", () => {
   it("uses published images and builds nothing", () => {
     expect(Object.keys(compose().services ?? {}).sort()).toEqual(["relay", "web"]);
     for (const s of Object.values<any>(compose().services ?? {})) {
-      expect(s.image).toMatch(/^ghcr\.io\/thezlodziej\/letsdubit-(relay|web):latest$/);
+      expect(s.image).toMatch(/^ghcr\.io\/thezlodziej\/letsdubit-(relay|web):\$\{LETSDUBIT_BRANCH:-main\}$/);
       expect(s.build).toBeUndefined();
       expect(s.restart).toBe("unless-stopped");
     }
+  });
+
+  it("names the compose project after the branch, so main and dev run side by side", () => {
+    expect(compose().name).toBe("letsdubit-${LETSDUBIT_BRANCH:-main}");
+  });
+
+  it("has an update script that only takes main or dev, from its argument or the SSH command", () => {
+    const script = read("deploy/pi/update.sh");
+    expect(script).toContain('branch="${1:-${SSH_ORIGINAL_COMMAND:-}}"');
+    expect(script).toMatch(/main\|dev\) ;;/);
+    expect(script).toContain('cd "$HOME/letsdubit-$branch"');
   });
 
   it("has an update script that is executable and pulls before it restarts", () => {
@@ -45,9 +56,9 @@ describe("Pi compose file", () => {
 
 describe("Publish workflow", () => {
   // AC2
-  it("follows CI on main", () => {
+  it("follows CI on main and dev", () => {
     const on = publish().on ?? {};
-    expect(on.workflow_run).toMatchObject({ workflows: ["CI"], types: ["completed"], branches: ["main"] });
+    expect(on.workflow_run).toMatchObject({ workflows: ["CI"], types: ["completed"], branches: ["main", "dev"] });
   });
 
   it("builds ARM64 images on an ARM runner, under the names the Pi compose file uses", () => {
@@ -57,7 +68,7 @@ describe("Publish workflow", () => {
     expect(build?.with?.platforms).toBe("linux/arm64");
     expect(build?.with?.push).toBe(true);
     for (const { name } of job.strategy?.matrix?.include ?? []) {
-      const tag = String(build.with.tags).split("\n")[0].replace("${{ matrix.name }}", name);
+      const tag = String(build.with.tags).split("\n")[0].replace("${{ matrix.name }}", name).replace("${{ env.BRANCH }}", "${LETSDUBIT_BRANCH:-main}");
       expect(Object.values<any>(compose().services).map((s) => s.image)).toContain(tag);
     }
     expect((job.strategy?.matrix?.include ?? []).map((m: any) => m.name).sort()).toEqual(["relay", "web"]);
@@ -80,6 +91,17 @@ describe("Publish workflow", () => {
     const env = Object.assign({}, ...(job.steps ?? []).map((s: any) => s.env ?? {}));
     expect(env.TUNNEL_SERVICE_TOKEN_ID).toBeDefined();
     expect(env.TUNNEL_SERVICE_TOKEN_SECRET).toBeDefined();
+  });
+
+  it("tags images with the branch and tells the Pi which branch to update", () => {
+    const wf = publish();
+    expect(wf.env?.BRANCH).toBe("${{ github.event.workflow_run.head_branch || github.ref_name }}");
+    const run = (wf.jobs?.deploy?.steps ?? []).map((s: any) => s.run ?? "").join("\n");
+    expect(run).toContain('"$PI_SSH_USER@$PI_SSH_HOST" "$BRANCH"');
+  });
+
+  it("only publishes main or dev when started by hand", () => {
+    expect(String(publish().jobs?.images?.if)).toContain(`contains(fromJSON('["main", "dev"]'), github.ref_name)`);
   });
 
   it("skips the deploy until the Pi's address is set", () => {
