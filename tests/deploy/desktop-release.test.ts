@@ -1,4 +1,5 @@
-// DUB-34: the Desktop release workflow publishes the desktop app on every push to main that passes CI.
+// DUB-34: the Desktop release workflow publishes the desktop app on every push to main or dev that passes CI,
+// with that branch's server as the default Online relay.
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parse } from "yaml";
@@ -22,17 +23,17 @@ const FILES = [
 
 describe("Desktop release workflow", () => {
   // AC1
-  it("follows CI on main only", () => {
-    expect(workflow().on?.workflow_run).toEqual({ workflows: ["CI"], types: ["completed"], branches: ["main"] });
+  it("follows CI on main and dev", () => {
+    expect(workflow().on?.workflow_run).toEqual({ workflows: ["CI"], types: ["completed"], branches: ["main", "dev"] });
   });
 
-  it("builds only for successful CI runs of pushes to main in this repository", () => {
+  it("builds only for successful CI runs of pushes to main or dev in this repository", () => {
     const cond = String(build().if ?? "");
     expect(cond).toContain("github.event.workflow_run.conclusion == 'success'");
     expect(cond).toContain("github.event.workflow_run.event == 'push'");
     expect(cond).toContain("github.event.workflow_run.head_repository.full_name == github.repository");
-    expect(cond).toContain("github.event.workflow_run.head_branch == 'main'");
-    expect(cond).toContain("github.ref_name == 'main'");
+    expect(cond).toContain(`contains(fromJSON('["main", "dev"]'), github.event.workflow_run.head_branch)`);
+    expect(cond).toContain(`contains(fromJSON('["main", "dev"]'), github.ref_name)`);
   });
 
   it("builds on Windows, macOS and Linux runners, at the commit CI checked", () => {
@@ -41,8 +42,11 @@ describe("Desktop release workflow", () => {
     expect(checkout?.with?.ref).toBe("${{ env.SHA }}");
   });
 
-  it("queues runs instead of cancelling them, so the newest push publishes last", () => {
-    expect(workflow().concurrency).toMatchObject({ group: "desktop-release", "cancel-in-progress": false });
+  it("queues runs per branch instead of cancelling them, so the newest push publishes last", () => {
+    expect(workflow().concurrency).toMatchObject({
+      group: "desktop-release-${{ github.event.workflow_run.head_branch || github.ref_name }}",
+      "cancel-in-progress": false,
+    });
   });
 
   // AC2
@@ -74,21 +78,26 @@ describe("Desktop release workflow", () => {
   });
 
   // AC4
-  it("publishes only after every build passed, replacing desktop-latest at the built commit and marking it Latest", () => {
+  it("publishes only after every build passed: main replaces desktop-latest (Latest), dev the pre-release desktop-dev", () => {
     expect(release().needs).toBe("build");
     expect(workflow().permissions).toEqual({ contents: "write" });
     const run = runs(release());
-    const del = run.indexOf("gh release delete desktop-latest");
-    const create = run.indexOf("gh release create desktop-latest");
+    expect(run).toMatch(/if \[ "\$BRANCH" = main \]; then\s+tag=desktop-latest;[^\n]*kind=\(--latest\)/);
+    expect(run).toMatch(/else\s+tag=desktop-dev;[^\n]*kind=\(--prerelease --latest=false\)/);
+    const del = run.indexOf('gh release delete "$tag"');
+    const create = run.indexOf('gh release create "$tag"');
     expect(del).toBeGreaterThan(-1);
     expect(run).toContain("--cleanup-tag");
     expect(create).toBeGreaterThan(del);
     expect(run).toContain('--target "$SHA"');
-    expect(run).toContain("--latest");
+    expect(run).toContain('"${kind[@]}"');
   });
 
-  it("bakes the optional LETSDUBIT_WEB_URL variable into the builds", () => {
-    expect(build().env?.LETSDUBIT_WEB_URL).toBe("${{ vars.LETSDUBIT_WEB_URL }}");
+  it("bakes in the branch's server: play.letsdubit.pl for main, dev.letsdubit.pl for dev", () => {
+    const server = "${{ (github.event.workflow_run.head_branch || github.ref_name) == 'main' && 'play.letsdubit.pl' || 'dev.letsdubit.pl' }}";
+    expect(build().env?.LETSDUBIT_RELAY_URL).toBe(`wss://${server}/relay`);
+    expect(build().env?.LETSDUBIT_WEB_URL).toBe(`https://${server}`);
+    expect(read("client/desktop/src-tauri/src/local_server.rs")).toContain('option_env!("LETSDUBIT_RELAY_URL")');
   });
 });
 
