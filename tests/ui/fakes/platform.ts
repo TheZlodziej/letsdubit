@@ -497,3 +497,29 @@ export class FakeVideos implements VideosPort {
   async rename(folder: string, name: string) { this.renamed.push([folder, name]); this.rows = this.rows.map((v) => (v.folder === folder ? { ...v, project: name } : v)); }
   async remove(folder: string) { this.removed.push(folder); this.rows = this.rows.filter((v) => v.folder !== folder); }
 }
+
+/** In-app updates (DUB-35): what the release offers, and installs that report progress then succeed or fail. */
+export class FakeUpdates {
+  checks = 0;
+  installs = 0;
+  private run: { progress: (p: number) => void; done: () => void; fail: (e: string) => void } | null = null;
+  constructor(public offer: { version: string; current: string } | null | "fail" = { version: "0.1.58", current: "0.1.52" }) {}
+  async check() {
+    this.checks++;
+    if (this.offer === "fail") throw "Could not fetch a valid release JSON from the remote";
+    return this.offer;
+  }
+  install(progress: (p: number) => void) {
+    this.installs++;
+    return new Promise<void>((done, fail) => { this.run = { progress, done, fail }; });
+  }
+  step(percent: number) { this.run!.progress(percent); }
+  finish() { this.run!.done(); }
+  fail(e: string) { this.run!.fail(e); }
+}
+
+export function updatingDesktop(offer?: ConstructorParameters<typeof FakeUpdates>[0]) {
+  const d = hostingDesktop();
+  const updates = new FakeUpdates(offer);
+  return { ...d, updates, platform: { ...d.platform, updates } as Platform };
+}
