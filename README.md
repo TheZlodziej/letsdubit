@@ -61,7 +61,7 @@ Every push to `main` that passes CI builds the app and replaces the [`desktop-la
 | macOS (Apple Silicon and Intel) | [letsdubit-macos-universal.dmg](https://github.com/thezlodziej/letsdubit/releases/latest/download/letsdubit-macos-universal.dmg) |
 | Linux x64 | [letsdubit-linux-x86_64.AppImage](https://github.com/thezlodziej/letsdubit/releases/latest/download/letsdubit-linux-x86_64.AppImage) or [letsdubit-linux-amd64.deb](https://github.com/thezlodziej/letsdubit/releases/latest/download/letsdubit-linux-amd64.deb) |
 
-The builds are not code-signed, so the first start asks once:
+The macOS build needs macOS 11 (Big Sur) or newer. The builds are not code-signed, so the first start asks once:
 
 - Windows: SmartScreen says "Windows protected your PC". Click More info, then Run anyway.
 - macOS: open the app once, then System Settings, Privacy & Security, Open Anyway (or run `xattr -cr "/Applications/Let’s dub it!.app"`).
