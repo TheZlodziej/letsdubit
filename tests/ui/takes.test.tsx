@@ -68,7 +68,7 @@ describe("Start recording (DUB-12)", () => {
     expect(within(vela).getByText("1 / 2")).toBeTruthy();
     const bolt = screen.getByRole("row", { name: /Bolt/ });
     expect(within(bolt).getByText("Jakub (you)")).toBeTruthy();
-    expect(within(bolt).getByRole("button", { name: "Record" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Record your lines" })).toBeTruthy();
   });
 });
 
@@ -119,7 +119,7 @@ describe("The host records only their own characters (DUB-31)", () => {
     await waitFor(() => expect(start().disabled).toBe(false));
     fireEvent.click(start());
     act(() => d.host.emit({ recording: true }));
-    fireEvent.click(within(await screen.findByRole("row", { name: /Bolt/ })).getByRole("button", { name: "Record" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Record your lines" }));
     expect((await screen.findAllByText("No")).length).toBeGreaterThan(0);
     expect(screen.queryByText("Hi")).toBeNull();
     expect(screen.queryByText("Go")).toBeNull();
