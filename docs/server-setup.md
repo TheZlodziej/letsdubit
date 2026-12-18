@@ -57,6 +57,68 @@ Port 80 is needed for the HTTPS certificate and redirects to 443.
 
 The web client passes /relay on to the relay, so browsers find it on the web client's own address. To try it without a domain: start both compose files, set the desktop app's relay server to `ws://localhost:8080/relay`, then Copy link gives `http://localhost:8080/j/<code>`. If the relay is not on this computer, set `LETSDUBIT_RELAY_UPSTREAM` in `deploy/web/.env` to its address, for example `relay.example.net:7777`.
 
+## Raspberry Pi with Cloudflare Tunnel
+
+For a server at home with no ports opened on the router. Cloudflare serves HTTPS for your domain and sends traffic down a tunnel to the Pi. GitHub builds the images, so the Pi compiles nothing, and every push to `main` that passes CI is deployed to the Pi through the same tunnel.
+
+Players use `https://<domain>` in a browser and `wss://<domain>/relay` as the desktop app's relay. One tunnel route carries both, because the web client passes `/relay` on to the relay and tunnels carry WebSockets.
+
+### The Pi
+
+1. Use Raspberry Pi OS Lite (64-bit), or any 64-bit Linux on ARM. The images are ARM64 only.
+2. Install Docker: `curl -fsSL https://get.docker.com | sudo sh`, then `sudo usermod -aG docker $USER`, and log in again.
+3. Install cloudflared as a service with the command the Cloudflare dashboard shows when you create the tunnel (Zero Trust → Networks → Tunnels → Create a tunnel → Cloudflared → Debian, 64-bit ARM).
+4. Get the files and start:
+
+   ```
+   git clone https://github.com/thezlodziej/letsdubit.git ~/letsdubit
+   cd ~/letsdubit/deploy/pi
+   docker compose up -d
+   ```
+
+   The web client listens on `127.0.0.1:8080` only, so the tunnel is the only way in, and ports 80 and 443 stay free for other apps (each gets its own hostname on the same tunnel). To use another port, set `LETSDUBIT_WEB_PORT` in `deploy/pi/.env` (copy `.env.example`). The relay has no port of its own.
+5. The first time, the images need to exist: run the Publish workflow once (Actions → Publish → Run workflow). Then, on GitHub, open each package (`letsdubit-relay`, `letsdubit-web`) under your profile's Packages and set its visibility to Public in Package settings, so the Pi can pull them without logging in.
+
+### The tunnel routes
+
+In the tunnel's Public Hostname list (Published application routes in newer dashboards):
+
+| Hostname | Service |
+| --- | --- |
+| `<domain>` | HTTP, `http://localhost:8080` |
+| `ssh.<domain>` | SSH, `ssh://localhost:22` (for deploys) |
+
+In the domain's SSL/TLS → Edge Certificates, turn on Always Use HTTPS. Browsers only allow the microphone over HTTPS.
+
+### Deploys from GitHub
+
+The Publish workflow connects with `cloudflared access ssh`, using a Cloudflare Access service token, and runs `deploy/pi/update.sh` on the Pi. That script pulls the repository and the images and restarts what changed.
+
+1. In Cloudflare Zero Trust, Access → Service credentials → Service Tokens: create a token named `github-deploy`. Copy its Client ID and Client Secret.
+2. Access → Applications → Add an application → Self-hosted, domain `ssh.<domain>`. Add a policy with action **Service Auth** that includes the `github-deploy` token. Without this application, anyone could reach the Pi's SSH port.
+3. On your computer, make a key for GitHub: `ssh-keygen -t ed25519 -N "" -f pi-deploy`.
+4. On the Pi, allow that key to run the update script and nothing else. Add one line to `~/.ssh/authorized_keys`:
+
+   ```
+   command="/home/<user>/letsdubit/deploy/pi/update.sh",restrict <contents of pi-deploy.pub>
+   ```
+
+5. On the Pi, print the host key line GitHub should trust: `echo "ssh.<domain> $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"`.
+6. In the repository, open Settings → Secrets and variables → Actions:
+
+   | Kind | Name | Value |
+   | --- | --- | --- |
+   | Secret | `CF_ACCESS_CLIENT_ID` | the token's Client ID |
+   | Secret | `CF_ACCESS_CLIENT_SECRET` | the token's Client Secret |
+   | Secret | `PI_SSH_KEY` | the contents of `pi-deploy` (the private key) |
+   | Secret | `PI_KNOWN_HOSTS` | the line from step 5 |
+   | Variable | `PI_SSH_HOST` | `ssh.<domain>` |
+   | Variable | `PI_SSH_USER` | your user on the Pi |
+
+7. Run the Publish workflow once by hand. Its deploy job ends with the list of running containers. Delete `pi-deploy` from your computer afterwards.
+
+Until `PI_SSH_HOST` is set, the workflow publishes the images and skips the deploy. To update by hand, run `deploy/pi/update.sh` on the Pi. To SSH into the Pi yourself through the tunnel, add an Allow policy with your email to the Access application and use `cloudflared access ssh --hostname ssh.<domain>` as the ProxyCommand.
+
 ## Connection drops
 
 Clients send a small keepalive every 10 seconds. The relay drops a client it has not heard from for 30 seconds, so a player whose network died shows as disconnected. A host who drops keeps the lobby for 5 minutes and the app takes it back on its own.

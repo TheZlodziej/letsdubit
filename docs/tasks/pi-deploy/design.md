@@ -5,7 +5,7 @@ Problem: "I want the website and relay on my Raspberry Pi behind a Cloudflare Tu
 
 ## Flows
 
-1. First setup: the owner clones the repo on a 64-bit Raspberry Pi OS, puts the tunnel route `play.<domain> → http://localhost:80` in Cloudflare, and runs `docker compose up -d` in `deploy/pi`. The web client answers on port 80 of the Pi only (127.0.0.1); the relay has no port and is reached through the web client's `/relay`.
+1. First setup: the owner clones the repo on a 64-bit Raspberry Pi OS, puts the tunnel route `play.<domain> → http://localhost:8080` in Cloudflare, and runs `docker compose up -d` in `deploy/pi`. The web client answers on port 8080 of the Pi only (127.0.0.1); the relay has no port and is reached through the web client's `/relay`.
 2. Players: browsers open `https://play.<domain>`; the desktop app's relay is `wss://play.<domain>/relay`. One tunnel route carries both, since tunnels pass WebSockets.
 3. Update: a push to `main` runs CI. When CI passes, the Publish workflow builds ARM64 images of the relay and web client on GitHub's ARM runners and pushes them to ghcr.io. It then connects to the Pi over SSH through the same Cloudflare Tunnel (`ssh.<domain>`, guarded by a Cloudflare Access service token) and runs `deploy/pi/update.sh`, which pulls the repo and the new images and restarts what changed.
 
@@ -21,7 +21,7 @@ None.
 
 ## What it touches
 
-- deploy/pi: compose file (ghcr.io images, web on 127.0.0.1:80, relay internal), update script.
+- deploy/pi: compose file (ghcr.io images, web on 127.0.0.1:8080 (other apps on the Pi get their own tunnel hostnames), relay internal), update script.
 - .github/workflows: Publish workflow (images + deploy).
 - docs/server-setup.md: a Raspberry Pi with Cloudflare Tunnel section.
 - No app code: the web client already builds its relay address from the page (`wss://<host>/relay`) and the relay falls back to IPv4.

@@ -1,0 +1,26 @@
+# Let's dub it! on a Raspberry Pi (or any ARM64 Linux) behind a Cloudflare Tunnel.
+# Uses the images the Publish workflow builds; nothing is compiled here. Run from this folder:
+#   cp .env.example .env    (optional, to change the port)
+#   docker compose up -d
+# Point the tunnel at http://localhost:8080. The web client passes /relay on to the relay,
+# so one route serves https://<domain> and wss://<domain>/relay. See docs/server-setup.md.
+name: letsdubit-pi
+
+services:
+  relay:
+    image: ghcr.io/thezlodziej/letsdubit-relay:latest
+    # No ports: only the web client reaches it, on this project's network.
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+
+  web:
+    image: ghcr.io/thezlodziej/letsdubit-web:latest
+    depends_on: [relay]
+    # This machine only: the tunnel (cloudflared on this machine) is the way in.
+    ports:
+      - "127.0.0.1:${LETSDUBIT_WEB_PORT:-8080}:80"
+    environment:
+      LETSDUBIT_RELAY_UPSTREAM: relay:7777
+    restart: unless-stopped
