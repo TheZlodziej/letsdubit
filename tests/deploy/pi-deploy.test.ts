@@ -1,5 +1,6 @@
 // DUB-33: the Raspberry Pi compose file, its update script and the Publish workflow.
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parse } from "yaml";
 
@@ -45,7 +46,9 @@ describe("Pi compose file", () => {
 
   it("has an update script that is executable and pulls before it restarts", () => {
     const script = read("deploy/pi/update.sh");
-    expect(statSync(resolve(root, "deploy/pi/update.sh")).mode & 0o111).not.toBe(0);
+    // Git's file mode, which is what a clone on the Pi gets (Windows checkouts have no executable bit).
+    const mode = execFileSync("git", ["ls-files", "-s", "deploy/pi/update.sh"], { cwd: root, encoding: "utf8" });
+    expect(mode.split(" ")[0]).toBe("100755");
     const pull = script.indexOf("docker compose pull");
     const up = script.indexOf("docker compose up -d");
     expect(script).toContain("git pull --ff-only");
