@@ -145,8 +145,8 @@ describe("Local multiplayer (DUB-31)", () => {
     await screen.findByRole("radiogroup", { name: "Where to host" });
     act(() => d.host.emit(OPEN));
     fireEvent.click(within(panel()).getByRole("button", { name: "Copy link" }));
-    // ?server=local: the page finds the server where it came from (Jakub, 17 Dec 20:47).
-    await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:7777/?server=local"));
+    // /j/local: the page finds the server where it came from (Jakub, 17 Dec 20:47; one link style since 18 Dec 03:56, DUB-37).
+    await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:7777/j/local"));
   });
 
   // Jakub, 17 Dec 17:13: "The address the host gave you." should not be there.
@@ -167,7 +167,7 @@ describe("Local multiplayer (DUB-31)", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
     await screen.findByRole("radiogroup", { name: "Where to host" });
     act(() => d.host.emit(OPEN));
-    const link = "https://192.168.1.20:7777/?server=local";
+    const link = "https://192.168.1.20:7777/j/local";
     const text = within(panel()).getByRole("button", { name: `${link}, click to copy` });
     expect(panel().textContent).not.toContain("ws://192.168.1.20:7777C");
     expect(within(panel()).queryByRole("button", { name: "https://192.168.1.20:7777, click to copy" })).toBeNull();

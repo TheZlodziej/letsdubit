@@ -66,9 +66,9 @@ describe("Export (DUB-13)", () => {
   it("Mute takes the original voices away completely under the takes", async () => {
     const { exporter } = open();
     await screen.findByText("812 MB");
-    const mute = screen.getByRole("checkbox", { name: "Mute the original voices" }) as HTMLInputElement;
-    fireEvent.click(mute);
-    expect((screen.getByLabelText("Original voices") as HTMLInputElement).disabled).toBe(true);
+    // Jakub, 18 Dec 03:56: no Mute box; the slider's far right mutes (DUB-37).
+    const slider = screen.getByLabelText("Original voices") as HTMLInputElement;
+    fireEvent.change(slider, { target: { value: slider.max } });
     expect(screen.getByText("Muted")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     expect(exporter.runs[0].options).toMatchObject({ muteOriginal: true });
@@ -165,6 +165,8 @@ describe("Export (DUB-13)", () => {
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [], recording: true, cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 1 }] }));
     fireEvent.click(await screen.findByRole("link", { name: "Record" }));
     fireEvent.click(await screen.findByRole("button", { name: "End recording" }));
+    // The line has no take yet, so it asks first (Jakub, 18 Dec 03:56, DUB-37).
+    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "End recording?" })).getByRole("button", { name: "End recording" }));
     await waitFor(() => expect(box("Dubbed video").checked).toBe(true));
     expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-current")).toBe("page");
     // Jakub, 17 Dec 21:26: "When the host started new game the player's screen should also go to new game (or make everyone join back lobby first before you can start next one) * Players do not see download button * Host (desktop) should also see video preview if this doesnt happen yet * Cannot start another game in the same lobby (the button is blocked, it still shows old lobby state)".
