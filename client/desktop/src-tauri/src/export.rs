@@ -160,7 +160,9 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: PathBuf) -> std::io:
     if o.video {
         let takes: Vec<(PathBuf, u64)> = j.plan.takes.iter().map(|t| j.store.take_path(id, &t.line).map(|p| (p, t.at_ms))).collect::<Result<_, _>>()?;
         let gain = if o.mute_original { f32::NEG_INFINITY } else { -o.duck_db.abs() };
-        ffmpeg().mix(&j.store.proxy_path(id), &takes, &j.plan.ducks, gain, &dir.join(format!("{name} (dubbed).mp4")), &mut |p| progress(p))?;
+        // Characters nobody dubbed stay audible where they speak under a take (DUB-37).
+        let ducks = letsdubit_core::export::under_takes(&j.plan, gain);
+        ffmpeg().mix(&j.store.proxy_path(id), &takes, &ducks, &dir.join(format!("{name} (dubbed).mp4")), &mut |p| progress(p))?;
     }
     if o.original {
         let video = j.store.folder_of(id).join(&j.project.video);

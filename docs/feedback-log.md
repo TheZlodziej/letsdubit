@@ -2,6 +2,22 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 18 Dec 03:56, play test (DUB-37)
+
+- "local has ?server and online has /j/{code}. Maybe we should use a single notation": the local link is now `/j/local`; old `?server=` links still work. **Done.**
+- "copy link doesnt take into account browser link base": hosting waited for nothing, so it read the old base; it now starts after the save. **Done.**
+- "completely lock that input when lobby is running": Relay server and Browser link base are locked while a lobby is open. **Done.**
+- "record again when testing mic should just be a refresh icon button": **Done.**
+- "end recording before everyone finishes should produce popup": End recording? says how many lines have no take. **Done.**
+- "'finish early' button should now be a back to the lobby button": no Finish early in a party; Back goes to the lobby and keeps recorded takes. **Done.**
+- "Next line button when dubbing should automatically switch to Finish [enter]": once nothing else needs a take. **Done.**
+- "missing 0 takes stat ... do not show 0 takes for original voice": **Done.**
+- "the height changes because files structure is chaning": the Files list keeps room for all files. **Done.**
+- "slider should be up to -40 db then all the way right should be muted. No need for the checkbox ... When it's at 0, do not add -": **Done.**
+- "when voices overlap and we do mute the other characters get muted (if not dubbed)": where an undubbed line is spoken under a take, the original is turned down 15 dB at most. **Done.**
+
+All tests: playtest-18dec.test.tsx; core export.rs and the ffmpeg adapter for the overlaps.
+
 ## 18 Dec, online play and the rest of the play test (DUB-34, 35, 36)
 
 - "Okay let's work on the server version now with relay": an Online party was played end to end against a relay on this PC (join by `/j/CODE`, clips, waveform, takes, export download, rejoin). Found and fixed: table headers ran together ("LinesPlayed by"), the code buttons cut off "New code", the player's lobby rows ran together ("3You"), and a player who rejoined got 2 of 3 clips (the clip maker remembered them; each rejoin is now a new round). Tests: table-alignment.test.tsx, core_host "someone_who_comes_back_is_wanted_in_a_new_round". "skip deployment to real server for now".

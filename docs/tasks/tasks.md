@@ -40,3 +40,4 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-34 | Online play through the relay: played end to end; table, lobby and code-button gaps; rejoin gets all clips again. Real server deploy waits | G3 (played in my copy 18 Dec) | feat/DUB-34-online-play | [online-play/](online-play/) |
 | DUB-35 | One Record your lines button for the host and players, beside everyone's progress | G3 (played in my copy 18 Dec) | feat/DUB-35-one-record-button | [one-record-button/](one-record-button/) |
 | DUB-36 | Take stats at the end: takes per character and who took the most, on Export and Result | G3 (played in my copy 18 Dec) | feat/DUB-36-take-stats | [take-stats/](take-stats/) |
+| DUB-37 | Play test 18 Dec: one link style, hosting settings locked, Finish, End recording asks, stats, steady Export, one slider, overlaps stay audible | G2 (tests pass) | feat/DUB-37-playtest-2 | [playtest-2/](playtest-2/) |

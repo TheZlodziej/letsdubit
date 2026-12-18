@@ -117,9 +117,9 @@ pub trait Media {
     fn clip(&self, _video: &Path, _out: &Path, _from_ms: u64, _to_ms: u64) -> io::Result<()> {
         Err(io::Error::other("this media tool makes no clips"))
     }
-    /// The dubbed video (DUB-13): `video`'s picture, its sound turned down by
-    /// `gain_db` in `ducks` (silent when it is minus infinity), and each take (WAV) laid down at its time.
-    fn mix(&self, _video: &Path, _takes: &[(PathBuf, u64)], _ducks: &[(u64, u64)], _gain_db: f32, _out: &Path, _progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    /// The dubbed video (DUB-13): `video`'s picture, its sound turned down in each of `ducks` (from, to, gain in dB;
+    /// silent at minus infinity), and each take (WAV) laid down at its time.
+    fn mix(&self, _video: &Path, _takes: &[(PathBuf, u64)], _ducks: &[(u64, u64, f32)], _out: &Path, _progress: &mut dyn FnMut(u8)) -> io::Result<()> {
         Err(io::Error::other("can't mix"))
     }
 }
