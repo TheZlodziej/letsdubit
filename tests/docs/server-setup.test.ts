@@ -36,12 +36,10 @@ describe("server setup guide, Raspberry Pi", () => {
     "deploy/pi",
     "CF_ACCESS_CLIENT_ID",
     "CF_ACCESS_CLIENT_SECRET",
-    "PI_SSH_KEY",
-    "PI_KNOWN_HOSTS",
+    "PI_SSH_PASSWORD",
     "PI_SSH_HOST",
     "PI_SSH_USER",
-    'command="',
-    "PasswordAuthentication no",
+    "PasswordAuthentication yes",
   ])("mentions %s", (needle) => {
     expect(section()).toContain(needle);
   });

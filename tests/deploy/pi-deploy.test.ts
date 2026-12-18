@@ -37,9 +37,9 @@ describe("Pi compose file", () => {
     expect(compose().name).toBe("letsdubit-${LETSDUBIT_BRANCH:-main}");
   });
 
-  it("has an update script that only takes main or dev, from its argument or the SSH command", () => {
+  it("has an update script that only takes main or dev", () => {
     const script = read("deploy/pi/update.sh");
-    expect(script).toContain('branch="${1:-${SSH_ORIGINAL_COMMAND:-}}"');
+    expect(script).toContain('branch="${1:-}"');
     expect(script).toMatch(/main\|dev\) ;;/);
     expect(script).toContain('cd "$HOME/letsdubit-$branch"');
   });
@@ -100,11 +100,17 @@ describe("Publish workflow", () => {
     const wf = publish();
     expect(wf.env?.BRANCH).toBe("${{ github.event.workflow_run.head_branch || github.ref_name }}");
     const run = (wf.jobs?.deploy?.steps ?? []).map((s: any) => s.run ?? "").join("\n");
-    expect(run).toContain('"$PI_SSH_USER@$PI_SSH_HOST" "$BRANCH"');
+    expect(run).toContain('"$PI_SSH_USER@$PI_SSH_HOST" "~/letsdubit-main/deploy/pi/update.sh $BRANCH"');
   });
 
   it("only publishes main or dev when started by hand", () => {
     expect(String(publish().jobs?.images?.if)).toContain(`contains(fromJSON('["main", "dev"]'), github.ref_name)`);
+  });
+
+  it("logs in with the Pi user's password (Jakub, 18 Dec: no keys)", () => {
+    const step = (publish().jobs?.deploy?.steps ?? []).find((s: any) => String(s.run ?? "").includes("sshpass -e"));
+    expect(step?.env?.SSHPASS).toBe("${{ secrets.PI_SSH_PASSWORD }}");
+    expect(step.run).toContain("sshpass -e ssh");
   });
 
   it("skips the deploy until the Pi's address is set", () => {

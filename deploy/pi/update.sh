@@ -1,10 +1,9 @@
 #!/bin/sh
 # Updates one branch's server: pulls its clone (~/letsdubit-<branch>) and newest images,
 # then restarts what changed. Usage: update.sh main|dev
-# The Publish workflow runs it over SSH after each passing push to main or dev
-# (forced command in ~/.ssh/authorized_keys; the branch arrives as the SSH command).
+# The Publish workflow runs it over SSH after each passing push to main or dev.
 set -eu
-branch="${1:-${SSH_ORIGINAL_COMMAND:-}}"
+branch="${1:-}"
 case "$branch" in
   main|dev) ;;
   *) echo "usage: update.sh main|dev" >&2; exit 2 ;;

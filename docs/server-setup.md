@@ -96,36 +96,20 @@ In the domain's SSL/TLS → Edge Certificates, turn on Always Use HTTPS. Browser
 
 ### Deploys from GitHub
 
-The Publish workflow builds images tagged with the branch, connects to `ssh.<domain>` with `cloudflared access ssh`, and runs `deploy/pi/update.sh <branch>` on the Pi. That script pulls the branch's clone and images and restarts what changed. GitHub only runs Publish after CI if `publish.yml` is on `main`, so merge it to `main` once before relying on it.
+The Publish workflow builds images tagged with the branch, logs in to `ssh.<domain>` with your Pi user's password through `cloudflared access ssh`, and runs `~/letsdubit-main/deploy/pi/update.sh <branch>`. That script pulls the branch's clone and images and restarts what changed. GitHub only runs Publish after CI if `publish.yml` is on `main`, so merge it to `main` once before relying on it.
 
-Anyone can reach `ssh.<domain>` through Cloudflare, so the Pi must accept keys only.
+Anyone with `cloudflared` can reach `ssh.<domain>`, so give the Pi user a long password nobody could guess. Logins through the tunnel all come from localhost, so tools like fail2ban can't tell attackers apart.
 
-1. On the Pi, check that you can log in with your own key, then turn off password login:
-
-   ```
-   printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\n' | sudo tee /etc/ssh/sshd_config.d/10-keys-only.conf
-   sudo sshd -t && sudo systemctl reload ssh
-   ```
-
-   `sudo sshd -T | grep -i passwordauthentication` should then print `passwordauthentication no`.
-2. On your computer, make a key for GitHub: `ssh-keygen -t ed25519 -N "" -f pi-deploy`.
-3. On the Pi, allow that key to run the update script and nothing else (the workflow sends the branch, `main` or `dev`, and the script refuses anything else). Add one line to `~/.ssh/authorized_keys`:
-
-   ```
-   command="/home/<user>/letsdubit-main/deploy/pi/update.sh",restrict <contents of pi-deploy.pub>
-   ```
-
-4. On the Pi, print the host key line GitHub should trust: `echo "ssh.<domain> $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"`.
-5. In the repository, open Settings → Secrets and variables → Actions:
+1. On the Pi, make sure password login is on (Raspberry Pi Imager turns it off when you pick key-only SSH): `sudo sshd -T | grep -i passwordauthentication` should print `passwordauthentication yes`. If not, `echo 'PasswordAuthentication yes' | sudo tee /etc/ssh/sshd_config.d/10-password.conf && sudo systemctl reload ssh`.
+2. In the repository, open Settings → Secrets and variables → Actions:
 
    | Kind | Name | Value |
    | --- | --- | --- |
-   | Secret | `PI_SSH_KEY` | the contents of `pi-deploy` (the private key) |
-   | Secret | `PI_KNOWN_HOSTS` | the line from step 4 |
+   | Secret | `PI_SSH_PASSWORD` | your Pi user's password |
    | Variable | `PI_SSH_HOST` | `ssh.<domain>` |
    | Variable | `PI_SSH_USER` | your user on the Pi |
 
-6. Run the Publish workflow once by hand. Its deploy job ends with the list of running containers. Delete `pi-deploy` from your computer afterwards.
+3. Run the Publish workflow once by hand. Its deploy job ends with the list of running containers.
 
 Until `PI_SSH_HOST` is set, the workflow publishes the images and skips the deploy. To update by hand, run `~/letsdubit-main/deploy/pi/update.sh main` (or `dev`) on the Pi. To SSH into the Pi yourself through the tunnel, use `cloudflared access ssh --hostname ssh.<domain>` as the ProxyCommand.
 
