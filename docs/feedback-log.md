@@ -16,6 +16,8 @@ Every request, newest first. Status is one of: **Done** (with the commit), **In 
 - "slider should be up to -40 db then all the way right should be muted. No need for the checkbox ... When it's at 0, do not add -": **Done.**
 - "when voices overlap and we do mute the other characters get muted (if not dubbed)": where an undubbed line is spoken under a take, the original is turned down 15 dB at most. **Done.**
 
+- 04:22 "cannot join the lobby through the link from host (I think the local code is breaking it)": the local server served a web app built before /j/local, which read "local" as a code. Starting or building the desktop app now builds that web app first. "if code is local maybe you should not show that input": a browser opened on a party server has no Party server field. **Done.**
+
 All tests: playtest-18dec.test.tsx; core export.rs and the ffmpeg adapter for the overlaps.
 
 ## 18 Dec, online play and the rest of the play test (DUB-34, 35, 36)
