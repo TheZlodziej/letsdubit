@@ -119,6 +119,11 @@ mod tests {
         assert_eq!(std::fs::read(dir.join("a1-b_2.mp4")).unwrap(), b"mp4");
         let about = std::fs::read_to_string(dir.join("a1-b_2.json")).unwrap();
         assert_eq!(about, r#"{"id":"a1-b_2","character":"c1","startMs":2000,"endMs":3000,"text":"Hi","leadMs":1500}"#);
+        // The character went to someone else (DUB-38).
+        f.remove("a1-b_2").unwrap();
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        f.remove("a1-b_2").unwrap();
+        assert!(f.remove("../x").is_err());
         assert!(f.save(&line("../x"), 0, b"").is_err());
         assert!(f.save(&line(""), 0, b"").is_err());
         let _ = std::fs::remove_dir_all(&dir);

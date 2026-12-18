@@ -641,3 +641,52 @@ fn someone_who_comes_back_is_wanted_in_a_new_round() {
     assert_eq!(after.len(), 2);
     assert!(after.iter().all(|a| before.iter().all(|b| a > b)), "{before:?} then {after:?}");
 }
+
+/// Jakub, 18 Dec 12:52: "I went back to lobby ... and changed player's assignment but the old lines stayed" (DUB-38).
+/// The player drops the clips of a character they lost, so getting it back sends them again.
+#[test]
+fn a_character_taken_away_and_given_back_is_sent_again() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c1", Part::Player("Ola".into()));
+    let round = s.wanted()[0].round;
+    s.send_clip("Ola", "1", 0, vec![1]);
+    s.send_clip("Ola", "2", 0, vec![1]);
+    s.assign("c1", Part::Player("Ola".into()));
+    assert!(s.wanted().is_empty(), "the same part again changes nothing");
+    s.assign("c1", Part::Host);
+    s.assign("c1", Part::Player("Ola".into()));
+    let w = s.wanted();
+    assert_eq!(w.len(), 2);
+    assert!(w[0].round > round, "a clip made before is made again");
+}
+
+/// What still waits to go of a character taken away never goes.
+#[test]
+fn clips_still_waiting_to_go_stop_when_the_character_moves_on() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c1", Part::Player("Ola".into()));
+    s.send_clip("Ola", "1", 0, vec![1; 40 * letsdubit_protocol::chunk::CHUNK_SIZE]);
+    assert_eq!(s.send_clip("Ola", "2", 0, vec![1]).len(), 1, "announced only, or waiting");
+    s.assign("c1", Part::Host);
+    for _ in 0..32 {
+        assert_eq!(s.frame(deliver(&codec, 1, &GameMessage::Got)), vec![]);
+    }
+}
+
+/// Found lines are l1, l2… in every project: the next project's clips were taken as already sent.
+#[test]
+fn another_project_starts_with_nobody_cast_and_nothing_sent() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c1", Part::Player("Ola".into()));
+    s.send_clip("Ola", "1", 0, vec![1]);
+    s.send_clip("Ola", "2", 0, vec![1]);
+    s.new_project();
+    s.set_lines(lines());
+    s.set_cast(chars());
+    assert!(s.view().cast.iter().all(|c| c.part == Part::Nobody));
+    s.assign("c1", Part::Player("Ola".into()));
+    assert_eq!(s.wanted().len(), 2);
+}

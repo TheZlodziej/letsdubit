@@ -257,6 +257,9 @@ mod tests {
             r#"[{"line":{"id":"2","character":"v","startMs":2000,"endMs":3000,"text":"Go"},"leadMs":1500}]"#
         );
         assert_eq!(clips.bytes(0), b"newer");
+        // The character went to someone else (DUB-38).
+        clips.remove("2").unwrap();
+        assert_eq!(clips.list(), "[]");
     }
 
     // Jakub, 17 Dec 20:57: "the players do not see the final result ... and cannot export anything".
