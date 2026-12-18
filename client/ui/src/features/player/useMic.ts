@@ -11,6 +11,8 @@ export interface Mic {
   level: number;
   /** For Test mic and Hear myself. */
   port?: MicPort;
+  /** Asks for the mic again (blocked or missing). */
+  retry: () => void;
 }
 
 /** Keeps a mic open while `port` is given, tells `onReady` whether it works, and remembers the pick. */
@@ -19,6 +21,7 @@ export function useMic(port: MicPort | undefined, onReady: (ready: boolean) => v
   const [devices, setDevices] = useState<MicDevice[]>([]);
   const [device, setDevice] = useState<string | null>(() => choice?.load() ?? null);
   const [level, setLevel] = useState(0);
+  const [asked, setAsked] = useState(0);
   const ready = useRef(onReady);
   ready.current = onReady;
 
@@ -35,11 +38,12 @@ export function useMic(port: MicPort | undefined, onReady: (ready: boolean) => v
       }
     });
     return () => { live = false; port.close(); };
-  }, [port, device]);
+  }, [port, device, asked]);
 
   const choose = (id: string) => {
     choice?.save(id);
     setDevice(id);
   };
-  return { state, devices, device, choose, level, port };
+  const retry = () => { setState("asking"); setAsked((n) => n + 1); };
+  return { state, devices, device, choose, level, port, retry };
 }
