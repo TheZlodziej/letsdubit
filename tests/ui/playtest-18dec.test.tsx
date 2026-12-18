@@ -1,4 +1,6 @@
 // Jakub, 18 Dec 03:56: feedback after playing online (DUB-37).
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -185,5 +187,31 @@ describe("9 and 10. Export settings", () => {
     expect(screen.getByText("Muted")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await waitFor(() => expect(exporter.runs[0]?.options).toMatchObject({ muteOriginal: true }));
+  });
+});
+
+// Jakub, 18 Dec 04:22: "cannot join the lobby through the link from host (I think the local code is breaking it). Also,
+// if code is local maybe you should not show that input".
+describe("Joining from a local link", () => {
+  it("the page's own server needs no Party server field; Join party uses it", async () => {
+    const b = browser();
+    render(<App platform={{ ...b.platform, localServer: "wss://192.168.1.20:7777" }} />);
+    await screen.findByRole("button", { name: "Join party" });
+    expect(screen.queryByLabelText("Party server")).toBeNull();
+    expect(screen.queryByLabelText("Lobby code")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Ola" } });
+    await waitFor(() => expect((screen.getByRole("button", { name: "Join party" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Join party" }));
+    expect(b.player.joins).toEqual([{ code: "", name: "Ola", server: "wss://192.168.1.20:7777" }]);
+  });
+
+  // The local server served a web app built before /j/local existed, which read "local" as a lobby code. Starting or
+  // building the desktop app now builds the web app it serves first.
+  it("the desktop app builds the web app it serves before it starts or builds", () => {
+    const scripts = JSON.parse(readFileSync(resolve(__dirname, "../../client/desktop/package.json"), "utf8")).scripts;
+    expect(scripts["dev:frontend"]).toMatch(/^pnpm --filter @letsdubit\/web (run )?bundle && /);
+    expect(scripts["build:frontend"]).toMatch(/^pnpm --filter @letsdubit\/web (run )?bundle && /);
+    const web = JSON.parse(readFileSync(resolve(__dirname, "../../client/web/package.json"), "utf8")).scripts;
+    expect(web.bundle).toMatch(/pnpm run wasm && vite build/);
   });
 });
