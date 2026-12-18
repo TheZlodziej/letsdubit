@@ -63,6 +63,8 @@ pub struct ClipCount {
 pub struct Wanted {
     pub player: String,
     pub line: LineInfo,
+    /// Goes up each time the player comes back, so a clip made before is made and sent again.
+    pub round: u32,
 }
 
 pub struct HostSession<C: Codec> {
@@ -100,6 +102,8 @@ pub struct HostSession<C: Codec> {
     result_files: BTreeSet<u64>,
     /// Takes recorded for each line this game, for the stats at the end (DUB-36).
     tries: BTreeMap<String, u32>,
+    /// How many times each player has joined, by name.
+    rounds: BTreeMap<String, u32>,
 }
 
 /// Pieces on their way to one player at most: 8 MB, well under the relay's 64-frame queue.
@@ -107,7 +111,7 @@ const WINDOW: u32 = 32;
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), result_files: BTreeSet::new(), tries: BTreeMap::new() }
+        Self { install_id, relay_url, web_url: String::new(), host_name, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), result_files: BTreeSet::new(), tries: BTreeMap::new(), rounds: BTreeMap::new() }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -247,7 +251,7 @@ impl<C: Codec> HostSession<C> {
             if self.connected_peer(name).is_none() || self.failed.contains(&l.id) || self.sent.get(name).is_some_and(|s| s.contains(&l.id)) {
                 continue;
             }
-            out.push(Wanted { player: name.clone(), line: l.clone() });
+            out.push(Wanted { player: name.clone(), line: l.clone(), round: self.rounds.get(name).copied().unwrap_or(0) });
         }
         out
     }
@@ -486,8 +490,9 @@ impl<C: Codec> Session for HostSession<C> {
                 self.broadcast()
             }
             RelayFrame::PeerJoined { peer, name, device, .. } => {
-                // Someone who comes back is sent their clips again (DUB-10).
+                // Someone who comes back is sent their clips again (DUB-10), in a new round.
                 self.sent.remove(&name);
+                *self.rounds.entry(name.clone()).or_default() += 1;
                 self.forget_sends(peer);
                 self.players.retain(|p| p.peer != peer);
                 self.players.push(Person { peer, name, device, connected: true, mic_ready: false });

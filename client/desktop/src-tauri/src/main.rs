@@ -331,17 +331,18 @@ const CLIP_TAIL_MS: u64 = 1000;
 /// Each batch is the full list still wanted; a clip already being made is not
 /// made twice.
 fn clip_maker(jobs: std::sync::mpsc::Receiver<Vec<Wanted>>, host: Handle<Host>, root: Arc<Mutex<PathBuf>>, project: Arc<Mutex<Option<String>>>) {
-    let mut made: Vec<(String, String)> = Vec::new();
+    let mut made: Vec<(String, String, u32)> = Vec::new();
     while let Ok(mut batch) = jobs.recv() {
         // Only the newest list matters.
         while let Ok(newer) = jobs.try_recv() {
             batch = newer;
         }
-        made.retain(|k| batch.iter().any(|w| (&w.player, &w.line.id) == (&k.0, &k.1)));
+        made.retain(|k| batch.iter().any(|w| (&w.player, &w.line.id, w.round) == (&k.0, &k.1, k.2)));
         let Some(id) = project.lock().unwrap().clone() else { continue };
         let store = ProjectFolder::new(root.lock().unwrap().clone());
         for w in batch {
-            let key = (w.player.clone(), w.line.id.clone());
+            // Someone who came back gets their clips again (a new round).
+            let key = (w.player.clone(), w.line.id.clone(), w.round);
             if made.contains(&key) {
                 continue;
             }
