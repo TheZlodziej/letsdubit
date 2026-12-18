@@ -67,6 +67,13 @@ describe("Desktop release workflow", () => {
     expect(sign?.env?.APPLE_SIGNING_IDENTITY).toBe("-");
   });
 
+  // Regression, 18 Dec: the macOS build failed in whisper.cpp ("'path' is unavailable: introduced in
+  // macOS 10.15") because Tauri builds for macOS 10.13 unless the config says otherwise.
+  it("targets macOS 11 or newer, which whisper.cpp's std::filesystem needs", () => {
+    const conf = JSON.parse(read("client/desktop/src-tauri/tauri.conf.json"));
+    expect(conf.bundle?.macOS?.minimumSystemVersion).toBe("11.0");
+  });
+
   it("builds an AppImage and a deb on Ubuntu 22.04, with Tauri's Linux packages", () => {
     expect(platform(/ubuntu/).build).toContain("--bundles appimage,deb");
     expect(runs(build())).toContain("libwebkit2gtk-4.1-dev");
