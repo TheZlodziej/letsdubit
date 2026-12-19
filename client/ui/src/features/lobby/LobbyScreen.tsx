@@ -74,13 +74,16 @@ function useCast(projects: ProjectsPort | undefined, id: string | null): Script 
 }
 
 // A grey device icon by the name, then the dot (Jakub, 17 Dec 20:24: like the Server panel's Connected list).
-export const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) auto 16px 30px" };
+const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) auto 8px" };
+const HOST_PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) auto 16px 30px" };
 const CAST_COLS = { gridTemplateColumns: "36px 56px minmax(0, 1.4fr) 60px minmax(0, 1.6fr) minmax(0, 1.2fr)" };
 
-/** Someone in the People list (DUB-36: the host is marked Host). */
-export function PersonRow({ name, device, connected, host, onRemove }: { name: string; device: string; connected: boolean; host?: boolean; onRemove?: () => void }) {
+/** Someone in the People list (DUB-36: the host is marked Host). Only a list where people can be removed has room for the
+ * cross; elsewhere the dot is at the right edge (Jakub, 19 Dec 22:11). */
+export function PersonRow({ name, device, connected, host, removable, onRemove }:
+  { name: string; device: string; connected: boolean; host?: boolean; removable?: boolean; onRemove?: () => void }) {
   return (
-    <div className="person" style={PEOPLE_COLS}>
+    <div className="person" style={removable ? HOST_PEOPLE_COLS : PEOPLE_COLS}>
       <span className="srv-name">
         <DeviceIcon device={device} />
         <span style={{ fontWeight: 500, color: connected ? "var(--text)" : "var(--muted)" }}>{name}</span>
@@ -88,10 +91,10 @@ export function PersonRow({ name, device, connected, host, onRemove }: { name: s
       <span className="lbl">{host ? "Host" : ""}</span>
       <span className="person-dot c-mid" style={connected ? { background: "var(--ok)" } : { border: "1.5px solid var(--muted)" }}
         title={connected ? "Connected" : "Disconnected"} />
-      {onRemove
+      {removable && (onRemove
         ? <button type="button" className="tp" aria-label={`Remove ${name}`} title={`Remove ${name} from the party`}
             onClick={onRemove} style={{ width: 26, height: 26 }}><Icon name="close" size={14} /></button>
-        : <span />}
+        : <span />)}
     </div>
   );
 }
@@ -252,9 +255,9 @@ export function LobbyScreen(props: Props) {
             {props.mic && <MicField mic={props.mic} />}
           </div>
           <div className="phd"><span>People</span><span className="count mono">{view.players.length + 1}</span></div>
-          <PersonRow name={`${name} (you)`} device="Desktop" connected host={!solo} />
+          <PersonRow name={`${name} (you)`} device="Desktop" connected host={!solo} removable={!solo} />
           {view.players.map((p) => (
-            <PersonRow key={p.peer} name={p.name} device={p.device === "browser" ? "Browser" : "Desktop"} connected={p.connected} onRemove={() => onRemove(p.peer)} />
+            <PersonRow key={p.peer} name={p.name} device={p.device === "browser" ? "Browser" : "Desktop"} connected={p.connected} removable onRemove={() => onRemove(p.peer)} />
           ))}
         </aside>
       </div>

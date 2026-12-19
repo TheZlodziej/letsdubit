@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 19 Dec 22:11, People (DUB-36)
+
+- "On the browser, we can move the connected icons to the right since the player cannot see the kick player button": at the right edge for every player, in the app too, and in Singleplayer. The host keeps the space for the cross. **Done.**
+
+Tests: party-modes.test.tsx "People: the connected dots".
+
 ## 19 Dec 22:08, errors (DUB-36)
 
 - "when changing name in lobby, if the name collides it should be displayed as error on status bar": for the host and the players. **Done.**
