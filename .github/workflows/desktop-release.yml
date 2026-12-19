@@ -48,8 +48,9 @@ jobs:
       matrix:
         include:
           # The desktop package's build script fetches yt-dlp, Deno and FFmpeg and bundles them.
+          # Every build also bundles the web app (tauri.web.json, DUB-44): hence the wasm32 target.
           - os: windows-latest
-            targets: ""
+            targets: wasm32-unknown-unknown
             build: pnpm --filter @letsdubit/desktop run build --bundles nsis --config src-tauri/tauri.release.json
             files: target/release/bundle/nsis/*-setup.exe=letsdubit-windows-x64-setup.exe
             # The setup .exe is its own update; only its signature is extra.
@@ -57,16 +58,16 @@ jobs:
           # One dmg for Apple Silicon and Intel. No sidecars yet: the app uses the programs on PATH.
           # The .app bundle is built too: its .app.tar.gz is the update.
           - os: macos-latest
-            targets: aarch64-apple-darwin,x86_64-apple-darwin
-            build: pnpm --filter @letsdubit/desktop exec tauri build --target universal-apple-darwin --bundles app,dmg --config src-tauri/tauri.release.json
+            targets: aarch64-apple-darwin,x86_64-apple-darwin,wasm32-unknown-unknown
+            build: pnpm --filter @letsdubit/desktop exec tauri build --target universal-apple-darwin --bundles app,dmg --config src-tauri/tauri.web.json --config src-tauri/tauri.release.json
             files: target/universal-apple-darwin/release/bundle/dmg/*.dmg=letsdubit-macos-universal.dmg
             updater_files: >-
               target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz=letsdubit-macos-universal.app.tar.gz
               target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz.sig=letsdubit-macos-universal.app.tar.gz.sig
           # The oldest supported Ubuntu, so the AppImage runs on older distributions too.
           - os: ubuntu-22.04
-            targets: ""
-            build: pnpm --filter @letsdubit/desktop exec tauri build --bundles appimage,deb --config src-tauri/tauri.release.json
+            targets: wasm32-unknown-unknown
+            build: pnpm --filter @letsdubit/desktop exec tauri build --bundles appimage,deb --config src-tauri/tauri.web.json --config src-tauri/tauri.release.json
             files: >-
               target/release/bundle/appimage/*.AppImage=letsdubit-linux-x86_64.AppImage
               target/release/bundle/deb/*.deb=letsdubit-linux-amd64.deb
@@ -89,6 +90,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.targets }}
+      # The web app's player core (tauri.web.json builds it); must match wasm-bindgen in Cargo.lock.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@0.2.130
       - uses: Swatinem/rust-cache@v2
         with:
           key: desktop-release

@@ -62,7 +62,7 @@ describe("Desktop release workflow", () => {
     const mac = platform(/macos/);
     expect(mac.build).toContain("--target universal-apple-darwin");
     expect(mac.build).toContain("--bundles app,dmg");
-    expect(mac.targets).toBe("aarch64-apple-darwin,x86_64-apple-darwin");
+    expect(String(mac.targets).split(",")).toEqual(expect.arrayContaining(["aarch64-apple-darwin", "x86_64-apple-darwin"]));
     const sign = steps(build()).find((s) => s.env?.APPLE_SIGNING_IDENTITY !== undefined);
     expect(sign?.env?.APPLE_SIGNING_IDENTITY).toBe("-");
   });
