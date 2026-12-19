@@ -66,6 +66,10 @@ describe("Where to host (DUB-22)", () => {
     await openHost(d);
     expect((screen.getByLabelText("Server") as HTMLInputElement).value).toBe("");
     expect(btn("Host party").disabled).toBe(true);
+    // "The host a party server is missing 'use default' revert button" (Jakub, 19 Dec 19:55): always there, off without a default.
+    const revert = card("Host a party").getAllByRole("button", { name: "Use default" }) as HTMLButtonElement[];
+    expect(revert).toHaveLength(2);
+    expect(revert[0].disabled).toBe(true);
   });
 
   it("AC2: a wrong address says why and keeps Host party off", async () => {
