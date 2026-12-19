@@ -17,7 +17,6 @@ const savedName = () => { const n = Number(localStorage.getItem(NAME_WIDTH)); re
 const cols = (name: number | null) => ({ gridTemplateColumns: `${name ? `minmax(160px, ${name}px)` : "minmax(160px, 2.4fr)"} 100px 60px 80px 100px ${name ? "minmax(200px, 1fr)" : "200px"}`, columnGap: 12 });
 export const COLS = cols(null);
 // Numbers sit right, words left, the length in the middle (Jakub, 17 Dec 15:11).
-const NUM = { textAlign: "right" } as const, MID = { textAlign: "center" } as const;
 
 function NameResize({ value, onChange }: { value: number | null; onChange: (v: number) => void }) {
   const start = useRef<{ x: number; w: number } | null>(null);
@@ -146,7 +145,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
       </div>
       <div className="th" style={grid}>
         <span style={{ position: "relative" }}>Name<NameResize value={nameWidth} onChange={setNameWidth} /></span>
-        <span style={NUM}>Characters</span><span style={NUM}>Lines</span><span style={MID}>Length</span><span>Edited</span><span />
+        <span className="c-num">Characters</span><span className="c-num">Lines</span><span className="c-mid">Length</span><span className="c-mid">Edited</span><span />
       </div>
       <div style={{ flex: 1, overflow: "auto" }}>
         {rows !== null && rows.length === 0 && (
@@ -223,10 +222,10 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS }: { p: Pro
           {note && <span style={{ fontSize: 12, color: note[1] }}>{note[0]}</span>}
         </span>
       </span>
-      <span className="mono" data-count="characters" style={{ color: "var(--text-2)", ...NUM }}>{p.characters ?? ""}</span>
-      <span className="mono" data-count="lines" style={{ color: "var(--text-2)", ...NUM }}>{p.lines ?? ""}</span>
-      <span className="mono" style={{ color: "var(--text-2)", ...MID }}>{length(p.lengthMs)}</span>
-      {!copying && <span style={{ color: "var(--muted)" }}>{edited(p.editedMs)}</span>}
+      <span className="mono c-num" data-count="characters" style={{ color: "var(--text-2)" }}>{p.characters ?? ""}</span>
+      <span className="mono c-num" data-count="lines" style={{ color: "var(--text-2)" }}>{p.lines ?? ""}</span>
+      <span className="mono c-mid" style={{ color: "var(--text-2)" }}>{length(p.lengthMs)}</span>
+      {!copying && <span className="c-mid" style={{ color: "var(--muted)" }}>{edited(p.editedMs)}</span>}
       {/* While it's worked on, the progress takes the Edited column too, so the buttons keep their size (Jakub, 17 Dec 14:57). */}
       <span style={{ display: "flex", gap: 6, justifyContent: "flex-end", alignItems: "center", gridColumn: copying ? "5 / 7" : undefined }}>
         {p.state === "ready" && (

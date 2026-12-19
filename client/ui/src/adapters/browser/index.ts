@@ -174,7 +174,17 @@ export function browserHostingChoice(key = "letsdubit.hosting"): HostingChoice {
 /** The code in a join link: /j/KXR-428. */
 export function joinCodeFrom(path: string): string | undefined {
   const m = /^\/j\/([^/]+)\/?$/.exec(path);
-  return m ? decodeURIComponent(m[1]) : undefined;
+  const code = m ? decodeURIComponent(m[1]) : undefined;
+  return code === LOCAL ? undefined : code;
+}
+
+/** /j/local: the party on the server that served this page (DUB-37). */
+const LOCAL = "local";
+
+/** The party server this page was opened for: /j/local is its own server; else ?server=… (DUB-31). */
+export function pageServer(loc: { pathname: string; search: string; protocol: string; host: string } = location): string | undefined {
+  if (/^\/j\/local\/?$/.test(loc.pathname)) return serverFrom("?server=local", loc);
+  return serverFrom(loc.search, loc);
 }
 
 export function browserPlatform(player?: PlayerPort, relayUrl?: string): Platform {
@@ -186,7 +196,7 @@ export function browserPlatform(player?: PlayerPort, relayUrl?: string): Platfor
     names: browserNames(),
     micChoice: browserMicChoice(),
     joinCode: joinCodeFrom(location.pathname) ?? codeFrom(location.search),
-    localServer: serverFrom(location.search),
+    localServer: pageServer(),
     relay: browserRelayWatch(),
     relayUrl,
   };

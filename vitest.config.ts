@@ -12,6 +12,8 @@ export default defineConfig({
           exclude: ["tests/e2e/**", "**/node_modules/**"],
           environment: "jsdom",
           globals: true,
+          // Walks through every screen take over 5 s (the default) when all files run at once.
+          testTimeout: 20_000,
         },
       },
       {

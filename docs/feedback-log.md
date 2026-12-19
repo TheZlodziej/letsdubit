@@ -2,6 +2,53 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 18 Dec 12:52, play test (DUB-38)
+
+- "The players do not see progress screen (they should be, and should also start in it)": players land on Progress, the host's table without End recording; Record your lines opens Record once their clips are in. **Done.**
+- "You cannot go back to progress screen from dubbing": Back and Finish go to Progress, for host and players; a player's takes stay for the whole game. **Done.**
+- "changed player's assignment but the old lines stayed": a player kept every clip they were ever sent. They now drop the clips of a character they lose, and get them again if it comes back. Picking another project in the same lobby had the same cause (found lines are l1, l2… in each): it now starts with nobody cast and nothing sent. **Done.**
+- "History for game (back arrow) should be erased after game ends": **Done** for parties. Dubbing alone keeps Back from Export to Record, the only way to redo a line.
+- "is multiple file downloading possible?": answered in the thread; nothing built.
+- "the record again refresh icon ... counter clock-wise ... a button with an icon (like a square one)": **Done.**
+
+Tests: player-progress.test.tsx, core_player "clips_of_a_character_given_to_someone_else_are_dropped", core_host "a_character_taken_away_and_given_back_is_sent_again" and "another_project_starts_with_nobody_cast_and_nothing_sent".
+
+## 18 Dec 03:56, play test (DUB-37)
+
+- "local has ?server and online has /j/{code}. Maybe we should use a single notation": the local link is now `/j/local`; old `?server=` links still work. **Done.**
+- "copy link doesnt take into account browser link base": hosting waited for nothing, so it read the old base; it now starts after the save. **Done.**
+- "completely lock that input when lobby is running": Relay server and Browser link base are locked while a lobby is open. **Done.**
+- "record again when testing mic should just be a refresh icon button": **Done.**
+- "end recording before everyone finishes should produce popup": End recording? says how many lines have no take. **Done.**
+- "'finish early' button should now be a back to the lobby button": no Finish early in a party; Back goes to the lobby and keeps recorded takes. **Done.**
+- "Next line button when dubbing should automatically switch to Finish [enter]": once nothing else needs a take. **Done.**
+- "missing 0 takes stat ... do not show 0 takes for original voice": **Done.**
+- "the height changes because files structure is chaning": the Files list keeps room for all files. **Done.**
+- "slider should be up to -40 db then all the way right should be muted. No need for the checkbox ... When it's at 0, do not add -": **Done.**
+- "when voices overlap and we do mute the other characters get muted (if not dubbed)": where an undubbed line is spoken under a take, the original is turned down 15 dB at most. **Done.**
+
+- 04:22 "cannot join the lobby through the link from host (I think the local code is breaking it)": the local server served a web app built before /j/local, which read "local" as a code. Starting or building the desktop app now builds that web app first. "if code is local maybe you should not show that input": a browser opened on a party server has no Party server field. **Done.**
+
+All tests: playtest-18dec.test.tsx; core export.rs and the ffmpeg adapter for the overlaps.
+
+## 18 Dec, online play and the rest of the play test (DUB-34, 35, 36)
+
+- "Okay let's work on the server version now with relay": an Online party was played end to end against a relay on this PC (join by `/j/CODE`, clips, waveform, takes, export download, rejoin). Found and fixed: table headers ran together ("LinesPlayed by"), the code buttons cut off "New code", the player's lobby rows ran together ("3You"), and a player who rejoined got 2 of 3 clips (the clip maker remembered them; each rejoin is now a new round). Tests: table-alignment.test.tsx, core_host "someone_who_comes_back_is_wanted_in_a_new_round". "skip deployment to real server for now".
+- "there should be just one and that you should be able to see how other players are doing": one Record your lines button in the host's Progress footer and in the player's lobby while recording; the per-character buttons are gone. Test: one-record-button.test.tsx.
+- "fun stats like who did how many takes for each character": every recording counts; a kept take tells the host how many takes its line took; Export and Result show takes per character and "Most takes". Tests: take-stats.test.tsx, core_host, core_player, codec-json.
+
+## 17 Dec 23:54, play test (DUB-33)
+
+- "in any table that exists in the app...": numbers right, text left, times, statuses and icons centred, by shared `.c-num` / `.c-mid` classes on every table (Projects, Dubbed videos, editor, lobby cast and people, Progress, Local server). Test: table-alignment.test.tsx.
+- "timestamp should contain time too": the export's folder and zip name have the time on the user's clock, "2026-12-18 00-11". Test: core export.rs folder-name test.
+- ""N of M kept" is useless info": Record says "N left". Tests: finish-early.test.tsx, record-line.test.tsx.
+- "Once you record all lines instead of Next line there should be [finish your takes] button...": once every line has a take, Finish your takes (Enter) keeps them all and goes to Progress (host) or the lobby with everyone's progress (player). Before, a take left un-kept on another line sent you back there. Test: finish-early.test.tsx.
+- "need an option to change mic while dubbing": Record has a Microphone picker next to the level; the pick is remembered. "preview microphone in lobby": the player's lobby has Test mic. Test: mic-while-dubbing.test.tsx.
+- "no original waveform preview in the web when someone joins a party": players' Original comes from each line's clip, decoded in the browser. Test: mic-while-dubbing.test.tsx.
+- "when re-exporting do not allow players to download (and cancel the downloads...)": exporting again takes the result back from every player (ResultWithdrawn) and drops pieces still on their way; the new export is shared when it's done. Tests: core_host, core_player, codec-json.
+- "when re-exported the video the preview stopped working": the preview gets a new address each export. Test: export.test.tsx.
+- "it kicked one of the players, she couldn't rejoin and couldn't download fully exported version": the host sent the whole export to the relay at once; the relay drops a player whose queue passes 64 frames, and every rejoin sent it all again. Pieces now go 32 at a time, one more as each arrives (Got). Tests: core_host "a_big_result_goes_a_window_at_a_time", core_player "every_piece_that_arrives_is_answered".
+
 ## 17 Dec 23:20, one name for one action (DUB-32)
 
 - "the Delete line should be Remove line to stay consistent. Add consitency check to the workflow so this doesnt happen next time": the lines list menu says Remove line / Remove selected. tests/ui/consistent-names.test.ts reads every menu label and fails when one thing has two synonymous verbs (Delete / Remove). CLAUDE.md and the workflow doc's UI review checklist gained the check.
