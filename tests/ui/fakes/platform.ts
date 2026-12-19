@@ -52,7 +52,7 @@ export class FakeHost implements HostPort {
   async endRecording() { this.recordingEnds++; this.emit({ recording: false }); }
   /** The project each cast came from (DUB-10). */
   castProjects: (string | undefined)[] = [];
-  async setCast(c: CastCharacter[], project?: string) { this.casts.push(c); this.castProjects.push(project); this.emit({ cast: c.map((x) => ({ id: x.id, part: { kind: "nobody" } as CastPart, clips: { sent: 0, failed: 0, total: x.lines } })) }); }
+  async setCast(c: CastCharacter[], project?: string) { this.casts.push(c); this.castProjects.push(project); this.emit({ cast: c.map((x) => ({ id: x.id, part: { kind: "original" } as CastPart, clips: { sent: 0, failed: 0, total: x.lines } })) }); }
   async assign(id: string, part: CastPart) { this.parts.push([id, part]); this.emit({ cast: (this.view.cast ?? []).map((c) => c.id === id ? { ...c, part } : c) }); }
   subscribe(cb: (v: LobbyView) => void) {
     this.listeners.add(cb);

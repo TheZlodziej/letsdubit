@@ -233,7 +233,7 @@ fn role(name: &str, lines: u32, colour: &str, by: Option<&str>) -> Role {
 }
 
 #[test]
-fn a_new_cast_starts_with_nobody_and_parts_are_shared() {
+fn a_new_cast_keeps_the_original_voices_and_parts_are_shared() {
     let codec = TableCodec::default();
     let mut s = HostSession::new("install-1".into(), "ws://r".into(), "Jakub".into(), codec.clone());
     s.host();
@@ -242,7 +242,8 @@ fn a_new_cast_starts_with_nobody_and_parts_are_shared() {
     s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
     let e = s.set_cast(chars());
     assert_eq!(last_roles(&codec, &e).iter().map(|r| r.played_by.clone()).collect::<Vec<_>>(), vec![None, None, None]);
-    assert!(s.view().cast.iter().all(|c| c.part == Part::Nobody));
+    // "it should by default select Keep original voice for every character" (Jakub, 19 Dec 20:12).
+    assert!(s.view().cast.iter().all(|c| c.part == Part::Original));
     s.assign("c1", Part::Player("Ola".into()));
     s.assign("c2", Part::Host);
     let e = s.assign("c3", Part::Original);
@@ -760,7 +761,7 @@ fn clips_still_waiting_to_go_stop_when_the_character_moves_on() {
 
 /// Found lines are l1, l2… in every project: the next project's clips were taken as already sent.
 #[test]
-fn another_project_starts_with_nobody_cast_and_nothing_sent() {
+fn another_project_starts_with_the_original_voices_and_nothing_sent() {
     let codec = TableCodec::default();
     let mut s = party(&codec);
     s.assign("c1", Part::Player("Ola".into()));
@@ -769,7 +770,7 @@ fn another_project_starts_with_nobody_cast_and_nothing_sent() {
     s.new_project();
     s.set_lines(lines());
     s.set_cast(chars());
-    assert!(s.view().cast.iter().all(|c| c.part == Part::Nobody));
+    assert!(s.view().cast.iter().all(|c| c.part == Part::Original));
     s.assign("c1", Part::Player("Ola".into()));
     assert_eq!(s.wanted().len(), 2);
 }
