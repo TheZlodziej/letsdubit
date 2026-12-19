@@ -6,7 +6,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
-import { desktopPlayer, hostingDesktop, JAKUB, PLAYER_IDLE, playDesktop } from "./fakes/platform";
+import { browser, desktopPlayer, hostingDesktop, JAKUB, PLAYER_IDLE, playDesktop } from "./fakes/platform";
 import { card, openPlay } from "./fakes/play";
 
 const OPEN = { status: "open" as const, code: "KXR-428", joinLink: null, players: [] };
@@ -193,6 +193,30 @@ describe("Where to host (DUB-22)", () => {
     const side = await screen.findByRole("complementary", { name: "Party" });
     await within(side).findByText("Jakub’s party");
     expect(within(side).queryByRole("status")).toBeNull();
+  });
+
+  // Was just "Lobby": "when hosting the game locally hide the title or call it {Name}'s lobby" (Jakub, 19 Dec 21:24).
+  it("a local lobby is titled by its host's name, for the host, a desktop player and a browser player", async () => {
+    const title = () => document.querySelector(".titlebar-title")!.textContent;
+    const d = hostingDesktop(JAKUB, "local");
+    await d.server.start(7777);
+    await openHost(d);
+    fireEvent.click(btn("Host party"));
+    act(() => d.host.emit({ ...OPEN, name: "Jakub" }));
+    await screen.findByRole("button", { name: "Close lobby" });
+    expect(title()).toBe("Jakub’s lobby");
+    // It follows the name typed in the lobby.
+    act(() => d.host.emit({ name: "Kuba" }));
+    await waitFor(() => expect(title()).toBe("Kuba’s lobby"));
+    for (const make of [desktopPlayer, browser]) {
+      cleanup();
+      const p = make();
+      render(<App platform={p.platform} />);
+      if (make === desktopPlayer) await openPlay();
+      await act(async () => {});
+      act(() => p.player.emit({ ...PLAYER_IDLE, status: "joined", code: "", name: "Ola", me: 2, hostName: "Jakub", people: [] }));
+      await waitFor(() => expect(title()).toBe("Jakub’s lobby"));
+    }
   });
 
   it("AC8: a player's lobby shows the connection", async () => {
