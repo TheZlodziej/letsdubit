@@ -86,10 +86,66 @@ impl YtDlp {
         }
         // Written aside and renamed once complete: a download cut off by a crash is never taken
         // for a whole one (yt-dlp writes straight to its file with --no-part).
-        let whole = out;
-        let out = &partial(whole);
-        let _ = std::fs::remove_file(whole);
         let _ = std::fs::remove_file(out);
+        clear(out);
+        let part = &aside(out, "partial");
+        let got = if from_ms.is_none() && to_ms.is_none() {
+            self.download(url, None, None, max_height, part, progress).and_then(|()| self.check_picture(part, None))
+        } else {
+            let part_ms = to_ms.map(|t| t.saturating_sub(from_ms.unwrap_or(0)));
+            part_or_whole(part_ms, &mut |how| match how {
+                How::Direct => self.download(url, from_ms, to_ms, max_height, part, progress).and_then(|()| self.check_picture(part, part_ms)),
+                How::WholeThenCut => {
+                    let whole = aside(out, "whole");
+                    self.download(url, None, None, max_height, &whole, progress)?;
+                    self.cut(&whole, from_ms, to_ms, part)?;
+                    let _ = std::fs::remove_file(&whole);
+                    self.check_picture(part, part_ms)
+                }
+            })
+        };
+        let got = got.and_then(|()| std::fs::rename(part, out));
+        if got.is_err() {
+            clear(out);
+        } else {
+            progress(100);
+        }
+        got
+    }
+
+    /// FFmpeg or ffprobe, next to the app or on PATH.
+    fn tool(&self, name: &str) -> Command {
+        let mut c = Command::new(self.ffmpeg_dir.as_ref().map(|d| d.join(name)).unwrap_or_else(|| name.into()));
+        c.stdin(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        c
+    }
+
+    fn cut(&self, whole: &Path, from_ms: Option<u64>, to_ms: Option<u64>, out: &Path) -> io::Result<()> {
+        let done = self.tool("ffmpeg").args(cut_args(whole, from_ms, to_ms, out)).output()?;
+        if done.status.success() {
+            Ok(())
+        } else {
+            Err(io::Error::other(format!("the part could not be cut: {}", String::from_utf8_lossy(&done.stderr).trim())))
+        }
+    }
+
+    /// yt-dlp can report success for a file that lost its picture on the way.
+    fn check_picture(&self, video: &Path, part_ms: Option<u64>) -> io::Result<()> {
+        let seen = self.tool("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=duration", "-of", "csv=p=0"]).arg(video).output()?;
+        if picture_there(&String::from_utf8_lossy(&seen.stdout), part_ms) {
+            Ok(())
+        } else {
+            Err(io::Error::other("the connection to YouTube broke off. Try again."))
+        }
+    }
+
+    /// Runs yt-dlp once into `out`.
+    fn download(&self, url: &str, from_ms: Option<u64>, to_ms: Option<u64>, max_height: Option<u32>, out: &Path, progress: &mut dyn FnMut(u8) -> bool) -> io::Result<()> {
         let mut child = self
             .command()
             .args(self.common())
@@ -125,7 +181,6 @@ impl YtDlp {
         let mut shown = 0u8;
         if !progress(0) {
             kill_tree(&mut child);
-            let _ = std::fs::remove_file(out);
             return Err(io::Error::new(io::ErrorKind::Interrupted, "stopped"));
         }
         loop {
@@ -144,17 +199,13 @@ impl YtDlp {
             }
             if !progress(shown) {
                 kill_tree(&mut child);
-                let _ = std::fs::remove_file(out);
                 return Err(io::Error::new(io::ErrorKind::Interrupted, "stopped"));
             }
         }
         let status = child.wait()?;
         if !status.success() || !out.exists() {
-            let _ = std::fs::remove_file(out);
             return Err(io::Error::other(if failed.is_empty() { "yt-dlp could not download it".to_string() } else { last_error(&failed) }));
         }
-        std::fs::rename(out, whole)?;
-        progress(100);
         Ok(())
     }
 }
@@ -174,12 +225,68 @@ fn secs(ms: u64) -> String {
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
-/// The arguments for one download: at most `max_height` high, as MP4, only the part asked for.
-/// Where a download is written until it's complete: "p/download.mp4" gives "p/download.partial.mp4".
-fn partial(out: &Path) -> PathBuf {
+/// The longest part taken straight from the network. FFmpeg does that, and on a long part it loses
+/// YouTube's connection; yt-dlp's own downloader goes on where it stopped, but only gets whole videos.
+const DIRECT_MAX_MS: u64 = 120_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum How {
+    Direct,
+    WholeThenCut,
+}
+
+/// Gets a part: a short one directly, a long one (or one to the end, `None`) and a short one that
+/// failed by downloading the whole video and cutting it.
+fn part_or_whole(part_ms: Option<u64>, get: &mut dyn FnMut(How) -> io::Result<()>) -> io::Result<()> {
+    if part_ms.is_some_and(|ms| ms <= DIRECT_MAX_MS) {
+        match get(How::Direct) {
+            Err(e) if e.kind() != io::ErrorKind::Interrupted => {}
+            done => return done,
+        }
+    }
+    get(How::WholeThenCut)
+}
+
+/// Whether ffprobe's length of the picture (nothing when there is none) covers the part.
+fn picture_there(probed: &str, part_ms: Option<u64>) -> bool {
+    let Some(line) = probed.lines().map(str::trim).find(|l| !l.is_empty()) else { return false };
+    match (line.trim_end_matches(',').parse::<f64>(), part_ms) {
+        // 2 s of slack: the last picture can end before the sound does.
+        (Ok(secs), Some(ms)) => secs * 1000.0 + 2000.0 >= ms as f64,
+        _ => true,
+    }
+}
+
+/// FFmpeg's arguments for cutting a part without converting it.
+fn cut_args(whole: &Path, from_ms: Option<u64>, to_ms: Option<u64>, out: &Path) -> Vec<OsString> {
+    let mut a: Vec<OsString> = ["-y", "-v", "error", "-ss"].map(OsString::from).to_vec();
+    a.push(secs(from_ms.unwrap_or(0)).into());
+    if let Some(t) = to_ms {
+        a.extend(["-to".into(), secs(t).into()]);
+    }
+    a.extend(["-i".into(), whole.into()]);
+    a.extend(["-map", "0:v:0", "-map", "0:a:0?", "-c", "copy"].map(OsString::from));
+    a.push(out.into());
+    a
+}
+
+/// A file beside the download while it's being made: "p/download.mp4" gives "p/download.partial.mp4".
+fn aside(out: &Path, what: &str) -> PathBuf {
     let stem = out.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let ext = out.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_else(|| "mp4".into());
-    out.with_file_name(format!("{stem}.partial.{ext}"))
+    out.with_file_name(format!("{stem}.{what}.{ext}"))
+}
+
+/// Deletes the files an unfinished download left beside `out` (yt-dlp keeps picture and sound apart until the end).
+fn clear(out: &Path) {
+    let stem = out.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let Some(Ok(files)) = out.parent().map(std::fs::read_dir) else { return };
+    for f in files.flatten() {
+        let name = f.file_name().to_string_lossy().into_owned();
+        if ["partial", "whole"].iter().any(|w| name.starts_with(&format!("{stem}.{w}."))) {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
 }
 
 /// The yt-dlp format for a quality: the best picture up to that height with the best sound
@@ -191,8 +298,15 @@ fn format(max_height: Option<u32>) -> String {
     }
 }
 
+/// The same for a part taken straight from the network: plain https only, as FFmpeg can't keep a streamed (m3u8) one going.
+fn direct_format(max_height: Option<u32>) -> String {
+    let h = max_height.map(|h| format!("[height<={h}]")).unwrap_or_default();
+    format!("bv*{h}[protocol^=http]+ba[protocol^=http]/b{h}[protocol^=http]")
+}
+
+/// The arguments for one download: at most `max_height` high, as MP4, only the part asked for.
 fn fetch_args(url: &str, from_ms: Option<u64>, to_ms: Option<u64>, max_height: Option<u32>, out: &Path) -> Vec<OsString> {
-    let mut a: Vec<OsString> = vec!["-f".into(), format(max_height).into()];
+    let mut a: Vec<OsString> = vec!["-f".into(), if from_ms.is_some() || to_ms.is_some() { direct_format(max_height) } else { format(max_height) }.into()];
     a.extend([
         "--merge-output-format", "mp4",
         "--remux-video", "mp4",
@@ -201,6 +315,11 @@ fn fetch_args(url: &str, from_ms: Option<u64>, to_ms: Option<u64>, max_height: O
         "--no-mtime",
         "--force-overwrites",
         "--no-part",
+        // A large video: go on after a dropped connection, and never leave a piece out.
+        "--retries", "30",
+        "--fragment-retries", "30",
+        "--socket-timeout", "30",
+        "--abort-on-unavailable-fragments",
     ]
     .map(OsString::from));
     if from_ms.is_some() || to_ms.is_some() {
@@ -334,7 +453,7 @@ mod tests {
     /// and Try again took it for a whole one. It's written aside and renamed once complete.
     #[test]
     fn a_download_is_written_aside_until_it_is_complete() {
-        assert_eq!(partial(Path::new("p/download.mp4")), Path::new("p/download.partial.mp4"));
+        assert_eq!(aside(Path::new("p/download.mp4"), "partial"), Path::new("p/download.partial.mp4"));
     }
 
     /// Jakub, 19 Dec 23:05: "When youtube video is large it just fails with weird error. Can you make it never fail
