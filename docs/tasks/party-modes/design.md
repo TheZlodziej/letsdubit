@@ -9,10 +9,10 @@ Problem: Host a party, Join a party and Dub alone are three places with three la
 
 ## Flows
 
-1. **Sidebar:** Host a party and Join a party become one item, **Party** (users icon). Local server leaves the sidebar: it opens from the Party screen.
+1. **Sidebar:** Host a party and Join a party become one item, **Party** (users icon). Local server keeps its own tab (answer 5).
 2. **Pick a mode** ([pick-mode.png](pick-mode.png)): three cards side by side, each with an icon, a title, one line under it, its fields and one full-width button at the bottom. The buttons line up.
-   - **Host a party**: "Pick a project and get a code for your friends." Online / Local switch, Project, Server (Online), **Host party**.
-   - **Join a party**: "Enter the code from the host." Online / Local switch, Lobby code with Paste, Server (Online), **Join party**.
+   - **Host a party**: "Pick a project and get a code for your friends." Online / Local switch, Project, Server field (Online), **Host party**.
+   - **Join a party**: "Enter the code from the host." Online / Local switch, Lobby code with Paste, Server field (Online), **Join party**.
    - **Singleplayer**: "Voice every character yourself." Project, **Start singleplayer**.
    - The card you can act on has the blue button: Host party when nothing is typed, Join party once a code is in ([code-entered.png](code-entered.png)).
 3. **Local** ([pick-mode-local.png](pick-mode-local.png)): Host reads "Pick a project and share your server address." and shows **Open Local server** in place of Server. Join reads "Enter the host's server address." and asks for the Server address with Paste.
@@ -26,7 +26,7 @@ Problem: Host a party, Join a party and Dub alone are three places with three la
 ## What it touches
 
 - Project data: none.
-- Network messages: players don't get the project's name today (they get characters, colours, lines and who plays them). Showing "Project Night bus - pilot scene" to a player needs the name added to the cast message the host sends. "Ola's party" uses the host's name, which players already get.
+- Network messages: players don't get the project's name today (they get characters, colours, lines and who plays them). Showing "Project Night bus - pilot scene" to a player needs the name added to the cast message the host sends (answer 6). Renaming yourself in the lobby (answer 3) needs a rename message from player to host, and the host's name sent again when the host renames. "Ola's party" uses the host's name, which players already get.
 - Adapters: none new. Hosting mode, join server and profile stores as they are.
 - Design canvas: the three-card Party screen and the Party panel's Name and Microphone block are new. Proposed: add the mock-up's boards to the canvas as "P2 Party, pick a mode".
 
@@ -35,13 +35,12 @@ Problem: Host a party, Join a party and Dub alone are three places with three la
 - The browser player's Join (DUB-35).
 - Recording, Result and Local server's own tab: unchanged.
 
-## Open questions
+## Answers (Jakub, 19 Dec 12:03)
 
-1. **Server drop-down:** what is in it? Proposed: the build's online server, servers you used before, and "Other…" to type one. Where does Browser link base go: Settings?
-2. **New code:** the mock-up has no New code in the lobby. Drop it (Close lobby then Host party does the same)?
-3. **Name and Microphone in the lobby:** the cards have no Name or Microphone, so you set them in the lobby. Does a name change there rename you in the party?
-4. **Allowed** beside Microphone: DUB-35 removes it and uses Try again instead. Keep DUB-35's way here?
-5. **Local server in the sidebar:** gone, as in the mock-up, or kept above Settings?
-6. **Singleplayer's project and the lobby's project:** one choice shared by both cards and the lobby, or each card its own?
-7. **Project name for players:** add it to the cast message (a protocol change), or leave the player's Project row out for now?
-8. **Order with DUB-35:** it changes the same Join screen and the mic line. Merge DUB-35 first and build this on it?
+1. **Server is a text field, not a drop-down** (the mock-up's drop-down was a mistake). It works as today: filled with the server you're on, the build's online server for Online.
+2. **New code:** dropped from the lobby.
+3. **Name in the lobby:** editable, and the new name is what the party sees.
+4. **Allowed:** removed, as in DUB-35 (Try again when the mic is blocked or missing).
+5. **Local server:** keeps its own sidebar tab. Open Local server on the Host card still goes to it.
+6. **Project name for players:** sent with the cast, so the player's lobby shows it.
+7. **DUB-35 merges first;** this builds on it.
