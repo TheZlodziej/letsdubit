@@ -105,4 +105,4 @@ No OS flag builds both. Installers land in `dist/desktop/linux/` (AppImage, .deb
 
 ## Branches
 
-`main` is production, `dev` is development. Every task works on `feat/DUB-<n>-<slug>` from `dev`.
+`main` is production, `dev` is development. Every task works on `feat/DUB-<n>-<slug>` from `dev`. No other branch names are pushed (a fix can use `fix/DUB-<n>-<slug>`).
