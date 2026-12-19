@@ -30,3 +30,4 @@ Changed tests (the old Host a party and Join a party pages are gone):
 - projects.test.tsx: the sidebar icon test checks Play. The lobby test gives the host both parts, since an empty party no longer dubs alone (that is Singleplayer).
 - title-bar-back.test.tsx, solo-editing-bugs.test.tsx: Back and the sidebar mark name Play.
 - record-feedback.test.tsx "leaving the recording": leaving the party during Record no longer opens Result (bug found while moving the tests; fixed in App).
+- After merging dev (DUB-34, 37, 38): player-progress, table-alignment and playtest-18dec go through Play. The DUB-37 test "relay server and link base are locked while the lobby is open" now checks that the open lobby has no such fields (they live on the Host card). local-multiplayer's "a local lobby shows only its website link" (17 Dec 20:27) becomes: Server address and Copy address as on the canvas, plus Copy browser link (/j/local) while the web app is on.

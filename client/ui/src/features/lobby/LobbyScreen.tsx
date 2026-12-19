@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { CastCharacter, ClipboardPort, LobbyView, NameError, CastPart as Part, Project, ProjectsPort, Script, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { ConnectionStatus, hostConnection } from "../../components/ConnectionStatus";
-import { sharedUrl } from "../local-server/address";
+import { sharedUrl, webAppLink } from "../local-server/address";
 import { Select } from "../../components/Select";
 import { NameField } from "../play/NameField";
 import { MicField } from "../player/MicPanel";
@@ -85,7 +85,7 @@ export function PersonRow({ name, device, connected, host, onRemove }: { name: s
         <span style={{ fontWeight: 500, color: connected ? "var(--text)" : "var(--muted)" }}>{name}</span>
       </span>
       <span className="lbl">{host ? "Host" : ""}</span>
-      <span className="person-dot" style={connected ? { background: "var(--ok)" } : { border: "1.5px solid var(--muted)" }}
+      <span className="person-dot c-mid" style={connected ? { background: "var(--ok)" } : { border: "1.5px solid var(--muted)" }}
         title={connected ? "Connected" : "Disconnected"} />
       {onRemove
         ? <button type="button" className="tp" aria-label={`Remove ${name}`} title={`Remove ${name} from the party`}
@@ -134,6 +134,8 @@ function TopBlock({ view, mode, server, clipboard, onClose, onOpenServer, onCopi
         {local
           ? <>
               <button type="button" className="btn" onClick={() => copy(address, "Address copied")}><Icon name="copy" size={14} />Copy address</button>
+              {/* With the web app on, browser players open it on this party: /j/local (DUB-31, DUB-37). */}
+              {server?.web && <button type="button" className="btn" title="A link for players joining from a browser" onClick={() => copy(webAppLink(server), "Link copied")}><Icon name="link" size={14} />Copy browser link</button>}
               {onOpenServer && <button type="button" className="btn" onClick={onOpenServer}><Icon name="server" size={14} />Local server</button>}
             </>
           : <>
@@ -195,23 +197,23 @@ export function LobbyScreen(props: Props) {
                   options={ready.map((p) => ({ value: p.id, label: p.name }))} />
               : <Select id="proj" style={{ width: 260 }} value="" placeholder="No projects yet" options={[]} onChange={() => {}} disabled />}
           </div>
-          <div className="th" style={CAST_COLS}><span>#</span><span>Colour</span><span>Character</span><span>Lines</span><span>Played by</span><span>{solo ? "" : "Clips sent"}</span></div>
+          <div className="th" style={CAST_COLS}><span className="c-num">#</span><span className="c-mid">Colour</span><span>Character</span><span className="c-num">Lines</span><span>Played by</span><span className="c-mid">{solo ? "" : "Clips sent"}</span></div>
           {!picked
             ? <div className="empty"><span>Pick a project to see its characters here.</span></div>
             : cast && cast.characters.length === 0
               ? <div className="empty"><span>{picked.name} has no characters. Add them in the line editor (Projects, then Edit).</span></div>
               : cast?.characters.map((c, i) => (
                   <div key={c.id} className="person" style={CAST_COLS} data-character={c.name}>
-                    <span className="lbl mono">{i + 1}</span>
-                    <span style={{ width: 14, height: 14, background: c.colour }} aria-label={`Colour ${c.colour}`} />
+                    <span className="lbl mono c-num">{i + 1}</span>
+                    <span className="c-mid" style={{ width: 14, height: 14, background: c.colour }} aria-label={`Colour ${c.colour}`} />
                     <span style={{ fontWeight: 500, color: "var(--text)" }}>{c.name}</span>
-                    <span className="mono">{cast.lines.filter((l) => l.character === c.id).length}</span>
+                    <span className="mono c-num">{cast.lines.filter((l) => l.character === c.id).length}</span>
                     {choosing
                       ? <Select label={`${c.name} played by`} value={partValue(partOf(c.id))} onChange={(v) => props.onAssign!(c.id, valuePart(v))}
                           options={[{ value: "", label: "Choose a player" }, { value: "host", label: `${name} (you)` },
                             ...view.players.map((p) => ({ value: `player:${p.name}`, label: p.name })), { value: "original", label: "Keep original voice" }]} />
                       : <span className="lbl">{solo ? "You" : "Nobody yet"}</span>}
-                    <span className={clipsSent(c.id).endsWith("failed") ? "err" : "lbl"}>{clipsSent(c.id)}</span>
+                    <span className={clipsSent(c.id).endsWith("failed") ? "err c-mid" : "lbl c-mid"}>{clipsSent(c.id)}</span>
                   </div>
                 ))}
         </main>

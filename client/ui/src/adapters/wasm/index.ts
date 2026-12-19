@@ -18,7 +18,7 @@ export interface PlayerCore {
   /** The clips the host sent, as JSON; clipBytes(i) is the i-th one's video (DUB-31). */
   clips(): string;
   clipBytes(i: number): Uint8Array;
-  sendTake(line: string, startMs: bigint, samples: Float32Array, rate: number): string;
+  sendTake(line: string, startMs: bigint, samples: Float32Array, rate: number, tries: number): string;
   /** The dubbed video the host sent, empty until it is all in, and its subtitles ("srt" or "vtt") (DUB-31). */
   resultVideo(): Uint8Array;
   resultZip(): Uint8Array;
@@ -158,8 +158,8 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
       return name;
     },
-    async sendTake(line, startMs, rec) {
-      if (core) apply(core.sendTake(line, BigInt(Math.max(0, Math.round(startMs))), rec.samples, rec.rate));
+    async sendTake(line, startMs, rec, tries = 1) {
+      if (core) apply(core.sendTake(line, BigInt(Math.max(0, Math.round(startMs))), rec.samples, rec.rate, tries));
     },
     subscribe(cb) {
       listeners.add(cb);

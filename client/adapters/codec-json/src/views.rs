@@ -63,6 +63,8 @@ pub struct CastJson {
     clips: ClipsJson,
     /// Lines with a kept take (DUB-12).
     kept: u32,
+    /// Takes recorded for this character's lines (DUB-36).
+    takes: u32,
 }
 
 #[derive(Serialize, Clone)]
@@ -119,6 +121,7 @@ impl From<&LobbyView> for LobbyJson {
                     part: (&c.part).into(),
                     clips: ClipsJson { sent: c.clips.sent, failed: c.clips.failed, total: c.clips.total },
                     kept: c.kept,
+                    takes: c.takes,
                 }).collect(),
             recording: v.recording,
             name: v.name.clone(),

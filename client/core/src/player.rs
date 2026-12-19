@@ -134,13 +134,13 @@ impl<C: Codec + Clone> PlayerSession<C> {
     }
 
     /// Sends a kept take to the host: the announcement, then the pieces (DUB-12).
-    pub fn send_take(&mut self, line: &str, start_ms: u64, wav: Vec<u8>) -> Vec<Effect> {
+    pub fn send_take(&mut self, line: &str, start_ms: u64, wav: Vec<u8>, tries: u32) -> Vec<Effect> {
         if self.status != PlayerStatus::Joined {
             return vec![];
         }
         let file_id = self.next_file;
         self.next_file += 1;
-        let msg = GameMessage::Take { line: line.to_string(), start_ms, file_id };
+        let msg = GameMessage::Take { line: line.to_string(), start_ms, file_id, tries };
         let mut fx = vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Message(self.codec.encode(&msg)).encode() })];
         fx.extend(letsdubit_protocol::chunk::split(file_id, &wav).into_iter().map(|c| Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Chunk(c).encode() })));
         fx
@@ -156,6 +156,20 @@ impl<C: Codec + Clone> PlayerSession<C> {
     pub fn with_result(mut self, store: Box<dyn ResultStore + Send>) -> Self {
         self.result_store = Some(store);
         self
+    }
+
+    /// Clips of characters this player no longer plays go, also ones on their way (Jakub, 18 Dec 12:52: "changed
+    /// player's assignment but the old lines stayed"). The host sends them again if the character comes back.
+    fn drop_lost_clips(&mut self) {
+        let mine: BTreeSet<String> = self.roles.iter().filter(|r| r.played_by.as_deref() == Some(self.name.as_str())).map(|r| r.name.clone()).collect();
+        self.incoming.retain(|_, i| !matches!(i, Incoming::Clip { character, .. } if !mine.contains(character)));
+        let lost: Vec<String> = self.saved.iter().filter(|(c, _)| !mine.contains(*c)).flat_map(|(_, l)| l.iter().cloned()).collect();
+        self.saved.retain(|c, _| mine.contains(c));
+        if let Some(store) = &self.clip_store {
+            for line in lost {
+                let _ = store.remove(&line);
+            }
+        }
     }
 
     fn piece(&mut self, c: letsdubit_protocol::chunk::Chunk) {
@@ -352,6 +366,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             self.project = project;
                             self.people = players;
                             self.roles = roles;
+                            self.drop_lost_clips();
                             // The next game starts clean (Jakub, 17 Dec 21:26).
                             if recording && !self.recording {
                                 if let Some((old, ..)) = self.result.take() {
@@ -371,9 +386,19 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             self.incoming.insert(file_id, Incoming::Result { name, srt, vtt, pieces: None });
                             self.result = Some((file_id, 0, pieces));
                         }
+                        Some(GameMessage::ResultWithdrawn) => {
+                            if let Some((old, ..)) = self.result.take() {
+                                self.incoming.remove(&old);
+                            }
+                        }
                         _ => {}
                     },
-                    Ok(Payload::Chunk(c)) => self.piece(c),
+                    Ok(Payload::Chunk(c)) => {
+                        self.piece(c);
+                        // Each piece is answered, so the host sends the next (Jakub, 17 Dec 23:54).
+                        let got = Payload::Message(self.codec.encode(&GameMessage::Got)).encode();
+                        return vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload: got })];
+                    }
                     Err(_) => {}
                 }
                 vec![]

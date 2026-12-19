@@ -21,6 +21,10 @@ pub struct PersonJson {
     pub mic_ready: bool,
 }
 
+fn one() -> u32 {
+    1
+}
+
 fn is_zero(n: &u32) -> bool {
     *n == 0
 }
@@ -35,17 +39,19 @@ pub struct RoleJson {
     pub played_by: Option<String>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub kept: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub takes: u32,
 }
 
 impl From<&Role> for RoleJson {
     fn from(r: &Role) -> Self {
-        Self { name: r.name.clone(), colour: r.colour.clone(), lines: r.lines, played_by: r.played_by.clone(), kept: r.kept }
+        Self { name: r.name.clone(), colour: r.colour.clone(), lines: r.lines, played_by: r.played_by.clone(), kept: r.kept, takes: r.takes }
     }
 }
 
 impl From<RoleJson> for Role {
     fn from(r: RoleJson) -> Self {
-        Self { name: r.name, colour: r.colour, lines: r.lines, played_by: r.played_by, kept: r.kept }
+        Self { name: r.name, colour: r.colour, lines: r.lines, played_by: r.played_by, kept: r.kept, takes: r.takes }
     }
 }
 
@@ -78,9 +84,11 @@ enum MessageJson {
     #[serde(rename_all = "camelCase")]
     Clip { line: LineJson, character: String, lead_ms: u64, file_id: u64 },
     #[serde(rename_all = "camelCase")]
-    Take { line: String, start_ms: u64, file_id: u64 },
+    Take { line: String, start_ms: u64, file_id: u64, #[serde(default = "one")] tries: u32 },
     #[serde(rename_all = "camelCase")]
     Result { file_id: u64, pieces: u32, name: String, srt: String, vtt: String },
+    ResultWithdrawn,
+    Got,
 }
 
 /// A line inside a clip announcement (DUB-10).
@@ -153,8 +161,10 @@ impl Codec for JsonCodec {
             GameMessage::Clip { line, character, lead_ms, file_id } => {
                 MessageJson::Clip { line: line.into(), character: character.clone(), lead_ms: *lead_ms, file_id: *file_id }
             }
-            GameMessage::Take { line, start_ms, file_id } => MessageJson::Take { line: line.clone(), start_ms: *start_ms, file_id: *file_id },
+            GameMessage::Take { line, start_ms, file_id, tries } => MessageJson::Take { line: line.clone(), start_ms: *start_ms, file_id: *file_id, tries: *tries },
             GameMessage::Result { file_id, pieces, name, srt, vtt } => MessageJson::Result { file_id: *file_id, pieces: *pieces, name: name.clone(), srt: srt.clone(), vtt: vtt.clone() },
+            GameMessage::ResultWithdrawn => MessageJson::ResultWithdrawn,
+            GameMessage::Got => MessageJson::Got,
         };
         serde_json::to_vec(&json).expect("game messages always serialize")
     }
@@ -170,8 +180,10 @@ impl Codec for JsonCodec {
             },
             MessageJson::PlayerStatus { mic_ready } => GameMessage::PlayerStatus { mic_ready },
             MessageJson::Clip { line, character, lead_ms, file_id } => GameMessage::Clip { line: line.into(), character, lead_ms, file_id },
-            MessageJson::Take { line, start_ms, file_id } => GameMessage::Take { line, start_ms, file_id },
+            MessageJson::Take { line, start_ms, file_id, tries } => GameMessage::Take { line, start_ms, file_id, tries },
             MessageJson::Result { file_id, pieces, name, srt, vtt } => GameMessage::Result { file_id, pieces, name, srt, vtt },
+            MessageJson::ResultWithdrawn => GameMessage::ResultWithdrawn,
+            MessageJson::Got => GameMessage::Got,
         })
     }
 }
@@ -212,7 +224,7 @@ mod tests {
             host_name: "Jakub".into(),
             project: String::new(),
             players: vec![],
-            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()), kept: 0 }],
+            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()), kept: 0, takes: 0 }],
             recording: false,
         };
         let bytes = JsonCodec.encode(&state);
@@ -244,22 +256,45 @@ mod tests {
         assert_eq!(JsonCodec.decode(&bytes), Some(m));
     }
 
+    /// DUB-33: a player says a piece arrived.
+    #[test]
+    fn got_round_trips() {
+        let bytes = JsonCodec.encode(&GameMessage::Got);
+        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"got"}"#);
+        assert_eq!(JsonCodec.decode(&bytes), Some(GameMessage::Got));
+    }
+
+    /// DUB-33: exporting again takes the result back.
+    #[test]
+    fn a_withdrawn_result_round_trips() {
+        let bytes = JsonCodec.encode(&GameMessage::ResultWithdrawn);
+        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"result_withdrawn"}"#);
+        assert_eq!(JsonCodec.decode(&bytes), Some(GameMessage::ResultWithdrawn));
+    }
+
+    /// DUB-36: a take from an older app, without its count, still reads.
+    #[test]
+    fn a_take_without_tries_reads_as_one() {
+        let bytes = br#"{"type":"take","line":"2","startMs":2100,"fileId":4}"#;
+        assert_eq!(JsonCodec.decode(bytes), Some(GameMessage::Take { line: "2".into(), start_ms: 2100, file_id: 4, tries: 1 }));
+    }
+
     /// DUB-12: a take's announcement, and recording and kept in the lobby.
     #[test]
     fn a_take_and_progress_round_trip() {
-        let m = GameMessage::Take { line: "2".into(), start_ms: 2100, file_id: 4 };
+        let m = GameMessage::Take { line: "2".into(), start_ms: 2100, file_id: 4, tries: 3 };
         let bytes = JsonCodec.encode(&m);
-        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"take","line":"2","startMs":2100,"fileId":4}"#);
+        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"take","line":"2","startMs":2100,"fileId":4,"tries":3}"#);
         assert_eq!(JsonCodec.decode(&bytes), Some(m));
         let state = GameMessage::LobbyState {
             host_name: "Jakub".into(),
             project: String::new(),
             players: vec![],
-            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: None, kept: 12 }],
+            roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: None, kept: 12, takes: 20 }],
             recording: true,
         };
         let bytes = JsonCodec.encode(&state);
-        assert!(String::from_utf8(bytes.clone()).unwrap().contains(r#""kept":12}],"recording":true"#));
+        assert!(String::from_utf8(bytes.clone()).unwrap().contains(r#""kept":12,"takes":20}],"recording":true"#));
         assert_eq!(JsonCodec.decode(&bytes), Some(state));
     }
 

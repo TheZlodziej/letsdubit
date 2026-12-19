@@ -55,7 +55,8 @@ describe("Where to host (DUB-22)", () => {
     fireEvent.click(card("Host a party").getAllByRole("button", { name: "Use default" })[0]);
     await waitFor(() => expect(field.value).toBe("wss://relay.example.net/relay"));
     fireEvent.click(btn("Host party"));
-    expect(d.host.started).toEqual(["wss://relay.example.net/relay"]);
+    // The address is saved first, then hosting starts on it (DUB-37).
+    await waitFor(() => expect(d.host.started).toEqual(["wss://relay.example.net/relay"]));
     await waitFor(() => expect(d.profile.saved.at(-1)?.relayUrl).toBe("wss://relay.example.net/relay"));
   });
 

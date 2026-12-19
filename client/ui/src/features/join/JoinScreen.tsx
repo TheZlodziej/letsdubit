@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { PlayerView } from "../../ports";
 import { Icon } from "../../components/Icon";
-import { checkName, checkRelay, nameMessage, relayMessage } from "../profile/rules";
+import { checkName, checkRelay, nameMessage } from "../profile/rules";
 import type { Mic } from "../player";
 import { MicField } from "../player/MicPanel";
 import { formatCode } from "./code";
@@ -22,11 +22,10 @@ interface Props {
 /** The browser's Join a party: lobby code, name, microphone. The desktop app joins from Play's Join card (DUB-36). */
 export function JoinScreen({ code: initialCode, name: initialName, view, mic, local, onJoin }: Props) {
   const [code, setCode] = useState(initialCode);
-  // Opened on a local server's party, the page needs only its address (DUB-31).
+  // Opened on a local server's party, the page joins it as it is: no field to show (DUB-31; Jakub, 18 Dec 04:22).
   const field = local !== undefined;
   const needCode = !(field && !initialCode);
-  const [typed, setServer] = useState<string | null>(null);
-  const server = typed ?? local ?? "";
+  const server = local ?? "";
   const serverErr = field ? checkRelay(server) : null;
   const [name, setName] = useState(initialName);
   const [tried, setTried] = useState<{ code: string; name: string } | null>(null);
@@ -69,17 +68,6 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, lo
   const fields = (
       <div className="split-fields">
         <h1 id="join-h" className="split-title">Join a party</h1>
-        {field && (
-          <div>
-            <label className="ilb" htmlFor="srv">Party server</label>
-            <span style={{ display: "flex", gap: 6 }}>
-              <input id="srv" className="fld mono" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} placeholder="ws://192.168.1.134:7777"
-                value={server} onChange={(e) => setServer(e.target.value)} aria-invalid={(!!server && !!serverErr) || undefined}
-                aria-describedby={server && serverErr ? "srv-msg" : undefined} style={{ flex: 1, minWidth: 0 }} />
-            </span>
-            {server && serverErr && <span id="srv-msg" role="alert" className="err">{relayMessage[serverErr]}</span>}
-          </div>
-        )}
         {needCode && <div>
           <label className="ilb" htmlFor="code">Lobby code</label>
           <span style={{ display: "flex", gap: 6 }}>

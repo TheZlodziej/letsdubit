@@ -229,7 +229,7 @@ fn last_roles(codec: &TableCodec, effects: &[Effect]) -> Vec<Role> {
 }
 
 fn role(name: &str, lines: u32, colour: &str, by: Option<&str>) -> Role {
-    Role { name: name.into(), colour: colour.into(), lines, played_by: by.map(Into::into), kept: 0 }
+    Role { name: name.into(), colour: colour.into(), lines, played_by: by.map(Into::into), kept: 0, takes: 0 }
 }
 
 #[test]
@@ -403,7 +403,7 @@ impl letsdubit_core::ports::TakeSink for Sink {
 }
 
 fn take_frames(codec: &TableCodec, from: u32, line: &str, file_id: u64, wav: &[u8]) -> Vec<RelayFrame> {
-    let mut v = vec![deliver(codec, from, &GameMessage::Take { line: line.into(), start_ms: 2100, file_id })];
+    let mut v = vec![deliver(codec, from, &GameMessage::Take { line: line.into(), start_ms: 2100, file_id, tries: 1 })];
     for c in letsdubit_protocol::chunk::split(file_id, wav) {
         v.push(RelayFrame::Deliver { from, payload: Payload::Chunk(c).encode() });
     }
@@ -634,4 +634,142 @@ fn a_renamed_player_keeps_their_characters_and_clips() {
     let GameMessage::LobbyState { roles, players, .. } = lobby_state(&codec, &fx) else { panic!() };
     assert_eq!(roles[0].played_by.as_deref(), Some("Ola K"));
     assert_eq!(players[0].name, "Ola K");
+}
+
+/// Jakub, 17 Dec 23:54: "when re-exporting do not allow players to download (and cancel the downloads if they had
+/// any...)". Exporting again takes the last result back from everyone until the new one is shared.
+#[test]
+fn exporting_again_takes_the_result_back() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.share_result(vec![1, 2, 3], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    let e = s.withdraw_result();
+    let told: Vec<_> = e.iter().filter_map(|x| if let Effect::Send(f) = x { sent_message(&codec, f) } else { None }).collect();
+    assert_eq!(told, vec![(Route::Peer(1), GameMessage::ResultWithdrawn)]);
+    let e = s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    assert!(result_to(&codec, &e).is_empty(), "nothing to download meanwhile");
+}
+
+/// Jakub, 17 Dec 23:54: "when we were playing it kicked one of the players, she couldn't rejoin and couldn't download
+/// fully exported version". The whole export went to the relay at once; it drops a player whose queue overflows (64
+/// frames), and every rejoin sent it all again. Pieces now go a few at a time, as the player says they arrived.
+fn chunks_to(e: &[Effect], peer: u32) -> usize {
+    e.iter()
+        .filter(|x| matches!(x, Effect::Send(ClientFrame::Send { to: Route::Peer(p), payload }) if *p == peer && matches!(Payload::decode(payload), Ok(Payload::Chunk(_)))))
+        .count()
+}
+
+#[test]
+fn a_big_result_goes_a_window_at_a_time() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    let e = s.share_result(vec![1u8; 40 * 256 * 1024], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    assert_eq!(chunks_to(&e, 1), 32, "no more than 32 pieces on their way");
+    let mut more = 0;
+    for _ in 0..5 {
+        more += chunks_to(&s.frame(deliver(&codec, 1, &GameMessage::Got)), 1);
+    }
+    assert_eq!(more, 5, "one more for each that arrived");
+    let mut rest = 0;
+    for _ in 0..40 {
+        rest += chunks_to(&s.frame(deliver(&codec, 1, &GameMessage::Got)), 1);
+    }
+    assert_eq!(rest, 3, "then the last ones, and nothing more");
+}
+
+#[test]
+fn someone_who_drops_out_gets_it_again_from_the_start_a_window_at_a_time() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.share_result(vec![1u8; 40 * 256 * 1024], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    s.frame(RelayFrame::PeerAway { peer: 1 });
+    let e = s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: true });
+    assert_eq!(chunks_to(&e, 1), 32);
+}
+
+/// Jakub, 17 Dec 23:54: "fun stats like who did how many takes for each character". A kept take says how many
+/// takes its line took; the host counts its own; each character adds them up, from zero each game.
+#[test]
+fn takes_are_counted_for_the_stats_at_the_end() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c1", Part::Player("Ola".into()));
+    s.assign("c2", Part::Host);
+    s.start_recording();
+    s.tried("3");
+    s.tried("3");
+    s.frame(deliver(&codec, 1, &GameMessage::Take { line: "1".into(), start_ms: 2100, file_id: 9, tries: 4 }));
+    s.frame(deliver(&codec, 1, &GameMessage::Take { line: "2".into(), start_ms: 5100, file_id: 10, tries: 1 }));
+    // Kept again after more takes: the newer count stands.
+    s.frame(deliver(&codec, 1, &GameMessage::Take { line: "1".into(), start_ms: 2100, file_id: 11, tries: 6 }));
+    assert_eq!(s.view().cast.iter().map(|c| c.takes).collect::<Vec<_>>(), vec![7, 2, 0]);
+    let roles = last_roles(&codec, &s.tried("3"));
+    assert_eq!(roles.iter().map(|r| r.takes).collect::<Vec<_>>(), vec![7, 3, 0]);
+    s.start_recording();
+    assert_eq!(s.view().cast.iter().map(|c| c.takes).collect::<Vec<_>>(), vec![0, 0, 0], "a new game starts from zero");
+}
+
+/// Found playing online, 18 Dec: after Ola rejoined she got 2 of her 3 clips. The clip maker remembers what it made
+/// for each player, and a rejoin asks for the same lines again. Each time someone comes back is a new round.
+#[test]
+fn someone_who_comes_back_is_wanted_in_a_new_round() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c1", Part::Player("Ola".into()));
+    let before: Vec<u32> = s.wanted().iter().map(|w| w.round).collect();
+    s.frame(RelayFrame::PeerAway { peer: 1 });
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: true });
+    let after: Vec<u32> = s.wanted().iter().map(|w| w.round).collect();
+    assert_eq!(before.len(), 2);
+    assert_eq!(after.len(), 2);
+    assert!(after.iter().all(|a| before.iter().all(|b| a > b)), "{before:?} then {after:?}");
+}
+
+/// Jakub, 18 Dec 12:52: "I went back to lobby ... and changed player's assignment but the old lines stayed" (DUB-38).
+/// The player drops the clips of a character they lost, so getting it back sends them again.
+#[test]
+fn a_character_taken_away_and_given_back_is_sent_again() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c1", Part::Player("Ola".into()));
+    let round = s.wanted()[0].round;
+    s.send_clip("Ola", "1", 0, vec![1]);
+    s.send_clip("Ola", "2", 0, vec![1]);
+    s.assign("c1", Part::Player("Ola".into()));
+    assert!(s.wanted().is_empty(), "the same part again changes nothing");
+    s.assign("c1", Part::Host);
+    s.assign("c1", Part::Player("Ola".into()));
+    let w = s.wanted();
+    assert_eq!(w.len(), 2);
+    assert!(w[0].round > round, "a clip made before is made again");
+}
+
+/// What still waits to go of a character taken away never goes.
+#[test]
+fn clips_still_waiting_to_go_stop_when_the_character_moves_on() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c1", Part::Player("Ola".into()));
+    s.send_clip("Ola", "1", 0, vec![1; 40 * letsdubit_protocol::chunk::CHUNK_SIZE]);
+    assert_eq!(s.send_clip("Ola", "2", 0, vec![1]), vec![], "waits behind the first");
+    s.assign("c1", Part::Host);
+    for _ in 0..32 {
+        assert_eq!(s.frame(deliver(&codec, 1, &GameMessage::Got)), vec![]);
+    }
+}
+
+/// Found lines are l1, l2… in every project: the next project's clips were taken as already sent.
+#[test]
+fn another_project_starts_with_nobody_cast_and_nothing_sent() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign("c1", Part::Player("Ola".into()));
+    s.send_clip("Ola", "1", 0, vec![1]);
+    s.send_clip("Ola", "2", 0, vec![1]);
+    s.new_project();
+    s.set_lines(lines());
+    s.set_cast(chars());
+    assert!(s.view().cast.iter().all(|c| c.part == Part::Nobody));
+    s.assign("c1", Part::Player("Ola".into()));
+    assert_eq!(s.wanted().len(), 2);
 }

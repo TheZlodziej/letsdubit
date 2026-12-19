@@ -5,11 +5,12 @@ import { MicField } from "./MicPanel";
 import { NameField } from "../play/NameField";
 import { PersonRow } from "../lobby/LobbyScreen";
 import type { Mic } from "./useMic";
+import { RecordYourLines } from "./RecordYourLines";
 
 const CAST_COLS = { gridTemplateColumns: "36px 56px minmax(0, 1.4fr) 60px minmax(0, 1.4fr) 90px" };
 
 /** A connection problem, shown in the footer's status area instead of "Waiting for …". */
-function problem(view: PlayerView): string | null {
+export function problem(view: PlayerView): string | null {
   const host = view.hostName ?? "The host";
   return view.status === "reconnecting" ? "Connection lost. Reconnecting…"
     : view.hostAway ? `${host} lost connection. Waiting for them to come back.`
@@ -17,13 +18,15 @@ function problem(view: PlayerView): string | null {
 }
 
 /** H8 Party lobby for a player (DUB-36): the host's cast, read only, and the Party panel; or why the party ended. */
-export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename }: {
+export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, onRecord }: {
   view: PlayerView; mic: Mic;
   /** The local server joined, shown in place of a code. */
   address?: string;
   onAgain: () => void; onLeave?: () => void;
   /** A new name in the party (DUB-36). */
   onRename?: (name: string) => void;
+  /** Back to Record while the party records (DUB-38). */
+  onRecord?: () => void;
 }) {
   if (view.status === "ended") {
     return (
@@ -47,19 +50,19 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename }: 
             <span className="lbl" style={{ paddingLeft: 4 }}>Project</span>
             <span style={{ fontWeight: 500, color: "var(--text)" }}>{view.project || "Not picked yet"}</span>
           </div>
-          <div className="th" style={CAST_COLS}><span>#</span><span>Colour</span><span>Character</span><span>Lines</span><span>Played by</span><span>{view.recording ? "Kept" : "Clips"}</span></div>
+          <div className="th" style={CAST_COLS}><span className="c-num">#</span><span className="c-mid">Colour</span><span>Character</span><span className="c-num">Lines</span><span>Played by</span><span className="c-num">{view.recording ? "Kept" : "Clips"}</span></div>
           {roles.length === 0
             ? <div className="empty"><span>The cast shows up here once {host} picks a project.</span></div>
             : roles.map((r, i) => {
                 const mine = r.playedBy === view.name;
                 return (
                   <div key={r.name + i} className="person" style={CAST_COLS} data-character={r.name}>
-                    <span className="lbl mono">{i + 1}</span>
-                    <span style={{ width: 14, height: 14, background: r.colour }} aria-label={`Colour ${r.colour}`} />
+                    <span className="lbl mono c-num">{i + 1}</span>
+                    <span className="c-mid" style={{ width: 14, height: 14, background: r.colour }} aria-label={`Colour ${r.colour}`} />
                     <span style={{ fontWeight: 500, color: "var(--text)" }}>{r.name}</span>
-                    <span className="mono">{r.lines}</span>
+                    <span className="mono c-num">{r.lines}</span>
                     <span className="lbl">{mine ? "You" : r.playedBy ?? "Nobody yet"}</span>
-                    <span className="lbl mono" aria-label={!view.recording && mine ? `${r.name} clips downloaded` : undefined}>
+                    <span className="lbl mono c-num" aria-label={!view.recording && mine ? `${r.name} clips downloaded` : undefined}>
                       {view.recording ? (r.playedBy ? `${Math.min(r.kept ?? 0, r.lines)} / ${r.lines}` : "") : mine ? `${have(r.name, r.lines)} / ${r.lines}` : ""}
                     </span>
                   </div>
@@ -101,9 +104,11 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename }: 
           <svg className="spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" strokeWidth="2.4" aria-hidden="true">
             <circle cx="12" cy="12" r="7" opacity=".3" /><path d="M12 5a7 7 0 0 1 7 7" />
           </svg>
-          <span>Waiting for {host} to start</span>
+          <span>{view.recording ? "Recording" : `Waiting for ${host} to start`}</span>
             </>}
         </div>
+        {/* Back to Record, one button for all my characters (Jakub, 18 Dec 01:01). */}
+        {view.recording && onRecord && <RecordYourLines view={view} onRecord={onRecord} />}
       </footer>
     </>
   );

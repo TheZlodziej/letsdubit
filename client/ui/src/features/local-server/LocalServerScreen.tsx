@@ -180,7 +180,7 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
           <div className="phd"><span>Connected</span><span className="count mono">{people.length}</span></div>
           <div role="table" aria-label="Connected">
             <div role="row" className="th" style={PEOPLE_COLS}>
-              <span role="columnheader">Name</span><span role="columnheader">Connected for</span><span role="columnheader" /><span role="columnheader" />
+              <span role="columnheader">Name</span><span role="columnheader" className="c-mid">Connected for</span><span role="columnheader" className="c-mid" /><span role="columnheader" />
             </div>
             {people.map((p) => (
               <div key={p.id} role="row" className="person srv-person" style={PEOPLE_COLS}>
@@ -191,8 +191,8 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
                   <span className="lbl mono">{p.address}</span>
                 </span>
                 </span>
-                <span role="cell" className="lbl mono">{since(p.since, now)}</span>
-                <span role="cell" className="srv-end">
+                <span role="cell" className="lbl mono c-mid">{since(p.since, now)}</span>
+                <span role="cell" className="srv-end c-mid">
                   <span className="person-dot" title={p.role === "connecting" ? "Connecting" : "Connected"}
                     style={p.role === "connecting" ? { background: "var(--warn)" } : { background: "var(--ok)" }} />
                 </span>

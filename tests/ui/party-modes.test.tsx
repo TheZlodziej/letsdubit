@@ -71,7 +71,8 @@ describe("AC3 and AC4: Host a party", () => {
     fireEvent.click(host.getAllByRole("button", { name: "Use default" })[0]);
     expect(server.value).toBe("wss://relay.example.net/relay");
     fireEvent.click(host.getByRole("button", { name: "Host party" }));
-    expect(d.host.started).toEqual(["wss://relay.example.net/relay"]);
+    // The address is saved first, then hosting starts on it (DUB-37).
+    await waitFor(() => expect(d.host.started).toEqual(["wss://relay.example.net/relay"]));
   });
 
   it("Local with the server off: Open Local server in place of Host party, and it opens the Local server tab", async () => {
