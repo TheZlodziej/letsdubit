@@ -247,6 +247,8 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
         <input id="join-name" className="fld" autoComplete="nickname" maxLength={24} value={name} onChange={(e) => setName(e.target.value)}
           aria-invalid={!!nameMsg || undefined} />
       </div>
+      {/* The code's row, empty, so the cards keep their height (Jakub, 19 Dec 21:08). */}
+      {where === "local" && <div className="play-card-space" aria-hidden="true"><span className="ilb">&nbsp;</span><div className="fld" /></div>}
       <button type="submit" className="btn pri play-card-go" disabled={!ok}>{joining ? "Joining…" : "Join party"}</button>
     </form>
   );

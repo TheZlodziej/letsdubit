@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 19 Dec 21:08, Play screen (DUB-36)
+
+- "when you click online/local i dont want the height of the elements to change": Join a party has one field fewer in Local, so every card got shorter. An empty row keeps its place. The web version's Join a party already kept its height. **Done.**
+
+Test: party-modes.test.tsx "the card is as tall in Local as in Online".
+
 ## 19 Dec 20:12, lobby and the web version (DUB-36)
 
 - "when selecting a project in game it should by default select Keep original voice for every character": done in the host session, so players see it too (their lobby says Original voice). **Done.**

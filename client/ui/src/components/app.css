@@ -411,6 +411,7 @@ progress{accent-color:var(--primary);height:6px}
 .play-card-icon{display:flex;margin-bottom:8px;color:var(--focus)}
 .play-card h2{margin:0;font-size:15px;line-height:20px;font-weight:600}
 .play-card p{margin:0;font-size:13px;line-height:18px;color:var(--muted)}
+.play-card-space{visibility:hidden}
 .play-card .seg{display:flex}
 .play-card .seg>button{flex:1}
 .play-card .ilb{margin-bottom:6px}
