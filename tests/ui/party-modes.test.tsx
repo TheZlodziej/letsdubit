@@ -53,7 +53,10 @@ describe("AC2: three cards", () => {
 
   it("the cards sit centred, in a grid that lines their buttons up (stylesheet)", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.play-cards\{margin:auto;[^}]*display:grid/);
+    expect(css).toMatch(/\.play-cards\{[^}]*display:grid/);
+    // "only centered horizontally and normal alignment to top", "the same size no matter which row" (Jakub, 19 Dec 19:48).
+    expect(css).toMatch(/\.play-cards\{margin:0 auto;align-self:flex-start;/);
+    expect(css).toMatch(/\.play-cards\{[^}]*grid-auto-rows:1fr/);
     expect(css).toMatch(/\.play-card-go\{[^}]*margin-top:auto/);
   });
 });
