@@ -53,7 +53,7 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
         </div>
       </div>
       <div className="th" style={{ gridTemplateColumns: COLS }}>
-        <span>Name</span><span>Cast</span><span style={{ textAlign: "center" }}>Length</span><span>Saved</span><span />
+        <span>Name</span><span>Cast</span><span className="c-mid">Length</span><span className="c-mid">Saved</span><span />
       </div>
       {rows && rows.length === 0 && (
         <div className="empty">
@@ -71,8 +71,8 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
                 <span className="ed-cut" style={{ fontWeight: 500 }}>{v.project}</span>
               </span>
               <span role="cell" className="ed-cut" style={{ color: "var(--text-2)" }}>{v.voices.join("; ")}</span>
-              <span role="cell" className="mono" style={{ textAlign: "center" }}>{length(v.lengthMs)}</span>
-              <span role="cell" style={{ color: "var(--text-2)" }}>{savedAt(v.dubbedMs)}</span>
+              <span role="cell" className="mono c-mid">{length(v.lengthMs)}</span>
+              <span role="cell" className="c-mid" style={{ color: "var(--text-2)" }}>{savedAt(v.dubbedMs)}</span>
               <span role="cell" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6 }}>
                 <button type="button" className="tp" aria-label={`Delete ${v.project}`} title="Delete" onClick={() => setAsked(v)}><Icon name="trash" /></button>
                 <button type="button" className="tp" aria-label={`More for ${v.project}`} aria-haspopup="menu" title="More"

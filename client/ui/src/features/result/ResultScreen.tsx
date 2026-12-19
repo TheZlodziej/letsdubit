@@ -1,6 +1,7 @@
 // P5 Watch the result (DUB-14): the dubbed video, downloads, and who played whom.
 import { Icon } from "../../components/Icon";
 import { Notices, SavedTo } from "../../components/Notices";
+import { CastTakes } from "../../components/CastTakes";
 import { useEffect, useState } from "react";
 import type { PlayerPort, PlayerView, ResultFiles } from "../../ports";
 import { size } from "../export/ExportScreen";
@@ -52,16 +53,7 @@ export function ResultScreen({ view, player, onLobby }: Props) {
                 <Icon name="download" size={14} />Download</button>
             </div>
           )}
-          <div className="phd" style={{ marginTop: 12 }}><span>Cast</span></div>
-          <ul aria-label="Cast" className="result-cast">
-            {(view.roles ?? []).map((r) => (
-              <li key={r.name}>
-                <span style={{ display: "inline-block", width: 12, height: 12, background: r.colour }} aria-hidden="true" />
-                <span>{r.name}</span>
-                <span className="lbl">{r.playedBy ?? "Original voice"}</span>
-              </li>
-            ))}
-          </ul>
+          <CastTakes roles={view.roles ?? []} />
         </aside>
       </div>
       <footer className="footer">

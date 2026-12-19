@@ -307,9 +307,9 @@ describe("Leaving Record (DUB-26)", () => {
     d.player.clipFiles = [{ line: { id: "2", character: "v", startMs: 2000, endMs: 3000, text: "Go" }, leadMs: 2000, url: "asset://clips/2.mp4" }];
     render(<App platform={d.platform} />);
     await screen.findByRole("link", { name: "Join a party" });
-    act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Jakub", me: 1, hostName: "Marek", people: [], recording: true }));
-    await waitFor(() => expect(screen.getByRole("link", { name: "Record" }).getAttribute("aria-disabled")).toBeNull());
-    fireEvent.click(screen.getByRole("link", { name: "Record" }));
+    act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Jakub", me: 1, hostName: "Marek", people: [], recording: true, roles: [{ name: "Vela", colour: "#A98BFF", lines: 1, playedBy: "Jakub" }] }));
+    // Progress first (Jakub, 18 Dec 12:52, DUB-38).
+    fireEvent.click(await screen.findByRole("button", { name: "Record your lines" }));
     await screen.findAllByText("Go");
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     const ask = screen.getByRole("alertdialog", { name: "Leave the party?" });

@@ -484,7 +484,7 @@ export function EditorScreen({ project, projects, onDirty }: {
             <div className="th" style={{ gridTemplateColumns: CHAR_COLS }}>
               <label className="tick-cell"><input type="checkbox" className="tick" aria-label="Tick all characters" checked={script.characters.length > 0 && tickedChars.length === script.characters.length}
                 onChange={(e) => setTickedChars(e.target.checked ? script.characters.map((c) => c.id) : [])} /></label>
-              <span>#</span><span>Colour</span><span>Name</span>
+              <span className="c-num">#</span><span className="c-mid">Colour</span><span>Name</span>
             </div>
             <div role="listbox" aria-label="Characters" className="ed-chars">
               {script.characters.map((c, i) => (
@@ -493,8 +493,8 @@ export function EditorScreen({ project, projects, onDirty }: {
                   onContextMenu={(e) => { e.preventDefault(); setSelChar(c.id); charMenu(e.clientX, e.clientY, c); }}>
                   <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" className="tick" aria-label={`Tick ${c.name}`} checked={tickedChars.includes(c.id)}
                     onChange={() => toggleChar(c)} /></label>
-                  <span className="mono" style={{ color: "var(--muted)" }}>{i + 1}</span>
-                  <input type="color" id={`colour-${c.id}`} className="swatch" aria-label={`Colour of ${c.name}`} title="Change colour" value={c.colour.toLowerCase()}
+                  <span className="mono c-num" style={{ color: "var(--muted)" }}>{i + 1}</span>
+                  <input type="color" id={`colour-${c.id}`} className="swatch c-mid" aria-label={`Colour of ${c.name}`} title="Change colour" value={c.colour.toLowerCase()}
                     onClick={(e) => e.stopPropagation()} onChange={(e) => edit(setColour(script, c.id, e.target.value), `colour:${c.id}`)} />
                   {renaming === c.id
                     ? <CharacterName character={c} onDone={(n) => {
@@ -540,7 +540,7 @@ export function EditorScreen({ project, projects, onDirty }: {
             {/* Only the lines the search shows (DUB-18: Remove took hidden ones too). */}
             <label className="tick-cell"><input type="checkbox" className="tick" aria-label="Tick all lines" checked={shown.length > 0 && shown.every(({ l }) => ticked.includes(l.id))}
               onChange={(e) => setTicked(e.target.checked ? shown.map(({ l }) => l.id) : [])} /></label>
-            <span>#</span><span>In</span><span>Character</span><span>Text</span>
+            <span className="c-num">#</span><span className="c-mid">In</span><span>Character</span><span>Text</span>
           </div>
           <div role="listbox" aria-label="Lines" className="ed-lines">
             {shown.map(({ l, n }) => {
@@ -564,8 +564,8 @@ export function EditorScreen({ project, projects, onDirty }: {
                   ] }); }}>
                   <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" className="tick" aria-label={`Tick line ${n}`} checked={ticked.includes(l.id)}
                     onChange={() => toggle(l)} /></label>
-                  <span className="mono" style={{ color: "var(--muted)" }}>{n}</span>
-                  <span className="mono ed-in" style={{ color: fate ? undefined : "var(--text-2)" }}>{clock(fate ? fate[0] : l.startMs)}</span>
+                  <span className="mono c-num" style={{ color: "var(--muted)" }}>{n}</span>
+                  <span className="mono ed-in c-mid" style={{ color: fate ? undefined : "var(--text-2)" }}>{clock(fate ? fate[0] : l.startMs)}</span>
                   <span className="ed-cut" style={{ color: c?.colour ?? "var(--muted)", fontWeight: 500 }}>{c?.name ?? "Unassigned"}</span>
                   <span className="ed-cut" style={{ color: l.text ? undefined : "var(--muted)" }}>{l.text || "No text"}</span>
                 </div>

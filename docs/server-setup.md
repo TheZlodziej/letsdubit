@@ -57,6 +57,8 @@ Port 80 is needed for the HTTPS certificate and redirects to 443.
 
 The web client passes /relay on to the relay, so browsers find it on the web client's own address. To try it without a domain: start both compose files, set the desktop app's relay server to `ws://localhost:8080/relay`, then Copy link gives `http://localhost:8080/j/<code>`. If the relay is not on this computer, set `LETSDUBIT_RELAY_UPSTREAM` in `deploy/web/.env` to its address, for example `relay.example.net:7777`.
 
+On a home network without a domain, set `LETSDUBIT_DOMAIN` in `deploy/web/.env` to this computer's IP address (for example `192.168.1.134`) and start the `https` profile. Caddy makes its own certificate, so browsers warn once before they open the page. In the desktop app keep the relay server at `ws://localhost:8080/relay` and set the browser link base to `https://<that IP>`.
+
 ## Raspberry Pi with Cloudflare Tunnel
 
 For a server at home with no ports opened on the router. Cloudflare serves HTTPS for your domain and sends traffic down a tunnel to the Pi. GitHub builds the images, so the Pi compiles nothing. The Pi runs two servers side by side: one for `main` and one for `dev`. Every push to either branch that passes CI is deployed to that branch's server through the same tunnel.

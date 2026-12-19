@@ -59,10 +59,10 @@ const player: PlayerPort = {
   },
   saveResult: () => invoke<string>("player_result_save"),
   showFile: (path) => void invoke("export_show", { path }),
-  sendTake: (line, startMs, rec) => {
+  sendTake: (line, startMs, rec, tries = 1) => {
     const s = rec.samples;
     const body = new Uint8Array(s.buffer.slice(s.byteOffset, s.byteOffset + s.byteLength));
-    return invoke("player_send_take", body, { headers: { line, "start-ms": String(Math.round(startMs)), rate: String(rec.rate) } });
+    return invoke("player_send_take", body, { headers: { line, "start-ms": String(Math.round(startMs)), rate: String(rec.rate), tries: String(tries) } });
   },
   subscribe(listener) {
     let stopped = false;
@@ -165,11 +165,12 @@ const speech: SpeechPort = {
 };
 
 const exporter: ExportPort = {
-  info: (project) => invoke<ExportInfo>("export_info", { project }),
+  // The user's clock, for the time in the export's name (Jakub, 17 Dec 23:54).
+  info: (project) => invoke<ExportInfo>("export_info", { project, offsetMin: -new Date().getTimezoneOffset() }),
   async run(project, options, onProgress) {
     const unlisten = await listen<number>("export", (e) => onProgress(e.payload));
     try {
-      return await invoke<string>("export_run", { project, options });
+      return await invoke<string>("export_run", { project, options, offsetMin: -new Date().getTimezoneOffset() });
     } finally {
       unlisten();
     }

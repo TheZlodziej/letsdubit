@@ -653,12 +653,15 @@ describe("The Projects table's columns (DUB-29)", () => {
     expect(head().style.gridTemplateColumns.startsWith("minmax(160px, 404px) ")).toBe(true);
   });
 
-  it("numbers sit right, words left, the length in the middle", async () => {
+  // Changed by DUB-33 (Jakub, 17 Dec 23:54): timestamps go in the middle too, and the alignment is a class
+  // (.c-num / .c-mid) every table shares.
+  it("numbers sit right, words left, the length and the date in the middle", async () => {
     await projects();
     await newProject();
     await screen.findByText("space-pirates-ep4");
-    const align = (cells: HTMLElement[]) => cells.slice(0, 5).map((c) => c.style.textAlign || "left");
-    expect(align([...head().children] as HTMLElement[])).toEqual(["left", "right", "right", "center", "left"]);
-    expect(align([...row("space-pirates-ep4").children] as HTMLElement[])).toEqual(["left", "right", "right", "center", "left"]);
+    const align = (cells: Element[]) => cells.slice(0, 5).map((c) => (c.classList.contains("c-num") ? "right" : c.classList.contains("c-mid") ? "center" : "left"));
+    expect(align([...head().children])).toEqual(["left", "right", "right", "center", "center"]);
+    // The row is still copying, so its progress takes the Edited column (table-alignment.test.tsx checks a ready row).
+    expect(align([...row("space-pirates-ep4").children]).slice(0, 4)).toEqual(["left", "right", "right", "center"]);
   });
 });

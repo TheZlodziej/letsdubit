@@ -23,7 +23,9 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, se
   const [code, setCode] = useState(initialCode);
   // Desktop: a local server's party needs only its address, an online one a code (DUB-31).
   const [kind, setKind] = useState<"local" | "online">(local !== undefined && !initialCode ? "local" : "online");
+  // A browser opened on a party server (/j/local, ?server=) joins it as it is: no field to show (Jakub, 18 Dec 04:22).
   const field = !!where || local !== undefined;
+  const showField = !!where;
   const needCode = !(field && kind === "local");
   const [typed, setServer] = useState<string | null>(null);
   const server = typed ?? local ?? where?.initial ?? "";
@@ -76,7 +78,7 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, se
             ))}
           </span>
         )}
-        {field && (
+        {showField && (
           <div>
             <label className="ilb" htmlFor="srv">Party server</label>
             <span style={{ display: "flex", gap: 6 }}>

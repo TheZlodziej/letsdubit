@@ -239,8 +239,11 @@ fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>, project: Opti
         })
         .unwrap_or_default();
     let kept = project.as_deref().map(|p| kept_lines(&state.store(), p)).unwrap_or_default();
-    *state.party_project.lock().unwrap() = project;
+    let was = std::mem::replace(&mut *state.party_project.lock().unwrap(), project.clone());
     state.host.act(move |s| {
+        if was != project {
+            s.new_project();
+        }
         s.set_lines(lines);
         s.set_kept(kept);
         s.set_cast(cast.into_iter().map(Into::into).collect())
@@ -318,7 +321,9 @@ fn player_send_take(state: State<AppState>, request: tauri::ipc::Request) -> Res
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Couldn't send the take: no sound".into()) };
     let samples: Vec<f32> = bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
     let wav = letsdubit_core::wav::encode_mono16(&samples, rate);
-    state.player.act(move |s| s.send_take(&line, start_ms, wav));
+    // How many takes the line took (DUB-36); an older page sends none.
+    let tries: u32 = header("tries").ok().and_then(|t| t.parse().ok()).unwrap_or(1);
+    state.player.act(move |s| s.send_take(&line, start_ms, wav, tries));
     Ok(())
 }
 
@@ -330,17 +335,18 @@ const CLIP_TAIL_MS: u64 = 1000;
 /// Each batch is the full list still wanted; a clip already being made is not
 /// made twice.
 fn clip_maker(jobs: std::sync::mpsc::Receiver<Vec<Wanted>>, host: Handle<Host>, root: Arc<Mutex<PathBuf>>, project: Arc<Mutex<Option<String>>>) {
-    let mut made: Vec<(String, String)> = Vec::new();
+    let mut made: Vec<(String, String, u32)> = Vec::new();
     while let Ok(mut batch) = jobs.recv() {
         // Only the newest list matters.
         while let Ok(newer) = jobs.try_recv() {
             batch = newer;
         }
-        made.retain(|k| batch.iter().any(|w| (&w.player, &w.line.id) == (&k.0, &k.1)));
+        made.retain(|k| batch.iter().any(|w| (&w.player, &w.line.id, w.round) == (&k.0, &k.1, k.2)));
         let Some(id) = project.lock().unwrap().clone() else { continue };
         let store = ProjectFolder::new(root.lock().unwrap().clone());
         for w in batch {
-            let key = (w.player.clone(), w.line.id.clone());
+            // Someone who came back gets their clips again (a new round).
+            let key = (w.player.clone(), w.line.id.clone(), w.round);
             if made.contains(&key) {
                 continue;
             }
@@ -553,6 +559,11 @@ fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResul
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Couldn't save the take: no sound".into()) };
     let samples: Vec<f32> = bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
     let store = state.store();
+    // The host's own takes count for the stats at the end (DUB-36).
+    if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
+        let l = line.clone();
+        state.host.act(move |s| s.tried(&l));
+    }
     takes_answer(script_of(&store, &project).and_then(|s| save_take(&store, &project, &s, &line, start_ms, &samples, rate)))
 }
 
