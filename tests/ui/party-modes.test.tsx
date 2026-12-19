@@ -162,6 +162,22 @@ describe("AC5 and AC7: Join a party", () => {
     expect(d.joinServer.saved).toEqual(["ws://192.168.0.12:6767"]);
   });
 
+  // "when you click online/local i dont want the height of the elements to change" (Jakub, 19 Dec 21:08).
+  it("the card is as tall in Local as in Online: an empty row stands in for the code", async () => {
+    render(<App platform={playDesktop().platform} />);
+    await openPlay();
+    const form = screen.getByRole("form", { name: "Join a party" });
+    const rows = () => form.querySelectorAll(":scope > div:not(.play-card-head)").length;
+    expect(rows()).toBe(3);
+    fireEvent.click(card("Join a party").getByRole("radio", { name: "Local" }));
+    expect(rows()).toBe(3);
+    const space = form.querySelector(".play-card-space")!;
+    expect(space.getAttribute("aria-hidden")).toBe("true");
+    expect(space.querySelector(".ilb + .fld")).toBeTruthy();
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.play-card-space\{visibility:hidden\}/);
+  });
+
   it("a remembered local server opens on Local", async () => {
     const d = playDesktop({ saved: "ws://192.168.0.12:6767" });
     render(<App platform={d.platform} />);
