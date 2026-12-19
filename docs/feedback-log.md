@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 19 Dec 21:51, the lobby's Party panel (DUB-36)
+
+- "the close button should be centered with lobby code/address": the label is above the row, which holds only the code or address and the cross. **Done.**
+
+Tests: party-modes.test.tsx "Close lobby is a cross with no label".
+
 ## 19 Dec 21:47, the lobby's Party panel (DUB-36)
 
 - "close lobby could be an cross (x) button only. No need for the label": a cross, online too; its name shows on hover. **Done.**

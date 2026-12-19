@@ -135,16 +135,16 @@ function TopBlock({ view, mode, server, clipboard, onClose, onCopied }: Props & 
   const local = mode === "local";
   return (
     <div className="party-top">
-      <div className="party-top-row">
-        <div style={{ minWidth: 0 }}>
-          <div className="lbl">{local ? "Server address" : "Lobby code"}</div>
+      <div>
+        <div className="lbl">{local ? "Server address" : "Lobby code"}</div>
+        <div className="party-top-row">
           {local
             ? <button type="button" className="party-address" aria-label={`${address}, click to copy`} title="Click to copy" onClick={() => copy(address, "Address copied")}>{address}</button>
             : view.code
               ? <button type="button" id="code" className="party-code" aria-label={`${view.code}, click to copy`} title="Click to copy" onClick={() => copy(view.code!, "Code copied")}>{view.code}</button>
               : <div className="lbl" style={{ lineHeight: "36px" }}>Getting a code…</div>}
+          <button type="button" className="tp" aria-label="Close lobby" title="Close lobby" onClick={onClose}><Icon name="close" size={16} /></button>
         </div>
-        <button type="button" className="tp" aria-label="Close lobby" title="Close lobby" onClick={onClose}><Icon name="close" size={16} /></button>
       </div>
       <div className="party-actions">
         {local
