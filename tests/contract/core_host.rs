@@ -278,7 +278,8 @@ fn someone_who_leaves_frees_their_parts_but_a_dropout_keeps_them() {
     s.frame(RelayFrame::PeerAway { peer: 2 });
     assert_eq!(s.view().cast[1].part, Part::Player("Sam".into()));
     let e = s.frame(RelayFrame::PeerLeft { peer: 1 });
-    assert_eq!(s.view().cast[0].part, Part::Nobody);
+    // Back to the default: there is no "nobody" any more (Jakub, 19 Dec 21:14).
+    assert_eq!(s.view().cast[0].part, Part::Original);
     assert_eq!(last_roles(&codec, &e)[0].played_by, None);
     let e = s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: true });
     assert_eq!(last_roles(&codec, &e)[1].played_by.as_deref(), Some("Sam"));

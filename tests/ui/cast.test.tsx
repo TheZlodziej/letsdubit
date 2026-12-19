@@ -41,11 +41,12 @@ describe("Assign characters to players (DUB-9)", () => {
     ]));
   });
 
+  // "remove the Choose a player option now since keep original is the default" (Jakub, 19 Dec 21:14).
   it("Played by lists the host, each player and Keep original voice, and gives the part", async () => {
     const d = await hostWithProject();
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [OLA] }));
     const vela = await screen.findByLabelText("Vela played by") as HTMLButtonElement;
-    expect(optionsOf(vela)).toEqual(["Choose a player", "Jakub (you)", "Ola", "Keep original voice"]);
+    expect(optionsOf(vela)).toEqual(["Jakub (you)", "Ola", "Keep original voice"]);
     await choose(vela, "player:Ola");
     expect(d.host.parts.at(-1)).toEqual(["v", { kind: "player", name: "Ola" }]);
     await waitFor(() => expect((screen.getByLabelText("Vela played by") as HTMLButtonElement).value).toBe("player:Ola"));
