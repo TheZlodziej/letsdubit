@@ -100,6 +100,8 @@ pub enum ClientFrame {
     Send { to: Route, payload: Vec<u8> },
     Kick { peer: PeerId },
     Leave,
+    /// A new name for whoever sends it, host or player, while in a lobby (DUB-36).
+    Rename { name: String },
 }
 
 /// Relay to client.
@@ -119,6 +121,8 @@ pub enum RelayFrame {
     Kicked,
     Deliver { from: PeerId, payload: Vec<u8> },
     Error(ErrorCode),
+    /// Someone in the lobby has a new name (DUB-36): sent to them and, for a player, to the host.
+    Renamed { peer: PeerId, name: String },
 }
 
 fn start(kind: u8) -> Writer {
@@ -171,6 +175,7 @@ impl ClientFrame {
             Self::Send { to, payload } => write_route(start(4), *to).bytes(payload),
             Self::Kick { peer } => start(5).u32(*peer),
             Self::Leave => start(6),
+            Self::Rename { name } => start(7).str(name),
         }
         .done()
     }
@@ -184,6 +189,7 @@ impl ClientFrame {
             4 => Self::Send { to: read_route(&mut r)?, payload: r.bytes()? },
             5 => Self::Kick { peer: r.u32()? },
             6 => Self::Leave,
+            7 => Self::Rename { name: r.str()? },
             _ => return Err(DecodeError::Malformed),
         };
         r.end()?;
@@ -212,6 +218,7 @@ impl RelayFrame {
             Self::Deliver { from, payload } => start(10).u32(*from).bytes(payload),
             Self::Error(code) => start(11).u8(*code as u8),
             Self::PeerAway { peer } => start(12).u32(*peer),
+            Self::Renamed { peer, name } => start(13).u32(*peer).str(name),
         }
         .done()
     }
@@ -242,6 +249,7 @@ impl RelayFrame {
             10 => Self::Deliver { from: r.u32()?, payload: r.bytes()? },
             11 => Self::Error(ErrorCode::from_u8(r.u8()?)?),
             12 => Self::PeerAway { peer: r.u32()? },
+            13 => Self::Renamed { peer: r.u32()?, name: r.str()? },
             _ => return Err(DecodeError::Malformed),
         };
         r.end()?;

@@ -135,6 +135,7 @@ impl<R: Random> Hub<R> {
             ClientFrame::Send { to, payload } => self.route(conn, to, payload),
             ClientFrame::Kick { peer } => self.kick(conn, peer),
             ClientFrame::Leave => self.leave(conn, now),
+            ClientFrame::Rename { name } => self.rename(conn, &name),
         }
     }
 
@@ -325,6 +326,30 @@ impl<R: Random> Hub<R> {
         } else {
             lobby.removed.push(name_key(&player.name));
         }
+        out
+    }
+
+    /// A new name for the host or a player (DUB-36). Nobody else in the lobby may have it; the
+    /// sender hears Renamed, and so does the host when a player renamed.
+    fn rename(&mut self, conn: ConnId, name: &str) -> Vec<Out> {
+        let Some((code, peer)) = self.members.get(&conn).cloned() else { return Self::error(conn, ErrorCode::NotInLobby) };
+        let Ok(name) = validate_name(name) else { return Self::error(conn, ErrorCode::NameInvalid) };
+        let key = name_key(&name);
+        let lobby = self.lobbies.get_mut(&code).expect("members point at lobbies");
+        let host_has = peer != HOST && !lobby.host_name.is_empty() && key == lobby.host_name;
+        let player_has = lobby.players.iter().any(|(&p, x)| p != peer && name_key(&x.name) == key);
+        if host_has || player_has {
+            return Self::error(conn, ErrorCode::NameTaken);
+        }
+        let renamed = RelayFrame::Renamed { peer, name: name.clone() };
+        if peer == HOST {
+            lobby.host_name = key;
+            lobby.host_shown = name;
+            return vec![Out::Send(conn, renamed)];
+        }
+        lobby.players.get_mut(&peer).expect("member is a player").name = name;
+        let mut out = vec![Out::Send(conn, renamed.clone())];
+        out.extend(lobby.host.map(|h| Out::Send(h, renamed)));
         out
     }
 
@@ -640,5 +665,49 @@ mod tests {
         assert_eq!(h.drop_member(1), vec![Out::Send(1, RelayFrame::LobbyClosed), Out::Close(1)]);
         assert_eq!(h.lobby_count(), 0);
         assert_eq!(h.drop_member(9), vec![Out::Close(9)]);
+    }
+
+    // DUB-36 AC13: changing Name in the lobby renames you for everyone.
+    #[test]
+    fn a_player_renames_and_the_host_hears_it() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        join(&mut h, 2, &code, "Ola", now);
+        assert_eq!(
+            frame(&mut h, 2, ClientFrame::Rename { name: " Ola K ".into() }, now),
+            vec![Out::Send(2, RelayFrame::Renamed { peer: 1, name: "Ola K".into() }), Out::Send(1, RelayFrame::Renamed { peer: 1, name: "Ola K".into() })]
+        );
+        assert_eq!(h.member(2), Some(Member::Player { code: code.clone(), name: "Ola K".into(), device: Device::Browser }));
+        // The old name is free again; the new one is taken.
+        assert_eq!(join(&mut h, 3, &code, "Ola", now)[0], Out::Send(3, RelayFrame::Joined { peer: 2, rejoined: false }));
+        assert_eq!(join(&mut h, 4, &code, "ola k", now), vec![Out::Send(4, RelayFrame::Error(ErrorCode::NameTaken))]);
+    }
+
+    #[test]
+    fn a_name_someone_else_has_is_refused() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        join(&mut h, 2, &code, "Ola", now);
+        join(&mut h, 3, &code, "Marek", now);
+        assert_eq!(frame(&mut h, 2, ClientFrame::Rename { name: "marek".into() }, now), vec![Out::Send(2, RelayFrame::Error(ErrorCode::NameTaken))]);
+        assert_eq!(frame(&mut h, 2, ClientFrame::Rename { name: "Jakub".into() }, now), vec![Out::Send(2, RelayFrame::Error(ErrorCode::NameTaken))]);
+        assert_eq!(frame(&mut h, 1, ClientFrame::Rename { name: "Ola".into() }, now), vec![Out::Send(1, RelayFrame::Error(ErrorCode::NameTaken))]);
+        assert_eq!(frame(&mut h, 2, ClientFrame::Rename { name: "  ".into() }, now), vec![Out::Send(2, RelayFrame::Error(ErrorCode::NameInvalid))]);
+        // Your own name in other letters is fine.
+        assert_eq!(frame(&mut h, 2, ClientFrame::Rename { name: "OLA".into() }, now), vec![Out::Send(2, RelayFrame::Renamed { peer: 1, name: "OLA".into() }), Out::Send(1, RelayFrame::Renamed { peer: 1, name: "OLA".into() })]);
+        assert_eq!(frame(&mut h, 9, ClientFrame::Rename { name: "Bolt".into() }, now), vec![Out::Send(9, RelayFrame::Error(ErrorCode::NotInLobby))]);
+    }
+
+    #[test]
+    fn the_host_renames_and_players_cannot_take_the_new_name() {
+        let mut h = hub();
+        let now = Instant::now();
+        let (code, _) = create(&mut h, 1, now);
+        assert_eq!(frame(&mut h, 1, ClientFrame::Rename { name: "Kuba".into() }, now), vec![Out::Send(1, RelayFrame::Renamed { peer: HOST, name: "Kuba".into() })]);
+        assert_eq!(h.member(1), Some(Member::Host { code: code.clone(), name: "Kuba".into() }));
+        assert_eq!(join(&mut h, 2, &code, "kuba", now), vec![Out::Send(2, RelayFrame::Error(ErrorCode::NameTaken))]);
+        assert_eq!(join(&mut h, 3, &code, "Jakub", now)[0], Out::Send(3, RelayFrame::Joined { peer: 1, rejoined: false }));
     }
 }

@@ -5,7 +5,7 @@ import type { PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort } from
 import { FolderField, ThemeField } from "./fields";
 import { SpeechModel } from "../speech/SpeechModel";
 import { checkName, nameMessage } from "../profile/rules";
-import { MicField } from "../join/JoinScreen";
+import { MicField } from "../player/MicPanel";
 import type { Mic } from "../player";
 
 /** A section: its title on the left, its fields on the right. */

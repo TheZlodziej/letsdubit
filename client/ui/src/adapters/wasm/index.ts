@@ -12,6 +12,7 @@ export interface PlayerCore {
   connectionLost(): string;
   retryDue(): string;
   leave(): string;
+  rename(name: string): string;
   setMicReady(ready: boolean): string;
   view(): string;
   /** The clips the host sent, as JSON; clipBytes(i) is the i-th one's video (DUB-31). */
@@ -123,6 +124,9 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
     async leave() {
       clear("retry");
       if (core) apply(core.leave());
+    },
+    async rename(name) {
+      if (core) apply(core.rename(name));
     },
     setMicReady(ready) {
       micReady = ready;

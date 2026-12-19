@@ -55,10 +55,19 @@ pub struct LineInfo {
     pub text: String,
 }
 
+/// Why a new name in the lobby was refused (DUB-36).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameError {
+    /// Someone else in the lobby has it.
+    Taken,
+    Invalid,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GameMessage {
     /// Host to all players, after every change in the lobby or the cast.
-    LobbyState { host_name: String, players: Vec<Person>, roles: Vec<Role>, recording: bool },
+    /// `project` is the picked project's name, "" before one is picked (DUB-36).
+    LobbyState { host_name: String, project: String, players: Vec<Person>, roles: Vec<Role>, recording: bool },
     /// Player to host.
     PlayerStatus { mic_ready: bool },
     /// Host to one player: the clip of a line follows as pieces with this

@@ -122,6 +122,11 @@ impl PlayerClient {
         effects(self.0.leave())
     }
 
+    /// A new name in the party (DUB-36).
+    pub fn rename(&mut self, name: &str) -> String {
+        effects(self.0.rename(name))
+    }
+
     #[wasm_bindgen(js_name = setMicReady)]
     pub fn set_mic_ready(&mut self, ready: bool) -> String {
         effects(self.0.set_mic_ready(ready))

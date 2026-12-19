@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import type { PlayerView } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { checkName, checkRelay, nameMessage, relayMessage } from "../profile/rules";
-import { MicPicker, type Mic } from "../player";
+import type { Mic } from "../player";
+import { MicField } from "../player/MicPanel";
 import { formatCode } from "./code";
 import art from "../../components/split-art.svg?raw";
 import "../../components/SplitForm.css";
@@ -13,22 +14,19 @@ interface Props {
   /** The last try, to say why it failed. */
   view: PlayerView;
   mic: Mic;
-  /** Desktop (DUB-24): the party server's address to start with, and the online default if the build has one. */
-  server?: { initial: string; online: string | null };
   /** Browser opened with ?server=… (DUB-31): the address filled in; with no code it is a local server's party. */
   local?: string;
   onJoin: (code: string, name: string, server?: string) => void;
 }
 
-/** Join a party, in the app layout: lobby code, name, microphone. */
-export function JoinScreen({ code: initialCode, name: initialName, view, mic, server: where, local, onJoin }: Props) {
+/** The browser's Join a party: lobby code, name, microphone. The desktop app joins from Play's Join card (DUB-36). */
+export function JoinScreen({ code: initialCode, name: initialName, view, mic, local, onJoin }: Props) {
   const [code, setCode] = useState(initialCode);
-  // Desktop: a local server's party needs only its address, an online one a code (DUB-31).
-  const [kind, setKind] = useState<"local" | "online">(local !== undefined && !initialCode ? "local" : "online");
-  const field = !!where || local !== undefined;
-  const needCode = !(field && kind === "local");
+  // Opened on a local server's party, the page needs only its address (DUB-31).
+  const field = local !== undefined;
+  const needCode = !(field && !initialCode);
   const [typed, setServer] = useState<string | null>(null);
-  const server = typed ?? local ?? where?.initial ?? "";
+  const server = typed ?? local ?? "";
   const serverErr = field ? checkRelay(server) : null;
   const [name, setName] = useState(initialName);
   const [tried, setTried] = useState<{ code: string; name: string } | null>(null);
@@ -49,7 +47,7 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, se
     : "";
   const status =
     joining ? "Joining…"
-    : tried && view.status === "unreachable" ? (where ? "Can't reach the party server. Check its address." : "Can't reach the party server. Check your connection and try again.")
+    : tried && view.status === "unreachable" ? "Can't reach the party server. Check your connection and try again."
     : failed === "outdated" ? "Update Let's dub it! to join this party."
     : "";
 
@@ -67,17 +65,10 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, se
     } catch { /* not allowed: the player can type it */ }
   }
 
-  // Browser: the setup wizard's look, form and picture (DUB-35). Desktop: the same form, centred, no picture.
+  // The setup wizard's look, form and picture (DUB-35).
   const fields = (
       <div className="split-fields">
         <h1 id="join-h" className="split-title">Join a party</h1>
-        {where && (
-          <span role="radiogroup" aria-label="Where the party is" className="seg">
-            {([["local", "Local"], ["online", "Online"]] as const).map(([id, label]) => (
-              <button key={id} type="button" role="radio" aria-checked={id === kind} onClick={() => setKind(id)}>{label}</button>
-            ))}
-          </span>
-        )}
         {field && (
           <div>
             <label className="ilb" htmlFor="srv">Party server</label>
@@ -85,7 +76,6 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, se
               <input id="srv" className="fld mono" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} placeholder="ws://192.168.1.134:7777"
                 value={server} onChange={(e) => setServer(e.target.value)} aria-invalid={(!!server && !!serverErr) || undefined}
                 aria-describedby={server && serverErr ? "srv-msg" : undefined} style={{ flex: 1, minWidth: 0 }} />
-              {where?.online && kind === "online" && <button type="button" className="btn" onClick={() => setServer(where.online!)}>Use online</button>}
             </span>
             {server && serverErr && <span id="srv-msg" role="alert" className="err">{relayMessage[serverErr]}</span>}
           </div>
@@ -113,28 +103,16 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, se
       </div>
   );
   const footer = (
-    <footer className={where ? "footer" : "footer split-footer"}>
+    <footer className="footer split-footer">
       <div role="status" className="footer-status">{status}</div>
       <button type="submit" className="btn pri" disabled={!ok}>Join party</button>
     </footer>
   );
-  return where
-    ? <form className="form-page main" aria-labelledby="join-h" onSubmit={submit}><div className="join-center">{fields}</div>{footer}</form>
-    : (
-      <form className="split" aria-labelledby="join-h" onSubmit={submit}>
-        <div className="split-left">{fields}</div>
-        <div className="split-art" aria-hidden="true" dangerouslySetInnerHTML={{ __html: art }} />
-        {footer}
-      </form>
-    );
-}
-
-/** Microphone label, picker and meter (Join a party, Settings, setup wizard). No Allowed label (DUB-35). */
-export function MicField({ mic, label = true }: { mic: Mic; label?: boolean }) {
   return (
-    <div>
-      {label && <label className="ilb" htmlFor="mic">Microphone</label>}
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}><MicPicker mic={mic} id="mic" test /></div>
-    </div>
+    <form className="split" aria-labelledby="join-h" onSubmit={submit}>
+      <div className="split-left">{fields}</div>
+      <div className="split-art" aria-hidden="true" dangerouslySetInnerHTML={{ __html: art }} />
+      {footer}
+    </form>
   );
 }

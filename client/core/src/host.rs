@@ -3,7 +3,7 @@
 
 use letsdubit_protocol::{display_code, ClientFrame, ErrorCode, Payload, RelayFrame, Route, HOST};
 
-use crate::game::{Character, GameMessage, LineInfo, Part, Person, Role};
+use crate::game::{Character, GameMessage, LineInfo, NameError, Part, Person, Role};
 use letsdubit_protocol::chunk::split;
 use std::collections::{BTreeMap, BTreeSet};
 use crate::ports::{Codec, TakeSink};
@@ -37,6 +37,10 @@ pub struct LobbyView {
     pub cast: Vec<Cast>,
     /// Recording has started (DUB-12).
     pub recording: bool,
+    /// The host's name in the party (DUB-36).
+    pub name: String,
+    /// The last new name the relay refused (DUB-36).
+    pub rename_error: Option<NameError>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,6 +72,9 @@ pub struct HostSession<C: Codec> {
     relay_url: String,
     web_url: String,
     host_name: String,
+    /// The picked project's name, for the players' lobby (DUB-36).
+    project: String,
+    rename_error: Option<NameError>,
     codec: C,
     status: Status,
     /// Code and host token once the relay made the lobby.
@@ -93,7 +100,7 @@ pub struct HostSession<C: Codec> {
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), attempt: 0, result: None }
+        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), attempt: 0, result: None }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -115,7 +122,33 @@ impl<C: Codec> HostSession<C> {
             players: self.players.clone(),
             cast: self.cast.iter().map(|c| Cast { clips: self.count(c), kept: self.kept_of(&c.character.id), ..c.clone() }).collect(),
             recording: self.recording,
+            name: self.host_name.clone(),
+            rename_error: self.rename_error,
         }
+    }
+
+    /// The picked project's name, shown to the players (DUB-36).
+    pub fn set_project(&mut self, name: String) -> Vec<Effect> {
+        self.project = name;
+        self.share()
+    }
+
+    pub fn project(&self) -> &str {
+        &self.project
+    }
+
+    /// A new name for the host (DUB-36). In a party the relay checks it first; otherwise it is
+    /// just the name the next party starts with.
+    pub fn rename(&mut self, name: &str) -> Vec<Effect> {
+        let name = name.trim().to_string();
+        self.rename_error = None;
+        if self.status == Status::Open {
+            return vec![Effect::Send(ClientFrame::Rename { name })];
+        }
+        if !name.is_empty() {
+            self.host_name = name;
+        }
+        vec![]
     }
 
     /// Where takes from players are kept (DUB-12); without it they are dropped.
@@ -347,9 +380,22 @@ impl<C: Codec> HostSession<C> {
 
     /// Tells every player who is in the lobby.
     fn broadcast(&self) -> Vec<Effect> {
-        let state = GameMessage::LobbyState { host_name: self.host_name.clone(), players: self.players.clone(), roles: self.roles(), recording: self.recording };
+        let state = GameMessage::LobbyState { host_name: self.host_name.clone(), project: self.project.clone(), players: self.players.clone(), roles: self.roles(), recording: self.recording };
         let payload = Payload::Message(self.codec.encode(&state)).encode();
         vec![Effect::Send(ClientFrame::Send { to: Route::AllPlayers, payload })]
+    }
+
+    /// A player took a new name: their characters, and the clips they have, go with it (DUB-36).
+    fn player_renamed(&mut self, peer: u32, name: String) -> Vec<Effect> {
+        let Some(p) = self.players.iter_mut().find(|p| p.peer == peer) else { return vec![] };
+        let old = std::mem::replace(&mut p.name, name.clone());
+        for c in self.cast.iter_mut().filter(|c| c.part == Part::Player(old.clone())) {
+            c.part = Part::Player(name.clone());
+        }
+        if let Some(sent) = self.sent.remove(&old) {
+            self.sent.insert(name, sent);
+        }
+        self.broadcast()
     }
 
     fn player_message(&mut self, from: u32, payload: &[u8]) -> Vec<Effect> {
@@ -431,6 +477,20 @@ impl<C: Codec> Session for HostSession<C> {
                 self.broadcast()
             }
             RelayFrame::Deliver { from, payload } if from != HOST => self.player_message(from, &payload),
+            RelayFrame::Renamed { peer: HOST, name } => {
+                self.host_name = name;
+                self.rename_error = None;
+                self.broadcast()
+            }
+            RelayFrame::Renamed { peer, name } => self.player_renamed(peer, name),
+            RelayFrame::Error(ErrorCode::NameTaken) if self.status == Status::Open => {
+                self.rename_error = Some(NameError::Taken);
+                vec![]
+            }
+            RelayFrame::Error(ErrorCode::NameInvalid) if self.status == Status::Open => {
+                self.rename_error = Some(NameError::Invalid);
+                vec![]
+            }
             RelayFrame::Error(ErrorCode::LobbyExists) => {
                 self.reset(Status::Taken);
                 vec![Effect::Disconnect]

@@ -187,6 +187,7 @@ fn host_start(state: State<AppState>, relay: String) -> Result<(), String> {
         let mut fresh = HostSession::new(p.install_id, relay, p.name, JsonCodec).with_web_url(p.web_url);
         // The cast picked before hosting carries over (DUB-9).
         fresh.set_lines(s.lines().to_vec());
+        fresh.set_project(s.project().to_string());
         fresh.set_takes(Box::new(PartyTakes { root: roots, project: party.clone() }));
         if let Some(p) = party.lock().unwrap().as_deref() {
             fresh.set_kept(kept_lines(&ProjectFolder::new(root_now.clone()), p));
@@ -219,6 +220,18 @@ async fn host_new_code(state: State<'_, AppState>, relay: String) -> Result<(), 
     host_start(state, relay)
 }
 
+/// A new name for the host: in the party, and for the next one (DUB-36).
+#[tauri::command]
+fn host_rename(state: State<AppState>, name: String) {
+    state.host.act(move |s| s.rename(&name));
+}
+
+/// A new name for the player in the party they joined (DUB-36).
+#[tauri::command]
+fn player_rename(state: State<AppState>, name: String) {
+    state.player.act(move |s| s.rename(&name));
+}
+
 #[tauri::command]
 fn host_remove(state: State<AppState>, peer: u32) {
     state.host.act(move |s| s.remove(peer));
@@ -238,10 +251,16 @@ fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>, project: Opti
         })
         .unwrap_or_default();
     let kept = project.as_deref().map(|p| kept_lines(&state.store(), p)).unwrap_or_default();
+    // Players see the project by name (DUB-36).
+    let name = project
+        .as_deref()
+        .and_then(|id| list_projects(&state.store(), &[]).ok()?.into_iter().find(|p| p.id == id).map(|p| p.name))
+        .unwrap_or_default();
     *state.party_project.lock().unwrap() = project;
     state.host.act(move |s| {
         s.set_lines(lines);
         s.set_kept(kept);
+        s.set_project(name);
         s.set_cast(cast.into_iter().map(Into::into).collect())
     });
 }
@@ -1105,6 +1124,8 @@ fn main() {
             local_server::server_disconnect, local_server::server_logs, local_server::server_clear_logs,
             local_server::defaults_relay,
             host_remove,
+            host_rename,
+            player_rename,
             host_set_cast,
             host_start_recording,
             export::export_info,

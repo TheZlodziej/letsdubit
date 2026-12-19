@@ -42,3 +42,13 @@ export function MicPicker({ mic, id, label, meterHeight, test = false }: { mic: 
     </>
   );
 }
+
+/** Microphone label, picker and meter (Join a party, Settings, setup wizard). No Allowed label (DUB-35). */
+export function MicField({ mic, label = true }: { mic: Mic; label?: boolean }) {
+  return (
+    <div>
+      {label && <label className="ilb" htmlFor="mic">Microphone</label>}
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}><MicPicker mic={mic} id="mic" test /></div>
+    </div>
+  );
+}

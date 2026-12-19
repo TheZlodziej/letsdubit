@@ -51,7 +51,13 @@ export interface LobbyView {
   cast?: { id: string; part: CastPart; clips?: ClipCount; kept?: number }[];
   /** Recording has started (DUB-12). */
   recording?: boolean;
+  /** The host's name in the party, and a new one the server refused (DUB-36). */
+  name?: string;
+  renameError?: NameError | null;
 }
+
+/** Why a new name in the lobby was refused (DUB-36): the same words as a refused join. */
+export type NameError = "name_taken" | "name_invalid";
 
 /** Who voices a character (DUB-9). Players are named, so a rejoin keeps them. */
 export type CastPart = { kind: "nobody" } | { kind: "host" } | { kind: "player"; name: string } | { kind: "original" };
@@ -85,6 +91,8 @@ export interface HostPort {
   endRecording?(): Promise<void>;
   /** Leaves the party; nobody was in it (DUB-25). */
   leave?(): Promise<void>;
+  /** A new name in the party and for the next one (DUB-36). */
+  rename?(name: string): Promise<void>;
   /** Leaves the party and hosts it again on this server, with a new code (DUB-25). */
   newCode?(relayUrl: string): Promise<void>;
   /** Calls back now and on every change; returns an unsubscribe function. */
@@ -132,6 +140,9 @@ export interface PlayerView {
   recording?: boolean;
   /** The dubbed video on its way: pieces in, of how many (DUB-14). */
   result?: { got: number; of: number } | null;
+  /** The host's project, "" until one is picked; a new name the server refused (DUB-36). */
+  project?: string;
+  renameError?: NameError | null;
 }
 
 /** The dubbed video and its subtitles, as the player has them (DUB-14); sizes in bytes. */
@@ -143,6 +154,8 @@ export interface PlayerPort {
   /** `server`: the party server's address (desktop, DUB-24); the browser's page knows its own. */
   join(code: string, name: string, server?: string): Promise<void>;
   leave(): Promise<void>;
+  /** A new name in the party (DUB-36). */
+  rename?(name: string): Promise<void>;
   /** Tells the host whether this player's mic works. */
   setMicReady(ready: boolean): void;
   /** The clips the host sent this party (DUB-10). */

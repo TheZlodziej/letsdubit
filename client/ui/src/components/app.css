@@ -392,3 +392,26 @@ progress{accent-color:var(--primary);height:6px}
 /* A table column's right edge, dragged to resize it (Projects Name, 17 Dec 15:11). */
 .col-resize{position:absolute;top:-8px;bottom:-8px;right:-7px;width:3px;cursor:col-resize;touch-action:none;outline:0}
 .col-resize:hover,.col-resize:focus-visible{background:var(--primary)}
+
+/* One Party screen (DUB-36): the canvas's H8 Party boards. */
+.icon-btn{width:30px;padding:0;justify-content:center;flex:none}
+.play-main{flex:1;min-height:0;overflow:auto;display:flex}
+.play-cards{margin:auto;width:100%;max-width:1140px;box-sizing:border-box;padding:20px 24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.play-card{border:1px solid var(--line);border-radius:4px;background:var(--raised);padding:16px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;min-width:0}
+.play-card-head{display:flex;flex-direction:column;gap:4px;margin-bottom:4px}
+.play-card-icon{display:flex;margin-bottom:8px;color:var(--focus)}
+.play-card h2{margin:0;font-size:15px;line-height:20px;font-weight:600}
+.play-card p{margin:0;font-size:13px;line-height:18px;color:var(--muted)}
+.play-card .seg{display:flex}
+.play-card .seg>button{flex:1}
+.play-card .ilb{margin-bottom:6px}
+.play-card-go{width:100%;justify-content:center;margin-top:auto}
+.play-card .note{font-size:12px;line-height:16px;color:var(--muted);margin:0}
+.party-top{padding:12px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line)}
+.party-top-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.party-top .lbl{font-size:12px;line-height:16px;color:var(--muted)}
+.party-code{font:500 28px/36px var(--font-mono);letter-spacing:.04em;color:var(--text);background:none;border:0;padding:0;cursor:pointer;text-align:left}
+.party-address{font:500 14px/26px var(--font-mono);color:var(--text);overflow-wrap:anywhere;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+.party-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.party-actions .btn{justify-content:center}
+.party-me{padding:12px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--line)}
