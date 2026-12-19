@@ -10,13 +10,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
       build-essential file xdg-utils \
     && rm -rf /var/lib/apt/lists/*
+# The web app bundled as Local server's web app (tauri.web.json, DUB-44); wasm-bindgen as in Cargo.lock.
+RUN rustup target add wasm32-unknown-unknown \
+    && cargo install --locked wasm-bindgen-cli --version 0.2.130
 
 # Windows cross-build on Debian 13: Tauri's installer script needs NSIS 3.09 or newer.
 FROM rust:1-trixie AS toolchain-windows
 RUN apt-get update && apt-get install -y --no-install-recommends nsis lld llvm clang \
     && rm -rf /var/lib/apt/lists/*
-RUN rustup target add x86_64-pc-windows-msvc \
-    && cargo install --locked cargo-xwin
+RUN rustup target add x86_64-pc-windows-msvc wasm32-unknown-unknown \
+    && cargo install --locked cargo-xwin \
+    && cargo install --locked wasm-bindgen-cli --version 0.2.130
 
 FROM node:22-bookworm-slim AS node
 
@@ -30,7 +34,7 @@ COPY client/ui/package.json client/ui/
 COPY client/web/package.json client/web/
 COPY client/desktop/package.json client/desktop/
 RUN --mount=type=cache,id=letsdubit-pnpm,target=/root/.local/share/pnpm/store \
-    pnpm install --frozen-lockfile --filter @letsdubit/desktop...
+    pnpm install --frozen-lockfile --filter @letsdubit/desktop... --filter @letsdubit/web...
 COPY Cargo.toml Cargo.lock ./
 COPY client client
 COPY shared shared
@@ -48,7 +52,7 @@ COPY client/ui/package.json client/ui/
 COPY client/web/package.json client/web/
 COPY client/desktop/package.json client/desktop/
 RUN --mount=type=cache,id=letsdubit-pnpm,target=/root/.local/share/pnpm/store \
-    pnpm install --frozen-lockfile --filter @letsdubit/desktop...
+    pnpm install --frozen-lockfile --filter @letsdubit/desktop... --filter @letsdubit/web...
 COPY Cargo.toml Cargo.lock ./
 COPY client client
 COPY shared shared
@@ -63,7 +67,7 @@ ARG LETSDUBIT_WEB_URL=""
 ENV LETSDUBIT_WEB_URL=${LETSDUBIT_WEB_URL}
 RUN --mount=type=cache,id=letsdubit-cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=letsdubit-target-linux,target=/repo/target \
-    pnpm --filter @letsdubit/desktop exec tauri build --bundles appimage,deb \
+    pnpm --filter @letsdubit/desktop exec tauri build --bundles appimage,deb --config src-tauri/tauri.web.json \
     && mkdir /out \
     && cp target/release/bundle/appimage/*.AppImage target/release/bundle/deb/*.deb /out/
 
@@ -74,7 +78,7 @@ RUN --mount=type=cache,id=letsdubit-cargo-registry-windows,target=/usr/local/car
     --mount=type=cache,id=letsdubit-xwin,target=/root/.cache/cargo-xwin \
     --mount=type=cache,id=letsdubit-target-windows,target=/repo/target \
     pnpm --filter @letsdubit/desktop exec tauri build --runner cargo-xwin \
-      --target x86_64-pc-windows-msvc --bundles nsis \
+      --target x86_64-pc-windows-msvc --bundles nsis --config src-tauri/tauri.web.json \
     && mkdir /out \
     && cp target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe /out/
 
