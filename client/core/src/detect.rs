@@ -312,8 +312,8 @@ mod tests {
 
     #[test]
     fn each_voice_becomes_a_character_in_order_of_first_line() {
-        let words = [w(1000, 1400, "Hold"), w(1400, 1700, "the"), w(1700, 2200, "course."), w(2300, 2600, "Aye,"), w(2600, 3100, "captain!"), w(3500, 3900, "Now.")];
-        let turns = [t(900, 2250, 4), t(2250, 3200, 1), t(3400, 4000, 4)];
+        let words = [w(1000, 1400, "Hold"), w(1400, 1700, "the"), w(1700, 2200, "course."), w(2300, 2600, "Aye,"), w(2600, 3100, "captain!"), w(5500, 5900, "Now.")];
+        let turns = [t(900, 2250, 4), t(2250, 3200, 1), t(5400, 6000, 4)];
         let s = script(&words, &turns, &[], 10_000);
         assert_eq!(s.characters.iter().map(|c| (c.id.as_str(), c.name.as_str(), c.colour.as_str())).collect::<Vec<_>>(),
             [("v1", "Person 1", PALETTE[0]), ("v2", "Person 2", PALETTE[1])]);
@@ -321,7 +321,7 @@ mod tests {
         assert_eq!(lines, [
             (Some("v1"), 1000, 2200, "Hold the course."),
             (Some("v2"), 2300, 3100, "Aye, captain!"),
-            (Some("v1"), 3500, 3900, "Now."),
+            (Some("v1"), 5500, 5900, "Now."),
         ]);
     }
 
@@ -331,9 +331,44 @@ mod tests {
         let words = [w(0, 500, "One"), w(3500, 3800, "two"), w(3800, 4000, "three"), w(6900, 7200, "four")];
         let s = script(&words, &[t(0, 8000, 0)], &[], 30_000);
         assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["One", "two three four"]);
-        let long: Vec<Word> = (0..30).map(|i| w(i * 500, i * 500 + 450, "la")).collect();
-        let s = script(&long, &[t(0, 20_000, 0)], &[], 30_000);
+        let long: Vec<Word> = (0..50).map(|i| w(i * 500, i * 500 + 450, "la")).collect();
+        let s = script(&long, &[t(0, 30_000, 0)], &[], 30_000);
         assert!(s.lines.len() == 2 && s.lines.iter().all(|l| l.end_ms - l.start_ms <= LINE_MAX_MS), "{:?}", s.lines);
+    }
+
+    /// Jakub, 19 Dec 22:17: "you once had a task to connect lines that arent at least 3 seconds apart... One of them ends
+    /// at 22.9 and the other starts at 22.2 so they are one on another. This should feinitely be connected". Person 3
+    /// spoke between them, and together they ran 12.9 s.
+    #[test]
+    fn one_persons_lines_join_across_somebody_elses() {
+        let words = [w(0, 1000, "Once."), w(13_300, 17_000, "It's"), w(17_000, 21_900, "happening!"), w(22_200, 23_200, "No."), w(23_200, 26_200, "So...")];
+        let turns = [t(0, 1100, 0), t(13_000, 22_000, 1), t(22_100, 23_200, 2), t(23_200, 26_500, 1)];
+        let s = script(&words, &turns, &[], 60_000);
+        assert_eq!(s.lines.iter().map(|l| (l.character.as_deref(), l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(), [
+            (Some("v1"), 0, 1000, "Once."),
+            (Some("v2"), 13_300, 26_200, "It's happening! So..."),
+            (Some("v3"), 22_200, 23_200, "No."),
+        ]);
+    }
+
+    #[test]
+    fn a_sound_between_one_persons_words_joins_them_all() {
+        let words = [w(0, 1000, "Well"), w(4500, 5000, "fine.")];
+        let s = script(&words, &[t(0, 6000, 0)], &[snd(2000, 3000, SoundKind::Sigh)], 10_000);
+        assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["Well *sighs* fine."]);
+    }
+
+    /// One person's lines never lie on each other, also where a long one is cut.
+    #[test]
+    fn one_persons_padded_lines_never_overlap() {
+        let mut words: Vec<Word> = (0..50).map(|i| w(i * 500, i * 500 + 450, "la")).collect();
+        words.push(w(10_000, 10_400, "Hey."));
+        let p = pad(script(&words, &[t(0, 9_900, 0), t(9_950, 10_420, 1), t(10_430, 30_000, 0)], &[], 30_000), 30_000);
+        for a in &p.lines {
+            for b in p.lines.iter().filter(|b| b.id != a.id && b.character == a.character && b.start_ms >= a.start_ms) {
+                assert!(b.start_ms >= a.end_ms, "{a:?} {b:?}");
+            }
+        }
     }
 
     #[test]
