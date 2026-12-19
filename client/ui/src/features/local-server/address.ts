@@ -19,7 +19,7 @@ export const browserLink = (website: string, server: string) => `${website}/?ser
 
 /** The web app this server hosts (DUB-31), opened on its own party. /j/local is the party on the server that served
  *  the page: the same /j/… as an online code (Jakub, 18 Dec 03:56: "Maybe we should use a single notation"). */
-export const webAppLink = (s: Pick<ServerStatus, "port" | "here">) => `https://${s.here || "127.0.0.1"}:${s.port}/j/local`;
+export const webAppLink = (s: Pick<ServerStatus, "port" | "here">) => `${webAppUrl(s)}/j/local`;
 
 export const DEFAULT_PORT = "6767";
 
@@ -40,6 +40,15 @@ export const hostError = (host: string): string | null =>
 export function splitAddress(raw: string): { host: string; port: string } | null {
   const m = /^(?:(?:ws|http)s?:\/\/)?(\[[^\]]+\]|[^:/\s]+):(\d+)(?:\/.*)?$/i.exec(raw.trim());
   return m && { host: m[1], port: m[2] };
+}
+
+/** The server's web app (DUB-31), the address a local lobby shows: https://192.168.1.20:6767. */
+export const webAppUrl = (s: Pick<ServerStatus, "port" | "here">) => `https://${s.here || "127.0.0.1"}:${s.port}`;
+
+/** The app joins by the web app's address too (Jakub, 19 Dec 21:47): the same server over ws://. Anything else stays as typed. */
+export function joinUrl(raw: string): string {
+  const web = /^https?:/i.test(raw.trim()) ? splitAddress(raw) : null;
+  return web ? `ws://${web.host}:${web.port}` : raw.trim();
 }
 
 /** Where a browser reaches a local server: wss:// for the server its https page came from, else ws://. */

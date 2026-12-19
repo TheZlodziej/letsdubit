@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { CastCharacter, ClipboardPort, ClipCount, LobbyView, NameError, CastPart as Part, Project, ProjectsPort, Script, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { ConnectionStatus, hostConnection } from "../../components/ConnectionStatus";
-import { sharedUrl, webAppLink } from "../local-server/address";
+import { sharedUrl, webAppLink, webAppUrl } from "../local-server/address";
 import { Select } from "../../components/Select";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { NameField } from "../play/NameField";
@@ -130,20 +130,21 @@ function TopBlock({ view, mode, server, clipboard, onClose, onCopied }: Props & 
       </div>
     );
   }
-  const address = server ? sharedUrl(server) : "";
+  // The web app's address opens in a browser and joins from the app; without the web app, the server's own.
+  const address = !server ? "" : server.web ? webAppUrl(server) : sharedUrl(server);
   const local = mode === "local";
   return (
     <div className="party-top">
-      <div className="party-top-row">
-        <div style={{ minWidth: 0 }}>
-          <div className="lbl">{local ? "Server address" : "Lobby code"}</div>
+      <div>
+        <div className="lbl">{local ? "Server address" : "Lobby code"}</div>
+        <div className="party-top-row">
           {local
             ? <button type="button" className="party-address" aria-label={`${address}, click to copy`} title="Click to copy" onClick={() => copy(address, "Address copied")}>{address}</button>
             : view.code
               ? <button type="button" id="code" className="party-code" aria-label={`${view.code}, click to copy`} title="Click to copy" onClick={() => copy(view.code!, "Code copied")}>{view.code}</button>
               : <div className="lbl" style={{ lineHeight: "36px" }}>Getting a code…</div>}
+          <button type="button" className="tp" aria-label="Close lobby" title="Close lobby" onClick={onClose}><Icon name="close" size={16} /></button>
         </div>
-        <button type="button" className="btn" onClick={onClose}><Icon name="close" size={14} />Close lobby</button>
       </div>
       <div className="party-actions">
         {local

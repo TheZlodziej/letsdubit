@@ -162,6 +162,21 @@ describe("AC5 and AC7: Join a party", () => {
     expect(d.joinServer.saved).toEqual(["ws://192.168.0.12:6767"]);
   });
 
+  // The lobby shows the web app's address (Jakub, 19 Dec 21:47), so the app joins by it too, or by the browser link.
+  it.each(["https://192.168.0.12:6767", "https://192.168.0.12:6767/", "https://192.168.0.12:6767/j/local"])("Local: joins by the web app's address %s", async (typed) => {
+    const d = playDesktop();
+    render(<App platform={d.platform} />);
+    await openPlay();
+    const join = card("Join a party");
+    fireEvent.click(join.getByRole("radio", { name: "Local" }));
+    fireEvent.change(join.getByLabelText("Server address"), { target: { value: typed } });
+    fireEvent.click(join.getByRole("button", { name: "Join party" }));
+    expect(d.player.joins).toEqual([{ code: "", name: "Jakub", server: "ws://192.168.0.12:6767" }]);
+    // Its errors still find their field.
+    act(() => d.player.emit({ status: "unreachable" }));
+    expect(await screen.findByText("Error: can't reach this server. Check its address.")).toBeTruthy();
+  });
+
   // "when you click online/local i dont want the height of the elements to change" (Jakub, 19 Dec 21:08).
   it("the card is as tall in Local as in Online: an empty row stands in for the code", async () => {
     render(<App platform={playDesktop().platform} />);
@@ -272,6 +287,29 @@ describe("AC6, AC8, AC9: the host's lobby", () => {
     expect(panel.getByText("Jakub (you)")).toBeTruthy();
     expect(panel.getByText("Host")).toBeTruthy();
     expect(panel.getByText("Ola")).toBeTruthy();
+  });
+
+  // "close lobby could be an cross (x) button only. No need for the label" and the address "a little bit bigger"
+  // (Jakub, 19 Dec 21:47).
+  it.each(["online", "local"] as const)("%s: Close lobby is a cross with no label", async (choice) => {
+    const d = playDesktop({ choice });
+    await d.server.start(6767);
+    render(<App platform={d.platform} />);
+    const panel = within(await hostParty(d.host));
+    const close = panel.getByRole("button", { name: "Close lobby" });
+    expect(close.textContent).toBe("");
+    expect(close.title).toBe("Close lobby");
+    expect(close.querySelector("[data-icon=close]")).toBeTruthy();
+    // "the close button should be centered with lobby code/address" (Jakub, 19 Dec 21:51): only those two share its row.
+    const row = close.parentElement!;
+    expect([...row.children].map((e) => e.className)).toEqual([choice === "online" ? "party-code" : "party-address", "tp"]);
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.party-top-row\{[^}]*align-items:center/);
+  });
+
+  it("the server address is bigger than the text around it", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(Number(css.match(/\.party-address\{font:500 (\d+)px/)![1])).toBeGreaterThanOrEqual(17);
   });
 
   it("Local: Server address and Copy address; no Local server button (Jakub, 19 Dec 19:58), it's in the sidebar", async () => {

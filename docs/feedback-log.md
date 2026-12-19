@@ -2,6 +2,19 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 19 Dec 21:51, the lobby's Party panel (DUB-36)
+
+- "the close button should be centered with lobby code/address": the label is above the row, which holds only the code or address and the cross. **Done.**
+
+Tests: party-modes.test.tsx "Close lobby is a cross with no label".
+
+## 19 Dec 21:47, the lobby's Party panel (DUB-36)
+
+- "close lobby could be an cross (x) button only. No need for the label": a cross, online too; its name shows on hover. **Done.**
+- "the server address (locally hosted) should be the webapp's address. It could also be a little bit bigger": https://192.168.1.134:6767 at 17 px (was ws://… at 14 px). Join in the app takes it too. **Done.**
+
+Tests: party-modes.test.tsx, local-multiplayer.test.tsx.
+
 ## 19 Dec 21:24, title bar (DUB-36)
 
 - "when hosting the game locally hide the title or call it {Name}'s lobby": the title bar says "Jakub’s lobby" in a local party, for the host and the players, and follows the name typed in the lobby. Online keeps "Lobby KXR-428". **Done.**
