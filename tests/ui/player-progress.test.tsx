@@ -40,10 +40,14 @@ async function play(where: string) {
   render(<App platform={d.platform} />);
   if (where === "desktop") await screen.findByRole("link", { name: "Play" });
   act(() => d.player.emit({ ...GAME, recording: false }));
-  await screen.findByRole("link", { name: "Lobby" });
+  if (where === "desktop") await screen.findByRole("link", { name: "Lobby" });
+  else await screen.findByRole("complementary", { name: "Party" });
   act(() => d.player.emit({ recording: true }));
   return d;
 }
+
+// The web version has no sidebar (Jakub, 19 Dec 20:12), so Result is told by its own button.
+const onResult = () => screen.findByRole("button", { name: "Back to lobby" });
 
 describe.each(["browser", "desktop"])("A player's Progress, %s (DUB-38)", (where) => {
   it("opens when recording starts: everyone's lines, no End recording, one button to Record", async () => {
@@ -93,12 +97,12 @@ describe.each(["browser", "desktop"])("A player's Progress, %s (DUB-38)", (where
     fireEvent.click(screen.getByRole("button", { name: "Record your lines" }));
     await screen.findByRole("navigation", { name: "Your lines" });
     act(() => d.player.emit({ recording: false }));
-    await waitFor(() => expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-current")).toBe("page"));
+    await onResult();
     await waitFor(() => expect(back().disabled).toBe(true));
     // The mouse's or the browser's own Back stays out of the game too.
     act(() => history.back());
     await new Promise((r) => setTimeout(r, 100));
-    expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-current")).toBe("page");
+    await onResult();
   });
 
   it("a short connection drop keeps the player where they were", async () => {
@@ -124,7 +128,7 @@ describe("The host goes between Progress and dubbing (DUB-38)", () => {
     await choose(() => screen.getByLabelText("Project"), "p");
     await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
     await waitFor(() => expect(d.host.casts.length).toBeGreaterThan(0));
-    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [{ peer: 1, name: "Ola", device: "browser", connected: true, micReady: true }], recording: false,
+    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [], recording: false,
       cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 0 }] }));
     const start = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(start.disabled).toBe(false));

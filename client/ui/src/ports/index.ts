@@ -489,6 +489,9 @@ export type Hosting = "alone" | "local" | "online";
 
 /** The hosting choice, remembered on this computer. */
 /** The party server last joined through (DUB-24). */
+/** Where the web page came from (a location, or part of one). */
+export interface PageAddress { protocol: string; hostname: string; port: string }
+
 export interface JoinServerStore {
   load(): string | null;
   save(server: string): void;
@@ -564,6 +567,8 @@ export interface Platform {
   device: Device;
   /** Browser: the local server the page was opened for (?server=…): its one party is joined without a code (DUB-31). */
   localServer?: string;
+  /** Browser: the page's own address. A local server's page joins that server by default (DUB-36). */
+  page?: PageAddress;
   clipboard: ClipboardPort;
   profile?: ProfilePort;
   host?: HostPort;

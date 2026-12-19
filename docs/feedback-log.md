@@ -2,6 +2,16 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 19 Dec 20:12, lobby and the web version (DUB-36)
+
+- "when selecting a project in game it should by default select Keep original voice for every character": done in the host session, so players see it too (their lobby says Original voice). **Done.**
+- "if any player is unassigned it should show a warning when pressing start": Start recording asks, naming the players with no character (and you, when nobody has one); the footer names them before that. **Done.**
+- "when hosting a game and pressing start server, i do not want the lobby to automatically open": starting the server only starts it. **Done.**
+- "web version without sidebar": gone on every page; the title bar's Forward works there now, as Back did. **Done.**
+- "web version of the app should allow to switch from Online to Local": the switch, with the address filled in and the port beside it. **Done.**
+
+Tests: cast.test.tsx, web-join.test.tsx, lobby-server-feedback.test.tsx "starting the server opens no lobby", core_host.rs.
+
 ## 19 Dec 19:58, Play screen (DUB-36)
 
 - "The default should be disabled if it is using the default": Browser link base's button stayed on; it now knows the build's link base. **Done.**

@@ -3,7 +3,7 @@
  * timer (1, 13, 1:30, 13:05, 1:30:50), and on leaving it the time is kept
  * between `min` and `max`. Empty means `empty` (the start or the end).
  */
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 /** Digits typed so far, shown as m:ss or h:mm:ss. */
 export function timerText(digits: string): string {
@@ -33,7 +33,8 @@ export function ClipTime({ id, value, onChange, min, max, empty, label }: {
   min: number; max: number; empty: number; label?: string;
 }) {
   const [digits, setDigits] = useState(value === null ? "" : msDigits(value));
-  useEffect(() => { setDigits(value === null ? "" : msDigits(value)); }, [value]);
+  // Before the field can be typed in: a late effect once wiped what was typed (clip-cut and youtube-import tests, under load).
+  useLayoutEffect(() => { setDigits(value === null ? "" : msDigits(value)); }, [value]);
   const settle = () => {
     if (!digits) return onChange(null);
     const ms = Math.min(max, Math.max(min, timerMs(digits)));

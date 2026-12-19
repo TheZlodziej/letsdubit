@@ -106,9 +106,9 @@ describe("Players' next game and downloads (DUB-31)", () => {
     await screen.findByRole("button", { name: "Join party" });
     act(() => b.player.emit({ status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [], roles: ROLES, recording: true }));
     act(() => b.player.emit({ recording: false }));
-    await waitFor(() => expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-current")).toBe("page"));
+    await screen.findByRole("button", { name: "Back to lobby" });
     act(() => b.player.emit({ recording: true, result: null }));
-    await waitFor(() => expect(screen.getByRole("link", { name: "Record" }).getAttribute("aria-current")).toBe("page"));
+    expect(await screen.findByRole("table", { name: "Progress" })).toBeTruthy();
   });
 
   it("an export without the dubbed video still has the zip to download", async () => {
@@ -155,7 +155,6 @@ describe("Players get to the result by themselves (DUB-31)", () => {
     b.player.files = FILES;
     act(() => b.player.emit({ result: { got: 3, of: 3 } }));
     await waitFor(() => expect(document.querySelector("video")?.getAttribute("src")).toBe("blob:dubbed"));
-    expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-current")).toBe("page");
     expect(within(screen.getByRole("list", { name: "Cast" })).getByText("Vela")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Download Space Pirates 2026-12-17.zip" }));
     await waitFor(() => expect(b.player.savedResult).toEqual(["zip"]));

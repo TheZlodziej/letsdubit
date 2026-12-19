@@ -49,6 +49,7 @@ describe("Assign characters to players (DUB-9)", () => {
     await choose(vela, "player:Ola");
     expect(d.host.parts.at(-1)).toEqual(["v", { kind: "player", name: "Ola" }]);
     await waitFor(() => expect((screen.getByLabelText("Vela played by") as HTMLButtonElement).value).toBe("player:Ola"));
+    await choose(() => screen.getByLabelText("Bolt played by"), "host");
     await choose(() => screen.getByLabelText("Bolt played by"), "original");
     expect(d.host.parts.at(-1)).toEqual(["b", { kind: "original" }]);
   });

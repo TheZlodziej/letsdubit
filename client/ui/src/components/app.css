@@ -339,6 +339,8 @@ progress{accent-color:var(--primary);height:6px}
 .fld-pre{color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .fld-mask input{flex:1;min-width:48px;width:100%;background:none;border:0;padding:0;color:var(--text);font:inherit;outline:0}
 .fld-mask:focus-within{border-color:var(--primary)}
+.fld-mask .fld-host{flex:0 1 auto;min-width:0}
+.split-fields .fld[aria-invalid]{border-color:var(--rec)}
 .count{padding:1px 7px;background:var(--raised);border-radius:4px;font-size:12px;font-weight:400;color:var(--text-2)}
 .srv-copies{display:flex;gap:6px}
 .srv-copies>.btn{flex:1;justify-content:center;min-width:0;padding:0 8px;overflow:hidden}

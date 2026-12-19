@@ -61,7 +61,7 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
                     <span className="c-mid" style={{ width: 14, height: 14, background: r.colour }} aria-label={`Colour ${r.colour}`} />
                     <span style={{ fontWeight: 500, color: "var(--text)" }}>{r.name}</span>
                     <span className="mono c-num">{r.lines}</span>
-                    <span className="lbl">{mine ? "You" : r.playedBy ?? "Nobody yet"}</span>
+                    <span className="lbl">{mine ? "You" : r.playedBy ?? "Original voice"}</span>
                     <span className="lbl mono c-num" aria-label={!view.recording && mine ? `${r.name} clips downloaded` : undefined}>
                       {view.recording ? (r.playedBy ? `${Math.min(r.kept ?? 0, r.lines)} / ${r.lines}` : "") : mine ? `${have(r.name, r.lines)} / ${r.lines}` : ""}
                     </span>

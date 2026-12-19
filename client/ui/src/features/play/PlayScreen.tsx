@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import type { ClipboardPort, LobbyView, PlayerView, Profile, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { UseDefault } from "../../components/UseDefault";
+import { WhereSwitch, type Where } from "../../components/WhereSwitch";
+export type { Where };
 import { checkName, checkRelay, checkWeb, nameMessage, relayMessage, webMessage } from "../profile/rules";
 import { formatCode } from "../join/code";
 import { localUrl } from "../local-server/address";
 
-export type Where = "online" | "local";
 
 interface Props {
   profile: Profile;
@@ -30,14 +31,6 @@ interface Props {
   /** Singleplayer (DUB-11's Dub alone). */
   onSolo?: () => void;
 }
-
-const seg = (label: string, value: Where, set: (w: Where) => void) => (
-  <span role="radiogroup" aria-label={label} className="seg">
-    {([["online", "Online"], ["local", "Local"]] as const).map(([id, text]) => (
-      <button key={id} type="button" role="radio" aria-checked={id === value} onClick={() => set(id)}>{text}</button>
-    ))}
-  </span>
-);
 
 async function readClipboard(clipboard?: ClipboardPort): Promise<string | null> {
   try {
@@ -132,7 +125,7 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
         <h2>Host a party</h2>
         <p>{where === "online" ? "Get a code for your friends." : "Share your server address with your friends."}</p>
       </div>
-      {seg("Where to host", where, onHostWhere)}
+      <WhereSwitch label="Where to host" value={where} onChange={onHostWhere} />
       {where === "online" && (
         <>
           <div>
@@ -230,7 +223,7 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
         <h2>Join a party</h2>
         <p>{where === "online" ? "Enter the code from the host." : "Enter the host’s server address."}</p>
       </div>
-      {seg("Where to join", where, (w) => { setWhere(w); setTried(null); })}
+      <WhereSwitch label="Where to join" value={where} onChange={(w) => { setWhere(w); setTried(null); }} />
       {where === "online"
         ? serverField("join-relay", "Server", server, setServer, <>
             <UseDefault disabled={!online || server.trim() === online} onClick={() => setServer(online ?? "")} />

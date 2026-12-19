@@ -5,6 +5,7 @@ import { Icon } from "../../components/Icon";
 import { ConnectionStatus, hostConnection } from "../../components/ConnectionStatus";
 import { sharedUrl, webAppLink } from "../local-server/address";
 import { Select } from "../../components/Select";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { NameField } from "../play/NameField";
 import { MicField } from "../player/MicPanel";
 import type { Mic } from "../player";
@@ -174,6 +175,12 @@ export function LobbyScreen(props: Props) {
   const clipsIn = !!cast && cast.characters.every((c) => { const x = view.cast?.find((y) => y.id === c.id); return x?.part.kind !== "player" || !x.clips || x.clips.sent >= x.clips.total; });
   const why = !picked ? "Pick a project first" : !cast ? "" : !cast.lines.length ? "Find or add lines first"
     : solo ? undefined : unplayed ? "Give every character a part first" : !clipsIn ? "Waiting for clips to reach the players" : undefined;
+  // Players with no character (Jakub, 19 Dec 20:12); you too when nobody plays anyone.
+  const parts = cast?.characters.map((c) => partOf(c.id)) ?? [];
+  const idle = view.players.map((p) => p.name).filter((n) => !parts.some((p) => p.kind === "player" && p.name === n));
+  if (parts.every((p) => p.kind === "original")) idle.unshift("You");
+  const idleText = `${idle.length > 1 ? `${idle.slice(0, -1).join(", ")} and ${idle[idle.length - 1]}` : idle[0]} ${idle.length > 1 || idle[0] === "You" ? "have" : "has"} no character`;
+  const [asking, setAsking] = useState(false);
   const startOk = why === undefined && (solo ? !!props.onDubAlone : !!props.onStartRecording);
   // "Code copied" and the like go in the status bar for a few seconds.
   const [copied, setCopied] = useState("");
@@ -242,11 +249,18 @@ export function LobbyScreen(props: Props) {
               : <span style={{ fontSize: 12, color: "var(--muted)" }}>{!picked ? "✕ No project picked" : !cast ? "" : !cast.characters.length ? "✕ No characters" : !cast.lines.length ? "✕ No lines" : null}
                   {choosing && cast && cast.characters.length > 0 && (unplayed
                     ? <><span aria-hidden="true">✕ </span><span>{unplayed === 1 ? "1 character without a player" : `${unplayed} characters without a player`}</span></>
-                    : <><span aria-hidden="true" style={{ color: "var(--ok)" }}>✓ </span><span>Everyone has a part</span></>)}</span>}
+                    : idle.length
+                      ? <><span aria-hidden="true">✕ </span><span>{idleText}</span></>
+                      : <><span aria-hidden="true" style={{ color: "var(--ok)" }}>✓ </span><span>Everyone has a part</span></>)}</span>}
         </div>
         <button type="button" className="btn pri" disabled={!startOk} title={why}
-          onClick={() => { if (!picked) return; if (solo) props.onDubAlone?.(picked); else props.onStartRecording?.(); }}>Start recording</button>
+          onClick={() => { if (!picked) return; if (solo) props.onDubAlone?.(picked); else if (idle.length) setAsking(true); else props.onStartRecording?.(); }}>Start recording</button>
       </footer>
+      {asking && (
+        <ConfirmDialog title="Start recording?" yes="Start recording" no="Cancel" onNo={() => setAsking(false)} onYes={() => { setAsking(false); props.onStartRecording?.(); }}>
+          {idleText}. Are you sure you want to start?
+        </ConfirmDialog>
+      )}
     </>
   );
 }

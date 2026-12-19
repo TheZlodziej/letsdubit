@@ -1,6 +1,8 @@
 // DUB-36, Jakub, 19 Dec 20:12: "web version without sidebar (no need since it cannot really change anything)";
 // "web version of the app should allow to switch from Online to Local (and change the input to be ip address then with
 // default and just prot to enter [mask])".
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
@@ -23,6 +25,7 @@ const join = () => screen.getByRole("button", { name: "Join party" }) as HTMLBut
 describe("The web version has no sidebar", () => {
   it("in the lobby, on Progress, on Record and on Result", async () => {
     const b = open(SITE, { code: "KXR-428" });
+    b.player.clipFiles = [{ line: { id: "1", character: "v", startMs: 2000, endMs: 3000, text: "Go" }, leadMs: 2000, url: "blob:1" }];
     const none = () => expect(screen.queryByRole("navigation", { name: "App" })).toBeNull();
     const roles = [{ name: "Vela", colour: "#A98BFF", lines: 1, playedBy: "Ola" }];
     act(() => b.player.emit({ status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [], roles }));
@@ -38,6 +41,21 @@ describe("The web version has no sidebar", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Back to lobby" }));
     await screen.findByRole("complementary", { name: "Party" });
     none();
+  });
+});
+
+describe("Getting around without the sidebar", () => {
+  it("Back from Progress to the lobby, and Forward to Progress again", async () => {
+    const b = open(SITE, { code: "KXR-428" });
+    act(() => b.player.emit({ status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [], roles: [{ name: "Vela", colour: "#A98BFF", lines: 1, playedBy: "Sam" }] }));
+    await screen.findByRole("complementary", { name: "Party" });
+    act(() => b.player.emit({ recording: true }));
+    await screen.findByRole("table", { name: "Progress" });
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await screen.findByRole("complementary", { name: "Party" });
+    await waitFor(() => expect((screen.getByRole("button", { name: "Forward" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+    expect(await screen.findByRole("table", { name: "Progress" })).toBeTruthy();
   });
 });
 
@@ -67,6 +85,13 @@ describe("The web version joins Online or Local", () => {
     expect(b.player.joins).toEqual([{ code: "", name: "Ola", server: "wss://192.168.1.20:7788" }]);
   });
 
+  it("the port follows right after the address, as in Local server's field", async () => {
+    open(LAN);
+    expect((await screen.findByLabelText("Server address")).style.width).toBe("12ch");
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.fld-mask \.fld-host\{flex:0 1 auto/);
+  });
+
   it("Use default is off on the default and puts it back", async () => {
     open(LAN);
     const revert = await screen.findByRole("button", { name: "Use default" }) as HTMLButtonElement;
@@ -93,7 +118,7 @@ describe("The web version joins Online or Local", () => {
     expect(join().disabled).toBe(true);
     type("Port", "7000");
     type("Server address", "192.168.1.300");
-    expect(screen.getByRole("status").textContent).toContain("Type the host’s address, like 192.168.1.20");
+    expect(screen.getByRole("status").textContent).toContain("Type the hostâ€™s address, like 192.168.1.20");
     expect(join().disabled).toBe(true);
   });
 

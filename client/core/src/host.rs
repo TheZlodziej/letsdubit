@@ -391,7 +391,7 @@ impl<C: Codec> HostSession<C> {
         }
     }
 
-    /// Another project was picked: nobody plays anyone in it yet and nothing of it was sent, though its line and
+    /// Another project was picked: every character keeps its original voice and nothing of it was sent, though its line and
     /// character ids may be the same as the last one's (DUB-38). Its lines and cast come next.
     pub fn new_project(&mut self) {
         let lines: Vec<String> = self.lines.iter().map(|l| l.id.clone()).collect();
@@ -410,11 +410,11 @@ impl<C: Codec> HostSession<C> {
         self.failed.insert(line.to_string());
     }
 
-    /// A project was picked: its characters, each played by nobody yet. A
+    /// A project was picked: its characters, each keeping the original voice (Jakub, 19 Dec 20:12). A
     /// character already in the cast keeps its part, so sending the same
     /// cast again changes nothing.
     pub fn set_cast(&mut self, characters: Vec<Character>) -> Vec<Effect> {
-        let part = |id: &str| self.cast.iter().find(|c| c.character.id == id).map_or(Part::Nobody, |c| c.part.clone());
+        let part = |id: &str| self.cast.iter().find(|c| c.character.id == id).map_or(Part::Original, |c| c.part.clone());
         self.cast = characters.into_iter().map(|character| Cast { part: part(&character.id), character, clips: ClipCount::default(), kept: 0, takes: 0 }).collect();
         self.share()
     }

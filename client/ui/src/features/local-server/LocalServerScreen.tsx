@@ -6,6 +6,7 @@ import { DeviceIcon } from "../../components/DeviceIcon";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { Splitter } from "../editor/Splitter";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { DEFAULT_PORT, portError } from "./address";
 
 /** How often the tab asks the server who is connected and what it logged. */
 const POLL_MS = 1500;
@@ -23,11 +24,6 @@ export function useServer(server: LocalServerPort | undefined, on: boolean): [Se
   return [status, setStatus, refresh];
 }
 
-export function portError(raw: string): string | null {
-  const n = Number(raw);
-  return /^\d+$/.test(raw.trim()) && n >= 1024 && n <= 65535 ? null : "Use a port from 1024 to 65535";
-}
-
 const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour12: false });
 const logText = (lines: LogLine[]) => lines.map((l) => `${clock(l.at)} ${l.text}`).join("\n");
 
@@ -42,15 +38,13 @@ const personName = (p: ServerPerson) => (p.role === "connecting" ? "Connectingâ€
 const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 96px 16px 30px" };
 
 /** H7 Local server (DUB-22, redesigned in DUB-25): the log fills the main pane; status, settings, Start or Stop, addresses and who is connected on the right. */
-export function LocalServerScreen({ server, clipboard, status, setStatus, refresh, onStopping, onStarted }: {
+export function LocalServerScreen({ server, clipboard, status, setStatus, refresh, onStopping }: {
   server: LocalServerPort; clipboard: ClipboardPort;
   status: ServerStatus | null; setStatus: (s: ServerStatus) => void; refresh: () => void;
   /** Before stopping: leave an empty party on it (DUB-25). */
   onStopping?: () => Promise<void>;
-  /** The server started (DUB-25: a code is made on it). */
-  onStarted?: (s: ServerStatus) => void;
 }) {
-  const [port, setPort] = useState("6767");
+  const [port, setPort] = useState(DEFAULT_PORT);
   useEffect(() => { if (status?.running) setPort(String(status.port)); }, [status?.running, status?.port]);
   // The splitter (DUB-25): the right pane's width.
   const [sideW, setSideW] = useState(420);
@@ -96,9 +90,7 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
     setBusy(true);
     setProblem("");
     try {
-      const s = await server.start(Number(port), true);
-      setStatus(s);
-      onStarted?.(s);
+      setStatus(await server.start(Number(port), true));
     } catch (x) {
       setProblem(String(x));
     } finally {

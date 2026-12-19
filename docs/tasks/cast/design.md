@@ -5,7 +5,7 @@ Canvas: H4 Lobby (Cast table, "Played by", footer checks) and P2 Lobby ("You pla
 ## Host (H4 Lobby, Local network or Online)
 
 - Picking a project fills the Cast table, as now. Each character's **Played by** is a list: "Choose a player", the host ("Jakub (you)"), each player in the lobby, and "Keep original voice".
-- A new project starts every character on "Choose a player".
+- A new project starts every character on "Keep original voice" (Jakub, 19 Dec 20:12; was "Choose a player").
 - Players are kept by name: someone who drops out and rejoins with the same name keeps their characters. Someone the host removes, or who leaves, frees theirs ("Choose a player" again).
 - The footer lists what is missing, as on the canvas: "✕ 2 characters without a player" (red after Start is pressed, grey before). "✓ Everyone has a part" when none is missing.
 - Alone: Played by says "You", no list, no checks (unchanged).
