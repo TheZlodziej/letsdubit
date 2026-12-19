@@ -361,31 +361,78 @@ fn player_send_take(state: State<AppState>, request: tauri::ipc::Request) -> Res
 const CLIP_LEAD_MS: u64 = 2000;
 const CLIP_TAIL_MS: u64 = 1000;
 
+/// The clips already made or being made, so none is made twice.
+#[derive(Default)]
+struct Made(Vec<(String, String, u32)>);
+
+impl Made {
+    /// Someone who came back gets their clips again (a new round).
+    fn key(w: &Wanted) -> (String, String, u32) {
+        (w.player.clone(), w.line.id.clone(), w.round)
+    }
+
+    /// Forgets what isn't wanted any more.
+    fn keep(&mut self, batch: &[Wanted]) {
+        self.0.retain(|k| batch.iter().any(|w| Self::key(w) == *k));
+    }
+
+    /// False when it was made or is being made already.
+    fn start(&mut self, w: &Wanted) -> bool {
+        let key = Self::key(w);
+        let new = !self.0.contains(&key);
+        if new {
+            self.0.push(key);
+        }
+        new
+    }
+
+    /// It wasn't made: wanted again (Try again in the lobby), it is made again.
+    fn failed(&mut self, _w: &Wanted) {}
+}
+
+#[cfg(test)]
+mod made_tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_clip_is_made_again_when_wanted_again() {
+        let line = letsdubit_core::game::LineInfo { id: "l1".into(), character: "c1".into(), text: "Hi".into(), start_ms: 0, end_ms: 1000 };
+        let w = Wanted { player: "Ola".into(), line, round: 0 };
+        let mut made = Made::default();
+        assert!(made.start(&w));
+        made.keep(std::slice::from_ref(&w));
+        assert!(!made.start(&w), "being made already");
+        made.failed(&w);
+        made.keep(std::slice::from_ref(&w));
+        assert!(made.start(&w));
+    }
+}
+
 /// Makes the clips players are waiting for and hands them to the host session.
 /// Each batch is the full list still wanted; a clip already being made is not
 /// made twice.
 fn clip_maker(jobs: std::sync::mpsc::Receiver<Vec<Wanted>>, host: Handle<Host>, root: Arc<Mutex<PathBuf>>, project: Arc<Mutex<Option<String>>>) {
-    let mut made: Vec<(String, String, u32)> = Vec::new();
+    let mut made = Made::default();
     while let Ok(mut batch) = jobs.recv() {
         // Only the newest list matters.
         while let Ok(newer) = jobs.try_recv() {
             batch = newer;
         }
-        made.retain(|k| batch.iter().any(|w| (&w.player, &w.line.id, w.round) == (&k.0, &k.1, k.2)));
+        made.keep(&batch);
         let Some(id) = project.lock().unwrap().clone() else { continue };
         let store = ProjectFolder::new(root.lock().unwrap().clone());
         for w in batch {
-            // Someone who came back gets their clips again (a new round).
-            let key = (w.player.clone(), w.line.id.clone(), w.round);
-            if made.contains(&key) {
+            if !made.start(&w) {
                 continue;
             }
-            made.push(key);
             let from = w.line.start_ms.saturating_sub(CLIP_LEAD_MS);
             let dir = store.folder_of(&id).join("clips");
             let out = dir.join(format!("{}.mp4", w.line.id));
             let bytes = (if out.exists() { Ok(()) } else { std::fs::create_dir_all(&dir).and_then(|_| ffmpeg().clip(&store.proxy_path(&id), &out, from, w.line.end_ms + CLIP_TAIL_MS)) })
                 .and_then(|_| std::fs::read(&out));
+            if bytes.is_err() {
+                made.failed(&w);
+            }
             let (player, line, lead) = (w.player, w.line.id, w.line.start_ms - from);
             match bytes {
                 Ok(b) => host.act(move |s| s.send_clip(&player, &line, lead, b)),

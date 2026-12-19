@@ -381,13 +381,19 @@ fn a_player_who_comes_back_is_sent_everything_again() {
 }
 
 #[test]
-fn a_failed_clip_is_counted_and_not_wanted_until_the_part_changes() {
+fn a_failed_clip_is_counted_and_not_wanted_until_the_part_is_given_again() {
     let codec = TableCodec::default();
     let mut s = party(&codec);
     s.assign("c1", Part::Player("Ola".into()));
     s.clip_failed("1");
     assert_eq!(s.wanted().len(), 1);
     assert_eq!(counts(&s)[0], (0, 1, 2));
+    // Try again in the lobby gives the same part once more (Jakub, 19 Dec 21:15); what was sent stays sent.
+    s.send_clip("Ola", "2", 0, vec![1]);
+    s.assign("c1", Part::Player("Ola".into()));
+    assert_eq!(s.wanted().iter().map(|w| w.line.id.as_str()).collect::<Vec<_>>(), vec!["1"]);
+    assert_eq!(counts(&s)[0], (1, 0, 2));
+    s.clip_failed("1");
     s.assign("c1", Part::Host);
     s.assign("c1", Part::Player("Ola".into()));
     assert_eq!(s.wanted().len(), 2);
