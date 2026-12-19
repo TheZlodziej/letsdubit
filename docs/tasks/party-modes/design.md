@@ -27,7 +27,7 @@ Problem: Host a party, Join a party and Dub alone are three places with three la
 - Project data: none.
 - Network messages: players don't get the project's name today (they get characters, colours, lines and who plays them). Showing "Project Night bus - pilot scene" to a player needs the name added to the cast message the host sends (answer 6). Renaming yourself in the lobby (answer 3) needs a rename message from player to host, and the host's name sent again when the host renames. "Ola's party" uses the host's name, which players already get.
 - Adapters: none new. Hosting mode, join server and profile stores as they are.
-- Design canvas: the eight boards are on the canvas as H8 Party (row "One Party screen", dark page), with the answers and the 15:21 feedback applied: Server is a plain field (Server and Browser link base on Host, each with Use default), no Allowed, Local server back in the sidebar, Play first, cards centred, every start button primary, no project on the cards, Open Local server in place of Host party while the server is off.
+- Design canvas: the eight boards are on the canvas as H8 Party (row "One Party screen", dark page), with the answers and the 15:21 feedback applied: Server is a plain field (Server and Browser link base on Host, each with a revert-arrow button, "Use default" as its label for screen readers and hover), no Allowed, Local server back in the sidebar, Play first, cards centred, every start button primary, no project on the cards, Open Local server in place of Host party while the server is off.
 
 ## Non-goals
 
