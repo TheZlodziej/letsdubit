@@ -28,7 +28,7 @@ Problem: Host a party, Join a party and Dub alone are three places with three la
 - Project data: none.
 - Network messages: players don't get the project's name today (they get characters, colours, lines and who plays them). Showing "Project Night bus - pilot scene" to a player needs the name added to the cast message the host sends (answer 6). Renaming yourself in the lobby (answer 3) needs a rename message from player to host, and the host's name sent again when the host renames. "Ola's party" uses the host's name, which players already get.
 - Adapters: none new. Hosting mode, join server and profile stores as they are.
-- Design canvas: the three-card Party screen and the Party panel's Name and Microphone block are new. Proposed: add the mock-up's boards to the canvas as "P2 Party, pick a mode".
+- Design canvas: the eight boards are on the canvas as H8 Party (row "One Party screen", dark page), with the answers applied: Server is a plain field (Server, Use default, Browser link base on Host), no Allowed, Local server back in the sidebar.
 
 ## Non-goals
 
