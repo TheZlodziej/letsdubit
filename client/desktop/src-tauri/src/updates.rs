@@ -1,4 +1,4 @@
-//! In-app updates (DUB-36): the Tauri updater plugin, behind two commands. A release build knows its
+//! In-app updates (DUB-37): the Tauri updater plugin, behind two commands. A release build knows its
 //! release's latest.json and the updater's public key (scripts/updater.mjs); any other build has
 //! neither, and never offers an update.
 

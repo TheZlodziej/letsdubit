@@ -1,4 +1,4 @@
-# Design: Update the desktop app from inside the app (DUB-36)
+# Design: Update the desktop app from inside the app (DUB-37)
 
 Who: everyone using the desktop app (hosts and desktop players).
 Problem: "How can we implement updating through the app so the user doesn't have to download it again?" (Jakub, 18 Dec). Today every new build (DUB-34) means downloading and installing the app again by hand.

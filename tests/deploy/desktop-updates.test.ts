@@ -1,4 +1,4 @@
-// DUB-36: each desktop release also carries signed update files and a latest.json that the app checks on start.
+// DUB-37: each desktop release also carries signed update files and a latest.json that the app checks on start.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parse } from "yaml";
@@ -149,7 +149,7 @@ describe("Updater plugin stays in the desktop root (AC7)", () => {
   });
 });
 
-describe("README (DUB-36)", () => {
+describe("README (DUB-37)", () => {
   it("says how updates work and how to set up the updater key", () => {
     const readme = read("README.md");
     expect(readme).toContain("Update available");

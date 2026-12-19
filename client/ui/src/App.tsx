@@ -98,7 +98,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
 
   const save = async (d: ProfileDraft) => setProfile(await platform.profile.save(d));
 
-  // In-app updates (DUB-36): asked once per start, after the setup wizard.
+  // In-app updates (DUB-37): asked once per start, after the setup wizard.
   const [update, setUpdate] = useState<UpdateOffer | null>(null);
   const checked = useRef(false);
   const settled = !!profile && !setup;
@@ -298,7 +298,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     player: { title: "Leave the party?", text: "The recording is still going on. You leave it and the party.", yes: "Leave the party" },
   } as const;
   goRef.current = go;
-  // An update waits until nothing is going on: no party, no recording, nothing being edited (DUB-36).
+  // An update waits until nothing is going on: no party, no recording, nothing being edited (DUB-37).
   const busy = live || inSession(lobby?.status) || place === "record" || !!editing || unsaved || !!closing || !!leavingTo || !!leavingRecord;
   // The window's Close asks too (B2).
   const w = platform.window;

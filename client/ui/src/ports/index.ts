@@ -529,10 +529,10 @@ export interface LocalServerPort {
   clearLogs(): Promise<void>;
 }
 
-/** A newer version of the desktop app on its release, and the version running now (DUB-36). */
+/** A newer version of the desktop app on its release, and the version running now (DUB-37). */
 export interface UpdateOffer { version: string; current: string }
 
-/** In-app updates (DUB-36): desktop release builds only. */
+/** In-app updates (DUB-37): desktop release builds only. */
 export interface UpdatesPort {
   /** A newer version, or null: none, no network, or a build that doesn't update. Never rejects. */
   check(): Promise<UpdateOffer | null>;

@@ -498,7 +498,7 @@ export class FakeVideos implements VideosPort {
   async remove(folder: string) { this.removed.push(folder); this.rows = this.rows.filter((v) => v.folder !== folder); }
 }
 
-/** In-app updates (DUB-36): what the release offers, and installs that report progress then succeed or fail. */
+/** In-app updates (DUB-37): what the release offers, and installs that report progress then succeed or fail. */
 export class FakeUpdates {
   checks = 0;
   installs = 0;
