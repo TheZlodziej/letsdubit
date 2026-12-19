@@ -6,7 +6,7 @@
 //   ffmpeg, ffprobe (LGPL)   github.com/BtbN/FFmpeg-Builds
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, copyFileSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -54,7 +54,8 @@ for (const s of SOURCES) {
     for (const [inside, name] of Object.entries(s.files)) {
       const found = findFile(join(dir, "x"), inside);
       if (!found) throw new Error(`sidecars: ${inside} isn't in ${s.url}`);
-      renameSync(found, target(name));
+      // Copy, not rename: the temp folder can be on another drive (C: and D: on GitHub runners).
+      copyFileSync(found, target(name));
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

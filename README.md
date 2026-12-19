@@ -51,6 +51,28 @@ docker compose up -d --build
 
 Full server guide (requirements, ports, HTTPS, changing ports): [docs/server-setup.md](docs/server-setup.md).
 
+### Download the desktop app
+
+Every push to `main` that passes CI builds the app and replaces the [`desktop-latest` release](https://github.com/thezlodziej/letsdubit/releases/tag/desktop-latest), whose default Online server is `wss://play.letsdubit.pl/relay`. These links always give the newest build:
+
+| Platform | File |
+| --- | --- |
+| Windows x64 | [letsdubit-windows-x64-setup.exe](https://github.com/thezlodziej/letsdubit/releases/latest/download/letsdubit-windows-x64-setup.exe) (yt-dlp, Deno and FFmpeg included) |
+| macOS (Apple Silicon and Intel) | [letsdubit-macos-universal.dmg](https://github.com/thezlodziej/letsdubit/releases/latest/download/letsdubit-macos-universal.dmg) |
+| Linux x64 | [letsdubit-linux-x86_64.AppImage](https://github.com/thezlodziej/letsdubit/releases/latest/download/letsdubit-linux-x86_64.AppImage) or [letsdubit-linux-amd64.deb](https://github.com/thezlodziej/letsdubit/releases/latest/download/letsdubit-linux-amd64.deb) |
+
+The macOS build needs macOS 11 (Big Sur) or newer. The builds are not code-signed, so the first start asks once:
+
+- Windows: SmartScreen says "Windows protected your PC". Click More info, then Run anyway.
+- macOS: open the app once, then System Settings, Privacy & Security, Open Anyway (or run `xattr -cr "/Applications/Let’s dub it!.app"`).
+- Linux: `chmod +x letsdubit-linux-x86_64.AppImage` before running it, or `sudo apt install ./letsdubit-linux-amd64.deb`.
+
+On macOS and Linux, yt-dlp, Deno and FFmpeg are not bundled yet: install them (e.g. `brew install yt-dlp deno ffmpeg`) for New project from a YouTube link and Export.
+
+Pushes to `dev` do the same into the pre-release [`desktop-dev`](https://github.com/thezlodziej/letsdubit/releases/tag/desktop-dev) (same file names, `releases/download/desktop-dev/<file>`), with `wss://dev.letsdubit.pl/relay` as the Online server.
+
+A build's default Online server comes from `LETSDUBIT_RELAY_URL` at build time; a `defaults.json` next to the app (`{ "relayUrl": "wss://…" }`) overrides it, and Settings or the lobby can change it.
+
 ### Build the desktop app (Docker only)
 
 Windows (PowerShell): `./tools/build-desktop.ps1 [-Linux] [-Windows]`
