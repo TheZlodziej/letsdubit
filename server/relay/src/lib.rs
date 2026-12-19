@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant, SystemTime};
+use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, oneshot};
 
 /// Frames waiting for one slow client before the relay drops it
@@ -193,10 +194,19 @@ async fn run_hub<R: Random>(mut hub: Hub<R>, mut inbox: mpsc::UnboundedReceiver<
             match out {
                 Out::Send(id, frame) => {
                     let Some(tx) = outboxes.get(&id) else { continue };
-                    if tx.try_send(Outgoing::Binary(frame.encode())).is_err() {
-                        // Too slow or already gone: drop it, as if it disconnected.
-                        outboxes.remove(&id);
-                        queue.extend(hub.on_disconnect(id, Instant::now()));
+                    match tx.try_send(Outgoing::Binary(frame.encode())) {
+                        Ok(()) => {}
+                        // Too slow: drop it, as if it disconnected.
+                        Err(TrySendError::Full(_)) => {
+                            outboxes.remove(&id);
+                            queue.extend(hub.on_disconnect(id, Instant::now()));
+                        }
+                        // Already hung up. Its last frames (such as Leave) and then
+                        // Closed are still in the inbox behind this one: let those
+                        // say whether it left or dropped (DUB-45).
+                        Err(TrySendError::Closed(_)) => {
+                            outboxes.remove(&id);
+                        }
                     }
                 }
                 // Dropping the sender lets the connection flush, then close.
