@@ -1106,7 +1106,7 @@ fn main() {
             local_server::server_status, local_server::server_start, local_server::server_stop,
             local_server::server_disconnect, local_server::server_logs, local_server::server_clear_logs,
             local_server::defaults_relay,
-            updates::update_check, updates::update_install,
+            updates::update_check, updates::update_install, updates::update_open_page,
             host_remove,
             host_set_cast,
             host_start_recording,

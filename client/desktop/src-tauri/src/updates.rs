@@ -13,19 +13,39 @@ use tauri_plugin_updater::UpdaterExt;
 pub struct UpdateOffer {
     pub version: String,
     pub current: String,
+    /// The release's page, to download it by hand (Jakub, 19 Dec: "install it from *this* link").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
 }
 
 /// What the check found, as the UI sees it: a failed check (no address, offline, the release being
 /// replaced) offers nothing, and the next start asks again.
-fn offer<E: Display>(found: Result<Option<(String, String)>, E>) -> Option<UpdateOffer> {
+fn offer<E: Display>(found: Result<Option<(String, String)>, E>, page: Option<String>) -> Option<UpdateOffer> {
     match found {
-        Ok(Some((version, current))) => Some(UpdateOffer { version, current }),
+        Ok(Some((version, current))) => Some(UpdateOffer { version, current, page }),
         Ok(None) => None,
         Err(e) => {
             eprintln!("Update check: {e}");
             None
         }
     }
+}
+
+/// The GitHub release page of a release's latest.json: `…/releases/download/<tag>/latest.json` →
+/// `…/releases/tag/<tag>`. Only GitHub addresses, so the browser never opens anything else.
+fn release_page(endpoint: &str) -> Option<String> {
+    let rest = endpoint.strip_prefix("https://github.com/")?;
+    let (repo, file) = rest.split_once("/releases/download/")?;
+    let tag = file.strip_suffix("/latest.json")?;
+    let plain = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
+    let (owner, name) = repo.split_once('/')?;
+    (plain(owner) && plain(name) && plain(tag)).then(|| format!("https://github.com/{owner}/{name}/releases/tag/{tag}"))
+}
+
+/// This build's release page, from the update address its release config set.
+fn page(app: &AppHandle) -> Option<String> {
+    let endpoint = app.config().plugins.0.get("updater")?.get("endpoints")?.get(0)?.as_str()?.to_owned();
+    release_page(&endpoint)
 }
 
 /// Downloaded bytes as a whole percent of the file; none while its size is unknown.
@@ -42,7 +62,20 @@ pub async fn update_check(app: AppHandle) -> Option<UpdateOffer> {
         Ok(updater) => updater.check().await.map(|u| u.map(|u| (u.version.clone(), u.current_version.clone()))),
         Err(e) => Err(e),
     };
-    offer(found)
+    offer(found, page(&app))
+}
+
+/// Opens the release page in the browser.
+#[tauri::command]
+pub fn update_open_page(app: AppHandle) -> Result<(), String> {
+    let url = page(&app).ok_or("This build has no release page")?;
+    #[cfg(windows)]
+    let opened = std::process::Command::new("explorer").arg(&url).spawn();
+    #[cfg(target_os = "macos")]
+    let opened = std::process::Command::new("open").arg(&url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let opened = std::process::Command::new("xdg-open").arg(&url).spawn();
+    opened.map(|_| ()).map_err(|e| format!("Can't open the browser: {e}"))
 }
 
 /// Downloads the update, checks its signature, installs it and restarts. Windows' installer closes
@@ -75,20 +108,41 @@ mod tests {
 
     #[test]
     fn a_failed_check_offers_nothing() {
-        assert_eq!(offer::<&str>(Err("EmptyEndpoints")), None);
+        assert_eq!(offer::<&str>(Err("EmptyEndpoints"), None), None);
     }
 
     #[test]
     fn no_newer_version_offers_nothing() {
-        assert_eq!(offer::<&str>(Ok(None)), None);
+        assert_eq!(offer::<&str>(Ok(None), None), None);
     }
 
     #[test]
     fn a_newer_version_is_offered_with_the_current_one() {
         assert_eq!(
-            offer::<&str>(Ok(Some(("0.1.58".into(), "0.1.52".into())))),
-            Some(UpdateOffer { version: "0.1.58".into(), current: "0.1.52".into() })
+            offer::<&str>(Ok(Some(("0.1.58".into(), "0.1.52".into()))), Some("https://github.com/o/r/releases/tag/desktop-dev".into())),
+            Some(UpdateOffer { version: "0.1.58".into(), current: "0.1.52".into(), page: Some("https://github.com/o/r/releases/tag/desktop-dev".into()) })
         );
+    }
+
+    #[test]
+    fn the_release_page_comes_from_the_update_address() {
+        assert_eq!(
+            release_page("https://github.com/thezlodziej/letsdubit/releases/download/desktop-latest/latest.json").as_deref(),
+            Some("https://github.com/thezlodziej/letsdubit/releases/tag/desktop-latest")
+        );
+        assert_eq!(
+            release_page("https://github.com/thezlodziej/letsdubit/releases/download/desktop-dev/latest.json").as_deref(),
+            Some("https://github.com/thezlodziej/letsdubit/releases/tag/desktop-dev")
+        );
+    }
+
+    #[test]
+    fn only_github_release_addresses_give_a_page() {
+        assert_eq!(release_page("https://example.net/o/r/releases/download/desktop-dev/latest.json"), None);
+        assert_eq!(release_page("https://github.com/o/r/releases/download/desktop-dev/other.json"), None);
+        assert_eq!(release_page("https://github.com/o/r/releases/download/a b&c/latest.json"), None);
+        assert_eq!(release_page("https://github.com/o/r/x/releases/download/desktop-dev/latest.json"), None);
+        assert_eq!(release_page(""), None);
     }
 
     #[test]

@@ -530,7 +530,12 @@ export interface LocalServerPort {
 }
 
 /** A newer version of the desktop app on its release, and the version running now (DUB-37). */
-export interface UpdateOffer { version: string; current: string }
+export interface UpdateOffer {
+  version: string;
+  current: string;
+  /** The release's page, to download it by hand (Jakub, 19 Dec); absent when unknown. */
+  page?: string;
+}
 
 /** In-app updates (DUB-37): desktop release builds only. */
 export interface UpdatesPort {
@@ -538,6 +543,8 @@ export interface UpdatesPort {
   check(): Promise<UpdateOffer | null>;
   /** Downloads it, checks its signature, installs it and restarts the app; progress in whole percent. Rejects with why. */
   install(progress: (percent: number) => void): Promise<void>;
+  /** Opens the release's page in the browser. */
+  openPage(): void;
 }
 
 export interface Platform {

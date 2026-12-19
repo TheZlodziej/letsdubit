@@ -193,6 +193,7 @@ const updates: UpdatesPort = {
     ch.onmessage = progress;
     return invoke<void>("update_install", { progress: ch });
   },
+  openPage: () => void invoke("update_open_page"),
 };
 
 export function tauriPlatform(): Platform {
