@@ -983,8 +983,9 @@ fn projects_set_folder(app: AppHandle, state: State<AppState>, path: String) -> 
     Ok(path)
 }
 
-/// Keeps the projects folder in `projects-folder.txt`.
+/// Keeps the projects folder in `projects-folder.txt`. On a first start the app's own folder isn't there yet.
 fn save_folder(data: &std::path::Path, path: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all(data)?;
     std::fs::write(data.join("projects-folder.txt"), path)
 }
 
