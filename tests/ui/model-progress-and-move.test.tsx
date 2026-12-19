@@ -1,0 +1,152 @@
+// Jakub, 19 Dec 22:13: "when downloading a model, I'd like to see some progress (both in wizard as well as in settings).
+// Right now it is buggy and shows progress only in settings and on wrong model too and in wizard it doesnt show anything at
+// all" and "When changing the storage to a different one, I'd like to be able to move all current files to new location too
+// if there were any".
+import { readFileSync } from "node:fs";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { App } from "../../client/ui/src/App";
+import { desktop, FakeMic, JAKUB } from "./fakes/platform";
+
+afterEach(cleanup);
+const btn = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+const settings = async () => fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+/** The models with a progress bar, and what it says. */
+const progress = () => [...document.querySelectorAll<HTMLElement>("[data-model]")]
+  .filter((m) => m.querySelector("progress"))
+  .map((m) => [m.dataset.model, m.querySelector("[data-percent]")!.textContent]);
+
+const css = readFileSync("client/ui/src/components/app.css", "utf8");
+
+describe("Model download progress", () => {
+  it("the bar goes under the model's text, so the wizard's narrow column doesn't squeeze it", () => {
+    expect(css).toMatch(/\.model\[data-busy\]\{flex-wrap:wrap\}/);
+    expect(css).toMatch(/\.model\[data-busy\] \.model-act\{flex:1 0 100%/);
+  });
+
+  it("Settings: on the model that downloads, not the one that was in use", async () => {
+    const d = desktop();
+    render(<App platform={d.platform} />);
+    await settings();
+    fireEvent.click(await screen.findByRole("button", { name: "Download Whisper Base" }));
+    await waitFor(() => expect(progress()).toEqual([["base", "0%"]]));
+    act(() => d.speech.step(35));
+    expect(progress()).toEqual([["base", "35%"]]);
+    expect(btn("Remove Whisper Large v3 Turbo")).toBeTruthy();
+    expect(within(document.querySelector('[data-model="base"]') as HTMLElement).getByRole("radio").getAttribute("aria-checked")).toBe("true");
+    await act(async () => d.speech.finish());
+    expect(await screen.findByRole("button", { name: "Remove Whisper Base" })).toBeTruthy();
+    expect(progress()).toEqual([]);
+  });
+
+  it("the wizard, with no model picked before; and in Settings after Finish", async () => {
+    const d = desktop(null);
+    d.speech.none();
+    render(<App platform={{ ...d.platform, mic: new FakeMic() }} />);
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Jakub" } });
+    for (let i = 0; i < 4; i++) fireEvent.click(btn("Next"));
+    fireEvent.click(await screen.findByRole("button", { name: "Download Whisper Small" }));
+    await waitFor(() => expect(progress()).toEqual([["small", "0%"]]));
+    act(() => d.speech.step(12));
+    expect(progress()).toEqual([["small", "12%"]]);
+    // Away from the step and back.
+    fireEvent.click(btn("Back"));
+    fireEvent.click(btn("Next"));
+    await waitFor(() => expect(progress()).toEqual([["small", "12%"]]));
+    fireEvent.click(btn("Finish"));
+    await settings();
+    await waitFor(() => expect(progress()).toEqual([["small", "12%"]]));
+    expect(d.speech.downloads).toBe(1);
+  });
+});
+
+describe("Changing the projects folder", () => {
+  it("a long folder path wraps inside the dialog", () => {
+    expect(css).toMatch(/\.dialog-p\{overflow-wrap:anywhere/);
+  });
+
+  const PROJECT = { id: "a", name: "Pilot", lengthMs: 1000, editedMs: 1, state: "ready" as const, percent: null };
+  const open = async (projects = [PROJECT, { ...PROJECT, id: "b" }]) => {
+    const d = desktop(JAKUB);
+    d.projects.rows = projects;
+    render(<App platform={d.platform} />);
+    await settings();
+    const was = d.projects.where;
+    await screen.findByText(was);
+    fireEvent.click(btn("Change"));
+    return { d, was };
+  };
+  const bar = () => document.querySelector(".footer-status")!.textContent;
+
+  it("asks to move the projects there are, shows how far it is, and uses the new folder", async () => {
+    const { d, was } = await open();
+    const ask = within(await screen.findByRole("alertdialog", { name: "Move your projects too?" }));
+    expect(ask.getByText(`2 projects are in ${was}.`)).toBeTruthy();
+    expect(d.projects.where).toBe(was);
+    fireEvent.click(ask.getByRole("button", { name: "Move projects" }));
+    const moving = await screen.findByRole("dialog", { name: "Moving projects" });
+    expect(d.projects.moving!.path).toBe("D:\\Dubbing");
+    act(() => d.projects.moving!.step(40));
+    expect((within(moving).getByRole("progressbar") as HTMLProgressElement).value).toBe(40);
+    expect(moving.textContent).toContain("40%");
+    await act(async () => d.projects.moving!.done());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("D:\\Dubbing")).toBeTruthy();
+    expect(bar()).toBe("Projects moved");
+  });
+
+  it("can leave them where they are", async () => {
+    const { d } = await open();
+    fireEvent.click(await screen.findByRole("button", { name: "Leave them" }));
+    expect(await screen.findByText("D:\\Dubbing")).toBeTruthy();
+    expect(d.projects.moving).toBeNull();
+    expect(bar()).toBe("Projects folder changed");
+  });
+
+  it("Escape keeps the old folder", async () => {
+    const { d, was } = await open();
+    await screen.findByRole("alertdialog");
+    // It listens for keys once it has the focus.
+    await waitFor(() => expect(document.activeElement).toBe(btn("Move projects")));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(d.projects.where).toBe(was);
+  });
+
+  it("with no projects it just changes", async () => {
+    await open([]);
+    expect(await screen.findByText("D:\\Dubbing")).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("the same folder again asks nothing", async () => {
+    const d = desktop(JAKUB);
+    d.projects.rows = [PROJECT];
+    d.picker.nextFolder = d.projects.where;
+    render(<App platform={d.platform} />);
+    await settings();
+    await screen.findByText(d.projects.where);
+    fireEvent.click(btn("Change"));
+    await act(async () => {});
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("a move that fails says why in red and keeps the old folder", async () => {
+    const { d, was } = await open([PROJECT]);
+    expect(within(await screen.findByRole("alertdialog")).getByText(`1 project is in ${was}.`)).toBeTruthy();
+    fireEvent.click(btn("Move projects"));
+    await waitFor(() => expect(d.projects.moving).toBeTruthy());
+    await act(async () => d.projects.moving!.fail("The disk is full"));
+    expect(document.querySelector(".footer-error")!.textContent).toBe("Couldn't move the projects: The disk is full");
+    expect(screen.getByText(was)).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says when some old files couldn't be deleted", async () => {
+    const { d, was } = await open();
+    fireEvent.click(await screen.findByRole("button", { name: "Move projects" }));
+    await waitFor(() => expect(d.projects.moving).toBeTruthy());
+    await act(async () => d.projects.moving!.done(true));
+    expect(document.querySelector(".footer-error")!.textContent).toBe(`Projects moved, but some old files are still in ${was}`);
+  });
+});

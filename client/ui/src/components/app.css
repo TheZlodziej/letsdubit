@@ -101,9 +101,7 @@ h1.phd,h2.phd{margin:0}
 
 .set-value{display:flex;align-items:center;gap:12px;min-height:30px;min-width:0}
 .join-fields{flex:1;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:20px 24px;max-width:560px}
-.join-fields .fld[aria-invalid]{border-color:var(--rec)}
-.set-page .fld[aria-invalid]{border-color:var(--rec)}
-.play-card .fld[aria-invalid]{border-color:var(--rec)}
+.fld[aria-invalid],.fld[aria-invalid]:focus-visible{border-color:var(--rec)}
 .seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:4px;background:var(--bg)}
 .seg>button{border:0;border-radius:3px;padding:4px 12px;font:13px var(--font-sans);cursor:pointer;background:transparent;color:var(--text-2)}
 .seg>button[aria-checked="true"]{background:var(--primary);color:var(--on-primary)}
@@ -135,7 +133,7 @@ h1.phd,h2.phd{margin:0}
 .overlay{position:fixed;inset:36px 0 0;z-index:10;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 70%,transparent)}
 .dialog{width:min(380px,calc(100vw - 32px));max-height:calc(100vh - 108px);overflow:auto;padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px color-mix(in srgb,var(--text) 18%,transparent)}
 .dialog-h{margin:0;font-size:15px;font-weight:600}
-.dialog-p{margin:8px 0 20px;color:var(--text-2)}
+.dialog-p{overflow-wrap:anywhere;margin:8px 0 20px;color:var(--text-2)}
 .dialog-actions{display:flex;justify-content:flex-end;gap:8px}
 .dialog-f{margin:16px 0 20px}
 .stage-bar .mono{white-space:nowrap}
@@ -212,6 +210,9 @@ progress{accent-color:var(--primary);height:6px}
 .model-text{display:flex;flex-direction:column;gap:2px;min-width:0}
 .model-name{display:flex;align-items:baseline;gap:8px;font-weight:500}
 .model-act{display:flex;flex:none;justify-content:flex-end;min-width:110px}
+/* The download's bar goes under the model's text, so it never squeezes it (the wizard is narrow). */
+.model[data-busy]{flex-wrap:wrap}
+.model[data-busy] .model-act{flex:1 0 100%;box-sizing:border-box;padding-left:24px}
 .yt-row{display:flex;gap:8px;width:100%}
 .yt-row .fld{flex:1;min-width:0}
 .drop[data-over]{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,transparent);color:var(--text)}
@@ -340,7 +341,6 @@ progress{accent-color:var(--primary);height:6px}
 .fld-mask input{flex:1;min-width:48px;width:100%;background:none;border:0;padding:0;color:var(--text);font:inherit;outline:0}
 .fld-mask:focus-within{border-color:var(--primary)}
 .fld-mask .fld-host{flex:0 1 auto;min-width:0}
-.split-fields .fld[aria-invalid]{border-color:var(--rec)}
 .count{padding:1px 7px;background:var(--raised);border-radius:4px;font-size:12px;font-weight:400;color:var(--text-2)}
 .srv-copies{display:flex;gap:6px}
 .srv-copies>.btn{flex:1;justify-content:center;min-width:0;padding:0 8px;overflow:hidden}
@@ -375,6 +375,7 @@ progress{accent-color:var(--primary);height:6px}
 .c-mid{text-align:center;justify-self:center;justify-content:center}
 .swatch.c-mid{padding:4px 6px}
 .footer-sep{color:var(--muted)}
+.footer-error{font-size:12px;color:var(--rec-text)}
 .notice{display:inline-flex;align-items:center;gap:8px;min-width:0}
 .path-link{padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .path-link:hover{color:var(--text)}

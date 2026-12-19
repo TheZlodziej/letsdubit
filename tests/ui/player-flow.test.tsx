@@ -55,16 +55,18 @@ describe("P1 Join in the browser", () => {
   });
 
   it.each([
-    ["name_taken", "Marek is already in this lobby"],
-    ["no_such_lobby", "No party with this code"],
-    ["lobby_full", "This party is full (8 people)"],
+    ["name_taken", "Marek is taken. Pick another name."],
+    ["no_such_lobby", "No party with this code."],
+    ["lobby_full", "This party is full (8 people)."],
     ["outdated", "Update Let's dub it! to join this party."],
   ] as const)("says why when refused: %s", async (error, text) => {
     const b = browser("KXR-428");
     render(<App platform={b.platform} />);
     await joinAs(b, "Marek");
     act(() => b.player.emit({ status: "refused", error }));
-    expect(await screen.findByText(text)).toBeTruthy();
+    // Red, in the status bar, as on Play (Jakub, 19 Dec 22:08).
+    expect(await within(document.querySelector(".footer-status") as HTMLElement).findByText(text, { selector: ".footer-error" })).toBeTruthy();
+    expect(screen.getAllByText(text)).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Join a party" })).toBeTruthy();
   });
 });

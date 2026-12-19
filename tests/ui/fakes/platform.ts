@@ -178,6 +178,13 @@ export class FakeProjects implements ProjectsPort {
   subscribe(l: (p: Project) => void) { this.listeners.push(l); return () => { this.listeners = this.listeners.filter((x) => x !== l); }; }
   async folder() { return this.where; }
   async setFolder(path: string) { this.where = path; return path; }
+  /** Moves run until the test calls step/done/fail. */
+  moving: { path: string; step: (p: number) => void; done: (left?: boolean) => void; fail: (e: string) => void } | null = null;
+  moveFolder(path: string, progress: (percent: number) => void) {
+    return new Promise<{ left: boolean }>((res, rej) => {
+      this.moving = { path, step: progress, done: (left = false) => { this.where = path; res({ left }); }, fail: rej };
+    });
+  }
   /** Sends a progress or finished row, as the desktop's events do. */
   update(id: string, change: Partial<Project>) {
     const p = { ...this.rows.find((r) => r.id === id)!, ...change };
@@ -224,17 +231,17 @@ export class FakeSpeech implements SpeechPort {
   }
   downloads = 0;
   stopped = 0;
-  private run: { done: () => void; fail: (e: unknown) => void; progress: Set<(p: number) => void>; percent: number; promise: Promise<void> } | null = null;
+  private run: { done: () => void; fail: (e: unknown) => void; progress: Set<(p: number) => void>; percent: number; id: string; promise: Promise<void> } | null = null;
   async model() { return { ready: this.ready, bytes: this.bytes, chosen: this.chosen, models: this.list.map((m) => ({ ...m })) }; }
-  download(progress: (p: number) => void) {
+  download(id: string, progress: (p: number) => void) {
     if (this.run) { this.run.progress.add(progress); return this.run.promise; }
     this.downloads++;
     let done = () => {}, fail: (e: unknown) => void = () => {};
     const promise = new Promise<void>((res, rej) => { done = () => { this.ready = true; res(); }; fail = rej; });
-    this.run = { done, fail, progress: new Set([progress]), percent: 0, promise };
+    this.run = { done, fail, progress: new Set([progress]), percent: 0, id, promise };
     return promise;
   }
-  running() { return this.run?.percent ?? null; }
+  running() { return this.run && { id: this.run.id, percent: this.run.percent }; }
   step(percent: number) { this.run!.percent = percent; for (const p of this.run!.progress) p(percent); }
   finish() { const r = this.run!; this.run = null; r.done(); }
   fail(e: string) { const r = this.run!; this.run = null; r.fail(e); }

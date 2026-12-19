@@ -92,6 +92,13 @@ pub struct LobbyJson {
     rename_error: Option<&'static str>,
 }
 
+impl LobbyJson {
+    /// The party is up, or coming up (again).
+    pub fn is_running(&self) -> bool {
+        matches!(self.status, "connecting" | "open" | "reconnecting")
+    }
+}
+
 /// A refused new name as the UI says it (DUB-36), in the words of a refused join.
 fn name_error(e: Option<NameError>) -> Option<&'static str> {
     e.map(|e| match e {

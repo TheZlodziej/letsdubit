@@ -106,7 +106,8 @@ describe("Settings: Lines recognition (DUB-7)", () => {
     fireEvent.click(await within(group).findByRole("button", { name: "Download Whisper Large v3 Turbo" }));
     act(() => d.speech.step(10));
     await act(async () => d.speech.fail("offline"));
-    expect(within(group).getByRole("alert").textContent).toBe("The download stopped: offline. Press Download to try again.");
+    // Changed by DUB-47: errors go in the status bar, red (Jakub, 19 Dec 22:08).
+    expect(document.querySelector(".footer-error")!.textContent).toBe("The download stopped: offline. Press Download to try again.");
     fireEvent.click(within(group).getByRole("button", { name: "Download Whisper Large v3 Turbo" }));
     await act(async () => d.speech.finish());
     expect(await within(group).findByRole("button", { name: "Remove Whisper Large v3 Turbo" })).toBeTruthy();

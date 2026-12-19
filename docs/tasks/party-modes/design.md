@@ -19,7 +19,7 @@ Problem: Host a party, Join a party and Dub alone are three places with three la
    Local ([after-host-local.png](after-host-local.png)): Server address in place of the code, **Copy address** in place of the copy buttons. The picture's **Local server** button went (Jakub, 19 Dec 19:58).
 5. **After Join party** ([after-join.png](after-join.png)): the same lobby, read only. "Ola's party" over the code, **Leave party**, the host's project by name (no picker), Played by as text, and "Waiting for Ola to start" in place of Start recording.
 6. **After Start singleplayer** ([after-singleplayer.png](after-singleplayer.png)): the same lobby with Singleplayer and **Change mode** at the top, every character played by You, People with only you, Start recording.
-7. **Errors** (in Play's status bar since 19 Dec 19:58; the picture shows the first version, under the field): a taken name: "Error: Kuba is taken. Pick another name." ([name-taken.png](name-taken.png)). Can't reach the server, no such lobby and a closed lobby show the same way.
+7. **Errors** (in Play's status bar since 19 Dec 19:58; the picture shows the first version, under the field): a taken name: "Kuba is taken. Pick another name." ([name-taken.png](name-taken.png)). Can't reach the server, no such lobby and a closed lobby show the same way.
 8. **Leaving:** Close lobby (asks first when people are in it, as now), Leave party and Change mode go back to Pick a mode.
 
 ## What it touches

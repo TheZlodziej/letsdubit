@@ -158,6 +158,16 @@ describe("Settings sections: title on the left, the fields under it on the right
     expect(css).toMatch(/\.set-h\{[^}]*font-weight:600/);
   });
 
+  // Jakub, 19 Dec 22:14: "Regenerate button for computer ID can be changed to refresh buton (or the same one as revert basically)".
+  it("Regenerate is a square refresh icon button like Use default, with no text", async () => {
+    const { platform } = desktop();
+    render(createElement(App, { platform }));
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    const b = await screen.findByRole("button", { name: "Regenerate" });
+    expect([b.className, b.title, b.textContent]).toEqual(["btn icon-btn", "Regenerate", ""]);
+    expect(b.querySelector('[data-icon="refresh"]')).toBeTruthy();
+  });
+
   it("shows the computer ID as text you can't edit, with Regenerate", async () => {
     const d = desktop();
     render(createElement(App, { platform: d.platform }));

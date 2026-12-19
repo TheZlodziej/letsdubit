@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { ClipboardPort, LobbyView, PlayerView, Profile, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
+import { Notices, errorItems } from "../../components/Notices";
 import { UseDefault } from "../../components/UseDefault";
 import { WhereSwitch, type Where } from "../../components/WhereSwitch";
 export type { Where };
-import { checkName, checkRelay, checkWeb, nameMessage, relayMessage, webMessage } from "../profile/rules";
+import { checkName, checkRelay, checkWeb, nameMessage, partyMessage, relayMessage, webMessage } from "../profile/rules";
 import { formatCode } from "../join/code";
 import { joinUrl, localUrl } from "../local-server/address";
 
@@ -32,6 +33,8 @@ interface Props {
   onSolo?: () => void;
 }
 
+const lines = (...errors: string[]) => errors.filter(Boolean).join("\n");
+
 async function readClipboard(clipboard?: ClipboardPort): Promise<string | null> {
   try {
     return clipboard?.read ? await clipboard.read() : await navigator.clipboard.readText();
@@ -42,18 +45,16 @@ async function readClipboard(clipboard?: ClipboardPort): Promise<string | null> 
 
 /** H8 Party: pick a mode. Three cards of one size, from the top: Host a party, Join a party, Singleplayer (DUB-36). */
 export function PlayScreen(props: Props) {
-  // Errors go in the status bar (Jakub, 19 Dec 19:58): the card that had the last one first.
-  const [errors, setErrors] = useState({ host: "", join: "", last: "host" as "host" | "join" });
-  const hostError = useCallback((host: string) => setErrors((e) => ({ ...e, host, last: host ? "host" : e.last })), []);
-  const joinError = useCallback((join: string) => setErrors((e) => ({ ...e, join, last: join ? "join" : e.last })), []);
-  const error = errors[errors.last] || errors.host || errors.join;
+  // Errors go in the status bar (Jakub, 19 Dec 19:58), all of them (22:08); a card says its own, one per line.
+  const [hostErrors, setHostErrors] = useState("");
+  const [joinErrors, setJoinErrors] = useState("");
   return (
     <main className="main" aria-labelledby="play-h">
       <div className="phd"><h1 id="play-h" style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>Play</h1></div>
       <div className="play-main">
         <div className="play-cards">
-          <HostCard {...props} onError={hostError} />
-          {props.onJoin && <JoinCard {...props} onError={joinError} />}
+          <HostCard {...props} onError={setHostErrors} />
+          {props.onJoin && <JoinCard {...props} onError={setJoinErrors} />}
           {props.onSolo && (
             <section className="play-card" aria-label="Singleplayer">
               <div className="play-card-head">
@@ -67,7 +68,7 @@ export function PlayScreen(props: Props) {
         </div>
       </div>
       <footer className="footer">
-        <div role="status" className="footer-status">{error && <span style={{ fontSize: 12, color: "var(--rec-text)" }}>{error}</span>}</div>
+        <div role="status" className="footer-status"><Notices items={errorItems(...`${hostErrors}\n${joinErrors}`.split("\n"))} /></div>
       </footer>
     </main>
   );
@@ -102,11 +103,11 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
   const localOn = !!server?.running;
   const canHost = where === "local" ? localOn : relay.trim() !== "" && !relayErr && !webErr;
   // Why the last try failed, shown until you host again.
-  const failed = hostView?.status === "unreachable" ? "Error: can't reach this server. Check its address."
-    : hostView?.status === "taken" ? "Error: this server already has a party."
-    : hostView?.status === "closed" ? "Error: the lobby closed. Host a new party."
+  const failed = hostView?.status === "unreachable" ? partyMessage.unreachable
+    : hostView?.status === "taken" ? "This server already has a party."
+    : hostView?.status === "closed" ? "The lobby closed. Host a new party."
     : "";
-  const error = where === "local" ? failed : relayErr ? relayMessage[relayErr] : failed || (webErr ? webMessage[webErr] : "");
+  const error = where === "local" ? failed : lines(relayErr ? relayMessage[relayErr] : failed, webErr ? webMessage[webErr] : "");
   useEffect(() => onError(error), [onError, error]);
 
   function submit(e: FormEvent) {
@@ -179,18 +180,18 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
   const ok = (where === "local" || !!formatted) && !nameErr && target.trim() !== "" && !serverErr && !joining;
   const failed = tried && view?.status === "refused" ? view.error : null;
   const unreachable = !!tried && view?.status === "unreachable" && tried.server === target.trim();
-  const nameMsg = failed === "name_taken" && tried?.name === name ? `Error: ${name.trim()} is taken. Pick another name.`
-    : failed === "name_invalid" && tried?.name === name ? "Error: use 1 to 24 characters."
+  const nameMsg = failed === "name_taken" && tried?.name === name ? partyMessage.taken(name.trim())
+    : failed === "name_invalid" && tried?.name === name ? partyMessage.nameLength
     : name && nameErr ? nameMessage[nameErr] : "";
-  const codeMsg = failed === "no_such_lobby" && tried?.code === code ? "Error: no party with this code."
-    : failed === "lobby_full" && tried?.code === code ? "Error: this party is full (8 people)."
+  const codeMsg = failed === "no_such_lobby" && tried?.code === code ? partyMessage.noCode
+    : failed === "lobby_full" && tried?.code === code ? partyMessage.full
     : "";
-  const addressMsg = failed === "no_such_lobby" && where === "local" && tried?.server === target.trim() ? "Error: no party on this server yet."
-    : failed === "lobby_full" && where === "local" ? "Error: this party is full (8 people)."
+  const addressMsg = failed === "no_such_lobby" && where === "local" && tried?.server === target.trim() ? partyMessage.noParty
+    : failed === "lobby_full" && where === "local" ? partyMessage.full
     : "";
-  const serverMsg = serverErr ? relayMessage[serverErr] : unreachable ? "Error: can't reach this server. Check its address." : "";
-  const outdated = view?.status === "refused" && view.error === "outdated" ? "Update Let's dub it! to join this party." : "";
-  const error = serverMsg || addressMsg || codeMsg || nameMsg || outdated;
+  const serverMsg = serverErr ? relayMessage[serverErr] : unreachable ? partyMessage.unreachable : "";
+  const outdated = view?.status === "refused" && view.error === "outdated" ? partyMessage.outdated : "";
+  const error = lines(serverMsg, addressMsg, codeMsg, nameMsg, outdated);
   useEffect(() => onError(error), [onError, error]);
 
   function submit(e: FormEvent) {

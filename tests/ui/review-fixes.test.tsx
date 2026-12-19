@@ -228,6 +228,29 @@ describe("Line editor: keys (DUB-18 review)", () => {
 });
 
 describe("Line editor: following (DUB-18 review)", () => {
+  // Jakub, 19 Dec 22:18: "when you select a line in table in lines editor it should not only focus it horizontally but also
+  // vertically so you can see that line in the timeline".
+  it("picking a line scrolls the timeline up or down to its track, clear of the ruler, and no further than needed", async () => {
+    const many = { ...FOUND, characters: Array.from({ length: 8 }, (_, i) => ({ id: `c${i}`, name: `Person ${i + 1}`, colour: "#8A63F4" })),
+      lines: [7, 0, 1].map((c, i) => ({ id: `n${i}`, character: `c${c}`, startMs: 1000 + i * 2000, endMs: 2000 + i * 2000, text: `Line ${i}` })) };
+    await editor(pilot, many);
+    const tracks = screen.getByLabelText("Timeline tracks");
+    // 130 px of tracks: a 26 px ruler that stays, then Original and the characters, 33 px each.
+    Object.defineProperty(tracks, "clientHeight", { configurable: true, value: 130 });
+    Object.defineProperty(tracks.querySelector(".tl-ruler")!, "offsetHeight", { configurable: true, value: 26 });
+    tracks.getBoundingClientRect = () => ({ top: 500, bottom: 630 }) as DOMRect;
+    for (const lane of tracks.querySelectorAll<HTMLElement>("[data-lane-at]")) {
+      const at = 26 + 33 * (1 + Number(lane.dataset.laneAt));
+      lane.getBoundingClientRect = () => ({ top: 500 + at - tracks.scrollTop, bottom: 500 + at + 33 - tracks.scrollTop }) as DOMRect;
+    }
+    fireEvent.click(lineRows()[0]);
+    expect(tracks.scrollTop).toBe(26 + 33 * 9 - 130); // the 8th track's end at the bottom
+    fireEvent.click(lineRows()[1]);
+    expect(tracks.scrollTop).toBe(33); // the 1st track right under the ruler
+    fireEvent.click(lineRows()[2]);
+    expect(tracks.scrollTop).toBe(33); // already in view
+  });
+
   it("#18 the picked line scrolls into view and the timeline follows the playhead", async () => {
     const seen: string[] = [];
     const before = Element.prototype.scrollIntoView;

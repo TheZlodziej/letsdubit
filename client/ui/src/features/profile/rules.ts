@@ -53,6 +53,17 @@ export const nameMessage: Record<NameError, string> = {
   bad_character: "Use letters, numbers and spaces",
 };
 
+/** Why the party said no, in the same words everywhere. */
+export const partyMessage = {
+  taken: (name: string) => `${name} is taken. Pick another name.`,
+  nameLength: "Use 1 to 24 characters.",
+  noCode: "No party with this code.",
+  noParty: "No party on this server yet.",
+  full: "This party is full (8 people).",
+  unreachable: "Can't reach this server. Check its address.",
+  outdated: "Update Let's dub it! to join this party.",
+};
+
 export const relayMessage: Record<RelayError, string> = {
   empty: "Type the relay server address",
   scheme: "Use an address that starts with ws:// or wss://",

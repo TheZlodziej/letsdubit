@@ -1,5 +1,6 @@
 import { Icon } from "../../components/Icon";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Notices, errorItems } from "../../components/Notices";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort } from "../../ports";
 import { FolderField, ThemeField } from "./fields";
@@ -31,7 +32,8 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
   // What was last saved: leaving right after Save never asks.
   const [kept, setKept] = useState(() => ({ name: profile.name, theme: profile.theme }));
   const [theme, setTheme] = useState(profile.theme);
-  const [status, setStatus] = useNote();
+  const [status, setStatus, statusBad] = useNote();
+  const [modelErr, setModelErr] = useState("");
   const [saving, setSaving] = useState(false);
   const nameErr = checkName(name);
   const dirty = name.trim() !== kept.name || theme !== kept.theme;
@@ -78,13 +80,12 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
             <label className="ilb" htmlFor="s-name">Name</label>
             <input id="s-name" className="fld" autoComplete="nickname" maxLength={24} value={name}
               aria-invalid={!!nameErr || undefined} onChange={(e) => setName(e.target.value)} />
-            {nameErr && <span className="err">{nameMessage[nameErr]}</span>}
           </div>
           <div>
             <span className="ilb">Computer ID</span>
             <span className="set-value">
               <span className="mono">{profile.installId}</span>
-              <button type="button" className="btn" onClick={() => void regenerate()}>Regenerate</button>
+              <button type="button" className="btn icon-btn" aria-label="Regenerate" title="Regenerate" onClick={() => void regenerate()}><Icon name="refresh" size={14} /></button>
             </span>
           </div>
         </Group>
@@ -103,7 +104,7 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
         )}
         {speech && (
           <Group id="g-model" title="Lines recognition">
-            <SpeechModel speech={speech} list />
+            <SpeechModel speech={speech} list onError={setModelErr} />
           </Group>
         )}
         {onSetup && (
@@ -120,7 +121,7 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
       </div>
       <footer className="footer">
         {onBack && <button type="button" className="tb" onClick={onBack}><Icon name="back" />{backTo}</button>}
-        <div role="status" className="footer-status">{status}</div>
+        <div role="status" className="footer-status"><Notices items={[...errorItems(nameErr ? nameMessage[nameErr] : "", statusBad ? status : "", modelErr), !statusBad && status]} /></div>
         <button type="submit" className="btn pri" disabled={!dirty || !!nameErr || saving}>Save</button>
       </footer>
     </form>

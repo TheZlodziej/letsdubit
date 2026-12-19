@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Character, Line, LineTake, MicDevice, MicPort, MicState, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
 import { Icon } from "../../components/Icon";
+import { Notices, errorItems } from "../../components/Notices";
 import { Splitter } from "../editor/Splitter";
 import { clock } from "../editor/script";
 import { byCharacter, countdown, cue, firstLine, nextLine } from "./cue";
@@ -561,10 +562,12 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
                 onChange={(v) => { setDevice(v); onMic?.(v); }} options={devices.map((d) => ({ value: d.id, label: d.label || "Microphone" }))} />
             </span>
           )}
-          {micState === "blocked" || micState === "missing"
-            ? <><span style={{ fontSize: 12, color: "var(--rec-text)" }}>{micState === "blocked" ? "The microphone is blocked, so you can't record." : "No microphone found, so you can't record."}</span>
-                <button type="button" className="tb" onClick={onSettings}>Settings</button></>
-            : note && <span style={{ fontSize: 12, color: "var(--rec-text)" }}>{note}</span>}
+          <Notices items={[
+            (micState === "blocked" || micState === "missing")
+              && <><span className="footer-error">{micState === "blocked" ? "The microphone is blocked, so you can't record." : "No microphone found, so you can't record."}</span>
+                <button type="button" className="tb" onClick={onSettings}>Settings</button></>,
+            ...errorItems(note),
+          ]} />
         </div>
         {busy || phase === "preview"
           ? <button type="button" className="btn rec-stop" onClick={stop}><span aria-hidden="true" className="rec-stop-dot" />Stop<span className="kbd">Esc</span></button>

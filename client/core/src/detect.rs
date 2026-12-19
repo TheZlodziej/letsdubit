@@ -151,7 +151,7 @@ fn uncovered(s: &Sound, spoken: &[(u64, u64)]) -> (u64, u64) {
 /// A pause this long starts a new line; shorter ones keep a character's words in one line (Jakub, 17 Dec: "less then 3s apart you should just join them").
 pub const PAUSE_MS: u64 = 3_000;
 /// A line is cut once it runs this long.
-pub const LINE_MAX_MS: u64 = 12_000;
+pub const LINE_MAX_MS: u64 = 20_000;
 /// The shortest line the editor accepts.
 pub const LINE_MIN_MS: u64 = 200;
 
@@ -200,8 +200,8 @@ fn at_sentence_ends(words: &[&Word], mut voices: Vec<Option<u32>>) -> Vec<Option
 }
 
 /// Characters (Person 1, Person 2, … in order of first line) and their lines.
-/// A line ends when the voice changes, after a pause of [`PAUSE_MS`], or once it
-/// runs [`LINE_MAX_MS`]. Words nobody's voice covers go to the nearest voice;
+/// A line ends after a pause of [`PAUSE_MS`] in that voice, whoever speaks in between
+/// (Jakub, 19 Dec 22:17), or once it runs [`LINE_MAX_MS`]. Words nobody's voice covers go to the nearest voice;
 /// with no voices at all every line is said by nobody.
 pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64) -> Script {
     let mut words: Vec<&Word> = words.iter().filter(|w| !w.text.trim().is_empty() && w.start_ms < length_ms).collect();
@@ -210,8 +210,8 @@ pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64) 
     let mut groups: Vec<(Option<u32>, u64, u64, Vec<&str>)> = Vec::new();
     for (w, v) in words.into_iter().zip(voices) {
         let end = w.end_ms.min(length_ms).max(w.start_ms);
-        match groups.last_mut() {
-            Some((gv, start, gend, text)) if *gv == v && w.start_ms.saturating_sub(*gend) < PAUSE_MS && end - *start <= LINE_MAX_MS => {
+        match groups.iter_mut().rev().find(|g| g.0 == v) {
+            Some((_, start, gend, text)) if w.start_ms.saturating_sub(*gend) < PAUSE_MS && end - *start <= LINE_MAX_MS => {
                 *gend = (*gend).max(end);
                 text.push(w.text.trim());
             }
@@ -231,11 +231,10 @@ pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64) 
     }
     groups.sort_by_key(|g| g.1);
     // A sound next to the same voice's words, with no real pause, is part of their line (Jakub, 17 Dec 18:21).
-    let is_sound = |text: &[&str]| text.len() == 1 && text[0].starts_with('*');
     let mut joined: Vec<(Option<u32>, u64, u64, Vec<&str>)> = Vec::new();
     for g in groups {
-        match joined.last_mut() {
-            Some(last) if last.0 == g.0 && (is_sound(&last.3) || is_sound(&g.3)) && g.1.saturating_sub(last.2) < PAUSE_MS && g.2.max(last.2) - last.1 <= LINE_MAX_MS => {
+        match joined.iter_mut().rev().find(|j| j.0 == g.0) {
+            Some(last) if g.1.saturating_sub(last.2) < PAUSE_MS && g.2.max(last.2) - last.1 <= LINE_MAX_MS => {
                 last.2 = last.2.max(g.2);
                 last.3.extend(g.3);
             }
@@ -282,11 +281,15 @@ fn join(words: &[&str]) -> String {
 /// Room around each found line, so it is easier to dub (Jakub, 17 Dec 13:18).
 pub const LINE_PAD_MS: u64 = 1000;
 
-/// Each line a little longer on both sides, kept inside the video.
+/// Each line a little longer on both sides, kept inside the video and off the same character's next line.
 pub fn pad(mut s: Script, length_ms: u64) -> Script {
-    for l in &mut s.lines {
-        l.start_ms = l.start_ms.saturating_sub(LINE_PAD_MS);
-        l.end_ms = (l.end_ms + LINE_PAD_MS).min(length_ms.max(l.end_ms));
+    let found: Vec<_> = s.lines.iter().map(|l| (l.character.clone(), l.start_ms, l.end_ms)).collect();
+    for (i, l) in s.lines.iter_mut().enumerate() {
+        // Half the way to the character's lines before and after, which are close where a long line was cut.
+        let before = found[..i].iter().rev().find(|f| f.0 == l.character).map_or(0, |f| f.2 + l.start_ms.saturating_sub(f.2) / 2);
+        let after = found[i + 1..].iter().find(|f| f.0 == l.character).map_or(u64::MAX, |f| l.end_ms + f.1.saturating_sub(l.end_ms) / 2);
+        l.start_ms = l.start_ms.saturating_sub(LINE_PAD_MS).max(before.min(l.start_ms));
+        l.end_ms = (l.end_ms + LINE_PAD_MS).min(length_ms.max(l.end_ms)).min(after);
     }
     s
 }
@@ -312,8 +315,8 @@ mod tests {
 
     #[test]
     fn each_voice_becomes_a_character_in_order_of_first_line() {
-        let words = [w(1000, 1400, "Hold"), w(1400, 1700, "the"), w(1700, 2200, "course."), w(2300, 2600, "Aye,"), w(2600, 3100, "captain!"), w(3500, 3900, "Now.")];
-        let turns = [t(900, 2250, 4), t(2250, 3200, 1), t(3400, 4000, 4)];
+        let words = [w(1000, 1400, "Hold"), w(1400, 1700, "the"), w(1700, 2200, "course."), w(2300, 2600, "Aye,"), w(2600, 3100, "captain!"), w(5500, 5900, "Now.")];
+        let turns = [t(900, 2250, 4), t(2250, 3200, 1), t(5400, 6000, 4)];
         let s = script(&words, &turns, &[], 10_000);
         assert_eq!(s.characters.iter().map(|c| (c.id.as_str(), c.name.as_str(), c.colour.as_str())).collect::<Vec<_>>(),
             [("v1", "Person 1", PALETTE[0]), ("v2", "Person 2", PALETTE[1])]);
@@ -321,7 +324,7 @@ mod tests {
         assert_eq!(lines, [
             (Some("v1"), 1000, 2200, "Hold the course."),
             (Some("v2"), 2300, 3100, "Aye, captain!"),
-            (Some("v1"), 3500, 3900, "Now."),
+            (Some("v1"), 5500, 5900, "Now."),
         ]);
     }
 
@@ -331,9 +334,44 @@ mod tests {
         let words = [w(0, 500, "One"), w(3500, 3800, "two"), w(3800, 4000, "three"), w(6900, 7200, "four")];
         let s = script(&words, &[t(0, 8000, 0)], &[], 30_000);
         assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["One", "two three four"]);
-        let long: Vec<Word> = (0..30).map(|i| w(i * 500, i * 500 + 450, "la")).collect();
-        let s = script(&long, &[t(0, 20_000, 0)], &[], 30_000);
+        let long: Vec<Word> = (0..50).map(|i| w(i * 500, i * 500 + 450, "la")).collect();
+        let s = script(&long, &[t(0, 30_000, 0)], &[], 30_000);
         assert!(s.lines.len() == 2 && s.lines.iter().all(|l| l.end_ms - l.start_ms <= LINE_MAX_MS), "{:?}", s.lines);
+    }
+
+    /// Jakub, 19 Dec 22:17: "you once had a task to connect lines that arent at least 3 seconds apart... One of them ends
+    /// at 22.9 and the other starts at 22.2 so they are one on another. This should feinitely be connected". Person 3
+    /// spoke between them, and together they ran 12.9 s.
+    #[test]
+    fn one_persons_lines_join_across_somebody_elses() {
+        let words = [w(0, 1000, "Once."), w(13_300, 17_000, "It's"), w(17_000, 21_900, "happening!"), w(22_200, 23_200, "No."), w(23_200, 26_200, "So...")];
+        let turns = [t(0, 1100, 0), t(13_000, 22_000, 1), t(22_100, 23_200, 2), t(23_200, 26_500, 1)];
+        let s = script(&words, &turns, &[], 60_000);
+        assert_eq!(s.lines.iter().map(|l| (l.character.as_deref(), l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(), [
+            (Some("v1"), 0, 1000, "Once."),
+            (Some("v2"), 13_300, 26_200, "It's happening! So..."),
+            (Some("v3"), 22_200, 23_200, "No."),
+        ]);
+    }
+
+    #[test]
+    fn a_sound_between_one_persons_words_joins_them_all() {
+        let words = [w(0, 1000, "Well"), w(4500, 5000, "fine.")];
+        let s = script(&words, &[t(0, 6000, 0)], &[snd(2000, 3000, SoundKind::Sigh)], 10_000);
+        assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["Well *sighs* fine."]);
+    }
+
+    /// One person's lines never lie on each other, also where a long one is cut.
+    #[test]
+    fn one_persons_padded_lines_never_overlap() {
+        let mut words: Vec<Word> = (0..50).map(|i| w(i * 500, i * 500 + 450, "la")).collect();
+        words.push(w(10_000, 10_400, "Hey."));
+        let p = pad(script(&words, &[t(0, 9_900, 0), t(9_950, 10_420, 1), t(10_430, 30_000, 0)], &[], 30_000), 30_000);
+        for a in &p.lines {
+            for b in p.lines.iter().filter(|b| b.id != a.id && b.character == a.character && b.start_ms >= a.start_ms) {
+                assert!(b.start_ms >= a.end_ms, "{a:?} {b:?}");
+            }
+        }
     }
 
     #[test]

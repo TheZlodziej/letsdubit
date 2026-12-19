@@ -2,6 +2,7 @@ import { DeviceIcon } from "../../components/DeviceIcon";
 import { useEffect, useState } from "react";
 import type { CastCharacter, ClipboardPort, ClipCount, LobbyView, NameError, CastPart as Part, Project, ProjectsPort, Script, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
+import { Notices, errorItems } from "../../components/Notices";
 import { ConnectionStatus, hostConnection } from "../../components/ConnectionStatus";
 import { sharedUrl, webAppLink, webAppUrl } from "../local-server/address";
 import { Select } from "../../components/Select";
@@ -73,13 +74,16 @@ function useCast(projects: ProjectsPort | undefined, id: string | null): Script 
 }
 
 // A grey device icon by the name, then the dot (Jakub, 17 Dec 20:24: like the Server panel's Connected list).
-export const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) auto 16px 30px" };
+const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) auto 8px" };
+const HOST_PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) auto 16px 30px" };
 const CAST_COLS = { gridTemplateColumns: "36px 56px minmax(0, 1.4fr) 60px minmax(0, 1.6fr) minmax(0, 1.2fr)" };
 
-/** Someone in the People list (DUB-36: the host is marked Host). */
-export function PersonRow({ name, device, connected, host, onRemove }: { name: string; device: string; connected: boolean; host?: boolean; onRemove?: () => void }) {
+/** Someone in the People list (DUB-36: the host is marked Host). Only a list where people can be removed has room for the
+ * cross; elsewhere the dot is at the right edge (Jakub, 19 Dec 22:11). */
+export function PersonRow({ name, device, connected, host, removable, onRemove }:
+  { name: string; device: string; connected: boolean; host?: boolean; removable?: boolean; onRemove?: () => void }) {
   return (
-    <div className="person" style={PEOPLE_COLS}>
+    <div className="person" style={removable ? HOST_PEOPLE_COLS : PEOPLE_COLS}>
       <span className="srv-name">
         <DeviceIcon device={device} />
         <span style={{ fontWeight: 500, color: connected ? "var(--text)" : "var(--muted)" }}>{name}</span>
@@ -87,10 +91,10 @@ export function PersonRow({ name, device, connected, host, onRemove }: { name: s
       <span className="lbl">{host ? "Host" : ""}</span>
       <span className="person-dot c-mid" style={connected ? { background: "var(--ok)" } : { border: "1.5px solid var(--muted)" }}
         title={connected ? "Connected" : "Disconnected"} />
-      {onRemove
+      {removable && (onRemove
         ? <button type="button" className="tp" aria-label={`Remove ${name}`} title={`Remove ${name} from the party`}
             onClick={onRemove} style={{ width: 26, height: 26 }}><Icon name="close" size={14} /></button>
-        : <span />}
+        : <span />)}
     </div>
   );
 }
@@ -194,10 +198,13 @@ export function LobbyScreen(props: Props) {
   const idle = view.players.map((p) => p.name).filter((n) => !parts.some((p) => p.kind === "player" && p.name === n));
   if (parts.every((p) => p.kind === "original")) idle.unshift("You");
   const idleText = `${idle.length > 1 ? `${idle.slice(0, -1).join(", ")} and ${idle[idle.length - 1]}` : idle[0]} ${idle.length > 1 || idle[0] === "You" ? "have" : "has"} no character`;
+  const missing = !picked ? "✕ No project picked" : !cast ? "" : !cast.characters.length ? "✕ No characters" : !cast.lines.length ? "✕ No lines" : "";
   const [asking, setAsking] = useState(false);
   const startOk = why === undefined && (solo ? !!props.onDubAlone : !!props.onStartRecording);
   // "Code copied" and the like go in the status bar for a few seconds.
   const [copied, setCopied] = useState("");
+  const copyFailed = copied.startsWith("Couldn't");
+  const [nameMsg, setNameMsg] = useState("");
   useEffect(() => {
     if (!copied) return;
     const t = setTimeout(() => setCopied(""), 3000);
@@ -244,26 +251,29 @@ export function LobbyScreen(props: Props) {
           </div>
           <TopBlock {...props} onCopied={setCopied} />
           <div className="party-me">
-            <NameField name={name} onRename={props.onRename} error={props.nameError} />
+            <NameField name={name} onRename={props.onRename} error={props.nameError} onError={setNameMsg} />
             {props.mic && <MicField mic={props.mic} />}
           </div>
           <div className="phd"><span>People</span><span className="count mono">{view.players.length + 1}</span></div>
-          <PersonRow name={`${name} (you)`} device="Desktop" connected host={!solo} />
+          <PersonRow name={`${name} (you)`} device="Desktop" connected host={!solo} removable={!solo} />
           {view.players.map((p) => (
-            <PersonRow key={p.peer} name={p.name} device={p.device === "browser" ? "Browser" : "Desktop"} connected={p.connected} onRemove={() => onRemove(p.peer)} />
+            <PersonRow key={p.peer} name={p.name} device={p.device === "browser" ? "Browser" : "Desktop"} connected={p.connected} removable onRemove={() => onRemove(p.peer)} />
           ))}
         </aside>
       </div>
       <footer className="footer">
         <div role="status" className="footer-status">
-          {copied
-            ? <span style={{ fontSize: 12, color: copied.startsWith("Couldn't") ? "var(--rec-text)" : "var(--ok)" }}>{copied}</span>
-            : view.status === "reconnecting"
-              ? <span style={{ fontSize: 12, color: "var(--warn)" }}>Connection lost. Reconnecting…</span>
-              : <span style={{ fontSize: 12, color: "var(--muted)" }}>{!picked ? "✕ No project picked" : !cast ? "" : !cast.characters.length ? "✕ No characters" : !cast.lines.length ? "✕ No lines" : null}
-                  {choosing && cast && cast.characters.length > 0 && (idle.length
-                    ? <><span aria-hidden="true">✕ </span><span>{idleText}</span></>
-                    : <><span aria-hidden="true" style={{ color: "var(--ok)" }}>✓ </span><span>Everyone has a part</span></>)}</span>}
+          <Notices items={[
+            ...errorItems(nameMsg, copyFailed ? copied : ""),
+            copied && !copyFailed
+              ? <span style={{ fontSize: 12, color: "var(--ok)" }}>{copied}</span>
+              : view.status === "reconnecting"
+                ? <span style={{ fontSize: 12, color: "var(--warn)" }}>Connection lost. Reconnecting…</span>
+                : (missing || parts.length > 0 && choosing) && <span style={{ fontSize: 12, color: "var(--muted)" }}>{missing}
+                    {choosing && parts.length > 0 && (idle.length
+                      ? <><span aria-hidden="true">✕ </span><span>{idleText}</span></>
+                      : <><span aria-hidden="true" style={{ color: "var(--ok)" }}>✓ </span><span>Everyone has a part</span></>)}</span>,
+          ]} />
         </div>
         <button type="button" className="btn pri" disabled={!startOk} title={why}
           onClick={() => { if (!picked) return; if (solo) props.onDubAlone?.(picked); else if (idle.length) setAsking(true); else props.onStartRecording?.(); }}>Start recording</button>

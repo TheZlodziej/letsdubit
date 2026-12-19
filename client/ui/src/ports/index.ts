@@ -325,6 +325,9 @@ export interface ProjectsPort {
   subscribe(listener: (p: Project) => void): () => void;
   folder(): Promise<string>;
   setFolder(path: string): Promise<string>;
+  /** Moves the projects to another folder and uses it. On a rejection (with a message to show) nothing has changed.
+   *  `left`: the projects are moved, but some old files couldn't be deleted. */
+  moveFolder(path: string, progress: (percent: number) => void): Promise<{ left: boolean }>;
 }
 
 /** A file dragged over the window: "over" while it hovers, then "drop" or "leave". */
@@ -420,10 +423,11 @@ export interface SpeechPort {
   choose(id: string): Promise<void>;
   /** Asks for a model file, copies it in and uses it. False when nothing was picked. Rejects with a message to show. */
   addOwn?(): Promise<boolean>;
-  /** Rejects with "Stopped" after stop(). While one is running, joins it instead of starting another. */
-  download(progress: (percent: number) => void): Promise<void>;
-  /** The percent of the download that is running (started from any screen), or null. */
-  running(): number | null;
+  /** Downloads what `id` (the chosen model) still needs. Rejects with "Stopped" after stop(). While one is running, joins it
+   *  instead of starting another. */
+  download(id: string, progress: (percent: number) => void): Promise<void>;
+  /** The download that is running (started from any screen), or null: its model and percent. */
+  running(): { id: string; percent: number } | null;
   /** Stops the download that is running. */
   stop(): void;
   /** Removes a downloaded model (it can be downloaded again); rejects with a message to show. */
