@@ -31,3 +31,14 @@ Core (standard library only):
 - Import: the project starts in state Downloading; the file goes to the project's folder as `source.mp4`; then the existing import (playback copy, find lines).
 
 Adapter `client/adapters/yt-dlp` runs the program: `--download-sections *from-to`, `--force-keyframes-at-cuts`, `-f bv*[height<=1080]+ba/b`, `--merge-output-format mp4`, `--js-runtimes deno:<path>`, `--ffmpeg-location <dir>`, `--newline` progress. No library types cross the port.
+
+## Large videos (19 Dec)
+
+Jakub: "When youtube video is large it just fails with weird error. Can you make it never fail no matter the size?"
+
+Cutting the part while downloading is FFmpeg's work, and on a long part it loses YouTube's connection: 15 minutes of a 1080p video came out with sound and no picture, and yt-dlp still reported success. So:
+
+- A part of up to 2 minutes still comes straight from the network, over plain https only.
+- A longer part, or a short one that fails, downloads the whole video with yt-dlp's own downloader (which goes on where it stopped, up to 30 times) and is cut on this PC without converting. The whole file is deleted after the cut.
+- Every download is checked with ffprobe: no picture, or one that stops early, is a failure.
+- A stopped or failed download leaves no pieces behind.

@@ -281,7 +281,7 @@ mod tests {
         let at = |k: &str| a[a.iter().position(|x| x == k).unwrap() + 1].clone();
         assert_eq!(at("--download-sections"), "*61.5-90");
         assert_eq!(at("--merge-output-format"), "mp4");
-        assert_eq!(at("-f"), "bv*[height<=720]+ba/b[height<=720]/b");
+        assert_eq!(at("-f"), direct_format(Some(720)));
         assert_eq!(at("-o"), "p/download.mp4");
         assert!(a.contains(&"--force-keyframes-at-cuts".into()));
         assert_eq!(a[a.len() - 2..], ["--".to_string(), "https://www.youtube.com/watch?v=dQw4w9WgXcQ".to_string()]);
@@ -335,5 +335,74 @@ mod tests {
     #[test]
     fn a_download_is_written_aside_until_it_is_complete() {
         assert_eq!(partial(Path::new("p/download.mp4")), Path::new("p/download.partial.mp4"));
+    }
+
+    /// Jakub, 19 Dec 23:05: "When youtube video is large it just fails with weird error. Can you make it never fail
+    /// no matter the size?" FFmpeg lost the connection on 15 minutes of it, and yt-dlp still said it worked: the
+    /// file had sound and no picture.
+    #[test]
+    fn a_long_part_is_cut_from_the_whole_video_not_from_the_network() {
+        let long = Some(DIRECT_MAX_MS + 1);
+        let mut asked = vec![];
+        part_or_whole(long, &mut |how| { asked.push(how); Ok(()) }).unwrap();
+        assert_eq!(asked, [How::WholeThenCut]);
+        // Up to the end of a video of unknown length: it may be long.
+        let mut asked = vec![];
+        part_or_whole(None, &mut |how| { asked.push(how); Ok(()) }).unwrap();
+        assert_eq!(asked, [How::WholeThenCut]);
+    }
+
+    #[test]
+    fn a_short_part_that_fails_is_cut_from_the_whole_video_but_a_stop_stops() {
+        let mut asked = vec![];
+        part_or_whole(Some(30_000), &mut |how| { asked.push(how); if how == How::Direct { Err(io::Error::other("no picture")) } else { Ok(()) } }).unwrap();
+        assert_eq!(asked, [How::Direct, How::WholeThenCut]);
+        let mut asked = vec![];
+        let e = part_or_whole(Some(30_000), &mut |how| { asked.push(how); Err(io::ErrorKind::Interrupted.into()) }).unwrap_err();
+        assert_eq!((asked, e.kind()), (vec![How::Direct], io::ErrorKind::Interrupted));
+    }
+
+    #[test]
+    fn a_download_without_its_picture_is_not_taken_for_a_whole_one() {
+        assert!(!picture_there("", Some(900_000)), "sound only: ffprobe lists no picture");
+        assert!(!picture_there("12.5\n", Some(900_000)), "the picture stops after 12 s");
+        assert!(picture_there("899.9\r\n", Some(900_000)));
+        assert!(picture_there("1059.6\n", None));
+        assert!(picture_there("N/A\n", Some(900_000)), "a picture whose length isn't written down");
+    }
+
+    #[test]
+    fn a_dropped_piece_fails_instead_of_leaving_a_hole_and_is_tried_many_times() {
+        let a: Vec<String> = fetch_args("u", None, None, None, Path::new("o.mp4")).into_iter().map(|s| s.into_string().unwrap()).collect();
+        assert!(a.contains(&"--abort-on-unavailable-fragments".into()), "{a:?}");
+        for k in ["--retries", "--fragment-retries"] {
+            assert!(a.windows(2).any(|w| w == [k, "30"]), "{k} {a:?}");
+        }
+        // Straight from the network only over plain https: FFmpeg can't keep a streamed (m3u8) one going.
+        let a: Vec<String> = fetch_args("u", Some(0), Some(30_000), Some(720), Path::new("o.mp4")).into_iter().map(|s| s.into_string().unwrap()).collect();
+        assert!(a.contains(&"bv*[height<=720][protocol^=http]+ba[protocol^=http]/b[height<=720][protocol^=http]".into()), "{a:?}");
+    }
+
+    #[test]
+    fn the_cut_copies_the_picture_and_sound_as_they_are() {
+        let a: Vec<String> = cut_args(Path::new("w.mp4"), Some(61_500), Some(90_000), Path::new("o.mp4")).into_iter().map(|s| s.into_string().unwrap()).collect();
+        assert!(a.windows(4).any(|w| w == ["-ss", "61.5", "-to", "90"]), "{a:?}");
+        assert!(a.windows(2).any(|w| w == ["-c", "copy"]), "{a:?}");
+        let a: Vec<String> = cut_args(Path::new("w.mp4"), Some(5_000), None, Path::new("o.mp4")).into_iter().map(|s| s.into_string().unwrap()).collect();
+        assert!(!a.contains(&"-to".into()), "{a:?}");
+    }
+
+    /// A stopped or failed download of a large video left its pieces (hundreds of MB) behind.
+    #[test]
+    fn nothing_of_an_unfinished_download_is_left() {
+        let dir = std::env::temp_dir().join(format!("letsdubit-ytdlp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in ["download.partial.f616.mp4", "download.partial.mp4", "download.whole.f251.webm", "speech.wav"] {
+            std::fs::write(dir.join(f), "x").unwrap();
+        }
+        clear(&dir.join("download.mp4"));
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(left, ["speech.wav"]);
     }
 }
