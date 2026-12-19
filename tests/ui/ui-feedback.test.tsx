@@ -60,11 +60,12 @@ describe("player lobby", () => {
 });
 
 describe("Join a party in the browser", () => {
-  it("uses the app layout with a panel header, not the split screen", async () => {
+  // DUB-35 (Jakub, 18 Dec) brings back the split screen, like the setup wizard, without a sidebar.
+  it("uses the setup wizard's split screen, without a sidebar", async () => {
     render(<App platform={browser("KXR-428").platform} />);
     expect(await screen.findByRole("heading", { name: "Join a party" })).toBeTruthy();
-    expect(screen.getByRole("navigation", { name: "App" })).toBeTruthy();
-    expect(document.querySelector(".split")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "App" })).toBeNull();
+    expect(document.querySelector(".split")).toBeTruthy();
   });
 
   it("keeps the microphone the player picked", async () => {

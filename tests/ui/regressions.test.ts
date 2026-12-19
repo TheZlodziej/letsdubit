@@ -63,7 +63,7 @@ import { render, screen } from "@testing-library/react";
 import { PlayerLobby } from "../../client/ui/src/features/player";
 
 describe("connection problems show at the bottom, not the top (DUB-15)", () => {
-  const mic = { state: "allowed" as const, devices: [], device: null, choose: () => {}, level: 0 };
+  const mic = { state: "allowed" as const, devices: [], device: null, choose: () => {}, level: 0, retry: () => {} };
   const base = { status: "joined" as const, error: null, ended: null, code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [] };
 
   it.each([

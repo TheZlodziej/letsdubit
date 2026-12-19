@@ -37,7 +37,7 @@ describe("P1 Join in the browser", () => {
   it("shows the microphone with its devices and a level, and tells the host when it works", async () => {
     const b = browser("KXR-428");
     render(<App platform={b.platform} />);
-    expect(await screen.findByText("Allowed")).toBeTruthy();
+    await screen.findByLabelText("Input level");
     expect(optionsOf(() => screen.getByLabelText("Microphone"))).toContain("USB headset microphone");
     act(() => b.mic.level?.(0.5));
     expect(screen.getByLabelText("Input level").querySelectorAll(".on").length).toBe(10);
@@ -49,7 +49,7 @@ describe("P1 Join in the browser", () => {
     b.mic.state = "blocked";
     render(<App platform={b.platform} />);
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Ola" } });
-    expect(await screen.findByText(/Allow the microphone for this site/)).toBeTruthy();
+    expect(await screen.findByText("Let's dub it! needs your microphone to record your lines.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Join party" }) as HTMLButtonElement).disabled).toBe(true);
   });
 

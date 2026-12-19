@@ -414,7 +414,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
 
   return (
     <Shell title={joining ? "Join a party" : progressNow ? "Progress" : recordNow ? "Record" : resultNow ? "Result" : view.code ? `Lobby ${view.code}` : "Lobby"} window={platform} onBack={nav.canBack ? nav.back : undefined}
-      sidebar={<Sidebar current={joining ? "join" : progressNow || recordNow ? "record" : resultNow ? "result" : "lobby"} go={(p) => { if (p === "lobby" || p === "record" || p === "result") setScreen(p); }}
+      sidebar={joining ? null : <Sidebar current={joining ? "join" : progressNow || recordNow ? "record" : resultNow ? "result" : "lobby"} go={(p) => { if (p === "lobby" || p === "record" || p === "result") setScreen(p); }}
         party={joining || !isLive(view.status) ? null : view.code} library={false} recording={recording} result={resultComing} />}>
       {resultNow
         ? <ResultScreen view={view} player={port} onLobby={() => setScreen("lobby")} />

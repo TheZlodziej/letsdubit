@@ -4,6 +4,8 @@ import { Icon } from "../../components/Icon";
 import { checkName, checkRelay, nameMessage, relayMessage } from "../profile/rules";
 import { MicPicker, type Mic } from "../player";
 import { formatCode } from "./code";
+import art from "../../components/split-art.svg?raw";
+import "../../components/SplitForm.css";
 
 interface Props {
   code: string;
@@ -67,10 +69,10 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, se
     } catch { /* not allowed: the player can type it */ }
   }
 
-  return (
-    <form className="form-page main" aria-labelledby="join-h" onSubmit={submit}>
-      <h1 id="join-h" className="phd">Join a party</h1>
-      <div className="join-fields">
+  // Browser: the setup wizard's look, form and picture (DUB-35). Desktop: the same form, centred, no picture.
+  const fields = (
+      <div className="split-fields">
+        <h1 id="join-h" className="split-title">Join a party</h1>
         {where && (
           <span role="radiogroup" aria-label="Where the party is" className="seg">
             {([["local", "Local"], ["online", "Online"]] as const).map(([id, label]) => (
@@ -111,24 +113,29 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, se
         </div>
         <MicField mic={mic} />
       </div>
-      <footer className="footer">
-        <div role="status" className="footer-status">{status}</div>
-        <button type="submit" className="btn pri" disabled={!ok}>Join party</button>
-      </footer>
-    </form>
   );
+  const footer = (
+    <footer className={where ? "footer" : "footer split-footer"}>
+      <div role="status" className="footer-status">{status}</div>
+      <button type="submit" className="btn pri" disabled={!ok}>Join party</button>
+    </footer>
+  );
+  return where
+    ? <form className="form-page main" aria-labelledby="join-h" onSubmit={submit}><div className="join-center">{fields}</div>{footer}</form>
+    : (
+      <form className="split" aria-labelledby="join-h" onSubmit={submit}>
+        <div className="split-left">{fields}</div>
+        <div className="split-art" aria-hidden="true" dangerouslySetInnerHTML={{ __html: art }} />
+        {footer}
+      </form>
+    );
 }
 
-/** Microphone label, Allowed, picker and meter (Join a party and Settings). */
+/** Microphone label, picker and meter (Join a party, Settings, setup wizard). No Allowed label (DUB-35). */
 export function MicField({ mic, label = true }: { mic: Mic; label?: boolean }) {
   return (
     <div>
-      {label && (
-        <span className="ilb" style={{ display: "flex", justifyContent: "space-between" }}>
-          <label htmlFor="mic">Microphone</label>
-          {mic.state === "allowed" && <span style={{ color: "var(--ok)" }}>Allowed</span>}
-        </span>
-      )}
+      {label && <label className="ilb" htmlFor="mic">Microphone</label>}
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}><MicPicker mic={mic} id="mic" test /></div>
     </div>
   );
