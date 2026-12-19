@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 19 Dec 21:24, title bar (DUB-36)
+
+- "when hosting the game locally hide the title or call it {Name}'s lobby": the title bar says "Jakub’s lobby" in a local party, for the host and the players, and follows the name typed in the lobby. Online keeps "Lobby KXR-428". **Done.**
+
+Tests: hosting-modes.test.tsx "a local lobby is titled by its host's name, ...".
+
 ## 19 Dec 21:15, lobby (DUB-36)
 
 - "clips sent column should be either a checkmark or status (%) or cross (x) if it fails and option to retry": a percentage while clips go, a green check mark when all are there, a red cross with Try again when one can't be made. Trying again really makes it again; before, the app remembered the failed one as made. **Done.**

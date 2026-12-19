@@ -31,6 +31,9 @@ import { useGameOver } from "./features/result/useGameOver";
 
 const SCHEME: Record<Theme, string> = { system: "light dark", light: "light", dark: "dark" };
 
+/** The lobby's title: its code, or its host's name when there is no code to show (a local party; Jakub, 19 Dec 21:24). */
+const lobbyTitle = (code: string | null, host: string | null) => (code ? `Lobby ${code}` : host ? `${host}’s lobby` : "Lobby");
+
 const PLACE_NAMES: Partial<Record<Place, string>> = { projects: "Projects", videos: "Dubbed videos", lobby: "Lobby", play: "Play", record: "Dub alone", server: "Local server" };
 
 const isLive = (s: string) => s === "joined" || s === "reconnecting";
@@ -351,7 +354,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   };
 
   return (
-    <Shell title={place === "lobby" && party ? (partyName ? `Lobby ${partyName}` : "Lobby") : place === "projects" && editing ? editing.name : place === "record" && !party ? "Dub alone" : ""} window={{ ...platform, window: frame }} onBack={nav.canBack ? () => step("back") : undefined} backTo={viewName(nav.previous)}
+    <Shell title={place === "lobby" && party !== null ? lobbyTitle(partyName, live ? player.hostName : hosting?.name || profile.name) : place === "projects" && editing ? editing.name : place === "record" && !party ? "Dub alone" : ""} window={{ ...platform, window: frame }} onBack={nav.canBack ? () => step("back") : undefined} backTo={viewName(nav.previous)}
       onForward={next ? () => step("forward") : undefined} forwardTo={viewName(next)}
       // Your lobby before a party is Host a party's page (B10).
       sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "dub" || place === "result") && !party ? "play" : place} go={go} party={partyName} server={!!platform.server} serverOn={!!serverStatus?.running}
@@ -437,7 +440,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
   const resultNow = !joining && screen === "result" && resultComing && port;
 
   return (
-    <Shell title={joining ? "Join a party" : progressNow ? "Progress" : recordNow ? "Record" : resultNow ? "Result" : view.code ? `Lobby ${view.code}` : "Lobby"} window={platform} onBack={nav.canBack ? nav.back : undefined} onForward={nav.next ? nav.forward : undefined}
+    <Shell title={joining ? "Join a party" : progressNow ? "Progress" : recordNow ? "Record" : resultNow ? "Result" : lobbyTitle(view.code, view.hostName)} window={platform} onBack={nav.canBack ? nav.back : undefined} onForward={nav.next ? nav.forward : undefined}
       sidebar={null /* nothing to change there (Jakub, 19 Dec 20:12) */}>
       {resultNow
         ? <ResultScreen view={view} player={port} onLobby={() => setScreen("lobby")} />
