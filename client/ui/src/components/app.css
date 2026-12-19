@@ -422,7 +422,7 @@ progress{accent-color:var(--primary);height:6px}
 .party-top-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .party-top .lbl{font-size:12px;line-height:16px;color:var(--muted)}
 .party-code{font:500 28px/36px var(--font-mono);letter-spacing:.04em;color:var(--text);background:none;border:0;padding:0;cursor:pointer;text-align:left}
-.party-address{font:500 14px/26px var(--font-mono);color:var(--text);overflow-wrap:anywhere;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+.party-address{font:500 17px/30px var(--font-mono);color:var(--text);overflow-wrap:anywhere;background:none;border:0;padding:0;cursor:pointer;text-align:left}
 .party-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .party-actions .btn{justify-content:center}
 .party-me{padding:12px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--line)}

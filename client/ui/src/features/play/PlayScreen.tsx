@@ -6,7 +6,7 @@ import { WhereSwitch, type Where } from "../../components/WhereSwitch";
 export type { Where };
 import { checkName, checkRelay, checkWeb, nameMessage, relayMessage, webMessage } from "../profile/rules";
 import { formatCode } from "../join/code";
-import { localUrl } from "../local-server/address";
+import { joinUrl, localUrl } from "../local-server/address";
 
 
 interface Props {
@@ -170,7 +170,7 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
     // The build's online server shows up a moment after the card.
     if (online && !server) setServer(online);
   }, [online, server]);
-  const target = where === "online" ? server : address;
+  const target = where === "online" ? server : joinUrl(address);
   const serverErr = target.trim() === "" ? null : checkRelay(target);
   const formatted = formatCode(code);
   const nameErr = checkName(name);
@@ -230,7 +230,7 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
             <button type="button" className="btn" aria-label="Paste server" onClick={() => paste(setServer, false)}><Icon name="paste" size={14} />Paste</button>
           </>, "wss://dub.example.net/relay")
         : serverField("join-address", "Server address", address, setAddress,
-            <button type="button" className="btn" onClick={() => paste(setAddress, false)}><Icon name="paste" size={14} />Paste</button>, "ws://192.168.0.12:6767")}
+            <button type="button" className="btn" onClick={() => paste(setAddress, false)}><Icon name="paste" size={14} />Paste</button>, "https://192.168.0.12:6767")}
       {where === "online" && (
         <div>
           <label className="ilb" htmlFor="join-code">Lobby code</label>
