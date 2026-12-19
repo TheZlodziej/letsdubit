@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 19 Dec 22:18: the timeline goes to the picked line's track (DUB-31)
+
+- "when you select a line in table in lines editor it should not only focus it horizontally but also vertically so you can see that line in the timeline": picking a line also scrolls the tracks up or down until its character's track is in view. Test: review-fixes.test.tsx "picking a line scrolls the timeline up or down to its track".
+
 ## 19 Dec 22:17: one person's lines that overlap (DUB-30)
 
 - "you once had a task to connect lines that arent at least 3 seconds apart... One of them ends at 22.9 and the other starts at 22.2": they stayed apart because somebody else spoke in between, and because together they ran over 12 s. Now a person's lines less than 3 s apart join whoever speaks in between, up to 20 s (was 12 s). Where a longer one is cut, the room around the two parts no longer overlaps. Tests: detect.rs `one_persons_lines_join_across_somebody_elses`, `a_sound_between_one_persons_words_joins_them_all`, `one_persons_padded_lines_never_overlap`.

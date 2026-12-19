@@ -237,6 +237,7 @@ describe("Line editor: following (DUB-18 review)", () => {
     const tracks = screen.getByLabelText("Timeline tracks");
     // 130 px of tracks: a 26 px ruler that stays, then Original and the characters, 33 px each.
     Object.defineProperty(tracks, "clientHeight", { configurable: true, value: 130 });
+    Object.defineProperty(tracks.querySelector(".tl-ruler")!, "offsetHeight", { configurable: true, value: 26 });
     tracks.getBoundingClientRect = () => ({ top: 500, bottom: 630 }) as DOMRect;
     for (const lane of tracks.querySelectorAll<HTMLElement>("[data-lane-at]")) {
       const at = 26 + 33 * (1 + Number(lane.dataset.laneAt));

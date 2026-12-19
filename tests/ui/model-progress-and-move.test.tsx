@@ -106,6 +106,8 @@ describe("Changing the projects folder", () => {
   it("Escape keeps the old folder", async () => {
     const { d, was } = await open();
     await screen.findByRole("alertdialog");
+    // It listens for keys once it has the focus.
+    await waitFor(() => expect(document.activeElement).toBe(btn("Move projects")));
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(d.projects.where).toBe(was);

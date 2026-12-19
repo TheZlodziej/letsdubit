@@ -138,6 +138,20 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeMs, zoom]);
 
+  // The picked line's track stays in view too (Jakub, 19 Dec), clear of the ruler, which stays on top.
+  const line = script.lines.find((l) => l.id === selected);
+  const laneAt = line ? lanes.findIndex((l) => l.id === line.character) : -1;
+  useEffect(() => {
+    const el = scroller.current;
+    const track = el?.querySelector(`[data-lane-at="${laneAt}"]`);
+    if (!el || !track || drag.current) return;
+    const box = el.getBoundingClientRect(), r = track.getBoundingClientRect();
+    const ruler = el.querySelector<HTMLElement>(".tl-ruler")?.offsetHeight ?? 0;
+    const over = r.top - box.top - ruler, under = r.bottom - box.top - el.clientHeight;
+    if (over < 0) el.scrollTop += over;
+    else if (under > 0) el.scrollTop += under;
+  }, [selected, laneAt]);
+
   const down = (e: React.PointerEvent<HTMLButtonElement>, l: Line, lane: number) => {
     if (e.button !== 0) return;
     e.stopPropagation();
