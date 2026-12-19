@@ -10,9 +10,9 @@ Written with Jakub's answers in design.md (19 Dec 12:03).
 2. Play with no party running shows three cards, Host a party, Join a party and Singleplayer, centred in the window, with the titles, lines and buttons from the canvas (H8 Party). Each card's button sits at the same height and is primary. Singleplayer's icon is one person. No card has a Project field.
 3. Host and Join each have their own Online / Local switch. Host's is remembered as now (Where to host); Join's is remembered with the join server.
 4. Host, Online: Server field (as today: the server in use, else the build's online server) and Browser link base, each with Use default; Host party. Host, Local: while the local server is off, Open Local server (opens the Local server tab) in place of Host party; while it runs, "Local server is on at <address>" and Host party.
-5. Join, Online: Lobby code with Paste, Server field (as Host), Join party. Join, Local: Server address with Paste, Join party.
+5. Join, Online: Server field (as Host), Lobby code with Paste, Name (your saved name), Join party, in that order. Join, Local: Server address with Paste, Name, Join party.
 6. The project is picked in the lobby's Cast (host and Singleplayer), next to who plays whom; Start recording stays off until one is picked.
-7. Join errors show on the Join card under the field they are about; a taken name opens a Name field there with "Error: <name> is taken. Pick another name."
+7. Join errors show on the Join card under the field they are about; a taken name shows under its Name field: "Error: <name> is taken. Pick another name."
 8. After Host party, Join party or Start singleplayer, Play shows one lobby: Cast on the left, the Party panel on the right (top block for the mode, then Name, Microphone, People), and the footer. Microphone has no Allowed label; a blocked or missing mic shows Try again and the red line from DUB-35.
 9. Top block: host Online shows Lobby code, Close lobby, Copy code, Copy browser link (no New code); host Local shows Server address, Close lobby, Copy address, Local server; player shows "<host>'s party", the code, Leave party; Singleplayer shows Singleplayer and Change mode.
 10. A player's Cast is read only and shows the host's project name; the footer reads "Waiting for <host> to start". Host and Singleplayer have Start recording.
