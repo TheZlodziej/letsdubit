@@ -219,6 +219,8 @@ export function LobbyScreen(props: Props) {
   // Someone is in your party: changing where it's hosted would drop them (DUB-22). An empty party is just left (DUB-25).
   const lockedBy = view.status === "closed" || view.status === "unreachable" ? null : inParty(view);
   const locked = !!lockedBy;
+  // While a lobby is open its relay and link base stay as they are; close it to change them (Jakub, 18 Dec 03:56).
+  const lobbyOpen = hosting && view.status !== "closed" && view.status !== "unreachable";
   const [relay, setRelayField] = useState(profile.relayUrl);
   const [web, setWeb] = useState(profile.webUrl ?? "");
   const [fallback, setFallback] = useState("");
@@ -299,23 +301,23 @@ export function LobbyScreen(props: Props) {
                   options={ready.map((p) => ({ value: p.id, label: p.name }))} />
               : <Select id="proj" style={{ width: 260 }} value="" placeholder="No projects yet" options={[]} onChange={() => {}} disabled />}
           </div>
-          <div className="th" style={CAST_COLS}><span>#</span><span>Colour</span><span>Character</span><span>Lines</span><span>Played by</span><span>Clips sent</span></div>
+          <div className="th" style={CAST_COLS}><span className="c-num">#</span><span className="c-mid">Colour</span><span>Character</span><span className="c-num">Lines</span><span>Played by</span><span className="c-mid">Clips sent</span></div>
           {!picked
             ? <div className="empty"><span>Pick a project to see its characters here.</span></div>
             : cast && cast.characters.length === 0
               ? <div className="empty"><span>{picked.name} has no characters. Add them in the line editor (Projects, then Edit).</span></div>
               : cast?.characters.map((c, i) => (
                   <div key={c.id} className="person" style={CAST_COLS} data-character={c.name}>
-                    <span className="lbl mono">{i + 1}</span>
-                    <span style={{ width: 14, height: 14, background: c.colour }} aria-label={`Colour ${c.colour}`} />
+                    <span className="lbl mono c-num">{i + 1}</span>
+                    <span className="c-mid" style={{ width: 14, height: 14, background: c.colour }} aria-label={`Colour ${c.colour}`} />
                     <span style={{ fontWeight: 500, color: "var(--text)" }}>{c.name}</span>
-                    <span className="mono">{cast.lines.filter((l) => l.character === c.id).length}</span>
+                    <span className="mono c-num">{cast.lines.filter((l) => l.character === c.id).length}</span>
                     {choosing
                       ? <Select label={`${c.name} played by`} value={partValue(partOf(c.id))} onChange={(v) => props.onAssign!(c.id, valuePart(v))}
                           options={[{ value: "", label: "Choose a player" }, { value: "host", label: `${profile.name} (you)` },
                             ...view.players.map((p) => ({ value: `player:${p.name}`, label: p.name })), { value: "original", label: "Keep original voice" }]} />
                       : <span className="lbl">{alone ? "You" : "Nobody yet"}</span>}
-                    <span className={clipsSent(c.id).endsWith("failed") ? "err" : "lbl"}>{clipsSent(c.id)}</span>
+                    <span className={clipsSent(c.id).endsWith("failed") ? "err c-mid" : "lbl c-mid"}>{clipsSent(c.id)}</span>
                   </div>
                 ))}
         </main>
@@ -336,7 +338,7 @@ export function LobbyScreen(props: Props) {
               )}
               {mode === "local" && !localOn && props.onOpenServer
                 && <button type="button" className="btn code-make" onClick={props.onOpenServer}><Icon name="server" size={14} />Open Local server</button>}
-              {mode === "online" && <OnlineFields relay={relay} setRelay={setRelay} web={web} setWeb={setWeb} fallback={fallback} locked={locked} />}
+              {mode === "online" && <OnlineFields relay={relay} setRelay={setRelay} web={web} setWeb={setWeb} fallback={fallback} locked={locked || lobbyOpen} />}
           </div>
           {mode === "online" && <CodePanel {...props} onHost={host} relay={target} canHost={canHost} onCopied={setCopied} />}
           {mode === "local" && (localOn || hosting) && (
@@ -345,14 +347,14 @@ export function LobbyScreen(props: Props) {
               link={!server ? null : server.web ? webAppLink(server) : website ? browserLink(website, sharedUrl(server)) : null} />
           )}
           <div className="phd"><span>People</span><span className="count mono">{people.length}</span></div>
-          <div className="th" style={PEOPLE_COLS}><span>Name</span><span /><span /></div>
+          <div className="th" style={PEOPLE_COLS}><span>Name</span><span className="c-mid" /><span /></div>
           {people.map((p) => (
             <div key={p.key} className="person" style={PEOPLE_COLS}>
               <span className="srv-name">
                 <DeviceIcon device={p.device} />
                 <span style={{ fontWeight: 500, color: p.connected ? "var(--text)" : "var(--muted)" }}>{p.name}</span>
               </span>
-              <span className="person-dot" style={p.connected ? { background: "var(--ok)" } : { border: "1.5px solid var(--muted)" }}
+              <span className="person-dot c-mid" style={p.connected ? { background: "var(--ok)" } : { border: "1.5px solid var(--muted)" }}
                 title={p.connected ? "Connected" : "Disconnected"} />
               {p.peer !== null
                 ? <button type="button" className="tp" aria-label={`Remove ${p.name}`} title={`Remove ${p.name} from the party`}

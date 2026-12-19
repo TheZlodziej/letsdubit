@@ -47,6 +47,8 @@ pub struct Cast {
     pub clips: ClipCount,
     /// Lines of this character with a kept take (DUB-12).
     pub kept: u32,
+    /// Takes recorded for this character's lines (DUB-36).
+    pub takes: u32,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -61,6 +63,8 @@ pub struct ClipCount {
 pub struct Wanted {
     pub player: String,
     pub line: LineInfo,
+    /// Goes up each time the player comes back, so a clip made before is made and sent again.
+    pub round: u32,
 }
 
 pub struct HostSession<C: Codec> {
@@ -89,11 +93,27 @@ pub struct HostSession<C: Codec> {
     /// The dubbed video and its subtitles (SRT, VTT), once exported (DUB-14).
     /// The last export, zipped, with its name and subtitles (DUB-14, Jakub 17 Dec 22:14).
     result: Option<std::sync::Arc<(Vec<u8>, String, String, String)>>,
+    /// What still waits to go to each player, in order: (file id, is a piece, payload). Pieces go a window at a time,
+    /// one more as each arrives, so the relay never drops a player for a full queue (Jakub, 17 Dec 23:54).
+    outgoing: BTreeMap<u32, std::collections::VecDeque<(u64, bool, Vec<u8>)>>,
+    /// Pieces sent to each player that haven't arrived yet.
+    in_flight: BTreeMap<u32, u32>,
+    /// The file ids the result went out under, so exporting again can take back what hasn't gone yet.
+    result_files: BTreeSet<u64>,
+    /// The line each clip sent is of, by file id, to take back what hasn't gone yet (DUB-38).
+    clip_files: BTreeMap<u64, String>,
+    /// Takes recorded for each line this game, for the stats at the end (DUB-36).
+    tries: BTreeMap<String, u32>,
+    /// How many times each player has joined, by name.
+    rounds: BTreeMap<String, u32>,
 }
+
+/// Pieces on their way to one player at most: 8 MB, well under the relay's 64-frame queue.
+const WINDOW: u32 = 32;
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), attempt: 0, result: None }
+        Self { install_id, relay_url, web_url: String::new(), host_name, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), result_files: BTreeSet::new(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), rounds: BTreeMap::new() }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -113,7 +133,7 @@ impl<C: Codec> HostSession<C> {
             code: self.lobby.as_ref().map(|(c, _)| display_code(c)),
             join_link: self.lobby.as_ref().and_then(|(c, _)| join_link(&self.relay_url, &self.web_url, c)),
             players: self.players.clone(),
-            cast: self.cast.iter().map(|c| Cast { clips: self.count(c), kept: self.kept_of(&c.character.id), ..c.clone() }).collect(),
+            cast: self.cast.iter().map(|c| Cast { clips: self.count(c), kept: self.kept_of(&c.character.id), takes: self.takes_of(&c.character.id), ..c.clone() }).collect(),
             recording: self.recording,
         }
     }
@@ -128,6 +148,16 @@ impl<C: Codec> HostSession<C> {
         self.take_sink = Some(sink);
     }
 
+    fn takes_of(&self, character: &str) -> u32 {
+        self.lines.iter().filter(|l| l.character == character).map(|l| self.tries.get(&l.id).copied().unwrap_or(0)).sum()
+    }
+
+    /// The host recorded a take of their own (DUB-36).
+    pub fn tried(&mut self, line: &str) -> Vec<Effect> {
+        *self.tries.entry(line.to_string()).or_default() += 1;
+        self.share()
+    }
+
     fn kept_of(&self, character: &str) -> u32 {
         self.lines.iter().filter(|l| l.character == character && self.kept.contains(&l.id)).count() as u32
     }
@@ -136,9 +166,10 @@ impl<C: Codec> HostSession<C> {
     /// A new game forgets the last one's video (Jakub, 17 Dec 21:26).
     pub fn start_recording(&mut self) -> Vec<Effect> {
         self.recording = true;
-        self.result = None;
+        self.drop_result();
         // Every game starts clean (Jakub, 17 Dec 22:24); the app cleared the project's takes too.
         self.kept.clear();
+        self.tries.clear();
         self.share()
     }
 
@@ -222,7 +253,7 @@ impl<C: Codec> HostSession<C> {
             if self.connected_peer(name).is_none() || self.failed.contains(&l.id) || self.sent.get(name).is_some_and(|s| s.contains(&l.id)) {
                 continue;
             }
-            out.push(Wanted { player: name.clone(), line: l.clone() });
+            out.push(Wanted { player: name.clone(), line: l.clone(), round: self.rounds.get(name).copied().unwrap_or(0) });
         }
         out
     }
@@ -240,16 +271,66 @@ impl<C: Codec> HostSession<C> {
         peers.into_iter().flat_map(|p| self.result_to(p)).collect()
     }
 
+    /// Exporting again (Jakub, 17 Dec 23:54): nobody can download the last result meanwhile, and whoever was
+    /// getting it stops.
+    pub fn withdraw_result(&mut self) -> Vec<Effect> {
+        if !self.drop_result() || self.status != Status::Open {
+            return vec![];
+        }
+        let msg = Payload::Message(self.codec.encode(&GameMessage::ResultWithdrawn)).encode();
+        self.players.iter().filter(|p| p.connected).map(|p| Effect::Send(ClientFrame::Send { to: Route::Peer(p.peer), payload: msg.clone() })).collect()
+    }
+
+    /// Forgets the result and whatever of it still waits to go. True if there was one.
+    fn drop_result(&mut self) -> bool {
+        let had = self.result.take().is_some();
+        let files = std::mem::take(&mut self.result_files);
+        for q in self.outgoing.values_mut() {
+            q.retain(|(id, ..)| !files.contains(id));
+        }
+        had
+    }
+
     fn result_to(&mut self, peer: u32) -> Vec<Effect> {
         let Some(r) = self.result.clone() else { return vec![] };
         let file_id = self.next_file;
         self.next_file += 1;
-        let to = Route::Peer(peer);
+        self.result_files.insert(file_id);
         let pieces = split(file_id, &r.0);
         let msg = GameMessage::Result { file_id, pieces: pieces.len() as u32, name: r.1.clone(), srt: r.2.clone(), vtt: r.3.clone() };
-        let mut fx = vec![Effect::Send(ClientFrame::Send { to, payload: Payload::Message(self.codec.encode(&msg)).encode() })];
-        fx.extend(pieces.into_iter().map(|c| Effect::Send(ClientFrame::Send { to, payload: Payload::Chunk(c).encode() })));
+        let announce = Payload::Message(self.codec.encode(&msg)).encode();
+        self.queue(peer, file_id, announce, pieces)
+    }
+
+    /// Puts a file's announcement and pieces in line for a player, then sends what the window allows.
+    fn queue(&mut self, peer: u32, file_id: u64, announce: Vec<u8>, pieces: Vec<letsdubit_protocol::chunk::Chunk>) -> Vec<Effect> {
+        let q = self.outgoing.entry(peer).or_default();
+        q.push_back((file_id, false, announce));
+        q.extend(pieces.into_iter().map(|c| (file_id, true, Payload::Chunk(c).encode())));
+        self.pump(peer)
+    }
+
+    fn pump(&mut self, peer: u32) -> Vec<Effect> {
+        let mut fx = Vec::new();
+        let Some(q) = self.outgoing.get_mut(&peer) else { return fx };
+        let flying = self.in_flight.entry(peer).or_default();
+        while let Some((_, piece, _)) = q.front() {
+            if *piece && *flying >= WINDOW {
+                break;
+            }
+            let (_, piece, payload) = q.pop_front().unwrap();
+            if piece {
+                *flying += 1;
+            }
+            fx.push(Effect::Send(ClientFrame::Send { to: Route::Peer(peer), payload }));
+        }
         fx
+    }
+
+    /// A player's connection ended: what was on its way is lost, and nothing more goes until they're back.
+    fn forget_sends(&mut self, peer: u32) {
+        self.outgoing.remove(&peer);
+        self.in_flight.remove(&peer);
     }
 
     pub fn send_clip(&mut self, player: &str, line: &str, lead_ms: u64, bytes: Vec<u8>) -> Vec<Effect> {
@@ -259,12 +340,35 @@ impl<C: Codec> HostSession<C> {
         let character = c.character.name.clone();
         let file_id = self.next_file;
         self.next_file += 1;
-        let to = Route::Peer(peer);
         let msg = GameMessage::Clip { line: l.clone(), character, lead_ms, file_id };
-        let mut fx = vec![Effect::Send(ClientFrame::Send { to, payload: Payload::Message(self.codec.encode(&msg)).encode() })];
-        fx.extend(split(file_id, &bytes).into_iter().map(|c| Effect::Send(ClientFrame::Send { to, payload: Payload::Chunk(c).encode() })));
+        let announce = Payload::Message(self.codec.encode(&msg)).encode();
+        self.clip_files.insert(file_id, l.id.clone());
         self.sent.entry(player.to_string()).or_default().insert(l.id);
-        fx
+        self.queue(peer, file_id, announce, split(file_id, &bytes))
+    }
+
+    /// A player lost these lines: they drop the clips (DUB-38), so the host forgets it sent them, in a new round.
+    fn take_back(&mut self, player: &str, lines: &[String]) {
+        if let Some(s) = self.sent.get_mut(player) {
+            s.retain(|l| !lines.contains(l));
+        }
+        *self.rounds.entry(player.to_string()).or_default() += 1;
+        if let Some(q) = self.players.iter().find(|p| p.name == player).and_then(|p| self.outgoing.get_mut(&p.peer)) {
+            q.retain(|(id, ..)| !self.clip_files.get(id).is_some_and(|l| lines.contains(l)));
+        }
+    }
+
+    /// Another project was picked: nobody plays anyone in it yet and nothing of it was sent, though its line and
+    /// character ids may be the same as the last one's (DUB-38). Its lines and cast come next.
+    pub fn new_project(&mut self) {
+        let lines: Vec<String> = self.lines.iter().map(|l| l.id.clone()).collect();
+        for name in self.players.iter().map(|p| p.name.clone()).collect::<Vec<_>>() {
+            self.take_back(&name, &lines);
+        }
+        self.sent.clear();
+        self.failed.clear();
+        self.cast.clear();
+        self.lines.clear();
     }
 
     /// The clip of this line could not be made; it is not wanted again until
@@ -278,7 +382,7 @@ impl<C: Codec> HostSession<C> {
     /// cast again changes nothing.
     pub fn set_cast(&mut self, characters: Vec<Character>) -> Vec<Effect> {
         let part = |id: &str| self.cast.iter().find(|c| c.character.id == id).map_or(Part::Nobody, |c| c.part.clone());
-        self.cast = characters.into_iter().map(|character| Cast { part: part(&character.id), character, clips: ClipCount::default(), kept: 0 }).collect();
+        self.cast = characters.into_iter().map(|character| Cast { part: part(&character.id), character, clips: ClipCount::default(), kept: 0, takes: 0 }).collect();
         self.share()
     }
 
@@ -286,10 +390,15 @@ impl<C: Codec> HostSession<C> {
     pub fn assign(&mut self, character: &str, part: Part) -> Vec<Effect> {
         match self.cast.iter_mut().find(|c| c.character.id == character) {
             Some(c) => {
-                c.part = part;
+                let was = std::mem::replace(&mut c.part, part.clone());
                 let id = c.character.id.clone();
                 let lines: Vec<String> = self.lines.iter().filter(|l| l.character == id).map(|l| l.id.clone()).collect();
                 self.failed.retain(|f| !lines.contains(f));
+                if let Part::Player(name) = was
+                    && part != Part::Player(name.clone())
+                {
+                    self.take_back(&name, &lines);
+                }
                 self.share()
             }
             None => vec![],
@@ -314,6 +423,7 @@ impl<C: Codec> HostSession<C> {
                     Part::Nobody | Part::Original => None,
                 },
                 kept: self.kept_of(&c.character.id),
+                takes: self.takes_of(&c.character.id),
             })
             .collect()
     }
@@ -359,9 +469,17 @@ impl<C: Codec> HostSession<C> {
             Err(_) => return vec![],
         };
         match self.codec.decode(&bytes) {
-            Some(GameMessage::Take { line, start_ms, file_id }) => {
+            Some(GameMessage::Take { line, start_ms, file_id, tries }) => {
+                // The player counts every take of the line; the newest count stands (DUB-36).
+                self.tries.insert(line.clone(), tries);
                 self.takes_in.insert((from, file_id), (line, start_ms, None));
-                vec![]
+                self.share()
+            }
+            Some(GameMessage::Got) => {
+                if let Some(n) = self.in_flight.get_mut(&from) {
+                    *n = n.saturating_sub(1);
+                }
+                self.pump(from)
             }
             Some(GameMessage::PlayerStatus { mic_ready }) => match self.players.iter_mut().find(|p| p.peer == from) {
                 Some(p) => {
@@ -404,8 +522,10 @@ impl<C: Codec> Session for HostSession<C> {
                 self.broadcast()
             }
             RelayFrame::PeerJoined { peer, name, device, .. } => {
-                // Someone who comes back is sent their clips again (DUB-10).
+                // Someone who comes back is sent their clips again (DUB-10), in a new round.
                 self.sent.remove(&name);
+                *self.rounds.entry(name.clone()).or_default() += 1;
+                self.forget_sends(peer);
                 self.players.retain(|p| p.peer != peer);
                 self.players.push(Person { peer, name, device, connected: true, mic_ready: false });
                 self.players.sort_by_key(|p| p.peer);
@@ -414,6 +534,7 @@ impl<C: Codec> Session for HostSession<C> {
                 fx
             }
             RelayFrame::PeerAway { peer } => {
+                self.forget_sends(peer);
                 if let Some(p) = self.players.iter_mut().find(|p| p.peer == peer) {
                     p.connected = false;
                     p.mic_ready = false;
@@ -421,6 +542,7 @@ impl<C: Codec> Session for HostSession<C> {
                 self.broadcast()
             }
             RelayFrame::PeerLeft { peer } => {
+                self.forget_sends(peer);
                 // Someone who left (or was removed) frees their characters.
                 if let Some(gone) = self.players.iter().find(|p| p.peer == peer).map(|p| p.name.clone()) {
                     for c in self.cast.iter_mut().filter(|c| c.part == Part::Player(gone.clone())) {

@@ -7,6 +7,10 @@ use crate::take::Takes;
 /// The original sound is turned down from this long before a take to this long after.
 pub const DUCK_PAD_MS: u64 = 100;
 
+/// Where a character nobody dubbed speaks under a take, the original is turned down this much at most, never muted
+/// (Jakub, 18 Dec 03:56: "when voices overlap and we do mute the other characters get muted (if not dubbed)").
+pub const SHARED_DB: f32 = 15.0;
+
 /// A kept take laid down at its place in the video.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Placed {
@@ -24,6 +28,8 @@ pub struct Plan {
     pub takes: Vec<Placed>,
     /// Where the original sound is turned down, merged and in order.
     pub ducks: Vec<(u64, u64)>,
+    /// The parts of `ducks` where a line that keeps the original voice is spoken, merged and in order.
+    pub shared: Vec<(u64, u64)>,
     /// Lines that keep the original voice (no kept take).
     pub original_lines: usize,
 }
@@ -67,8 +73,46 @@ pub fn plan(script: &Script, takes: &Takes, who: &dyn Fn(&str) -> Option<String>
             _ => ducks.push((a, b)),
         }
     }
-    let original_lines = script.lines.iter().filter(|l| !placed.iter().any(|p| p.line == l.id)).count();
-    Plan { takes: placed, ducks, original_lines }
+    let originals: Vec<_> = script.lines.iter().filter(|l| !placed.iter().any(|p| p.line == l.id)).collect();
+    let mut cuts: Vec<(u64, u64)> = ducks
+        .iter()
+        .flat_map(|&(a, b)| originals.iter().filter_map(move |l| (l.start_ms.max(a) < l.end_ms.min(b)).then(|| (l.start_ms.max(a), l.end_ms.min(b)))))
+        .collect();
+    cuts.sort();
+    let mut shared: Vec<(u64, u64)> = Vec::new();
+    for (a, b) in cuts {
+        match shared.last_mut() {
+            Some(last) if a <= last.1 => last.1 = last.1.max(b),
+            _ => shared.push((a, b)),
+        }
+    }
+    Plan { takes: placed, ducks, shared, original_lines: originals.len() }
+}
+
+/// How loud the original is under the takes: (from, to, gain in dB; minus infinity is silent). Where a line that keeps
+/// the original voice is spoken it is turned down `SHARED_DB` at most.
+pub fn under_takes(plan: &Plan, gain_db: f32) -> Vec<(u64, u64, f32)> {
+    let soft = gain_db.max(-SHARED_DB);
+    let mut out: Vec<(u64, u64, f32)> = Vec::new();
+    let mut push = |a: u64, b: u64, g: f32| {
+        if a >= b {
+            return;
+        }
+        match out.last_mut() {
+            Some(last) if last.1 == a && last.2 == g => last.1 = b,
+            _ => out.push((a, b, g)),
+        }
+    };
+    for &(a, b) in &plan.ducks {
+        let mut at = a;
+        for &(s, e) in plan.shared.iter().filter(|(s, e)| *s < b && *e > a) {
+            push(at, s.max(a), gain_db);
+            push(s.max(a), e.min(b), soft);
+            at = e.min(b);
+        }
+        push(at, b, gain_db);
+    }
+    out
 }
 
 /// A name a file or folder can have: no `\ / : * ? " < > |`, no control characters, no dots or spaces at the end.
@@ -91,7 +135,9 @@ pub fn folder_name(project: &str, ms: u64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{} {y:04}-{m:02}-{d:02}", file_name(project))
+    // The time too (Jakub, 17 Dec 23:54); "-" because a file name can't hold ":".
+    let mins = (ms % 86_400_000) / 60_000;
+    format!("{} {y:04}-{m:02}-{d:02} {:02}-{:02}", file_name(project), mins / 60, mins % 60)
 }
 
 fn time(ms: u64, sep: char) -> String {
@@ -156,10 +202,26 @@ mod tests {
         assert_eq!(plan(&script(), &t, &who).ducks, vec![(0, 1_150), (4_900, 5_600)]);
     }
 
+    /// Jakub, 18 Dec 03:56: "when voices overlap and we do mute the other characters get muted (if not dubbed)".
+    #[test]
+    fn where_someone_nobody_dubbed_speaks_the_original_is_never_muted() {
+        let c = |id: &str| Character { id: id.into(), name: id.into(), colour: "#A98BFF".into() };
+        let l = |id: &str, ch: &str, s: u64, e: u64| Line { id: id.into(), character: Some(ch.into()), start_ms: s, end_ms: e, text: "x".into() };
+        let s = Script { characters: vec![c("v"), c("b")], lines: vec![l("1", "v", 1_000, 2_000), l("2", "b", 1_500, 3_000)] };
+        let t = Takes { takes: vec![take("1", 1_000, 1_000, 0, true)], later: vec![] };
+        let p = plan(&s, &t, &who);
+        assert_eq!(p.ducks, vec![(900, 2_100)]);
+        assert_eq!(p.shared, vec![(1_500, 2_100)]);
+        let m = f32::NEG_INFINITY;
+        assert_eq!(under_takes(&p, m), vec![(900, 1_500, m), (1_500, 2_100, -SHARED_DB)]);
+        assert_eq!(under_takes(&p, -30.0), vec![(900, 1_500, -30.0), (1_500, 2_100, -SHARED_DB)]);
+        assert_eq!(under_takes(&p, -10.0), vec![(900, 2_100, -10.0)], "gentler than the cap: the same all through");
+    }
+
     #[test]
     fn takes_of_lines_that_are_gone_are_left_out() {
         let t = Takes { takes: vec![take("9", 0, 500, 0, true)], later: vec![] };
-        assert_eq!(plan(&script(), &t, &who), Plan { takes: vec![], ducks: vec![], original_lines: 3 });
+        assert_eq!(plan(&script(), &t, &who), Plan { takes: vec![], ducks: vec![], shared: vec![], original_lines: 3 });
     }
 
     #[test]
@@ -178,11 +240,12 @@ mod tests {
         assert_eq!(file_name("  "), "Untitled");
     }
 
+    // Changed by DUB-33, Jakub (17 Dec 23:54): "timestamp should contain time too". Colons can't be in file names.
     #[test]
-    fn the_folder_is_named_after_the_project_and_the_day() {
-        assert_eq!(folder_name("Space Pirates ep3", 1_797_465_600_000), "Space Pirates ep3 2026-12-17");
-        assert_eq!(folder_name("x", 0), "x 1970-01-01");
-        assert_eq!(folder_name("Leap", 951_782_400_000), "Leap 2000-02-29");
+    fn the_folder_is_named_after_the_project_the_day_and_the_time() {
+        assert_eq!(folder_name("Space Pirates ep3", 1_797_465_600_000), "Space Pirates ep3 2026-12-17 00-00");
+        assert_eq!(folder_name("x", 0), "x 1970-01-01 00-00");
+        assert_eq!(folder_name("Leap", 951_782_400_000 + (23 * 60 + 54) * 60_000 + 59_000), "Leap 2000-02-29 23-54");
     }
 
     #[test]

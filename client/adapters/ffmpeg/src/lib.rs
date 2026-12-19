@@ -139,15 +139,28 @@ impl Ffmpeg {
     }
 }
 
-/// The original sound under the takes: turned down by `gain_db`, or silent with `None`.
-pub(crate) fn under_takes(ducks: &[(u64, u64)], gain_db: Option<f32>) -> String {
+/// The original sound under the takes: each part turned down by its gain, or silent at minus infinity. One volume
+/// filter for each level, in the order they first come.
+pub(crate) fn under_takes(ducks: &[(u64, u64, f32)]) -> String {
     if ducks.is_empty() {
         return "anull".into();
     }
     let secs = |ms: u64| format!("{:.3}", ms as f64 / 1000.0);
-    let when: Vec<String> = ducks.iter().map(|(a, b)| format!("between(t,{},{})", secs(*a), secs(*b))).collect();
-    let volume = gain_db.map_or("0".to_string(), |g| format!("{g}dB"));
-    format!("volume=volume={volume}:enable='{}'", when.join("+"))
+    let mut levels: Vec<f32> = Vec::new();
+    for d in ducks {
+        if !levels.contains(&d.2) {
+            levels.push(d.2);
+        }
+    }
+    let filters: Vec<String> = levels
+        .iter()
+        .map(|g| {
+            let when: Vec<String> = ducks.iter().filter(|d| d.2 == *g).map(|(a, b, _)| format!("between(t,{},{})", secs(*a), secs(*b))).collect();
+            let volume = if g.is_finite() { format!("{g}dB") } else { "0".to_string() };
+            format!("volume=volume={volume}:enable='{}'", when.join("+"))
+        })
+        .collect();
+    filters.join(",")
 }
 
 impl Media for Ffmpeg {
@@ -192,7 +205,7 @@ impl Media for Ffmpeg {
         if ok { Ok(()) } else { Err(io::Error::other("ffmpeg could not make the clip")) }
     }
 
-    fn mix(&self, video: &Path, takes: &[(PathBuf, u64)], ducks: &[(u64, u64)], gain_db: f32, out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    fn mix(&self, video: &Path, takes: &[(PathBuf, u64)], ducks: &[(u64, u64, f32)], out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
         // The takes are read inside the filter (amovie), named relative to their
         // folder, so neither the command line nor the filter needs long paths.
         let folder = takes.first().and_then(|(p, _)| p.parent()).map(Path::to_path_buf).unwrap_or_default();
@@ -200,7 +213,7 @@ impl Media for Ffmpeg {
             return Err(io::Error::other("the takes must be in one folder"));
         }
         let mut graph = String::from("[0:a]");
-        graph.push_str(&under_takes(ducks, gain_db.is_finite().then_some(gain_db)));
+        graph.push_str(&under_takes(ducks));
         graph.push_str("[bg];\n");
         for (i, (path, at)) in takes.iter().enumerate() {
             let name = path.file_name().map(|n| n.to_string_lossy().replace('\'', "")).unwrap_or_default();
@@ -368,9 +381,20 @@ mod tests {
     /// Jakub, 17 Dec 12:58: "no option to remove original audio completely in the dubbed parts".
     #[test]
     fn a_muted_original_is_silent_under_the_takes_and_otherwise_turned_down() {
-        assert_eq!(super::under_takes(&[(1000, 2500)], Some(-15.0)), "volume=volume=-15dB:enable='between(t,1.000,2.500)'");
-        assert_eq!(super::under_takes(&[(1000, 2500), (4000, 5000)], None), "volume=volume=0:enable='between(t,1.000,2.500)+between(t,4.000,5.000)'");
-        assert_eq!(super::under_takes(&[], None), "anull");
+        assert_eq!(super::under_takes(&[(1000, 2500, -15.0)]), "volume=volume=-15dB:enable='between(t,1.000,2.500)'");
+        let m = f32::NEG_INFINITY;
+        assert_eq!(super::under_takes(&[(1000, 2500, m), (4000, 5000, m)]), "volume=volume=0:enable='between(t,1.000,2.500)+between(t,4.000,5.000)'");
+        assert_eq!(super::under_takes(&[]), "anull");
+    }
+
+    /// Jakub, 18 Dec 03:56: where someone nobody dubbed speaks under a take, a muted original is only turned down.
+    #[test]
+    fn each_part_under_the_takes_has_its_own_level() {
+        let m = f32::NEG_INFINITY;
+        assert_eq!(
+            super::under_takes(&[(900, 1500, m), (1500, 2100, -15.0), (4000, 5000, m)]),
+            "volume=volume=0:enable='between(t,0.900,1.500)+between(t,4.000,5.000)',volume=volume=-15dB:enable='between(t,1.500,2.100)'"
+        );
     }
 
     use super::*;
@@ -583,7 +607,7 @@ mod tests {
 
         // A take over silence: sound only where it was laid down.
         let out = dir.join("placed.mp4");
-        ff.mix(&quiet, &[(tone.clone(), 2_000)], &[], -15.0, &out, &mut |_| {}).unwrap();
+        ff.mix(&quiet, &[(tone.clone(), 2_000)], &[], &out, &mut |_| {}).unwrap();
         let len = ff.length_ms(&out).unwrap();
         assert!((3_800..=4_300).contains(&len), "as long as the video: {len}");
         let at = level(&ff, &out, 2_200, 2_800);
@@ -593,7 +617,7 @@ mod tests {
 
         // A silent take over a loud original: turned down by 20 dB in the duck only.
         let out = dir.join("ducked.mp4");
-        ff.mix(&loud, &[(hush.clone(), 2_000)], &[(1_900, 3_100)], -20.0, &out, &mut |_| {}).unwrap();
+        ff.mix(&loud, &[(hush.clone(), 2_000)], &[(1_900, 3_100, -20.0)], &out, &mut |_| {}).unwrap();
         let (outside, inside) = (level(&ff, &out, 500, 1_500), level(&ff, &out, 2_100, 2_900));
         assert!(outside > 0.05, "the original plays: {outside}");
         assert!(inside < outside * 0.2, "turned down: {inside} vs {outside}");

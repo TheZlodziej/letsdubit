@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * Back between views (DUB-25): every view change is a history entry, so the window's
  * (or browser's) Back and Forward move between views without reloading the app.
  */
-export function useBackNav<T extends string>(current: T, show: (view: T) => void): { canBack: boolean; back: () => void; previous: T | null; next: T | null; forward: () => void } {
+export function useBackNav<T extends string>(current: T, show: (view: T) => void): { canBack: boolean; back: () => void; previous: T | null; next: T | null; forward: () => void; forget: () => void } {
   const depth = useRef(0);
   const [canBack, setCanBack] = useState(false);
   // Each entry's view, by depth: Back's hover says where it goes (DUB-28).
@@ -15,6 +15,8 @@ export function useBackNav<T extends string>(current: T, show: (view: T) => void
   // The view a Back or Forward asked for: reaching it adds no entry.
   const popped = useRef<T | null>(null);
   const started = useRef(false);
+  // Views before this depth are forgotten (DUB-38).
+  const first = useRef(0);
   const showRef = useRef(show);
   showRef.current = show;
 
@@ -44,11 +46,14 @@ export function useBackNav<T extends string>(current: T, show: (view: T) => void
     const on = (e: PopStateEvent) => {
       const s = e.state as { view?: T; depth?: number } | null;
       if (!s?.view) return;
-      depth.current = s.depth ?? 0;
+      const to = s.depth ?? 0;
+      // The window's history can't drop entries: landing on a forgotten one (a mouse's Back) returns to the first kept.
+      if (to < first.current) { history.go(first.current - to); return; }
+      depth.current = to;
       views.current[depth.current] = s.view;
-      setPrevious(depth.current > 0 ? views.current[depth.current - 1] ?? null : null);
+      setPrevious(depth.current > first.current ? views.current[depth.current - 1] ?? null : null);
       setNext(views.current[depth.current + 1] ?? null);
-      setCanBack(depth.current > 0);
+      setCanBack(depth.current > first.current);
       popped.current = s.view;
       showRef.current(s.view);
     };
@@ -56,5 +61,14 @@ export function useBackNav<T extends string>(current: T, show: (view: T) => void
     return () => removeEventListener("popstate", on);
   }, []);
 
-  return { canBack, back: useCallback(() => history.back(), []), previous, next, forward: useCallback(() => history.forward(), []) };
+  // A game is over: Back and Forward don't lead into it (Jakub, 18 Dec 12:52).
+  const forget = useCallback(() => {
+    first.current = depth.current;
+    views.current = views.current.slice(0, depth.current + 1);
+    setPrevious(null);
+    setNext(null);
+    setCanBack(false);
+  }, []);
+
+  return { forget, canBack, back: useCallback(() => history.back(), []), previous, next, forward: useCallback(() => history.forward(), []) };
 }

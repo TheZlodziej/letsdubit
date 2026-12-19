@@ -7,7 +7,7 @@
     "dev": "tauri dev",
     "build": "node ../../scripts/sidecars.mjs && tauri build --config src-tauri/tauri.sidecars.json",
     "build:frontend": "vite build",
-    "dev:frontend": "vite"
+    "dev:frontend": "pnpm --filter @letsdubit/web bundle && vite"
   },
   "dependencies": {
     "@letsdubit/ui": "workspace:*",
