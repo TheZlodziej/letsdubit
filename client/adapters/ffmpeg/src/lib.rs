@@ -7,15 +7,49 @@ use letsdubit_core::ports::Media;
 use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 pub struct Ffmpeg {
     /// Folder holding ffmpeg and ffprobe; empty = find them on PATH.
     dir: PathBuf,
+    knows: OnceLock<Knows>,
+}
+
+/// What this FFmpeg can do: builds differ (DUB-48). The one shipped with the app has no x264 (it's GPL) and is
+/// too new for `-filter_complex_script`; one on PATH can be too old for what replaced it.
+#[derive(Debug, Clone, Copy)]
+struct Knows {
+    x264: bool,
+    old_script: bool,
+}
+
+impl Knows {
+    /// From what `-encoders` and `-h long` print.
+    fn from(encoders: &str, help: &str) -> Self {
+        Self { x264: encoders.split_whitespace().any(|w| w == "libx264"), old_script: help.contains("-filter_complex_script") }
+    }
+
+    /// H.264: x264 at quality `crf`, else OpenH264 at `bitrate`.
+    fn encoder(&self, crf: &'static str, bitrate: &'static str) -> Vec<&'static str> {
+        if self.x264 { vec!["-c:v", "libx264", "-preset", "veryfast", "-crf", crf] } else { vec!["-c:v", "libopenh264", "-b:v", bitrate] }
+    }
+
+    /// The option that reads the filter from a file.
+    fn script(&self) -> &'static str {
+        if self.old_script { "-filter_complex_script" } else { "-/filter_complex" }
+    }
 }
 
 impl Ffmpeg {
     pub fn new(dir: impl Into<PathBuf>) -> Self {
-        Self { dir: dir.into() }
+        Self { dir: dir.into(), knows: OnceLock::new() }
+    }
+
+    fn knows(&self) -> &Knows {
+        self.knows.get_or_init(|| {
+            let says = |args: &[&str]| self.tool("ffmpeg").arg("-hide_banner").args(args).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+            Knows::from(&says(&["-encoders"]), &says(&["-h", "long"]))
+        })
     }
 
     fn tool(&self, name: &str) -> Command {
@@ -118,7 +152,10 @@ impl Ffmpeg {
             .args([
                 "-map", "0:v:0", "-map", "0:a:0?",
                 "-vf", "scale=-2:'min(720,ih)'",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+            ])
+            .args(self.knows().encoder("23", "2500k"))
+            .args([
+                "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "128k", "-ac", "2",
                 "-movflags", "+faststart",
             ])
@@ -193,7 +230,10 @@ impl Media for Ffmpeg {
             .args([
                 "-map", "0:v:0", "-map", "0:a:0?",
                 "-vf", "scale=-2:'min(480,ih)'",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p",
+            ])
+            .args(self.knows().encoder("28", "1000k"))
+            .args([
+                "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "96k", "-ac", "2",
                 "-movflags", "+faststart",
             ])
@@ -234,7 +274,7 @@ impl Media for Ffmpeg {
         let mut child = c
             .args(["-y", "-v", "error", "-nostats", "-progress", "pipe:1", "-i"])
             .arg(std::path::absolute(video)?)
-            .arg("-filter_complex_script")
+            .arg(self.knows().script())
             .arg(std::path::absolute(&script)?)
             .args(["-map", "0:v:0", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"])
             .arg(std::path::absolute(out)?)
