@@ -1,0 +1,8 @@
+{
+  "build": {
+    "beforeBuildCommand": "pnpm --filter @letsdubit/web bundle && pnpm build:frontend"
+  },
+  "bundle": {
+    "resources": { "../../web/dist": "web" }
+  }
+}

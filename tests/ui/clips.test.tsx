@@ -6,6 +6,7 @@ import { PlayerLobby } from "../../client/ui/src/features/player/PlayerLobby";
 import { hostingDesktop, JAKUB, PLAYER_IDLE } from "./fakes/platform";
 import type { Mic } from "../../client/ui/src/features/player";
 import { choose, optionsOf } from "./fakes/select";
+import { hostParty } from "./fakes/play";
 
 const SCRIPT = {
   characters: [{ id: "v", name: "Vela", colour: "#A98BFF" }, { id: "b", name: "Bolt", colour: "#F57BBE" }, { id: "n", name: "Narrator", colour: "#FFA36B" }],
@@ -24,7 +25,7 @@ describe("Clips sent (DUB-10)", () => {
     d.projects.rows = [{ id: "a", name: "Space Pirates", lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null }];
     d.projects.scripts.a = SCRIPT;
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: null, players: [] });
     await choose(() => screen.getByLabelText("Project"), "a");
     await waitFor(() => expect(d.host.castProjects.at(-1)).toBe("a"));
   });
@@ -34,7 +35,7 @@ describe("Clips sent (DUB-10)", () => {
     d.projects.rows = [{ id: "a", name: "Space Pirates", lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null }];
     d.projects.scripts.a = SCRIPT;
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: null, players: [] });
     await choose(() => screen.getByLabelText("Project"), "a");
     await waitFor(() => expect(row("Vela")).toBeTruthy());
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [OLA], cast: [
@@ -60,11 +61,10 @@ describe("Clips downloaded (DUB-10)", () => {
   const view = { ...PLAYER_IDLE, status: "joined" as const, code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [OLA],
     roles: [{ name: "Vela", colour: "#A98BFF", lines: 31, playedBy: "Ola" }] };
 
-  it("shows a bar and the count under each of my characters", () => {
+  // DUB-36: in the Cast's last column, by my character.
+  it("shows the count by each of my characters", () => {
     render(<PlayerLobby view={{ ...view, clips: [{ character: "Vela", count: 12 }] }} mic={mic} onAgain={() => {}} />);
-    const bar = screen.getByRole("progressbar", { name: "Vela clips downloaded" }) as HTMLProgressElement;
-    expect([bar.value, bar.max]).toEqual([12, 31]);
-    expect(screen.getByText("12 / 31")).toBeTruthy();
+    expect(screen.getByLabelText("Vela clips downloaded").textContent).toBe("12 / 31");
   });
 
   it("starts at none", () => {

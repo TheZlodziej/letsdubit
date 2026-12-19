@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./tokens/tokens.css";
 import "./components/app.css";
-import type { CastCharacter, CastPart, Hosting, LobbyView, Platform, Profile, ProfileDraft, Project, ProjectsPort, Script, Theme } from "./ports";
+import type { CastCharacter, CastPart, Hosting, LobbyView, Platform, Profile, ProfileDraft, Project, ProjectsPort, Script, Theme, UpdateOffer } from "./ports";
 import { StartScreen } from "./features/start/StartScreen";
 import { SetupWizard } from "./features/setup/SetupWizard";
 import { TitleBar } from "./components/TitleBar";
@@ -15,19 +15,23 @@ import { LeaveDialog } from "./features/settings/LeaveDialog";
 import { LobbyScreen } from "./features/lobby/LobbyScreen";
 import { RecordScreen } from "./features/record/RecordScreen";
 import { PartyRecord } from "./features/record/PartyRecord";
+import { usePartyTakes } from "./features/record/usePartyTakes";
 import { SessionScreen } from "./features/session/SessionScreen";
+import { PlayerProgress } from "./features/session/PlayerProgress";
 import { ExportScreen } from "./features/export/ExportScreen";
 import { ResultScreen } from "./features/result/ResultScreen";
 import { JoinScreen } from "./features/join/JoinScreen";
-import { PlayerLobby, inLobby, useMic, usePlayer } from "./features/player";
+import { PlayScreen, type Where } from "./features/play/PlayScreen";
 import { localUrl } from "./features/local-server/address";
+import { PlayerLobby, inLobby, useMic, usePlayer } from "./features/player";
 import { useBackNav } from "./components/useBackNav";
 import { ConfirmDialog } from "./components/ConfirmDialog";
+import { UpdateDialog } from "./components/UpdateDialog";
 import { useGameOver } from "./features/result/useGameOver";
 
 const SCHEME: Record<Theme, string> = { system: "light dark", light: "light", dark: "dark" };
 
-const PLACE_NAMES: Partial<Record<Place, string>> = { projects: "Projects", videos: "Dubbed videos", lobby: "Lobby", join: "Join a party", record: "Dub alone", server: "Local server" };
+const PLACE_NAMES: Partial<Record<Place, string>> = { projects: "Projects", videos: "Dubbed videos", lobby: "Lobby", play: "Play", record: "Dub alone", server: "Local server" };
 
 const isLive = (s: string) => s === "joined" || s === "reconnecting";
 const inSession = (s: string | undefined) => s === "connecting" || s === "open" || s === "joined" || s === "reconnecting";
@@ -38,16 +42,25 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [place, setPlace] = useState<Place>("projects");
   const [lobby, setLobby] = useState<LobbyView | null>(null);
   const player = usePlayer(platform.player);
-  const playing = inLobby(player);
+  // "Join another party" after a party ended goes back to the cards (DUB-36).
+  const [leftEnded, setLeftEnded] = useState(false);
+  useEffect(() => { if (player.status !== "ended") setLeftEnded(false); }, [player.status]);
+  const playing = inLobby(player) && !(player.status === "ended" && leftEnded);
   // Still in the party (not removed or ended): the sidebar shows it and its connection.
   const live = isLive(player.status);
   // The setup wizard: first launch (no profile) or Run setup again (DUB-21).
   const [setup, setSetup] = useState(false);
-  const micOn = place === "join" || place === "settings" || (place === "lobby" && playing) || setup || profile === null;
+  // Singleplayer's lobby (DUB-36): Start singleplayer until Change mode.
+  const [solo, setSolo] = useState(false);
+  // The player's takes last as long as the game (DUB-38).
+  const partyTakes = usePartyTakes(platform.player, live && !!player.recording);
+  // The mic is open in a lobby, yours or one you joined (DUB-36: Microphone sits in every lobby).
+  const hostingNow = inSession(lobby?.status);
+  const micOn = place === "settings" || (place === "lobby" && (playing || solo || hostingNow)) || setup || profile === null;
   const mic = useMic(micOn ? platform.mic : undefined, (r) => platform.player?.setMicReady(r), platform.micChoice);
 
-  // Where to host (DUB-22); remembered on this computer.
-  const [hostMode, setHostMode] = useState<Hosting>(() => platform.hosting?.load() ?? "alone");
+  // Where to host (DUB-22); remembered on this computer. Singleplayer has its own card now (DUB-36).
+  const [hostMode, setHostMode] = useState<Where>(() => (platform.hosting?.load() === "local" ? "local" : "online"));
   // Who plays what (DUB-9): the host session keeps it, before and during a party.
   const castTo = platform.host;
   const onCast = useCallback((c: CastCharacter[], project?: string) => void castTo?.setCast?.(c, project), [castTo]);
@@ -73,6 +86,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [leavingRecord, setLeavingRecord] = useState<Place | null>(null);
   // Leaving by the title bar's Back or Forward: asked first, then history moves (DUB-28).
   const byBack = useRef<"back" | "forward" | null>(null);
+  // The last save of the relay and link base, so hosting starts after it (DUB-37).
+  const saving = useRef<Promise<unknown> | null>(null);
   const leftRecord = useRef(false);
   // Where Settings' Back goes.
   const [before, setBefore] = useState<Place>("projects");
@@ -91,21 +106,35 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   useEffect(() => {
     if (profile) document.documentElement.style.colorScheme = SCHEME[profile.theme];
   }, [profile]);
+  // The party is over: the lobby says so.
   useEffect(() => {
-    if (player.status === "joined") setPlace((p) => (p === "join" ? "lobby" : p));
+    if (player.status === "ended") setPlace((p) => (p === "record" || p === "dub" ? "lobby" : p));
   }, [player.status]);
 
   const save = async (d: ProfileDraft) => setProfile(await platform.profile.save(d));
 
-  // A player goes to Record when the host starts recording (Jakub, 17 Dec 17:13: "nothing happens for the browser guy").
-  const playerStarted = player.status === "joined" && !!player.recording;
+  // In-app updates (DUB-37): asked once per start, after the setup wizard.
+  const [update, setUpdate] = useState<UpdateOffer | null>(null);
+  const checked = useRef(false);
+  const settled = !!profile && !setup;
+  useEffect(() => {
+    if (!settled || checked.current || !platform.updates) return;
+    checked.current = true;
+    platform.updates.check().then(setUpdate, () => {});
+  }, [settled, platform.updates]);
+
+  // A player goes to Progress when the host starts recording (Jakub, 17 Dec 17:13: "nothing happens for the browser guy";
+  // 18 Dec 12:52: "should also start in it").
+  const playerStarted = inLobby(player) && live && !!player.recording;
   useEffect(() => { if (playerStarted) setPlace("record"); }, [playerStarted]);
   // And to Result once the dubbed video starts coming (Jakub, 17 Dec 20:57: "the players do not see the final result").
-  const resultComing = useGameOver(inLobby(player) && isLive(player.status) && !!player.recording, inLobby(player) && isLive(player.status) && !!player.result);
-  useEffect(() => { if (resultComing) setPlace("result"); }, [resultComing]);
+  // Leaving the party isn't the game ending (found in DUB-36: Leave the party during recording opened Result).
+  const resultComing = useGameOver(inLobby(player) && isLive(player.status) && !!player.recording, inLobby(player) && isLive(player.status) && !!player.result) && player.status !== "idle";
+  useEffect(() => { if (resultComing && live) setPlace("result"); }, [resultComing, live]);
 
   // The party's script, for the host's Progress page (DUB-12).
   const recordingNow = !!lobby?.recording && inSession(lobby?.status);
+  useForgetGame(recordingNow || playerStarted, place === "record" || place === "dub", nav.forget);
   const [partyScript, setPartyScript] = useState<Script | null>(null);
   useEffect(() => {
     if (!recordingNow || !partyProject || !platform.projects) return;
@@ -135,31 +164,36 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       mic={platform.mic ? mic : undefined} projects={platform.projects} picker={platform.picker} speech={platform.speech} />;
   }
 
-  // Hosting starts only when asked (Generate a code), not on opening the page (Jakub, 16 Dec).
+  // Host party on the Host card (DUB-36): the lobby opens at once and says when the code comes.
+  // A new relay or link base is saved first, or the host reads the old one (Jakub, 18 Dec 03:56: "copy link doesnt
+  // take into account browser link base").
   const host = (relayUrl: string) => {
-    void platform.host?.start(relayUrl);
+    setSolo(false);
+    const start = () => void platform.host?.start(relayUrl);
+    if (saving.current) void saving.current.then(start);
+    else start();
     setPlace("lobby");
   };
-  const moveTo = (h: Hosting) => {
-    // The party is left when hosting moves elsewhere (DUB-25).
-    if (h !== hostMode && inSession(lobby?.status)) void platform.host?.leave?.();
+  const pickWhere = (h: Where) => {
     setHostMode(h);
-    platform.hosting?.save(h);
+    platform.hosting?.save(h as Hosting);
   };
-  // Closing the lobby, or hosting elsewhere, with people in it warns first (Jakub, 17 Dec 21:27).
-  const closeOr = (to: Hosting | null, now: () => void) => {
+  // Closing the lobby with people in it warns first (Jakub, 17 Dec 21:27).
+  const closeLobby = () => {
     const who = (lobby?.players ?? []).filter((p) => p.connected).map((p) => p.name);
-    if (inSession(lobby?.status) && who.length) setClosing({ to, who: who.length === 1 ? who[0] : `${who.slice(0, -1).join(", ")} and ${who[who.length - 1]}` });
-    else now();
+    if (inSession(lobby?.status) && who.length) setClosing({ to: null, who: who.length === 1 ? who[0] : `${who.slice(0, -1).join(", ")} and ${who[who.length - 1]}` });
+    else void platform.host?.leave?.();
   };
-  const pickMode = (h: Hosting) => { if (h === hostMode) return; closeOr(h, () => moveTo(h)); };
-  const closeLobby = () => closeOr(null, () => void platform.host?.leave?.());
-  const keepRelay = (relayUrl: string, webUrl: string) => void save({ name: profile.name, relayUrl, webUrl, theme: profile.theme }).catch(() => {});
-  const hostingProps = platform.hosting
-    ? { hosting: hostMode, onHosting: pickMode, onClose: platform.host?.leave ? closeLobby : undefined, server: platform.server ? serverStatus : undefined, onOpenServer: platform.server ? () => go("server") : undefined,
-        defaultRelay: platform.defaultRelay, onRelay: keepRelay }
-    : { onRelay: keepRelay };
-  const hosting = lobby && lobby.status !== "idle" ? lobby : null;
+  const keepRelay = (relayUrl: string, webUrl: string) => {
+    const p: Promise<unknown> = save({ name: profile.name, relayUrl, webUrl, theme: profile.theme }).catch(() => {}).finally(() => { if (saving.current === p) saving.current = null; });
+    saving.current = p;
+  };
+  // Name in the lobby (DUB-36): the party hears it first; outside a party it is just saved.
+  const renameHost = (name: string) => {
+    if (inSession(lobby?.status) && platform.host?.rename) void platform.host.rename(name);
+    else { void platform.host?.rename?.(name); void save({ name, relayUrl: profile.relayUrl, webUrl: profile.webUrl, theme: profile.theme }).catch(() => {}); }
+  };
+  const hosting = lobby && inSession(lobby.status) ? lobby : null;
   const party = live ? player.code : hosting?.code ?? null;
   // A local party's code is the relay's own: nobody needs it (DUB-31).
   const partyName = party !== null && !live && hostMode === "local" ? "" : party;
@@ -176,39 +210,62 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const partyRecording = !!hosting?.recording && inSession(hosting?.status);
   const playerRecording = playing && live && !!player.recording;
   const partyResult = (partyRecording || ended) && inSession(hosting?.status);
+  // Who played whom and their takes, for the stats on Export (DUB-36).
+  const castTakes = (partyScript?.characters ?? []).map((c) => {
+    const part = hosting?.cast?.find((x) => x.id === c.id);
+    const playedBy = part?.part.kind === "host" ? profile.name : part?.part.kind === "player" ? part.part.name : null;
+    return { name: c.name, colour: c.colour, playedBy, takes: part?.takes ?? 0 };
+  });
   const startRecording = platform.host?.startRecording ? () => fresh(partyProject, () => { void platform.host!.startRecording!(); setEnded(false); setDubbing(null); setPlace("record"); }) : undefined;
   const recordOwn = async () => {
     const p = (await platform.projects?.list())?.find((x) => x.id === partyProject);
-    if (p) setDubbing(p);
+    if (p) { setDubbing(p); setPlace("dub"); }
   };
+  // Finish goes back to Progress; Back from there then goes where it did before.
+  const toProgress = () => (nav.previous === "record" ? nav.back() : setPlace("record"));
+  const ownRecord = platform.projects && platform.takes && platform.mic && dubbing
+    ? <RecordScreen key={dubbing.id} party={partyRecording} project={dubbing} projects={partyRecording && hostsOwn ? hostsOwn : platform.projects} takes={platform.takes} mic={platform.mic}
+        deviceId={platform.micChoice?.load() ?? null} onMic={(id) => platform.micChoice?.save(id)} onDone={() => { if (partyRecording) toProgress(); else go(platform.exporter ? "result" : "lobby", true); }} onSettings={() => go("settings")} />
+    : null;
 
   let content;
   switch (place) {
-    case "lobby":
-      // A party you're in comes first; your own lobby beats one you joined that has ended.
+    case "lobby": {
+      // Play (DUB-36): a party you're in comes first; then your own lobby, Singleplayer, or the three cards.
+      const lobbyCommon = { clipboard: platform.clipboard, onRemove: (peer: number) => void platform.host?.remove(peer), projects: platform.projects,
+        project: partyProject, onProject: setPartyProject, mic: platform.mic ? mic : undefined, ...castProps };
       content = playing && (live || !hosting)
-        ? <PlayerLobby view={player} mic={mic} onAgain={() => setPlace("join")} onLeave={() => { void platform.player?.leave(); setPlace("join"); }} />
+        ? <PlayerLobby view={player} mic={mic} address={player.code ? undefined : platform.joinServer?.load() ?? undefined}
+            onAgain={() => setLeftEnded(true)} onRecord={() => go("dub")} onLeave={() => { void platform.player?.leave(); }}
+            onRename={platform.player?.rename ? (n) => void platform.player!.rename!(n) : undefined} />
         : hosting
-          ? <LobbyScreen view={hosting} profile={profile} clipboard={platform.clipboard} onHost={host}
-              onRemove={(peer) => void platform.host?.remove(peer)}
-              projects={platform.projects} project={partyProject} onProject={setPartyProject} onDubAlone={dubAlone} onStartRecording={startRecording} {...hostingProps} {...castProps}
-              onNewCode={platform.host?.newCode ? (url) => void platform.host!.newCode!(url) : undefined} />
-          : <LobbyScreen view={{ status: "idle", code: null, joinLink: null, players: [] }} profile={profile} clipboard={platform.clipboard} onHost={host}
-              onRemove={() => {}}
-              projects={platform.projects} project={partyProject} onProject={setPartyProject} onDubAlone={dubAlone} {...hostingProps} {...castProps} />;
+          ? <LobbyScreen view={hosting} mode={hostMode} name={hosting.name || profile.name} {...lobbyCommon}
+              server={serverStatus} onOpenServer={platform.server ? () => go("server") : undefined} onClose={closeLobby}
+              onStartRecording={startRecording} onRename={renameHost} nameError={hosting.renameError} />
+          : solo
+            ? <LobbyScreen view={{ status: "idle", code: null, joinLink: null, players: [] }} mode="solo" name={profile.name} {...lobbyCommon}
+                onClose={() => setSolo(false)} onDubAlone={dubAlone} onRename={renameHost} />
+            : <PlayScreen profile={profile} clipboard={platform.clipboard} hostWhere={hostMode} onHostWhere={pickWhere} defaultRelay={platform.defaultRelay}
+                server={platform.server ? serverStatus : undefined} onOpenServer={platform.server ? () => go("server") : undefined}
+                hostView={lobby} onHost={host} onRelay={keepRelay}
+                player={player} join={{ initial: platform.joinServer?.load() || profile.relayUrl || online || "", online }}
+                onJoin={platform.player ? (code, name, server) => { platform.joinServer?.save(server); void platform.player!.join(code, name, server); } : undefined}
+                onSolo={dubAlone ? () => setSolo(true) : undefined} />;
       break;
+    }
     case "record":
-      content = playerRecording && platform.player && platform.mic
-        ? <PartyRecord player={platform.player} code={player.code} mic={platform.mic} deviceId={platform.micChoice?.load() ?? null}
-            onDone={() => go("lobby")} onSettings={() => go("settings")} />
-        : partyRecording && !dubbing
+      content = playerRecording
+        ? <PlayerProgress view={player} onRecord={() => go("dub")} />
+        : partyRecording
         ? <SessionScreen view={hosting!} script={partyScript} hostName={profile.name} onRecord={() => void recordOwn()}
             onEnd={platform.exporter ? () => { void platform.host?.endRecording?.(); setEnded(true); go("result", true); } : undefined} />
-        : dubbing && platform.projects && platform.takes && platform.mic
-        ? <RecordScreen key={dubbing.id} project={dubbing} projects={partyRecording && hostsOwn ? hostsOwn : platform.projects} takes={platform.takes} mic={platform.mic}
-            deviceId={platform.micChoice?.load() ?? null} onDone={() => { if (partyRecording) setDubbing(null); else go(platform.exporter ? "result" : "lobby", true); }} onSettings={() => go("settings")}
-            />
-        : null;
+        : ownRecord;
+      break;
+    case "dub":
+      content = playerRecording && platform.player && platform.mic
+        ? <PartyRecord player={platform.player} takes={partyTakes} code={player.code} mic={platform.mic} deviceId={platform.micChoice?.load() ?? null} onMic={(id) => platform.micChoice?.save(id)}
+            onDone={toProgress} onSettings={() => go("settings")} />
+        : ownRecord;
       break;
     case "result": {
       if (playing && live && platform.player) {
@@ -220,7 +277,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       const id = partyResult ? partyProject : dubbing?.id ?? null;
       content = id && platform.exporter
         ? <ExportScreen key={id} project={id} exporter={platform.exporter} picker={platform.picker} sharing={partyResult && (hosting?.players.length ?? 0) > 0}
-            onLobby={() => go("lobby", true)} />
+            onLobby={() => go("lobby", true)} cast={partyResult ? castTakes : undefined} />
         : null;
       break;
     }
@@ -230,16 +287,11 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         ? <main className="main"><LocalServerScreen server={platform.server} clipboard={platform.clipboard} status={serverStatus} setStatus={setServerStatus}
             refresh={refreshServer} // Stopping the server under an empty party leaves the party first (DUB-25).
             onStopping={async () => { if (hostMode === "local" && inSession(lobby?.status)) await platform.host?.leave?.(); }}
-            // Starting the server makes a code on it, unless a party is already running (DUB-25).
-            onStarted={(s) => { if (inSession(lobby?.status) || live || !platform.host) return; pickMode("local"); void platform.host.start(localUrl(s)); }} /></main>
+            // Starting the server makes a lobby on it, unless a party is already running (DUB-25).
+            onStarted={(s) => { if (inSession(lobby?.status) || live || solo || !platform.host) return; pickWhere("local"); void platform.host.start(localUrl(s)); }} /></main>
         : null;
       break;
-    case "join":
-      content = <JoinScreen code={player.status === "refused" ? player.code : ""} name={profile.name} view={player} mic={mic}
-        server={{ initial: platform.joinServer?.load() || profile.relayUrl || online || "", online }}
-        onJoin={(code, name, server) => { if (server) platform.joinServer?.save(server); void platform.player?.join(code, name, server); }} />;
-      break;
-    case "settings": content = <main className="main"><SettingsView onBack={() => go(before)} backTo={PLACE_NAMES[before] ?? "Projects"} profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onDirty={onDirty} projects={platform.projects} picker={platform.picker} speech={platform.speech} onSetup={() => setSetup(true)} /></main>; break;
+    case "settings": content = <main className="main"><SettingsView onBack={() => go(before)} backTo={before === "lobby" && !party ? "Play" : PLACE_NAMES[before] ?? "Projects"} profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onDirty={onDirty} projects={platform.projects} picker={platform.picker} speech={platform.speech} onSetup={() => setSetup(true)} /></main>; break;
     default: content = editing && platform.projects
       ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} onDirty={onDirty} />
       : <main className="main"><ProjectsView projects={platform.projects} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}
@@ -250,14 +302,16 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const goNow = (p: Place) => {
     setEditing(null);
     if (p === "settings" && place !== "settings") setBefore(place);
-    setPlace(p === "host" || (p === "record" && !recordShows) ? "lobby" : p);
+    setPlace(p === "play" || (p === "record" && !recordShows) || (p === "dub" && !dubShows) ? "lobby" : p);
   };
   // What leaving Record ends (DUB-26): your party's recording, the party you play in, or dubbing alone.
-  const recordEnds = place !== "record" ? null : playerRecording ? "player" : partyRecording ? "host" : dubbing ? "alone" : null;
+  const recordEnds = place !== "record" && place !== "dub" ? null : playerRecording ? "player" : partyRecording ? "host" : dubbing ? "alone" : null;
   // Settings or the editor with unsaved changes asks before you leave; so does Record (DUB-26).
+  // Between Progress, dubbing and Result it doesn't; nor does a player looking into the lobby.
+  const endsIt = (p: Place) => !!recordEnds && p !== "record" && p !== "dub" && p !== "result" && !(recordEnds === "player" && p === "lobby");
   const go = (p: Place, done = false) => {
     if (leftRecord.current) { leftRecord.current = false; return goNow(p); }
-    if (recordEnds && !done && p !== "record" && p !== "result") return setLeavingRecord(p);
+    if (endsIt(p) && !done) return setLeavingRecord(p);
     return (place === "settings" || editing) && unsaved && (p !== place || editing) ? setLeavingTo(p) : goNow(p);
   };
   const leaveRecord = () => {
@@ -271,11 +325,12 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // Back and Forward ask first where leaving does (Record, unsaved changes), then move in history.
   // Record has nothing to show once its recording is over: Forward skips it, and history landing there goes to Host a party.
   const recordShows = !!dubbing || partyRecording || playerRecording;
-  const next = nav.next === "record" && !recordShows ? null : nav.next;
+  const dubShows = playerRecording || (partyRecording && !!dubbing);
+  const next = (nav.next === "record" && !recordShows) || (nav.next === "dub" && !dubShows) ? null : nav.next;
   const step = (dir: "back" | "forward") => {
     const v = dir === "back" ? nav.previous : nav.next;
     const to = v?.startsWith("edit:") ? "projects" : v as Place | null;
-    if (recordEnds && to && to !== "result") { byBack.current = dir; setLeavingRecord(to); }
+    if (to && endsIt(to)) { byBack.current = dir; setLeavingRecord(to); }
     else if ((place === "settings" || editing) && unsaved && to) { byBack.current = dir; setLeavingTo(to); }
     else if (dir === "back") nav.back(); else nav.forward();
   };
@@ -287,6 +342,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     player: { title: "Leave the party?", text: "The recording is still going on. You leave it and the party.", yes: "Leave the party" },
   } as const;
   goRef.current = go;
+  // An update waits until nothing is going on: no party, no recording, nothing being edited (DUB-37).
+  const busy = live || inSession(lobby?.status) || place === "record" || place === "dub" || !!editing || unsaved || !!closing || !!leavingTo || !!leavingRecord;
   // The window's Close asks too (B2).
   const w = platform.window;
   const frame = w && {
@@ -299,15 +356,14 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     <Shell title={place === "lobby" && party ? (partyName ? `Lobby ${partyName}` : "Lobby") : place === "projects" && editing ? editing.name : place === "record" && !party ? "Dub alone" : ""} window={{ ...platform, window: frame }} onBack={nav.canBack ? () => step("back") : undefined} backTo={viewName(nav.previous)}
       onForward={next ? () => step("forward") : undefined} forwardTo={viewName(next)}
       // Your lobby before a party is Host a party's page (B10).
-      sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "result") && !party ? "host" : place} go={go} party={partyName} server={!!platform.server} serverOn={!!serverStatus?.running}
+      sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "dub" || place === "result") && !party ? "play" : place} go={go} party={partyName} server={!!platform.server} serverOn={!!serverStatus?.running}
         recording={partyRecording || playerRecording}
         result={(!!platform.exporter && (partyResult || (!party && !!dubbing))) || resultComing}
-        // One party at a time (DUB-18): no hosting while in someone's party, no joining while hosting.
-        off={{ ...(live ? { host: "Leave the party you joined first" } : {}), ...(inSession(lobby?.status) ? { join: "You're hosting a party" } : {}) }} />}>
+        />}>
       {content}
       {closing && (
         <ConfirmDialog title="Close the lobby?" yes="Close the lobby" no="Cancel" onNo={() => setClosing(null)}
-          onYes={() => { const c = closing; setClosing(null); if (c.to) moveTo(c.to); else void platform.host?.leave?.(); }}>
+          onYes={() => { setClosing(null); void platform.host?.leave?.(); }}>
           {closing.who} will be disconnected.
         </ConfirmDialog>
       )}
@@ -315,6 +371,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         <ConfirmDialog title={RECORD_ENDS[recordEnds].title} yes={RECORD_ENDS[recordEnds].yes} no="Cancel" onYes={leaveRecord} onNo={() => { byBack.current = null; setLeavingRecord(null); }}>
           {RECORD_ENDS[recordEnds].text}
         </ConfirmDialog>
+      )}
+      {update && platform.updates && !busy && (
+        <UpdateDialog offer={update} updates={platform.updates} onClose={() => setUpdate(null)} />
       )}
       {leavingTo && (
         <LeaveDialog onStay={() => { byBack.current = null; setLeavingTo(null); }}
@@ -331,7 +390,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
 
 /** What Back's hover calls the view it goes to (DUB-28). */
 function backName(p: Place, party: boolean): string {
-  const names: Record<Place, string> = { projects: "Projects", videos: "Dubbed videos", host: "Host a party", lobby: party ? "Lobby" : "Host a party", join: "Join a party", server: "Local server", settings: "Settings", record: "Record", result: "Result" };
+  const names: Record<Place, string> = { play: "Play", projects: "Projects", videos: "Dubbed videos", lobby: party ? "Lobby" : "Play", server: "Local server", settings: "Settings", record: party ? "Progress" : "Record", dub: "Record", result: "Result" };
   return names[p];
 }
 
@@ -348,37 +407,53 @@ function Shell({ title, window, onBack, backTo, onForward, forwardTo, sidebar, c
   );
 }
 
+/** When a party's game ends, Back no longer leads into it (Jakub, 18 Dec 12:52). Waits until its screens are left. */
+function useForgetGame(recording: boolean, inGame: boolean, forget: () => void) {
+  const played = useRef(false);
+  useEffect(() => {
+    if (recording) played.current = true;
+    else if (played.current && !inGame) { played.current = false; forget(); }
+  }, [recording, inGame, forget]);
+}
+
 /** Browser player: Join a party, then the lobby. */
 function BrowserApp({ platform }: { platform: Platform }) {
   const { player: port, names } = platform;
   const view = usePlayer(port);
   const mic = useMic(platform.mic, (r) => port?.setMicReady(r), platform.micChoice);
-  const [screen, setScreen] = useState<"join" | "lobby" | "record" | "result">("join");
-  useEffect(() => { if (view.status === "joined") setScreen("lobby"); }, [view.status]);
-  // Record opens when the host starts recording (Jakub, 17 Dec 17:13: "nothing happens for the browser guy").
-  const recording = view.status === "joined" && !!view.recording;
+  const [screen, setScreen] = useState<"join" | "lobby" | "record" | "dub" | "result">("join");
+  // Coming back after a short drop stays where you were (DUB-38).
+  useEffect(() => { if (view.status === "joined") setScreen((s) => (s === "join" ? "lobby" : s)); }, [view.status]);
+  // Progress opens when the host starts recording (Jakub, 17 Dec 17:13: "nothing happens for the browser guy").
+  const recording = inLobby(view) && isLive(view.status) && !!view.recording;
+  const takes = usePartyTakes(port, recording);
   useEffect(() => { if (recording) setScreen("record"); }, [recording]);
   // Result opens once the dubbed video starts coming (Jakub, 17 Dec 20:57).
   const resultComing = useGameOver(recording, view.status === "joined" && !!view.result);
   useEffect(() => { if (resultComing) setScreen("result"); }, [resultComing]);
   const nav = useBackNav(screen, setScreen);
+  useForgetGame(recording, screen === "record" || screen === "dub", nav.forget);
   const joining = screen === "join" || !inLobby(view);
-  const recordNow = !joining && screen === "record" && recording && port && platform.mic;
+  const progressNow = !joining && screen === "record" && recording;
+  const recordNow = !joining && screen === "dub" && recording && port && platform.mic;
   const resultNow = !joining && screen === "result" && resultComing && port;
 
   return (
-    <Shell title={joining ? "Join a party" : recordNow ? "Record" : resultNow ? "Result" : view.code ? `Lobby ${view.code}` : "Lobby"} window={platform} onBack={nav.canBack ? nav.back : undefined}
-      sidebar={<Sidebar current={joining ? "join" : recordNow ? "record" : resultNow ? "result" : "lobby"} go={(p) => { if (p === "lobby" || p === "record" || p === "result") setScreen(p); }}
+    <Shell title={joining ? "Join a party" : progressNow ? "Progress" : recordNow ? "Record" : resultNow ? "Result" : view.code ? `Lobby ${view.code}` : "Lobby"} window={platform} onBack={nav.canBack ? nav.back : undefined}
+      sidebar={joining ? null : <Sidebar current={progressNow || recordNow ? "record" : resultNow ? "result" : "lobby"} go={(p) => { if (p === "lobby" || p === "record" || p === "result") setScreen(p); }}
         party={joining || !isLive(view.status) ? null : view.code} library={false} recording={recording} result={resultComing} />}>
       {resultNow
         ? <ResultScreen view={view} player={port} onLobby={() => setScreen("lobby")} />
+        : progressNow
+        ? <PlayerProgress view={view} onRecord={() => setScreen("dub")} />
         : recordNow
-        ? <PartyRecord player={port} code={view.code} mic={platform.mic!} deviceId={platform.micChoice?.load() ?? null}
-            onDone={() => setScreen("lobby")} onSettings={() => setScreen("lobby")} />
+        ? <PartyRecord player={port} takes={takes} code={view.code} mic={platform.mic!} deviceId={platform.micChoice?.load() ?? null} onMic={(id) => platform.micChoice?.save(id)}
+            onDone={() => (nav.previous === "record" ? nav.back() : setScreen("record"))} onSettings={() => setScreen("lobby")} />
         : joining
         ? <JoinScreen code={view.code || (platform.joinCode ?? "")} name={view.name || (names?.load() ?? "")} view={view} mic={mic} local={platform.localServer}
             onJoin={(code, name, server) => { names?.save(name); void port?.join(code, name, server); }} />
-        : <PlayerLobby view={view} mic={mic} onAgain={() => setScreen("join")} onLeave={() => { void port?.leave(); setScreen("join"); }} />}
+        : <PlayerLobby view={view} mic={mic} onAgain={() => setScreen("join")} onRecord={() => setScreen("dub")} onLeave={() => { void port?.leave(); setScreen("join"); }}
+            onRename={port?.rename ? (n) => { names?.save(n); void port.rename!(n); } : undefined} />}
     </Shell>
   );
 }

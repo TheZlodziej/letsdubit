@@ -15,6 +15,7 @@ import { peaks } from "../../client/ui/src/features/record/peaks";
 import type { Project, Script } from "../../client/ui/src/ports";
 import { desktop, desktopPlayer, FakeMic, FakeProjects, FakeTakes, hostingDesktop, JAKUB } from "./fakes/platform";
 import { choose, optionsOf } from "./fakes/select";
+import { hostParty, startSolo } from "./fakes/play";
 
 const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
 const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Date.now(), state: "ready", percent: null };
@@ -247,7 +248,7 @@ describe("Leaving Record (DUB-26)", () => {
     d.projects.rows = [PILOT];
     d.projects.scripts.p = SCRIPT;
     render(<App platform={{ ...d.platform, takes: p.takes, mic: p.mic }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await startSolo();
     await choose(() => screen.getByLabelText("Project"), "p");
     const go = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(go.disabled).toBe(false));
@@ -283,7 +284,7 @@ describe("Leaving Record (DUB-26)", () => {
     d.projects.rows = [PILOT];
     d.projects.scripts.p = SCRIPT;
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: null, players: [] });
     await choose(() => screen.getByLabelText("Project"), "p");
     await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [{ peer: 1, name: "Ola", device: "desktop", connected: true, micReady: true }], cast: [
@@ -306,10 +307,10 @@ describe("Leaving Record (DUB-26)", () => {
     const d = desktopPlayer();
     d.player.clipFiles = [{ line: { id: "2", character: "v", startMs: 2000, endMs: 3000, text: "Go" }, leadMs: 2000, url: "asset://clips/2.mp4" }];
     render(<App platform={d.platform} />);
-    await screen.findByRole("link", { name: "Join a party" });
-    act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Jakub", me: 1, hostName: "Marek", people: [], recording: true }));
-    await waitFor(() => expect(screen.getByRole("link", { name: "Record" }).getAttribute("aria-disabled")).toBeNull());
-    fireEvent.click(screen.getByRole("link", { name: "Record" }));
+    await screen.findByRole("link", { name: "Play" });
+    act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Jakub", me: 1, hostName: "Marek", people: [], recording: true, roles: [{ name: "Vela", colour: "#A98BFF", lines: 1, playedBy: "Jakub" }] }));
+    // Progress first (Jakub, 18 Dec 12:52, DUB-38).
+    fireEvent.click(await screen.findByRole("button", { name: "Record your lines" }));
     await screen.findAllByText("Go");
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     const ask = screen.getByRole("alertdialog", { name: "Leave the party?" });

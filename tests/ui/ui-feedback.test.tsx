@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { App } from "../../client/ui/src/App";
 import { browser, desktopPlayer } from "./fakes/platform";
 import { choose, optionsOf } from "./fakes/select";
+import { hostParty } from "./fakes/play";
 
 const PLAYERS = [
   { peer: 1, name: "Ola", device: "browser" as const, connected: true, micReady: true },
@@ -12,8 +13,7 @@ const PLAYERS = [
 async function hosting() {
   const d = desktopPlayer();
   render(<App platform={d.platform} />);
-  fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-  act(() => d.host.emit({ status: "open", code: "KXR-428", joinLink: "https://dub.example.net/j/KXR-428", players: PLAYERS }));
+  await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: "https://dub.example.net/j/KXR-428", players: PLAYERS });
   await screen.findByText("KXR-428", { selector: "#code" });
   return d;
 }
@@ -21,7 +21,7 @@ async function hosting() {
 describe("host lobby", () => {
   it("puts the lobby information in a right side panel, after the cast", async () => {
     await hosting();
-    const side = screen.getByRole("complementary", { name: "Lobby" });
+    const side = screen.getByRole("complementary", { name: "Party" });
     const cast = screen.getByRole("main");
     expect(cast.compareDocumentPosition(side) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(side).getByText("KXR-428")).toBeTruthy();
@@ -31,7 +31,7 @@ describe("host lobby", () => {
   it("shows no status words for people, and no printed URL", async () => {
     await hosting();
     // The party's own connection shows in the panel's header (DUB-22); people rows have no status words.
-    const rows = [...screen.getByRole("complementary", { name: "Lobby" }).querySelectorAll(".person")].map((r) => r.textContent).join(" ");
+    const rows = [...screen.getByRole("complementary", { name: "Party" }).querySelectorAll(".person")].map((r) => r.textContent).join(" ");
     for (const word of ["Mic ready", "Connected", "Disconnected", "Ready"]) expect(rows, word).not.toContain(word);
     expect(screen.queryByText(/dub\.example\.net/)).toBeNull();
     expect(screen.getByRole("button", { name: "Copy browser link" })).toBeTruthy();
@@ -52,7 +52,7 @@ describe("player lobby", () => {
     await waitFor(() => expect((screen.getByRole("button", { name: "Join party" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Join party" }));
     act(() => b.player.emit({ status: "joined", me: 1, hostName: "Jakub", people: PLAYERS }));
-    const side = await screen.findByRole("complementary", { name: "Lobby" });
+    const side = await screen.findByRole("complementary", { name: "Party" });
     expect(within(side).getByText("Ola (you)")).toBeTruthy();
     expect(within(side).queryByText("Mic ready")).toBeNull();
     expect(screen.queryByRole("button", { name: /Remove/ })).toBeNull();
@@ -60,11 +60,12 @@ describe("player lobby", () => {
 });
 
 describe("Join a party in the browser", () => {
-  it("uses the app layout with a panel header, not the split screen", async () => {
+  // DUB-35 (Jakub, 18 Dec) brings back the split screen, like the setup wizard, without a sidebar.
+  it("uses the setup wizard's split screen, without a sidebar", async () => {
     render(<App platform={browser("KXR-428").platform} />);
     expect(await screen.findByRole("heading", { name: "Join a party" })).toBeTruthy();
-    expect(screen.getByRole("navigation", { name: "App" })).toBeTruthy();
-    expect(document.querySelector(".split")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "App" })).toBeNull();
+    expect(document.querySelector(".split")).toBeTruthy();
   });
 
   it("keeps the microphone the player picked", async () => {
@@ -87,7 +88,9 @@ describe("Settings", () => {
     await choose(() => screen.getByLabelText("Microphone"), "built-in");
     await waitFor(() => expect(d.micChoice.id).toBe("built-in"));
 
-    fireEvent.click(screen.getByRole("link", { name: "Join a party" }));
+    // The lobby's Microphone opens it (DUB-36: no mic on the Join card).
+    act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Jakub", me: 1, hostName: "Ola", people: [] }));
+    fireEvent.click(screen.getByRole("link", { name: "Play" }));
     await waitFor(() => expect(d.mic.opened.at(-1)).toBe("built-in"));
   });
 });

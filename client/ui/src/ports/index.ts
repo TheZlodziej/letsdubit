@@ -48,10 +48,16 @@ export interface LobbyView {
   joinLink: string | null;
   players: Player[];
   /** Who plays each character of the picked project (DUB-9). */
-  cast?: { id: string; part: CastPart; clips?: ClipCount; kept?: number }[];
+  cast?: { id: string; part: CastPart; clips?: ClipCount; kept?: number; takes?: number }[];
   /** Recording has started (DUB-12). */
   recording?: boolean;
+  /** The host's name in the party, and a new one the server refused (DUB-36). */
+  name?: string;
+  renameError?: NameError | null;
 }
+
+/** Why a new name in the lobby was refused (DUB-36): the same words as a refused join. */
+export type NameError = "name_taken" | "name_invalid";
 
 /** Who voices a character (DUB-9). Players are named, so a rejoin keeps them. */
 export type CastPart = { kind: "nobody" } | { kind: "host" } | { kind: "player"; name: string } | { kind: "original" };
@@ -63,7 +69,7 @@ export interface ClipCount { sent: number; failed: number; total: number }
 export interface CastCharacter { id: string; name: string; colour: string; lines: number }
 
 /** A character as players see it; playedBy is a name, or null for nobody or the original voice. */
-export interface Role { name: string; colour: string; lines: number; playedBy: string | null; kept?: number }
+export interface Role { name: string; colour: string; lines: number; playedBy: string | null; kept?: number; takes?: number }
 
 /** A clip the host sent: its line, where the line starts in it, and where to play it from (DUB-10). */
 export interface ClipFile { line: { id: string; character: string; startMs: number; endMs: number; text: string }; leadMs: number; url: string }
@@ -85,6 +91,8 @@ export interface HostPort {
   endRecording?(): Promise<void>;
   /** Leaves the party; nobody was in it (DUB-25). */
   leave?(): Promise<void>;
+  /** A new name in the party and for the next one (DUB-36). */
+  rename?(name: string): Promise<void>;
   /** Leaves the party and hosts it again on this server, with a new code (DUB-25). */
   newCode?(relayUrl: string): Promise<void>;
   /** Calls back now and on every change; returns an unsubscribe function. */
@@ -132,6 +140,9 @@ export interface PlayerView {
   recording?: boolean;
   /** The dubbed video on its way: pieces in, of how many (DUB-14). */
   result?: { got: number; of: number } | null;
+  /** The host's project, "" until one is picked; a new name the server refused (DUB-36). */
+  project?: string;
+  renameError?: NameError | null;
 }
 
 /** The dubbed video and its subtitles, as the player has them (DUB-14); sizes in bytes. */
@@ -143,12 +154,14 @@ export interface PlayerPort {
   /** `server`: the party server's address (desktop, DUB-24); the browser's page knows its own. */
   join(code: string, name: string, server?: string): Promise<void>;
   leave(): Promise<void>;
+  /** A new name in the party (DUB-36). */
+  rename?(name: string): Promise<void>;
   /** Tells the host whether this player's mic works. */
   setMicReady(ready: boolean): void;
   /** The clips the host sent this party (DUB-10). */
   clips?(): Promise<ClipFile[]>;
   /** Sends a kept take to the host; it starts at `startMs` in the video (DUB-12). */
-  sendTake?(line: string, startMs: number, recording: Recording): Promise<void>;
+  sendTake?(line: string, startMs: number, recording: Recording, tries?: number): Promise<void>;
   /** The dubbed video the host sent, once it is all in (DUB-14). */
   result?(): Promise<ResultFiles | null>;
   /** Saves a copy of the zip where the player keeps videos; answers with the file. */
@@ -529,6 +542,24 @@ export interface LocalServerPort {
   clearLogs(): Promise<void>;
 }
 
+/** A newer version of the desktop app on its release, and the version running now (DUB-37). */
+export interface UpdateOffer {
+  version: string;
+  current: string;
+  /** The release's page, to download it by hand (Jakub, 19 Dec); absent when unknown. */
+  page?: string;
+}
+
+/** In-app updates (DUB-37): desktop release builds only. */
+export interface UpdatesPort {
+  /** A newer version, or null: none, no network, or a build that doesn't update. Never rejects. */
+  check(): Promise<UpdateOffer | null>;
+  /** Downloads it, checks its signature, installs it and restarts the app; progress in whole percent. Rejects with why. */
+  install(progress: (percent: number) => void): Promise<void>;
+  /** Opens the release's page in the browser. */
+  openPage(): void;
+}
+
 export interface Platform {
   device: Device;
   /** Browser: the local server the page was opened for (?server=…): its one party is joined without a code (DUB-31). */
@@ -552,6 +583,7 @@ export interface Platform {
   hosting?: HostingChoice;
   joinServer?: JoinServerStore;
   server?: LocalServerPort;
+  updates?: UpdatesPort;
   /** The Online relay the deployment ships with ("" when none). */
   defaultRelay?: () => Promise<string>;
   /** The relay a browser uses (desktop takes it from the profile). */

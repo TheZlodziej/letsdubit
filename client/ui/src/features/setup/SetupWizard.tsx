@@ -4,7 +4,7 @@ import { TitleBar } from "../../components/TitleBar";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { checkName, nameMessage } from "../profile/rules";
 import { FolderField, ThemeField } from "../settings/fields";
-import { MicField } from "../join/JoinScreen";
+import { MicField } from "../player/MicPanel";
 import { SpeechModel } from "../speech/SpeechModel";
 import type { Mic } from "../player";
 import art from "../../components/split-art.svg?raw";
@@ -90,7 +90,7 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, pro
             </div>
             <ol className="wiz-steps" aria-label="Setup steps">
               {steps.map((s, i) => (
-                <li key={s.title} aria-current={i === at ? "step" : undefined} data-done={i < at || undefined}>{s.title}</li>
+                <li key={s.title} aria-current={i === at ? "step" : undefined} data-done={i < at || undefined}><span>{s.title}</span></li>
               ))}
             </ol>
             <h2 className="wiz-h">{step.title}</h2>

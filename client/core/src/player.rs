@@ -3,7 +3,7 @@
 
 use letsdubit_protocol::{display_code, normalize_code, ClientFrame, Device, ErrorCode, PeerId, Payload, RelayFrame, Route, HOST};
 
-use crate::game::{GameMessage, LineInfo, Person, Role};
+use crate::game::{GameMessage, LineInfo, NameError, Person, Role};
 use crate::ports::{ClipStore, ResultBundle, ResultStore};
 use letsdubit_protocol::chunk::Assembler;
 use std::collections::{BTreeMap, BTreeSet};
@@ -55,6 +55,10 @@ pub struct PlayerView {
     pub recording: bool,
     /// The dubbed video on its way: pieces in, of how many (DUB-14).
     pub result: Option<(u32, u32)>,
+    /// The host's project, "" until one is picked (DUB-36).
+    pub project: String,
+    /// The last new name the relay refused (DUB-36).
+    pub rename_error: Option<NameError>,
 }
 
 /// A file on its way: a clip with its line, or the dubbed video with its subtitles.
@@ -95,6 +99,8 @@ pub struct PlayerSession<C: Codec + Clone> {
     saved: BTreeMap<String, BTreeSet<String>>,
     recording: bool,
     next_file: u64,
+    project: String,
+    rename_error: Option<NameError>,
 }
 
 impl<C: Codec + Clone> PlayerSession<C> {
@@ -122,17 +128,19 @@ impl<C: Codec + Clone> PlayerSession<C> {
             saved: BTreeMap::new(),
             recording: false,
             next_file: 1,
+            project: String::new(),
+            rename_error: None,
         }
     }
 
     /// Sends a kept take to the host: the announcement, then the pieces (DUB-12).
-    pub fn send_take(&mut self, line: &str, start_ms: u64, wav: Vec<u8>) -> Vec<Effect> {
+    pub fn send_take(&mut self, line: &str, start_ms: u64, wav: Vec<u8>, tries: u32) -> Vec<Effect> {
         if self.status != PlayerStatus::Joined {
             return vec![];
         }
         let file_id = self.next_file;
         self.next_file += 1;
-        let msg = GameMessage::Take { line: line.to_string(), start_ms, file_id };
+        let msg = GameMessage::Take { line: line.to_string(), start_ms, file_id, tries };
         let mut fx = vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Message(self.codec.encode(&msg)).encode() })];
         fx.extend(letsdubit_protocol::chunk::split(file_id, &wav).into_iter().map(|c| Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Chunk(c).encode() })));
         fx
@@ -148,6 +156,20 @@ impl<C: Codec + Clone> PlayerSession<C> {
     pub fn with_result(mut self, store: Box<dyn ResultStore + Send>) -> Self {
         self.result_store = Some(store);
         self
+    }
+
+    /// Clips of characters this player no longer plays go, also ones on their way (Jakub, 18 Dec 12:52: "changed
+    /// player's assignment but the old lines stayed"). The host sends them again if the character comes back.
+    fn drop_lost_clips(&mut self) {
+        let mine: BTreeSet<String> = self.roles.iter().filter(|r| r.played_by.as_deref() == Some(self.name.as_str())).map(|r| r.name.clone()).collect();
+        self.incoming.retain(|_, i| !matches!(i, Incoming::Clip { character, .. } if !mine.contains(character)));
+        let lost: Vec<String> = self.saved.iter().filter(|(c, _)| !mine.contains(*c)).flat_map(|(_, l)| l.iter().cloned()).collect();
+        self.saved.retain(|c, _| mine.contains(c));
+        if let Some(store) = &self.clip_store {
+            for line in lost {
+                let _ = store.remove(&line);
+            }
+        }
     }
 
     fn piece(&mut self, c: letsdubit_protocol::chunk::Chunk) {
@@ -198,7 +220,18 @@ impl<C: Codec + Clone> PlayerSession<C> {
             clips: self.saved.iter().map(|(k, v)| (k.clone(), v.len() as u32)).collect(),
             recording: self.recording,
             result: self.result.map(|(_, got, of)| (got, of)),
+            project: self.project.clone(),
+            rename_error: self.rename_error,
         }
+    }
+
+    /// A new name in the party (DUB-36); the relay checks nobody else has it.
+    pub fn rename(&mut self, name: &str) -> Vec<Effect> {
+        self.rename_error = None;
+        if self.status != PlayerStatus::Joined {
+            return vec![];
+        }
+        vec![Effect::Send(ClientFrame::Rename { name: name.trim().to_string() })]
     }
 
     pub fn join(&mut self) -> Vec<Effect> {
@@ -209,6 +242,8 @@ impl<C: Codec + Clone> PlayerSession<C> {
                 self.host_name = None;
                 self.people.clear();
                 self.roles.clear();
+                self.project.clear();
+                self.rename_error = None;
                 self.attempt = 0;
                 if self.code.is_none() {
                     self.status = PlayerStatus::Refused(JoinError::NoSuchLobby);
@@ -299,6 +334,20 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
             }
             (PlayerStatus::Reconnecting, RelayFrame::Error(ErrorCode::NoSuchLobby)) => self.end(EndReason::LobbyClosed),
             (PlayerStatus::Reconnecting, RelayFrame::Error(code)) => self.refused(code),
+            (PlayerStatus::Joined, RelayFrame::Renamed { peer, name }) if Some(peer) == self.me => {
+                self.name = name;
+                self.rename_error = None;
+                vec![]
+            }
+            // While joined, a refused name is a new name refused, not the party.
+            (PlayerStatus::Joined, RelayFrame::Error(ErrorCode::NameTaken)) => {
+                self.rename_error = Some(NameError::Taken);
+                vec![]
+            }
+            (PlayerStatus::Joined, RelayFrame::Error(ErrorCode::NameInvalid)) => {
+                self.rename_error = Some(NameError::Invalid);
+                vec![]
+            }
             (_, RelayFrame::HostAway) => {
                 self.host_away = true;
                 vec![]
@@ -312,10 +361,12 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
             (PlayerStatus::Joined, RelayFrame::Deliver { from: HOST, payload }) => {
                 match Payload::decode(&payload) {
                     Ok(Payload::Message(bytes)) => match self.codec.decode(&bytes) {
-                        Some(GameMessage::LobbyState { host_name, players, roles, recording }) => {
+                        Some(GameMessage::LobbyState { host_name, project, players, roles, recording }) => {
                             self.host_name = Some(host_name);
+                            self.project = project;
                             self.people = players;
                             self.roles = roles;
+                            self.drop_lost_clips();
                             // The next game starts clean (Jakub, 17 Dec 21:26).
                             if recording && !self.recording {
                                 if let Some((old, ..)) = self.result.take() {
@@ -335,9 +386,19 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             self.incoming.insert(file_id, Incoming::Result { name, srt, vtt, pieces: None });
                             self.result = Some((file_id, 0, pieces));
                         }
+                        Some(GameMessage::ResultWithdrawn) => {
+                            if let Some((old, ..)) = self.result.take() {
+                                self.incoming.remove(&old);
+                            }
+                        }
                         _ => {}
                     },
-                    Ok(Payload::Chunk(c)) => self.piece(c),
+                    Ok(Payload::Chunk(c)) => {
+                        self.piece(c);
+                        // Each piece is answered, so the host sends the next (Jakub, 17 Dec 23:54).
+                        let got = Payload::Message(self.codec.encode(&GameMessage::Got)).encode();
+                        return vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload: got })];
+                    }
                     Err(_) => {}
                 }
                 vec![]

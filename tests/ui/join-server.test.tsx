@@ -3,16 +3,18 @@ import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
 import { JAKUB, browser, desktopJoiner } from "./fakes/platform";
+import { card, openPlay } from "./fakes/play";
 
-async function openJoin(d: ReturnType<typeof desktopJoiner>) {
+// The Join card on Play since DUB-36: Server (Online) or Server address (Local).
+async function openJoin(d: ReturnType<typeof desktopJoiner>, label = "Server") {
   render(<App platform={d.platform} />);
-  fireEvent.click(await screen.findByRole("link", { name: "Join a party" }));
-  return await screen.findByLabelText("Party server") as HTMLInputElement;
+  await openPlay();
+  return await card("Join a party").findByLabelText(label) as HTMLInputElement;
 }
 
 describe("Join a party on any server (DUB-24)", () => {
-  it("fills the server you joined through last", async () => {
-    const field = await openJoin(desktopJoiner({ saved: "ws://192.168.1.134:7777", profile: JAKUB, online: "wss://relay.example.net" }));
+  it("fills the local server you joined through last, on Local", async () => {
+    const field = await openJoin(desktopJoiner({ saved: "ws://192.168.1.134:7777", profile: JAKUB, online: "wss://relay.example.net" }), "Server address");
     expect(field.value).toBe("ws://192.168.1.134:7777");
   });
 
@@ -35,15 +37,16 @@ describe("Join a party on any server (DUB-24)", () => {
     expect(screen.getByText("Put an IPv6 address in square brackets, like ws://[2001:db8::7]:7777")).toBeTruthy();
   });
 
-  it("Use online fills the default relay, and is not offered without one", async () => {
-    const field = await openJoin(desktopJoiner({ saved: "ws://192.168.1.134:7777", online: "wss://relay.example.net" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Use online" }));
+  it("Use default fills the build's online server, and is not offered without one", async () => {
+    const field = await openJoin(desktopJoiner({ profile: { ...JAKUB, relayUrl: "wss://mine.example.net/relay" }, online: "wss://relay.example.net" }));
+    expect(field.value).toBe("wss://mine.example.net/relay");
+    fireEvent.click(await card("Join a party").findByRole("button", { name: "Use default" }));
     expect(field.value).toBe("wss://relay.example.net");
   });
 
-  it("no Use online without a default relay", async () => {
-    await openJoin(desktopJoiner({ saved: "ws://192.168.1.134:7777" }));
-    expect(screen.queryByRole("button", { name: "Use online" })).toBeNull();
+  it("no Use default without a default relay", async () => {
+    await openJoin(desktopJoiner({ profile: JAKUB }));
+    expect(card("Join a party").queryByRole("button", { name: "Use default" })).toBeNull();
   });
 
   it("joins through the server and remembers it", async () => {
@@ -57,12 +60,12 @@ describe("Join a party on any server (DUB-24)", () => {
   });
 
   it("says when the party server can't be reached", async () => {
-    const d = desktopJoiner({ saved: "ws://192.168.1.134:7777" });
+    const d = desktopJoiner({ profile: JAKUB });
     await openJoin(d);
     fireEvent.change(screen.getByLabelText("Lobby code"), { target: { value: "KXR-428" } });
     fireEvent.click(screen.getByRole("button", { name: "Join party" }));
     act(() => d.player.emit({ status: "unreachable" }));
-    expect(screen.getByText("Can't reach the party server. Check its address.")).toBeTruthy();
+    expect(screen.getByText("Error: can't reach this server. Check its address.")).toBeTruthy();
   });
 
   it("the browser player has no Party server field: its page knows the relay", async () => {

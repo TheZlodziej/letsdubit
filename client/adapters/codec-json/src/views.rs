@@ -1,7 +1,7 @@
 //! What the UI receives, shaped like client/ui/src/ports (camelCase). Shared by
 //! the desktop bridge (Tauri) and the browser bridge (WebAssembly).
 
-use letsdubit_core::game::{Character, Part};
+use letsdubit_core::game::{Character, NameError, Part};
 use letsdubit_core::host::{LobbyView, Status};
 use letsdubit_core::player::{EndReason, JoinError, PlayerStatus, PlayerView};
 use serde::{Deserialize, Serialize};
@@ -63,6 +63,8 @@ pub struct CastJson {
     clips: ClipsJson,
     /// Lines with a kept take (DUB-12).
     kept: u32,
+    /// Takes recorded for this character's lines (DUB-36).
+    takes: u32,
 }
 
 #[derive(Serialize, Clone)]
@@ -88,6 +90,17 @@ pub struct LobbyJson {
     players: Vec<PersonJson>,
     cast: Vec<CastJson>,
     recording: bool,
+    /// The host's name in the party, and a new one refused (DUB-36).
+    name: String,
+    rename_error: Option<&'static str>,
+}
+
+/// A refused new name as the UI says it (DUB-36), in the words of a refused join.
+fn name_error(e: Option<NameError>) -> Option<&'static str> {
+    e.map(|e| match e {
+        NameError::Taken => "name_taken",
+        NameError::Invalid => "name_invalid",
+    })
 }
 
 impl From<&LobbyView> for LobbyJson {
@@ -108,8 +121,11 @@ impl From<&LobbyView> for LobbyJson {
                     part: (&c.part).into(),
                     clips: ClipsJson { sent: c.clips.sent, failed: c.clips.failed, total: c.clips.total },
                     kept: c.kept,
+                    takes: c.takes,
                 }).collect(),
             recording: v.recording,
+            name: v.name.clone(),
+            rename_error: name_error(v.rename_error),
         }
     }
 }
@@ -131,6 +147,9 @@ pub struct PlayerJson {
     recording: bool,
     /// The dubbed video on its way (DUB-14).
     result: Option<GotJson>,
+    /// The host's project's name, and a new name refused (DUB-36).
+    project: String,
+    rename_error: Option<&'static str>,
 }
 
 #[derive(Serialize, Clone, Default, PartialEq, Debug)]
@@ -181,6 +200,8 @@ impl From<&PlayerView> for PlayerJson {
             clips: v.clips.iter().map(|(character, count)| HaveJson { character: character.clone(), count: *count }).collect(),
             recording: v.recording,
             result: v.result.map(|(got, of)| GotJson { got, of }),
+            project: v.project.clone(),
+            rename_error: name_error(v.rename_error),
         }
     }
 }

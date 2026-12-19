@@ -84,11 +84,13 @@ impl PlayerClient {
         start_ms: u64,
         samples: Vec<f32>,
         rate: u32,
+        tries: u32,
     ) -> String {
         effects(self.0.send_take(
             &line,
             start_ms,
             letsdubit_core::wav::encode_mono16(&samples, rate),
+            tries,
         ))
     }
 
@@ -120,6 +122,11 @@ impl PlayerClient {
 
     pub fn leave(&mut self) -> String {
         effects(self.0.leave())
+    }
+
+    /// A new name in the party (DUB-36).
+    pub fn rename(&mut self, name: &str) -> String {
+        effects(self.0.rename(name))
     }
 
     #[wasm_bindgen(js_name = setMicReady)]
@@ -182,6 +189,12 @@ impl letsdubit_core::ports::ClipStore for MemoryClips {
         let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
         all.retain(|(l, _, _)| l.id != line.id);
         all.push((line.clone(), lead_ms, bytes.to_vec()));
+        Ok(())
+    }
+
+    fn remove(&self, line: &str) -> std::io::Result<()> {
+        let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        all.retain(|(l, _, _)| l.id != line);
         Ok(())
     }
 }
@@ -255,6 +268,9 @@ mod tests {
             r#"[{"line":{"id":"2","character":"v","startMs":2000,"endMs":3000,"text":"Go"},"leadMs":1500}]"#
         );
         assert_eq!(clips.bytes(0), b"newer");
+        // The character went to someone else (DUB-38).
+        clips.remove("2").unwrap();
+        assert_eq!(clips.list(), "[]");
     }
 
     // Jakub, 17 Dec 20:57: "the players do not see the final result ... and cannot export anything".

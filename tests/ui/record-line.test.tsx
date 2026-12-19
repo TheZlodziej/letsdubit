@@ -6,6 +6,7 @@ import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import type { MicState, Project, Script } from "../../client/ui/src/ports";
 import { desktop, FakeMic, FakeProjects, FakeTakes } from "./fakes/platform";
 import { choose, optionsOf } from "./fakes/select";
+import { startSolo } from "./fakes/play";
 
 const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Date.now(), state: "ready", percent: null };
 const SCRIPT: Script = {
@@ -83,7 +84,7 @@ describe("Dub alone (DUB-11 AC1)", () => {
     takes.lines.p = SCRIPT.lines.map(({ id, startMs, endMs }) => ({ id, startMs, endMs }));
     takes.seed("p", "a", "kept", 1_200);
     render(<App platform={{ ...d.platform, takes, mic }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await startSolo();
     await choose(() => screen.getByLabelText("Project"), "p");
     const dub = await screen.findByRole("button", { name: "Start recording" });
     await waitFor(() => expect((dub as HTMLButtonElement).disabled).toBe(false));
@@ -103,7 +104,7 @@ describe("Dub alone (DUB-11 AC1)", () => {
     d.projects.rows = [PILOT];
     d.projects.scripts.p = { characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }], lines: [] };
     render(<App platform={{ ...d.platform, takes: new FakeTakes(), mic: new FakeMic() }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await startSolo();
     await choose(() => screen.getByLabelText("Project"), "p");
     const dub = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(dub.title).toBe("Find or add lines first"));
@@ -116,7 +117,7 @@ describe("Ready (DUB-11)", () => {
     await ready();
     expect(current().textContent).toContain("Hold the course");
     expect(screen.getByText("Not recorded")).toBeTruthy();
-    expect(screen.getByText("0 of 3 kept")).toBeTruthy();
+    expect(screen.getByText("3 left")).toBeTruthy(); // Was "0 of 3 kept" (changed by DUB-33, Jakub 17 Dec 23:54)
     // Preview plays the line before anything is recorded (Jakub, 17 Dec 00:49).
     expect((button(/^Preview/) as HTMLButtonElement).disabled).toBe(false);
     expect((button(/^Next line/) as HTMLButtonElement).disabled).toBe(true);
@@ -279,7 +280,7 @@ describe("Next line (DUB-11 AC8)", () => {
     await recordB(s);
     fireEvent.keyDown(document.body, { key: "Enter" });
     await waitFor(() => expect(s.takes.calls).toContain("keep b"));
-    await waitFor(() => expect(screen.getByText("1 of 3 kept")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("2 left")).toBeTruthy());
     expect(within(items()[1]).getByRole("img").getAttribute("aria-label")).toBe("Kept");
     // One character at a time (Jakub, 17 Dec 00:49): Bolt has no more lines, so Vela's first one to do.
     expect(current().textContent).toContain("Hold the course");
@@ -319,7 +320,7 @@ describe("Leave for later (DUB-11 AC9)", () => {
 describe("Coming back (DUB-11 AC10)", () => {
   it("shows what was kept, flagged and moved last time", async () => {
     await ready({ seed: (t) => { t.seed("p", "a", "kept", 1_200, -100); t.seed("p", "c", "later"); } });
-    expect(screen.getByText("1 of 3 kept")).toBeTruthy();
+    expect(screen.getByText("2 left")).toBeTruthy();
     expect(within(items()[0]).getByRole("img").getAttribute("aria-label")).toBe("Kept");
     expect(within(items()[2]).getByRole("img").getAttribute("aria-label")).toBe("Left for later");
     fireEvent.click(items()[0]);
@@ -346,7 +347,7 @@ describe("Lines changed after their take (DUB-11 AC12)", () => {
   it("a moved line asks to be recorded again", async () => {
     await ready({ seed: (t) => t.seed("p", "b", "moved", 9_000) });
     expect(within(items()[1]).getByRole("img").getAttribute("aria-label")).toBe("Times changed, record again");
-    expect(screen.getByText("0 of 3 kept")).toBeTruthy();
+    expect(screen.getByText("3 left")).toBeTruthy(); // Was "0 of 3 kept" (changed by DUB-33, Jakub 17 Dec 23:54)
   });
 });
 

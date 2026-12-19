@@ -6,18 +6,20 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { codeFrom, serverFrom } from "../../client/ui/src/adapters/browser";
-import { browser, desktopJoiner, hostingDesktop, JAKUB } from "./fakes/platform";
+import { browser, desktopJoiner, hostingDesktop, JAKUB, PLAYER_IDLE } from "./fakes/platform";
+import { card, hostParty, openPlay } from "./fakes/play";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const OPEN = { status: "open" as const, code: "KXR-428", joinLink: null, players: [] };
-const panel = () => screen.getByRole("complementary", { name: "Lobby" });
+const panel = () => screen.getByRole("complementary", { name: "Party" });
 
-async function hostLocal(d: ReturnType<typeof hostingDesktop>) {
-  await d.server.start(7777);
+// Play's Host card on Local, with the server running (DUB-36).
+async function hostLocal(d: ReturnType<typeof hostingDesktop>, web = false) {
+  await d.server.start(7777, web);
   render(<App platform={d.platform} />);
-  fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-  await screen.findByRole("radiogroup", { name: "Where to host" });
+  await openPlay();
+  fireEvent.click(card("Host a party").getByRole("button", { name: "Host party" }));
 }
 
 describe("Local multiplayer (DUB-31)", () => {
@@ -33,24 +35,20 @@ describe("Local multiplayer (DUB-31)", () => {
     expect(server.previousElementSibling?.tagName).toBe("SPAN");
   });
 
+  // Changed by DUB-36 (the 19 Dec canvas): the lobby shows the Server address, with Copy address and Local server.
   it("a local lobby is opened, not given a code, and shows the address players join", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await hostLocal(d);
-    expect(screen.queryByRole("button", { name: /Generate a code/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Open the lobby" }));
     expect(d.host.started).toEqual(["ws://127.0.0.1:7777"]);
     act(() => d.host.emit(OPEN));
     expect(panel().textContent).not.toContain("KXR-428");
     expect(within(panel()).queryByRole("button", { name: /New code/ })).toBeNull();
-    // Only the website link to this lobby, copied by clicking it or Copy link (Jakub, 17 Dec 20).
-    expect(within(panel()).queryByRole("button", { name: "ws://192.168.1.20:7777, click to copy" })).toBeNull();
-    fireEvent.click(within(panel()).getByRole("button", { name: "http://localhost:8080/?server=ws://192.168.1.20:7777, click to copy" }));
-    await waitFor(() => expect(d.clipboard.text).toBe("http://localhost:8080/?server=ws://192.168.1.20:7777"));
+    fireEvent.click(within(panel()).getByRole("button", { name: "ws://192.168.1.20:7777, click to copy" }));
+    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7777"));
     d.clipboard.text = "";
-    fireEvent.click(within(panel()).getByRole("button", { name: "Copy link" }));
-    await waitFor(() => expect(d.clipboard.text).toBe("http://localhost:8080/?server=ws://192.168.1.20:7777"));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Copy address" }));
+    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7777"));
   });
-
   // Found in my play check: the relay's code still showed in the title bar and the sidebar.
   it("a local lobby's code shows nowhere: the title says Lobby, the sidebar Party", async () => {
     const d = hostingDesktop(JAKUB, "local");
@@ -61,60 +59,49 @@ describe("Local multiplayer (DUB-31)", () => {
     expect(within(screen.getByRole("navigation", { name: "App" })).getByText("Party")).toBeTruthy();
   });
 
-  it("the browser link uses the online relay's website when there is no Browser link base", async () => {
-    const d = hostingDesktop({ ...JAKUB, webUrl: "" }, "local");
-    await hostLocal(d);
-    act(() => d.host.emit(OPEN));
-    fireEvent.click(await within(panel()).findByRole("button", { name: "Copy link" }));
-    await waitFor(() => expect(d.clipboard.text).toBe("https://relay.example.net/?server=ws://192.168.1.20:7777"));
-  });
-
-  it("a server that has a party already says so", async () => {
+  it("a server that has a party already says so on the Host card; Host party tries again", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await hostLocal(d);
     act(() => d.host.emit({ status: "taken", code: null, joinLink: null, players: [] }));
-    expect(within(panel()).getByRole("alert").textContent).toBe("This server already has a party.");
-    fireEvent.click(within(panel()).getByRole("button", { name: "Try again" }));
-    expect(d.host.started).toEqual(["ws://127.0.0.1:7777"]);
+    expect((await card("Host a party").findByRole("alert")).textContent).toBe("Error: this server already has a party.");
+    fireEvent.click(card("Host a party").getByRole("button", { name: "Host party" }));
+    expect(d.host.started).toEqual(["ws://127.0.0.1:7777", "ws://127.0.0.1:7777"]);
   });
-
   it("joining on the desktop: Local asks for the server only and joins without a code", async () => {
     const d = desktopJoiner({ saved: "ws://192.168.1.20:7777" });
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Join a party" }));
-    const kind = await screen.findByRole("radiogroup", { name: "Where the party is" });
-    expect(within(kind).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Local", "Online"]);
-    fireEvent.click(within(kind).getByRole("radio", { name: "Local" }));
-    expect(screen.queryByLabelText("Lobby code")).toBeNull();
-    expect((screen.getByLabelText("Party server") as HTMLInputElement).value).toBe("ws://192.168.1.20:7777");
-    fireEvent.click(screen.getByRole("button", { name: "Join party" }));
+    await openPlay();
+    const join = card("Join a party");
+    const kind = join.getByRole("radiogroup", { name: "Where to join" });
+    expect(within(kind).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Online", "Local"]);
+    expect(join.queryByLabelText("Lobby code")).toBeNull();
+    expect((join.getByLabelText("Server address") as HTMLInputElement).value).toBe("ws://192.168.1.20:7777");
+    fireEvent.click(join.getByRole("button", { name: "Join party" }));
     expect(d.player.joins).toEqual([{ code: "", name: "Jakub", server: "ws://192.168.1.20:7777" }]);
     fireEvent.click(within(kind).getByRole("radio", { name: "Online" }));
-    expect(screen.getByLabelText("Lobby code")).toBeTruthy();
+    expect(join.getByLabelText("Lobby code")).toBeTruthy();
   });
-
   // Jakub, 17 Dec 16:55: "code=null|number (null=local lobby) [null is local, if passed the thing will automatically
   // fill in]", "server=string (server address that is default put int)".
-  it("the website opened with ?server= and no code: the address filled in, name and microphone, no code", async () => {
+  // Jakub, 18 Dec 04:22: "if code is local maybe you should not show that input" (DUB-37): the link's server is used as it is.
+  it("the website opened with ?server= and no code: name and microphone, no code, no server field", async () => {
     const b = browser();
     render(<App platform={{ ...b.platform, localServer: "ws://192.168.1.20:7777" }} />);
     await screen.findByRole("button", { name: "Join party" });
     expect(screen.queryByLabelText("Lobby code")).toBeNull();
-    const field = screen.getByLabelText("Party server") as HTMLInputElement;
-    expect(field.value).toBe("ws://192.168.1.20:7777");
-    fireEvent.change(field, { target: { value: "ws://192.168.1.21:7777" } });
+    expect(screen.queryByLabelText("Party server")).toBeNull();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Ola" } });
     await waitFor(() => expect((screen.getByRole("button", { name: "Join party" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Join party" }));
-    expect(b.player.joins).toEqual([{ code: "", name: "Ola", server: "ws://192.168.1.21:7777" }]);
+    expect(b.player.joins).toEqual([{ code: "", name: "Ola", server: "ws://192.168.1.20:7777" }]);
   });
 
-  it("the website opened with ?server= and ?code=: both filled in", async () => {
+  it("the website opened with ?server= and ?code=: the code filled in, the server used as it is", async () => {
     const b = browser("KXR428");
     render(<App platform={{ ...b.platform, localServer: "wss://dub.example.net/relay" }} />);
     await screen.findByRole("button", { name: "Join party" });
     expect((screen.getByLabelText("Lobby code") as HTMLInputElement).value).toBe("KXR428");
-    expect((screen.getByLabelText("Party server") as HTMLInputElement).value).toBe("wss://dub.example.net/relay");
+    expect(screen.queryByLabelText("Party server")).toBeNull();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Ola" } });
     await waitFor(() => expect((screen.getByRole("button", { name: "Join party" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Join party" }));
@@ -137,56 +124,49 @@ describe("Local multiplayer (DUB-31)", () => {
     await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:6767"));
   });
 
-  it("with the web app on, the lobby's browser link opens it on this server", async () => {
+  it("with the web app on, the lobby's Copy browser link opens it on this server", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777, true);
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    await screen.findByRole("radiogroup", { name: "Where to host" });
-    act(() => d.host.emit(OPEN));
-    fireEvent.click(within(panel()).getByRole("button", { name: "Copy link" }));
-    // ?server=local: the page finds the server where it came from (Jakub, 17 Dec 20:47).
-    await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:7777/?server=local"));
+    await hostParty(d.host);
+    fireEvent.click(within(panel()).getByRole("button", { name: "Copy browser link" }));
+    // /j/local: the page finds the server where it came from (Jakub, 17 Dec 20:47; one link style since 18 Dec 03:56, DUB-37).
+    await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:7777/j/local"));
   });
 
   // Jakub, 17 Dec 17:13: "The address the host gave you." should not be there.
 
-  it("Party server has no line of help under it", async () => {
+  it("Server address has no line of help under it", async () => {
     const d = desktopJoiner({ saved: "ws://192.168.1.20:7777" });
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Join a party" }));
-    await screen.findByLabelText("Party server");
+    await openPlay();
+    await card("Join a party").findByLabelText("Server address");
     expect(screen.queryByText("The address the host gave you.")).toBeNull();
   });
 
-  // Was "show both web app and websocket url" (17 Dec 17:13); changed by Jakub, 17 Dec 20:27: "In local mode, when creating a lobby, do not show address of server and websocket. Make it just the wbsite pointed to this lobby url and copy button under it (when you click on the text it should also copy it)".
-  it("a local lobby shows only its website link, with Copy link under it", async () => {
+  // Was "a local lobby shows only its website link" (Jakub, 17 Dec 20:27). DUB-36's canvas shows the Server address,
+  // Copy address and Local server; the website link stays as Copy browser link, as in an online lobby.
+  it("a local lobby shows its Server address, Copy address, and Copy browser link with the web app on", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777, true);
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    await screen.findByRole("radiogroup", { name: "Where to host" });
-    act(() => d.host.emit(OPEN));
-    const link = "https://192.168.1.20:7777/?server=local";
-    const text = within(panel()).getByRole("button", { name: `${link}, click to copy` });
-    expect(panel().textContent).not.toContain("ws://192.168.1.20:7777C");
-    expect(within(panel()).queryByRole("button", { name: "https://192.168.1.20:7777, click to copy" })).toBeNull();
-    expect(within(panel()).queryByRole("button", { name: "Copy address" })).toBeNull();
-    const copy = within(panel()).getByRole("button", { name: "Copy link" });
-    expect(text.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    fireEvent.click(text);
-    await waitFor(() => expect(d.clipboard.text).toBe(link));
+    await hostParty(d.host);
+    expect(within(panel()).getByRole("button", { name: "ws://192.168.1.20:7777, click to copy" })).toBeTruthy();
+    expect(within(panel()).getByRole("button", { name: "Copy address" })).toBeTruthy();
+    expect(within(panel()).getByRole("button", { name: "Copy browser link" })).toBeTruthy();
   });
 
   // Jakub, 17 Dec 17:13: "When someone joins and starts the game nothing happens for the browser guy".
-  it("a browser player's Record opens when the host starts, with their lines from the clips", async () => {
+  it("a browser player's Progress opens when the host starts, and Record from it, with their lines from the clips", async () => {
     const b = browser();
     b.player.clipFiles = [{ line: { id: "2", character: "v", startMs: 2000, endMs: 3000, text: "Go" }, leadMs: 2000, url: "blob:clip-2" }];
     render(<App platform={{ ...b.platform, localServer: "ws://192.168.1.20:7777" }} />);
     await screen.findByRole("button", { name: "Join party" });
-    act(() => b.player.emit({ status: "joined", code: "", name: "Ola", me: 1, hostName: "Jakub", people: [], recording: false }));
-    await screen.findByRole("complementary", { name: "Lobby" });
+    act(() => b.player.emit({ status: "joined", code: "", name: "Ola", me: 1, hostName: "Jakub", people: [], recording: false, roles: [{ name: "Vela", colour: "#A98BFF", lines: 1, playedBy: "Ola" }] }));
+    await screen.findByRole("complementary", { name: "Party" });
     act(() => b.player.emit({ recording: true }));
+    // Progress first (Jakub, 18 Dec 12:52: "should also start in it", DUB-38).
+    fireEvent.click(await screen.findByRole("button", { name: "Record your lines" }));
     expect((await screen.findAllByText("Go")).length).toBeGreaterThan(0);
     await waitFor(() => expect(document.querySelector("video")?.getAttribute("src")).toBe("blob:clip-2"));
   });
@@ -276,9 +256,9 @@ describe("Local server: Connected list (DUB-31)", () => {
 
   it("the lobby's People rows look the same: a grey device icon by the name, no Device column", async () => {
     const d = hostingDesktop(JAKUB, "local");
-    render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    const side = await screen.findByRole("complementary", { name: "Lobby" });
+    await hostLocal(d);
+    act(() => d.host.emit(OPEN));
+    const side = await screen.findByRole("complementary", { name: "Party" });
     expect(within(side).queryByText("Device")).toBeNull();
     const me = within(side).getByText(/\(you/).closest(".person") as HTMLElement;
     expect(me.querySelector(".srv-device [data-icon=desktop]")).toBeTruthy();
@@ -354,8 +334,8 @@ describe("Counts in a corner (DUB-31)", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\.count\{[^}]*background:var\(--raised\)[^}]*border-radius:4px/);
     for (const [file, what] of [
-      ["lobby/LobbyScreen.tsx", "people.length"],
-      ["player/PlayerLobby.tsx", "people.length"],
+      ["lobby/LobbyScreen.tsx", "players.length + 1"],
+      ["player/PlayerLobby.tsx", "people.length + 1"],
       ["projects/EditorScreen.tsx", "script.characters.length"],
       ["projects/EditorScreen.tsx", "lines.length}</span></div>"],
       ["local-server/LocalServerScreen.tsx", "people.length"],

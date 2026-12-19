@@ -8,6 +8,7 @@ import { desktopPlayer, FakeMic, FakeTakes, hostingDesktop, JAKUB, PLAYER_IDLE }
 import type { Platform } from "../../client/ui/src/ports";
 import type { Mic } from "../../client/ui/src/features/player";
 import { choose, optionsOf } from "./fakes/select";
+import { hostParty } from "./fakes/play";
 
 const SCRIPT = {
   characters: [{ id: "v", name: "Vela", colour: "#A98BFF" }, { id: "b", name: "Bolt", colour: "#F57BBE" }],
@@ -26,7 +27,7 @@ async function lobby(more: Partial<Platform> = {}) {
   d.projects.rows = [{ id: "a", name: "Space Pirates", lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null }];
   d.projects.scripts.a = SCRIPT;
   render(<App platform={d.platform} />);
-  fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+  await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: null, players: [] });
   await choose(() => screen.getByLabelText("Project"), "a");
   await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
   return d;
@@ -68,7 +69,7 @@ describe("Start recording (DUB-12)", () => {
     expect(within(vela).getByText("1 / 2")).toBeTruthy();
     const bolt = screen.getByRole("row", { name: /Bolt/ });
     expect(within(bolt).getByText("Jakub (you)")).toBeTruthy();
-    expect(within(bolt).getByRole("button", { name: "Record" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Record your lines" })).toBeTruthy();
   });
 });
 
@@ -77,13 +78,14 @@ describe("Players record (DUB-12)", () => {
     const d = desktopPlayer();
     d.player.clipFiles = [{ line: { id: "2", character: "v", startMs: 2000, endMs: 3000, text: "Go" }, leadMs: 2000, url: "asset://clips/2.mp4" }];
     render(<App platform={d.platform} />);
-    await screen.findByRole("link", { name: "Join a party" });
-    act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Jakub", me: 1, hostName: "Marek", people: [], recording: false }));
+    await screen.findByRole("link", { name: "Play" });
+    act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Jakub", me: 1, hostName: "Marek", people: [], recording: false, roles: [{ name: "Vela", colour: "#A98BFF", lines: 1, playedBy: "Jakub" }] }));
     const rec = await screen.findByRole("link", { name: "Record" });
     expect(rec.getAttribute("aria-disabled")).toBe("true");
     act(() => d.player.emit({ recording: true }));
     await waitFor(() => expect(screen.getByRole("link", { name: "Record" }).getAttribute("aria-disabled")).toBeNull());
-    fireEvent.click(screen.getByRole("link", { name: "Record" }));
+    // Progress first (Jakub, 18 Dec 12:52: "should also start in it", DUB-38).
+    fireEvent.click(await screen.findByRole("button", { name: "Record your lines" }));
     expect((await screen.findAllByText("Go")).length).toBeGreaterThan(0);
     expect((document.querySelector("video") as HTMLVideoElement).getAttribute("src")).toBe("asset://clips/2.mp4");
   });
@@ -119,7 +121,7 @@ describe("The host records only their own characters (DUB-31)", () => {
     await waitFor(() => expect(start().disabled).toBe(false));
     fireEvent.click(start());
     act(() => d.host.emit({ recording: true }));
-    fireEvent.click(within(await screen.findByRole("row", { name: /Bolt/ })).getByRole("button", { name: "Record" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Record your lines" }));
     expect((await screen.findAllByText("No")).length).toBeGreaterThan(0);
     expect(screen.queryByText("Hi")).toBeNull();
     expect(screen.queryByText("Go")).toBeNull();

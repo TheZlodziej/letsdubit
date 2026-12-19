@@ -1,5 +1,6 @@
 // DUB-5 AC1-AC7: joining from a browser or the desktop app, the player's lobby, the host's People.
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { card, openPlay } from "./fakes/play";
 import { App } from "../../client/ui/src/App";
 import { browser, desktop, desktopPlayer, JAKUB } from "./fakes/platform";
 import { choose, optionsOf } from "./fakes/select";
@@ -37,7 +38,7 @@ describe("P1 Join in the browser", () => {
   it("shows the microphone with its devices and a level, and tells the host when it works", async () => {
     const b = browser("KXR-428");
     render(<App platform={b.platform} />);
-    expect(await screen.findByText("Allowed")).toBeTruthy();
+    await screen.findByLabelText("Input level");
     expect(optionsOf(() => screen.getByLabelText("Microphone"))).toContain("USB headset microphone");
     act(() => b.mic.level?.(0.5));
     expect(screen.getByLabelText("Input level").querySelectorAll(".on").length).toBe(10);
@@ -49,7 +50,7 @@ describe("P1 Join in the browser", () => {
     b.mic.state = "blocked";
     render(<App platform={b.platform} />);
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Ola" } });
-    expect(await screen.findByText(/Allow the microphone for this site/)).toBeTruthy();
+    expect(await screen.findByText("Let's dub it! needs your microphone to record your lines.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Join party" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -80,10 +81,13 @@ describe("P2 Lobby for players", () => {
 
   it("lists the host, the player as you, and everyone else", async () => {
     await inLobby();
-    expect(screen.getByText("Jakub (host)")).toBeTruthy();
-    expect(screen.getByText("Ola (you)")).toBeTruthy();
-        expect(screen.getByText("4", { selector: ".phd .count" })).toBeTruthy();
-    expect(screen.getByText("Party KXR-428")).toBeTruthy();
+    const party = within(screen.getByRole("complementary", { name: "Party" }));
+    // DUB-36: the host's row carries the Host tag; the panel names the party by its host and shows the code.
+    expect(party.getByText("Jakub").closest(".person")!.textContent).toContain("Host");
+    expect(party.getByText("Ola (you)")).toBeTruthy();
+    expect(party.getByText("4", { selector: ".phd .count" })).toBeTruthy();
+    expect(party.getByText("Jakub’s party")).toBeTruthy();
+    expect(party.getByText("KXR-428")).toBeTruthy();
   });
 
   it("shows banners while the connection or the host is away", async () => {
@@ -109,18 +113,20 @@ describe("P2 Lobby for players", () => {
 });
 
 describe("joining from the desktop app", () => {
-  it("Join a party is one page: code, the profile name, microphone", async () => {
+  it("Join a party is one card on Play: server, code, the profile name (DUB-36)", async () => {
     const d = desktopPlayer();
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Join a party" }));
+    await openPlay();
     expect(screen.getByRole("navigation", { name: "App" })).toBeTruthy();
-    fireEvent.change(await screen.findByLabelText("Lobby code"), { target: { value: "kxr428" } });
-    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Jakub");
-    await waitFor(() => expect((screen.getByRole("button", { name: "Join party" }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(screen.getByRole("button", { name: "Join party" }));
+    const join = card("Join a party");
+    fireEvent.change(join.getByLabelText("Lobby code"), { target: { value: "kxr428" } });
+    expect((join.getByLabelText("Name") as HTMLInputElement).value).toBe("Jakub");
+    await waitFor(() => expect((join.getByRole("button", { name: "Join party" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(join.getByRole("button", { name: "Join party" }));
     await waitFor(() => expect(d.player.joins).toEqual([{ code: "KXR-428", name: "Jakub", server: JAKUB.relayUrl }]));
     act(() => d.player.emit(JOINED));
     expect(await screen.findByText("Waiting for Jakub to start")).toBeTruthy();
-    expect(screen.getByText("Lobby KXR-428")).toBeTruthy();
+    expect(within(screen.getByRole("complementary", { name: "Party" })).getByText("KXR-428")).toBeTruthy();
   });
+
 });

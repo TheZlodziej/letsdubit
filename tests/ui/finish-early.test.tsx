@@ -72,3 +72,32 @@ describe("Finish early (DUB-29)", () => {
     expect(screen.queryByRole("button", { name: "Finish early" })).toBeNull();
   });
 });
+
+// Jakub, 17 Dec 23:54: "while recording, "N of M kept" is useless info. you can display how many are left in that place"
+// and "i finished all my lines before the other player did but it didnt move me to the waiting room, instead I had to
+// wait in dub recorder. Once you record all lines instead of Next line there should be [finish your takes] button in
+// that place (also Enter shortcut) and it should move you to a place where you can see progress of other players."
+// Jakub, 18 Dec 03:56: the button is just Finish (DUB-37).
+describe("Lines left and Finish your takes (DUB-33)", () => {
+  it("says how many lines have no take yet", async () => {
+    await open((t) => t.seed("p", "a", "kept", 1_200));
+    expect(screen.getByText("2 left")).toBeTruthy();
+    expect(screen.queryByText(/ of \d+ kept/)).toBeNull();
+  });
+
+  it("once every line has a take, even one not kept yet, Finish your takes keeps them and goes on", async () => {
+    const { done, takes } = await open((t) => { t.seed("p", "a", "recorded", 1_200); t.seed("p", "b", "kept", 10_000); t.seed("p", "c", "recorded", 20_000); });
+    expect(screen.getByText("0 left")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Next line/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Finish\s*Enter$/ }));
+    await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+    expect((await takes.list("p")).every((t) => t.state === "kept")).toBe(true);
+  });
+
+  it("Enter does the same", async () => {
+    const { done } = await open((t) => { t.seed("p", "a", "kept", 1_200); t.seed("p", "b", "recorded", 10_000); t.seed("p", "c", "kept", 20_000); });
+    await screen.findByRole("button", { name: /^Finish\s*Enter$/ });
+    act(() => { fireEvent.keyDown(window, { key: "Enter" }); });
+    await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+  });
+});

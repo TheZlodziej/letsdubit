@@ -7,6 +7,7 @@ import { App } from "../../client/ui/src/App";
 import type { Project, Script } from "../../client/ui/src/ports";
 import { desktop } from "./fakes/platform";
 import { shifted } from "../../client/ui/src/features/editor/cuts";
+import { openPlay } from "./fakes/play";
 
 const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 33_000, editedMs: Date.now(), state: "ready", percent: null };
 const SCRIPT: Script = {
@@ -120,12 +121,11 @@ describe("Solo editing bugs, 16 Dec", () => {
     expect(video().currentTime).toBe(14);
   });
 
-  it("B10: Host a party is marked in the sidebar on its own page", async () => {
-    desktop();
+  it("B10: Play is marked in the sidebar on its own page (was Host a party, DUB-36)", async () => {
     const d = desktop();
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    expect(screen.getByRole("link", { name: "Host a party" }).getAttribute("aria-current")).toBe("page");
+    await openPlay();
+    expect(screen.getByRole("link", { name: "Play" }).getAttribute("aria-current")).toBe("page");
   });
 });
 

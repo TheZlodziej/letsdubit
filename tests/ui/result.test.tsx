@@ -15,7 +15,7 @@ const ROLES = [
 async function joined() {
   const d = desktopPlayer();
   render(<App platform={d.platform} />);
-  await screen.findByRole("link", { name: "Join a party" });
+  await screen.findByRole("link", { name: "Play" });
   act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Jakub", me: 1, hostName: "Marek", people: [], roles: ROLES, recording: true }));
   await screen.findByRole("link", { name: "Result" });
   return d;

@@ -42,6 +42,8 @@ pub struct Role {
     pub played_by: Option<String>,
     /// Lines with a kept take (DUB-12).
     pub kept: u32,
+    /// Takes recorded for this character's lines, for the stats at the end (DUB-36).
+    pub takes: u32,
 }
 
 /// A line of the project, as a clip carries it (DUB-10).
@@ -55,10 +57,19 @@ pub struct LineInfo {
     pub text: String,
 }
 
+/// Why a new name in the lobby was refused (DUB-36).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameError {
+    /// Someone else in the lobby has it.
+    Taken,
+    Invalid,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GameMessage {
     /// Host to all players, after every change in the lobby or the cast.
-    LobbyState { host_name: String, players: Vec<Person>, roles: Vec<Role>, recording: bool },
+    /// `project` is the picked project's name, "" before one is picked (DUB-36).
+    LobbyState { host_name: String, project: String, players: Vec<Person>, roles: Vec<Role>, recording: bool },
     /// Player to host.
     PlayerStatus { mic_ready: bool },
     /// Host to one player: the clip of a line follows as pieces with this
@@ -66,9 +77,15 @@ pub enum GameMessage {
     Clip { line: LineInfo, character: String, lead_ms: u64, file_id: u64 },
     /// Player to host: a kept take of a line follows as pieces; it starts at
     /// `start_ms` in the video (DUB-12).
-    Take { line: String, start_ms: u64, file_id: u64 },
+    /// `tries`: takes recorded for the line, this one included (DUB-36).
+    Take { line: String, start_ms: u64, file_id: u64, tries: u32 },
     /// Host to one player: the host's whole export follows as a zip in pieces
     /// with this file id, named `name`; the subtitles come along to watch it
     /// with (DUB-14, Jakub 17 Dec 22:14).
     Result { file_id: u64, pieces: u32, name: String, srt: String, vtt: String },
+    /// Host to all players: the host is exporting again; the last result, and any of it still on its way, is gone
+    /// until the new one comes (Jakub, 17 Dec 23:54).
+    ResultWithdrawn,
+    /// Player to host: a piece arrived; the host sends the next (Jakub, 17 Dec 23:54).
+    Got,
 }

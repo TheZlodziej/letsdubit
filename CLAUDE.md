@@ -6,9 +6,11 @@ Full workflow: https://claude.ai/artifact/EYY2QZgULihfN4H5LrBs7v . Stack: https:
 - `client/core` and `shared/*` use the standard library only. Only `client/ui/src/adapters` may import `@tauri-apps`. `tests/architecture` enforces both.
 - Composition roots (`client/desktop`, `client/web`, `server/relay/src/main.rs`) are the only places that pick adapters.
 - One name for one action: before adding a label, search the UI for the same action or thing and reuse its words (Remove line, not Delete line). `tests/ui/consistent-names.test.ts` fails on synonyms.
+- Use default (put a field back to its default) is always a square icon button with the revert arrow, never a text button; its accessible name and hover title stay "Use default" (Jakub, 19 Dec).
 - Colours, fonts and spacing come from `client/ui/src/tokens/tokens.css` (copied from the canvas's Brand artboard).
 - Tasks: key DUB-n, next = highest in docs/tasks/tasks.md + 1. Branch `feat/DUB-n-slug` from `dev`. First commit `docs(DUB-n): add design` with docs/tasks/<slug>/design.md. Commits `type(DUB-n): summary` (feat, fix, test, docs, refactor, chore, ci).
 - Phases: design.md, core.md (G1), failing tests + tests.md, gameplay-tests.md, plan.md (G2), implement, CI, gameplay test (G3, merge).
 - Never commit to main or dev directly. Ask before pushing or merging.
+- Once a PR is merged, its remote branch is deleted from the session on Jakub's PC (cloud threads get HTTP 403), after checking it is fully in dev. Never delete dev or main (Jakub, 19 Dec).
 - Every mistake Jakub points out gets a regression test that fails without the fix (CSS issues: test the stylesheet rule).
 - Tests: Rust unit tests inline (`#[cfg(test)]`); everything else under `tests/`. `pnpm test` must pass before a commit that claims a phase.

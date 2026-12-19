@@ -2,18 +2,22 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ClipFile, MicPort, PlayerPort, Project, ProjectsPort } from "../../ports";
 import { RecordScreen } from "./RecordScreen";
-import { PartyTakes } from "./partyTakes";
+import type { PartyTakes } from "./partyTakes";
+import { clipPeaks } from "./clipPeaks";
 
 interface Props {
   player: PlayerPort;
+  /** This game's takes; they outlive this screen (DUB-38). */
+  takes: PartyTakes;
   code: string;
   mic: MicPort;
   deviceId: string | null;
   onDone: () => void;
+  onMic?: (deviceId: string) => void;
   onSettings: () => void;
 }
 
-export function PartyRecord({ player, code, mic, deviceId, onDone, onSettings }: Props) {
+export function PartyRecord({ player, takes, code, mic, deviceId, onMic, onDone, onSettings }: Props) {
   const [clips, setClips] = useState<ClipFile[] | null>(null);
   useEffect(() => {
     let on = true;
@@ -26,14 +30,14 @@ export function PartyRecord({ player, code, mic, deviceId, onDone, onSettings }:
     const project: Project = { id: "party", name: `Party ${code}`, lengthMs: 0, editedMs: 0, state: "ready", percent: null };
     // Only what Record reads: the lines. The video comes from each line's clip.
     const projects = { script: async () => ({ characters: [], lines }) } as unknown as ProjectsPort;
-    const takes = new PartyTakes(lines, (line, at, rec) => void player.sendTake?.(line, at, rec));
-    const byLine = new Map(clips.map((c) => [c.line.id, { url: c.url, leadMs: c.leadMs }]));
-    return { project, projects, takes, clip: (id: string) => byLine.get(id) ?? null };
-  }, [clips, code, player]);
+    takes.setLines(lines);
+    const byLine = new Map(clips.map((c) => [c.line.id, { url: c.url, leadMs: c.leadMs, peaks: () => clipPeaks(c.url) }]));
+    return { project, projects, clip: (id: string) => byLine.get(id) ?? null };
+  }, [clips, code, takes]);
   if (!parts) return null;
   if (clips!.length === 0) {
     return <main className="main"><div className="empty"><span>No clips yet. They arrive once the host gives you a part.</span></div></main>;
   }
-  return <RecordScreen project={parts.project} projects={parts.projects} takes={parts.takes} mic={mic} deviceId={deviceId}
-    clips={parts.clip} onDone={onDone} onSettings={onSettings} />;
+  return <RecordScreen party project={parts.project} projects={parts.projects} takes={takes} mic={mic} deviceId={deviceId}
+    clips={parts.clip} onMic={onMic} onDone={onDone} onSettings={onSettings} />;
 }

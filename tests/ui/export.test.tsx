@@ -7,6 +7,7 @@ import { ExportScreen, size } from "../../client/ui/src/features/export/ExportSc
 import { App } from "../../client/ui/src/App";
 import { desktop, FakeExport, FakeMic, FakePicker, FakeTakes, hostingDesktop, JAKUB } from "./fakes/platform";
 import { choose, optionsOf } from "./fakes/select";
+import { hostParty, startSolo } from "./fakes/play";
 
 const MB = 1024 * 1024;
 
@@ -66,9 +67,9 @@ describe("Export (DUB-13)", () => {
   it("Mute takes the original voices away completely under the takes", async () => {
     const { exporter } = open();
     await screen.findByText("812 MB");
-    const mute = screen.getByRole("checkbox", { name: "Mute the original voices" }) as HTMLInputElement;
-    fireEvent.click(mute);
-    expect((screen.getByLabelText("Original voices") as HTMLInputElement).disabled).toBe(true);
+    // Jakub, 18 Dec 03:56: no Mute box; the slider's far right mutes (DUB-37).
+    const slider = screen.getByLabelText("Original voices") as HTMLInputElement;
+    fireEvent.change(slider, { target: { value: slider.max } });
     expect(screen.getByText("Muted")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     expect(exporter.runs[0].options).toMatchObject({ muteOriginal: true });
@@ -127,6 +128,24 @@ describe("Export (DUB-13)", () => {
     expect(exporter.runs[1].options.replace).toBe("D:\\Dubbing\\Space Pirates 2026-12-16");
   });
 
+  // Jakub, 17 Dec 23:54: "when re-exported the video the preview stopped working". The same file name again would
+  // play what the webview kept of the last one.
+  it("after exporting again the preview loads the new video, not the old one", async () => {
+    const { exporter } = open();
+    exporter.previewOf = "asset://D/Space Pirates (dubbed).mp4";
+    await screen.findByText("812 MB");
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
+    const first = (await screen.findByLabelText("Dubbed video")).getAttribute("src");
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Export again" }));
+    await waitFor(() => expect(exporter.runs).toHaveLength(2));
+    await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
+    const second = (await screen.findByLabelText("Dubbed video")).getAttribute("src");
+    expect(second).toContain("asset://D/Space Pirates (dubbed).mp4");
+    expect(second).not.toBe(first);
+  });
+
   it("says what went wrong when the export fails", async () => {
     const { exporter } = open();
     await screen.findByText("812 MB");
@@ -142,11 +161,13 @@ describe("Export (DUB-13)", () => {
     d.projects.rows = [{ id: "a", name: "Space Pirates", lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null }];
     d.projects.scripts.a = { characters: [{ id: "v", name: "Vela", colour: "#A98BFF" }], lines: [{ id: "1", character: "v", startMs: 0, endMs: 1000, text: "Hi" }] };
     render(<App platform={{ ...d.platform, exporter }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: null, players: [] });
     await choose(() => screen.getByLabelText("Project"), "a");
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [], recording: true, cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 1 }] }));
     fireEvent.click(await screen.findByRole("link", { name: "Record" }));
     fireEvent.click(await screen.findByRole("button", { name: "End recording" }));
+    // The line has no take yet, so it asks first (Jakub, 18 Dec 03:56, DUB-37).
+    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "End recording?" })).getByRole("button", { name: "End recording" }));
     await waitFor(() => expect(box("Dubbed video").checked).toBe(true));
     expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-current")).toBe("page");
     // Jakub, 17 Dec 21:26: "When the host started new game the player's screen should also go to new game (or make everyone join back lobby first before you can start next one) * Players do not see download button * Host (desktop) should also see video preview if this doesnt happen yet * Cannot start another game in the same lobby (the button is blocked, it still shows old lobby state)".
@@ -179,7 +200,7 @@ describe("Export (DUB-13)", () => {
     expect(stage.querySelector("video")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
-    await waitFor(() => expect(stage.querySelector("video")?.getAttribute("src")).toBe("asset://export/dubbed.mp4"));
+    await waitFor(() => expect(stage.querySelector("video")?.getAttribute("src")).toMatch(/^asset:\/\/export\/dubbed.mp4\?v=/));
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\.export-stage\{[^}]*background:#000/);
   });
@@ -192,7 +213,7 @@ describe("Export (DUB-13)", () => {
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
     const video = await screen.findByLabelText("Dubbed video");
     expect(video.tagName).toBe("VIDEO");
-    expect(video.getAttribute("src")).toBe("asset://export/dubbed.mp4");
+    expect(video.getAttribute("src")).toMatch(/^asset:\/\/export\/dubbed.mp4\?v=/); // a new address each export (DUB-33)
     expect(exporter.previewed).toEqual(["D:\\Dubbing\\Space Pirates 2026-12-16"]);
   });
 
@@ -205,7 +226,7 @@ describe("Export (DUB-13)", () => {
     takes.lines.a = [{ id: "1", startMs: 0, endMs: 1000 }];
     takes.seed("a", "1", "kept", 0);
     render(<App platform={{ ...d.platform, takes, mic: new FakeMic(), exporter: new FakeExport() }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: null, players: [] });
     await choose(() => screen.getByLabelText("Project"), "a");
     await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [{ peer: 1, name: "Ola", device: "desktop", connected: true, micReady: true }],
@@ -227,7 +248,7 @@ describe("Export (DUB-13)", () => {
     takes.lines.p = [{ id: "a", startMs: 1_000, endMs: 2_000 }];
     takes.seed("p", "a", "kept", 1_000);
     render(<App platform={{ ...d.platform, takes, mic: new FakeMic(), exporter }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await startSolo();
     await choose(() => screen.getByLabelText("Project"), "p");
     const dub = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(dub.disabled).toBe(false));

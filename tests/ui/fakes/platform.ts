@@ -34,11 +34,14 @@ export class FakeHost implements HostPort {
   parts: [string, CastPart][] = [];
   private listeners = new Set<(v: LobbyView) => void>();
   view: LobbyView = IDLE;
-  async start(relayUrl: string) { this.starts++; this.started.push(relayUrl); }
+  async start(relayUrl: string) { this.starts++; this.started.push(relayUrl); this.emit({ status: "connecting", code: null, joinLink: null, players: [] }); }
   async remove(peer: number) { this.removed.push(peer); }
   /** Left the party (DUB-25: switching where to host, stopping the server). */
   leaves = 0;
   async leave() { this.leaves++; this.emit(IDLE); }
+  /** Names asked for in the lobby (DUB-36). */
+  renames: string[] = [];
+  async rename(name: string) { this.renames.push(name); }
   /** New code: the lobby left and hosted again on this server (DUB-25). */
   newCodes: string[] = [];
   async newCode(relayUrl: string) { this.newCodes.push(relayUrl); }
@@ -276,7 +279,10 @@ export class FakePlayer implements PlayerPort {
   async result() { return this.files; }
   async saveResult() { this.savedResult.push("zip"); return `D:\\Videos\\Let's dub it!\\${this.files?.zip.name ?? "Dubbed.zip"}`; }
   showFile(path: string) { this.shownFiles.push(path); }
-  async leave() { this.leaves++; }
+  async leave() { this.leaves++; this.emit({ status: "idle" }); }
+  /** Names asked for in the lobby (DUB-36). */
+  renames: string[] = [];
+  async rename(name: string) { this.renames.push(name); }
   setMicReady(ready: boolean) { this.mic.push(ready); }
   subscribe(cb: (v: PlayerView) => void) {
     this.listeners.add(cb);
@@ -496,4 +502,45 @@ export class FakeVideos implements VideosPort {
   renamed: [string, string][] = [];
   async rename(folder: string, name: string) { this.renamed.push([folder, name]); this.rows = this.rows.map((v) => (v.folder === folder ? { ...v, project: name } : v)); }
   async remove(folder: string) { this.removed.push(folder); this.rows = this.rows.filter((v) => v.folder !== folder); }
+}
+
+/** The desktop app with everything Play needs (DUB-36): hosting, joining, the local server and a mic. */
+export function playDesktop(o: { profile?: Profile; choice?: Hosting | null; saved?: string | null } = {}) {
+  const h = hostingDesktop(o.profile ?? JAKUB, o.choice ?? null);
+  const player = new FakePlayer();
+  const mic = new FakeMic();
+  const micChoice = new MemoryMicChoice();
+  const joinServer = new MemoryJoinServer(o.saved ?? null);
+  const takes = new FakeTakes();
+  const platform: Platform = { ...h.platform, player, mic, micChoice, joinServer, takes };
+  return { ...h, platform, player, mic, micChoice, joinServer, takes };
+}
+
+/** In-app updates (DUB-37): what the release offers, and installs that report progress then succeed or fail. */
+export class FakeUpdates {
+  checks = 0;
+  installs = 0;
+  /** Release pages opened in the browser (Jakub, 19 Dec: "install it from *this* link"). */
+  pagesOpened = 0;
+  openPage() { this.pagesOpened++; }
+  private run: { progress: (p: number) => void; done: () => void; fail: (e: string) => void } | null = null;
+  constructor(public offer: { version: string; current: string; page?: string } | null | "fail" = { version: "0.1.58", current: "0.1.52", page: "https://github.com/thezlodziej/letsdubit/releases/tag/desktop-dev" }) {}
+  async check() {
+    this.checks++;
+    if (this.offer === "fail") throw "Could not fetch a valid release JSON from the remote";
+    return this.offer;
+  }
+  install(progress: (p: number) => void) {
+    this.installs++;
+    return new Promise<void>((done, fail) => { this.run = { progress, done, fail }; });
+  }
+  step(percent: number) { this.run!.progress(percent); }
+  finish() { this.run!.done(); }
+  fail(e: string) { this.run!.fail(e); }
+}
+
+export function updatingDesktop(offer?: ConstructorParameters<typeof FakeUpdates>[0]) {
+  const d = hostingDesktop();
+  const updates = new FakeUpdates(offer);
+  return { ...d, updates, platform: { ...d.platform, updates } as Platform };
 }

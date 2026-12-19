@@ -5,7 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
-import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ResultFiles, DubbedVideo, VideosPort } from "../../ports";
+import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ResultFiles, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort } from "../../ports";
 import { VIDEO_EXTENSIONS } from "../../ports";
 import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice, browserJoinServer } from "../browser";
 
@@ -34,6 +34,7 @@ const host: HostPort = {
   remove: (peer) => invoke("host_remove", { peer }),
   newCode: (relay) => invoke("host_new_code", { relay }),
   leave: () => invoke("host_leave"),
+  rename: (name) => invoke("host_rename", { name }),
   setCast: (cast, project) => invoke("host_set_cast", { cast, project: project ?? null }),
   startRecording: () => invoke("host_start_recording"),
   endRecording: () => invoke("host_end_recording"),
@@ -49,6 +50,7 @@ const host: HostPort = {
 const player: PlayerPort = {
   join: (code, name, server) => invoke("player_join", { code, name, relay: server ?? "" }),
   leave: () => invoke("player_leave"),
+  rename: (name) => invoke("player_rename", { name }),
   setMicReady: (ready) => void invoke("player_mic", { ready }),
   clips: async () => (await invoke<ClipFile[]>("player_clips")).map((c) => ({ ...c, url: convertFileSrc(c.url) })),
   async result() {
@@ -59,10 +61,10 @@ const player: PlayerPort = {
   },
   saveResult: () => invoke<string>("player_result_save"),
   showFile: (path) => void invoke("export_show", { path }),
-  sendTake: (line, startMs, rec) => {
+  sendTake: (line, startMs, rec, tries = 1) => {
     const s = rec.samples;
     const body = new Uint8Array(s.buffer.slice(s.byteOffset, s.byteOffset + s.byteLength));
-    return invoke("player_send_take", body, { headers: { line, "start-ms": String(Math.round(startMs)), rate: String(rec.rate) } });
+    return invoke("player_send_take", body, { headers: { line, "start-ms": String(Math.round(startMs)), rate: String(rec.rate), tries: String(tries) } });
   },
   subscribe(listener) {
     let stopped = false;
@@ -165,11 +167,12 @@ const speech: SpeechPort = {
 };
 
 const exporter: ExportPort = {
-  info: (project) => invoke<ExportInfo>("export_info", { project }),
+  // The user's clock, for the time in the export's name (Jakub, 17 Dec 23:54).
+  info: (project) => invoke<ExportInfo>("export_info", { project, offsetMin: -new Date().getTimezoneOffset() }),
   async run(project, options, onProgress) {
     const unlisten = await listen<number>("export", (e) => onProgress(e.payload));
     try {
-      return await invoke<string>("export_run", { project, options });
+      return await invoke<string>("export_run", { project, options, offsetMin: -new Date().getTimezoneOffset() });
     } finally {
       unlisten();
     }
@@ -186,7 +189,17 @@ const videos: VideosPort = {
   rename: (folder, name) => invoke("videos_rename", { folder, name }),
 };
 
+const updates: UpdatesPort = {
+  check: () => invoke<UpdateOffer | null>("update_check").catch(() => null),
+  install(progress) {
+    const ch = new Channel<number>();
+    ch.onmessage = progress;
+    return invoke<void>("update_install", { progress: ch });
+  },
+  openPage: () => void invoke("update_open_page"),
+};
+
 export function tauriPlatform(): Platform {
   const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
-  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, defaultRelay: () => invoke<string>("defaults_relay"), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech, exporter, videos };
+  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, defaultRelay: () => invoke<string>("defaults_relay"), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech, exporter, videos };
 }

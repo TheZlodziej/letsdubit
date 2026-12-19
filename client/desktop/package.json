@@ -5,9 +5,9 @@
   "scripts": {
     "predev": "node ../../scripts/sidecars.mjs",
     "dev": "tauri dev",
-    "build": "node ../../scripts/sidecars.mjs && tauri build --config src-tauri/tauri.sidecars.json",
+    "build": "node ../../scripts/sidecars.mjs && tauri build --config src-tauri/tauri.sidecars.json --config src-tauri/tauri.web.json",
     "build:frontend": "vite build",
-    "dev:frontend": "vite"
+    "dev:frontend": "pnpm --filter @letsdubit/web bundle && vite"
   },
   "dependencies": {
     "@letsdubit/ui": "workspace:*",

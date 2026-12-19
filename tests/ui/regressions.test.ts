@@ -63,7 +63,7 @@ import { render, screen } from "@testing-library/react";
 import { PlayerLobby } from "../../client/ui/src/features/player";
 
 describe("connection problems show at the bottom, not the top (DUB-15)", () => {
-  const mic = { state: "allowed" as const, devices: [], device: null, choose: () => {}, level: 0 };
+  const mic = { state: "allowed" as const, devices: [], device: null, choose: () => {}, level: 0, retry: () => {} };
   const base = { status: "joined" as const, error: null, ended: null, code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [] };
 
   it.each([
@@ -181,12 +181,13 @@ describe("the microphone picker is as tall as the other fields (DUB-15)", () => 
 
 import { LobbyScreen } from "../../client/ui/src/features/lobby/LobbyScreen";
 import { FakeClipboard, JAKUB } from "./fakes/platform";
+import { openPlay } from "./fakes/play";
 
 describe("Copy browser link never copies the relay's websocket address (DUB-15)", () => {
   const open = { status: "open" as const, code: "KXR-428", players: [] };
 
   it("offers no browser link when the app doesn't know where the web client is", () => {
-    render(createElement(LobbyScreen, { view: { ...open, joinLink: null }, profile: JAKUB, clipboard: new FakeClipboard(), onHost: () => {}, onRemove: () => {} }));
+    render(createElement(LobbyScreen, { view: { ...open, joinLink: null }, mode: "online", name: JAKUB.name, clipboard: new FakeClipboard(), onClose: () => {}, onRemove: () => {} }));
     expect(screen.queryByRole("button", { name: /Copy browser link/ })).toBeNull();
   });
 
@@ -247,10 +248,10 @@ describe("Copying the code keeps the lobby layout; the status bar says Copied (D
     const clipboard = new FakeClipboard();
     const { container } = render(createElement(LobbyScreen, {
       view: { status: "open", code: "KXR-428", joinLink: "http://localhost:8080/j/KXR-428", players: [] },
-      profile: JAKUB, clipboard, onHost: () => {}, onRemove: () => {} }));
+      mode: "online", name: JAKUB.name, clipboard, onClose: () => {}, onRemove: () => {} }));
     fireEvent.click(screen.getByRole("button", { name: "Copy lobby code" }));
     await waitFor(() => expect(container.querySelector("footer [role=status]")?.textContent).toContain("Code copied"));
-    expect(container.querySelector(".code-box")?.textContent).not.toContain("copied");
+    expect(container.querySelector(".party-top")?.textContent).not.toContain("copied");
   });
 
   it("says in the status bar when copying fails", async () => {
@@ -258,7 +259,7 @@ describe("Copying the code keeps the lobby layout; the status bar says Copied (D
     clipboard.write = async () => { throw new Error("Document is not focused"); };
     const { container } = render(createElement(LobbyScreen, {
       view: { status: "open", code: "KXR-428", joinLink: null, players: [] },
-      profile: JAKUB, clipboard, onHost: () => {}, onRemove: () => {} }));
+      mode: "online", name: JAKUB.name, clipboard, onClose: () => {}, onRemove: () => {} }));
     fireEvent.click(screen.getByRole("button", { name: "Copy lobby code" }));
     await waitFor(() => expect(container.querySelector("footer [role=status]")?.textContent).toContain("Couldn't copy"));
   });
@@ -274,14 +275,14 @@ describe("Copy browser link's base is a setting, filled in from the build (DUB-1
   it("shows the build's web app address and saves a new one", async () => {
     const d = desktop();
     render(createElement(App, { platform: d.platform }));
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await openPlay();
     const web = await screen.findByLabelText("Browser link base") as HTMLInputElement;
     expect(web.value).toBe("http://localhost:8080");
     fireEvent.change(web, { target: { value: "ws://localhost:7777" } });
     expect(screen.getByText("Use an address that starts with http:// or https://")).toBeTruthy();
-    expect((screen.getByRole("button", { name: /Generate a code/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Host party" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(web, { target: { value: "https://party.example.net" } });
-    fireEvent.click(screen.getByRole("button", { name: /Generate a code/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Host party" }));
     await waitFor(() => expect(d.profile.saved.at(-1)?.webUrl).toBe("https://party.example.net"));
   });
 });
@@ -295,7 +296,7 @@ describe("Settings opens even when the saved profile has no browser link base (D
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("link", { name: "Host a party" }));
+    fireEvent.click(screen.getByRole("link", { name: "Play" }));
     expect((await screen.findByLabelText("Browser link base") as HTMLInputElement).value).toBe("");
   });
 });
@@ -355,7 +356,7 @@ describe("After the host removes you, the sidebar shows no party (DUB-15)", () =
   it("desktop player", async () => {
     const d = desktopPlayer();
     render(createElement(App, { platform: d.platform }));
-    fireEvent.click(await screen.findByRole("link", { name: "Join a party" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Play" }));
     act(() => d.relay.on?.("online"));
     act(() => d.player.emit({ status: "joined", code: "YMG-548", name: "Sam" }));
     act(() => d.player.emit({ status: "ended", ended: "kicked" }));
@@ -381,21 +382,21 @@ describe("The browser link base drops a trailing slash when saved, as the app st
   it("shows and saves it without the slash", async () => {
     const d = desktop();
     render(createElement(App, { platform: d.platform }));
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await openPlay();
     fireEvent.change(await screen.findByLabelText("Browser link base"), { target: { value: "https://party.example.net/" } });
-    fireEvent.click(screen.getByRole("button", { name: /Generate a code/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Host party" }));
     await waitFor(() => expect(d.profile.saved.at(-1)?.webUrl).toBe("https://party.example.net"));
   });
 });
 
 describe("The host's status bar says when the connection drops (DUB-15)", () => {
+  // Can't reach the relay shows on the Host card since DUB-36 (party-modes.test.tsx).
   it.each([
     ["reconnecting", "Connection lost. Reconnecting…"],
-    ["unreachable", "Can't reach the relay server. Check its address."],
   ] as const)("%s", (status, text) => {
     const { container } = render(createElement(LobbyScreen, {
       view: { status, code: "KXR-428", joinLink: null, players: [] },
-      profile: JAKUB, clipboard: new FakeClipboard(), onHost: () => {}, onRemove: () => {} }));
+      mode: "online", name: JAKUB.name, clipboard: new FakeClipboard(), onClose: () => {}, onRemove: () => {} }));
     expect(container.querySelector("footer [role=status]")?.textContent).toBe(text);
   });
 });

@@ -2,7 +2,7 @@
 import type { LineTake, Recording, TakeState, TakesPort } from "../../ports";
 import { peaks } from "./peaks";
 
-interface Row { state: TakeState; startMs: number | null; offsetMs: number; rec: Recording | null; url: string | null }
+interface Row { state: TakeState; startMs: number | null; offsetMs: number; rec: Recording | null; url: string | null; tries: number }
 
 /** 16-bit mono WAV of the recording, to play it back here. */
 function wav({ rate, samples }: Recording): Blob {
@@ -18,11 +18,14 @@ function wav({ rate, samples }: Recording): Blob {
 
 export class PartyTakes implements TakesPort {
   private rows = new Map<string, Row>();
-  constructor(private lines: { id: string; startMs: number; endMs: number }[], private send: (line: string, startMs: number, rec: Recording) => void) {}
+  constructor(private lines: { id: string; startMs: number; endMs: number }[], private send: (line: string, startMs: number, rec: Recording, tries: number) => void) {}
+
+  /** The lines this player has clips for, read each time Record opens. */
+  setLines(lines: { id: string; startMs: number; endMs: number }[]) { this.lines = lines; }
 
   private row(id: string): Row {
     let r = this.rows.get(id);
-    if (!r) { r = { state: "todo", startMs: null, offsetMs: 0, rec: null, url: null }; this.rows.set(id, r); }
+    if (!r) { r = { state: "todo", startMs: null, offsetMs: 0, rec: null, url: null, tries: 0 }; this.rows.set(id, r); }
     return r;
   }
 
@@ -38,7 +41,8 @@ export class PartyTakes implements TakesPort {
   async save(_project: string, line: string, startMs: number, rec: Recording) {
     const r = this.row(line);
     if (r.url) URL.revokeObjectURL?.(r.url);
-    Object.assign(r, { state: "recorded", startMs, offsetMs: 0, rec, url: null });
+    // Every recording counts, for the stats at the end (DUB-36).
+    Object.assign(r, { state: "recorded", startMs, offsetMs: 0, rec, url: null, tries: r.tries + 1 });
     return this.all();
   }
 
@@ -46,7 +50,7 @@ export class PartyTakes implements TakesPort {
     const r = this.row(line);
     if (r.rec && r.startMs != null) {
       r.state = "kept";
-      this.send(line, Math.max(0, r.startMs + r.offsetMs), r.rec);
+      this.send(line, Math.max(0, r.startMs + r.offsetMs), r.rec, r.tries);
     }
     return this.all();
   }
