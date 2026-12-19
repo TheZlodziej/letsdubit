@@ -2,6 +2,60 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 19 Dec 21:24, title bar (DUB-36)
+
+- "when hosting the game locally hide the title or call it {Name}'s lobby": the title bar says "Jakub’s lobby" in a local party, for the host and the players, and follows the name typed in the lobby. Online keeps "Lobby KXR-428". **Done.**
+
+Tests: hosting-modes.test.tsx "a local lobby is titled by its host's name, ...".
+
+## 19 Dec 21:15, lobby (DUB-36)
+
+- "clips sent column should be either a checkmark or status (%) or cross (x) if it fails and option to retry": a percentage while clips go, a green check mark when all are there, a red cross with Try again when one can't be made. Trying again really makes it again; before, the app remembered the failed one as made. **Done.**
+
+Tests: clips.test.tsx, core_host.rs "a_failed_clip_...", main.rs "a_failed_clip_is_made_again_when_wanted_again".
+
+## 19 Dec 21:14, lobby (DUB-36)
+
+- "remove the Choose a player option now since keep original is the default": gone from Played by. When a player leaves or is removed, their characters go back to Keep original voice, and Start recording no longer waits for "every character a part". **Done.**
+
+Tests: cast.test.tsx, takes.test.tsx, core_host.rs.
+
+## 19 Dec 21:08, Play screen (DUB-36)
+
+- "when you click online/local i dont want the height of the elements to change": Join a party has one field fewer in Local, so every card got shorter. An empty row keeps its place. The web version's Join a party already kept its height. **Done.**
+
+Test: party-modes.test.tsx "the card is as tall in Local as in Online".
+
+## 19 Dec 20:12, lobby and the web version (DUB-36)
+
+- "when selecting a project in game it should by default select Keep original voice for every character": done in the host session, so players see it too (their lobby says Original voice). **Done.**
+- "if any player is unassigned it should show a warning when pressing start": Start recording asks, naming the players with no character (and you, when nobody has one); the footer names them before that. **Done.**
+- "when hosting a game and pressing start server, i do not want the lobby to automatically open": starting the server only starts it. **Done.**
+- "web version without sidebar": gone on every page; the title bar's Forward works there now, as Back did. **Done.**
+- "web version of the app should allow to switch from Online to Local": the switch, with the address filled in and the port beside it. **Done.**
+
+Tests: cast.test.tsx, web-join.test.tsx, lobby-server-feedback.test.tsx "starting the server opens no lobby", core_host.rs.
+
+## 19 Dec 19:58, Play screen (DUB-36)
+
+- "The default should be disabled if it is using the default": Browser link base's button stayed on; it now knows the build's link base. **Done.**
+- "Join a party online server is missing the default and paste": Server has both. **Done.**
+- "The default values should come from building system": build.rs takes them from the branch, dev.letsdubit.pl or, on main, play.letsdubit.pl; the release workflow sets the same. The build's link base is no longer saved in the profile, so a later build's default takes over. **Done.**
+- "'Local server is on at ws://...' should not appear at all in Play": removed. **Done.**
+- "Local server button in lobby screen should be removed": removed; the sidebar has it. **Done.**
+- "Errors should appear in status bar in Play screen": all of the Host and Join cards' errors; the field keeps its red edge. **Done.**
+
+Tests: party-modes.test.tsx "Play's defaults and errors" and the Host, Join and lobby tests beside it; branch_server.rs.
+
+## 19 Dec 19:48, Play screen (DUB-36)
+
+- "only centered horizontally and normal alignment to top (flex start)": replaces the 19 Dec ask to centre the cards in the window. **Done.**
+- "They should span the same size no matter which row": every card is as tall as the tallest, also when Singleplayer wraps to its own row. **Done.**
+
+- 19:55 "The host a party server is missing 'use default' revert button": it was hidden when the build has no default server, as in `pnpm dev:desktop`. It now always shows on Host and Join, off only without a default, and debug builds have a default (see 19:58). **Done.**
+
+Tests: party-modes.test.tsx "the cards start at the top, all one size". hosting-modes and join-server "without a default".
+
 ## 18 Dec 12:52, play test (DUB-38)
 
 - "The players do not see progress screen (they should be, and should also start in it)": players land on Progress, the host's table without End recording; Record your lines opens Record once their clips are in. **Done.**

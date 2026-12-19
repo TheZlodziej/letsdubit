@@ -373,8 +373,8 @@ describe("After the host removes you, the sidebar shows no party (DUB-15)", () =
     act(() => b.player.emit({ status: "joined", code: "YMG-548", name: "Ola" }));
     act(() => b.player.emit({ status: "ended", ended: "kicked" }));
     expect(await screen.findByText("The host removed you from the party.")).toBeTruthy();
-    const nav = screen.getByRole("navigation", { name: "App" });
-    expect(nav.textContent).not.toContain("Party YMG-548");
+    // The web version has no sidebar at all now (Jakub, 19 Dec 20:12).
+    expect(screen.queryByRole("navigation", { name: "App" })).toBeNull();
   });
 });
 

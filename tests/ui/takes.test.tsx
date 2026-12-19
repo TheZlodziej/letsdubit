@@ -35,18 +35,14 @@ async function lobby(more: Partial<Platform> = {}) {
 const start = () => screen.getByRole("button", { name: "Start recording" }) as HTMLButtonElement;
 
 describe("Start recording (DUB-12)", () => {
-  it("is off until every character has a part and every player has their clips", async () => {
+  // Every character has a part from the start now: the original voice (Jakub, 19 Dec 21:14).
+  it("is off until every player has their clips", async () => {
     const d = await lobby();
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [OLA], cast: [
       { id: "v", part: { kind: "player", name: "Ola" }, clips: { sent: 1, failed: 0, total: 2 } },
-      { id: "b", part: { kind: "nobody" }, clips: { sent: 0, failed: 0, total: 1 } },
+      { id: "b", part: { kind: "original" }, clips: { sent: 0, failed: 0, total: 1 } },
     ] }));
     await waitFor(() => expect(start().disabled).toBe(true));
-    expect(start().title).toBe("Give every character a part first");
-    act(() => d.host.emit({ cast: [
-      { id: "v", part: { kind: "player", name: "Ola" }, clips: { sent: 1, failed: 0, total: 2 } },
-      { id: "b", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 } },
-    ] }));
     await waitFor(() => expect(start().title).toBe("Waiting for clips to reach the players"));
     act(() => d.host.emit({ cast: [
       { id: "v", part: { kind: "player", name: "Ola" }, clips: ALL },

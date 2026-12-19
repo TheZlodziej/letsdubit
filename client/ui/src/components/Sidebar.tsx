@@ -9,8 +9,6 @@ interface Props {
   go: (p: Place) => void;
   /** "KXR-428" while in a party. */
   party: string | null;
-  /** Library and Settings: desktop only. */
-  library?: boolean;
   /** Shows the Local server item (DUB-22). */
   server?: boolean;
   /** The local server is running (DUB-31). */
@@ -43,7 +41,7 @@ function Item({ place, label, icon, current, go, open, disabled = false, off, ta
 }
 
 /** App sidebar from the canvas (H1, H8): Play, the library, the current party, settings. No connection status (DUB-22). */
-export function Sidebar({ current, go, party, library = true, server = false, serverOn = false, off, recording = false, result = false }: Props) {
+export function Sidebar({ current, go, party, server = false, serverOn = false, off, recording = false, result = false }: Props) {
   // A phone-sized window starts with the sidebar collapsed (DUB-18: the browser player didn't fit).
   const [open, setOpen] = useState(() => typeof window === "undefined" || !window.matchMedia?.(NARROW).matches);
   const common = { current, go, open, off };
@@ -55,13 +53,9 @@ export function Sidebar({ current, go, party, library = true, server = false, se
         <Icon name="sidebar" /><span hidden={!open}>Collapse</span>
       </button>
       {/* Play first, no Library heading (DUB-36, Jakub 19 Dec). */}
-      {library && (
-        <>
-          <Item place="play" label="Play" icon="users" {...common} />
-          <Item place="projects" label="Projects" icon="projects" {...common} />
-          <Item place="videos" label="Dubbed videos" icon="videos" {...common} />
-        </>
-      )}
+      <Item place="play" label="Play" icon="users" {...common} />
+      <Item place="projects" label="Projects" icon="projects" {...common} />
+      <Item place="videos" label="Dubbed videos" icon="videos" {...common} />
       {party !== null && (
         <>
           {/* A local party has no code (DUB-31). */}
@@ -73,8 +67,8 @@ export function Sidebar({ current, go, party, library = true, server = false, se
       )}
       <span style={{ flex: 1 }} />
       {/* Next to Settings (Jakub, 17 Dec 16:13). */}
-      {library && server && <Item place="server" label="Local server" icon="server" {...common} tag={serverOn ? "Running" : undefined} />}
-      {library && <Item place="settings" label="Settings" icon="settings" {...common} />}
+      {server && <Item place="server" label="Local server" icon="server" {...common} tag={serverOn ? "Running" : undefined} />}
+      <Item place="settings" label="Settings" icon="settings" {...common} />
     </nav>
   );
 }

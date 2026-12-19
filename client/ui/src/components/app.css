@@ -103,6 +103,7 @@ h1.phd,h2.phd{margin:0}
 .join-fields{flex:1;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:20px 24px;max-width:560px}
 .join-fields .fld[aria-invalid]{border-color:var(--rec)}
 .set-page .fld[aria-invalid]{border-color:var(--rec)}
+.play-card .fld[aria-invalid]{border-color:var(--rec)}
 .seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:4px;background:var(--bg)}
 .seg>button{border:0;border-radius:3px;padding:4px 12px;font:13px var(--font-sans);cursor:pointer;background:transparent;color:var(--text-2)}
 .seg>button[aria-checked="true"]{background:var(--primary);color:var(--on-primary)}
@@ -338,6 +339,8 @@ progress{accent-color:var(--primary);height:6px}
 .fld-pre{color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .fld-mask input{flex:1;min-width:48px;width:100%;background:none;border:0;padding:0;color:var(--text);font:inherit;outline:0}
 .fld-mask:focus-within{border-color:var(--primary)}
+.fld-mask .fld-host{flex:0 1 auto;min-width:0}
+.split-fields .fld[aria-invalid]{border-color:var(--rec)}
 .count{padding:1px 7px;background:var(--raised);border-radius:4px;font-size:12px;font-weight:400;color:var(--text-2)}
 .srv-copies{display:flex;gap:6px}
 .srv-copies>.btn{flex:1;justify-content:center;min-width:0;padding:0 8px;overflow:hidden}
@@ -367,6 +370,8 @@ progress{accent-color:var(--primary);height:6px}
 .footer-status.err{margin:0;font-size:13px}
 /* Table columns (Jakub, 17 Dec 23:54): numbers right, text left, times, statuses and icons in the middle. */
 .c-num{text-align:right;justify-self:end;justify-content:flex-end}
+.clips-sent{display:flex;align-items:center;gap:4px}
+.clips-sent>[role=img]{display:inline-flex}
 .c-mid{text-align:center;justify-self:center;justify-content:center}
 .swatch.c-mid{padding:4px 6px}
 .footer-sep{color:var(--muted)}
@@ -402,17 +407,17 @@ progress{accent-color:var(--primary);height:6px}
 /* One Party screen (DUB-36): the canvas's H8 Party boards. */
 .icon-btn{width:30px;padding:0;justify-content:center;flex:none}
 .play-main{flex:1;min-height:0;overflow:auto;display:flex}
-.play-cards{margin:auto;width:100%;max-width:1140px;box-sizing:border-box;padding:20px 24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.play-cards{margin:0 auto;align-self:flex-start;width:100%;max-width:1140px;box-sizing:border-box;padding:20px 24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));grid-auto-rows:1fr;gap:12px}
 .play-card{border:1px solid var(--line);border-radius:4px;background:var(--raised);padding:16px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;min-width:0}
 .play-card-head{display:flex;flex-direction:column;gap:4px;margin-bottom:4px}
 .play-card-icon{display:flex;margin-bottom:8px;color:var(--focus)}
 .play-card h2{margin:0;font-size:15px;line-height:20px;font-weight:600}
 .play-card p{margin:0;font-size:13px;line-height:18px;color:var(--muted)}
+.play-card-space{visibility:hidden}
 .play-card .seg{display:flex}
 .play-card .seg>button{flex:1}
 .play-card .ilb{margin-bottom:6px}
 .play-card-go{width:100%;justify-content:center;margin-top:auto}
-.play-card .note{font-size:12px;line-height:16px;color:var(--muted);margin:0}
 .party-top{padding:12px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line)}
 .party-top-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .party-top .lbl{font-size:12px;line-height:16px;color:var(--muted)}

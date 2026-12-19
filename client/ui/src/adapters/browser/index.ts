@@ -197,6 +197,8 @@ export function browserPlatform(player?: PlayerPort, relayUrl?: string): Platfor
     micChoice: browserMicChoice(),
     joinCode: joinCodeFrom(location.pathname) ?? codeFrom(location.search),
     localServer: pageServer(),
+    page: location,
+    joinServer: browserJoinServer(),
     relay: browserRelayWatch(),
     relayUrl,
   };

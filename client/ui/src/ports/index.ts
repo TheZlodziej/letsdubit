@@ -60,7 +60,7 @@ export interface LobbyView {
 export type NameError = "name_taken" | "name_invalid";
 
 /** Who voices a character (DUB-9). Players are named, so a rejoin keeps them. */
-export type CastPart = { kind: "nobody" } | { kind: "host" } | { kind: "player"; name: string } | { kind: "original" };
+export type CastPart = { kind: "host" } | { kind: "player"; name: string } | { kind: "original" };
 
 /** Clips of a character's lines sent to its player (DUB-10). */
 export interface ClipCount { sent: number; failed: number; total: number }
@@ -489,6 +489,9 @@ export type Hosting = "alone" | "local" | "online";
 
 /** The hosting choice, remembered on this computer. */
 /** The party server last joined through (DUB-24). */
+/** Where the web page came from (a location, or part of one). */
+export interface PageAddress { protocol: string; hostname: string; port: string }
+
 export interface JoinServerStore {
   load(): string | null;
   save(server: string): void;
@@ -564,6 +567,8 @@ export interface Platform {
   device: Device;
   /** Browser: the local server the page was opened for (?server=…): its one party is joined without a code (DUB-31). */
   localServer?: string;
+  /** Browser: the page's own address. A local server's page joins that server by default (DUB-36). */
+  page?: PageAddress;
   clipboard: ClipboardPort;
   profile?: ProfilePort;
   host?: HostPort;
@@ -586,6 +591,8 @@ export interface Platform {
   updates?: UpdatesPort;
   /** The Online relay the deployment ships with ("" when none). */
   defaultRelay?: () => Promise<string>;
+  /** The browser link base the build ships with ("" when none). */
+  defaultWeb?: () => Promise<string>;
   /** The relay a browser uses (desktop takes it from the profile). */
   relayUrl?: string;
   /** From a join link (/j/KXR-428). */

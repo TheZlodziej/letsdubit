@@ -1,10 +1,11 @@
 import { DeviceIcon } from "../../components/DeviceIcon";
 import { useEffect, useState } from "react";
-import type { CastCharacter, ClipboardPort, LobbyView, NameError, CastPart as Part, Project, ProjectsPort, Script, ServerStatus } from "../../ports";
+import type { CastCharacter, ClipboardPort, ClipCount, LobbyView, NameError, CastPart as Part, Project, ProjectsPort, Script, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { ConnectionStatus, hostConnection } from "../../components/ConnectionStatus";
 import { sharedUrl, webAppLink } from "../local-server/address";
 import { Select } from "../../components/Select";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { NameField } from "../play/NameField";
 import { MicField } from "../player/MicPanel";
 import type { Mic } from "../player";
@@ -20,7 +21,6 @@ interface Props {
   clipboard: ClipboardPort;
   /** The local server, for its address. */
   server?: ServerStatus | null;
-  onOpenServer?: () => void;
   /** Close lobby (asks first when people are in it) or, alone, Change mode: back to the cards. */
   onClose: () => void;
   onRemove: (peer: number) => void;
@@ -43,9 +43,9 @@ interface Props {
 }
 
 /** A part as a select value, and back. */
-const partValue = (p: Part): string => p.kind === "player" ? `player:${p.name}` : p.kind === "nobody" ? "" : p.kind;
+const partValue = (p: Part): string => p.kind === "player" ? `player:${p.name}` : p.kind;
 const valuePart = (v: string): Part =>
-  v.startsWith("player:") ? { kind: "player", name: v.slice(7) } : v === "host" || v === "original" ? { kind: v } : { kind: "nobody" };
+  v.startsWith("player:") ? { kind: "player", name: v.slice(7) } : { kind: v === "host" ? "host" : "original" };
 
 /** The ready projects to pick from, newest first. */
 function useReady(projects?: ProjectsPort): Project[] | null {
@@ -95,8 +95,23 @@ export function PersonRow({ name, device, connected, host, onRemove }: { name: s
   );
 }
 
+/** Clips sent to a character's player (DUB-10): how far, a check mark, or a cross with Try again (Jakub, 19 Dec 21:15). */
+function ClipsSent({ name, clips, onRetry }: { name: string; clips: ClipCount; onRetry: () => void }) {
+  const { sent, failed, total } = clips;
+  if (failed) {
+    return (
+      <>
+        <span role="img" aria-label={failed === 1 ? "1 clip failed" : `${failed} clips failed`} title={failed === 1 ? "1 clip failed" : `${failed} clips failed`} style={{ color: "var(--rec-text)" }}><Icon name="close" size={14} /></span>
+        <button type="button" className="tp" aria-label={`Try again ${name}`} title="Try again" onClick={onRetry} style={{ width: 26, height: 26 }}><Icon name="redo" size={14} /></button>
+      </>
+    );
+  }
+  if (sent >= total) return <span role="img" aria-label="All clips sent" title="All clips sent" style={{ color: "var(--ok)" }}><Icon name="check" size={14} /></span>;
+  return <span className="mono" title={`${sent} of ${total} clips sent`}>{Math.floor((sent * 100) / total)}%</span>;
+}
+
 /** The top of the Party panel (DUB-36): the code or the address, how to share it, and the way out. */
-function TopBlock({ view, mode, server, clipboard, onClose, onOpenServer, onCopied }: Props & { onCopied: (said: string) => void }) {
+function TopBlock({ view, mode, server, clipboard, onClose, onCopied }: Props & { onCopied: (said: string) => void }) {
   const copy = async (text: string, said: string) => {
     try {
       await clipboard.write(text);
@@ -136,7 +151,6 @@ function TopBlock({ view, mode, server, clipboard, onClose, onOpenServer, onCopi
               <button type="button" className="btn" onClick={() => copy(address, "Address copied")}><Icon name="copy" size={14} />Copy address</button>
               {/* With the web app on, browser players open it on this party: /j/local (DUB-31, DUB-37). */}
               {server?.web && <button type="button" className="btn" title="A link for players joining from a browser" onClick={() => copy(webAppLink(server), "Link copied")}><Icon name="link" size={14} />Copy browser link</button>}
-              {onOpenServer && <button type="button" className="btn" onClick={onOpenServer}><Icon name="server" size={14} />Local server</button>}
             </>
           : <>
               <button type="button" className="btn" aria-label="Copy lobby code" disabled={!view.code} onClick={() => copy(view.code!, "Code copied")}><Icon name="copy" size={14} />Copy code</button>
@@ -162,20 +176,24 @@ export function LobbyScreen(props: Props) {
     if (!cast || !onCast) return;
     onCast(cast.characters.map((c) => ({ id: c.id, name: c.name, colour: c.colour, lines: cast.lines.filter((l) => l.character === c.id).length })), pickedId);
   }, [cast, onCast, pickedId]);
-  // Clips sent to a character's player (DUB-10): nothing for the host's own or the original voice.
-  const clipsSent = (id: string): string => {
+  // Nothing for the host's own characters or the original voice.
+  const clipsSent = (id: string, character: string) => {
     const c = view.cast?.find((x) => x.id === id);
-    if (!c || c.part.kind !== "player" || !c.clips) return "";
-    if (c.clips.failed) return `${c.clips.failed} failed`;
-    return c.clips.sent === 0 ? "None" : c.clips.sent >= c.clips.total ? "All" : `${c.clips.sent} / ${c.clips.total}`;
+    if (c?.part.kind !== "player" || !c.clips) return null;
+    return <ClipsSent name={character} clips={c.clips} onRetry={() => props.onAssign?.(id, c.part)} />;
   };
-  const partOf = (id: string): Part => view.cast?.find((c) => c.id === id)?.part ?? { kind: "nobody" };
+  const partOf = (id: string): Part => view.cast?.find((c) => c.id === id)?.part ?? { kind: "original" };
   const choosing = !solo && !!props.onAssign;
-  const unplayed = cast ? cast.characters.filter((c) => partOf(c.id).kind === "nobody").length : 0;
-  // With players (DUB-12): every character needs a part and every player all their clips.
+  // With players (DUB-12): every player needs all their clips.
   const clipsIn = !!cast && cast.characters.every((c) => { const x = view.cast?.find((y) => y.id === c.id); return x?.part.kind !== "player" || !x.clips || x.clips.sent >= x.clips.total; });
   const why = !picked ? "Pick a project first" : !cast ? "" : !cast.lines.length ? "Find or add lines first"
-    : solo ? undefined : unplayed ? "Give every character a part first" : !clipsIn ? "Waiting for clips to reach the players" : undefined;
+    : solo ? undefined : !clipsIn ? "Waiting for clips to reach the players" : undefined;
+  // Players with no character (Jakub, 19 Dec 20:12); you too when nobody plays anyone.
+  const parts = cast?.characters.map((c) => partOf(c.id)) ?? [];
+  const idle = view.players.map((p) => p.name).filter((n) => !parts.some((p) => p.kind === "player" && p.name === n));
+  if (parts.every((p) => p.kind === "original")) idle.unshift("You");
+  const idleText = `${idle.length > 1 ? `${idle.slice(0, -1).join(", ")} and ${idle[idle.length - 1]}` : idle[0]} ${idle.length > 1 || idle[0] === "You" ? "have" : "has"} no character`;
+  const [asking, setAsking] = useState(false);
   const startOk = why === undefined && (solo ? !!props.onDubAlone : !!props.onStartRecording);
   // "Code copied" and the like go in the status bar for a few seconds.
   const [copied, setCopied] = useState("");
@@ -210,10 +228,10 @@ export function LobbyScreen(props: Props) {
                     <span className="mono c-num">{cast.lines.filter((l) => l.character === c.id).length}</span>
                     {choosing
                       ? <Select label={`${c.name} played by`} value={partValue(partOf(c.id))} onChange={(v) => props.onAssign!(c.id, valuePart(v))}
-                          options={[{ value: "", label: "Choose a player" }, { value: "host", label: `${name} (you)` },
+                          options={[{ value: "host", label: `${name} (you)` },
                             ...view.players.map((p) => ({ value: `player:${p.name}`, label: p.name })), { value: "original", label: "Keep original voice" }]} />
-                      : <span className="lbl">{solo ? "You" : "Nobody yet"}</span>}
-                    <span className={clipsSent(c.id).endsWith("failed") ? "err c-mid" : "lbl c-mid"}>{clipsSent(c.id)}</span>
+                      : <span className="lbl">{solo ? "You" : "Original voice"}</span>}
+                    <span className="lbl c-mid clips-sent">{clipsSent(c.id, c.name)}</span>
                   </div>
                 ))}
         </main>
@@ -242,13 +260,18 @@ export function LobbyScreen(props: Props) {
             : view.status === "reconnecting"
               ? <span style={{ fontSize: 12, color: "var(--warn)" }}>Connection lost. Reconnecting…</span>
               : <span style={{ fontSize: 12, color: "var(--muted)" }}>{!picked ? "✕ No project picked" : !cast ? "" : !cast.characters.length ? "✕ No characters" : !cast.lines.length ? "✕ No lines" : null}
-                  {choosing && cast && cast.characters.length > 0 && (unplayed
-                    ? <><span aria-hidden="true">✕ </span><span>{unplayed === 1 ? "1 character without a player" : `${unplayed} characters without a player`}</span></>
+                  {choosing && cast && cast.characters.length > 0 && (idle.length
+                    ? <><span aria-hidden="true">✕ </span><span>{idleText}</span></>
                     : <><span aria-hidden="true" style={{ color: "var(--ok)" }}>✓ </span><span>Everyone has a part</span></>)}</span>}
         </div>
         <button type="button" className="btn pri" disabled={!startOk} title={why}
-          onClick={() => { if (!picked) return; if (solo) props.onDubAlone?.(picked); else props.onStartRecording?.(); }}>Start recording</button>
+          onClick={() => { if (!picked) return; if (solo) props.onDubAlone?.(picked); else if (idle.length) setAsking(true); else props.onStartRecording?.(); }}>Start recording</button>
       </footer>
+      {asking && (
+        <ConfirmDialog title="Start recording?" yes="Start recording" no="Cancel" onNo={() => setAsking(false)} onYes={() => { setAsking(false); props.onStartRecording?.(); }}>
+          {idleText}. Are you sure you want to start?
+        </ConfirmDialog>
+      )}
     </>
   );
 }

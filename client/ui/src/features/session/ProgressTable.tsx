@@ -2,7 +2,7 @@
 export interface ProgressRow {
   name: string;
   colour: string;
-  /** "Ola", "Ola (you)", "Original voice" or "Nobody". */
+  /** "Ola", "Ola (you)" or "Original voice". */
   who: string;
   /** Keeps the original voice: nothing to record. */
   original: boolean;

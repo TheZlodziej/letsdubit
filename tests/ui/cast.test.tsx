@@ -41,26 +41,57 @@ describe("Assign characters to players (DUB-9)", () => {
     ]));
   });
 
+  // "remove the Choose a player option now since keep original is the default" (Jakub, 19 Dec 21:14).
   it("Played by lists the host, each player and Keep original voice, and gives the part", async () => {
     const d = await hostWithProject();
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [OLA] }));
     const vela = await screen.findByLabelText("Vela played by") as HTMLButtonElement;
-    expect(optionsOf(vela)).toEqual(["Choose a player", "Jakub (you)", "Ola", "Keep original voice"]);
+    expect(optionsOf(vela)).toEqual(["Jakub (you)", "Ola", "Keep original voice"]);
     await choose(vela, "player:Ola");
     expect(d.host.parts.at(-1)).toEqual(["v", { kind: "player", name: "Ola" }]);
     await waitFor(() => expect((screen.getByLabelText("Vela played by") as HTMLButtonElement).value).toBe("player:Ola"));
+    await choose(() => screen.getByLabelText("Bolt played by"), "host");
     await choose(() => screen.getByLabelText("Bolt played by"), "original");
     expect(d.host.parts.at(-1)).toEqual(["b", { kind: "original" }]);
   });
 
-  it("the footer says how many characters have no player", async () => {
+  // "Keep original voice" is the default now (Jakub, 19 Dec 20:12), so the footer names who has no character instead.
+  it("every character starts on Keep original voice, and the footer says who has no character", async () => {
     const d = await hostWithProject();
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [OLA] }));
-    expect(await screen.findByText("2 characters without a player")).toBeTruthy();
+    for (const c of ["Vela", "Bolt"]) expect((screen.getByLabelText(`${c} played by`) as HTMLButtonElement).value).toBe("original");
+    expect(await screen.findByText("You and Ola have no character")).toBeTruthy();
     await choose(await screen.findByLabelText("Vela played by"), "host");
-    expect(await screen.findByText("1 character without a player")).toBeTruthy();
+    expect(await screen.findByText("Ola has no character")).toBeTruthy();
     await choose(() => screen.getByLabelText("Bolt played by"), "player:Ola");
     expect(await screen.findByText("Everyone has a part")).toBeTruthy();
+  });
+
+  it("Start recording asks first when a player has no character (Jakub, 19 Dec 20:12)", async () => {
+    const d = await hostWithProject();
+    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [OLA, { ...OLA, peer: 2, name: "Sam" }] }));
+    await choose(await screen.findByLabelText("Vela played by"), "host");
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    const ask = await screen.findByRole("alertdialog");
+    expect(ask.textContent).toContain("Ola and Sam have no character. Are you sure you want to start?");
+    expect(d.host.recordingStarts).toBe(0);
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(d.host.recordingStarts).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Start recording" }));
+    await waitFor(() => expect(d.host.recordingStarts).toBe(1));
+  });
+
+  it("Start recording starts at once when every player has a character, the host playing none", async () => {
+    const d = await hostWithProject();
+    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [OLA] }));
+    await choose(await screen.findByLabelText("Vela played by"), "player:Ola");
+    act(() => d.host.emit({ cast: d.host.view.cast!.map((c) => ({ ...c, clips: { sent: c.clips!.total, failed: 0, total: c.clips!.total } })) }));
+    expect(await screen.findByText("Everyone has a part")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    await waitFor(() => expect(d.host.recordingStarts).toBe(1));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("alone, the host plays everything and there is no list", async () => {
@@ -85,6 +116,11 @@ describe("Players see their parts (DUB-9)", () => {
     expect(within(vela).getByText("You")).toBeTruthy();
     expect(within(vela).getByLabelText("Vela clips downloaded").textContent).toBe("0 / 31");
     expect(within(document.querySelector('[data-character="Bolt"]') as HTMLElement).getByText("Jakub")).toBeTruthy();
+  });
+
+  it("a character nobody plays says Original voice, as on Progress", () => {
+    render(<PlayerLobby view={{ ...view, roles: [{ name: "Vela", colour: "#A98BFF", lines: 31, playedBy: null }] }} mic={mic} onAgain={() => {}} />);
+    expect(within(document.querySelector('[data-character="Vela"]') as HTMLElement).getByText("Original voice")).toBeTruthy();
   });
 
   it("says the cast comes once the host picks a project", () => {

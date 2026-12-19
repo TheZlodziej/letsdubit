@@ -102,10 +102,8 @@ describe("Browser player on a phone (DUB-18 review)", () => {
     const before = window.matchMedia;
     window.matchMedia = ((q: string) => ({ matches: q.includes("max-width: 720px"), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
     try {
-      const b = browser();
-      render(<App platform={b.platform} />);
-      // Join a party has no sidebar (DUB-35); the lobby has one.
-      act(() => b.player.emit({ status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [{ peer: 1, name: "Ola", device: "browser", connected: true, micReady: true }] }));
+      // The web version has no sidebar any more (Jakub, 19 Dec 20:12): a narrow desktop window.
+      render(<App platform={desktop().platform} />);
       expect((await screen.findByRole("button", { name: "Expand sidebar" })).getAttribute("aria-expanded")).toBe("false");
     } finally { window.matchMedia = before; }
   });

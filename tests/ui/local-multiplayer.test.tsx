@@ -63,7 +63,7 @@ describe("Local multiplayer (DUB-31)", () => {
     const d = hostingDesktop(JAKUB, "local");
     await hostLocal(d);
     act(() => d.host.emit({ status: "taken", code: null, joinLink: null, players: [] }));
-    expect((await card("Host a party").findByRole("alert")).textContent).toBe("Error: this server already has a party.");
+    expect((await screen.findByText(/^Error/)).textContent).toBe("Error: this server already has a party.");
     fireEvent.click(card("Host a party").getByRole("button", { name: "Host party" }));
     expect(d.host.started).toEqual(["ws://127.0.0.1:7777", "ws://127.0.0.1:7777"]);
   });
