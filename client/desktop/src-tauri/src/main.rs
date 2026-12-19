@@ -983,8 +983,13 @@ fn projects_set_folder(app: AppHandle, state: State<AppState>, path: String) -> 
     Ok(path)
 }
 
+/// Keeps the projects folder in `projects-folder.txt`.
+fn save_folder(data: &std::path::Path, path: &str) -> std::io::Result<()> {
+    std::fs::write(data.join("projects-folder.txt"), path)
+}
+
 fn use_folder(app: &AppHandle, state: &AppState, path: &str) -> Result<(), String> {
-    std::fs::write(state.data.join("projects-folder.txt"), path).map_err(|e| format!("Can't save the folder: {e}"))?;
+    save_folder(&state.data, path).map_err(|e| format!("Can't save the folder: {e}"))?;
     let _ = app.asset_protocol_scope().allow_directory(path, true);
     *state.projects_root.lock().unwrap() = path.into();
     Ok(())
@@ -1267,4 +1272,20 @@ fn main() {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Jakub, 19 Dec 22:22: "when setting the up for the first time (wizard) you cannot change project's folder".
+    /// The app's own folder isn't there until the profile is saved, at the wizard's end.
+    #[test]
+    fn the_projects_folder_is_kept_before_the_first_profile() {
+        let data = std::env::temp_dir().join(format!("letsdubit-first-{}", std::process::id())).join("app");
+        let _ = std::fs::remove_dir_all(&data);
+        save_folder(&data, "D:\\Dubs").unwrap();
+        assert_eq!(std::fs::read_to_string(data.join("projects-folder.txt")).unwrap(), "D:\\Dubs");
+        let _ = std::fs::remove_dir_all(data.parent().unwrap());
+    }
 }
