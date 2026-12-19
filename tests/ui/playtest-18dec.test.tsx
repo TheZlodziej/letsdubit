@@ -205,12 +205,13 @@ describe("Joining from a local link", () => {
     expect(b.player.joins).toEqual([{ code: "", name: "Ola", server: "wss://192.168.1.20:7777" }]);
   });
 
-  // The local server served a web app built before /j/local existed, which read "local" as a lobby code. Starting or
-  // building the desktop app now builds the web app it serves first.
-  it("the desktop app builds the web app it serves before it starts or builds", () => {
+  // The local server served a web app built before /j/local existed, which read "local" as a lobby code. Starting
+  // the desktop app now builds the web app it serves first.
+  it("the desktop app builds the web app it serves before it starts", () => {
     const scripts = JSON.parse(readFileSync(resolve(__dirname, "../../client/desktop/package.json"), "utf8")).scripts;
     expect(scripts["dev:frontend"]).toMatch(/^pnpm --filter @letsdubit\/web (run )?bundle && /);
-    expect(scripts["build:frontend"]).toMatch(/^pnpm --filter @letsdubit\/web (run )?bundle && /);
+    // Installers don't ship the web app, and their build machines (Desktop release, deploy/desktop-build) have no wasm tools.
+    expect(scripts["build:frontend"]).toBe("vite build");
     const web = JSON.parse(readFileSync(resolve(__dirname, "../../client/web/package.json"), "utf8")).scripts;
     expect(web.bundle).toMatch(/pnpm run wasm && vite build/);
   });
