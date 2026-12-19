@@ -1,4 +1,4 @@
-# Plan: Update the desktop app from inside the app (DUB-35)
+# Plan: Update the desktop app from inside the app (DUB-36)
 
 | Module | Change |
 | --- | --- |
@@ -13,4 +13,4 @@
 
 Interfaces: `UpdatesPort` is new; the Tauri updater plugin is its only provider, behind two commands in the desktop root. No sheet change: the dialog reuses the existing dialog component's classes and tokens.
 
-Deviations: branch is `claude/project-thread-bgq4wn` (this session can only push there), not `feat/DUB-35-desktop-updates`. G1 and G2 are asked together in the pull request, since Jakub said go on 18 Dec.
+Deviations: the first commits say DUB-35, which the Join a party redesign had already taken; the key is DUB-36. Branch is `claude/project-thread-bgq4wn` (this session can only push there), not `feat/DUB-36-desktop-updates`. G1 and G2 are asked together in the pull request, since Jakub said go on 18 Dec.

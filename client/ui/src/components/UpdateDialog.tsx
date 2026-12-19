@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { UpdateOffer, UpdatesPort } from "../ports";
 
 /**
- * A newer version of the app (DUB-35): Later, or Update and restart, which downloads it with the percent showing.
+ * A newer version of the app (DUB-36): Later, or Update and restart, which downloads it with the percent showing.
  * Built from the sheet's dialog, like Leave without saving.
  */
 export function UpdateDialog({ offer, updates, onClose }: { offer: UpdateOffer; updates: UpdatesPort; onClose: () => void }) {

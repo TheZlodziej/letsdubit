@@ -1,4 +1,4 @@
-# Core: Update the desktop app from inside the app (DUB-35)
+# Core: Update the desktop app from inside the app (DUB-36)
 
 Core sentence: On start, the desktop app finds a newer build on its own release, offers it in an Update available dialog, and on Update and restart downloads it, checks its signature, installs it and restarts.
 

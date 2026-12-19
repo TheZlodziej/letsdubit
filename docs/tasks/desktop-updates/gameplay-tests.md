@@ -1,4 +1,4 @@
-# Gameplay tests: Update the desktop app from inside the app (DUB-35)
+# Gameplay tests: Update the desktop app from inside the app (DUB-36)
 
 Setup once: the updater key in GitHub (README, "Updates"). Then two merges to dev, A then B.
 

@@ -1,4 +1,4 @@
-// DUB-35 (Jakub, 18 Dec): "How can we implement updating through the app so the user doesn't have to download it again?"
+// DUB-36 (Jakub, 18 Dec): "How can we implement updating through the app so the user doesn't have to download it again?"
 // On start the app asks its release for a newer build and offers it in an Update available dialog.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -10,7 +10,7 @@ const dialog = () => screen.findByRole("alertdialog", { name: "Update available"
 const noDialog = () => expect(screen.queryByRole("alertdialog", { name: "Update available" })).toBeNull();
 afterEach(cleanup);
 
-describe("In-app updates (DUB-35)", () => {
+describe("In-app updates (DUB-36)", () => {
   // AC3
   it("offers a newer version on start, naming the new and the current version", async () => {
     const d = updatingDesktop();

@@ -1,4 +1,4 @@
-// In-app updates (DUB-35): the release build's updater config, and the latest.json the app checks on start.
+// In-app updates (DUB-36): the release build's updater config, and the latest.json the app checks on start.
 //   node scripts/updater.mjs config <out.json>   env VERSION, PUBKEY, REPO, BRANCH
 //   node scripts/updater.mjs manifest <dir>      env VERSION, REPO, BRANCH, NOTES; reads <dir>/*.sig, writes <dir>/latest.json
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";

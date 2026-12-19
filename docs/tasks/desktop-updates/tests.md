@@ -1,4 +1,4 @@
-# Tests: Update the desktop app from inside the app (DUB-35)
+# Tests: Update the desktop app from inside the app (DUB-36)
 
 | AC | Test | Where |
 | --- | --- | --- |

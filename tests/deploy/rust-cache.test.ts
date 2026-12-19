@@ -1,4 +1,4 @@
-// Regression, 19 Dec (DUB-35, PR 10): CI failed on macOS and Linux with "could not find native static library
+// Regression, 19 Dec (DUB-36, PR 10): CI failed on macOS and Linux with "could not find native static library
 // `sherpa-onnx-c-api`". rust-cache deletes every file under target/ outside Cargo's own folders but keeps the
 // folders, so sherpa-onnx-sys's build script took the emptied target/sherpa-onnx-prebuilt/<archive>/lib for a
 // finished download whenever it ran again (here: new dependencies changed the cache key).
