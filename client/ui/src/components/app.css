@@ -103,6 +103,7 @@ h1.phd,h2.phd{margin:0}
 .join-fields{flex:1;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:20px 24px;max-width:560px}
 .join-fields .fld[aria-invalid]{border-color:var(--rec)}
 .set-page .fld[aria-invalid]{border-color:var(--rec)}
+.play-card .fld[aria-invalid]{border-color:var(--rec)}
 .seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:4px;background:var(--bg)}
 .seg>button{border:0;border-radius:3px;padding:4px 12px;font:13px var(--font-sans);cursor:pointer;background:transparent;color:var(--text-2)}
 .seg>button[aria-checked="true"]{background:var(--primary);color:var(--on-primary)}
