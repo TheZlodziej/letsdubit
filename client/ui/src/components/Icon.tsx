@@ -22,6 +22,10 @@ const paths = {
   back: <path d="M15 5l-7 7 7 7" />,
   // Leave for later (P3 Record).
   flag: (<><path d="M6 21V4" /><path d="M6 4h12l-3 4.5 3 4.5H6z" /></>),
+  /** Use default (DUB-36): an arrow turning back. */
+  revert: (<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></>),
+  /** Singleplayer (DUB-36): one person. */
+  person: (<><circle cx="12" cy="8" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" /></>),
   redo: (<><path d="M19 4v5h-5" /><path d="M19 9a7.5 7.5 0 1 0 1 6" /></>),
   // Deleting part of the video (Jakub, 16 Dec): the kept video is the box, the deleted part the cross.
   "delete-middle": (<><rect x="2" y="6" width="5" height="12" /><rect x="17" y="6" width="5" height="12" /><path d="M9.5 8.5l5 7M14.5 8.5l-5 7" /></>),

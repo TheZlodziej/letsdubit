@@ -3,7 +3,7 @@
 #[path = "support/table_codec.rs"]
 mod table_codec;
 
-use letsdubit_core::game::{GameMessage, LineInfo, Person, Role};
+use letsdubit_core::game::{GameMessage, LineInfo, NameError, Person, Role};
 use letsdubit_core::ports::ClipStore;
 use letsdubit_protocol::chunk::split;
 use letsdubit_protocol::Payload;
@@ -140,7 +140,7 @@ fn people_come_from_the_host() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
     let people = vec![Person { peer: 3, name: "Ola".into(), device: Device::Browser, connected: true, mic_ready: true }];
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: people.clone(), roles: vec![], recording: false }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: people.clone(), roles: vec![], recording: false }));
     assert_eq!(s.view().host_name.as_deref(), Some("Jakub"));
     assert_eq!(s.view().people, people);
 }
@@ -188,7 +188,7 @@ fn the_cast_comes_from_the_host() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
     let roles = vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()), kept: 0, takes: 0 }];
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: roles.clone(), recording: false }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: roles.clone(), recording: false }));
     assert_eq!(s.view().roles, roles);
 }
 
@@ -291,7 +291,7 @@ fn recording_started_comes_from_the_host() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
     assert!(!s.view().recording);
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: vec![], recording: true }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: true }));
     assert!(s.view().recording);
 }
 
@@ -364,10 +364,58 @@ fn the_next_game_drops_the_last_result() {
         s.frame(f);
     }
     assert_eq!(s.view().result, Some((1, 1)));
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: vec![], recording: false }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: false }));
     assert_eq!(s.view().result, Some((1, 1)), "still the last game");
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles: vec![], recording: true }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: true }));
     assert_eq!(s.view().result, None);
+}
+
+// DUB-36: Name in the lobby, and the host's project by name.
+
+#[test]
+fn a_player_renames_through_the_relay() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    assert_eq!(s.rename(" Ola K "), vec![Effect::Send(ClientFrame::Rename { name: "Ola K".into() })]);
+    assert_eq!(s.view().name, "Ola");
+    // Someone else's new name changes nothing here; the host's lobby says it.
+    s.frame(RelayFrame::Renamed { peer: 4, name: "Bolt".into() });
+    assert_eq!(s.view().name, "Ola");
+    s.frame(RelayFrame::Renamed { peer: 3, name: "Ola K".into() });
+    assert_eq!(s.view().name, "Ola K");
+    // A rejoin after a drop uses the new name.
+    s.connection_lost();
+    s.retry_due();
+    assert_eq!(s.connected(), vec![Effect::Send(ClientFrame::Join { code: "KXR428".into(), name: "Ola K".into(), device: Device::Browser })]);
+}
+
+#[test]
+fn a_taken_name_in_the_party_is_said_and_the_party_goes_on() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    s.rename("Jakub");
+    assert_eq!(s.frame(RelayFrame::Error(ErrorCode::NameTaken)), vec![]);
+    let v = s.view();
+    assert_eq!(v.status, PlayerStatus::Joined);
+    assert_eq!(v.rename_error, Some(NameError::Taken));
+    assert_eq!(v.name, "Ola");
+    s.rename("Ola K");
+    assert_eq!(s.view().rename_error, None);
+}
+
+#[test]
+fn renaming_before_joining_sends_nothing() {
+    let mut s = session(&TableCodec::default());
+    assert_eq!(s.rename("Ola K"), vec![]);
+}
+
+#[test]
+fn the_hosts_project_name_is_shown() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    assert_eq!(s.view().project, "");
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: "Night bus - pilot scene".into(), players: vec![], roles: vec![], recording: false }));
+    assert_eq!(s.view().project, "Night bus - pilot scene");
 }
 
 /// Jakub, 17 Dec 23:54: exporting again cancels a download on its way and hides the last one.
@@ -416,7 +464,7 @@ fn a_take_says_how_many_takes_it_took() {
 
 fn cast_of(codec: &TableCodec, by: &str) -> RelayFrame {
     let roles = vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 2, played_by: Some(by.into()), kept: 0, takes: 0 }];
-    deliver(codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), players: vec![], roles, recording: false })
+    deliver(codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles, recording: false })
 }
 
 /// Jakub, 18 Dec 12:52: "changed player's assignment but the old lines stayed" (DUB-38).

@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { card, openPlay } from "./fakes/play";
 import { App } from "../../client/ui/src/App";
 import { browser, desktop, desktopJoiner, FakeMic } from "./fakes/platform";
 
@@ -21,12 +22,11 @@ describe("Join a party redesign (DUB-35)", () => {
     expect(container.querySelector(".split-art svg")).toBeTruthy();
   });
 
-  it("AC2: the desktop app shows the form without the picture", async () => {
+  it("AC2: the desktop app shows the form without the picture (a card on Play since DUB-36)", async () => {
     const { container } = render(<App platform={desktopJoiner().platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Join a party" }));
-    await screen.findByLabelText("Party server");
+    await openPlay();
+    expect(card("Join a party").getByLabelText("Server")).toBeTruthy();
     expect(container.querySelector(".split-art")).toBeNull();
-    expect(container.querySelector(".join-center")).toBeTruthy();
   });
 
   it("AC3: the microphone has no Allowed label", async () => {

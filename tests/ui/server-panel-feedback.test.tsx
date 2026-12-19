@@ -8,17 +8,17 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { hostingDesktop, JAKUB } from "./fakes/platform";
+import { hostParty } from "./fakes/play";
 
 const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
 const rule = (sel: string) => css.split("}").find((r) => r.split("{")[0].split(",").map((x) => x.trim()).includes(sel)) ?? "";
 const OPEN = { status: "open" as const, code: "KXR-428", joinLink: null, players: [] };
 const btn = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
-const panel = () => screen.getByRole("complementary", { name: "Lobby" });
+const panel = () => screen.getByRole("complementary", { name: "Party" });
 
 async function openHost(d: ReturnType<typeof hostingDesktop>) {
   render(<App platform={d.platform} />);
-  fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-  await screen.findByRole("radiogroup", { name: "Where to host" });
+  await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: null, players: [] });
 }
 async function openServerTab(d: ReturnType<typeof hostingDesktop>) {
   render(<App platform={d.platform} />);
@@ -32,18 +32,17 @@ describe("Lobby, second round (DUB-25)", () => {
     expect(btn("Start recording").querySelector("svg")).toBeNull();
   });
 
-  it("the code is centred and Copy code and New code share the full width", async () => {
+  // DUB-36 dropped New code; the lobby's top block follows the canvas: code on the left, the buttons share the width.
+  it("the code sits at the top and the buttons share the full width", async () => {
     const d = hostingDesktop(JAKUB, "online");
     await openHost(d);
     act(() => d.host.emit(OPEN));
     const row = btn("Copy lobby code").parentElement!;
-    expect(row.classList.contains("code-actions")).toBe(true);
-    expect(row.contains(btn("New code"))).toBe(true);
-    expect(rule(".code")).toContain("text-align:center");
-    expect(rule(".code-actions")).toContain("display:flex");
-    expect(rule(".code-actions .btn")).toContain("flex:1");
-    expect(rule(".code-actions .btn")).toContain("justify-content:center");
-    expect(within(panel()).getByRole("button", { name: "KXR-428, click to copy" }).classList.contains("code")).toBe(true);
+    expect(row.classList.contains("party-actions")).toBe(true);
+    expect(screen.queryByRole("button", { name: "New code" })).toBeNull();
+    expect(rule(".party-actions")).toContain("display:grid");
+    expect(rule(".party-actions .btn")).toContain("justify-content:center");
+    expect(within(panel()).getByRole("button", { name: "KXR-428, click to copy" }).classList.contains("party-code")).toBe(true);
   });
 });
 
@@ -202,11 +201,11 @@ describe("Party code (DUB-25)", () => {
     await openHost(d);
     act(() => d.host.emit(OPEN));
     const code = within(panel()).getByRole("button", { name: "KXR-428, click to copy" });
-    expect(code.classList.contains("code")).toBe(true);
+    expect(code.classList.contains("party-code")).toBe(true);
     fireEvent.click(code);
     await waitFor(() => expect(d.clipboard.text).toBe("KXR-428"));
     expect(await screen.findByText("Code copied")).toBeTruthy();
-    expect(rule(".code")).toContain("cursor:pointer");
+    expect(rule(".party-code")).toContain("cursor:pointer");
   });
 });
 

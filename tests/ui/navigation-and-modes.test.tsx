@@ -12,7 +12,8 @@ const mode = (name: string) => within(screen.getByRole("radiogroup", { name: "Wh
 const h1 = (name: string) => screen.findByRole("heading", { level: 1, name });
 
 describe("An empty party locks nothing (DUB-25)", () => {
-  it("after the server made a code, another mode can be picked; the empty party is left", async () => {
+  // DUB-36: the lobby has no mode switch; Close lobby leaves an empty party at once and Play offers both again.
+  it("after the server made a code, Close lobby leaves the empty party without asking and Online can be picked", async () => {
     const d = hostingDesktop(JAKUB, "local");
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
@@ -20,23 +21,14 @@ describe("An empty party locks nothing (DUB-25)", () => {
     fireEvent.click(btn("Start"));
     await waitFor(() => expect(d.host.started).toEqual(["ws://127.0.0.1:6767"]));
     act(() => d.host.emit(OPEN));
-    fireEvent.click(screen.getByRole("link", { name: "Lobby" }));
-    await screen.findByRole("radiogroup", { name: "Where to host" });
-    expect(mode("Online").disabled).toBe(false);
-    fireEvent.click(mode("Online"));
+    fireEvent.click(screen.getByRole("link", { name: "Play" }));
+    await screen.findByRole("complementary", { name: "Party" });
+    fireEvent.click(btn("Close lobby"));
+    expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(d.host.leaves).toBe(1));
+    fireEvent.click(await waitFor(() => mode("Online")));
     expect(d.hosting.saved.at(-1)).toBe("online");
     expect(mode("Online").getAttribute("aria-checked")).toBe("true");
-  });
-
-  it("picking the mode you're in leaves nothing", async () => {
-    const d = hostingDesktop(JAKUB, "local");
-    await d.server.start(7777);
-    render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    act(() => d.host.emit(OPEN));
-    fireEvent.click(mode("Local"));
-    expect(d.host.leaves).toBe(0);
   });
 
   it("the server stops with an empty party on it: the party is left first", async () => {
@@ -61,8 +53,8 @@ describe("Back (DUB-25)", () => {
     expect((screen.getByRole("button", { name: "Back" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     await h1("Settings");
-    fireEvent.click(screen.getByRole("link", { name: "Host a party" }));
-    await screen.findByRole("complementary", { name: "Lobby" });
+    fireEvent.click(screen.getByRole("link", { name: "Play" }));
+    await h1("Play");
     fireEvent.click(btn("Back"));
     await h1("Settings");
     fireEvent.click(btn("Back"));
@@ -86,7 +78,7 @@ describe("Back (DUB-25)", () => {
     render(<App platform={b.platform} />);
     await screen.findByLabelText("Lobby code");
     act(() => b.player.emit({ status: "joined", code: "KXR-428", name: "Ola", me: 2, hostName: "Jakub", people: [] }));
-    await screen.findByRole("complementary", { name: "Lobby" });
+    await screen.findByRole("complementary", { name: "Party" });
     act(() => history.back());
     await screen.findByLabelText("Lobby code");
   });

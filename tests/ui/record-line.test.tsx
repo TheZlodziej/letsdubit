@@ -6,6 +6,7 @@ import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import type { MicState, Project, Script } from "../../client/ui/src/ports";
 import { desktop, FakeMic, FakeProjects, FakeTakes } from "./fakes/platform";
 import { choose, optionsOf } from "./fakes/select";
+import { startSolo } from "./fakes/play";
 
 const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Date.now(), state: "ready", percent: null };
 const SCRIPT: Script = {
@@ -83,7 +84,7 @@ describe("Dub alone (DUB-11 AC1)", () => {
     takes.lines.p = SCRIPT.lines.map(({ id, startMs, endMs }) => ({ id, startMs, endMs }));
     takes.seed("p", "a", "kept", 1_200);
     render(<App platform={{ ...d.platform, takes, mic }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await startSolo();
     await choose(() => screen.getByLabelText("Project"), "p");
     const dub = await screen.findByRole("button", { name: "Start recording" });
     await waitFor(() => expect((dub as HTMLButtonElement).disabled).toBe(false));
@@ -103,7 +104,7 @@ describe("Dub alone (DUB-11 AC1)", () => {
     d.projects.rows = [PILOT];
     d.projects.scripts.p = { characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }], lines: [] };
     render(<App platform={{ ...d.platform, takes: new FakeTakes(), mic: new FakeMic() }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await startSolo();
     await choose(() => screen.getByLabelText("Project"), "p");
     const dub = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(dub.title).toBe("Find or add lines first"));

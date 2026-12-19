@@ -38,7 +38,7 @@ describe("Changing the mic while dubbing (DUB-33)", () => {
 describe("Trying the mic in the lobby (DUB-33)", () => {
   it("a player can test their mic while waiting for the start", async () => {
     const port = new FakeMic("allowed");
-    const mic = { state: "allowed" as const, devices: port.list, device: null, choose: () => {}, level: 0.4, port, retry: () => {} };
+    const mic = { state: "allowed" as const, devices: port.list, device: null, choose: () => {}, retry: () => {}, level: 0.4, port };
     render(<PlayerLobby view={{ ...PLAYER_IDLE, status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [], roles: [] }} mic={mic} onAgain={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Test mic" }));
     await act(async () => {});

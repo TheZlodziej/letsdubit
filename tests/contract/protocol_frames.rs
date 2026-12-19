@@ -12,6 +12,8 @@ fn client_frames() -> Vec<ClientFrame> {
         ClientFrame::Send { to: Route::AllPlayers, payload: vec![0; 200_000] },
         ClientFrame::Kick { peer: 3 },
         ClientFrame::Leave,
+        // DUB-36: renaming yourself in the lobby.
+        ClientFrame::Rename { name: "Zoë".into() },
     ]
 }
 
@@ -38,6 +40,8 @@ fn relay_frames() -> Vec<RelayFrame> {
         RelayFrame::Error(ErrorCode::VersionMismatch),
         RelayFrame::Error(ErrorCode::AlreadyInLobby),
         RelayFrame::Error(ErrorCode::LobbyExists),
+        RelayFrame::Renamed { peer: 0, name: "Kuba".into() },
+        RelayFrame::Renamed { peer: 3, name: "Zoë".into() },
     ]
 }
 

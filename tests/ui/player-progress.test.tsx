@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { hostParty } from "./fakes/play";
 import { App } from "../../client/ui/src/App";
 import { browser, desktopPlayer, FakeExport, FakeMic, FakeTakes, hostingDesktop, JAKUB } from "./fakes/platform";
 import { choose } from "./fakes/select";
@@ -37,7 +38,7 @@ async function play(where: string) {
   const d = where === "browser" ? browser() : desktopPlayer();
   d.player.clipFiles = CLIPS;
   render(<App platform={d.platform} />);
-  if (where === "desktop") await screen.findByRole("link", { name: "Join a party" });
+  if (where === "desktop") await screen.findByRole("link", { name: "Play" });
   act(() => d.player.emit({ ...GAME, recording: false }));
   await screen.findByRole("link", { name: "Lobby" });
   act(() => d.player.emit({ recording: true }));
@@ -119,7 +120,7 @@ describe("The host goes between Progress and dubbing (DUB-38)", () => {
     const takes = new FakeTakes();
     takes.lines.p = [{ id: "a", startMs: 1_000, endMs: 2_000 }];
     render(<App platform={{ ...d.platform, takes, mic: new FakeMic(), exporter: new FakeExport() }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await hostParty(d.host);
     await choose(() => screen.getByLabelText("Project"), "p");
     await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
     await waitFor(() => expect(d.host.casts.length).toBeGreaterThan(0));

@@ -13,6 +13,7 @@ import { webAppLink } from "../../client/ui/src/features/local-server/address";
 import { joinCodeFrom, pageServer } from "../../client/ui/src/adapters/browser";
 import type { Project, Script } from "../../client/ui/src/ports";
 import { browser, FakeExport, FakeMic, FakeProjects, FakeTakes, hostingDesktop, JAKUB } from "./fakes/platform";
+import { card, openPlay } from "./fakes/play";
 
 const OPEN = { status: "open" as const, code: "KXR-428", joinLink: "https://dub.example.net/j/KXR-428", players: [] };
 
@@ -41,8 +42,7 @@ describe("2 and 3. Online settings while hosting", () => {
   async function lobby() {
     const d = hostingDesktop(JAKUB, "online");
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    await screen.findByRole("radiogroup", { name: "Where to host" });
+    await openPlay();
     return d;
   }
 
@@ -52,7 +52,7 @@ describe("2 and 3. Online settings while hosting", () => {
     const save = d.profile.save.bind(d.profile);
     d.profile.save = (draft) => new Promise((ok) => { release = () => ok(save(draft)); });
     fireEvent.change(screen.getByLabelText("Browser link base"), { target: { value: "https://192.168.1.134" } });
-    fireEvent.click(screen.getByRole("button", { name: "Generate a code" }));
+    fireEvent.click(card("Host a party").getByRole("button", { name: "Host party" }));
     await new Promise((r) => setTimeout(r, 20));
     expect(d.host.starts).toBe(0);
     await act(async () => { release(); });
@@ -60,12 +60,14 @@ describe("2 and 3. Online settings while hosting", () => {
     expect(d.profile.current?.webUrl).toBe("https://192.168.1.134");
   });
 
-  it("relay server and link base are locked while the lobby is open, even with nobody in it", async () => {
+  // DUB-36: they live on Play's Host card, which an open lobby replaces; Close lobby to change them.
+  it("relay server and link base can't change while the lobby is open, even with nobody in it", async () => {
     const d = await lobby();
+    fireEvent.click(card("Host a party").getByRole("button", { name: "Host party" }));
     act(() => d.host.emit(OPEN));
     await screen.findByText("KXR-428", { selector: "#code" });
-    expect((screen.getByLabelText("Relay server") as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByLabelText("Browser link base") as HTMLInputElement).disabled).toBe(true);
+    expect(screen.queryByLabelText("Server")).toBeNull();
+    expect(screen.queryByLabelText("Browser link base")).toBeNull();
   });
 });
 

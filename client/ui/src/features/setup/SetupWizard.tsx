@@ -4,7 +4,7 @@ import { TitleBar } from "../../components/TitleBar";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { checkName, nameMessage } from "../profile/rules";
 import { FolderField, ThemeField } from "../settings/fields";
-import { MicField } from "../join/JoinScreen";
+import { MicField } from "../player/MicPanel";
 import { SpeechModel } from "../speech/SpeechModel";
 import type { Mic } from "../player";
 import art from "../../components/split-art.svg?raw";

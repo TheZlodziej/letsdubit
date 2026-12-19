@@ -7,6 +7,7 @@ import { ExportScreen, size } from "../../client/ui/src/features/export/ExportSc
 import { App } from "../../client/ui/src/App";
 import { desktop, FakeExport, FakeMic, FakePicker, FakeTakes, hostingDesktop, JAKUB } from "./fakes/platform";
 import { choose, optionsOf } from "./fakes/select";
+import { hostParty, startSolo } from "./fakes/play";
 
 const MB = 1024 * 1024;
 
@@ -160,7 +161,7 @@ describe("Export (DUB-13)", () => {
     d.projects.rows = [{ id: "a", name: "Space Pirates", lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null }];
     d.projects.scripts.a = { characters: [{ id: "v", name: "Vela", colour: "#A98BFF" }], lines: [{ id: "1", character: "v", startMs: 0, endMs: 1000, text: "Hi" }] };
     render(<App platform={{ ...d.platform, exporter }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: null, players: [] });
     await choose(() => screen.getByLabelText("Project"), "a");
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [], recording: true, cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 1 }] }));
     fireEvent.click(await screen.findByRole("link", { name: "Record" }));
@@ -225,7 +226,7 @@ describe("Export (DUB-13)", () => {
     takes.lines.a = [{ id: "1", startMs: 0, endMs: 1000 }];
     takes.seed("a", "1", "kept", 0);
     render(<App platform={{ ...d.platform, takes, mic: new FakeMic(), exporter: new FakeExport() }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: null, players: [] });
     await choose(() => screen.getByLabelText("Project"), "a");
     await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
     act(() => d.host.emit({ status: "open", code: "KXR-428", players: [{ peer: 1, name: "Ola", device: "desktop", connected: true, micReady: true }],
@@ -247,7 +248,7 @@ describe("Export (DUB-13)", () => {
     takes.lines.p = [{ id: "a", startMs: 1_000, endMs: 2_000 }];
     takes.seed("p", "a", "kept", 1_000);
     render(<App platform={{ ...d.platform, takes, mic: new FakeMic(), exporter }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await startSolo();
     await choose(() => screen.getByLabelText("Project"), "p");
     const dub = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(dub.disabled).toBe(false));

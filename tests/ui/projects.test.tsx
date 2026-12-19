@@ -8,6 +8,7 @@ import { edited, length } from "../../client/ui/src/features/projects/format";
 import { desktop, FakeMic, FakeTakes } from "./fakes/platform";
 import type { Project } from "../../client/ui/src/ports";
 import { choose, optionsOf } from "./fakes/select";
+import { card } from "./fakes/play";
 
 const NOW = new Date(2026, 11, 14, 15, 0).getTime();
 
@@ -54,9 +55,9 @@ describe("Projects tab (DUB-6)", () => {
     expect(within(r).getByRole("button", { name: "Edit space-pirates-ep4" })).toBeTruthy();
     fireEvent.contextMenu(r);
     fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
-    // The lobby opens; the party starts when a code is asked for (Jakub, 16 Dec).
+    // Play opens with the project kept; the party starts from the Host card (DUB-36).
     expect(d.host.starts).toBe(0);
-    fireEvent.click(screen.getByRole("button", { name: "Generate a code" }));
+    fireEvent.click(card("Host a party").getByRole("button", { name: "Host party" }));
     expect(d.host.starts).toBe(1);
   });
 
@@ -146,6 +147,8 @@ describe("Projects tab (DUB-6)", () => {
     render(<App platform={d.platform} />);
     fireEvent.contextMenu(await waitFor(() => row("Cooking show blooper")));
     fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
+    fireEvent.click(card("Host a party").getByRole("button", { name: "Host party" }));
+    // The host plays everyone until players join.
     act(() => d.host.emit({ status: "open", code: "TCT-552" }));
     await waitFor(() => expect(screen.getByLabelText("Project").textContent).toBe("Cooking show blooper"));
     expect(optionsOf(() => screen.getByLabelText("Project"))).toContain("Space Pirates, episode 3");
@@ -241,9 +244,9 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
 
     fireEvent.contextMenu(row("Space Pirates"), { clientX: 300, clientY: 200 });
     fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
-    // The lobby opens; the party starts when a code is asked for (Jakub, 16 Dec).
+    // Play opens with the project kept; the party starts from the Host card (DUB-36).
     expect(d.host.starts).toBe(0);
-    fireEvent.click(screen.getByRole("button", { name: "Generate a code" }));
+    fireEvent.click(card("Host a party").getByRole("button", { name: "Host party" }));
     expect(d.host.starts).toBe(1);
   });
 
@@ -308,9 +311,9 @@ describe("Projects feedback, round 2 (Jakub, 14 Dec)", () => {
     expect(screen.getByRole("menuitem", { name: "Host party" })).toBeTruthy();
   });
 
-  it("\"Change host party icon on the left\": the sidebar's Host a party shows people", async () => {
+  it("\"Change host party icon on the left\": the sidebar's Play shows people (DUB-36)", async () => {
     await withRows(ready("a", "Space Pirates"));
-    expect(screen.getByRole("link", { name: "Host a party" }).querySelector("svg")?.getAttribute("data-icon")).toBe("users");
+    expect(screen.getByRole("link", { name: "Play" }).querySelector("svg")?.getAttribute("data-icon")).toBe("users");
   });
 
   it("\"Reveal in file explorer should not exist in lines editor\"", async () => {
@@ -507,12 +510,15 @@ describe("Lobby (tester, 15 Dec)", () => {
     render(<App platform={{ ...d.platform, takes: new FakeTakes(), mic: new FakeMic() }} />);
     fireEvent.contextMenu(await waitFor(() => row("Space Pirates, episode 3")));
     fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
+    fireEvent.click(card("Host a party").getByRole("button", { name: "Host party" }));
+    // The host plays everyone until players join.
     act(() => d.host.emit({ status: "open", code: "TCT-552" }));
     const vela = await waitFor(() => { const e = document.querySelector('[data-character="Vela"]') as HTMLElement; expect(e).toBeTruthy(); return e; });
     expect(vela.textContent).toContain("2");
     expect((document.querySelector('[data-character="Bolt"]') as HTMLElement).textContent).toContain("1");
     expect(screen.queryByText(/finds the lines/)).toBeNull();
-    // DUB-11: dubbing alone works now, so the lobby no longer says recording is missing.
+    // DUB-11: dubbing works now, so the lobby no longer says recording is missing; the host takes both parts (DUB-36).
+    act(() => d.host.emit({ cast: [{ id: "v", part: { kind: "host" } }, { id: "b", part: { kind: "host" } }] }));
     expect(screen.queryByText("Recording isn't built yet, so dubbing can't start.")).toBeNull();
     expect((screen.getByRole("button", { name: "Start recording" }) as HTMLButtonElement).disabled).toBe(false);
   });

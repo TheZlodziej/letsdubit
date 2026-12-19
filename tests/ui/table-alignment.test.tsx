@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { hostParty } from "./fakes/play";
 import { App } from "../../client/ui/src/App";
 import { SessionScreen } from "../../client/ui/src/features/session/SessionScreen";
 import { FakeVideos, JAKUB, desktop, hostingDesktop } from "./fakes/platform";
@@ -76,7 +77,7 @@ describe("Table columns line up by what they hold (DUB-33)", () => {
     d.projects.rows = [PROJECT];
     d.projects.scripts.p = SCRIPT;
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await hostParty(d.host);
     await choose(() => screen.getByLabelText("Project"), "p");
     await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
     const row = document.querySelector('[data-character="Vela"]')!;
