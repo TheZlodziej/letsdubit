@@ -623,4 +623,44 @@ mod tests {
         assert!(inside < outside * 0.2, "turned down: {inside} vs {outside}");
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// DUB-48: the shipped FFmpeg has no x264 and no -filter_complex_script, so an installed app
+    /// couldn't make a playback copy, a clip or an export of any video.
+    #[test]
+    fn asks_ffmpeg_only_for_what_it_knows() {
+        let shipped = Knows::from(" V....D libopenh264          OpenH264 H.264\n V....D h264_nvenc\n", "-filter_complex <graph_description>\n-filter_complex_threads  number\n");
+        assert_eq!(shipped.encoder("23", "2500k"), ["-c:v", "libopenh264", "-b:v", "2500k"]);
+        assert_eq!(shipped.script(), "-/filter_complex");
+        let full = Knows::from(" V....D libx264              libx264 H.264\n V....D libopenh264  OpenH264\n", "-filter_complex_script <filename>  deprecated\n");
+        assert_eq!(full.encoder("23", "2500k"), ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23"]);
+        assert_eq!(full.script(), "-filter_complex_script");
+    }
+
+    /// DUB-48: the same with the FFmpeg that ships, when `pnpm sidecars` has fetched it.
+    #[test]
+    fn the_shipped_ffmpeg_makes_the_playback_copy_the_clip_and_the_export() {
+        let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../desktop/src-tauri/binaries");
+        let dir = std::env::temp_dir().join(format!("letsdubit-ff-shipped-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for n in ["ffmpeg", "ffprobe"] {
+            let shipped = from.join(format!("{n}-x86_64-pc-windows-msvc.exe"));
+            if !shipped.exists() {
+                eprintln!("the shipped FFmpeg isn't fetched: skipped");
+                return;
+            }
+            std::fs::copy(shipped, dir.join(format!("{n}.exe"))).unwrap();
+        }
+        let ff = Ffmpeg::new(&dir);
+        let make = |args: &[&str], out: &Path| assert!(ff.tool("ffmpeg").args(["-y", "-v", "error"]).args(args).arg(out).status().unwrap().success());
+        let (video, tone) = (dir.join("v.mp4"), dir.join("tone.wav"));
+        make(&["-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=4", "-f", "lavfi", "-i", "sine=f=440:d=4", "-shortest"], &video);
+        make(&["-f", "lavfi", "-i", "sine=f=880:d=1", "-ac", "1", "-c:a", "pcm_s16le"], &tone);
+        let (copy, clip, export) = (dir.join("copy.mp4"), dir.join("clip.mp4"), dir.join("export.mp4"));
+        ff.make_proxy(&video, &copy, &[(0, 4_000)], &mut |_| {}).unwrap();
+        ff.clip(&video, &clip, 1_000, 3_000).unwrap();
+        ff.mix(&copy, &[(tone, 2_000)], &[(1_900, 3_100, -20.0)], &export, &mut |_| {}).unwrap();
+        let codec = ff.tool("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0"]).arg(&export).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&codec.stdout).trim(), "h264", "every browser plays it");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
