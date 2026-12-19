@@ -33,6 +33,7 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
   const [kept, setKept] = useState(() => ({ name: profile.name, theme: profile.theme }));
   const [theme, setTheme] = useState(profile.theme);
   const [status, setStatus, statusBad] = useNote();
+  const [modelErr, setModelErr] = useState("");
   const [saving, setSaving] = useState(false);
   const nameErr = checkName(name);
   const dirty = name.trim() !== kept.name || theme !== kept.theme;
@@ -103,7 +104,7 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
         )}
         {speech && (
           <Group id="g-model" title="Lines recognition">
-            <SpeechModel speech={speech} list />
+            <SpeechModel speech={speech} list onError={setModelErr} />
           </Group>
         )}
         {onSetup && (
@@ -120,7 +121,7 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
       </div>
       <footer className="footer">
         {onBack && <button type="button" className="tb" onClick={onBack}><Icon name="back" />{backTo}</button>}
-        <div role="status" className="footer-status"><Notices items={[...errorItems(nameErr ? nameMessage[nameErr] : "", statusBad ? status : ""), !statusBad && status]} /></div>
+        <div role="status" className="footer-status"><Notices items={[...errorItems(nameErr ? nameMessage[nameErr] : "", statusBad ? status : "", modelErr), !statusBad && status]} /></div>
         <button type="submit" className="btn pri" disabled={!dirty || !!nameErr || saving}>Save</button>
       </footer>
     </form>

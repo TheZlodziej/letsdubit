@@ -5,7 +5,7 @@ Every request, newest first. Status is one of: **Done** (with the commit), **In 
 ## 19 Dec 22:22: the projects folder on a first start (DUB-21), red errors (DUB-47)
 
 - "when setting the up for the first time (wizard) you cannot change project's folder... Can't save the folder: The system cannot find the path specified. (os error 3)": the app's own folder is made with the profile, at the wizard's end; saving the projects folder makes it now. Test: main.rs `the_projects_folder_is_kept_before_the_first_profile`.
-- "this error should be in red (as well as all the other errors - if they aren't make a separate task that will fix all of the errors)": DUB-47.
+- "this error should be in red (as well as all the other errors - if they aren't make a separate task that will fix all of the errors)": DUB-47. The wizard's was red already; a failed update and model download errors weren't as they should be. Test: `tests/ui/red-errors.test.tsx`.
 
 ## 19 Dec 22:18: the timeline goes to the picked line's track (DUB-31)
 

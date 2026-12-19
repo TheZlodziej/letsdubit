@@ -9,13 +9,15 @@ const mb = (b: number) => `${Math.round(b / 1_000_000)} MB`;
  * The lines recognition model. In New project: the chosen one, with Download
  * (progress and Stop) until it's here. In Settings (`list`): every model with
  * a short description and its size, the one in use picked, each downloaded or
- * removed, and your own model file added (Jakub, 16 Dec).
+ * removed, and your own model file added (Jakub, 16 Dec). With `onError` the
+ * screen shows what went wrong in its status bar ("" when it's over).
  */
-export function SpeechModel({ speech, onReady, list }: { speech: SpeechPort; onReady?: () => void; list?: boolean }) {
+export function SpeechModel({ speech, onReady, list, onError }: { speech: SpeechPort; onReady?: () => void; list?: boolean; onError?: (text: string) => void }) {
   const [state, setState] = useState<SpeechModelState | null>(null);
   // The download that is running: its model, which isn't the chosen one yet when it starts.
   const [run, setRun] = useState(() => speech.running());
   const [error, setError] = useState("");
+  useEffect(() => { onError?.(error); return () => onError?.(""); }, [error, onError]);
   const [removing, setRemoving] = useState<SpeechModelInfo | null>(null);
   // New project without a model: the one picked from the list to download (none at first).
   const [pick, setPick] = useState<string | null>(null);
@@ -129,7 +131,7 @@ export function SpeechModel({ speech, onReady, list }: { speech: SpeechPort; onR
           </span>
         </>
       ) : <span style={{ display: "flex" }}>{progress}</span>}
-      {error && <span role="alert" className="err" style={{ margin: 0 }}>{error}</span>}
+      {error && !onError && <span role="alert" className="err" style={{ margin: 0 }}>{error}</span>}
       {removing && (
         <ConfirmDialog title={`Remove ${removing.name}?`} yes="Remove model" no="Cancel"
           onYes={() => { const m = removing; setRemoving(null); void act(() => speech.remove(m.id)); }} onNo={() => setRemoving(null)}>

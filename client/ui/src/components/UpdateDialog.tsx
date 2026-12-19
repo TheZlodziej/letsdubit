@@ -27,7 +27,7 @@ export function UpdateDialog({ offer, updates, onClose }: { offer: UpdateOffer; 
       <div role="alertdialog" aria-modal="true" aria-labelledby="update-h" aria-describedby="update-p" className="dialog">
         <h2 id="update-h" className="dialog-h">Update available</h2>
         <p id="update-p" className="dialog-p" aria-live="polite">
-          {error ? <>Couldn't update: {error.replace(/\.$/, "")}.{page && <> Download it from the {page} instead.</>}</>
+          {error ? <span className="err" style={{ margin: 0, fontSize: "inherit" }}>Couldn't update: {error.replace(/\.$/, "")}.{page && <> Download it from the {page} instead.</>}</span>
             : busy ? `Downloading… ${percent}%`
             : <>Let's dub it! {offer.version} is out (you have {offer.current}). The app restarts to finish.{page && <> Or download it from the {page}.</>}</>}
         </p>
