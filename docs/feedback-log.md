@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 19 Dec 23:05: large YouTube videos (DUB-16, DUB-7, DUB-48)
+
+- "When youtube video is large it just fails with weird error. Can you make it never fail no matter the size?": a part over 2 minutes is cut on the PC from the whole download; cut from the network it came out without a picture. Every download is checked for its picture, goes on after a dropped connection, and leaves nothing behind when it fails. Tests: yt-dlp lib.rs.
+- Found on the way: telling the voices apart took over 25 minutes for 17:40 of video (one thread for each processor). It uses 2 threads now, about 5 times faster with the same answer. Test: sherpa lib.rs `more_processors_do_not_mean_more_threads`.
+- Found on the way: an installed app couldn't make a playback copy, a clip or an export of any video, as the FFmpeg it ships lacks two options the app asked for (DUB-48). Test: ffmpeg lib.rs `the_shipped_ffmpeg_makes_the_playback_copy_the_clip_and_the_export`.
+
 ## 19 Dec 22:22: the projects folder on a first start (DUB-21), red errors (DUB-47)
 
 - "when setting the up for the first time (wizard) you cannot change project's folder... Can't save the folder: The system cannot find the path specified. (os error 3)": the app's own folder is made with the profile, at the wizard's end; saving the projects folder makes it now. Test: main.rs `the_projects_folder_is_kept_before_the_first_profile`.
