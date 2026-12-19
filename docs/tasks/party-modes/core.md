@@ -6,7 +6,7 @@ Written with Jakub's answers in design.md (19 Dec 12:03).
 
 ## Acceptance criteria
 
-1. The sidebar has one **Play** item, first in the sidebar, in place of Host a party and Join a party. Local server keeps its own item.
+1. The sidebar has one **Play** item, first in the sidebar and with no Library heading, in place of Host a party and Join a party. Local server keeps its own item.
 2. Play with no party running shows three cards, Host a party, Join a party and Singleplayer, centred in the window, with the titles, lines and buttons from the canvas (H8 Party). Each card's button sits at the same height and is primary. Singleplayer's icon is one person. No card has a Project field.
 3. Host and Join each have their own Online / Local switch. Host's is remembered as now (Where to host); Join's is remembered with the join server.
 4. Host, Online: Server field (as today: the server in use, else the build's online server) and Browser link base, each with a revert-arrow icon button named Use default; Host party. Host, Local: while the local server is off, Open Local server (opens the Local server tab) in place of Host party; while it runs, "Local server is on at <address>" and Host party.

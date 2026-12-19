@@ -9,7 +9,7 @@ Problem: Host a party, Join a party and Dub alone are three places with three la
 
 ## Flows
 
-1. **Sidebar:** Host a party and Join a party become one item, **Play**, the first item in the sidebar (above Library). Local server keeps its own tab (answer 5).
+1. **Sidebar:** Host a party and Join a party become one item, **Play**, the first item in the sidebar. The Library heading goes: Play, Projects, Dubbed videos, then Local server and Settings at the bottom (Jakub, 19 Dec 16:54). Local server keeps its own tab (answer 5).
 2. **Pick a mode** ([pick-mode.png](pick-mode.png)): three cards side by side, centred in the window, each with an icon, a title, one line under it, its fields and one full-width primary button at the bottom. The buttons line up. No project on the cards: you pick it in the lobby, where you also give out the characters (Jakub, 19 Dec 15:21).
    - **Host a party** (two people icon): "Get a code for your friends." Online / Local switch, Server field (Online), **Host party**.
    - **Join a party**: "Enter the code from the host." Online / Local switch, then Server (Online), Lobby code with Paste, and Name, filled with your name from Settings (Jakub, 19 Dec 15:38); **Join party**.
