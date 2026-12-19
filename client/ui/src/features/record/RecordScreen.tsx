@@ -1,5 +1,5 @@
 // P3 Record for the host dubbing alone (DUB-11): pick a line, count in, record, listen, keep or redo.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Character, Line, LineTake, MicPort, MicState, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { Splitter } from "../editor/Splitter";
@@ -187,8 +187,9 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, c
     const l = lines?.find((x) => x.id === id);
     if (l) seek(l.startMs);
   };
-  // Stand at the first line once the lines are in.
-  useEffect(() => { if (line && phaseRef.current === "ready") { base.current = baseOf(line.id); seek(line.startMs); } }, [lines]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Stand at the first line once the lines are in. A layout effect, so it runs before the next click:
+  // as a passive effect it could run after a quick pick and jump back to the first line (CI, 19 Dec).
+  useLayoutEffect(() => { if (line && phaseRef.current === "ready") { base.current = baseOf(line.id); seek(line.startMs); } }, [lines]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The current line comes into view whenever it changes (DUB-29).
   useEffect(() => { rowsBox.current?.querySelector('[aria-current="step"]')?.scrollIntoView?.({ block: "nearest" }); }, [picked, only, lines]);
