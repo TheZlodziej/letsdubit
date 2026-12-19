@@ -102,4 +102,38 @@ describe("In-app updates (DUB-37)", () => {
     await act(async () => answer({ version: "0.1.58", current: "0.1.52" }));
     noDialog();
   });
+
+  // Jakub, 19 Dec: "Can macos and linux users at least get a notification that there is a new version and they can
+  // install it from *this* link". Every platform updates in the app; the release page is there too, and after a failure.
+  it("links to the release page, which opens in the browser", async () => {
+    const d = updatingDesktop();
+    render(<App platform={d.platform} />);
+    const dlg = await dialog();
+    expect(dlg.textContent).toContain("Or download it from the release page.");
+    const link = within(dlg).getByRole("button", { name: "release page" });
+    expect(link.className).toBe("path-link");
+    expect(link.title).toBe("https://github.com/thezlodziej/letsdubit/releases/tag/desktop-dev");
+    fireEvent.click(link);
+    expect(d.updates.pagesOpened).toBe(1);
+    expect(d.updates.installs).toBe(0);
+  });
+
+  it("after a failed install, points to the release page", async () => {
+    const d = updatingDesktop();
+    render(<App platform={d.platform} />);
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Update and restart" }));
+    await act(async () => d.updates.fail("pkexec: not authorized"));
+    const dlg = await dialog();
+    expect(dlg.textContent).toContain("Couldn't update: pkexec: not authorized. Download it from the release page instead.");
+    fireEvent.click(within(dlg).getByRole("button", { name: "release page" }));
+    expect(d.updates.pagesOpened).toBe(1);
+  });
+
+  it("without a known release page, says nothing about one", async () => {
+    const d = updatingDesktop({ version: "0.1.58", current: "0.1.52" });
+    render(<App platform={d.platform} />);
+    const dlg = await dialog();
+    expect(dlg.textContent).not.toContain("release page");
+  });
 });
+

@@ -7,6 +7,7 @@
 | client/desktop/src-tauri | `tauri-plugin-updater` dependency, `plugins.updater` (empty) in `tauri.conf.json`; `updates.rs`: `update_check` → `Option<UpdateOffer>`, `update_install(progress: Channel<u8>)` downloads, verifies, installs, restarts; pure `offer` and `percent` with unit tests; registered in `main.rs` |
 | client/ui/src/ports | `UpdateOffer { version, current }`, `UpdatesPort { check(), install(progress) }`, `Platform.updates?` |
 | client/ui/src/adapters/tauri | `updates` answered by the two commands (Channel for progress) |
+| client/desktop/src-tauri (19 Dec) | `release_page` from the update address, `page` in `UpdateOffer`, `update_open_page` opens it with explorer / open / xdg-open |
 | client/ui/src/components/UpdateDialog.tsx | New, from the sheet's dialog classes (`.overlay`, `.dialog`, `.btn`, `.btn pri`): offer, downloading, error |
 | client/ui/src/App.tsx | Desktop app checks once after the profile exists; shows the dialog when no party, Record, editor or unsaved changes are on screen |
 | README.md | "Updates": how they work, per platform, and setting up the key (generate, two secrets, one variable) |

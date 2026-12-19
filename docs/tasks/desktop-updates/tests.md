@@ -9,6 +9,8 @@
 | AC4 | Later closes without installing; Update and restart installs, shows "Downloading… 42%" with buttons off; a failed install shows "Couldn't update: …" and Close | tests/ui/desktop-updates.test.tsx |
 | AC5 | the dialog waits while hosting a party and opens after; it waits while Settings has unsaved changes | tests/ui/desktop-updates.test.tsx |
 | AC6 | `offer`: an error or no update gives none, an update gives both versions; `percent`: whole percent, capped at 100, none when the size is unknown | client/desktop/src-tauri/src/updates.rs (inline, written with the module) |
+| AC8 | the release page link in the offer and after a failure opens the page; no page, no link | tests/ui/desktop-updates.test.tsx |
+| AC8 | `release_page`: `…/releases/download/<tag>/latest.json` → `…/releases/tag/<tag>`; anything but a GitHub release address gives none | client/desktop/src-tauri/src/updates.rs (inline) |
 | AC7 | only `client/desktop/src-tauri/Cargo.toml` names `tauri-plugin-updater`; the UI has no updater package and calls `update_check` | tests/deploy/desktop-updates.test.ts; tests/architecture/ui-imports.test.ts (no `@tauri-apps` outside adapters) |
 
 The existing DUB-34 test for the macOS build now expects `--bundles app,dmg`. Signing, `latest.json` on GitHub and the install itself only run on the runners and real machines (gameplay tests).

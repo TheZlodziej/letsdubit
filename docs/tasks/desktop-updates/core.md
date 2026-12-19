@@ -10,6 +10,7 @@ AC3 Given the app started with a profile, when the check finds a newer version, 
 AC4 Given the dialog, when Later is clicked, then it closes and nothing is downloaded; when Update and restart is clicked, then install runs and the dialog shows the percent, then the error with Close if install fails.
 AC5 Given a party, Record, the editor or unsaved Settings on screen, then the dialog waits and opens once none is.
 AC6 Given the Rust side, then `update_check` answers no update when the build has no update address, and download progress is reported as a whole percent.
+AC8 Given the dialog, then it links to its release's page (offer and error), which opens in the browser; the page comes only from a GitHub release address, and without one the dialog names no page (Jakub, 19 Dec).
 AC7 Given the architecture rules, then only `client/desktop` uses the updater plugin and the UI reaches it only through `UpdatesPort`.
 
 ## In scope

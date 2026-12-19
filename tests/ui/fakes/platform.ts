@@ -502,8 +502,11 @@ export class FakeVideos implements VideosPort {
 export class FakeUpdates {
   checks = 0;
   installs = 0;
+  /** Release pages opened in the browser (Jakub, 19 Dec: "install it from *this* link"). */
+  pagesOpened = 0;
+  openPage() { this.pagesOpened++; }
   private run: { progress: (p: number) => void; done: () => void; fail: (e: string) => void } | null = null;
-  constructor(public offer: { version: string; current: string } | null | "fail" = { version: "0.1.58", current: "0.1.52" }) {}
+  constructor(public offer: { version: string; current: string; page?: string } | null | "fail" = { version: "0.1.58", current: "0.1.52", page: "https://github.com/thezlodziej/letsdubit/releases/tag/desktop-dev" }) {}
   async check() {
     this.checks++;
     if (this.offer === "fail") throw "Could not fetch a valid release JSON from the remote";
