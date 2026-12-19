@@ -21,6 +21,12 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # rust-cache keeps the folders under target/ but deletes files outside Cargo's own: an emptied
+      # sherpa-onnx download looks complete to its build script, which then finds no libraries to link.
+      # Without the folder, the script downloads them again when it runs.
+      - name: Drop the sherpa-onnx download emptied by the cache
+        shell: bash
+        run: rm -rf target/sherpa-onnx-prebuilt
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
