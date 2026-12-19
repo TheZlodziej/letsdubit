@@ -99,8 +99,10 @@ Linux: `tools/build-desktop.sh [--linux] [--windows]`
 
 `-WebUrl` / `--web-url` sets the default for "Copy browser link" (users can change it in Settings, Browser link base) (your web client, e.g. `https://dub.example.net`). Without it, links use the relay's server when the relay address ends in `/relay`; debug builds (`pnpm dev:desktop`) use `http://localhost:8080`.
 
+Every installer also carries the web app, so Local server's Web app switch works on an installed app: the build runs `pnpm --filter @letsdubit/web bundle` first (`tauri.web.json`), which needs the `wasm32-unknown-unknown` Rust target and `wasm-bindgen-cli` 0.2.130 (the Docker build and Desktop release install both).
+
 No OS flag builds both. Installers land in `dist/desktop/linux/` (AppImage, .deb) and `dist/desktop/windows/` (NSIS setup .exe). The build leaves no container or image behind; Docker keeps a build cache so the next build is faster (`docker builder prune` clears it). macOS builds need a Mac.
 
 ## Branches
 
-`main` is production, `dev` is development. Every task works on `feat/DUB-<n>-<slug>` from `dev`.
+`main` is production, `dev` is development. Every task works on `feat/DUB-<n>-<slug>` from `dev`. No other branch names are pushed (a fix can use `fix/DUB-<n>-<slug>`).

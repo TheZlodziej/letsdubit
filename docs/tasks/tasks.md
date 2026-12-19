@@ -47,6 +47,8 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-41 | One Record your lines button for the host and players, beside everyone's progress | G3 (played in my copy 18 Dec) | feat/DUB-35-one-record-button | [one-record-button/](one-record-button/) |
 | DUB-42 | Take stats at the end: takes per character and who took the most, on Export and Result | G3 (played in my copy 18 Dec) | feat/DUB-36-take-stats | [take-stats/](take-stats/) |
 | DUB-43 | Play test 18 Dec: one link style, hosting settings locked, Finish, End recording asks, stats, steady Export, one slider, overlaps stay audible | G2 (tests pass) | feat/DUB-37-playtest-2 | [playtest-2/](playtest-2/) |
+| DUB-44 | Installed desktop apps serve the web Join app from Local server: every installer bundles the built web app | CI | claude/project-thread-8wo7jt | [bundled-web/](bundled-web/) |
 | DUB-45 | A player who leaves is never shown as away: the relay no longer drops a player whose connection closed before it read their Leave (macOS test failure on PR 9) | CI | feat/DUB-45-player-leave-race | [player-leave-race/](player-leave-race/) |
+| DUB-46 | Only branches named with their DUB key are pushed: rule in CLAUDE.md, README and the workflow | Merged (docs only) | feat/DUB-46-branch-names | [CLAUDE.md](../../CLAUDE.md) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
