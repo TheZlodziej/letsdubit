@@ -13,7 +13,8 @@ const mb = (b: number) => `${Math.round(b / 1_000_000)} MB`;
  */
 export function SpeechModel({ speech, onReady, list }: { speech: SpeechPort; onReady?: () => void; list?: boolean }) {
   const [state, setState] = useState<SpeechModelState | null>(null);
-  const [percent, setPercent] = useState<number | null>(null);
+  // The download that is running: its model, which isn't the chosen one yet when it starts.
+  const [run, setRun] = useState(() => speech.running());
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState<SpeechModelInfo | null>(null);
   // New project without a model: the one picked from the list to download (none at first).
@@ -24,17 +25,22 @@ export function SpeechModel({ speech, onReady, list }: { speech: SpeechPort; onR
     try { await f(); } catch (e) { setError(String(e)); }
     try { await reload(); } catch { /* keep what's shown */ }
   };
-  const download = async (id?: string) => {
+  const download = async (id: string) => {
     setError("");
     try {
-      if (id && id !== state?.chosen) await speech.choose(id);
-      setPercent(speech.running() ?? 0);
-      await speech.download(setPercent);
+      if (!speech.running()) {
+        setRun({ id, percent: 0 });
+        if (id !== state?.chosen) {
+          await speech.choose(id);
+          await reload();
+        }
+      }
+      await speech.download(id, (percent) => setRun({ id, percent }));
       onReady?.();
     } catch (e) {
       if (String(e) !== "Stopped") setError(`The download stopped: ${String(e)}. Press Download to try again.`);
     } finally {
-      setPercent(null);
+      setRun(null);
       try { await reload(); } catch { /* keep what's shown */ }
     }
   };
@@ -42,7 +48,8 @@ export function SpeechModel({ speech, onReady, list }: { speech: SpeechPort; onR
     let live = true;
     speech.model().then((m) => { if (live) { setState(m); setPick(m.chosen); } }, (e) => live && setError(String(e)));
     // A download started on another screen (or before leaving this one) is still running.
-    if (speech.running() !== null) void download();
+    const running = speech.running();
+    if (running) void download(running.id);
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [speech]);
@@ -50,8 +57,8 @@ export function SpeechModel({ speech, onReady, list }: { speech: SpeechPort; onR
   const chosen = state?.models.find((m) => m.id === state.chosen);
   const progress = (
     <span style={{ display: "flex", alignItems: "center", gap: 8, flex: 1 }}>
-      <span className="mono lbl" data-percent style={{ width: 40 }}>{percent}%</span>
-      <progress max={100} value={percent ?? 0} aria-label="Downloading the lines recognition model" style={{ flex: 1 }} />
+      <span className="mono lbl" data-percent style={{ width: 40 }}>{run?.percent}%</span>
+      <progress max={100} value={run?.percent ?? 0} aria-label="Downloading the lines recognition model" style={{ flex: 1 }} />
       <button type="button" className="tp" aria-label="Stop the download" title="Stop" onClick={() => speech.stop()}><Icon name="close" /></button>
     </span>
   );
@@ -64,9 +71,9 @@ export function SpeechModel({ speech, onReady, list }: { speech: SpeechPort; onR
           <div role="radiogroup" aria-label="Lines recognition model" className="models">
             {state.models.map((m) => {
               const on = m.id === state.chosen;
-              const busy = percent !== null;
+              const busy = run !== null;
               return (
-                <div key={m.id} className="model" data-model={m.id} data-on={on || undefined}>
+                <div key={m.id} className="model" data-model={m.id} data-on={on || undefined} data-busy={run?.id === m.id || undefined}>
                   <button type="button" role="radio" aria-checked={on} className="model-pick" disabled={busy}
                     onClick={() => { if (!on) void act(() => speech.choose(m.id)); }}>
                     <span className="model-dot" aria-hidden="true" />
@@ -76,7 +83,7 @@ export function SpeechModel({ speech, onReady, list }: { speech: SpeechPort; onR
                     </span>
                   </button>
                   <span className="model-act">
-                    {busy && on ? progress
+                    {run?.id === m.id ? progress
                       : m.ready
                         ? <button type="button" className="btn" disabled={busy} aria-label={`Remove ${m.name}`} onClick={() => setRemoving(m)}><Icon name="trash" />Remove</button>
                         : <button type="button" className={on ? "btn pri" : "btn"} disabled={busy} aria-label={`Download ${m.name}`} onClick={() => void download(m.id)}>Download</button>}
@@ -85,20 +92,20 @@ export function SpeechModel({ speech, onReady, list }: { speech: SpeechPort; onR
               );
             })}
           </div>
-          {state.ready === false && chosen?.ready && percent === null && (
+          {state.ready === false && chosen?.ready && !run && (
             <span className="lbl">The voice files ({mb(state.bytes)}) are still needed.
-              <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => void download()}>Download</button></span>
+              <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => void download(chosen.id)}>Download</button></span>
           )}
           {speech.addOwn && (
             <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <button type="button" className="btn" disabled={percent !== null} onClick={() => void act(() => speech.addOwn!())}><Icon name="plus" />Add a model file</button>
+              <button type="button" className="btn" disabled={!!run} onClick={() => void act(() => speech.addOwn!())}><Icon name="plus" />Add a model file</button>
               <span className="lbl">A Whisper model for whisper.cpp (.bin)</span>
             </span>
           )}
         </>
       ) : state.ready ? (
         <span className="lbl">{chosen?.name}, downloaded ({mb(state.bytes)})</span>
-      ) : percent === null ? (
+      ) : !run ? (
         // No model yet: pick one from the list, then download it (Jakub, 16 Dec: "Do not suggest any models").
         <>
           <span className="lbl">Pick a model to find the lines with, then download it.</span>

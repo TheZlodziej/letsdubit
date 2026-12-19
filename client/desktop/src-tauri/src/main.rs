@@ -24,7 +24,7 @@ use letsdubit_core::profile::{check_relay, new_computer_id, save_profile, Profil
 use letsdubit_core::clip::ClipError;
 use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
 use letsdubit_ffmpeg::Ffmpeg;
-use letsdubit_project_folder::{ClipFolder, ProjectFolder, ResultFolder};
+use letsdubit_project_folder::{move_projects, ClipFolder, ProjectFolder, ResultFolder};
 use letsdubit_core::game::LineInfo;
 use letsdubit_core::host::Wanted;
 use letsdubit_core::ports::Media;
@@ -978,12 +978,44 @@ fn projects_folder(state: State<AppState>) -> String {
 
 #[tauri::command]
 fn projects_set_folder(app: AppHandle, state: State<AppState>, path: String) -> Result<String, String> {
-    let dir = PathBuf::from(&path);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Can't use that folder: {e}"))?;
-    std::fs::write(state.data.join("projects-folder.txt"), &path).map_err(|e| format!("Can't save the folder: {e}"))?;
-    let _ = app.asset_protocol_scope().allow_directory(&dir, true);
-    *state.projects_root.lock().unwrap() = dir;
+    std::fs::create_dir_all(&path).map_err(|e| format!("Can't use that folder: {e}"))?;
+    use_folder(&app, &state, &path)?;
     Ok(path)
+}
+
+fn use_folder(app: &AppHandle, state: &AppState, path: &str) -> Result<(), String> {
+    std::fs::write(state.data.join("projects-folder.txt"), path).map_err(|e| format!("Can't save the folder: {e}"))?;
+    let _ = app.asset_protocol_scope().allow_directory(path, true);
+    *state.projects_root.lock().unwrap() = path.into();
+    Ok(())
+}
+
+#[derive(serde::Serialize)]
+struct MovedDto {
+    /// Some old files couldn't be deleted.
+    left: bool,
+}
+
+/// Moves the projects to `path` and uses it, unless a project is being made or a party uses them.
+#[tauri::command]
+async fn projects_move_folder(app: AppHandle, state: State<'_, AppState>, path: String, progress: Channel<u8>) -> Result<MovedDto, String> {
+    if !state.importing.lock().unwrap().is_empty() {
+        return Err("Wait until the projects being made are ready".into());
+    }
+    if state.lobby.lock().unwrap().is_running() {
+        return Err("Close the lobby first".into());
+    }
+    let (from, to) = (state.projects_root.lock().unwrap().clone(), PathBuf::from(&path));
+    let moved = tauri::async_runtime::spawn_blocking(move || move_projects(&from, &to, &mut |p| { let _ = progress.send(p); }))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    if let Err(e) = use_folder(&app, &state, &path) {
+        moved.undo();
+        return Err(e);
+    }
+    let done = tauri::async_runtime::spawn_blocking(move || moved.finish()).await.unwrap_or(false);
+    Ok(MovedDto { left: !done })
 }
 
 #[derive(serde::Serialize)]
@@ -1219,7 +1251,7 @@ fn main() {
             player_leave,
             player_mic,
             player_view,
-            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder,
+            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_model_download, speech_model_remove, speech_model_choose, speech_model_add, speech_stop, project_stop,
             takes_list, takes_clear, take_save, take_keep, take_move, take_later, take_path, take_waveform, host_end_recording
         ])

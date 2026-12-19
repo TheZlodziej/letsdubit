@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 19 Dec 22:13: model downloads and the projects folder
+
+- "when downloading a model, I'd like to see some progress (both in wizard as well as in settings). Right now it is buggy and shows progress only in settings and on wrong model too and in wizard it doesnt show anything at all": the bar was drawn on the model the screen still had as chosen. The running download now says which model it is, on every screen, and its bar goes under that model's text.
+- "When changing the storage to a different one, I'd like to be able to move all current files to new location too if there were any": Change asks "Move your projects too?" when there are projects; Move projects shows how far it is. On another drive they are copied, and the originals go only once the app uses the new folder. It refuses to write over a project, or to move while a project is being made or the lobby is open.
+- Tests: `tests/ui/model-progress-and-move.test.tsx`, `client/adapters/project-folder/src/moving.rs`.
+
 ## 19 Dec 22:11, People (DUB-36)
 
 - "On the browser, we can move the connected icons to the right since the player cannot see the kick player button": at the right edge for every player, in the app too, and in Singleplayer. The host keeps the space for the cross. **Done.**

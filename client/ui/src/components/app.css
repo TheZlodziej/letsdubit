@@ -133,7 +133,7 @@ h1.phd,h2.phd{margin:0}
 .overlay{position:fixed;inset:36px 0 0;z-index:10;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 70%,transparent)}
 .dialog{width:min(380px,calc(100vw - 32px));max-height:calc(100vh - 108px);overflow:auto;padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px color-mix(in srgb,var(--text) 18%,transparent)}
 .dialog-h{margin:0;font-size:15px;font-weight:600}
-.dialog-p{margin:8px 0 20px;color:var(--text-2)}
+.dialog-p{overflow-wrap:anywhere;margin:8px 0 20px;color:var(--text-2)}
 .dialog-actions{display:flex;justify-content:flex-end;gap:8px}
 .dialog-f{margin:16px 0 20px}
 .stage-bar .mono{white-space:nowrap}
@@ -210,6 +210,9 @@ progress{accent-color:var(--primary);height:6px}
 .model-text{display:flex;flex-direction:column;gap:2px;min-width:0}
 .model-name{display:flex;align-items:baseline;gap:8px;font-weight:500}
 .model-act{display:flex;flex:none;justify-content:flex-end;min-width:110px}
+/* The download's bar goes under the model's text, so it never squeezes it (the wizard is narrow). */
+.model[data-busy]{flex-wrap:wrap}
+.model[data-busy] .model-act{flex:1 0 100%;box-sizing:border-box;padding-left:24px}
 .yt-row{display:flex;gap:8px;width:100%}
 .yt-row .fld{flex:1;min-width:0}
 .drop[data-over]{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,transparent);color:var(--text)}

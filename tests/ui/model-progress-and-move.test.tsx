@@ -2,6 +2,7 @@
 // Right now it is buggy and shows progress only in settings and on wrong model too and in wizard it doesnt show anything at
 // all" and "When changing the storage to a different one, I'd like to be able to move all current files to new location too
 // if there were any".
+import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
@@ -15,7 +16,14 @@ const progress = () => [...document.querySelectorAll<HTMLElement>("[data-model]"
   .filter((m) => m.querySelector("progress"))
   .map((m) => [m.dataset.model, m.querySelector("[data-percent]")!.textContent]);
 
+const css = readFileSync("client/ui/src/components/app.css", "utf8");
+
 describe("Model download progress", () => {
+  it("the bar goes under the model's text, so the wizard's narrow column doesn't squeeze it", () => {
+    expect(css).toMatch(/\.model\[data-busy\]\{flex-wrap:wrap\}/);
+    expect(css).toMatch(/\.model\[data-busy\] \.model-act\{flex:1 0 100%/);
+  });
+
   it("Settings: on the model that downloads, not the one that was in use", async () => {
     const d = desktop();
     render(<App platform={d.platform} />);
@@ -53,6 +61,10 @@ describe("Model download progress", () => {
 });
 
 describe("Changing the projects folder", () => {
+  it("a long folder path wraps inside the dialog", () => {
+    expect(css).toMatch(/\.dialog-p\{overflow-wrap:anywhere/);
+  });
+
   const PROJECT = { id: "a", name: "Pilot", lengthMs: 1000, editedMs: 1, state: "ready" as const, percent: null };
   const open = async (projects = [PROJECT, { ...PROJECT, id: "b" }]) => {
     const d = desktop(JAKUB);
