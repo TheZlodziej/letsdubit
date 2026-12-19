@@ -60,3 +60,15 @@ impl Speakers for Diarization {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 19 Dec, a 17:40 video: with a thread for each of 16 processors the voices took over 25 minutes, 13 of them at 0%.
+    #[test]
+    fn more_processors_do_not_mean_more_threads() {
+        assert_eq!(threads(16), 2);
+        assert_eq!(threads(1), 1);
+    }
+}
