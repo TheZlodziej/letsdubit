@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import type { PageAddress, PlayerView } from "../../ports";
 import { Icon } from "../../components/Icon";
-import { checkName, checkRelay, nameMessage } from "../profile/rules";
+import { Notices, errorItems } from "../../components/Notices";
+import { checkName, checkRelay, nameMessage, partyMessage } from "../profile/rules";
 import type { Mic } from "../player";
 import { UseDefault } from "../../components/UseDefault";
 import { WhereSwitch, type Where } from "../../components/WhereSwitch";
@@ -52,20 +53,17 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, lo
   // Say why the last try failed, until the field it was about changes.
   const failed = tried && view.status === "refused" ? view.error : null;
   const nameMsg =
-    failed === "name_taken" && tried?.name === name ? `${name.trim()} is already in this lobby`
-    : failed === "name_invalid" && tried?.name === name ? "Use 1 to 24 characters"
+    failed === "name_taken" && tried?.name === name ? partyMessage.taken(name.trim())
+    : failed === "name_invalid" && tried?.name === name ? partyMessage.nameLength
     : name && nameErr ? nameMessage[nameErr] : "";
   const codeMsg =
-    needCode && failed === "no_such_lobby" && tried?.code === code ? "No party with this code"
-    : failed === "lobby_full" && tried?.code === code ? "This party is full (8 people)"
+    needCode && failed === "no_such_lobby" && tried?.code === code ? partyMessage.noCode
+    : failed === "lobby_full" && tried?.code === code ? partyMessage.full
     : "";
-  const status =
-    joining ? "Joining…"
-    : addressErr && !isUsual ? addressErr
-    : typed && failed === "no_such_lobby" ? "No party on this server yet"
-    : typed && failed === "lobby_full" ? "This party is full (8 people)"
-    : tried && view.status === "unreachable" ? "Can't reach the party server. Check your connection and try again."
-    : failed === "outdated" ? "Update Let's dub it! to join this party."
+  // All in the status bar, as on Play (Jakub, 19 Dec 22:08).
+  const addressMsg = addressErr && !isUsual ? addressErr : typed && failed === "no_such_lobby" ? partyMessage.noParty : "";
+  const serverMsg = tried && view.status === "unreachable" ? "Can't reach the party server. Check your connection and try again."
+    : failed === "outdated" ? partyMessage.outdated
     : "";
 
   function submit(e: FormEvent) {
@@ -106,25 +104,23 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, lo
             <input id="code" className="fld mono" placeholder="KXR-428" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
               enterKeyHint="next" required value={code} onChange={(e) => setCode(e.target.value)}
               onBlur={() => formatted && setCode(formatted)}
-              aria-invalid={!!codeMsg || undefined} aria-describedby={codeMsg ? "code-msg" : undefined}
+              aria-invalid={!!codeMsg || undefined}
               style={{ letterSpacing: "0.08em", flex: 1, minWidth: 0 }} />
             <button type="button" className="btn" onClick={paste}><Icon name="paste" size={14} />Paste</button>
           </span>
-          {codeMsg && <span id="code-msg" role="alert" className="err">{codeMsg}</span>}
         </div>}
         <div>
           <label className="ilb" htmlFor="name">Name</label>
           <input id="name" className="fld" name="nickname" autoComplete="nickname" enterKeyHint="go" required maxLength={24}
             value={name} onChange={(e) => setName(e.target.value)}
-            aria-invalid={!!nameMsg || undefined} aria-describedby={nameMsg ? "name-msg" : undefined} />
-          {nameMsg && <span id="name-msg" role="alert" className="err">{nameMsg}</span>}
+            aria-invalid={!!nameMsg || undefined} />
         </div>
         <MicField mic={mic} />
       </div>
   );
   const footer = (
     <footer className="footer split-footer">
-      <div role="status" className="footer-status">{status}</div>
+      <div role="status" className="footer-status"><Notices items={joining ? ["Joining…"] : errorItems(addressMsg, serverMsg, codeMsg, nameMsg)} /></div>
       <button type="submit" className="btn pri" disabled={!ok}>Join party</button>
     </footer>
   );

@@ -489,7 +489,7 @@ describe("Feedback, 15 Dec afternoon (Jakub)", () => {
   it("every status bar uses the fading message", () => {
     for (const f of ["projects/ProjectsView.tsx", "projects/EditorScreen.tsx", "settings/SettingsView.tsx"]) {
       const src = readFileSync(resolve(__dirname, "../../client/ui/src/features", f), "utf8");
-      expect(src, f).toMatch(/\[status, setStatus\] = useNote\(\)/);
+      expect(src, f).toMatch(/\[status, setStatus(, \w+)?\] = useNote\(\)/);
     }
   });
 });

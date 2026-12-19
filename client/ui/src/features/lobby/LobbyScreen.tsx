@@ -2,6 +2,7 @@ import { DeviceIcon } from "../../components/DeviceIcon";
 import { useEffect, useState } from "react";
 import type { CastCharacter, ClipboardPort, ClipCount, LobbyView, NameError, CastPart as Part, Project, ProjectsPort, Script, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
+import { Notices, errorItems } from "../../components/Notices";
 import { ConnectionStatus, hostConnection } from "../../components/ConnectionStatus";
 import { sharedUrl, webAppLink, webAppUrl } from "../local-server/address";
 import { Select } from "../../components/Select";
@@ -194,10 +195,13 @@ export function LobbyScreen(props: Props) {
   const idle = view.players.map((p) => p.name).filter((n) => !parts.some((p) => p.kind === "player" && p.name === n));
   if (parts.every((p) => p.kind === "original")) idle.unshift("You");
   const idleText = `${idle.length > 1 ? `${idle.slice(0, -1).join(", ")} and ${idle[idle.length - 1]}` : idle[0]} ${idle.length > 1 || idle[0] === "You" ? "have" : "has"} no character`;
+  const missing = !picked ? "✕ No project picked" : !cast ? "" : !cast.characters.length ? "✕ No characters" : !cast.lines.length ? "✕ No lines" : "";
   const [asking, setAsking] = useState(false);
   const startOk = why === undefined && (solo ? !!props.onDubAlone : !!props.onStartRecording);
   // "Code copied" and the like go in the status bar for a few seconds.
   const [copied, setCopied] = useState("");
+  const copyFailed = copied.startsWith("Couldn't");
+  const [nameMsg, setNameMsg] = useState("");
   useEffect(() => {
     if (!copied) return;
     const t = setTimeout(() => setCopied(""), 3000);
@@ -244,7 +248,7 @@ export function LobbyScreen(props: Props) {
           </div>
           <TopBlock {...props} onCopied={setCopied} />
           <div className="party-me">
-            <NameField name={name} onRename={props.onRename} error={props.nameError} />
+            <NameField name={name} onRename={props.onRename} error={props.nameError} onError={setNameMsg} />
             {props.mic && <MicField mic={props.mic} />}
           </div>
           <div className="phd"><span>People</span><span className="count mono">{view.players.length + 1}</span></div>
@@ -256,14 +260,17 @@ export function LobbyScreen(props: Props) {
       </div>
       <footer className="footer">
         <div role="status" className="footer-status">
-          {copied
-            ? <span style={{ fontSize: 12, color: copied.startsWith("Couldn't") ? "var(--rec-text)" : "var(--ok)" }}>{copied}</span>
-            : view.status === "reconnecting"
-              ? <span style={{ fontSize: 12, color: "var(--warn)" }}>Connection lost. Reconnecting…</span>
-              : <span style={{ fontSize: 12, color: "var(--muted)" }}>{!picked ? "✕ No project picked" : !cast ? "" : !cast.characters.length ? "✕ No characters" : !cast.lines.length ? "✕ No lines" : null}
-                  {choosing && cast && cast.characters.length > 0 && (idle.length
-                    ? <><span aria-hidden="true">✕ </span><span>{idleText}</span></>
-                    : <><span aria-hidden="true" style={{ color: "var(--ok)" }}>✓ </span><span>Everyone has a part</span></>)}</span>}
+          <Notices items={[
+            ...errorItems(nameMsg, copyFailed ? copied : ""),
+            copied && !copyFailed
+              ? <span style={{ fontSize: 12, color: "var(--ok)" }}>{copied}</span>
+              : view.status === "reconnecting"
+                ? <span style={{ fontSize: 12, color: "var(--warn)" }}>Connection lost. Reconnecting…</span>
+                : (missing || parts.length > 0 && choosing) && <span style={{ fontSize: 12, color: "var(--muted)" }}>{missing}
+                    {choosing && parts.length > 0 && (idle.length
+                      ? <><span aria-hidden="true">✕ </span><span>{idleText}</span></>
+                      : <><span aria-hidden="true" style={{ color: "var(--ok)" }}>✓ </span><span>Everyone has a part</span></>)}</span>,
+          ]} />
         </div>
         <button type="button" className="btn pri" disabled={!startOk} title={why}
           onClick={() => { if (!picked) return; if (solo) props.onDubAlone?.(picked); else if (idle.length) setAsking(true); else props.onStartRecording?.(); }}>Start recording</button>

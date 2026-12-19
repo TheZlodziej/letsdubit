@@ -409,7 +409,7 @@ describe("AC13: Name in the lobby renames you for everyone", () => {
     fireEvent.change(name, { target: { value: "Kuba" } });
     fireEvent.keyDown(name, { key: "Enter" });
     expect(d.host.renames).toEqual(["Ola", "Kuba"]);
-    act(() => d.host.emit({ renameNull, name: "Kuba" }));
+    act(() => d.host.emit({ renameError: null, name: "Kuba" }));
     expect(await panel.findByText("Kuba (you)")).toBeTruthy();
     expect(lobbyStatus().queryByText(/is taken/)).toBeNull();
   });

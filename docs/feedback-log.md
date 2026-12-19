@@ -2,6 +2,14 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 19 Dec 22:08, errors (DUB-36)
+
+- "when changing name in lobby, if the name collides it should be displayed as error on status bar": for the host and the players. **Done.**
+- "all the errors are red and do not need the "Error:" keyword": in every status bar; a test fails on "Error:" in the UI. **Done.**
+- "All the errors should also be separated by pipe (|)": every error shows, not only the last one. The web's Join, Local server, Settings and the setup wizard moved theirs to the status bar too. Dialogs have no status bar and keep theirs. **Done.**
+
+Tests: status-bar-errors.test.tsx, party-modes.test.tsx, player-flow.test.tsx.
+
 ## 19 Dec 21:51, the lobby's Party panel (DUB-36)
 
 - "the close button should be centered with lobby code/address": the label is above the row, which holds only the code or address and the cross. **Done.**

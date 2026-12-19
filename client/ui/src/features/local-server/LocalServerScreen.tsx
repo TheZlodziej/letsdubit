@@ -3,6 +3,7 @@ import type { ClipboardPort, LocalServerPort, LogLine, ServerPerson, ServerStatu
 import { Icon } from "../../components/Icon";
 import { Menu } from "../../components/Menu";
 import { DeviceIcon } from "../../components/DeviceIcon";
+import { Notices, errorItems } from "../../components/Notices";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { Splitter } from "../editor/Splitter";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -66,7 +67,7 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
   };
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useNote();
+  const [note, setNote, noteBad] = useNote();
   const [lines, setLines] = useState<LogLine[]>([]);
   const [now, setNow] = useState(Date.now());
   const err = portError(port);
@@ -152,7 +153,7 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
             <div>
               <label className="ilb" htmlFor="srv-port">Server address</label>
               {/* One field for the websocket and the website: same host and port (Jakub, 17 Dec 20:23). */}
-              <span className="fld fld-mask mono" data-disabled={running || undefined}>
+              <span className="fld fld-mask mono" data-disabled={running || undefined} aria-invalid={!!err || undefined}>
                   <span className="fld-pre">{here}:</span>
                   <input id="srv-port" aria-label="Port" inputMode="numeric" value={port} disabled={running} spellCheck={false}
                     aria-invalid={!!err || undefined} onChange={(e) => { setPort(e.target.value); setProblem(""); }} />
@@ -162,8 +163,6 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
               <button type="button" className="btn" disabled={!running} onClick={() => void copy(address, "Address copied")}><Icon name="copy" size={14} />Copy websocket address</button>
               <button type="button" className="btn" disabled={!running || !status?.web} onClick={() => void copy(webAddress, "Address copied")}><Icon name="copy" size={14} />Copy website address</button>
             </div>
-            {err && <span className="err">{err}</span>}
-            {problem && <span role="alert" className="err">{problem}</span>}
             {running
               ? <button type="button" className="btn danger srv-go" disabled={busy} onClick={() => (others.length ? setAsking(true) : void stop())}>
                   <Icon name="close" size={14} />Stop</button>
@@ -209,7 +208,7 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
         </ConfirmDialog>
       )}
       <footer className="footer">
-        <div role="status" className="footer-status">{note}</div>
+        <div role="status" className="footer-status"><Notices items={[...errorItems(err ?? "", problem, noteBad ? note : ""), !noteBad && note]} /></div>
       </footer>
     </form>
   );
