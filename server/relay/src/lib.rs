@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant, SystemTime};
+use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, oneshot};
 
 /// Frames waiting for one slow client before the relay drops it
@@ -193,10 +194,19 @@ async fn run_hub<R: Random>(mut hub: Hub<R>, mut inbox: mpsc::UnboundedReceiver<
             match out {
                 Out::Send(id, frame) => {
                     let Some(tx) = outboxes.get(&id) else { continue };
-                    if tx.try_send(Outgoing::Binary(frame.encode())).is_err() {
-                        // Too slow or already gone: drop it, as if it disconnected.
-                        outboxes.remove(&id);
-                        queue.extend(hub.on_disconnect(id, Instant::now()));
+                    match tx.try_send(Outgoing::Binary(frame.encode())) {
+                        Ok(()) => {}
+                        // Too slow: drop it, as if it disconnected.
+                        Err(TrySendError::Full(_)) => {
+                            outboxes.remove(&id);
+                            queue.extend(hub.on_disconnect(id, Instant::now()));
+                        }
+                        // Already hung up. Its last frames (such as Leave) and then
+                        // Closed are still in the inbox behind this one: let those
+                        // say whether it left or dropped (DUB-45).
+                        Err(TrySendError::Closed(_)) => {
+                            outboxes.remove(&id);
+                        }
                     }
                 }
                 // Dropping the sender lets the connection flush, then close.
@@ -254,4 +264,44 @@ async fn serve_connection<C: Connection>(id: ConnId, mut conn: C, events: mpsc::
         }
     }
     let _ = events.send(Event::Closed(id));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::adapters::random::OsRandom;
+    use crate::rooms::HOST_AWAY_LIMIT;
+    use letsdubit_protocol::{ClientFrame, RelayFrame, Route};
+
+    async fn next(rx: &mut mpsc::Receiver<Outgoing>) -> RelayFrame {
+        match tokio::time::timeout(Duration::from_secs(5), rx.recv()).await {
+            Ok(Some(Outgoing::Binary(b))) => RelayFrame::decode(&b).expect("relay frame"),
+            other => panic!("expected a frame, got {:?}", other.map(|o| o.is_some())),
+        }
+    }
+
+    /// DUB-45: the host sends to a player whose connection has just closed, before
+    /// the relay reads that player's Leave. The player left; they are not away.
+    #[tokio::test]
+    async fn a_leave_read_after_a_failed_send_still_counts() {
+        let (events, inbox) = mpsc::unbounded_channel();
+        tokio::spawn(run_hub(Hub::new(OsRandom, HOST_AWAY_LIMIT), inbox, |_| {}));
+        let (host_tx, mut host) = mpsc::channel(OUTBOX_FRAMES);
+        let (ola_tx, ola) = mpsc::channel(OUTBOX_FRAMES);
+        let frame = |id, f: ClientFrame| Event::Frame(id, f.encode());
+        events.send(Event::Open(1, host_tx, None)).unwrap();
+        events.send(Event::Open(2, ola_tx, None)).unwrap();
+        events.send(frame(1, ClientFrame::CreateLobby { install_id: "test".into(), host_name: "Jakub".into() })).unwrap();
+        let RelayFrame::LobbyCreated { code, .. } = next(&mut host).await else { panic!("no lobby") };
+        events.send(frame(2, ClientFrame::Join { code, name: "Ola".into(), device: Device::Browser })).unwrap();
+        let RelayFrame::PeerJoined { peer, .. } = next(&mut host).await else { panic!("Ola did not join") };
+
+        // Ola's connection read Leave, then hung up; the hub hasn't caught up yet.
+        drop(ola);
+        events.send(frame(1, ClientFrame::Send { to: Route::AllPlayers, payload: b"lobby".to_vec() })).unwrap();
+        events.send(frame(2, ClientFrame::Leave)).unwrap();
+        events.send(Event::Closed(2)).unwrap();
+
+        assert_eq!(next(&mut host).await, RelayFrame::PeerLeft { peer });
+    }
 }

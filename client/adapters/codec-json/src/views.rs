@@ -12,7 +12,6 @@ use crate::{PersonJson, RoleJson};
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum PartJson {
-    Nobody,
     Host,
     Player { name: String },
     Original,
@@ -21,7 +20,6 @@ pub enum PartJson {
 impl From<&Part> for PartJson {
     fn from(p: &Part) -> Self {
         match p {
-            Part::Nobody => Self::Nobody,
             Part::Host => Self::Host,
             Part::Player(name) => Self::Player { name: name.clone() },
             Part::Original => Self::Original,
@@ -32,7 +30,6 @@ impl From<&Part> for PartJson {
 impl From<PartJson> for Part {
     fn from(p: PartJson) -> Self {
         match p {
-            PartJson::Nobody => Self::Nobody,
             PartJson::Host => Self::Host,
             PartJson::Player { name } => Self::Player(name),
             PartJson::Original => Self::Original,
@@ -93,6 +90,13 @@ pub struct LobbyJson {
     /// The host's name in the party, and a new one refused (DUB-36).
     name: String,
     rename_error: Option<&'static str>,
+}
+
+impl LobbyJson {
+    /// The party is up, or coming up (again).
+    pub fn is_running(&self) -> bool {
+        matches!(self.status, "connecting" | "open" | "reconnecting")
+    }
 }
 
 /// A refused new name as the UI says it (DUB-36), in the words of a refused join.

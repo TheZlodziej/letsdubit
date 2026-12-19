@@ -4,6 +4,8 @@
 // Hide the extra console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(test)]
+mod branch_server;
 mod carry_over;
 mod dto;
 mod export;
@@ -22,7 +24,7 @@ use letsdubit_core::profile::{check_relay, new_computer_id, save_profile, Profil
 use letsdubit_core::clip::ClipError;
 use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
 use letsdubit_ffmpeg::Ffmpeg;
-use letsdubit_project_folder::{ClipFolder, ProjectFolder, ResultFolder};
+use letsdubit_project_folder::{move_projects, ClipFolder, ProjectFolder, ResultFolder};
 use letsdubit_core::game::LineInfo;
 use letsdubit_core::host::Wanted;
 use letsdubit_core::ports::Media;
@@ -129,12 +131,10 @@ impl AppState {
 }
 
 /// Copy browser link's default base, set when building the app
-/// (LETSDUBIT_WEB_URL); Settings can change it. Debug builds default to the
-/// local web client; a release built without it links to the relay's server
-/// when the relay sits under /relay.
+/// (LETSDUBIT_WEB_URL; build.rs sets it per branch); Play can change it. A build
+/// without it links to the relay's server when the relay sits under /relay.
 const WEB_URL: &str = match option_env!("LETSDUBIT_WEB_URL") {
     Some(url) => url,
-    None if cfg!(debug_assertions) => "http://localhost:8080",
     None => "",
 };
 
@@ -146,6 +146,17 @@ fn with_default_web(mut p: Profile) -> Profile {
     p
 }
 
+/// The link base to keep: none when it's the build's own, so a later build's default takes over.
+fn own_web(url: &str) -> &str {
+    if url.trim().trim_end_matches('/') == WEB_URL.trim_end_matches('/') { "" } else { url }
+}
+
+/// The build's browser link base, for Use default on Play.
+#[tauri::command]
+fn defaults_web() -> String {
+    WEB_URL.trim_end_matches('/').into()
+}
+
 #[tauri::command]
 fn profile_load(state: State<AppState>) -> Result<Option<ProfileDto>, String> {
     state.profiles.load().map(|p| p.map(|p| with_default_web(p).into())).map_err(|e| e.to_string())
@@ -153,7 +164,7 @@ fn profile_load(state: State<AppState>) -> Result<Option<ProfileDto>, String> {
 
 #[tauri::command]
 fn profile_save(state: State<AppState>, draft: DraftDto) -> Result<ProfileDto, String> {
-    match save_profile(&state.profiles, &mut OsRandom, &draft.name, &draft.relay_url, &draft.web_url, dto::theme_from(&draft.theme)) {
+    match save_profile(&state.profiles, &mut OsRandom, &draft.name, &draft.relay_url, own_web(&draft.web_url), dto::theme_from(&draft.theme)) {
         Ok(p) => {
             let p = with_default_web(p);
             let web = p.web_url.clone();
@@ -350,31 +361,80 @@ fn player_send_take(state: State<AppState>, request: tauri::ipc::Request) -> Res
 const CLIP_LEAD_MS: u64 = 2000;
 const CLIP_TAIL_MS: u64 = 1000;
 
+/// The clips already made or being made, so none is made twice.
+#[derive(Default)]
+struct Made(Vec<(String, String, u32)>);
+
+impl Made {
+    /// Someone who came back gets their clips again (a new round).
+    fn key(w: &Wanted) -> (String, String, u32) {
+        (w.player.clone(), w.line.id.clone(), w.round)
+    }
+
+    /// Forgets what isn't wanted any more.
+    fn keep(&mut self, batch: &[Wanted]) {
+        self.0.retain(|k| batch.iter().any(|w| Self::key(w) == *k));
+    }
+
+    /// False when it was made or is being made already.
+    fn start(&mut self, w: &Wanted) -> bool {
+        let key = Self::key(w);
+        let new = !self.0.contains(&key);
+        if new {
+            self.0.push(key);
+        }
+        new
+    }
+
+    /// It wasn't made: wanted again (Try again in the lobby), it is made again.
+    fn failed(&mut self, w: &Wanted) {
+        self.0.retain(|k| *k != Self::key(w));
+    }
+}
+
+#[cfg(test)]
+mod made_tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_clip_is_made_again_when_wanted_again() {
+        let line = letsdubit_core::game::LineInfo { id: "l1".into(), character: "c1".into(), text: "Hi".into(), start_ms: 0, end_ms: 1000 };
+        let w = Wanted { player: "Ola".into(), line, round: 0 };
+        let mut made = Made::default();
+        assert!(made.start(&w));
+        made.keep(std::slice::from_ref(&w));
+        assert!(!made.start(&w), "being made already");
+        made.failed(&w);
+        made.keep(std::slice::from_ref(&w));
+        assert!(made.start(&w));
+    }
+}
+
 /// Makes the clips players are waiting for and hands them to the host session.
 /// Each batch is the full list still wanted; a clip already being made is not
 /// made twice.
 fn clip_maker(jobs: std::sync::mpsc::Receiver<Vec<Wanted>>, host: Handle<Host>, root: Arc<Mutex<PathBuf>>, project: Arc<Mutex<Option<String>>>) {
-    let mut made: Vec<(String, String, u32)> = Vec::new();
+    let mut made = Made::default();
     while let Ok(mut batch) = jobs.recv() {
         // Only the newest list matters.
         while let Ok(newer) = jobs.try_recv() {
             batch = newer;
         }
-        made.retain(|k| batch.iter().any(|w| (&w.player, &w.line.id, w.round) == (&k.0, &k.1, k.2)));
+        made.keep(&batch);
         let Some(id) = project.lock().unwrap().clone() else { continue };
         let store = ProjectFolder::new(root.lock().unwrap().clone());
         for w in batch {
-            // Someone who came back gets their clips again (a new round).
-            let key = (w.player.clone(), w.line.id.clone(), w.round);
-            if made.contains(&key) {
+            if !made.start(&w) {
                 continue;
             }
-            made.push(key);
             let from = w.line.start_ms.saturating_sub(CLIP_LEAD_MS);
             let dir = store.folder_of(&id).join("clips");
             let out = dir.join(format!("{}.mp4", w.line.id));
             let bytes = (if out.exists() { Ok(()) } else { std::fs::create_dir_all(&dir).and_then(|_| ffmpeg().clip(&store.proxy_path(&id), &out, from, w.line.end_ms + CLIP_TAIL_MS)) })
                 .and_then(|_| std::fs::read(&out));
+            if bytes.is_err() {
+                made.failed(&w);
+            }
             let (player, line, lead) = (w.player, w.line.id, w.line.start_ms - from);
             match bytes {
                 Ok(b) => host.act(move |s| s.send_clip(&player, &line, lead, b)),
@@ -918,12 +978,50 @@ fn projects_folder(state: State<AppState>) -> String {
 
 #[tauri::command]
 fn projects_set_folder(app: AppHandle, state: State<AppState>, path: String) -> Result<String, String> {
-    let dir = PathBuf::from(&path);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Can't use that folder: {e}"))?;
-    std::fs::write(state.data.join("projects-folder.txt"), &path).map_err(|e| format!("Can't save the folder: {e}"))?;
-    let _ = app.asset_protocol_scope().allow_directory(&dir, true);
-    *state.projects_root.lock().unwrap() = dir;
+    std::fs::create_dir_all(&path).map_err(|e| format!("Can't use that folder: {e}"))?;
+    use_folder(&app, &state, &path)?;
     Ok(path)
+}
+
+/// Keeps the projects folder in `projects-folder.txt`. On a first start the app's own folder isn't there yet.
+fn save_folder(data: &std::path::Path, path: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all(data)?;
+    std::fs::write(data.join("projects-folder.txt"), path)
+}
+
+fn use_folder(app: &AppHandle, state: &AppState, path: &str) -> Result<(), String> {
+    save_folder(&state.data, path).map_err(|e| format!("Can't save the folder: {e}"))?;
+    let _ = app.asset_protocol_scope().allow_directory(path, true);
+    *state.projects_root.lock().unwrap() = path.into();
+    Ok(())
+}
+
+#[derive(serde::Serialize)]
+struct MovedDto {
+    /// Some old files couldn't be deleted.
+    left: bool,
+}
+
+/// Moves the projects to `path` and uses it, unless a project is being made or a party uses them.
+#[tauri::command]
+async fn projects_move_folder(app: AppHandle, state: State<'_, AppState>, path: String, progress: Channel<u8>) -> Result<MovedDto, String> {
+    if !state.importing.lock().unwrap().is_empty() {
+        return Err("Wait until the projects being made are ready".into());
+    }
+    if state.lobby.lock().unwrap().is_running() {
+        return Err("Close the lobby first".into());
+    }
+    let (from, to) = (state.projects_root.lock().unwrap().clone(), PathBuf::from(&path));
+    let moved = tauri::async_runtime::spawn_blocking(move || move_projects(&from, &to, &mut |p| { let _ = progress.send(p); }))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    if let Err(e) = use_folder(&app, &state, &path) {
+        moved.undo();
+        return Err(e);
+    }
+    let done = tauri::async_runtime::spawn_blocking(move || moved.finish()).await.unwrap_or(false);
+    Ok(MovedDto { left: !done })
 }
 
 #[derive(serde::Serialize)]
@@ -1136,6 +1234,7 @@ fn main() {
             local_server::server_status, local_server::server_start, local_server::server_stop,
             local_server::server_disconnect, local_server::server_logs, local_server::server_clear_logs,
             local_server::defaults_relay,
+            defaults_web,
             updates::update_check, updates::update_install, updates::update_open_page,
             host_remove,
             host_rename,
@@ -1158,7 +1257,7 @@ fn main() {
             player_leave,
             player_mic,
             player_view,
-            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder,
+            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_model_download, speech_model_remove, speech_model_choose, speech_model_add, speech_stop, project_stop,
             takes_list, takes_clear, take_save, take_keep, take_move, take_later, take_path, take_waveform, host_end_recording
         ])
@@ -1174,4 +1273,20 @@ fn main() {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Jakub, 19 Dec 22:22: "when setting the up for the first time (wizard) you cannot change project's folder".
+    /// The app's own folder isn't there until the profile is saved, at the wizard's end.
+    #[test]
+    fn the_projects_folder_is_kept_before_the_first_profile() {
+        let data = std::env::temp_dir().join(format!("letsdubit-first-{}", std::process::id())).join("app");
+        let _ = std::fs::remove_dir_all(&data);
+        save_folder(&data, "D:\\Dubs").unwrap();
+        assert_eq!(std::fs::read_to_string(data.join("projects-folder.txt")).unwrap(), "D:\\Dubs");
+        let _ = std::fs::remove_dir_all(data.parent().unwrap());
+    }
 }

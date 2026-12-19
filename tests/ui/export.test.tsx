@@ -163,7 +163,8 @@ describe("Export (DUB-13)", () => {
     render(<App platform={{ ...d.platform, exporter }} />);
     await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: null, players: [] });
     await choose(() => screen.getByLabelText("Project"), "a");
-    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [], recording: true, cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 1 }] }));
+    await waitFor(() => expect(d.host.casts.length).toBeGreaterThan(0));
+    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [], recording: true, cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 0 }] }));
     fireEvent.click(await screen.findByRole("link", { name: "Record" }));
     fireEvent.click(await screen.findByRole("button", { name: "End recording" }));
     // The line has no take yet, so it asks first (Jakub, 18 Dec 03:56, DUB-37).
@@ -229,7 +230,7 @@ describe("Export (DUB-13)", () => {
     await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: null, players: [] });
     await choose(() => screen.getByLabelText("Project"), "a");
     await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
-    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [{ peer: 1, name: "Ola", device: "desktop", connected: true, micReady: true }],
+    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [],
       cast: [{ id: "v", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 1 }] }));
     const go = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(go.disabled).toBe(false));

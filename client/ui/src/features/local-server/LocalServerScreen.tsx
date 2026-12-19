@@ -3,9 +3,11 @@ import type { ClipboardPort, LocalServerPort, LogLine, ServerPerson, ServerStatu
 import { Icon } from "../../components/Icon";
 import { Menu } from "../../components/Menu";
 import { DeviceIcon } from "../../components/DeviceIcon";
+import { Notices, errorItems } from "../../components/Notices";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { Splitter } from "../editor/Splitter";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { DEFAULT_PORT, portError } from "./address";
 
 /** How often the tab asks the server who is connected and what it logged. */
 const POLL_MS = 1500;
@@ -23,11 +25,6 @@ export function useServer(server: LocalServerPort | undefined, on: boolean): [Se
   return [status, setStatus, refresh];
 }
 
-export function portError(raw: string): string | null {
-  const n = Number(raw);
-  return /^\d+$/.test(raw.trim()) && n >= 1024 && n <= 65535 ? null : "Use a port from 1024 to 65535";
-}
-
 const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour12: false });
 const logText = (lines: LogLine[]) => lines.map((l) => `${clock(l.at)} ${l.text}`).join("\n");
 
@@ -42,15 +39,13 @@ const personName = (p: ServerPerson) => (p.role === "connecting" ? "Connectingâ€
 const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 96px 16px 30px" };
 
 /** H7 Local server (DUB-22, redesigned in DUB-25): the log fills the main pane; status, settings, Start or Stop, addresses and who is connected on the right. */
-export function LocalServerScreen({ server, clipboard, status, setStatus, refresh, onStopping, onStarted }: {
+export function LocalServerScreen({ server, clipboard, status, setStatus, refresh, onStopping }: {
   server: LocalServerPort; clipboard: ClipboardPort;
   status: ServerStatus | null; setStatus: (s: ServerStatus) => void; refresh: () => void;
   /** Before stopping: leave an empty party on it (DUB-25). */
   onStopping?: () => Promise<void>;
-  /** The server started (DUB-25: a code is made on it). */
-  onStarted?: (s: ServerStatus) => void;
 }) {
-  const [port, setPort] = useState("6767");
+  const [port, setPort] = useState(DEFAULT_PORT);
   useEffect(() => { if (status?.running) setPort(String(status.port)); }, [status?.running, status?.port]);
   // The splitter (DUB-25): the right pane's width.
   const [sideW, setSideW] = useState(420);
@@ -72,7 +67,7 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
   };
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useNote();
+  const [note, setNote, noteBad] = useNote();
   const [lines, setLines] = useState<LogLine[]>([]);
   const [now, setNow] = useState(Date.now());
   const err = portError(port);
@@ -96,9 +91,7 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
     setBusy(true);
     setProblem("");
     try {
-      const s = await server.start(Number(port), true);
-      setStatus(s);
-      onStarted?.(s);
+      setStatus(await server.start(Number(port), true));
     } catch (x) {
       setProblem(String(x));
     } finally {
@@ -160,7 +153,7 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
             <div>
               <label className="ilb" htmlFor="srv-port">Server address</label>
               {/* One field for the websocket and the website: same host and port (Jakub, 17 Dec 20:23). */}
-              <span className="fld fld-mask mono" data-disabled={running || undefined}>
+              <span className="fld fld-mask mono" data-disabled={running || undefined} aria-invalid={!!err || undefined}>
                   <span className="fld-pre">{here}:</span>
                   <input id="srv-port" aria-label="Port" inputMode="numeric" value={port} disabled={running} spellCheck={false}
                     aria-invalid={!!err || undefined} onChange={(e) => { setPort(e.target.value); setProblem(""); }} />
@@ -170,8 +163,6 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
               <button type="button" className="btn" disabled={!running} onClick={() => void copy(address, "Address copied")}><Icon name="copy" size={14} />Copy websocket address</button>
               <button type="button" className="btn" disabled={!running || !status?.web} onClick={() => void copy(webAddress, "Address copied")}><Icon name="copy" size={14} />Copy website address</button>
             </div>
-            {err && <span className="err">{err}</span>}
-            {problem && <span role="alert" className="err">{problem}</span>}
             {running
               ? <button type="button" className="btn danger srv-go" disabled={busy} onClick={() => (others.length ? setAsking(true) : void stop())}>
                   <Icon name="close" size={14} />Stop</button>
@@ -217,7 +208,7 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
         </ConfirmDialog>
       )}
       <footer className="footer">
-        <div role="status" className="footer-status">{note}</div>
+        <div role="status" className="footer-status"><Notices items={[...errorItems(err ?? "", problem, noteBad ? note : ""), !noteBad && note]} /></div>
       </footer>
     </form>
   );

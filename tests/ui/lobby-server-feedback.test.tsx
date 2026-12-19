@@ -55,14 +55,17 @@ describe("Lobby (DUB-25)", () => {
 });
 
 describe("Local server tab (DUB-25)", () => {
-  it("starting the server picks Local network and makes a code", async () => {
+  // Was "makes a code" (DUB-25). "when hosting a game and pressing start server, i do not want the lobby to
+  // automatically open" (Jakub, 19 Dec 20:12).
+  it("starting the server opens no lobby", async () => {
     const d = hostingDesktop(JAKUB, "online");
     render(<App platform={d.platform} />);
     await openServerTab();
     fireEvent.change(screen.getByLabelText("Port"), { target: { value: "7788" } });
     fireEvent.click(btn("Start"));
-    await waitFor(() => expect(d.host.started).toEqual(["ws://127.0.0.1:7788"]));
-    expect(d.hosting.saved).toEqual(["local"]);
+    await within(screen.getByRole("main")).findByText("Running");
+    expect(d.host.started).toEqual([]);
+    expect(d.hosting.saved).toEqual([]);
     expect(screen.getByRole("heading", { level: 1, name: "Local server" })).toBeTruthy();
   });
 

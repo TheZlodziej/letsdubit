@@ -391,7 +391,7 @@ impl<C: Codec> HostSession<C> {
         }
     }
 
-    /// Another project was picked: nobody plays anyone in it yet and nothing of it was sent, though its line and
+    /// Another project was picked: every character keeps its original voice and nothing of it was sent, though its line and
     /// character ids may be the same as the last one's (DUB-38). Its lines and cast come next.
     pub fn new_project(&mut self) {
         let lines: Vec<String> = self.lines.iter().map(|l| l.id.clone()).collect();
@@ -405,16 +405,16 @@ impl<C: Codec> HostSession<C> {
     }
 
     /// The clip of this line could not be made; it is not wanted again until
-    /// its character's part changes.
+    /// its character's part is given again (Try again gives the same one).
     pub fn clip_failed(&mut self, line: &str) {
         self.failed.insert(line.to_string());
     }
 
-    /// A project was picked: its characters, each played by nobody yet. A
+    /// A project was picked: its characters, each keeping the original voice (Jakub, 19 Dec 20:12). A
     /// character already in the cast keeps its part, so sending the same
     /// cast again changes nothing.
     pub fn set_cast(&mut self, characters: Vec<Character>) -> Vec<Effect> {
-        let part = |id: &str| self.cast.iter().find(|c| c.character.id == id).map_or(Part::Nobody, |c| c.part.clone());
+        let part = |id: &str| self.cast.iter().find(|c| c.character.id == id).map_or(Part::Original, |c| c.part.clone());
         self.cast = characters.into_iter().map(|character| Cast { part: part(&character.id), character, clips: ClipCount::default(), kept: 0, takes: 0 }).collect();
         self.share()
     }
@@ -453,7 +453,7 @@ impl<C: Codec> HostSession<C> {
                 played_by: match &c.part {
                     Part::Host => Some(self.host_name.clone()),
                     Part::Player(n) => Some(n.clone()),
-                    Part::Nobody | Part::Original => None,
+                    Part::Original => None,
                 },
                 kept: self.kept_of(&c.character.id),
                 takes: self.takes_of(&c.character.id),
@@ -589,10 +589,10 @@ impl<C: Codec> Session for HostSession<C> {
             }
             RelayFrame::PeerLeft { peer } => {
                 self.forget_sends(peer);
-                // Someone who left (or was removed) frees their characters.
+                // Someone who left (or was removed) leaves their characters the original voice.
                 if let Some(gone) = self.players.iter().find(|p| p.peer == peer).map(|p| p.name.clone()) {
                     for c in self.cast.iter_mut().filter(|c| c.part == Part::Player(gone.clone())) {
-                        c.part = Part::Nobody;
+                        c.part = Part::Original;
                     }
                 }
                 self.players.retain(|p| p.peer != peer);

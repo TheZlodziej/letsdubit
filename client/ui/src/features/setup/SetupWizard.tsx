@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort, Theme, WindowPort } from "../../ports";
 import { TitleBar } from "../../components/TitleBar";
+import { Notices, errorItems } from "../../components/Notices";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { checkName, nameMessage } from "../profile/rules";
 import { FolderField, ThemeField } from "../settings/fields";
@@ -30,7 +31,8 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, pro
   const [name, setName] = useState(profile?.name ?? "");
   const [touched, setTouched] = useState(false);
   const [theme, setTheme] = useState<Theme>(profile?.theme ?? "system");
-  const [status, setStatus] = useNote();
+  const [status, setStatus, statusBad] = useNote();
+  const [modelErr, setModelErr] = useState("");
   const [saving, setSaving] = useState(false);
   const nameErr = checkName(name);
 
@@ -45,16 +47,15 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, pro
         <div>
           <label className="ilb" htmlFor="nm">Name</label>
           <input id="nm" className="fld nm" name="nickname" autoComplete="nickname" maxLength={24} value={name} autoFocus
-            aria-invalid={(touched && !!nameErr) || undefined} aria-describedby={touched && nameErr ? "nm-err" : undefined}
+            aria-invalid={(touched && !!nameErr) || undefined}
             onChange={(e) => { setName(e.target.value); setTouched(true); }} style={{ height: 36, fontSize: 14 }} />
-          {touched && nameErr && <span id="nm-err" className="err">{nameMessage[nameErr]}</span>}
         </div>
       ),
     },
     ...(mic ? [{ title: "Audio", body: <MicField mic={mic} /> }] : []),
     { title: "Appearance", body: <ThemeField theme={theme} onTheme={pick} /> },
     ...(projects ? [{ title: "Storage", body: <FolderField projects={projects} picker={picker} note={note} /> }] : []),
-    ...(speech ? [{ title: "Lines recognition", body: <SpeechModel speech={speech} list /> }] : []),
+    ...(speech ? [{ title: "Lines recognition", body: <SpeechModel speech={speech} list onError={setModelErr} /> }] : []),
   ];
   const last = at === steps.length - 1;
   const step = steps[at];
@@ -100,7 +101,7 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, pro
         <div className="split-art" aria-hidden="true" dangerouslySetInnerHTML={{ __html: art }} />
         <footer className="footer split-footer">
           {at > 0 && <button type="button" className="btn" onClick={() => setAt(at - 1)}>Back</button>}
-          <div role="status" className="footer-status">{status}</div>
+          <div role="status" className="footer-status"><Notices items={[...errorItems(touched && nameErr ? nameMessage[nameErr] : "", statusBad ? status : "", modelErr), !statusBad && status]} /></div>
           {(at > 0 || profile) && !last && <button type="button" className="tb" onClick={() => setAt(at + 1)}>Skip</button>}
           {last
             ? <button type="submit" className="btn pri" disabled={!!nameErr || saving}>Finish</button>

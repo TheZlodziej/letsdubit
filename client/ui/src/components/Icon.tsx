@@ -24,6 +24,8 @@ const paths = {
   flag: (<><path d="M6 21V4" /><path d="M6 4h12l-3 4.5 3 4.5H6z" /></>),
   /** Use default (DUB-36): an arrow turning back. */
   revert: (<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></>),
+  /** Regenerate (DUB-36): the same arrow turning forward. */
+  refresh: (<><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></>),
   /** Singleplayer (DUB-36): one person. */
   person: (<><circle cx="12" cy="8" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" /></>),
   redo: (<><path d="M19 4v5h-5" /><path d="M19 9a7.5 7.5 0 1 0 1 6" /></>),

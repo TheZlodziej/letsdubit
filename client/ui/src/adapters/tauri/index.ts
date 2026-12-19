@@ -116,6 +116,11 @@ const projects: ProjectsPort = {
   },
   folder: () => invoke("projects_folder"),
   setFolder: (path) => invoke("projects_set_folder", { path }),
+  moveFolder(path, onProgress) {
+    const progress = new Channel<number>();
+    progress.onmessage = onProgress;
+    return invoke("projects_move_folder", { path, progress });
+  },
 };
 
 const picker: PickerPort = {
@@ -139,7 +144,7 @@ const windowControls: WindowPort = {
 };
 
 /** One download for the whole app: a screen opened later joins it. */
-let modelDownload: { percent: number; listeners: Set<(p: number) => void>; done: Promise<void> } | null = null;
+let modelDownload: { id: string; percent: number; listeners: Set<(p: number) => void>; done: Promise<void> } | null = null;
 const speech: SpeechPort = {
   model: () => invoke("speech_model"),
   remove: (id) => invoke("speech_model_remove", { id }),
@@ -150,19 +155,19 @@ const speech: SpeechPort = {
     await invoke("speech_model_add", { path });
     return true;
   },
-  download(progress) {
+  download(id, progress) {
     if (modelDownload) {
       modelDownload.listeners.add(progress);
       return modelDownload.done;
     }
-    const run = { percent: 0, listeners: new Set([progress]), done: Promise.resolve() };
+    const run = { id, percent: 0, listeners: new Set([progress]), done: Promise.resolve() };
     const ch = new Channel<number>();
     ch.onmessage = (p) => { run.percent = p; for (const l of run.listeners) l(p); };
     run.done = invoke<void>("speech_model_download", { progress: ch }).finally(() => { modelDownload = null; });
     modelDownload = run;
     return run.done;
   },
-  running: () => modelDownload?.percent ?? null,
+  running: () => modelDownload && { id: modelDownload.id, percent: modelDownload.percent },
   stop() { void invoke("speech_stop"); },
 };
 
@@ -201,5 +206,5 @@ const updates: UpdatesPort = {
 
 export function tauriPlatform(): Platform {
   const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
-  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, defaultRelay: () => invoke<string>("defaults_relay"), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech, exporter, videos };
+  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech, exporter, videos };
 }

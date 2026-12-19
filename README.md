@@ -71,7 +71,7 @@ On macOS and Linux, yt-dlp, Deno and FFmpeg are not bundled yet: install them (e
 
 Pushes to `dev` do the same into the pre-release [`desktop-dev`](https://github.com/thezlodziej/letsdubit/releases/tag/desktop-dev) (same file names, `releases/download/desktop-dev/<file>`), with `wss://dev.letsdubit.pl/relay` as the Online server.
 
-A build's default Online server comes from `LETSDUBIT_RELAY_URL` at build time; a `defaults.json` next to the app (`{ "relayUrl": "wss://…" }`) overrides it, and Settings or the lobby can change it.
+A build's default Online server comes from `LETSDUBIT_RELAY_URL` at build time; a `defaults.json` next to the app (`{ "relayUrl": "wss://…" }`) overrides it, and Settings or the lobby can change it. Without the variable, the build uses its branch's server: `wss://play.letsdubit.pl/relay` on `main`, `wss://dev.letsdubit.pl/relay` on any other branch (`build.rs`). `LETSDUBIT_WEB_URL`, the browser link base, works the same way. A build without git, such as the Docker one, has no default.
 
 ### Updates
 
@@ -97,7 +97,7 @@ Setting up the updater key (once; it's free and separate from OS code signing):
 Windows (PowerShell): `./tools/build-desktop.ps1 [-Linux] [-Windows]`
 Linux: `tools/build-desktop.sh [--linux] [--windows]`
 
-`-WebUrl` / `--web-url` sets the default for "Copy browser link" (users can change it in Settings, Browser link base) (your web client, e.g. `https://dub.example.net`). Without it, links use the relay's server when the relay address ends in `/relay`; debug builds (`pnpm dev:desktop`) use `http://localhost:8080`.
+`-WebUrl` / `--web-url` sets the default for "Copy browser link" (users can change it on Host a party, Browser link base) (your web client, e.g. `https://dub.example.net`). Without it, links use the relay's server when the relay address ends in `/relay`.
 
 Every installer also carries the web app, so Local server's Web app switch works on an installed app: the build runs `pnpm --filter @letsdubit/web bundle` first (`tauri.web.json`), which needs the `wasm32-unknown-unknown` Rust target and `wasm-bindgen-cli` 0.2.130 (the Docker build and Desktop release install both).
 
@@ -105,4 +105,4 @@ No OS flag builds both. Installers land in `dist/desktop/linux/` (AppImage, .deb
 
 ## Branches
 
-`main` is production, `dev` is development. Every task works on `feat/DUB-<n>-<slug>` from `dev`.
+`main` is production, `dev` is development. Every task works on `feat/DUB-<n>-<slug>` from `dev`. No other branch names are pushed (a fix can use `fix/DUB-<n>-<slug>`).

@@ -1,7 +1,7 @@
 # Gameplay test: DUB-10
 
 1. Host on Local network with a project that has lines; a second app joins.
-2. Give a character to the player. Clips sent goes None, then a count, then All.
+2. Give a character to the player. Clips sent goes 0%, then up, then a check mark.
 3. The player's You play shows Clips downloaded filling to all.
 4. The clips are in the player's data folder, `clips/`, each with its line.
 5. The player closes and rejoins: the clips come again and the count is complete.

@@ -3,6 +3,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { NameDialog } from "../../components/NameDialog";
+import { Notices, errorItems } from "../../components/Notices";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { ClipboardPort, PickerPort, Project, ProjectsPort, SpeechPort } from "../../ports";
 import { stepName } from "../speech/steps";
@@ -74,7 +75,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   projects?: ProjectsPort; picker?: PickerPort; speech?: SpeechPort; clipboard?: ClipboardPort; onHost: (p: Project) => void; onEdit: (p: Project) => void;
 }) {
   const [rows, setRows] = useState<Project[] | null>(null);
-  const [status, setStatus] = useNote();
+  const [status, setStatus, statusBad] = useNote();
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Project | null>(null);
@@ -161,7 +162,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
       </div>
       {status && (
         <footer className="footer">
-          <div role="status" className="footer-status">{status}</div>
+          <div role="status" className="footer-status"><Notices items={statusBad ? errorItems(status) : [status]} /></div>
         </footer>
       )}
       {menu && <Menu label={`${menu.p.name} actions`} at={menu} items={menuItems(menu.p, actions, stopping.includes(menu.p.id))} onClose={() => setMenu(null)} />}

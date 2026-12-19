@@ -30,7 +30,9 @@ describe("Clips sent (DUB-10)", () => {
     await waitFor(() => expect(d.host.castProjects.at(-1)).toBe("a"));
   });
 
-  it("shows None, a count, All and failures for characters with a player; nothing for the host's own", async () => {
+  // Was None, 1 / 2, All and "1 failed". "clips sent column should be either a checkmark or status (%) or cross (x) if it
+  // fails and option to retry" (Jakub, 19 Dec 21:15).
+  it("shows a percentage, a check mark, or a cross with Try again; nothing for the host's own", async () => {
     const d = hostingDesktop(JAKUB, "online");
     d.projects.rows = [{ id: "a", name: "Space Pirates", lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null }];
     d.projects.scripts.a = SCRIPT;
@@ -43,16 +45,20 @@ describe("Clips sent (DUB-10)", () => {
       { id: "b", part: { kind: "player", name: "Ola" }, clips: { sent: 0, failed: 1, total: 1 } },
       { id: "n", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 0 } },
     ] }));
-    await waitFor(() => expect(within(row("Vela")).getByText("1 / 2")).toBeTruthy());
-    expect(within(row("Bolt")).getByText("1 failed")).toBeTruthy();
-    expect(within(row("Narrator")).queryByText(/None|\//)).toBeNull();
+    await waitFor(() => expect(within(row("Vela")).getByText("50%")).toBeTruthy());
+    expect(within(row("Vela")).queryByRole("button", { name: /Try again/ })).toBeNull();
+    expect(within(row("Bolt")).getByRole("img", { name: "1 clip failed" }).querySelector("[data-icon=close]")).toBeTruthy();
+    expect(row("Narrator").lastElementChild!.childNodes).toHaveLength(0);
+    // Giving the same part again makes the failed clips wanted again (core_host.rs).
+    fireEvent.click(within(row("Bolt")).getByRole("button", { name: "Try again Bolt" }));
+    expect(d.host.parts).toEqual([["b", { kind: "player", name: "Ola" }]]);
     act(() => d.host.emit({ cast: [
       { id: "v", part: { kind: "player", name: "Ola" }, clips: { sent: 2, failed: 0, total: 2 } },
       { id: "b", part: { kind: "player", name: "Ola" }, clips: { sent: 0, failed: 0, total: 1 } },
       { id: "n", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 0 } },
     ] }));
-    await waitFor(() => expect(within(row("Vela")).getByText("All")).toBeTruthy());
-    expect(within(row("Bolt")).getByText("None")).toBeTruthy();
+    await waitFor(() => expect(within(row("Vela")).getByRole("img", { name: "All clips sent" }).querySelector("[data-icon=check]")).toBeTruthy());
+    expect(within(row("Bolt")).getByText("0%")).toBeTruthy();
   });
 });
 

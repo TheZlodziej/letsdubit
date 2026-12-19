@@ -233,7 +233,7 @@ fn role(name: &str, lines: u32, colour: &str, by: Option<&str>) -> Role {
 }
 
 #[test]
-fn a_new_cast_starts_with_nobody_and_parts_are_shared() {
+fn a_new_cast_keeps_the_original_voices_and_parts_are_shared() {
     let codec = TableCodec::default();
     let mut s = HostSession::new("install-1".into(), "ws://r".into(), "Jakub".into(), codec.clone());
     s.host();
@@ -242,7 +242,8 @@ fn a_new_cast_starts_with_nobody_and_parts_are_shared() {
     s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
     let e = s.set_cast(chars());
     assert_eq!(last_roles(&codec, &e).iter().map(|r| r.played_by.clone()).collect::<Vec<_>>(), vec![None, None, None]);
-    assert!(s.view().cast.iter().all(|c| c.part == Part::Nobody));
+    // "it should by default select Keep original voice for every character" (Jakub, 19 Dec 20:12).
+    assert!(s.view().cast.iter().all(|c| c.part == Part::Original));
     s.assign("c1", Part::Player("Ola".into()));
     s.assign("c2", Part::Host);
     let e = s.assign("c3", Part::Original);
@@ -277,7 +278,8 @@ fn someone_who_leaves_frees_their_parts_but_a_dropout_keeps_them() {
     s.frame(RelayFrame::PeerAway { peer: 2 });
     assert_eq!(s.view().cast[1].part, Part::Player("Sam".into()));
     let e = s.frame(RelayFrame::PeerLeft { peer: 1 });
-    assert_eq!(s.view().cast[0].part, Part::Nobody);
+    // Back to the default: there is no "nobody" any more (Jakub, 19 Dec 21:14).
+    assert_eq!(s.view().cast[0].part, Part::Original);
     assert_eq!(last_roles(&codec, &e)[0].played_by, None);
     let e = s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: true });
     assert_eq!(last_roles(&codec, &e)[1].played_by.as_deref(), Some("Sam"));
@@ -379,13 +381,19 @@ fn a_player_who_comes_back_is_sent_everything_again() {
 }
 
 #[test]
-fn a_failed_clip_is_counted_and_not_wanted_until_the_part_changes() {
+fn a_failed_clip_is_counted_and_not_wanted_until_the_part_is_given_again() {
     let codec = TableCodec::default();
     let mut s = party(&codec);
     s.assign("c1", Part::Player("Ola".into()));
     s.clip_failed("1");
     assert_eq!(s.wanted().len(), 1);
     assert_eq!(counts(&s)[0], (0, 1, 2));
+    // Try again in the lobby gives the same part once more (Jakub, 19 Dec 21:15); what was sent stays sent.
+    s.send_clip("Ola", "2", 0, vec![1]);
+    s.assign("c1", Part::Player("Ola".into()));
+    assert_eq!(s.wanted().iter().map(|w| w.line.id.as_str()).collect::<Vec<_>>(), vec!["1"]);
+    assert_eq!(counts(&s)[0], (1, 0, 2));
+    s.clip_failed("1");
     s.assign("c1", Part::Host);
     s.assign("c1", Part::Player("Ola".into()));
     assert_eq!(s.wanted().len(), 2);
@@ -760,7 +768,7 @@ fn clips_still_waiting_to_go_stop_when_the_character_moves_on() {
 
 /// Found lines are l1, l2… in every project: the next project's clips were taken as already sent.
 #[test]
-fn another_project_starts_with_nobody_cast_and_nothing_sent() {
+fn another_project_starts_with_the_original_voices_and_nothing_sent() {
     let codec = TableCodec::default();
     let mut s = party(&codec);
     s.assign("c1", Part::Player("Ola".into()));
@@ -769,7 +777,7 @@ fn another_project_starts_with_nobody_cast_and_nothing_sent() {
     s.new_project();
     s.set_lines(lines());
     s.set_cast(chars());
-    assert!(s.view().cast.iter().all(|c| c.part == Part::Nobody));
+    assert!(s.view().cast.iter().all(|c| c.part == Part::Original));
     s.assign("c1", Part::Player("Ola".into()));
     assert_eq!(s.wanted().len(), 2);
 }

@@ -1,5 +1,7 @@
+import { useState } from "react";
 import type { PlayerView } from "../../ports";
 import { Icon } from "../../components/Icon";
+import { Notices, errorItems } from "../../components/Notices";
 import { ConnectionStatus, playerConnection } from "../../components/ConnectionStatus";
 import { MicField } from "./MicPanel";
 import { NameField } from "../play/NameField";
@@ -28,6 +30,7 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
   /** Back to Record while the party records (DUB-38). */
   onRecord?: () => void;
 }) {
+  const [nameMsg, setNameMsg] = useState("");
   if (view.status === "ended") {
     return (
       <main className="ended">
@@ -61,7 +64,7 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
                     <span className="c-mid" style={{ width: 14, height: 14, background: r.colour }} aria-label={`Colour ${r.colour}`} />
                     <span style={{ fontWeight: 500, color: "var(--text)" }}>{r.name}</span>
                     <span className="mono c-num">{r.lines}</span>
-                    <span className="lbl">{mine ? "You" : r.playedBy ?? "Nobody yet"}</span>
+                    <span className="lbl">{mine ? "You" : r.playedBy ?? "Original voice"}</span>
                     <span className="lbl mono c-num" aria-label={!view.recording && mine ? `${r.name} clips downloaded` : undefined}>
                       {view.recording ? (r.playedBy ? `${Math.min(r.kept ?? 0, r.lines)} / ${r.lines}` : "") : mine ? `${have(r.name, r.lines)} / ${r.lines}` : ""}
                     </span>
@@ -83,7 +86,7 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
             </div>
           </div>
           <div className="party-me">
-            <NameField name={view.name} onRename={onRename} error={view.renameError} />
+            <NameField name={view.name} onRename={onRename} error={view.renameError} onError={setNameMsg} />
             <MicField mic={mic} />
           </div>
           <div className="phd"><span>People</span><span className="count mono">{view.people.length + 1}</span></div>
@@ -98,14 +101,14 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
       </div>
       <footer className="footer">
         <div role="status" className="footer-status">
-          {problem(view)
+          <Notices items={[...errorItems(nameMsg), problem(view)
             ? <><span className="banner-dot" /><span>{problem(view)}</span></>
             : <>
           <svg className="spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" strokeWidth="2.4" aria-hidden="true">
             <circle cx="12" cy="12" r="7" opacity=".3" /><path d="M12 5a7 7 0 0 1 7 7" />
           </svg>
           <span>{view.recording ? "Recording" : `Waiting for ${host} to start`}</span>
-            </>}
+            </>]} />
         </div>
         {/* Back to Record, one button for all my characters (Jakub, 18 Dec 01:01). */}
         {view.recording && onRecord && <RecordYourLines view={view} onRecord={onRecord} />}

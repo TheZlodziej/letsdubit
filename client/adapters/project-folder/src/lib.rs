@@ -2,7 +2,9 @@
 //! `original.<ext>`, `proxy.mp4`, `script.json`, and `takes.json` with `takes/<line>.wav`.
 
 mod clips;
+mod moving;
 pub use clips::{ClipFolder, ResultFolder};
+pub use moving::{move_projects, Moved};
 
 use letsdubit_core::ports::{ProjectStore, TakeStore};
 use letsdubit_core::take::{Take, Takes};

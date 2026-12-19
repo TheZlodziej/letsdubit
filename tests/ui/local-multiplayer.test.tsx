@@ -63,7 +63,7 @@ describe("Local multiplayer (DUB-31)", () => {
     const d = hostingDesktop(JAKUB, "local");
     await hostLocal(d);
     act(() => d.host.emit({ status: "taken", code: null, joinLink: null, players: [] }));
-    expect((await card("Host a party").findByRole("alert")).textContent).toBe("Error: this server already has a party.");
+    expect(await screen.findByText("This server already has a party.")).toBeTruthy();
     fireEvent.click(card("Host a party").getByRole("button", { name: "Host party" }));
     expect(d.host.started).toEqual(["ws://127.0.0.1:7777", "ws://127.0.0.1:7777"]);
   });
@@ -146,13 +146,17 @@ describe("Local multiplayer (DUB-31)", () => {
 
   // Was "a local lobby shows only its website link" (Jakub, 17 Dec 20:27). DUB-36's canvas shows the Server address,
   // Copy address and Local server; the website link stays as Copy browser link, as in an online lobby.
-  it("a local lobby shows its Server address, Copy address, and Copy browser link with the web app on", async () => {
+  // The address was ws:// with the web app on too: "the server address (locally hosted) should be the webapp's address"
+  // (Jakub, 19 Dec 21:47). Without the web app there is no page to open, so it stays ws://.
+  it("a local lobby shows the web app's address, Copy address, and Copy browser link with the web app on", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777, true);
     render(<App platform={d.platform} />);
     await hostParty(d.host);
-    expect(within(panel()).getByRole("button", { name: "ws://192.168.1.20:7777, click to copy" })).toBeTruthy();
-    expect(within(panel()).getByRole("button", { name: "Copy address" })).toBeTruthy();
+    expect(within(panel()).getByRole("button", { name: "https://192.168.1.20:7777, click to copy" })).toBeTruthy();
+    expect(panel().textContent).not.toContain("ws://");
+    fireEvent.click(within(panel()).getByRole("button", { name: "Copy address" }));
+    await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:7777"));
     expect(within(panel()).getByRole("button", { name: "Copy browser link" })).toBeTruthy();
   });
 

@@ -2,6 +2,110 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 19 Dec 22:22: the projects folder on a first start (DUB-21), red errors (DUB-47)
+
+- "when setting the up for the first time (wizard) you cannot change project's folder... Can't save the folder: The system cannot find the path specified. (os error 3)": the app's own folder is made with the profile, at the wizard's end; saving the projects folder makes it now. Test: main.rs `the_projects_folder_is_kept_before_the_first_profile`.
+- "this error should be in red (as well as all the other errors - if they aren't make a separate task that will fix all of the errors)": DUB-47. The wizard's was red already; a failed update and model download errors weren't as they should be. Test: `tests/ui/red-errors.test.tsx`.
+
+## 19 Dec 22:18: the timeline goes to the picked line's track (DUB-31)
+
+- "when you select a line in table in lines editor it should not only focus it horizontally but also vertically so you can see that line in the timeline": picking a line also scrolls the tracks up or down until its character's track is in view. Test: review-fixes.test.tsx "picking a line scrolls the timeline up or down to its track".
+
+## 19 Dec 22:17: one person's lines that overlap (DUB-30)
+
+- "you once had a task to connect lines that arent at least 3 seconds apart... One of them ends at 22.9 and the other starts at 22.2": they stayed apart because somebody else spoke in between, and because together they ran over 12 s. Now a person's lines less than 3 s apart join whoever speaks in between, up to 20 s (was 12 s). Where a longer one is cut, the room around the two parts no longer overlaps. Tests: detect.rs `one_persons_lines_join_across_somebody_elses`, `a_sound_between_one_persons_words_joins_them_all`, `one_persons_padded_lines_never_overlap`.
+
+## 19 Dec 22:14: Regenerate is an icon
+
+- "Regenerate button for computer ID can be changed to refresh buton (or the same one as revert basically)": a square icon button the size of Use default, with the same arrow turning forward (the one turning back stays for Use default). Test: `tests/ui/regressions.test.ts`.
+
+## 19 Dec 22:13: model downloads and the projects folder
+
+- "when downloading a model, I'd like to see some progress (both in wizard as well as in settings). Right now it is buggy and shows progress only in settings and on wrong model too and in wizard it doesnt show anything at all": the bar was drawn on the model the screen still had as chosen. The running download now says which model it is, on every screen, and its bar goes under that model's text.
+- "When changing the storage to a different one, I'd like to be able to move all current files to new location too if there were any": Change asks "Move your projects too?" when there are projects; Move projects shows how far it is. On another drive they are copied, and the originals go only once the app uses the new folder. It refuses to write over a project, or to move while a project is being made or the lobby is open.
+- Tests: `tests/ui/model-progress-and-move.test.tsx`, `client/adapters/project-folder/src/moving.rs`.
+
+## 19 Dec 22:11, People (DUB-36)
+
+- "On the browser, we can move the connected icons to the right since the player cannot see the kick player button": at the right edge for every player, in the app too, and in Singleplayer. The host keeps the space for the cross. **Done.**
+
+Tests: party-modes.test.tsx "People: the connected dots".
+
+## 19 Dec 22:08, errors (DUB-36)
+
+- "when changing name in lobby, if the name collides it should be displayed as error on status bar": for the host and the players. **Done.**
+- "all the errors are red and do not need the "Error:" keyword": in every status bar; a test fails on "Error:" in the UI. **Done.**
+- "All the errors should also be separated by pipe (|)": every error shows, not only the last one. The web's Join, Local server, Settings and the setup wizard moved theirs to the status bar too. Dialogs have no status bar and keep theirs. **Done.**
+
+Tests: status-bar-errors.test.tsx, party-modes.test.tsx, player-flow.test.tsx.
+
+## 19 Dec 21:51, the lobby's Party panel (DUB-36)
+
+- "the close button should be centered with lobby code/address": the label is above the row, which holds only the code or address and the cross. **Done.**
+
+Tests: party-modes.test.tsx "Close lobby is a cross with no label".
+
+## 19 Dec 21:47, the lobby's Party panel (DUB-36)
+
+- "close lobby could be an cross (x) button only. No need for the label": a cross, online too; its name shows on hover. **Done.**
+- "the server address (locally hosted) should be the webapp's address. It could also be a little bit bigger": https://192.168.1.134:6767 at 17 px (was ws://… at 14 px). Join in the app takes it too. **Done.**
+
+Tests: party-modes.test.tsx, local-multiplayer.test.tsx.
+
+## 19 Dec 21:24, title bar (DUB-36)
+
+- "when hosting the game locally hide the title or call it {Name}'s lobby": the title bar says "Jakub’s lobby" in a local party, for the host and the players, and follows the name typed in the lobby. Online keeps "Lobby KXR-428". **Done.**
+
+Tests: hosting-modes.test.tsx "a local lobby is titled by its host's name, ...".
+
+## 19 Dec 21:15, lobby (DUB-36)
+
+- "clips sent column should be either a checkmark or status (%) or cross (x) if it fails and option to retry": a percentage while clips go, a green check mark when all are there, a red cross with Try again when one can't be made. Trying again really makes it again; before, the app remembered the failed one as made. **Done.**
+
+Tests: clips.test.tsx, core_host.rs "a_failed_clip_...", main.rs "a_failed_clip_is_made_again_when_wanted_again".
+
+## 19 Dec 21:14, lobby (DUB-36)
+
+- "remove the Choose a player option now since keep original is the default": gone from Played by. When a player leaves or is removed, their characters go back to Keep original voice, and Start recording no longer waits for "every character a part". **Done.**
+
+Tests: cast.test.tsx, takes.test.tsx, core_host.rs.
+
+## 19 Dec 21:08, Play screen (DUB-36)
+
+- "when you click online/local i dont want the height of the elements to change": Join a party has one field fewer in Local, so every card got shorter. An empty row keeps its place. The web version's Join a party already kept its height. **Done.**
+
+Test: party-modes.test.tsx "the card is as tall in Local as in Online".
+
+## 19 Dec 20:12, lobby and the web version (DUB-36)
+
+- "when selecting a project in game it should by default select Keep original voice for every character": done in the host session, so players see it too (their lobby says Original voice). **Done.**
+- "if any player is unassigned it should show a warning when pressing start": Start recording asks, naming the players with no character (and you, when nobody has one); the footer names them before that. **Done.**
+- "when hosting a game and pressing start server, i do not want the lobby to automatically open": starting the server only starts it. **Done.**
+- "web version without sidebar": gone on every page; the title bar's Forward works there now, as Back did. **Done.**
+- "web version of the app should allow to switch from Online to Local": the switch, with the address filled in and the port beside it. **Done.**
+
+Tests: cast.test.tsx, web-join.test.tsx, lobby-server-feedback.test.tsx "starting the server opens no lobby", core_host.rs.
+
+## 19 Dec 19:58, Play screen (DUB-36)
+
+- "The default should be disabled if it is using the default": Browser link base's button stayed on; it now knows the build's link base. **Done.**
+- "Join a party online server is missing the default and paste": Server has both. **Done.**
+- "The default values should come from building system": build.rs takes them from the branch, dev.letsdubit.pl or, on main, play.letsdubit.pl; the release workflow sets the same. The build's link base is no longer saved in the profile, so a later build's default takes over. **Done.**
+- "'Local server is on at ws://...' should not appear at all in Play": removed. **Done.**
+- "Local server button in lobby screen should be removed": removed; the sidebar has it. **Done.**
+- "Errors should appear in status bar in Play screen": all of the Host and Join cards' errors; the field keeps its red edge. **Done.**
+
+Tests: party-modes.test.tsx "Play's defaults and errors" and the Host, Join and lobby tests beside it; branch_server.rs.
+
+## 19 Dec 19:48, Play screen (DUB-36)
+
+- "only centered horizontally and normal alignment to top (flex start)": replaces the 19 Dec ask to centre the cards in the window. **Done.**
+- "They should span the same size no matter which row": every card is as tall as the tallest, also when Singleplayer wraps to its own row. **Done.**
+
+- 19:55 "The host a party server is missing 'use default' revert button": it was hidden when the build has no default server, as in `pnpm dev:desktop`. It now always shows on Host and Join, off only without a default, and debug builds have a default (see 19:58). **Done.**
+
+Tests: party-modes.test.tsx "the cards start at the top, all one size". hosting-modes and join-server "without a default".
+
 ## 18 Dec 12:52, play test (DUB-38)
 
 - "The players do not see progress screen (they should be, and should also start in it)": players land on Progress, the host's table without End recording; Record your lines opens Record once their clips are in. **Done.**

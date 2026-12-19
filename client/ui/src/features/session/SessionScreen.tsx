@@ -16,7 +16,7 @@ interface Props {
 }
 
 export function SessionScreen({ view, script, hostName, onRecord, onEnd }: Props) {
-  const partOf = (id: string) => view.cast?.find((x) => x.id === id)?.part ?? { kind: "nobody" as const };
+  const partOf = (id: string) => view.cast?.find((x) => x.id === id)?.part ?? { kind: "original" as const };
   const rows = (script?.characters ?? []).map((c) => {
     const part = partOf(c.id);
     const of = script!.lines.filter((l) => l.character === c.id).length;
@@ -25,7 +25,7 @@ export function SessionScreen({ view, script, hostName, onRecord, onEnd }: Props
       kept: Math.min(view.cast?.find((x) => x.id === c.id)?.kept ?? 0, of),
       original: part.kind === "original",
       away: part.kind === "player" && !view.players.find((p) => p.name === part.name)?.connected,
-      who: part.kind === "host" ? `${hostName} (you)` : part.kind === "player" ? part.name : part.kind === "original" ? "Original voice" : "Nobody",
+      who: part.kind === "host" ? `${hostName} (you)` : part.kind === "player" ? part.name : "Original voice",
     };
   });
   // Ending before every line is kept asks first (Jakub, 18 Dec 03:56).

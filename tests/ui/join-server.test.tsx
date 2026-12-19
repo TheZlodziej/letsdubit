@@ -37,16 +37,17 @@ describe("Join a party on any server (DUB-24)", () => {
     expect(screen.getByText("Put an IPv6 address in square brackets, like ws://[2001:db8::7]:7777")).toBeTruthy();
   });
 
-  it("Use default fills the build's online server, and is not offered without one", async () => {
+  it("Use default fills the build's online server", async () => {
     const field = await openJoin(desktopJoiner({ profile: { ...JAKUB, relayUrl: "wss://mine.example.net/relay" }, online: "wss://relay.example.net" }));
     expect(field.value).toBe("wss://mine.example.net/relay");
     fireEvent.click(await card("Join a party").findByRole("button", { name: "Use default" }));
     expect(field.value).toBe("wss://relay.example.net");
   });
 
-  it("no Use default without a default relay", async () => {
+  // Was hidden; on Host a party that read as a missing button (Jakub, 19 Dec 19:55).
+  it("Use default is there but off without a default relay", async () => {
     await openJoin(desktopJoiner({ profile: JAKUB }));
-    expect(card("Join a party").queryByRole("button", { name: "Use default" })).toBeNull();
+    expect((card("Join a party").getByRole("button", { name: "Use default" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("joins through the server and remembers it", async () => {
@@ -65,7 +66,7 @@ describe("Join a party on any server (DUB-24)", () => {
     fireEvent.change(screen.getByLabelText("Lobby code"), { target: { value: "KXR-428" } });
     fireEvent.click(screen.getByRole("button", { name: "Join party" }));
     act(() => d.player.emit({ status: "unreachable" }));
-    expect(screen.getByText("Error: can't reach this server. Check its address.")).toBeTruthy();
+    expect(screen.getByText("Can't reach this server. Check its address.")).toBeTruthy();
   });
 
   it("the browser player has no Party server field: its page knows the relay", async () => {

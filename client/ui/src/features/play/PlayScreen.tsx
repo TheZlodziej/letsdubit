@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { ClipboardPort, LobbyView, PlayerView, Profile, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
+import { Notices, errorItems } from "../../components/Notices";
 import { UseDefault } from "../../components/UseDefault";
-import { checkName, checkRelay, checkWeb, nameMessage, relayMessage, webMessage } from "../profile/rules";
+import { WhereSwitch, type Where } from "../../components/WhereSwitch";
+export type { Where };
+import { checkName, checkRelay, checkWeb, nameMessage, partyMessage, relayMessage, webMessage } from "../profile/rules";
 import { formatCode } from "../join/code";
-import { localUrl, sharedUrl } from "../local-server/address";
+import { joinUrl, localUrl } from "../local-server/address";
 
-export type Where = "online" | "local";
 
 interface Props {
   profile: Profile;
@@ -15,6 +17,7 @@ interface Props {
   hostWhere: Where;
   onHostWhere: (w: Where) => void;
   defaultRelay?: () => Promise<string>;
+  defaultWeb?: () => Promise<string>;
   server?: ServerStatus | null;
   onOpenServer?: () => void;
   /** The last try to host, to say why it failed. */
@@ -30,13 +33,7 @@ interface Props {
   onSolo?: () => void;
 }
 
-const seg = (label: string, value: Where, set: (w: Where) => void) => (
-  <span role="radiogroup" aria-label={label} className="seg">
-    {([["online", "Online"], ["local", "Local"]] as const).map(([id, text]) => (
-      <button key={id} type="button" role="radio" aria-checked={id === value} onClick={() => set(id)}>{text}</button>
-    ))}
-  </span>
-);
+const lines = (...errors: string[]) => errors.filter(Boolean).join("\n");
 
 async function readClipboard(clipboard?: ClipboardPort): Promise<string | null> {
   try {
@@ -46,15 +43,18 @@ async function readClipboard(clipboard?: ClipboardPort): Promise<string | null> 
   }
 }
 
-/** H8 Party: pick a mode. Three cards, centred: Host a party, Join a party, Singleplayer (DUB-36). */
+/** H8 Party: pick a mode. Three cards of one size, from the top: Host a party, Join a party, Singleplayer (DUB-36). */
 export function PlayScreen(props: Props) {
+  // Errors go in the status bar (Jakub, 19 Dec 19:58), all of them (22:08); a card says its own, one per line.
+  const [hostErrors, setHostErrors] = useState("");
+  const [joinErrors, setJoinErrors] = useState("");
   return (
     <main className="main" aria-labelledby="play-h">
       <div className="phd"><h1 id="play-h" style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>Play</h1></div>
       <div className="play-main">
         <div className="play-cards">
-          <HostCard {...props} />
-          {props.onJoin && <JoinCard {...props} />}
+          <HostCard {...props} onError={setHostErrors} />
+          {props.onJoin && <JoinCard {...props} onError={setJoinErrors} />}
           {props.onSolo && (
             <section className="play-card" aria-label="Singleplayer">
               <div className="play-card-head">
@@ -67,11 +67,17 @@ export function PlayScreen(props: Props) {
           )}
         </div>
       </div>
+      <footer className="footer">
+        <div role="status" className="footer-status"><Notices items={errorItems(...`${hostErrors}\n${joinErrors}`.split("\n"))} /></div>
+      </footer>
     </main>
   );
 }
 
-function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, server, onOpenServer, hostView, onHost, onRelay }: Props) {
+/** Says a card's error in the status bar, "" for none. */
+type Says = { onError: (text: string) => void };
+
+function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaultWeb, server, onOpenServer, hostView, onHost, onRelay, onError }: Props & Says) {
   const [relay, setRelay] = useState(profile.relayUrl);
   const [web, setWeb] = useState(profile.webUrl ?? "");
   const [fallback, setFallback] = useState("");
@@ -84,17 +90,25 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, server
     }, () => {});
     return () => { live = false; };
   }, [defaultRelay]);
-  // Use default on the link base keeps "" and the profile comes back with the build's base.
+  // null until the build says (no Use default then).
+  const [webDefault, setWebDefault] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    defaultWeb?.().then((d) => live && setWebDefault(d.trim()), () => {});
+    return () => { live = false; };
+  }, [defaultWeb]);
   useEffect(() => setWeb(profile.webUrl ?? ""), [profile.webUrl]);
   const relayErr = relay.trim() === "" ? null : checkRelay(relay);
   const webErr = checkWeb(web);
   const localOn = !!server?.running;
   const canHost = where === "local" ? localOn : relay.trim() !== "" && !relayErr && !webErr;
   // Why the last try failed, shown until you host again.
-  const failed = hostView?.status === "unreachable" ? "Error: can't reach this server. Check its address."
-    : hostView?.status === "taken" ? "Error: this server already has a party."
-    : hostView?.status === "closed" ? "Error: the lobby closed. Host a new party."
-    : null;
+  const failed = hostView?.status === "unreachable" ? partyMessage.unreachable
+    : hostView?.status === "taken" ? "This server already has a party."
+    : hostView?.status === "closed" ? "The lobby closed. Host a new party."
+    : "";
+  const error = where === "local" ? failed : lines(relayErr ? relayMessage[relayErr] : failed, webErr ? webMessage[webErr] : "");
+  useEffect(() => onError(error), [onError, error]);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -112,7 +126,7 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, server
         <h2>Host a party</h2>
         <p>{where === "online" ? "Get a code for your friends." : "Share your server address with your friends."}</p>
       </div>
-      {seg("Where to host", where, onHostWhere)}
+      <WhereSwitch label="Where to host" value={where} onChange={onHostWhere} />
       {where === "online" && (
         <>
           <div>
@@ -121,24 +135,19 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, server
               <input id="host-relay" className="fld mono" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={relay}
                 placeholder="wss://dub.example.net/relay" aria-invalid={!!relayErr || hostView?.status === "unreachable" || undefined}
                 onChange={(e) => setRelay(e.target.value)} />
-              {fallback && <UseDefault disabled={relay.trim() === fallback} onClick={() => setRelay(fallback)} />}
+              <UseDefault disabled={!fallback || relay.trim() === fallback} onClick={() => setRelay(fallback)} />
             </span>
-            {relayErr && <span className="err">{relayMessage[relayErr]}</span>}
-            {!relayErr && failed && <span role="alert" className="err">{failed}</span>}
           </div>
           <div>
             <label className="ilb" htmlFor="host-base">Browser link base</label>
             <span className="host-field">
               <input id="host-base" className="fld mono" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={web}
                 placeholder="https://dub.example.net" aria-invalid={!!webErr || undefined} onChange={(e) => setWeb(e.target.value)} />
-              <UseDefault disabled={web.trim() === ""} onClick={() => { setWeb(""); onRelay(relay.trim() || profile.relayUrl, ""); }} />
+              <UseDefault disabled={webDefault === null || web.trim() === webDefault} onClick={() => setWeb(webDefault ?? "")} />
             </span>
-            {webErr && <span className="err">{webMessage[webErr]}</span>}
           </div>
         </>
       )}
-      {where === "local" && localOn && <p className="note">Local server is on at <span className="mono" style={{ color: "var(--text)" }}>{sharedUrl(server!)}</span></p>}
-      {where === "local" && failed && <span role="alert" className="err" style={{ marginTop: 0 }}>{failed}</span>}
       {/* The local server has to run first (Jakub, 19 Dec 15:21). */}
       {where === "local" && !localOn
         ? <button type="button" className="btn pri play-card-go" onClick={onOpenServer} disabled={!onOpenServer}><Icon name="server" size={14} />Open Local server</button>
@@ -147,7 +156,7 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, server
   );
 }
 
-function JoinCard({ profile, clipboard, player, join, onJoin }: Props) {
+function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props & Says) {
   const online = join?.online ?? null;
   // Local is remembered with the server last joined: anything but the online one.
   const saved = join?.initial ?? "";
@@ -162,7 +171,7 @@ function JoinCard({ profile, clipboard, player, join, onJoin }: Props) {
     // The build's online server shows up a moment after the card.
     if (online && !server) setServer(online);
   }, [online, server]);
-  const target = where === "online" ? server : address;
+  const target = where === "online" ? server : joinUrl(address);
   const serverErr = target.trim() === "" ? null : checkRelay(target);
   const formatted = formatCode(code);
   const nameErr = checkName(name);
@@ -171,16 +180,19 @@ function JoinCard({ profile, clipboard, player, join, onJoin }: Props) {
   const ok = (where === "local" || !!formatted) && !nameErr && target.trim() !== "" && !serverErr && !joining;
   const failed = tried && view?.status === "refused" ? view.error : null;
   const unreachable = !!tried && view?.status === "unreachable" && tried.server === target.trim();
-  const nameMsg = failed === "name_taken" && tried?.name === name ? `Error: ${name.trim()} is taken. Pick another name.`
-    : failed === "name_invalid" && tried?.name === name ? "Error: use 1 to 24 characters."
+  const nameMsg = failed === "name_taken" && tried?.name === name ? partyMessage.taken(name.trim())
+    : failed === "name_invalid" && tried?.name === name ? partyMessage.nameLength
     : name && nameErr ? nameMessage[nameErr] : "";
-  const codeMsg = failed === "no_such_lobby" && tried?.code === code ? "Error: no party with this code."
-    : failed === "lobby_full" && tried?.code === code ? "Error: this party is full (8 people)."
+  const codeMsg = failed === "no_such_lobby" && tried?.code === code ? partyMessage.noCode
+    : failed === "lobby_full" && tried?.code === code ? partyMessage.full
     : "";
-  const addressMsg = failed === "no_such_lobby" && where === "local" && tried?.server === target.trim() ? "Error: no party on this server yet."
-    : failed === "lobby_full" && where === "local" ? "Error: this party is full (8 people)."
+  const addressMsg = failed === "no_such_lobby" && where === "local" && tried?.server === target.trim() ? partyMessage.noParty
+    : failed === "lobby_full" && where === "local" ? partyMessage.full
     : "";
-  const serverMsg = serverErr ? relayMessage[serverErr] : unreachable ? "Error: can't reach this server. Check its address." : "";
+  const serverMsg = serverErr ? relayMessage[serverErr] : unreachable ? partyMessage.unreachable : "";
+  const outdated = view?.status === "refused" && view.error === "outdated" ? partyMessage.outdated : "";
+  const error = lines(serverMsg, addressMsg, codeMsg, nameMsg, outdated);
+  useEffect(() => onError(error), [onError, error]);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -202,8 +214,6 @@ function JoinCard({ profile, clipboard, player, join, onJoin }: Props) {
           value={value} onChange={(e) => set(e.target.value)} aria-invalid={!!serverMsg || !!addressMsg || undefined} />
         {extra}
       </span>
-      {serverMsg && <span role="alert" className="err">{serverMsg}</span>}
-      {!serverMsg && addressMsg && <span role="alert" className="err">{addressMsg}</span>}
     </div>
   );
 
@@ -214,11 +224,14 @@ function JoinCard({ profile, clipboard, player, join, onJoin }: Props) {
         <h2>Join a party</h2>
         <p>{where === "online" ? "Enter the code from the host." : "Enter the host’s server address."}</p>
       </div>
-      {seg("Where to join", where, (w) => { setWhere(w); setTried(null); })}
+      <WhereSwitch label="Where to join" value={where} onChange={(w) => { setWhere(w); setTried(null); }} />
       {where === "online"
-        ? serverField("join-relay", "Server", server, setServer, online && <UseDefault disabled={server.trim() === online} onClick={() => setServer(online)} />, "wss://dub.example.net/relay")
+        ? serverField("join-relay", "Server", server, setServer, <>
+            <UseDefault disabled={!online || server.trim() === online} onClick={() => setServer(online ?? "")} />
+            <button type="button" className="btn" aria-label="Paste server" onClick={() => paste(setServer, false)}><Icon name="paste" size={14} />Paste</button>
+          </>, "wss://dub.example.net/relay")
         : serverField("join-address", "Server address", address, setAddress,
-            <button type="button" className="btn" onClick={() => paste(setAddress, false)}><Icon name="paste" size={14} />Paste</button>, "ws://192.168.0.12:6767")}
+            <button type="button" className="btn" onClick={() => paste(setAddress, false)}><Icon name="paste" size={14} />Paste</button>, "https://192.168.0.12:6767")}
       {where === "online" && (
         <div>
           <label className="ilb" htmlFor="join-code">Lobby code</label>
@@ -228,16 +241,15 @@ function JoinCard({ profile, clipboard, player, join, onJoin }: Props) {
               aria-invalid={!!codeMsg || undefined} style={{ letterSpacing: "0.08em" }} />
             <button type="button" className="btn" onClick={() => paste(setCode, true)}><Icon name="paste" size={14} />Paste</button>
           </span>
-          {codeMsg && <span role="alert" className="err">{codeMsg}</span>}
         </div>
       )}
       <div>
         <label className="ilb" htmlFor="join-name">Name</label>
         <input id="join-name" className="fld" autoComplete="nickname" maxLength={24} value={name} onChange={(e) => setName(e.target.value)}
           aria-invalid={!!nameMsg || undefined} />
-        {nameMsg && <span role="alert" className="err">{nameMsg}</span>}
       </div>
-      {view?.status === "refused" && view.error === "outdated" && <span role="alert" className="err" style={{ marginTop: 0 }}>Update Let's dub it! to join this party.</span>}
+      {/* The code's row, empty, so the cards keep their height (Jakub, 19 Dec 21:08). */}
+      {where === "local" && <div className="play-card-space" aria-hidden="true"><span className="ilb">&nbsp;</span><div className="fld" /></div>}
       <button type="submit" className="btn pri play-card-go" disabled={!ok}>{joining ? "Joining…" : "Join party"}</button>
     </form>
   );
