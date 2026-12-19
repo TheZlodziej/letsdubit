@@ -19,4 +19,5 @@ Written with Jakub's answers in design.md (19 Dec 12:03).
 11. Singleplayer's Cast lists every character as played by You, and Start recording opens Record for all of them (today's Dub alone).
 12. Close lobby, Leave party and Change mode return to the three cards. Close lobby still asks first when people are in it.
 13. Changing Name in the lobby renames you for everyone in the party (host or player); a name someone else has is refused with the Join card's error wording.
-14. New labels reuse the app's words (`tests/ui/consistent-names.test.ts` passes); colours and spacing come from tokens.
+14. Every Use default in the app (Party cards, Settings, anywhere else) is the revert-arrow icon button with no visible text; a UI test fails on a text Use default button.
+15. New labels reuse the app's words (`tests/ui/consistent-names.test.ts` passes); colours and spacing come from tokens.
