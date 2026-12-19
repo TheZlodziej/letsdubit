@@ -300,6 +300,11 @@ describe("AC6, AC8, AC9: the host's lobby", () => {
     expect(close.textContent).toBe("");
     expect(close.title).toBe("Close lobby");
     expect(close.querySelector("[data-icon=close]")).toBeTruthy();
+    // "the close button should be centered with lobby code/address" (Jakub, 19 Dec 21:51): only those two share its row.
+    const row = close.parentElement!;
+    expect([...row.children].map((e) => e.className)).toEqual([choice === "online" ? "party-code" : "party-address", "tp"]);
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.party-top-row\{[^}]*align-items:center/);
   });
 
   it("the server address is bigger than the text around it", () => {
