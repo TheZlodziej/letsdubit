@@ -219,6 +219,12 @@ describe("Play's defaults and errors", () => {
     expect(revert()[1].disabled).toBe(true);
   });
 
+  // The text is away from the field now, so the field has to show it's the wrong one.
+  it("the wrong field has a red edge (stylesheet)", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.play-card \.fld\[aria-invalid\]\{border-color:var\(--rec\)\}/);
+  });
+
   it("\"Errors should appear in status bar\": a wrong address says why there, and goes when it's right", async () => {
     render(<App platform={playDesktop().platform} />);
     await openPlay();
