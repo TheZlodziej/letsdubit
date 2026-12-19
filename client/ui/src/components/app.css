@@ -412,7 +412,6 @@ progress{accent-color:var(--primary);height:6px}
 .play-card .seg>button{flex:1}
 .play-card .ilb{margin-bottom:6px}
 .play-card-go{width:100%;justify-content:center;margin-top:auto}
-.play-card .note{font-size:12px;line-height:16px;color:var(--muted);margin:0}
 .party-top{padding:12px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line)}
 .party-top-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .party-top .lbl{font-size:12px;line-height:16px;color:var(--muted)}

@@ -131,12 +131,10 @@ impl AppState {
 }
 
 /// Copy browser link's default base, set when building the app
-/// (LETSDUBIT_WEB_URL); Settings can change it. Debug builds default to the
-/// local web client; a release built without it links to the relay's server
-/// when the relay sits under /relay.
+/// (LETSDUBIT_WEB_URL; build.rs sets it per branch); Play can change it. A build
+/// without it links to the relay's server when the relay sits under /relay.
 const WEB_URL: &str = match option_env!("LETSDUBIT_WEB_URL") {
     Some(url) => url,
-    None if cfg!(debug_assertions) => "http://localhost:8080",
     None => "",
 };
 
@@ -148,6 +146,17 @@ fn with_default_web(mut p: Profile) -> Profile {
     p
 }
 
+/// The link base to keep: none when it's the build's own, so a later build's default takes over.
+fn own_web(url: &str) -> &str {
+    if url.trim().trim_end_matches('/') == WEB_URL.trim_end_matches('/') { "" } else { url }
+}
+
+/// The build's browser link base, for Use default on Play.
+#[tauri::command]
+fn defaults_web() -> String {
+    WEB_URL.trim_end_matches('/').into()
+}
+
 #[tauri::command]
 fn profile_load(state: State<AppState>) -> Result<Option<ProfileDto>, String> {
     state.profiles.load().map(|p| p.map(|p| with_default_web(p).into())).map_err(|e| e.to_string())
@@ -155,7 +164,7 @@ fn profile_load(state: State<AppState>) -> Result<Option<ProfileDto>, String> {
 
 #[tauri::command]
 fn profile_save(state: State<AppState>, draft: DraftDto) -> Result<ProfileDto, String> {
-    match save_profile(&state.profiles, &mut OsRandom, &draft.name, &draft.relay_url, &draft.web_url, dto::theme_from(&draft.theme)) {
+    match save_profile(&state.profiles, &mut OsRandom, &draft.name, &draft.relay_url, own_web(&draft.web_url), dto::theme_from(&draft.theme)) {
         Ok(p) => {
             let p = with_default_web(p);
             let web = p.web_url.clone();
@@ -1138,6 +1147,7 @@ fn main() {
             local_server::server_status, local_server::server_start, local_server::server_stop,
             local_server::server_disconnect, local_server::server_logs, local_server::server_clear_logs,
             local_server::defaults_relay,
+            defaults_web,
             updates::update_check, updates::update_install, updates::update_open_page,
             host_remove,
             host_rename,

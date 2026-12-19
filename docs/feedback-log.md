@@ -2,14 +2,25 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 19 Dec 19:58, Play screen (DUB-36)
+
+- "The default should be disabled if it is using the default": Browser link base's button stayed on; it now knows the build's link base. **Done.**
+- "Join a party online server is missing the default and paste": Server has both. **Done.**
+- "The default values should come from building system": build.rs takes them from the branch, dev.letsdubit.pl or, on main, play.letsdubit.pl; the release workflow sets the same. The build's link base is no longer saved in the profile, so a later build's default takes over. **Done.**
+- "'Local server is on at ws://...' should not appear at all in Play": removed. **Done.**
+- "Local server button in lobby screen should be removed": removed; the sidebar has it. **Done.**
+- "Errors should appear in status bar in Play screen": all of the Host and Join cards' errors; the field keeps its red edge. **Done.**
+
+Tests: party-modes.test.tsx "Play's defaults and errors" and the Host, Join and lobby tests beside it; branch_server.rs.
+
 ## 19 Dec 19:48, Play screen (DUB-36)
 
 - "only centered horizontally and normal alignment to top (flex start)": replaces the 19 Dec ask to centre the cards in the window. **Done.**
 - "They should span the same size no matter which row": every card is as tall as the tallest, also when Singleplayer wraps to its own row. **Done.**
 
-- 19:55 "The host a party server is missing 'use default' revert button": it was hidden when the build has no default server, as in `pnpm dev:desktop`. It now always shows on Host and Join, off only without a default, and debug builds default to `ws://localhost:8080/relay`. **Done.**
+- 19:55 "The host a party server is missing 'use default' revert button": it was hidden when the build has no default server, as in `pnpm dev:desktop`. It now always shows on Host and Join, off only without a default, and debug builds have a default (see 19:58). **Done.**
 
-Tests: party-modes.test.tsx "the cards start at the top, all one size". hosting-modes and join-server "without a default"; local_server.rs "a_debug_build_has_a_default_relay".
+Tests: party-modes.test.tsx "the cards start at the top, all one size". hosting-modes and join-server "without a default".
 
 ## 18 Dec 12:52, play test (DUB-38)
 

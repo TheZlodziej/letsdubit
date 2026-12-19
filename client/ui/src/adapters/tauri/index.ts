@@ -201,5 +201,5 @@ const updates: UpdatesPort = {
 
 export function tauriPlatform(): Platform {
   const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
-  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, defaultRelay: () => invoke<string>("defaults_relay"), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech, exporter, videos };
+  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech, exporter, videos };
 }

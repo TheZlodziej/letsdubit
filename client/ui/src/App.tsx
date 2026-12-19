@@ -240,12 +240,12 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
             onRename={platform.player?.rename ? (n) => void platform.player!.rename!(n) : undefined} />
         : hosting
           ? <LobbyScreen view={hosting} mode={hostMode} name={hosting.name || profile.name} {...lobbyCommon}
-              server={serverStatus} onOpenServer={platform.server ? () => go("server") : undefined} onClose={closeLobby}
+              server={serverStatus} onClose={closeLobby}
               onStartRecording={startRecording} onRename={renameHost} nameError={hosting.renameError} />
           : solo
             ? <LobbyScreen view={{ status: "idle", code: null, joinLink: null, players: [] }} mode="solo" name={profile.name} {...lobbyCommon}
                 onClose={() => setSolo(false)} onDubAlone={dubAlone} onRename={renameHost} />
-            : <PlayScreen profile={profile} clipboard={platform.clipboard} hostWhere={hostMode} onHostWhere={pickWhere} defaultRelay={platform.defaultRelay}
+            : <PlayScreen profile={profile} clipboard={platform.clipboard} hostWhere={hostMode} onHostWhere={pickWhere} defaultRelay={platform.defaultRelay} defaultWeb={platform.defaultWeb}
                 server={platform.server ? serverStatus : undefined} onOpenServer={platform.server ? () => go("server") : undefined}
                 hostView={lobby} onHost={host} onRelay={keepRelay}
                 player={player} join={{ initial: platform.joinServer?.load() || profile.relayUrl || online || "", online }}

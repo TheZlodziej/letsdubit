@@ -586,6 +586,8 @@ export interface Platform {
   updates?: UpdatesPort;
   /** The Online relay the deployment ships with ("" when none). */
   defaultRelay?: () => Promise<string>;
+  /** The browser link base the build ships with ("" when none). */
+  defaultWeb?: () => Promise<string>;
   /** The relay a browser uses (desktop takes it from the profile). */
   relayUrl?: string;
   /** From a join link (/j/KXR-428). */

@@ -20,7 +20,6 @@ interface Props {
   clipboard: ClipboardPort;
   /** The local server, for its address. */
   server?: ServerStatus | null;
-  onOpenServer?: () => void;
   /** Close lobby (asks first when people are in it) or, alone, Change mode: back to the cards. */
   onClose: () => void;
   onRemove: (peer: number) => void;
@@ -96,7 +95,7 @@ export function PersonRow({ name, device, connected, host, onRemove }: { name: s
 }
 
 /** The top of the Party panel (DUB-36): the code or the address, how to share it, and the way out. */
-function TopBlock({ view, mode, server, clipboard, onClose, onOpenServer, onCopied }: Props & { onCopied: (said: string) => void }) {
+function TopBlock({ view, mode, server, clipboard, onClose, onCopied }: Props & { onCopied: (said: string) => void }) {
   const copy = async (text: string, said: string) => {
     try {
       await clipboard.write(text);
@@ -136,7 +135,6 @@ function TopBlock({ view, mode, server, clipboard, onClose, onOpenServer, onCopi
               <button type="button" className="btn" onClick={() => copy(address, "Address copied")}><Icon name="copy" size={14} />Copy address</button>
               {/* With the web app on, browser players open it on this party: /j/local (DUB-31, DUB-37). */}
               {server?.web && <button type="button" className="btn" title="A link for players joining from a browser" onClick={() => copy(webAppLink(server), "Link copied")}><Icon name="link" size={14} />Copy browser link</button>}
-              {onOpenServer && <button type="button" className="btn" onClick={onOpenServer}><Icon name="server" size={14} />Local server</button>}
             </>
           : <>
               <button type="button" className="btn" aria-label="Copy lobby code" disabled={!view.code} onClick={() => copy(view.code!, "Code copied")}><Icon name="copy" size={14} />Copy code</button>

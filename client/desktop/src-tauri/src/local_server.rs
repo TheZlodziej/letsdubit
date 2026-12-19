@@ -193,19 +193,12 @@ pub fn server_clear_logs(state: State<'_, LocalServer>) {
 }
 
 /// The Online relay a deployment ships with: `defaults.json` beside the app,
-/// `{ "relayUrl": "wss://…" }`, else the one set when building the app (LETSDUBIT_RELAY_URL;
-/// the release workflow sets it per branch, DUB-34). Debug builds default to the local web client's
-/// relay, like their browser link base. Empty when there is none.
-const RELAY_URL: Option<&str> = match option_env!("LETSDUBIT_RELAY_URL") {
-    Some(url) => Some(url),
-    None if cfg!(debug_assertions) => Some("ws://localhost:8080/relay"),
-    None => None,
-};
-
+/// `{ "relayUrl": "wss://…" }`, else the build's (LETSDUBIT_RELAY_URL; build.rs sets it per branch).
+/// Empty when there is none.
 #[tauri::command]
 pub fn defaults_relay() -> String {
     let path = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join("defaults.json")));
-    online_relay(path.and_then(|p| std::fs::read_to_string(p).ok()).as_deref(), RELAY_URL)
+    online_relay(path.and_then(|p| std::fs::read_to_string(p).ok()).as_deref(), option_env!("LETSDUBIT_RELAY_URL"))
 }
 
 /// `defaults.json`'s relay when it names one, else the build's.

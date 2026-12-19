@@ -1,7 +1,7 @@
 //! The server a branch deploys to (DUB-33). build.rs uses it for the build's default Online server and browser link base.
 
-pub fn branch_server(_branch: &str) -> &'static str {
-    ""
+pub fn branch_server(branch: &str) -> &'static str {
+    if branch == "main" { "play.letsdubit.pl" } else { "dev.letsdubit.pl" }
 }
 
 #[cfg(test)]
