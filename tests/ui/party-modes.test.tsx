@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
-import { JAKUB, PLAYER_IDLE, playDesktop } from "./fakes/platform";
+import { browser, JAKUB, PLAYER_IDLE, playDesktop } from "./fakes/platform";
 import { OPEN, card, hostParty, openPlay, startSolo } from "./fakes/play";
 import { choose } from "./fakes/select";
 
@@ -358,6 +358,33 @@ describe("AC10: a player's lobby", () => {
     fireEvent.click(panel.getByRole("button", { name: "Leave party" }));
     expect(d.player.leaves).toBe(1);
     expect(await screen.findByRole("form", { name: "Join a party" })).toBeTruthy();
+  });
+});
+
+// "On the browser, we can move the connected icons to the right since the player cannot see the kick player button"
+// (Jakub, 19 Dec 22:11). The host's own row keeps the space, so its dot lines up with the players' above their crosses.
+describe("People: the connected dots", () => {
+  const rows = () => [...document.querySelectorAll<HTMLElement>(".lobby-side .person")];
+  const lastIsDot = () => rows().map((r) => r.lastElementChild!.classList.contains("person-dot"));
+  const columns = () => rows().map((r) => r.style.gridTemplateColumns.replace("minmax(0, 1fr)", "name").split(" ").length);
+
+  it.each([["browser", browser], ["desktop", playDesktop]] as const)("are at the right edge for a %s player", async (where, make) => {
+    const d = make();
+    render(<App platform={d.platform} />);
+    if (where === "desktop") await openPlay();
+    await act(async () => {});
+    act(() => d.player.emit({ ...PLAYER_IDLE, status: "joined", code: "KXR-428", name: "Kuba", me: 2, hostName: "Ola", people: [{ peer: 2, name: "Kuba", device: "browser", connected: true, micReady: true }] }));
+    await screen.findByText("Kuba (you)");
+    expect(lastIsDot()).toEqual([true, true]);
+    expect(columns()).toEqual([3, 3]);
+  });
+
+  it("leave room for the cross in the host's lobby", async () => {
+    const d = playDesktop();
+    render(<App platform={d.platform} />);
+    await hostParty(d.host, { ...OPEN, players: [OLA] });
+    expect(lastIsDot()).toEqual([false, false]);
+    expect(columns()).toEqual([4, 4]);
   });
 });
 
