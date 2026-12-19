@@ -15,7 +15,8 @@ export const card = (name: "Host a party" | "Join a party" | "Singleplayer") => 
 /** Play, Host party on the Host card (Online unless the card says Local), and the relay answers. */
 export async function hostParty(host: FakeHost, view: Partial<LobbyView> = OPEN): Promise<HTMLElement> {
   await openPlay();
-  fireEvent.click(card("Host a party").getByRole("button", { name: "Host party" }));
+  // Local shows Host party only once the server's status has come in (it was Open Local server before): wait for it.
+  fireEvent.click(await card("Host a party").findByRole("button", { name: "Host party" }));
   act(() => host.emit(view));
   const live = view.status === "open" || view.status === "connecting" || view.status === "reconnecting";
   // Not live (an error): stay on Play and hand back the Host card.
