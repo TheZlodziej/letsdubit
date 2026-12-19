@@ -3,7 +3,7 @@
 #[path = "support/table_codec.rs"]
 mod table_codec;
 
-use letsdubit_core::game::{Character, GameMessage, LineInfo, Part, Person, Role};
+use letsdubit_core::game::{Character, GameMessage, LineInfo, NameError, Part, Person, Role};
 use letsdubit_core::host::{HostSession, Status};
 use letsdubit_core::session::{Effect, Session};
 use letsdubit_protocol::chunk::Assembler;
@@ -157,7 +157,7 @@ fn every_change_in_people_is_sent_to_all_players() {
         sent_message(&codec, f),
         Some((
             Route::AllPlayers,
-            GameMessage::LobbyState { host_name: "Jakub".into(), roles: vec![], recording: false, players: vec![person(1, "Ola", Device::Browser, true, false)] }
+            GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), roles: vec![], recording: false, players: vec![person(1, "Ola", Device::Browser, true, false)] }
         ))
     );
     assert_eq!(s.frame(RelayFrame::PeerAway { peer: 1 }).len(), 1);
@@ -551,4 +551,87 @@ fn a_new_game_starts_with_nothing_kept() {
     assert_eq!(s.view().cast[1].kept, 1);
     s.start_recording();
     assert_eq!(s.view().cast[1].kept, 0);
+}
+
+// DUB-36: Name in the lobby renames the host, and players see the project by name.
+
+fn lobby_state(codec: &TableCodec, effects: &[Effect]) -> GameMessage {
+    let Some(Effect::Send(f)) = effects.last() else { panic!("nothing sent: {effects:?}") };
+    let Some((Route::AllPlayers, m)) = sent_message(codec, f) else { panic!("{effects:?}") };
+    m
+}
+
+fn open_with(codec: &TableCodec) -> HostSession<TableCodec> {
+    let mut s = HostSession::new("install-1".into(), "ws://x".into(), "Jakub".into(), codec.clone());
+    s.host();
+    s.connected();
+    s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
+    s
+}
+
+#[test]
+fn the_project_name_goes_to_the_players_and_carries_over() {
+    let codec = TableCodec::default();
+    let mut s = open_with(&codec);
+    let fx = s.set_project("Night bus - pilot scene".into());
+    let GameMessage::LobbyState { project, .. } = lobby_state(&codec, &fx) else { panic!() };
+    assert_eq!(project, "Night bus - pilot scene");
+    assert_eq!(s.project(), "Night bus - pilot scene");
+    // Before a party, it is only kept.
+    let mut idle = session("ws://x");
+    assert_eq!(idle.set_project("Riverdale".into()), vec![]);
+    assert_eq!(idle.project(), "Riverdale");
+}
+
+#[test]
+fn the_host_renames_through_the_relay_and_players_hear_it() {
+    let codec = TableCodec::default();
+    let mut s = open_with(&codec);
+    assert_eq!(s.view().name, "Jakub");
+    assert_eq!(s.rename(" Kuba "), vec![Effect::Send(ClientFrame::Rename { name: "Kuba".into() })]);
+    assert_eq!(s.view().name, "Jakub", "not until the relay says so");
+    let fx = s.frame(RelayFrame::Renamed { peer: 0, name: "Kuba".into() });
+    assert_eq!(s.view().name, "Kuba");
+    let GameMessage::LobbyState { host_name, .. } = lobby_state(&codec, &fx) else { panic!() };
+    assert_eq!(host_name, "Kuba");
+}
+
+#[test]
+fn a_taken_name_is_refused_and_said() {
+    let mut s = open_session();
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+    s.rename("Ola");
+    assert_eq!(s.frame(RelayFrame::Error(ErrorCode::NameTaken)), vec![]);
+    assert_eq!(s.view().rename_error, Some(NameError::Taken));
+    assert_eq!(s.view().status, Status::Open, "the party goes on");
+    assert_eq!(s.view().name, "Jakub");
+    s.rename("Kuba");
+    assert_eq!(s.view().rename_error, None);
+}
+
+#[test]
+fn renaming_outside_a_party_is_the_next_partys_name() {
+    let mut s = session("ws://x");
+    assert_eq!(s.rename("Kuba"), vec![]);
+    s.host();
+    assert_eq!(s.connected(), vec![Effect::Send(ClientFrame::CreateLobby { install_id: "install-1".into(), host_name: "Kuba".into() })]);
+}
+
+#[test]
+fn a_renamed_player_keeps_their_characters_and_clips() {
+    let codec = TableCodec::default();
+    let mut s = open_with(&codec);
+    s.set_cast(chars());
+    s.set_lines(vec![LineInfo { id: "l1".into(), character: "c1".into(), start_ms: 0, end_ms: 1000, text: "Hi".into() }]);
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+    s.assign("c1", Part::Player("Ola".into()));
+    s.send_clip("Ola", "l1", 0, vec![1, 2, 3]);
+    let fx = s.frame(RelayFrame::Renamed { peer: 1, name: "Ola K".into() });
+    assert_eq!(s.view().players[0].name, "Ola K");
+    assert_eq!(s.view().cast[0].part, Part::Player("Ola K".into()));
+    assert_eq!(s.view().cast[0].clips.sent, 1, "the clip is not sent again");
+    assert!(s.wanted().is_empty());
+    let GameMessage::LobbyState { roles, players, .. } = lobby_state(&codec, &fx) else { panic!() };
+    assert_eq!(roles[0].played_by.as_deref(), Some("Ola K"));
+    assert_eq!(players[0].name, "Ola K");
 }

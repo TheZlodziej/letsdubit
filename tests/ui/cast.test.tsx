@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
 import { PlayerLobby } from "../../client/ui/src/features/player/PlayerLobby";
-import { hostingDesktop, JAKUB, PLAYER_IDLE } from "./fakes/platform";
+import { PLAYER_IDLE, playDesktop } from "./fakes/platform";
+import { hostParty, startSolo } from "./fakes/play";
 import type { Mic } from "../../client/ui/src/features/player";
 import { choose, optionsOf } from "./fakes/select";
 
@@ -17,12 +18,14 @@ const SCRIPT = {
 };
 const OLA = { peer: 1, name: "Ola", device: "browser" as const, connected: true, micReady: true };
 
+// The project is picked in the lobby since DUB-36: Host party (or Start singleplayer) first.
 async function hostWithProject(mode: "online" | "alone" = "online") {
-  const d = hostingDesktop(JAKUB, mode);
+  const d = playDesktop();
   d.projects.rows = [{ id: "a", name: "Space Pirates", lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null }];
   d.projects.scripts.a = SCRIPT;
   render(<App platform={d.platform} />);
-  fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+  if (mode === "alone") await startSolo();
+  else await hostParty(d.host, { status: "open", code: "KXR-428", players: [] });
   await choose(() => screen.getByLabelText("Project"), "a");
   await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
   return d;
@@ -72,19 +75,20 @@ describe("Players see their parts (DUB-9)", () => {
   const mic = { state: "allowed", devices: [], device: null, level: 0, pick: () => {}, retry: () => {} } as unknown as Mic;
   const view = { ...PLAYER_IDLE, status: "joined" as const, code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [OLA] };
 
-  it("You play lists my characters with their lines", () => {
+  // DUB-36: no You play block; my characters say You in the Cast, with the clips I have.
+  it("my characters say You in the Cast", () => {
     render(<PlayerLobby view={{ ...view, roles: [
       { name: "Vela", colour: "#A98BFF", lines: 31, playedBy: "Ola" },
       { name: "Bolt", colour: "#F57BBE", lines: 24, playedBy: "Jakub" },
     ] }} mic={mic} onAgain={() => {}} />);
-    const mine = screen.getByRole("list", { name: "Your characters" });
-    expect(within(mine).getByText("Vela")).toBeTruthy();
-    expect(within(mine).getByText("31 lines")).toBeTruthy();
-    expect(within(mine).queryByText("Bolt")).toBeNull();
+    const vela = document.querySelector('[data-character="Vela"]') as HTMLElement;
+    expect(within(vela).getByText("You")).toBeTruthy();
+    expect(within(vela).getByLabelText("Vela clips downloaded").textContent).toBe("0 / 31");
+    expect(within(document.querySelector('[data-character="Bolt"]') as HTMLElement).getByText("Jakub")).toBeTruthy();
   });
 
-  it("says when the host hasn't given me a part", () => {
+  it("says the cast comes once the host picks a project", () => {
     render(<PlayerLobby view={{ ...view, roles: [] }} mic={mic} onAgain={() => {}} />);
-    expect(screen.getByText("The host hasn't given you a part yet.")).toBeTruthy();
+    expect(screen.getByText("The cast shows up here once Jakub picks a project.")).toBeTruthy();
   });
 });

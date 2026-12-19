@@ -8,7 +8,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
-import { hostingDesktop, JAKUB } from "./fakes/platform";
+import { hostingDesktop, JAKUB, playDesktop } from "./fakes/platform";
+import { card, openPlay, startSolo } from "./fakes/play";
 
 const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
 const rule = (sel: string) => css.split("}").find((r) => r.split("{")[0].split(",").map((x) => x.trim()).includes(sel)) ?? "";
@@ -16,12 +17,10 @@ const OPEN = { status: "open" as const, code: "KXR-428", joinLink: null, players
 const OLA = { peer: 2, name: "Ola", device: "browser" as const, connected: true, micReady: true };
 const SAM = { peer: 3, name: "Sam", device: "desktop" as const, connected: true, micReady: true };
 const btn = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
-const panel = () => screen.getByRole("complementary", { name: "Lobby" });
 
 async function openHost(d: ReturnType<typeof hostingDesktop>) {
   render(<App platform={d.platform} />);
-  fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-  await screen.findByRole("radiogroup", { name: "Where to host" });
+  await openPlay();
 }
 async function openServerTab() {
   fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
@@ -29,60 +28,29 @@ async function openServerTab() {
 }
 
 describe("Lobby (DUB-25)", () => {
-  it("the start button says Start recording when dubbing alone", async () => {
-    await openHost(hostingDesktop(JAKUB, "alone"));
+  it("the start button says Start recording in Singleplayer", async () => {
+    render(<App platform={playDesktop().platform} />);
+    await startSolo();
     expect(btn("Start recording")).toBeTruthy();
     expect(screen.queryByText("Dub alone", { selector: "button, button *" })).toBeNull();
   });
 
   it("with the local server off: a full-width Open Local server and no 'is off' line", async () => {
     await openHost(hostingDesktop(JAKUB, "local"));
-    expect(within(panel()).queryByText(/local server is off/i)).toBeNull();
+    expect(card("Host a party").queryByText(/local server is off/i)).toBeNull();
     const open = btn("Open Local server");
-    expect(open.classList.contains("code-make")).toBe(true);
-    expect(rule(".code-make")).toContain("width:100%");
+    expect(open.classList.contains("play-card-go")).toBe(true);
+    expect(rule(".play-card-go")).toContain("width:100%");
   });
 
-  // 16 Dec 23:05 the lobby showed no server address: the code was what players needed. DUB-31 (17 Dec 16:13)
-  // drops the local code, so the address players join takes its place once the lobby is open; there is still no
-  // Party server field.
-  it("with the local server on: no Party server field, and no address until the lobby is open", async () => {
-    const d = hostingDesktop(JAKUB, "local");
-    await d.server.start(7777);
-    await openHost(d);
-    await within(panel()).findByRole("button", { name: "Open the lobby" });
-    expect(within(panel()).queryByLabelText(/Party server/)).toBeNull();
-    expect(panel().textContent).not.toContain("ws://");
-  });
-
-  it("New code makes the party again on the same server, online too", async () => {
+  // DUB-36: New code is gone from the lobby (Jakub, 19 Dec 12:03, answer 2).
+  it("the lobby has no New code", async () => {
     const d = hostingDesktop(JAKUB, "online");
     await openHost(d);
-    act(() => d.host.emit(OPEN));
-    fireEvent.click(btn("New code"));
-    await waitFor(() => expect(d.host.newCodes).toEqual([JAKUB.relayUrl]));
-  });
-
-  // As a confirm dialog (Jakub, 16 Dec 23:06): "Are you sure you want to regenerate the code? Following users
-  // will be disconnected: ...".
-  // Online: a local lobby has no code to renew (DUB-31).
-  it("New code with people connected asks in a dialog who will be disconnected", async () => {
-    const d = hostingDesktop(JAKUB, "online");
-    await openHost(d);
-    act(() => d.host.emit({ ...OPEN, players: [OLA, SAM, { ...SAM, peer: 4, name: "Kim", connected: false }] }));
-    fireEvent.click(btn("New code"));
-    expect(d.host.newCodes).toEqual([]);
-    const ask = screen.getByRole("alertdialog", { name: "Make a new code?" });
-    expect(ask.textContent).toContain("These people will be disconnected:");
-    expect(within(ask).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Ola", "Sam"]);
-    expect(within(panel()).queryByRole("alert")).toBeNull();
-    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(d.host.newCodes).toEqual([]);
-    fireEvent.click(btn("New code"));
-    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Make a new code" }));
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    await waitFor(() => expect(d.host.newCodes).toEqual([JAKUB.relayUrl]));
+    fireEvent.click(btn("Host party"));
+    act(() => d.host.emit({ ...OPEN, players: [OLA, SAM] }));
+    await screen.findByRole("complementary", { name: "Party" });
+    expect(screen.queryByRole("button", { name: /New code/ })).toBeNull();
   });
 });
 

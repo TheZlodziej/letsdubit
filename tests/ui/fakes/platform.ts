@@ -34,11 +34,14 @@ export class FakeHost implements HostPort {
   parts: [string, CastPart][] = [];
   private listeners = new Set<(v: LobbyView) => void>();
   view: LobbyView = IDLE;
-  async start(relayUrl: string) { this.starts++; this.started.push(relayUrl); }
+  async start(relayUrl: string) { this.starts++; this.started.push(relayUrl); this.emit({ status: "connecting", code: null, joinLink: null, players: [] }); }
   async remove(peer: number) { this.removed.push(peer); }
   /** Left the party (DUB-25: switching where to host, stopping the server). */
   leaves = 0;
   async leave() { this.leaves++; this.emit(IDLE); }
+  /** Names asked for in the lobby (DUB-36). */
+  renames: string[] = [];
+  async rename(name: string) { this.renames.push(name); }
   /** New code: the lobby left and hosted again on this server (DUB-25). */
   newCodes: string[] = [];
   async newCode(relayUrl: string) { this.newCodes.push(relayUrl); }
@@ -276,7 +279,10 @@ export class FakePlayer implements PlayerPort {
   async result() { return this.files; }
   async saveResult() { this.savedResult.push("zip"); return `D:\\Videos\\Let's dub it!\\${this.files?.zip.name ?? "Dubbed.zip"}`; }
   showFile(path: string) { this.shownFiles.push(path); }
-  async leave() { this.leaves++; }
+  async leave() { this.leaves++; this.emit({ status: "idle" }); }
+  /** Names asked for in the lobby (DUB-36). */
+  renames: string[] = [];
+  async rename(name: string) { this.renames.push(name); }
   setMicReady(ready: boolean) { this.mic.push(ready); }
   subscribe(cb: (v: PlayerView) => void) {
     this.listeners.add(cb);
@@ -496,4 +502,16 @@ export class FakeVideos implements VideosPort {
   renamed: [string, string][] = [];
   async rename(folder: string, name: string) { this.renamed.push([folder, name]); this.rows = this.rows.map((v) => (v.folder === folder ? { ...v, project: name } : v)); }
   async remove(folder: string) { this.removed.push(folder); this.rows = this.rows.filter((v) => v.folder !== folder); }
+}
+
+/** The desktop app with everything Play needs (DUB-36): hosting, joining, the local server and a mic. */
+export function playDesktop(o: { profile?: Profile; choice?: Hosting | null; saved?: string | null } = {}) {
+  const h = hostingDesktop(o.profile ?? JAKUB, o.choice ?? null);
+  const player = new FakePlayer();
+  const mic = new FakeMic();
+  const micChoice = new MemoryMicChoice();
+  const joinServer = new MemoryJoinServer(o.saved ?? null);
+  const takes = new FakeTakes();
+  const platform: Platform = { ...h.platform, player, mic, micChoice, joinServer, takes };
+  return { ...h, platform, player, mic, micChoice, joinServer, takes };
 }

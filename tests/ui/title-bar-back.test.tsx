@@ -9,6 +9,7 @@ import { App } from "../../client/ui/src/App";
 import type { Project, Script } from "../../client/ui/src/ports";
 import { desktop, FakeMic, FakeTakes, hostingDesktop } from "./fakes/platform";
 import { choose, optionsOf } from "./fakes/select";
+import { startSolo } from "./fakes/play";
 
 const editable = (): Project => ({ id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Date.now(), state: "ready", percent: null });
 
@@ -56,7 +57,7 @@ describe("Title bar Back (DUB-28)", () => {
     await h1("Projects");
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     await h1("Settings");
-    fireEvent.click(screen.getByRole("link", { name: "Join a party" }));
+    fireEvent.click(screen.getByRole("link", { name: "Play" }));
     await waitFor(() => expect(back().title).toBe("Back to Settings"));
     const before = title();
     fireEvent.mouseEnter(back());
@@ -83,15 +84,15 @@ describe("Record's footer back goes (DUB-28)", () => {
     d.projects.rows = [PILOT];
     d.projects.scripts.p = SCRIPT;
     render(<App platform={{ ...d.platform, takes, mic: new FakeMic() }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await startSolo();
     await choose(() => screen.getByLabelText("Project"), "p");
     const go = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(go.disabled).toBe(false));
     fireEvent.click(go);
     await screen.findByRole("navigation", { name: "Your lines" });
-    expect(screen.queryByRole("button", { name: "Back to Host a party" })).toBeNull();
-    expect(within(document.querySelector("footer")!).queryByText("Host a party")).toBeNull();
-    await waitFor(() => expect(back().title).toBe("Back to Host a party"));
+    expect(screen.queryByRole("button", { name: "Back to Play" })).toBeNull();
+    expect(within(document.querySelector("footer")!).queryByText("Play")).toBeNull();
+    await waitFor(() => expect(back().title).toBe("Back to Play"));
     fireEvent.click(back());
     fireEvent.click(within(screen.getByRole("alertdialog", { name: "Stop dubbing?" })).getByRole("button", { name: "Stop dubbing" }));
     await screen.findByRole("button", { name: "Start recording" });
@@ -178,8 +179,8 @@ describe("Back and Forward through every screen (Jakub, 17 Dec 02:08)", () => {
     fireEvent.click(back());
     await h1("Projects");
     await waitFor(() => expect(fwd()).toBeTruthy());
-    fireEvent.click(screen.getByRole("link", { name: "Join a party" }));
-    await h1("Join a party");
+    fireEvent.click(screen.getByRole("link", { name: "Play" }));
+    await h1("Play");
     await waitFor(() => expect((screen.getByRole("button", { name: "Forward" }) as HTMLButtonElement).disabled).toBe(true));
   });
 
@@ -188,18 +189,17 @@ describe("Back and Forward through every screen (Jakub, 17 Dec 02:08)", () => {
     d.projects.rows = [editable()];
     render(<App platform={d.platform} />);
     await h1("Projects");
-    // Projects, the editor, Dubbed videos, Host a party, Join a party, Local server, Settings.
+    // Projects, the editor, Dubbed videos, Play (Host and Join are cards there since DUB-36), Local server, Settings.
     const steps: [string, () => Promise<unknown>, () => void][] = [
       ["editor", () => screen.findByLabelText("Pilot video"), () => fireEvent.click(screen.getByRole("button", { name: "Edit Pilot" }))],
       ["Dubbed videos", () => h1("Dubbed videos"), () => fireEvent.click(screen.getByRole("link", { name: "Dubbed videos" }))],
-      ["Host a party", () => screen.findByRole("complementary", { name: "Lobby" }), () => fireEvent.click(screen.getByRole("link", { name: "Host a party" }))],
-      ["Join a party", () => h1("Join a party"), () => fireEvent.click(screen.getByRole("link", { name: "Join a party" }))],
+      ["Play", () => h1("Play"), () => fireEvent.click(screen.getByRole("link", { name: "Play" }))],
       ["Local server", () => h1("Local server"), () => fireEvent.click(screen.getByRole("link", { name: "Local server" }))],
       ["Settings", () => h1("Settings"), () => fireEvent.click(screen.getByRole("link", { name: "Settings" }))],
     ];
     await screen.findByRole("button", { name: "Edit Pilot" });
     for (const [, shown, open] of steps) { open(); await shown(); }
-    const names = ["Projects", "Pilot", "Dubbed videos", "Host a party", "Join a party", "Local server"];
+    const names = ["Projects", "Pilot", "Dubbed videos", "Play", "Local server"];
     // Back from Settings to Projects, one screen at a time, each saying where it goes.
     for (let i = steps.length - 1; i >= 0; i--) {
       await waitFor(() => expect(back().title).toBe(`Back to ${names[i]}`));
@@ -239,13 +239,13 @@ describe("Back and Forward edge cases (DUB-28)", () => {
     d.projects.rows = [PILOT];
     d.projects.scripts.p = SCRIPT;
     render(<App platform={{ ...d.platform, takes, mic: new FakeMic() }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await startSolo();
     await choose(() => screen.getByLabelText("Project"), "p");
     const go = await screen.findByRole("button", { name: "Start recording" }) as HTMLButtonElement;
     await waitFor(() => expect(go.disabled).toBe(false));
     fireEvent.click(go);
     await screen.findByRole("navigation", { name: "Your lines" });
-    await waitFor(() => expect(back().title).toBe("Back to Host a party"));
+    await waitFor(() => expect(back().title).toBe("Back to Play"));
     fireEvent.click(back());
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Stop dubbing" }));
     await screen.findByRole("button", { name: "Start recording" });

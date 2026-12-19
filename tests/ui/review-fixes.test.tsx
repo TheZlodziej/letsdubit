@@ -8,6 +8,7 @@ import { fitName } from "../../client/ui/src/features/projects/format";
 import { browser, desktop, desktopPlayer } from "./fakes/platform";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { hostParty } from "./fakes/play";
 
 async function editor(p: Project, script?: Script) {
   const d = desktop();
@@ -63,14 +64,15 @@ describe("Desktop: one party at a time (DUB-18 review)", () => {
   it("#6 after a party you joined ends, hosting shows your own lobby", async () => {
     const d = desktopPlayer();
     render(<App platform={d.platform} />);
-    await screen.findByRole("link", { name: "Join a party" });
+    await screen.findByRole("link", { name: "Play" });
     act(() => d.player.emit(JOINED));
     act(() => d.player.emit({ status: "ended", ended: "lobby_closed" }));
-    fireEvent.click(screen.getByRole("link", { name: "Host a party" }));
-    act(() => d.host.emit(OPEN));
+    fireEvent.click(screen.getByRole("link", { name: "Play" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Join another party" }));
+    await hostParty(d.host, OPEN);
     await waitFor(() => expect(screen.queryByText("The party ended.")).toBeNull());
     expect(screen.getByText("Lobby PSG-426")).toBeTruthy();
-    expect(screen.getByText("PSG-426", { selector: ".mono, code, [data-code], span" })).toBeTruthy();
+    expect(screen.getByText("PSG-426", { selector: "#code" })).toBeTruthy();
   });
 });
 
@@ -314,38 +316,37 @@ describe("Desktop: one party at a time, part 2 (DUB-18 review)", () => {
   const JOINED = { status: "joined" as const, code: "KXR-428", me: 1, hostName: "Marek", people: [{ peer: 1, name: "Jakub", device: "desktop" as const, connected: true, micReady: true }] };
   const OPEN = { status: "open" as const, code: "PSG-426", joinLink: "http://localhost:8080/j/PSG-426", players: [] };
 
-  it("#23 Host a party is off while you're in someone's party", async () => {
+  // DUB-36: one Play item; Play shows the party you're in, so there is no Host or Join card to reach.
+  it("#23 in someone's party, Play shows their lobby and no Host a party", async () => {
     const d = desktopPlayer();
     render(<App platform={d.platform} />);
-    await screen.findByRole("link", { name: "Join a party" });
+    await screen.findByRole("link", { name: "Play" });
     act(() => d.player.emit(JOINED));
-    const host = screen.getByRole("link", { name: "Host a party" });
-    expect(host.getAttribute("aria-disabled")).toBe("true");
-    expect(host.getAttribute("title")).toBe("Leave the party you joined first");
-    fireEvent.click(host);
-    expect(d.host.starts).toBe(0);
+    fireEvent.click(screen.getByRole("link", { name: "Play" }));
+    expect(await screen.findByText("Marek’s party")).toBeTruthy();
+    expect(screen.queryByRole("form", { name: "Host a party" })).toBeNull();
   });
 
-  it("#24 #25 Join a party is off while you host one", async () => {
+  it("#24 #25 while you host, Play shows your lobby and no Join a party", async () => {
     const d = desktopPlayer();
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    act(() => d.host.emit(OPEN));
-    const join = screen.getByRole("link", { name: "Join a party" });
-    expect(join.getAttribute("aria-disabled")).toBe("true");
-    expect(join.getAttribute("title")).toBe("You're hosting a party");
+    await hostParty(d.host, OPEN);
+    fireEvent.click(screen.getByRole("link", { name: "Projects" }));
+    fireEvent.click(screen.getByRole("link", { name: "Lobby" }));
+    expect(await screen.findByText("PSG-426", { selector: "#code" })).toBeTruthy();
+    expect(screen.queryByRole("form", { name: "Join a party" })).toBeNull();
   });
 
   it("#26 a player can leave the party from the lobby", async () => {
     const d = desktopPlayer();
     render(<App platform={d.platform} />);
-    await screen.findByRole("link", { name: "Join a party" });
+    await screen.findByRole("link", { name: "Play" });
     act(() => d.player.emit(JOINED));
     fireEvent.click(screen.getByRole("link", { name: "Lobby" }));
     fireEvent.click(await screen.findByRole("button", { name: "Leave party" }));
     await waitFor(() => expect(d.player.leaves).toBe(1));
     act(() => d.player.emit({ status: "idle", people: [], me: null }));
-    expect(await screen.findByLabelText("Lobby code")).toBeTruthy();
+    expect(await screen.findByRole("form", { name: "Join a party" })).toBeTruthy();
   });
 
   it("#26 a browser player can leave too", async () => {

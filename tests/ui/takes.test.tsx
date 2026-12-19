@@ -8,6 +8,7 @@ import { desktopPlayer, FakeMic, FakeTakes, hostingDesktop, JAKUB, PLAYER_IDLE }
 import type { Platform } from "../../client/ui/src/ports";
 import type { Mic } from "../../client/ui/src/features/player";
 import { choose, optionsOf } from "./fakes/select";
+import { hostParty } from "./fakes/play";
 
 const SCRIPT = {
   characters: [{ id: "v", name: "Vela", colour: "#A98BFF" }, { id: "b", name: "Bolt", colour: "#F57BBE" }],
@@ -26,7 +27,7 @@ async function lobby(more: Partial<Platform> = {}) {
   d.projects.rows = [{ id: "a", name: "Space Pirates", lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null }];
   d.projects.scripts.a = SCRIPT;
   render(<App platform={d.platform} />);
-  fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+  await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: null, players: [] });
   await choose(() => screen.getByLabelText("Project"), "a");
   await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
   return d;
@@ -77,7 +78,7 @@ describe("Players record (DUB-12)", () => {
     const d = desktopPlayer();
     d.player.clipFiles = [{ line: { id: "2", character: "v", startMs: 2000, endMs: 3000, text: "Go" }, leadMs: 2000, url: "asset://clips/2.mp4" }];
     render(<App platform={d.platform} />);
-    await screen.findByRole("link", { name: "Join a party" });
+    await screen.findByRole("link", { name: "Play" });
     act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Jakub", me: 1, hostName: "Marek", people: [], recording: false }));
     const rec = await screen.findByRole("link", { name: "Record" });
     expect(rec.getAttribute("aria-disabled")).toBe("true");

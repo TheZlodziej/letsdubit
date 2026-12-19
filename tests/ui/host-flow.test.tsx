@@ -3,7 +3,8 @@ import { resolve } from "node:path";
 // DUB-4 AC1-AC4, AC6, AC7: first launch, Home, hosting a party, the lobby code.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
-import { desktop, JAKUB } from "./fakes/platform";
+import { desktop, JAKUB, playDesktop } from "./fakes/platform";
+import { hostParty, openPlay, OPEN as OPENED, startSolo } from "./fakes/play";
 import { choose, optionsOf } from "./fakes/select";
 
 const OPEN = { status: "open" as const, code: "KXR-428", joinLink: "https://dub.example.net/j/KXR-428", players: [] };
@@ -18,19 +19,18 @@ describe("first launch (H0)", () => {
 });
 
 describe("Home (H1)", () => {
-  it("lists the library and settings in the sidebar", async () => {
+  it("lists Play, the library and settings in the sidebar", async () => {
     render(<App platform={desktop().platform} />);
     const nav = await screen.findByRole("navigation", { name: "App" });
-    for (const label of ["Projects", "Dubbed videos", "Host a party", "Join a party", "Settings"]) {
+    for (const label of ["Play", "Projects", "Dubbed videos", "Settings"]) {
       expect(nav.querySelector(`[aria-label="${label}"]`), label).toBeTruthy();
     }
   });
 
-  it("shows an empty project list, and Host a party has its own tab", async () => {
+  it("shows an empty project list, and Play has its own tab", async () => {
     render(<App platform={desktop().platform} />);
     expect(await screen.findByText("No projects yet")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Host a party" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Host a party" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Play" })).toBeTruthy();
   });
 
   it("window controls reach the window", async () => {
@@ -56,26 +56,24 @@ describe("Home (H1)", () => {
   });
 });
 
-describe("hosting a party (H4)", () => {
-  async function hostParty() {
+describe("hosting a party (H4, H8 since DUB-36)", () => {
+  async function hosted() {
     const d = desktop();
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Generate a code" }));
+    await hostParty(d.host, OPENED);
     expect(d.host.starts).toBe(1);
-    act(() => d.host.emit(OPEN));
     await screen.findByText("KXR-428", { selector: "#code" });
     return d;
   }
 
   it("shows the code and the host in People", async () => {
-    await hostParty();
-    expect(screen.getByText("Jakub (you, host)")).toBeTruthy();
+    await hosted();
+    expect(screen.getByText("Jakub (you)")).toBeTruthy();
     expect(screen.getByText("Party KXR-428")).toBeTruthy();
   });
 
   it("copies the code and the link", async () => {
-    const d = await hostParty();
+    const d = await hosted();
     fireEvent.click(screen.getByRole("button", { name: "Copy lobby code" }));
     await screen.findByText("Code copied");
     expect(d.clipboard.text).toBe("KXR-428");
@@ -85,7 +83,7 @@ describe("hosting a party (H4)", () => {
   });
 
   it("lists joined players with their device", async () => {
-    const d = await hostParty();
+    const d = await hosted();
     act(() => d.host.emit({ players: [
       { peer: 1, name: "Ola", device: "browser", connected: true, micReady: false },
       { peer: 2, name: "Sam", device: "desktop", connected: false, micReady: false },
@@ -96,87 +94,59 @@ describe("hosting a party (H4)", () => {
     expect(screen.getByText("3", { selector: ".phd .count" })).toBeTruthy();
   });
 
-  it("shows Reconnecting and then Connected in the sidebar", async () => {
-    const d = await hostParty();
+  it("shows Reconnecting and then Connected in the Party panel", async () => {
+    const d = await hosted();
     act(() => d.host.emit({ status: "reconnecting" }));
     expect(screen.getByRole("status", { name: "Reconnecting" })).toBeTruthy();
     act(() => d.host.emit({ status: "open" }));
     expect(screen.getByRole("status", { name: "Connected" })).toBeTruthy();
   });
 
-  it("says when the relay cannot be reached and offers Try again", async () => {
+  it("says on the Host card when the relay cannot be reached; Host party tries again", async () => {
     const d = desktop();
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Generate a code" }));
-    act(() => d.host.emit({ status: "unreachable" }));
-    expect(await screen.findByText(`Can't reach the relay at ${JAKUB.relayUrl}. Check the address above.`)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await hostParty(d.host, { status: "unreachable" });
+    expect(await screen.findByText("Error: can't reach this server. Check its address.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Host party" }));
     expect(d.host.starts).toBe(2);
   });
 
-  it("says when the lobby closed and offers to host a new one", async () => {
-    const d = await hostParty();
+  it("says when the lobby closed, and Host party hosts a new one", async () => {
+    const d = await hosted();
     act(() => d.host.emit({ status: "closed", code: null, joinLink: null }));
-    expect(await screen.findByText("This lobby closed.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Host a new party" }));
+    expect(await screen.findByText("Error: the lobby closed. Host a new party.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Host party" }));
     expect(d.host.starts).toBe(2);
   });
 });
 
-describe("Hosting waits for a code (Jakub, 16 Dec)", () => {
-  it("\"make the user press a button like Generate a code and that will actually open a party\"", async () => {
+describe("Hosting waits for a button (Jakub, 16 Dec)", () => {
+  it("\"make the user press a button like Generate a code and that will actually open a party\": Host party on the card", async () => {
     const d = desktop();
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await openPlay();
     expect(d.host.starts).toBe(0);
     expect(screen.queryByText("Lobby code")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Generate a code" }));
+    fireEvent.click(screen.getByRole("button", { name: "Host party" }));
     expect(d.host.starts).toBe(1);
     act(() => d.host.emit(OPEN));
     expect(await screen.findByText("KXR-428", { selector: "#code" })).toBeTruthy();
   });
 
-  it("\"User should be able to start solo dubbing party without hosting the party\": with nobody else, You play every character", async () => {
-    const d = desktop();
+  it("\"User should be able to start solo dubbing party without hosting the party\": Singleplayer, You play every character", async () => {
+    const d = playDesktop();
     d.projects.rows = [{ id: "p", name: "Pilot", lengthMs: 20_000, editedMs: Date.now(), state: "ready", percent: null }];
     d.projects.scripts.p = { characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }], lines: [] };
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
+    await startSolo();
     expect(d.host.starts).toBe(0);
     expect(screen.getByText("Jakub (you)")).toBeTruthy();
     await choose(() => screen.getByLabelText("Project"), "p");
     const vela = await screen.findByText("Vela");
     expect(within(vela.closest("[data-character]") as HTMLElement).getByText("You")).toBeTruthy();
-    // Others can still be invited.
-    fireEvent.click(screen.getByRole("button", { name: "Generate a code" }));
-    expect(d.host.starts).toBe(1);
-  });
-});
-
-describe("Lobby buttons (Jakub, 16 Dec morning)", () => {
-  it("\"The generate a code should be a standalone button (stretched to full width), dub alone should be the same button as Start recording, but it changes label\"", async () => {
-    const d = desktop();
-    d.projects.rows = [{ id: "p", name: "Pilot", lengthMs: 20_000, editedMs: Date.now(), state: "ready", percent: null }];
-    d.projects.scripts.p = { characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }], lines: [] };
-    render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Host a party" }));
-    const side = screen.getByRole("complementary", { name: "Lobby" });
-    const gen = within(side).getByRole("button", { name: "Generate a code" });
-    // Alone in its row: the only button in the code panel.
-    expect(gen.parentElement!.querySelectorAll("button")).toHaveLength(1);
-    expect(gen.classList.contains("code-make")).toBe(true);
-    // One start button, Start recording, alone or not (Jakub, 16 Dec 22:51).
+    // One start button, Start recording (Jakub, 16 Dec 22:51).
     expect(screen.getAllByRole("button", { name: "Start recording" })).toHaveLength(1);
-    fireEvent.click(gen);
-    act(() => d.host.emit({ ...OPEN, players: [{ peer: 2, name: "Ola", device: "browser", connected: true, micReady: true }] }));
-    expect(await screen.findByRole("button", { name: "Start recording" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Dub alone" })).toBeNull();
-  });
-
-  it("the stylesheet stretches Generate a code to the full width", () => {
-    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.code-make\{[^}]*width:100%/);
   });
 });
 
@@ -184,14 +154,14 @@ describe("Settings: Back (Jakub, 16 Dec)", () => {
   it("\"settings tab doesnt have a back button\": Back goes where you were", async () => {
     const d = desktop();
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Join a party" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Play" }));
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Join a party" }));
-    expect(screen.getByRole("link", { name: "Join a party" }).getAttribute("aria-current")).toBe("page");
+    fireEvent.click(await screen.findByRole("button", { name: "Play" }));
+    expect(screen.getByRole("link", { name: "Play" }).getAttribute("aria-current")).toBe("page");
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     // With unsaved changes, Back asks first like any other way out.
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Kuba" } });
-    fireEvent.click(screen.getByRole("button", { name: "Join a party" }));
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
     expect(screen.getByRole("alertdialog")).toBeTruthy();
     void d;
   });
