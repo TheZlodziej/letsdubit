@@ -51,7 +51,7 @@ describe("Desktop release workflow", () => {
 
   // AC2
   it("bundles yt-dlp, Deno and FFmpeg on Windows through the desktop build script", () => {
-    expect(platform(/windows/).build).toBe("pnpm --filter @letsdubit/desktop run build --bundles nsis");
+    expect(platform(/windows/).build).toMatch(/^pnpm --filter @letsdubit\/desktop run build --bundles nsis( |$)/);
     const script = JSON.parse(read("client/desktop/package.json")).scripts.build;
     expect(script).toContain("sidecars.mjs");
     expect(script).toContain("tauri.sidecars.json");
@@ -61,7 +61,7 @@ describe("Desktop release workflow", () => {
   it("builds a universal, ad-hoc signed dmg on macOS", () => {
     const mac = platform(/macos/);
     expect(mac.build).toContain("--target universal-apple-darwin");
-    expect(mac.build).toContain("--bundles dmg");
+    expect(mac.build).toContain("--bundles app,dmg");
     expect(mac.targets).toBe("aarch64-apple-darwin,x86_64-apple-darwin");
     const sign = steps(build()).find((s) => s.env?.APPLE_SIGNING_IDENTITY !== undefined);
     expect(sign?.env?.APPLE_SIGNING_IDENTITY).toBe("-");

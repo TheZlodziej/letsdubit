@@ -24,3 +24,4 @@ client/web/src/wasm/
 
 # Programs shipped with the desktop app, fetched by `pnpm sidecars`
 client/desktop/src-tauri/binaries/
+client/desktop/src-tauri/tauri.release.json
