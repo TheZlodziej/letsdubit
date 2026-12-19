@@ -25,7 +25,6 @@ pub struct Character {
 /// Who voices a character. Players are kept by name, so a rejoin keeps them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Part {
-    Nobody,
     Host,
     Player(String),
     /// The original voice stays.

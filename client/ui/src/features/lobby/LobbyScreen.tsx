@@ -43,9 +43,9 @@ interface Props {
 }
 
 /** A part as a select value, and back. */
-const partValue = (p: Part): string => p.kind === "player" ? `player:${p.name}` : p.kind === "nobody" ? "" : p.kind;
+const partValue = (p: Part): string => p.kind === "player" ? `player:${p.name}` : p.kind;
 const valuePart = (v: string): Part =>
-  v.startsWith("player:") ? { kind: "player", name: v.slice(7) } : v === "host" || v === "original" ? { kind: v } : { kind: "nobody" };
+  v.startsWith("player:") ? { kind: "player", name: v.slice(7) } : { kind: v === "host" ? "host" : "original" };
 
 /** The ready projects to pick from, newest first. */
 function useReady(projects?: ProjectsPort): Project[] | null {
@@ -168,13 +168,12 @@ export function LobbyScreen(props: Props) {
     if (c.clips.failed) return `${c.clips.failed} failed`;
     return c.clips.sent === 0 ? "None" : c.clips.sent >= c.clips.total ? "All" : `${c.clips.sent} / ${c.clips.total}`;
   };
-  const partOf = (id: string): Part => view.cast?.find((c) => c.id === id)?.part ?? { kind: "nobody" };
+  const partOf = (id: string): Part => view.cast?.find((c) => c.id === id)?.part ?? { kind: "original" };
   const choosing = !solo && !!props.onAssign;
-  const unplayed = cast ? cast.characters.filter((c) => partOf(c.id).kind === "nobody").length : 0;
-  // With players (DUB-12): every character needs a part and every player all their clips.
+  // With players (DUB-12): every player needs all their clips.
   const clipsIn = !!cast && cast.characters.every((c) => { const x = view.cast?.find((y) => y.id === c.id); return x?.part.kind !== "player" || !x.clips || x.clips.sent >= x.clips.total; });
   const why = !picked ? "Pick a project first" : !cast ? "" : !cast.lines.length ? "Find or add lines first"
-    : solo ? undefined : unplayed ? "Give every character a part first" : !clipsIn ? "Waiting for clips to reach the players" : undefined;
+    : solo ? undefined : !clipsIn ? "Waiting for clips to reach the players" : undefined;
   // Players with no character (Jakub, 19 Dec 20:12); you too when nobody plays anyone.
   const parts = cast?.characters.map((c) => partOf(c.id)) ?? [];
   const idle = view.players.map((p) => p.name).filter((n) => !parts.some((p) => p.kind === "player" && p.name === n));
@@ -215,9 +214,9 @@ export function LobbyScreen(props: Props) {
                     <span className="mono c-num">{cast.lines.filter((l) => l.character === c.id).length}</span>
                     {choosing
                       ? <Select label={`${c.name} played by`} value={partValue(partOf(c.id))} onChange={(v) => props.onAssign!(c.id, valuePart(v))}
-                          options={[{ value: "", label: "Choose a player" }, { value: "host", label: `${name} (you)` },
+                          options={[{ value: "host", label: `${name} (you)` },
                             ...view.players.map((p) => ({ value: `player:${p.name}`, label: p.name })), { value: "original", label: "Keep original voice" }]} />
-                      : <span className="lbl">{solo ? "You" : "Nobody yet"}</span>}
+                      : <span className="lbl">{solo ? "You" : "Original voice"}</span>}
                     <span className={clipsSent(c.id).endsWith("failed") ? "err c-mid" : "lbl c-mid"}>{clipsSent(c.id)}</span>
                   </div>
                 ))}
@@ -247,11 +246,9 @@ export function LobbyScreen(props: Props) {
             : view.status === "reconnecting"
               ? <span style={{ fontSize: 12, color: "var(--warn)" }}>Connection lost. Reconnecting…</span>
               : <span style={{ fontSize: 12, color: "var(--muted)" }}>{!picked ? "✕ No project picked" : !cast ? "" : !cast.characters.length ? "✕ No characters" : !cast.lines.length ? "✕ No lines" : null}
-                  {choosing && cast && cast.characters.length > 0 && (unplayed
-                    ? <><span aria-hidden="true">✕ </span><span>{unplayed === 1 ? "1 character without a player" : `${unplayed} characters without a player`}</span></>
-                    : idle.length
-                      ? <><span aria-hidden="true">✕ </span><span>{idleText}</span></>
-                      : <><span aria-hidden="true" style={{ color: "var(--ok)" }}>✓ </span><span>Everyone has a part</span></>)}</span>}
+                  {choosing && cast && cast.characters.length > 0 && (idle.length
+                    ? <><span aria-hidden="true">✕ </span><span>{idleText}</span></>
+                    : <><span aria-hidden="true" style={{ color: "var(--ok)" }}>✓ </span><span>Everyone has a part</span></>)}</span>}
         </div>
         <button type="button" className="btn pri" disabled={!startOk} title={why}
           onClick={() => { if (!picked) return; if (solo) props.onDubAlone?.(picked); else if (idle.length) setAsking(true); else props.onStartRecording?.(); }}>Start recording</button>

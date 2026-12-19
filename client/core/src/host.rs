@@ -453,7 +453,7 @@ impl<C: Codec> HostSession<C> {
                 played_by: match &c.part {
                     Part::Host => Some(self.host_name.clone()),
                     Part::Player(n) => Some(n.clone()),
-                    Part::Nobody | Part::Original => None,
+                    Part::Original => None,
                 },
                 kept: self.kept_of(&c.character.id),
                 takes: self.takes_of(&c.character.id),
@@ -589,10 +589,10 @@ impl<C: Codec> Session for HostSession<C> {
             }
             RelayFrame::PeerLeft { peer } => {
                 self.forget_sends(peer);
-                // Someone who left (or was removed) frees their characters.
+                // Someone who left (or was removed) leaves their characters the original voice.
                 if let Some(gone) = self.players.iter().find(|p| p.peer == peer).map(|p| p.name.clone()) {
                     for c in self.cast.iter_mut().filter(|c| c.part == Part::Player(gone.clone())) {
-                        c.part = Part::Nobody;
+                        c.part = Part::Original;
                     }
                 }
                 self.players.retain(|p| p.peer != peer);

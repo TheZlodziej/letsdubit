@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 19 Dec 21:14, lobby (DUB-36)
+
+- "remove the Choose a player option now since keep original is the default": gone from Played by. When a player leaves or is removed, their characters go back to Keep original voice, and Start recording no longer waits for "every character a part". **Done.**
+
+Tests: cast.test.tsx, takes.test.tsx, core_host.rs.
+
 ## 19 Dec 21:08, Play screen (DUB-36)
 
 - "when you click online/local i dont want the height of the elements to change": Join a party has one field fewer in Local, so every card got shorter. An empty row keeps its place. The web version's Join a party already kept its height. **Done.**

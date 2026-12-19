@@ -60,7 +60,7 @@ export interface LobbyView {
 export type NameError = "name_taken" | "name_invalid";
 
 /** Who voices a character (DUB-9). Players are named, so a rejoin keeps them. */
-export type CastPart = { kind: "nobody" } | { kind: "host" } | { kind: "player"; name: string } | { kind: "original" };
+export type CastPart = { kind: "host" } | { kind: "player"; name: string } | { kind: "original" };
 
 /** Clips of a character's lines sent to its player (DUB-10). */
 export interface ClipCount { sent: number; failed: number; total: number }

@@ -12,7 +12,6 @@ use crate::{PersonJson, RoleJson};
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum PartJson {
-    Nobody,
     Host,
     Player { name: String },
     Original,
@@ -21,7 +20,6 @@ pub enum PartJson {
 impl From<&Part> for PartJson {
     fn from(p: &Part) -> Self {
         match p {
-            Part::Nobody => Self::Nobody,
             Part::Host => Self::Host,
             Part::Player(name) => Self::Player { name: name.clone() },
             Part::Original => Self::Original,
@@ -32,7 +30,6 @@ impl From<&Part> for PartJson {
 impl From<PartJson> for Part {
     fn from(p: PartJson) -> Self {
         match p {
-            PartJson::Nobody => Self::Nobody,
             PartJson::Host => Self::Host,
             PartJson::Player { name } => Self::Player(name),
             PartJson::Original => Self::Original,
