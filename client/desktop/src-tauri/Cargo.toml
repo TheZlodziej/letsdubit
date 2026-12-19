@@ -33,6 +33,8 @@ serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = ["protocol-asset"] }
 tokio = { version = "1", features = ["macros", "sync", "time"] }
 tauri-plugin-dialog = "2"
+# In-app updates (DUB-37): only this crate knows the updater.
+tauri-plugin-updater = "2"
 
 [lints]
 workspace = true

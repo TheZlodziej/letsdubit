@@ -515,3 +515,32 @@ export function playDesktop(o: { profile?: Profile; choice?: Hosting | null; sav
   const platform: Platform = { ...h.platform, player, mic, micChoice, joinServer, takes };
   return { ...h, platform, player, mic, micChoice, joinServer, takes };
 }
+
+/** In-app updates (DUB-37): what the release offers, and installs that report progress then succeed or fail. */
+export class FakeUpdates {
+  checks = 0;
+  installs = 0;
+  /** Release pages opened in the browser (Jakub, 19 Dec: "install it from *this* link"). */
+  pagesOpened = 0;
+  openPage() { this.pagesOpened++; }
+  private run: { progress: (p: number) => void; done: () => void; fail: (e: string) => void } | null = null;
+  constructor(public offer: { version: string; current: string; page?: string } | null | "fail" = { version: "0.1.58", current: "0.1.52", page: "https://github.com/thezlodziej/letsdubit/releases/tag/desktop-dev" }) {}
+  async check() {
+    this.checks++;
+    if (this.offer === "fail") throw "Could not fetch a valid release JSON from the remote";
+    return this.offer;
+  }
+  install(progress: (p: number) => void) {
+    this.installs++;
+    return new Promise<void>((done, fail) => { this.run = { progress, done, fail }; });
+  }
+  step(percent: number) { this.run!.progress(percent); }
+  finish() { this.run!.done(); }
+  fail(e: string) { this.run!.fail(e); }
+}
+
+export function updatingDesktop(offer?: ConstructorParameters<typeof FakeUpdates>[0]) {
+  const d = hostingDesktop();
+  const updates = new FakeUpdates(offer);
+  return { ...d, updates, platform: { ...d.platform, updates } as Platform };
+}

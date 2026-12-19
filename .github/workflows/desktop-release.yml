@@ -7,6 +7,8 @@ name: Desktop release
 #         https://github.com/<repo>/releases/latest/download/<file> always gives the newest build.
 #   dev:  dev.letsdubit.pl, pre-release "desktop-dev" (releases/download/desktop-dev/<file>).
 # The builds are not code-signed: see "Download the desktop app" in the README.
+# Each build also signs its update files with the updater key, and the release gets a latest.json that
+# the app checks on start (DUB-37, README "Updates"). Without the key, releases are made as before.
 on:
   workflow_run:
     workflows: [CI]
@@ -22,6 +24,8 @@ env:
   SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
   # The server each branch deploys to (DUB-33): play.letsdubit.pl for main, dev.letsdubit.pl for dev.
   SERVER: ${{ (github.event.workflow_run.head_branch || github.ref_name) == 'main' && 'play.letsdubit.pl' || 'dev.letsdubit.pl' }}
+  # Goes up every run, on main and dev alike, so the updater always sees the new build as newer (DUB-37).
+  VERSION: 0.1.${{ github.run_number }}
 
 # Queued, not cancelled: a newer push to the same branch waits and then publishes last.
 concurrency:
@@ -46,20 +50,28 @@ jobs:
           # The desktop package's build script fetches yt-dlp, Deno and FFmpeg and bundles them.
           - os: windows-latest
             targets: ""
-            build: pnpm --filter @letsdubit/desktop run build --bundles nsis
+            build: pnpm --filter @letsdubit/desktop run build --bundles nsis --config src-tauri/tauri.release.json
             files: target/release/bundle/nsis/*-setup.exe=letsdubit-windows-x64-setup.exe
+            # The setup .exe is its own update; only its signature is extra.
+            updater_files: target/release/bundle/nsis/*-setup.exe.sig=letsdubit-windows-x64-setup.exe.sig
           # One dmg for Apple Silicon and Intel. No sidecars yet: the app uses the programs on PATH.
+          # The .app bundle is built too: its .app.tar.gz is the update.
           - os: macos-latest
             targets: aarch64-apple-darwin,x86_64-apple-darwin
-            build: pnpm --filter @letsdubit/desktop exec tauri build --target universal-apple-darwin --bundles dmg
+            build: pnpm --filter @letsdubit/desktop exec tauri build --target universal-apple-darwin --bundles app,dmg --config src-tauri/tauri.release.json
             files: target/universal-apple-darwin/release/bundle/dmg/*.dmg=letsdubit-macos-universal.dmg
+            updater_files: >-
+              target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz=letsdubit-macos-universal.app.tar.gz
+              target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz.sig=letsdubit-macos-universal.app.tar.gz.sig
           # The oldest supported Ubuntu, so the AppImage runs on older distributions too.
           - os: ubuntu-22.04
             targets: ""
-            build: pnpm --filter @letsdubit/desktop exec tauri build --bundles appimage,deb
+            build: pnpm --filter @letsdubit/desktop exec tauri build --bundles appimage,deb --config src-tauri/tauri.release.json
             files: >-
               target/release/bundle/appimage/*.AppImage=letsdubit-linux-x86_64.AppImage
               target/release/bundle/deb/*.deb=letsdubit-linux-amd64.deb
+            # The AppImage is its own update; the deb is signed after collecting.
+            updater_files: target/release/bundle/appimage/*.AppImage.sig=letsdubit-linux-x86_64.AppImage.sig
     runs-on: ${{ matrix.os }}
     env:
       # The default Online relay and "Copy browser link" base; Settings can change both.
@@ -80,15 +92,31 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: desktop-release
+      # rust-cache keeps the folders under target/ but deletes files outside Cargo's own: an emptied
+      # sherpa-onnx download looks complete to its build script, which then finds no libraries to link.
+      # Without the folder, the script downloads them again when it runs.
+      - name: Drop the sherpa-onnx download emptied by the cache
+        shell: bash
+        run: rm -rf target/sherpa-onnx-prebuilt
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Release config (version, updater key and address)
+        shell: bash
+        env:
+          # Only with both halves of the key: a public key without the private one would fail the build.
+          PUBKEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && vars.TAURI_UPDATER_PUBKEY || '' }}
+          REPO: ${{ github.repository }}
+        run: node scripts/updater.mjs config client/desktop/src-tauri/tauri.release.json
       - name: Build the installers
         run: ${{ matrix.build }}
         env:
+          # Signs the update files (createUpdaterArtifacts in tauri.release.json).
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # macOS only: ad-hoc signing, so Gatekeeper offers Open Anyway instead of "damaged".
           # Ignored on Windows and Linux.
           APPLE_SIGNING_IDENTITY: "-"
@@ -96,9 +124,14 @@ jobs:
         shell: bash
         env:
           FILES: ${{ matrix.files }}
+          UPDATER_FILES: ${{ matrix.updater_files }}
+          SIGNED: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && vars.TAURI_UPDATER_PUBKEY != '' }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           shopt -s nullglob
           mkdir -p out
+          if [ "$SIGNED" = true ]; then FILES="$FILES $UPDATER_FILES"; else echo "No updater key: no update files."; fi
           read -ra pairs <<< "$FILES"
           for pair in "${pairs[@]}"; do
             matches=( ${pair%%=*} )
@@ -107,6 +140,9 @@ jobs:
             fi
             cp "${matches[0]}" "out/${pair#*=}"
           done
+          if [ "$SIGNED" = true ] && [ -f out/letsdubit-linux-amd64.deb ]; then
+            client/desktop/node_modules/.bin/tauri signer sign out/letsdubit-linux-amd64.deb -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD"
+          fi
           ls -l out
       - uses: actions/upload-artifact@v4
         with:
@@ -119,6 +155,10 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     steps:
+      # For scripts/updater.mjs.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
       - uses: actions/download-artifact@v4
         with:
           pattern: desktop-*
@@ -130,6 +170,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           ls -l dist
+          # latest.json for the app's update check (DUB-37); the signatures live in it, not as files.
+          REPO="$GH_REPO" NOTES="Built from $SHA on $BRANCH." node scripts/updater.mjs manifest dist
+          rm -f dist/*.sig
           if [ "$BRANCH" = main ]; then
             tag=desktop-latest; title="Let's dub it! desktop app (latest build)"; kind=(--latest)
           else
@@ -139,4 +182,4 @@ jobs:
             gh release delete "$tag" --cleanup-tag --yes
           fi
           gh release create "$tag" dist/* --target "$SHA" "${kind[@]}" --title "$title" \
-            --notes "Built from $SHA on $BRANCH. Online server: wss://$SERVER/relay. Windows: letsdubit-windows-x64-setup.exe. macOS (Apple Silicon and Intel): letsdubit-macos-universal.dmg. Linux: letsdubit-linux-x86_64.AppImage or letsdubit-linux-amd64.deb. These builds are not code-signed: see \"Download the desktop app\" in the README for the first-run steps."
+            --notes "Version $VERSION, built from $SHA on $BRANCH. Online server: wss://$SERVER/relay. Windows: letsdubit-windows-x64-setup.exe. macOS (Apple Silicon and Intel): letsdubit-macos-universal.dmg. Linux: letsdubit-linux-x86_64.AppImage or letsdubit-linux-amd64.deb. These builds are not code-signed: see \"Download the desktop app\" in the README for the first-run steps."
