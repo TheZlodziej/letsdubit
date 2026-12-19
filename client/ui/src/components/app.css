@@ -370,6 +370,8 @@ progress{accent-color:var(--primary);height:6px}
 .footer-status.err{margin:0;font-size:13px}
 /* Table columns (Jakub, 17 Dec 23:54): numbers right, text left, times, statuses and icons in the middle. */
 .c-num{text-align:right;justify-self:end;justify-content:flex-end}
+.clips-sent{display:flex;align-items:center;gap:4px}
+.clips-sent>[role=img]{display:inline-flex}
 .c-mid{text-align:center;justify-self:center;justify-content:center}
 .swatch.c-mid{padding:4px 6px}
 .footer-sep{color:var(--muted)}

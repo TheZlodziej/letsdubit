@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 19 Dec 21:15, lobby (DUB-36)
+
+- "clips sent column should be either a checkmark or status (%) or cross (x) if it fails and option to retry": a percentage while clips go, a green check mark when all are there, a red cross with Try again when one can't be made. Trying again really makes it again; before, the app remembered the failed one as made. **Done.**
+
+Tests: clips.test.tsx, core_host.rs "a_failed_clip_...", main.rs "a_failed_clip_is_made_again_when_wanted_again".
+
 ## 19 Dec 21:14, lobby (DUB-36)
 
 - "remove the Choose a player option now since keep original is the default": gone from Played by. When a player leaves or is removed, their characters go back to Keep original voice, and Start recording no longer waits for "every character a part". **Done.**

@@ -405,7 +405,7 @@ impl<C: Codec> HostSession<C> {
     }
 
     /// The clip of this line could not be made; it is not wanted again until
-    /// its character's part changes.
+    /// its character's part is given again (Try again gives the same one).
     pub fn clip_failed(&mut self, line: &str) {
         self.failed.insert(line.to_string());
     }

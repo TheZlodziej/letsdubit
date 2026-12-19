@@ -17,7 +17,7 @@ rehearses and records against it (recording is DUB-12).
   pieces (the shared chunk format) through the relay to that player only.
 - Each clip goes with its line: id, character, text, start and end, and where
   the line starts inside the clip.
-- Host lobby, Clips sent: "None", "12 / 31", "All" for each character with a
+- Host lobby, Clips sent: a percentage, then a check mark (Jakub, 19 Dec 21:15) for each character with a
   player; empty for the host's own characters and original voice.
 - Player lobby, You play: under each character, "Clips downloaded" with a bar
   and "12 / 31". Clips are kept in the player's data folder under the party.
@@ -25,8 +25,8 @@ rehearses and records against it (recording is DUB-12).
   host forgets what it sent to someone who reconnects and sends again; the
   player keeps any clip it already has with the same checksum).
 - A character given to someone else: the new player gets the clips.
-- A clip that fails to make (ffmpeg error) is shown as a failed count in the
-  host's Clips sent ("3 failed") and not retried until the part changes.
+- A clip that fails to make (ffmpeg error) is shown as a cross in the
+  host's Clips sent, with Try again beside it.
 
 ## Not in this task
 

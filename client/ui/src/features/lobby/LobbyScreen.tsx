@@ -1,6 +1,6 @@
 import { DeviceIcon } from "../../components/DeviceIcon";
 import { useEffect, useState } from "react";
-import type { CastCharacter, ClipboardPort, LobbyView, NameError, CastPart as Part, Project, ProjectsPort, Script, ServerStatus } from "../../ports";
+import type { CastCharacter, ClipboardPort, ClipCount, LobbyView, NameError, CastPart as Part, Project, ProjectsPort, Script, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { ConnectionStatus, hostConnection } from "../../components/ConnectionStatus";
 import { sharedUrl, webAppLink } from "../local-server/address";
@@ -95,6 +95,21 @@ export function PersonRow({ name, device, connected, host, onRemove }: { name: s
   );
 }
 
+/** Clips sent to a character's player (DUB-10): how far, a check mark, or a cross with Try again (Jakub, 19 Dec 21:15). */
+function ClipsSent({ name, clips, onRetry }: { name: string; clips: ClipCount; onRetry: () => void }) {
+  const { sent, failed, total } = clips;
+  if (failed) {
+    return (
+      <>
+        <span role="img" aria-label={failed === 1 ? "1 clip failed" : `${failed} clips failed`} title={failed === 1 ? "1 clip failed" : `${failed} clips failed`} style={{ color: "var(--rec-text)" }}><Icon name="close" size={14} /></span>
+        <button type="button" className="tp" aria-label={`Try again ${name}`} title="Try again" onClick={onRetry} style={{ width: 26, height: 26 }}><Icon name="redo" size={14} /></button>
+      </>
+    );
+  }
+  if (sent >= total) return <span role="img" aria-label="All clips sent" title="All clips sent" style={{ color: "var(--ok)" }}><Icon name="check" size={14} /></span>;
+  return <span className="mono" title={`${sent} of ${total} clips sent`}>{Math.floor((sent * 100) / total)}%</span>;
+}
+
 /** The top of the Party panel (DUB-36): the code or the address, how to share it, and the way out. */
 function TopBlock({ view, mode, server, clipboard, onClose, onCopied }: Props & { onCopied: (said: string) => void }) {
   const copy = async (text: string, said: string) => {
@@ -161,12 +176,11 @@ export function LobbyScreen(props: Props) {
     if (!cast || !onCast) return;
     onCast(cast.characters.map((c) => ({ id: c.id, name: c.name, colour: c.colour, lines: cast.lines.filter((l) => l.character === c.id).length })), pickedId);
   }, [cast, onCast, pickedId]);
-  // Clips sent to a character's player (DUB-10): nothing for the host's own or the original voice.
-  const clipsSent = (id: string): string => {
+  // Nothing for the host's own characters or the original voice.
+  const clipsSent = (id: string, character: string) => {
     const c = view.cast?.find((x) => x.id === id);
-    if (!c || c.part.kind !== "player" || !c.clips) return "";
-    if (c.clips.failed) return `${c.clips.failed} failed`;
-    return c.clips.sent === 0 ? "None" : c.clips.sent >= c.clips.total ? "All" : `${c.clips.sent} / ${c.clips.total}`;
+    if (c?.part.kind !== "player" || !c.clips) return null;
+    return <ClipsSent name={character} clips={c.clips} onRetry={() => props.onAssign?.(id, c.part)} />;
   };
   const partOf = (id: string): Part => view.cast?.find((c) => c.id === id)?.part ?? { kind: "original" };
   const choosing = !solo && !!props.onAssign;
@@ -217,7 +231,7 @@ export function LobbyScreen(props: Props) {
                           options={[{ value: "host", label: `${name} (you)` },
                             ...view.players.map((p) => ({ value: `player:${p.name}`, label: p.name })), { value: "original", label: "Keep original voice" }]} />
                       : <span className="lbl">{solo ? "You" : "Original voice"}</span>}
-                    <span className={clipsSent(c.id).endsWith("failed") ? "err c-mid" : "lbl c-mid"}>{clipsSent(c.id)}</span>
+                    <span className="lbl c-mid clips-sent">{clipsSent(c.id, c.name)}</span>
                   </div>
                 ))}
         </main>

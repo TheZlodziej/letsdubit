@@ -387,7 +387,9 @@ impl Made {
     }
 
     /// It wasn't made: wanted again (Try again in the lobby), it is made again.
-    fn failed(&mut self, _w: &Wanted) {}
+    fn failed(&mut self, w: &Wanted) {
+        self.0.retain(|k| *k != Self::key(w));
+    }
 }
 
 #[cfg(test)]
