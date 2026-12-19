@@ -151,7 +151,7 @@ fn uncovered(s: &Sound, spoken: &[(u64, u64)]) -> (u64, u64) {
 /// A pause this long starts a new line; shorter ones keep a character's words in one line (Jakub, 17 Dec: "less then 3s apart you should just join them").
 pub const PAUSE_MS: u64 = 3_000;
 /// A line is cut once it runs this long.
-pub const LINE_MAX_MS: u64 = 12_000;
+pub const LINE_MAX_MS: u64 = 20_000;
 /// The shortest line the editor accepts.
 pub const LINE_MIN_MS: u64 = 200;
 
@@ -200,8 +200,8 @@ fn at_sentence_ends(words: &[&Word], mut voices: Vec<Option<u32>>) -> Vec<Option
 }
 
 /// Characters (Person 1, Person 2, … in order of first line) and their lines.
-/// A line ends when the voice changes, after a pause of [`PAUSE_MS`], or once it
-/// runs [`LINE_MAX_MS`]. Words nobody's voice covers go to the nearest voice;
+/// A line ends after a pause of [`PAUSE_MS`] in that voice, whoever speaks in between
+/// (Jakub, 19 Dec 22:17), or once it runs [`LINE_MAX_MS`]. Words nobody's voice covers go to the nearest voice;
 /// with no voices at all every line is said by nobody.
 pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64) -> Script {
     let mut words: Vec<&Word> = words.iter().filter(|w| !w.text.trim().is_empty() && w.start_ms < length_ms).collect();
@@ -210,8 +210,8 @@ pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64) 
     let mut groups: Vec<(Option<u32>, u64, u64, Vec<&str>)> = Vec::new();
     for (w, v) in words.into_iter().zip(voices) {
         let end = w.end_ms.min(length_ms).max(w.start_ms);
-        match groups.last_mut() {
-            Some((gv, start, gend, text)) if *gv == v && w.start_ms.saturating_sub(*gend) < PAUSE_MS && end - *start <= LINE_MAX_MS => {
+        match groups.iter_mut().rev().find(|g| g.0 == v) {
+            Some((_, start, gend, text)) if w.start_ms.saturating_sub(*gend) < PAUSE_MS && end - *start <= LINE_MAX_MS => {
                 *gend = (*gend).max(end);
                 text.push(w.text.trim());
             }
@@ -231,11 +231,10 @@ pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64) 
     }
     groups.sort_by_key(|g| g.1);
     // A sound next to the same voice's words, with no real pause, is part of their line (Jakub, 17 Dec 18:21).
-    let is_sound = |text: &[&str]| text.len() == 1 && text[0].starts_with('*');
     let mut joined: Vec<(Option<u32>, u64, u64, Vec<&str>)> = Vec::new();
     for g in groups {
-        match joined.last_mut() {
-            Some(last) if last.0 == g.0 && (is_sound(&last.3) || is_sound(&g.3)) && g.1.saturating_sub(last.2) < PAUSE_MS && g.2.max(last.2) - last.1 <= LINE_MAX_MS => {
+        match joined.iter_mut().rev().find(|j| j.0 == g.0) {
+            Some(last) if g.1.saturating_sub(last.2) < PAUSE_MS && g.2.max(last.2) - last.1 <= LINE_MAX_MS => {
                 last.2 = last.2.max(g.2);
                 last.3.extend(g.3);
             }
@@ -282,11 +281,15 @@ fn join(words: &[&str]) -> String {
 /// Room around each found line, so it is easier to dub (Jakub, 17 Dec 13:18).
 pub const LINE_PAD_MS: u64 = 1000;
 
-/// Each line a little longer on both sides, kept inside the video.
+/// Each line a little longer on both sides, kept inside the video and off the same character's next line.
 pub fn pad(mut s: Script, length_ms: u64) -> Script {
-    for l in &mut s.lines {
-        l.start_ms = l.start_ms.saturating_sub(LINE_PAD_MS);
-        l.end_ms = (l.end_ms + LINE_PAD_MS).min(length_ms.max(l.end_ms));
+    let found: Vec<_> = s.lines.iter().map(|l| (l.character.clone(), l.start_ms, l.end_ms)).collect();
+    for (i, l) in s.lines.iter_mut().enumerate() {
+        // Half the way to the character's lines before and after, which are close where a long line was cut.
+        let before = found[..i].iter().rev().find(|f| f.0 == l.character).map_or(0, |f| f.2 + l.start_ms.saturating_sub(f.2) / 2);
+        let after = found[i + 1..].iter().find(|f| f.0 == l.character).map_or(u64::MAX, |f| l.end_ms + f.1.saturating_sub(l.end_ms) / 2);
+        l.start_ms = l.start_ms.saturating_sub(LINE_PAD_MS).max(before.min(l.start_ms));
+        l.end_ms = (l.end_ms + LINE_PAD_MS).min(length_ms.max(l.end_ms)).min(after);
     }
     s
 }

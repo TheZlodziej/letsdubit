@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 19 Dec 22:17: one person's lines that overlap (DUB-30)
+
+- "you once had a task to connect lines that arent at least 3 seconds apart... One of them ends at 22.9 and the other starts at 22.2": they stayed apart because somebody else spoke in between, and because together they ran over 12 s. Now a person's lines less than 3 s apart join whoever speaks in between, up to 20 s (was 12 s). Where a longer one is cut, the room around the two parts no longer overlaps. Tests: detect.rs `one_persons_lines_join_across_somebody_elses`, `a_sound_between_one_persons_words_joins_them_all`, `one_persons_padded_lines_never_overlap`.
+
 ## 19 Dec 22:14: Regenerate is an icon
 
 - "Regenerate button for computer ID can be changed to refresh buton (or the same one as revert basically)": a square icon button the size of Use default, with the same arrow turning forward (the one turning back stays for Use default). Test: `tests/ui/regressions.test.ts`.
