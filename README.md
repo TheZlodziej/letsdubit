@@ -71,7 +71,7 @@ On macOS and Linux, yt-dlp, Deno and FFmpeg are not bundled yet: install them (e
 
 Pushes to `dev` do the same into the pre-release [`desktop-dev`](https://github.com/thezlodziej/letsdubit/releases/tag/desktop-dev) (same file names, `releases/download/desktop-dev/<file>`), with `wss://dev.letsdubit.pl/relay` as the Online server.
 
-A build's default Online server comes from `LETSDUBIT_RELAY_URL` at build time; a `defaults.json` next to the app (`{ "relayUrl": "wss://…" }`) overrides it, and Settings or the lobby can change it.
+A build's default Online server comes from `LETSDUBIT_RELAY_URL` at build time; a `defaults.json` next to the app (`{ "relayUrl": "wss://…" }`) overrides it, and Settings or the lobby can change it. Debug builds (`pnpm dev:desktop`) use `ws://localhost:8080/relay`.
 
 ### Updates
 

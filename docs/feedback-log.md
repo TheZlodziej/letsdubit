@@ -7,7 +7,9 @@ Every request, newest first. Status is one of: **Done** (with the commit), **In 
 - "only centered horizontally and normal alignment to top (flex start)": replaces the 19 Dec ask to centre the cards in the window. **Done.**
 - "They should span the same size no matter which row": every card is as tall as the tallest, also when Singleplayer wraps to its own row. **Done.**
 
-Tests: party-modes.test.tsx "the cards start at the top, all one size".
+- 19:55 "The host a party server is missing 'use default' revert button": it was hidden when the build has no default server, as in `pnpm dev:desktop`. It now always shows on Host and Join, off only without a default, and debug builds default to `ws://localhost:8080/relay`. **Done.**
+
+Tests: party-modes.test.tsx "the cards start at the top, all one size". hosting-modes and join-server "without a default"; local_server.rs "a_debug_build_has_a_default_relay".
 
 ## 18 Dec 12:52, play test (DUB-38)
 

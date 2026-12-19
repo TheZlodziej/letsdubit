@@ -121,7 +121,7 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, server
               <input id="host-relay" className="fld mono" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={relay}
                 placeholder="wss://dub.example.net/relay" aria-invalid={!!relayErr || hostView?.status === "unreachable" || undefined}
                 onChange={(e) => setRelay(e.target.value)} />
-              {fallback && <UseDefault disabled={relay.trim() === fallback} onClick={() => setRelay(fallback)} />}
+              <UseDefault disabled={!fallback || relay.trim() === fallback} onClick={() => setRelay(fallback)} />
             </span>
             {relayErr && <span className="err">{relayMessage[relayErr]}</span>}
             {!relayErr && failed && <span role="alert" className="err">{failed}</span>}
@@ -216,7 +216,7 @@ function JoinCard({ profile, clipboard, player, join, onJoin }: Props) {
       </div>
       {seg("Where to join", where, (w) => { setWhere(w); setTried(null); })}
       {where === "online"
-        ? serverField("join-relay", "Server", server, setServer, online && <UseDefault disabled={server.trim() === online} onClick={() => setServer(online)} />, "wss://dub.example.net/relay")
+        ? serverField("join-relay", "Server", server, setServer, <UseDefault disabled={!online || server.trim() === online} onClick={() => setServer(online ?? "")} />, "wss://dub.example.net/relay")
         : serverField("join-address", "Server address", address, setAddress,
             <button type="button" className="btn" onClick={() => paste(setAddress, false)}><Icon name="paste" size={14} />Paste</button>, "ws://192.168.0.12:6767")}
       {where === "online" && (
