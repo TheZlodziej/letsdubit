@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 19 Dec 22:14: Regenerate is an icon
+
+- "Regenerate button for computer ID can be changed to refresh buton (or the same one as revert basically)": a square icon button the size of Use default, with the same arrow turning forward (the one turning back stays for Use default). Test: `tests/ui/regressions.test.ts`.
+
 ## 19 Dec 22:13: model downloads and the projects folder
 
 - "when downloading a model, I'd like to see some progress (both in wizard as well as in settings). Right now it is buggy and shows progress only in settings and on wrong model too and in wizard it doesnt show anything at all": the bar was drawn on the model the screen still had as chosen. The running download now says which model it is, on every screen, and its bar goes under that model's text.

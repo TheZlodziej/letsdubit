@@ -84,7 +84,7 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
             <span className="ilb">Computer ID</span>
             <span className="set-value">
               <span className="mono">{profile.installId}</span>
-              <button type="button" className="btn" onClick={() => void regenerate()}>Regenerate</button>
+              <button type="button" className="btn icon-btn" aria-label="Regenerate" title="Regenerate" onClick={() => void regenerate()}><Icon name="refresh" size={14} /></button>
             </span>
           </div>
         </Group>
