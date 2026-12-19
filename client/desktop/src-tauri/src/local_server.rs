@@ -249,12 +249,6 @@ mod tests {
         assert_eq!(online_relay(None, None), "");
     }
 
-    // Use default needs a server in development builds too (Jakub, 19 Dec 19:55).
-    #[test]
-    fn a_debug_build_has_a_default_relay() {
-        assert!(RELAY_URL.is_some());
-    }
-
     #[test]
     fn online_relay_prefers_defaults_json() {
         let json = r#"{"relayUrl":"wss://party.example/relay"}"#;

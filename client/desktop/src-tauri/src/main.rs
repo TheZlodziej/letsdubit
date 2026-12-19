@@ -4,6 +4,8 @@
 // Hide the extra console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(test)]
+mod branch_server;
 mod carry_over;
 mod dto;
 mod export;

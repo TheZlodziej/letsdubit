@@ -446,7 +446,7 @@ export class FakeLocalServer implements LocalServerPort {
 
 export function hostingDesktop(profile: Profile | null = JAKUB, choice: Hosting | null = null) {
   const d = desktop(profile);
-  const extra = { hosting: new FakeHostingChoice(choice), server: new FakeLocalServer(), defaultRelay: async () => "wss://relay.example.net/relay" };
+  const extra = { hosting: new FakeHostingChoice(choice), server: new FakeLocalServer(), defaultRelay: async () => "wss://relay.example.net/relay", defaultWeb: async () => "https://relay.example.net" };
   return { ...d, ...extra, platform: { ...d.platform, ...extra } as Platform };
 }
 
