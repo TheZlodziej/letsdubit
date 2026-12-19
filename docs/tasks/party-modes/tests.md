@@ -3,7 +3,7 @@
 | AC | Test | Where |
 | --- | --- | --- |
 | AC1 | Play first in the sidebar, no Library heading, no Host a party or Join a party items | tests/ui/party-modes.test.tsx |
-| AC2 | three cards with their lines and primary buttons; the cards' grid is centred and lines the buttons up (stylesheet) | same |
+| AC2 | three cards with their lines and primary buttons; the cards' grid starts at the top, centred horizontally, with equal cards and the buttons lined up (stylesheet) | same |
 | AC3 | Host's switch is remembered; a remembered local join server opens Join on Local | same |
 | AC4 | Online: Server and Browser link base with Use default; Local off: Open Local server; Local on: "Local server is on at"; an unreachable server says so on the card | same |
 | AC5 | Join Online: Server, Lobby code, Name in that order, joins; Join Local: Server address and Name | same |

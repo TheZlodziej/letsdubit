@@ -2,6 +2,13 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 19 Dec 19:48, Play screen (DUB-36)
+
+- "only centered horizontally and normal alignment to top (flex start)": replaces the 19 Dec ask to centre the cards in the window. **Done.**
+- "They should span the same size no matter which row": every card is as tall as the tallest, also when Singleplayer wraps to its own row. **Done.**
+
+Tests: party-modes.test.tsx "the cards start at the top, all one size".
+
 ## 18 Dec 12:52, play test (DUB-38)
 
 - "The players do not see progress screen (they should be, and should also start in it)": players land on Progress, the host's table without End recording; Record your lines opens Record once their clips are in. **Done.**

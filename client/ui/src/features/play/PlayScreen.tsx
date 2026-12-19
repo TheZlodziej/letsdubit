@@ -46,7 +46,7 @@ async function readClipboard(clipboard?: ClipboardPort): Promise<string | null> 
   }
 }
 
-/** H8 Party: pick a mode. Three cards, centred: Host a party, Join a party, Singleplayer (DUB-36). */
+/** H8 Party: pick a mode. Three cards of one size, from the top: Host a party, Join a party, Singleplayer (DUB-36). */
 export function PlayScreen(props: Props) {
   return (
     <main className="main" aria-labelledby="play-h">
