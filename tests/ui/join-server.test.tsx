@@ -66,7 +66,7 @@ describe("Join a party on any server (DUB-24)", () => {
     fireEvent.change(screen.getByLabelText("Lobby code"), { target: { value: "KXR-428" } });
     fireEvent.click(screen.getByRole("button", { name: "Join party" }));
     act(() => d.player.emit({ status: "unreachable" }));
-    expect(screen.getByText("Error: can't reach this server. Check its address.")).toBeTruthy();
+    expect(screen.getByText("Can't reach this server. Check its address.")).toBeTruthy();
   });
 
   it("the browser player has no Party server field: its page knows the relay", async () => {

@@ -106,7 +106,7 @@ describe("hosting a party (H4, H8 since DUB-36)", () => {
     const d = desktop();
     render(<App platform={d.platform} />);
     await hostParty(d.host, { status: "unreachable" });
-    expect(await screen.findByText("Error: can't reach this server. Check its address.")).toBeTruthy();
+    expect(await screen.findByText("Can't reach this server. Check its address.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Host party" }));
     expect(d.host.starts).toBe(2);
   });
@@ -114,7 +114,7 @@ describe("hosting a party (H4, H8 since DUB-36)", () => {
   it("says when the lobby closed, and Host party hosts a new one", async () => {
     const d = await hosted();
     act(() => d.host.emit({ status: "closed", code: null, joinLink: null }));
-    expect(await screen.findByText("Error: the lobby closed. Host a new party.")).toBeTruthy();
+    expect(await screen.findByText("The lobby closed. Host a new party.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Host party" }));
     expect(d.host.starts).toBe(2);
   });
