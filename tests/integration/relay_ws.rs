@@ -67,3 +67,15 @@ async fn any_address_listens_on_ipv6_and_ipv4() {
         assert_eq!(next_text(&mut ws).await, "pong", "{url}");
     }
 }
+
+/// Found checking DUB-50 in the app: on Windows a port another program listens on was taken as "no IPv6" and opened on
+/// IPv4 anyway, so a local party opened on somebody else's port without a word.
+#[tokio::test]
+async fn a_port_in_use_is_refused_on_either_ip() {
+    for taken in ["[::]:0", "0.0.0.0:0"] {
+        let other = std::net::TcpListener::bind(taken).expect("bind");
+        let port = other.local_addr().unwrap().port();
+        let e = WsListener::bind(("::", port)).await.err().unwrap_or_else(|| panic!("{taken} is taken, but the server opened"));
+        assert_eq!(e.kind(), std::io::ErrorKind::AddrInUse, "{taken}");
+    }
+}
