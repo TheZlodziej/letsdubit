@@ -122,4 +122,44 @@ describe("The host records only their own characters (DUB-31)", () => {
     expect(screen.queryByText("Hi")).toBeNull();
     expect(screen.queryByText("Go")).toBeNull();
   });
+
+  async function recording() {
+    const takes = new FakeTakes();
+    takes.lines.a = SCRIPT.lines.map(({ id, startMs, endMs }) => ({ id, startMs, endMs }));
+    const d = await lobby({ takes, mic: new FakeMic() });
+    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [OLA], cast: [
+      { id: "v", part: { kind: "player", name: "Ola" }, clips: ALL, kept: 0 },
+      { id: "b", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 0 },
+    ] }));
+    await waitFor(() => expect(start().disabled).toBe(false));
+    fireEvent.click(start());
+    act(() => d.host.emit({ recording: true }));
+    const go = await screen.findByRole("button", { name: "Record your lines" });
+    // Starting cleared the takes.
+    await waitFor(() => expect(takes.calls).toContain("clear"));
+    takes.seed("a", "3", "recorded", 4000);
+    fireEvent.click(go);
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Retake/ })).toBeTruthy());
+    return { ...d, takes };
+  }
+
+  // Regression, Jakub, 20 Dec 04:30: "after I finish the last line, the Next line button should switch to Finish
+  // [Enter] ... This happens on web but not on desktop". The players' lines counted as the host's.
+  it("after the host's last line the button is Finish, and goes to Progress", async () => {
+    const d = await recording();
+    expect(screen.getByText("0 left")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Next line/ })).toBeNull();
+    expect((screen.getByRole("button", { name: /^Finish/ }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    expect(await screen.findByRole("row", { name: /Vela/ })).toBeTruthy();
+    expect(new Set(d.takes.calls.filter((c) => c.startsWith("keep")))).toEqual(new Set(["keep 3"]));
+  });
+
+  // Found with it: the script was saved with the host's lines only, which removed everyone else's.
+  it("moving a line's start keeps the players' lines", async () => {
+    const d = await recording();
+    fireEvent.keyDown(screen.getByRole("slider", { name: "Line start" }), { key: "ArrowLeft" });
+    await waitFor(() => expect(d.projects.saved).toHaveLength(1));
+    expect(d.projects.saved[0].lines.map((l) => [l.id, l.startMs])).toEqual([["1", 0], ["2", 2000], ["3", 3900]]);
+  });
 });
