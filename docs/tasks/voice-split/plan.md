@@ -1,38 +1,42 @@
 # Plan: DUB-56 mute single voices in the original
 
-Summary: core plans what to cut from the voices and which overlaps to tell apart; the sherpa adapter does the two
-splits and the voice prints on the ONNX Runtime it already links; FFmpeg mixes background, cut voices, takes and the
-voices laid back in; Export lists characters with Mute.
+Summary: core saves every line's original voice as a take in the project and tells overlapping voices apart; the
+sherpa adapter does the two splits and the voice prints on the ONNX Runtime it already links; FFmpeg mixes the
+background, the original takes that stay and the recorded takes; Export lists characters with Mute.
 
 | Module / file | Change |
 | --- | --- |
-| client/core/src/original.rs | new: `Speech` spans (text file), `span`, `alone`, `pick`, `split` (voices, background, 16 kHz voices, once), `patches` (each overlap split and picked) |
-| client/core/src/export.rs | `plan(script, takes, who, speech, muted)`: ducks around speech spans, `silent`, `splits`; muted characters' takes left out |
+| client/core/src/original.rs | new: `Speech` spans (text file), `span`, `alone`, `pick`, `share`, `split` (voices, background, 16 kHz voices, once), `make_takes` (one original take per line in `original/`, overlaps split by speaker), `bed` (the takes that stay, as one track) |
+| client/core/src/export.rs | `plan(script, takes, who, speech, muted)`: ducks around speech spans, `silent`, `originals` (lines nobody recorded, as Original voice takes); muted characters' takes left out |
 | client/core/src/ports | `Separator` (new); `Speakers::print`; `Media::sound`, `speech_of`, `mix_split` |
-| client/core/src/speech.rs | `find` saves the speech spans; `SPLIT` files download with the chosen model, `split_ready`; `ready` (finding lines) doesn't need them |
+| client/core/src/speech.rs | `find` saves the speech spans; `SPLIT` files download with the chosen model, `split_ready`, `split_bytes`; `ready` (finding lines) doesn't need them |
 | client/core/src/project.rs | `Project::muted` |
 | client/adapters/sherpa | `Separation`: UVR through sherpa-onnx's C functions, MossFormer2 through the ONNX Runtime C API (2 s windows, each matched to the one before); `Diarization::print` with the CAM++ model |
 | client/adapters/ffmpeg | `sound`, `speech_of`, `mix_split` |
-| client/adapters/project-folder | `muted` in `letsdubit.json`; a cut video drops `voices.wav`, `background.wav`, `voices16.wav`, `speech.txt` |
-| client/desktop/src-tauri/src/export.rs | with the split files: `original::split`, `patches`, `mix_split`; without: as now with the new ducks. `export_info` gains `characters` and `split`; options gain `muted` (saved); an `export-step` event |
+| client/adapters/project-folder | `muted` in `letsdubit.json`; a cut video drops `voices.wav`, `background.wav`, `voices16.wav`, `speech.txt` and `original/`; a packed project leaves out half-made files |
+| client/desktop/src-tauri/src/export.rs | with the split files: `original::split`, `make_takes`, `bed`, `mix_split`, and the original takes go into `voices/`; without: as now with the new ducks. `export_info` gains `characters` and `split`; options gain `muted` (saved); an `export-step` event |
 | client/ui ports, tauri adapter | `ExportInfo.characters`, `.split`; `ExportOptions.muted`; `run(..., onStep)` |
-| client/ui/src/features/export | Voices list with Mute / Unmute (the editor's icon button); slider only without the split; step label |
+| client/ui/src/features/export | Voices list with Mute / Unmute (the editor's icon button); slider only without the split; step labels |
+| client/ui/src/features/speech, desktop `speech_model` | Settings: a line with Download for the voice split files still missing |
 | tools/export-mossformer2.py | makes `mossformer2_ss_16k.onnx` from the published weights (run once, by hand) |
 
 Interfaces: Separator (new), Speakers, Media, ProjectStore (unchanged), ExportPort.
 New dependencies: none. sherpa-onnx's library already holds source separation and ONNX Runtime 1.28.2.
 New model files: `UVR_MDXNET_9482.onnx` (28 MB, sherpa-onnx's releases) and `mossformer2_ss_16k.onnx` (232 MB, a
-`models` release of this repo; I need Jakub's OK to publish it there).
+`models` release of this repo; Jakub's OK, 20 Dec 16:03).
 Commit order: 1. core (plan, original) 2. ffmpeg and project-folder 3. sherpa adapter and the export tool
 4. desktop export 5. UI 6. model download.
 
 Decisions made without asking:
-- The original voices aren't stored as takes. A line with no kept take simply stays in the voices track, and only
-  overlaps get a file laid back in. It sounds the same as one take per line and leaves Record and Progress alone.
+- Changed after G2 (Jakub, 20 Dec 16:15): the original voices are stored as takes in the project, one file per line
+  in `original/`, each holding only its character. Export builds the sound from them.
+- They're made on Export, not when lines are found, and Record and Progress still show Original voice as before.
 - The split is made on the first Export, not when lines are found: finding lines stays as fast as it is, and works
   without the new files.
 - The split files download with the chosen lines model (Settings shows what's left), not as a row of their own.
 - Mute works without the split files too: the original is silent over that character's speech, music included.
+- Where two voices can't be told apart, both lines' takes get the stretch at half level, so nothing is lost while
+  both stay; muting or dubbing one of them leaves the other half as loud there.
 - A muted character's recorded takes stay in the project and in `voices/` of the export; only the dubbed video
   leaves them out.
 - New Export UI (the Voices list) isn't on the canvas; it uses the Include rows' layout and the editor's Mute button.

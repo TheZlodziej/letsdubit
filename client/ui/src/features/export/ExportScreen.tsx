@@ -71,7 +71,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
   const [folder, setFolder] = useState("");
   const [percent, setPercent] = useState<number | null>(null);
   // What a first export does before it mixes (DUB-56).
-  const [step, setStep] = useState<{ name: ExportStep; percent: number } | null>(null);
+  const [step, setStep] = useState<{ name: Exclude<ExportStep, "mix">; percent: number } | null>(null);
   // The characters left out of the dubbed video (Jakub, 20 Dec 14:34: "mute only certain voices").
   const [muted, setMuted] = useState<string[]>([]);
   const [saved, setSaved] = useState<string | null>(null);

@@ -15,8 +15,9 @@ with it (15 dB at most, silent at Muted), and the music drops out under every ta
 
 ## What changes
 
-The original voice becomes a take like any other: each line is either a player's recording or that character's own
-voice from the original, and nothing else of the dubbed character is left in the sound.
+Jakub, 20 Dec 16:15: "i'd rather all the voices are stored separately and It would be better if it was stored in the
+project". So the original voice is a take like any other, kept in the project: every line has its character's own
+voice from the original as a file, and each line is heard either as a player's recording or as that file.
 
 1. **Voices and background.** The original sound is split once into Voices (speech) and Background (music, effects),
    on the project's first Export ("Splitting voices from music" is the first step of its progress) and kept in the
@@ -24,22 +25,28 @@ voice from the original, and nothing else of the dubbed character is left in the
 2. **Where each character really speaks.** Found lines are a second longer each side since DUB-29. Finding lines now
    also saves each line's speech span (before that second is added). Lines without one (older projects, lines made by
    hand) count as speech from start to end.
-3. **Export lays down takes, not ducks.** The dubbed sound is the background at full level, the voices track with the
-   speech of every line that has a kept take cut out, and the takes. A character on Original voice, and any line
-   nobody recorded, keeps its voice in the voices track untouched: nothing is turned down around it. Speech that is in
-   no line (a crowd, a voice nobody found) stays too.
-4. **Overlaps keep the other voice.** Where a cut line's speech overlaps the speech of a line that stays, that span is
-   split into two speakers. The one matching the staying character's voice print (taken from that character's lines
-   that overlap nothing) is laid back in, like a take. When the speakers can't be told apart (prints too alike, or
-   the character never speaks alone), that span isn't cut: both voices stay under the take, as today at 0 dB.
-5. **Mute single voices.** Export lists the characters, each with the editor's Mute / Unmute icon button. A muted
-   character is cut from the voices track like a dubbed one, and their recorded takes are left out. The choice is
-   saved with the project. The Original voices slider goes: with the dubbed voices cut out there's nothing for it to
-   turn down.
-6. **Without the models** (not downloaded) Export works as today, slider included, with one fix: the original is turned
-   down over the lines' speech spans, not the padded lines, so the cut no longer reaches a second into the next voice.
-7. **Settings, Lines recognition:** the two voice split files (260 MB) download with the chosen model; Settings shows
-   what's left to download. Finding lines doesn't wait for them.
+3. **One original take per line, in the project.** After the split, Export saves every line's original voice as its
+   own file in the project's `original/` folder ("Saving each voice"), over the line's speech span, with a list of
+   which file is which line and character. They're made again only for lines whose time or character changed.
+4. **A take holds one character.** Where two lines are spoken at once (200 ms or more), that stretch is split into
+   two speakers and each line's take gets the voice that matches its character's voice print (taken from where that
+   character speaks alone). When the two can't be told apart (prints too alike, or neither character ever speaks
+   alone), both takes get the stretch at half level, so together they sound as the original did. The split of each
+   overlap is kept too, so it's done once.
+5. **Export lays down takes, not ducks.** The dubbed sound is the background at full level, the recorded takes, and
+   the original take of every line nobody recorded. A dubbed line's original take is left out, so nothing is turned
+   down around it and the voice it overlapped is heard whole. Speech that is in no line (a crowd, a voice nobody
+   found) stays as it is.
+6. **Mute single voices.** Export lists the characters, each with the editor's Mute / Unmute icon button. A muted
+   character's takes, recorded or original, are left out of the dubbed video. The choice is saved with the project.
+   The Original voices slider goes: there's nothing left for it to turn down.
+7. **In the exported folder** the original takes are with the other voice lines: `voices/<Name>, Original voice/`.
+8. **Without the models** (not downloaded) Export works as today, slider included, with two changes: the original is
+   turned down over the lines' speech spans, not the padded lines, so the cut no longer reaches a second into the
+   next voice; and a muted character is silent where they speak (the music with them). Export says where to get the
+   files.
+9. **Settings, Lines recognition:** the two voice split files (260 MB) download with the chosen model. People who
+   already have a model get a line with Download for what's left. Finding lines doesn't wait for them.
 
 ## Models (tried 20 Dec, 4 cores, no GPU)
 
@@ -69,5 +76,5 @@ voice from the original, and nothing else of the dubbed character is left in the
 
 Gameplay test: a project where a character on Original voice talks over a dubbed one. Export: the Original voice
 character is heard whole over the take, the dubbed character's original isn't heard at all, the music carries on under
-every take. Mute the Original voice character on Export: their lines are silent and the music stays. Mute a dubbed
-character: their recorded takes are left out.
+every take, and the project folder holds one file per line in `original/`. Mute the Original voice character on
+Export: their lines are silent and the music stays. Mute a dubbed character: their recorded takes are left out.
