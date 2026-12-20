@@ -10,29 +10,58 @@ pub struct Id([u8; 16]);
 impl Id {
     /// A fresh random (version 4) UUID.
     pub fn new(random: &mut impl Random) -> Self {
-        let _ = random;
-        todo!()
+        let mut b = [0u8; 16];
+        random.fill(&mut b);
+        Self::versioned(b, 4)
     }
 
     /// A UUID written as 32 hex digits in groups of 8-4-4-4-12, either case.
     pub fn parse(text: &str) -> Option<Self> {
-        let _ = text;
-        todo!()
+        let groups: Vec<&str> = text.split('-').collect();
+        if groups.iter().map(|g| g.len()).ne([8, 4, 4, 4, 12]) {
+            return None;
+        }
+        let hex: String = groups.concat();
+        if !hex.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return None;
+        }
+        let mut b = [0u8; 16];
+        for (i, byte) in b.iter_mut().enumerate() {
+            *byte = u8::from_str_radix(hex.get(i * 2..i * 2 + 2)?, 16).ok()?;
+        }
+        Some(Self(b))
     }
 
     /// An id as a file or message has it: a UUID, or an older id (`v1`, `l1`, anything else) as the same fixed
     /// (version 8) UUID every time, so every file that names it agrees.
     pub fn read(text: &str) -> Self {
-        let _ = text;
-        todo!()
+        Self::parse(text).unwrap_or_else(|| {
+            // 128-bit FNV-1a: the same everywhere and in every version, unlike std's hasher.
+            let mut h: u128 = 0x6c62272e07bb014262b821756295c58d;
+            for byte in text.bytes() {
+                h = (h ^ byte as u128).wrapping_mul(0x0000000001000000000000000000013b);
+            }
+            Self::versioned(h.to_be_bytes(), 8)
+        })
+    }
+
+    fn versioned(mut b: [u8; 16], version: u8) -> Self {
+        b[6] = (b[6] & 0x0f) | (version << 4);
+        b[8] = (b[8] & 0x3f) | 0x80;
+        Self(b)
     }
 }
 
 /// Lowercase with dashes, as `crypto.randomUUID()` writes it.
 impl fmt::Display for Id {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let _ = f;
-        todo!()
+        for (i, byte) in self.0.iter().enumerate() {
+            if matches!(i, 4 | 6 | 8 | 10) {
+                f.write_str("-")?;
+            }
+            write!(f, "{byte:02x}")?;
+        }
+        Ok(())
     }
 }
 

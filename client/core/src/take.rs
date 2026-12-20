@@ -72,7 +72,7 @@ fn view(takes: &Takes, script: &Script) -> Vec<LineTake> {
         .into_iter()
         .map(|l| {
             let take = takes.takes.iter().find(|t| t.line == l.id).cloned();
-            let later = takes.later.iter().any(|x| *x == l.id);
+            let later = takes.later.contains(&l.id);
             let state = match &take {
                 Some(t) if t.line_start_ms != l.start_ms || t.line_end_ms != l.end_ms => LineState::Moved,
                 Some(t) if t.kept => LineState::Kept,

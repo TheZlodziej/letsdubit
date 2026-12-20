@@ -210,6 +210,7 @@ fn stopped(e: io::Error) -> DetectError {
 /// in the video and saves them. The project is `Finding` meanwhile and `Ready`
 /// after, even when nobody speaks. If it fails or is stopped, the project is
 /// `Unfinished` (Retry makes it again).
+#[allow(clippy::too_many_arguments)]
 pub fn find_and_save(
     store: &impl ProjectStore,
     media: &impl Media,
@@ -242,6 +243,7 @@ pub fn find_and_save(
     found.map(|_| p)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn find(
     store: &impl ProjectStore,
     media: &impl Media,

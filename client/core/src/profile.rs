@@ -134,12 +134,7 @@ pub fn join_link(relay_url: &str, web_url: &str, code: &str) -> Option<String> {
 
 /// A fresh computer ID: a random (version 4) UUID.
 pub fn new_install_id(random: &mut impl Random) -> String {
-    let mut b = [0u8; 16];
-    random.fill(&mut b);
-    b[6] = (b[6] & 0x0f) | 0x40;
-    b[8] = (b[8] & 0x3f) | 0x80;
-    let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
-    format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..])
+    crate::id::Id::new(random).to_string()
 }
 
 impl Profile {

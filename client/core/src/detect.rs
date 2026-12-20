@@ -288,7 +288,7 @@ pub const LINE_PAD_MS: u64 = 1000;
 
 /// Each line a little longer on both sides, kept inside the video and off the same character's next line.
 pub fn pad(mut s: Script, length_ms: u64) -> Script {
-    let found: Vec<_> = s.lines.iter().map(|l| (l.character.clone(), l.start_ms, l.end_ms)).collect();
+    let found: Vec<_> = s.lines.iter().map(|l| (l.character, l.start_ms, l.end_ms)).collect();
     for (i, l) in s.lines.iter_mut().enumerate() {
         // Half the way to the character's lines before and after, which are close where a long line was cut.
         let before = found[..i].iter().rev().find(|f| f.0 == l.character).map_or(0, |f| f.2 + l.start_ms.saturating_sub(f.2) / 2);
@@ -337,7 +337,7 @@ mod tests {
     /// AC1 (DUB-60): Find lines gives every character and line its own random UUID.
     #[test]
     fn every_character_and_line_gets_its_own_random_uuid() {
-        let words = [w(1000, 1400, "Hold"), w(1700, 2200, "course."), w(2300, 2600, "Aye,"), w(5500, 5900, "Now.")];
+        let words = [w(1000, 1400, "Hold"), w(1400, 1700, "the"), w(1700, 2200, "course."), w(2300, 2600, "Aye,"), w(2600, 3100, "captain!"), w(5500, 5900, "Now.")];
         let s = found(&words, &[t(900, 2250, 4), t(2250, 3200, 1), t(5400, 6000, 4)], &[], 10_000);
         let ids: Vec<Id> = s.characters.iter().map(|c| c.id).chain(s.lines.iter().map(|l| l.id)).collect();
         assert_eq!(ids.len(), 5);
