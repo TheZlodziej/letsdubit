@@ -24,7 +24,7 @@ describe("The host's Start recording", () => {
     const both = "Waiting for Ola and Sam to go back to the lobby";
     expect(start().disabled).toBe(true);
     expect(start().title).toBe(both);
-    expect(screen.getByRole("status").textContent).toContain(both);
+    expect(document.querySelector(".footer-status")?.textContent).toContain(both);
 
     // Sam's connection dropped: only Ola is waited for.
     act(() => d.host.emit({ players: [person(1, "Ola", { inLobby: false }), person(2, "Sam", { inLobby: false, connected: false })] }));

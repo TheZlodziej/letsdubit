@@ -52,6 +52,7 @@ const player: PlayerPort = {
   leave: () => invoke("player_leave"),
   rename: (name) => invoke("player_rename", { name }),
   setMicReady: (ready) => void invoke("player_mic", { ready }),
+  setInLobby: (here) => void invoke("player_in_lobby", { here }),
   clips: async () => (await invoke<ClipFile[]>("player_clips")).map((c) => ({ ...c, url: convertFileSrc(c.url) })),
   async result() {
     const r = await invoke<ResultFiles | null>("player_result");

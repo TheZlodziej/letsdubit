@@ -23,7 +23,7 @@ import { ResultScreen } from "./features/result/ResultScreen";
 import { JoinScreen } from "./features/join/JoinScreen";
 import { PlayScreen, type Where } from "./features/play/PlayScreen";
 import { localUrl } from "./features/local-server/address";
-import { PlayerLobby, inLobby, useMic, usePlayer } from "./features/player";
+import { PlayerLobby, inLobby, useMic, usePlayer, useTellLobby } from "./features/player";
 import { useBackNav } from "./components/useBackNav";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { UpdateDialog } from "./components/UpdateDialog";
@@ -134,6 +134,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // Leaving the party isn't the game ending (found in DUB-36: Leave the party during recording opened Result).
   const resultComing = useGameOver(inLobby(player) && isLive(player.status) && !!player.recording, inLobby(player) && isLive(player.status) && !!player.result) && player.status !== "idle";
   useEffect(() => { if (resultComing && live) setPlace("result"); }, [resultComing, live]);
+  const inGame = place === "record" || place === "dub" || place === "result";
+  useTellLobby(platform.player, !inLobby(player) || !live ? null : inGame ? false : place === "lobby" ? true : null);
 
   // The party's script, for the host's Progress page (DUB-12).
   const recordingNow = !!lobby?.recording && inSession(lobby?.status);
@@ -444,6 +446,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
   const progressNow = !joining && screen === "record" && recording;
   const recordNow = !joining && screen === "dub" && recording && port && platform.mic;
   const resultNow = !joining && screen === "result" && resultComing && port;
+  useTellLobby(port, joining ? null : !(progressNow || recordNow || resultNow));
 
   return (
     <Shell title={joining ? "Join a party" : progressNow ? "Progress" : recordNow ? "Record" : resultNow ? "Result" : lobbyTitle(view.code, view.hostName)} window={platform} onBack={nav.canBack ? nav.back : undefined} onForward={nav.next ? nav.forward : undefined}

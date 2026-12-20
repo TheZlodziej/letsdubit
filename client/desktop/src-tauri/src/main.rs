@@ -485,6 +485,11 @@ fn player_mic(state: State<AppState>, ready: bool) {
 }
 
 #[tauri::command]
+fn player_in_lobby(state: State<AppState>, here: bool) {
+    state.player.act(move |s| s.set_in_lobby(here));
+}
+
+#[tauri::command]
 fn player_view(state: State<AppState>) -> PlayerJson {
     state.player_view.lock().unwrap().clone()
 }
@@ -1256,6 +1261,7 @@ fn main() {
             player_join,
             player_leave,
             player_mic,
+            player_in_lobby,
             player_view,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_model_download, speech_model_remove, speech_model_choose, speech_model_add, speech_stop, project_stop,

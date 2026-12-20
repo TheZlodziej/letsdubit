@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 20 Dec 04:31: the next game waits for everyone (DUB-49)
+
+- "host could start another game before everyone pressed back to lobby": Start recording is off until every connected player is back in the lobby, and the status bar names who it waits for. Tests: back-in-lobby.test.tsx, core_host.rs, core_player.rs.
+
 ## 20 Dec 04:30: the host's last line (DUB-31)
 
 - "after I finish the last line, the Next line button should switch to Finish [Enter], which should either take you to the progress screen. This happens on web but not on desktop": the host's Record screen counted the players' lines too, so there was always a next one. It counts only the host's. Test: takes.test.tsx "after the host's last line the button is Finish".

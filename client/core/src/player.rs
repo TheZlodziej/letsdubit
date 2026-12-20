@@ -89,6 +89,8 @@ pub struct PlayerSession<C: Codec + Clone> {
     people: Vec<Person>,
     roles: Vec<Role>,
     mic_ready: bool,
+    /// On the lobby, not on Progress, Record or Result (DUB-49).
+    in_lobby: bool,
     attempt: usize,
     clip_store: Option<Box<dyn ClipStore + Send>>,
     result_store: Option<Box<dyn ResultStore + Send>>,
@@ -120,6 +122,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             people: Vec::new(),
             roles: Vec::new(),
             mic_ready: false,
+            in_lobby: true,
             attempt: 0,
             clip_store: None,
             result_store: None,
@@ -282,8 +285,19 @@ impl<C: Codec + Clone> PlayerSession<C> {
         if self.status == PlayerStatus::Joined { self.status_to_host() } else { vec![] }
     }
 
+    /// The player went back to the lobby, or left it for a game (DUB-49).
+    pub fn set_in_lobby(&mut self, here: bool) -> Vec<Effect> {
+        let changed = std::mem::replace(&mut self.in_lobby, here) != here;
+        if changed && self.status == PlayerStatus::Joined { self.status_to_host() } else { vec![] }
+    }
+
+    /// What the host assumes of someone who just (re)joined needs no message.
+    fn status_after_join(&self) -> Vec<Effect> {
+        if self.mic_ready || !self.in_lobby { self.status_to_host() } else { vec![] }
+    }
+
     fn status_to_host(&self) -> Vec<Effect> {
-        let msg = GameMessage::PlayerStatus { mic_ready: self.mic_ready };
+        let msg = GameMessage::PlayerStatus { mic_ready: self.mic_ready, in_lobby: self.in_lobby };
         let payload = Payload::Message(self.codec.encode(&msg)).encode();
         vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload })]
     }
@@ -323,7 +337,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                 self.status = PlayerStatus::Joined;
                 self.me = Some(peer);
                 self.attempt = 0;
-                if self.mic_ready { self.status_to_host() } else { vec![] }
+                self.status_after_join()
             }
             (PlayerStatus::Connecting, RelayFrame::Error(code)) => self.refused(code),
             // The relay still holds our old connection: wait for it to notice, then try again.
@@ -354,7 +368,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
             }
             (PlayerStatus::Joined, RelayFrame::HostBack) => {
                 self.host_away = false;
-                if self.mic_ready { self.status_to_host() } else { vec![] }
+                self.status_after_join()
             }
             (PlayerStatus::Joined | PlayerStatus::Reconnecting, RelayFrame::LobbyClosed) => self.end(EndReason::LobbyClosed),
             (PlayerStatus::Joined | PlayerStatus::Reconnecting, RelayFrame::Kicked) => self.end(EndReason::Kicked),

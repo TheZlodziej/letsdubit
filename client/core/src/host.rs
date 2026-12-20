@@ -197,7 +197,11 @@ impl<C: Codec> HostSession<C> {
 
     /// Recording starts for everyone (DUB-12).
     /// A new game forgets the last one's video (Jakub, 17 Dec 21:26).
+    /// Not while a connected player is still in the last one (DUB-49).
     pub fn start_recording(&mut self) -> Vec<Effect> {
+        if self.players.iter().any(|p| p.connected && !p.in_lobby) {
+            return vec![];
+        }
         self.recording = true;
         self.drop_result();
         // Every game starts clean (Jakub, 17 Dec 22:24); the app cleared the project's takes too.
@@ -527,9 +531,10 @@ impl<C: Codec> HostSession<C> {
                 }
                 self.pump(from)
             }
-            Some(GameMessage::PlayerStatus { mic_ready }) => match self.players.iter_mut().find(|p| p.peer == from) {
+            Some(GameMessage::PlayerStatus { mic_ready, in_lobby }) => match self.players.iter_mut().find(|p| p.peer == from) {
                 Some(p) => {
                     p.mic_ready = mic_ready;
+                    p.in_lobby = in_lobby;
                     self.broadcast()
                 }
                 None => vec![],
@@ -561,7 +566,7 @@ impl<C: Codec> Session for HostSession<C> {
                 // Mic status comes again from each player when they hear HostBack.
                 self.players = players
                     .into_iter()
-                    .map(|p| Person { peer: p.peer, name: p.name, device: p.device, connected: p.connected, mic_ready: false })
+                    .map(|p| Person { peer: p.peer, name: p.name, device: p.device, connected: p.connected, mic_ready: false, in_lobby: true })
                     .collect();
                 self.status = Status::Open;
                 self.attempt = 0;
@@ -573,7 +578,7 @@ impl<C: Codec> Session for HostSession<C> {
                 *self.rounds.entry(name.clone()).or_default() += 1;
                 self.forget_sends(peer);
                 self.players.retain(|p| p.peer != peer);
-                self.players.push(Person { peer, name, device, connected: true, mic_ready: false });
+                self.players.push(Person { peer, name, device, connected: true, mic_ready: false, in_lobby: true });
                 self.players.sort_by_key(|p| p.peer);
                 let mut fx = self.broadcast();
                 fx.extend(self.result_to(peer));
