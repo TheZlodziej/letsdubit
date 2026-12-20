@@ -26,9 +26,9 @@ const STATE = { ready: "Ready", downloading: "Downloading", none: "Not downloade
  * The models a project is made with: lines recognition and voice split, downloaded and removed together. In New
  * project: Download (progress and Stop) until they're here. In Settings and the setup wizard (`list`): what each one
  * is for, the size, and Download or Remove. Nothing is forced there: a player may only want to join a game (Jakub,
- * 20 Dec 18:01). With `onError` the screen shows what went wrong in its status bar ("" when it's over).
+ * 20 Dec 18:01), and only the wizard says so (`explain`): Settings shows the list alone (Jakub, 20 Dec 20:06). With `onError` the screen shows what went wrong in its status bar ("" when it's over).
  */
-export function SpeechModel({ speech, onReady, list, onError }: { speech: SpeechPort; onReady?: () => void; list?: boolean; onError?: (text: string) => void }) {
+export function SpeechModel({ speech, onReady, list, explain, onError }: { speech: SpeechPort; onReady?: () => void; list?: boolean; explain?: boolean; onError?: (text: string) => void }) {
   const [state, setState] = useState<SpeechModelState | null>(null);
   const [run, setRun] = useState(() => speech.running());
   const [error, setError] = useState("");
@@ -75,7 +75,7 @@ export function SpeechModel({ speech, onReady, list, onError }: { speech: Speech
       <span className="ilb" style={{ margin: 0 }}>Speech processing models</span>
       {!state ? <span className="lbl">{error ? "" : "Checking…"}</span> : list ? (
         <>
-          <span className="lbl">Required to create your own projects. You don't need them to join a game.</span>
+          {explain && <span className="lbl">Required to create your own projects. You don't need them to join a game.</span>}
           <div className="models">
             {MODELS.flatMap(([group, models]) => [
               <div key={group} className="model-group">{group}</div>,

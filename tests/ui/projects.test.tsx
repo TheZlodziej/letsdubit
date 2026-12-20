@@ -599,9 +599,10 @@ describe("Settings: the models (Jakub, 20 Dec)", () => {
     expect(await within(group).findByRole("button", { name: "Remove models" })).toBeTruthy();
   });
 
-  it("says they're only needed to make projects, and forces nothing", async () => {
+  it("shows the list alone, with no line above it about what the models are for", async () => {
     const { group } = await settings(false);
-    expect(within(group).getByText("Required to create your own projects. You don't need them to join a game.")).toBeTruthy();
+    // Jakub, 20 Dec 20:06, on "Required to create your own projects. ...": "remove this thing too". The wizard keeps it.
+    expect(within(group).queryByText(/Required to create your own projects/)).toBeNull();
     // Jakub, 20 Dec 18:36: "Remove the "Needed to make your ..." label".
     expect(within(group).queryByText(/Needed to make your/)).toBeNull();
   });

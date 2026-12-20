@@ -55,7 +55,7 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, pro
     ...(mic ? [{ title: "Audio", body: <MicField mic={mic} /> }] : []),
     { title: "Appearance", body: <ThemeField theme={theme} onTheme={pick} /> },
     ...(projects ? [{ title: "Storage", body: <FolderField projects={projects} picker={picker} note={note} /> }] : []),
-    ...(speech ? [{ title: "Models", body: <SpeechModel speech={speech} list onError={setModelErr} /> }] : []),
+    ...(speech ? [{ title: "Models", body: <SpeechModel speech={speech} list explain onError={setModelErr} /> }] : []),
   ];
   const last = at === steps.length - 1;
   const step = steps[at];
