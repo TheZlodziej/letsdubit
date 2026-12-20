@@ -11,19 +11,24 @@ const text = readFileSync(resolve(root, ".github/workflows/models-release.yml"),
 const workflow = parse(text) as any;
 const run: string = workflow.jobs.publish.steps[0].run;
 
-/** The app's model files: url and bytes, as `ModelFile` has them. */
-const files = [...core.matchAll(/url: "([^"]+)",\s+bytes: ([\d_]+)/g)].map((m) => ({ url: m[1], bytes: m[2].replaceAll("_", "") }));
+/** The app's model files: where the app gets each, where others publish it, and its size, as `ModelFile` has them. */
+const files = [...core.matchAll(/url: "([^"]+)",\s+source: "([^"]*)",\s+bytes: ([\d_]+)/g)].map((m) => ({ url: m[1], source: m[2], bytes: m[3].replaceAll("_", "") }));
 const MIRROR = "https://github.com/TheZlodziej/letsdubit/releases/download/models/";
 
 describe("Publish models", () => {
-  it("the app keeps its copy of every file on this repo's models release", () => {
-    expect(core).toContain(`pub const MIRROR: &str = "${MIRROR}";`);
+  // Jakub, 20 Dec 18:38: "I want all the models in our repo so it's self contained".
+  it("the app downloads every file from this repo's models release", () => {
+    expect(files.length).toBe(5);
+    for (const f of files) expect(f.url.startsWith(MIRROR)).toBe(true);
   });
 
-  it("copies every file the app downloads that is published elsewhere, with the size the app expects", () => {
-    const elsewhere = files.filter((f) => !f.url.startsWith(MIRROR));
+  it("copies every file that is published elsewhere, under the same name and with the size the app expects", () => {
+    const elsewhere = files.filter((f) => f.source);
     expect(elsewhere.length).toBe(4);
-    for (const f of elsewhere) expect(run).toContain(`"${f.url} ${f.bytes}"`);
+    for (const f of elsewhere) {
+      expect(run).toContain(`"${f.source} ${f.bytes}"`);
+      expect(f.url).toBe(MIRROR + f.source.split("/").pop());
+    }
     // And nothing the app doesn't ask for.
     expect([...run.matchAll(/^\s+"https:\S+ \d+"$/gm)].length).toBe(elsewhere.length);
   });

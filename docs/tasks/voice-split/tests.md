@@ -26,8 +26,7 @@ Written failing first (the functions were there with `todo!()`, the UI wasn't), 
   until they're here.
 - `tests/ui/projects.test.tsx`, `find-lines.test.tsx`, `model-progress-and-move.test.tsx`, `setup-wizard.test.tsx`:
   the model picker's tests rewritten for one set of models (no choice, no Add a model file, one Download).
-- `tests/contract/core_speech.rs`: every file comes from this repo's release, and from its source when the release
-  doesn't have it. `tests/deploy/models-release.test.ts`: the Publish models workflow copies exactly the app's files.
+- `tests/contract/core_speech.rs`: every file comes from this repo's release and nowhere else. `tests/deploy/models-release.test.ts`: the Publish models workflow copies exactly the app's files.
 
 Written with their code (they need it to compile):
 

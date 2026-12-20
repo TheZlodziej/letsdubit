@@ -63,8 +63,8 @@ stays.)
    downloaded: Jakub, 20 Dec 18:35 and 18:36), and one Download (one progress bar, Stop) or Remove for all of them. Nothing is forced there (18:01: "a
    player might just want to create join a game"); New project with Find lines waits for them and has the same
    Download.
-   Every file is fetched from this repo's `models` release first and from where it was first published second, so
-   either being away doesn't stop a download. The Publish models workflow (run by hand) copies the four files
+   Every file is fetched from this repo's `models` release and nowhere else (Jakub, 20 Dec 18:38: "I want all the
+   models in our repo so it's self contained"). The Publish models workflow (run by hand) copies the four files
    others publish onto the release; licences: Whisper for whisper.cpp MIT, pyannote segmentation 3.0 MIT, CAM++
    (3D-Speaker) Apache-2.0, UVR MDX-Net MIT with credit, MossFormer2 Apache-2.0.
 9. **A project opened without it** (removed since) still exports as before DUB-56, slider included, with two

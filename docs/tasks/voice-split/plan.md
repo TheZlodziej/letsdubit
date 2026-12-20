@@ -39,7 +39,7 @@ Decisions made without asking:
 - Character ids stay as they are (`v1`, or a generated id): they're already apart from the name, so nothing to migrate.
 - Changed (Jakub, 20 Dec 17:55 and 18:12): one set of models, required (`speech::ready` is every file), with one
   Download and one Remove; no model choice, no own model file (`STT`, `choose`, `add_own` and their commands are
-  gone). `speech::mirror`: each file from this repo's `models` release first, its source second.
+  gone). Each `ModelFile::url` is on this repo's `models` release; `source` is where the workflow copies it from.
   `.github/workflows/models-release.yml` fills the release; `tests/deploy/models-release.test.ts` keeps its list
   the same as the app's.
 - Mute works without the split files too: the original is silent over that character's speech, music included.

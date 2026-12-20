@@ -566,7 +566,7 @@ describe("Settings: the models (Jakub, 20 Dec)", () => {
 
   it("the sizes shown are the files' own, and add up to the download", async () => {
     const core = readFileSync(resolve(__dirname, "../../client/core/src/speech.rs"), "utf8");
-    const bytes = [...core.matchAll(/bytes: ([\d_]+),/g)].map((m) => Number(m[1].replaceAll("_", "")));
+    const bytes = [...core.matchAll(/^        bytes: ([\d_]+),/gm)].map((m) => Number(m[1].replaceAll("_", "")));
     const { MODELS } = await import("../../client/ui/src/features/speech/SpeechModel");
     const shown = MODELS.flatMap(([, models]) => models.map(([, , b]) => b));
     expect(shown).toEqual(bytes);

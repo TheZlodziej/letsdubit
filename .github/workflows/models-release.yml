@@ -2,7 +2,7 @@
 # (Jakub, 20 Dec 18:12). Run by hand: Actions, Publish models, Run workflow. The release is never marked Latest:
 # releases/latest/download/<file> must keep giving the desktop app.
 #
-# The files and their sizes are the ones in client/core/src/speech.rs (tests/deploy/models-release.test.ts keeps
+# The files and their sizes are the `source` and `bytes` of each ModelFile in client/core/src/speech.rs (tests/deploy/models-release.test.ts keeps
 # the two in step). mossformer2_ss_16k.onnx isn't here: nobody else publishes it, so it's uploaded by hand
 # (tools/export-mossformer2.py makes it).
 name: Publish models

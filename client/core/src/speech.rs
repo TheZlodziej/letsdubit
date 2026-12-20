@@ -12,7 +12,11 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelFile {
     pub path: &'static str,
+    /// On this repo's `models` release: the app downloads every file from there and nowhere else (Jakub, 20 Dec
+    /// 18:38: "I want all the models in our repo so it's self contained").
     pub url: &'static str,
+    /// Where others publish it, for the Publish models workflow to copy it from ("" when nobody does).
+    pub source: &'static str,
     pub bytes: u64,
     /// Set when `url` is an archive that holds `path`.
     pub archive: bool,
@@ -22,36 +26,41 @@ pub struct ModelFile {
 pub const MODEL: [ModelFile; 3] = [
     ModelFile {
         path: "ggml-large-v3-turbo-q5_0.bin",
-        url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
+        url: "https://github.com/TheZlodziej/letsdubit/releases/download/models/ggml-large-v3-turbo-q5_0.bin",
+        source: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
         bytes: 574_041_195,
         archive: false,
     },
     ModelFile {
         path: "sherpa-onnx-pyannote-segmentation-3-0/model.onnx",
-        url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2",
+        url: "https://github.com/TheZlodziej/letsdubit/releases/download/models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2",
+        source: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2",
         bytes: 6_958_444,
         archive: true,
     },
     ModelFile {
         path: "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
-        url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
+        url: "https://github.com/TheZlodziej/letsdubit/releases/download/models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
+        source: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
         bytes: 29_596_979,
         archive: false,
     },
 ];
 
 /// Splitting the original voices (DUB-56): UVR MDX-Net takes the voices from the music, MossFormer2 (exported by
-/// tools/export-mossformer2.py, kept on this repo's `models` release) takes two people talking at once apart.
+/// tools/export-mossformer2.py) takes two people talking at once apart.
 pub const SPLIT: [ModelFile; 2] = [
     ModelFile {
         path: "UVR_MDXNET_9482.onnx",
-        url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR_MDXNET_9482.onnx",
+        url: "https://github.com/TheZlodziej/letsdubit/releases/download/models/UVR_MDXNET_9482.onnx",
+        source: "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR_MDXNET_9482.onnx",
         bytes: 29_704_738,
         archive: false,
     },
     ModelFile {
         path: "mossformer2_ss_16k.onnx",
         url: "https://github.com/TheZlodziej/letsdubit/releases/download/models/mossformer2_ss_16k.onnx",
+        source: "",
         bytes: 232_495_744,
         archive: false,
     },
@@ -96,14 +105,7 @@ pub fn download_model(dl: &impl Downloader, dir: &Path, progress: &mut dyn FnMut
         let out = dir.join(f.path);
         let part = dir.join(format!("{}.part", f.url.rsplit('/').next().unwrap_or("download")));
         std::fs::create_dir_all(out.parent().unwrap_or(dir))?;
-        // From this repo's `models` release first, then from where the file was first published (Jakub, 20 Dec
-        // 18:12: "it should download all of them from our repo"): either one being away doesn't stop a download.
-        let mut fetch = |url: &str| dl.fetch(url, &part, &mut |done, _| progress(((before + done.min(f.bytes)) * 100 / total) as u8));
-        let ours = mirror(f.url);
-        match fetch(&ours) {
-            Err(e) if e.kind() != io::ErrorKind::Interrupted && ours != f.url => fetch(f.url)?,
-            got => got?,
-        }
+        dl.fetch(f.url, &part, &mut |done, _| progress(((before + done.min(f.bytes)) * 100 / total) as u8))?;
         if f.archive {
             dl.unpack(&part, dir)?;
             let _ = std::fs::remove_file(&part);
@@ -117,14 +119,6 @@ pub fn download_model(dl: &impl Downloader, dir: &Path, progress: &mut dyn FnMut
     }
     progress(100);
     Ok(())
-}
-
-/// This repo's release that keeps a copy of every model file under the name it has at its source.
-pub const MIRROR: &str = "https://github.com/TheZlodziej/letsdubit/releases/download/models/";
-
-/// Where the file of `url` is on `MIRROR`.
-pub fn mirror(url: &str) -> String {
-    format!("{MIRROR}{}", url.rsplit('/').next().unwrap_or_default())
 }
 
 fn remove_file(dir: &Path, f: &ModelFile) -> io::Result<()> {
