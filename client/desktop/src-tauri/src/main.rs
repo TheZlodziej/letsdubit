@@ -1098,6 +1098,14 @@ struct SpeechModelDto {
     missing: Vec<&'static str>,
 }
 
+/// How far one model file's download is, and all of them together (0–100).
+#[derive(serde::Serialize, Clone)]
+struct ModelProgress {
+    path: String,
+    percent: u8,
+    all: u8,
+}
+
 #[tauri::command]
 fn speech_model(state: State<AppState>) -> SpeechModelDto {
     let dir = state.models();
@@ -1106,7 +1114,7 @@ fn speech_model(state: State<AppState>) -> SpeechModelDto {
 }
 
 #[tauri::command]
-async fn speech_model_download(state: State<'_, AppState>, progress: Channel<u8>) -> Result<(), String> {
+async fn speech_model_download(state: State<'_, AppState>, progress: Channel<ModelProgress>) -> Result<(), String> {
     let (dir, stop, running) = (state.models(), state.speech_stop.clone(), state.speech_downloading.clone());
     if running.swap(true, Ordering::SeqCst) {
         return Err("The model is already downloading".into());
@@ -1114,8 +1122,18 @@ async fn speech_model_download(state: State<'_, AppState>, progress: Channel<u8>
     stop.store(false, Ordering::Relaxed);
     let done = tauri::async_runtime::spawn_blocking(move || {
         std::fs::create_dir_all(&dir)?;
-        download_model(&Http, &dir, &mut |n| {
-            let _ = progress.send(n);
+        let todo = missing(&dir);
+        let total = todo.iter().map(|f| f.bytes).sum::<u64>().max(1);
+        // How many bytes of each file are here; a message goes out when a file's percent moves.
+        let got: Mutex<std::collections::HashMap<String, u64>> = Mutex::default();
+        download_model(&Http, &dir, &|path, done| {
+            let size = todo.iter().find(|f| f.path == path).map_or(1, |f| f.bytes);
+            let mut got = got.lock().unwrap();
+            let before = got.insert(path.into(), done).unwrap_or(0);
+            if done == 0 || before * 100 / size != done * 100 / size {
+                let all = got.values().sum::<u64>() * 100 / total;
+                let _ = progress.send(ModelProgress { path: path.into(), percent: (done * 100 / size) as u8, all: all as u8 });
+            }
             !stop.load(Ordering::Relaxed)
         })
     })

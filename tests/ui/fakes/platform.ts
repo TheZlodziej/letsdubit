@@ -1,7 +1,7 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, DubbedVideo, VideosPort } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, DubbedVideo, VideosPort } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -266,21 +266,25 @@ export class FakeSpeech implements SpeechPort {
   none() { this.ready = false; }
   downloads = 0;
   stopped = 0;
-  private run: { done: () => void; fail: (e: unknown) => void; progress: Set<(p: number) => void>; percent: number; promise: Promise<void> } | null = null;
+  private run: { done: () => void; fail: (e: unknown) => void; progress: Set<(p: SpeechDownload) => void>; now: SpeechDownload; promise: Promise<void> } | null = null;
   /** The files not here while not ready (all five unless set). */
   missing: string[] | null = null;
   static FILES = ["ggml-large-v3-turbo-q5_0.bin", "sherpa-onnx-pyannote-segmentation-3-0/model.onnx", "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx", "UVR_MDXNET_9482.onnx", "mossformer2_ss_16k.onnx"];
   async model() { return { ready: this.ready, bytes: this.bytes, left: this.ready ? 0 : this.left ?? this.bytes, missing: this.ready ? [] : this.missing ?? FakeSpeech.FILES }; }
-  download(progress: (p: number) => void) {
+  download(progress: (p: SpeechDownload) => void) {
     if (this.run) { this.run.progress.add(progress); return this.run.promise; }
     this.downloads++;
     let done = () => {}, fail: (e: unknown) => void = () => {};
     const promise = new Promise<void>((res, rej) => { done = () => { this.ready = true; res(); }; fail = rej; });
-    this.run = { done, fail, progress: new Set([progress]), percent: 0, promise };
+    this.run = { done, fail, progress: new Set([progress]), now: { percent: 0, files: {} }, promise };
     return promise;
   }
-  running() { return this.run && { percent: this.run.percent }; }
-  step(percent: number) { this.run!.percent = percent; for (const p of this.run!.progress) p(percent); }
+  running() { return this.run && this.run.now; }
+  /** The download is at `percent`, with each file in `files` at its own. */
+  step(percent: number, files: Record<string, number> = {}) {
+    const now = this.run!.now = { percent, files: { ...this.run!.now.files, ...files } };
+    for (const p of this.run!.progress) p(now);
+  }
   finish() { const r = this.run!; this.run = null; r.done(); }
   fail(e: string) { const r = this.run!; this.run = null; r.fail(e); }
   stop() { this.stopped++; if (this.run) this.fail("Stopped"); }

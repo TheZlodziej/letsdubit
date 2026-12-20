@@ -443,13 +443,20 @@ export interface SpeechModelState {
   missing: string[];
 }
 
+/** How far a download of the models is (0–100): all of it, and each file it's getting, by its path in the models
+ *  folder. The files download at the same time. */
+export interface SpeechDownload {
+  percent: number;
+  files: Record<string, number>;
+}
+
 export interface SpeechPort {
   model(): Promise<SpeechModelState>;
   /** Downloads the files that are missing. Rejects with "Stopped" after stop(). While one is running, joins it
    *  instead of starting another. */
-  download(progress: (percent: number) => void): Promise<void>;
+  download(progress: (now: SpeechDownload) => void): Promise<void>;
   /** The download that is running (started from any screen), or null. */
-  running(): { percent: number } | null;
+  running(): SpeechDownload | null;
   /** Stops the download that is running. */
   stop(): void;
   /** Removes the downloaded files (they can be downloaded again); rejects with a message to show. */

@@ -5,7 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
-import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ExportStep, ResultFiles, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort } from "../../ports";
+import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechDownload, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ExportStep, ResultFiles, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort } from "../../ports";
 import { PROJECT_FILE_EXTENSION, VIDEO_EXTENSIONS } from "../../ports";
 import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice, browserJoinServer } from "../browser";
 
@@ -163,7 +163,7 @@ const windowControls: WindowPort = {
 };
 
 /** One download for the whole app: a screen opened later joins it. */
-let modelDownload: { percent: number; listeners: Set<(p: number) => void>; done: Promise<void> } | null = null;
+let modelDownload: { now: SpeechDownload; listeners: Set<(p: SpeechDownload) => void>; done: Promise<void> } | null = null;
 const speech: SpeechPort = {
   model: () => invoke("speech_model"),
   remove: () => invoke("speech_model_remove"),
@@ -172,14 +172,17 @@ const speech: SpeechPort = {
       modelDownload.listeners.add(progress);
       return modelDownload.done;
     }
-    const run = { percent: 0, listeners: new Set([progress]), done: Promise.resolve() };
-    const ch = new Channel<number>();
-    ch.onmessage = (p) => { run.percent = p; for (const l of run.listeners) l(p); };
+    const run = { now: { percent: 0, files: {} } as SpeechDownload, listeners: new Set([progress]), done: Promise.resolve() };
+    const ch = new Channel<{ path: string; percent: number; all: number }>();
+    ch.onmessage = (p) => {
+      run.now = { percent: p.all, files: { ...run.now.files, [p.path]: p.percent } };
+      for (const l of run.listeners) l(run.now);
+    };
     run.done = invoke<void>("speech_model_download", { progress: ch }).finally(() => { modelDownload = null; });
     modelDownload = run;
     return run.done;
   },
-  running: () => modelDownload && { percent: modelDownload.percent },
+  running: () => modelDownload && modelDownload.now,
   stop() { void invoke("speech_stop"); },
 };
 

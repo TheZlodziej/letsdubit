@@ -89,36 +89,60 @@ pub fn split_ready(dir: &Path) -> bool {
     SPLIT.iter().chain(&[MODEL[2]]).all(|f| dir.join(f.path).is_file())
 }
 
-/// The model files not yet in `dir`.
+/// The model files not yet in `dir`, largest first: the order they're listed in and their downloads start in
+/// (Jakub, 20 Dec 20:19: "they should be also downloaded in the same order they are displayed").
 pub fn missing(dir: &Path) -> Vec<ModelFile> {
-    files().filter(|f| !dir.join(f.path).is_file()).collect()
+    let mut all: Vec<ModelFile> = files().filter(|f| !dir.join(f.path).is_file()).collect();
+    all.sort_by(|a, b| b.bytes.cmp(&a.bytes));
+    all
 }
 
 
-/// Downloads the model files that are missing. `progress` gets 0–100 over all of it; a file
-/// only lands under its name once it's whole, so a stopped download starts again.
-pub fn download_model(dl: &impl Downloader, dir: &Path, progress: &mut dyn FnMut(u8) -> bool) -> io::Result<()> {
-    let todo = missing(dir);
-    let total: u64 = todo.iter().map(|f| f.bytes).sum::<u64>().max(1);
-    let mut before = 0;
-    for f in todo {
-        let out = dir.join(f.path);
-        let part = dir.join(format!("{}.part", f.url.rsplit('/').next().unwrap_or("download")));
-        std::fs::create_dir_all(out.parent().unwrap_or(dir))?;
-        dl.fetch(f.url, &part, &mut |done, _| progress(((before + done.min(f.bytes)) * 100 / total) as u8))?;
-        if f.archive {
-            dl.unpack(&part, dir)?;
-            let _ = std::fs::remove_file(&part);
-            if !out.is_file() {
-                return Err(io::Error::new(io::ErrorKind::InvalidData, format!("{} was not in the download", f.path)));
-            }
-        } else {
-            std::fs::rename(&part, &out)?;
+fn download_file(dl: &impl Downloader, dir: &Path, f: &ModelFile, progress: &mut dyn FnMut(u64) -> bool) -> io::Result<()> {
+    let out = dir.join(f.path);
+    let part = dir.join(format!("{}.part", f.url.rsplit('/').next().unwrap_or("download")));
+    std::fs::create_dir_all(out.parent().unwrap_or(dir))?;
+    // The last byte is only counted once the file is under its name.
+    dl.fetch(f.url, &part, &mut |done, _| progress(done.min(f.bytes - 1)))?;
+    if f.archive {
+        dl.unpack(&part, dir)?;
+        let _ = std::fs::remove_file(&part);
+        if !out.is_file() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, format!("{} was not in the download", f.path)));
         }
-        before += f.bytes;
+    } else {
+        std::fs::rename(&part, &out)?;
     }
-    progress(100);
+    progress(f.bytes);
     Ok(())
+}
+
+/// Downloads the model files that are missing, all at the same time (Jakub, 20 Dec 20:19: "why arent they
+/// downloading asynchronously???"), started largest first. `progress(path, done)` gets how many bytes of that file
+/// are here, and returns `false` to stop them all. A file only lands under its name once it's whole, so a stopped
+/// download of it starts again; one file failing stops the others, and what went wrong with it is returned.
+pub fn download_model(dl: &(impl Downloader + Sync), dir: &Path, progress: &(dyn Fn(&str, u64) -> bool + Sync)) -> io::Result<()> {
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let results: Vec<io::Result<()>> = std::thread::scope(|s| {
+        let running: Vec<_> = missing(dir)
+            .into_iter()
+            .map(|f| {
+                let stop = &stop;
+                s.spawn(move || {
+                    let r = download_file(dl, dir, &f, &mut |done| progress(f.path, done) && !stop.load(std::sync::atomic::Ordering::Relaxed));
+                    if r.is_err() {
+                        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    r
+                })
+            })
+            .collect();
+        running.into_iter().map(|t| t.join().unwrap_or_else(|_| Err(io::Error::other("the download broke")))).collect()
+    });
+    // What went wrong, rather than the "stopped" of the files that were stopped because of it.
+    let mut errors: Vec<io::Error> = results.into_iter().filter_map(Result::err).collect();
+    errors.sort_by_key(|e| e.kind() == io::ErrorKind::Interrupted);
+    errors.into_iter().next().map_or(Ok(()), Err)
 }
 
 fn remove_file(dir: &Path, f: &ModelFile) -> io::Result<()> {
@@ -310,12 +334,13 @@ mod model_tests {
     fn there_is_one_lines_model_the_largest_and_nothing_to_choose() {
         let dir = temp("one");
         assert_eq!(whisper_model(&dir), dir.join("ggml-large-v3-turbo-q5_0.bin"));
+        // Largest first, as they're listed (Jakub, 20 Dec 20:19: "downloaded in the same order they are displayed").
         assert_eq!(missing(&dir).iter().map(|f| f.path).collect::<Vec<_>>(), [
             "ggml-large-v3-turbo-q5_0.bin",
-            "sherpa-onnx-pyannote-segmentation-3-0/model.onnx",
-            "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
-            "UVR_MDXNET_9482.onnx",
             "mossformer2_ss_16k.onnx",
+            "UVR_MDXNET_9482.onnx",
+            "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
+            "sherpa-onnx-pyannote-segmentation-3-0/model.onnx",
         ]);
         assert_eq!(model_bytes(), 574_041_195 + 6_958_444 + 29_596_979 + 29_704_738 + 232_495_744);
         // A smaller model from an older version doesn't count.
@@ -335,7 +360,7 @@ mod model_tests {
             put(&dir, &f);
         }
         assert!(!ready(&dir) && !split_ready(&dir));
-        assert_eq!(missing(&dir), SPLIT.to_vec());
+        assert_eq!(missing(&dir), [SPLIT[1], SPLIT[0]]);
         put(&dir, &SPLIT[0]);
         assert!(!split_ready(&dir));
         put(&dir, &SPLIT[1]);

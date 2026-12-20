@@ -17,11 +17,7 @@ export const MODELS: [name: string, about: string, bytes: number, path: string][
   ["Pyannote Segmentation 3.0", "Finds where each person speaks.", 6_958_444, "sherpa-onnx-pyannote-segmentation-3-0/model.onnx"],
 ];
 /** What the pill on a model says (Jakub, 20 Dec 18:36: "show which one is ready"). */
-const STATE = { ready: "Ready", downloading: "Downloading", waiting: "Waiting", none: "Not downloaded" } as const;
-/** The files that were missing when a port's download began, in the order they download: the download's percent is
- *  over these, so each file's own percent comes from it. Kept here so it outlives the screen that started it. */
-const started = new WeakMap<SpeechPort, string[]>();
-const size = (path: string) => MODELS.find((m) => m[3] === path)?.[2] ?? 0;
+const STATE = { ready: "Ready", downloading: "Downloading", none: "Not downloaded" } as const;
 
 /**
  * The models a project is made with: lines recognition and voice split, downloaded and removed together. In New
@@ -39,11 +35,8 @@ export function SpeechModel({ speech, onReady, list, explain, onError }: { speec
   const download = async () => {
     setError("");
     try {
-      if (!speech.running()) {
-        setRun({ percent: 0 });
-        if (state) started.set(speech, state.missing);
-      }
-      await speech.download((percent) => setRun({ percent }));
+      if (!speech.running()) setRun({ percent: 0, files: {} });
+      await speech.download(setRun);
       onReady?.();
     } catch (e) {
       if (String(e) !== "Stopped") setError(`The download stopped: ${String(e)}. Press Download to try again.`);
@@ -66,19 +59,14 @@ export function SpeechModel({ speech, onReady, list, explain, onError }: { speec
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [speech]);
 
-  // The files download one after another, so each pill moves on its own (Jakub, 20 Dec 20:15: "I thought it would
-  // update it live (either percentage of each or update to ready once it downloads"): what's here is asked again as
-  // the download moves, the first file still missing is the one downloading, and the rest wait.
-  const percent = run?.percent;
+  // The files download at the same time and each pill shows its own percent, then Ready once its file is here
+  // (Jakub, 20 Dec 20:15: "I thought it would update it live (either percentage of each or update to ready once it
+  // downloads"; 20:19: "why arent they downloading asynchronously???"): what's here is asked again when a file is done.
+  const landed = run ? Object.values(run.files).filter((p) => p === 100).length : 0;
   useEffect(() => {
-    if (percent !== undefined) reload().catch(() => { /* keep what's shown */ });
+    if (landed) reload().catch(() => { /* keep what's shown */ });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [percent]);
-  const now = run && state ? state.missing[0] : undefined;
-  const todo = started.get(speech) ?? [];
-  const before = now ? todo.slice(0, todo.indexOf(now)).reduce((a, p) => a + size(p), 0) : 0;
-  const got = (run?.percent ?? 0) / 100 * todo.reduce((a, p) => a + size(p), 0) - before;
-  const own = now && todo.includes(now) ? `${Math.max(0, Math.min(100, Math.floor(got * 100 / size(now))))}%` : STATE.downloading;
+  }, [landed]);
 
   const progress = (
     <span style={{ display: "flex", alignItems: "center", gap: 8, flex: 1 }}>
@@ -95,14 +83,14 @@ export function SpeechModel({ speech, onReady, list, explain, onError }: { speec
         <>
           <div className="models">
             {MODELS.map(([name, about, bytes, path]) => {
-              const at = !state.missing.includes(path) ? "ready" : !run ? "none" : path === now ? "downloading" : "waiting";
+              const at = !state.missing.includes(path) || run?.files[path] === 100 ? "ready" : run ? "downloading" : "none";
               return (
                 <div key={name} className="model" data-file={name}>
                   <span className="model-text" style={{ flex: 1 }}>
                     <span className="model-name">{name}<span className="lbl mono">{mb(bytes)}</span></span>
                     <span className="lbl">{about}</span>
                   </span>
-                  <span className="pill" data-state={at}>{at === "downloading" ? own : STATE[at]}</span>
+                  <span className="pill" data-state={at}>{at === "downloading" && run ? `${run.files[path] ?? 0}%` : STATE[at]}</span>
                 </div>
               );
             })}

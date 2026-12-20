@@ -6,6 +6,7 @@ use letsdubit_core::project::{Project, ProjectState};
 use letsdubit_core::script::Script;
 use letsdubit_core::speech::{download_model, find_and_save, missing, DetectError, Hints, Step, MODEL};
 use std::cell::RefCell;
+use std::sync::Mutex;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -195,7 +196,7 @@ fn a_video_where_nobody_speaks_is_ready_with_no_lines() {
 }
 
 struct Net {
-    got: RefCell<Vec<String>>,
+    got: Mutex<Vec<String>>,
     fail: Option<&'static str>,
 }
 impl Downloader for Net {
@@ -203,7 +204,7 @@ impl Downloader for Net {
         if self.fail.is_some_and(|f| url.contains(f)) {
             return Err(io::Error::other("offline"));
         }
-        self.got.borrow_mut().push(url.into());
+        self.got.lock().unwrap().push(url.into());
         let size = MODEL.iter().chain(&letsdubit_core::speech::SPLIT).find(|f| f.url == url).unwrap().bytes;
         progress(size / 2, size);
         std::fs::write(out, b"data")
@@ -219,16 +220,27 @@ impl Downloader for Net {
 #[test]
 fn the_model_downloads_once_and_a_failed_file_is_fetched_again() {
     let dir = temp("download");
-    let net = Net { got: RefCell::new(vec![]), fail: Some("campplus") };
-    let mut seen = Vec::new();
-    assert!(download_model(&net, &dir, &mut |n| { seen.push(n); true }).is_err());
-    // The voice split files (DUB-56) come after the lines model's.
-    let split = letsdubit_core::speech::SPLIT;
-    assert_eq!(missing(&dir).iter().map(|f| f.path).collect::<Vec<_>>(), [MODEL[2].path, split[0].path, split[1].path]);
-    assert!(seen.windows(2).all(|w| w[0] <= w[1]) && !seen.is_empty());
-    let net = Net { got: RefCell::new(vec![]), fail: None };
-    download_model(&net, &dir, &mut |_| true).unwrap();
-    assert_eq!(*net.got.borrow(), [MODEL[2].url, split[0].url, split[1].url]);
+    let net = Net { got: Mutex::new(vec![]), fail: Some("campplus") };
+    let seen: Mutex<Vec<(String, u64)>> = Mutex::default();
+    let err = download_model(&net, &dir, &|path, done| { seen.lock().unwrap().push((path.into(), done)); true }).unwrap_err();
+    // What went wrong with the one file, not the "stopped" of the others.
+    assert_eq!(err.to_string(), "offline");
+    assert!(missing(&dir).iter().any(|f| f.path == MODEL[2].path));
+    // Jakub, 20 Dec 20:15: "I thought it would update it live (either percentage of each ...": each file reports its
+    // own bytes, and all of them only once it's under its name.
+    let seen = seen.into_inner().unwrap();
+    assert!(!seen.is_empty() && seen.iter().all(|(p, _)| p != MODEL[2].path));
+    for f in MODEL.iter().chain(&letsdubit_core::speech::SPLIT) {
+        assert_eq!(seen.contains(&(f.path.to_string(), f.bytes)), dir.join(f.path).is_file(), "{}", f.path);
+    }
+    let left: Vec<&str> = missing(&dir).iter().map(|f| f.url).collect();
+    let net = Net { got: Mutex::new(vec![]), fail: None };
+    download_model(&net, &dir, &|_, _| true).unwrap();
+    let mut got = net.got.lock().unwrap().clone();
+    got.sort();
+    let mut left = left;
+    left.sort();
+    assert_eq!(got, left);
     assert!(missing(&dir).is_empty());
     assert!(!dir.join("sherpa-onnx-pyannote-segmentation-3-0.tar.bz2.part").exists());
 }
@@ -237,17 +249,17 @@ fn the_model_downloads_once_and_a_failed_file_is_fetched_again() {
 #[test]
 fn every_model_file_comes_from_this_repos_release_and_nowhere_else() {
     let dir = temp("download-ours");
-    let net = Net { got: RefCell::new(vec![]), fail: None };
-    download_model(&net, &dir, &mut |_| true).unwrap();
-    let got = net.got.borrow();
+    let net = Net { got: Mutex::new(vec![]), fail: None };
+    download_model(&net, &dir, &|_, _| true).unwrap();
+    let got = net.got.lock().unwrap().clone();
     assert_eq!(got.len(), 5);
     assert!(got.iter().all(|u| u.starts_with("https://github.com/TheZlodziej/letsdubit/releases/download/models/")));
-    assert_eq!(got[1], "https://github.com/TheZlodziej/letsdubit/releases/download/models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2");
+    assert!(got.contains(&"https://github.com/TheZlodziej/letsdubit/releases/download/models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2".to_string()));
     // A file the release doesn't have is an error, not a download from somewhere else.
     let dir = temp("download-ours-missing");
-    let net = Net { got: RefCell::new(vec![]), fail: Some("UVR_MDXNET") };
-    assert!(download_model(&net, &dir, &mut |_| true).is_err());
-    assert!(net.got.borrow().iter().all(|u| u.starts_with("https://github.com/TheZlodziej/letsdubit/releases/download/models/")));
+    let net = Net { got: Mutex::new(vec![]), fail: Some("UVR_MDXNET") };
+    assert!(download_model(&net, &dir, &|_, _| true).is_err());
+    assert!(net.got.lock().unwrap().iter().all(|u| u.starts_with("https://github.com/TheZlodziej/letsdubit/releases/download/models/")));
     // Each file keeps the name it has where others publish it, so the workflow's copy is found.
     for f in MODEL.iter().chain(&letsdubit_core::speech::SPLIT).filter(|f| !f.source.is_empty()) {
         assert_eq!(f.url.rsplit('/').next(), f.source.rsplit('/').next());
