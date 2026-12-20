@@ -228,6 +228,11 @@ progress{accent-color:var(--primary);height:6px}
 .ed-name{justify-self:start;max-width:100%;padding:2px 4px;margin-left:-4px;border:0;border-radius:4px;background:transparent;font:500 13px Geist,sans-serif;text-align:left;cursor:text;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ed-name:hover{background:var(--line-soft)}
 .tl-more{height:24px;padding:0 4px;flex-shrink:0;opacity:0}
+.tl-hear{height:24px;padding:0 4px;flex-shrink:0;color:var(--muted)}
+.tl-hear[aria-pressed="true"]{color:var(--primary);background:var(--primary-tint)}
+.tl-voice{position:absolute;top:0;height:100%;pointer-events:none;color:var(--c);opacity:.55}
+.tl-block[aria-pressed="true"] .tl-voice{color:#FFFFFF;opacity:.4}
+.tl-text{position:relative}
 .tl-lane:hover .tl-more,.tl-more:focus-visible,.tl-more[aria-expanded="true"]{opacity:1}
 .tl-wave{position:absolute;top:0;color:var(--line-dim)}
 .confirm-more{display:block;margin-top:8px}

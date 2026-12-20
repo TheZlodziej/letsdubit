@@ -46,7 +46,7 @@ video; reusing it here would change the export), and hearing the background alon
 - Timeline: `Lane` blocks take an optional wave; `Wave` draws a slice. The headphones button sits in `.tl-label`.
 
 The new buttons aren't on the design canvas: they use the lane label's existing `tb` icon button and the
-`headphones` icon from the brand set (`dubparty-icons/headphones.svg`, added to `Icon`).
+`headphones` icon from the brand icon set (added to `Icon`).
 
 Gameplay test: open a project made with the voice split files, where two characters talk over each other. Each block
 shows a wave, and the two overlapping blocks show different waves. Press the headphones on one of them and play: only
