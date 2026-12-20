@@ -210,9 +210,9 @@ describe("Subtitle and waveform (Jakub, 17 Dec 01:17)", () => {
     fireEvent.click(items()[1]);
     fireEvent.click(button(/^Record/));
     tick(7); tick(10);
-    act(() => s.mic.level!(0.8));
+    act(() => s.mic.level!(0.8, 0.8));
     tick(10.2);
-    act(() => s.mic.level!(0.2));
+    act(() => s.mic.level!(0.2, 0.2));
     tick(10.4);
     // DUB-29 (Jakub, 17 Dec 03:51): bars like Original's, at rest until recorded; their height follows the mic.
     const hs = [...document.querySelectorAll('[data-track="take"] [data-live] > span')].map((b) => (b as HTMLElement).style.height);
@@ -224,7 +224,7 @@ describe("Subtitle and waveform (Jakub, 17 Dec 01:17)", () => {
     fireEvent.click(items()[1]);
     fireEvent.click(button(/^Retake/));
     tick(7); tick(10);
-    act(() => s.mic.level!(0.5));
+    act(() => s.mic.level!(0.5, 0.5));
     tick(10.2);
     expect([...document.querySelectorAll('[data-track="take"] [data-live] > span')].some((b) => parseFloat((b as HTMLElement).style.height) > 2)).toBe(true);
   });

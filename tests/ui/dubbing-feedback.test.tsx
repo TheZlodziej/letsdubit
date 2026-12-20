@@ -87,7 +87,7 @@ describe("Dubbing tracks (DUB-29, 03:51)", () => {
     let take = bars("take");
     expect(take).toHaveLength(160);
     expect(take.every((b) => h(b) === 2)).toBe(true);
-    act(() => mic.level!(0.8));
+    act(() => mic.level!(0.8, 0.8));
     tick(10.3);
     take = bars("take");
     expect(h(take[80])).toBeGreaterThan(20);

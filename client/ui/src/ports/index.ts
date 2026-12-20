@@ -185,8 +185,9 @@ export interface MicDevice {
 }
 
 export interface MicPort {
-  /** Opens a mic (null: the default one) and reports its level, 0 to 1, until close. */
-  open(deviceId: string | null, onLevel: (level: number) => void): Promise<MicState>;
+  /** Opens a mic (null: the default one) and reports its level, 0 to 1, until close. `peak` is the loudest sample
+   * since the last report, 0 to 1: what a take's waveform shows, so the live one matches it (Jakub, 20 Dec). */
+  open(deviceId: string | null, onLevel: (level: number, peak: number) => void): Promise<MicState>;
   /** The mics there are; labels only once allowed. */
   devices(): Promise<MicDevice[]>;
   close(): void;
