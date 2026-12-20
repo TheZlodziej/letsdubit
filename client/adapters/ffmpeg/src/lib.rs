@@ -78,6 +78,12 @@ pub fn end_with_app() -> io::Result<()> {
     }
 }
 
+/// While `on`, programs the app starts keep running after it closes: an update's installer must (DUB-37).
+/// Those started before still end with the app.
+pub fn let_new_programs_outlive_app(_on: bool) -> io::Result<()> {
+    Ok(())
+}
+
 #[cfg(windows)]
 mod job {
     use std::ffi::c_void;
@@ -489,6 +495,51 @@ mod tests {
             let _ = Command::new("taskkill").args(["/F", "/PID", &pid]).output();
         }
         assert!(!survived, "the program the app started kept running after it closed");
+    }
+
+    /// Regression, Jakub, 20 Dec 03:37: "the update downloaded and crashed". The app closes for its installer,
+    /// and its job then ended the installer too. Opened like the updater does (ShellExecuteW); what ran before
+    /// must still end, as it would keep the app's files in use.
+    #[cfg(windows)]
+    #[test]
+    fn an_updates_installer_outlives_the_app_and_the_rest_does_not() {
+        use std::time::Duration;
+        #[link(name = "shell32")]
+        unsafe extern "system" {
+            fn ShellExecuteW(window: *const u8, verb: *const u16, file: *const u16, args: *const u16, dir: *const u16, show: i32) -> isize;
+        }
+        let dir = std::env::temp_dir().join("letsdubit-outlive");
+        let (before, installer) = (dir.join("letsdubit-before.exe"), dir.join("letsdubit-installer.exe"));
+        if std::env::var_os("LETSDUBIT_JOB_CHILD").is_some() {
+            end_with_app().unwrap();
+            Command::new(&before).args(["-n", "60", "127.0.0.1"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+            let_new_programs_outlive_app(true).unwrap();
+            let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+            let none = std::ptr::null();
+            // SAFETY: zero-ended strings that live through the call.
+            let opened = unsafe { ShellExecuteW(std::ptr::null(), wide("open").as_ptr(), wide(installer.to_str().unwrap()).as_ptr(), wide("-n 60 127.0.0.1").as_ptr(), none, 0) };
+            assert!(opened > 32);
+            std::process::exit(0);
+        }
+        std::fs::create_dir_all(&dir).unwrap();
+        let ping = Path::new(&std::env::var("SystemRoot").unwrap()).join("System32\\ping.exe");
+        std::fs::copy(&ping, &before).unwrap();
+        std::fs::copy(&ping, &installer).unwrap();
+        let done = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::an_updates_installer_outlives_the_app_and_the_rest_does_not", "--test-threads=1"])
+            .env("LETSDUBIT_JOB_CHILD", "1")
+            .stdout(Stdio::null())
+            .status()
+            .unwrap();
+        std::thread::sleep(Duration::from_secs(1));
+        let l = Command::new("tasklist").args(["/NH", "/FO", "CSV"]).output().unwrap();
+        let running = String::from_utf8_lossy(&l.stdout).to_string();
+        for name in ["letsdubit-before.exe", "letsdubit-installer.exe"] {
+            let _ = Command::new("taskkill").args(["/F", "/IM", name]).output();
+        }
+        assert!(done.success());
+        assert!(running.contains("letsdubit-installer.exe"), "the installer ended with the app");
+        assert!(!running.contains("letsdubit-before.exe"), "a program from before the update kept running");
     }
 
     /// Needs FFmpeg on PATH (as in development); skipped otherwise.
