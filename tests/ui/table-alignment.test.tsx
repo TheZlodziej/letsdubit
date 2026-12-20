@@ -14,7 +14,7 @@ const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.
 
 // What each column holds, by its header. Columns with no header (buttons) aren't checked.
 const KIND: Record<string, "num" | "text" | "mid"> = {
-  "#": "num", Characters: "num", Lines: "num", Kept: "num",
+  "#": "num", Characters: "num", Size: "num", Lines: "num", Kept: "num",
   Name: "text", Cast: "text", Character: "text", Player: "text", "Played by": "text", Text: "text",
   Length: "mid", Edited: "mid", Saved: "mid", In: "mid", Colour: "mid", Status: "mid", "Clips sent": "mid", "Connected for": "mid",
 };

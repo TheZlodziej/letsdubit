@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
-import { edited, length } from "../../client/ui/src/features/projects/format";
+import { dateTime, length } from "../../client/ui/src/features/projects/format";
 import { desktop, FakeMic, FakeTakes } from "./fakes/platform";
 import type { Project } from "../../client/ui/src/ports";
 import { choose, optionsOf } from "./fakes/select";
@@ -48,10 +48,12 @@ describe("Projects tab (DUB-6)", () => {
     const d = await projects();
     await newProject();
     await screen.findByText("space-pirates-ep4");
-    act(() => void d.projects.update("p1", { state: "ready", percent: null, lengthMs: 1_325_000, editedMs: Date.now() }));
+    const at = Date.now();
+    act(() => void d.projects.update("p1", { state: "ready", percent: null, lengthMs: 1_325_000, editedMs: at }));
     const r = row("space-pirates-ep4");
     expect(within(r).getByText("22:05")).toBeTruthy();
-    expect(within(r).getByText("Just now")).toBeTruthy();
+    // The date as Dubbed videos shows it (DUB-51).
+    expect(within(r).getByText(dateTime(at))).toBeTruthy();
     expect(within(r).getByRole("button", { name: "Edit space-pirates-ep4" })).toBeTruthy();
     fireEvent.contextMenu(r);
     fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
@@ -383,13 +385,9 @@ describe("formats", () => {
   it("length", () => {
     expect([length(0), length(192_000), length(1_325_000), length(3_725_000), length(null)]).toEqual(["0:00", "3:12", "22:05", "1:02:05", ""]);
   });
-  it("edited", () => {
-    expect(edited(NOW - 10_000, NOW)).toBe("Just now");
-    expect(edited(NOW - 5 * 60_000, NOW)).toBe("5 min ago");
-    expect(edited(NOW - 3 * 3_600_000, NOW)).toBe("Today");
-    expect(edited(NOW - 86_400_000, NOW)).toBe("Yesterday");
-    expect(edited(new Date(2026, 11, 2, 9).getTime(), NOW)).toBe("Dec 2");
-    expect(edited(new Date(2025, 10, 28, 9).getTime(), NOW)).toBe("Nov 28, 2025");
+  it("edited: the same date and time as Dubbed videos (DUB-51)", () => {
+    expect(dateTime(NOW - 10_000)).toBe("14 Dec 2026, 14:59");
+    expect(dateTime(new Date(2025, 10, 28, 9, 5).getTime())).toBe("28 Nov 2025, 09:05");
   });
   it("the progress bar uses the primary colour", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
