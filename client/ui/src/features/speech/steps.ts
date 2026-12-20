@@ -6,6 +6,9 @@ export const STEPS: [FindStep, string][] = [
   ["words", "Writing down what is said"],
   ["voices", "Telling the voices apart"],
   ["group", "Grouping lines into characters"],
+  // The same words as Export's steps (DUB-56).
+  ["split", "Splitting voices from music"],
+  ["takes", "Saving each voice"],
 ];
 export const stepName = (s: FindStep | null | undefined) => STEPS.find(([k]) => k === s)?.[1] ?? "Finding lines";
 

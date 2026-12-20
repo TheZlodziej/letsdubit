@@ -13,11 +13,12 @@ Written failing first (the functions were there with `todo!()`, the UI wasn't), 
 - `tests/contract/core_original.rs` (fake tools): the sound is split once and the whole sound isn't kept; every
   line gets its own take in the project; lines spoken at once each get their own voice; voices that can't be told
   apart are shared; takes are made again only for lines that changed; the dubbed video's voices leave out the takes
-  that don't stay, and sound as the original did when all stay.
+  that don't stay, and sound as the original did when all stay; preparing splits and makes the takes once, and
+  again only after an edit (merged characters get their takes as the kept character).
 - `tests/contract/core_speech.rs`: finding lines saves where each is spoken.
 - `tests/ui/voice-split.test.tsx`: Export lists the characters with Mute / Unmute, starts from the saved choice, sends
   the muted ones; no slider once the voices are split, the slider without the models (and where to get them);
-  "Splitting voices from music"; Settings offers the voice split files still missing.
+  "Splitting voices from music", on Export and in a new project's row; Settings offers the voice split files still missing.
 
 Written with their code (they need it to compile):
 

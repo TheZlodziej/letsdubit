@@ -18,6 +18,8 @@
 - `original::pick(keep, a, b) -> Pick { A, B, Neither, Unsure }`: which split voice is the character's, by cosine
   similarity. `original::share(first, second) -> (Part, Part)`: what each of the two lines gets (`A`, `B`, `Both`,
   `Half`, `Nothing`); unsure on both sides is half each.
+- `original::prepare(store, media, separator, speakers, id, script, speech, progress(Stage, percent))`: `split`, then
+  `make_takes` when `takes_made` says no. Run after lines are found, after the script is saved and before Export.
 - `original::bed(store, id, stays, out)`: the voices of the dubbed video: what is said in no line, plus the original
   take of each line that stays, with 5 ms fades.
 - `export::plan(script, takes, who, speech, muted)`: muted characters' takes are left out; `originals` places each

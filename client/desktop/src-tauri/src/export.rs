@@ -162,18 +162,71 @@ fn voice_folders(plan: &Plan, split: bool) -> Vec<String> {
     voices
 }
 
-/// The dubbed video's voices from the project's original takes (DUB-56), written to `bed.wav`: splits the sound and
-/// makes the takes first when the project doesn't have them yet.
-fn voices_bed(app: &AppHandle, j: &Job, id: &str) -> std::io::Result<PathBuf> {
-    let step = |name: &'static str| move |percent: u8| {
-        let _ = app.emit("export-step", (name, percent));
-    };
-    let separation = Separation::new(uvr_model(&j.models), speakers_model(&j.models));
-    original::split(&j.store, &ffmpeg(), &separation, id, &mut step("split"))?;
-    if !original::takes_made(&j.store, id, &j.script, &j.speech) {
-        let prints = Diarization::new(segmentation_model(&j.models), voice_model(&j.models));
-        original::make_takes(&j.store, &ffmpeg(), &separation, &prints, id, &j.script, &j.speech, &mut step("voices"))?;
+/// One at a time: making the original takes and anything that reads or drops them.
+static VOICES: Mutex<()> = Mutex::new(());
+/// The projects waiting for `queue_voices`.
+static QUEUED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Held while the project's split sound and original takes are made, read or dropped.
+pub fn voices_busy() -> std::sync::MutexGuard<'static, ()> {
+    VOICES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn prepare(store: &ProjectFolder, models: &Path, id: &str, script: &Script, progress: &mut dyn FnMut(original::Stage, u8)) -> std::io::Result<()> {
+    let speech = original::load(store, id);
+    // Nothing to do is found out before the models are loaded: this runs each time the lines are opened.
+    if original::is_split(store, id) && original::takes_made(store, id, script, &speech) {
+        return Ok(());
     }
+    let separation = Separation::new(uvr_model(models), speakers_model(models));
+    let prints = Diarization::new(segmentation_model(models), voice_model(models));
+    original::prepare(store, &ffmpeg(), &separation, &prints, id, script, &speech, progress)
+}
+
+/// Splits the project's sound and saves each line's original voice in it, or brings them up to date (DUB-56).
+/// Does nothing without the voice split files: Export does it once they're here.
+pub fn prepare_voices(store: &ProjectFolder, models: &Path, id: &str, progress: &mut dyn FnMut(original::Stage, u8)) -> std::io::Result<()> {
+    if !split_ready(models) {
+        return Ok(());
+    }
+    let _busy = voices_busy();
+    prepare(store, models, id, &store.load_script(id)?, progress)
+}
+
+/// The same in the background, after the lines are opened or saved (Jakub, 20 Dec 17:36: the takes follow the
+/// edits). Saves that come while one waits are covered by it: it reads the lines when it starts.
+pub fn queue_voices(store: ProjectFolder, models: PathBuf, id: String) {
+    if !split_ready(&models) {
+        return;
+    }
+    {
+        let mut queued = QUEUED.lock().unwrap_or_else(|e| e.into_inner());
+        if queued.contains(&id) {
+            return;
+        }
+        queued.push(id.clone());
+    }
+    std::thread::spawn(move || {
+        let _busy = voices_busy();
+        QUEUED.lock().unwrap_or_else(|e| e.into_inner()).retain(|q| *q != id);
+        if let Ok(script) = store.load_script(&id) {
+            // Export makes them if this fails.
+            let _ = prepare(&store, &models, &id, &script, &mut |_, _| {});
+        }
+    });
+}
+
+/// The dubbed video's voices from the project's original takes (DUB-56), written to `bed.wav`: splits the sound and
+/// makes the takes first when the project doesn't have them yet, or the lines changed since.
+fn voices_bed(app: &AppHandle, j: &Job, id: &str) -> std::io::Result<PathBuf> {
+    let _busy = voices_busy();
+    prepare(&j.store, &j.models, id, &j.script, &mut |stage, percent| {
+        let name = match stage {
+            original::Stage::Split => "split",
+            original::Stage::Takes => "voices",
+        };
+        let _ = app.emit("export-step", (name, percent));
+    })?;
     let bed = j.store.cache_path(id, "bed.part.wav");
     original::bed(&j.store, id, &|line| j.plan.originals.iter().any(|o| o.line == line), &bed)?;
     Ok(bed)

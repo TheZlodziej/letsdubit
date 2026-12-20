@@ -1,7 +1,7 @@
 //! DUB-56: the original sound split into voices and background, and overlapping voices told apart, with fake tools.
 
 use letsdubit_core::detect::Turn;
-use letsdubit_core::original::{bed, make_takes, split, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
+use letsdubit_core::original::{bed, make_takes, prepare, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
@@ -245,4 +245,44 @@ fn where_only_the_other_character_is_heard_a_line_gets_nothing() {
     let all = takes(&disk, "p");
     assert!(near(level(&all[0].file, 1_750), 0.0), "v: nothing");
     assert!(near(level(&all[1].file, 250), 0.5), "b: the voice heard");
+}
+
+// Jakub, 20 Dec 17:36: "Can we not split them on project creation so you can edit/combine them too?"
+#[test]
+fn preparing_splits_and_makes_the_takes_once_and_again_only_after_an_edit() {
+    let dir = temp("prepare");
+    std::fs::write(dir.join("proxy.mp4"), b"video").unwrap();
+    let (store, models) = (Disk(dir.clone()), Models::default());
+    let mut seen = Vec::new();
+    // The fake split writes placeholders, so the takes can't be cut from them: the split itself is what's checked.
+    let first = prepare(&store, &Ffmpeg::default(), &models, &told_apart(), "p", &script(), &speech(), &mut |stage, _| seen.push(stage));
+    assert!(first.is_err(), "the fake voices aren't a WAV");
+    assert_eq!(*models.voices.borrow(), 1);
+    assert!(seen.contains(&Stage::Split) && !seen.contains(&Stage::Takes));
+
+    let (dir, store) = split_project("prepare-takes");
+    std::fs::write(dir.join(BACKGROUND_FILE), b"b").unwrap();
+    let models = Models::default();
+    let mut seen = Vec::new();
+    prepare(&store, &Ffmpeg::default(), &models, &told_apart(), "p", &script(), &speech(), &mut |stage, _| seen.push(stage)).unwrap();
+    assert!(seen.contains(&Stage::Takes));
+    assert_eq!(*models.voices.borrow(), 0, "split already");
+    assert!(takes_made(&store, "p", &script(), &speech()));
+    assert_eq!(models.spans.borrow().len(), 1);
+
+    // Nothing changed: nothing is made again.
+    let mut seen = Vec::new();
+    prepare(&store, &Ffmpeg::default(), &models, &told_apart(), "p", &script(), &speech(), &mut |stage, _| seen.push(stage)).unwrap();
+    assert!(!seen.contains(&Stage::Takes));
+
+    // The two characters merged into one (the editor's Merge): their takes are made again, as that character's.
+    let mut merged = script();
+    merged.characters.truncate(1);
+    for l in &mut merged.lines {
+        l.character = Some("v".into());
+    }
+    assert!(!takes_made(&store, "p", &merged, &speech()));
+    prepare(&store, &Ffmpeg::default(), &models, &told_apart(), "p", &merged, &speech(), &mut |_, _| {}).unwrap();
+    assert!(takes(&store, "p").iter().all(|t| t.character == "v"));
+    assert_eq!(models.spans.borrow().len(), 1, "one character speaking twice at once isn't split again");
 }

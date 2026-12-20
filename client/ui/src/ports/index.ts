@@ -416,8 +416,8 @@ export const PROJECT_FILE_EXTENSION = "dubit";
 /** Extensions New project takes (the system picker's filter, and drops). */
 export const VIDEO_EXTENSIONS = ["mp4", "mov", "mkv", "webm", "avi", "m4v"];
 
-/** The steps of Find lines, in order. */
-export type FindStep = "sound" | "words" | "voices" | "group";
+/** The steps of Find lines, in order; the last two save each voice in the project (DUB-56) when the voice split files are here. */
+export type FindStep = "sound" | "words" | "voices" | "group" | "split" | "takes";
 export interface FindHints {
   /** Exactly this many characters; null detects them. */
   characters: number | null;

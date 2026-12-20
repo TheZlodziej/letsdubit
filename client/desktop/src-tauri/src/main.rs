@@ -588,7 +588,12 @@ async fn project_waveform_bytes(state: State<'_, AppState>, id: String) -> Resul
 /// The project's characters and lines.
 #[tauri::command]
 fn project_script(state: State<AppState>, id: String) -> Result<ScriptDto, String> {
-    state.store().load_script(&id).map(|s| ScriptDto::from(&s)).map_err(|e| format!("Can't read the lines: {e}"))
+    let script = state.store().load_script(&id).map_err(|e| format!("Can't read the lines: {e}"))?;
+    // A project from before DUB-56 gets its voices split when its lines are opened.
+    if !state.importing.lock().unwrap().contains(&id) {
+        export::queue_voices(state.store(), state.models(), id);
+    }
+    Ok(ScriptDto::from(&script))
 }
 
 #[tauri::command]
@@ -598,7 +603,11 @@ fn project_script_save(state: State<AppState>, id: String, script: ScriptDto) ->
     }
     let script = Script::from(script);
     match save_script(&state.store(), &SystemClock, &id, &script) {
-        Ok(s) => Ok(ScriptDto::from(&s)),
+        Ok(s) => {
+            // Merged characters and changed lines take their original voices with them (DUB-56).
+            export::queue_voices(state.store(), state.models(), id);
+            Ok(ScriptDto::from(&s))
+        }
         Err(SaveScriptError::Script(e)) => Err(script_message(e, &script)),
         Err(SaveScriptError::Gone) => Err("That project is gone".into()),
         Err(SaveScriptError::NotReady) => Err("Save once the playback copy is made".into()),
@@ -756,7 +765,24 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
                     go_on()
                 });
                 match found {
-                    Ok(p) => p,
+                    Ok(p) => {
+                        // The voices are split and saved in the project right away (Jakub, 20 Dec 17:36). Export
+                        // does it if this fails, or once the voice split files are downloaded.
+                        if !hints.skip && go_on() {
+                            let mut last = None;
+                            let _ = export::prepare_voices(&store, &models, &p.id, &mut |stage, n| {
+                                if last != Some((stage, n)) {
+                                    last = Some((stage, n));
+                                    let step = match stage {
+                                        letsdubit_core::original::Stage::Split => "split",
+                                        letsdubit_core::original::Stage::Takes => "takes",
+                                    };
+                                    let _ = app.emit("project", ProjectDto::new(&finding, Some(n)).with_step(step));
+                                }
+                            });
+                        }
+                        p
+                    }
                     Err(e) => {
                         error = Some(detect_message(e));
                         Project { state: ProjectState::Unfinished, ..p }
@@ -878,17 +904,22 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
     let copying = Project { state: ProjectState::Copying, ..p.clone() };
     state.importing.lock().unwrap().push(id.clone());
     let importing = state.importing.clone();
+    let models = state.models();
     let parts: Vec<(u64, u64)> = parts.into_iter().map(|[a, b]| (a, b)).collect();
     let row = ProjectDto::new(&copying, Some(0));
     std::thread::spawn(move || {
         let mut last = None;
+        // Not while the old sound's voices are being saved: they'd outlive the cut.
+        let busy = export::voices_busy();
         let done = recut(&store, &ffmpeg(), &SystemClock, &id, &parts, &mut |n| {
             if last != Some(n) {
                 last = Some(n);
                 let _ = app.emit("project", ProjectDto::new(&copying, Some(n)));
             }
         });
+        drop(busy);
         importing.lock().unwrap().retain(|r| *r != id);
+        let cut = done.is_ok();
         let (p, error) = match done {
             Ok(p) => (p, None),
             Err(e) => (p, Some(match e {
@@ -905,6 +936,10 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
             out = out.with_counts(&s);
         }
         let _ = app.emit("project", out);
+        // The cut video's voices are split and saved again (DUB-56).
+        if cut {
+            export::queue_voices(store, models, id);
+        }
     });
     Ok(row)
 }

@@ -19,15 +19,25 @@ Jakub, 20 Dec 16:15: "i'd rather all the voices are stored separately and It wou
 project". So the original voice is a take like any other, kept in the project: every line has its character's own
 voice from the original as a file, and each line is heard either as a player's recording or as that file.
 
-1. **Voices and background.** The original sound is split once into Voices (speech) and Background (music, effects),
-   on the project's first Export ("Splitting voices from music" is the first step of its progress) and kept in the
-   project folder. They're made again after the video is cut (`project_recut`).
+Jakub, 20 Dec 17:36: "Can we not split them on project creation so you can edit/combine them too? ... when you merge
+voices, etc. it also merges their voice waves". So the split is part of making the project, and the takes follow the
+lines. (Characters already have an id apart from their name, and lines, takes and Mute point at the id, so that
+stays.)
+
+1. **Voices and background.** The original sound is split once into Voices (speech) and Background (music, effects)
+   when the project is made, right after its lines are found ("Splitting voices from music" in the project's row),
+   and kept in the project folder. They're made again after the video is cut (`project_recut`).
 2. **Where each character really speaks.** Found lines are a second longer each side since DUB-29. Finding lines now
    also saves each line's speech span (before that second is added). Lines without one (older projects, lines made by
    hand) count as speech from start to end.
-3. **One original take per line, in the project.** After the split, Export saves every line's original voice as its
-   own file in the project's `original/` folder ("Saving each voice"), over the line's speech span, with a list of
-   which file is which line and character. They're made again only for lines whose time or character changed.
+3. **One original take per line, in the project.** After the split, every line's original voice is saved as its own
+   file in the project's `original/` folder ("Saving each voice"), over the line's speech span, with a list of which
+   file is which line and character.
+   **The takes follow the edits.** Each time the lines are saved (merging characters, merging, cutting, moving or
+   reassigning lines) the takes are made again in the background, so a merged character has both characters' voices
+   and a merged line one take. Overlaps split before aren't split again. Export checks once more and waits for it.
+   A project from before this, or one made without the voice split files, gets its split and takes when its lines
+   are next opened, or at Export.
 4. **A take holds one character.** Where two lines are spoken at once (200 ms or more), that stretch is split into
    two speakers and each line's take gets the voice that matches its character's voice print (taken from where that
    character speaks alone). When the two can't be told apart (prints too alike, or neither character ever speaks
@@ -71,8 +81,8 @@ voice from the original as a file, and each line is heard either as a player's r
 
 - Separation leaves artefacts on film sound. The kept voice in an overlap is 16 kHz and may sound thinner than around it.
 - Three or more voices at once: only the two loudest are split; the rest stays in whichever speaker it lands in.
-- Splitting adds time: about a third of the video's length once per project, plus four times the length of each
-  overlap on every Export that has one.
+- Splitting adds time to making a project: about a third of the video's length, plus four times the length of each
+  overlap (once per overlap). Stop doesn't interrupt it: the lines are found by then and the project is ready after.
 
 Gameplay test: a project where a character on Original voice talks over a dubbed one. Export: the Original voice
 character is heard whole over the take, the dubbed character's original isn't heard at all, the music carries on under

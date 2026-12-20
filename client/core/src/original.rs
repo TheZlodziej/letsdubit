@@ -242,6 +242,33 @@ pub fn share(first: Option<Pick>, second: Option<Pick>) -> (Part, Part) {
     }
 }
 
+/// What `prepare` is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    Split,
+    Takes,
+}
+
+/// Brings the project's original takes up to date: splits the sound if it isn't yet, and makes the takes again when
+/// a line or its character changed. Runs when lines are found, when the script is saved and before Export.
+#[allow(clippy::too_many_arguments)]
+pub fn prepare(
+    store: &impl ProjectStore,
+    media: &impl Media,
+    separator: &impl Separator,
+    speakers: &impl Speakers,
+    id: &str,
+    script: &Script,
+    speech: &Speech,
+    progress: &mut dyn FnMut(Stage, u8),
+) -> io::Result<()> {
+    split(store, media, separator, id, &mut |n| progress(Stage::Split, n))?;
+    if !takes_made(store, id, script, speech) {
+        make_takes(store, media, separator, speakers, id, script, speech, &mut |n| progress(Stage::Takes, n))?;
+    }
+    Ok(())
+}
+
 /// 0 to 1 across `len` samples, rising and falling over `fade` samples at the ends.
 fn ramp(i: usize, len: usize, fade: usize) -> f32 {
     let edge = i.min(len - 1 - i);

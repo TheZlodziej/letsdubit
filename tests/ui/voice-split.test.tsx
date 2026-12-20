@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ExportScreen } from "../../client/ui/src/features/export/ExportScreen";
 import { SpeechModel } from "../../client/ui/src/features/speech/SpeechModel";
+import { stepName } from "../../client/ui/src/features/speech/steps";
 import { FakeExport, FakePicker, FakeSpeech } from "./fakes/platform";
 
 function open(change?: (e: FakeExport) => void) {
@@ -87,5 +88,11 @@ describe("Mute single voices (DUB-56)", () => {
     render(<SpeechModel speech={new FakeSpeech()} list />);
     await screen.findByRole("radiogroup");
     expect(screen.queryByText(/voice split files/)).toBeNull();
+  });
+
+  // Jakub, 20 Dec 17:36: "Can we not split them on project creation".
+  it("a new project says it is splitting and saving the voices, in Export's words", () => {
+    expect(stepName("split")).toBe("Splitting voices from music");
+    expect(stepName("takes")).toBe("Saving each voice");
   });
 });

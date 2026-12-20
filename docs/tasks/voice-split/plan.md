@@ -16,6 +16,8 @@ background, the original takes that stay and the recorded takes; Export lists ch
 | client/adapters/project-folder | `muted` in `letsdubit.json`; a cut video drops `voices.wav`, `background.wav`, `voices16.wav`, `speech.txt` and `original/`; a packed project leaves out half-made files |
 | client/desktop/src-tauri/src/export.rs | with the split files: `original::split`, `make_takes`, `bed`, `mix_split`, and the original takes go into `voices/`; without: as now with the new ducks. `export_info` gains `characters` and `split`; options gain `muted` (saved); an `export-step` event |
 | client/ui ports, tauri adapter | `ExportInfo.characters`, `.split`; `ExportOptions.muted`; `run(..., onStep)` |
+| client/desktop/src-tauri/src/main.rs | after Find lines: `prepare_voices` with the steps `split` and `takes`; `project_script`, `project_script_save` and `project_recut` queue it |
+| client/ui/src/features/speech/steps.ts | the two new steps' names |
 | client/ui/src/features/export | Voices list with Mute / Unmute (the editor's icon button); slider only without the split; step labels |
 | client/ui/src/features/speech, desktop `speech_model` | Settings: a line with Download for the voice split files still missing |
 | tools/export-mossformer2.py | makes `mossformer2_ss_16k.onnx` from the published weights (run once, by hand) |
@@ -30,9 +32,10 @@ Commit order: 1. core (plan, original) 2. ffmpeg and project-folder 3. sherpa ad
 Decisions made without asking:
 - Changed after G2 (Jakub, 20 Dec 16:15): the original voices are stored as takes in the project, one file per line
   in `original/`, each holding only its character. Export builds the sound from them.
-- They're made on Export, not when lines are found, and Record and Progress still show Original voice as before.
-- The split is made on the first Export, not when lines are found: finding lines stays as fast as it is, and works
-  without the new files.
+- Changed again (Jakub, 20 Dec 17:36): they're made when the project is made, right after its lines are found, and
+  again in the background each time the lines are saved or opened (`export::queue_voices`, one at a time, behind
+  the same lock as Export and cutting the video). Record and Progress still show Original voice as before.
+- Character ids stay as they are (`v1`, or a generated id): they're already apart from the name, so nothing to migrate.
 - The split files download with the chosen lines model (Settings shows what's left), not as a row of their own.
 - Mute works without the split files too: the original is silent over that character's speech, music included.
 - Where two voices can't be told apart, both lines' takes get the stretch at half level, so nothing is lost while
