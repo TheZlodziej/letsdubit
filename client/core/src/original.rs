@@ -196,8 +196,11 @@ fn take_file(store: &impl ProjectStore, id: &str, n: usize) -> PathBuf {
 /// An original take's loudness, `project::WAVEFORM_PER_SECOND` bytes a second, its channels mixed down (DUB-57:
 /// each line's own voice drawn in the editor).
 pub fn wave(take: &OriginalTake) -> io::Result<Vec<u8>> {
-    let _ = take;
-    todo!()
+    let (channels, rate) = pcm16(&std::fs::read(&take.file)?)?;
+    let frames = channels.iter().map(|c| c.len()).min().unwrap_or(0);
+    let n = channels.len().max(1) as f32;
+    let mixed: Vec<f32> = (0..frames).map(|i| channels.iter().map(|c| c[i]).sum::<f32>() / n).collect();
+    Ok(crate::wav::peaks(&mixed, rate, crate::project::WAVEFORM_PER_SECOND))
 }
 
 /// The original takes the project holds, in the order they were made (`TAKES_DIR/index.txt`: one line per take,
