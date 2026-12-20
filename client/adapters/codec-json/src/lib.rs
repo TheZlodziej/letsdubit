@@ -199,7 +199,7 @@ mod tests {
             project: String::new(),
             roles: vec![],
             recording: false,
-            players: vec![Person { peer: 1, name: "Ola".into(), device: Device::Browser, connected: true, mic_ready: false }],
+            players: vec![Person { peer: 1, name: "Ola".into(), device: Device::Browser, connected: true, mic_ready: false, in_lobby: true }],
         };
         let bytes = JsonCodec.encode(&state);
         assert_eq!(
@@ -207,8 +207,12 @@ mod tests {
             r#"{"type":"lobby_state","hostName":"Jakub","players":[{"peer":1,"name":"Ola","device":"browser","connected":true,"micReady":false}]}"#
         );
         assert_eq!(JsonCodec.decode(&bytes), Some(state));
-        let status = GameMessage::PlayerStatus { mic_ready: true };
-        assert_eq!(JsonCodec.decode(&JsonCodec.encode(&status)), Some(status));
+        for in_lobby in [true, false] {
+            let status = GameMessage::PlayerStatus { mic_ready: true, in_lobby };
+            assert_eq!(JsonCodec.decode(&JsonCodec.encode(&status)), Some(status));
+        }
+        // An app from before DUB-49 doesn't say: it counts as in the lobby.
+        assert_eq!(JsonCodec.decode(br#"{"type":"player_status","micReady":true}"#), Some(GameMessage::PlayerStatus { mic_ready: true, in_lobby: true }));
     }
 
     #[test]

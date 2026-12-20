@@ -16,7 +16,7 @@ fn session(relay: &str) -> HostSession<TableCodec> {
 }
 
 fn person(peer: u32, name: &str, device: Device, connected: bool, mic_ready: bool) -> Person {
-    Person { peer, name: name.into(), device, connected, mic_ready }
+    Person { peer, name: name.into(), device, connected, mic_ready, in_lobby: true }
 }
 
 const CODE: &str = "KXR428";
@@ -172,13 +172,38 @@ fn a_player_reporting_mic_ready_shows_and_is_shared() {
     s.connected();
     s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
     s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
-    let fx = s.frame(deliver(&codec, 1, &GameMessage::PlayerStatus { mic_ready: true }));
+    let fx = s.frame(deliver(&codec, 1, &GameMessage::PlayerStatus { mic_ready: true, in_lobby: true }));
     assert!(s.view().players[0].mic_ready);
     let [Effect::Send(f)] = &fx[..] else { panic!("{fx:?}") };
     let Some((_, GameMessage::LobbyState { players, .. })) = sent_message(&codec, f) else { panic!() };
     assert!(players[0].mic_ready);
     // Garbage from a player changes nothing.
     assert_eq!(s.frame(RelayFrame::Deliver { from: 1, payload: vec![9, 9] }), vec![]);
+}
+
+/// Jakub, 20 Dec 04:31: "host could start another game before everyone pressed back to lobby" (DUB-49).
+#[test]
+fn a_game_starts_only_when_every_connected_player_is_in_the_lobby() {
+    let codec = TableCodec::default();
+    let mut s = HostSession::new("install-1".into(), "ws://x".into(), "Jakub".into(), codec.clone());
+    s.host();
+    s.connected();
+    s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+    assert!(s.view().players[0].in_lobby, "someone who just joined is in the lobby");
+    s.frame(deliver(&codec, 1, &GameMessage::PlayerStatus { mic_ready: true, in_lobby: false }));
+    assert!(!s.view().players[0].in_lobby);
+    assert_eq!(s.start_recording(), vec![]);
+    assert!(!s.view().recording);
+    s.frame(deliver(&codec, 1, &GameMessage::PlayerStatus { mic_ready: true, in_lobby: true }));
+    s.start_recording();
+    assert!(s.view().recording);
+    // Someone whose connection dropped doesn't hold the next one up.
+    s.frame(deliver(&codec, 1, &GameMessage::PlayerStatus { mic_ready: true, in_lobby: false }));
+    s.stop_recording();
+    s.frame(RelayFrame::PeerAway { peer: 1 });
+    s.start_recording();
+    assert!(s.view().recording);
 }
 
 #[test]
