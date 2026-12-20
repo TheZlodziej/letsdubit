@@ -8,13 +8,13 @@ const mb = (b: number) => `${Math.round(b / 1_000_000)} MB`;
 /** What Download gets, each with its size in bytes as `client/core/src/speech.rs` has it (Jakub, 20 Dec 18:12: only
  *  the largest lines model, and one Download for all of them; 18:35: "only 2 models are mentioned but you said there
  *  were 5. Can you mention all of them then?"). One list with no headings between them: he struck "Lines
- *  recognition" and "Voice split" out (20 Dec 20:09). */
+ *  recognition" and "Voice split" out (20 Dec 20:09). Largest first (20:11). */
 export const MODELS: [name: string, about: string, bytes: number, path: string][] = [
   ["Whisper Large v3 Turbo", "Writes down what is said, in about 100 languages.", 574_041_195, "ggml-large-v3-turbo-q5_0.bin"],
-  ["Pyannote Segmentation 3.0", "Finds where each person speaks.", 6_958_444, "sherpa-onnx-pyannote-segmentation-3-0/model.onnx"],
-  ["CAM++", "Tells whose voice it is, so lines go to the right character.", 29_596_979, "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"],
-  ["UVR MDX-Net", "Tells the voices from the music and the effects.", 29_704_738, "UVR_MDXNET_9482.onnx"],
   ["MossFormer2", "Tells two people talking at once apart, so every character has their own voice.", 232_495_744, "mossformer2_ss_16k.onnx"],
+  ["UVR MDX-Net", "Tells the voices from the music and the effects.", 29_704_738, "UVR_MDXNET_9482.onnx"],
+  ["CAM++", "Tells whose voice it is, so lines go to the right character.", 29_596_979, "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"],
+  ["Pyannote Segmentation 3.0", "Finds where each person speaks.", 6_958_444, "sherpa-onnx-pyannote-segmentation-3-0/model.onnx"],
 ];
 /** What the pill on a model says (Jakub, 20 Dec 18:36: "show which one is ready"). */
 const STATE = { ready: "Ready", downloading: "Downloading", none: "Not downloaded" } as const;

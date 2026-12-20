@@ -557,8 +557,8 @@ describe("Settings: the models (Jakub, 20 Dec)", () => {
     const { group } = await settings();
     const rows = [...group.querySelectorAll(".models > *")] as HTMLElement[];
     expect(rows.map((r) => r.querySelector(".model-name")?.textContent ?? `# ${r.textContent}`)).toEqual([
-      "Whisper Large v3 Turbo574 MB", "Pyannote Segmentation 3.07 MB", "CAM++30 MB",
-      "UVR MDX-Net30 MB", "MossFormer2232 MB",
+      // 20:11: "sort the models from largest to smallest (memory usage)".
+      "Whisper Large v3 Turbo574 MB", "MossFormer2232 MB", "UVR MDX-Net30 MB", "CAM++30 MB", "Pyannote Segmentation 3.07 MB",
       "All models are ready",
     ]);
     expect(within(group).queryByText("Lines recognition")).toBeNull();
@@ -572,7 +572,7 @@ describe("Settings: the models (Jakub, 20 Dec)", () => {
     const bytes = [...core.matchAll(/^        bytes: ([\d_]+),/gm)].map((m) => Number(m[1].replaceAll("_", "")));
     const { MODELS } = await import("../../client/ui/src/features/speech/SpeechModel");
     const shown = MODELS.map(([, , b]) => b);
-    expect(shown).toEqual(bytes);
+    expect(shown).toEqual([...bytes].sort((a, b) => b - a));
     expect(new FakeSpeech().bytes).toBe(shown.reduce((a, b) => a + b, 0));
   });
 
