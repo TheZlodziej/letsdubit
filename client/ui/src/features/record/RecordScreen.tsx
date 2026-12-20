@@ -114,6 +114,10 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const [loud, setLoud] = useState<Uint8Array | null>(null);
   const player = useRef<HTMLVideoElement>(null);
   const takeEl = useRef<HTMLAudioElement>(null);
+  // The music and the other characters without this line's character, played instead of the video's sound once the
+  // voices are split (Jakub, 20 Dec 23:11: "I'd like to not hear the original voice lines at all when I'm recording them").
+  const [others, setOthers] = useState<string | null>(null);
+  const othersEl = useRef<HTMLAudioElement>(null);
   const phaseRef = useRef<Phase>("ready");
   const frame = useRef(0);
   const recStart = useRef(0);
@@ -132,6 +136,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // The offset as last asked for, so quick presses add up before the store answers.
   const offsets = useRef<Record<string, number>>({});
 
+  const othersRef = useRef<string | null>(null);
+  othersRef.current = others;
   const go = (p: Phase) => { phaseRef.current = p; setPhase(p); };
 
   useEffect(() => {
@@ -181,6 +187,14 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const mine = all.find((t) => t.line === picked) ?? null;
   const hasTake = mine?.startMs != null;
   const c = line ? cue(line) : null;
+  const character = line?.character ?? null;
+  useEffect(() => {
+    setOthers(null);
+    if (clips || !character || !projects.without) return;
+    let live = true;
+    projects.without(project.id, character).then((u) => live && setOthers(u), () => {});
+    return () => { live = false; };
+  }, [project.id, projects, clips, character]);
 
   // The take's sound, read again after each new recording.
   useEffect(() => {
@@ -207,6 +221,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     const v = player.current;
     if (v) { v.pause(); v.volume = 1; }
     takeEl.current?.pause();
+    othersEl.current?.pause();
     takePlaying.current = false;
   }, []);
   useEffect(() => () => { halt(); }, [halt]);
@@ -256,8 +271,16 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
       mic.startRecording();
       go("rec");
     }
+    // Without the character's voice there is nothing to turn down: only Mute silences it.
+    const a = othersEl.current;
+    if (a && othersRef.current) {
+      v.volume = 0;
+      if (Math.abs(a.currentTime * 1000 - t) > 80) a.currentTime = t / 1000;
+      if (a.paused) void a.play();
+    }
+    const under = (vol: number) => { if (a && othersRef.current) a.volume = vol === 1 ? 1 : mutedRef.current ? 0 : 1; else v.volume = vol; };
     if (phaseRef.current === "rec") {
-      v.volume = mutedRef.current ? 0 : DUCK;
+      under(mutedRef.current ? 0 : DUCK);
       if (t >= c.stopMs || v.ended) return void finishTake();
     }
     if (p === "preview") {
@@ -268,7 +291,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
         void a.play();
         takePlaying.current = true;
       }
-      v.volume = mine?.startMs != null && t >= c.recordMs && t < c.stopMs ? (mutedRef.current ? 0 : DUCK) : 1;
+      under(mine?.startMs != null && t >= c.recordMs && t < c.stopMs ? (mutedRef.current ? 0 : DUCK) : 1);
       if (t >= c.stopMs + 500 || v.ended) { halt(); go("ready"); return; }
     }
     frame.current = requestAnimationFrame(loop);
@@ -483,6 +506,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
           <Splitter label="Resize video" axis="y" sign={-1} value={tracksH} min={178} max={400} onChange={setTracksH} />
           <div className="rec-under" style={{ height: tracksH }}>
           {takeUrl && <audio ref={takeEl} data-take src={takeUrl} preload="auto" />}
+          {others && <audio ref={othersEl} data-others src={others} preload="auto" />}
           <section aria-label="Tracks" className="rec-tracks">
             <div className="rec-trk" data-track="subtitles"><span className="nm">Subtitles</span><div className="ar" onPointerDown={jump}>
               {line && c && <span className="rec-sub" style={{ left: at(line.startMs), width: `${((line.endMs - line.startMs) / span) * 100}%` }}>{line.text}</span>}

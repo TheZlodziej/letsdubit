@@ -531,6 +531,29 @@ pub fn bed(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(
     std::fs::write(out, encode_pcm16(&mixed.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))
 }
 
+/// The sound without one character's voice, written to `out`: the background and every other character's original
+/// takes, for dubbing that character (Jakub, 20 Dec 23:11: "I'd like to not hear the original voice lines at all when
+/// I'm recording them"). Their voice goes over each of their lines whole, as in the dubbed video.
+pub fn without(store: &impl ProjectStore, id: &str, script: &Script, character: &str, out: &Path) -> io::Result<()> {
+    let voices = out.with_extension("voices.wav");
+    let theirs = |line: &str| script.lines.iter().any(|l| l.id == line && l.character.as_deref() == Some(character));
+    bed(store, id, script, &|line| !theirs(line), &voices)?;
+    let made = pcm16(&std::fs::read(&voices)?);
+    let _ = std::fs::remove_file(&voices);
+    let (mut mixed, rate) = made?;
+    let (background, background_rate) = pcm16(&std::fs::read(store.cache_path(id, BACKGROUND_FILE))?)?;
+    if background_rate != rate {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "the background isn't at the voices' rate"));
+    }
+    for (c, channel) in mixed.iter_mut().enumerate() {
+        let from = &background[c.min(background.len() - 1)];
+        for (x, b) in channel.iter_mut().zip(from) {
+            *x += b;
+        }
+    }
+    std::fs::write(out, encode_pcm16(&mixed.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

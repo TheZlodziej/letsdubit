@@ -197,6 +197,8 @@ export class FakeProjects implements ProjectsPort {
   voices: Record<string, OriginalVoice[]> = {};
   originalsAsked = 0;
   async originals(id: string) { this.originalsAsked++; return this.voices[id] ?? []; }
+  /** The sound without a character's voice (DUB-57): off unless a test sets it. */
+  without?: (id: string, character: string) => Promise<string | null>;
   remade: Record<string, (() => void)[]> = {};
   onOriginals(id: string, l: () => void) { (this.remade[id] ??= []).push(l); return () => { this.remade[id] = this.remade[id].filter((x) => x !== l); }; }
   progressed: Record<string, ((percent: number, step: VoicesStep) => void)[]> = {};

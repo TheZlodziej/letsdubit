@@ -127,6 +127,10 @@ const projects: ProjectsPort = {
     // The files keep their names when they're made again: the time makes the page fetch the new ones.
     return list.map(({ path, wave, ...v }) => ({ ...v, url: `${convertFileSrc(path)}?t=${t}`, wave: Uint8Array.from(wave) }));
   },
+  without: async (id, character) => {
+    const path = await invoke<string | null>("project_without", { id, character });
+    return path && `${convertFileSrc(path)}?t=${Date.now()}`;
+  },
   onVoicesProgress(id, listener) {
     const unlisten = listen<[string, VoicesStep, number]>("voices-progress", (e) => { if (e.payload[0] === id) listener(e.payload[2], e.payload[1]); });
     return () => void unlisten.then((f) => f());

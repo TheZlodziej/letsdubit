@@ -1,7 +1,7 @@
 //! DUB-56: the original sound split into voices and background, and overlapping voices told apart, with fake tools.
 
 use letsdubit_core::detect::Turn;
-use letsdubit_core::original::{bed, make_takes, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
+use letsdubit_core::original::{bed, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
@@ -225,6 +225,21 @@ fn nothing_of_a_dubbed_line_is_heard_even_outside_its_found_speech() {
     assert!(near(level(&out, 7_500), 0.0) && near(level(&out, 9_500), 0.0), "around line 3's speech, in the line");
     assert!(near(level(&out, 4_500), 0.1), "line 2 stays");
     assert!(near(level(&out, 6_500), 0.1), "said in no line: as it was");
+}
+
+/// Jakub, 20 Dec 23:11: "I'd like to not hear the original voice lines at all when I'm recording them".
+#[test]
+fn recording_a_character_plays_the_music_and_the_others_without_their_voice() {
+    let (dir, disk) = split_project("without");
+    std::fs::write(dir.join(BACKGROUND_FILE), encode_pcm16(&[&vec![0.2; 80_000], &vec![0.2; 80_000]], 8_000)).unwrap();
+    let (s, sp) = (script(), speech());
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    let out = dir.join("without.wav");
+    without(&disk, "p", &s, "v", &out).unwrap();
+    assert!(near(level(&out, 500), 0.2) && near(level(&out, 1_750), 0.2), "v's line: only the music");
+    assert!(near(level(&out, 2_750), 0.7), "both at once: the music and b (voice A)");
+    assert!(near(level(&out, 8_500), 0.3) && near(level(&out, 6_500), 0.3), "b and what is said in no line stay");
+    assert!(!dir.join("without.voices.wav").exists(), "nothing left behind");
 }
 
 #[test]

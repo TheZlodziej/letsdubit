@@ -614,6 +614,27 @@ async fn project_originals(state: State<'_, AppState>, id: String) -> Result<Vec
     .map_err(|e| e.to_string())
 }
 
+/// The sound without one character's voice, to dub them over (Jakub, 20 Dec 23:11); `None` before the project's
+/// voices are split and its original takes are made for its lines as they are.
+#[tauri::command]
+async fn project_without(state: State<'_, AppState>, id: String, character: String) -> Result<Option<String>, String> {
+    let store = state.store();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _busy = export::voices_busy();
+        let script = store.load_script(&id).map_err(|e| e.to_string())?;
+        let speech = letsdubit_core::original::load(&store, &id);
+        if !letsdubit_core::original::takes_made(&store, &id, &script, &speech) {
+            return Ok(None);
+        }
+        let name: String = character.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
+        let out = store.cache_path(&id, &format!("without-{name}.wav"));
+        letsdubit_core::original::without(&store, &id, &script, &character, &out).map_err(|e| e.to_string())?;
+        Ok(Some(out.display().to_string()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// The project's characters and lines.
 #[tauri::command]
 fn project_script(state: State<AppState>, id: String) -> Result<ScriptDto, String> {
@@ -1334,7 +1355,7 @@ fn main() {
             player_in_lobby,
             player_view,
             project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
-            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_upgrade, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, projects_folder, projects_set_folder, projects_move_folder,
+            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_upgrade, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_model_download, speech_model_remove, speech_stop, project_stop,
             takes_list, takes_clear, take_save, take_keep, take_move, take_later, take_path, take_waveform, host_end_recording
         ])
