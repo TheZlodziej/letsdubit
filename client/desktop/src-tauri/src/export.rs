@@ -195,7 +195,8 @@ pub fn prepare_voices(store: &ProjectFolder, models: &Path, id: &str, progress: 
 
 /// The same in the background, after the lines are opened or saved (Jakub, 20 Dec 17:36: the takes follow the
 /// edits). Saves that come while one waits are covered by it: it reads the lines when it starts.
-pub fn queue_voices(store: ProjectFolder, models: PathBuf, id: String) {
+/// Sends `voices` with the project's id once its takes are made again, so an open editor shows them (DUB-57).
+pub fn queue_voices(app: AppHandle, store: ProjectFolder, models: PathBuf, id: String) {
     if !split_ready(&models) {
         return;
     }
@@ -211,7 +212,9 @@ pub fn queue_voices(store: ProjectFolder, models: PathBuf, id: String) {
         QUEUED.lock().unwrap_or_else(|e| e.into_inner()).retain(|q| *q != id);
         if let Ok(script) = store.load_script(&id) {
             // Export makes them if this fails.
-            let _ = prepare(&store, &models, &id, &script, &mut |_, _| {});
+            if prepare(&store, &models, &id, &script, &mut |_, _| {}).is_ok() {
+                let _ = app.emit("voices", &id);
+            }
         }
     });
 }

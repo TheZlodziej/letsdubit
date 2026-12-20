@@ -585,6 +585,35 @@ async fn project_waveform_bytes(state: State<'_, AppState>, id: String) -> Resul
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+/// A line's original take for the editor (DUB-57): where it was cut from, its file and its loudness.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OriginalDto {
+    line: String,
+    character: String,
+    from_ms: u64,
+    to_ms: u64,
+    path: String,
+    wave: Vec<u8>,
+}
+
+/// Every original take the project holds, each with its wave; none before its voices are split.
+#[tauri::command]
+async fn project_originals(state: State<'_, AppState>, id: String) -> Result<Vec<OriginalDto>, String> {
+    let store = state.store();
+    tauri::async_runtime::spawn_blocking(move || {
+        letsdubit_core::original::takes(&store, &id)
+            .into_iter()
+            .filter_map(|t| {
+                let wave = letsdubit_core::original::wave(&t).ok()?;
+                Some(OriginalDto { path: t.file.display().to_string(), line: t.line, character: t.character, from_ms: t.from_ms, to_ms: t.to_ms, wave })
+            })
+            .collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// The project's characters and lines.
 #[tauri::command]
 fn project_script(state: State<AppState>, id: String) -> Result<ScriptDto, String> {
@@ -614,7 +643,7 @@ async fn project_upgrade(state: State<'_, AppState>, id: String, progress: Chann
 }
 
 #[tauri::command]
-fn project_script_save(state: State<AppState>, id: String, script: ScriptDto) -> Result<ScriptDto, String> {
+fn project_script_save(app: AppHandle, state: State<AppState>, id: String, script: ScriptDto) -> Result<ScriptDto, String> {
     if state.importing.lock().unwrap().contains(&id) {
         return Err("Save once the playback copy is made".into());
     }
@@ -622,7 +651,7 @@ fn project_script_save(state: State<AppState>, id: String, script: ScriptDto) ->
     match save_script(&state.store(), &SystemClock, &id, &script) {
         Ok(s) => {
             // Merged characters and changed lines take their original voices with them (DUB-56).
-            export::queue_voices(state.store(), state.models(), id);
+            export::queue_voices(app, state.store(), state.models(), id);
             Ok(ScriptDto::from(&s))
         }
         Err(SaveScriptError::Script(e)) => Err(script_message(e, &script)),
@@ -955,7 +984,7 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
         let _ = app.emit("project", out);
         // The cut video's voices are split and saved again (DUB-56).
         if cut {
-            export::queue_voices(store, models, id);
+            export::queue_voices(app.clone(), store, models, id);
         }
     });
     Ok(row)
@@ -1303,7 +1332,7 @@ fn main() {
             player_in_lobby,
             player_view,
             project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
-            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_upgrade, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder, projects_move_folder,
+            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_upgrade, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_model_download, speech_model_remove, speech_stop, project_stop,
             takes_list, takes_clear, take_save, take_keep, take_move, take_later, take_path, take_waveform, host_end_recording
         ])
