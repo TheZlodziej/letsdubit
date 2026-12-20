@@ -100,6 +100,5 @@ When a project has voices and the lines' start, end or character changed since t
 ## Feedback, Export (Jakub, 20 Dec 23:09 and 23:11)
 
 - A recorded line takes its character's original voice out over the whole line, not only over the speech Whisper found. Before, what the character said just before or after the found words stayed in the dubbed video, about as loud as the speech itself on the Saul clip.
-- No level sliders. Each character keeps one Mute, and it only ever leaves out the original voice: a recorded line is always in. Its hover title says so.
+- No level sliders and no Mute per character (23:11, 21 Dec 00:04: "I asked you to remove this"). Once the voices are split Export has no Mix section at all; a recorded line always takes its character's voice out.
 - Record, once the voices are split: the video's sound is replaced by the music and every other character, made without the line's character (`original::without`, the same whole-line cut as Export). Nothing is turned down during your line, because your character's voice isn't there. The Mute the original switch still silences it during the line. Without split voices Record works as before.
-- Export, 21 Dec 00:02: no row per character. Once the voices are split, Mix has one row, Original voices, with one Mute for all of them, for when the split lets some through.
