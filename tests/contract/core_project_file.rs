@@ -86,7 +86,7 @@ impl Random for Same {
 }
 
 fn project(id: &str, state: ProjectState) -> Project {
-    Project { id: id.into(), name: "Space Pirates".into(), source: "C:/videos/pirates.mkv".into(), video: Path::new(id).join("original.mkv"), length_ms: Some(60_000), edited_ms: 5, state, link: None, clip: None, origin: None }
+    Project { id: id.into(), name: "Space Pirates".into(), source: "C:/videos/pirates.mkv".into(), video: Path::new(id).join("original.mkv"), length_ms: Some(60_000), edited_ms: 5, state, link: None, clip: None, origin: None, muted: vec![] }
 }
 
 #[test]

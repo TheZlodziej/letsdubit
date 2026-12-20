@@ -1,6 +1,7 @@
 //! The speech model (downloaded once) and finding lines in a project's video.
 
 use crate::detect;
+use crate::original;
 use crate::ports::{Clock, Downloader, Media, ProjectStore, Speakers, SpeechToText};
 use crate::project::{Project, ProjectState};
 use crate::script::Script;
@@ -360,7 +361,10 @@ fn find(
     }
     // Laughs and sighs Whisper wrote down become lines of their own (DUB-30).
     let (words, sounds) = detect::split_sounds(&words);
-    let s = detect::pad(detect::script(&words, &turns, &sounds, length), length);
+    let found = detect::script(&words, &turns, &sounds, length);
+    // Where each line is spoken, before it's made longer: Export cuts only that from the original voices (DUB-56).
+    std::fs::write(store.cache_path(id, original::SPEECH_FILE), original::to_text(&original::found(&found))).map_err(DetectError::Io)?;
+    let s = detect::pad(found, length);
     progress(Step::Group, 100);
     Ok(s)
 }

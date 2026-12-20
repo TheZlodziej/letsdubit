@@ -28,7 +28,7 @@ impl Disk {
     }
 }
 fn project(state: ProjectState) -> Project {
-    Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), state, length_ms: Some(10_000), edited_ms: 0, link: None, clip: None, origin: None }
+    Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), state, length_ms: Some(10_000), edited_ms: 0, link: None, clip: None, origin: None, muted: vec![] }
 }
 struct Now;
 impl Clock for Now {

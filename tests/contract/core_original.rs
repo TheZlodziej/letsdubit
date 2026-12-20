@@ -47,7 +47,7 @@ impl Media for Ffmpeg {
         std::fs::write(out, b"whole")
     }
     fn speech_of(&self, sound: &Path, out: &Path) -> io::Result<()> {
-        assert!(sound.ends_with(VOICES_FILE));
+        assert_eq!(std::fs::read(sound)?, b"v", "made from the voices");
         self.0.borrow_mut().push("16k".into());
         std::fs::write(out, b"16k")
     }
@@ -140,9 +140,9 @@ fn the_voice_that_stays_is_laid_back_into_the_overlap() {
     let got = patches(&voices16(&dir), &dir, &s, &sp, &p, &models, &prints, &mut |_| {}).unwrap();
     assert_eq!(got.cuts, vec![(900, 3_100)]);
     assert_eq!(got.laid.iter().map(|(_, at)| *at).collect::<Vec<_>>(), vec![2_500]);
-    assert_eq!(*models.spans.borrow(), vec![16 * 600], "only the overlap is split");
+    assert_eq!(*models.spans.borrow(), vec![16 * 2_600], "the overlap and a second each side are split");
     let (laid, rate) = read_mono16(&got.laid[0].0).unwrap();
-    assert_eq!((laid.len(), rate, laid[0] > 0.4), (16 * 600, 16_000, true), "voice A, the one like b alone");
+    assert_eq!((laid.len(), rate, laid[0] > 0.4), (16 * 600, 16_000, true), "only the overlap of voice A, the one like b alone, is laid back");
     assert_eq!(*prints.asked.borrow(), vec![vec![(3_000, 5_000), (8_000, 9_000)]], "b's print is from where only b speaks");
 }
 
