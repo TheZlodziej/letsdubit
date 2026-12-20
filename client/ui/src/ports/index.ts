@@ -56,6 +56,8 @@ export interface LobbyView {
   /** The host's name in the party, and a new one the server refused (DUB-36). */
   name?: string;
   renameError?: NameError | null;
+  /** Players can save the project (DUB-55). */
+  projectOffered?: boolean;
 }
 
 /** Why a new name in the lobby was refused (DUB-36): the same words as a refused join. */
@@ -97,6 +99,8 @@ export interface HostPort {
   rename?(name: string): Promise<void>;
   /** Leaves the party and hosts it again on this server, with a new code (DUB-25). */
   newCode?(relayUrl: string): Promise<void>;
+  /** Players can (or can't) save the party's project; allowing it packs the project first (DUB-55). */
+  offerProject?(on: boolean): Promise<void>;
   /** Calls back now and on every change; returns an unsubscribe function. */
   subscribe(listener: (view: LobbyView) => void): () => void;
 }
@@ -145,6 +149,8 @@ export interface PlayerView {
   /** The host's project, "" until one is picked; a new name the server refused (DUB-36). */
   project?: string;
   renameError?: NameError | null;
+  /** The project file the host lets players save (DUB-55): pieces in while it comes, saved once kept. */
+  projectFile?: { name: string; size: number; getting: { got: number; of: number } | null; saved: boolean } | null;
 }
 
 /** The dubbed video and its subtitles, as the player has them (DUB-14); sizes in bytes. */
@@ -170,6 +176,10 @@ export interface PlayerPort {
   result?(): Promise<ResultFiles | null>;
   /** Saves a copy of the zip where the player keeps videos; answers with the file. */
   saveResult?(): Promise<string>;
+  /** Asks the host for the project file (DUB-55); `projectFile.saved` says when it's in. */
+  wantProject?(): Promise<void>;
+  /** Saves the project file where the player keeps videos (a browser downloads it); answers with the file. */
+  saveProject?(): Promise<string>;
   /** Opens the file manager at a file. */
   showFile?(path: string): void;
   /** Calls back now and on every change; returns an unsubscribe function. */

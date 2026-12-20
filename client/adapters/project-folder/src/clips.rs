@@ -90,6 +90,17 @@ impl letsdubit_core::ports::ResultStore for ResultFolder {
         std::fs::create_dir_all(&zips)?;
         std::fs::write(zips.join(&r.name), &r.zip)
     }
+
+    /// The party's project file (DUB-55), as `project/<name>`, the only file there.
+    fn save_project(&self, name: &str, file: &[u8]) -> io::Result<()> {
+        if name.is_empty() || name.contains(['/', '\\', ':']) || name.contains("..") {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file name"));
+        }
+        let dir = self.dir.join("project");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join(name), file)
+    }
 }
 
 #[cfg(test)]

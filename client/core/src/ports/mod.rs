@@ -59,6 +59,8 @@ pub struct ResultBundle {
 /// Keeps what the host sent after exporting (DUB-14).
 pub trait ResultStore {
     fn save(&self, result: &ResultBundle) -> io::Result<()>;
+    /// The party's project, as the project file named `name`, once all of it came (DUB-55).
+    fn save_project(&self, name: &str, file: &[u8]) -> io::Result<()>;
 }
 
 pub trait ClipStore {

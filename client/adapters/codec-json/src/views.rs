@@ -90,6 +90,8 @@ pub struct LobbyJson {
     /// The host's name in the party, and a new one refused (DUB-36).
     name: String,
     rename_error: Option<&'static str>,
+    /// Players can save the project (DUB-55).
+    project_offered: bool,
 }
 
 impl LobbyJson {
@@ -130,8 +132,18 @@ impl From<&LobbyView> for LobbyJson {
             recording: v.recording,
             name: v.name.clone(),
             rename_error: name_error(v.rename_error),
+            project_offered: v.project_offered,
         }
     }
+}
+
+/// The project file the host lets players save (DUB-55).
+#[derive(Serialize, Clone, PartialEq, Debug)]
+pub struct ProjectFileJson {
+    name: String,
+    size: u64,
+    getting: Option<GotJson>,
+    saved: bool,
 }
 
 #[derive(Serialize, Clone)]
@@ -154,6 +166,7 @@ pub struct PlayerJson {
     /// The host's project's name, and a new name refused (DUB-36).
     project: String,
     rename_error: Option<&'static str>,
+    project_file: Option<ProjectFileJson>,
 }
 
 #[derive(Serialize, Clone, Default, PartialEq, Debug)]
@@ -206,6 +219,12 @@ impl From<&PlayerView> for PlayerJson {
             result: v.result.map(|(got, of)| GotJson { got, of }),
             project: v.project.clone(),
             rename_error: name_error(v.rename_error),
+            project_file: v.project_file.as_ref().map(|o| ProjectFileJson {
+                name: o.name.clone(),
+                size: o.size,
+                getting: o.getting.map(|(got, of)| GotJson { got, of }),
+                saved: o.saved,
+            }),
         }
     }
 }

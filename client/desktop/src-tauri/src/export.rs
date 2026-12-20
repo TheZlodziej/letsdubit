@@ -440,16 +440,22 @@ pub fn player_result(state: State<AppState>) -> Option<ResultFiles> {
 #[tauri::command]
 pub fn player_result_save(app: AppHandle, state: State<AppState>) -> Result<String, String> {
     let from = result_zip(&state.data).ok_or("Nothing to save")?;
-    let to_dir = PathBuf::from(folder(&app, &state.data));
+    save_copy(&app, &state.data, &from)
+}
+
+/// A copy of a file the host sent, in the export folder under its own name (`Name (2).zip` if that's taken).
+pub fn save_copy(app: &AppHandle, data: &Path, from: &Path) -> Result<String, String> {
+    let to_dir = PathBuf::from(folder(app, data));
     std::fs::create_dir_all(&to_dir).map_err(|e| format!("Couldn't save: {e}"))?;
     let stem = from.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Dubbed".into());
-    let mut to = to_dir.join(format!("{stem}.zip"));
+    let ext = from.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_else(|| "zip".into());
+    let mut to = to_dir.join(format!("{stem}.{ext}"));
     let mut n = 2;
     while to.exists() {
-        to = to_dir.join(format!("{stem} ({n}).zip"));
+        to = to_dir.join(format!("{stem} ({n}).{ext}"));
         n += 1;
     }
-    std::fs::copy(&from, &to).map_err(|e| format!("Couldn't save: {e}"))?;
+    std::fs::copy(from, &to).map_err(|e| format!("Couldn't save: {e}"))?;
     Ok(to.display().to_string())
 }
 

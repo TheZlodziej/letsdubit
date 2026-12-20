@@ -89,4 +89,12 @@ pub enum GameMessage {
     ResultWithdrawn,
     /// Player to host: a piece arrived; the host sends the next (Jakub, 17 Dec 23:54).
     Got,
+    /// Host to players: they may save the party's project, a project file this big (DUB-55).
+    ProjectOffered { name: String, size: u64 },
+    /// Host to players: the project can't be saved any more; any of it still on its way is gone (DUB-55).
+    ProjectWithdrawn,
+    /// Player to host: send me the project file (DUB-55).
+    WantProject,
+    /// Host to one player: the project file follows as pieces with this file id (DUB-55).
+    ProjectFile { file_id: u64, pieces: u32 },
 }

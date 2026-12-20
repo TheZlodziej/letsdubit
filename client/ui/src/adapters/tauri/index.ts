@@ -39,6 +39,7 @@ const host: HostPort = {
   startRecording: () => invoke("host_start_recording"),
   endRecording: () => invoke("host_end_recording"),
   assign: (id, part) => invoke("host_assign", { id, part }),
+  offerProject: (on) => invoke("host_project_offer", { on }),
   subscribe(listener) {
     let stopped = false;
     const unlisten = listen<LobbyView>("lobby", (e) => listener(e.payload));
@@ -61,6 +62,8 @@ const player: PlayerPort = {
     return r && { ...r, video: r.video && `${convertFileSrc(r.video)}?t=${t}`, subtitles: `${convertFileSrc(r.subtitles)}?t=${t}` };
   },
   saveResult: () => invoke<string>("player_result_save"),
+  wantProject: () => invoke("player_want_project"),
+  saveProject: () => invoke<string>("player_project_save"),
   showFile: (path) => void invoke("export_show", { path }),
   sendTake: (line, startMs, rec, tries = 1) => {
     const s = rec.samples;
