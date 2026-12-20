@@ -88,7 +88,8 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
   const pps = zoom; // pixels per second
   const width = Math.max(1, (lengthMs / 1000) * pps);
   const x = (ms: number) => (ms / 1000) * pps;
-  const msAt = (clientX: number, el: Element) => Math.max(0, Math.min(lengthMs, ((clientX - el.getBoundingClientRect().left) / pps) * 1000));
+  // Whole milliseconds: the desktop app takes nothing else (Jakub, 20 Dec: project_recut refused 228983.35).
+  const msAt = (clientX: number, el: Element) => Math.round(Math.max(0, Math.min(lengthMs, ((clientX - el.getBoundingClientRect().left) / pps) * 1000)));
   const step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find((s) => s * pps >= 70) ?? 600;
   const ticks: number[] = [];
   for (let s = 0; s * 1000 <= lengthMs; s += step) ticks.push(s);
