@@ -39,6 +39,8 @@ export interface Player {
   device: Device;
   connected: boolean;
   micReady: boolean;
+  /** False while on Progress, Record or Result (DUB-49); left out while in the lobby. */
+  inLobby?: boolean;
 }
 
 export interface LobbyView {
@@ -158,6 +160,8 @@ export interface PlayerPort {
   rename?(name: string): Promise<void>;
   /** Tells the host whether this player's mic works. */
   setMicReady(ready: boolean): void;
+  /** Tells the host whether this player is in the lobby, or still in a game (DUB-49). */
+  setInLobby?(here: boolean): void;
   /** The clips the host sent this party (DUB-10). */
   clips?(): Promise<ClipFile[]>;
   /** Sends a kept take to the host; it starts at `startMs` in the video (DUB-12). */

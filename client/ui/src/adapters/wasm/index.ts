@@ -14,6 +14,7 @@ export interface PlayerCore {
   leave(): string;
   rename(name: string): string;
   setMicReady(ready: boolean): string;
+  setInLobby(here: boolean): string;
   view(): string;
   /** The clips the host sent, as JSON; clipBytes(i) is the i-th one's video (DUB-31). */
   clips(): string;
@@ -131,6 +132,9 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
     setMicReady(ready) {
       micReady = ready;
       if (core) apply(core.setMicReady(ready));
+    },
+    setInLobby(here) {
+      if (core) apply(core.setInLobby(here));
     },
     async clips(): Promise<ClipFile[]> {
       if (!core) return [];

@@ -34,7 +34,7 @@ export function nextLine(takes: LineTake[], current: string): string | null {
 
 /**
  * One character at a time (DUB-26): the takes ordered by character, each character's lines in time order.
- * Characters go in the order they first speak; lines nobody says go last.
+ * Characters go in the order they first speak; lines nobody says go last. Takes of other lines are left out.
  */
 export function byCharacter(takes: LineTake[], lines: Pick<Line, "id" | "character" | "startMs">[], characters: Pick<Character, "id">[]): LineTake[] {
   const of = new Map(lines.map((l) => [l.id, l]));
@@ -44,5 +44,5 @@ export function byCharacter(takes: LineTake[], lines: Pick<Line, "id" | "charact
     const c = of.get(id)?.character;
     return c && first.has(c) ? first.get(c)! : c && characters.some((x) => x.id === c) ? first.size : Number.MAX_SAFE_INTEGER;
   };
-  return takes.map((t, i) => ({ t, i })).sort((a, b) => rank(a.t.line) - rank(b.t.line) || a.i - b.i).map(({ t }) => t);
+  return takes.filter((t) => of.has(t.line)).map((t, i) => ({ t, i })).sort((a, b) => rank(a.t.line) - rank(b.t.line) || a.i - b.i).map(({ t }) => t);
 }

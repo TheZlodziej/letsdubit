@@ -134,6 +134,12 @@ impl PlayerClient {
         effects(self.0.set_mic_ready(ready))
     }
 
+    /// Back in the lobby, or out of it for a game (DUB-49).
+    #[wasm_bindgen(js_name = setInLobby)]
+    pub fn set_in_lobby(&mut self, here: bool) -> String {
+        effects(self.0.set_in_lobby(here))
+    }
+
     /// The view as JSON, shaped like `PlayerView` in client/ui/src/ports.
     pub fn view(&self) -> String {
         serde_json::to_string(&PlayerJson::from(&self.0.view())).expect("views always serialize")
