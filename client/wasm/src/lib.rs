@@ -6,6 +6,7 @@
 
 use letsdubit_codec_json::JsonCodec;
 use letsdubit_codec_json::views::PlayerJson;
+use letsdubit_core::id::Id;
 use letsdubit_core::player::PlayerSession;
 use letsdubit_core::session::{Effect, Session};
 use letsdubit_protocol::{Device, RelayFrame};
@@ -87,7 +88,7 @@ impl PlayerClient {
         tries: u32,
     ) -> String {
         effects(self.0.send_take(
-            &line,
+            Id::read(&line),
             start_ms,
             letsdubit_core::wav::encode_mono16(&samples, rate),
             tries,
@@ -198,9 +199,9 @@ impl letsdubit_core::ports::ClipStore for MemoryClips {
         Ok(())
     }
 
-    fn remove(&self, line: &str) -> std::io::Result<()> {
+    fn remove(&self, line: &Id) -> std::io::Result<()> {
         let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        all.retain(|(l, _, _)| l.id != line);
+        all.retain(|(l, _, _)| l.id != *line);
         Ok(())
     }
 }
@@ -212,8 +213,8 @@ impl MemoryClips {
         #[derive(Serialize)]
         #[serde(rename_all = "camelCase")]
         struct Line<'a> {
-            id: &'a str,
-            character: &'a str,
+            id: String,
+            character: String,
             start_ms: u64,
             end_ms: u64,
             text: &'a str,
@@ -228,8 +229,8 @@ impl MemoryClips {
             .iter()
             .map(|(l, lead, _)| Clip {
                 line: Line {
-                    id: &l.id,
-                    character: &l.character,
+                    id: l.id.to_string(),
+                    character: l.character.to_string(),
                     start_ms: l.start_ms,
                     end_ms: l.end_ms,
                     text: &l.text,
@@ -261,8 +262,8 @@ mod tests {
     fn a_browser_keeps_its_clips_and_lists_them() {
         let clips = MemoryClips::default();
         let line = LineInfo {
-            id: "2".into(),
-            character: "v".into(),
+            id: Id::parse("3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c").unwrap(),
+            character: Id::parse("00010203-0405-4607-8809-0a0b0c0d0e0f").unwrap(),
             start_ms: 2000,
             end_ms: 3000,
             text: "Go".into(),
@@ -271,11 +272,11 @@ mod tests {
         clips.save(&line, 1500, b"newer").unwrap();
         assert_eq!(
             clips.list(),
-            r#"[{"line":{"id":"2","character":"v","startMs":2000,"endMs":3000,"text":"Go"},"leadMs":1500}]"#
+            r#"[{"line":{"id":"3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c","character":"00010203-0405-4607-8809-0a0b0c0d0e0f","startMs":2000,"endMs":3000,"text":"Go"},"leadMs":1500}]"#
         );
         assert_eq!(clips.bytes(0), b"newer");
         // The character went to someone else (DUB-38).
-        clips.remove("2").unwrap();
+        clips.remove(&line.id).unwrap();
         assert_eq!(clips.list(), "[]");
     }
 

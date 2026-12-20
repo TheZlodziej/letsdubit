@@ -1,6 +1,7 @@
 //! What the UI receives, shaped like client/ui/src/ports (camelCase). Shared by
 //! the desktop bridge (Tauri) and the browser bridge (WebAssembly).
 
+use letsdubit_core::id::Id;
 use letsdubit_core::game::{Character, NameError, Part};
 use letsdubit_core::host::{LobbyView, Status};
 use letsdubit_core::player::{EndReason, JoinError, PlayerStatus, PlayerView};
@@ -48,7 +49,7 @@ pub struct CharacterJson {
 
 impl From<CharacterJson> for Character {
     fn from(c: CharacterJson) -> Self {
-        Self { id: c.id, name: c.name, colour: c.colour, lines: c.lines }
+        Self { id: Id::read(&c.id), name: c.name, colour: c.colour, lines: c.lines }
     }
 }
 
@@ -121,7 +122,7 @@ impl From<&LobbyView> for LobbyJson {
         Self {
             status, code: v.code.clone(), join_link: v.join_link.clone(), players: v.players.iter().map(Into::into).collect(),
             cast: v.cast.iter().map(|c| CastJson {
-                    id: c.character.id.clone(),
+                    id: c.character.id.to_string(),
                     part: (&c.part).into(),
                     clips: ClipsJson { sent: c.clips.sent, failed: c.clips.failed, total: c.clips.total },
                     kept: c.kept,

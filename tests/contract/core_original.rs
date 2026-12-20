@@ -1,5 +1,6 @@
 //! DUB-56: the original sound split into voices and background, and overlapping voices told apart, with fake tools.
 
+use letsdubit_core::id::Id;
 use letsdubit_core::detect::Turn;
 use letsdubit_core::original::{bed, make_takes, prepare, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers};
@@ -110,12 +111,12 @@ fn told_apart() -> Prints {
 
 /// v speaks 1 to 3 s, b 2.5 to 5 s and 8 to 9 s: both at once from 2.5 to 3 s.
 fn script() -> Script {
-    let c = |id: &str| Character { id: id.into(), name: id.into(), colour: "#A98BFF".into() };
-    let l = |id: &str, ch: &str, s: u64, e: u64| Line { id: id.into(), character: Some(ch.into()), start_ms: s, end_ms: e, text: "x".into() };
+    let c = |id: &str| Character { id: Id::read(id), name: id.into(), colour: "#A98BFF".into() };
+    let l = |id: &str, ch: &str, s: u64, e: u64| Line { id: Id::read(id), character: Some(Id::read(ch)), start_ms: s, end_ms: e, text: "x".into() };
     Script { characters: vec![c("v"), c("b")], lines: vec![l("1", "v", 0, 4_000), l("2", "b", 1_500, 6_000), l("3", "b", 7_000, 10_000)] }
 }
 fn speech() -> Speech {
-    vec![("1".into(), 1_000, 3_000), ("2".into(), 2_500, 5_000), ("3".into(), 8_000, 9_000)]
+    vec![(Id::read("1"), 1_000, 3_000), (Id::read("2"), 2_500, 5_000), (Id::read("3"), 8_000, 9_000)]
 }
 /// A project whose sound is split already: 10 s of voices at 0.1 (8 kHz stereo, and 16 kHz mono).
 fn split_project(name: &str) -> (PathBuf, Disk) {
@@ -158,7 +159,7 @@ fn every_line_gets_its_own_voice_as_a_take_kept_in_the_project() {
     make_takes(&disk, &Ffmpeg::default(), &models, &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
     assert!(takes_made(&disk, "p", &s, &sp));
     let all = takes(&disk, "p");
-    assert_eq!(all.iter().map(|t| (t.line.as_str(), t.from_ms, t.to_ms, t.character.as_str())).collect::<Vec<_>>(), [("1", 1_000, 3_000, "v"), ("2", 2_500, 5_000, "b"), ("3", 8_000, 9_000, "b")]);
+    assert_eq!(all.iter().map(|t| (t.line, t.from_ms, t.to_ms, t.character)).collect::<Vec<_>>(), [("1", 1_000, 3_000, "v"), ("2", 2_500, 5_000, "b"), ("3", 8_000, 9_000, "b")].map(|(l, a, b, c)| (Id::read(l), a, b, Some(Id::read(c)))));
     assert!(all.iter().all(|t| t.file.starts_with(dir.join("original")) && t.file.is_file()));
     let (first, rate) = pcm16(&std::fs::read(&all[0].file).unwrap()).unwrap();
     assert_eq!((first.len(), first[0].len(), rate), (2, 16_000, 8_000), "as the voices are: stereo, 2 s long");
@@ -169,14 +170,30 @@ fn every_line_gets_its_own_voice_as_a_take_kept_in_the_project() {
     assert_eq!(*models.spans.borrow(), vec![16 * 2_500], "the half second both speak, and a second each side, is split");
 }
 
+/// AC5 (DUB-60): original takes made before DUB-60 name their line and character by the older ids, and the script
+/// that now reads those as UUIDs still has them all.
+#[test]
+fn older_original_takes_point_at_the_uuids_their_ids_read_as() {
+    let (dir, disk) = split_project("older");
+    let (s, sp, models) = (script(), speech(), Models::default());
+    make_takes(&disk, &Ffmpeg::default(), &models, &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    let index = dir.join("original").join("index.txt");
+    std::fs::write(&index, "1\t1000\t3000\tv\n2\t2500\t5000\tb\n3\t8000\t9000\tb\n").unwrap();
+    let all = takes(&disk, "p");
+    assert_eq!(all.iter().map(|t| (t.line, t.character)).collect::<Vec<_>>(), s.lines.iter().map(|l| (l.id, l.character)).collect::<Vec<_>>());
+    assert!(takes_made(&disk, "p", &s, &sp), "nothing to make again");
+    std::fs::write(&index, "1\t1000\t3000\t\n").unwrap();
+    assert_eq!(takes(&disk, "p")[0].character, None, "a line nobody says");
+}
+
 #[test]
 fn takes_are_made_again_when_a_line_changes_without_splitting_the_same_overlap_twice() {
     let (_dir, disk) = split_project("again");
     let (mut s, sp, models) = (script(), speech(), Models::default());
     make_takes(&disk, &Ffmpeg::default(), &models, &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
-    s.lines[2].character = Some("v".into());
+    s.lines[2].character = Some(Id::read("v"));
     assert!(!takes_made(&disk, "p", &s, &sp), "another character says line 3 now");
-    s.lines[2].character = Some("b".into());
+    s.lines[2].character = Some(Id::read("b"));
     s.lines[2].end_ms = 8_500;
     assert!(!takes_made(&disk, "p", &s, &sp), "line 3 ends sooner");
     make_takes(&disk, &Ffmpeg::default(), &models, &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
@@ -194,7 +211,7 @@ fn the_dubbed_video_has_the_takes_that_stay_and_none_of_the_dubbed_characters_vo
     make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
     let out = dir.join("bed.wav");
     // v is dubbed: lines 2 and 3 (b) stay.
-    bed(&disk, "p", &|line| line != "1", &out).unwrap();
+    bed(&disk, "p", &|line| *line != Id::read("1"), &out).unwrap();
     let (channels, rate) = pcm16(&std::fs::read(&out).unwrap()).unwrap();
     assert_eq!((channels.len(), channels[0].len(), rate), (2, 80_000, 8_000));
     assert!(near(level(&out, 1_750), 0.0), "v alone: gone");
@@ -231,7 +248,7 @@ fn voices_that_cannot_be_told_apart_are_shared_by_the_two_lines() {
     let out = dir.join("bed.wav");
     bed(&disk, "p", &|_| true, &out).unwrap();
     assert!(near(level(&out, 2_750), 0.1), "together they're what was there");
-    bed(&disk, "p", &|line| line != "1", &out).unwrap();
+    bed(&disk, "p", &|line| *line != Id::read("1"), &out).unwrap();
     assert!(near(level(&out, 2_750), 0.05), "one dubbed: both voices stay, quieter");
 }
 
@@ -279,10 +296,10 @@ fn preparing_splits_and_makes_the_takes_once_and_again_only_after_an_edit() {
     let mut merged = script();
     merged.characters.truncate(1);
     for l in &mut merged.lines {
-        l.character = Some("v".into());
+        l.character = Some(Id::read("v"));
     }
     assert!(!takes_made(&store, "p", &merged, &speech()));
     prepare(&store, &Ffmpeg::default(), &models, &told_apart(), "p", &merged, &speech(), &mut |_, _| {}).unwrap();
-    assert!(takes(&store, "p").iter().all(|t| t.character == "v"));
+    assert!(takes(&store, "p").iter().all(|t| t.character == Some(Id::read("v"))));
     assert_eq!(models.spans.borrow().len(), 1, "one character speaking twice at once isn't split again");
 }

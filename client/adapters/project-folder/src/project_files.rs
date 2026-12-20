@@ -103,6 +103,7 @@ impl ProjectFiles for ProjectFolder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use letsdubit_core::id::Id;
     use letsdubit_core::project::ProjectState;
     use letsdubit_core::project_file::packed;
     use letsdubit_core::take::{Take, Takes};
@@ -122,8 +123,8 @@ mod tests {
         std::fs::write(dir.join("picture.jpg"), b"jpg").unwrap();
         let p = Project { id: id.into(), name: "Zoë".into(), source: "C:/videos/z.mkv".into(), video: dir.join("original.mkv"), length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![] };
         store.save(&p).unwrap();
-        store.save_takes(id, &Takes { takes: vec![Take { line: "l".into(), start_ms: 1, length_ms: 2, offset_ms: 0, kept: true, line_start_ms: 1, line_end_ms: 2 }], later: vec![] }).unwrap();
-        store.write_take_audio(id, "l", b"RIFF").unwrap();
+        store.save_takes(id, &Takes { takes: vec![Take { line: Id::read("l"), start_ms: 1, length_ms: 2, offset_ms: 0, kept: true, line_start_ms: 1, line_end_ms: 2 }], later: vec![] }).unwrap();
+        store.write_take_audio(id, &Id::read("l"), b"RIFF").unwrap();
         p
     }
 
@@ -143,7 +144,7 @@ mod tests {
         assert_eq!(store.unpack(&root.join("again.dubit"), "p3").unwrap().origin.as_deref(), Some("p1"));
         let dir = store.folder_of("p2");
         assert_eq!(std::fs::read(dir.join("original.mkv")).unwrap(), vec![7u8; 100_000]);
-        assert_eq!(std::fs::read(dir.join("takes").join("l.wav")).unwrap(), b"RIFF");
+        assert_eq!(std::fs::read(dir.join("takes").join(format!("{}.wav", Id::read("l")))).unwrap(), b"RIFF");
         assert!(!dir.join("picture.jpg").exists(), "made again when it's needed");
         assert_eq!(store.load_takes("p2").unwrap(), store.load_takes("p1").unwrap());
         let mut ids: Vec<_> = store.list().unwrap().into_iter().map(|p| p.id).collect();

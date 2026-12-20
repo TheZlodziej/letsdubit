@@ -1,5 +1,6 @@
 //! What crosses the Tauri bridge besides the views (those come from codec-json).
 
+use letsdubit_core::id::Id;
 use letsdubit_core::profile::{Profile, Theme};
 use letsdubit_core::script::{Character, Line, Script};
 use serde::{Deserialize, Serialize};
@@ -140,8 +141,8 @@ pub struct ScriptDto {
 impl From<&Script> for ScriptDto {
     fn from(s: &Script) -> Self {
         Self {
-            characters: s.characters.iter().map(|c| CharacterDto { id: c.id.clone(), name: c.name.clone(), colour: c.colour.clone() }).collect(),
-            lines: s.lines.iter().map(|l| LineDto { id: l.id.clone(), character: l.character.clone(), start_ms: l.start_ms, end_ms: l.end_ms, text: l.text.clone() }).collect(),
+            characters: s.characters.iter().map(|c| CharacterDto { id: c.id.to_string(), name: c.name.clone(), colour: c.colour.clone() }).collect(),
+            lines: s.lines.iter().map(|l| LineDto { id: l.id.to_string(), character: l.character.map(|c| c.to_string()), start_ms: l.start_ms, end_ms: l.end_ms, text: l.text.clone() }).collect(),
         }
     }
 }
@@ -149,8 +150,8 @@ impl From<&Script> for ScriptDto {
 impl From<ScriptDto> for Script {
     fn from(s: ScriptDto) -> Self {
         Self {
-            characters: s.characters.into_iter().map(|c| Character { id: c.id, name: c.name, colour: c.colour }).collect(),
-            lines: s.lines.into_iter().map(|l| Line { id: l.id, character: l.character, start_ms: l.start_ms, end_ms: l.end_ms, text: l.text }).collect(),
+            characters: s.characters.into_iter().map(|c| Character { id: Id::read(&c.id), name: c.name, colour: c.colour }).collect(),
+            lines: s.lines.into_iter().map(|l| Line { id: Id::read(&l.id), character: l.character.as_deref().map(Id::read), start_ms: l.start_ms, end_ms: l.end_ms, text: l.text }).collect(),
         }
     }
 }
@@ -169,7 +170,7 @@ impl From<&letsdubit_core::take::LineTake> for LineTakeDto {
     fn from(t: &letsdubit_core::take::LineTake) -> Self {
         use letsdubit_core::take::LineState::*;
         Self {
-            line: t.line.clone(),
+            line: t.line.to_string(),
             state: match t.state { Todo => "todo", Recorded => "recorded", Kept => "kept", Later => "later", Moved => "moved" },
             start_ms: t.take.as_ref().map(|t| t.start_ms),
             offset_ms: t.take.as_ref().map_or(0, |t| t.offset_ms),
