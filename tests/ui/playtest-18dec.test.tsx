@@ -165,15 +165,19 @@ describe("8. Take stats: 0 takes, and none for the original voice", () => {
 });
 
 describe("9 and 10. Export settings", () => {
-  it("the Files list keeps room for everything, so ticking boxes doesn't move the panel", async () => {
+  // Jakub, 21 Dec 00:18: "this should not have scrollbars . The files thingy should be restricted so everything else
+  // fits first without a scroll. then only the files have scrollbar".
+  it("the Files list takes the room left and is the only part that scrolls, so ticking boxes doesn't move the panel", async () => {
     render(<ExportScreen project="a" exporter={new FakeExport()} />);
     const files = await screen.findByLabelText("Files");
     await waitFor(() => expect(files.textContent).toContain("letsdubit.json"));
-    const rows = files.style.minHeight;
-    expect(rows).toMatch(/lh$/);
-    fireEvent.click(screen.getByRole("checkbox", { name: /^Original video/ }));
-    fireEvent.click(screen.getByRole("checkbox", { name: /^Voice lines/ }));
-    expect(files.style.minHeight).toBe(rows);
+    expect(files.style.minHeight).toBe("");
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.export-side\{overflow:hidden\}/);
+    expect(css).not.toMatch(/\.export-side\{overflow:auto/);
+    expect(css).toMatch(/\.export-side>\*\{flex:none\}/);
+    expect(css).toMatch(/\.export-side>pre\{flex:1 1 0;min-height:0\}/);
+    expect(css).toMatch(/\.export-side pre\{[^}]*overflow:auto/);
   });
 
   it("one slider: 0 to 40 dB, then Muted at the far right; no Mute box; 0 dB has no minus", async () => {

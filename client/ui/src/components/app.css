@@ -372,7 +372,7 @@ progress{accent-color:var(--primary);height:6px}
 .export-mix{display:grid;grid-template-columns:110px minmax(0,1fr) 56px auto;align-items:center;gap:12px;height:44px;padding:0 12px;border-bottom:1px solid var(--line-soft)}
 /* One character per row, Mute at the right edge; a muted one is dimmed (DUB-56). */
 .export-files,.export-side{background:var(--surface);display:flex;flex-direction:column;min-height:0}
-.export-side{overflow:auto}
+.export-side{overflow:hidden}.export-side>*{flex:none}.export-side>pre{flex:1 1 0;min-height:0}
 .export-grid>.export-stage{padding:0;background:#000;justify-content:center;align-items:center}
 .export-files pre,.export-side pre{margin:0;padding:12px;font:12px/1.8 'Geist Mono',ui-monospace,monospace;color:var(--text-2);overflow:auto}
 .footer-status .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}

@@ -16,7 +16,6 @@ export function size(bytes: number): string {
 }
 
 type Part = "video" | "subtitles" | "voices" | "original";
-const ALL: Record<Part, boolean> = { video: true, subtitles: true, voices: true, original: true };
 /** The slider goes this far down; one more step mutes. */
 const MAX_DUCK = 40;
 /** What a first export says while it gets the voices ready (DUB-56). */
@@ -146,8 +145,9 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
             {picker && <button type="button" className="btn" disabled={busy} onClick={() => void change()}>Change</button>}
           </div>
           <div className="phd" style={{ marginTop: 12 }}><span>Files</span><span className="lbl mono files-total" style={{ fontWeight: 400 }}>{size(total)}</span></div>
-          {/* Room for every file, so ticking boxes doesn't move the panel (Jakub, 18 Dec 03:56). */}
-          <pre aria-label="Files" style={{ minHeight: info ? `${tree(info, ALL).split("\n").length}lh` : undefined }}>{info ? tree(info, on) : ""}</pre>
+          {/* Files takes the room the rest leaves and is the only part that scrolls, so ticking boxes doesn't move the panel
+              (Jakub, 18 Dec 03:56) and the panel never scrolls (21 Dec 00:18). */}
+          <pre aria-label="Files">{info ? tree(info, on) : ""}</pre>
           {cast && cast.length > 0 && <CastTakes roles={cast} />}
         </aside>
       </div>
