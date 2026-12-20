@@ -9,10 +9,8 @@ interface Props {
   go: (p: Place) => void;
   /** "KXR-428" while in a party. */
   party: string | null;
-  /** Shows the Local server item (DUB-22). */
+  /** The local server is running: its item shows (DUB-50). */
   server?: boolean;
-  /** The local server is running (DUB-31). */
-  serverOn?: boolean;
   /** Places that are off for now, with why (shown as the tooltip). */
   off?: Partial<Record<Place, string>>;
   /** The party is recording: Record opens (DUB-12). */
@@ -41,7 +39,7 @@ function Item({ place, label, icon, current, go, open, disabled = false, off, ta
 }
 
 /** App sidebar from the canvas (H1, H8): Play, the library, the current party, settings. No connection status (DUB-22). */
-export function Sidebar({ current, go, party, server = false, serverOn = false, off, recording = false, result = false }: Props) {
+export function Sidebar({ current, go, party, server = false, off, recording = false, result = false }: Props) {
   // A phone-sized window starts with the sidebar collapsed (DUB-18: the browser player didn't fit).
   const [open, setOpen] = useState(() => typeof window === "undefined" || !window.matchMedia?.(NARROW).matches);
   const common = { current, go, open, off };
@@ -67,7 +65,7 @@ export function Sidebar({ current, go, party, server = false, serverOn = false, 
       )}
       <span style={{ flex: 1 }} />
       {/* Next to Settings (Jakub, 17 Dec 16:13). */}
-      {server && <Item place="server" label="Local server" icon="server" {...common} tag={serverOn ? "Running" : undefined} />}
+      {server && <Item place="server" label="Local server" icon="server" {...common} tag="Running" />}
       <Item place="settings" label="Settings" icon="settings" {...common} />
     </nav>
   );

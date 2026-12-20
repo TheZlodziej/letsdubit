@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
 import { browser, JAKUB, PLAYER_IDLE, playDesktop } from "./fakes/platform";
-import { OPEN, card, hostParty, openPlay, startSolo } from "./fakes/play";
+import { OPEN, card, hostParty, openPlay, startSolo, pressHost, running } from "./fakes/play";
 import { choose } from "./fakes/select";
 
 const SCRIPT = {
@@ -28,9 +28,10 @@ const status = () => within(within(screen.getByRole("main", { name: "Play" })).g
 const OLA = { peer: 1, name: "Ola", device: "browser" as const, connected: true, micReady: true };
 
 describe("AC1: Play is the sidebar's first item, with no Library heading", () => {
-  it("lists Play, Projects and Dubbed videos, then Local server and Settings", async () => {
-    render(<App platform={playDesktop().platform} />);
+  it("lists Play, Projects and Dubbed videos, then Local server (while it runs, DUB-50) and Settings", async () => {
+    render(<App platform={(await running(playDesktop())).platform} />);
     const nav = await screen.findByRole("navigation", { name: "App" });
+    await within(nav).findByRole("link", { name: "Local server" });
     const items = [...nav.querySelectorAll("a.sbi")].map((a) => a.getAttribute("aria-label"));
     expect(items).toEqual(["Play", "Projects", "Dubbed videos", "Local server", "Settings"]);
     expect(within(nav).queryByText("Library")).toBeNull();
@@ -81,17 +82,14 @@ describe("AC3 and AC4: Host a party", () => {
     await waitFor(() => expect(d.host.started).toEqual(["wss://relay.example.net/relay"]));
   });
 
-  it("Local with the server off: Open Local server in place of Host party, and it opens the Local server tab", async () => {
-    const d = playDesktop({ choice: "local" });
-    render(<App platform={d.platform} />);
+  // Was Open Local server in its place (Jakub, 20 Dec 05:10): local-party-server.test.tsx.
+  it("Local with the server off: Host party is there all the same", async () => {
+    render(<App platform={playDesktop({ choice: "local" }).platform} />);
     await openPlay();
     const host = card("Host a party");
     expect(host.getByText("Share your server address with your friends.")).toBeTruthy();
-    expect(host.queryByRole("button", { name: "Host party" })).toBeNull();
-    const open = host.getByRole("button", { name: "Open Local server" });
-    expect(open.className).toContain("pri");
-    fireEvent.click(open);
-    expect(await screen.findByRole("heading", { name: "Local server" })).toBeTruthy();
+    expect(host.getByRole("button", { name: "Host party" }).className).toContain("pri");
+    expect(host.queryByRole("button", { name: "Open Local server" })).toBeNull();
   });
 
   it("Local with the server on: Host party hosts on it, and the address isn't on Play (Jakub, 19 Dec 19:58)", async () => {
@@ -99,8 +97,7 @@ describe("AC3 and AC4: Host a party", () => {
     await d.server.start(6767);
     render(<App platform={d.platform} />);
     await openPlay();
-    const host = card("Host a party");
-    fireEvent.click(await host.findByRole("button", { name: "Host party" }));
+    await pressHost(d.host);
     expect(d.host.started).toEqual(["ws://127.0.0.1:6767"]);
   });
 

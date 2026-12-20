@@ -2,6 +2,12 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 20 Dec 05:10: a local party and its server are one (DUB-50)
+
+- "host a party local button should automatically start local server": Host party on Local starts it, then opens the lobby. The port is on the Host card now, as the tab isn't there before.
+- "The Local server pane should be hidden until the server is started": it's in the sidebar only while the server runs.
+- "Stop server should also close the lobby", "Closing a lobby should also close the server": either closes both, and a local lobby that ends by itself stops its server. Test: local-party-server.test.tsx.
+
 ## 20 Dec 04:41: Muted exports and Leave party (DUB-37, DUB-36)
 
 - "When i export with slider on the right (Muted) it is sometimes not muted. I can still hear the original, very quited but can hear it": where an undubbed line overlapped a take, Muted only turned the original down 15 dB (asked for on 18 Dec 03:56). Muted is now silent under every take; every other setting still keeps undubbed people audible there. Tests: core export.rs, the ffmpeg adapter's mix test.

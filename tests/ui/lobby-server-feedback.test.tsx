@@ -9,7 +9,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { hostingDesktop, JAKUB, playDesktop } from "./fakes/platform";
-import { card, openPlay, startSolo } from "./fakes/play";
+import { card, openPlay, startSolo, openServerTab } from "./fakes/play";
 
 const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
 const rule = (sel: string) => css.split("}").find((r) => r.split("{")[0].split(",").map((x) => x.trim()).includes(sel)) ?? "";
@@ -22,11 +22,6 @@ async function openHost(d: ReturnType<typeof hostingDesktop>) {
   render(<App platform={d.platform} />);
   await openPlay();
 }
-async function openServerTab() {
-  fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
-  await screen.findByRole("heading", { level: 1, name: "Local server" });
-}
-
 describe("Lobby (DUB-25)", () => {
   it("the start button says Start recording in Singleplayer", async () => {
     render(<App platform={playDesktop().platform} />);
@@ -35,10 +30,11 @@ describe("Lobby (DUB-25)", () => {
     expect(screen.queryByText("Dub alone", { selector: "button, button *" })).toBeNull();
   });
 
-  it("with the local server off: a full-width Open Local server and no 'is off' line", async () => {
+  // Was Open Local server: Host party starts the server itself (Jakub, 20 Dec 05:10, DUB-50).
+  it("with the local server off: a full-width Host party and no 'is off' line", async () => {
     await openHost(hostingDesktop(JAKUB, "local"));
     expect(card("Host a party").queryByText(/local server is off/i)).toBeNull();
-    const open = btn("Open Local server");
+    const open = card("Host a party").getByRole("button", { name: "Host party" });
     expect(open.classList.contains("play-card-go")).toBe(true);
     expect(rule(".play-card-go")).toContain("width:100%");
   });
@@ -55,29 +51,8 @@ describe("Lobby (DUB-25)", () => {
 });
 
 describe("Local server tab (DUB-25)", () => {
-  // Was "makes a code" (DUB-25). "when hosting a game and pressing start server, i do not want the lobby to
-  // automatically open" (Jakub, 19 Dec 20:12).
-  it("starting the server opens no lobby", async () => {
-    const d = hostingDesktop(JAKUB, "online");
-    render(<App platform={d.platform} />);
-    await openServerTab();
-    fireEvent.change(screen.getByLabelText("Port"), { target: { value: "7788" } });
-    fireEvent.click(btn("Start"));
-    await within(screen.getByRole("main")).findByText("Running");
-    expect(d.host.started).toEqual([]);
-    expect(d.hosting.saved).toEqual([]);
-    expect(screen.getByRole("heading", { level: 1, name: "Local server" })).toBeTruthy();
-  });
-
-  it("starting the server while a party runs makes no second code", async () => {
-    const d = hostingDesktop(JAKUB, "online");
-    render(<App platform={d.platform} />);
-    act(() => d.host.emit(OPEN));
-    await openServerTab();
-    fireEvent.click(btn("Start"));
-    await within(screen.getByRole("main")).findByText("Running");
-    expect(d.host.started).toEqual([]);
-  });
+  // "starting the server opens no lobby" (Jakub, 19 Dec 20:12) was about the tab's Start, gone with DUB-50: a local
+  // lobby and its server are one (local-party-server.test.tsx).
 
   it("the right pane has the status, the full addresses, a big red Stop and who is connected; the log shows below", async () => {
     const d = hostingDesktop();
@@ -101,11 +76,9 @@ describe("Local server tab (DUB-25)", () => {
     expect(screen.queryByText(/firewall/i)).toBeNull();
   });
 
-  it("stopped: the status says so and there is no Stop", async () => {
+  it("there is no tab while the server is stopped", async () => {
     render(<App platform={hostingDesktop().platform} />);
-    await openServerTab();
-    const side = await screen.findByRole("complementary", { name: "Server" });
-    expect(within(side).getByRole("status").textContent).toContain("Stopped");
-    expect(within(side).queryByRole("button", { name: "Stop" })).toBeNull();
+    await openPlay();
+    expect(screen.queryByRole("link", { name: "Local server" })).toBeNull();
   });
 });
