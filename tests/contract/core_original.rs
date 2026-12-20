@@ -271,7 +271,9 @@ fn voices_that_cannot_be_told_apart_are_shared_by_the_two_lines() {
     bed(&disk, "p", &s, &|_| true, &out).unwrap();
     assert!(near(level(&out, 2_750), 0.1), "together they're what was there");
     bed(&disk, "p", &s, &|line| line != "1", &out).unwrap();
-    assert!(near(level(&out, 2_750), 0.05), "one dubbed: both voices stay, quieter");
+    // Jakub, 21 Dec 00:19: "You can clearly hear the original still": the half that stayed had the dubbed voice in it.
+    assert!(near(level(&out, 2_750), 0.0), "one dubbed: the other's take is left out where it has the dubbed voice too");
+    assert!(near(level(&out, 4_000), 0.1), "and is as it was after");
 }
 
 #[test]

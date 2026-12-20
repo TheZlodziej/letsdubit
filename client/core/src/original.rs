@@ -20,6 +20,8 @@ pub const TAKES_DIR: &str = "original";
 const INDEX_FILE: &str = "index.txt";
 /// In `TAKES_DIR` once the takes are made after `reclaim` (DUB-57).
 const RECLAIMED_FILE: &str = "reclaimed";
+/// The overlaps whose two voices weren't told apart: `<line>\t<line>\t<from>\t<to>` a row.
+const UNSURE_FILE: &str = "unsure.txt";
 /// Takes fade in and out this long, so nothing clicks where one starts.
 pub const FADE_MS: u64 = 5;
 /// Lines spoken at once for less than this share the sound instead of being split.
@@ -290,6 +292,8 @@ pub fn takes_made(store: &impl ProjectStore, id: &str, script: &Script, speech: 
         && have.iter().all(|t| t.file.is_file())
         // Takes made before speech in the background was moved back (DUB-57) are made again.
         && store.cache_path(id, TAKES_DIR).join(RECLAIMED_FILE).is_file()
+        // And before the overlaps not told apart were listed.
+        && store.cache_path(id, TAKES_DIR).join(UNSURE_FILE).is_file()
 }
 
 /// What a line's take holds where it and another line are spoken at once.
@@ -402,6 +406,7 @@ pub fn make_takes(
         }
     }
     let mut prints: Vec<(String, Option<Vec<f32>>)> = Vec::new();
+    let mut unsure = String::new();
     for (n, &(i, j, from, to)) in overlaps.iter().enumerate() {
         progress((n * 100 / overlaps.len()) as u8);
         let (first, second) = (&want[i].3, &want[j].3);
@@ -464,6 +469,9 @@ pub fn make_takes(
                 }
             }
         }
+        if split.is_none() {
+            unsure.push_str(&format!("{}\t{}\t{from}\t{to}\n", want[i].0, want[j].0));
+        }
         let (start, len) = (at(from), at(to) - at(from));
         let fade = ((FADE_MS * rate as u64 / 1000) as usize).min(len / 2);
         for (line, part) in [(i, parts.0), (j, parts.1)] {
@@ -487,6 +495,7 @@ pub fn make_takes(
     for (n, channels) in made.iter().enumerate() {
         std::fs::write(take_file(store, id, n), encode_pcm16(&channels.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))?;
     }
+    std::fs::write(dir.join(UNSURE_FILE), unsure)?;
     // The index last: without it the takes don't count as made.
     let index: String = want.iter().map(|(line, a, b, c)| format!("{line}\t{a}\t{b}\t{c}\n")).collect();
     std::fs::write(dir.join(INDEX_FILE), index)?;
@@ -515,7 +524,24 @@ pub fn bed(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(
         }
     }
     let mut mixed: Vec<Vec<f32>> = voices.iter().map(|c| c.iter().zip(&covered).map(|(x, w)| x * (1.0 - w)).collect()).collect();
+    // Where a line that stays was spoken at once with one that goes and the two voices weren't told apart, its take
+    // has the other's voice too: it's left out there (Jakub, 21 Dec 00:19: "You can clearly hear the original still").
+    let unsure: Vec<(String, String, u64, u64)> = std::fs::read_to_string(store.cache_path(id, TAKES_DIR).join(UNSURE_FILE))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|row| {
+            let mut f = row.split('\t');
+            Some((f.next()?.to_string(), f.next()?.to_string(), f.next()?.parse().ok()?, f.next()?.parse().ok()?))
+        })
+        .collect();
     for t in all.iter().filter(|t| stays(&t.line)) {
+        let shared: Vec<(usize, usize)> = unsure
+            .iter()
+            .filter_map(|(a, b, from, to)| {
+                let other = if *a == t.line { b } else if *b == t.line { a } else { return None };
+                (!stays(other)).then(|| (at(*from).saturating_sub(at(t.from_ms)), at(*to).saturating_sub(at(t.from_ms))))
+            })
+            .collect();
         let (take, take_rate) = pcm16(&std::fs::read(&t.file)?)?;
         if take_rate != rate {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "an original take isn't at the sound's rate"));
@@ -524,7 +550,8 @@ pub fn bed(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(
         for (c, channel) in mixed.iter_mut().enumerate() {
             let from = &take[c.min(take.len() - 1)];
             for k in 0..len.min(from.len()) {
-                channel[start + k] += from[k] * ramp(k, len, fade.min(len / 2));
+                let out = shared.iter().map(|&(a, b)| if k >= a && k < b { ramp(k - a, b - a, fade.min((b - a) / 2)) } else { 0.0 }).fold(0.0, f32::max);
+                channel[start + k] += from[k] * ramp(k, len, fade.min(len / 2)) * (1.0 - out);
             }
         }
     }
