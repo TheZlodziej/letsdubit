@@ -53,6 +53,14 @@ export class FakeHost implements HostPort {
   /** The project each cast came from (DUB-10). */
   castProjects: (string | undefined)[] = [];
   async setCast(c: CastCharacter[], project?: string) { this.casts.push(c); this.castProjects.push(project); this.emit({ cast: c.map((x) => ({ id: x.id, part: { kind: "original" } as CastPart, clips: { sent: 0, failed: 0, total: x.lines } })) }); }
+  /** Players allowed or not to save the project (DUB-55); packing ends when the test calls packed(). */
+  offers: boolean[] = [];
+  packed: (() => void) | null = null;
+  offerProject(on: boolean) {
+    this.offers.push(on);
+    if (!on) { this.emit({ projectOffered: false }); return Promise.resolve(); }
+    return new Promise<void>((done) => { this.packed = () => { this.emit({ projectOffered: true }); done(); }; });
+  }
   async assign(id: string, part: CastPart) { this.parts.push([id, part]); this.emit({ cast: (this.view.cast ?? []).map((c) => c.id === id ? { ...c, part } : c) }); }
   subscribe(cb: (v: LobbyView) => void) {
     this.listeners.add(cb);
@@ -325,6 +333,11 @@ export class FakePlayer implements PlayerPort {
   shownFiles: string[] = [];
   async result() { return this.files; }
   async saveResult() { this.savedResult.push("zip"); return `D:\\Videos\\Let's dub it!\\${this.files?.zip.name ?? "Dubbed.zip"}`; }
+  /** The project file asked for and saved (DUB-55). */
+  projectWants = 0;
+  savedProject: string[] = [];
+  async wantProject() { this.projectWants++; }
+  async saveProject() { const n = this.view.projectFile?.name ?? "Project.dubit"; this.savedProject.push(n); return `D:\\Videos\\Let's dub it!\\${n}`; }
   showFile(path: string) { this.shownFiles.push(path); }
   async leave() { this.leaves++; this.emit({ status: "idle" }); }
   /** Names asked for in the lobby (DUB-36). */

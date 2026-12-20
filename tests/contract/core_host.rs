@@ -806,3 +806,94 @@ fn another_project_starts_with_the_original_voices_and_nothing_sent() {
     s.assign("c1", Part::Player("Ola".into()));
     assert_eq!(s.wanted().len(), 2);
 }
+
+// DUB-55: players save the party's project, when the host allows it (Jakub, 20 Dec 14:34).
+
+fn told(codec: &TableCodec, e: &[Effect]) -> Vec<(Route, GameMessage)> {
+    e.iter().filter_map(|x| if let Effect::Send(f) = x { sent_message(codec, f) } else { None }).collect()
+}
+
+fn offered(size: u64) -> GameMessage {
+    GameMessage::ProjectOffered { name: "Space Pirates.dubit".into(), size }
+}
+
+#[test]
+fn allowing_players_to_save_the_project_tells_everyone_there_but_sends_nothing_yet() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    s.frame(RelayFrame::PeerAway { peer: 2 });
+    assert!(!s.view().project_offered);
+    let e = s.offer_project(vec![7u8; 600 * 1024], "Space Pirates.dubit".into());
+    assert_eq!(told(&codec, &e), vec![(Route::Peer(1), offered(600 * 1024))], "Sam is away");
+    assert_eq!(chunks_to(&e, 1), 0, "the project goes only to a player who asks");
+    assert!(s.view().project_offered);
+    let e = s.frame(RelayFrame::PeerJoined { peer: 3, name: "Kai".into(), device: Device::Browser, rejoined: false });
+    assert!(told(&codec, &e).contains(&(Route::Peer(3), offered(600 * 1024))), "and whoever joins later");
+}
+
+#[test]
+fn a_player_who_asks_gets_the_whole_project_file_a_window_at_a_time() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    let file: Vec<u8> = (0..40 * 256 * 1024).map(|i| (i % 251) as u8).collect();
+    s.offer_project(file.clone(), "Space Pirates.dubit".into());
+    let mut e = s.frame(deliver(&codec, 1, &GameMessage::WantProject));
+    assert_eq!(told(&codec, &e), vec![(Route::Peer(1), GameMessage::ProjectFile { file_id: 1, pieces: 40 })]);
+    assert_eq!(chunks_to(&e, 1), 32);
+    assert_eq!(chunks_to(&e, 2), 0, "Sam didn't ask");
+    for _ in 0..40 {
+        e.extend(s.frame(deliver(&codec, 1, &GameMessage::Got)));
+    }
+    let mut a: Option<Assembler> = None;
+    for x in e {
+        if let Effect::Send(ClientFrame::Send { to: Route::Peer(1), payload }) = x
+            && let Ok(Payload::Chunk(c)) = Payload::decode(&payload)
+        {
+            a.get_or_insert_with(|| Assembler::new(&c)).add(c).unwrap();
+        }
+    }
+    assert_eq!(a.unwrap().finish().unwrap(), file);
+}
+
+#[test]
+fn nobody_gets_the_project_unless_the_host_allows_it() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    assert!(s.frame(deliver(&codec, 1, &GameMessage::WantProject)).is_empty());
+    s.offer_project(vec![1u8; 40 * 256 * 1024], "Space Pirates.dubit".into());
+    let e = s.frame(deliver(&codec, 1, &GameMessage::WantProject));
+    assert_eq!(chunks_to(&e, 1), 32);
+    let e = s.withdraw_project();
+    assert_eq!(told(&codec, &e), vec![(Route::Peer(1), GameMessage::ProjectWithdrawn)]);
+    assert!(!s.view().project_offered);
+    let mut rest = 0;
+    for _ in 0..40 {
+        rest += chunks_to(&s.frame(deliver(&codec, 1, &GameMessage::Got)), 1);
+    }
+    assert_eq!(rest, 0, "what hadn't gone yet stays");
+    assert!(s.frame(deliver(&codec, 1, &GameMessage::WantProject)).is_empty());
+    let e = s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    assert!(!told(&codec, &e).iter().any(|(_, m)| matches!(m, GameMessage::ProjectOffered { .. })));
+}
+
+#[test]
+fn the_next_game_takes_the_project_back() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.offer_project(vec![1, 2, 3], "Space Pirates.dubit".into());
+    let e = s.start_recording();
+    assert!(told(&codec, &e).contains(&(Route::Peer(1), GameMessage::ProjectWithdrawn)));
+    assert!(!s.view().project_offered, "the box is off for the next game");
+}
+
+#[test]
+fn exporting_again_keeps_the_project_offered() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.offer_project(vec![1, 2, 3], "Space Pirates.dubit".into());
+    s.share_result(vec![1, 2, 3], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    s.withdraw_result();
+    assert!(s.view().project_offered);
+}
