@@ -158,3 +158,10 @@ describe("README (DUB-37)", () => {
     expect(readme).toContain("TAURI_UPDATER_PUBKEY");
   });
 });
+
+describe("The updater key's folder (Jakub, 20 Dec)", () => {
+  it("is never in git or in a Docker image", () => {
+    expect(read(".gitignore").split(/\r?\n/)).toContain(".keys/");
+    expect(read(".dockerignore").split(/\r?\n/)).toContain(".keys");
+  });
+});

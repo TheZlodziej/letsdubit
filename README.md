@@ -88,7 +88,7 @@ Each run of Desktop release numbers its builds `0.1.<run number>`, and the relea
 
 Setting up the updater key (once; it's free and separate from OS code signing):
 
-1. `pnpm --filter @letsdubit/desktop exec tauri signer generate -w ~/.tauri/letsdubit-updater.key` and choose a password. Keep the private key safe: losing it means installed apps can't update any more, and a new key needs one more manual download.
+1. `pnpm --filter @letsdubit/desktop exec tauri signer generate -w ../../.keys/letsdubit-updater.key` and choose a password. It goes in `.keys/`, which git and Docker ignore. Keep a second copy of the private key somewhere safe: losing it means installed apps can't update any more, and a new key needs one more manual download.
 2. In GitHub, Settings, Secrets and variables, Actions: add the secrets `TAURI_SIGNING_PRIVATE_KEY` (the contents of `letsdubit-updater.key`) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and on the Variables tab the variable `TAURI_UPDATER_PUBKEY` (the contents of `letsdubit-updater.key.pub`).
 3. The next push to `main` or `dev` publishes signed builds and `latest.json`. Until the key is there, releases are made as before, without updates.
 
