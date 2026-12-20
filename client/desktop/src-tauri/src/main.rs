@@ -263,7 +263,7 @@ fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>, project: Opti
                 .collect()
         })
         .unwrap_or_default();
-    let kept = project.as_deref().map(|p| kept_lines(&state.store(), p)).unwrap_or_default();
+    let store = state.store();
     // Players see the project by name (DUB-36).
     let name = project
         .as_deref()
@@ -275,7 +275,8 @@ fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>, project: Opti
             s.new_project();
         }
         s.set_lines(lines);
-        s.set_kept(kept);
+        // Read in the session, so a player's take it just kept is in the folder already.
+        s.set_kept(project.as_deref().map(|p| kept_lines(&store, p)).unwrap_or_default());
         s.set_project(name);
         s.set_cast(cast.into_iter().map(Into::into).collect())
     });
@@ -295,6 +296,7 @@ fn host_end_recording(state: State<AppState>) {
 
 /// The lines of the party's project that have a kept take (DUB-12).
 fn kept_lines(store: &ProjectFolder, project: &str) -> Vec<String> {
+    let _takes = takes_lock();
     script_of(store, project)
         .and_then(|sc| line_takes(store, project, &sc).map_err(TakeError::Io))
         .map(|t| t.into_iter().filter(|l| l.state == letsdubit_core::take::LineState::Kept).map(|l| l.line).collect())
@@ -313,6 +315,7 @@ impl letsdubit_core::ports::TakeSink for PartyTakes {
         let store = ProjectFolder::new(self.root.lock().unwrap().clone());
         let (samples, rate) = letsdubit_core::wav::mono16(wav)?;
         let fail = |e: TakeError| std::io::Error::other(format!("{e:?}"));
+        let _takes = takes_lock();
         let sc = script_of(&store, &id).map_err(fail)?;
         save_take(&store, &id, &sc, line, start_ms, &samples, rate).map_err(fail)?;
         keep_take(&store, &id, &sc, line).map_err(fail)?;
@@ -617,6 +620,15 @@ fn takes_answer(r: Result<Vec<letsdubit_core::take::LineTake>, TakeError>) -> Ta
     }
 }
 
+/// Held while a project's takes change. The host's own takes (commands) and the players' (the party's session) are
+/// saved on different threads; each reads the takes file and writes it back, so without it one can undo the other
+/// (Jakub, 20 Dec: Progress said 6 / 7 while the player's Record had all 7 kept).
+static TAKES: Mutex<()> = Mutex::new(());
+
+fn takes_lock() -> std::sync::MutexGuard<'static, ()> {
+    TAKES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn script_of(store: &ProjectFolder, id: &str) -> Result<Script, TakeError> {
     store.load_script(id).map_err(TakeError::Io)
 }
@@ -624,6 +636,7 @@ fn script_of(store: &ProjectFolder, id: &str) -> Result<Script, TakeError> {
 /// Starts the project's dubbing over: no takes from before (DUB-29).
 #[tauri::command]
 fn takes_clear(state: State<AppState>, project: String) -> Result<(), String> {
+    let _takes = takes_lock();
     letsdubit_core::take::start_over(&state.store(), &project).map_err(|e| format!("Couldn't start over: {e}"))
 }
 
@@ -645,6 +658,7 @@ fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResul
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Couldn't save the take: no sound".into()) };
     let samples: Vec<f32> = bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
     let store = state.store();
+    let _takes = takes_lock();
     // The host's own takes count for the stats at the end (DUB-36).
     if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
         let l = line.clone();
@@ -656,24 +670,29 @@ fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResul
 #[tauri::command]
 fn take_keep(state: State<AppState>, project: String, line: String) -> TakesResult {
     let store = state.store();
-    let answer = takes_answer(script_of(&store, &project).and_then(|s| keep_take(&store, &project, &s, &line)));
-    // The host's own takes count in everyone's progress (DUB-12).
-    if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
-        let kept = kept_lines(&store, &project);
-        state.host.act(move |s| s.set_kept(kept));
+    let answer = {
+        let _takes = takes_lock();
+        script_of(&store, &project).and_then(|s| keep_take(&store, &project, &s, &line))
+    };
+    // The host's own takes count in everyone's progress (DUB-12). Only this line is added: the kept lines read from
+    // the folder here could miss a player's take the session keeps meanwhile, and would take it off Progress.
+    if answer.is_ok() && state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
+        state.host.act(move |s| s.kept(&line, true));
     }
-    answer
+    takes_answer(answer)
 }
 
 #[tauri::command]
 fn take_move(state: State<AppState>, project: String, line: String, offset_ms: i64) -> TakesResult {
     let store = state.store();
+    let _takes = takes_lock();
     takes_answer(script_of(&store, &project).and_then(|s| move_take(&store, &project, &s, &line, offset_ms)))
 }
 
 #[tauri::command]
 fn take_later(state: State<AppState>, project: String, line: String, on: bool) -> TakesResult {
     let store = state.store();
+    let _takes = takes_lock();
     takes_answer(script_of(&store, &project).and_then(|s| leave_for_later(&store, &project, &s, &line, on)))
 }
 
@@ -1308,5 +1327,27 @@ mod tests {
         save_folder(&data, "D:\\Dubs").unwrap();
         assert_eq!(std::fs::read_to_string(data.join("projects-folder.txt")).unwrap(), "D:\\Dubs");
         let _ = std::fs::remove_dir_all(data.parent().unwrap());
+    }
+
+    /// Jakub, 20 Dec: Progress said 6 / 7 while the player's Record had all 7 kept. A player's take is saved on the
+    /// party's thread while the host saves their own on another; both rewrite the takes file, so they take turns.
+    #[test]
+    fn a_players_take_waits_while_the_host_changes_the_takes() {
+        let root = std::env::temp_dir().join(format!("letsdubit-takes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let store = ProjectFolder::new(root.clone());
+        std::fs::create_dir_all(store.folder_of("p")).unwrap();
+        let line = |id: &str| letsdubit_core::script::Line { id: id.into(), character: Some("c".into()), start_ms: 0, end_ms: 1000, text: id.into() };
+        store.save_script("p", &Script { characters: vec![], lines: vec![line("h"), line("p")] }).unwrap();
+        let sink = PartyTakes { root: Arc::new(Mutex::new(root.clone())), project: Arc::new(Mutex::new(Some("p".into()))) };
+        let wav = letsdubit_core::wav::encode_mono16(&[0.0; 480], 48_000);
+        let held = takes_lock();
+        let player = std::thread::spawn(move || letsdubit_core::ports::TakeSink::take(&sink, "p", 0, &wav).unwrap());
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(!player.is_finished(), "the player's take waits for the host's change");
+        drop(held);
+        player.join().unwrap();
+        assert_eq!(kept_lines(&store, "p"), vec!["p".to_string()]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
