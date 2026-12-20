@@ -203,7 +203,14 @@ progress{accent-color:var(--primary);height:6px}
 .yt-mark{color:var(--muted);display:flex}
 .models{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:6px}
 .model{display:flex;align-items:center;gap:12px;padding:10px 12px}
-.model+.model{border-top:1px solid var(--line)}
+.model+.model,.model+.model-group{border-top:1px solid var(--line)}
+/* What the models under it are for: Lines recognition, Voice split (DUB-56). */
+.model-group{padding:10px 12px 0;font-size:12px;font-weight:600;color:var(--text-2)}
+.model-group+.model{padding-top:6px}
+/* Which models are here: Ready, Downloading, Not downloaded (Jakub, 20 Dec 18:36). */
+.pill{flex:none;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap;color:var(--muted);background:var(--raised)}
+.pill[data-state="ready"]{color:var(--ok);background:var(--ok-bg)}
+.pill[data-state="downloading"]{color:var(--primary);background:var(--primary-tint)}
 .model-text{display:flex;flex-direction:column;gap:2px;min-width:0}
 .model-name{display:flex;align-items:baseline;gap:8px;font-weight:500}
 .model-act{display:flex;flex:none;justify-content:flex-end;min-width:110px}

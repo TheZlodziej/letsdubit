@@ -80,8 +80,10 @@ describe("Mute single voices (DUB-56)", () => {
   // Since 18:12 the two models download and are removed together, on one row.
   it("Settings shows the voice split model by name, with what it's for", async () => {
     render(<SpeechModel speech={new FakeSpeech()} list />);
-    const row = (await screen.findByText("Voice split", { selector: ".model-name" })).closest(".model") as HTMLElement;
-    expect(within(row).getByText(/Tells the voices from the music and from each other/)).toBeTruthy();
+    expect(await screen.findByText("Voice split", { selector: ".model-group" })).toBeTruthy();
+    const row = screen.getByText("UVR MDX-Net").closest(".model") as HTMLElement;
+    expect(within(row).getByText("Tells the voices from the music and the effects.")).toBeTruthy();
+    expect(screen.getByText("MossFormer2")).toBeTruthy();
   });
 
   it("the download's progress is on the models' own row and nowhere else, and they can be removed after asking", async () => {

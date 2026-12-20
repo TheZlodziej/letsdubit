@@ -267,7 +267,10 @@ export class FakeSpeech implements SpeechPort {
   downloads = 0;
   stopped = 0;
   private run: { done: () => void; fail: (e: unknown) => void; progress: Set<(p: number) => void>; percent: number; promise: Promise<void> } | null = null;
-  async model() { return { ready: this.ready, bytes: this.bytes, left: this.ready ? 0 : this.left ?? this.bytes }; }
+  /** The files not here while not ready (all five unless set). */
+  missing: string[] | null = null;
+  static FILES = ["ggml-large-v3-turbo-q5_0.bin", "sherpa-onnx-pyannote-segmentation-3-0/model.onnx", "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx", "UVR_MDXNET_9482.onnx", "mossformer2_ss_16k.onnx"];
+  async model() { return { ready: this.ready, bytes: this.bytes, left: this.ready ? 0 : this.left ?? this.bytes, missing: this.ready ? [] : this.missing ?? FakeSpeech.FILES }; }
   download(progress: (p: number) => void) {
     if (this.run) { this.run.progress.add(progress); return this.run.promise; }
     this.downloads++;

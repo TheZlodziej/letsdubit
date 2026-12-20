@@ -58,8 +58,9 @@ stays.)
    required ... as well as lines recognition"; 18:12: "we should allow only the largest model ... we just press
    download and it should download all of them from our repo"). Whisper Small, Base and Add a model file are gone:
    lines recognition is Whisper Large v3 Turbo. Settings and the first-start wizard have one Models page that says
-   what the two models are for, "Needed to make your own projects. Joining a game works without them.", the size,
-   and one Download (one progress bar, Stop) or Remove for all five files. Nothing is forced there (18:01: "a
+   "Required to create your own projects. You don't need them to join a game.", then all five models by name
+   under Lines recognition and Voice split, each with its size, what it does and a pill (Ready, Downloading, Not
+   downloaded: Jakub, 20 Dec 18:35 and 18:36), and one Download (one progress bar, Stop) or Remove for all of them. Nothing is forced there (18:01: "a
    player might just want to create join a game"); New project with Find lines waits for them and has the same
    Download.
    Every file is fetched from this repo's `models` release first and from where it was first published second, so

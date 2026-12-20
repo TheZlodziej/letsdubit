@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { dateTime, length } from "../../client/ui/src/features/projects/format";
-import { desktop, FakeMic, FakeTakes } from "./fakes/platform";
+import { desktop, FakeMic, FakeSpeech, FakeTakes } from "./fakes/platform";
 import type { Project } from "../../client/ui/src/ports";
 import { choose, optionsOf } from "./fakes/select";
 import { card } from "./fakes/play";
@@ -547,16 +547,39 @@ describe("Settings: the models (Jakub, 20 Dec)", () => {
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     const group = await screen.findByRole("region", { name: "Models" });
-    await within(group).findByText("Lines recognition", { selector: ".model-name" });
+    await within(group).findByText("Lines recognition", { selector: ".model-group" });
     return { d, group };
   }
 
-  it("says what each model is for, with one size for all of them", async () => {
+  // Jakub, 20 Dec 18:35: "only 2 models are mentioned but you said there were 5. Can you mention all of them then?"
+  it("names all five models under what they're for, each with its size and what it does, and the size of all", async () => {
     const { group } = await settings();
-    const rows = [...group.querySelectorAll(".model")] as HTMLElement[];
-    expect(rows.map((r) => r.querySelector(".model-name")!.textContent)).toEqual(["Lines recognition", "Voice split", "Downloaded873 MB"]);
-    expect(rows.slice(0, 2).every((r) => (r.querySelector(".model-text > .lbl")?.textContent ?? "").length > 20)).toBe(true);
-    expect(group.textContent).toContain("Whisper Large v3 Turbo");
+    const rows = [...group.querySelectorAll(".models > *")] as HTMLElement[];
+    expect(rows.map((r) => r.className === "model-group" ? `# ${r.textContent}` : r.querySelector(".model-name")!.textContent)).toEqual([
+      "# Lines recognition", "Whisper Large v3 Turbo574 MB", "Pyannote Segmentation 3.07 MB", "CAM++30 MB",
+      "# Voice split", "UVR MDX-Net30 MB", "MossFormer2232 MB",
+      "All models are ready",
+    ]);
+    expect(rows.at(-1)!.textContent).toContain("873 MB");
+    expect([...group.querySelectorAll("[data-file]")].every((r) => (r.querySelector(".model-text > .lbl")?.textContent ?? "").length > 20)).toBe(true);
+  });
+
+  it("the sizes shown are the files' own, and add up to the download", async () => {
+    const core = readFileSync(resolve(__dirname, "../../client/core/src/speech.rs"), "utf8");
+    const bytes = [...core.matchAll(/bytes: ([\d_]+),/g)].map((m) => Number(m[1].replaceAll("_", "")));
+    const { MODELS } = await import("../../client/ui/src/features/speech/SpeechModel");
+    const shown = MODELS.flatMap(([, models]) => models.map(([, , b]) => b));
+    expect(shown).toEqual(bytes);
+    expect(new FakeSpeech().bytes).toBe(shown.reduce((a, b) => a + b, 0));
+  });
+
+  it("says Downloading while it downloads, not Not downloaded", async () => {
+    const { d, group } = await settings(false);
+    fireEvent.click(within(group).getByRole("button", { name: "Download models" }));
+    await waitFor(() => expect(d.speech.running()).toBeTruthy());
+    expect(within(group).getByText("Downloading models")).toBeTruthy();
+    expect(within(group).queryByText("No models yet")).toBeNull();
+    expect(within(group).queryByText("Not downloaded")).toBeNull();
   });
 
   it("only the largest lines model: nothing to choose from and no file to add", async () => {
@@ -568,7 +591,7 @@ describe("Settings: the models (Jakub, 20 Dec)", () => {
 
   it("one Download gets all of them, and says how much is left", async () => {
     const { d, group } = await settings(false);
-    expect(within(group).getByText("Not downloaded")).toBeTruthy();
+    expect(within(group).getByText("No models yet")).toBeTruthy();
     expect(within(group).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Download models"]);
     fireEvent.click(within(group).getByRole("button", { name: "Download models" }));
     await waitFor(() => expect(d.speech.downloads).toBe(1));
@@ -578,7 +601,37 @@ describe("Settings: the models (Jakub, 20 Dec)", () => {
 
   it("says they're only needed to make projects, and forces nothing", async () => {
     const { group } = await settings(false);
-    expect(within(group).getByText("Needed to make your own projects. Joining a game works without them.")).toBeTruthy();
+    expect(within(group).getByText("Required to create your own projects. You don't need them to join a game.")).toBeTruthy();
+    // Jakub, 20 Dec 18:36: "Remove the "Needed to make your ..." label".
+    expect(within(group).queryByText(/Needed to make your/)).toBeNull();
+  });
+
+  // Jakub, 20 Dec 18:36: "show which one is ready".
+  const pills = (group: HTMLElement) => [...group.querySelectorAll("[data-file]")].map((r) => [r.getAttribute("data-file"), r.querySelector(".pill")!.textContent, r.querySelector(".pill")!.getAttribute("data-state")]);
+  it("each model says whether it's Ready, Downloading or Not downloaded", async () => {
+    const d = desktop();
+    d.speech.none();
+    // The lines models are here from before; the voice split isn't.
+    d.speech.missing = ["UVR_MDXNET_9482.onnx", "mossformer2_ss_16k.onnx"];
+    d.speech.left = 262_200_482;
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    const group = await screen.findByRole("region", { name: "Models" });
+    await within(group).findByText("Some models are missing");
+    expect(pills(group)).toEqual([
+      ["Whisper Large v3 Turbo", "Ready", "ready"], ["Pyannote Segmentation 3.0", "Ready", "ready"], ["CAM++", "Ready", "ready"],
+      ["UVR MDX-Net", "Not downloaded", "none"], ["MossFormer2", "Not downloaded", "none"],
+    ]);
+    fireEvent.click(within(group).getByRole("button", { name: "Download models" }));
+    await waitFor(() => expect(pills(group).map((p) => p[1])).toEqual(["Ready", "Ready", "Ready", "Downloading", "Downloading"]));
+    await act(async () => d.speech.finish());
+    await waitFor(() => expect(pills(group).map((p) => p[1])).toEqual(["Ready", "Ready", "Ready", "Ready", "Ready"]));
+  });
+
+  it("the pills are coloured from the tokens", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.pill\[data-state="ready"\]\{color:var\(--ok\);background:var\(--ok-bg\)\}/);
+    expect(css).toMatch(/\.pill\[data-state="downloading"\]\{color:var\(--primary\);background:var\(--primary-tint\)\}/);
   });
 });
 

@@ -1094,12 +1094,15 @@ struct SpeechModelDto {
     bytes: u64,
     /// What is left to download.
     left: u64,
+    /// The files not here yet, by their path in the models folder.
+    missing: Vec<&'static str>,
 }
 
 #[tauri::command]
 fn speech_model(state: State<AppState>) -> SpeechModelDto {
     let dir = state.models();
-    SpeechModelDto { ready: ready(&dir), bytes: model_bytes(), left: missing(&dir).iter().map(|f| f.bytes).sum() }
+    let missing = missing(&dir);
+    SpeechModelDto { ready: ready(&dir), bytes: model_bytes(), left: missing.iter().map(|f| f.bytes).sum(), missing: missing.iter().map(|f| f.path).collect() }
 }
 
 #[tauri::command]

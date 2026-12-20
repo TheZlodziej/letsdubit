@@ -5,11 +5,22 @@ import type { SpeechModelState, SpeechPort } from "../../ports";
 
 const mb = (b: number) => `${Math.round(b / 1_000_000)} MB`;
 
-/** What Download gets (Jakub, 20 Dec 18:12: only the largest lines model, and one Download for all of them). */
-const MODELS: [string, string][] = [
-  ["Lines recognition", "Whisper Large v3 Turbo writes down what is said, in about 100 languages, and tells the characters apart."],
-  ["Voice split", "Tells the voices from the music and from each other, so every character has their own."],
+/** What Download gets, each with its size in bytes as `client/core/src/speech.rs` has it (Jakub, 20 Dec 18:12: only
+ *  the largest lines model, and one Download for all of them; 18:35: "only 2 models are mentioned but you said there
+ *  were 5. Can you mention all of them then?"). */
+export const MODELS: [string, [name: string, about: string, bytes: number, path: string][]][] = [
+  ["Lines recognition", [
+    ["Whisper Large v3 Turbo", "Writes down what is said, in about 100 languages.", 574_041_195, "ggml-large-v3-turbo-q5_0.bin"],
+    ["Pyannote Segmentation 3.0", "Finds where each person speaks.", 6_958_444, "sherpa-onnx-pyannote-segmentation-3-0/model.onnx"],
+    ["CAM++", "Tells whose voice it is, so lines go to the right character.", 29_596_979, "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"],
+  ]],
+  ["Voice split", [
+    ["UVR MDX-Net", "Tells the voices from the music and the effects.", 29_704_738, "UVR_MDXNET_9482.onnx"],
+    ["MossFormer2", "Tells two people talking at once apart, so every character has their own voice.", 232_495_744, "mossformer2_ss_16k.onnx"],
+  ]],
 ];
+/** What the pill on a model says (Jakub, 20 Dec 18:36: "show which one is ready"). */
+const STATE = { ready: "Ready", downloading: "Downloading", none: "Not downloaded" } as const;
 
 /**
  * The models a project is made with: lines recognition and voice split, downloaded and removed together. In New
@@ -58,27 +69,34 @@ export function SpeechModel({ speech, onReady, list, onError }: { speech: Speech
       <button type="button" className="tp" aria-label="Stop the download" title="Stop" onClick={() => speech.stop()}><Icon name="close" /></button>
     </span>
   );
-  const need = "Needed to make your own projects. Joining a game works without them.";
 
   return (
     <div data-speech-model style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <span className="ilb" style={{ margin: 0 }}>Lines recognition and voice split</span>
+      <span className="ilb" style={{ margin: 0 }}>Speech processing models</span>
       {!state ? <span className="lbl">{error ? "" : "Checking…"}</span> : list ? (
         <>
-          <span className="lbl">{need}</span>
+          <span className="lbl">Required to create your own projects. You don't need them to join a game.</span>
           <div className="models">
-            {MODELS.map(([name, about]) => (
-              <div key={name} className="model">
-                <span className="model-text">
-                  <span className="model-name">{name}</span>
-                  <span className="lbl">{about}</span>
-                </span>
-              </div>
-            ))}
+            {MODELS.flatMap(([group, models]) => [
+              <div key={group} className="model-group">{group}</div>,
+              ...models.map(([name, about, bytes, path]) => {
+                const at = !state.missing.includes(path) ? "ready" : run ? "downloading" : "none";
+                return (
+                  <div key={name} className="model" data-file={name}>
+                    <span className="model-text" style={{ flex: 1 }}>
+                      <span className="model-name">{name}<span className="lbl mono">{mb(bytes)}</span></span>
+                      <span className="lbl">{about}</span>
+                    </span>
+                    <span className="pill" data-state={at}>{STATE[at]}</span>
+                  </div>
+                );
+              }),
+            ])}
             <div className="model" data-model="models" data-busy={run ? true : undefined}>
               <span className="model-text" style={{ flex: 1 }}>
-                <span className="model-name">{state.ready ? "Downloaded" : state.left < state.bytes ? "Partly downloaded" : "Not downloaded"}<span className="lbl mono">{mb(state.ready || run ? state.bytes : state.left)}</span></span>
+                <span className="model-name">{run ? "Downloading models" : state.ready ? "All models are ready" : state.left < state.bytes ? "Some models are missing" : "No models yet"}</span>
               </span>
+              <span className="lbl mono">{mb(state.ready || run ? state.bytes : state.left)}</span>
               <span className="model-act">
                 {run ? progress
                   : state.ready

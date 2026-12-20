@@ -439,6 +439,8 @@ export interface SpeechModelState {
   bytes: number;
   /** What is left to download (0 once they're here). */
   left: number;
+  /** The files not here yet, by their path in the models folder. */
+  missing: string[];
 }
 
 export interface SpeechPort {

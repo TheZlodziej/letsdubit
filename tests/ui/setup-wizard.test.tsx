@@ -71,9 +71,11 @@ describe("Setup wizard (DUB-21)", () => {
     // Jakub, 20 Dec 18:01: "Put all model downloads on one wizard pages", and nothing is forced: "a player might
     // just want to create join a game ... Notify him that without the models he won't be abple to create his own
     // projects". 18:12: one Download for all of them, nothing to select.
-    expect(await screen.findByText("Lines recognition", { selector: ".model-name" })).toBeTruthy();
-    expect(screen.getByText("Voice split", { selector: ".model-name" })).toBeTruthy();
-    expect(screen.getByText("Needed to make your own projects. Joining a game works without them.")).toBeTruthy();
+    expect(await screen.findByText("Lines recognition", { selector: ".model-group" })).toBeTruthy();
+    expect(screen.getByText("Voice split", { selector: ".model-group" })).toBeTruthy();
+    expect(document.querySelectorAll("[data-file]").length).toBe(5);
+    expect(screen.getByText("Required to create your own projects. You don't need them to join a game.")).toBeTruthy();
+    expect(screen.queryByText(/Needed to make your/)).toBeNull();
     expect(screen.queryByRole("radio")).toBeNull();
     expect((btn("Finish") as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Download models" }));
