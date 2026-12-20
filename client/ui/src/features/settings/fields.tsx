@@ -1,7 +1,8 @@
 // Fields shared by Settings and the setup wizard (DUB-21), so the two stay in step.
 import { useEffect, useMemo, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import type { MovableFolder, PickerPort, ProjectsPort, Theme, VideosPort } from "../../ports";
+import { CopyValue } from "../../components/CopyValue";
+import type { ClipboardPort, MovableFolder, PickerPort, ProjectsPort, Theme, VideosPort } from "../../ports";
 
 const THEMES: [Theme, string][] = [["system", "System"], ["light", "Light"], ["dark", "Dark"]];
 
@@ -46,24 +47,24 @@ const LIBRARY: FolderWords = {
 type Note = (text: string, problem?: boolean) => void;
 
 /** Projects folder with Change, which can take the projects along (Jakub, 19 Dec); reports what happened through `note`. */
-export function FolderField({ projects, picker, note }: { projects: ProjectsPort; picker?: PickerPort; note: Note }) {
+export function FolderField({ projects, picker, clipboard, note }: { projects: ProjectsPort; picker?: PickerPort; clipboard?: ClipboardPort; note: Note }) {
   const store = useMemo<MovableFolder>(() => ({
     folder: () => projects.folder(), setFolder: (p) => projects.setFolder(p), moveFolder: (p, f) => projects.moveFolder(p, f),
     count: async () => (await projects.list()).length,
   }), [projects]);
-  return <MovableFolderField store={store} words={PROJECTS} picker={picker} note={note} />;
+  return <MovableFolderField store={store} words={PROJECTS} picker={picker} clipboard={clipboard} note={note} />;
 }
 
 /** Library folder with Change, which can take the dubbed videos along (DUB-59). Desktop only. */
-export function LibraryFolderField({ videos, picker, note }: { videos: Required<VideosPort>; picker?: PickerPort; note: Note }) {
+export function LibraryFolderField({ videos, picker, clipboard, note }: { videos: Required<VideosPort>; picker?: PickerPort; clipboard?: ClipboardPort; note: Note }) {
   const store = useMemo<MovableFolder>(() => ({
     folder: () => videos.folder(), setFolder: (p) => videos.setFolder(p), moveFolder: (p, f) => videos.moveFolder(p, f),
     count: async () => (await videos.list()).length,
   }), [videos]);
-  return <MovableFolderField store={store} words={LIBRARY} picker={picker} note={note} />;
+  return <MovableFolderField store={store} words={LIBRARY} picker={picker} clipboard={clipboard} note={note} />;
 }
 
-function MovableFolderField({ store, words: w, picker, note }: { store: MovableFolder; words: FolderWords; picker?: PickerPort; note: Note }) {
+function MovableFolderField({ store, words: w, picker, clipboard, note }: { store: MovableFolder; words: FolderWords; picker?: PickerPort; clipboard?: ClipboardPort; note: Note }) {
   const [folder, setFolder] = useState("");
   /** The folder picked while there are things in the old one: move them too? */
   const [ask, setAsk] = useState<{ to: string; count: number } | null>(null);
@@ -114,7 +115,7 @@ function MovableFolderField({ store, words: w, picker, note }: { store: MovableF
     <div>
       <span className="ilb">{w.label}</span>
       <span className="set-value">
-        <span className="mono" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={folder}>{folder}</span>
+        <CopyValue label={w.label} text={folder} clipboard={clipboard} note={note} />
         {picker && <button type="button" className="btn" onClick={() => void change()}>Change</button>}
       </span>
       {ask && (
