@@ -56,8 +56,10 @@ stays.)
 7. **In the exported folder** the original takes are with the other voice lines: `voices/<Name>, Original voice/`.
 8. **The voice split model is required** (Jakub, 20 Dec 17:55: "It should also be required to download it and it
    shouldn't be optional (as well as lines recognition)"). A project with Find lines can't be made until it's here;
-   New project downloads it with the lines model. In Settings and the first-start wizard it is a model of its own
-   under Lines recognition: "Voice split", its size, its own Download with its own progress, and Remove.
+   New project downloads it with the lines model. Settings and the first-start wizard have one Models page for
+   both (Jakub, 20 Dec 18:01): "Select one of each and download it. Without both models you can't make your own
+   projects. Joining a game works without them." Nothing is forced there. Voice split is a list to select from
+   like the lines models, with its one option, its size, its own Download with its own progress, and Remove.
 9. **A project opened without it** (removed since) still exports as before DUB-56, slider included, with two
    changes: the original is turned down over the lines' speech spans, not the padded lines, and a muted character
    is silent where they speak (the music with them). Export says where to get the model.

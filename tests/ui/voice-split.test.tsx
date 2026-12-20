@@ -85,6 +85,11 @@ describe("Mute single voices (DUB-56)", () => {
     expect(screen.getByText("Voice split model", { selector: ".ilb" })).toBeTruthy();
     expect(within(row).getByText("262 MB")).toBeTruthy();
     expect(row.getAttribute("data-model")).toBe("voice-split");
+    // Jakub, 20 Dec 18:01: "Even if there is one option, display it as multiple (but with one option to select)".
+    const group = screen.getByRole("radiogroup", { name: "Voice split model" });
+    expect(within(group).getAllByRole("radio").map((r) => r.getAttribute("aria-checked"))).toEqual(["true"]);
+    // "tell the user to select one of each", and "Notify him that without the models he won't be abple to create his own projects".
+    expect(screen.getByText("Select one of each and download it. Without both models you can't make your own projects. Joining a game works without them.")).toBeTruthy();
     // Not one of the lines recognition models to pick from.
     expect(within(screen.getByRole("radiogroup", { name: "Lines recognition model" })).queryByText("Voice split")).toBeNull();
     expect(screen.queryByText(/voice split files/)).toBeNull();

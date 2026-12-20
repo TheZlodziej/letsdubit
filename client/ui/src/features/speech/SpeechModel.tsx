@@ -69,6 +69,8 @@ export function SpeechModel({ speech, onReady, list, onError }: { speech: Speech
 
   return (
     <div data-speech-model style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {/* Not forced: a player may only want to join a game (Jakub, 20 Dec 18:01). */}
+      {list && <span className="lbl">Select one of each and download it. Without both models you can't make your own projects. Joining a game works without them.</span>}
       <span className="ilb" style={{ margin: 0 }}>Lines recognition model</span>
       {!state ? <span className="lbl">{error ? "" : "Checking…"}</span> : list ? (
         <>
@@ -109,12 +111,16 @@ export function SpeechModel({ speech, onReady, list, onError }: { speech: Speech
           {/* Its own model with its own Download and Remove (Jakub, 20 Dec 17:55: "the model is not show, there is no
               option to remove it, the progress went to current lines-recognition model"). */}
           <span className="ilb" style={{ margin: "8px 0 0" }}>Voice split model</span>
-          <div className="models">
-            <div className="model" data-model={VOICE_SPLIT} data-busy={run?.id === VOICE_SPLIT || undefined}>
-              <span className="model-text" style={{ flex: 1 }}>
-                <span className="model-name">{SPLIT.name}<span className="lbl mono">{mb(state.split.bytes)}</span></span>
-                <span className="lbl">{SPLIT.about}</span>
-              </span>
+          {/* A list to select from like the lines models, though there is only one (Jakub, 20 Dec 18:01). */}
+          <div role="radiogroup" aria-label="Voice split model" className="models">
+            <div className="model" data-model={VOICE_SPLIT} data-on data-busy={run?.id === VOICE_SPLIT || undefined}>
+              <button type="button" role="radio" aria-checked className="model-pick" disabled={!!run}>
+                <span className="model-dot" aria-hidden="true" />
+                <span className="model-text">
+                  <span className="model-name">{SPLIT.name}<span className="lbl mono">{mb(state.split.bytes)}</span></span>
+                  <span className="lbl">{SPLIT.about}</span>
+                </span>
+              </button>
               <span className="model-act">
                 {run?.id === VOICE_SPLIT ? progress
                   : state.split.left === 0

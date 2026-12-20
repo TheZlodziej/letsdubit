@@ -98,7 +98,7 @@ describe("Settings: Lines recognition (DUB-7)", () => {
     d.speech.ready = modelReady;
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    return { d, group: await screen.findByRole("region", { name: "Lines recognition" }) };
+    return { d, group: await screen.findByRole("region", { name: "Models" }) };
   }
 
   it("downloads the model with progress, and a failed download can be tried again", async () => {

@@ -19,7 +19,7 @@ describe("Setup wizard (DUB-21)", () => {
   it("AC1: opens on first launch with the Settings steps in order; Profile has no Skip", async () => {
     render(<App platform={full().platform} />);
     expect(await screen.findByRole("heading", { level: 1, name: "Set up Let's dub it!" })).toBeTruthy();
-    expect(steps()).toEqual(["Profile", "Audio", "Appearance", "Storage", "Lines recognition"]);
+    expect(steps()).toEqual(["Profile", "Audio", "Appearance", "Storage", "Models"]);
     await step("Profile");
     expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
     expect(screen.getByRole("listitem", { current: "step" }).textContent).toBe("Profile");
@@ -53,7 +53,7 @@ describe("Setup wizard (DUB-21)", () => {
     await step("Storage");
     expect(screen.getByText("Projects folder")).toBeTruthy();
     fireEvent.click(btn("Next"));
-    await step("Lines recognition");
+    await step("Models");
     expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
     expect(screen.queryByLabelText("Relay server")).toBeNull();
     fireEvent.click(btn("Finish"));
@@ -67,8 +67,13 @@ describe("Setup wizard (DUB-21)", () => {
     render(<App platform={platform} />);
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Jakub" } });
     for (let i = 0; i < 4; i++) fireEvent.click(btn("Next"));
-    await step("Lines recognition");
+    await step("Models");
     expect(screen.getByRole("radiogroup", { name: "Lines recognition model" })).toBeTruthy();
+    // Jakub, 20 Dec 18:01: "Put all model downloads on one wizard pages (and tell the user to select one of each)",
+    // and nothing is forced: "a player might just want to create join a game".
+    expect(screen.getByRole("radiogroup", { name: "Voice split model" })).toBeTruthy();
+    expect(screen.getByText(/Select one of each and download it\. Without both models you can't make your own projects\./)).toBeTruthy();
+    expect((btn("Finish") as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Download Whisper Base" }));
     fireEvent.click(btn("Finish"));
     await screen.findByRole("heading", { name: "Projects" });
