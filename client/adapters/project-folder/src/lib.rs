@@ -8,7 +8,7 @@ mod project_files;
 pub use clips::{ClipFolder, ResultFolder};
 pub use moving::{move_projects, Moved};
 
-use letsdubit_core::original::{BACKGROUND_FILE, SPEECH_FILE, VOICES16_FILE, VOICES_FILE};
+use letsdubit_core::original::{BACKGROUND_FILE, SPEECH_FILE, TAKES_DIR, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::{ProjectStore, TakeStore};
 use letsdubit_core::take::{Take, Takes};
 use letsdubit_core::clip::Clip;
@@ -367,10 +367,11 @@ impl ProjectStore for ProjectFolder {
 
     fn swap_proxy(&self, id: &str, made: &Path) -> io::Result<()> {
         std::fs::rename(made, self.proxy_path(id))?;
-        // And what was made from its sound (DUB-56): the split and where the lines were spoken.
+        // And what was made from its sound (DUB-56): the split, where the lines were spoken, the original takes.
         for name in ["picture.jpg", "waveform.bin", VOICES_FILE, BACKGROUND_FILE, VOICES16_FILE, SPEECH_FILE] {
             let _ = std::fs::remove_file(self.cache_path(id, name));
         }
+        let _ = std::fs::remove_dir_all(self.cache_path(id, TAKES_DIR));
         Ok(())
     }
 
@@ -479,7 +480,11 @@ mod tests {
         for f in made.iter().chain(&["proxy.new.mp4", "script.json"]) {
             std::fs::write(dir.join(f), b"x").unwrap();
         }
+        std::fs::create_dir_all(dir.join("original")).unwrap();
+        std::fs::write(dir.join("original").join("001.wav"), b"x").unwrap();
+        std::fs::create_dir_all(dir.join("takes")).unwrap();
         store.swap_proxy("p5", &dir.join("proxy.new.mp4")).unwrap();
+        assert!(!dir.join("original").exists() && dir.join("takes").exists(), "the original takes go, the recorded ones stay");
         for f in made {
             assert!(!dir.join(f).exists(), "{f}");
         }

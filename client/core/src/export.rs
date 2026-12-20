@@ -12,6 +12,9 @@ pub const DUCK_PAD_MS: u64 = 100;
 /// (Jakub, 18 Dec 03:56), unless it's muted: that is silent under every take (20 Dec 04:41).
 pub const SHARED_DB: f32 = 15.0;
 
+/// Who a character nobody plays is voiced by, as the lobby says it.
+pub const ORIGINAL_VOICE: &str = "Original voice";
+
 /// A kept take laid down at its place in the video.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Placed {
@@ -34,19 +37,11 @@ pub struct Plan {
     pub silent: Vec<(u64, u64)>,
     /// The parts of `ducks` where a line that keeps the original voice is spoken, merged and in order.
     pub shared: Vec<(u64, u64)>,
-    /// `shared` line by line, with whose voice stays: split in two speakers when the models are there (DUB-56).
-    pub splits: Vec<Split>,
+    /// The original voice of each line that keeps it, as a take (DUB-56): laid down at its speech, in time order,
+    /// under `<Character>, Original voice`. They're in the project once its voices are split.
+    pub originals: Vec<Placed>,
     /// Lines that keep the original voice (no kept take).
     pub original_lines: usize,
-}
-
-/// Where two voices are told apart: the speech of a line that stays, inside a duck.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Split {
-    pub from_ms: u64,
-    pub to_ms: u64,
-    /// The character whose voice stays.
-    pub keep: String,
 }
 
 /// `who(character id)` names the person who played it. `speech` is where each line is really spoken
@@ -90,23 +85,22 @@ pub fn plan(script: &Script, takes: &Takes, who: &dyn Fn(&str) -> Option<String>
     let cut = |l: &&crate::script::Line| is_muted(l) || placed.iter().any(|p| p.line == l.id);
     let ducks = merged(script.lines.iter().filter(cut).map(around).collect());
     let silent = merged(script.lines.iter().filter(|l| is_muted(l)).map(around).collect());
-    let stays: Vec<_> = script.lines.iter().filter(|l| !cut(l)).collect();
-    let mut splits: Vec<Split> = Vec::new();
+    let mut stays: Vec<_> = script.lines.iter().filter(|l| !cut(l)).collect();
+    stays.sort_by_key(|l| span(l, speech));
     let mut shared = Vec::new();
     for &(a, b) in &ducks {
-        for l in &stays {
-            let (s, e) = span(l, speech);
-            let (from_ms, to_ms) = (s.max(a), e.min(b));
-            if from_ms < to_ms {
-                shared.push((from_ms, to_ms));
-                if let Some(keep) = l.character.clone() {
-                    splits.push(Split { from_ms, to_ms, keep });
-                }
-            }
-        }
+        shared.extend(stays.iter().map(|l| span(l, speech)).map(|(s, e)| (s.max(a), e.min(b))).filter(|(s, e)| s < e));
     }
-    splits.sort_by_key(|s| (s.from_ms, s.to_ms));
-    Plan { takes: placed, ducks, silent, shared: merged(shared), splits, original_lines: stays.len() }
+    let mut originals = Vec::new();
+    for l in &stays {
+        let ch = l.character.as_deref().unwrap_or("");
+        let name = script.characters.iter().find(|c| c.id == ch).map(|c| c.name.clone()).unwrap_or_default();
+        let dir = file_name(&format!("{name}, {ORIGINAL_VOICE}"));
+        let n = originals.iter().filter(|o: &&Placed| o.dir == dir).count() + 1;
+        let (at_ms, to) = span(l, speech);
+        originals.push(Placed { line: l.id.clone(), at_ms, length_ms: to - at_ms, dir, file: format!("{n:03}.wav") });
+    }
+    Plan { takes: placed, ducks, silent, shared: merged(shared), originals, original_lines: stays.len() }
 }
 
 /// In order, with those that touch or overlap joined.
@@ -254,27 +248,26 @@ mod tests {
     /// Jakub, 20 Dec 15:37: "when you keep original voice on a character that overlaps another one that you are
     /// dubbing ... the original voice gets cut off".
     #[test]
-    fn where_a_dubbed_line_and_one_that_stays_are_spoken_at_once_the_voices_are_split() {
+    fn where_a_dubbed_line_and_one_that_stays_are_spoken_at_once_is_shared() {
         let t = Takes { takes: vec![take("1", 0, 4_000, 0, true)], later: vec![] };
         let p = plan(&two(), &t, &who, &two_speech(), &[]);
         assert_eq!(p.ducks, vec![(900, 3_100)]);
-        assert_eq!(p.splits, vec![Split { from_ms: 2_500, to_ms: 3_100, keep: "b".into() }]);
         assert_eq!(p.shared, vec![(2_500, 3_100)]);
         assert_eq!(p.silent, vec![]);
     }
 
     #[test]
-    fn padded_lines_that_only_touch_are_not_split() {
+    fn padded_lines_that_only_touch_share_nothing() {
         let t = Takes { takes: vec![take("3", 7_000, 3_000, 0, true)], later: vec![] };
         let p = plan(&two(), &t, &who, &two_speech(), &[]);
         assert_eq!(p.ducks, vec![(7_900, 9_100)]);
-        assert_eq!(p.splits, vec![]);
+        assert_eq!(p.shared, vec![]);
         let mut s = two();
         s.lines.truncate(2);
         (s.lines[0].end_ms, s.lines[1].start_ms, s.lines[1].end_ms) = (3_000, 1_200, 5_000);
         let t = Takes { takes: vec![take("2", 1_200, 3_800, 0, true)], later: vec![] };
         let far: Speech = vec![("1".into(), 1_000, 2_000), ("2".into(), 2_200, 4_000)];
-        assert_eq!(plan(&s, &t, &who, &far, &[]).splits, vec![], "the lines overlap, what is said doesn't");
+        assert_eq!(plan(&s, &t, &who, &far, &[]).shared, vec![], "the lines overlap, what is said doesn't");
     }
 
     /// Jakub, 20 Dec 14:34: "you should be able to mute only certain voices".
@@ -285,12 +278,23 @@ mod tests {
         assert_eq!(p.takes.len(), 1);
         assert_eq!(p.ducks, vec![(900, 5_100), (7_900, 9_100)]);
         assert_eq!(p.silent, vec![(2_400, 5_100), (7_900, 9_100)]);
-        assert_eq!(p.splits, vec![], "both are cut: nothing to tell apart");
+        assert_eq!(p.shared, vec![], "both are cut");
         assert_eq!(p.original_lines, 0, "muted lines don't use the original voice");
         let p = plan(&two(), &t, &who, &two_speech(), &["v".to_string()]);
         assert_eq!(p.takes, vec![], "a muted character's recordings are left out too");
         assert_eq!(p.ducks, vec![(900, 3_100)]);
-        assert_eq!(p.splits, vec![Split { from_ms: 2_500, to_ms: 3_100, keep: "b".into() }]);
+        assert_eq!(p.shared, vec![(2_500, 3_100)]);
+    }
+
+    /// Jakub, 20 Dec 15:37: "treat use original as if someone actually revorded that".
+    #[test]
+    fn each_line_that_keeps_the_original_voice_has_it_as_a_take() {
+        let t = Takes { takes: vec![take("1", 0, 4_000, 0, true)], later: vec![] };
+        let p = plan(&two(), &t, &who, &two_speech(), &[]);
+        let got: Vec<_> = p.originals.iter().map(|o| (o.line.as_str(), o.at_ms, o.length_ms, format!("{}/{}", o.dir, o.file))).collect();
+        assert_eq!(got, vec![("2", 2_500, 2_500, "b, Original voice/001.wav".to_string()), ("3", 8_000, 1_000, "b, Original voice/002.wav".to_string())]);
+        let p = plan(&two(), &t, &who, &two_speech(), &["b".to_string()]);
+        assert_eq!(p.originals, vec![], "a muted character has none");
     }
 
     #[test]
@@ -311,7 +315,6 @@ mod tests {
         let s = Script { characters: vec![c("v"), c("b")], lines: vec![l("1", "v", 1_000, 2_000), l("2", "b", 1_500, 3_000)] };
         let t = Takes { takes: vec![take("1", 1_000, 1_000, 0, true)], later: vec![] };
         let p = plan(&s, &t, &who, &vec![], &[]);
-        assert_eq!(p.splits, vec![Split { from_ms: 1_500, to_ms: 2_100, keep: "b".into() }]);
         assert_eq!(p.ducks, vec![(900, 2_100)]);
         assert_eq!(p.shared, vec![(1_500, 2_100)]);
         let m = f32::NEG_INFINITY;
@@ -324,7 +327,7 @@ mod tests {
     #[test]
     fn takes_of_lines_that_are_gone_are_left_out() {
         let t = Takes { takes: vec![take("9", 0, 500, 0, true)], later: vec![] };
-        assert_eq!(plan(&script(), &t, &who, &vec![], &[]), Plan { takes: vec![], ducks: vec![], silent: vec![], shared: vec![], splits: vec![], original_lines: 3 });
+        assert_eq!(plan(&script(), &t, &who, &vec![], &[]), Plan { takes: vec![], ducks: vec![], silent: vec![], shared: vec![], originals: plan(&script(), &Takes::default(), &who, &vec![], &[]).originals, original_lines: 3 });
     }
 
     #[test]

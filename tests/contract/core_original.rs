@@ -1,13 +1,11 @@
 //! DUB-56: the original sound split into voices and background, and overlapping voices told apart, with fake tools.
 
 use letsdubit_core::detect::Turn;
-use letsdubit_core::export::{plan, Plan};
-use letsdubit_core::original::{patches, split, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
+use letsdubit_core::original::{bed, make_takes, split, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
-use letsdubit_core::take::{Take, Takes};
-use letsdubit_core::wav::{encode_mono16, read_mono16};
+use letsdubit_core::wav::{encode_mono16, encode_pcm16, pcm16, read_mono16};
 use std::cell::RefCell;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -41,10 +39,16 @@ impl Media for Ffmpeg {
     fn picture(&self, _: &Path, _: u64, _: &Path) -> io::Result<()> { Ok(()) }
     fn waveform(&self, _: &Path, _: u32, _: &Path) -> io::Result<()> { Ok(()) }
     fn speech(&self, _: &Path, _: &Path) -> io::Result<()> { unreachable!() }
-    fn sound(&self, video: &Path, out: &Path) -> io::Result<()> {
-        assert!(video.ends_with("proxy.mp4"));
-        self.0.borrow_mut().push("sound".into());
-        std::fs::write(out, b"whole")
+    fn sound(&self, from: &Path, out: &Path) -> io::Result<()> {
+        if from.ends_with("proxy.mp4") {
+            self.0.borrow_mut().push("sound".into());
+            return std::fs::write(out, b"whole");
+        }
+        // A split voice (16 kHz mono) at the sound's rate (8 kHz here), in stereo.
+        let (samples, rate) = read_mono16(from)?;
+        assert_eq!(rate, 16_000);
+        let half: Vec<f32> = samples.iter().step_by(2).copied().collect();
+        std::fs::write(out, encode_pcm16(&[&half, &half], 8_000))
     }
     fn speech_of(&self, sound: &Path, out: &Path) -> io::Result<()> {
         assert_eq!(std::fs::read(sound)?, b"v", "made from the voices");
@@ -78,23 +82,33 @@ impl Separator for Models {
     }
 }
 
-/// The character alone sounds like `alone`; split voice A (0.5) like [1, 0], B like [0, 1].
+/// v alone (asked from 1 s) and b alone (asked from 3 s) each have a print; split voice A (0.5) is like [1, 0],
+/// B (0.25) like [0, 1].
 struct Prints {
-    alone: Vec<f32>,
-    asked: RefCell<Vec<Vec<(u64, u64)>>>,
+    v: Vec<f32>,
+    b: Vec<f32>,
 }
 impl Speakers for Prints {
     fn turns(&self, _: &Path, _: Option<u32>, _: Progress) -> io::Result<Vec<Turn>> { unreachable!() }
     fn print(&self, wav: &Path, spans: &[(u64, u64)]) -> io::Result<Vec<f32>> {
         if wav.ends_with(VOICES16_FILE) {
-            self.asked.borrow_mut().push(spans.to_vec());
-            return Ok(self.alone.clone());
+            // Each from where only they speak.
+            return Ok(match spans {
+                [(1_000, 2_500)] => self.v.clone(),
+                [(3_000, 5_000), (8_000, _)] => self.b.clone(),
+                other => panic!("a print of {other:?}"),
+            });
         }
         let (samples, _) = read_mono16(wav)?;
         Ok(if samples[0] > 0.4 { vec![1.0, 0.0] } else { vec![0.0, 1.0] })
     }
 }
+/// v sounds like split voice B, b like A.
+fn told_apart() -> Prints {
+    Prints { v: vec![0.0, 1.0], b: vec![1.0, 0.0] }
+}
 
+/// v speaks 1 to 3 s, b 2.5 to 5 s and 8 to 9 s: both at once from 2.5 to 3 s.
 fn script() -> Script {
     let c = |id: &str| Character { id: id.into(), name: id.into(), colour: "#A98BFF".into() };
     let l = |id: &str, ch: &str, s: u64, e: u64| Line { id: id.into(), character: Some(ch.into()), start_ms: s, end_ms: e, text: "x".into() };
@@ -103,15 +117,20 @@ fn script() -> Script {
 fn speech() -> Speech {
     vec![("1".into(), 1_000, 3_000), ("2".into(), 2_500, 5_000), ("3".into(), 8_000, 9_000)]
 }
-/// v is dubbed, b keeps the original voice: they speak at once from 2.5 s to 3.1 s.
-fn dubbed(script: &Script, speech: &Speech) -> Plan {
-    let t = Takes { takes: vec![Take { line: "1".into(), start_ms: 0, length_ms: 4_000, offset_ms: 0, kept: true, line_start_ms: 0, line_end_ms: 4_000 }], later: vec![] };
-    plan(script, &t, &|_| None, speech, &[])
+/// A project whose sound is split already: 10 s of voices at 0.1 (8 kHz stereo, and 16 kHz mono).
+fn split_project(name: &str) -> (PathBuf, Disk) {
+    let dir = temp(name);
+    let flat = vec![0.1; 8_000 * 10];
+    std::fs::write(dir.join(VOICES_FILE), encode_pcm16(&[&flat, &flat], 8_000)).unwrap();
+    std::fs::write(dir.join(VOICES16_FILE), encode_mono16(&vec![0.1; 16_000 * 10], 16_000)).unwrap();
+    (dir.clone(), Disk(dir))
 }
-fn voices16(dir: &Path) -> PathBuf {
-    let p = dir.join(VOICES16_FILE);
-    std::fs::write(&p, encode_mono16(&vec![0.1; 16_000 * 10], 16_000)).unwrap();
-    p
+/// The level of a WAV's first channel at `ms`, at 8 kHz.
+fn level(file: &Path, ms: usize) -> f32 {
+    pcm16(&std::fs::read(file).unwrap()).unwrap().0[0][ms * 8]
+}
+fn near(got: f32, want: f32) -> bool {
+    (got - want).abs() < 0.002
 }
 
 #[test]
@@ -129,63 +148,101 @@ fn the_sound_is_split_into_voices_and_background_once() {
     assert_eq!((*models.voices.borrow(), ffmpeg.0.borrow().clone()), (1, vec!["sound".to_string(), "16k".to_string()]));
 }
 
+/// Jakub, 20 Dec 16:15: "i'd rather all the voices are stored separately and It would be better if it was stored in
+/// the project".
+#[test]
+fn every_line_gets_its_own_voice_as_a_take_kept_in_the_project() {
+    let (dir, disk) = split_project("takes");
+    let (s, sp, models) = (script(), speech(), Models::default());
+    assert!(!takes_made(&disk, "p", &s, &sp));
+    make_takes(&disk, &Ffmpeg::default(), &models, &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    assert!(takes_made(&disk, "p", &s, &sp));
+    let all = takes(&disk, "p");
+    assert_eq!(all.iter().map(|t| (t.line.as_str(), t.from_ms, t.to_ms, t.character.as_str())).collect::<Vec<_>>(), [("1", 1_000, 3_000, "v"), ("2", 2_500, 5_000, "b"), ("3", 8_000, 9_000, "b")]);
+    assert!(all.iter().all(|t| t.file.starts_with(dir.join("original")) && t.file.is_file()));
+    let (first, rate) = pcm16(&std::fs::read(&all[0].file).unwrap()).unwrap();
+    assert_eq!((first.len(), first[0].len(), rate), (2, 16_000, 8_000), "as the voices are: stereo, 2 s long");
+    // Where only one speaks the take is the voices as they are; where both do, each has only their own voice.
+    assert!(near(level(&all[0].file, 500), 0.1) && near(level(&all[0].file, 1_750), 0.25), "v: voice B in the overlap");
+    assert!(near(level(&all[1].file, 250), 0.5) && near(level(&all[1].file, 1_500), 0.1), "b: voice A in the overlap");
+    assert!(near(level(&all[2].file, 500), 0.1));
+    assert_eq!(*models.spans.borrow(), vec![16 * 2_500], "the half second both speak, and a second each side, is split");
+}
+
+#[test]
+fn takes_are_made_again_when_a_line_changes_without_splitting_the_same_overlap_twice() {
+    let (_dir, disk) = split_project("again");
+    let (mut s, sp, models) = (script(), speech(), Models::default());
+    make_takes(&disk, &Ffmpeg::default(), &models, &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    s.lines[2].character = Some("v".into());
+    assert!(!takes_made(&disk, "p", &s, &sp), "another character says line 3 now");
+    s.lines[2].character = Some("b".into());
+    s.lines[2].end_ms = 8_500;
+    assert!(!takes_made(&disk, "p", &s, &sp), "line 3 ends sooner");
+    make_takes(&disk, &Ffmpeg::default(), &models, &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    assert!(takes_made(&disk, "p", &s, &sp));
+    assert_eq!(takes(&disk, "p")[2].to_ms, 8_500);
+    assert_eq!(models.spans.borrow().len(), 1, "the overlap was split once");
+}
+
 /// Jakub, 20 Dec 15:37: "when you keep original voice on a character that overlaps another one that you are dubbing
 /// ... the original voice gets cut off".
 #[test]
-fn the_voice_that_stays_is_laid_back_into_the_overlap() {
-    let dir = temp("patch");
+fn the_dubbed_video_has_the_takes_that_stay_and_none_of_the_dubbed_characters_voice() {
+    let (dir, disk) = split_project("bed");
     let (s, sp) = (script(), speech());
-    let p = dubbed(&s, &sp);
-    let (models, prints) = (Models::default(), Prints { alone: vec![1.0, 0.0], asked: RefCell::default() });
-    let got = patches(&voices16(&dir), &dir, &s, &sp, &p, &models, &prints, &mut |_| {}).unwrap();
-    assert_eq!(got.cuts, vec![(900, 3_100)]);
-    assert_eq!(got.laid.iter().map(|(_, at)| *at).collect::<Vec<_>>(), vec![2_500]);
-    assert_eq!(*models.spans.borrow(), vec![16 * 2_600], "the overlap and a second each side are split");
-    let (laid, rate) = read_mono16(&got.laid[0].0).unwrap();
-    assert_eq!((laid.len(), rate, laid[0] > 0.4), (16 * 600, 16_000, true), "only the overlap of voice A, the one like b alone, is laid back");
-    assert_eq!(*prints.asked.borrow(), vec![vec![(3_000, 5_000), (8_000, 9_000)]], "b's print is from where only b speaks");
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    let out = dir.join("bed.wav");
+    // v is dubbed: lines 2 and 3 (b) stay.
+    bed(&disk, "p", &|line| line != "1", &out).unwrap();
+    let (channels, rate) = pcm16(&std::fs::read(&out).unwrap()).unwrap();
+    assert_eq!((channels.len(), channels[0].len(), rate), (2, 80_000, 8_000));
+    assert!(near(level(&out, 1_750), 0.0), "v alone: gone");
+    assert!(near(level(&out, 2_750), 0.5), "both at once: only b (voice A) is left");
+    assert!(near(level(&out, 4_000), 0.1) && near(level(&out, 8_500), 0.1), "b alone: as it was");
+    assert!(near(level(&out, 500), 0.1) && near(level(&out, 6_500), 0.1), "said in no line: as it was");
 }
 
 #[test]
-fn the_other_voice_is_picked_when_it_is_the_one_alike() {
-    let dir = temp("patch-b");
+fn takes_that_all_stay_sound_as_the_original_did() {
+    let (dir, disk) = split_project("bed-all");
     let (s, sp) = (script(), speech());
-    let got = patches(&voices16(&dir), &dir, &s, &sp, &dubbed(&s, &sp), &Models::default(), &Prints { alone: vec![0.0, 1.0], asked: RefCell::default() }, &mut |_| {}).unwrap();
-    let (laid, _) = read_mono16(&got.laid[0].0).unwrap();
-    assert!(laid[0] < 0.4, "voice B");
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    let out = dir.join("bed.wav");
+    bed(&disk, "p", &|_| true, &out).unwrap();
+    let all = pcm16(&std::fs::read(&out).unwrap()).unwrap().0;
+    // Nothing is heard where a take starts or ends (1 s, 5 s, 8 s, 9 s): no dip, no click.
+    for at in [7_990..8_010, 39_990..40_010, 63_990..64_010, 71_990..72_010] {
+        assert!(all[0][at.clone()].iter().all(|x| near(*x, 0.1)), "{:?}", &all[0][at]);
+    }
+    assert!(near(all[1][8_000 * 3 / 2], 0.1));
+    assert!(near(all[0][2_750 * 8], 0.75), "both at once: the two split voices together");
+    bed(&disk, "p", &|_| false, &out).unwrap();
+    assert!(near(level(&out, 1_750), 0.0) && near(level(&out, 8_500), 0.0) && near(level(&out, 6_500), 0.1), "none stay: only what is said in no line");
 }
 
 #[test]
-fn an_overlap_that_cannot_be_told_apart_keeps_both_voices() {
-    let dir = temp("unsure");
+fn voices_that_cannot_be_told_apart_are_shared_by_the_two_lines() {
+    let (dir, disk) = split_project("unsure");
     let (s, sp) = (script(), speech());
-    let p = dubbed(&s, &sp);
-    let got = patches(&voices16(&dir), &dir, &s, &sp, &p, &Models::default(), &Prints { alone: vec![0.7, 0.7], asked: RefCell::default() }, &mut |_| {}).unwrap();
-    assert_eq!(got.laid, vec![]);
-    assert_eq!(got.cuts, vec![(900, 2_500)], "the overlap isn't cut");
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &Prints { v: vec![0.7, 0.7], b: vec![0.7, 0.7] }, "p", &s, &sp, &mut |_| {}).unwrap();
+    let all = takes(&disk, "p");
+    assert!(near(level(&all[0].file, 1_750), 0.05) && near(level(&all[1].file, 250), 0.05), "half each");
+    let out = dir.join("bed.wav");
+    bed(&disk, "p", &|_| true, &out).unwrap();
+    assert!(near(level(&out, 2_750), 0.1), "together they're what was there");
+    bed(&disk, "p", &|line| line != "1", &out).unwrap();
+    assert!(near(level(&out, 2_750), 0.05), "one dubbed: both voices stay, quieter");
 }
 
 #[test]
-fn a_character_who_never_speaks_alone_keeps_both_voices_without_splitting() {
-    let dir = temp("never-alone");
-    let mut s = script();
-    s.lines.truncate(2);
-    s.lines[0].end_ms = 7_000;
-    let sp: Speech = vec![("1".into(), 1_000, 6_000), ("2".into(), 2_500, 5_000)];
-    let p = dubbed(&s, &sp);
-    let models = Models::default();
-    let got = patches(&voices16(&dir), &dir, &s, &sp, &p, &models, &Prints { alone: vec![1.0, 0.0], asked: RefCell::default() }, &mut |_| {}).unwrap();
-    assert_eq!((got.laid, models.spans.borrow().len()), (vec![], 0));
-    assert_eq!(got.cuts, vec![(900, 2_500), (5_000, 6_100)]);
-}
-
-#[test]
-fn where_only_the_dubbed_character_speaks_nothing_is_laid_back() {
-    let dir = temp("neither");
+fn where_only_the_other_character_is_heard_a_line_gets_nothing() {
+    let (_dir, disk) = split_project("neither");
     let (s, sp) = (script(), speech());
+    // Voice B is silent, and A is b's: v isn't heard in the overlap at all.
     let models = Models { b_quiet: true, ..Models::default() };
-    // The one voice heard (A) is unlike b alone: it's the dubbed character's.
-    let got = patches(&voices16(&dir), &dir, &s, &sp, &dubbed(&s, &sp), &models, &Prints { alone: vec![0.0, 1.0], asked: RefCell::default() }, &mut |_| {}).unwrap();
-    assert_eq!(got.laid, vec![]);
-    assert_eq!(got.cuts, vec![(900, 3_100)]);
+    make_takes(&disk, &Ffmpeg::default(), &models, &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    let all = takes(&disk, "p");
+    assert!(near(level(&all[0].file, 1_750), 0.0), "v: nothing");
+    assert!(near(level(&all[1].file, 250), 0.5), "b: the voice heard");
 }

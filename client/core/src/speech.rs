@@ -40,6 +40,24 @@ pub const MODEL: [ModelFile; 3] = [
     },
 ];
 
+/// Splitting the original voices (DUB-56): UVR MDX-Net takes the voices from the music, MossFormer2 (exported by
+/// tools/export-mossformer2.py, kept on this repo's `models` release) takes two people talking at once apart.
+/// They download with the chosen model; finding lines doesn't need them.
+pub const SPLIT: [ModelFile; 2] = [
+    ModelFile {
+        path: "UVR_MDXNET_9482.onnx",
+        url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR_MDXNET_9482.onnx",
+        bytes: 29_704_738,
+        archive: false,
+    },
+    ModelFile {
+        path: "mossformer2_ss_16k.onnx",
+        url: "https://github.com/TheZlodziej/letsdubit/releases/download/models/mossformer2_ss_16k.onnx",
+        bytes: 232_495_744,
+        archive: false,
+    },
+];
+
 /// A speech-to-text model to choose from (Jakub, 16 Dec: "multiple model choices with short description").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SttModel {
@@ -151,7 +169,17 @@ pub fn chosen(dir: &Path) -> Option<String> {
 
 /// New projects can find their lines: a model is chosen and it and the voice files are here.
 pub fn ready(dir: &Path) -> bool {
-    chosen(dir).is_some() && missing(dir).is_empty()
+    chosen(dir).is_some() && needed(dir).iter().all(|f| dir.join(f.path).is_file())
+}
+
+/// Export can split the original voices (DUB-56): both split files and the voice print file are here.
+pub fn split_ready(dir: &Path) -> bool {
+    SPLIT.iter().chain(&[MODEL[2]]).all(|f| dir.join(f.path).is_file())
+}
+
+/// What is left to download of the voice split files.
+pub fn split_bytes(dir: &Path) -> u64 {
+    SPLIT.iter().filter(|f| !dir.join(f.path).is_file()).map(|f| f.bytes).sum()
 }
 
 /// Makes `id` the model new projects use.
@@ -201,9 +229,10 @@ pub fn model_bytes(dir: &Path) -> u64 {
     stt + VOICE_FILES.iter().map(|f| f.bytes).sum::<u64>()
 }
 
-/// The files of the chosen model not yet in `dir` (only the voice files while none is chosen).
+/// The files of the chosen model not yet in `dir` (only the voice files while none is chosen), then the voice
+/// split files not yet there (DUB-56).
 pub fn missing(dir: &Path) -> Vec<ModelFile> {
-    needed(dir).into_iter().filter(|f| !dir.join(f.path).is_file()).collect()
+    needed(dir).into_iter().chain(SPLIT).filter(|f| !dir.join(f.path).is_file()).collect()
 }
 
 /// Downloads whatever the chosen model is missing. `progress` gets 0–100 over all of it; a file
@@ -261,7 +290,7 @@ pub fn remove_model(dir: &Path, id: &str) -> io::Result<()> {
         None => return Err(io::Error::new(io::ErrorKind::NotFound, format!("There's no model called {id}"))),
     }
     if !models(dir).iter().any(|m| m.ready) {
-        for f in VOICE_FILES {
+        for f in VOICE_FILES.into_iter().chain(SPLIT) {
             remove_file(dir, &f)?;
         }
     }
@@ -379,6 +408,12 @@ pub fn segmentation_model(models: &Path) -> PathBuf {
 pub fn voice_model(models: &Path) -> PathBuf {
     models.join(MODEL[2].path)
 }
+pub fn uvr_model(models: &Path) -> PathBuf {
+    models.join(SPLIT[0].path)
+}
+pub fn speakers_model(models: &Path) -> PathBuf {
+    models.join(SPLIT[1].path)
+}
 
 #[cfg(test)]
 mod model_tests {
@@ -408,7 +443,7 @@ mod model_tests {
     #[test]
     fn removing_the_model_takes_its_files_and_folder_and_leaves_the_rest() {
         let dir = temp("remove");
-        for f in MODEL {
+        for f in MODEL.into_iter().chain(SPLIT) {
             put(&dir, &f);
         }
         std::fs::write(dir.join("ggml-large-v3-turbo-q5_0.bin.part"), b"x").unwrap();
@@ -416,7 +451,7 @@ mod model_tests {
         assert!(missing(&dir).is_empty());
         remove_model(&dir, "large-v3-turbo").unwrap();
         assert!(!ready(&dir));
-        assert!(MODEL.iter().all(|f| !dir.join(f.path).exists()));
+        assert!(MODEL.iter().chain(&SPLIT).all(|f| !dir.join(f.path).exists()), "the voice split files go with the last model");
         assert!(!dir.join("sherpa-onnx-pyannote-segmentation-3-0").exists());
         assert!(!dir.join("ggml-large-v3-turbo-q5_0.bin.part").exists());
         assert!(dir.join("keep.txt").exists());
@@ -442,13 +477,35 @@ mod model_tests {
         choose(&dir, "base").unwrap();
         assert_eq!(chosen(&dir).as_deref(), Some("base"));
         assert!(!ready(&dir));
-        assert_eq!(missing(&dir).iter().map(|f| f.path).collect::<Vec<_>>(), ["ggml-base-q5_1.bin"]);
+        // And the voice split files, which download with it (DUB-56).
+        assert_eq!(missing(&dir).iter().map(|f| f.path).collect::<Vec<_>>(), ["ggml-base-q5_1.bin", "UVR_MDXNET_9482.onnx", "mossformer2_ss_16k.onnx"]);
         assert_eq!(whisper_model(&dir), dir.join("ggml-base-q5_1.bin"));
         assert!(choose(&dir, "huge").is_err());
         // Removing one model keeps the voice files while another is here.
         put(&dir, &STT[2].file);
         remove_model(&dir, "large-v3-turbo").unwrap();
-        assert!(missing(&dir).is_empty());
+        assert!(ready(&dir));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// DUB-56: the voice split files download with the model, but finding lines doesn't wait for them.
+    #[test]
+    fn finding_lines_does_not_need_the_voice_split_files_and_export_does() {
+        let dir = temp("split-files");
+        for f in MODEL {
+            put(&dir, &f);
+        }
+        assert!(ready(&dir) && !split_ready(&dir));
+        assert_eq!(split_bytes(&dir), SPLIT[0].bytes + SPLIT[1].bytes);
+        assert_eq!(missing(&dir), SPLIT.to_vec());
+        put(&dir, &SPLIT[0]);
+        assert_eq!((split_ready(&dir), split_bytes(&dir)), (false, SPLIT[1].bytes));
+        put(&dir, &SPLIT[1]);
+        assert!(split_ready(&dir) && missing(&dir).is_empty());
+        assert_eq!((uvr_model(&dir), speakers_model(&dir)), (dir.join("UVR_MDXNET_9482.onnx"), dir.join("mossformer2_ss_16k.onnx")));
+        // The voice prints come from the lines model's voice file.
+        std::fs::remove_file(dir.join(MODEL[2].path)).unwrap();
+        assert!(!split_ready(&dir));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -466,8 +523,8 @@ mod model_tests {
         assert_eq!((own.name.as_str(), own.ready, own.bytes), ("my-polish", true, 17));
         choose(&dir, &id).unwrap();
         assert_eq!(whisper_model(&dir), dir.join("own").join("my-polish.bin"));
-        // Only the voice files are needed.
-        assert_eq!(missing(&dir).len(), 2);
+        // Only the voice files are needed, and the voice split files (DUB-56).
+        assert_eq!(missing(&dir).len(), 4);
         remove_model(&dir, &id).unwrap();
         assert!(!models(&dir).iter().any(|m| m.own));
         assert_eq!(chosen(&dir), None);

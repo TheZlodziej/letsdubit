@@ -204,7 +204,7 @@ impl Downloader for Net {
             return Err(io::Error::other("offline"));
         }
         self.got.borrow_mut().push(url.into());
-        let size = MODEL.iter().find(|f| f.url == url).unwrap().bytes;
+        let size = MODEL.iter().chain(&letsdubit_core::speech::SPLIT).find(|f| f.url == url).unwrap().bytes;
         progress(size / 2, size);
         std::fs::write(out, b"data")
     }
@@ -223,11 +223,13 @@ fn the_model_downloads_once_and_a_failed_file_is_fetched_again() {
     choose(&dir, "large-v3-turbo").unwrap();
     let mut seen = Vec::new();
     assert!(download_model(&net, &dir, &mut |n| { seen.push(n); true }).is_err());
-    assert_eq!(missing(&dir).iter().map(|f| f.path).collect::<Vec<_>>(), [MODEL[2].path]);
+    // The voice split files (DUB-56) come after the lines model's.
+    let split = letsdubit_core::speech::SPLIT;
+    assert_eq!(missing(&dir).iter().map(|f| f.path).collect::<Vec<_>>(), [MODEL[2].path, split[0].path, split[1].path]);
     assert!(seen.windows(2).all(|w| w[0] <= w[1]) && !seen.is_empty());
     let net = Net { got: RefCell::new(vec![]), fail: None };
     download_model(&net, &dir, &mut |_| true).unwrap();
-    assert_eq!(*net.got.borrow(), [MODEL[2].url]);
+    assert_eq!(*net.got.borrow(), [MODEL[2].url, split[0].url, split[1].url]);
     assert!(missing(&dir).is_empty());
     assert!(!dir.join("sherpa-onnx-pyannote-segmentation-3-0.tar.bz2.part").exists());
 }
