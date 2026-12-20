@@ -71,10 +71,13 @@ describe("Setup wizard (DUB-21)", () => {
     // Jakub, 20 Dec 18:01: "Put all model downloads on one wizard pages", and nothing is forced: "a player might
     // just want to create join a game ... Notify him that without the models he won't be abple to create his own
     // projects". 18:12: one Download for all of them, nothing to select.
-    expect(await screen.findByText("Lines recognition", { selector: ".model-group" })).toBeTruthy();
-    expect(screen.getByText("Voice split", { selector: ".model-group" })).toBeTruthy();
+    await screen.findByText("Whisper Large v3 Turbo");
     expect(document.querySelectorAll("[data-file]").length).toBe(5);
-    expect(screen.getByText("Required to create your own projects. You don't need them to join a game.")).toBeTruthy();
+    // 20:09, on a screenshot: the group headings struck out, and the explanation moved from above the list to under it.
+    expect(document.querySelector(".model-group")).toBeNull();
+    expect(screen.queryByText("Voice split")).toBeNull();
+    const why = screen.getByText("Required to create your own projects. You don't need them to join a game.");
+    expect(document.querySelector(".models")!.compareDocumentPosition(why) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText(/Needed to make your/)).toBeNull();
     expect(screen.queryByRole("radio")).toBeNull();
     expect((btn("Finish") as HTMLButtonElement).disabled).toBe(false);

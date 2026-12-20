@@ -118,7 +118,7 @@ describe("Settings: Lines recognition (DUB-7)", () => {
   it("\"Remove AI labels … Why does it have status?\": one plain heading, no status", async () => {
     const { group } = await openSettings(true);
     await within(group).findByRole("button", { name: "Remove models" });
-    expect(within(group).getByText("Lines recognition", { selector: ".model-group" })).toBeTruthy();
+    expect(within(group).getByText("Speech processing models")).toBeTruthy();
     expect(group.textContent).not.toMatch(/voice model|\bAI\b/);
     expect(within(group).queryByRole("status")).toBeNull();
     expect(within(group).queryByRole("button", { name: "Download models" })).toBeNull();

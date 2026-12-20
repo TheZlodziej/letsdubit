@@ -547,19 +547,22 @@ describe("Settings: the models (Jakub, 20 Dec)", () => {
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     const group = await screen.findByRole("region", { name: "Models" });
-    await within(group).findByText("Lines recognition", { selector: ".model-group" });
+    await within(group).findByText("Whisper Large v3 Turbo");
     return { d, group };
   }
 
   // Jakub, 20 Dec 18:35: "only 2 models are mentioned but you said there were 5. Can you mention all of them then?"
-  it("names all five models under what they're for, each with its size and what it does, and the size of all", async () => {
+  // 20:09, on a screenshot with "Lines recognition" and "Voice split" struck out: "apply this changes".
+  it("names all five models in one list with no headings between, each with its size and what it does, and the size of all", async () => {
     const { group } = await settings();
     const rows = [...group.querySelectorAll(".models > *")] as HTMLElement[];
-    expect(rows.map((r) => r.className === "model-group" ? `# ${r.textContent}` : r.querySelector(".model-name")!.textContent)).toEqual([
-      "# Lines recognition", "Whisper Large v3 Turbo574 MB", "Pyannote Segmentation 3.07 MB", "CAM++30 MB",
-      "# Voice split", "UVR MDX-Net30 MB", "MossFormer2232 MB",
+    expect(rows.map((r) => r.querySelector(".model-name")?.textContent ?? `# ${r.textContent}`)).toEqual([
+      "Whisper Large v3 Turbo574 MB", "Pyannote Segmentation 3.07 MB", "CAM++30 MB",
+      "UVR MDX-Net30 MB", "MossFormer2232 MB",
       "All models are ready",
     ]);
+    expect(within(group).queryByText("Lines recognition")).toBeNull();
+    expect(within(group).queryByText("Voice split")).toBeNull();
     expect(rows.at(-1)!.textContent).toContain("873 MB");
     expect([...group.querySelectorAll("[data-file]")].every((r) => (r.querySelector(".model-text > .lbl")?.textContent ?? "").length > 20)).toBe(true);
   });
@@ -568,7 +571,7 @@ describe("Settings: the models (Jakub, 20 Dec)", () => {
     const core = readFileSync(resolve(__dirname, "../../client/core/src/speech.rs"), "utf8");
     const bytes = [...core.matchAll(/^        bytes: ([\d_]+),/gm)].map((m) => Number(m[1].replaceAll("_", "")));
     const { MODELS } = await import("../../client/ui/src/features/speech/SpeechModel");
-    const shown = MODELS.flatMap(([, models]) => models.map(([, , b]) => b));
+    const shown = MODELS.map(([, , b]) => b);
     expect(shown).toEqual(bytes);
     expect(new FakeSpeech().bytes).toBe(shown.reduce((a, b) => a + b, 0));
   });
