@@ -72,70 +72,50 @@ describe("Mute single voices (DUB-56)", () => {
   it("says on Export where to get the voice split files while they aren't here", async () => {
     open();
     await row("Vela");
-    expect(screen.getByText(/Download the voice split model in Settings/)).toBeTruthy();
+    expect(screen.getByText(/Download the models in Settings/)).toBeTruthy();
   });
 
   // Jakub, 20 Dec 17:55: "The settings tab looks terrible. Yes it is showing that i need to download something but
   // the model is not show, there is no option to remove it, the progress went to current lines-recognition model."
-  const splitRow = async () => (await screen.findByText("Voice split", { selector: ".model-name" })).closest(".model") as HTMLElement;
-
-  it("Settings shows the voice split model as a model of its own, with its size", async () => {
+  // Since 18:12 the two models download and are removed together, on one row.
+  it("Settings shows the voice split model by name, with what it's for", async () => {
     render(<SpeechModel speech={new FakeSpeech()} list />);
-    const row = await splitRow();
-    expect(screen.getByText("Voice split model", { selector: ".ilb" })).toBeTruthy();
-    expect(within(row).getByText("262 MB")).toBeTruthy();
-    expect(row.getAttribute("data-model")).toBe("voice-split");
-    // Jakub, 20 Dec 18:01: "Even if there is one option, display it as multiple (but with one option to select)".
-    const group = screen.getByRole("radiogroup", { name: "Voice split model" });
-    expect(within(group).getAllByRole("radio").map((r) => r.getAttribute("aria-checked"))).toEqual(["true"]);
-    // "tell the user to select one of each", and "Notify him that without the models he won't be abple to create his own projects".
-    expect(screen.getByText("Select one of each and download it. Without both models you can't make your own projects. Joining a game works without them.")).toBeTruthy();
-    // Not one of the lines recognition models to pick from.
-    expect(within(screen.getByRole("radiogroup", { name: "Lines recognition model" })).queryByText("Voice split")).toBeNull();
-    expect(screen.queryByText(/voice split files/)).toBeNull();
+    const row = (await screen.findByText("Voice split", { selector: ".model-name" })).closest(".model") as HTMLElement;
+    expect(within(row).getByText(/Tells the voices from the music and from each other/)).toBeTruthy();
   });
 
-  it("its Download gets only it, and the progress is on its own row, not the lines model's", async () => {
+  it("the download's progress is on the models' own row and nowhere else, and they can be removed after asking", async () => {
     const speech = new FakeSpeech();
-    speech.split.left = speech.split.bytes;
+    speech.none();
     render(<SpeechModel speech={speech} list />);
-    const row = await splitRow();
-    fireEvent.click(within(row).getByRole("button", { name: "Download Voice split" }));
-    await waitFor(() => expect(speech.running()?.id).toBe("voice-split"));
-    expect(speech.chose).toEqual([]);
+    fireEvent.click(await screen.findByRole("button", { name: "Download models" }));
+    await waitFor(() => expect(speech.running()).toBeTruthy());
     act(() => speech.step(30));
-    expect((within(row).getByRole("progressbar", { name: "Downloading the voice split model" }) as HTMLProgressElement).value).toBe(30);
-    const lines = screen.getByRole("radiogroup", { name: "Lines recognition model" });
-    expect(within(lines).queryByRole("progressbar")).toBeNull();
+    const bars = screen.getAllByRole("progressbar", { name: "Downloading the models" }) as HTMLProgressElement[];
+    expect(bars.map((b) => b.value)).toEqual([30]);
+    expect(bars[0]!.closest(".model")!.getAttribute("data-model")).toBe("models");
     await act(async () => speech.finish());
-    expect(await within(await splitRow()).findByRole("button", { name: "Remove Voice split" })).toBeTruthy();
-  });
-
-  it("it can be removed, after asking", async () => {
-    const speech = new FakeSpeech();
-    render(<SpeechModel speech={speech} list />);
-    fireEvent.click(within(await splitRow()).getByRole("button", { name: "Remove Voice split" }));
-    const ask = screen.getByRole("alertdialog", { name: "Remove Voice split?" });
-    expect(within(ask).getByText(/It frees 262 MB\. New projects can't be made until you download it again\./)).toBeTruthy();
-    fireEvent.click(within(ask).getByRole("button", { name: "Remove model" }));
-    await waitFor(() => expect(speech.removed).toEqual(["voice-split"]));
-    expect(await within(await splitRow()).findByRole("button", { name: "Download Voice split" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove models" }));
+    const ask = screen.getByRole("alertdialog", { name: "Remove the models?" });
+    fireEvent.click(within(ask).getByRole("button", { name: "Remove models" }));
+    await waitFor(() => expect(speech.removed).toBe(1));
+    expect(await screen.findByRole("button", { name: "Download models" })).toBeTruthy();
   });
 
   // Jakub, 20 Dec 17:55: "It should also be required to download it and it shouldn't be optional (as well as lines
   // recognition) when first creating project/opening an app."
-  it("a project can't be made until the voice split model is here, and New project downloads it", async () => {
+  it("a project can't be made until the models are here, and New project downloads what's left", async () => {
     const speech = new FakeSpeech();
-    speech.split.left = speech.split.bytes;
-    expect((await speech.model()).ready).toBe(false);
+    speech.none();
+    // The lines model is here from before; only the voice split is missing.
+    speech.left = 262_200_482;
     let ready = false;
     render(<SpeechModel speech={speech} onReady={() => { ready = true; }} />);
-    expect(await screen.findByText(/The voice split model \(262 MB\) downloads with it: every project needs it\./)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Download Whisper Large v3 Turbo" }));
+    expect(await screen.findByText("Finding the lines and splitting the voices needs the models (262 MB).")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Download models" }));
     await waitFor(() => expect(speech.downloads).toBe(1));
     await act(async () => speech.finish());
     await waitFor(() => expect(ready).toBe(true));
-    expect((await speech.model()).ready).toBe(true);
   });
 
   // Jakub, 20 Dec 17:36: "Can we not split them on project creation".

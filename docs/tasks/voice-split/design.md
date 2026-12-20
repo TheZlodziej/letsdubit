@@ -54,12 +54,18 @@ stays.)
    character's takes, recorded or original, are left out of the dubbed video. The choice is saved with the project.
    The Original voices slider goes: there's nothing left for it to turn down.
 7. **In the exported folder** the original takes are with the other voice lines: `voices/<Name>, Original voice/`.
-8. **The voice split model is required** (Jakub, 20 Dec 17:55: "It should also be required to download it and it
-   shouldn't be optional (as well as lines recognition)"). A project with Find lines can't be made until it's here;
-   New project downloads it with the lines model. Settings and the first-start wizard have one Models page for
-   both (Jakub, 20 Dec 18:01): "Select one of each and download it. Without both models you can't make your own
-   projects. Joining a game works without them." Nothing is forced there. Voice split is a list to select from
-   like the lines models, with its one option, its size, its own Download with its own progress, and Remove.
+8. **One set of models, required to make a project** (Jakub, 20 Dec 17:55: the voice split "should also be
+   required ... as well as lines recognition"; 18:12: "we should allow only the largest model ... we just press
+   download and it should download all of them from our repo"). Whisper Small, Base and Add a model file are gone:
+   lines recognition is Whisper Large v3 Turbo. Settings and the first-start wizard have one Models page that says
+   what the two models are for, "Needed to make your own projects. Joining a game works without them.", the size,
+   and one Download (one progress bar, Stop) or Remove for all five files. Nothing is forced there (18:01: "a
+   player might just want to create join a game"); New project with Find lines waits for them and has the same
+   Download.
+   Every file is fetched from this repo's `models` release first and from where it was first published second, so
+   either being away doesn't stop a download. The Publish models workflow (run by hand) copies the four files
+   others publish onto the release; licences: Whisper for whisper.cpp MIT, pyannote segmentation 3.0 MIT, CAM++
+   (3D-Speaker) Apache-2.0, UVR MDX-Net MIT with credit, MossFormer2 Apache-2.0.
 9. **A project opened without it** (removed since) still exports as before DUB-56, slider included, with two
    changes: the original is turned down over the lines' speech spans, not the padded lines, and a muted character
    is silent where they speak (the music with them). Export says where to get the model.

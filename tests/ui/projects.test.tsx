@@ -459,7 +459,7 @@ describe("Projects feedback, round 4 (Jakub, 14 Dec)", () => {
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("button", { name: "New project" }));
     const dialog = screen.getByRole("dialog", { name: "New project" });
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Download Whisper Large v3 Turbo" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Download models" }));
     act(() => d.speech.step(28));
     const bar = within(dialog).getByRole("progressbar").parentElement!;
     expect(bar.firstElementChild?.textContent).toBe("28%");
@@ -527,53 +527,58 @@ describe("Settings: the model (Jakub, 16 Dec)", () => {
     const d = desktop();
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    const box = (await screen.findByRole("button", { name: "Remove Whisper Large v3 Turbo" })).closest("[data-speech-model]") as HTMLElement;
-    fireEvent.click(within(box).getByRole("button", { name: "Remove Whisper Large v3 Turbo" }));
-    const ask = screen.getByRole("alertdialog", { name: "Remove Whisper Large v3 Turbo?" });
-    expect(ask.textContent).toContain("New projects can't find their lines until you download it again or pick another model.");
-    fireEvent.click(within(ask).getByRole("button", { name: "Remove model" }));
-    expect(await within(box).findByRole("button", { name: "Download Whisper Large v3 Turbo" })).toBeTruthy();
-    expect(d.speech.removed).toEqual(["large-v3-turbo"]);
+    const box = (await screen.findByRole("button", { name: "Remove models" })).closest("[data-speech-model]") as HTMLElement;
+    fireEvent.click(within(box).getByRole("button", { name: "Remove models" }));
+    const ask = screen.getByRole("alertdialog", { name: "Remove the models?" });
+    expect(ask.textContent).toContain("It frees 873 MB. New projects can't be made until you download them again.");
+    fireEvent.click(within(ask).getByRole("button", { name: "Remove models" }));
+    expect(await within(box).findByRole("button", { name: "Download models" })).toBeTruthy();
+    expect(d.speech.removed).toBe(1);
   });
 });
 
-describe("Settings: choosing the model (Jakub, 16 Dec)", () => {
-  async function settings() {
+// Was "Settings: choosing the model" (Jakub, 16 Dec: several models with a short description, and your own file).
+// Changed by Jakub, 20 Dec 18:12: "I think we should allow only the largest model tbh. The other ones makes no sense
+// (we just press download and it should download all of them from our repo)".
+describe("Settings: the models (Jakub, 20 Dec)", () => {
+  async function settings(ready = true) {
     const d = desktop();
+    d.speech.ready = ready;
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    const group = await screen.findByRole("radiogroup", { name: "Lines recognition model" });
+    const group = await screen.findByRole("region", { name: "Models" });
+    await within(group).findByText("Lines recognition", { selector: ".model-name" });
     return { d, group };
   }
 
-  it("\"multiple model choices with short description\" and \"no model name in settings (keep the size but name is important)\"", async () => {
+  it("says what each model is for, with one size for all of them", async () => {
     const { group } = await settings();
-    const rows = [...group.querySelectorAll("[data-model]")] as HTMLElement[];
-    expect(rows.map((r) => r.querySelector(".model-name")!.textContent)).toEqual(["Whisper Large v3 Turbo574 MB", "Whisper Small190 MB", "Whisper Base60 MB"]);
-    expect(rows.every((r) => (r.querySelector(".model-text > .lbl")?.textContent ?? "").length > 20)).toBe(true);
-    expect(within(group).getByRole("radio", { name: /Whisper Large v3 Turbo/ }).getAttribute("aria-checked")).toBe("true");
+    const rows = [...group.querySelectorAll(".model")] as HTMLElement[];
+    expect(rows.map((r) => r.querySelector(".model-name")!.textContent)).toEqual(["Lines recognition", "Voice split", "Downloaded873 MB"]);
+    expect(rows.slice(0, 2).every((r) => (r.querySelector(".model-text > .lbl")?.textContent ?? "").length > 20)).toBe(true);
+    expect(group.textContent).toContain("Whisper Large v3 Turbo");
   });
 
-  it("\"no model selection in settings (from available? add new?)\": picking one uses it, and Download on another downloads and uses it", async () => {
-    const { d, group } = await settings();
-    fireEvent.click(within(group).getByRole("radio", { name: /Whisper Base/ }));
-    await waitFor(() => expect(within(group).getByRole("radio", { name: /Whisper Base/ }).getAttribute("aria-checked")).toBe("true"));
-    expect(d.speech.chose).toEqual(["base"]);
-    fireEvent.click(within(group).getByRole("button", { name: "Download Whisper Small" }));
+  it("only the largest lines model: nothing to choose from and no file to add", async () => {
+    const { group } = await settings();
+    expect(within(group).queryByRole("radio")).toBeNull();
+    expect(group.textContent).not.toMatch(/Whisper Small|Whisper Base/);
+    expect(screen.queryByRole("button", { name: "Add a model file" })).toBeNull();
+  });
+
+  it("one Download gets all of them, and says how much is left", async () => {
+    const { d, group } = await settings(false);
+    expect(within(group).getByText("Not downloaded")).toBeTruthy();
+    expect(within(group).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Download models"]);
+    fireEvent.click(within(group).getByRole("button", { name: "Download models" }));
     await waitFor(() => expect(d.speech.downloads).toBe(1));
-    expect(d.speech.chose).toEqual(["base", "small"]);
     await act(async () => d.speech.finish());
-    expect(await within(group).findByRole("button", { name: "Remove Whisper Small" })).toBeTruthy();
+    expect(await within(group).findByRole("button", { name: "Remove models" })).toBeTruthy();
   });
 
-  it("\"option to load your own\": Add a model file adds it to the list, in use", async () => {
-    const { d } = await settings();
-    d.speech.ownFile = "whisper-polish";
-    fireEvent.click(screen.getByRole("button", { name: "Add a model file" }));
-    const own = await screen.findByRole("radio", { name: /whisper-polish/ });
-    expect(own.getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Remove whisper-polish" }));
-    expect(screen.getByRole("alertdialog").textContent).toContain("You can add the file again later.");
+  it("says they're only needed to make projects, and forces nothing", async () => {
+    const { group } = await settings(false);
+    expect(within(group).getByText("Needed to make your own projects. Joining a game works without them.")).toBeTruthy();
   });
 });
 

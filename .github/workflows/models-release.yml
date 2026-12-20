@@ -1,0 +1,55 @@
+# The app's model files, copied to this repo's "models" release so the app downloads them all from one place
+# (Jakub, 20 Dec 18:12). Run by hand: Actions, Publish models, Run workflow. The release is never marked Latest:
+# releases/latest/download/<file> must keep giving the desktop app.
+#
+# The files and their sizes are the ones in client/core/src/speech.rs (tests/deploy/models-release.test.ts keeps
+# the two in step). mossformer2_ss_16k.onnx isn't here: nobody else publishes it, so it's uploaded by hand
+# (tools/export-mossformer2.py makes it).
+name: Publish models
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Copy each file from where it was first published
+        run: |
+          set -euo pipefail
+          # url, size in bytes
+          files=(
+            "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin 574041195"
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2 6958444"
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx 29596979"
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR_MDXNET_9482.onnx 29704738"
+          )
+          if ! gh release view models > /dev/null 2>&1; then
+            gh release create models --latest=false --title "Model files" --notes "Model files the app downloads."
+          fi
+          mkdir files
+          for entry in "${files[@]}"; do
+            read -r url size <<< "$entry"
+            name="${url##*/}"
+            curl -fL --retry 3 -o "files/$name" "$url"
+            got=$(stat -c %s "files/$name")
+            if [ "$got" != "$size" ]; then
+              echo "::error::$name is $got bytes, the app expects $size"
+              exit 1
+            fi
+            gh release upload models "files/$name" --clobber
+            rm "files/$name"
+          done
+          gh release edit models --latest=false --notes "Model files the app downloads, each under the name it has at its source.
+
+          - ggml-large-v3-turbo-q5_0.bin: OpenAI Whisper large-v3-turbo for whisper.cpp (MIT), from https://huggingface.co/ggerganov/whisper.cpp
+          - sherpa-onnx-pyannote-segmentation-3-0.tar.bz2: pyannote segmentation 3.0 (MIT), as published by sherpa-onnx
+          - 3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx: CAM++ from 3D-Speaker (Apache-2.0), as published by sherpa-onnx
+          - UVR_MDXNET_9482.onnx: MDX-Net by the Ultimate Vocal Remover developers (MIT), as published by sherpa-onnx
+          - mossformer2_ss_16k.onnx: MossFormer2_SS_16K from ClearerVoice-Studio (Apache-2.0), exported to ONNX with tools/export-mossformer2.py"

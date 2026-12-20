@@ -36,7 +36,7 @@ use letsdubit_profile_file::ProfileFile;
 use letsdubit_protocol::Device;
 use letsdubit_relay_ws::WsConnector;
 use letsdubit_runtime::{channel, run, Handle};
-use letsdubit_core::speech::{add_own, choose, chosen, download_model, find_and_save, missing, model_bytes, models, ready, remove_model, remove_split, download_split, segmentation_model, split_bytes, split_total, voice_model, SPLIT_ID, whisper_model, DetectError, Hints, Step};
+use letsdubit_core::speech::{download_model, find_and_save, missing, model_bytes, ready, remove_model, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
 use letsdubit_http_download::Http;
 use letsdubit_sherpa::Diarization;
 use letsdubit_whisper::Whisper;
@@ -1087,74 +1087,23 @@ async fn projects_move_folder(app: AppHandle, state: State<'_, AppState>, path: 
 }
 
 #[derive(serde::Serialize)]
-struct SpeechModelInfoDto {
-    id: String,
-    name: String,
-    about: String,
-    bytes: u64,
-    ready: bool,
-    own: bool,
-}
-
-#[derive(serde::Serialize)]
-struct SplitDto {
-    bytes: u64,
-    left: u64,
-}
-
-#[derive(serde::Serialize)]
 struct SpeechModelDto {
-    /// The chosen model and the voice files are here.
+    /// Every model file is here.
     ready: bool,
-    /// What is left to download, or the whole model once it's here.
+    /// The size of all of them.
     bytes: u64,
-    /// The voice split files (DUB-56): their size and what is left to download.
-    split: SplitDto,
-    chosen: Option<String>,
-    models: Vec<SpeechModelInfoDto>,
+    /// What is left to download.
+    left: u64,
 }
 
 #[tauri::command]
 fn speech_model(state: State<AppState>) -> SpeechModelDto {
     let dir = state.models();
-    let left: u64 = missing(&dir).iter().map(|f| f.bytes).sum();
-    SpeechModelDto {
-        ready: ready(&dir),
-        split: SplitDto { bytes: split_total(), left: split_bytes(&dir) },
-        bytes: if left == 0 { model_bytes(&dir) } else { left },
-        chosen: chosen(&dir),
-        // None picked yet: Settings and New project list them to pick from.
-        models: models(&dir)
-            .into_iter()
-            .map(|m| SpeechModelInfoDto { id: m.id, name: m.name, about: m.about, bytes: m.bytes, ready: m.ready, own: m.own })
-            .collect(),
-    }
-}
-
-/// Makes `id` the model new projects use (not while one downloads).
-#[tauri::command]
-fn speech_model_choose(state: State<AppState>, id: String) -> Result<(), String> {
-    if state.speech_downloading.load(Ordering::SeqCst) {
-        return Err("Stop the download first".into());
-    }
-    choose(&state.models(), &id).map_err(|e| e.to_string())
-}
-
-/// Copies a model file in and makes it the one in use.
-#[tauri::command]
-async fn speech_model_add(state: State<'_, AppState>, path: String) -> Result<(), String> {
-    if state.speech_downloading.load(Ordering::SeqCst) {
-        return Err("Stop the download first".into());
-    }
-    let dir = state.models();
-    tauri::async_runtime::spawn_blocking(move || add_own(&dir, std::path::Path::new(&path)).and_then(|id| choose(&dir, &id)))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+    SpeechModelDto { ready: ready(&dir), bytes: model_bytes(), left: missing(&dir).iter().map(|f| f.bytes).sum() }
 }
 
 #[tauri::command]
-async fn speech_model_download(state: State<'_, AppState>, id: Option<String>, progress: Channel<u8>) -> Result<(), String> {
+async fn speech_model_download(state: State<'_, AppState>, progress: Channel<u8>) -> Result<(), String> {
     let (dir, stop, running) = (state.models(), state.speech_stop.clone(), state.speech_downloading.clone());
     if running.swap(true, Ordering::SeqCst) {
         return Err("The model is already downloading".into());
@@ -1162,12 +1111,10 @@ async fn speech_model_download(state: State<'_, AppState>, id: Option<String>, p
     stop.store(false, Ordering::Relaxed);
     let done = tauri::async_runtime::spawn_blocking(move || {
         std::fs::create_dir_all(&dir)?;
-        let mut progress = |n| {
+        download_model(&Http, &dir, &mut |n| {
             let _ = progress.send(n);
             !stop.load(Ordering::Relaxed)
-        };
-        // The voice split files' own Download gets only them; a model's gets everything still missing.
-        if id.as_deref() == Some(SPLIT_ID) { download_split(&Http, &dir, &mut progress) } else { download_model(&Http, &dir, &mut progress) }
+        })
     })
     .await;
     running.store(false, Ordering::SeqCst);
@@ -1187,15 +1134,14 @@ fn step_name(s: Step) -> &'static str {
 
 /// Removes the downloaded model, unless it's downloading or a project is being made.
 #[tauri::command]
-fn speech_model_remove(state: State<AppState>, id: String) -> Result<(), String> {
+fn speech_model_remove(state: State<AppState>) -> Result<(), String> {
     if state.speech_downloading.load(Ordering::SeqCst) {
         return Err("Stop the download first".into());
     }
     if !state.importing.lock().unwrap().is_empty() {
         return Err("Wait until the projects being made are ready".into());
     }
-    let dir = state.models();
-    if id == SPLIT_ID { remove_split(&dir) } else { remove_model(&dir, &id) }.map_err(|e| format!("Can't remove the model: {e}"))
+    remove_model(&state.models()).map_err(|e| format!("Can't remove the models: {e}"))
 }
 
 #[tauri::command]
@@ -1337,7 +1283,7 @@ fn main() {
             player_view,
             project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_upgrade, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder, projects_move_folder,
-            speech_model, speech_model_download, speech_model_remove, speech_model_choose, speech_model_add, speech_stop, project_stop,
+            speech_model, speech_model_download, speech_model_remove, speech_stop, project_stop,
             takes_list, takes_clear, take_save, take_keep, take_move, take_later, take_path, take_waveform, host_end_recording
         ])
         .build(tauri::generate_context!())

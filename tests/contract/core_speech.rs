@@ -4,7 +4,7 @@ use letsdubit_core::detect::{Turn, Word};
 use letsdubit_core::ports::{Clock, Downloader, Media, Progress, ProjectStore, Speakers, SpeechToText};
 use letsdubit_core::project::{Project, ProjectState};
 use letsdubit_core::script::Script;
-use letsdubit_core::speech::{choose, download_model, find_and_save, missing, DetectError, Hints, Step, MODEL};
+use letsdubit_core::speech::{download_model, find_and_save, missing, DetectError, Hints, Step, MODEL};
 use std::cell::RefCell;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -197,14 +197,19 @@ fn a_video_where_nobody_speaks_is_ready_with_no_lines() {
 struct Net {
     got: RefCell<Vec<String>>,
     fail: Option<&'static str>,
+    /// Our release has only the file nobody else publishes.
+    no_mirror: bool,
 }
 impl Downloader for Net {
     fn fetch(&self, url: &str, out: &Path, progress: &mut dyn FnMut(u64, u64) -> bool) -> io::Result<()> {
         if self.fail.is_some_and(|f| url.contains(f)) {
             return Err(io::Error::other("offline"));
         }
+        if self.no_mirror && url.starts_with(letsdubit_core::speech::MIRROR) && !url.ends_with("mossformer2_ss_16k.onnx") {
+            return Err(io::Error::other("404"));
+        }
         self.got.borrow_mut().push(url.into());
-        let size = MODEL.iter().chain(&letsdubit_core::speech::SPLIT).find(|f| f.url == url).unwrap().bytes;
+        let size = MODEL.iter().chain(&letsdubit_core::speech::SPLIT).find(|f| letsdubit_core::speech::mirror(f.url) == letsdubit_core::speech::mirror(url)).unwrap().bytes;
         progress(size / 2, size);
         std::fs::write(out, b"data")
     }
@@ -219,19 +224,34 @@ impl Downloader for Net {
 #[test]
 fn the_model_downloads_once_and_a_failed_file_is_fetched_again() {
     let dir = temp("download");
-    let net = Net { got: RefCell::new(vec![]), fail: Some("campplus") };
-    choose(&dir, "large-v3-turbo").unwrap();
+    let net = Net { got: RefCell::new(vec![]), fail: Some("campplus"), no_mirror: false };
     let mut seen = Vec::new();
     assert!(download_model(&net, &dir, &mut |n| { seen.push(n); true }).is_err());
     // The voice split files (DUB-56) come after the lines model's.
     let split = letsdubit_core::speech::SPLIT;
     assert_eq!(missing(&dir).iter().map(|f| f.path).collect::<Vec<_>>(), [MODEL[2].path, split[0].path, split[1].path]);
     assert!(seen.windows(2).all(|w| w[0] <= w[1]) && !seen.is_empty());
-    let net = Net { got: RefCell::new(vec![]), fail: None };
+    let net = Net { got: RefCell::new(vec![]), fail: None, no_mirror: false };
     download_model(&net, &dir, &mut |_| true).unwrap();
-    assert_eq!(*net.got.borrow(), [MODEL[2].url, split[0].url, split[1].url]);
+    // Each from this repo's release (Jakub, 20 Dec 18:12: "it should download all of them from our repo").
+    let ours = letsdubit_core::speech::mirror;
+    assert_eq!(*net.got.borrow(), [ours(MODEL[2].url), ours(split[0].url), split[1].url.to_string()]);
+    assert_eq!(ours(MODEL[1].url), "https://github.com/TheZlodziej/letsdubit/releases/download/models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2");
+    assert!(net.got.borrow().iter().all(|u| u.starts_with("https://github.com/TheZlodziej/letsdubit/releases/download/models/")));
     assert!(missing(&dir).is_empty());
     assert!(!dir.join("sherpa-onnx-pyannote-segmentation-3-0.tar.bz2.part").exists());
+}
+
+#[test]
+fn a_file_our_release_does_not_have_comes_from_where_it_was_first_published() {
+    let dir = temp("download-fallback");
+    let net = Net { got: RefCell::new(vec![]), fail: None, no_mirror: true };
+    download_model(&net, &dir, &mut |_| true).unwrap();
+    let split = letsdubit_core::speech::SPLIT;
+    assert_eq!(*net.got.borrow(), [MODEL[0].url, MODEL[1].url, MODEL[2].url, split[0].url, split[1].url]);
+    assert!(missing(&dir).is_empty());
+    // The archive is unpacked the same from either place.
+    assert!(dir.join(MODEL[1].path).is_file());
 }
 
 /// Jakub, 16 Dec: "Add an option to skip automatic generation (Automatic subs enabled by default)".

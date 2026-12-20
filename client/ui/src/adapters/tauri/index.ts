@@ -163,30 +163,23 @@ const windowControls: WindowPort = {
 };
 
 /** One download for the whole app: a screen opened later joins it. */
-let modelDownload: { id: string; percent: number; listeners: Set<(p: number) => void>; done: Promise<void> } | null = null;
+let modelDownload: { percent: number; listeners: Set<(p: number) => void>; done: Promise<void> } | null = null;
 const speech: SpeechPort = {
   model: () => invoke("speech_model"),
-  remove: (id) => invoke("speech_model_remove", { id }),
-  choose: (id) => invoke("speech_model_choose", { id }),
-  async addOwn() {
-    const path = (await open({ title: "Add a Whisper model", filters: [{ name: "Whisper model (ggml)", extensions: ["bin"] }] })) as string | null;
-    if (!path) return false;
-    await invoke("speech_model_add", { path });
-    return true;
-  },
-  download(id, progress) {
+  remove: () => invoke("speech_model_remove"),
+  download(progress) {
     if (modelDownload) {
       modelDownload.listeners.add(progress);
       return modelDownload.done;
     }
-    const run = { id, percent: 0, listeners: new Set([progress]), done: Promise.resolve() };
+    const run = { percent: 0, listeners: new Set([progress]), done: Promise.resolve() };
     const ch = new Channel<number>();
     ch.onmessage = (p) => { run.percent = p; for (const l of run.listeners) l(p); };
-    run.done = invoke<void>("speech_model_download", { id, progress: ch }).finally(() => { modelDownload = null; });
+    run.done = invoke<void>("speech_model_download", { progress: ch }).finally(() => { modelDownload = null; });
     modelDownload = run;
     return run.done;
   },
-  running: () => modelDownload && { id: modelDownload.id, percent: modelDownload.percent },
+  running: () => modelDownload && { percent: modelDownload.percent },
   stop() { void invoke("speech_stop"); },
 };
 

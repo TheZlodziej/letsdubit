@@ -204,10 +204,6 @@ progress{accent-color:var(--primary);height:6px}
 .models{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:6px}
 .model{display:flex;align-items:center;gap:12px;padding:10px 12px}
 .model+.model{border-top:1px solid var(--line)}
-.model-pick{display:flex;align-items:flex-start;gap:10px;flex:1;min-width:0;padding:0;border:0;background:transparent;text-align:left;font:13px var(--font-sans);color:var(--text);cursor:pointer}
-.model-pick:disabled{cursor:default}
-.model-dot{flex:none;width:14px;height:14px;margin-top:2px;box-sizing:border-box;border:1.5px solid var(--line-strong);border-radius:50%}
-.model[data-on] .model-dot{border:4px solid var(--primary)}
 .model-text{display:flex;flex-direction:column;gap:2px;min-width:0}
 .model-name{display:flex;align-items:baseline;gap:8px;font-weight:500}
 .model-act{display:flex;flex:none;justify-content:flex-end;min-width:110px}

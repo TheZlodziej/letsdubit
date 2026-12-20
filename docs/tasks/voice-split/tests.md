@@ -21,9 +21,13 @@ Written failing first (the functions were there with `todo!()`, the UI wasn't), 
   messages.
 - `tests/ui/voice-split.test.tsx`: Export lists the characters with Mute / Unmute, starts from the saved choice, sends
   the muted ones; no slider once the voices are split, the slider without the models (and where to get them);
-  "Splitting voices from music", on Export and in a new project's row; Settings shows Voice split as its own model with its
-  size, its Download gets only it with the progress on its own row, it can be removed after asking; a project
-  can't be made until it's here.
+  "Splitting voices from music", on Export and in a new project's row; Settings names the voice split model and what it's for,
+  the download's progress is on the models' one row, they can be removed after asking; a project can't be made
+  until they're here.
+- `tests/ui/projects.test.tsx`, `find-lines.test.tsx`, `model-progress-and-move.test.tsx`, `setup-wizard.test.tsx`:
+  the model picker's tests rewritten for one set of models (no choice, no Add a model file, one Download).
+- `tests/contract/core_speech.rs`: every file comes from this repo's release, and from its source when the release
+  doesn't have it. `tests/deploy/models-release.test.ts`: the Publish models workflow copies exactly the app's files.
 
 Written with their code (they need it to compile):
 

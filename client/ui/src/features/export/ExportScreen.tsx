@@ -140,7 +140,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
               <span className="mono lbl" style={{ textAlign: "right" }}>{mute ? "Muted" : duck === 0 ? "0 dB" : `−${duck} dB`}</span>
             </div>
           )}
-          {info && !info.split && <p className="lbl" style={{ margin: 0, padding: "8px 12px" }}>Download the voice split model in Settings to keep voices that talk over each other apart.</p>}
+          {info && !info.split && <p className="lbl" style={{ margin: 0, padding: "8px 12px" }}>Download the models in Settings to keep voices that talk over each other apart.</p>}
           {info?.characters.map((c) => {
             const off = muted.includes(c.id);
             return (

@@ -419,7 +419,7 @@ export const PROJECT_FILE_EXTENSION = "dubit";
 /** Extensions New project takes (the system picker's filter, and drops). */
 export const VIDEO_EXTENSIONS = ["mp4", "mov", "mkv", "webm", "avi", "m4v"];
 
-/** The steps of Find lines, in order; the last two save each voice in the project (DUB-56) when the voice split files are here. */
+/** The steps of Find lines, in order; the last two save each voice in the project (DUB-56). */
 export type FindStep = "sound" | "words" | "voices" | "group" | "split" | "takes";
 export interface FindHints {
   /** Exactly this many characters; null detects them. */
@@ -429,51 +429,29 @@ export interface FindHints {
   /** Don't find lines: the project starts with none (Jakub, 16 Dec). */
   skip?: boolean;
 }
-/** The lines recognition model, downloaded once (DUB-7). */
-/** A lines recognition model to choose from (Jakub, 16 Dec). */
-export interface SpeechModelInfo {
-  id: string;
-  name: string;
-  about: string;
-  /** Its file's size. */
-  bytes: number;
-  /** Its file is here. */
-  ready: boolean;
-  /** Added from a file. */
-  own: boolean;
-}
 
-/** The voice split files, where download(), running() and remove() take a model id. */
-export const VOICE_SPLIT = "voice-split";
-
+/** The model files: lines recognition (Whisper Large v3 Turbo with speaker detection) and voice split. There is one
+ *  of each, downloaded and removed together (Jakub, 20 Dec 18:12). */
 export interface SpeechModelState {
-  /** The chosen model can be used (its files and the voice files are here). */
+  /** Every file is here: projects can be made. */
   ready: boolean;
-  /** What is left to download, or the whole model once it's here. */
+  /** The size of all the files. */
   bytes: number;
-  /** The voice split files (DUB-56), which every project needs: their size and what is left to download (0 once
-   *  they're here). They download with a model, or on their own as `VOICE_SPLIT`. */
-  split: { bytes: number; left: number };
-  /** Null until one is picked or downloaded: none is picked for you. */
-  chosen: string | null;
-  models: SpeechModelInfo[];
+  /** What is left to download (0 once they're here). */
+  left: number;
 }
 
 export interface SpeechPort {
   model(): Promise<SpeechModelState>;
-  /** Makes it the model new projects use; rejects with a message to show. */
-  choose(id: string): Promise<void>;
-  /** Asks for a model file, copies it in and uses it. False when nothing was picked. Rejects with a message to show. */
-  addOwn?(): Promise<boolean>;
-  /** Downloads what `id` (the chosen model) still needs. Rejects with "Stopped" after stop(). While one is running, joins it
+  /** Downloads the files that are missing. Rejects with "Stopped" after stop(). While one is running, joins it
    *  instead of starting another. */
-  download(id: string, progress: (percent: number) => void): Promise<void>;
-  /** The download that is running (started from any screen), or null: its model and percent. */
-  running(): { id: string; percent: number } | null;
+  download(progress: (percent: number) => void): Promise<void>;
+  /** The download that is running (started from any screen), or null. */
+  running(): { percent: number } | null;
   /** Stops the download that is running. */
   stop(): void;
-  /** Removes a downloaded model (it can be downloaded again); rejects with a message to show. */
-  remove(id: string): Promise<void>;
+  /** Removes the downloaded files (they can be downloaded again); rejects with a message to show. */
+  remove(): Promise<void>;
 }
 
 /** todo: nothing yet; recorded: not kept yet; moved: the line's times changed after its take. */

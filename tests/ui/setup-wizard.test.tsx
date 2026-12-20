@@ -68,13 +68,15 @@ describe("Setup wizard (DUB-21)", () => {
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Jakub" } });
     for (let i = 0; i < 4; i++) fireEvent.click(btn("Next"));
     await step("Models");
-    expect(screen.getByRole("radiogroup", { name: "Lines recognition model" })).toBeTruthy();
-    // Jakub, 20 Dec 18:01: "Put all model downloads on one wizard pages (and tell the user to select one of each)",
-    // and nothing is forced: "a player might just want to create join a game".
-    expect(screen.getByRole("radiogroup", { name: "Voice split model" })).toBeTruthy();
-    expect(screen.getByText(/Select one of each and download it\. Without both models you can't make your own projects\./)).toBeTruthy();
+    // Jakub, 20 Dec 18:01: "Put all model downloads on one wizard pages", and nothing is forced: "a player might
+    // just want to create join a game ... Notify him that without the models he won't be abple to create his own
+    // projects". 18:12: one Download for all of them, nothing to select.
+    expect(await screen.findByText("Lines recognition", { selector: ".model-name" })).toBeTruthy();
+    expect(screen.getByText("Voice split", { selector: ".model-name" })).toBeTruthy();
+    expect(screen.getByText("Needed to make your own projects. Joining a game works without them.")).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
     expect((btn("Finish") as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Download Whisper Base" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download models" }));
     fireEvent.click(btn("Finish"));
     await screen.findByRole("heading", { name: "Projects" });
     expect(d.speech.downloads).toBe(1);

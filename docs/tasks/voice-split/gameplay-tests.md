@@ -2,8 +2,9 @@
 
 A project where two characters talk over each other, with music under them.
 
-1. Settings, Lines recognition: "Voice split" is listed under the lines models with its size. Download it: the
-   progress is on its own row. Remove it and download it again. While it's missing, New project asks for it.
+1. Settings, Models: Lines recognition and Voice split are listed with what they're for, and one Download. Press
+   it: one progress bar, then Remove. Remove them and download again. While they're missing, New project (with
+   Find lines on) asks for them; the first-start wizard shows the same page and lets you finish without them.
 2. New project from that video: after the lines are found its row says "Splitting voices from music", then "Saving
    each voice". The project folder then has `original/` with one WAV per line; play two that overlap: each holds
    one character.
