@@ -62,3 +62,13 @@ describe("A Size column in both tables (DUB-51)", () => {
     expect([size(null), size(undefined)]).toEqual(["", ""]);
   });
 });
+
+describe("Projects still fits the smallest window with Size and the full date (DUB-51)", () => {
+  it("at 960 px with the sidebar open, the columns at their narrowest fit, so the row's buttons aren't cut off", async () => {
+    const { COLS } = await import("../../client/ui/src/features/projects/ProjectsView");
+    const widths = String(COLS.gridTemplateColumns).replace(/minmax\((\d+)px, [^)]+\)/g, "$1px").split(" ").map((w) => parseInt(w, 10));
+    // 960 window - 200 sidebar - 1 border - 24 row padding.
+    const room = 960 - 200 - 1 - 24;
+    expect(widths.reduce((a, b) => a + b, 0) + (widths.length - 1) * COLS.columnGap).toBeLessThanOrEqual(room);
+  });
+});

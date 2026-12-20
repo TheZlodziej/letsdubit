@@ -7,7 +7,7 @@ import { shortPath } from "../../components/shortPath";
 import type { DubbedVideo, VideosPort } from "../../ports";
 import { dateTime, length, size } from "../projects/format";
 
-const COLS = "minmax(0, 2.4fr) minmax(0, 1.6fr) 80px 80px 150px 80px";
+const COLS = "minmax(0, 2.4fr) minmax(0, 1.6fr) 64px 72px 128px 80px";
 
 /** H1 Dubbed videos: what you exported on this computer, newest first (DUB-29). */
 export function VideosView({ videos }: { videos?: VideosPort }) {

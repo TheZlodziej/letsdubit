@@ -6,7 +6,7 @@ Jakub, 20 Dec: "dates in project and dubbed videos tabs need to match (in format
 
 Projects showed when a project was edited as "Just now", "5 min ago", "Today", "Yesterday", "Dec 2". Dubbed videos showed when it was saved as "17 Dec 2026, 15:07", the format Jakub asked for on 17 Dec 15:17 ("creation (save) date", not "Just now").
 
-Both now use the Dubbed videos format, day month year, 24 h time: `17 Dec 2026, 15:07`. The headers keep their words (Edited, Saved): they are different things. The Projects date column is as wide as the Dubbed videos one (150 px) so the date fits.
+Both now use the Dubbed videos format, day month year, 24 h time: `17 Dec 2026, 15:07`. The headers keep their words (Edited, Saved): they are different things. Both date columns are 128 px so the date fits. To keep Projects inside the 960 px window with the sidebar open, its fixed columns are as narrow as what they hold (Characters 80, Lines 48, Length 64, Size 72, Edited 128, buttons 102 px); before this the ⋯ button was already cut off there.
 
 ## Size
 

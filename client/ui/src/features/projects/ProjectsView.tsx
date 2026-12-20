@@ -15,8 +15,9 @@ import { NewProjectDialog } from "./NewProjectDialog";
 const NAME_WIDTH = "letsdubit.projects.nameWidth";
 const NAME_MIN = 160, NAME_MAX = 900;
 const savedName = () => { const n = Number(localStorage.getItem(NAME_WIDTH)); return n >= NAME_MIN && n <= NAME_MAX ? n : null; };
-const cols = (name: number | null) => ({ gridTemplateColumns: `${name ? `minmax(160px, ${name}px)` : "minmax(160px, 2.4fr)"} 100px 60px 80px 80px 150px ${name ? "minmax(200px, 1fr)" : "200px"}`, columnGap: 12 });
+const cols = (name: number | null) => ({ gridTemplateColumns: `${name ? `minmax(160px, ${name}px)` : "minmax(160px, 2.4fr)"} 80px 48px 64px 72px 128px ${name ? "minmax(102px, 1fr)" : "102px"}`, columnGap: 12 });
 export const COLS = cols(null);
+// Size and the full date (DUB-51) fit the 960 px window: the fixed columns are as narrow as what they hold.
 // Numbers sit right, words left, the length in the middle (Jakub, 17 Dec 15:11).
 
 function NameResize({ value, onChange }: { value: number | null; onChange: (v: number) => void }) {
