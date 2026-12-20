@@ -91,10 +91,22 @@ describe("Import project (DUB-52)", () => {
 
   it("imports a project file opened while the app runs", async () => {
     const d = await projects([]);
+    // Projects listens once it's on screen; only then is the file opened "while the app runs".
+    await waitFor(() => expect(d.projects.openedListeners).toHaveLength(1));
     act(() => d.projects.open("C:\\Users\\jakub\\Downloads\\Robots.dubit"));
     await waitFor(() => expect(d.projects.imported).toEqual(["C:\\Users\\jakub\\Downloads\\Robots.dubit"]));
     await act(async () => d.projects.pending!.done());
     expect(row("Robots")).toBeTruthy();
+  });
+
+  // Windows CI, 20 Dec: a file opened before Projects listened was lost by the fake, unlike the desktop, which keeps it.
+  it("imports a project file opened before Projects listens", async () => {
+    const d = desktop();
+    d.projects.open("C:\\Users\\jakub\\Downloads\\Robots.dubit");
+    render(<App platform={d.platform} />);
+    await waitFor(() => expect(d.projects.imported).toEqual(["C:\\Users\\jakub\\Downloads\\Robots.dubit"]));
+    await act(async () => d.projects.pending!.done());
+    expect(await screen.findByText("Robots", { selector: "[data-name]" })).toBeTruthy();
   });
 
   // Jakub, 20 Dec 13:51: "prompt user that the project is already there. Ask him if he wants to import it again".
