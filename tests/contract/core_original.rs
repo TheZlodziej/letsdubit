@@ -1,7 +1,7 @@
 //! DUB-56: the original sound split into voices and background, and overlapping voices told apart, with fake tools.
 
 use letsdubit_core::detect::Turn;
-use letsdubit_core::original::{bed, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
+use letsdubit_core::original::{bed, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE, SPLIT_BY, SPLIT_BY_FILE, is_split};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
@@ -131,6 +131,7 @@ fn split_project(name: &str) -> (PathBuf, Disk) {
     let flat = vec![0.1; 8_000 * 10];
     std::fs::write(dir.join(VOICES_FILE), encode_pcm16(&[&flat, &flat], 8_000)).unwrap();
     std::fs::write(dir.join(VOICES16_FILE), encode_mono16(&vec![0.1; 16_000 * 10], 16_000)).unwrap();
+    std::fs::write(dir.join(SPLIT_BY_FILE), SPLIT_BY).unwrap();
     (dir.clone(), Disk(dir))
 }
 /// The level of a WAV's first channel at `ms`, at 8 kHz.
@@ -151,9 +152,25 @@ fn the_sound_is_split_into_voices_and_background_once() {
         assert!(dir.join(f).exists(), "{f}");
     }
     assert!(seen.contains(&50) && seen.last() == Some(&100));
-    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3, "the whole sound isn't kept");
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 4, "the whole sound isn't kept; the model it was split by is");
     split(&disk, &ffmpeg, &models, "p", &mut |_| {}).unwrap();
     assert_eq!((*models.voices.borrow(), ffmpeg.0.borrow().clone()), (1, vec!["sound".to_string(), "16k".to_string()]));
+}
+
+/// Jakub, 21 Dec 00:19: "The quality of the cutout is still unaaceptable": projects split by the first model, which
+/// left voice in the music, are split again by the better one, and their takes made again from it.
+#[test]
+fn a_sound_split_by_an_older_model_is_split_again_and_its_takes_dropped() {
+    let (dir, disk) = split_project("older");
+    let (ffmpeg, models) = (Ffmpeg::default(), Models::default());
+    std::fs::write(dir.join(SPLIT_BY_FILE), "UVR_MDXNET_9482").unwrap();
+    std::fs::create_dir_all(dir.join("original")).unwrap();
+    std::fs::write(dir.join("original").join("index.txt"), "1\t0\t1\tv\n").unwrap();
+    assert!(!is_split(&disk, "p"));
+    split(&disk, &ffmpeg, &models, "p", &mut |_| {}).unwrap();
+    assert_eq!(*models.voices.borrow(), 1, "split again");
+    assert!(is_split(&disk, "p"));
+    assert!(!dir.join("original").exists(), "the takes from the old split are gone");
 }
 
 /// Jakub, 20 Dec 16:15: "i'd rather all the voices are stored separately and It would be better if it was stored in

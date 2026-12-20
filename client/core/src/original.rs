@@ -208,9 +208,15 @@ pub fn pick(keep: &[f32], a: &Voice, b: &Voice) -> Pick {
     }
 }
 
-/// Whether the project's sound is split already.
+/// Names the model the sound was split with; a project split with another is split again (DUB-57: the first one left
+/// voice in the music, Jakub 21 Dec 00:19: "The quality of the cutout is still unaaceptable").
+pub const SPLIT_BY_FILE: &str = "split-by.txt";
+pub const SPLIT_BY: &str = crate::speech::SPLIT[0].path;
+
+/// Whether the project's sound is split already, by the current model.
 pub fn is_split(store: &impl ProjectStore, id: &str) -> bool {
     [VOICES_FILE, BACKGROUND_FILE, VOICES16_FILE].iter().all(|f| store.cache_path(id, f).is_file())
+        && std::fs::read_to_string(store.cache_path(id, SPLIT_BY_FILE)).is_ok_and(|by| by.trim() == SPLIT_BY)
 }
 
 /// The voices and the background of the project's sound, made once: `VOICES_FILE`, `BACKGROUND_FILE`, `VOICES16_FILE`.
@@ -220,6 +226,8 @@ pub fn split(store: &impl ProjectStore, media: &impl Media, separator: &impl Sep
         return Ok(());
     }
     let path = |name: &str| store.cache_path(id, name);
+    // Everything made from an older split goes with it.
+    let _ = std::fs::remove_dir_all(path(TAKES_DIR));
     let (sound, voices, background) = (path("sound.wav"), path(VOICES_FILE), path(BACKGROUND_FILE));
     // Under other names until all three are whole, so a stopped split starts again.
     let part = |p: &Path| p.with_extension("part.wav");
@@ -233,6 +241,7 @@ pub fn split(store: &impl ProjectStore, media: &impl Media, separator: &impl Sep
     for name in [BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE] {
         std::fs::rename(part(&path(name)), path(name))?;
     }
+    std::fs::write(path(SPLIT_BY_FILE), SPLIT_BY)?;
     progress(100);
     Ok(())
 }

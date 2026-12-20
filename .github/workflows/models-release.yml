@@ -28,7 +28,7 @@ jobs:
             "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin 574041195"
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2 6958444"
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx 29596979"
-            "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR_MDXNET_9482.onnx 29704738"
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR-MDX-NET-Voc_FT.onnx 66762795"
           )
           if ! gh release view models > /dev/null 2>&1; then
             gh release create models --latest=false --title "Model files" --notes "Model files the app downloads."
@@ -51,5 +51,5 @@ jobs:
           - ggml-large-v3-turbo-q5_0.bin: OpenAI Whisper large-v3-turbo for whisper.cpp (MIT), from https://huggingface.co/ggerganov/whisper.cpp
           - sherpa-onnx-pyannote-segmentation-3-0.tar.bz2: pyannote segmentation 3.0 (MIT), as published by sherpa-onnx
           - 3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx: CAM++ from 3D-Speaker (Apache-2.0), as published by sherpa-onnx
-          - UVR_MDXNET_9482.onnx: MDX-Net by the Ultimate Vocal Remover developers (MIT), as published by sherpa-onnx
+          - UVR-MDX-NET-Voc_FT.onnx: MDX-Net by the Ultimate Vocal Remover developers (MIT), as published by sherpa-onnx
           - mossformer2_ss_16k.onnx: MossFormer2_SS_16K from ClearerVoice-Studio (Apache-2.0), exported to ONNX with tools/export-mossformer2.py"
