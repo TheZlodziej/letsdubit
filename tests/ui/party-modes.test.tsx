@@ -355,7 +355,13 @@ describe("AC10: a player's lobby", () => {
     expect(screen.queryByLabelText("Project")).toBeNull();
     expect(screen.getByText("Waiting for Ola to start")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start recording" })).toBeNull();
-    fireEvent.click(panel.getByRole("button", { name: "Leave party" }));
+    // "Leave party should also be just x button" (Jakub, 20 Dec 04:41): as the host's Close lobby, on the code's row.
+    const leave = panel.getByRole("button", { name: "Leave party" });
+    expect(leave.textContent).toBe("");
+    expect(leave.title).toBe("Leave party");
+    expect(leave.querySelector("[data-icon=close]")).toBeTruthy();
+    expect([...leave.parentElement!.children].map((e) => e.className)).toEqual(["party-code", "tp"]);
+    fireEvent.click(leave);
     expect(d.player.leaves).toBe(1);
     expect(await screen.findByRole("form", { name: "Join a party" })).toBeTruthy();
   });

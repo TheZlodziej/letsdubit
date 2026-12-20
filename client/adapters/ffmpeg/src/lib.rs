@@ -739,6 +739,12 @@ mod tests {
         let (outside, inside) = (level(&ff, &out, 500, 1_500), level(&ff, &out, 2_100, 2_900));
         assert!(outside > 0.05, "the original plays: {outside}");
         assert!(inside < outside * 0.2, "turned down: {inside} vs {outside}");
+
+        // Muted: nothing of the original is left there (Jakub, 20 Dec 04:41).
+        let out = dir.join("muted.mp4");
+        ff.mix(&loud, &[(hush.clone(), 2_000)], &[(1_900, 3_100, f32::NEG_INFINITY)], &out, &mut |_| {}).unwrap();
+        let inside = level(&ff, &out, 2_100, 2_900);
+        assert!(inside < 0.0005, "silent: {inside}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -2,6 +2,24 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 20 Dec 04:41: Muted exports and Leave party (DUB-37, DUB-36)
+
+- "When i export with slider on the right (Muted) it is sometimes not muted. I can still hear the original, very quited but can hear it": where an undubbed line overlapped a take, Muted only turned the original down 15 dB (asked for on 18 Dec 03:56). Muted is now silent under every take; every other setting still keeps undubbed people audible there. Tests: core export.rs, the ffmpeg adapter's mix test.
+- "Leave party should also be just x button": a × on the code's row, like Close lobby. Test: party-modes.test.tsx.
+
+## 20 Dec 04:31: the next game waits for everyone (DUB-49)
+
+- "host could start another game before everyone pressed back to lobby": Start recording is off until every connected player is back in the lobby, and the status bar names who it waits for. Tests: back-in-lobby.test.tsx, core_host.rs, core_player.rs.
+
+## 20 Dec 04:30: the host's last line (DUB-31)
+
+- "after I finish the last line, the Next line button should switch to Finish [Enter], which should either take you to the progress screen. This happens on web but not on desktop": the host's Record screen counted the players' lines too, so there was always a next one. It counts only the host's. Test: takes.test.tsx "after the host's last line the button is Finish".
+- Found with it: moving a line's start or end there saved the project with the host's lines only, which removed the players' lines. Test: takes.test.tsx "moving a line's start keeps the players' lines".
+
+## 20 Dec 04:28: scrollbars on the Record screen's tracks (DUB-26)
+
+- "this scrollbars should not appear": the playhead at the right end stuck out by 1 px, so a scrollbar came up below, and it took the room that then brought up the one on the side. The tracks never scroll now, and the video splitter stops where they still fit. Test: record-feedback.test.tsx.
+
 ## 20 Dec 03:37: the in-app update installs nothing (DUB-37)
 
 - "now the update downloaded and crashed": the app closes for its installer, and Windows then ended the installer too, as the app ends everything it started when it closes (so FFmpeg never stays running). The installer may outlive it now; FFmpeg still ends. Versions up to 0.1.38 can't update themselves and need the setup file from the release page once. Tests: ffmpeg lib.rs `an_updates_installer_outlives_the_app_and_the_rest_does_not`, desktop-updates.test.ts.

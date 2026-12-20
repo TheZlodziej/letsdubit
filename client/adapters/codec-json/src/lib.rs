@@ -19,6 +19,17 @@ pub struct PersonJson {
     pub device: DeviceJson,
     pub connected: bool,
     pub mic_ready: bool,
+    /// Left out while true, as apps from before DUB-49 do.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub in_lobby: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_yes(b: &bool) -> bool {
+    *b
 }
 
 fn one() -> u32 {
@@ -80,7 +91,7 @@ enum MessageJson {
         recording: bool,
     },
     #[serde(rename_all = "camelCase")]
-    PlayerStatus { mic_ready: bool },
+    PlayerStatus { mic_ready: bool, #[serde(default = "yes", skip_serializing_if = "is_yes")] in_lobby: bool },
     #[serde(rename_all = "camelCase")]
     Clip { line: LineJson, character: String, lead_ms: u64, file_id: u64 },
     #[serde(rename_all = "camelCase")]
@@ -134,13 +145,13 @@ impl From<DeviceJson> for Device {
 
 impl From<&Person> for PersonJson {
     fn from(p: &Person) -> Self {
-        Self { peer: p.peer, name: p.name.clone(), device: p.device.into(), connected: p.connected, mic_ready: p.mic_ready }
+        Self { peer: p.peer, name: p.name.clone(), device: p.device.into(), connected: p.connected, mic_ready: p.mic_ready, in_lobby: p.in_lobby }
     }
 }
 
 impl From<PersonJson> for Person {
     fn from(p: PersonJson) -> Self {
-        Self { peer: p.peer, name: p.name, device: p.device.into(), connected: p.connected, mic_ready: p.mic_ready }
+        Self { peer: p.peer, name: p.name, device: p.device.into(), connected: p.connected, mic_ready: p.mic_ready, in_lobby: p.in_lobby }
     }
 }
 
@@ -157,7 +168,7 @@ impl Codec for JsonCodec {
                 roles: roles.iter().map(Into::into).collect(),
                 recording: *recording,
             },
-            GameMessage::PlayerStatus { mic_ready } => MessageJson::PlayerStatus { mic_ready: *mic_ready },
+            GameMessage::PlayerStatus { mic_ready, in_lobby } => MessageJson::PlayerStatus { mic_ready: *mic_ready, in_lobby: *in_lobby },
             GameMessage::Clip { line, character, lead_ms, file_id } => {
                 MessageJson::Clip { line: line.into(), character: character.clone(), lead_ms: *lead_ms, file_id: *file_id }
             }
@@ -178,7 +189,7 @@ impl Codec for JsonCodec {
                 roles: roles.into_iter().map(Into::into).collect(),
                 recording,
             },
-            MessageJson::PlayerStatus { mic_ready } => GameMessage::PlayerStatus { mic_ready },
+            MessageJson::PlayerStatus { mic_ready, in_lobby } => GameMessage::PlayerStatus { mic_ready, in_lobby },
             MessageJson::Clip { line, character, lead_ms, file_id } => GameMessage::Clip { line: line.into(), character, lead_ms, file_id },
             MessageJson::Take { line, start_ms, file_id, tries } => GameMessage::Take { line, start_ms, file_id, tries },
             MessageJson::Result { file_id, pieces, name, srt, vtt } => GameMessage::Result { file_id, pieces, name, srt, vtt },
@@ -199,7 +210,7 @@ mod tests {
             project: String::new(),
             roles: vec![],
             recording: false,
-            players: vec![Person { peer: 1, name: "Ola".into(), device: Device::Browser, connected: true, mic_ready: false }],
+            players: vec![Person { peer: 1, name: "Ola".into(), device: Device::Browser, connected: true, mic_ready: false, in_lobby: true }],
         };
         let bytes = JsonCodec.encode(&state);
         assert_eq!(
@@ -207,8 +218,12 @@ mod tests {
             r#"{"type":"lobby_state","hostName":"Jakub","players":[{"peer":1,"name":"Ola","device":"browser","connected":true,"micReady":false}]}"#
         );
         assert_eq!(JsonCodec.decode(&bytes), Some(state));
-        let status = GameMessage::PlayerStatus { mic_ready: true };
-        assert_eq!(JsonCodec.decode(&JsonCodec.encode(&status)), Some(status));
+        for in_lobby in [true, false] {
+            let status = GameMessage::PlayerStatus { mic_ready: true, in_lobby };
+            assert_eq!(JsonCodec.decode(&JsonCodec.encode(&status)), Some(status));
+        }
+        // An app from before DUB-49 doesn't say: it counts as in the lobby.
+        assert_eq!(JsonCodec.decode(br#"{"type":"player_status","micReady":true}"#), Some(GameMessage::PlayerStatus { mic_ready: true, in_lobby: true }));
     }
 
     #[test]

@@ -11,6 +11,8 @@ pub struct Person {
     pub device: Device,
     pub connected: bool,
     pub mic_ready: bool,
+    /// In the lobby, not on Progress, Record or Result (DUB-49).
+    pub in_lobby: bool,
 }
 
 /// A character of the project being dubbed, as the host's lobby lists it (DUB-9).
@@ -70,7 +72,7 @@ pub enum GameMessage {
     /// `project` is the picked project's name, "" before one is picked (DUB-36).
     LobbyState { host_name: String, project: String, players: Vec<Person>, roles: Vec<Role>, recording: bool },
     /// Player to host.
-    PlayerStatus { mic_ready: bool },
+    PlayerStatus { mic_ready: bool, in_lobby: bool },
     /// Host to one player: the clip of a line follows as pieces with this
     /// file id; the line starts `lead_ms` into it (DUB-10).
     Clip { line: LineInfo, character: String, lead_ms: u64, file_id: u64 },

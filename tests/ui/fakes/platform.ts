@@ -291,6 +291,9 @@ export class FakePlayer implements PlayerPort {
   renames: string[] = [];
   async rename(name: string) { this.renames.push(name); }
   setMicReady(ready: boolean) { this.mic.push(ready); }
+  /** What the host was told (DUB-49): in the lobby, or on Progress, Record or Result. */
+  inLobby: boolean[] = [];
+  setInLobby(here: boolean) { this.inLobby.push(here); }
   subscribe(cb: (v: PlayerView) => void) {
     this.listeners.add(cb);
     cb(this.view);

@@ -75,14 +75,14 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
         <aside className="lobby-side" aria-label="Party">
           <div className="phd"><span>Party</span>{view.code && <ConnectionStatus connection={playerConnection(view)} />}</div>
           <div className="party-top">
-            <div className="party-top-row">
-              <div style={{ minWidth: 0 }}>
-                <div className="lbl">{view.hostName ? `${view.hostName}’s party` : "Party"}</div>
+            <div>
+              <div className="lbl">{view.hostName ? `${view.hostName}’s party` : "Party"}</div>
+              <div className="party-top-row">
                 {view.code
                   ? <div className="party-code">{view.code}</div>
-                  : address && <div className="party-address">{address}</div>}
+                  : <div className="party-address">{address}</div>}
+                {onLeave && <button type="button" className="tp" aria-label="Leave party" title="Leave party" onClick={onLeave}><Icon name="close" size={16} /></button>}
               </div>
-              {onLeave && <button type="button" className="btn" onClick={onLeave}><Icon name="close" size={14} />Leave party</button>}
             </div>
           </div>
           <div className="party-me">

@@ -73,6 +73,9 @@ function useCast(projects: ProjectsPort | undefined, id: string | null): Script 
   return script;
 }
 
+/** "Ola", "Ola and Sam", "Ola, Sam and Marek". */
+const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]);
+
 // A grey device icon by the name, then the dot (Jakub, 17 Dec 20:24: like the Server panel's Connected list).
 const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) auto 8px" };
 const HOST_PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) auto 16px 30px" };
@@ -191,13 +194,16 @@ export function LobbyScreen(props: Props) {
   const choosing = !solo && !!props.onAssign;
   // With players (DUB-12): every player needs all their clips.
   const clipsIn = !!cast && cast.characters.every((c) => { const x = view.cast?.find((y) => y.id === c.id); return x?.part.kind !== "player" || !x.clips || x.clips.sent >= x.clips.total; });
+  // The next game waits for players still in the last one (DUB-49).
+  const away = view.players.filter((p) => p.connected && p.inLobby === false).map((p) => p.name);
+  const waiting = !solo && away.length ? `Waiting for ${listed(away)} to go back to the lobby` : "";
   const why = !picked ? "Pick a project first" : !cast ? "" : !cast.lines.length ? "Find or add lines first"
-    : solo ? undefined : !clipsIn ? "Waiting for clips to reach the players" : undefined;
+    : solo ? undefined : !clipsIn ? "Waiting for clips to reach the players" : waiting || undefined;
   // Players with no character (Jakub, 19 Dec 20:12); you too when nobody plays anyone.
   const parts = cast?.characters.map((c) => partOf(c.id)) ?? [];
   const idle = view.players.map((p) => p.name).filter((n) => !parts.some((p) => p.kind === "player" && p.name === n));
   if (parts.every((p) => p.kind === "original")) idle.unshift("You");
-  const idleText = `${idle.length > 1 ? `${idle.slice(0, -1).join(", ")} and ${idle[idle.length - 1]}` : idle[0]} ${idle.length > 1 || idle[0] === "You" ? "have" : "has"} no character`;
+  const idleText = `${listed(idle)} ${idle.length > 1 || idle[0] === "You" ? "have" : "has"} no character`;
   const missing = !picked ? "✕ No project picked" : !cast ? "" : !cast.characters.length ? "✕ No characters" : !cast.lines.length ? "✕ No lines" : "";
   const [asking, setAsking] = useState(false);
   const startOk = why === undefined && (solo ? !!props.onDubAlone : !!props.onStartRecording);
@@ -273,6 +279,7 @@ export function LobbyScreen(props: Props) {
                     {choosing && parts.length > 0 && (idle.length
                       ? <><span aria-hidden="true">✕ </span><span>{idleText}</span></>
                       : <><span aria-hidden="true" style={{ color: "var(--ok)" }}>✓ </span><span>Everyone has a part</span></>)}</span>,
+            waiting && view.status !== "reconnecting" && <span style={{ fontSize: 12, color: "var(--muted)" }}>{waiting}</span>,
           ]} />
         </div>
         <button type="button" className="btn pri" disabled={!startOk} title={why}
