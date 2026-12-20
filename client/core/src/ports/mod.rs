@@ -62,6 +62,7 @@ pub trait ResultStore {
 }
 
 pub trait ClipStore {
+    /// The line's `character` is the character's name, as the player's roles name it.
     fn save(&self, line: &crate::game::LineInfo, lead_ms: u64, bytes: &[u8]) -> io::Result<()>;
     /// Its character went to someone else (DUB-38). A line with no clip is fine.
     fn remove(&self, line: &str) -> io::Result<()>;

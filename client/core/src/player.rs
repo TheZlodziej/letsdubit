@@ -193,6 +193,9 @@ impl<C: Codec + Clone> PlayerSession<C> {
         match self.incoming.remove(&id).expect("just found") {
             Incoming::Clip { line, character, lead_ms, pieces } => {
                 let Ok(bytes) = pieces.expect("just made").finish() else { return };
+                // Players know characters by name, as roles name them: the saved line says its character's name, so
+                // Record can show each line's character and colour, and filter by character (Jakub, 20 Dec).
+                let line = LineInfo { character: character.clone(), ..line };
                 if let Some(store) = &self.clip_store
                     && store.save(&line, lead_ms, &bytes).is_ok()
                 {

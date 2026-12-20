@@ -73,7 +73,8 @@ export interface CastCharacter { id: string; name: string; colour: string; lines
 /** A character as players see it; playedBy is a name, or null for nobody or the original voice. */
 export interface Role { name: string; colour: string; lines: number; playedBy: string | null; kept?: number; takes?: number }
 
-/** A clip the host sent: its line, where the line starts in it, and where to play it from (DUB-10). */
+/** A clip the host sent: its line, where the line starts in it, and where to play it from (DUB-10). The line's
+ * `character` is the character's name, as roles name it. */
 export interface ClipFile { line: { id: string; character: string; startMs: number; endMs: number; text: string }; leadMs: number; url: string }
 
 /** The host's lobby (desktop only). */
