@@ -15,55 +15,57 @@ with it (15 dB at most, silent at Muted), and the music drops out under every ta
 
 ## What changes
 
-The original voice becomes a take like any other: one per line, holding only that character's voice.
+The original voice becomes a take like any other: each line is either a player's recording or that character's own
+voice from the original, and nothing else of the dubbed character is left in the sound.
 
-1. **Voices and background.** The original sound is split once into Voices (speech) and Background (music, effects).
-   It's a new step after Telling voices apart when lines are found: "Splitting voices from music". Projects that were
-   found before this split on their first Export, as the first step of its progress. The files sit in the project
-   folder and are made again when the video is cut (`project_recut`).
-2. **Original takes.** Each line gets an original take: the voices track over the time the character really speaks in
-   that line, not the padded line (found lines are 1 s longer each side since DUB-29). Lines keep that speech span
-   when they're found; older projects get it from where the voices track is loud inside the line. Where the line overlaps
-   another line, that span is split into two speakers and the one matching the line's character (by voice print: the
-   print of that character's lines that overlap nothing) is kept. Original takes are made with the split and again
-   when a line's times or character change in the editor.
-3. **Original voice is a player.** A character assigned to Original voice in the lobby has all its original takes kept,
-   as if someone had recorded them. Progress already shows it as Original voice.
-4. **Export lays down takes, not ducks.** The dubbed sound is the background at full level plus every line's kept take:
-   a player's recording, or the original take for Original voice characters. The dubbed character's original voice is
-   never in it, so nothing is turned down and nothing is cut off. Speech that is in no line (a crowd, a voice nobody
-   found) stays as it is in the voices track.
-5. **Mute single voices.** Export lists every character with the editor's Mute / Unmute icon button. A muted character's
-   takes are left out, whoever recorded them. The choice is saved with the project. The Original voices slider goes:
-   with the dubbed voices taken out there's nothing left for it to turn down.
-6. **Fallbacks.** When two speakers in an overlap can't be told apart (prints too alike, or the character has no line on
-   their own), that span of the original take keeps both voices and the other character's take is laid over it at
-   full level. Without the new models (not downloaded yet) Export works as today, slider included, except
-   that it ducks only where a take is loud (its own sound, trimmed of silence at both ends), not the whole padded take,
-   so the cut no longer reaches a second into the other character's voice.
-7. **Settings > Models** lists the two new models with their sizes, like the others. They download with the line models.
+1. **Voices and background.** The original sound is split once into Voices (speech) and Background (music, effects),
+   on the project's first Export ("Splitting voices from music" is the first step of its progress) and kept in the
+   project folder. They're made again after the video is cut (`project_recut`).
+2. **Where each character really speaks.** Found lines are a second longer each side since DUB-29. Finding lines now
+   also saves each line's speech span (before that second is added). Lines without one (older projects, lines made by
+   hand) count as speech from start to end.
+3. **Export lays down takes, not ducks.** The dubbed sound is the background at full level, the voices track with the
+   speech of every line that has a kept take cut out, and the takes. A character on Original voice, and any line
+   nobody recorded, keeps its voice in the voices track untouched: nothing is turned down around it. Speech that is in
+   no line (a crowd, a voice nobody found) stays too.
+4. **Overlaps keep the other voice.** Where a cut line's speech overlaps the speech of a line that stays, that span is
+   split into two speakers. The one matching the staying character's voice print (taken from that character's lines
+   that overlap nothing) is laid back in, like a take. When the speakers can't be told apart (prints too alike, or
+   the character never speaks alone), that span isn't cut: both voices stay under the take, as today at 0 dB.
+5. **Mute single voices.** Export lists the characters, each with the editor's Mute / Unmute icon button. A muted
+   character is cut from the voices track like a dubbed one, and their recorded takes are left out. The choice is
+   saved with the project. The Original voices slider goes: with the dubbed voices cut out there's nothing for it to
+   turn down.
+6. **Without the models** (not downloaded) Export works as today, slider included, with one fix: the original is turned
+   down over the lines' speech spans, not the padded lines, so the cut no longer reaches a second into the next voice.
+7. **Settings > Models** gets a "Voice split" row (two files, 260 MB) with Download and Remove, apart from the
+   line-finding model: finding lines doesn't need it.
 
-## Models
+## Models (tried 20 Dec, 4 cores, no GPU)
 
-- Voices and background: sherpa-onnx's UVR MDX-Net (`UVR_MDXNET_9482`, 28 MB; about 0.6x real time on one thread) or
-  Spleeter 2-stems (fp16, 2 x 19 MB, about 0.08x). Spleeter is the default for speed; UVR if Spleeter leaves too much
-  music in the voices. Sources: https://k2-fsa.github.io/sherpa/onnx/source-separation/models.html
+- Voices and background: sherpa-onnx's UVR MDX-Net, `UVR_MDXNET_9482.onnx` (28 MB). 57 s of speech over music took 16 s;
+  speech came out 18 dB cleaner than in the mix (SI-SDR -7.7 to 10.3 dB). Spleeter 2-stems took 2.4 s but was 4 dB
+  worse, so UVR it is. https://k2-fsa.github.io/sherpa/onnx/source-separation/models.html
 - Two speakers: MossFormer2_SS_16K (ClearerVoice-Studio, Apache-2.0,
-  https://huggingface.co/alibabasglab/MossFormer2_SS_16K). There's no ONNX file of it, so `tools/` gets a script that
-  exports it once, and the file is put on a release of this repo. It runs only on the overlap spans, at 16 kHz.
+  https://huggingface.co/alibabasglab/MossFormer2_SS_16K), exported to ONNX by `tools/export-mossformer2.py` (232 MB,
+  fixed 2 s windows; longer spans go window by window, each matched to the one before). Two men talking over each
+  other for 6.5 s came apart at 21 dB and 16 dB with almost nothing of the other left (-39 dB), and the voice prints
+  picked the right one (0.69 against 0.15; after the music split 0.62 against 0.33). It took 27 s: four times the
+  length of the overlap. The file goes on a release of this repo (`models`), since nobody publishes it as ONNX.
 
 ## Libraries
 
-- sherpa-onnx's C library already has source separation, but the Rust crate (2.0.4) doesn't wrap it. The sherpa adapter
-  declares those few C functions itself; the library it links already has them.
-- MossFormer2 needs ONNX Runtime directly (`ort`), in a new adapter crate. It must load the same onnxruntime that
-  sherpa-onnx ships, or the two clash when linked statically. This is checked first, before anything else is built.
+- sherpa-onnx's C library has source separation, but the Rust crate (2.0.4) doesn't wrap it. The sherpa adapter declares
+  those few C functions itself; the library it links already has them (tried: it works).
+- MossFormer2 runs on the ONNX Runtime that sherpa-onnx already links statically (1.28.2), through its C API
+  (`OrtGetApiBase`), in the same adapter crate. No second copy of ONNX Runtime, so nothing to clash.
 
 ## Limits
 
 - Separation leaves artefacts on film sound. The kept voice in an overlap is 16 kHz and may sound thinner than around it.
 - Three or more voices at once: only the two loudest are split; the rest stays in whichever speaker it lands in.
-- Splitting adds time: about a tenth of the video's length for Spleeter, plus a few seconds per overlap.
+- Splitting adds time: about a third of the video's length once per project, plus four times the length of each
+  overlap on every Export that has one.
 
 Gameplay test: a project where a character on Original voice talks over a dubbed one. Export: the Original voice
 character is heard whole over the take, the dubbed character's original isn't heard at all, the music carries on under
