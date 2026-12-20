@@ -62,10 +62,10 @@ export function EditorScreen({ project, projects, clipboard, sound, onDirty }: {
   const [video, setVideo] = useState<string | null>(null);
   const [videoError, setVideoError] = useState("");
   const [wave, setWave] = useState<Uint8Array | null>(null);
-  // Each line's own voice (DUB-57), and the character heard alone.
+  // Each line's own voice (DUB-57), and the characters soloed: only theirs are heard (several at once, 20 Dec 21:13).
   const [voices, setVoices] = useState<OriginalVoice[]>([]);
-  const [alone, setAlone] = useState<string | null>(null);
-  /** Counts the video's seeks, so a character heard alone plays from the new place. */
+  const [solo, setSolo] = useState<string[]>([]);
+  /** Counts the video's seeks, so soloed characters play from the new place. */
   const [seeks, setSeeks] = useState(0);
   const [saved, setSaved] = useState<Script | null>(null);
   const [script, setScript] = useState<Script>(EMPTY);
@@ -137,21 +137,25 @@ export function EditorScreen({ project, projects, clipboard, sound, onDirty }: {
   // While the new video is made, the changes are already saved: leaving loses nothing (B7).
   useEffect(() => { onDirty((dirty || cuts.length > 0) && !recutting && !saving); }, [dirty, cuts.length, recutting, saving, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
-  useEffect(() => { if (player.current) { player.current.volume = volume; player.current.muted = muted || alone !== null; } }, [volume, muted, video, alone]);
-  // A character heard alone: only their original takes play, from wherever the video is (DUB-57).
+  useEffect(() => { if (player.current) { player.current.volume = volume; player.current.muted = muted || solo.length > 0; } }, [volume, muted, video, solo.length]);
+  // Soloed characters: only their original takes play, from wherever the video is (DUB-57). A take counts as the
+  // character its line has now, so merged or moved lines are heard with their new character before Save.
   useEffect(() => {
     if (!sound) return;
     const v = player.current;
-    if (alone === null || !playing || !v) return sound.stop();
-    sound.play(voices.filter((x) => x.character === alone).map((x) => ({ url: x.url, fromMs: x.fromMs })), v.currentTime * 1000, muted ? 0 : volume);
-  }, [sound, alone, playing, volume, muted, voices, seeks]);
+    if (solo.length === 0 || !playing || !v) return sound.stop();
+    const now = new Map(script.lines.map((l) => [l.id, l.character ?? ""]));
+    const clips = voices.filter((x) => solo.includes(now.get(x.line) ?? x.character)).map((x) => ({ url: x.url, fromMs: x.fromMs }));
+    sound.play(clips, v.currentTime * 1000, muted ? 0 : volume);
+  }, [sound, solo, playing, volume, muted, voices, seeks, script.lines]);
   useEffect(() => () => sound?.stop(), [sound]);
   // A removed or merged character isn't heard any more.
-  useEffect(() => { if (alone && !script.characters.some((c) => c.id === alone)) setAlone(null); }, [alone, script.characters]);
-  const hear = (c: Character) => {
-    const on = alone !== c.id;
-    setAlone(on ? c.id : null);
-    setStatus(on ? `Hearing ${c.name} alone` : "Hearing the whole sound");
+  useEffect(() => { if (solo.some((id) => !script.characters.some((c) => c.id === id))) setSolo((s) => s.filter((id) => script.characters.some((c) => c.id === id))); }, [solo, script.characters]);
+  const toggleSolo = (c: Character) => {
+    const next = solo.includes(c.id) ? solo.filter((id) => id !== c.id) : [...solo, c.id];
+    setSolo(next);
+    const names = script.characters.filter((x) => next.includes(x.id)).map((x) => x.name);
+    setStatus(names.length ? `Hearing only ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]}` : "Hearing the whole sound");
   };
 
   const lines = script.lines;
@@ -595,7 +599,6 @@ export function EditorScreen({ project, projects, clipboard, sound, onDirty }: {
                         {c.name}
                       </button>
                     )}
-                  {alone === c.id && <span data-heard title={`Hearing ${c.name} alone`} style={{ color: "var(--primary)", display: "inline-flex", marginLeft: 6 }}><Icon name="headphones" size={14} /></span>}
                 </div>
               ))}
               {script.characters.length === 0 && (
@@ -710,7 +713,7 @@ export function EditorScreen({ project, projects, clipboard, sound, onDirty }: {
       <Splitter label="Resize timeline" axis="y" sign={-1} value={sizes.tl} min={LIMITS.tl[0]} max={LIMITS.tl[1]} onChange={size("tl")} />
       <div style={{ height: `min(${sizes.tl}px, 30vh)`, flexShrink: 0, display: "flex", minHeight: 0 }}>
         <Timeline script={script} lengthMs={lengthMs} timeMs={time} selected={selLine} ticked={ticked} waveform={wave} cuts={cuts}
-          voices={voices} heard={alone} onHear={sound && projects.originals ? { hear, can: voices.length > 0 } : undefined}
+          voices={voices} solo={solo} onSolo={sound && projects.originals ? { toggle: toggleSolo, can: voices.length > 0 } : undefined}
           act={{
           cutOut: (span) => {
             markCuts(joined([...cutsRef.current, span]));

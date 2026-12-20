@@ -56,7 +56,7 @@ export interface TimelineActions {
  * move it (up or down to another character), or its edges to change In and Out;
  * right-click for more. Ctrl + wheel zooms.
  */
-export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], waveform, act, cuts = [], voices = [], heard = null, onHear }: {
+export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], waveform, act, cuts = [], voices = [], solo = [], onSolo }: {
   script: Script; lengthMs: number; timeMs: number; selected: string | null; waveform: Uint8Array | null; act: TimelineActions;
   /** Lines ticked in the list, shown ticked here too. */
   ticked?: string[];
@@ -64,10 +64,10 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
   cuts?: [number, number][];
   /** Each line's own voice, drawn in its block (DUB-57). */
   voices?: OriginalVoice[];
-  /** The character heard alone, if any. */
-  heard?: string | null;
-  /** The headphones on a lane; without it there are none. */
-  onHear?: { hear: (c: Character) => void; can: boolean };
+  /** The characters soloed: only they are heard. */
+  solo?: string[];
+  /** The headphones (Solo) on a lane; without it there are none. */
+  onSolo?: { toggle: (c: Character) => void; can: boolean };
 }) {
   // A part of the video picked by dragging on the Original track.
   const [range, setRange] = useState<[number, number] | null>(null);
@@ -400,10 +400,10 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
                 <span className="tl-label" style={{ boxShadow: `inset 3px 0 0 ${lane.colour}`, color: lane.colour }}
                   onContextMenu={c ? (e) => { e.preventDefault(); characterMenu(e, c, { x: e.clientX, y: e.clientY }); } : undefined}>
                   <span className="ed-cut" style={{ flex: 1, paddingRight: 0 }}>{lane.name}</span>
-                  {c && onHear && (
-                    <button type="button" className="tb tl-hear" aria-pressed={heard === c.id} disabled={!onHear.can}
-                      aria-label={`Hear ${c.name} alone`} title={onHear.can ? `Hear ${c.name} alone` : "Download the voice split files in Settings to hear a character alone"}
-                      onClick={() => onHear.hear(c)}>
+                  {c && onSolo && (
+                    <button type="button" className="tb tl-hear" aria-pressed={solo.includes(c.id)} disabled={!onSolo.can}
+                      aria-label={`Solo ${c.name}`} title={onSolo.can ? `Solo ${c.name}: hear only the soloed characters` : "Download the voice split files in Settings to solo a character"}
+                      onClick={() => onSolo.toggle(c)}>
                       <Icon name="headphones" />
                     </button>
                   )}

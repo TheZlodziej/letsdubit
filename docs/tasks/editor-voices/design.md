@@ -53,3 +53,12 @@ shows a wave, and the two overlapping blocks show different waves. Press the hea
 their voice is heard, nothing else, and Play line on one of their lines plays it alone. Press it on the other one: only
 theirs. Press it again: the whole sound is back. Move a line and Save: after a moment its block shows its voice at the new place.
 On a project without the split files the headphones are disabled and say why.
+
+## Feedback (Jakub, 20 Dec 21:13, on Saul Shows Mesa Verde)
+
+- "cannot hear multiple characters at the same time": the headphones are Solo now ("Solo Anna"), and several
+  characters can be soloed at once; only the soloed ones are heard ("Hearing only Anna and Ben").
+- "merging characters doesnt work at all - their voices do not merge": a take is heard as the character its line has
+  now, so merged or moved lines are heard with their new character straight away, before Save.
+- "The UI is wrong in characters table (not sure why the icon is there anyway)": the headphones mark is gone from the
+  Characters table; the lane's button shows it.

@@ -36,7 +36,7 @@ async function editor(voices: OriginalVoice[] = VOICES) {
 const video = () => screen.getByLabelText("Pilot video") as HTMLVideoElement;
 const block = (text: string) => screen.getByRole("button", { name: new RegExp(`^Line at .*: ${text}$`) });
 const status = () => document.querySelector(".footer-status")!.textContent ?? "";
-const hear = (name: string) => screen.getByRole("button", { name: `Hear ${name} alone` });
+const solo = (name: string) => screen.getByRole("button", { name: `Solo ${name}` });
 const at = (s: number) => { video().currentTime = s; };
 
 afterEach(cleanup);
@@ -67,21 +67,21 @@ describe("Each line shows its own voice (DUB-57)", () => {
   });
 });
 
-describe("Hear one character alone (DUB-57)", () => {
+describe("Solo characters: only theirs are heard (DUB-57)", () => {
   it("each character's lane has a headphones button; Unassigned has none", async () => {
     await editor();
-    expect(hear("Vela").getAttribute("aria-pressed")).toBe("false");
-    expect(hear("Vela").title).toBe("Hear Vela alone");
-    expect(hear("Quill")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Hear Unassigned alone" })).toBeNull();
+    expect(solo("Vela").getAttribute("aria-pressed")).toBe("false");
+    expect(solo("Vela").title).toBe("Solo Vela: hear only the soloed characters");
+    expect(solo("Quill")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Solo Unassigned" })).toBeNull();
   });
 
   it("pressed, the video is muted and Play plays only that character's takes from the playhead", async () => {
     const d = await editor();
-    fireEvent.click(hear("Vela"));
-    expect(hear("Vela").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(solo("Vela"));
+    expect(solo("Vela").getAttribute("aria-pressed")).toBe("true");
     expect(video().muted).toBe(true);
-    expect(status()).toContain("Hearing Vela alone");
+    expect(status()).toContain("Hearing only Vela");
     at(3);
     fireEvent.play(video());
     const p = d.sound.last();
@@ -92,7 +92,7 @@ describe("Hear one character alone (DUB-57)", () => {
 
   it("seeking plays from the new place, pausing stops", async () => {
     const d = await editor();
-    fireEvent.click(hear("Vela"));
+    fireEvent.click(solo("Vela"));
     fireEvent.play(video());
     at(8.5);
     fireEvent.seeked(video());
@@ -103,7 +103,7 @@ describe("Hear one character alone (DUB-57)", () => {
 
   it("the player's volume and Mute reach the takes", async () => {
     const d = await editor();
-    fireEvent.click(hear("Vela"));
+    fireEvent.click(solo("Vela"));
     fireEvent.play(video());
     fireEvent.change(screen.getByLabelText("Volume"), { target: { value: "0.4" } });
     expect(d.sound.last().volume).toBeCloseTo(0.4);
@@ -113,32 +113,47 @@ describe("Hear one character alone (DUB-57)", () => {
 
   it("pressing it again brings the whole sound back", async () => {
     const d = await editor();
-    fireEvent.click(hear("Vela"));
+    fireEvent.click(solo("Vela"));
     fireEvent.play(video());
-    fireEvent.click(hear("Vela"));
-    expect(hear("Vela").getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(solo("Vela"));
+    expect(solo("Vela").getAttribute("aria-pressed")).toBe("false");
     expect(video().muted).toBe(false);
     expect(d.sound.playing).toBe(false);
   });
 
-  it("pressing another character's moves it there; the Characters table marks the one heard", async () => {
+  // Jakub, 20 Dec 21:13: "cannot hear multiple characters at the same time".
+  it("several characters can be soloed at once, and the Characters table stays as it was", async () => {
     const d = await editor();
-    fireEvent.click(hear("Vela"));
-    fireEvent.click(hear("Quill"));
-    expect(hear("Vela").getAttribute("aria-pressed")).toBe("false");
-    expect(hear("Quill").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(solo("Vela"));
+    fireEvent.click(solo("Quill"));
+    expect(solo("Vela").getAttribute("aria-pressed")).toBe("true");
+    expect(solo("Quill").getAttribute("aria-pressed")).toBe("true");
+    expect(status()).toContain("Hearing only Vela and Quill");
     fireEvent.play(video());
+    expect(d.sound.last().clips.map((c) => c.fromMs)).toEqual([2_500, 3_000, 8_000]);
+    fireEvent.click(solo("Vela"));
     expect(d.sound.last().clips).toEqual([{ url: VOICES[1].url, fromMs: 3_000 }]);
+    // Jakub, 20 Dec 21:13: the headphones in the Characters table were wrong, and not needed.
     const chars = screen.getByRole("listbox", { name: "Characters" });
-    const quill = within(chars).getAllByRole("option")[1];
-    expect(quill.querySelector("[data-heard]")).not.toBeNull();
-    expect(within(chars).getAllByRole("option")[0].querySelector("[data-heard]")).toBeNull();
+    expect(chars.querySelector("svg")).toBeNull();
+  });
+
+  // Jakub, 20 Dec 21:13: "merging characters doesnt work at all - their voices do not merge".
+  it("a merged character's solo plays the voices of both, before Save", async () => {
+    const d = await editor();
+    fireEvent.click(within(screen.getByRole("listbox", { name: "Characters" })).getAllByRole("option")[1]);
+    fireEvent.click(screen.getByRole("button", { name: "Merge character" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Merge into Vela" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Solo Quill" })).toBeNull());
+    fireEvent.click(solo("Vela"));
+    fireEvent.play(video());
+    expect(d.sound.last().clips.map((c) => c.fromMs)).toEqual([2_500, 3_000, 8_000]);
   });
 
   it("without original takes the buttons are disabled and say to download the voice split files", async () => {
     await editor([]);
-    const b = screen.getByRole("button", { name: "Hear Vela alone" }) as HTMLButtonElement;
+    const b = screen.getByRole("button", { name: "Solo Vela" }) as HTMLButtonElement;
     expect(b.disabled).toBe(true);
-    expect(b.title).toBe("Download the voice split files in Settings to hear a character alone");
+    expect(b.title).toBe("Download the voice split files in Settings to solo a character");
   });
 });
