@@ -1,8 +1,11 @@
 // DUB-34: the Desktop release workflow publishes the desktop app on every push to main or dev that passes CI,
 // with that branch's server as the default Online relay.
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { parse } from "yaml";
+// @ts-expect-error: a plain .mjs script, run by node in the workflow
+import { problem } from "../../scripts/check-speech-build.mjs";
 
 const root = resolve(__dirname, "../..");
 const read = (p: string) => (existsSync(resolve(root, p)) ? readFileSync(resolve(root, p), "utf8") : "");
@@ -139,9 +142,33 @@ describe("Runs on other processors than the one it was built on", () => {
     const check = names.indexOf("Check that the speech library runs on other processors");
     expect(check).toBeGreaterThan(names.indexOf("Build the installers"));
     expect(check).toBeLessThan(names.indexOf("Collect the files under their release names"));
-    const run = String(steps(build())[check]?.run);
-    expect(run).toContain("GGML_NATIVE:BOOL=OFF");
-    expect(run).toContain("GGML_AVX512");
+    expect(steps(build())[check]?.run).toBe("node scripts/check-speech-build.mjs target");
+  });
+
+  // Regression, 20 Dec: the check stopped every release. It looked for Cargo's old folder names, and Cargo 1.100
+  // (on GitHub) has new ones; on macOS it used a command its bash doesn't have.
+  const built = (folder: string, lines: string) => {
+    const target = mkdtempSync(join(tmpdir(), "letsdubit-speech-"));
+    if (folder) {
+      mkdirSync(join(target, folder), { recursive: true });
+      writeFileSync(join(target, folder, "CMakeCache.txt"), lines);
+    }
+    const found = problem(target);
+    rmSync(target, { recursive: true, force: true });
+    return found;
+  };
+  const ANY = "GGML_AVX2:BOOL=ON\r\nGGML_AVX512:BOOL=OFF\r\nGGML_NATIVE:BOOL=OFF\r\n";
+
+  it("finds whisper.cpp in Cargo's old and new folders", () => {
+    expect(built("release/build/whisper-rs-sys-05561a7f2c1454e7/out/build", ANY)).toBeNull();
+    expect(built("release/build/whisper-rs-sys/05561a7f2c1454e7/out/build", ANY)).toBeNull();
+  });
+
+  it("refuses a build for this machine, one that needs AVX-512, and none at all", () => {
+    expect(built("release/build/w/out", ANY.replace("NATIVE:BOOL=OFF", "NATIVE:BOOL=ON"))).toMatch(/only for this machine/);
+    expect(built("release/build/w/out", ANY.replace("AVX512:BOOL=OFF", "AVX512:BOOL=ON"))).toMatch(/AVX-512/);
+    expect(built("release/build/other/out", "CMAKE_BUILD_TYPE:STRING=Release\n")).toMatch(/No whisper\.cpp/);
+    expect(built("", "")).toMatch(/No whisper\.cpp/);
   });
 });
 
