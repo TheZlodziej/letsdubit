@@ -103,7 +103,7 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
           </Group>
         )}
         {speech && (
-          <Group id="g-model" title="Lines recognition">
+          <Group id="g-model" title="Models">
             <SpeechModel speech={speech} list onError={setModelErr} />
           </Group>
         )}

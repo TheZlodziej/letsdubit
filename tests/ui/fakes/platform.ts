@@ -1,7 +1,7 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechModelInfo, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, DubbedVideo, VideosPort } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, DubbedVideo, VideosPort } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -200,6 +200,16 @@ export class FakeProjects implements ProjectsPort {
   /** Saved scripts, in order. */
   saved: Script[] = [];
   failSave: string | null = null;
+  /** upgrade() calls, in order; `upgrading` holds the one that runs until `upgraded()`. */
+  upgrades: string[] = [];
+  /** Set before opening: the project is from an older version. */
+  old = false;
+  upgrading: { progress: (p: number) => void; done: () => void } | null = null;
+  upgrade(id: string, progress: (p: number) => void) {
+    this.upgrades.push(id);
+    if (!this.old) return Promise.resolve();
+    return new Promise<void>((done) => { this.upgrading = { progress, done }; });
+  }
   async script(id: string) { return structuredClone(this.scripts[id] ?? { characters: [], lines: [] }); }
   async saveScript(id: string, s: Script) {
     if (this.failSave) throw this.failSave;
@@ -247,54 +257,45 @@ export class FakePicker implements PickerPort {
   drag(d: FileDrag) { for (const l of this.drags) l(d); }
 }
 
-/** Downloads and Find lines run until the test calls step/finish/fail (or the app calls stop). */
+/** Downloads run until the test calls step/finish/fail (or the app calls stop). */
 export class FakeSpeech implements SpeechPort {
-  chosen: string | null = "large-v3-turbo";
-  list: SpeechModelInfo[] = [
-    { id: "large-v3-turbo", name: "Whisper Large v3 Turbo", about: "The most accurate, in about 100 languages. The slowest to find lines.", bytes: 574_041_195, ready: true, own: false },
-    { id: "small", name: "Whisper Small", about: "About three times quicker. Makes more mistakes with names, accents and quiet speech.", bytes: 190_085_487, ready: false, own: false },
-    { id: "base", name: "Whisper Base", about: "The quickest and smallest. Fine for clear English; often wrong otherwise.", bytes: 59_707_625, ready: false, own: false },
-  ];
-  get ready() { return this.list.find((m) => m.id === this.chosen)?.ready ?? false; }
-  set ready(r: boolean) { const m = this.list.find((x) => x.id === this.chosen); if (m) m.ready = r; }
-  /** No model here and none picked (Jakub, 16 Dec: none is picked for you). */
-  none() { this.chosen = null; for (const m of this.list) m.ready = false; }
-  bytes = 610_596_618;
-  chose: string[] = [];
-  async choose(id: string) { this.chose.push(id); this.chosen = id; }
-  /** What Add a model file picks: null cancels. */
-  ownFile: string | null = null;
-  async addOwn() {
-    if (!this.ownFile) return false;
-    const id = `own:${this.ownFile}`;
-    this.list.push({ id, name: this.ownFile, about: "Added from a file.", bytes: 1_000_000, ready: true, own: true });
-    this.chosen = id;
-    return true;
-  }
+  /** Every model file is here. */
+  ready = true;
+  bytes = 872_797_100;
+  /** What is left to download while not ready (all of it unless set). */
+  left: number | null = null;
+  /** No models here. */
+  none() { this.ready = false; }
   downloads = 0;
   stopped = 0;
-  private run: { done: () => void; fail: (e: unknown) => void; progress: Set<(p: number) => void>; percent: number; id: string; promise: Promise<void> } | null = null;
-  async model() { return { ready: this.ready, bytes: this.bytes, chosen: this.chosen, models: this.list.map((m) => ({ ...m })) }; }
-  download(id: string, progress: (p: number) => void) {
+  private run: { done: () => void; fail: (e: unknown) => void; progress: Set<(p: SpeechDownload) => void>; now: SpeechDownload; promise: Promise<void> } | null = null;
+  /** The files not here while not ready (all five unless set). */
+  missing: string[] | null = null;
+  static FILES = ["ggml-large-v3-turbo-q5_0.bin", "sherpa-onnx-pyannote-segmentation-3-0/model.onnx", "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx", "UVR_MDXNET_9482.onnx", "mossformer2_ss_16k.onnx"];
+  async model() { return { ready: this.ready, bytes: this.bytes, left: this.ready ? 0 : this.left ?? this.bytes, missing: this.ready ? [] : this.missing ?? FakeSpeech.FILES }; }
+  download(progress: (p: SpeechDownload) => void) {
     if (this.run) { this.run.progress.add(progress); return this.run.promise; }
     this.downloads++;
     let done = () => {}, fail: (e: unknown) => void = () => {};
     const promise = new Promise<void>((res, rej) => { done = () => { this.ready = true; res(); }; fail = rej; });
-    this.run = { done, fail, progress: new Set([progress]), percent: 0, id, promise };
+    this.run = { done, fail, progress: new Set([progress]), now: { percent: 0, files: {} }, promise };
     return promise;
   }
-  running() { return this.run && { id: this.run.id, percent: this.run.percent }; }
-  step(percent: number) { this.run!.percent = percent; for (const p of this.run!.progress) p(percent); }
+  running() { return this.run && this.run.now; }
+  /** The download is at `percent`, with each file in `files` at its own. */
+  step(percent: number, files: Record<string, number> = {}) {
+    const now = this.run!.now = { percent, files: { ...this.run!.now.files, ...files } };
+    for (const p of this.run!.progress) p(now);
+  }
   finish() { const r = this.run!; this.run = null; r.done(); }
   fail(e: string) { const r = this.run!; this.run = null; r.fail(e); }
   stop() { this.stopped++; if (this.run) this.fail("Stopped"); }
-  removed: string[] = [];
-  async remove(id: string) {
-    this.removed.push(id);
-    const m = this.list.find((x) => x.id === id)!;
-    if (m.own) this.list = this.list.filter((x) => x !== m);
-    else m.ready = false;
-    if (!this.list.some((x) => x.id === this.chosen)) this.chosen = this.list.find((x) => x.ready)?.id ?? null;
+  removed = 0;
+  failRemove: string | null = null;
+  async remove() {
+    if (this.failRemove) throw this.failRemove;
+    this.removed++;
+    this.ready = false;
   }
 }
 
@@ -526,11 +527,14 @@ export class FakeExport implements ExportPort {
   infoOf: ExportInfo = {
     folder: "C:\\Users\\Jakub\\Videos\\Let's dub it!", name: "Space Pirates 2026-12-16", project: "Space Pirates",
     voices: ["Vela, Ola", "Bolt, Jakub"], originalLines: 2,
+    characters: [{ id: "v", name: "Vela", muted: false }, { id: "b", name: "Bolt", muted: false }], split: false,
     sizes: { video: 812 * MB, subtitles: 28 * 1024, voices: 64 * MB, original: 1.2 * 1024 * MB },
   };
   runs: { project: string; options: ExportOptions }[] = [];
   shown: string[] = [];
   progress: ((p: number) => void) | null = null;
+  /** Says which step of the export is running (DUB-56). */
+  step: ((step: "split" | "voices" | "mix", percent: number) => void) | null = null;
   finish: ((folder: string) => void) | null = null;
   fail: ((e: Error) => void) | null = null;
   async info() { return structuredClone(this.infoOf); }
@@ -538,9 +542,10 @@ export class FakeExport implements ExportPort {
   previewOf: string | null = null;
   previewed: string[] = [];
   async preview(folder: string) { this.previewed.push(folder); return this.previewOf; }
-  run(project: string, options: ExportOptions, onProgress: (p: number) => void) {
+  run(project: string, options: ExportOptions, onProgress: (p: number) => void, onStep?: (step: "split" | "voices" | "mix", percent: number) => void) {
     this.runs.push({ project, options });
     this.progress = onProgress;
+    this.step = onStep ?? null;
     return new Promise<string>((ok, no) => { this.finish = ok; this.fail = no; });
   }
   show(path: string) { this.shown.push(path); }

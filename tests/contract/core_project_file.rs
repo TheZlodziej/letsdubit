@@ -86,7 +86,7 @@ impl Random for Same {
 }
 
 fn project(id: &str, state: ProjectState) -> Project {
-    Project { id: id.into(), name: "Space Pirates".into(), source: "C:/videos/pirates.mkv".into(), video: Path::new(id).join("original.mkv"), length_ms: Some(60_000), edited_ms: 5, state, link: None, clip: None, origin: None }
+    Project { id: id.into(), name: "Space Pirates".into(), source: "C:/videos/pirates.mkv".into(), video: Path::new(id).join("original.mkv"), length_ms: Some(60_000), edited_ms: 5, state, link: None, clip: None, origin: None, muted: vec![] }
 }
 
 #[test]
@@ -96,6 +96,11 @@ fn a_project_file_holds_the_folder_without_what_is_made_again_or_half_written() 
     export_project(&disk, &disk, "p1", Path::new("out/Space Pirates.dubit")).unwrap();
     assert_eq!(*disk.kept.borrow(), ["letsdubit.json", "original.mkv", "proxy.mp4", "script.json", "takes.json", "takes/l1.wav"]);
     assert!(!packed("download.mp4"));
+    // DUB-56: the split sound and each line's original voice are the project's; a half-made split isn't.
+    for name in ["voices.wav", "background.wav", "voices16.wav", "speech.txt", "original/001.wav", "original/index.txt"] {
+        assert!(packed(name), "{name}");
+    }
+    assert!(!packed("voices.part.wav"));
 }
 
 #[test]

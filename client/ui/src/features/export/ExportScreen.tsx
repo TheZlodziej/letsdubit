@@ -2,8 +2,9 @@
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Notices, SavedTo } from "../../components/Notices";
 import { CastTakes } from "../../components/CastTakes";
+import { Icon } from "../../components/Icon";
 import { useEffect, useState } from "react";
-import type { ExportInfo, ExportPort, PickerPort, Role } from "../../ports";
+import type { ExportInfo, ExportPort, ExportStep, PickerPort, Role } from "../../ports";
 
 /** "812 MB", "28 KB", "1.2 GB" (1024-based, like the file manager). */
 export function size(bytes: number): string {
@@ -19,6 +20,8 @@ type Part = "video" | "subtitles" | "voices" | "original";
 const ALL: Record<Part, boolean> = { video: true, subtitles: true, voices: true, original: true };
 /** The slider goes this far down; one more step mutes. */
 const MAX_DUCK = 40;
+/** What a first export says while it gets the voices ready (DUB-56). */
+const STEPS: Record<Exclude<ExportStep, "mix">, string> = { split: "Splitting voices from music", voices: "Saving each voice" };
 const PARTS: [Part, string][] = [["video", "Dubbed video"], ["subtitles", "Subtitles"], ["voices", "Voice lines"], ["original", "Original video"]];
 
 /** The folder it will make, as a tree. */
@@ -67,13 +70,17 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
   const [savedIn, setSavedIn] = useState<string | null>(null);
   const [folder, setFolder] = useState("");
   const [percent, setPercent] = useState<number | null>(null);
+  // What a first export does before it mixes (DUB-56).
+  const [step, setStep] = useState<{ name: Exclude<ExportStep, "mix">; percent: number } | null>(null);
+  // The characters left out of the dubbed video (Jakub, 20 Dec 14:34: "mute only certain voices").
+  const [muted, setMuted] = useState<string[]>([]);
   const [saved, setSaved] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let live = true;
-    exporter.info(project).then((i) => { if (live) { setInfo(i); setFolder(i.folder); } }, (e) => live && setError(String(e)));
+    exporter.info(project).then((i) => { if (live) { setInfo(i); setFolder(i.folder); setMuted(i.characters.filter((c) => c.muted).map((c) => c.id)); } }, (e) => live && setError(String(e)));
     return () => { live = false; };
   }, [exporter, project]);
 
@@ -81,15 +88,17 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
   const total = info ? PARTS.reduce((n, [k]) => n + (on[k] ? info.sizes[k] : 0), 0) : 0;
   const none = !PARTS.some(([k]) => on[k]);
   const busy = percent !== null;
+  const doing = step ? `${STEPS[step.name]} ${step.percent}%` : `Exporting ${percent}%`;
 
   const change = async () => {
     const f = await picker?.folder("Export folder", folder);
     if (f) setFolder(f);
   };
   const go = async (replace?: string) => {
-    setError(""); setSaved(null); setSent(false); setPreview(null); setPercent(0);
+    setError(""); setSaved(null); setSent(false); setPreview(null); setPercent(0); setStep(null);
     try {
-      const made = await exporter.run(project, { ...on, duckDb: Math.min(duck, MAX_DUCK), muteOriginal: mute, folder, ...(replace ? { replace } : {}) }, setPercent);
+      const made = await exporter.run(project, { ...on, duckDb: Math.min(duck, MAX_DUCK), muteOriginal: mute, muted, folder, ...(replace ? { replace } : {}) },
+        (p) => { setStep(null); setPercent(p); }, (name, p) => setStep(name === "mix" ? null : { name, percent: p }));
       setSaved(made);
       setSavedIn(folder);
       setSent(sharing);
@@ -100,6 +109,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setPercent(null);
+      setStep(null);
     }
   };
 
@@ -110,7 +120,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
         <main className="main export-stage">
           {preview
             ? <video className="result-video" src={preview} controls aria-label="Dubbed video" />
-            : <p className="lbl" style={{ color: "#C9CED6" }}>{busy ? `Exporting ${percent}%` : "Not exported yet"}</p>}
+            : <p className="lbl" style={{ color: "#C9CED6" }}>{busy ? doing : "Not exported yet"}</p>}
         </main>
         <aside className="export-side">
           <div className="phd"><span>Include</span></div>
@@ -122,11 +132,25 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
             </label>
           ))}
           <div className="phd" style={{ marginTop: 12 }}><span>Mix</span></div>
-          <div className="export-mix">
-            <label htmlFor="duck">Original voices</label>
-            <input id="duck" type="range" min={0} max={MAX_DUCK + 1} value={duck} disabled={busy} onChange={(e) => setDuck(Number(e.target.value))} />
-            <span className="mono lbl" style={{ textAlign: "right" }}>{mute ? "Muted" : duck === 0 ? "0 dB" : `−${duck} dB`}</span>
-          </div>
+          {/* Once the voices are split from the music nothing is turned down under the takes (DUB-56). */}
+          {info && !info.split && (
+            <div className="export-mix">
+              <label htmlFor="duck">Original voices</label>
+              <input id="duck" type="range" min={0} max={MAX_DUCK + 1} value={duck} disabled={busy} onChange={(e) => setDuck(Number(e.target.value))} />
+              <span className="mono lbl" style={{ textAlign: "right" }}>{mute ? "Muted" : duck === 0 ? "0 dB" : `−${duck} dB`}</span>
+            </div>
+          )}
+          {info && !info.split && <p className="lbl" style={{ margin: 0, padding: "8px 12px" }}>Download the models in Settings to keep voices that talk over each other apart.</p>}
+          {info?.characters.map((c) => {
+            const off = muted.includes(c.id);
+            return (
+              <div key={c.id} className="export-voice" data-muted={off || undefined}>
+                <span>{c.name}</span>
+                <button type="button" className="tp" aria-label={off ? "Unmute" : "Mute"} title={off ? "Unmute" : "Mute"} aria-pressed={off} disabled={busy}
+                  onClick={() => setMuted(off ? muted.filter((id) => id !== c.id) : [...muted, c.id])}><Icon name={off ? "mute" : "volume"} size={16} /></button>
+              </div>
+            );
+          })}
           <div className="phd" style={{ marginTop: 12 }}><span>Destination</span></div>
           <div style={{ display: "flex", gap: 6, padding: "10px 12px" }}>
             <input className="fld mono" aria-label="Export folder" readOnly value={folder} />
@@ -150,7 +174,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
             </div>}
         {onLobby && <button type="button" className="btn" disabled={busy} onClick={() => (saved ? onLobby() : setLeaving(true))}>Back to lobby</button>}
         <button type="button" className="btn pri" disabled={none || busy || !info} title={none ? "Include something first" : undefined} onClick={() => (last ? setAsking(true) : void go())}>
-          {busy ? `Exporting ${percent}%` : "Export"}
+          {busy ? doing : "Export"}
         </button>
       </footer>
       {leaving && onLobby && (
