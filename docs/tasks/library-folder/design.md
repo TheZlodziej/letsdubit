@@ -16,6 +16,12 @@ Settings, Storage, under Projects folder:
 - Export, Change still picks a folder for that export and remembers it, so Settings shows it next time.
 - Only on desktop (the web app has no Library folder). Not in the setup wizard.
 
+## Values copy on click
+
+Jakub, 20 Dec 19:27: "if there is anything you'd want to copy in the settings (uuid, folders, etc.) make them copy on click (add notification in status bar)".
+
+Computer ID, Projects folder and Library folder are text that copies itself on click (the copy pointer, underlined on hover, named "Copy <field>"). The status bar says "<field> copied"; if the system won't copy, in red: "Couldn't copy. Select it and copy it yourself." (the Party panel's words). Fields you type in (Name, servers) are left as they are: they copy the usual way.
+
 Ports: `VideosPort.folder()`, `setFolder(path)`, `moveFolder(path, progress)`, the same shape as `ProjectsPort`'s. Desktop commands `library_folder`, `library_set_folder`, `library_move_folder`. Moving takes any list of folders: `move_folders` in the project-folder adapter, which `move_projects` now uses too.
 
 Tests: `tests/ui/library-folder.test.tsx`; Rust inline in `moving.rs` (any folders) and `export.rs` (the list follows a move).
