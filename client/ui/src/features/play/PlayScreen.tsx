@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import type { ClipboardPort, LobbyView, PlayerView, Profile, ServerStatus } from "../../ports";
+import type { ClipboardPort, LobbyView, PlayerView, Profile } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { Notices, errorItems } from "../../components/Notices";
 import { UseDefault } from "../../components/UseDefault";
@@ -7,7 +7,7 @@ import { WhereSwitch, type Where } from "../../components/WhereSwitch";
 export type { Where };
 import { checkName, checkRelay, checkWeb, nameMessage, partyMessage, relayMessage, webMessage } from "../profile/rules";
 import { formatCode } from "../join/code";
-import { joinUrl, localUrl } from "../local-server/address";
+import { joinUrl, portError } from "../local-server/address";
 
 
 interface Props {
@@ -18,8 +18,11 @@ interface Props {
   onHostWhere: (w: Where) => void;
   defaultRelay?: () => Promise<string>;
   defaultWeb?: () => Promise<string>;
-  server?: ServerStatus | null;
-  onOpenServer?: () => void;
+  /** Local (DUB-50): this computer's address, the server's port, and hosting, which starts the server. Fails with the reason. */
+  here?: string;
+  port: string;
+  onPort: (port: string) => void;
+  onHostLocal?: () => Promise<void>;
   /** The last try to host, to say why it failed. */
   hostView: LobbyView | null;
   onHost: (relayUrl: string) => void;
@@ -77,7 +80,7 @@ export function PlayScreen(props: Props) {
 /** Says a card's error in the status bar, "" for none. */
 type Says = { onError: (text: string) => void };
 
-function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaultWeb, server, onOpenServer, hostView, onHost, onRelay, onError }: Props & Says) {
+function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaultWeb, here, port, onPort, onHostLocal, hostView, onHost, onRelay, onError }: Props & Says) {
   const [relay, setRelay] = useState(profile.relayUrl);
   const [web, setWeb] = useState(profile.webUrl ?? "");
   const [fallback, setFallback] = useState("");
@@ -100,20 +103,28 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
   useEffect(() => setWeb(profile.webUrl ?? ""), [profile.webUrl]);
   const relayErr = relay.trim() === "" ? null : checkRelay(relay);
   const webErr = checkWeb(web);
-  const localOn = !!server?.running;
-  const canHost = where === "local" ? localOn : relay.trim() !== "" && !relayErr && !webErr;
+  const portErr = portError(port);
+  // Why the local server didn't start, until the port changes or the next try.
+  const [problem, setProblem] = useState("");
+  const [starting, setStarting] = useState(false);
+  const canHost = where === "local" ? !!onHostLocal && !portErr && !starting : relay.trim() !== "" && !relayErr && !webErr;
   // Why the last try failed, shown until you host again.
   const failed = hostView?.status === "unreachable" ? partyMessage.unreachable
     : hostView?.status === "taken" ? "This server already has a party."
     : hostView?.status === "closed" ? "The lobby closed. Host a new party."
     : "";
-  const error = where === "local" ? failed : lines(relayErr ? relayMessage[relayErr] : failed, webErr ? webMessage[webErr] : "");
+  const error = where === "local" ? lines(portErr ?? "", problem || failed) : lines(relayErr ? relayMessage[relayErr] : failed, webErr ? webMessage[webErr] : "");
   useEffect(() => onError(error), [onError, error]);
 
   function submit(e: FormEvent) {
     e.preventDefault();
     if (!canHost) return;
-    if (where === "local") return onHost(localUrl(server!));
+    if (where === "local") {
+      setProblem("");
+      setStarting(true);
+      onHostLocal!().catch((x) => setProblem(String(x))).finally(() => setStarting(false));
+      return;
+    }
     const r = relay.trim(), w = web.trim().replace(/\/+$/, "");
     if (r !== profile.relayUrl || w !== (profile.webUrl ?? "")) onRelay(r, w);
     onHost(r);
@@ -148,10 +159,17 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
           </div>
         </>
       )}
-      {/* The local server has to run first (Jakub, 19 Dec 15:21). */}
-      {where === "local" && !localOn
-        ? <button type="button" className="btn pri play-card-go" onClick={onOpenServer} disabled={!onOpenServer}><Icon name="server" size={14} />Open Local server</button>
-        : <button type="submit" className="btn pri play-card-go" disabled={!canHost}>Host party</button>}
+      {where === "local" && (
+        <div>
+          <label className="ilb" htmlFor="host-port">Server address</label>
+          <span className="fld fld-mask mono" aria-invalid={!!portErr || !!problem || undefined}>
+            <span className="fld-pre">{here ?? "127.0.0.1"}:</span>
+            <input id="host-port" aria-label="Port" inputMode="numeric" autoComplete="off" spellCheck={false} value={port} disabled={starting}
+              aria-invalid={!!portErr || !!problem || undefined} onChange={(e) => { onPort(e.target.value); setProblem(""); }} />
+          </span>
+        </div>
+      )}
+      <button type="submit" className="btn pri play-card-go" disabled={!canHost}>Host party</button>
     </form>
   );
 }

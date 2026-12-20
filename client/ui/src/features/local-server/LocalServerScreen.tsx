@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ClipboardPort, LocalServerPort, LogLine, ServerPerson, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { Menu } from "../../components/Menu";
@@ -7,7 +7,7 @@ import { Notices, errorItems } from "../../components/Notices";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { Splitter } from "../editor/Splitter";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { DEFAULT_PORT, portError } from "./address";
+import { sharedUrl, webAppUrl } from "./address";
 
 /** How often the tab asks the server who is connected and what it logged. */
 const POLL_MS = 1500;
@@ -16,6 +16,8 @@ const POLL_MS = 1500;
 export function useServer(server: LocalServerPort | undefined, on: boolean): [ServerStatus | null, (s: ServerStatus) => void, () => void] {
   const [status, setStatus] = useState<ServerStatus | null>(null);
   const refresh = useCallback(() => { server?.status().then(setStatus, () => {}); }, [server]);
+  // Once when the app opens too: a reloaded window finds a server that runs already.
+  useEffect(refresh, [refresh]);
   useEffect(() => {
     if (!on) return;
     refresh();
@@ -38,15 +40,12 @@ const personName = (p: ServerPerson) => (p.role === "connecting" ? "Connectingâ€
 // The dot and the â‹® in columns of their own, so every dot lines up (Jakub, 17 Dec 21:09).
 const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 96px 16px 30px" };
 
-/** H7 Local server (DUB-22, redesigned in DUB-25): the log fills the main pane; status, settings, Start or Stop, addresses and who is connected on the right. */
-export function LocalServerScreen({ server, clipboard, status, setStatus, refresh, onStopping }: {
-  server: LocalServerPort; clipboard: ClipboardPort;
-  status: ServerStatus | null; setStatus: (s: ServerStatus) => void; refresh: () => void;
-  /** Before stopping: leave an empty party on it (DUB-25). */
-  onStopping?: () => Promise<void>;
+/** H7 Local server (DUB-22, redesigned in DUB-25), there while the server runs (DUB-50): the log fills the main pane; status, address, Stop and who is connected on the right. */
+export function LocalServerScreen({ server, clipboard, status, refresh, onStop }: {
+  server: LocalServerPort; clipboard: ClipboardPort; status: ServerStatus; refresh: () => void;
+  /** Stops the server and closes its lobby (DUB-50). */
+  onStop: () => Promise<void>;
 }) {
-  const [port, setPort] = useState(DEFAULT_PORT);
-  useEffect(() => { if (status?.running) setPort(String(status.port)); }, [status?.running, status?.port]);
   // The splitter (DUB-25): the right pane's width.
   const [sideW, setSideW] = useState(420);
   const [asking, setAsking] = useState(false);
@@ -65,13 +64,10 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
     if (!auto && el) el.scrollTop = el.scrollHeight;
     setAuto(!auto);
   };
-  const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote, noteBad] = useNote();
   const [lines, setLines] = useState<LogLine[]>([]);
   const [now, setNow] = useState(Date.now());
-  const err = portError(port);
-  const running = !!status?.running;
 
   useEffect(() => {
     const load = () => { server.logs().then(setLines, () => {}); setNow(Date.now()); };
@@ -85,38 +81,23 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
     if (el && auto) el.scrollTop = el.scrollHeight;
   }, [lines, find, auto]);
 
-  async function start(e: FormEvent) {
-    e.preventDefault();
-    if (err || busy || running) return;
-    setBusy(true);
-    setProblem("");
-    try {
-      setStatus(await server.start(Number(port), true));
-    } catch (x) {
-      setProblem(String(x));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function stop() {
     setBusy(true);
-    try { await onStopping?.(); await server.stop(); } finally { setBusy(false); refresh(); }
+    try { await onStop(); } finally { setBusy(false); }
   }
 
   const copy = async (text: string, said: string) => {
     try { await clipboard.write(text); setNote(said); } catch { setNote("Couldn't copy", PROBLEM_MS); }
   };
 
-  const people = status?.running ? status.people : [];
+  const people = status.people;
   // Everyone but you: Stop asks first when there is someone (DUB-25).
   const others = people.filter((p) => p.role !== "host").map((p) => p.name || p.address);
   // The address players type: this computer's, then the port (DUB-25).
-  const here = status?.here ?? "127.0.0.1";
-  const address = `ws://${here}:${running ? status!.port : port}`;
-  const webAddress = `https://${here}:${running ? status!.port : port}`;
+  const address = sharedUrl(status);
+  const webAddress = webAppUrl(status);
   return (
-    <form className="form-page" aria-labelledby="srv-title" onSubmit={start}>
+    <div className="form-page">
       <h1 id="srv-title" className="phd">Local server</h1>
       <div className="srv-grid">
         <section aria-labelledby="srv-log" className="srv-main">
@@ -146,27 +127,24 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
         <Splitter label="Resize server panel" axis="x" sign={-1} value={sideW} min={280} max={700} onChange={setSideW} />
         <aside className="srv-side" aria-label="Server" style={{ width: sideW }}>
           <div className="srv-top">
-            <span role="status" className="srv-state" data-running={running || undefined}>
-              <span className="srv-icon" style={{ color: running ? "var(--ok)" : "var(--muted)" }}><Icon name={running ? "running" : "stopped"} size={16} /></span>
-              {running ? "Running" : "Stopped"}
+            <span role="status" className="srv-state" data-running>
+              <span className="srv-icon" style={{ color: "var(--ok)" }}><Icon name="running" size={16} /></span>
+              Running
             </span>
             <div>
               <label className="ilb" htmlFor="srv-port">Server address</label>
               {/* One field for the websocket and the website: same host and port (Jakub, 17 Dec 20:23). */}
-              <span className="fld fld-mask mono" data-disabled={running || undefined} aria-invalid={!!err || undefined}>
-                  <span className="fld-pre">{here}:</span>
-                  <input id="srv-port" aria-label="Port" inputMode="numeric" value={port} disabled={running} spellCheck={false}
-                    aria-invalid={!!err || undefined} onChange={(e) => { setPort(e.target.value); setProblem(""); }} />
+              <span className="fld fld-mask mono" data-disabled>
+                  <span className="fld-pre">{status.here}:</span>
+                  <input id="srv-port" aria-label="Port" value={status.port} disabled readOnly />
               </span>
             </div>
             <div className="srv-copies">
-              <button type="button" className="btn" disabled={!running} onClick={() => void copy(address, "Address copied")}><Icon name="copy" size={14} />Copy websocket address</button>
-              <button type="button" className="btn" disabled={!running || !status?.web} onClick={() => void copy(webAddress, "Address copied")}><Icon name="copy" size={14} />Copy website address</button>
+              <button type="button" className="btn" onClick={() => void copy(address, "Address copied")}><Icon name="copy" size={14} />Copy websocket address</button>
+              <button type="button" className="btn" disabled={!status.web} onClick={() => void copy(webAddress, "Address copied")}><Icon name="copy" size={14} />Copy website address</button>
             </div>
-            {running
-              ? <button type="button" className="btn danger srv-go" disabled={busy} onClick={() => (others.length ? setAsking(true) : void stop())}>
-                  <Icon name="close" size={14} />Stop</button>
-              : <button type="submit" className="btn pri srv-go" disabled={!!err || busy}><Icon name="play" size={14} />Start</button>}
+            <button type="button" className="btn danger srv-go" disabled={busy} onClick={() => (others.length ? setAsking(true) : void stop())}>
+              <Icon name="close" size={14} />Stop</button>
           </div>
           <div className="phd"><span>Connected</span><span className="count mono">{people.length}</span></div>
           <div role="table" aria-label="Connected">
@@ -208,8 +186,8 @@ export function LocalServerScreen({ server, clipboard, status, setStatus, refres
         </ConfirmDialog>
       )}
       <footer className="footer">
-        <div role="status" className="footer-status"><Notices items={[...errorItems(err ?? "", problem, noteBad ? note : ""), !noteBad && note]} /></div>
+        <div role="status" className="footer-status"><Notices items={[...errorItems(noteBad ? note : ""), !noteBad && note]} /></div>
       </footer>
-    </form>
+    </div>
   );
 }
