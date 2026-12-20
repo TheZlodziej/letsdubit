@@ -55,6 +55,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-49 | The next game waits until everyone is back in the lobby | G2 (tests pass) | feat/DUB-49-back-in-lobby | [back-in-lobby/](back-in-lobby/) |
 | DUB-50 | A local party and its server are one: Host party starts it, closing either closes both | G2 (tests pass) | feat/DUB-50-local-party-server | [local-party-server/](local-party-server/) |
 | DUB-52 | Project files: Export project and Import project as .dubit zips, opened from the file manager, with their own file icon | G2 (tests pass) | feat/DUB-52-project-files | [project-files/](project-files/) |
-| DUB-53 | Keyboard shortcuts in the line editor: Delete, copy, cut, paste, tick all, Esc, save, Mod+click on the timeline, the platform's own keys | Design | feat/DUB-53-editor-shortcuts | [editor-shortcuts/](editor-shortcuts/) |
+| DUB-53 | Keyboard shortcuts in the line editor: Delete, copy, cut, paste, tick all, Esc, save, Mod+click on the timeline, the platform's own keys | G2 (tests pass) | feat/DUB-53-editor-shortcuts | [editor-shortcuts/](editor-shortcuts/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

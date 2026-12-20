@@ -175,13 +175,14 @@ describe("Keyboard shortcuts in the line editor (DUB-53)", () => {
     const tl = screen.getByRole("region", { name: "Timeline" });
     const block = (t: string) => within(tl).getAllByRole("button").find((b) => b.getAttribute("aria-label")?.endsWith(t)) as HTMLElement;
     fireEvent.click(row("Early."));
-    fireEvent.pointerDown(block("Later."), { button: 0, ctrlKey: true });
-    fireEvent.pointerUp(block("Later."), { button: 0 });
+    // jsdom has no PointerEvent: a MouseEvent named pointerdown carries the keys.
+    fireEvent(block("Later."), new MouseEvent("pointerdown", { bubbles: true, button: 0, buttons: 1, ctrlKey: true }));
+    fireEvent(block("Later."), new MouseEvent("pointerup", { bubbles: true, button: 0 }));
     expect(screen.getByRole("button", { name: "Remove 2 lines" })).toBeTruthy();
     expect(block("Later.").hasAttribute("data-ticked")).toBe(true);
     press("Escape");
     fireEvent.click(row("Early."));
-    fireEvent.pointerDown(block("There."), { button: 0, shiftKey: true });
+    fireEvent(block("There."), new MouseEvent("pointerdown", { bubbles: true, button: 0, buttons: 1, shiftKey: true }));
     expect(screen.getByRole("button", { name: "Remove 3 lines" })).toBeTruthy();
   });
 });

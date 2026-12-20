@@ -167,3 +167,29 @@ export function parseClock(text: string): number | null {
 }
 
 export const sameScript = (a: Script, b: Script) => JSON.stringify(a) === JSON.stringify(b);
+
+/** A copied line: its character by name, so it can be pasted in another project. */
+export interface CopiedLine { character: string | null; startMs: number; endMs: number; text: string }
+
+/** The lines with these ids, in time order. */
+export function copyLines(s: Script, ids: string[]): CopiedLine[] {
+  const name = (id: string | null) => s.characters.find((c) => c.id === id)?.name ?? null;
+  return s.lines.filter((l) => ids.includes(l.id)).map((l) => ({ character: name(l.character), startMs: l.startMs, endMs: l.endMs, text: l.text }));
+}
+
+/**
+ * Puts copied lines in from `atMs`, the gaps between them kept, pulled back so
+ * the last one ends inside the video. Characters are found by name, any case;
+ * a name nobody has is Unassigned.
+ */
+export function pasteLines(s: Script, copied: CopiedLine[], atMs: number, lengthMs: number): [Script, Line[]] | null {
+  if (!copied.length || lengthMs < LINE_MIN_MS) return null;
+  const first = Math.min(...copied.map((l) => l.startMs)), last = Math.max(...copied.map((l) => l.endMs));
+  const from = clamp(Math.round(atMs), 0, Math.max(0, lengthMs - (last - first)));
+  const who = (n: string | null) => (n === null ? null : s.characters.find((c) => c.name.toLowerCase() === n.toLowerCase())?.id ?? null);
+  const made = copied
+    .map((l) => ({ id: newId(), character: who(l.character), startMs: from + l.startMs - first, endMs: Math.min(lengthMs, from + l.endMs - first), text: l.text }))
+    .filter((l) => l.endMs - l.startMs >= LINE_MIN_MS);
+  if (!made.length) return null;
+  return [{ ...s, lines: sorted([...s.lines, ...made]) }, made];
+}
