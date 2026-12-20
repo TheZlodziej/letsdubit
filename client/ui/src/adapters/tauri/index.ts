@@ -103,7 +103,7 @@ const projects: ProjectsPort = {
   rename: (id, name) => invoke("project_rename", { id, name }),
   reveal: (id) => invoke("project_reveal", { id }),
   exportFile: (id, path) => invoke("project_export", { id, path }),
-  importFile: (path) => invoke("project_import", { path }),
+  importFile: (path, again) => invoke("project_import", { path, again: again ?? false }),
   // Files opened before the page was there wait in the app; later ones come with an event (DUB-52).
   onOpened(listener) {
     let live = true;

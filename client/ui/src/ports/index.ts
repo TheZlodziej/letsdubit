@@ -316,8 +316,10 @@ export interface ProjectsPort {
   /** Writes a ready project to `path` as a project file (.dubit, DUB-52); resolves with where it went,
    *  rejects with a message to show. */
   exportFile?(id: string, path: string): Promise<string>;
-  /** Makes a new project from a project file; rejects with a message to show. */
-  importFile?(path: string): Promise<Project>;
+  /** Makes a new project from a project file; rejects with a message to show. When the project in it is
+   *  already in Projects (imported before, or the one it came from), nothing is imported and it resolves
+   *  with that project's name, unless `again` (Jakub, 20 Dec 13:51). */
+  importFile?(path: string, again?: boolean): Promise<{ project: Project } | { alreadyThere: string }>;
   /** Project files the app was opened with (from the file manager), now and later, until the returned function is called. */
   onOpened?(listener: (paths: string[]) => void): () => void;
   /** Opens the system file manager with this file selected. */

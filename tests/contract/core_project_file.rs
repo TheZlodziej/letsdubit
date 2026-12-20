@@ -2,7 +2,7 @@
 
 use letsdubit_core::ports::{Clock, ProjectFiles, ProjectStore, Random};
 use letsdubit_core::project::{Project, ProjectState};
-use letsdubit_core::project_file::{export_project, file_name, import_project, packed, ProjectFileError};
+use letsdubit_core::project_file::{export_project, file_name, import_project, origin_of, packed, ProjectFileError};
 use letsdubit_core::script::Script;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -61,9 +61,13 @@ impl ProjectFiles for Disk {
     }
     fn unpack(&self, from: &Path, id: &str) -> io::Result<Project> {
         let p = self.files.borrow().get(from).cloned().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "not a zip"))?;
-        // The unpacked folder is a project already, under the id it had.
+        let p = Project { video: Path::new(id).join("original.mkv"), origin: Some(p.origin.clone().unwrap_or(p.id.clone())), ..p };
+        // The unpacked folder is a project already.
         self.projects.borrow_mut().insert(id.into(), p.clone());
-        Ok(Project { video: Path::new(id).join("original.mkv"), ..p })
+        Ok(p)
+    }
+    fn peek(&self, from: &Path) -> io::Result<Project> {
+        self.files.borrow().get(from).cloned().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "not a zip"))
     }
 }
 
@@ -82,7 +86,7 @@ impl Random for Same {
 }
 
 fn project(id: &str, state: ProjectState) -> Project {
-    Project { id: id.into(), name: "Space Pirates".into(), source: "C:/videos/pirates.mkv".into(), video: Path::new(id).join("original.mkv"), length_ms: Some(60_000), edited_ms: 5, state, link: None, clip: None }
+    Project { id: id.into(), name: "Space Pirates".into(), source: "C:/videos/pirates.mkv".into(), video: Path::new(id).join("original.mkv"), length_ms: Some(60_000), edited_ms: 5, state, link: None, clip: None, origin: None }
 }
 
 #[test]
@@ -111,8 +115,8 @@ fn an_import_is_a_new_project_and_never_overwrites_the_one_it_came_from() {
     disk.save(&project("p1", ProjectState::Ready)).unwrap();
     let file = Path::new("Space Pirates.dubit");
     export_project(&disk, &disk, "p1", file).unwrap();
-    let first = import_project(&disk, &disk, &At(99), &mut Same(1), file).unwrap();
-    let second = import_project(&disk, &disk, &At(100), &mut Same(2), file).unwrap();
+    let first = import_project(&disk, &disk, &At(99), &mut Same(1), file, true).unwrap();
+    let second = import_project(&disk, &disk, &At(100), &mut Same(2), file, true).unwrap();
     assert_ne!(first.id, "p1");
     assert_ne!(first.id, second.id, "the same file twice is two projects");
     assert_eq!(first.name, "Space Pirates");
@@ -128,7 +132,7 @@ fn an_import_is_a_new_project_and_never_overwrites_the_one_it_came_from() {
 #[test]
 fn a_file_that_isnt_a_project_file_is_refused() {
     let disk = Disk::default();
-    assert!(matches!(import_project(&disk, &disk, &At(1), &mut Same(1), Path::new("holiday.zip")), Err(ProjectFileError::NotAProjectFile)));
+    assert!(matches!(import_project(&disk, &disk, &At(1), &mut Same(1), Path::new("holiday.zip"), false), Err(ProjectFileError::NotAProjectFile)));
     assert!(disk.list().unwrap().is_empty());
 }
 
@@ -136,7 +140,7 @@ fn a_file_that_isnt_a_project_file_is_refused() {
 fn a_file_holding_a_project_that_isnt_ready_is_refused_and_removed() {
     let disk = Disk::default();
     disk.files.borrow_mut().insert("half.dubit".into(), project("p1", ProjectState::Copying));
-    assert!(matches!(import_project(&disk, &disk, &At(1), &mut Same(1), Path::new("half.dubit")), Err(ProjectFileError::NotAProjectFile)));
+    assert!(matches!(import_project(&disk, &disk, &At(1), &mut Same(1), Path::new("half.dubit"), false), Err(ProjectFileError::NotAProjectFile)));
     assert!(disk.list().unwrap().is_empty(), "nothing is left behind");
 }
 
@@ -147,4 +151,40 @@ fn the_file_is_named_after_the_project() {
     assert_eq!(file_name("Ends with dots..."), "Ends with dots.dubit");
     assert_eq!(file_name("Zoë's  tab\there"), "Zoë's tab here.dubit");
     assert_eq!(file_name("???"), "Project.dubit");
+}
+
+/// Jakub, 20 Dec 13:51: "prompt user that the project is already there. Ask him if he wants to import it again".
+#[test]
+fn importing_a_project_that_is_already_there_asks_first() {
+    let disk = Disk::default();
+    disk.save(&project("p1", ProjectState::Ready)).unwrap();
+    let file = Path::new("Space Pirates.dubit");
+    export_project(&disk, &disk, "p1", file).unwrap();
+    // On the computer it came from: the project itself is there.
+    assert!(matches!(import_project(&disk, &disk, &At(1), &mut Same(1), file, false), Err(ProjectFileError::AlreadyThere(n)) if n == "Space Pirates"));
+    assert_eq!(disk.list().unwrap().len(), 1, "nothing imported until asked again");
+    let copy = import_project(&disk, &disk, &At(2), &mut Same(1), file, true).unwrap();
+    assert_eq!(origin_of(&copy), "p1");
+
+    // On another computer: the first import goes ahead, the next one asks.
+    let other = Disk::default();
+    other.files.borrow_mut().insert(file.into(), project("p1", ProjectState::Ready));
+    let first = import_project(&other, &other, &At(3), &mut Same(2), file, false).unwrap();
+    other.save(&Project { name: "Renamed".into(), ..first }).unwrap();
+    assert!(matches!(import_project(&other, &other, &At(4), &mut Same(3), file, false), Err(ProjectFileError::AlreadyThere(n)) if n == "Renamed"));
+
+    // A copy exported again still names the first project.
+    export_project(&disk, &disk, &copy.id, Path::new("copy.dubit")).unwrap();
+    let moved = disk.files.borrow()[Path::new("copy.dubit")].clone();
+    other.files.borrow_mut().insert("copy.dubit".into(), moved);
+    assert!(matches!(import_project(&other, &other, &At(5), &mut Same(4), Path::new("copy.dubit"), false), Err(ProjectFileError::AlreadyThere(_))));
+}
+
+#[test]
+fn a_project_removed_since_is_imported_without_asking() {
+    let disk = Disk::default();
+    disk.save(&project("p1", ProjectState::Ready)).unwrap();
+    export_project(&disk, &disk, "p1", Path::new("x.dubit")).unwrap();
+    disk.remove("p1").unwrap();
+    assert!(import_project(&disk, &disk, &At(1), &mut Same(1), Path::new("x.dubit"), false).is_ok());
 }

@@ -3,7 +3,7 @@
 use crate::{ProjectFolder, Stored, FILE};
 use letsdubit_core::ports::ProjectFiles;
 use letsdubit_core::project::Project;
-use letsdubit_core::zip::{read_each, ZipWriter};
+use letsdubit_core::zip::{read_each, read_first, ZipWriter};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -45,6 +45,8 @@ impl ProjectFolder {
         if s.video.is_absolute() || s.video.components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
             return Err(not_a_project("the video isn't in the project"));
         }
+        // It remembers the project it was first exported from, so importing it again asks first.
+        s.origin = Some(s.origin.take().unwrap_or(std::mem::take(&mut s.id)));
         s.id = id.into();
         std::fs::write(part.join(FILE), serde_json::to_string_pretty(&s).map_err(io::Error::other)?)?;
         Ok(s.into_project(&self.folder_of(id)))
@@ -54,7 +56,9 @@ impl ProjectFolder {
 impl ProjectFiles for ProjectFolder {
     fn pack(&self, id: &str, to: &Path, keep: &dyn Fn(&str) -> bool) -> io::Result<()> {
         let dir = self.folder_of(crate::safe(id)?);
-        let names = files_in(&dir)?;
+        let mut names = files_in(&dir)?;
+        // letsdubit.json first: an import reads it alone to see whether the project is there already.
+        names.sort_by_key(|n| n != FILE);
         // Written beside it and renamed, so a failed export never leaves half a file under its name.
         let tmp = to.with_extension("dubit.tmp");
         let written = (|| {
@@ -71,6 +75,15 @@ impl ProjectFiles for ProjectFolder {
                 Err(e)
             }
         }
+    }
+
+    fn peek(&self, from: &Path) -> io::Result<Project> {
+        let (name, json) = read_first(&mut io::BufReader::new(std::fs::File::open(from)?), 1 << 20)?;
+        if name != FILE {
+            return Err(not_a_project("letsdubit.json isn't first"));
+        }
+        let s: Stored = serde_json::from_slice(&json).map_err(|_| not_a_project("letsdubit.json can't be read"))?;
+        Ok(s.into_project(Path::new("")))
     }
 
     fn unpack(&self, from: &Path, id: &str) -> io::Result<Project> {
@@ -107,7 +120,7 @@ mod tests {
         std::fs::write(dir.join("original.mkv"), vec![7u8; 100_000]).unwrap();
         std::fs::write(dir.join("proxy.mp4"), b"proxy").unwrap();
         std::fs::write(dir.join("picture.jpg"), b"jpg").unwrap();
-        let p = Project { id: id.into(), name: "Zoë".into(), source: "C:/videos/z.mkv".into(), video: dir.join("original.mkv"), length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None };
+        let p = Project { id: id.into(), name: "Zoë".into(), source: "C:/videos/z.mkv".into(), video: dir.join("original.mkv"), length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None, origin: None };
         store.save(&p).unwrap();
         store.save_takes(id, &Takes { takes: vec![Take { line: "l".into(), start_ms: 1, length_ms: 2, offset_ms: 0, kept: true, line_start_ms: 1, line_end_ms: 2 }], later: vec![] }).unwrap();
         store.write_take_audio(id, "l", b"RIFF").unwrap();
@@ -123,7 +136,11 @@ mod tests {
         store.pack("p1", &file, &packed).unwrap();
         assert!(!root.join("Zoë.dubit.tmp").exists());
         let got = store.unpack(&file, "p2").unwrap();
-        assert_eq!(got, Project { id: "p2".into(), video: store.folder_of("p2").join("original.mkv"), ..p.clone() });
+        assert_eq!(got, Project { id: "p2".into(), video: store.folder_of("p2").join("original.mkv"), origin: Some("p1".into()), ..p.clone() });
+        assert_eq!(store.peek(&file).unwrap().id, "p1", "letsdubit.json comes first, read alone");
+        // Exported again from the copy, it still names the first project.
+        store.pack("p2", &root.join("again.dubit"), &packed).unwrap();
+        assert_eq!(store.unpack(&root.join("again.dubit"), "p3").unwrap().origin.as_deref(), Some("p1"));
         let dir = store.folder_of("p2");
         assert_eq!(std::fs::read(dir.join("original.mkv")).unwrap(), vec![7u8; 100_000]);
         assert_eq!(std::fs::read(dir.join("takes").join("l.wav")).unwrap(), b"RIFF");
@@ -131,7 +148,8 @@ mod tests {
         assert_eq!(store.load_takes("p2").unwrap(), store.load_takes("p1").unwrap());
         let mut ids: Vec<_> = store.list().unwrap().into_iter().map(|p| p.id).collect();
         ids.sort();
-        assert_eq!(ids, ["p1", "p2"], "its letsdubit.json has its new id");
+        assert_eq!(ids, ["p1", "p2", "p3"], "its letsdubit.json has its new id");
+        assert_eq!(store.list().unwrap().into_iter().find(|p| p.id == "p2").unwrap().origin.as_deref(), Some("p1"), "kept in letsdubit.json");
         let _ = std::fs::remove_dir_all(root);
     }
 

@@ -96,4 +96,32 @@ describe("Import project (DUB-52)", () => {
     await act(async () => d.projects.pending!.done());
     expect(row("Robots")).toBeTruthy();
   });
+
+  // Jakub, 20 Dec 13:51: "prompt user that the project is already there. Ask him if he wants to import it again".
+  it("asks before importing a project that is already there, and imports another copy on Import again", async () => {
+    const d = await projects();
+    d.projects.there["D:\\Shared\\Space Pirates.dubit"] = "Space Pirates";
+    fireEvent.click(screen.getByRole("button", { name: "Import project" }));
+    await waitFor(() => expect(d.projects.pending).not.toBeNull());
+    await act(async () => d.projects.pending!.done());
+    const ask = screen.getByRole("alertdialog", { name: "Space Pirates is already in Projects" });
+    expect(screen.getAllByText("Space Pirates", { selector: "[data-name]" })).toHaveLength(1);
+    fireEvent.click(within(ask).getByRole("button", { name: "Import again" }));
+    await waitFor(() => expect(d.projects.importsAgain).toEqual([false, true]));
+    await act(async () => d.projects.pending!.done());
+    expect(screen.getAllByText("Space Pirates", { selector: "[data-name]" })).toHaveLength(2);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("imports nothing on Cancel", async () => {
+    const d = await projects();
+    d.projects.there["D:\\Shared\\Space Pirates.dubit"] = "Space Pirates";
+    fireEvent.click(screen.getByRole("button", { name: "Import project" }));
+    await waitFor(() => expect(d.projects.pending).not.toBeNull());
+    await act(async () => d.projects.pending!.done());
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(d.projects.importsAgain).toEqual([false]);
+    expect(screen.getAllByText("Space Pirates", { selector: "[data-name]" })).toHaveLength(1);
+  });
 });

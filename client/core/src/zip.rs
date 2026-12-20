@@ -187,6 +187,27 @@ impl<W: Write + Seek> ZipWriter<W> {
 /// Fails with `InvalidData` for anything else: compressed entries, a wrong CRC, a name that
 /// would leave its folder, or bytes that aren't a zip.
 pub fn read_each<R: Read + Seek>(zip: &mut R, mut put: impl FnMut(&str, &mut dyn Read) -> io::Result<()>) -> io::Result<()> {
+    walk(zip, |name, data| put(name, data).map(|_| true))
+}
+
+/// The first file of a zip of stored entries, without reading the rest (DUB-52: a project
+/// file starts with its letsdubit.json). One over `max` bytes is refused.
+pub fn read_first<R: Read + Seek>(zip: &mut R, max: u64) -> io::Result<(String, Vec<u8>)> {
+    let mut first = None;
+    walk(zip, |name, data| {
+        let mut bytes = vec![];
+        data.take(max + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > max {
+            return Err(bad("the first file is too big"));
+        }
+        first = Some((name.to_string(), bytes));
+        Ok(false)
+    })?;
+    first.ok_or_else(|| bad("an empty zip"))
+}
+
+/// `read_each`, until `put` says to stop (false). The file it stopped at is still checked.
+fn walk<R: Read + Seek>(zip: &mut R, mut put: impl FnMut(&str, &mut dyn Read) -> io::Result<bool>) -> io::Result<()> {
     let mut at = zip.seek(SeekFrom::Start(0))?;
     let mut first = true;
     loop {
@@ -219,13 +240,16 @@ pub fn read_each<R: Read + Seek>(zip: &mut R, mut put: impl FnMut(&str, &mut dyn
         }
         zip.seek(SeekFrom::Current(extra))?;
         let mut data = Checked { inner: (&mut *zip).take(size), crc: !0 };
-        put(&name, &mut data)?;
+        let go_on = put(&name, &mut data)?;
         io::copy(&mut data, &mut io::sink())?;
         if data.inner.limit() != 0 {
             return Err(bad("the zip is cut off"));
         }
         if !data.crc != crc {
             return Err(bad("a damaged file in the zip"));
+        }
+        if !go_on {
+            return Ok(());
         }
         at += 30 + name_len as u64 + extra as u64 + size;
         zip.seek(SeekFrom::Start(at))?;
@@ -361,5 +385,14 @@ mod tests {
         assert!(safe_name("takes/l1.wav") && safe_name("letsdubit.json"));
         let mut w = ZipWriter::new(io::Cursor::new(Vec::new()));
         assert!(w.add("../x", &mut &b""[..]).is_err());
+    }
+
+    #[test]
+    fn the_first_file_is_read_alone() {
+        let z = streamed(&[("letsdubit.json".into(), b"{}".to_vec()), ("original.mkv".into(), vec![1; 5000])]);
+        assert_eq!(read_first(&mut io::Cursor::new(z.clone()), 100).unwrap(), ("letsdubit.json".to_string(), b"{}".to_vec()));
+        let big = streamed(&[("original.mkv".into(), vec![1; 5000])]);
+        assert_eq!(read_first(&mut io::Cursor::new(big), 100).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(read_first(&mut io::Cursor::new(b"nope, not a zip at all".to_vec()), 100).unwrap_err().kind(), io::ErrorKind::InvalidData);
     }
 }

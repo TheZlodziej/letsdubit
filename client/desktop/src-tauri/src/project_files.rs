@@ -46,6 +46,7 @@ fn message(e: ProjectFileError) -> String {
         ProjectFileError::Gone => "That project is gone".into(),
         ProjectFileError::NotReady => "Export it once its lines are found".into(),
         ProjectFileError::NotAProjectFile => "That isn\u{2019}t a Let\u{2019}s dub it! project file".into(),
+        ProjectFileError::AlreadyThere(name) => format!("{name} is already in Projects"),
         ProjectFileError::Io(e) => e.to_string(),
     }
 }
@@ -67,16 +68,30 @@ pub async fn project_export(state: State<'_, AppState>, id: String, path: String
         })
 }
 
-/// Makes a new project from the project file at `path`.
+/// An import: the new project, or the name of the one already in Projects (nothing imported).
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    project: Option<ProjectDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    already_there: Option<String>,
+}
+
+/// Makes a new project from the project file at `path`. Unless `again`, a project that is
+/// already in Projects comes back as `alreadyThere`, for the UI to ask.
 #[tauri::command]
-pub async fn project_import(state: State<'_, AppState>, path: String) -> Result<ProjectDto, String> {
+pub async fn project_import(state: State<'_, AppState>, path: String, again: Option<bool>) -> Result<ImportDto, String> {
     let store = state.store();
     tauri::async_runtime::spawn_blocking(move || {
-        let p = import_project(&store, &store, &SystemClock, &mut OsRandom, Path::new(&path)).map_err(|e| match e {
-            ProjectFileError::Io(e) => format!("Can't import the project: {e}"),
-            e => message(e),
-        })?;
-        Ok(store.load_script(&p.id).map(|s| ProjectDto::new(&p, None).with_counts(&s)).unwrap_or_else(|_| ProjectDto::new(&p, None)))
+        let p = match import_project(&store, &store, &SystemClock, &mut OsRandom, Path::new(&path), again.unwrap_or(false)) {
+            Ok(p) => p,
+            Err(ProjectFileError::AlreadyThere(name)) => return Ok(ImportDto { project: None, already_there: Some(name) }),
+            Err(ProjectFileError::Io(e)) => return Err(format!("Can't import the project: {e}")),
+            Err(e) => return Err(message(e)),
+        };
+        let row = store.load_script(&p.id).map(|s| ProjectDto::new(&p, None).with_counts(&s)).unwrap_or_else(|_| ProjectDto::new(&p, None));
+        Ok(ImportDto { project: Some(row), already_there: None })
     })
     .await
     .map_err(|e| e.to_string())?

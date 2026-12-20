@@ -34,6 +34,9 @@ pub enum ProjectFileError {
     NotReady,
     /// The file isn't a project file (or is damaged).
     NotAProjectFile,
+    /// The project in the file is already in Projects, under this name (imported before, or
+    /// the one it was exported from). Importing it `again` makes another copy.
+    AlreadyThere(String),
     Io(io::Error),
 }
 
@@ -46,14 +49,29 @@ pub fn export_project(store: &impl ProjectStore, files: &impl ProjectFiles, id: 
     files.pack(id, to, &packed).map_err(ProjectFileError::Io)
 }
 
+/// The id a project file's project goes by everywhere it's imported: the project it was first
+/// exported from.
+pub fn origin_of(p: &Project) -> &str {
+    p.origin.as_deref().unwrap_or(&p.id)
+}
+
 /// Makes a new project from the project file at `from`. It always gets a new id, so the
-/// project it came from is never overwritten; its Edited time is now.
-pub fn import_project(store: &impl ProjectStore, files: &impl ProjectFiles, clock: &impl Clock, random: &mut impl Random, from: &Path) -> Result<Project, ProjectFileError> {
-    let id = new_install_id(random);
-    let mut p = files.unpack(from, &id).map_err(|e| match e.kind() {
+/// project it came from is never overwritten; its Edited time is now. When that project is
+/// already in Projects it says so, unless it's asked to import it `again` (Jakub, 20 Dec 13:51).
+pub fn import_project(store: &impl ProjectStore, files: &impl ProjectFiles, clock: &impl Clock, random: &mut impl Random, from: &Path, again: bool) -> Result<Project, ProjectFileError> {
+    let not_one = |e: io::Error| match e.kind() {
         io::ErrorKind::InvalidData => ProjectFileError::NotAProjectFile,
         _ => ProjectFileError::Io(e),
-    })?;
+    };
+    if !again {
+        let held = files.peek(from).map_err(not_one)?;
+        let origin = origin_of(&held);
+        if let Some(there) = store.list().map_err(ProjectFileError::Io)?.into_iter().find(|p| p.id == origin || p.origin.as_deref() == Some(origin)) {
+            return Err(ProjectFileError::AlreadyThere(there.name));
+        }
+    }
+    let id = new_install_id(random);
+    let mut p = files.unpack(from, &id).map_err(not_one)?;
     if p.state != ProjectState::Ready {
         let _ = store.remove(&id);
         return Err(ProjectFileError::NotAProjectFile);

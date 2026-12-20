@@ -159,13 +159,18 @@ export class FakeProjects implements ProjectsPort {
     return new Promise<T>((res, rej) => { this.pending = { done: () => { this.pending = null; res(value()); }, fail: (e) => { this.pending = null; rej(e); } }; });
   }
   exportFile(id: string, path: string) { this.exported.push({ id, path }); return this.wait(() => path); }
-  importFile(path: string) {
+  /** Files whose project is already in Projects, by the name it has there. */
+  there: Record<string, string> = {};
+  importsAgain: boolean[] = [];
+  importFile(path: string, again = false) {
     this.imported.push(path);
-    return this.wait(() => {
+    this.importsAgain.push(again);
+    return this.wait((): { project: Project } | { alreadyThere: string } => {
+      if (this.there[path] && !again) return { alreadyThere: this.there[path] };
       const name = path.split(/[\\/]/).pop()!.replace(/\.dubit$/, "");
       const p: Project = { id: `i${this.imported.length}`, name, lengthMs: 60_000, editedMs: Date.now(), state: "ready", percent: null, characters: 2, lines: 14 };
       this.rows.unshift(p);
-      return p;
+      return { project: p };
     });
   }
   openedListeners: ((paths: string[]) => void)[] = [];

@@ -87,6 +87,9 @@ struct Stored {
     /// The parts of the video kept (DUB-17).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     clip: Option<StoredClip>,
+    /// The id of the project it was first exported from, once imported (DUB-52).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    origin: Option<String>,
 }
 
 impl Stored {
@@ -95,7 +98,7 @@ impl Stored {
         let video = if self.video.as_os_str().is_empty() { PathBuf::new() } else { dir.join(&self.video) };
         Project { id: self.id, name: self.name, source: self.source, video, length_ms: self.length_ms, edited_ms: self.edited_ms, state: state_from(&self.state),
             link: self.link.map(|l| Link { url: l.url, from_ms: l.from_ms, to_ms: l.to_ms, max_height: l.max_height }),
-            clip: self.clip.map(|c| Clip { source_ms: c.source_ms, parts: c.parts.into_iter().map(|[a, b]| (a, b)).collect() }) }
+            clip: self.clip.map(|c| Clip { source_ms: c.source_ms, parts: c.parts.into_iter().map(|[a, b]| (a, b)).collect() }), origin: self.origin }
     }
 }
 
@@ -311,6 +314,7 @@ impl ProjectStore for ProjectFolder {
             state: state_name(p.state).into(),
             link: p.link.as_ref().map(|l| StoredLink { url: l.url.clone(), from_ms: l.from_ms, to_ms: l.to_ms, max_height: l.max_height }),
             clip: p.clip.as_ref().map(|c| StoredClip { source_ms: c.source_ms, parts: c.parts.iter().map(|&(a, b)| [a, b]).collect() }),
+            origin: p.origin.clone(),
         };
         let text = serde_json::to_string_pretty(&s).map_err(io::Error::other)?;
         // Write then rename, so a crash never leaves half a file.
@@ -381,7 +385,7 @@ mod tests {
         std::fs::write(&src, b"video").unwrap();
         let video = store.copy_in("p1", &src).unwrap();
         assert_eq!(video, root.join("p1").join("original.mkv"));
-        let p = Project { id: "p1".into(), name: "Zoë".into(), source: src, video, length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None };
+        let p = Project { id: "p1".into(), name: "Zoë".into(), source: src, video, length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None, origin: None };
         store.save(&p).unwrap();
         assert_eq!(store.list().unwrap(), vec![p.clone()]);
         let json = std::fs::read_to_string(root.join("p1").join("letsdubit.json")).unwrap();
@@ -398,7 +402,7 @@ mod tests {
     fn a_project_saved_under_the_old_name_is_listed_and_its_file_renamed() {
         let root = scratch("old");
         let store = ProjectFolder::new(&root);
-        let p = Project { id: "p3".into(), name: "Old".into(), source: PathBuf::new(), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Ready, link: None, clip: None };
+        let p = Project { id: "p3".into(), name: "Old".into(), source: PathBuf::new(), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Ready, link: None, clip: None, origin: None };
         store.save(&p).unwrap();
         std::fs::rename(root.join("p3").join(FILE), root.join("p3").join(OLD_FILE)).unwrap();
         assert_eq!(store.list().unwrap(), vec![p]);
@@ -412,7 +416,7 @@ mod tests {
         let root = scratch("link");
         let store = ProjectFolder::new(&root);
         let link = Link { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), from_ms: Some(1000), to_ms: None, max_height: Some(480) };
-        let p = Project { id: "p2".into(), name: "Clip".into(), source: store.cache_path("p2", "download.mp4"), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Downloading, link: Some(link), clip: None };
+        let p = Project { id: "p2".into(), name: "Clip".into(), source: store.cache_path("p2", "download.mp4"), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Downloading, link: Some(link), clip: None, origin: None };
         store.save(&p).unwrap();
         assert_eq!(store.list().unwrap(), vec![p]);
         let json = std::fs::read_to_string(root.join("p2").join("letsdubit.json")).unwrap();
@@ -425,7 +429,7 @@ mod tests {
         let root = scratch("clip");
         let store = ProjectFolder::new(&root);
         let clip = Clip { source_ms: 60_000, parts: vec![(0, 5_000), (15_000, 40_000)] };
-        let p = Project { id: "p3".into(), name: "Cut".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: Some(30_000), edited_ms: 1, state: ProjectState::Ready, link: None, clip: Some(clip) };
+        let p = Project { id: "p3".into(), name: "Cut".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: Some(30_000), edited_ms: 1, state: ProjectState::Ready, link: None, clip: Some(clip), origin: None };
         store.save(&p).unwrap();
         assert_eq!(store.list().unwrap(), vec![p]);
         let _ = std::fs::remove_dir_all(root);

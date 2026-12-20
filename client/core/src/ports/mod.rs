@@ -110,6 +110,9 @@ pub trait ProjectFiles {
     /// with paths in its new folder. Fails with `InvalidData` when it isn't a project file;
     /// on any failure nothing is left behind.
     fn unpack(&self, from: &Path, id: &str) -> io::Result<Project>;
+    /// The project a project file holds, as it was saved (its id, and its `origin` if it was
+    /// imported before), read without unpacking the rest. `InvalidData` when it isn't one.
+    fn peek(&self, from: &Path) -> io::Result<Project>;
 }
 
 /// Reads and converts videos (FFmpeg).

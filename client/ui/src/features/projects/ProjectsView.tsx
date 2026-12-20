@@ -129,14 +129,21 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
     if (!to) return;
     await long(`Exporting ${p.name}…`, async () => setSaved(await projects.exportFile!(p.id, to)));
   }) : undefined;
+  // A project already in Projects is asked about before it's imported again (Jakub, 20 Dec 13:51).
+  const [asking, setAsking] = useState<{ path: string; name: string }[]>([]);
+  const importOne = (path: string, again = false) => long(`Importing ${path.split(/[\\/]/).pop()}…`, async () => {
+    const got = await projects!.importFile!(path, again);
+    if ("alreadyThere" in got) { setAsking((a) => [...a, { path, name: got.alreadyThere }]); return; }
+    put(got.project);
+    setStatus(`Imported ${got.project.name}`);
+  });
   const importFiles = async (paths: string[]) => {
-    for (const path of paths) {
-      await long(`Importing ${path.split(/[\\/]/).pop()}…`, async () => {
-        const p = await projects!.importFile!(path);
-        put(p);
-        setStatus(`Imported ${p.name}`);
-      });
-    }
+    for (const path of paths) await importOne(path);
+  };
+  const answerAsking = (again: boolean) => {
+    const [first] = asking;
+    setAsking((a) => a.slice(1));
+    if (again && first) void importOne(first.path, true);
   };
   const canImport = !!projects?.importFile;
   const importFile = canImport && picker?.projectFile ? () => void run(async () => {
@@ -214,6 +221,12 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
       {renaming && projects && (
         <NameDialog title={`Rename ${renaming.name}`} label="Name" value={renaming.name} yes="Rename" onClose={() => setRenaming(null)}
           save={async (name) => { put(await projects.rename(renaming.id, name)); }} />
+      )}
+      {asking[0] && (
+        <ConfirmDialog title={`${asking[0].name} is already in Projects`} yes="Import again" no="Cancel"
+          onYes={() => answerAsking(true)} onNo={() => answerAsking(false)}>
+          Importing it again adds another copy. The one in Projects stays as it is.
+        </ConfirmDialog>
       )}
       {removing && (
         <ConfirmDialog title={`Delete ${removing.name}?`} yes="Delete project" no="Cancel"
