@@ -7,15 +7,49 @@ use letsdubit_core::ports::Media;
 use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 pub struct Ffmpeg {
     /// Folder holding ffmpeg and ffprobe; empty = find them on PATH.
     dir: PathBuf,
+    knows: OnceLock<Knows>,
+}
+
+/// What this FFmpeg can do: builds differ (DUB-48). The one shipped with the app has no x264 (it's GPL) and is
+/// too new for `-filter_complex_script`; one on PATH can be too old for what replaced it.
+#[derive(Debug, Clone, Copy)]
+struct Knows {
+    x264: bool,
+    old_script: bool,
+}
+
+impl Knows {
+    /// From what `-encoders` and `-h long` print.
+    fn from(encoders: &str, help: &str) -> Self {
+        Self { x264: encoders.split_whitespace().any(|w| w == "libx264"), old_script: help.contains("-filter_complex_script") }
+    }
+
+    /// H.264: x264 at quality `crf`, else OpenH264 at `bitrate`.
+    fn encoder(&self, crf: &'static str, bitrate: &'static str) -> Vec<&'static str> {
+        if self.x264 { vec!["-c:v", "libx264", "-preset", "veryfast", "-crf", crf] } else { vec!["-c:v", "libopenh264", "-b:v", bitrate] }
+    }
+
+    /// The option that reads the filter from a file.
+    fn script(&self) -> &'static str {
+        if self.old_script { "-filter_complex_script" } else { "-/filter_complex" }
+    }
 }
 
 impl Ffmpeg {
     pub fn new(dir: impl Into<PathBuf>) -> Self {
-        Self { dir: dir.into() }
+        Self { dir: dir.into(), knows: OnceLock::new() }
+    }
+
+    fn knows(&self) -> &Knows {
+        self.knows.get_or_init(|| {
+            let says = |args: &[&str]| self.tool("ffmpeg").arg("-hide_banner").args(args).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+            Knows::from(&says(&["-encoders"]), &says(&["-h", "long"]))
+        })
     }
 
     fn tool(&self, name: &str) -> Command {
@@ -118,7 +152,10 @@ impl Ffmpeg {
             .args([
                 "-map", "0:v:0", "-map", "0:a:0?",
                 "-vf", "scale=-2:'min(720,ih)'",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+            ])
+            .args(self.knows().encoder("23", "2500k"))
+            .args([
+                "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "128k", "-ac", "2",
                 "-movflags", "+faststart",
             ])
@@ -193,7 +230,10 @@ impl Media for Ffmpeg {
             .args([
                 "-map", "0:v:0", "-map", "0:a:0?",
                 "-vf", "scale=-2:'min(480,ih)'",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p",
+            ])
+            .args(self.knows().encoder("28", "1000k"))
+            .args([
+                "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "96k", "-ac", "2",
                 "-movflags", "+faststart",
             ])
@@ -234,7 +274,7 @@ impl Media for Ffmpeg {
         let mut child = c
             .args(["-y", "-v", "error", "-nostats", "-progress", "pipe:1", "-i"])
             .arg(std::path::absolute(video)?)
-            .arg("-filter_complex_script")
+            .arg(self.knows().script())
             .arg(std::path::absolute(&script)?)
             .args(["-map", "0:v:0", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"])
             .arg(std::path::absolute(out)?)
@@ -621,6 +661,46 @@ mod tests {
         let (outside, inside) = (level(&ff, &out, 500, 1_500), level(&ff, &out, 2_100, 2_900));
         assert!(outside > 0.05, "the original plays: {outside}");
         assert!(inside < outside * 0.2, "turned down: {inside} vs {outside}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// DUB-48: the shipped FFmpeg has no x264 and no -filter_complex_script, so an installed app
+    /// couldn't make a playback copy, a clip or an export of any video.
+    #[test]
+    fn asks_ffmpeg_only_for_what_it_knows() {
+        let shipped = Knows::from(" V....D libopenh264          OpenH264 H.264\n V....D h264_nvenc\n", "-filter_complex <graph_description>\n-filter_complex_threads  number\n");
+        assert_eq!(shipped.encoder("23", "2500k"), ["-c:v", "libopenh264", "-b:v", "2500k"]);
+        assert_eq!(shipped.script(), "-/filter_complex");
+        let full = Knows::from(" V....D libx264              libx264 H.264\n V....D libopenh264  OpenH264\n", "-filter_complex_script <filename>  deprecated\n");
+        assert_eq!(full.encoder("23", "2500k"), ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23"]);
+        assert_eq!(full.script(), "-filter_complex_script");
+    }
+
+    /// DUB-48: the same with the FFmpeg that ships, when `pnpm sidecars` has fetched it.
+    #[test]
+    fn the_shipped_ffmpeg_makes_the_playback_copy_the_clip_and_the_export() {
+        let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../desktop/src-tauri/binaries");
+        let dir = std::env::temp_dir().join(format!("letsdubit-ff-shipped-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for n in ["ffmpeg", "ffprobe"] {
+            let shipped = from.join(format!("{n}-x86_64-pc-windows-msvc.exe"));
+            if !shipped.exists() {
+                eprintln!("the shipped FFmpeg isn't fetched: skipped");
+                return;
+            }
+            std::fs::copy(shipped, dir.join(format!("{n}.exe"))).unwrap();
+        }
+        let ff = Ffmpeg::new(&dir);
+        let make = |args: &[&str], out: &Path| assert!(ff.tool("ffmpeg").args(["-y", "-v", "error"]).args(args).arg(out).status().unwrap().success());
+        let (video, tone) = (dir.join("v.mp4"), dir.join("tone.wav"));
+        make(&["-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=4", "-f", "lavfi", "-i", "sine=f=440:d=4", "-shortest"], &video);
+        make(&["-f", "lavfi", "-i", "sine=f=880:d=1", "-ac", "1", "-c:a", "pcm_s16le"], &tone);
+        let (copy, clip, export) = (dir.join("copy.mp4"), dir.join("clip.mp4"), dir.join("export.mp4"));
+        ff.make_proxy(&video, &copy, &[(0, 4_000)], &mut |_| {}).unwrap();
+        ff.clip(&video, &clip, 1_000, 3_000).unwrap();
+        ff.mix(&copy, &[(tone, 2_000)], &[(1_900, 3_100, -20.0)], &export, &mut |_| {}).unwrap();
+        let codec = ff.tool("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0"]).arg(&export).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&codec.stdout).trim(), "h264", "every browser plays it");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

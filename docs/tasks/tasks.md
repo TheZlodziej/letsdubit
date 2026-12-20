@@ -51,5 +51,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-45 | A player who leaves is never shown as away: the relay no longer drops a player whose connection closed before it read their Leave (macOS test failure on PR 9) | CI | feat/DUB-45-player-leave-race | [player-leave-race/](player-leave-race/) |
 | DUB-46 | Only branches named with their DUB key are pushed: rule in CLAUDE.md, README and the workflow | Merged (docs only) | feat/DUB-46-branch-names | [CLAUDE.md](../../CLAUDE.md) |
 | DUB-47 | Every error is red, and in the status bar where there is one | G2 (tests pass) | fix/DUB-47-red-errors | [red-errors/](red-errors/) |
+| DUB-48 | The installed app makes playback copies, clips and exports with the FFmpeg it ships | G2 (tests pass) | fix/DUB-48-shipped-ffmpeg | [shipped-ffmpeg/](shipped-ffmpeg/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
