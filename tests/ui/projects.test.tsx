@@ -612,7 +612,9 @@ describe("Settings: the models (Jakub, 20 Dec)", () => {
 
   // Jakub, 20 Dec 18:36: "show which one is ready".
   const pills = (group: HTMLElement) => [...group.querySelectorAll("[data-file]")].map((r) => [r.getAttribute("data-file"), r.querySelector(".pill")!.textContent, r.querySelector(".pill")!.getAttribute("data-state")]);
-  it("each model says whether it's Ready, Downloading or Not downloaded", async () => {
+  // 20:15: "the downloading label in models updates all of them at once. I thought it would update it live (either
+  // percentage of each or update to ready once it downloads".
+  it("each model says whether it's Ready or Not downloaded, and while downloading its own percent, then Ready, one after another", async () => {
     const d = desktop();
     d.speech.none();
     // The lines models are here from before; the voice split isn't.
@@ -627,7 +629,16 @@ describe("Settings: the models (Jakub, 20 Dec)", () => {
       ["CAM++", "Ready", "ready"], ["Pyannote Segmentation 3.0", "Ready", "ready"],
     ]);
     fireEvent.click(within(group).getByRole("button", { name: "Download models" }));
-    await waitFor(() => expect(pills(group).map((p) => p[1])).toEqual(["Ready", "Downloading", "Downloading", "Ready", "Ready"]));
+    // The 30 MB file comes first, then the 232 MB one: 5% of the 262 MB is 13 MB of the first.
+    await act(async () => d.speech.step(5));
+    await waitFor(() => expect(pills(group)).toEqual([
+      ["Whisper Large v3 Turbo", "Ready", "ready"], ["MossFormer2", "Waiting", "waiting"], ["UVR MDX-Net", "44%", "downloading"],
+      ["CAM++", "Ready", "ready"], ["Pyannote Segmentation 3.0", "Ready", "ready"],
+    ]));
+    // The first file is whole: it's Ready while the other is still on its way.
+    d.speech.missing = ["mossformer2_ss_16k.onnx"];
+    await act(async () => d.speech.step(50));
+    await waitFor(() => expect(pills(group).map((p) => p[1])).toEqual(["Ready", "43%", "Ready", "Ready", "Ready"]));
     await act(async () => d.speech.finish());
     await waitFor(() => expect(pills(group).map((p) => p[1])).toEqual(["Ready", "Ready", "Ready", "Ready", "Ready"]));
   });
