@@ -210,3 +210,37 @@ describe("While the voices are made, the screen is covered with a spinner, the p
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });
+
+// Jakub, 20 Dec 22:48: "Also status bar with 'Save to ....' (save to recalculate voice lines? some sort of
+// notification that says that). Do the same for removal of part".
+describe("The status bar says Save updates the voices (DUB-57)", () => {
+  it("after a line is moved, until it's saved", async () => {
+    await editor();
+    fireEvent.click(within(screen.getByRole("listbox", { name: "Lines" })).getAllByRole("option")[0]);
+    const into = document.getElementById("ln-in") as HTMLInputElement;
+    fireEvent.change(into, { target: { value: "1.5" } });
+    fireEvent.keyDown(into, { key: "Enter" });
+    await waitFor(() => expect(status()).toContain("Not saved. Save to update the voices"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(status()).not.toContain("Save to update the voices"));
+  });
+
+  it("after a part is marked to delete", async () => {
+    await editor();
+    const o = document.querySelector("[data-original]") as HTMLElement;
+    o.getBoundingClientRect = () => ({ left: 0, right: 1320, top: 0, bottom: 28, width: 1320, height: 28, x: 0, y: 0, toJSON() {} });
+    const ev = (type: string, x: number) => fireEvent(o, new MouseEvent(type, { bubbles: true, clientX: x, button: 0, buttons: type === "pointerup" ? 0 : 1 }));
+    ev("pointerdown", 10 * 40);
+    ev("pointermove", 12 * 40);
+    ev("pointerup", 12 * 40);
+    fireEvent.click(within(screen.getByRole("region", { name: "Timeline" })).getByRole("button", { name: /^Delete \d/ }));
+    await waitFor(() => expect(status()).toContain("Not saved. Save to delete the marked parts and update the voices"));
+  });
+
+  it("not for a change that leaves the voices as they are, like a colour", async () => {
+    await editor();
+    fireEvent.change(screen.getByLabelText("Colour of Vela"), { target: { value: "#112233" } });
+    await waitFor(() => expect(status()).toContain("Not saved"));
+    expect(status()).not.toContain("Save to");
+  });
+});

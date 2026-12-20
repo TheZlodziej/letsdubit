@@ -524,6 +524,10 @@ export function EditorScreen({ project, projects, clipboard, sound, onDirty }: {
   };
   const discard = () => { if (saved) edit(saved); cutsRef.current = []; setCuts([]); setError(""); setRenaming(null); };
   const unsaved = dirty || cuts.length > 0;
+  // What Save will do to the voices, said until it's done (Jakub, 20 Dec 22:48: "status bar with 'Save to ....'").
+  const linesOf = (x: Script | null) => JSON.stringify((x?.lines ?? []).map((l) => [l.id, l.startMs, l.endMs, l.character]));
+  const voicesStale = voices.length > 0 && (cuts.length > 0 || linesOf(script) !== linesOf(saved));
+  const saveTo = !voicesStale ? "" : cuts.length > 0 ? "Save to delete the marked parts and update the voices" : "Save to update the voices";
   const gone = lines.filter((l) => fates.get(l.id) === null);
   const shortened = lines.filter((l) => fates.get(l.id));
   // The lines a delete removes or shortens, as a list that scrolls when there are many (Jakub, 16 Dec).
@@ -733,7 +737,7 @@ export function EditorScreen({ project, projects, clipboard, sound, onDirty }: {
         <div className="footer-status">
           {error
             ? <span role="alert" className="err" style={{ margin: 0 }}>{error}</span>
-            : <span role="status">{status}{status && unsaved && " · "}{unsaved && <span style={{ color: "var(--warn)" }}>Not saved</span>}</span>}
+            : <span role="status">{status}{status && unsaved && " · "}{unsaved && <span style={{ color: "var(--warn)" }}>Not saved{saveTo && <span data-save-to>{`. ${saveTo}`}</span>}</span>}</span>}
         </div>
         <button type="button" className="btn" disabled={!unsaved || saving || recutting} onClick={discard}>Discard</button>
         <button type="button" className="btn pri" disabled={!unsaved || saving || recutting} title={`Save (${shortcut("S")})`} onClick={() => void save()}>Save</button>

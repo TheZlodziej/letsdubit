@@ -92,3 +92,7 @@ Measured on Saul Shows Mesa Verde (on Jakub's PC):
 - "Updating project" (an older project opened) is the same cover, with its line about being done once.
 - Desktop: `queue_voices` sends `voices-progress` (id, step, percent) and then `voices` either way; `project_upgrade`
   sends the step with the percent.
+
+## Feedback, the status bar says Save updates the voices (Jakub, 20 Dec 21:48)
+
+When a project has voices and the lines' start, end or character changed since the last save, the status bar says "Not saved. Save to update the voices". When parts are marked to remove, it says "Not saved. Save to delete the marked parts and update the voices". Saving makes the voices again, under the progress cover.
