@@ -128,15 +128,7 @@ jobs:
           APPLE_SIGNING_IDENTITY: "-"
       # Built for the runner's own processor, the app crashes on others when it writes down the words.
       - name: Check that the speech library runs on other processors
-        shell: bash
-        run: |
-          mapfile -t caches < <(find target -path '*whisper-rs-sys-*' -name CMakeCache.txt)
-          [ "${#caches[@]}" -gt 0 ] || { echo "No whisper.cpp build found"; exit 1; }
-          for c in "${caches[@]}"; do
-            echo "$c"; grep -E '^GGML_(NATIVE|AVX2|AVX512):' "$c" || true
-            grep -q '^GGML_NATIVE:BOOL=OFF' "$c" || { echo "Built for this machine only"; exit 1; }
-            if grep -qE '^GGML_AVX512[A-Z_0-9]*:BOOL=ON' "$c"; then echo "Needs AVX-512"; exit 1; fi
-          done
+        run: node scripts/check-speech-build.mjs target
       - name: Collect the files under their release names
         shell: bash
         env:
