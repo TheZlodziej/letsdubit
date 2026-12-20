@@ -1,5 +1,5 @@
 // P3 Record for the host dubbing alone (DUB-11): pick a line, count in, record, listen, keep or redo.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Character, Line, LineTake, MicDevice, MicPort, MicState, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { Notices, errorItems } from "../../components/Notices";
@@ -92,7 +92,9 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const [takeWave, setTakeWave] = useState<Uint8Array | null>(null);
   // A player's Original: the loudness of the line's clip, from where the clip starts (Jakub, 17 Dec 23:54).
   const [clipLoud, setClipLoud] = useState<{ line: string; at: number; w: Uint8Array } | null>(null);
-  const [all, setAll] = useState<LineTake[]>([]);
+  const [stored, setAll] = useState<LineTake[]>([]);
+  // Only the takes of the lines shown here: in a party the host's project has the players' lines too.
+  const all = useMemo(() => stored.filter((t) => lines?.some((l) => l.id === t.line)), [stored, lines]);
   // Leaving a party's Record (Back to the lobby) keeps takes not kept yet, as Finish early did (DUB-37).
   const latest = useRef<LineTake[]>([]);
   latest.current = all;

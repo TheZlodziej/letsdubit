@@ -154,6 +154,12 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       const keep = new Set(mine.split(","));
       return { ...sc, lines: sc.lines.filter((l) => keep.has(l.character ?? "")) };
     },
+    // Their changed lines go back among everyone else's.
+    saveScript: async (id: string, own: Script) => {
+      const sc = await platform.projects!.script(id);
+      const changed = new Map(own.lines.map((l) => [l.id, l]));
+      return platform.projects!.saveScript(id, { ...sc, lines: sc.lines.map((l) => changed.get(l.id) ?? l) });
+    },
   }), [platform.projects, mine]);
   // The host ended a game: recording is over for everyone, and Result exports it (Jakub, 17 Dec 21:26).
   const [ended, setEnded] = useState(false);

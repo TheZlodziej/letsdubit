@@ -2,6 +2,11 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 20 Dec 04:30: the host's last line (DUB-31)
+
+- "after I finish the last line, the Next line button should switch to Finish [Enter], which should either take you to the progress screen. This happens on web but not on desktop": the host's Record screen counted the players' lines too, so there was always a next one. It counts only the host's. Test: takes.test.tsx "after the host's last line the button is Finish".
+- Found with it: moving a line's start or end there saved the project with the host's lines only, which removed the players' lines. Test: takes.test.tsx "moving a line's start keeps the players' lines".
+
 ## 20 Dec 04:28: scrollbars on the Record screen's tracks (DUB-26)
 
 - "this scrollbars should not appear": the playhead at the right end stuck out by 1 px, so a scrollbar came up below, and it took the room that then brought up the one on the side. The tracks never scroll now, and the video splitter stops where they still fit. Test: record-feedback.test.tsx.
