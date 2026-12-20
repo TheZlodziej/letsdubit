@@ -623,11 +623,11 @@ describe("Settings: the models (Jakub, 20 Dec)", () => {
     const group = await screen.findByRole("region", { name: "Models" });
     await within(group).findByText("Some models are missing");
     expect(pills(group)).toEqual([
-      ["Whisper Large v3 Turbo", "Ready", "ready"], ["Pyannote Segmentation 3.0", "Ready", "ready"], ["CAM++", "Ready", "ready"],
-      ["UVR MDX-Net", "Not downloaded", "none"], ["MossFormer2", "Not downloaded", "none"],
+      ["Whisper Large v3 Turbo", "Ready", "ready"], ["MossFormer2", "Not downloaded", "none"], ["UVR MDX-Net", "Not downloaded", "none"],
+      ["CAM++", "Ready", "ready"], ["Pyannote Segmentation 3.0", "Ready", "ready"],
     ]);
     fireEvent.click(within(group).getByRole("button", { name: "Download models" }));
-    await waitFor(() => expect(pills(group).map((p) => p[1])).toEqual(["Ready", "Ready", "Ready", "Downloading", "Downloading"]));
+    await waitFor(() => expect(pills(group).map((p) => p[1])).toEqual(["Ready", "Downloading", "Downloading", "Ready", "Ready"]));
     await act(async () => d.speech.finish());
     await waitFor(() => expect(pills(group).map((p) => p[1])).toEqual(["Ready", "Ready", "Ready", "Ready", "Ready"]));
   });
