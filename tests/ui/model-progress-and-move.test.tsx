@@ -24,38 +24,39 @@ describe("Model download progress", () => {
     expect(css).toMatch(/\.model\[data-busy\] \.model-act\{flex:1 0 100%/);
   });
 
-  it("Settings: on the model that downloads, not the one that was in use", async () => {
+  // There is one set of models since 20 Dec 18:12 (Jakub: "we just press download and it should download all of
+  // them"), so the progress is on its one row.
+  it("Settings: on the models' row, with Remove once it's done", async () => {
     const d = desktop();
+    d.speech.none();
     render(<App platform={d.platform} />);
     await settings();
-    fireEvent.click(await screen.findByRole("button", { name: "Download Whisper Base" }));
-    await waitFor(() => expect(progress()).toEqual([["base", "0%"]]));
+    fireEvent.click(await screen.findByRole("button", { name: "Download models" }));
+    await waitFor(() => expect(progress()).toEqual([["models", "0%"]]));
     act(() => d.speech.step(35));
-    expect(progress()).toEqual([["base", "35%"]]);
-    expect(btn("Remove Whisper Large v3 Turbo")).toBeTruthy();
-    expect(within(document.querySelector('[data-model="base"]') as HTMLElement).getByRole("radio").getAttribute("aria-checked")).toBe("true");
+    expect(progress()).toEqual([["models", "35%"]]);
     await act(async () => d.speech.finish());
-    expect(await screen.findByRole("button", { name: "Remove Whisper Base" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Remove models" })).toBeTruthy();
     expect(progress()).toEqual([]);
   });
 
-  it("the wizard, with no model picked before; and in Settings after Finish", async () => {
+  it("the wizard; and in Settings after Finish", async () => {
     const d = desktop(null);
     d.speech.none();
     render(<App platform={{ ...d.platform, mic: new FakeMic() }} />);
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Jakub" } });
     for (let i = 0; i < 4; i++) fireEvent.click(btn("Next"));
-    fireEvent.click(await screen.findByRole("button", { name: "Download Whisper Small" }));
-    await waitFor(() => expect(progress()).toEqual([["small", "0%"]]));
+    fireEvent.click(await screen.findByRole("button", { name: "Download models" }));
+    await waitFor(() => expect(progress()).toEqual([["models", "0%"]]));
     act(() => d.speech.step(12));
-    expect(progress()).toEqual([["small", "12%"]]);
+    expect(progress()).toEqual([["models", "12%"]]);
     // Away from the step and back.
     fireEvent.click(btn("Back"));
     fireEvent.click(btn("Next"));
-    await waitFor(() => expect(progress()).toEqual([["small", "12%"]]));
+    await waitFor(() => expect(progress()).toEqual([["models", "12%"]]));
     fireEvent.click(btn("Finish"));
     await settings();
-    await waitFor(() => expect(progress()).toEqual([["small", "12%"]]));
+    await waitFor(() => expect(progress()).toEqual([["models", "12%"]]));
     expect(d.speech.downloads).toBe(1);
   });
 });

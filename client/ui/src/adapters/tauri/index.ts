@@ -5,7 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
-import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ResultFiles, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort } from "../../ports";
+import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechDownload, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ExportStep, ResultFiles, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort } from "../../ports";
 import { PROJECT_FILE_EXTENSION, VIDEO_EXTENSIONS } from "../../ports";
 import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice, browserJoinServer } from "../browser";
 
@@ -122,6 +122,11 @@ const projects: ProjectsPort = {
   waveform: async (id) => new Uint8Array(await invoke<ArrayBuffer>("project_waveform_bytes", { id })),
   script: (id) => invoke("project_script", { id }),
   saveScript: (id, script) => invoke("project_script_save", { id, script }),
+  upgrade: (id, onProgress) => {
+    const progress = new Channel<number>();
+    progress.onmessage = onProgress;
+    return invoke("project_upgrade", { id, progress });
+  },
   subscribe(listener) {
     const unlisten = listen<Project>("project", (e) => listener(e.payload));
     return () => void unlisten.then((f) => f());
@@ -158,42 +163,40 @@ const windowControls: WindowPort = {
 };
 
 /** One download for the whole app: a screen opened later joins it. */
-let modelDownload: { id: string; percent: number; listeners: Set<(p: number) => void>; done: Promise<void> } | null = null;
+let modelDownload: { now: SpeechDownload; listeners: Set<(p: SpeechDownload) => void>; done: Promise<void> } | null = null;
 const speech: SpeechPort = {
   model: () => invoke("speech_model"),
-  remove: (id) => invoke("speech_model_remove", { id }),
-  choose: (id) => invoke("speech_model_choose", { id }),
-  async addOwn() {
-    const path = (await open({ title: "Add a Whisper model", filters: [{ name: "Whisper model (ggml)", extensions: ["bin"] }] })) as string | null;
-    if (!path) return false;
-    await invoke("speech_model_add", { path });
-    return true;
-  },
-  download(id, progress) {
+  remove: () => invoke("speech_model_remove"),
+  download(progress) {
     if (modelDownload) {
       modelDownload.listeners.add(progress);
       return modelDownload.done;
     }
-    const run = { id, percent: 0, listeners: new Set([progress]), done: Promise.resolve() };
-    const ch = new Channel<number>();
-    ch.onmessage = (p) => { run.percent = p; for (const l of run.listeners) l(p); };
+    const run = { now: { percent: 0, files: {} } as SpeechDownload, listeners: new Set([progress]), done: Promise.resolve() };
+    const ch = new Channel<{ path: string; percent: number; all: number }>();
+    ch.onmessage = (p) => {
+      run.now = { percent: p.all, files: { ...run.now.files, [p.path]: p.percent } };
+      for (const l of run.listeners) l(run.now);
+    };
     run.done = invoke<void>("speech_model_download", { progress: ch }).finally(() => { modelDownload = null; });
     modelDownload = run;
     return run.done;
   },
-  running: () => modelDownload && { id: modelDownload.id, percent: modelDownload.percent },
+  running: () => modelDownload && modelDownload.now,
   stop() { void invoke("speech_stop"); },
 };
 
 const exporter: ExportPort = {
   // The user's clock, for the time in the export's name (Jakub, 17 Dec 23:54).
   info: (project) => invoke<ExportInfo>("export_info", { project, offsetMin: -new Date().getTimezoneOffset() }),
-  async run(project, options, onProgress) {
+  async run(project, options, onProgress, onStep) {
     const unlisten = await listen<number>("export", (e) => onProgress(e.payload));
+    const unlistenStep = await listen<[ExportStep, number]>("export-step", (e) => onStep?.(...e.payload));
     try {
       return await invoke<string>("export_run", { project, options, offsetMin: -new Date().getTimezoneOffset() });
     } finally {
       unlisten();
+      unlistenStep();
     }
   },
   show: (path) => void invoke("export_show", { path }),

@@ -19,7 +19,7 @@ describe("Setup wizard (DUB-21)", () => {
   it("AC1: opens on first launch with the Settings steps in order; Profile has no Skip", async () => {
     render(<App platform={full().platform} />);
     expect(await screen.findByRole("heading", { level: 1, name: "Set up Let's dub it!" })).toBeTruthy();
-    expect(steps()).toEqual(["Profile", "Audio", "Appearance", "Storage", "Lines recognition"]);
+    expect(steps()).toEqual(["Profile", "Audio", "Appearance", "Storage", "Models"]);
     await step("Profile");
     expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
     expect(screen.getByRole("listitem", { current: "step" }).textContent).toBe("Profile");
@@ -53,7 +53,7 @@ describe("Setup wizard (DUB-21)", () => {
     await step("Storage");
     expect(screen.getByText("Projects folder")).toBeTruthy();
     fireEvent.click(btn("Next"));
-    await step("Lines recognition");
+    await step("Models");
     expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
     expect(screen.queryByLabelText("Relay server")).toBeNull();
     fireEvent.click(btn("Finish"));
@@ -67,9 +67,21 @@ describe("Setup wizard (DUB-21)", () => {
     render(<App platform={platform} />);
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Jakub" } });
     for (let i = 0; i < 4; i++) fireEvent.click(btn("Next"));
-    await step("Lines recognition");
-    expect(screen.getByRole("radiogroup", { name: "Lines recognition model" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Download Whisper Base" }));
+    await step("Models");
+    // Jakub, 20 Dec 18:01: "Put all model downloads on one wizard pages", and nothing is forced: "a player might
+    // just want to create join a game ... Notify him that without the models he won't be abple to create his own
+    // projects". 18:12: one Download for all of them, nothing to select.
+    await screen.findByText("Whisper Large v3 Turbo");
+    expect(document.querySelectorAll("[data-file]").length).toBe(5);
+    // 20:09, on a screenshot: the group headings struck out, and the explanation moved from above the list to under it.
+    expect(document.querySelector(".model-group")).toBeNull();
+    expect(screen.queryByText("Voice split")).toBeNull();
+    const why = screen.getByText("Required to create your own projects. You don't need them to join a game.");
+    expect(document.querySelector(".models")!.compareDocumentPosition(why) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText(/Needed to make your/)).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect((btn("Finish") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Download models" }));
     fireEvent.click(btn("Finish"));
     await screen.findByRole("heading", { name: "Projects" });
     expect(d.speech.downloads).toBe(1);

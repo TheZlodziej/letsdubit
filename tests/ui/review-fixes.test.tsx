@@ -82,17 +82,17 @@ describe("Lines recognition model download (DUB-18 review)", () => {
     d.speech.ready = false;
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Download Whisper Large v3 Turbo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Download models" }));
     act(() => d.speech.step(10));
     fireEvent.click(screen.getByRole("link", { name: "Projects" }));
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    const bar = await screen.findByRole("progressbar", { name: "Downloading the lines recognition model" }) as HTMLProgressElement;
+    const bar = await screen.findByRole("progressbar", { name: "Downloading the models" }) as HTMLProgressElement;
     expect(bar.value).toBe(10);
-    expect(screen.queryByRole("button", { name: "Download Whisper Large v3 Turbo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Download models" })).toBeNull();
     act(() => d.speech.step(40));
     expect(bar.value).toBe(40);
     await act(async () => d.speech.finish());
-    expect(await screen.findByRole("button", { name: "Remove Whisper Large v3 Turbo" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Remove models" })).toBeTruthy();
     expect(d.speech.downloads).toBe(1);
   });
 });
@@ -128,7 +128,7 @@ describe("Projects: answers that come after their own events (DUB-18 review)", (
     fireEvent.click(await screen.findByRole("button", { name: "Try again cut" }));
     await waitFor(() => expect(screen.getByText("Can't read this video")).toBeTruthy());
     await new Promise((r) => setTimeout(r, 20));
-    expect(screen.queryByText("Making playback copy")).toBeNull();
+    expect(screen.queryByText("Copying files…")).toBeNull();
   });
 
   it("#9 a cut that fails at once doesn't leave the editor covered", async () => {

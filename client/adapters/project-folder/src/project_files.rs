@@ -120,7 +120,7 @@ mod tests {
         std::fs::write(dir.join("original.mkv"), vec![7u8; 100_000]).unwrap();
         std::fs::write(dir.join("proxy.mp4"), b"proxy").unwrap();
         std::fs::write(dir.join("picture.jpg"), b"jpg").unwrap();
-        let p = Project { id: id.into(), name: "Zoë".into(), source: "C:/videos/z.mkv".into(), video: dir.join("original.mkv"), length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None, origin: None };
+        let p = Project { id: id.into(), name: "Zoë".into(), source: "C:/videos/z.mkv".into(), video: dir.join("original.mkv"), length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![] };
         store.save(&p).unwrap();
         store.save_takes(id, &Takes { takes: vec![Take { line: "l".into(), start_ms: 1, length_ms: 2, offset_ms: 0, kept: true, line_start_ms: 1, line_end_ms: 2 }], later: vec![] }).unwrap();
         store.write_take_audio(id, "l", b"RIFF").unwrap();
