@@ -10,6 +10,7 @@ mod carry_over;
 mod dto;
 mod export;
 mod local_server;
+mod project_files;
 mod updates;
 
 use dto::{DraftDto, ProfileDto, ProjectDto, ScriptDto};
@@ -1226,6 +1227,9 @@ fn main() {
             });
             std::thread::spawn(move || clip_maker(clip_rx, maker, roots, party_project));
             app.manage(local_server::LocalServer::new(data.clone(), local_server::web_dir(app)));
+            // A .dubit file opened from the file manager (DUB-52) starts the app with its path.
+            app.manage(project_files::Opened::default());
+            project_files::open(app.handle(), project_files::project_files_in(std::env::args().skip(1)));
             Ok(())
         })
         .plugin(tauri_plugin_dialog::init())
@@ -1263,6 +1267,7 @@ fn main() {
             player_mic,
             player_in_lobby,
             player_view,
+            project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_model_download, speech_model_remove, speech_model_choose, speech_model_add, speech_stop, project_stop,
             takes_list, takes_clear, take_save, take_keep, take_move, take_later, take_path, take_waveform, host_end_recording
@@ -1271,6 +1276,11 @@ fn main() {
         .expect("failed to start Let's dub it!");
 
     app.run(|app, event| {
+        // macOS hands a .dubit file opened from Finder to the app as an event (DUB-52).
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Opened { urls } = &event {
+            project_files::open(app, urls.iter().filter_map(|u| u.to_file_path().ok()).map(|p| p.display().to_string()).collect());
+        }
         if let RunEvent::Exit = event {
             // Closing the app ends the party or leaves it: tell the relay, but never hang on it.
             let state = app.state::<AppState>();

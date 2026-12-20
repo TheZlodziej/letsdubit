@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- DUB-52: .dubit project files, with their own icon (application-x-letsdubit-project). -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-letsdubit-project">
+    <comment>Let’s dub it! project</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.dubit"/>
+    <icon name="application-x-letsdubit-project"/>
+  </mime-type>
+</mime-info>

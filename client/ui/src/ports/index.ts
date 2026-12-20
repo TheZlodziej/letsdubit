@@ -313,6 +313,15 @@ export interface ProjectsPort {
   rename(id: string, name: string): Promise<Project>;
   /** Shows the project's folder in the system file manager. */
   reveal(id: string): Promise<void>;
+  /** Writes a ready project to `path` as a project file (.dubit, DUB-52); resolves with where it went,
+   *  rejects with a message to show. */
+  exportFile?(id: string, path: string): Promise<string>;
+  /** Makes a new project from a project file; rejects with a message to show. */
+  importFile?(path: string): Promise<Project>;
+  /** Project files the app was opened with (from the file manager), now and later, until the returned function is called. */
+  onOpened?(listener: (paths: string[]) => void): () => void;
+  /** Opens the system file manager with this file selected. */
+  showFile?(path: string): void;
   /** A URL the page can play the playback copy from. */
   videoUrl(id: string): Promise<string>;
   /** A look at a video before it becomes a project; rejects with a message when the app can't read it. */
@@ -380,9 +389,16 @@ export interface ExportPort {
 export interface PickerPort {
   video(): Promise<string | null>;
   folder(): Promise<string | null>;
+  /** A project file to import (DUB-52). */
+  projectFile?(): Promise<string | null>;
+  /** Where to export a project file, `<projectName>.dubit` filled in. */
+  saveProjectFile?(projectName: string): Promise<string | null>;
   /** Files dragged onto the window from the file manager, until the returned function is called. */
   onFileDrag?(listener: (d: FileDrag) => void): () => void;
 }
+
+/** The extension of project files (DUB-52). */
+export const PROJECT_FILE_EXTENSION = "dubit";
 
 /** Extensions New project takes (the system picker's filter, and drops). */
 export const VIDEO_EXTENSIONS = ["mp4", "mov", "mkv", "webm", "avi", "m4v"];

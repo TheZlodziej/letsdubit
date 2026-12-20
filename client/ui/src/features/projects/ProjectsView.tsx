@@ -3,7 +3,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { NameDialog } from "../../components/NameDialog";
-import { Notices, errorItems } from "../../components/Notices";
+import { Notices, SavedTo, errorItems } from "../../components/Notices";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { ClipboardPort, PickerPort, Project, ProjectsPort, SpeechPort } from "../../ports";
 import { stepName } from "../speech/steps";
@@ -49,6 +49,8 @@ export interface ProjectActions {
   retry: (p: Project) => void;
   remove: (p: Project) => void;
   stop: (p: Project) => void;
+  /** Export project (DUB-52), where the platform can write project files. */
+  exportFile?: (p: Project) => void;
 }
 
 /** Downloading or finding lines: long, so they can be stopped (the copy itself is short). */
@@ -65,6 +67,7 @@ export function menuItems(p: Project, a: ProjectActions, stopping = false): Menu
     ...(p.state === "unfinished" ? [{ label: "Try again", icon: "redo" as const, onSelect: () => a.retry(p) }] : []),
     ...(stoppable(p) ? [{ label: stopping ? "Stopping…" : "Stop", icon: "close" as const, onSelect: () => a.stop(p), disabled: stopping }] : []),
     { label: "Rename", icon: "rename", onSelect: () => a.rename(p), disabled: copying },
+    ...(ready && a.exportFile ? [{ label: "Export project", icon: "upload" as const, onSelect: () => a.exportFile!(p) }] : []),
     { label: "Reveal in File Explorer", icon: "folder", onSelect: () => a.reveal(p) },
     { label: "Delete", icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
   ];
@@ -86,6 +89,9 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   const grid = cols(nameWidth);
   // Stopping can take a few seconds (whisper stops between steps): say so at once (Jakub, 17 Dec 15:09).
   const [stopping, setStopping] = useState<string[]>([]);
+  // Export and import take a while with a long video: what runs stays in the status bar until it's done (DUB-52).
+  const [working, setWorking] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
   useEffect(() => {
     setStopping((ids) => (ids.some((id) => !rows?.find((r) => r.id === id && stoppable(r))) ? ids.filter((id) => rows?.find((r) => r.id === id && stoppable(r))) : ids));
   }, [rows]);
@@ -110,8 +116,37 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   };
   const run = async (what: () => Promise<void>) => {
     setStatus("");
+    setSaved(null);
     try { await what(); } catch (e) { setStatus(String(e), PROBLEM_MS); }
   };
+  /** Runs a project file's export or import, saying `doing` until it's done. */
+  const long = (doing: string, what: () => Promise<void>) => run(async () => {
+    setWorking(doing);
+    try { await what(); } finally { setWorking(null); }
+  });
+  const exportFile = projects?.exportFile && picker?.saveProjectFile ? (p: Project) => void run(async () => {
+    const to = await picker.saveProjectFile!(p.name);
+    if (!to) return;
+    await long(`Exporting ${p.name}…`, async () => setSaved(await projects.exportFile!(p.id, to)));
+  }) : undefined;
+  const importFiles = async (paths: string[]) => {
+    for (const path of paths) {
+      await long(`Importing ${path.split(/[\\/]/).pop()}…`, async () => {
+        const p = await projects!.importFile!(path);
+        put(p);
+        setStatus(`Imported ${p.name}`);
+      });
+    }
+  };
+  const canImport = !!projects?.importFile;
+  const importFile = canImport && picker?.projectFile ? () => void run(async () => {
+    const path = await picker.projectFile!();
+    if (path) await importFiles([path]);
+  }) : undefined;
+  // A project file opened from the file manager is imported here (DUB-52).
+  const opened = useRef(importFiles);
+  opened.current = importFiles;
+  useEffect(() => (canImport && projects?.onOpened ? projects.onOpened((paths) => void opened.current(paths)) : undefined), [projects, canImport]);
   const actions: ProjectActions = {
     edit: onEdit,
     host: onHost,
@@ -120,6 +155,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
     retry: (p) => void run(() => answer(p.id, () => projects!.retry(p.id))),
     stop: (p) => { setStopping((ids) => (ids.includes(p.id) ? ids : [...ids, p.id])); void run(() => projects!.stop(p.id)); },
     remove: setRemoving,
+    exportFile,
   };
   const remove = (p: Project) => run(async () => {
     setRemoving(null);
@@ -142,6 +178,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
             value={query} onChange={(e) => setQuery(e.target.value)} disabled={!rows?.length} />
         </div>
         <span style={{ flex: 1 }} />
+        {importFile && <button type="button" className="btn" disabled={!!working} onClick={importFile}><Icon name="download" />Import project</button>}
         <button type="button" className="btn pri" disabled={!projects || !picker} onClick={() => setAdding(true)}><Icon name="plus" />New project</button>
       </div>
       <div className="th" style={grid}>
@@ -160,9 +197,11 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
             onMenu={(x, y) => setMenu({ p, x, y })} />
         ))}
       </div>
-      {status && (
+      {(status || working || saved) && (
         <footer className="footer">
-          <div role="status" className="footer-status"><Notices items={statusBad ? errorItems(status) : [status]} /></div>
+          <div role="status" className="footer-status">
+            <Notices items={working ? [working] : [saved && <SavedTo saved={saved} show={projects?.showFile && ((f) => projects.showFile!(f))} />, ...(statusBad ? errorItems(status) : [status])]} />
+          </div>
         </footer>
       )}
       {menu && <Menu label={`${menu.p.name} actions`} at={menu} items={menuItems(menu.p, actions, stopping.includes(menu.p.id))} onClose={() => setMenu(null)} />}

@@ -45,6 +45,24 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "dubit"
+        ],
+        "name": "LetsDubIt.Project",
+        "description": "Let’s dub it! project",
+        "role": "Editor",
+        "mimeType": "application/x-letsdubit-project",
+        "exportedType": {
+          "identifier": "app.letsdubit.project",
+          "conformsTo": [
+            "public.data",
+            "public.zip-archive"
+          ]
+        }
+      }
     ]
   },
   "plugins": {

@@ -1,8 +1,10 @@
 //! Projects on disk: `<projects folder>/<id>/` holding `letsdubit.json`,
 //! `original.<ext>`, `proxy.mp4`, `script.json`, and `takes.json` with `takes/<line>.wav`.
+//! A folder whose name starts with a dot is a project file being unpacked (DUB-52), not a project.
 
 mod clips;
 mod moving;
+mod project_files;
 pub use clips::{ClipFolder, ResultFolder};
 pub use moving::{move_projects, Moved};
 
@@ -85,6 +87,16 @@ struct Stored {
     /// The parts of the video kept (DUB-17).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     clip: Option<StoredClip>,
+}
+
+impl Stored {
+    /// The project kept in `dir`.
+    fn into_project(self, dir: &Path) -> Project {
+        let video = if self.video.as_os_str().is_empty() { PathBuf::new() } else { dir.join(&self.video) };
+        Project { id: self.id, name: self.name, source: self.source, video, length_ms: self.length_ms, edited_ms: self.edited_ms, state: state_from(&self.state),
+            link: self.link.map(|l| Link { url: l.url, from_ms: l.from_ms, to_ms: l.to_ms, max_height: l.max_height }),
+            clip: self.clip.map(|c| Clip { source_ms: c.source_ms, parts: c.parts.into_iter().map(|[a, b]| (a, b)).collect() }) }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -268,6 +280,9 @@ impl ProjectStore for ProjectFolder {
         };
         let mut out = vec![];
         for entry in entries.flatten() {
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
             let dir = entry.path();
             // Saved before the rename (DUB-23): give the old file the new name.
             if !dir.join(FILE).exists() && dir.join(OLD_FILE).is_file() {
@@ -276,10 +291,7 @@ impl ProjectStore for ProjectFolder {
             // Folders without a readable letsdubit.json are not projects.
             let Ok(text) = std::fs::read_to_string(dir.join(FILE)) else { continue };
             let Ok(s) = serde_json::from_str::<Stored>(&text) else { continue };
-            let video = if s.video.as_os_str().is_empty() { PathBuf::new() } else { dir.join(&s.video) };
-            out.push(Project { id: s.id, name: s.name, source: s.source, video, length_ms: s.length_ms, edited_ms: s.edited_ms, state: state_from(&s.state),
-                link: s.link.map(|l| Link { url: l.url, from_ms: l.from_ms, to_ms: l.to_ms, max_height: l.max_height }),
-                clip: s.clip.map(|c| Clip { source_ms: c.source_ms, parts: c.parts.into_iter().map(|[a, b]| (a, b)).collect() }) });
+            out.push(s.into_project(&dir));
         }
         Ok(out)
     }

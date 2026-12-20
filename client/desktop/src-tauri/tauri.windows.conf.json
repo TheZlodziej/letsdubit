@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": { "icons/project-file.ico": "project-file.ico" },
+    "windows": {
+      "nsis": { "installerHooks": "windows/project-file.nsh" }
+    }
+  }
+}

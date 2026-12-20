@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64">
+<path d="M11 3h30l14 14v42a2 2 0 0 1-2 2H11a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.2"/>
+<path d="M41 3v12a2 2 0 0 0 2 2h12z" fill="#E3E8EF" stroke="#C9D1DC" stroke-width="1.2" stroke-linejoin="round"/>
+<g transform="translate(14 20) scale(0.5)"><rect width="64" height="64" rx="14" fill="#1F6FEB"/><path fill="#FFFFFF" d="M10 14h44v30H31l-11 8.5V44H10z"/><rect x="20.5" y="23" width="5" height="12" fill="#7C4DDB"/><rect x="29.5" y="18.5" width="5" height="21" fill="#D63384"/><rect x="38.5" y="25" width="5" height="8" fill="#0F9D8A"/></g>
+<circle cx="48" cy="50" r="11.5" fill="#FFFFFF"/>
+<path d="M48.00 43.20 L49.76 41.17 L51.44 41.69 L51.78 44.35 L52.81 45.19 L55.48 45.00 L56.31 46.56 L54.67 48.67 L54.80 50.00 L56.83 51.76 L56.31 53.44 L53.65 53.78 L52.81 54.81 L53.00 57.48 L51.44 58.31 L49.33 56.67 L48.00 56.80 L46.24 58.83 L44.56 58.31 L44.22 55.65 L43.19 54.81 L40.52 55.00 L39.69 53.44 L41.33 51.33 L41.20 50.00 L39.17 48.24 L39.69 46.56 L42.35 46.22 L43.19 45.19 L43.00 42.52 L44.56 41.69 L46.67 43.33Z" fill="#3A4656"/>
+<circle cx="48" cy="50" r="3" fill="#FFFFFF"/>
+</svg>
