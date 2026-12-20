@@ -20,6 +20,8 @@ Mod is ⌘ on macOS and Ctrl elsewhere. None of these act while typing in a fiel
 - Delete on a part picked on the timeline still marks it to cut (the timeline uses the key first).
 - Space, I, O, ↑ and ↓ stay as they are.
 
+Mod+S is the one key that also works while typing in a field, so a change being typed can be saved.
+
 Tests: `tests/ui/editor-shortcuts.test.tsx`.
 
 Gameplay test (on Windows and on macOS): open a project in the editor. Click a line, press Delete: it goes. Tick three, press Delete: it asks. Tick two, Mod+X, move the playhead, Mod+V: they come back there with their characters. Mod+C on one, open another project, Mod+V. Mod+A, Esc. Click a character with lines, Delete: it asks. Change a line, Mod+S: Saved. Mod+click two blocks on the timeline: both ticked in the list.
