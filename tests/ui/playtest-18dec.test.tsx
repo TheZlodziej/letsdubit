@@ -173,10 +173,12 @@ describe("9 and 10. Export settings", () => {
     await waitFor(() => expect(files.textContent).toContain("letsdubit.json"));
     expect(files.style.minHeight).toBe("");
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.export-side\{overflow:hidden\}/);
-    expect(css).not.toMatch(/\.export-side\{overflow:auto/);
+    // The panel scrolls only when even the minimums below don't fit (a very short window): Files and Cast take the room.
+    expect(css).toMatch(/\.export-side\{overflow-y:auto\}/);
     expect(css).toMatch(/\.export-side>\*\{flex:none\}/);
-    expect(css).toMatch(/\.export-side>pre\{flex:1 1 0;min-height:0\}/);
+    // Jakub, 21 Dec 00:56: "They should have minimum height also cast can also have scrollbar".
+    expect(css).toMatch(/\.export-side>pre\{flex:1 1 0;min-height:8lh\}/);
+    expect(css).toMatch(/\.export-side>\.result-cast\{flex:1 1 0;min-height:120px;overflow:auto\}/);
     expect(css).toMatch(/\.export-side pre\{[^}]*overflow:auto/);
   });
 
