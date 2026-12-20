@@ -1,0 +1,13 @@
+{
+  "bundle": {
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/share/mime/packages/letsdubit.xml": "linux/letsdubit-mime.xml",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-letsdubit-project.png": "icons/project-file.png",
+          "/usr/share/icons/hicolor/scalable/mimetypes/application-x-letsdubit-project.svg": "icons/project-file.svg"
+        }
+      }
+    }
+  }
+}

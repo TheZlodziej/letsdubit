@@ -3,7 +3,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { NameDialog } from "../../components/NameDialog";
-import { Notices, errorItems } from "../../components/Notices";
+import { Notices, SavedTo, errorItems } from "../../components/Notices";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { ClipboardPort, PickerPort, Project, ProjectsPort, SpeechPort } from "../../ports";
 import { stepName } from "../speech/steps";
@@ -50,6 +50,8 @@ export interface ProjectActions {
   retry: (p: Project) => void;
   remove: (p: Project) => void;
   stop: (p: Project) => void;
+  /** Export project (DUB-52), where the platform can write project files. */
+  exportFile?: (p: Project) => void;
 }
 
 /** Downloading or finding lines: long, so they can be stopped (the copy itself is short). */
@@ -68,6 +70,7 @@ export function menuItems(p: Project, a: ProjectActions, stopping = false): Menu
     ...(ready ? [{ label: "Host party", icon: "users" as const, onSelect: () => a.host(p) }] : []),
     ...(p.state === "unfinished" ? [{ label: "Try again", icon: "redo" as const, onSelect: () => a.retry(p) }] : []),
     ...(stoppable(p) ? [{ label: stopping ? "Stopping…" : "Stop", icon: "close" as const, onSelect: () => a.stop(p), disabled: stopping }] : []),
+    ...(ready && a.exportFile ? [{ label: "Export project", icon: "upload" as const, onSelect: () => a.exportFile!(p) }] : []),
     { label: "Delete", icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
     { label: "Reveal in File Explorer", icon: "folder", onSelect: () => a.reveal(p) },
   ];
@@ -89,6 +92,9 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   const grid = cols(nameWidth);
   // Stopping can take a few seconds (whisper stops between steps): say so at once (Jakub, 17 Dec 15:09).
   const [stopping, setStopping] = useState<string[]>([]);
+  // Export and import take a while with a long video: what runs stays in the status bar until it's done (DUB-52).
+  const [working, setWorking] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
   useEffect(() => {
     setStopping((ids) => (ids.some((id) => !rows?.find((r) => r.id === id && stoppable(r))) ? ids.filter((id) => rows?.find((r) => r.id === id && stoppable(r))) : ids));
   }, [rows]);
@@ -113,8 +119,44 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   };
   const run = async (what: () => Promise<void>) => {
     setStatus("");
+    setSaved(null);
     try { await what(); } catch (e) { setStatus(String(e), PROBLEM_MS); }
   };
+  /** Runs a project file's export or import, saying `doing` until it's done. */
+  const long = (doing: string, what: () => Promise<void>) => run(async () => {
+    setWorking(doing);
+    try { await what(); } finally { setWorking(null); }
+  });
+  const exportFile = projects?.exportFile && picker?.saveProjectFile ? (p: Project) => void run(async () => {
+    const to = await picker.saveProjectFile!(p.name);
+    if (!to) return;
+    await long(`Exporting ${p.name}…`, async () => setSaved(await projects.exportFile!(p.id, to)));
+  }) : undefined;
+  // A project already in Projects is asked about before it's imported again (Jakub, 20 Dec 13:51).
+  const [asking, setAsking] = useState<{ path: string; name: string }[]>([]);
+  const importOne = (path: string, again = false) => long(`Importing ${path.split(/[\\/]/).pop()}…`, async () => {
+    const got = await projects!.importFile!(path, again);
+    if ("alreadyThere" in got) { setAsking((a) => [...a, { path, name: got.alreadyThere }]); return; }
+    put(got.project);
+    setStatus(`Imported ${got.project.name}`);
+  });
+  const importFiles = async (paths: string[]) => {
+    for (const path of paths) await importOne(path);
+  };
+  const answerAsking = (again: boolean) => {
+    const [first] = asking;
+    setAsking((a) => a.slice(1));
+    if (again && first) void importOne(first.path, true);
+  };
+  const canImport = !!projects?.importFile;
+  const importFile = canImport && picker?.projectFile ? () => void run(async () => {
+    const path = await picker.projectFile!();
+    if (path) await importFiles([path]);
+  }) : undefined;
+  // A project file opened from the file manager is imported here (DUB-52).
+  const opened = useRef(importFiles);
+  opened.current = importFiles;
+  useEffect(() => (canImport && projects?.onOpened ? projects.onOpened((paths) => void opened.current(paths)) : undefined), [projects, canImport]);
   const actions: ProjectActions = {
     edit: onEdit,
     host: onHost,
@@ -123,6 +165,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
     retry: (p) => void run(() => answer(p.id, () => projects!.retry(p.id))),
     stop: (p) => { setStopping((ids) => (ids.includes(p.id) ? ids : [...ids, p.id])); void run(() => projects!.stop(p.id)); },
     remove: setRemoving,
+    exportFile,
   };
   const remove = (p: Project) => run(async () => {
     setRemoving(null);
@@ -145,6 +188,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
             value={query} onChange={(e) => setQuery(e.target.value)} disabled={!rows?.length} />
         </div>
         <span style={{ flex: 1 }} />
+        {importFile && <button type="button" className="btn" disabled={!!working} onClick={importFile}><Icon name="download" />Import project</button>}
         <button type="button" className="btn pri" disabled={!projects || !picker} onClick={() => setAdding(true)}><Icon name="plus" />New project</button>
       </div>
       <div className="th" style={grid}>
@@ -163,9 +207,11 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
             onMenu={(x, y) => setMenu({ p, x, y })} />
         ))}
       </div>
-      {status && (
+      {(status || working || saved) && (
         <footer className="footer">
-          <div role="status" className="footer-status"><Notices items={statusBad ? errorItems(status) : [status]} /></div>
+          <div role="status" className="footer-status">
+            <Notices items={working ? [working] : [saved && <SavedTo saved={saved} show={projects?.showFile && ((f) => projects.showFile!(f))} />, ...(statusBad ? errorItems(status) : [status])]} />
+          </div>
         </footer>
       )}
       {menu && <Menu label={`${menu.p.name} actions`} at={menu} items={menuItems(menu.p, actions, stopping.includes(menu.p.id))} onClose={() => setMenu(null)} />}
@@ -178,6 +224,12 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
       {renaming && projects && (
         <NameDialog title={`Rename ${renaming.name}`} label="Name" value={renaming.name} yes="Rename" onClose={() => setRenaming(null)}
           save={async (name) => { put(await projects.rename(renaming.id, name)); }} />
+      )}
+      {asking[0] && (
+        <ConfirmDialog title={`${asking[0].name} is already in Projects`} yes="Import again" no="Cancel"
+          onYes={() => answerAsking(true)} onNo={() => answerAsking(false)}>
+          Importing it again adds another copy. The one in Projects stays as it is.
+        </ConfirmDialog>
       )}
       {removing && (
         <ConfirmDialog title={`Delete ${removing.name}?`} yes="Delete project" no="Cancel"

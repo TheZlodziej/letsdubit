@@ -3,10 +3,10 @@ import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
 import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ResultFiles, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort } from "../../ports";
-import { VIDEO_EXTENSIONS } from "../../ports";
+import { PROJECT_FILE_EXTENSION, VIDEO_EXTENSIONS } from "../../ports";
 import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice, browserJoinServer } from "../browser";
 
 /** The Rust side may be older than this UI: fill in fields it does not send. */
@@ -102,6 +102,17 @@ const projects: ProjectsPort = {
   remove: (id) => invoke("project_remove", { id }),
   rename: (id, name) => invoke("project_rename", { id, name }),
   reveal: (id) => invoke("project_reveal", { id }),
+  exportFile: (id, path) => invoke("project_export", { id, path }),
+  importFile: (path, again) => invoke("project_import", { path, again: again ?? false }),
+  // Files opened before the page was there wait in the app; later ones come with an event (DUB-52).
+  onOpened(listener) {
+    let live = true;
+    const take = () => void invoke<string[]>("projects_opened").then((paths) => { if (live && paths.length) listener(paths); });
+    const unlisten = listen("project-file", take);
+    take();
+    return () => { live = false; void unlisten.then((f) => f()); };
+  },
+  showFile: (path) => void invoke("export_show", { path }),
   videoUrl: async (id) => convertFileSrc(await invoke<string>("project_video", { id })),
   preview: async (path) => {
     const p = await invoke<{ lengthMs: number; picture: string | null }>("video_preview", { path });
@@ -127,6 +138,8 @@ const projects: ProjectsPort = {
 const picker: PickerPort = {
   video: async () => (await open({ title: "Pick a video", filters: [{ name: "Videos", extensions: VIDEO_EXTENSIONS }] })) as string | null,
   folder: async () => (await open({ title: "Projects folder", directory: true })) as string | null,
+  projectFile: async () => (await open({ title: "Import project", filters: [{ name: "Let’s dub it! project", extensions: [PROJECT_FILE_EXTENSION] }] })) as string | null,
+  saveProjectFile: async (projectName) => save({ title: "Export project", defaultPath: await invoke<string>("project_file_name", { name: projectName }), filters: [{ name: "Let’s dub it! project", extensions: [PROJECT_FILE_EXTENSION] }] }),
   onFileDrag(listener) {
     const stop = getCurrentWebview().onDragDropEvent((e) => {
       const p = e.payload;

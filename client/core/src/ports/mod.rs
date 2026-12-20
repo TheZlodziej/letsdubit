@@ -101,6 +101,20 @@ pub trait ProjectStore {
     fn save_script(&self, id: &str, script: &crate::script::Script) -> io::Result<()>;
 }
 
+/// Packs a project's folder into one file and back (DUB-52, `.dubit`).
+pub trait ProjectFiles {
+    /// Writes the files of project `id`'s folder that `keep` (given names relative to it,
+    /// with `/`) says yes to into a project file at `to`.
+    fn pack(&self, id: &str, to: &Path, keep: &dyn Fn(&str) -> bool) -> io::Result<()>;
+    /// Unpacks the project file at `from` as project `id`, and gives the project it holds,
+    /// with paths in its new folder. Fails with `InvalidData` when it isn't a project file;
+    /// on any failure nothing is left behind.
+    fn unpack(&self, from: &Path, id: &str) -> io::Result<Project>;
+    /// The project a project file holds, as it was saved (its id, and its `origin` if it was
+    /// imported before), read without unpacking the rest. `InvalidData` when it isn't one.
+    fn peek(&self, from: &Path) -> io::Result<Project>;
+}
+
 /// Reads and converts videos (FFmpeg).
 pub trait Media {
     fn available(&self) -> bool;

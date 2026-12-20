@@ -234,7 +234,7 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
     const d = await withRows(ready("a", "Space Pirates"), { ...ready("b", "Cut copy", 1000), state: "unfinished", lengthMs: null });
     fireEvent.contextMenu(row("Space Pirates"), { clientX: 300, clientY: 200 });
     const menu = screen.getByRole("menu", { name: "Space Pirates actions" });
-    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Edit", "Rename", "Host party", "Delete", "Reveal in File Explorer"]);
+    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Edit", "Rename", "Host party", "Export project", "Delete", "Reveal in File Explorer"]);
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Reveal in File Explorer" }));
     await waitFor(() => expect(d.projects.revealed).toEqual(["a"]));
     expect(screen.queryByRole("menu")).toBeNull();
