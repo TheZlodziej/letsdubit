@@ -195,6 +195,10 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     projects.without(project.id, character).then((u) => live && setOthers(u), () => {});
     return () => { live = false; };
   }, [project.id, projects, clips, character]);
+  // A line with a take starts with the cut-out on, so its preview has your take in place of the voice; one without
+  // starts with it off, to hear what to dub (Jakub, 21 Dec 00:17: "When you record something automatically apply that
+  // cut-out toggle"). The switch still flips by hand.
+  useEffect(() => { if (others) setMuted(hasTake); }, [picked, others, hasTake]);
 
   // The take's sound, read again after each new recording.
   useEffect(() => {
