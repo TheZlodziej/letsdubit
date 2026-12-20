@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 20 Dec 03:37: the in-app update installs nothing (DUB-37)
+
+- "now the update downloaded and crashed": the app closes for its installer, and Windows then ended the installer too, as the app ends everything it started when it closes (so FFmpeg never stays running). The installer may outlive it now; FFmpeg still ends. Versions up to 0.1.38 can't update themselves and need the setup file from the release page once. Tests: ffmpeg lib.rs `an_updates_installer_outlives_the_app_and_the_rest_does_not`, desktop-updates.test.ts.
+
 ## 20 Dec 02:55: the installed app crashes on finding lines (DUB-34)
 
 - "crash when i reinstalled the app and then it tried to post process downloaded youtube video. It might be related to changing directory of stored files": not the folder. The release's whisper.cpp was built for GitHub's processor (AVX-512) and his doesn't have it; releases are built for every processor with AVX2 now, and the build checks it. Test: desktop-release.test.ts "Runs on other processors than the one it was built on".

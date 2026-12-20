@@ -80,14 +80,26 @@ pub fn end_with_app() -> io::Result<()> {
 
 /// While `on`, programs the app starts keep running after it closes: an update's installer must (DUB-37).
 /// Those started before still end with the app.
-pub fn let_new_programs_outlive_app(_on: bool) -> io::Result<()> {
-    Ok(())
+pub fn let_new_programs_outlive_app(on: bool) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        job::let_new_programs_leave(on)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = on;
+        Ok(())
+    }
 }
 
 #[cfg(windows)]
 mod job {
     use std::ffi::c_void;
     use std::io;
+    use std::sync::atomic::{AtomicPtr, Ordering};
+
+    /// The app's job, once it is in one.
+    static JOB: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 
     #[repr(C)]
     #[derive(Default)]
@@ -114,6 +126,8 @@ mod job {
     }
     const EXTENDED_LIMIT_INFORMATION: i32 = 9;
     const KILL_ON_JOB_CLOSE: u32 = 0x2000;
+    /// New programs start outside the job.
+    const SILENT_BREAKAWAY_OK: u32 = 0x1000;
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
@@ -132,17 +146,30 @@ mod job {
             if job.is_null() {
                 return Err(io::Error::last_os_error());
             }
-            let mut limits = ExtendedLimits::default();
-            limits.basic.limit_flags = KILL_ON_JOB_CLOSE;
-            let len = std::mem::size_of::<ExtendedLimits>() as u32;
-            if SetInformationJobObject(job, EXTENDED_LIMIT_INFORMATION, &limits as *const _ as *const c_void, len) == 0 {
-                return Err(io::Error::last_os_error());
-            }
+            limit(job, KILL_ON_JOB_CLOSE)?;
             if AssignProcessToJobObject(job, GetCurrentProcess()) == 0 {
                 return Err(io::Error::last_os_error());
             }
+            JOB.store(job, Ordering::Relaxed);
         }
         Ok(())
+    }
+
+    pub fn let_new_programs_leave(on: bool) -> io::Result<()> {
+        let job = JOB.load(Ordering::Relaxed);
+        if job.is_null() {
+            return Ok(());
+        }
+        limit(job, if on { KILL_ON_JOB_CLOSE | SILENT_BREAKAWAY_OK } else { KILL_ON_JOB_CLOSE })
+    }
+
+    fn limit(job: *mut c_void, flags: u32) -> io::Result<()> {
+        let mut limits = ExtendedLimits::default();
+        limits.basic.limit_flags = flags;
+        let len = std::mem::size_of::<ExtendedLimits>() as u32;
+        // SAFETY: an open job handle, and limits of the size given.
+        let set = unsafe { SetInformationJobObject(job, EXTENDED_LIMIT_INFORMATION, &limits as *const _ as *const c_void, len) };
+        if set == 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
     }
 }
 
