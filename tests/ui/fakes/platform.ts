@@ -1,7 +1,7 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, DubbedVideo, VideosPort } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, DubbedVideo, VideosPort, OriginalVoice, SoundPort } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -193,6 +193,14 @@ export class FakeProjects implements ProjectsPort {
     return { lengthMs: 1_325_000, pictureUrl: `asset://localhost/preview.jpg` };
   }
   async pictureUrl(id: string) { return `asset://localhost/${id}/picture.jpg`; }
+  /** Each line's original take (DUB-57); `originalsAsked` counts the calls. */
+  voices: Record<string, OriginalVoice[]> = {};
+  originalsAsked = 0;
+  async originals(id: string) { this.originalsAsked++; return this.voices[id] ?? []; }
+  remade: Record<string, (() => void)[]> = {};
+  onOriginals(id: string, l: () => void) { (this.remade[id] ??= []).push(l); return () => { this.remade[id] = this.remade[id].filter((x) => x !== l); }; }
+  /** The takes were made again, as the desktop's `voices` event says. */
+  remake(id: string) { for (const l of this.remade[id] ?? []) l(); }
   /** Loudness the fake video has: 50 per second. */
   loud = new Uint8Array(0);
   async waveform() { return this.loud; }
@@ -297,8 +305,18 @@ export class FakeSpeech implements SpeechPort {
   }
 }
 
+/** What the editor asked to play alone (DUB-57). */
+export class FakeSound implements SoundPort {
+  plays: { clips: { url: string; fromMs: number }[]; atMs: number; volume: number }[] = [];
+  stops = 0;
+  playing = false;
+  play(clips: { url: string; fromMs: number }[], atMs: number, volume: number) { this.plays.push({ clips, atMs, volume }); this.playing = true; }
+  stop() { this.stops++; this.playing = false; }
+  last() { return this.plays[this.plays.length - 1]; }
+}
+
 export function desktop(profile: Profile | null = JAKUB) {
-  const p = { profile: new FakeProfile(profile), host: new FakeHost(), clipboard: new FakeClipboard(), window: new FakeWindow(), relay: new FakeRelay(), projects: new FakeProjects(), picker: new FakePicker(), speech: new FakeSpeech() };
+  const p = { profile: new FakeProfile(profile), host: new FakeHost(), clipboard: new FakeClipboard(), window: new FakeWindow(), relay: new FakeRelay(), projects: new FakeProjects(), picker: new FakePicker(), speech: new FakeSpeech(), sound: new FakeSound() };
   const platform: Platform = { device: "desktop", ...p };
   return { platform, ...p };
 }

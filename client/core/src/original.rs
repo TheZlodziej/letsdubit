@@ -193,6 +193,13 @@ fn take_file(store: &impl ProjectStore, id: &str, n: usize) -> PathBuf {
     store.cache_path(id, TAKES_DIR).join(format!("{:03}.wav", n + 1))
 }
 
+/// An original take's loudness, `project::WAVEFORM_PER_SECOND` bytes a second, its channels mixed down (DUB-57:
+/// each line's own voice drawn in the editor).
+pub fn wave(take: &OriginalTake) -> io::Result<Vec<u8>> {
+    let _ = take;
+    todo!()
+}
+
 /// The original takes the project holds, in the order they were made (`TAKES_DIR/index.txt`: one line per take,
 /// `id<TAB>from<TAB>to<TAB>character`; take n is `00n.wav`).
 pub fn takes(store: &impl ProjectStore, id: &str) -> Vec<OriginalTake> {
@@ -535,5 +542,23 @@ mod tests {
         assert_eq!(pick(&keep, &Voice { loud: 0.2, print: &[0.9, 0.1] }, &quiet), Pick::A);
         assert_eq!(pick(&keep, &quiet, &Voice { loud: 0.2, print: &[0.9, 0.1] }), Pick::B);
         assert_eq!(pick(&keep, &Voice { loud: 0.2, print: &[0.1, 0.9] }, &quiet), Pick::Neither, "only the dubbed character speaks");
+    }
+
+    #[test]
+    fn a_takes_wave_is_its_loudness_50_times_a_second() {
+        let dir = std::env::temp_dir().join(format!("dub57-wave-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("001.wav");
+        // One second of silence, then one of a loud tone in the right channel only.
+        let rate = 8_000;
+        let left = vec![0.0f32; 2 * rate];
+        let right: Vec<f32> = (0..2 * rate).map(|i| if i < rate { 0.0 } else if i % 2 == 0 { 0.9 } else { -0.9 }).collect();
+        std::fs::write(&file, encode_pcm16(&[&left, &right], rate as u32)).unwrap();
+        let take = OriginalTake { line: "a".into(), from_ms: 0, to_ms: 2_000, character: "v".into(), file };
+        let w = wave(&take).unwrap();
+        assert_eq!(w.len(), 100);
+        assert!(w[..50].iter().all(|&b| b == 0));
+        assert!(w[50..].iter().all(|&b| b > 100), "{:?}", &w[50..]);
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
