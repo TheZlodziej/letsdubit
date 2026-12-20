@@ -204,7 +204,9 @@ mod tests {
 
     /// Jakub, 18 Dec 03:56: "when voices overlap and we do mute the other characters get muted (if not dubbed)".
     #[test]
-    fn where_someone_nobody_dubbed_speaks_the_original_is_never_muted() {
+    /// Changed 20 Dec 04:41: "slider on the right (Muted) ... I can still hear the original". Muted is silent there
+    /// too; every other setting still keeps them audible.
+    fn where_someone_nobody_dubbed_speaks_only_muted_silences_the_original() {
         let c = |id: &str| Character { id: id.into(), name: id.into(), colour: "#A98BFF".into() };
         let l = |id: &str, ch: &str, s: u64, e: u64| Line { id: id.into(), character: Some(ch.into()), start_ms: s, end_ms: e, text: "x".into() };
         let s = Script { characters: vec![c("v"), c("b")], lines: vec![l("1", "v", 1_000, 2_000), l("2", "b", 1_500, 3_000)] };
@@ -213,7 +215,8 @@ mod tests {
         assert_eq!(p.ducks, vec![(900, 2_100)]);
         assert_eq!(p.shared, vec![(1_500, 2_100)]);
         let m = f32::NEG_INFINITY;
-        assert_eq!(under_takes(&p, m), vec![(900, 1_500, m), (1_500, 2_100, -SHARED_DB)]);
+        assert_eq!(under_takes(&p, m), vec![(900, 2_100, m)], "Muted is silent under the whole take");
+        assert_eq!(under_takes(&p, -40.0), vec![(900, 1_500, -40.0), (1_500, 2_100, -SHARED_DB)]);
         assert_eq!(under_takes(&p, -30.0), vec![(900, 1_500, -30.0), (1_500, 2_100, -SHARED_DB)]);
         assert_eq!(under_takes(&p, -10.0), vec![(900, 2_100, -10.0)], "gentler than the cap: the same all through");
     }
