@@ -12,3 +12,6 @@ rustflags = ["-C", "target-feature=+crt-static"]
 CMAKE_POLICY_DEFAULT_CMP0091 = "NEW"
 CMAKE_MSVC_RUNTIME_LIBRARY = "MultiThreaded"
 CMAKE_PROJECT_INCLUDE = { value = ".cargo/whisper-msvc.cmake", relative = true }
+# whisper.cpp tunes itself to the processor it's built on, and a release is built on GitHub's (AVX-512): it crashed
+# on a PC without it. OFF builds it for every processor with AVX2.
+GGML_NATIVE = "OFF"

@@ -122,6 +122,29 @@ describe("sidecars script", () => {
   });
 });
 
+describe("Runs on other processors than the one it was built on", () => {
+  // Jakub, 20 Dec: "crash when i reinstalled the app and then it tried to post process downloaded youtube video".
+  // whisper.cpp tunes itself to the build machine: GitHub's has AVX-512, his i5-12600K doesn't (exception c000001d).
+  it("builds whisper.cpp for any processor with AVX2, not for the build machine's own", () => {
+    expect(read(".cargo/config.toml")).toMatch(/^GGML_NATIVE = "OFF"\r?$/m);
+  });
+
+  it("doesn't take a whisper.cpp built the old way from the cache", () => {
+    const cache = steps(build()).find((s) => String(s.uses ?? "").startsWith("Swatinem/rust-cache"));
+    expect(cache?.with?.key).toBe("desktop-release-any-processor");
+  });
+
+  it("stops the release when whisper.cpp was still built for the build machine", () => {
+    const names = steps(build()).map((s) => String(s.name ?? ""));
+    const check = names.indexOf("Check that the speech library runs on other processors");
+    expect(check).toBeGreaterThan(names.indexOf("Build the installers"));
+    expect(check).toBeLessThan(names.indexOf("Collect the files under their release names"));
+    const run = String(steps(build())[check]?.run);
+    expect(run).toContain("GGML_NATIVE:BOOL=OFF");
+    expect(run).toContain("GGML_AVX512");
+  });
+});
+
 describe("README", () => {
   // AC5
   it("says where to download the app and how to get past SmartScreen and Gatekeeper", () => {
