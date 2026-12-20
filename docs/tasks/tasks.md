@@ -57,6 +57,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-51 | Projects and Library (was Dubbed videos) show dates the same way ("17 Dec 2026, 15:07"), and both have a Size column (disk space) | G2 (tests pass) | feat/DUB-51-dates-and-size | [dates-and-size/](dates-and-size/) |
 | DUB-52 | Project files: Export project and Import project as .dubit zips, opened from the file manager, with their own file icon | G2 (tests pass) | feat/DUB-52-project-files | [project-files/](project-files/) |
 | DUB-53 | Keyboard shortcuts in the line editor: Delete, copy, cut, paste, tick all, Esc, save, Mod+click on the timeline, the platform's own keys | G2 (tests pass) | feat/DUB-53-editor-shortcuts | [editor-shortcuts/](editor-shortcuts/) |
+| DUB-56 | Mute single voices in the original: voices split from music and effects, Original voice gets a take per line (overlaps split by speaker), Export lays down takes over the background, Mute per character | Gameplay test (G3) | feat/DUB-56-voice-split | [voice-split/](voice-split/) |
 | DUB-58 | Folder pickers (projects folder, export folder) open at the folder in use, and Export's says "Export folder" | G2 (tests pass) | feat/DUB-58-pickers-start-here | [pickers-start-here/](pickers-start-here/) |
 | DUB-59 | Library folder in Settings, Storage: where Export puts dubbed videos; Change can move the dubbed videos along. Settings values copy on click | G2 (tests pass) | feat/DUB-59-library-folder | [library-folder/](library-folder/) |
 

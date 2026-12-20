@@ -1,0 +1,539 @@
+//! The original voices as takes (DUB-56): where each character really speaks, each line's own voice kept in the
+//! project, and which of two voices split out of an overlap is whose. The model work is `ports::Separator`.
+
+use crate::ports::{Media, ProjectStore, Separator, Speakers};
+use crate::script::{Line, Script};
+use crate::detect::LINE_PAD_MS;
+use crate::wav::{encode_mono16, encode_pcm16, pcm16, read_mono16};
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// Each found line's speech: (line id, from, to), before the line was made longer to dub.
+pub type Speech = Vec<(String, u64, u64)>;
+
+/// Made files, next to the playback copy; dropped when the video is cut.
+pub const SPEECH_FILE: &str = "speech.txt";
+pub const VOICES_FILE: &str = "voices.wav";
+pub const BACKGROUND_FILE: &str = "background.wav";
+/// The folder of the original takes (DUB-56): each line's own voice, kept with the project.
+pub const TAKES_DIR: &str = "original";
+const INDEX_FILE: &str = "index.txt";
+/// Takes fade in and out this long, so nothing clicks where one starts.
+pub const FADE_MS: u64 = 5;
+/// Lines spoken at once for less than this share the sound instead of being split.
+pub const SPLIT_MIN_MS: u64 = 200;
+/// The voices at 16 kHz mono, for the two-speaker split and voice prints.
+pub const VOICES16_FILE: &str = "voices16.wav";
+
+/// How much more alike the kept character one voice must be than the other (cosine similarity).
+pub const PICK_MARGIN: f32 = 0.1;
+/// A voice this much quieter than the other is nobody speaking.
+pub const QUIET: f32 = 0.1;
+/// How alike a lone voice must be to the kept character to be theirs (tried 20 Dec: the same voice scored 0.62 to
+/// 0.83, another 0.15 to 0.33).
+pub const SAME_VOICE: f32 = 0.4;
+/// How much of a character speaking alone their voice print is made from.
+pub const PRINT_MS: u64 = 30_000;
+/// How much more than the overlap the two-speaker split hears on each side.
+pub const CONTEXT_MS: u64 = 1_000;
+
+/// One line per span: `id<TAB>from<TAB>to`.
+pub fn to_text(speech: &Speech) -> String {
+    speech.iter().map(|(id, a, b)| format!("{id}\t{a}\t{b}\n")).collect()
+}
+
+/// Lines that don't read as a span are skipped.
+pub fn from_text(text: &str) -> Speech {
+    text.lines()
+        .filter_map(|l| {
+            let mut parts = l.split('\t');
+            let (id, a, b) = (parts.next()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
+            (!id.is_empty()).then(|| (id.to_string(), a, b))
+        })
+        .collect()
+}
+
+/// The lines' times as they were found, before `detect::pad`.
+pub fn found(script: &Script) -> Speech {
+    script.lines.iter().map(|l| (l.id.clone(), l.start_ms, l.end_ms)).collect()
+}
+
+/// The saved spans of a project; none when it was found before DUB-56 or its video was cut since.
+pub fn load(store: &impl ProjectStore, id: &str) -> Speech {
+    std::fs::read_to_string(store.cache_path(id, SPEECH_FILE)).map(|t| from_text(&t)).unwrap_or_default()
+}
+
+/// Where the line's character speaks: its found span, kept inside the line. The whole line when it has none, and
+/// out to an edge the host moved more than the padding past it.
+pub fn span(line: &Line, speech: &Speech) -> (u64, u64) {
+    let whole = (line.start_ms, line.end_ms);
+    let Some(&(_, s, e)) = speech.iter().find(|x| x.0 == line.id) else { return whole };
+    let from = if line.start_ms + LINE_PAD_MS < s { line.start_ms } else { s.max(line.start_ms) };
+    let to = if e + LINE_PAD_MS < line.end_ms { line.end_ms } else { e.min(line.end_ms) };
+    if from < to { (from, to) } else { whole }
+}
+
+/// Where only this character speaks, for their voice print: their spans minus everyone else's, in order.
+pub fn alone(script: &Script, speech: &Speech, character: &str) -> Vec<(u64, u64)> {
+    let of = |mine: bool| script.lines.iter().filter(move |l| (l.character.as_deref() == Some(character)) == mine).map(|l| span(l, speech));
+    let others: Vec<(u64, u64)> = of(false).collect();
+    let mut out: Vec<(u64, u64)> = Vec::new();
+    for (mut a, b) in of(true) {
+        let mut over: Vec<_> = others.iter().filter(|o| o.0 < b && o.1 > a).copied().collect();
+        over.sort();
+        for (s, e) in over {
+            if s > a {
+                out.push((a, s));
+            }
+            a = a.max(e);
+        }
+        if a < b {
+            out.push((a, b));
+        }
+    }
+    out.sort();
+    out
+}
+
+/// One of the two voices split out of an overlap: how loud it is (RMS) and its voice print.
+pub struct Voice<'a> {
+    pub loud: f32,
+    pub print: &'a [f32],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pick {
+    A,
+    B,
+    /// Only the other character speaks here: nothing to lay back in.
+    Neither,
+    /// Can't tell: leave both voices in.
+    Unsure,
+}
+
+fn alike(a: &[f32], b: &[f32]) -> f32 {
+    let dot: f32 = a.iter().zip(b).map(|(x, y)| x * y).sum();
+    let len = |v: &[f32]| v.iter().map(|x| x * x).sum::<f32>().sqrt();
+    let by = len(a) * len(b);
+    if by > 0.0 { dot / by } else { 0.0 }
+}
+
+/// Which of two split voices is the kept character's.
+pub fn pick(keep: &[f32], a: &Voice, b: &Voice) -> Pick {
+    let lone = |v: &Voice, it: Pick| if alike(keep, v.print) >= SAME_VOICE { it } else { Pick::Neither };
+    if a.loud <= 0.0 && b.loud <= 0.0 {
+        return Pick::Neither;
+    }
+    if b.loud < a.loud * QUIET {
+        return lone(a, Pick::A);
+    }
+    if a.loud < b.loud * QUIET {
+        return lone(b, Pick::B);
+    }
+    let more = alike(keep, a.print) - alike(keep, b.print);
+    if more >= PICK_MARGIN {
+        Pick::A
+    } else if more <= -PICK_MARGIN {
+        Pick::B
+    } else {
+        Pick::Unsure
+    }
+}
+
+/// Whether the project's sound is split already.
+pub fn is_split(store: &impl ProjectStore, id: &str) -> bool {
+    [VOICES_FILE, BACKGROUND_FILE, VOICES16_FILE].iter().all(|f| store.cache_path(id, f).is_file())
+}
+
+/// The voices and the background of the project's sound, made once: `VOICES_FILE`, `BACKGROUND_FILE`, `VOICES16_FILE`.
+pub fn split(store: &impl ProjectStore, media: &impl Media, separator: &impl Separator, id: &str, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    if is_split(store, id) {
+        progress(100);
+        return Ok(());
+    }
+    let path = |name: &str| store.cache_path(id, name);
+    let (sound, voices, background) = (path("sound.wav"), path(VOICES_FILE), path(BACKGROUND_FILE));
+    // Under other names until all three are whole, so a stopped split starts again.
+    let part = |p: &Path| p.with_extension("part.wav");
+    progress(0);
+    media.sound(&store.proxy_path(id), &sound)?;
+    let made = separator
+        .voices(&sound, &part(&voices), &part(&background), &mut |n| progress(n.min(99)))
+        .and_then(|()| media.speech_of(&part(&voices), &part(&path(VOICES16_FILE))));
+    let _ = std::fs::remove_file(&sound);
+    made?;
+    for name in [BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE] {
+        std::fs::rename(part(&path(name)), path(name))?;
+    }
+    progress(100);
+    Ok(())
+}
+
+/// One line's original voice, kept in the project: only its character, from `from_ms` to `to_ms` of the video.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OriginalTake {
+    pub line: String,
+    pub from_ms: u64,
+    pub to_ms: u64,
+    /// The character it was made for ("" for a line nobody says).
+    pub character: String,
+    pub file: PathBuf,
+}
+
+fn loud(samples: &[f32]) -> f32 {
+    if samples.is_empty() { 0.0 } else { (samples.iter().map(|x| x * x).sum::<f32>() / samples.len() as f32).sqrt() }
+}
+
+/// What each line's take should be made from: its id, speech span and character, in the script's order.
+fn wanted(script: &Script, speech: &Speech) -> Vec<(String, u64, u64, String)> {
+    script.lines.iter().map(|l| (l.id.clone(), span(l, speech).0, span(l, speech).1, l.character.clone().unwrap_or_default())).collect()
+}
+
+fn take_file(store: &impl ProjectStore, id: &str, n: usize) -> PathBuf {
+    store.cache_path(id, TAKES_DIR).join(format!("{:03}.wav", n + 1))
+}
+
+/// The original takes the project holds, in the order they were made (`TAKES_DIR/index.txt`: one line per take,
+/// `id<TAB>from<TAB>to<TAB>character`; take n is `00n.wav`).
+pub fn takes(store: &impl ProjectStore, id: &str) -> Vec<OriginalTake> {
+    let text = std::fs::read_to_string(store.cache_path(id, TAKES_DIR).join(INDEX_FILE)).unwrap_or_default();
+    text.lines()
+        .enumerate()
+        .filter_map(|(n, l)| {
+            let mut parts = l.split('\t');
+            let (line, from_ms, to_ms, character) = (parts.next()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?);
+            Some(OriginalTake { line: line.into(), from_ms, to_ms, character: character.into(), file: take_file(store, id, n) })
+        })
+        .collect()
+}
+
+/// Whether every line has its original take, made for the speech and character it has now.
+pub fn takes_made(store: &impl ProjectStore, id: &str, script: &Script, speech: &Speech) -> bool {
+    let have = takes(store, id);
+    have.iter().map(|t| (t.line.clone(), t.from_ms, t.to_ms, t.character.clone())).collect::<Vec<_>>() == wanted(script, speech) && have.iter().all(|t| t.file.is_file())
+}
+
+/// What a line's take holds where it and another line are spoken at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// The first or the second of the two voices split apart.
+    A,
+    B,
+    /// Both voices, as they are.
+    Both,
+    /// Both voices at half level: with the other line's half they add up to what was there.
+    Half,
+    Nothing,
+}
+
+/// What two lines spoken at once each get, from which voice each one's character was picked as (`None`: that
+/// character never speaks alone, so there's no print to pick by).
+pub fn share(first: Option<Pick>, second: Option<Pick>) -> (Part, Part) {
+    use Pick::*;
+    match (first, second) {
+        (Some(A), Some(A)) | (Some(B), Some(B)) => (Part::Half, Part::Half),
+        (Some(A), _) | (_, Some(B)) => (Part::A, Part::B),
+        (Some(B), _) | (_, Some(A)) => (Part::B, Part::A),
+        // Only one voice is heard, and it isn't this line's.
+        (Some(Neither), Some(Neither)) => (Part::Half, Part::Half),
+        (Some(Neither), _) => (Part::Nothing, Part::Both),
+        (_, Some(Neither)) => (Part::Both, Part::Nothing),
+        _ => (Part::Half, Part::Half),
+    }
+}
+
+/// What `prepare` is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    Split,
+    Takes,
+}
+
+/// Brings the project's original takes up to date: splits the sound if it isn't yet, and makes the takes again when
+/// a line or its character changed. Runs when lines are found, when the script is saved and before Export.
+#[allow(clippy::too_many_arguments)]
+pub fn prepare(
+    store: &impl ProjectStore,
+    media: &impl Media,
+    separator: &impl Separator,
+    speakers: &impl Speakers,
+    id: &str,
+    script: &Script,
+    speech: &Speech,
+    progress: &mut dyn FnMut(Stage, u8),
+) -> io::Result<()> {
+    split(store, media, separator, id, &mut |n| progress(Stage::Split, n))?;
+    if !takes_made(store, id, script, speech) {
+        make_takes(store, media, separator, speakers, id, script, speech, &mut |n| progress(Stage::Takes, n))?;
+    }
+    Ok(())
+}
+
+/// 0 to 1 across `len` samples, rising and falling over `fade` samples at the ends.
+fn ramp(i: usize, len: usize, fade: usize) -> f32 {
+    let edge = i.min(len - 1 - i);
+    if fade == 0 || edge >= fade { 1.0 } else { (edge + 1) as f32 / (fade + 1) as f32 }
+}
+
+/// Makes every line's original take from the split voices (`split` first): the voices over the line's speech, and
+/// where another line is spoken at once, only this line's character (two speakers split apart, each given to the
+/// line whose character's voice print it is more like). Kept in `TAKES_DIR` with the split of each overlap, so
+/// making them again after the lines change only splits what's new.
+#[allow(clippy::too_many_arguments)]
+pub fn make_takes(
+    store: &impl ProjectStore,
+    media: &impl Media,
+    separator: &impl Separator,
+    speakers: &impl Speakers,
+    id: &str,
+    script: &Script,
+    speech: &Speech,
+    progress: &mut dyn FnMut(u8),
+) -> io::Result<()> {
+    let dir = store.cache_path(id, TAKES_DIR);
+    std::fs::create_dir_all(&dir)?;
+    let _ = std::fs::remove_file(dir.join(INDEX_FILE));
+    let (voices, rate) = pcm16(&std::fs::read(store.cache_path(id, VOICES_FILE))?)?;
+    let voices16 = store.cache_path(id, VOICES16_FILE);
+    let (small, small_rate) = read_mono16(&voices16)?;
+    let frames = voices[0].len();
+    let at = |ms: u64| ((ms * rate as u64 / 1000) as usize).min(frames);
+    let at16 = |ms: u64| ((ms * small_rate as u64 / 1000) as usize).min(small.len());
+    let want = wanted(script, speech);
+    let mut made: Vec<Vec<Vec<f32>>> = want.iter().map(|(_, a, b, _)| voices.iter().map(|c| c[at(*a)..at(*b)].to_vec()).collect()).collect();
+
+    // Every two lines spoken at once.
+    let mut overlaps = Vec::new();
+    for i in 0..want.len() {
+        for j in i + 1..want.len() {
+            let (from, to) = (want[i].1.max(want[j].1), want[i].2.min(want[j].2));
+            if from < to {
+                overlaps.push((i, j, from, to));
+            }
+        }
+    }
+    let mut prints: Vec<(String, Option<Vec<f32>>)> = Vec::new();
+    for (n, &(i, j, from, to)) in overlaps.iter().enumerate() {
+        progress((n * 100 / overlaps.len()) as u8);
+        let (first, second) = (&want[i].3, &want[j].3);
+        let mut parts = (Part::Half, Part::Half);
+        let mut split: Option<[Vec<f32>; 2]> = None;
+        if first != second && !first.is_empty() && !second.is_empty() && to - from >= SPLIT_MIN_MS {
+            for character in [first, second] {
+                if !prints.iter().any(|p| p.0 == *character) {
+                    let mut spans = alone(script, speech, character);
+                    let mut left = PRINT_MS;
+                    spans.retain_mut(|s| {
+                        s.1 = s.1.min(s.0 + left);
+                        left -= s.1 - s.0;
+                        s.1 > s.0
+                    });
+                    // Too little said alone gives no print: that character is then picked by the other's.
+                    let print = if spans.is_empty() { None } else { speakers.print(&voices16, &spans).ok() };
+                    prints.push((character.clone(), print));
+                }
+            }
+            let print = |c: &String| prints.iter().find(|p| p.0 == *c).and_then(|p| p.1.clone());
+            let (print_first, print_second) = (print(first), print(second));
+            if print_first.is_some() || print_second.is_some() {
+                // The split hears a little more on each side, which tells the voices apart better.
+                let (wide_from, wide_to) = (from.saturating_sub(CONTEXT_MS), to + CONTEXT_MS);
+                let file = |what: &str| dir.join(format!("split-{wide_from}-{wide_to}{what}.wav"));
+                let (a, b) = (file("-a"), file("-b"));
+                if !(a.is_file() && b.is_file()) {
+                    let (mix, part_a, part_b) = (file(""), file("-a.part"), file("-b.part"));
+                    std::fs::write(&mix, encode_mono16(&small[at16(wide_from)..at16(wide_to)], small_rate))?;
+                    let done = separator.speakers(&mix, &part_a, &part_b);
+                    let _ = std::fs::remove_file(&mix);
+                    done?;
+                    std::fs::rename(&part_a, &a)?;
+                    std::fs::rename(&part_b, &b)?;
+                }
+                let (sa, sb) = (read_mono16(&a)?.0, read_mono16(&b)?.0);
+                let (la, lb) = (loud(&sa), loud(&sb));
+                let whole = |s: &[f32]| [(0, s.len() as u64 * 1000 / small_rate as u64)];
+                // A silent voice has no print to take.
+                let pa = if la > 0.0 && la >= lb * QUIET { speakers.print(&a, &whole(&sa)).unwrap_or_default() } else { Vec::new() };
+                let pb = if lb > 0.0 && lb >= la * QUIET { speakers.print(&b, &whole(&sb)).unwrap_or_default() } else { Vec::new() };
+                let picked = |keep: &Option<Vec<f32>>| keep.as_ref().map(|k| pick(k, &Voice { loud: la, print: &pa }, &Voice { loud: lb, print: &pb }));
+                parts = share(picked(&print_first), picked(&print_second));
+                if matches!(parts.0, Part::A | Part::B) {
+                    // At the sound's own rate, to go into the takes.
+                    let mut both = [Vec::new(), Vec::new()];
+                    for (k, small_file) in [&a, &b].into_iter().enumerate() {
+                        let big = file(if k == 0 { "-a.big" } else { "-b.big" });
+                        media.sound(small_file, &big)?;
+                        let (mut channels, big_rate) = pcm16(&std::fs::read(&big)?)?;
+                        let _ = std::fs::remove_file(&big);
+                        if big_rate != rate {
+                            return Err(io::Error::new(io::ErrorKind::InvalidData, "the split voices aren't at the sound's rate"));
+                        }
+                        let skip = (((from - wide_from) * rate as u64 / 1000) as usize).min(channels[0].len());
+                        both[k] = channels.swap_remove(0).split_off(skip);
+                    }
+                    split = Some(both);
+                }
+            }
+        }
+        let (start, len) = (at(from), at(to) - at(from));
+        let fade = ((FADE_MS * rate as u64 / 1000) as usize).min(len / 2);
+        for (line, part) in [(i, parts.0), (j, parts.1)] {
+            let offset = start - at(want[line].1);
+            for channel in &mut made[line] {
+                for k in 0..len.min(channel.len().saturating_sub(offset)) {
+                    let old = channel[offset + k];
+                    let new = match (part, &split) {
+                        (Part::A, Some(s)) => s[0].get(k).copied().unwrap_or(0.0),
+                        (Part::B, Some(s)) => s[1].get(k).copied().unwrap_or(0.0),
+                        (Part::Half, _) => old * 0.5,
+                        (Part::Nothing, _) => 0.0,
+                        _ => old,
+                    };
+                    let w = ramp(k, len, fade);
+                    channel[offset + k] = old * (1.0 - w) + new * w;
+                }
+            }
+        }
+    }
+    for (n, channels) in made.iter().enumerate() {
+        std::fs::write(take_file(store, id, n), encode_pcm16(&channels.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))?;
+    }
+    // The index last: without it the takes don't count as made.
+    let index: String = want.iter().map(|(line, a, b, c)| format!("{line}\t{a}\t{b}\t{c}\n")).collect();
+    std::fs::write(dir.join(INDEX_FILE), index)?;
+    progress(100);
+    Ok(())
+}
+
+/// The voices of the dubbed video, written to `out`: what is said in no line as it is, and the original take of each
+/// line `stays` says yes to. The other lines' original voices are left out. Takes fade in and out over `FADE_MS`,
+/// against what's around them, so a take that stays sounds exactly as the original did.
+pub fn bed(store: &impl ProjectStore, id: &str, stays: &dyn Fn(&str) -> bool, out: &Path) -> io::Result<()> {
+    let (voices, rate) = pcm16(&std::fs::read(store.cache_path(id, VOICES_FILE))?)?;
+    let frames = voices[0].len();
+    let at = |ms: u64| ((ms * rate as u64 / 1000) as usize).min(frames);
+    let fade = (FADE_MS * rate as u64 / 1000) as usize;
+    let all = takes(store, id);
+    // How much of each moment belongs to a line.
+    let mut covered = vec![0.0f32; frames];
+    for t in &all {
+        let (start, len) = (at(t.from_ms), at(t.to_ms) - at(t.from_ms));
+        for k in 0..len {
+            covered[start + k] = covered[start + k].max(ramp(k, len, fade.min(len / 2)));
+        }
+    }
+    let mut mixed: Vec<Vec<f32>> = voices.iter().map(|c| c.iter().zip(&covered).map(|(x, w)| x * (1.0 - w)).collect()).collect();
+    for t in all.iter().filter(|t| stays(&t.line)) {
+        let (take, take_rate) = pcm16(&std::fs::read(&t.file)?)?;
+        if take_rate != rate {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "an original take isn't at the sound's rate"));
+        }
+        let (start, len) = (at(t.from_ms), at(t.to_ms) - at(t.from_ms));
+        for (c, channel) in mixed.iter_mut().enumerate() {
+            let from = &take[c.min(take.len() - 1)];
+            for k in 0..len.min(from.len()) {
+                channel[start + k] += from[k] * ramp(k, len, fade.min(len / 2));
+            }
+        }
+    }
+    std::fs::write(out, encode_pcm16(&mixed.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::script::Character;
+
+    fn line(id: &str, ch: &str, s: u64, e: u64) -> Line {
+        Line { id: id.into(), character: Some(ch.into()), start_ms: s, end_ms: e, text: "x".into() }
+    }
+    fn script(lines: Vec<Line>) -> Script {
+        let c = |id: &str| Character { id: id.into(), name: id.into(), colour: "#A98BFF".into() };
+        Script { characters: vec![c("v"), c("b")], lines }
+    }
+
+    #[test]
+    fn spans_are_written_and_read_back() {
+        let s: Speech = vec![("1".into(), 1_000, 2_000), ("l 2".into(), 0, 15)];
+        assert_eq!(to_text(&s), "1\t1000\t2000\nl 2\t0\t15\n");
+        assert_eq!(from_text(&to_text(&s)), s);
+        assert_eq!(from_text("1\t5\t9\nrubbish\n2\tx\t3\n\n"), vec![("1".to_string(), 5, 9)]);
+    }
+
+    #[test]
+    fn found_spans_are_the_lines_before_padding() {
+        let s = script(vec![line("1", "v", 1_000, 2_000), line("2", "b", 2_300, 3_000)]);
+        assert_eq!(found(&s), vec![("1".to_string(), 1_000, 2_000), ("2".to_string(), 2_300, 3_000)]);
+    }
+
+    /// The coordinator's note, 20 Dec 15:37: found lines are 1 s longer each side, and that second reached into the
+    /// other character's voice.
+    #[test]
+    fn a_padded_line_speaks_only_in_its_found_span() {
+        let speech: Speech = vec![("1".into(), 1_000, 2_000)];
+        assert_eq!(span(&line("1", "v", 0, 3_000), &speech), (1_000, 2_000));
+    }
+
+    #[test]
+    fn a_line_without_a_found_span_speaks_from_start_to_end() {
+        assert_eq!(span(&line("9", "v", 500, 900), &vec![("1".into(), 1_000, 2_000)]), (500, 900));
+    }
+
+    #[test]
+    fn the_span_follows_edges_the_host_moved() {
+        let speech: Speech = vec![("1".into(), 5_000, 6_000)];
+        assert_eq!(span(&line("1", "v", 5_400, 5_800), &speech), (5_400, 5_800), "made shorter: inside the line");
+        assert_eq!(span(&line("1", "v", 3_000, 7_000), &speech), (3_000, 6_000), "start moved more than the padding out");
+        assert_eq!(span(&line("1", "v", 4_000, 7_500), &speech), (5_000, 7_500), "end moved more than the padding out");
+        assert_eq!(span(&line("1", "v", 8_000, 9_000), &speech), (8_000, 9_000), "moved off it: the whole line");
+    }
+
+    #[test]
+    fn a_character_is_alone_where_nobody_else_speaks() {
+        let s = script(vec![line("1", "v", 0, 3_000), line("2", "b", 1_500, 4_500), line("3", "v", 6_000, 7_000), line("4", "b", 8_000, 9_000)]);
+        let speech: Speech = vec![("1".into(), 1_000, 2_000), ("2".into(), 1_800, 3_500)];
+        assert_eq!(alone(&s, &speech, "v"), vec![(1_000, 1_800), (6_000, 7_000)]);
+        assert_eq!(alone(&s, &speech, "b"), vec![(2_000, 3_500), (8_000, 9_000)]);
+        assert_eq!(alone(&s, &speech, "nobody"), vec![]);
+    }
+
+    #[test]
+    fn the_voice_more_like_the_kept_character_is_picked() {
+        let keep = [1.0, 0.0];
+        let like = Voice { loud: 0.2, print: &[0.9, 0.1] };
+        let unlike = Voice { loud: 0.2, print: &[0.1, 0.9] };
+        assert_eq!(pick(&keep, &like, &unlike), Pick::A);
+        assert_eq!(pick(&keep, &unlike, &like), Pick::B);
+    }
+
+    #[test]
+    fn voices_too_alike_are_left_alone() {
+        let keep = [1.0, 0.0];
+        let a = Voice { loud: 0.2, print: &[0.8, 0.6] };
+        let b = Voice { loud: 0.2, print: &[0.78, 0.63] };
+        assert_eq!(pick(&keep, &a, &b), Pick::Unsure);
+    }
+
+    #[test]
+    fn two_lines_spoken_at_once_each_get_their_own_voice_or_share() {
+        use Pick::*;
+        assert_eq!(share(Some(A), Some(B)), (Part::A, Part::B));
+        assert_eq!(share(Some(B), Some(A)), (Part::B, Part::A));
+        assert_eq!(share(Some(A), Some(Unsure)), (Part::A, Part::B), "one sure is enough");
+        assert_eq!(share(None, Some(A)), (Part::B, Part::A), "a character with no print gets the other voice");
+        assert_eq!(share(Some(A), Some(A)), (Part::Half, Part::Half), "both can't be the same voice");
+        assert_eq!(share(Some(Unsure), Some(Unsure)), (Part::Half, Part::Half));
+        assert_eq!(share(None, None), (Part::Half, Part::Half));
+        assert_eq!(share(Some(Neither), Some(Unsure)), (Part::Nothing, Part::Both), "only the other is heard");
+        assert_eq!(share(Some(Unsure), Some(Neither)), (Part::Both, Part::Nothing));
+    }
+
+    #[test]
+    fn one_voice_and_silence_is_theirs_or_nobodys() {
+        let keep = [1.0, 0.0];
+        let quiet = Voice { loud: 0.001, print: &[0.0, 1.0] };
+        assert_eq!(pick(&keep, &Voice { loud: 0.2, print: &[0.9, 0.1] }, &quiet), Pick::A);
+        assert_eq!(pick(&keep, &quiet, &Voice { loud: 0.2, print: &[0.9, 0.1] }), Pick::B);
+        assert_eq!(pick(&keep, &Voice { loud: 0.2, print: &[0.1, 0.9] }, &quiet), Pick::Neither, "only the dubbed character speaks");
+    }
+}

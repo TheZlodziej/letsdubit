@@ -39,6 +39,8 @@ pub struct Project {
     /// For a project imported from a project file (DUB-52): the id of the project it was
     /// first exported from, so importing it again can ask first.
     pub origin: Option<String>,
+    /// The characters left out of the dubbed video, by id (DUB-56).
+    pub muted: Vec<String>,
 }
 
 /// A video link (as `youtube::parse_link` gives it) and the part kept.
@@ -155,7 +157,7 @@ pub fn start_import(
         edited_ms: clock.now_ms(),
         state: ProjectState::Copying,
         link: None,
-        clip: None, origin: None,
+        clip: None, origin: None, muted: vec![],
     };
     store.save(&p).map_err(ImportError::Io)?;
     Ok(p)
@@ -188,7 +190,7 @@ pub fn start_link_import(
         edited_ms: clock.now_ms(),
         state: ProjectState::Downloading,
         link: Some(link),
-        clip: None, origin: None,
+        clip: None, origin: None, muted: vec![],
     };
     store.save(&p).map_err(ImportError::Io)?;
     Ok(p)

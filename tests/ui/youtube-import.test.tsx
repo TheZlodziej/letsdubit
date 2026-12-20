@@ -80,8 +80,8 @@ describe("New project from a YouTube link (DUB-16)", () => {
     const name = await screen.findByText("Space Pirates trailer", { selector: "[data-name]" });
     act(() => void d.projects.update("p1", { percent: 37 }));
     const r = name.closest(".tr") as HTMLElement;
-    expect(within(r).getByText("Downloading from YouTube")).toBeTruthy();
-    expect((within(r).getByRole("progressbar", { name: "Downloading from YouTube" }) as HTMLProgressElement).value).toBe(37);
+    expect(within(r).getByText("Downloading from YouTube…")).toBeTruthy();
+    expect((within(r).getByRole("progressbar", { name: "Downloading from YouTube…" }) as HTMLProgressElement).value).toBe(37);
     expect(within(r).queryByRole("button", { name: /^Edit/ })).toBeNull();
     expect((within(r).getByRole("button", { name: /^Delete/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(r.querySelector(".thumb-spin")).toBeTruthy();

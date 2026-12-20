@@ -207,10 +207,10 @@ progress{accent-color:var(--primary);height:6px}
 .models{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:6px}
 .model{display:flex;align-items:center;gap:12px;padding:10px 12px}
 .model+.model{border-top:1px solid var(--line)}
-.model-pick{display:flex;align-items:flex-start;gap:10px;flex:1;min-width:0;padding:0;border:0;background:transparent;text-align:left;font:13px var(--font-sans);color:var(--text);cursor:pointer}
-.model-pick:disabled{cursor:default}
-.model-dot{flex:none;width:14px;height:14px;margin-top:2px;box-sizing:border-box;border:1.5px solid var(--line-strong);border-radius:50%}
-.model[data-on] .model-dot{border:4px solid var(--primary)}
+/* Which models are here: Ready, Downloading, Not downloaded (Jakub, 20 Dec 18:36). */
+.pill{flex:none;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap;color:var(--muted);background:var(--raised)}
+.pill[data-state="ready"]{color:var(--ok);background:var(--ok-bg)}
+.pill[data-state="downloading"]{color:var(--primary);background:var(--primary-tint)}
 .model-text{display:flex;flex-direction:column;gap:2px;min-width:0}
 .model-name{display:flex;align-items:baseline;gap:8px;font-weight:500}
 .model-act{display:flex;flex:none;justify-content:flex-end;min-width:110px}
@@ -366,6 +366,9 @@ progress{accent-color:var(--primary);height:6px}
 .export-grid>.main{background:var(--surface);display:flex;flex-direction:column;min-width:0}
 .export-row{display:grid;grid-template-columns:28px minmax(0,1fr) 100px;align-items:center;height:40px;padding:0 12px;border-bottom:1px solid var(--line-soft);cursor:pointer}
 .export-mix{display:grid;grid-template-columns:110px minmax(0,1fr) 56px auto;align-items:center;gap:12px;height:44px;padding:0 12px;border-bottom:1px solid var(--line-soft)}
+/* One character per row, Mute at the right edge; a muted one is dimmed (DUB-56). */
+.export-voice{display:flex;align-items:center;justify-content:space-between;gap:12px;height:40px;padding:0 6px 0 12px;border-bottom:1px solid var(--line-soft)}
+.export-voice[data-muted]>span{color:var(--muted);text-decoration:line-through}
 .export-files,.export-side{background:var(--surface);display:flex;flex-direction:column;min-height:0}
 .export-side{overflow:auto}
 .export-grid>.export-stage{padding:0;background:#000;justify-content:center;align-items:center}

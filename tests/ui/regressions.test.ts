@@ -149,9 +149,9 @@ describe("Settings sections: title on the left, the fields under it on the right
     const { container } = render(createElement(App, { platform: d.platform }));
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     const sections = [...container.querySelectorAll("section.set-group")];
-    expect(sections.map((s) => s.querySelector("h2")?.textContent)).toEqual(["Profile", "Audio", "Appearance", "Storage", "Lines recognition", "Setup"]);
+    expect(sections.map((s) => s.querySelector("h2")?.textContent)).toEqual(["Profile", "Audio", "Appearance", "Storage", "Models", "Setup"]);
     expect(sections.map((s) => [...s.querySelectorAll(".set-fields > div > .ilb")].map((l) => l.textContent))).toEqual(
-      [["Name", "Computer ID"], ["Microphone"], ["Theme"], ["Projects folder"], ["Lines recognition model"], ["Setup wizard"]]);
+      [["Name", "Computer ID"], ["Microphone"], ["Theme"], ["Projects folder"], ["Speech processing models"], ["Setup wizard"]]);
     expect(container.querySelector(".set-table, .set-desc")).toBeNull();
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\.set-group\{[^}]*display:grid;grid-template-columns:\d+px/);
