@@ -21,7 +21,9 @@ Written failing first (the functions were there with `todo!()`, the UI wasn't), 
   messages.
 - `tests/ui/voice-split.test.tsx`: Export lists the characters with Mute / Unmute, starts from the saved choice, sends
   the muted ones; no slider once the voices are split, the slider without the models (and where to get them);
-  "Splitting voices from music", on Export and in a new project's row; Settings offers the voice split files still missing.
+  "Splitting voices from music", on Export and in a new project's row; Settings shows Voice split as its own model with its
+  size, its Download gets only it with the progress on its own row, it can be removed after asking; a project
+  can't be made until it's here.
 
 Written with their code (they need it to compile):
 

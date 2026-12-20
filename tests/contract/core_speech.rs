@@ -97,7 +97,7 @@ impl Speakers for Voices {
 }
 
 fn with_model(dir: &Path) {
-    for f in MODEL {
+    for f in MODEL.into_iter().chain(letsdubit_core::speech::SPLIT) {
         let p = dir.join(f.path);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, b"m").unwrap();

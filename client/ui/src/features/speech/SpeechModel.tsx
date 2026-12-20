@@ -1,9 +1,11 @@
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useEffect, useState } from "react";
 import { Icon } from "../../components/Icon";
-import type { SpeechModelInfo, SpeechModelState, SpeechPort } from "../../ports";
+import { VOICE_SPLIT, type SpeechModelInfo, type SpeechModelState, type SpeechPort } from "../../ports";
 
 const mb = (b: number) => `${Math.round(b / 1_000_000)} MB`;
+/** The voice split files as a model of their own (DUB-56). */
+const SPLIT: SpeechModelInfo = { id: VOICE_SPLIT, name: "Voice split", about: "Tells the voices from the music and from each other, so every character has their own. Every project needs it.", bytes: 0, ready: false, own: false };
 
 /**
  * The lines recognition model. In New project: the chosen one, with Download
@@ -32,7 +34,7 @@ export function SpeechModel({ speech, onReady, list, onError }: { speech: Speech
     try {
       if (!speech.running()) {
         setRun({ id, percent: 0 });
-        if (id !== state?.chosen) {
+        if (id !== VOICE_SPLIT && id !== state?.chosen) {
           await speech.choose(id);
           await reload();
         }
@@ -60,7 +62,7 @@ export function SpeechModel({ speech, onReady, list, onError }: { speech: Speech
   const progress = (
     <span style={{ display: "flex", alignItems: "center", gap: 8, flex: 1 }}>
       <span className="mono lbl" data-percent style={{ width: 40 }}>{run?.percent}%</span>
-      <progress max={100} value={run?.percent ?? 0} aria-label="Downloading the lines recognition model" style={{ flex: 1 }} />
+      <progress max={100} value={run?.percent ?? 0} aria-label={run?.id === VOICE_SPLIT ? "Downloading the voice split model" : "Downloading the lines recognition model"} style={{ flex: 1 }} />
       <button type="button" className="tp" aria-label="Stop the download" title="Stop" onClick={() => speech.stop()}><Icon name="close" /></button>
     </span>
   );
@@ -94,13 +96,8 @@ export function SpeechModel({ speech, onReady, list, onError }: { speech: Speech
               );
             })}
           </div>
-          {state.ready === false && chosen?.ready && !run && (
-            <span className="lbl">The voice files ({mb(state.bytes)}) are still needed.
-              <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => void download(chosen.id)}>Download</button></span>
-          )}
-          {/* Export keeps voices that talk over each other apart with these (DUB-56). */}
-          {state.ready && state.split > 0 && chosen && !run && (
-            <span className="lbl">The voice split files ({mb(state.split)}) are still needed to mute single voices.
+          {state.ready === false && chosen?.ready && state.bytes > state.split.left && !run && (
+            <span className="lbl">The voice files ({mb(state.bytes - state.split.left)}) are still needed.
               <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => void download(chosen.id)}>Download</button></span>
           )}
           {speech.addOwn && (
@@ -109,6 +106,23 @@ export function SpeechModel({ speech, onReady, list, onError }: { speech: Speech
               <span className="lbl">A Whisper model for whisper.cpp (.bin)</span>
             </span>
           )}
+          {/* Its own model with its own Download and Remove (Jakub, 20 Dec 17:55: "the model is not show, there is no
+              option to remove it, the progress went to current lines-recognition model"). */}
+          <span className="ilb" style={{ margin: "8px 0 0" }}>Voice split model</span>
+          <div className="models">
+            <div className="model" data-model={VOICE_SPLIT} data-busy={run?.id === VOICE_SPLIT || undefined}>
+              <span className="model-text" style={{ flex: 1 }}>
+                <span className="model-name">{SPLIT.name}<span className="lbl mono">{mb(state.split.bytes)}</span></span>
+                <span className="lbl">{SPLIT.about}</span>
+              </span>
+              <span className="model-act">
+                {run?.id === VOICE_SPLIT ? progress
+                  : state.split.left === 0
+                    ? <button type="button" className="btn" disabled={!!run} aria-label={`Remove ${SPLIT.name}`} onClick={() => setRemoving({ ...SPLIT, bytes: state.split.bytes })}><Icon name="trash" />Remove</button>
+                    : <button type="button" className="btn pri" disabled={!!run} aria-label={`Download ${SPLIT.name}`} onClick={() => void download(VOICE_SPLIT)}>Download</button>}
+              </span>
+            </div>
+          </div>
         </>
       ) : state.ready ? (
         <span className="lbl">{chosen?.name}, downloaded ({mb(state.bytes)})</span>
@@ -116,6 +130,7 @@ export function SpeechModel({ speech, onReady, list, onError }: { speech: Speech
         // No model yet: pick one from the list, then download it (Jakub, 16 Dec: "Do not suggest any models").
         <>
           <span className="lbl">Pick a model to find the lines with, then download it.</span>
+          {state.split.left > 0 && <span className="lbl">The voice split model ({mb(state.split.left)}) downloads with it: every project needs it.</span>}
           <div role="radiogroup" aria-label="Lines recognition model" className="models">
             {state.models.map((m) => (
               <div key={m.id} className="model" data-model={m.id} data-on={pick === m.id || undefined}>
@@ -140,7 +155,7 @@ export function SpeechModel({ speech, onReady, list, onError }: { speech: Speech
       {removing && (
         <ConfirmDialog title={`Remove ${removing.name}?`} yes="Remove model" no="Cancel"
           onYes={() => { const m = removing; setRemoving(null); void act(() => speech.remove(m.id)); }} onNo={() => setRemoving(null)}>
-          {`It frees ${mb(removing.bytes)}.${removing.id === state?.chosen ? " New projects can't find their lines until you download it again or pick another model." : ""}${removing.own ? " You can add the file again later." : ""}`}
+          {`It frees ${mb(removing.bytes)}.${removing.id === VOICE_SPLIT ? " New projects can't be made until you download it again." : removing.id === state?.chosen ? " New projects can't find their lines until you download it again or pick another model." : ""}${removing.own ? " You can add the file again later." : ""}`}
         </ConfirmDialog>
       )}
     </div>

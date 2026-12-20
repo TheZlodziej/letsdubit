@@ -182,7 +182,7 @@ const speech: SpeechPort = {
     const run = { id, percent: 0, listeners: new Set([progress]), done: Promise.resolve() };
     const ch = new Channel<number>();
     ch.onmessage = (p) => { run.percent = p; for (const l of run.listeners) l(p); };
-    run.done = invoke<void>("speech_model_download", { progress: ch }).finally(() => { modelDownload = null; });
+    run.done = invoke<void>("speech_model_download", { id, progress: ch }).finally(() => { modelDownload = null; });
     modelDownload = run;
     return run.done;
   },

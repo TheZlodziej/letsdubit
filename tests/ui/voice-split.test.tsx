@@ -1,6 +1,6 @@
 // DUB-56: Export mutes single characters, and has no level slider once the original voices are split from the music.
 import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ExportScreen } from "../../client/ui/src/features/export/ExportScreen";
 import { SpeechModel } from "../../client/ui/src/features/speech/SpeechModel";
 import { stepName } from "../../client/ui/src/features/speech/steps";
@@ -72,22 +72,65 @@ describe("Mute single voices (DUB-56)", () => {
   it("says on Export where to get the voice split files while they aren't here", async () => {
     open();
     await row("Vela");
-    expect(screen.getByText(/Download the voice split files in Settings/)).toBeTruthy();
+    expect(screen.getByText(/Download the voice split model in Settings/)).toBeTruthy();
   });
 
-  it("Settings offers the voice split files to people who already have a lines model", async () => {
-    const speech = new FakeSpeech();
-    speech.split = 262_200_482;
-    render(<SpeechModel speech={speech} list />);
-    const line = await screen.findByText(/The voice split files \(262 MB\) are still needed to mute single voices\./);
-    fireEvent.click(within(line).getByRole("button", { name: "Download" }));
-    await waitFor(() => expect(speech.downloads).toBe(1));
-  });
+  // Jakub, 20 Dec 17:55: "The settings tab looks terrible. Yes it is showing that i need to download something but
+  // the model is not show, there is no option to remove it, the progress went to current lines-recognition model."
+  const splitRow = async () => (await screen.findByText("Voice split", { selector: ".model-name" })).closest(".model") as HTMLElement;
 
-  it("Settings says nothing about them once they're here", async () => {
+  it("Settings shows the voice split model as a model of its own, with its size", async () => {
     render(<SpeechModel speech={new FakeSpeech()} list />);
-    await screen.findByRole("radiogroup");
+    const row = await splitRow();
+    expect(screen.getByText("Voice split model", { selector: ".ilb" })).toBeTruthy();
+    expect(within(row).getByText("262 MB")).toBeTruthy();
+    expect(row.getAttribute("data-model")).toBe("voice-split");
+    // Not one of the lines recognition models to pick from.
+    expect(within(screen.getByRole("radiogroup", { name: "Lines recognition model" })).queryByText("Voice split")).toBeNull();
     expect(screen.queryByText(/voice split files/)).toBeNull();
+  });
+
+  it("its Download gets only it, and the progress is on its own row, not the lines model's", async () => {
+    const speech = new FakeSpeech();
+    speech.split.left = speech.split.bytes;
+    render(<SpeechModel speech={speech} list />);
+    const row = await splitRow();
+    fireEvent.click(within(row).getByRole("button", { name: "Download Voice split" }));
+    await waitFor(() => expect(speech.running()?.id).toBe("voice-split"));
+    expect(speech.chose).toEqual([]);
+    act(() => speech.step(30));
+    expect((within(row).getByRole("progressbar", { name: "Downloading the voice split model" }) as HTMLProgressElement).value).toBe(30);
+    const lines = screen.getByRole("radiogroup", { name: "Lines recognition model" });
+    expect(within(lines).queryByRole("progressbar")).toBeNull();
+    await act(async () => speech.finish());
+    expect(await within(await splitRow()).findByRole("button", { name: "Remove Voice split" })).toBeTruthy();
+  });
+
+  it("it can be removed, after asking", async () => {
+    const speech = new FakeSpeech();
+    render(<SpeechModel speech={speech} list />);
+    fireEvent.click(within(await splitRow()).getByRole("button", { name: "Remove Voice split" }));
+    const ask = screen.getByRole("alertdialog", { name: "Remove Voice split?" });
+    expect(within(ask).getByText(/It frees 262 MB\. New projects can't be made until you download it again\./)).toBeTruthy();
+    fireEvent.click(within(ask).getByRole("button", { name: "Remove model" }));
+    await waitFor(() => expect(speech.removed).toEqual(["voice-split"]));
+    expect(await within(await splitRow()).findByRole("button", { name: "Download Voice split" })).toBeTruthy();
+  });
+
+  // Jakub, 20 Dec 17:55: "It should also be required to download it and it shouldn't be optional (as well as lines
+  // recognition) when first creating project/opening an app."
+  it("a project can't be made until the voice split model is here, and New project downloads it", async () => {
+    const speech = new FakeSpeech();
+    speech.split.left = speech.split.bytes;
+    expect((await speech.model()).ready).toBe(false);
+    let ready = false;
+    render(<SpeechModel speech={speech} onReady={() => { ready = true; }} />);
+    expect(await screen.findByText(/The voice split model \(262 MB\) downloads with it: every project needs it\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Download Whisper Large v3 Turbo" }));
+    await waitFor(() => expect(speech.downloads).toBe(1));
+    await act(async () => speech.finish());
+    await waitFor(() => expect(ready).toBe(true));
+    expect((await speech.model()).ready).toBe(true);
   });
 
   // Jakub, 20 Dec 17:36: "Can we not split them on project creation".

@@ -268,8 +268,8 @@ export class FakeSpeech implements SpeechPort {
   /** No model here and none picked (Jakub, 16 Dec: none is picked for you). */
   none() { this.chosen = null; for (const m of this.list) m.ready = false; }
   bytes = 610_596_618;
-  /** What is left of the voice split files (DUB-56). */
-  split = 0;
+  /** The voice split files (DUB-56): `left` is what isn't downloaded yet. */
+  split = { bytes: 262_200_482, left: 0 };
   chose: string[] = [];
   async choose(id: string) { this.chose.push(id); this.chosen = id; }
   /** What Add a model file picks: null cancels. */
@@ -284,12 +284,12 @@ export class FakeSpeech implements SpeechPort {
   downloads = 0;
   stopped = 0;
   private run: { done: () => void; fail: (e: unknown) => void; progress: Set<(p: number) => void>; percent: number; id: string; promise: Promise<void> } | null = null;
-  async model() { return { ready: this.ready, bytes: this.bytes, split: this.split, chosen: this.chosen, models: this.list.map((m) => ({ ...m })) }; }
+  async model() { return { ready: this.ready && this.split.left === 0, bytes: this.bytes, split: { ...this.split }, chosen: this.chosen, models: this.list.map((m) => ({ ...m })) }; }
   download(id: string, progress: (p: number) => void) {
     if (this.run) { this.run.progress.add(progress); return this.run.promise; }
     this.downloads++;
     let done = () => {}, fail: (e: unknown) => void = () => {};
-    const promise = new Promise<void>((res, rej) => { done = () => { this.ready = true; res(); }; fail = rej; });
+    const promise = new Promise<void>((res, rej) => { done = () => { if (id !== "voice-split") this.ready = true; this.split.left = 0; res(); }; fail = rej; });
     this.run = { done, fail, progress: new Set([progress]), percent: 0, id, promise };
     return promise;
   }
@@ -301,6 +301,7 @@ export class FakeSpeech implements SpeechPort {
   removed: string[] = [];
   async remove(id: string) {
     this.removed.push(id);
+    if (id === "voice-split") { this.split.left = this.split.bytes; return; }
     const m = this.list.find((x) => x.id === id)!;
     if (m.own) this.list = this.list.filter((x) => x !== m);
     else m.ready = false;

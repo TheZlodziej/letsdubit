@@ -37,7 +37,9 @@ Decisions made without asking:
   again in the background each time the lines are saved or the video is cut (`export::queue_voices`, one at a time, behind
   the same lock as Export and cutting the video). Record and Progress still show Original voice as before.
 - Character ids stay as they are (`v1`, or a generated id): they're already apart from the name, so nothing to migrate.
-- The split files download with the chosen lines model (Settings shows what's left), not as a row of their own.
+- Changed (Jakub, 20 Dec 17:55): the voice split files are a model of their own in Settings (Download, progress,
+  Remove) and required: `speech::ready` needs them, so New project waits for them. A lines model's Download still
+  gets everything missing.
 - Mute works without the split files too: the original is silent over that character's speech, music included.
 - Where two voices can't be told apart, both lines' takes get the stretch at half level, so nothing is lost while
   both stay; muting or dubbing one of them leaves the other half as loud there.

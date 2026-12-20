@@ -36,7 +36,7 @@ use letsdubit_profile_file::ProfileFile;
 use letsdubit_protocol::Device;
 use letsdubit_relay_ws::WsConnector;
 use letsdubit_runtime::{channel, run, Handle};
-use letsdubit_core::speech::{add_own, choose, chosen, download_model, find_and_save, missing, model_bytes, models, ready, remove_model, segmentation_model, split_bytes, voice_model, whisper_model, DetectError, Hints, Step};
+use letsdubit_core::speech::{add_own, choose, chosen, download_model, find_and_save, missing, model_bytes, models, ready, remove_model, remove_split, download_split, segmentation_model, split_bytes, split_total, voice_model, SPLIT_ID, whisper_model, DetectError, Hints, Step};
 use letsdubit_http_download::Http;
 use letsdubit_sherpa::Diarization;
 use letsdubit_whisper::Whisper;
@@ -1097,13 +1097,19 @@ struct SpeechModelInfoDto {
 }
 
 #[derive(serde::Serialize)]
+struct SplitDto {
+    bytes: u64,
+    left: u64,
+}
+
+#[derive(serde::Serialize)]
 struct SpeechModelDto {
     /// The chosen model and the voice files are here.
     ready: bool,
     /// What is left to download, or the whole model once it's here.
     bytes: u64,
-    /// What is left to download of the voice split files (DUB-56).
-    split: u64,
+    /// The voice split files (DUB-56): their size and what is left to download.
+    split: SplitDto,
     chosen: Option<String>,
     models: Vec<SpeechModelInfoDto>,
 }
@@ -1111,12 +1117,10 @@ struct SpeechModelDto {
 #[tauri::command]
 fn speech_model(state: State<AppState>) -> SpeechModelDto {
     let dir = state.models();
-    let split = split_bytes(&dir);
-    // The voice split files have their own line: Export uses them, finding lines doesn't.
-    let left: u64 = missing(&dir).iter().map(|f| f.bytes).sum::<u64>() - split;
+    let left: u64 = missing(&dir).iter().map(|f| f.bytes).sum();
     SpeechModelDto {
         ready: ready(&dir),
-        split,
+        split: SplitDto { bytes: split_total(), left: split_bytes(&dir) },
         bytes: if left == 0 { model_bytes(&dir) } else { left },
         chosen: chosen(&dir),
         // None picked yet: Settings and New project list them to pick from.
@@ -1150,7 +1154,7 @@ async fn speech_model_add(state: State<'_, AppState>, path: String) -> Result<()
 }
 
 #[tauri::command]
-async fn speech_model_download(state: State<'_, AppState>, progress: Channel<u8>) -> Result<(), String> {
+async fn speech_model_download(state: State<'_, AppState>, id: Option<String>, progress: Channel<u8>) -> Result<(), String> {
     let (dir, stop, running) = (state.models(), state.speech_stop.clone(), state.speech_downloading.clone());
     if running.swap(true, Ordering::SeqCst) {
         return Err("The model is already downloading".into());
@@ -1158,10 +1162,12 @@ async fn speech_model_download(state: State<'_, AppState>, progress: Channel<u8>
     stop.store(false, Ordering::Relaxed);
     let done = tauri::async_runtime::spawn_blocking(move || {
         std::fs::create_dir_all(&dir)?;
-        download_model(&Http, &dir, &mut |n| {
+        let mut progress = |n| {
             let _ = progress.send(n);
             !stop.load(Ordering::Relaxed)
-        })
+        };
+        // The voice split files' own Download gets only them; a model's gets everything still missing.
+        if id.as_deref() == Some(SPLIT_ID) { download_split(&Http, &dir, &mut progress) } else { download_model(&Http, &dir, &mut progress) }
     })
     .await;
     running.store(false, Ordering::SeqCst);
@@ -1188,7 +1194,8 @@ fn speech_model_remove(state: State<AppState>, id: String) -> Result<(), String>
     if !state.importing.lock().unwrap().is_empty() {
         return Err("Wait until the projects being made are ready".into());
     }
-    remove_model(&state.models(), &id).map_err(|e| format!("Can't remove the model: {e}"))
+    let dir = state.models();
+    if id == SPLIT_ID { remove_split(&dir) } else { remove_model(&dir, &id) }.map_err(|e| format!("Can't remove the model: {e}"))
 }
 
 #[tauri::command]

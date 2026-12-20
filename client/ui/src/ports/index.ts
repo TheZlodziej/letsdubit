@@ -443,13 +443,17 @@ export interface SpeechModelInfo {
   own: boolean;
 }
 
+/** The voice split files, where download(), running() and remove() take a model id. */
+export const VOICE_SPLIT = "voice-split";
+
 export interface SpeechModelState {
   /** The chosen model can be used (its files and the voice files are here). */
   ready: boolean;
   /** What is left to download, or the whole model once it's here. */
   bytes: number;
-  /** What is left to download of the voice split files Export uses (DUB-56); 0 once they're here. */
-  split: number;
+  /** The voice split files (DUB-56), which every project needs: their size and what is left to download (0 once
+   *  they're here). They download with a model, or on their own as `VOICE_SPLIT`. */
+  split: { bytes: number; left: number };
   /** Null until one is picked or downloaded: none is picked for you. */
   chosen: string | null;
   models: SpeechModelInfo[];
