@@ -476,7 +476,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
             {who && <span className="rec-who"><span aria-hidden="true" className="rec-who-dot" />{who.name}</span>}
             {line && <span className="stage-subs"><span className="stage-sub">{line.text}</span></span>}
           </div>
-          <Splitter label="Resize video" axis="y" sign={-1} value={tracksH} min={120} max={400} onChange={setTracksH} />
+          <Splitter label="Resize video" axis="y" sign={-1} value={tracksH} min={178} max={400} onChange={setTracksH} />
           <div className="rec-under" style={{ height: tracksH }}>
           {takeUrl && <audio ref={takeEl} data-take src={takeUrl} preload="auto" />}
           <section aria-label="Tracks" className="rec-tracks">

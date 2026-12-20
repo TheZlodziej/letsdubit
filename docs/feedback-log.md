@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 20 Dec 04:28: scrollbars on the Record screen's tracks (DUB-26)
+
+- "this scrollbars should not appear": the playhead at the right end stuck out by 1 px, so a scrollbar came up below, and it took the room that then brought up the one on the side. The tracks never scroll now, and the video splitter stops where they still fit. Test: record-feedback.test.tsx.
+
 ## 20 Dec 03:37: the in-app update installs nothing (DUB-37)
 
 - "now the update downloaded and crashed": the app closes for its installer, and Windows then ended the installer too, as the app ends everything it started when it closes (so FFmpeg never stays running). The installer may outlive it now; FFmpeg still ends. Versions up to 0.1.38 can't update themselves and need the setup file from the release page once. Tests: ffmpeg lib.rs `an_updates_installer_outlives_the_app_and_the_rest_does_not`, desktop-updates.test.ts.

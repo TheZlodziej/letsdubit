@@ -261,7 +261,7 @@ progress{accent-color:var(--primary);height:6px}
 .rec-stage{flex:1 1 auto;min-height:200px}
 .rec-stage video{cursor:default}
 /* DUB-26: splitters, the character you record, your take as a waveform. */
-.rec-under{flex-shrink:0;min-height:0;display:flex;flex-direction:column;overflow-y:auto}
+.rec-under{flex-shrink:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .rec-under>.rec-tracks{flex:1}
 .rec-who{position:absolute;top:12px;right:12px;display:inline-flex;align-items:center;gap:6px;background:rgba(5,7,10,.6);color:#FFFFFF;font:500 13px var(--font-sans);padding:4px 10px;border-radius:3px}
 .rec-who-dot{width:8px;height:8px;border-radius:50%;background:var(--primary)}
