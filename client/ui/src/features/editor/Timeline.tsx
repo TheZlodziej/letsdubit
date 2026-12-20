@@ -29,6 +29,8 @@ export interface TimelineActions {
   seek: (ms: number) => void;
   /** Picks a line; `stay` keeps the playhead where it is (a right-click, B25). */
   select: (l: Line, stay?: boolean) => void;
+  /** Ctrl+click (⌘ on a Mac) ticks a line, Shift+click the lines up to it, as in the list (DUB-53). */
+  tick?: (l: Line, range: boolean) => void;
   /** A change made by dragging; `f` gets the latest script. Changes with the same `key` undo as one. */
   change: (f: (s: Script) => Script, key?: string) => void;
   addAt: (character: string | null, ms: number) => void;
@@ -54,8 +56,10 @@ export interface TimelineActions {
  * move it (up or down to another character), or its edges to change In and Out;
  * right-click for more. Ctrl + wheel zooms.
  */
-export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cuts = [] }: {
+export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], waveform, act, cuts = [] }: {
   script: Script; lengthMs: number; timeMs: number; selected: string | null; waveform: Uint8Array | null; act: TimelineActions;
+  /** Lines ticked in the list, shown ticked here too. */
+  ticked?: string[];
   /** Parts marked to cut out (playback time); they're made when the project is saved. */
   cuts?: [number, number][];
 }) {
@@ -155,6 +159,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
   const down = (e: React.PointerEvent<HTMLButtonElement>, l: Line, lane: number) => {
     if (e.button !== 0) return;
     e.stopPropagation();
+    if (act.tick && (e.ctrlKey || e.metaKey || e.shiftKey)) return act.tick(l, !e.ctrlKey && !e.metaKey);
     setTop(l.id);
     const r = e.currentTarget.getBoundingClientRect();
     const at = e.clientX - r.left;
@@ -399,7 +404,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
                   onDoubleClick={(e) => act.addAt(lane.id, msAt(e.clientX, e.currentTarget))}
                   onContextMenu={(e) => laneMenu(e, lane)}>
                   {script.lines.filter((l) => l.character === lane.id).map((l) => (
-                    <button key={l.id} type="button" className="tl-block" aria-pressed={l.id === selected}
+                    <button key={l.id} type="button" className="tl-block" aria-pressed={l.id === selected} data-ticked={ticked.includes(l.id) || undefined}
                       // The picked or last pressed line is drawn over one it overlaps, so its edges can be grabbed (B24).
                       data-top={l.id === selected || l.id === top || undefined}
                       aria-label={`Line at ${clock(l.startMs)}${l.text ? `: ${l.text}` : ""}`}
