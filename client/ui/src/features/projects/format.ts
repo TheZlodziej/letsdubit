@@ -7,22 +7,6 @@ export function length(ms: number | null): string {
   return h ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** "Just now", "5 min ago", "Today", "Yesterday", "Dec 2", "Nov 28, 2025". */
-export function edited(at: number, now = Date.now()): string {
-  const ago = now - at;
-  if (ago < 60_000) return "Just now";
-  if (ago < 3_600_000) return `${Math.floor(ago / 60_000)} min ago`;
-  const day = (t: number) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
-  const days = Math.round((day(now) - day(at)) / 86_400_000);
-  if (days === 0) return "Today";
-  if (days === 1) return "Yesterday";
-  const d = new Date(at);
-  const md = `${MONTHS[d.getMonth()]} ${d.getDate()}`;
-  return d.getFullYear() === new Date(now).getFullYear() ? md : `${md}, ${d.getFullYear()}`;
-}
-
 /** The longest project name (as the core checks it). */
 export const NAME_MAX = 80;
 
@@ -33,10 +17,21 @@ export function fitName(raw: string): string {
   return chars.length <= NAME_MAX ? one : `${chars.slice(0, NAME_MAX - 1).join("").trimEnd()}…`;
 }
 
-/** When a dubbed video was saved: "17 Dec 2026, 15:07" (Jakub, 17 Dec 15:17). */
-export function savedAt(at: number): string {
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** When a project was edited or a video saved: "17 Dec 2026, 15:07" in both tables (Jakub, 17 Dec 15:17; DUB-51). */
+export function dateTime(at: number): string {
   const d = new Date(at);
-  const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()];
   const two = (n: number) => String(n).padStart(2, "0");
-  return `${d.getDate()} ${month} ${d.getFullYear()}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+/** Disk space as File Explorer shows it (1 KB = 1024 B): "512 B", "3.4 MB", "340 MB"; "" when not known (DUB-51). */
+export function size(bytes: number | null | undefined): string {
+  if (bytes == null) return "";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let n = bytes, i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+  const shown = i === 0 || n >= 10 ? String(Math.round(n)) : n.toFixed(1).replace(/\.0$/, "");
+  return `${shown} ${units[i]}`;
 }

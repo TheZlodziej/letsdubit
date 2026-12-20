@@ -5,11 +5,11 @@ import { Menu, type MenuItem } from "../../components/Menu";
 import { NameDialog } from "../../components/NameDialog";
 import { shortPath } from "../../components/shortPath";
 import type { DubbedVideo, VideosPort } from "../../ports";
-import { length, savedAt } from "../projects/format";
+import { dateTime, length, size } from "../projects/format";
 
-const COLS = "minmax(0, 2.4fr) minmax(0, 1.6fr) 80px 150px 80px";
+const COLS = "minmax(0, 2.4fr) minmax(0, 1.6fr) 64px 72px 128px 80px";
 
-/** H1 Dubbed videos: what you exported on this computer, newest first (DUB-29). */
+/** H1 Library (was Dubbed videos, DUB-51): what you exported on this computer, newest first (DUB-29). */
 export function VideosView({ videos }: { videos?: VideosPort }) {
   const [rows, setRows] = useState<DubbedVideo[] | null>(null);
   const [asked, setAsked] = useState<DubbedVideo | null>(null);
@@ -18,12 +18,13 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
   const [renaming, setRenaming] = useState<DubbedVideo | null>(null);
   const q = query.trim().toLowerCase();
   const shown = (rows ?? []).filter((v) => !q || v.project.toLowerCase().includes(q) || v.voices.some((x) => x.toLowerCase().includes(q)));
-  // Show in folder and Delete, by right-click or ⋯ (Jakub, 17 Dec 16:06).
   const [menu, setMenu] = useState<{ v: DubbedVideo; x: number; y: number } | null>(null);
+  // By right-click or ⋯ (Jakub, 17 Dec 16:06). Rename first and Reveal in File Explorer, named as in Projects, last
+  // (Jakub, 20 Dec 13:54).
   const items = (v: DubbedVideo): MenuItem[] => [
-    { label: "Show in folder", icon: "folder", onSelect: () => videos?.show(v.video ?? v.folder) },
     { label: "Rename", icon: "rename", onSelect: () => setRenaming(v) },
     { label: "Delete", icon: "trash", onSelect: () => setAsked(v), danger: true },
+    { label: "Reveal in File Explorer", icon: "folder", onSelect: () => videos?.show(v.video ?? v.folder) },
   ];
   const [problem, setProblem] = useState("");
   // For good: its folder and everything in it (Jakub, 17 Dec 15:49).
@@ -44,16 +45,16 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
   }, [videos]);
   return (
     <>
-      <h1 className="phd">Dubbed videos</h1>
+      <h1 className="phd">Library</h1>
       <div className="toolbar">
         <div style={{ position: "relative", width: 260 }}>
           <span style={{ position: "absolute", left: 8, top: 7, color: "var(--muted)" }}><Icon name="search" /></span>
-          <input className="fld" type="search" aria-label="Search dubbed videos" placeholder="Search" style={{ paddingLeft: 30 }}
+          <input className="fld" type="search" aria-label="Search library" placeholder="Search" style={{ paddingLeft: 30 }}
             value={query} onChange={(e) => setQuery(e.target.value)} disabled={!rows?.length} />
         </div>
       </div>
       <div className="th" style={{ gridTemplateColumns: COLS }}>
-        <span>Name</span><span>Cast</span><span className="c-mid">Length</span><span className="c-mid">Saved</span><span />
+        <span>Name</span><span>Cast</span><span className="c-mid">Length</span><span className="c-num">Size</span><span className="c-mid">Saved</span><span />
       </div>
       {rows && rows.length === 0 && (
         <div className="empty">
@@ -62,17 +63,18 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
         </div>
       )}
       {rows && rows.length > 0 && (
-        <div role="table" aria-label="Dubbed videos" className="tbl">
+        <div role="table" aria-label="Library" className="tbl">
           {shown.map((v) => (
             <div key={`${v.folder}-${v.dubbedMs}`} role="row" className="tr" style={{ gridTemplateColumns: COLS }}
               onContextMenu={(e) => { e.preventDefault(); setMenu({ v, x: e.clientX, y: e.clientY }); }}>
               <span role="cell" style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                 <Picture url={v.pictureUrl ?? null} />
-                <span className="ed-cut" style={{ fontWeight: 500 }}>{v.project}</span>
+                <span className="ed-cut" data-name title={v.project} style={{ fontWeight: 500 }}>{v.project}</span>
               </span>
-              <span role="cell" className="ed-cut" style={{ color: "var(--text-2)" }}>{v.voices.join("; ")}</span>
+              <span role="cell" className="ed-cut" title={v.voices.join("; ")} style={{ color: "var(--text-2)" }}>{v.voices.join("; ")}</span>
               <span role="cell" className="mono c-mid">{length(v.lengthMs)}</span>
-              <span role="cell" className="c-mid" style={{ color: "var(--text-2)" }}>{savedAt(v.dubbedMs)}</span>
+              <span role="cell" className="mono c-num" style={{ color: "var(--text-2)" }}>{size(v.sizeBytes)}</span>
+              <span role="cell" className="c-mid" style={{ color: "var(--text-2)" }}>{dateTime(v.dubbedMs)}</span>
               <span role="cell" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6 }}>
                 <button type="button" className="tp" aria-label={`Delete ${v.project}`} title="Delete" onClick={() => setAsked(v)}><Icon name="trash" /></button>
                 <button type="button" className="tp" aria-label={`More for ${v.project}`} aria-haspopup="menu" title="More"

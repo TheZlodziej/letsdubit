@@ -193,14 +193,14 @@ describe("Back and Forward through every screen (Jakub, 17 Dec 02:08)", () => {
     // Projects, the editor, Dubbed videos, Play (Host and Join are cards there since DUB-36), Local server, Settings.
     const steps: [string, () => Promise<unknown>, () => void][] = [
       ["editor", () => screen.findByLabelText("Pilot video"), () => fireEvent.click(screen.getByRole("button", { name: "Edit Pilot" }))],
-      ["Dubbed videos", () => h1("Dubbed videos"), () => fireEvent.click(screen.getByRole("link", { name: "Dubbed videos" }))],
+      ["Library", () => h1("Library"), () => fireEvent.click(screen.getByRole("link", { name: "Library" }))],
       ["Play", () => h1("Play"), () => fireEvent.click(screen.getByRole("link", { name: "Play" }))],
       ["Local server", () => h1("Local server"), () => fireEvent.click(screen.getByRole("link", { name: "Local server" }))],
       ["Settings", () => h1("Settings"), () => fireEvent.click(screen.getByRole("link", { name: "Settings" }))],
     ];
     await screen.findByRole("button", { name: "Edit Pilot" });
     for (const [, shown, open] of steps) { open(); await shown(); }
-    const names = ["Projects", "Pilot", "Dubbed videos", "Play", "Local server"];
+    const names = ["Projects", "Pilot", "Library", "Play", "Local server"];
     // Back from Settings to Projects, one screen at a time, each saying where it goes.
     for (let i = steps.length - 1; i >= 0; i--) {
       await waitFor(() => expect(back().title).toBe(`Back to ${names[i]}`));

@@ -249,6 +249,8 @@ export interface Project {
   error?: string | null;
   /** The parts of the whole video kept, when it was cut (DUB-17); missing = all of it. */
   clip?: Clip | null;
+  /** Disk space its folder takes; null or missing when not known (DUB-51). */
+  sizeBytes?: number | null;
 }
 
 /** Parts of the whole video ([from, to] in ms of it), played one after another. */
@@ -497,6 +499,8 @@ export interface DubbedVideo {
   dubbedMs: number;
   /** A picture of it, to show; none for videos saved before 17 Dec. */
   pictureUrl?: string | null;
+  /** Disk space its export folder takes; null or missing when not known (DUB-51). */
+  sizeBytes?: number | null;
 }
 
 export interface VideosPort {

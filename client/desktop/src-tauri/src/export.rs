@@ -295,9 +295,23 @@ pub fn videos_remove(state: State<AppState>, folder: String) -> Result<(), Strin
     forget(&state.data, &folder).map_err(|e| format!("Couldn't delete it: {e}"))
 }
 
+/// A dubbed video as the list shows it: with the disk space its export folder takes (DUB-51), read each time and not
+/// kept in `videos.json`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListedVideo {
+    #[serde(flatten)]
+    video: Video,
+    size_bytes: u64,
+}
+
+fn with_sizes(all: Vec<Video>) -> Vec<ListedVideo> {
+    all.into_iter().map(|v| ListedVideo { size_bytes: letsdubit_project_folder::folder_size(Path::new(&v.folder)), video: v }).collect()
+}
+
 #[tauri::command]
-pub fn videos_list(state: State<AppState>) -> Vec<Video> {
-    listed(&state.data)
+pub fn videos_list(state: State<AppState>) -> Vec<ListedVideo> {
+    with_sizes(listed(&state.data))
 }
 
 #[tauri::command]
@@ -445,6 +459,18 @@ mod tests {
 
     fn video(folder: &Path, project: &str, at: u64) -> Video {
         Video { folder: folder.display().to_string(), video: None, project: project.into(), voices: vec!["Vela, Ola".into()], length_ms: 1000, dubbed_ms: at, picture: None }
+    }
+
+    #[test]
+    fn the_list_says_how_much_space_each_export_folder_takes() {
+        let folder = std::env::temp_dir().join(format!("letsdubit-size-{}", now_ms()));
+        std::fs::create_dir_all(folder.join("voices")).unwrap();
+        std::fs::write(folder.join("Pilot (dubbed).mp4"), vec![0u8; 2000]).unwrap();
+        std::fs::write(folder.join("voices").join("Vela.wav"), vec![0u8; 48]).unwrap();
+        let json = serde_json::to_value(with_sizes(vec![video(&folder, "Pilot", 5)])).unwrap();
+        assert_eq!(json[0]["sizeBytes"], 2048);
+        assert_eq!(json[0]["project"], "Pilot");
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

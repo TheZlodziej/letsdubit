@@ -7,7 +7,7 @@ import { Notices, SavedTo, errorItems } from "../../components/Notices";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { ClipboardPort, PickerPort, Project, ProjectsPort, SpeechPort } from "../../ports";
 import { stepName } from "../speech/steps";
-import { edited, length } from "./format";
+import { dateTime, length, size } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
 
 // The name keeps room for a few words when the window is narrow (DUB-18: names vanished).
@@ -15,8 +15,9 @@ import { NewProjectDialog } from "./NewProjectDialog";
 const NAME_WIDTH = "letsdubit.projects.nameWidth";
 const NAME_MIN = 160, NAME_MAX = 900;
 const savedName = () => { const n = Number(localStorage.getItem(NAME_WIDTH)); return n >= NAME_MIN && n <= NAME_MAX ? n : null; };
-const cols = (name: number | null) => ({ gridTemplateColumns: `${name ? `minmax(160px, ${name}px)` : "minmax(160px, 2.4fr)"} 100px 60px 80px 100px ${name ? "minmax(200px, 1fr)" : "200px"}`, columnGap: 12 });
+export const cols = (name: number | null) => ({ gridTemplateColumns: `${name ? `minmax(160px, ${name}px)` : "minmax(160px, 2.4fr)"} 80px 48px 64px 72px 128px ${name ? "minmax(102px, 1fr)" : "102px"}`, columnGap: 12 });
 export const COLS = cols(null);
+// Size and the full date (DUB-51) fit the 960 px window: the fixed columns are as narrow as what they hold.
 // Numbers sit right, words left, the length in the middle (Jakub, 17 Dec 15:11).
 
 function NameResize({ value, onChange }: { value: number | null; onChange: (v: number) => void }) {
@@ -62,14 +63,16 @@ const busy = (p: Project) => p.state === "downloading" || p.state === "copying" 
 export function menuItems(p: Project, a: ProjectActions, stopping = false): MenuItem[] {
   const ready = p.state === "ready";
   const copying = busy(p);
+  // Always Edit, Rename, then the rest, then Reveal in File Explorer last (Jakub, 20 Dec 13:54).
   return [
-    ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p) }, { label: "Host party", icon: "users" as const, onSelect: () => a.host(p) }] : []),
+    ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p) }] : []),
+    { label: "Rename", icon: "rename", onSelect: () => a.rename(p), disabled: copying },
+    ...(ready ? [{ label: "Host party", icon: "users" as const, onSelect: () => a.host(p) }] : []),
     ...(p.state === "unfinished" ? [{ label: "Try again", icon: "redo" as const, onSelect: () => a.retry(p) }] : []),
     ...(stoppable(p) ? [{ label: stopping ? "Stopping…" : "Stop", icon: "close" as const, onSelect: () => a.stop(p), disabled: stopping }] : []),
-    { label: "Rename", icon: "rename", onSelect: () => a.rename(p), disabled: copying },
     ...(ready && a.exportFile ? [{ label: "Export project", icon: "upload" as const, onSelect: () => a.exportFile!(p) }] : []),
-    { label: "Reveal in File Explorer", icon: "folder", onSelect: () => a.reveal(p) },
     { label: "Delete", icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
+    { label: "Reveal in File Explorer", icon: "folder", onSelect: () => a.reveal(p) },
   ];
 }
 
@@ -190,7 +193,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
       </div>
       <div className="th" style={grid}>
         <span style={{ position: "relative" }}>Name<NameResize value={nameWidth} onChange={setNameWidth} /></span>
-        <span className="c-num">Characters</span><span className="c-num">Lines</span><span className="c-mid">Length</span><span className="c-mid">Edited</span><span />
+        <span className="c-num">Characters</span><span className="c-num">Lines</span><span className="c-mid">Length</span><span className="c-num">Size</span><span className="c-mid">Edited</span><span />
       </div>
       <div style={{ flex: 1, overflow: "auto" }}>
         {rows !== null && rows.length === 0 && (
@@ -271,16 +274,17 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS }: { p: Pro
       <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
         <Thumb p={p} projects={projects} />
         <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-          <span data-name style={{ fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</span>
+          <span data-name title={p.name} style={{ fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</span>
           {note && <span style={{ fontSize: 12, color: note[1] }}>{note[0]}</span>}
         </span>
       </span>
       <span className="mono c-num" data-count="characters" style={{ color: "var(--text-2)" }}>{p.characters ?? ""}</span>
       <span className="mono c-num" data-count="lines" style={{ color: "var(--text-2)" }}>{p.lines ?? ""}</span>
       <span className="mono c-mid" style={{ color: "var(--text-2)" }}>{length(p.lengthMs)}</span>
-      {!copying && <span className="c-mid" style={{ color: "var(--muted)" }}>{edited(p.editedMs)}</span>}
+      <span className="mono c-num" data-size style={{ color: "var(--text-2)" }}>{size(p.sizeBytes)}</span>
+      {!copying && <span className="c-mid" style={{ color: "var(--muted)" }}>{dateTime(p.editedMs)}</span>}
       {/* While it's worked on, the progress takes the Edited column too, so the buttons keep their size (Jakub, 17 Dec 14:57). */}
-      <span style={{ display: "flex", gap: 6, justifyContent: "flex-end", alignItems: "center", gridColumn: copying ? "5 / 7" : undefined }}>
+      <span style={{ display: "flex", gap: 6, justifyContent: "flex-end", alignItems: "center", gridColumn: copying ? "6 / 8" : undefined }}>
         {p.state === "ready" && (
           <button type="button" className="tp" aria-label={`Edit ${p.name}`} title="Edit" onClick={() => a.edit(p)}><Icon name="edit" /></button>
         )}

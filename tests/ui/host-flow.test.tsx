@@ -22,7 +22,7 @@ describe("Home (H1)", () => {
   it("lists Play, the library and settings in the sidebar", async () => {
     render(<App platform={desktop().platform} />);
     const nav = await screen.findByRole("navigation", { name: "App" });
-    for (const label of ["Play", "Projects", "Dubbed videos", "Settings"]) {
+    for (const label of ["Play", "Projects", "Library", "Settings"]) {
       expect(nav.querySelector(`[aria-label="${label}"]`), label).toBeTruthy();
     }
   });

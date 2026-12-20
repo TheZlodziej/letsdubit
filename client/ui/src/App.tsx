@@ -34,7 +34,7 @@ const SCHEME: Record<Theme, string> = { system: "light dark", light: "light", da
 /** The lobby's title: its code, or its host's name when there is no code to show (a local party; Jakub, 19 Dec 21:24). */
 const lobbyTitle = (code: string | null, host: string | null) => (code ? `Lobby ${code}` : host ? `${host}’s lobby` : "Lobby");
 
-const PLACE_NAMES: Partial<Record<Place, string>> = { projects: "Projects", videos: "Dubbed videos", lobby: "Lobby", play: "Play", record: "Dub alone", server: "Local server" };
+const PLACE_NAMES: Partial<Record<Place, string>> = { projects: "Projects", videos: "Library", lobby: "Lobby", play: "Play", record: "Dub alone", server: "Local server" };
 
 const isLive = (s: string) => s === "joined" || s === "reconnecting";
 const inSession = (s: string | undefined) => s === "connecting" || s === "open" || s === "joined" || s === "reconnecting";
@@ -430,7 +430,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
 
 /** What Back's hover calls the view it goes to (DUB-28). */
 function backName(p: Place, party: boolean): string {
-  const names: Record<Place, string> = { play: "Play", projects: "Projects", videos: "Dubbed videos", lobby: party ? "Lobby" : "Play", server: "Local server", settings: "Settings", record: party ? "Progress" : "Record", dub: "Record", result: "Result" };
+  const names: Record<Place, string> = { play: "Play", projects: "Projects", videos: "Library", lobby: party ? "Lobby" : "Play", server: "Local server", settings: "Settings", record: party ? "Progress" : "Record", dub: "Record", result: "Result" };
   return names[p];
 }
 

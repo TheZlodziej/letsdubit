@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
-import { edited, length } from "../../client/ui/src/features/projects/format";
+import { dateTime, length } from "../../client/ui/src/features/projects/format";
 import { desktop, FakeMic, FakeTakes } from "./fakes/platform";
 import type { Project } from "../../client/ui/src/ports";
 import { choose, optionsOf } from "./fakes/select";
@@ -48,10 +48,12 @@ describe("Projects tab (DUB-6)", () => {
     const d = await projects();
     await newProject();
     await screen.findByText("space-pirates-ep4");
-    act(() => void d.projects.update("p1", { state: "ready", percent: null, lengthMs: 1_325_000, editedMs: Date.now() }));
+    const at = Date.now();
+    act(() => void d.projects.update("p1", { state: "ready", percent: null, lengthMs: 1_325_000, editedMs: at }));
     const r = row("space-pirates-ep4");
     expect(within(r).getByText("22:05")).toBeTruthy();
-    expect(within(r).getByText("Just now")).toBeTruthy();
+    // The date as Dubbed videos shows it (DUB-51).
+    expect(within(r).getByText(dateTime(at))).toBeTruthy();
     expect(within(r).getByRole("button", { name: "Edit space-pirates-ep4" })).toBeTruthy();
     fireEvent.contextMenu(r);
     fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
@@ -228,17 +230,17 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
     expect(d.projects.rows[0].name).toBe("Pilot");
   });
 
-  it("\"context menu for every project\": right-click and More list Edit, Host party, Rename, Reveal in File Explorer and Delete", async () => {
+  it("\"context menu for every project\": right-click and More list Edit, Rename, Host party, Delete and Reveal in File Explorer (order since DUB-51)", async () => {
     const d = await withRows(ready("a", "Space Pirates"), { ...ready("b", "Cut copy", 1000), state: "unfinished", lengthMs: null });
     fireEvent.contextMenu(row("Space Pirates"), { clientX: 300, clientY: 200 });
     const menu = screen.getByRole("menu", { name: "Space Pirates actions" });
-    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Edit", "Host party", "Rename", "Export project", "Reveal in File Explorer", "Delete"]);
+    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Edit", "Rename", "Host party", "Export project", "Delete", "Reveal in File Explorer"]);
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Reveal in File Explorer" }));
     await waitFor(() => expect(d.projects.revealed).toEqual(["a"]));
     expect(screen.queryByRole("menu")).toBeNull();
 
     fireEvent.click(within(row("Cut copy")).getByRole("button", { name: "More for Cut copy" }));
-    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Try again", "Rename", "Reveal in File Explorer", "Delete"]);
+    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename", "Try again", "Delete", "Reveal in File Explorer"]);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
 
@@ -383,13 +385,9 @@ describe("formats", () => {
   it("length", () => {
     expect([length(0), length(192_000), length(1_325_000), length(3_725_000), length(null)]).toEqual(["0:00", "3:12", "22:05", "1:02:05", ""]);
   });
-  it("edited", () => {
-    expect(edited(NOW - 10_000, NOW)).toBe("Just now");
-    expect(edited(NOW - 5 * 60_000, NOW)).toBe("5 min ago");
-    expect(edited(NOW - 3 * 3_600_000, NOW)).toBe("Today");
-    expect(edited(NOW - 86_400_000, NOW)).toBe("Yesterday");
-    expect(edited(new Date(2026, 11, 2, 9).getTime(), NOW)).toBe("Dec 2");
-    expect(edited(new Date(2025, 10, 28, 9).getTime(), NOW)).toBe("Nov 28, 2025");
+  it("edited: the same date and time as Dubbed videos (DUB-51)", () => {
+    expect(dateTime(NOW - 10_000)).toBe("14 Dec 2026, 14:59");
+    expect(dateTime(new Date(2025, 10, 28, 9, 5).getTime())).toBe("28 Nov 2025, 09:05");
   });
   it("the progress bar uses the primary colour", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
@@ -587,9 +585,10 @@ describe("A project being worked on keeps its buttons in line (DUB-29)", () => {
     act(() => void d.projects.update("p1", { state: "finding", step: "words", percent: 33, lengthMs: 247_000 }));
     const r = await waitFor(() => { const x = row("space-pirates-ep4"); expect(x.querySelector("[data-percent]")).toBeTruthy(); return x; });
     const cells = [...r.children] as HTMLElement[];
-    expect(cells).toHaveLength(5);
-    expect(cells[4].style.gridColumn).toBe("5 / 7");
-    expect(cells[4].querySelector("[data-percent]")!.parentElement!.style.minWidth).toMatch(/^0(px)?$/);
+    // Size came before Edited in DUB-51, so the progress is one column further on.
+    expect(cells).toHaveLength(6);
+    expect(cells[5].style.gridColumn).toBe("6 / 8");
+    expect(cells[5].querySelector("[data-percent]")!.parentElement!.style.minWidth).toMatch(/^0(px)?$/);
   });
 
   it("the row's buttons never squeeze", () => {
@@ -624,7 +623,7 @@ describe("Stopping, and a steady progress bar (DUB-29)", () => {
     const d = await projects();
     await newProject();
     const slots = () => {
-      const cell = row("space-pirates-ep4").children[4] as HTMLElement;
+      const cell = row("space-pirates-ep4").children[5] as HTMLElement;
       return [...cell.children].map((c) => c.getAttribute("aria-label")?.split(" ")[0] ?? (c.querySelector("progress") ? "bar" : c.getAttribute("data-slot")));
     };
     act(() => void d.projects.update("p1", { state: "copying", step: null, percent: 10, lengthMs: 247_000 }));
@@ -665,9 +664,9 @@ describe("The Projects table's columns (DUB-29)", () => {
     await projects();
     await newProject();
     await screen.findByText("space-pirates-ep4");
-    const align = (cells: Element[]) => cells.slice(0, 5).map((c) => (c.classList.contains("c-num") ? "right" : c.classList.contains("c-mid") ? "center" : "left"));
-    expect(align([...head().children])).toEqual(["left", "right", "right", "center", "center"]);
+    const align = (cells: Element[]) => cells.slice(0, 6).map((c) => (c.classList.contains("c-num") ? "right" : c.classList.contains("c-mid") ? "center" : "left"));
+    expect(align([...head().children])).toEqual(["left", "right", "right", "center", "right", "center"]);
     // The row is still copying, so its progress takes the Edited column (table-alignment.test.tsx checks a ready row).
-    expect(align([...row("space-pirates-ep4").children]).slice(0, 4)).toEqual(["left", "right", "right", "center"]);
+    expect(align([...row("space-pirates-ep4").children]).slice(0, 5)).toEqual(["left", "right", "right", "center", "right"]);
   });
 });

@@ -503,9 +503,10 @@ fn projects_list(state: State<AppState>) -> Result<Vec<ProjectDto>, String> {
     Ok(list
         .iter()
         .map(|p| {
-            let row = ProjectDto::new(p, None);
+            let bytes = letsdubit_project_folder::folder_size(&store.folder_of(&p.id));
+            let row = ProjectDto::new(p, None).with_size(bytes);
             match p.state {
-                ProjectState::Ready => store.load_script(&p.id).map(|s| row.with_counts(&s)).unwrap_or_else(|_| ProjectDto::new(p, None)),
+                ProjectState::Ready => store.load_script(&p.id).map(|s| row.with_counts(&s)).unwrap_or_else(|_| ProjectDto::new(p, None).with_size(bytes)),
                 _ => row,
             }
         })
@@ -766,7 +767,7 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
             Err(_) => Project { state: ProjectState::Unfinished, ..row.clone() },
         };
         importing.lock().unwrap().retain(|id| *id != row.id);
-        let mut done = ProjectDto::new(&p, None).with_error(error);
+        let mut done = ProjectDto::new(&p, None).with_error(error).with_size(letsdubit_project_folder::folder_size(&store.folder_of(&p.id)));
         if p.state == ProjectState::Ready {
             if let Ok(s) = store.load_script(&p.id) {
                 done = done.with_counts(&s);
@@ -899,7 +900,7 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
                 RecutError::Io(e) => format!("Can't cut the video: {e}"),
             })),
         };
-        let mut out = ProjectDto::new(&p, None).with_error(error);
+        let mut out = ProjectDto::new(&p, None).with_error(error).with_size(letsdubit_project_folder::folder_size(&store.folder_of(&p.id)));
         if let Ok(s) = store.load_script(&p.id) {
             out = out.with_counts(&s);
         }
@@ -958,7 +959,10 @@ fn project_rename(state: State<AppState>, id: String, name: String) -> Result<Pr
         return Err("Rename it once the playback copy is made".into());
     }
     match rename_project(&state.store(), &SystemClock, &id, &name) {
-        Ok(p) => Ok(ProjectDto::new(&list_projects(&state.store(), &running).ok().and_then(|l| l.into_iter().find(|x| x.id == p.id)).unwrap_or(p), None)),
+        Ok(p) => {
+            let bytes = letsdubit_project_folder::folder_size(&state.store().folder_of(&p.id));
+            Ok(ProjectDto::new(&list_projects(&state.store(), &running).ok().and_then(|l| l.into_iter().find(|x| x.id == p.id)).unwrap_or(p), None).with_size(bytes))
+        }
         Err(RenameError::Name(e)) => Err(name_message(e).into()),
         Err(RenameError::Gone) => Err("That project is gone".into()),
         Err(RenameError::Io(e)) => Err(format!("Can't rename the project: {e}")),

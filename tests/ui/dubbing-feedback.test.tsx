@@ -3,7 +3,7 @@
 // not showing on the list", "waveform more detailed ... more like 'original' one but more dense ... starting with all
 // samples at 0 and then updating each sample", "character filter in dubbing screen needs to not have default on-focus
 // border", "some of the buttons dont use theme's text color so they end up being black on dark mode".
-import { savedAt } from "../../client/ui/src/features/projects/format";
+import { dateTime } from "../../client/ui/src/features/projects/format";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -159,7 +159,7 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
       { folder: "C:\\V\\Muffin 2026-12-15", video: null, project: "Muffin", voices: [], lengthMs: 75_000, dubbedMs: Date.now() - 2 * 86_400_000 },
     ];
     render(<App platform={{ ...d.platform, videos }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Dubbed videos" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     const rows = await screen.findAllByRole("row");
     expect(rows.map((r) => r.textContent)).toEqual([
       expect.stringContaining("Pilot"), expect.stringContaining("Muffin"),
@@ -167,16 +167,16 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
     expect(rows[0].textContent).toContain("Vela, Ola; Bolt, Jakub");
     expect(rows[0].textContent).toContain("2:05");
     // The save date itself, not "Just now" (Jakub, 17 Dec 15:17: "creation (save) date").
-    expect(rows[0].textContent).toContain(savedAt(videos.rows[0].dubbedMs));
+    expect(rows[0].textContent).toContain(dateTime(videos.rows[0].dubbedMs));
     expect(screen.queryByText("No dubbed videos yet")).toBeNull();
     // No Show in folder button: it's in the row's menu, by right-click or ⋯ (Jakub, 17 Dec 16:06).
     expect(within(rows[0]).queryByRole("button", { name: /in folder/ })).toBeNull();
     fireEvent.contextMenu(rows[0]);
-    expect(within(screen.getByRole("menu", { name: "Pilot actions" })).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Show in folder", "Rename", "Delete"]);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Show in folder" }));
+    expect(within(screen.getByRole("menu", { name: "Pilot actions" })).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename", "Delete", "Reveal in File Explorer"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Reveal in File Explorer" }));
     expect(videos.shown).toEqual(["C:\\V\\Pilot 2026-12-17\\Pilot (dubbed).mp4"]);
     fireEvent.click(within(rows[1]).getByRole("button", { name: "More for Muffin" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Show in folder" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Reveal in File Explorer" }));
     expect(videos.shown.at(-1)).toBe("C:\\V\\Muffin 2026-12-15");
   });
 
@@ -190,7 +190,7 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
       { folder: "C:\\V\\Old", video: null, project: "Old", voices: [], lengthMs: 1000, dubbedMs: at, pictureUrl: null },
     ];
     render(<App platform={{ ...d.platform, videos }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Dubbed videos" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     const rows = await screen.findAllByRole("row");
     expect(rows[0].querySelector("img.thumb")?.getAttribute("src")).toBe("asset://pilot.jpg");
     expect(rows[1].querySelector("img")).toBeNull();
@@ -200,7 +200,7 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
   });
 
   it("the save date reads day, month, year and time", () => {
-    expect(savedAt(new Date(2026, 0, 5, 9, 3).getTime())).toBe("5 Jan 2026, 09:03");
+    expect(dateTime(new Date(2026, 0, 5, 9, 3).getTime())).toBe("5 Jan 2026, 09:03");
   });
 
   // Jakub, 17 Dec 15:49: "No way to remove dubbed videos from the list (warn that its permanent delete)".
@@ -212,7 +212,7 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
       { folder: "C:\\V\\Muffin 2026-12-15", video: null, project: "Muffin", voices: [], lengthMs: 1000, dubbedMs: 1 },
     ];
     render(<App platform={{ ...d.platform, videos }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Dubbed videos" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     const rows = await screen.findAllByRole("row");
     fireEvent.click(within(rows[0]).getByRole("button", { name: "Delete Pilot" }));
     const ask = screen.getByRole("alertdialog", { name: "Delete Pilot?" });
@@ -235,9 +235,9 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
       { folder: "C:\\V\\Muffin", video: null, project: "Muffin", voices: ["Bolt, Jakub"], lengthMs: 1000, dubbedMs: 1 },
     ];
     render(<App platform={{ ...d.platform, videos }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Dubbed videos" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     await screen.findAllByRole("row");
-    const search = screen.getByRole("searchbox", { name: "Search dubbed videos" });
+    const search = screen.getByRole("searchbox", { name: "Search library" });
     fireEvent.change(search, { target: { value: "muf" } });
     expect(screen.getAllByRole("row").map((r) => r.textContent)).toEqual([expect.stringContaining("Muffin")]);
     fireEvent.change(search, { target: { value: "ola" } });
@@ -255,7 +255,7 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
   it("says so when there are none", async () => {
     const d = desktop();
     render(<App platform={{ ...d.platform, videos: new FakeVideos() }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Dubbed videos" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     expect(await screen.findByText("No dubbed videos yet")).toBeTruthy();
   });
 });

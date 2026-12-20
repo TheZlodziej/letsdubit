@@ -44,6 +44,20 @@ impl ProjectFolder {
     }
 }
 
+/// The disk space a folder and everything in it takes, in bytes; links aren't followed and what can't be read
+/// counts as nothing (DUB-51: the Size column).
+pub fn folder_size(path: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(path) else { return 0 };
+    entries
+        .flatten()
+        .map(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => folder_size(&e.path()),
+            Ok(t) if t.is_file() => e.metadata().map(|m| m.len()).unwrap_or(0),
+            _ => 0,
+        })
+        .sum()
+}
+
 /// explorer's "/select," argument. It only takes backslashes, and a folder
 /// given as "C:/x/projects" (as LETSDUBIT_DATA_DIR may be) opened Documents.
 #[cfg(windows)]
@@ -367,6 +381,17 @@ mod tests {
         let d = std::env::temp_dir().join(format!("letsdubit-pf-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
+    }
+
+    #[test]
+    fn a_folder_size_counts_everything_in_it() {
+        let root = scratch("size");
+        std::fs::create_dir_all(root.join("takes")).unwrap();
+        std::fs::write(root.join("proxy.mp4"), vec![0u8; 1000]).unwrap();
+        std::fs::write(root.join("takes").join("a.wav"), vec![0u8; 24]).unwrap();
+        assert_eq!(folder_size(&root), 1024);
+        assert_eq!(folder_size(&root.join("gone")), 0);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[cfg(windows)]
