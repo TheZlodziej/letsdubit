@@ -7,8 +7,8 @@ use crate::take::Takes;
 /// The original sound is turned down from this long before a take to this long after.
 pub const DUCK_PAD_MS: u64 = 100;
 
-/// Where a character nobody dubbed speaks under a take, the original is turned down this much at most, never muted
-/// (Jakub, 18 Dec 03:56: "when voices overlap and we do mute the other characters get muted (if not dubbed)").
+/// Where a character nobody dubbed speaks under a take, the original is turned down this much at most
+/// (Jakub, 18 Dec 03:56), unless it's muted: that is silent under every take (20 Dec 04:41).
 pub const SHARED_DB: f32 = 15.0;
 
 /// A kept take laid down at its place in the video.
@@ -90,9 +90,9 @@ pub fn plan(script: &Script, takes: &Takes, who: &dyn Fn(&str) -> Option<String>
 }
 
 /// How loud the original is under the takes: (from, to, gain in dB; minus infinity is silent). Where a line that keeps
-/// the original voice is spoken it is turned down `SHARED_DB` at most.
+/// the original voice is spoken it is turned down `SHARED_DB` at most, unless it's muted.
 pub fn under_takes(plan: &Plan, gain_db: f32) -> Vec<(u64, u64, f32)> {
-    let soft = gain_db.max(-SHARED_DB);
+    let soft = if gain_db.is_finite() { gain_db.max(-SHARED_DB) } else { gain_db };
     let mut out: Vec<(u64, u64, f32)> = Vec::new();
     let mut push = |a: u64, b: u64, g: f32| {
         if a >= b {
