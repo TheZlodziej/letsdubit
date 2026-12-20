@@ -10,6 +10,7 @@ pub mod player;
 pub mod ports;
 pub mod profile;
 pub mod project;
+pub mod project_file;
 pub mod script;
 pub mod session;
 pub mod speech;

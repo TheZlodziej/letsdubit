@@ -36,6 +36,9 @@ pub struct Project {
     pub link: Option<Link>,
     /// The parts of the video kept (DUB-17); `None` keeps all of it.
     pub clip: Option<Clip>,
+    /// For a project imported from a project file (DUB-52): the id of the project it was
+    /// first exported from, so importing it again can ask first.
+    pub origin: Option<String>,
 }
 
 /// A video link (as `youtube::parse_link` gives it) and the part kept.
@@ -152,7 +155,7 @@ pub fn start_import(
         edited_ms: clock.now_ms(),
         state: ProjectState::Copying,
         link: None,
-        clip: None,
+        clip: None, origin: None,
     };
     store.save(&p).map_err(ImportError::Io)?;
     Ok(p)
@@ -185,7 +188,7 @@ pub fn start_link_import(
         edited_ms: clock.now_ms(),
         state: ProjectState::Downloading,
         link: Some(link),
-        clip: None,
+        clip: None, origin: None,
     };
     store.save(&p).map_err(ImportError::Io)?;
     Ok(p)
