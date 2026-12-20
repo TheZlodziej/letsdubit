@@ -74,7 +74,11 @@ const root = () => document.querySelector(".rec") as HTMLElement;
 describe("Record screen layout (DUB-26)", () => {
   it("has splitters for the video and for the line list", async () => {
     await ready();
-    expect(screen.getByRole("separator", { name: "Resize video" })).toBeTruthy();
+    const video = screen.getByRole("separator", { name: "Resize video" });
+    // Regression, Jakub, 20 Dec 04:28: "this scrollbars should not appear". The tracks can't be made lower than they
+    // are, and the playhead at their right end doesn't make them scroll.
+    expect(video.getAttribute("aria-valuemin")).toBe("178");
+    expect(css).toMatch(/\.rec-under\{[^}]*overflow:hidden/);
     expect(screen.getByRole("separator", { name: "Resize line list" })).toBeTruthy();
   });
 
