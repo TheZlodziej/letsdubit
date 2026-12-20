@@ -122,6 +122,11 @@ const projects: ProjectsPort = {
   waveform: async (id) => new Uint8Array(await invoke<ArrayBuffer>("project_waveform_bytes", { id })),
   script: (id) => invoke("project_script", { id }),
   saveScript: (id, script) => invoke("project_script_save", { id, script }),
+  upgrade: (id, onProgress) => {
+    const progress = new Channel<number>();
+    progress.onmessage = onProgress;
+    return invoke("project_upgrade", { id, progress });
+  },
   subscribe(listener) {
     const unlisten = listen<Project>("project", (e) => listener(e.payload));
     return () => void unlisten.then((f) => f());

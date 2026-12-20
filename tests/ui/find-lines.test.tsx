@@ -43,8 +43,8 @@ describe("Lines are found when a project is made (DUB-7)", () => {
     const finding: Partial<Project> = { state: "finding", step: "words", percent: 42, lengthMs: 20_000 };
     act(() => void d.projects.update("p1", finding));
     const r = row("space-pirates-ep4");
-    expect(within(r).getByText("Writing down what is said")).toBeTruthy();
-    expect((within(r).getByRole("progressbar", { name: "Writing down what is said" }) as HTMLProgressElement).value).toBe(42);
+    expect(within(r).getByText("Detecting voice lines…")).toBeTruthy();
+    expect((within(r).getByRole("progressbar", { name: "Detecting voice lines…" }) as HTMLProgressElement).value).toBe(42);
     expect(within(r).queryByRole("button", { name: "Edit space-pirates-ep4" })).toBeNull();
     expect((within(r).getByRole("button", { name: "Delete space-pirates-ep4" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.doubleClick(within(r).getByText("space-pirates-ep4"));

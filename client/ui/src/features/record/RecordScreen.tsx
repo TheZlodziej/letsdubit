@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Character, Line, LineTake, MicDevice, MicPort, MicState, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
 import { Icon } from "../../components/Icon";
+import { ProjectUpdate } from "../../components/ProjectUpdate";
 import { Notices, errorItems } from "../../components/Notices";
 import { Splitter } from "../editor/Splitter";
 import { clock } from "../editor/script";
@@ -467,6 +468,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
 
   return (
     <div className="rec" style={tint}>
+      <ProjectUpdate projects={projects} id={project.id} />
       <div className="rec-body">
         <main className="rec-main">
           <div className="stage rec-stage">

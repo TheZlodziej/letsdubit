@@ -16,6 +16,9 @@ Written failing first (the functions were there with `todo!()`, the UI wasn't), 
   that don't stay, and sound as the original did when all stay; preparing splits and makes the takes once, and
   again only after an edit (merged characters get their takes as the kept character).
 - `tests/contract/core_speech.rs`: finding lines saves where each is spoken.
+- `tests/ui/project-update.test.tsx`: an older project opened in the editor is covered by "Updating project" with
+  its progress, takes no keys or buttons until it's done, and an up-to-date one shows nothing; the list's progress
+  messages.
 - `tests/ui/voice-split.test.tsx`: Export lists the characters with Mute / Unmute, starts from the saved choice, sends
   the muted ones; no slider once the voices are split, the slider without the models (and where to get them);
   "Splitting voices from music", on Export and in a new project's row; Settings offers the voice split files still missing.

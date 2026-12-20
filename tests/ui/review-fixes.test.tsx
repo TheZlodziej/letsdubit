@@ -128,7 +128,7 @@ describe("Projects: answers that come after their own events (DUB-18 review)", (
     fireEvent.click(await screen.findByRole("button", { name: "Try again cut" }));
     await waitFor(() => expect(screen.getByText("Can't read this video")).toBeTruthy());
     await new Promise((r) => setTimeout(r, 20));
-    expect(screen.queryByText("Making playback copy")).toBeNull();
+    expect(screen.queryByText("Copying files…")).toBeNull();
   });
 
   it("#9 a cut that fails at once doesn't leave the editor covered", async () => {

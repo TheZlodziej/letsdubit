@@ -588,12 +588,29 @@ async fn project_waveform_bytes(state: State<'_, AppState>, id: String) -> Resul
 /// The project's characters and lines.
 #[tauri::command]
 fn project_script(state: State<AppState>, id: String) -> Result<ScriptDto, String> {
-    let script = state.store().load_script(&id).map_err(|e| format!("Can't read the lines: {e}"))?;
-    // A project from before DUB-56 gets its voices split when its lines are opened.
-    if !state.importing.lock().unwrap().contains(&id) {
-        export::queue_voices(state.store(), state.models(), id);
+    state.store().load_script(&id).map(|s| ScriptDto::from(&s)).map_err(|e| format!("Can't read the lines: {e}"))
+}
+
+/// Brings a project from before DUB-56 up to date when it's opened: its voices are split and saved in it. `progress`
+/// only hears of it when there is something to do (the screen is covered meanwhile: Jakub, 20 Dec 17:49).
+#[tauri::command]
+async fn project_upgrade(state: State<'_, AppState>, id: String, progress: Channel<u8>) -> Result<(), String> {
+    if state.importing.lock().unwrap().contains(&id) {
+        return Ok(());
     }
-    Ok(ScriptDto::from(&script))
+    let (store, models) = (state.store(), state.models());
+    tauri::async_runtime::spawn_blocking(move || {
+        export::prepare_voices(&store, &models, &id, &mut |stage, n| {
+            // The split is most of it.
+            let _ = progress.send(match stage {
+                letsdubit_core::original::Stage::Split => (n as u16 * 4 / 5) as u8,
+                letsdubit_core::original::Stage::Takes => 80 + n / 5,
+            });
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| format!("Can't update the project: {e}"))
 }
 
 #[tauri::command]
@@ -1312,7 +1329,7 @@ fn main() {
             player_in_lobby,
             player_view,
             project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
-            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder, projects_move_folder,
+            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_upgrade, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_model_download, speech_model_remove, speech_model_choose, speech_model_add, speech_stop, project_stop,
             takes_list, takes_clear, take_save, take_keep, take_move, take_later, take_path, take_waveform, host_end_recording
         ])

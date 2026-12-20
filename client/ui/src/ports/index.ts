@@ -338,6 +338,9 @@ export interface ProjectsPort {
   script(id: string): Promise<Script>;
   /** Checks and saves them; rejects with a message to show. Resolves with the script as saved (lines sorted). */
   saveScript(id: string, script: Script): Promise<Script>;
+  /** Brings a project made by an older version up to date (DUB-56: splits its voices and saves each one in it).
+   *  `progress` is only called when there is something to do; resolves at once otherwise. */
+  upgrade?(id: string, progress: (percent: number) => void): Promise<void>;
   /** Progress and finished rows. */
   subscribe(listener: (p: Project) => void): () => void;
   folder(): Promise<string>;

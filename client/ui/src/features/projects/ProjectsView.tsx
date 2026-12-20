@@ -261,7 +261,7 @@ function Thumb({ p, projects }: { p: Project; projects?: ProjectsPort }) {
 }
 
 function Row({ p, a, projects, onMenu, stopping = false, grid = COLS }: { p: Project; a: ProjectActions; projects?: ProjectsPort; onMenu: (x: number, y: number) => void; stopping?: boolean; grid?: React.CSSProperties }) {
-  const work = stopping ? "Stopping…" : p.state === "downloading" ? "Downloading from YouTube" : p.state === "copying" ? "Making playback copy" : p.state === "finding" ? stepName(p.step) : null;
+  const work = stopping ? "Stopping…" : p.state === "downloading" ? "Downloading from YouTube…" : p.state === "copying" ? "Copying files…" : p.state === "finding" ? stepName(p.step) : null;
   const note = work ? [work, "var(--muted)"]
     : p.state === "unreadable" ? ["Can't read this video", "var(--rec-text)"]
     : p.state === "ready" && p.error ? [p.error, "var(--rec-text)"]

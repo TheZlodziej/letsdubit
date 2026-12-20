@@ -92,7 +92,7 @@ describe("Mute single voices (DUB-56)", () => {
 
   // Jakub, 20 Dec 17:36: "Can we not split them on project creation".
   it("a new project says it is splitting and saving the voices, in Export's words", () => {
-    expect(stepName("split")).toBe("Splitting voices from music");
-    expect(stepName("takes")).toBe("Saving each voice");
+    expect(stepName("split")).toBe("Splitting voices from music…");
+    expect(stepName("takes")).toBe("Saving each voice…");
   });
 });

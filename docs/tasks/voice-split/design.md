@@ -36,8 +36,11 @@ stays.)
    **The takes follow the edits.** Each time the lines are saved (merging characters, merging, cutting, moving or
    reassigning lines) the takes are made again in the background, so a merged character has both characters' voices
    and a merged line one take. Overlaps split before aren't split again. Export checks once more and waits for it.
-   A project from before this, or one made without the voice split files, gets its split and takes when its lines
-   are next opened, or at Export.
+   A project from before this, or one made without the voice split files, gets its split and takes when it's next
+   opened (editor, lobby or recording), or at Export. Meanwhile a box over the screen says "Updating the project
+   files to the latest version" with the progress, and nothing under it takes clicks or keys (Jakub, 20 Dec 17:49).
+   The projects list words its progress the same way each time: "Copying files…", "Detecting voice lines…",
+   "Detecting characters…", "Assigning lines to characters…", "Splitting voices from music…", "Saving each voice…".
 4. **A take holds one character.** Where two lines are spoken at once (200 ms or more), that stretch is split into
    two speakers and each line's take gets the voice that matches its character's voice print (taken from where that
    character speaks alone). When the two can't be told apart (prints too alike, or neither character ever speaks

@@ -19,8 +19,9 @@ A project where two characters talk over each other, with music under them.
 6. Unmute them, mute the dubbed character, Export: neither that character's takes nor their original voice is heard.
 7. Cut the end off the video in the editor, Export: the voices are split again (in the background after the cut, or
    by Export if it comes first) and the sound matches the picture.
-8. An older project (made before this): open its lines, wait, and `original/` appears; or just Export, which says
-   "Splitting voices from music" first.
+8. An older project (made before this): open it in the editor. A box says "Updating the project files to the
+   latest version" with a percentage and nothing else can be clicked or typed until it's done; then `original/` is
+   in the project. Open it again: no box.
 9. Remove the voice split files (or a fresh install without them), Export: the slider is back with a line about the
    voice split files, it works as before, and
    turning the original down no longer reaches into the other character's line.

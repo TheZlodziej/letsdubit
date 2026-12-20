@@ -37,9 +37,9 @@ describe("Projects tab (DUB-6)", () => {
     await newProject();
     expect(await screen.findByText("space-pirates-ep4")).toBeTruthy();
     expect(d.projects.created).toEqual(["C:\\videos\\space-pirates-ep4.mkv"]);
-    expect(within(row("space-pirates-ep4")).getByText("Making playback copy")).toBeTruthy();
+    expect(within(row("space-pirates-ep4")).getByText("Copying files…")).toBeTruthy();
     act(() => void d.projects.update("p1", { percent: 62 }));
-    expect(within(row("space-pirates-ep4")).getByRole("progressbar", { name: "Making playback copy" }).getAttribute("value")).toBe("62");
+    expect(within(row("space-pirates-ep4")).getByRole("progressbar", { name: "Copying files…" }).getAttribute("value")).toBe("62");
     expect(within(row("space-pirates-ep4")).getByText("62%")).toBeTruthy();
     expect(screen.queryByText("No projects yet")).toBeNull();
   });
@@ -108,7 +108,7 @@ describe("Projects tab (DUB-6)", () => {
     expect(within(r).getByText("Unfinished: try again")).toBeTruthy();
     fireEvent.click(within(r).getByRole("button", { name: "Try again cut" }));
     await waitFor(() => expect(d.projects.retried).toEqual(["a"]));
-    expect(await within(r).findByText("Making playback copy")).toBeTruthy();
+    expect(await within(r).findByText("Copying files…")).toBeTruthy();
   });
 
   it("Choose video opens one picker at a time (Jakub's build stacked seven)", async () => {
@@ -432,7 +432,7 @@ describe("Projects feedback, round 4 (Jakub, 14 Dec)", () => {
     act(() => void d.projects.update("p1", { percent: 30 }));
     const r = row("space-pirates-ep4");
     expect(r.querySelector(".thumb-box[data-loading] .thumb-spin")).toBeTruthy();
-    expect(within(r).getByText("Making playback copy")).toBeTruthy();
+    expect(within(r).getByText("Copying files…")).toBeTruthy();
     const bar = r.querySelector("progress")!.parentElement!;
     expect(bar.firstElementChild?.textContent).toBe("30%");
     act(() => void d.projects.update("p1", { state: "ready", percent: null, lengthMs: 1_325_000 }));
