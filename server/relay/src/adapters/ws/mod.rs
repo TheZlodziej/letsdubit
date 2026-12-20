@@ -3,7 +3,7 @@
 use crate::ports::{Connection, Incoming, Listener, Outgoing};
 use futures_util::{SinkExt, StreamExt};
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use crate::adapters::web::{Io, Served, Site};
 use std::sync::Arc;
 use tokio::net::{TcpListener, ToSocketAddrs};
@@ -78,9 +78,18 @@ async fn listen(addr: impl ToSocketAddrs) -> io::Result<(TcpListener, bool)> {
     let addrs: Vec<SocketAddr> = tokio::net::lookup_host(addr).await?.collect();
     if let [SocketAddr::V6(v6)] = addrs.as_slice() {
         if v6.ip().is_unspecified() {
+            let v4 = SocketAddr::from(([0, 0, 0, 0], v6.port()));
+            // Windows opens [::] beside another program on the same port of one of these, which then gets its connections.
+            for ip in [IpAddr::from([0, 0, 0, 0]), IpAddr::from([127, 0, 0, 1]), Ipv6Addr::UNSPECIFIED.into()] {
+                match TcpListener::bind((ip, v6.port())).await {
+                    Err(e) if e.kind() == io::ErrorKind::AddrInUse => return Err(e),
+                    _ => {}
+                }
+            }
             return match dual_stack(SocketAddr::V6(*v6)) {
                 Ok(tcp) => Ok((tcp, false)),
-                Err(_) => Ok((TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], v6.port()))).await?, true)),
+                Err(e) if e.kind() == io::ErrorKind::AddrInUse => Err(e),
+                Err(_) => Ok((TcpListener::bind(v4).await?, true)),
             };
         }
     }
