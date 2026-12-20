@@ -363,6 +363,9 @@ progress{accent-color:var(--primary);height:6px}
 .export-grid>.main{background:var(--surface);display:flex;flex-direction:column;min-width:0}
 .export-row{display:grid;grid-template-columns:28px minmax(0,1fr) 100px;align-items:center;height:40px;padding:0 12px;border-bottom:1px solid var(--line-soft);cursor:pointer}
 .export-mix{display:grid;grid-template-columns:110px minmax(0,1fr) 56px auto;align-items:center;gap:12px;height:44px;padding:0 12px;border-bottom:1px solid var(--line-soft)}
+/* One character per row, Mute at the right edge; a muted one is dimmed (DUB-56). */
+.export-voice{display:flex;align-items:center;justify-content:space-between;gap:12px;height:40px;padding:0 6px 0 12px;border-bottom:1px solid var(--line-soft)}
+.export-voice[data-muted]>span{color:var(--muted);text-decoration:line-through}
 .export-files,.export-side{background:var(--surface);display:flex;flex-direction:column;min-height:0}
 .export-side{overflow:auto}
 .export-grid>.export-stage{padding:0;background:#000;justify-content:center;align-items:center}

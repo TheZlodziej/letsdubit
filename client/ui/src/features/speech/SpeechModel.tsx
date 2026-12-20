@@ -98,6 +98,11 @@ export function SpeechModel({ speech, onReady, list, onError }: { speech: Speech
             <span className="lbl">The voice files ({mb(state.bytes)}) are still needed.
               <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => void download(chosen.id)}>Download</button></span>
           )}
+          {/* Export keeps voices that talk over each other apart with these (DUB-56). */}
+          {state.ready && state.split > 0 && chosen && !run && (
+            <span className="lbl">The voice split files ({mb(state.split)}) are still needed to mute single voices.
+              <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => void download(chosen.id)}>Download</button></span>
+          )}
           {speech.addOwn && (
             <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <button type="button" className="btn" disabled={!!run} onClick={() => void act(() => speech.addOwn!())}><Icon name="plus" />Add a model file</button>

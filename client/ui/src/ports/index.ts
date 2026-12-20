@@ -364,7 +364,14 @@ export interface ExportInfo {
   /** Lines without a kept take. */
   originalLines: number;
   sizes: { video: number; subtitles: number; voices: number; original: number };
+  /** Every character, and whether it was left out last time (DUB-56). */
+  characters: { id: string; name: string; muted: boolean }[];
+  /** The original voices are split from the music (the voice split files are here): nothing is turned down. */
+  split: boolean;
 }
+
+/** What a long export is doing before it mixes (DUB-56): splitting the sound, then keeping each line's voice. */
+export type ExportStep = "split" | "voices" | "mix";
 
 export interface ExportOptions {
   /** The last export's folder, which this one replaces (Jakub, 17 Dec 22:14). */
@@ -377,13 +384,15 @@ export interface ExportOptions {
   duckDb: number;
   /** The original voices are silent under the takes (duckDb is ignored). */
   muteOriginal: boolean;
+  /** The characters left out of the dubbed video, by id (DUB-56). */
+  muted: string[];
   folder: string;
 }
 
 export interface ExportPort {
   info(project: string): Promise<ExportInfo>;
   /** Answers with the folder made. */
-  run(project: string, options: ExportOptions, onProgress: (percent: number) => void): Promise<string>;
+  run(project: string, options: ExportOptions, onProgress: (percent: number) => void, onStep?: (step: ExportStep, percent: number) => void): Promise<string>;
   /** Opens the folder in the file manager. */
   show(path: string): void;
   /** The dubbed video in an export folder, as a URL to play, if it has one (DUB-31). */
@@ -436,6 +445,8 @@ export interface SpeechModelState {
   ready: boolean;
   /** What is left to download, or the whole model once it's here. */
   bytes: number;
+  /** What is left to download of the voice split files Export uses (DUB-56); 0 once they're here. */
+  split: number;
   /** Null until one is picked or downloaded: none is picked for you. */
   chosen: string | null;
   models: SpeechModelInfo[];

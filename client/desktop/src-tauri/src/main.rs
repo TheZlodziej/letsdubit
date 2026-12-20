@@ -36,7 +36,7 @@ use letsdubit_profile_file::ProfileFile;
 use letsdubit_protocol::Device;
 use letsdubit_relay_ws::WsConnector;
 use letsdubit_runtime::{channel, run, Handle};
-use letsdubit_core::speech::{add_own, choose, chosen, download_model, find_and_save, missing, model_bytes, models, ready, remove_model, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
+use letsdubit_core::speech::{add_own, choose, chosen, download_model, find_and_save, missing, model_bytes, models, ready, remove_model, segmentation_model, split_bytes, voice_model, whisper_model, DetectError, Hints, Step};
 use letsdubit_http_download::Http;
 use letsdubit_sherpa::Diarization;
 use letsdubit_whisper::Whisper;
@@ -1050,6 +1050,8 @@ struct SpeechModelDto {
     ready: bool,
     /// What is left to download, or the whole model once it's here.
     bytes: u64,
+    /// What is left to download of the voice split files (DUB-56).
+    split: u64,
     chosen: Option<String>,
     models: Vec<SpeechModelInfoDto>,
 }
@@ -1057,9 +1059,12 @@ struct SpeechModelDto {
 #[tauri::command]
 fn speech_model(state: State<AppState>) -> SpeechModelDto {
     let dir = state.models();
-    let left: u64 = missing(&dir).iter().map(|f| f.bytes).sum();
+    let split = split_bytes(&dir);
+    // The voice split files have their own line: Export uses them, finding lines doesn't.
+    let left: u64 = missing(&dir).iter().map(|f| f.bytes).sum::<u64>() - split;
     SpeechModelDto {
         ready: ready(&dir),
+        split,
         bytes: if left == 0 { model_bytes(&dir) } else { left },
         chosen: chosen(&dir),
         // None picked yet: Settings and New project list them to pick from.

@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ExportScreen } from "../../client/ui/src/features/export/ExportScreen";
-import { FakeExport, FakePicker } from "./fakes/platform";
+import { SpeechModel } from "../../client/ui/src/features/speech/SpeechModel";
+import { FakeExport, FakePicker, FakeSpeech } from "./fakes/platform";
 
 function open(change?: (e: FakeExport) => void) {
   const exporter = new FakeExport();
@@ -65,5 +66,26 @@ describe("Mute single voices (DUB-56)", () => {
     expect((await screen.findAllByText("Splitting voices from music 40%")).length).toBeGreaterThan(0);
     exporter.progress!(10);
     expect((await screen.findAllByText("Exporting 10%")).length).toBeGreaterThan(0);
+  });
+
+  it("says on Export where to get the voice split files while they aren't here", async () => {
+    open();
+    await row("Vela");
+    expect(screen.getByText(/Download the voice split files in Settings/)).toBeTruthy();
+  });
+
+  it("Settings offers the voice split files to people who already have a lines model", async () => {
+    const speech = new FakeSpeech();
+    speech.split = 262_200_482;
+    render(<SpeechModel speech={speech} list />);
+    const line = await screen.findByText(/The voice split files \(262 MB\) are still needed to mute single voices\./);
+    fireEvent.click(within(line).getByRole("button", { name: "Download" }));
+    await waitFor(() => expect(speech.downloads).toBe(1));
+  });
+
+  it("Settings says nothing about them once they're here", async () => {
+    render(<SpeechModel speech={new FakeSpeech()} list />);
+    await screen.findByRole("radiogroup");
+    expect(screen.queryByText(/voice split files/)).toBeNull();
   });
 });
