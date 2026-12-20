@@ -644,13 +644,15 @@ fn project_script(state: State<AppState>, id: String) -> Result<ScriptDto, Strin
 /// Brings a project from before DUB-56 up to date when it's opened: its voices are split and saved in it. `progress`
 /// only hears of it when there is something to do (the screen is covered meanwhile: Jakub, 20 Dec 17:49).
 #[tauri::command]
-async fn project_upgrade(state: State<'_, AppState>, id: String, progress: Channel<(u8, &'static str)>) -> Result<(), String> {
+async fn project_upgrade(app: AppHandle, state: State<'_, AppState>, id: String, progress: Channel<(u8, &'static str)>) -> Result<(), String> {
     if state.importing.lock().unwrap().contains(&id) {
         return Ok(());
     }
     let (store, models) = (state.store(), state.models());
     tauri::async_runtime::spawn_blocking(move || {
-        export::prepare_voices(&store, &models, &id, &mut |stage, n| {
+        let mut worked = false;
+        let done = export::prepare_voices(&store, &models, &id, &mut |stage, n| {
+            worked = true;
             // The split is most of it.
             let percent = match stage {
                 letsdubit_core::original::Stage::Split => (n as u16 * 4 / 5) as u8,
@@ -658,7 +660,14 @@ async fn project_upgrade(state: State<'_, AppState>, id: String, progress: Chann
             };
             // What it's doing too (Jakub, 20 Dec 22:36).
             let _ = progress.send((percent, export::step_of(stage)));
-        })
+            // And to every screen showing this project, not only the one that asked (Jakub, 21 Dec 00:38: "I dont
+            // see any progress or anything when I opened the project").
+            let _ = app.emit("voices-progress", (&id, export::step_of(stage), percent));
+        });
+        if worked {
+            let _ = app.emit("voices", &id);
+        }
+        done
     })
     .await
     .map_err(|e| e.to_string())?
