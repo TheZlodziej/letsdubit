@@ -39,6 +39,10 @@ None in the app. The Releases page shows `desktop-latest` and `desktop-dev`, fou
 - README: where to download the app, and the first-run warnings.
 - `client/desktop/src-tauri/src/local_server.rs`: `defaults_relay` falls back to `LETSDUBIT_RELAY_URL` set at build time when there's no `defaults.json` (that file sits beside the exe, which an AppImage or a macOS .app can't easily hold).
 
+## Processors
+
+whisper.cpp tunes itself to the processor it's built on. GitHub's has AVX-512, so the installed app crashed (illegal instruction) on Jakub's i5-12600K when it started writing down the words (20 Dec). `.cargo/config.toml` sets `GGML_NATIVE = "OFF"`: the app runs on every x64 processor with AVX2 (Intel from 2013, AMD from 2015), and the release build stops if whisper.cpp was built otherwise.
+
 ## Known limits (no certificates)
 
 - Windows: SmartScreen says "Windows protected your PC" on first run (More info → Run anyway). Fix: a code-signing certificate.

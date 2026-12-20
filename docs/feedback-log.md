@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 20 Dec 02:55: the installed app crashes on finding lines (DUB-34)
+
+- "crash when i reinstalled the app and then it tried to post process downloaded youtube video. It might be related to changing directory of stored files": not the folder. The release's whisper.cpp was built for GitHub's processor (AVX-512) and his doesn't have it; releases are built for every processor with AVX2 now, and the build checks it. Test: desktop-release.test.ts "Runs on other processors than the one it was built on".
+
 ## 19 Dec 23:05: large YouTube videos (DUB-16, DUB-7, DUB-48)
 
 - "When youtube video is large it just fails with weird error. Can you make it never fail no matter the size?": a part over 2 minutes is cut on the PC from the whole download; cut from the network it came out without a picture. Every download is checked for its picture, goes on after a dropped connection, and leaves nothing behind when it fails. Tests: yt-dlp lib.rs.
