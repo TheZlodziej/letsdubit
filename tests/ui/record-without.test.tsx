@@ -1,5 +1,5 @@
-// DUB-57, Jakub 20 Dec 23:11: "I'd like to not hear the original voice lines at all when I'm recording them". Once the
-// voices are split, Record plays the music and the other characters without the line's character, not the video's sound.
+// DUB-57, Jakub 20 Dec 23:11 and 21 Dec 00:14: once the voices are split, Record's Mute plays the music and the other
+// characters without the line's character; with Mute off the video plays as it is.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
@@ -50,11 +50,27 @@ const tick = (s: number) => act(() => {
   for (const f of now) f(s * 1000);
 });
 
-describe("Record plays the sound without your character's voice (DUB-57)", () => {
-  it("plays the music and the others in place of the video's sound, at full level during the line", async () => {
+describe("Record's Mute cuts your character's voice out (DUB-57)", () => {
+  // Jakub, 21 Dec 00:14: "the preview should show the original voice without cutout. If you mute it then it should
+  // be with the cutout".
+  it("plays the video's own sound, turned down during the line, while Mute is off", async () => {
     const { asked } = await setup(true);
     await waitFor(() => expect(others()?.getAttribute("src")).toBe("without://b"));
     expect(asked).toEqual(["v", "b"]);
+    fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
+    tick(8);
+    expect(played).not.toContain(others());
+    expect(video().volume).toBe(1);
+    tick(10.5);
+    expect(video().volume).toBeLessThan(0.5);
+  });
+
+  it("Mute plays the music and the others without your character, at full level", async () => {
+    await setup(true);
+    await waitFor(() => expect(others()).toBeTruthy());
+    const mute = screen.getByRole("switch", { name: "Mute the original" });
+    expect(mute.getAttribute("title")).toBe("Mute your character's voice");
+    fireEvent.click(mute);
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
     tick(8);
     expect(played).toContain(others());
@@ -65,24 +81,14 @@ describe("Record plays the sound without your character's voice (DUB-57)", () =>
     expect(others()!.volume).toBe(1);
   });
 
-  it("Mute the original silences it during the line", async () => {
-    await setup(true);
-    await waitFor(() => expect(others()).toBeTruthy());
-    fireEvent.click(screen.getByRole("switch", { name: "Mute the original" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
-    tick(8);
-    expect(others()!.volume).toBe(1);
-    tick(10.5);
-    expect(others()!.volume).toBe(0);
-  });
-
-  it("without split voices the video plays, turned down during the line, as before", async () => {
+  it("without split voices Mute silences the video during the line, as before", async () => {
     await setup(false);
+    fireEvent.click(screen.getByRole("switch", { name: "Mute the original" }));
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
     tick(8);
     expect(others()).toBeNull();
     expect(video().volume).toBe(1);
     tick(10.5);
-    expect(video().volume).toBeLessThan(0.5);
+    expect(video().volume).toBe(0);
   });
 });

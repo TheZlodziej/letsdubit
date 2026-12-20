@@ -271,14 +271,17 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
       mic.startRecording();
       go("rec");
     }
-    // Without the character's voice there is nothing to turn down: only Mute silences it.
+    // The original plays as it is; Mute plays it with the character's voice cut out, at full level, once the voices
+    // are split (Jakub, 21 Dec 00:14: "the preview should show the original voice without cutout. If you mute it then
+    // it should be with the cutout"). Without split voices Mute silences it during your line, as before.
     const a = othersEl.current;
-    if (a && othersRef.current) {
+    const cut = !!(a && othersRef.current && mutedRef.current);
+    if (cut) {
       v.volume = 0;
-      if (Math.abs(a.currentTime * 1000 - t) > 80) a.currentTime = t / 1000;
-      if (a.paused) void a.play();
-    }
-    const under = (vol: number) => { if (a && othersRef.current) a.volume = vol === 1 ? 1 : mutedRef.current ? 0 : 1; else v.volume = vol; };
+      if (Math.abs(a!.currentTime * 1000 - t) > 80) a!.currentTime = t / 1000;
+      if (a!.paused) void a!.play();
+    } else if (a && !a.paused) a.pause();
+    const under = (vol: number) => { if (cut) a!.volume = 1; else v.volume = vol; };
     if (phaseRef.current === "rec") {
       under(mutedRef.current ? 0 : DUCK);
       if (t >= c.stopMs || v.ended) return void finishTake();
@@ -521,7 +524,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
               })}
             </div></div>
             <div className="rec-trk" data-track="original"><span className="nm">Original
-              <button type="button" role="switch" aria-checked={muted} aria-label="Mute the original" title={muted ? "Muted during your line" : "Mute during your line"}
+              <button type="button" role="switch" aria-checked={muted} aria-label="Mute the original" title={others ? (muted ? "Muted: your character's voice is cut out" : "Mute your character's voice") : muted ? "Muted during your line" : "Mute during your line"}
                 className="rec-mute" onClick={() => setMuted((m) => !m)}><Icon name={muted ? "mute" : "volume"} size={14} /></button>
             </span><div className="ar rec-wave" onPointerDown={jump}>
               {wave.map((b, i) => <span key={i} style={{ height: barHeight(b), opacity: busy && phase === "rec" ? 0.35 : 0.9 }} />)}
