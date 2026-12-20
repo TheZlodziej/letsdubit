@@ -206,6 +206,13 @@ const videos: VideosPort = {
   show: (path) => void invoke("export_show", { path }),
   remove: (folder) => invoke("videos_remove", { folder }),
   rename: (folder, name) => invoke("videos_rename", { folder, name }),
+  folder: () => invoke("library_folder"),
+  setFolder: (path) => invoke("library_set_folder", { path }),
+  moveFolder(path, onProgress) {
+    const progress = new Channel<number>();
+    progress.onmessage = onProgress;
+    return invoke("library_move_folder", { path, progress });
+  },
 };
 
 const updates: UpdatesPort = {

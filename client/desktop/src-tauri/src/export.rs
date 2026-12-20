@@ -5,10 +5,11 @@ use letsdubit_core::export::{file_name, folder_name, plan, srt, vtt, Plan};
 use letsdubit_core::game::Part;
 use letsdubit_core::ports::{Media, ProjectStore, TakeStore};
 use letsdubit_core::script::Script;
-use letsdubit_project_folder::ProjectFolder;
+use letsdubit_project_folder::{move_folders, ProjectFolder};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Who plays each character of the party, by character id (kept by the lobby).
@@ -285,6 +286,55 @@ fn rename_video(data: &Path, folder: &str, name: &str) -> std::io::Result<()> {
     std::fs::write(videos_file(data), serde_json::to_vec_pretty(&all)?)
 }
 
+/// Points the list at the folders' new places after a move (DUB-59); the video file moved with its folder.
+fn follow(all: &mut [Video], moved: &[(PathBuf, PathBuf)]) {
+    for v in all.iter_mut() {
+        let Some((old, new)) = moved.iter().find(|(old, _)| Path::new(&v.folder) == old) else { continue };
+        v.folder = new.display().to_string();
+        if let Some(rest) = v.video.as_deref().and_then(|f| Path::new(f).strip_prefix(old).ok()) {
+            v.video = Some(new.join(rest).display().to_string());
+        }
+    }
+}
+
+fn set_library(data: &Path, path: &str) -> Result<(), String> {
+    std::fs::create_dir_all(path).map_err(|e| format!("Can't use that folder: {e}"))?;
+    std::fs::write(data.join("export-folder.txt"), path).map_err(|e| format!("Can't save the folder: {e}"))
+}
+
+/// The Library folder (DUB-59): where Export puts dubbed videos.
+#[tauri::command]
+pub fn library_folder(app: AppHandle, state: State<AppState>) -> String {
+    folder(&app, &state.data)
+}
+
+#[tauri::command]
+pub fn library_set_folder(state: State<AppState>, path: String) -> Result<String, String> {
+    set_library(&state.data, &path)?;
+    Ok(path)
+}
+
+/// Moves every dubbed video into `path`, points the list there and uses it; on a failure nothing has changed.
+#[tauri::command]
+pub async fn library_move_folder(state: State<'_, AppState>, path: String, progress: Channel<u8>) -> Result<crate::MovedDto, String> {
+    let data = state.data.clone();
+    let folders: Vec<PathBuf> = listed(&data).into_iter().map(|v| PathBuf::from(v.folder)).collect();
+    let to = PathBuf::from(&path);
+    let moved = tauri::async_runtime::spawn_blocking(move || move_folders(folders, &to, &mut |p| { let _ = progress.send(p); }))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    let mut all = read_videos(&data);
+    follow(&mut all, moved.dirs());
+    let saved = serde_json::to_vec_pretty(&all).map_err(|e| e.to_string()).and_then(|j| std::fs::write(videos_file(&data), j).map_err(|e| e.to_string()));
+    if let Err(e) = saved.and_then(|()| set_library(&data, &path)) {
+        moved.undo();
+        return Err(e);
+    }
+    let done = tauri::async_runtime::spawn_blocking(move || moved.finish()).await.unwrap_or(false);
+    Ok(crate::MovedDto { left: !done })
+}
+
 #[tauri::command]
 pub fn videos_rename(state: State<AppState>, folder: String, name: String) -> Result<(), String> {
     rename_video(&state.data, &folder, &name).map_err(|e| e.to_string())
@@ -546,6 +596,19 @@ mod tests {
         assert!(a.is_dir(), "the folder keeps its name");
         assert!(rename_video(&data, &a.display().to_string(), "  ").is_err(), "a name is needed");
         assert!(rename_video(&data, "C:\\nowhere", "X").is_err());
+    }
+
+    #[test]
+    fn the_list_follows_a_move_of_the_library() {
+        let (old, new) = (PathBuf::from("C:/V/Pilot"), PathBuf::from("E:/Dubs/Pilot"));
+        let mut all = vec![
+            Video { video: Some(old.join("Pilot.mp4").display().to_string()), ..video(&old, "Pilot", 1) },
+            video(Path::new("C:/V/Stays"), "Stays", 2),
+        ];
+        follow(&mut all, &[(old, new.clone())]);
+        assert_eq!(all[0].folder, new.display().to_string());
+        assert_eq!(all[0].video.as_deref(), Some(new.join("Pilot.mp4").display().to_string().as_str()));
+        assert_eq!(all[1].folder, "C:/V/Stays");
     }
 
     #[test]

@@ -6,7 +6,7 @@ mod clips;
 mod moving;
 mod project_files;
 pub use clips::{ClipFolder, ResultFolder};
-pub use moving::{move_projects, Moved};
+pub use moving::{move_folders, move_projects, Moved};
 
 use letsdubit_core::ports::{ProjectStore, TakeStore};
 use letsdubit_core::take::{Take, Takes};
