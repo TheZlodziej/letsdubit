@@ -233,7 +233,9 @@ export class FakePicker implements PickerPort {
   nextFolder: string | null = "D:\\Dubbing";
   drags: ((d: FileDrag) => void)[] = [];
   async video() { return this.next; }
-  async folder() { return this.nextFolder; }
+  /** What each folder picker was asked for (DUB-58). */
+  folderAsks: { title: string; start: string }[] = [];
+  async folder(title: string, start: string) { this.folderAsks.push({ title, start }); return this.nextFolder; }
   nextProjectFile: string | null = "D:\\Shared\\Space Pirates.dubit";
   nextSave: string | null = "D:\\Backups\\Space Pirates.dubit";
   /** Names Export project's save dialog was given. */
