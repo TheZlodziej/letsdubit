@@ -1,7 +1,7 @@
 //! DUB-56: the original sound split into voices and background, and overlapping voices told apart, with fake tools.
 
 use letsdubit_core::detect::Turn;
-use letsdubit_core::original::{bed, make_takes, prepare, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
+use letsdubit_core::original::{bed, make_takes, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
@@ -51,7 +51,15 @@ impl Media for Ffmpeg {
         std::fs::write(out, encode_pcm16(&[&half, &half], 8_000))
     }
     fn speech_of(&self, sound: &Path, out: &Path) -> io::Result<()> {
-        assert_eq!(std::fs::read(sound)?, b"v", "made from the voices");
+        let bytes = std::fs::read(sound)?;
+        if bytes != b"v" {
+            // Made again from voices that changed (DUB-57): their first channel at 16 kHz.
+            assert!(sound.ends_with(VOICES_FILE), "made from the voices");
+            self.0.borrow_mut().push("16k again".into());
+            let (ch, _) = pcm16(&bytes)?;
+            let twice: Vec<f32> = ch[0].iter().flat_map(|&x| [x, x]).collect();
+            return std::fs::write(out, encode_mono16(&twice, 16_000));
+        }
         self.0.borrow_mut().push("16k".into());
         std::fs::write(out, b"16k")
     }
@@ -95,7 +103,7 @@ impl Speakers for Prints {
             // Each from where only they speak.
             return Ok(match spans {
                 [(1_000, 2_500)] => self.v.clone(),
-                [(3_000, 5_000), (8_000, _)] => self.b.clone(),
+                [(3_000, 5_000), (_, _)] => self.b.clone(),
                 other => panic!("a print of {other:?}"),
             });
         }
@@ -285,4 +293,28 @@ fn preparing_splits_and_makes_the_takes_once_and_again_only_after_an_edit() {
     prepare(&store, &Ffmpeg::default(), &models, &told_apart(), "p", &merged, &speech(), &mut |_, _| {}).unwrap();
     assert!(takes(&store, "p").iter().all(|t| t.character == "v"));
     assert_eq!(models.spans.borrow().len(), 1, "one character speaking twice at once isn't split again");
+}
+
+// DUB-57, Jakub 20 Dec 21:13: "some voices are completely muted even though line is detected well". The split
+// had put that line's speech in the background.
+#[test]
+fn speech_the_split_put_in_the_background_goes_back_into_the_voices_over_that_line() {
+    let (dir, disk) = split_project("reclaim");
+    // The background is quiet, but loud over line 3's speech (8 to 9 s), where the voices are near silent.
+    let mut voices = vec![0.1f32; 8_000 * 10];
+    voices[8_000 * 8..8_000 * 9].iter_mut().for_each(|x| *x = 0.005);
+    let mut bg = vec![0.02f32; 8_000 * 10];
+    bg[8_000 * 8..8_000 * 9].iter_mut().for_each(|x| *x = 0.3);
+    std::fs::write(dir.join(VOICES_FILE), encode_pcm16(&[&voices, &voices], 8_000)).unwrap();
+    std::fs::write(dir.join(BACKGROUND_FILE), encode_pcm16(&[&bg, &bg], 8_000)).unwrap();
+    let media = Ffmpeg::default();
+    assert!(reclaim(&disk, &media, "p", &script(), &speech()).unwrap());
+    assert_eq!(*media.0.borrow(), vec!["16k again".to_string()]);
+    assert!(near(level(&dir.join(VOICES_FILE), 8_500), 0.305), "{}", level(&dir.join(VOICES_FILE), 8_500));
+    assert!(near(level(&dir.join(BACKGROUND_FILE), 8_500), 0.0));
+    // Elsewhere nothing moved, and the two still add up to the sound.
+    assert!(near(level(&dir.join(VOICES_FILE), 1_500), 0.1));
+    assert!(near(level(&dir.join(BACKGROUND_FILE), 1_500), 0.02));
+    // Done once: nothing more to move.
+    assert!(!reclaim(&disk, &media, "p", &script(), &speech()).unwrap());
 }

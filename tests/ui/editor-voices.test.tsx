@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { OriginalVoice, Project, Script } from "../../client/ui/src/ports";
+import { voiceTracks } from "../../client/ui/src/features/editor/Timeline";
 import { desktop } from "./fakes/platform";
 
 const SCRIPT: Script = {
@@ -34,36 +35,45 @@ async function editor(voices: OriginalVoice[] = VOICES) {
   return d;
 }
 const video = () => screen.getByLabelText("Pilot video") as HTMLVideoElement;
-const block = (text: string) => screen.getByRole("button", { name: new RegExp(`^Line at .*: ${text}$`) });
 const status = () => document.querySelector(".footer-status")!.textContent ?? "";
 const solo = (name: string) => screen.getByRole("button", { name: `Solo ${name}` });
 const at = (s: number) => { video().currentTime = s; };
 
 afterEach(cleanup);
 
-describe("Each line shows its own voice (DUB-57)", () => {
-  it("a line with an original take draws it in its block, where in the video it was cut from", async () => {
+// Jakub, 20 Dec 21:44: "I meant each person should be assigned a voice track".
+describe("Each character has a voice track (DUB-57)", () => {
+  it("a character's lane shows their voice track; Unassigned, with no takes, has none", async () => {
     await editor();
-    const w = await waitFor(() => block("Early.").querySelector("[data-voice]") as HTMLElement);
-    expect(w.dataset.voice).toBe("a");
-    // 40 px a second: the take starts half a second into the line and is 1.4 s long.
-    expect(w.style.left).toBe("20px");
-    expect(w.style.width).toBe("56px");
-    expect(block("Over her.").querySelector("[data-voice]")?.getAttribute("data-voice")).toBe("b");
+    await waitFor(() => expect(document.querySelector('[data-voice-track="Vela"]')).not.toBeNull());
+    expect(document.querySelector('[data-voice-track="Quill"]')).not.toBeNull();
+    expect(document.querySelector('[data-voice-track="Unassigned"]')).toBeNull();
   });
 
-  it("a line without one draws none", async () => {
-    await editor();
-    await waitFor(() => expect(block("Early.").querySelector("[data-voice]")).not.toBeNull());
-    expect(block("Nobody.").querySelector("[data-voice]")).toBeNull();
+  it("the track is the character's takes where they were cut from, 50 values a second", () => {
+    const t = voiceTracks(VOICES, SCRIPT.lines, 33_000).get("v")!;
+    expect(t.length).toBe(1_650);
+    expect(t[124]).toBe(0);
+    expect(t[125]).toBe(200);
+    expect(t[194]).toBe(200);
+    expect(t[300]).toBe(0);
+    expect(t[400]).toBe(200);
+  });
+
+  // Jakub, 20 Dec 21:13: "merging characters doesnt work at all - their voices do not merge".
+  it("a merged character's track holds both voices, before Save", () => {
+    const merged = SCRIPT.lines.map((l) => (l.character === "q" ? { ...l, character: "v" } : l));
+    const t = voiceTracks(VOICES, merged, 33_000);
+    expect(t.has("q")).toBe(false);
+    expect(t.get("v")![200]).toBe(200);
   });
 
   it("when the takes are made again after Save, the editor loads the new ones by itself", async () => {
     const d = await editor([]);
-    expect(block("Early.").querySelector("[data-voice]")).toBeNull();
+    expect(document.querySelector("[data-voice-track]")).toBeNull();
     d.projects.voices.p = VOICES;
     act(() => d.projects.remake("p"));
-    await waitFor(() => expect(block("Early.").querySelector("[data-voice]")).not.toBeNull());
+    await waitFor(() => expect(document.querySelector('[data-voice-track="Vela"]')).not.toBeNull());
   });
 });
 

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import type { Character, Line, OriginalVoice, Script } from "../../ports";
@@ -99,7 +99,9 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
   const ticks: number[] = [];
   for (let s = 0; s * 1000 <= lengthMs; s += step) ticks.push(s);
 
-  const voiceOf = new Map(voices.map((v) => [v.line, v]));
+  // One voice track per character (Jakub, 20 Dec 21:44: "each person should be assigned a voice track"): their
+  // lines' original takes, by the character each line has now.
+  const tracks = useMemo(() => voiceTracks(voices, script.lines, lengthMs), [voices, script.lines, lengthMs]);
   const lanes: Lane[] = [
     ...script.characters.map((c) => ({ id: c.id, name: c.name, colour: c.colour })),
     { id: null, name: "Unassigned", colour: "var(--ink-grey)" },
@@ -417,6 +419,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
                   onClick={(e) => seekOutside(msAt(e.clientX, e.currentTarget))}
                   onDoubleClick={(e) => act.addAt(lane.id, msAt(e.clientX, e.currentTarget))}
                   onContextMenu={(e) => laneMenu(e, lane)}>
+                  {tracks.get(lane.id ?? "") && <Wave data={tracks.get(lane.id ?? "")!} pps={pps} view={view} width={width} track={lane.name} colour={lane.colour} />}
                   {script.lines.filter((l) => l.character === lane.id).map((l) => (
                     <button key={l.id} type="button" className="tl-block" aria-pressed={l.id === selected} data-ticked={ticked.includes(l.id) || undefined}
                       // The picked or last pressed line is drawn over one it overlaps, so its edges can be grabbed (B24).
@@ -427,8 +430,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
                       onClick={(e) => { e.stopPropagation(); if (e.detail === 0) act.select(l); }} onDoubleClick={(e) => e.stopPropagation()}
                       onContextMenu={(e) => lineMenu(e, l)}
                       onPointerDown={(e) => down(e, l, li)}>
-                      {voiceOf.get(l.id) && <VoiceWave voice={voiceOf.get(l.id)!} line={l} pps={pps} view={view} />}
-                      <span className="tl-text">{l.text}</span>
+                      {l.text}
                     </button>
                   ))}
                 </div>
@@ -469,40 +471,26 @@ export function waveBars(data: Uint8Array, pps: number, from: number, shown: num
 }
 
 /**
- * A line's own voice in its block (DUB-57): drawn where in the video it was cut from, inside the block and the part
- * in view. The block is the canvas's frame, so `left` is from the block's start.
+ * Each character's voice track (DUB-57): the loudness of all their lines' original takes, 50 bytes a second across
+ * the video, by the character each line has now (so merged characters' voices are one track). Unassigned lines
+ * are under "".
  */
-function VoiceWave({ voice, line, pps, view }: { voice: OriginalVoice; line: Line; pps: number; view: { left: number; width: number } }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const px = (ms: number) => (ms / 1000) * pps;
-  // The voice inside the block, then the part of it in view (a long line at a high zoom is wider than a canvas can be).
-  const a = Math.max(px(voice.fromMs), px(line.startMs)), b = Math.min(px(voice.toMs), px(line.endMs));
-  const va = Math.max(a, view.left), vb = Math.min(b, view.left + Math.max(0, view.width - LABEL));
-  const shown = Math.max(0, Math.round(vb - va)), from = va - px(voice.fromMs);
-  useEffect(() => {
-    const cv = canvas.current;
-    if (!cv || shown <= 0) return;
-    let g: CanvasRenderingContext2D | null = null;
-    try { g = cv.getContext("2d"); } catch { /* no canvas (tests) */ }
-    if (!g) return;
-    const dpr = devicePixelRatio || 1;
-    cv.width = Math.max(1, Math.round(shown * dpr));
-    cv.height = Math.round(TRACK * dpr);
-    g.scale(dpr, dpr);
-    g.clearRect(0, 0, shown, TRACK);
-    g.fillStyle = getComputedStyle(cv).color;
-    for (const r of waveBars(voice.wave, pps, from, shown)) g.fillRect(r.x, r.y, r.w, r.h);
-  }, [voice, pps, from, shown]);
-  if (b <= a) return null;
-  return (
-    <span aria-hidden="true" className="tl-voice" data-voice={voice.line} style={{ left: Math.round(a - px(line.startMs)), width: Math.round(b - a) }}>
-      {shown > 0 && <canvas ref={canvas} style={{ position: "absolute", top: 0, height: "100%", left: Math.round(va - a), width: shown }} />}
-    </span>
-  );
+export function voiceTracks(voices: OriginalVoice[], lines: Line[], lengthMs: number): Map<string, Uint8Array> {
+  const now = new Map(lines.map((l) => [l.id, l.character ?? ""]));
+  const size = Math.ceil((lengthMs / 1000) * WAVE_PER_SECOND);
+  const out = new Map<string, Uint8Array>();
+  for (const v of voices) {
+    const who = now.get(v.line) ?? v.character;
+    let track = out.get(who);
+    if (!track) out.set(who, (track = new Uint8Array(size)));
+    const at = Math.round((v.fromMs / 1000) * WAVE_PER_SECOND);
+    for (let i = 0; i < v.wave.length && at + i < size; i++) track[at + i] = Math.max(track[at + i], v.wave[i]);
+  }
+  return out;
 }
 
 /** The original sound's loudness, drawn only for the part in view (a long video is wider than a canvas can be). */
-function Wave({ data, pps, view, width }: { data: Uint8Array | null; pps: number; view: { left: number; width: number }; width: number }) {
+function Wave({ data, pps, view, width, track, colour }: { data: Uint8Array | null; pps: number; view: { left: number; width: number }; width: number; track?: string; colour?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const shown = Math.max(0, Math.min(width, view.width - LABEL));
   const from = Math.max(0, Math.min(width - shown, view.left));
@@ -522,8 +510,8 @@ function Wave({ data, pps, view, width }: { data: Uint8Array | null; pps: number
     for (const r of waveBars(data, pps, from, shown)) g.fillRect(r.x, r.y, r.w, r.h);
   }, [data, pps, from, shown]);
   return (
-    <div style={{ position: "relative", width, height: 28 }} aria-hidden="true">
-      <canvas ref={canvas} data-wave={data ? data.length : undefined} className="tl-wave" style={{ left: from, width: shown, height: 28 }} />
+    <div className={track === undefined ? undefined : "tl-voice"} data-voice-track={track} style={{ color: colour, position: track === undefined ? "relative" : "absolute", width, height: track === undefined ? 28 : "100%" }} aria-hidden="true">
+      <canvas ref={canvas} data-wave={data ? data.length : undefined} className="tl-wave" style={{ left: from, width: shown, height: track === undefined ? 28 : "100%" }} />
     </div>
   );
 }

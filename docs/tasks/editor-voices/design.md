@@ -62,3 +62,24 @@ On a project without the split files the headphones are disabled and say why.
   now, so merged or moved lines are heard with their new character straight away, before Save.
 - "The UI is wrong in characters table (not sure why the icon is there anyway)": the headphones mark is gone from the
   Characters table; the lane's button shows it.
+
+## Feedback round 2 (Jakub, 20 Dec 21:44: "I'd like the problems to be addressed in this task. I meant each person should be assigned a voice track")
+
+Measured on Saul Shows Mesa Verde (on Jakub's PC):
+
+- **One voice track per character.** Each character's lane shows their voice track: the wave of all their lines'
+  original takes across the video, in their colour, under their (now see-through) line blocks. It goes by the
+  character each line has now, so merged characters have one track at once. Solo plays the track.
+- **Silent lines.** The voice split had put some speech in the background: the commercial's "Yee-haw! I'm Dan
+  McGill" (voices -42 dB, background -27 dB) and both "Yep."s (-58, -61 dB). Over each line where the voices are
+  about 10 dB quieter than the background (`original::RECLAIM`), the background is moved back into the voices
+  (`original::reclaim`), so that line's take holds what was said, music and all. Voices and background still add up
+  to the sound. Takes made before this are made again once.
+- **Slivers.** "Yep." was found as 200 ms, so its take was a sliver of the word. A found span is taken as at least
+  600 ms (`original::SPAN_MIN_MS`), inside the line.
+- **One person found as two.** Saul's two TV ads were two people. When nobody gave the number of characters, voices
+  whose prints (from the whole sound, up to 30 s of their longest turns) are at least 0.5 alike are joined
+  (`detect::one_voice_per_person`). On the clip Saul's two ads were 0.80 alike; different people 0.34 at most.
+  Prints from the voices without music weren't better (every value lower), so the whole sound is used.
+- **Not fixed:** "Are you kidding me?", said in the room, is inside Saul's TV line: the voice finder put it in the
+  same turn. It's split off in the editor.

@@ -18,6 +18,8 @@ pub const BACKGROUND_FILE: &str = "background.wav";
 /// The folder of the original takes (DUB-56): each line's own voice, kept with the project.
 pub const TAKES_DIR: &str = "original";
 const INDEX_FILE: &str = "index.txt";
+/// In `TAKES_DIR` once the takes are made after `reclaim` (DUB-57).
+const RECLAIMED_FILE: &str = "reclaimed";
 /// Takes fade in and out this long, so nothing clicks where one starts.
 pub const FADE_MS: u64 = 5;
 /// Lines spoken at once for less than this share the sound instead of being split.
@@ -70,7 +72,70 @@ pub fn span(line: &Line, speech: &Speech) -> (u64, u64) {
     let Some(&(_, s, e)) = speech.iter().find(|x| x.0 == line.id) else { return whole };
     let from = if line.start_ms + LINE_PAD_MS < s { line.start_ms } else { s.max(line.start_ms) };
     let to = if e + LINE_PAD_MS < line.end_ms { line.end_ms } else { e.min(line.end_ms) };
-    if from < to { (from, to) } else { whole }
+    if from >= to {
+        return whole;
+    }
+    // A word found as a sliver ("Yep." in 200 ms) is longer than that: give it SPAN_MIN_MS, inside the line
+    // (Jakub, 20 Dec 21:13: "some voices are completely muted").
+    let short = SPAN_MIN_MS.saturating_sub(to - from);
+    let from = from.saturating_sub(short / 2).max(line.start_ms);
+    let to = (to + short / 2).min(line.end_ms);
+    (from, to)
+}
+
+/// The shortest a found span is taken to be.
+pub const SPAN_MIN_MS: u64 = 600;
+
+/// Over a line, the voices this much quieter than the background (about 10 dB) means the split took the line's
+/// speech for music (a voice in a jingle, a processed voice): it's moved back into the voices there.
+pub const RECLAIM: f32 = 0.316;
+
+/// Moves the background back into the voices over each line where the voices are much quieter than it
+/// ([`RECLAIM`]), with `FADE_MS` fades, so the line's take holds what was said (Jakub, 20 Dec 21:13: "some voices
+/// are completely muted even though line is detected well"). The two files still add up to the sound. The 16 kHz
+/// voices are made again when anything moved. Returns whether it did.
+pub fn reclaim(store: &impl ProjectStore, media: &impl Media, id: &str, script: &Script, speech: &Speech) -> io::Result<bool> {
+    let (vpath, bpath) = (store.cache_path(id, VOICES_FILE), store.cache_path(id, BACKGROUND_FILE));
+    let (Ok(mut voices_file), Ok(background_file)) = (std::fs::read(&vpath), std::fs::read(&bpath)) else { return Ok(false) };
+    let (Ok((mut voices, rate)), Ok((mut background, brate))) = (pcm16(&voices_file), pcm16(&background_file)) else { return Ok(false) };
+    voices_file.clear();
+    if brate != rate || background.len() != voices.len() {
+        return Ok(false);
+    }
+    let frames = voices.iter().chain(&background).map(Vec::len).min().unwrap_or(0);
+    let at = |ms: u64| ((ms * rate as u64 / 1000) as usize).min(frames);
+    let fade = (FADE_MS * rate as u64 / 1000) as usize;
+    let mut moved = false;
+    for l in &script.lines {
+        let (a, b) = span(l, speech);
+        let (a, b) = (at(a), at(b));
+        if b <= a {
+            continue;
+        }
+        let rms = |ch: &[Vec<f32>]| loud(&ch.iter().flat_map(|c| c[a..b].iter().copied()).collect::<Vec<_>>());
+        let (v, g) = (rms(&voices), rms(&background));
+        if g <= 0.0 || v >= g * RECLAIM {
+            continue;
+        }
+        moved = true;
+        for (vc, bc) in voices.iter_mut().zip(background.iter_mut()) {
+            for k in a..b {
+                let w = ramp(k - a, b - a, fade.min((b - a) / 2));
+                let part = bc[k] * w;
+                vc[k] += part;
+                bc[k] -= part;
+            }
+        }
+    }
+    if moved {
+        let write = |path: &Path, ch: &[Vec<f32>]| std::fs::write(path, encode_pcm16(&ch.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate));
+        write(&vpath.with_extension("part.wav"), &voices)?;
+        write(&bpath.with_extension("part.wav"), &background)?;
+        std::fs::rename(vpath.with_extension("part.wav"), &vpath)?;
+        std::fs::rename(bpath.with_extension("part.wav"), &bpath)?;
+        media.speech_of(&vpath, &store.cache_path(id, VOICES16_FILE))?;
+    }
+    Ok(moved)
 }
 
 /// Where only this character speaks, for their voice print: their spans minus everyone else's, in order.
@@ -111,7 +176,8 @@ pub enum Pick {
     Unsure,
 }
 
-fn alike(a: &[f32], b: &[f32]) -> f32 {
+/// How alike two voice prints are: cosine similarity, 1 for the same.
+pub fn alike(a: &[f32], b: &[f32]) -> f32 {
     let dot: f32 = a.iter().zip(b).map(|(x, y)| x * y).sum();
     let len = |v: &[f32]| v.iter().map(|x| x * x).sum::<f32>().sqrt();
     let by = len(a) * len(b);
@@ -220,7 +286,10 @@ pub fn takes(store: &impl ProjectStore, id: &str) -> Vec<OriginalTake> {
 /// Whether every line has its original take, made for the speech and character it has now.
 pub fn takes_made(store: &impl ProjectStore, id: &str, script: &Script, speech: &Speech) -> bool {
     let have = takes(store, id);
-    have.iter().map(|t| (t.line.clone(), t.from_ms, t.to_ms, t.character.clone())).collect::<Vec<_>>() == wanted(script, speech) && have.iter().all(|t| t.file.is_file())
+    have.iter().map(|t| (t.line.clone(), t.from_ms, t.to_ms, t.character.clone())).collect::<Vec<_>>() == wanted(script, speech)
+        && have.iter().all(|t| t.file.is_file())
+        // Takes made before speech in the background was moved back (DUB-57) are made again.
+        && store.cache_path(id, TAKES_DIR).join(RECLAIMED_FILE).is_file()
 }
 
 /// What a line's take holds where it and another line are spoken at once.
@@ -303,6 +372,16 @@ pub fn make_takes(
     let dir = store.cache_path(id, TAKES_DIR);
     std::fs::create_dir_all(&dir)?;
     let _ = std::fs::remove_file(dir.join(INDEX_FILE));
+    let moved = reclaim(store, media, id, script, speech)?;
+    std::fs::write(dir.join(RECLAIMED_FILE), b"")?;
+    if moved {
+        // The voices changed under the old splits of overlaps: they're made again.
+        for e in std::fs::read_dir(&dir)?.flatten() {
+            if e.file_name().to_string_lossy().starts_with("split-") {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
     let (voices, rate) = pcm16(&std::fs::read(store.cache_path(id, VOICES_FILE))?)?;
     let voices16 = store.cache_path(id, VOICES16_FILE);
     let (small, small_rate) = read_mono16(&voices16)?;
@@ -563,5 +642,13 @@ mod tests {
         assert!(w[..50].iter().all(|&b| b == 0));
         assert!(w[50..].iter().all(|&b| b > 100), "{:?}", &w[50..]);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    // Jakub, 20 Dec 21:13: "Yep." was found as 200 ms, so its take was a sliver of the word.
+    #[test]
+    fn a_sliver_of_found_speech_is_taken_as_span_min_ms_inside_the_line() {
+        let speech: Speech = vec![("1".into(), 24_320, 24_520)];
+        assert_eq!(span(&line("1", "v", 23_320, 25_520), &speech), (24_120, 24_720));
+        assert_eq!(span(&line("1", "v", 24_300, 24_600), &speech), (24_300, 24_600), "kept inside the line");
     }
 }

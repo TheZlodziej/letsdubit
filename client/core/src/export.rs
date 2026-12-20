@@ -230,7 +230,8 @@ mod tests {
         let t = Takes { takes: vec![take("1", 0, 3_000, 0, true), take("2", 4_000, 3_500, 0, true)], later: vec![] };
         assert_eq!(plan(&script(), &t, &who, &vec![], &[]).ducks, vec![(900, 2_100), (4_900, 6_600)], "no found speech: the whole line");
         let speech: Speech = vec![("1".into(), 1_200, 1_700), ("2".into(), 5_500, 6_000)];
-        assert_eq!(plan(&script(), &t, &who, &speech, &[]).ducks, vec![(1_100, 1_800), (5_400, 6_100)]);
+        // Half-second spans are taken as SPAN_MIN_MS (DUB-57).
+        assert_eq!(plan(&script(), &t, &who, &speech, &[]).ducks, vec![(1_050, 1_850), (5_350, 6_150)]);
         let close: Speech = vec![("1".into(), 0, 2_000), ("2".into(), 2_150, 6_000)];
         assert_eq!(plan(&script(), &t, &who, &close, &[]).ducks, vec![(900, 2_100), (4_900, 6_100)], "kept inside the lines");
     }

@@ -260,6 +260,9 @@ fn find(
     }
     let words = stt.words(&wav, hints.language.as_deref(), &mut |n| progress(Step::Words, n)).map_err(stopped)?;
     let turns = voices.turns(&wav, hints.characters, &mut |n| progress(Step::Voices, n)).map_err(stopped)?;
+    // Nobody said how many: voices that sound alike are one person (DUB-57, Jakub 20 Dec 21:13: Saul's two TV
+    // ads were found as two people).
+    let turns = if hints.characters.is_some() { turns } else { detect::one_voice_per_person(turns, &mut |spans| voices.print(&wav, spans).ok()) };
     if !progress(Step::Group, 0) {
         return Err(DetectError::Stopped);
     }

@@ -230,9 +230,11 @@ progress{accent-color:var(--primary);height:6px}
 .tl-more{height:24px;padding:0 4px;flex-shrink:0;opacity:0}
 .tl-hear{height:24px;padding:0 4px;flex-shrink:0;color:var(--muted)}
 .tl-hear[aria-pressed="true"]{color:var(--primary);background:var(--primary-tint)}
-.tl-voice{position:absolute;top:0;height:100%;pointer-events:none;color:var(--c);opacity:.55}
-.tl-block[aria-pressed="true"] .tl-voice{color:#FFFFFF;opacity:.4}
-.tl-text{position:relative}
+/* A character's voice track under their lines (DUB-57): their colour, the lines over it see-through. */
+.tl-voice{top:0;left:0;pointer-events:none}
+.tl-voice .tl-wave{color:inherit;opacity:.7}
+.tl-lane:has(.tl-voice) .tl-block{background:color-mix(in srgb,var(--c) 14%,transparent)}
+.tl-lane:has(.tl-voice) .tl-block[aria-pressed="true"]{background:color-mix(in srgb,var(--c) 45%,transparent)}
 .tl-lane:hover .tl-more,.tl-more:focus-visible,.tl-more[aria-expanded="true"]{opacity:1}
 .tl-wave{position:absolute;top:0;color:var(--line-dim)}
 .confirm-more{display:block;margin-top:8px}
