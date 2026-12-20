@@ -83,3 +83,12 @@ Measured on Saul Shows Mesa Verde (on Jakub's PC):
   Prints from the voices without music weren't better (every value lower), so the whole sound is used.
 - **Not fixed:** "Are you kidding me?", said in the room, is inside Saul's TV line: the voice finder put it in the
   same turn. It's split off in the editor.
+
+## Progress while the voices are made (Jakub, 20 Dec 22:36: "Can we have some progress when the voices are being done like whole screen grayed out and then spinner in the middle with % progress and description of whats happening")
+
+- While the voices are made again after a Save or a cut, the screen is covered (as "Updating project" does): a
+  spinner, the percent, "Making the voices" and what it's doing ("Splitting voices from music…", "Saving each
+  voice…", the projects list's words). Nothing under it takes clicks or keys. It goes when they're done, or failed.
+- "Updating project" (an older project opened) is the same cover, with its line about being done once.
+- Desktop: `queue_voices` sends `voices-progress` (id, step, percent) and then `voices` either way; `project_upgrade`
+  sends the step with the percent.

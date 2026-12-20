@@ -623,7 +623,7 @@ fn project_script(state: State<AppState>, id: String) -> Result<ScriptDto, Strin
 /// Brings a project from before DUB-56 up to date when it's opened: its voices are split and saved in it. `progress`
 /// only hears of it when there is something to do (the screen is covered meanwhile: Jakub, 20 Dec 17:49).
 #[tauri::command]
-async fn project_upgrade(state: State<'_, AppState>, id: String, progress: Channel<u8>) -> Result<(), String> {
+async fn project_upgrade(state: State<'_, AppState>, id: String, progress: Channel<(u8, &'static str)>) -> Result<(), String> {
     if state.importing.lock().unwrap().contains(&id) {
         return Ok(());
     }
@@ -631,10 +631,12 @@ async fn project_upgrade(state: State<'_, AppState>, id: String, progress: Chann
     tauri::async_runtime::spawn_blocking(move || {
         export::prepare_voices(&store, &models, &id, &mut |stage, n| {
             // The split is most of it.
-            let _ = progress.send(match stage {
+            let percent = match stage {
                 letsdubit_core::original::Stage::Split => (n as u16 * 4 / 5) as u8,
                 letsdubit_core::original::Stage::Takes => 80 + n / 5,
-            });
+            };
+            // What it's doing too (Jakub, 20 Dec 22:36).
+            let _ = progress.send((percent, export::step_of(stage)));
         })
     })
     .await

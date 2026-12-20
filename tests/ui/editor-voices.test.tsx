@@ -167,3 +167,46 @@ describe("Solo characters: only theirs are heard (DUB-57)", () => {
     expect(b.title).toBe("Download the voice split files in Settings to solo a character");
   });
 });
+
+// Jakub, 20 Dec 22:36: "Can we have some progress when the voices are being done like whole screen grayed out and then
+// spinner in the middle with % progress and description of whats happening".
+describe("While the voices are made, the screen is covered with a spinner, the percent and what's happening (DUB-57)", () => {
+  it("after Save, while the voices are made again", async () => {
+    const d = await editor();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    act(() => d.projects.voicesAt("p", 30, "split"));
+    const box = screen.getByRole("alertdialog", { name: "Making the voices" });
+    expect(box.parentElement!.className).toBe("overlay");
+    expect(box.querySelector(".spin-dot")).not.toBeNull();
+    expect(within(box).getByText("30%")).toBeTruthy();
+    expect(within(box).getByText("Splitting voices from music…")).toBeTruthy();
+    act(() => d.projects.voicesAt("p", 70, "takes"));
+    expect(within(box).getByText("70%")).toBeTruthy();
+    expect(within(box).getByText("Saving each voice…")).toBeTruthy();
+    // Keys don't reach the editor under it.
+    const key = new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true });
+    document.body.dispatchEvent(key);
+    expect(key.defaultPrevented).toBe(true);
+    act(() => d.projects.remake("p"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("an older project opened: the same cover, saying it's done once", async () => {
+    const d = desktop();
+    d.projects.rows = [{ id: "p", name: "Pilot", lengthMs: 33_000, editedMs: Date.now(), state: "ready", percent: null } as Project];
+    d.projects.scripts.p = structuredClone(SCRIPT);
+    d.projects.old = true;
+    render(<App platform={d.platform} />);
+    const row = await screen.findByText("Pilot", { selector: "[data-name]" });
+    fireEvent.click(within(row.closest(".tr") as HTMLElement).getByRole("button", { name: "Edit Pilot" }));
+    await waitFor(() => expect(d.projects.upgrading).not.toBeNull());
+    act(() => d.projects.upgrading!.progress(12, "split"));
+    const box = screen.getByRole("alertdialog", { name: "Updating project" });
+    expect(box.querySelector(".spin-dot")).not.toBeNull();
+    expect(within(box).getByText("12%")).toBeTruthy();
+    expect(within(box).getByText("Splitting voices from music…")).toBeTruthy();
+    expect(within(box).getByText(/Updating the project files to the latest version/)).toBeTruthy();
+    await act(async () => d.projects.upgrading!.done());
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});

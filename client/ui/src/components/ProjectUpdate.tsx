@@ -1,37 +1,48 @@
 import { useEffect, useState } from "react";
-import type { ProjectsPort } from "../ports";
+import { stepName } from "../features/speech/steps";
+import type { ProjectsPort, VoicesStep } from "../ports";
 
 /**
- * Brings a project made by an older version up to date when it's opened (DUB-56: its voices are split and saved in
- * it). While that runs, a box says so over the screen and nothing under it takes clicks or keys (Jakub, 20 Dec
- * 17:49). Shows nothing when the project is up to date already.
+ * Covers the screen while the project's voices are made (Jakub, 20 Dec 22:36: "whole screen grayed out and then
+ * spinner in the middle with % progress and description of whats happening"): when a project made by an older
+ * version is brought up to date as it's opened (DUB-56), and when the voices are made again after a Save or a cut
+ * (DUB-57). Nothing under it takes clicks or keys (Jakub, 20 Dec 17:49). Shows nothing when there's nothing to do.
  */
 export function ProjectUpdate({ projects, id }: { projects: ProjectsPort | undefined; id: string | null | undefined }) {
-  const [percent, setPercent] = useState<number | null>(null);
+  const [now, setNow] = useState<{ percent: number; step?: VoicesStep; upgrade: boolean } | null>(null);
   useEffect(() => {
     if (!projects?.upgrade || !id) return;
     let live = true;
-    const over = () => { if (live) setPercent(null); };
+    const over = () => { if (live) setNow(null); };
     // Export makes them if this fails, and says why.
-    projects.upgrade(id, (p) => { if (live) setPercent(p); }).then(over, over);
-    return () => { live = false; setPercent(null); };
+    projects.upgrade(id, (percent, step) => { if (live) setNow({ percent, step, upgrade: true }); }).then(over, over);
+    return () => { live = false; setNow(null); };
   }, [projects, id]);
+  // Made again in the background after a Save or a cut (DUB-57).
   useEffect(() => {
-    if (percent === null) return;
+    if (!id) return;
+    const off = projects?.onVoicesProgress?.(id, (percent, step) => setNow((n) => ({ percent, step, upgrade: n?.upgrade ?? false })));
+    const done = projects?.onOriginals?.(id, () => setNow((n) => (n?.upgrade ? n : null)));
+    return () => { off?.(); done?.(); };
+  }, [projects, id]);
+  const covered = now !== null;
+  useEffect(() => {
+    if (!covered) return;
     const key = (e: KeyboardEvent) => { e.stopPropagation(); e.preventDefault(); };
     addEventListener("keydown", key, true);
     return () => removeEventListener("keydown", key, true);
-  }, [percent === null]);
-  if (percent === null) return null;
+  }, [covered]);
+  if (!now) return null;
+  const title = now.upgrade ? "Updating project" : "Making the voices";
   return (
     <div className="overlay">
-      <div role="alertdialog" aria-modal="true" aria-labelledby="update-h" aria-describedby="update-p" className="dialog">
-        <h2 id="update-h" className="dialog-h">Updating project</h2>
-        <p id="update-p" className="dialog-p">Updating the project files to the latest version. This is done once.</p>
-        <span style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--primary)" }}>
-          <span className="mono" data-percent style={{ width: 36 }}>{percent}%</span>
-          <progress max={100} value={percent} aria-label="Updating project" style={{ flex: 1 }} />
-        </span>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="update-h" aria-describedby="update-p" className="dialog" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, textAlign: "center" }}>
+        <span className="spin-dot" aria-hidden="true" style={{ width: 32, height: 32, borderWidth: 3 }} />
+        <span className="mono" data-percent style={{ fontSize: 20, color: "var(--primary)" }}>{now.percent}%</span>
+        <h2 id="update-h" className="dialog-h">{title}</h2>
+        <p id="update-p" className="dialog-p">{now.step ? stepName(now.step) : "Saving each voice…"}</p>
+        {now.upgrade && <p className="dialog-p">Updating the project files to the latest version. This is done once.</p>}
+        <progress max={100} value={now.percent} aria-label={title} style={{ width: "100%" }} />
       </div>
     </div>
   );

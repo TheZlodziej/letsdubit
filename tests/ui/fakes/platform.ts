@@ -1,7 +1,7 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, DubbedVideo, VideosPort, OriginalVoice, SoundPort } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, DubbedVideo, VideosPort, OriginalVoice, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -199,6 +199,10 @@ export class FakeProjects implements ProjectsPort {
   async originals(id: string) { this.originalsAsked++; return this.voices[id] ?? []; }
   remade: Record<string, (() => void)[]> = {};
   onOriginals(id: string, l: () => void) { (this.remade[id] ??= []).push(l); return () => { this.remade[id] = this.remade[id].filter((x) => x !== l); }; }
+  progressed: Record<string, ((percent: number, step: VoicesStep) => void)[]> = {};
+  onVoicesProgress(id: string, l: (percent: number, step: VoicesStep) => void) { (this.progressed[id] ??= []).push(l); return () => { this.progressed[id] = this.progressed[id].filter((x) => x !== l); }; }
+  /** Making the voices again has got this far, as the desktop's `voices-progress` event says. */
+  voicesAt(id: string, percent: number, step: VoicesStep) { for (const l of this.progressed[id] ?? []) l(percent, step); }
   /** The takes were made again, as the desktop's `voices` event says. */
   remake(id: string) { for (const l of this.remade[id] ?? []) l(); }
   /** Loudness the fake video has: 50 per second. */
@@ -212,8 +216,8 @@ export class FakeProjects implements ProjectsPort {
   upgrades: string[] = [];
   /** Set before opening: the project is from an older version. */
   old = false;
-  upgrading: { progress: (p: number) => void; done: () => void } | null = null;
-  upgrade(id: string, progress: (p: number) => void) {
+  upgrading: { progress: (p: number, step?: VoicesStep) => void; done: () => void } | null = null;
+  upgrade(id: string, progress: (p: number, step?: VoicesStep) => void) {
     this.upgrades.push(id);
     if (!this.old) return Promise.resolve();
     return new Promise<void>((done) => { this.upgrading = { progress, done }; });
