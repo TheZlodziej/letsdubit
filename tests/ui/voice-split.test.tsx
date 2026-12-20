@@ -21,7 +21,8 @@ describe("Mute single voices (DUB-56)", () => {
     const bolt = await row("Bolt");
     const mute = within(bolt).getByRole("button", { name: "Mute" });
     expect(mute.getAttribute("aria-pressed")).toBe("false");
-    expect(mute.getAttribute("title")).toBe("Mute");
+    // Jakub, 20 Dec 23:09: "not sure if im mixing the original voice into the thing or muting the voiceliens someone recorded".
+    expect(mute.getAttribute("title")).toBe("Mute Bolt's original voice. Recorded lines stay");
     fireEvent.click(mute);
     const unmute = within(bolt).getByRole("button", { name: "Unmute" });
     expect(unmute.getAttribute("aria-pressed")).toBe("true");

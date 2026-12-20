@@ -72,7 +72,8 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
   const [percent, setPercent] = useState<number | null>(null);
   // What a first export does before it mixes (DUB-56).
   const [step, setStep] = useState<{ name: Exclude<ExportStep, "mix">; percent: number } | null>(null);
-  // The characters left out of the dubbed video (Jakub, 20 Dec 14:34: "mute only certain voices").
+  // The characters whose original voice is left out of the dubbed video (Jakub, 20 Dec 14:34: "mute only certain
+  // voices"); what was recorded for them stays (20 Dec 23:09).
   const [muted, setMuted] = useState<string[]>([]);
   const [saved, setSaved] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
@@ -146,7 +147,9 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
             return (
               <div key={c.id} className="export-voice" data-muted={off || undefined}>
                 <span>{c.name}</span>
-                <button type="button" className="tp" aria-label={off ? "Unmute" : "Mute"} title={off ? "Unmute" : "Mute"} aria-pressed={off} disabled={busy}
+                <button type="button" className="tp" aria-label={off ? "Unmute" : "Mute"}
+                  // Only the original voice: a recorded line is always in (Jakub, 20 Dec 23:09).
+                  title={off ? `Unmute ${c.name}'s original voice` : `Mute ${c.name}'s original voice. Recorded lines stay`} aria-pressed={off} disabled={busy}
                   onClick={() => setMuted(off ? muted.filter((id) => id !== c.id) : [...muted, c.id])}><Icon name={off ? "mute" : "volume"} size={16} /></button>
               </div>
             );

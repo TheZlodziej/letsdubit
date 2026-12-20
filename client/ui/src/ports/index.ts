@@ -416,7 +416,7 @@ export interface ExportOptions {
   duckDb: number;
   /** The original voices are silent under the takes (duckDb is ignored). */
   muteOriginal: boolean;
-  /** The characters left out of the dubbed video, by id (DUB-56). */
+  /** The characters whose original voice is left out of the dubbed video, by id (DUB-56); their takes stay (DUB-57). */
   muted: string[];
   folder: string;
 }

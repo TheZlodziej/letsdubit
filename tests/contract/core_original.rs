@@ -202,13 +202,29 @@ fn the_dubbed_video_has_the_takes_that_stay_and_none_of_the_dubbed_characters_vo
     make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
     let out = dir.join("bed.wav");
     // v is dubbed: lines 2 and 3 (b) stay.
-    bed(&disk, "p", &|line| line != "1", &out).unwrap();
+    bed(&disk, "p", &s, &|line| line != "1", &out).unwrap();
     let (channels, rate) = pcm16(&std::fs::read(&out).unwrap()).unwrap();
     assert_eq!((channels.len(), channels[0].len(), rate), (2, 80_000, 8_000));
     assert!(near(level(&out, 1_750), 0.0), "v alone: gone");
     assert!(near(level(&out, 2_750), 0.5), "both at once: only b (voice A) is left");
     assert!(near(level(&out, 4_000), 0.1) && near(level(&out, 8_500), 0.1), "b alone: as it was");
-    assert!(near(level(&out, 500), 0.1) && near(level(&out, 6_500), 0.1), "said in no line: as it was");
+    assert!(near(level(&out, 6_500), 0.1), "said in no line: as it was");
+}
+
+/// Jakub, 20 Dec 23:09: "You can still hear the original voice line even if i recorded empty line". The dubbed line's
+/// voice went only over its found speech; what the character said before and after it stayed.
+#[test]
+fn nothing_of_a_dubbed_line_is_heard_even_outside_its_found_speech() {
+    let (dir, disk) = split_project("bed-whole");
+    let (s, sp) = (script(), speech());
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    let out = dir.join("bed.wav");
+    // Line 1 is 0 to 4 s, its speech 1 to 3 s; line 3 is 7 to 10 s, its speech 8 to 9 s.
+    bed(&disk, "p", &s, &|line| line == "2", &out).unwrap();
+    assert!(near(level(&out, 500), 0.0), "before line 1's speech, in the line");
+    assert!(near(level(&out, 7_500), 0.0) && near(level(&out, 9_500), 0.0), "around line 3's speech, in the line");
+    assert!(near(level(&out, 4_500), 0.1), "line 2 stays");
+    assert!(near(level(&out, 6_500), 0.1), "said in no line: as it was");
 }
 
 #[test]
@@ -217,7 +233,7 @@ fn takes_that_all_stay_sound_as_the_original_did() {
     let (s, sp) = (script(), speech());
     make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
     let out = dir.join("bed.wav");
-    bed(&disk, "p", &|_| true, &out).unwrap();
+    bed(&disk, "p", &s, &|_| true, &out).unwrap();
     let all = pcm16(&std::fs::read(&out).unwrap()).unwrap().0;
     // Nothing is heard where a take starts or ends (1 s, 5 s, 8 s, 9 s): no dip, no click.
     for at in [7_990..8_010, 39_990..40_010, 63_990..64_010, 71_990..72_010] {
@@ -225,7 +241,7 @@ fn takes_that_all_stay_sound_as_the_original_did() {
     }
     assert!(near(all[1][8_000 * 3 / 2], 0.1));
     assert!(near(all[0][2_750 * 8], 0.75), "both at once: the two split voices together");
-    bed(&disk, "p", &|_| false, &out).unwrap();
+    bed(&disk, "p", &s, &|_| false, &out).unwrap();
     assert!(near(level(&out, 1_750), 0.0) && near(level(&out, 8_500), 0.0) && near(level(&out, 6_500), 0.1), "none stay: only what is said in no line");
 }
 
@@ -237,9 +253,9 @@ fn voices_that_cannot_be_told_apart_are_shared_by_the_two_lines() {
     let all = takes(&disk, "p");
     assert!(near(level(&all[0].file, 1_750), 0.05) && near(level(&all[1].file, 250), 0.05), "half each");
     let out = dir.join("bed.wav");
-    bed(&disk, "p", &|_| true, &out).unwrap();
+    bed(&disk, "p", &s, &|_| true, &out).unwrap();
     assert!(near(level(&out, 2_750), 0.1), "together they're what was there");
-    bed(&disk, "p", &|line| line != "1", &out).unwrap();
+    bed(&disk, "p", &s, &|line| line != "1", &out).unwrap();
     assert!(near(level(&out, 2_750), 0.05), "one dubbed: both voices stay, quieter");
 }
 

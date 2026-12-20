@@ -96,3 +96,8 @@ Measured on Saul Shows Mesa Verde (on Jakub's PC):
 ## Feedback, the status bar says Save updates the voices (Jakub, 20 Dec 21:48)
 
 When a project has voices and the lines' start, end or character changed since the last save, the status bar says "Not saved. Save to update the voices". When parts are marked to remove, it says "Not saved. Save to delete the marked parts and update the voices". Saving makes the voices again, under the progress cover.
+
+## Feedback, Export (Jakub, 20 Dec 23:09 and 23:11)
+
+- A recorded line takes its character's original voice out over the whole line, not only over the speech Whisper found. Before, what the character said just before or after the found words stayed in the dubbed video, about as loud as the speech itself on the Saul clip.
+- No level sliders. Each character keeps one Mute, and it only ever leaves out the original voice: a recorded line is always in. Its hover title says so.

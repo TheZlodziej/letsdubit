@@ -495,18 +495,21 @@ pub fn make_takes(
 }
 
 /// The voices of the dubbed video, written to `out`: what is said in no line as it is, and the original take of each
-/// line `stays` says yes to. The other lines' original voices are left out. Takes fade in and out over `FADE_MS`,
-/// against what's around them, so a take that stays sounds exactly as the original did.
-pub fn bed(store: &impl ProjectStore, id: &str, stays: &dyn Fn(&str) -> bool, out: &Path) -> io::Result<()> {
+/// line `stays` says yes to. A line it says no to is dubbed or muted: its character's voice goes over the whole line, not only its found speech,
+/// so nothing of it is heard under the take (Jakub, 20 Dec 23:09: "You can still hear the original voice line even if
+/// i recorded empty line"). Takes fade in and out over `FADE_MS`, against what's around them, so a take that stays
+/// sounds exactly as the original did.
+pub fn bed(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(&str) -> bool, out: &Path) -> io::Result<()> {
     let (voices, rate) = pcm16(&std::fs::read(store.cache_path(id, VOICES_FILE))?)?;
     let frames = voices[0].len();
     let at = |ms: u64| ((ms * rate as u64 / 1000) as usize).min(frames);
     let fade = (FADE_MS * rate as u64 / 1000) as usize;
     let all = takes(store, id);
-    // How much of each moment belongs to a line.
+    // How much of each moment belongs to a line: its take's span, and all of a line that goes.
+    let gone = script.lines.iter().filter(|l| !stays(&l.id)).map(|l| (l.start_ms, l.end_ms));
     let mut covered = vec![0.0f32; frames];
-    for t in &all {
-        let (start, len) = (at(t.from_ms), at(t.to_ms) - at(t.from_ms));
+    for (from, to) in all.iter().map(|t| (t.from_ms, t.to_ms)).chain(gone) {
+        let (start, len) = (at(from), at(to).saturating_sub(at(from)));
         for k in 0..len {
             covered[start + k] = covered[start + k].max(ramp(k, len, fade.min(len / 2)));
         }

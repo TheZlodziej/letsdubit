@@ -246,7 +246,7 @@ fn voices_bed(app: &AppHandle, j: &Job, id: &str) -> std::io::Result<PathBuf> {
         let _ = app.emit("export-step", (name, percent));
     })?;
     let bed = j.store.cache_path(id, "bed.part.wav");
-    original::bed(&j.store, id, &|line| j.plan.originals.iter().any(|o| o.line == line), &bed)?;
+    original::bed(&j.store, id, &j.script, &|line| j.plan.originals.iter().any(|o| o.line == line), &bed)?;
     Ok(bed)
 }
 
