@@ -150,6 +150,35 @@ export class FakeProjects implements ProjectsPort {
     return this.update(id, { name: name.trim(), editedMs: Date.now() });
   }
   async reveal(id: string) { this.revealed.push(id); }
+  /** Project files (DUB-52): exports and imports run until the test calls done/fail. */
+  exported: { id: string; path: string }[] = [];
+  imported: string[] = [];
+  shown: string[] = [];
+  pending: { done: () => void; fail: (e: string) => void } | null = null;
+  private wait<T>(value: () => T) {
+    return new Promise<T>((res, rej) => { this.pending = { done: () => { this.pending = null; res(value()); }, fail: (e) => { this.pending = null; rej(e); } }; });
+  }
+  exportFile(id: string, path: string) { this.exported.push({ id, path }); return this.wait(() => path); }
+  importFile(path: string) {
+    this.imported.push(path);
+    return this.wait(() => {
+      const name = path.split(/[\\/]/).pop()!.replace(/\.dubit$/, "");
+      const p: Project = { id: `i${this.imported.length}`, name, lengthMs: 60_000, editedMs: Date.now(), state: "ready", percent: null, characters: 2, lines: 14 };
+      this.rows.unshift(p);
+      return p;
+    });
+  }
+  openedListeners: ((paths: string[]) => void)[] = [];
+  /** Files the app was opened with before Projects asked. */
+  openedFirst: string[] = [];
+  onOpened(l: (paths: string[]) => void) {
+    this.openedListeners.push(l);
+    if (this.openedFirst.length) l(this.openedFirst.splice(0));
+    return () => { this.openedListeners = this.openedListeners.filter((x) => x !== l); };
+  }
+  /** A project file opened from the file manager while the app runs. */
+  open(...paths: string[]) { for (const l of this.openedListeners) l(paths); }
+  showFile(path: string) { this.shown.push(path); }
   async videoUrl(id: string) { return `asset://localhost/${id}/proxy.mp4`; }
   /** Paths previewed in New project; files named unreadable.* can't be read. */
   previewed: string[] = [];
@@ -200,6 +229,12 @@ export class FakePicker implements PickerPort {
   drags: ((d: FileDrag) => void)[] = [];
   async video() { return this.next; }
   async folder() { return this.nextFolder; }
+  nextProjectFile: string | null = "D:\\Shared\\Space Pirates.dubit";
+  nextSave: string | null = "D:\\Backups\\Space Pirates.dubit";
+  /** Names Export project's save dialog was given. */
+  saveNames: string[] = [];
+  async projectFile() { return this.nextProjectFile; }
+  async saveProjectFile(name: string) { this.saveNames.push(name); return this.nextSave; }
   onFileDrag(l: (d: FileDrag) => void) { this.drags.push(l); return () => { this.drags = this.drags.filter((x) => x !== l); }; }
   /** A file dragged in from the file manager. */
   drag(d: FileDrag) { for (const l of this.drags) l(d); }
