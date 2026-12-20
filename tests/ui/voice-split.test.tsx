@@ -14,33 +14,31 @@ function open(change?: (e: FakeExport) => void) {
 }
 const row = async (name: string) => (await screen.findByText(name, { selector: ".export-voice span" })).closest(".export-voice") as HTMLElement;
 
-describe("Mute single voices (DUB-56)", () => {
-  // Jakub, 20 Dec 14:34: "you should be able to mute only certain voices".
-  it("lists the characters, each with Mute, and exports without the muted ones", async () => {
-    const exporter = open();
-    const bolt = await row("Bolt");
-    const mute = within(bolt).getByRole("button", { name: "Mute" });
+describe("Mute the original voices (DUB-56, DUB-57)", () => {
+  // Jakub, 20 Dec 23:11: "just remvoe this but give an option to mute voice"; 21 Dec 00:02: "I can still see this".
+  it("has one Mute for every original voice, not a row per character", async () => {
+    const exporter = open((e) => { e.infoOf.split = true; });
+    const all = await row("Original voices");
+    expect(screen.queryByText("Vela")).toBeNull();
+    expect(screen.queryByText("Bolt")).toBeNull();
+    const mute = within(all).getByRole("button", { name: "Mute" });
     expect(mute.getAttribute("aria-pressed")).toBe("false");
-    // Jakub, 20 Dec 23:09: "not sure if im mixing the original voice into the thing or muting the voiceliens someone recorded".
-    expect(mute.getAttribute("title")).toBe("Mute Bolt's original voice. Recorded lines stay");
+    expect(mute.getAttribute("title")).toBe("Mute the original voices. Recorded lines stay");
     fireEvent.click(mute);
-    const unmute = within(bolt).getByRole("button", { name: "Unmute" });
-    expect(unmute.getAttribute("aria-pressed")).toBe("true");
-    expect(within(await row("Vela")).getByRole("button", { name: "Mute" })).toBeTruthy();
+    expect(within(all).getByRole("button", { name: "Unmute" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await waitFor(() => expect(exporter.runs.length).toBe(1));
-    expect(exporter.runs[0]!.options.muted).toEqual(["b"]);
+    expect(exporter.runs[0]!.options.muted).toEqual(["v", "b"]);
   });
 
-  it("starts with the characters muted last time", async () => {
-    open((e) => { e.infoOf.characters[0]!.muted = true; });
-    expect(within(await row("Vela")).getByRole("button", { name: "Unmute" })).toBeTruthy();
-    expect(within(await row("Bolt")).getByRole("button", { name: "Mute" })).toBeTruthy();
+  it("starts muted when every original voice was muted last time", async () => {
+    open((e) => { e.infoOf.split = true; e.infoOf.characters.forEach((c) => { c.muted = true; }); });
+    expect(within(await row("Original voices")).getByRole("button", { name: "Unmute" })).toBeTruthy();
   });
 
-  it("Unmute puts a character back", async () => {
-    const exporter = open((e) => { e.infoOf.characters[0]!.muted = true; });
-    fireEvent.click(within(await row("Vela")).getByRole("button", { name: "Unmute" }));
+  it("Unmute puts them all back", async () => {
+    const exporter = open((e) => { e.infoOf.split = true; e.infoOf.characters.forEach((c) => { c.muted = true; }); });
+    fireEvent.click(within(await row("Original voices")).getByRole("button", { name: "Unmute" }));
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await waitFor(() => expect(exporter.runs.length).toBe(1));
     expect(exporter.runs[0]!.options.muted).toEqual([]);
@@ -48,20 +46,20 @@ describe("Mute single voices (DUB-56)", () => {
 
   it("has no level slider once the voices are split from the music: nothing is turned down", async () => {
     open((e) => { e.infoOf.split = true; });
-    await row("Vela");
+    await row("Original voices");
     expect(screen.queryByLabelText("Original voices")).toBeNull();
   });
 
   it("keeps the level slider while the voice split models aren't downloaded", async () => {
     open();
-    await row("Vela");
-    expect(screen.getByLabelText("Original voices")).toBeTruthy();
+    expect(await screen.findByLabelText("Original voices")).toBeTruthy();
+    expect(screen.queryByText("Vela")).toBeNull();
     expect(screen.getByText("−15 dB")).toBeTruthy();
   });
 
   it("the first export of a project says it is splitting the voices from the music", async () => {
     const exporter = open((e) => { e.infoOf.split = true; });
-    await row("Vela");
+    await row("Original voices");
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await waitFor(() => expect(exporter.progress).toBeTruthy());
     exporter.step!("split", 40);
@@ -72,7 +70,7 @@ describe("Mute single voices (DUB-56)", () => {
 
   it("says on Export where to get the voice split files while they aren't here", async () => {
     open();
-    await row("Vela");
+    await screen.findByLabelText("Original voices");
     expect(screen.getByText(/Download the models in Settings/)).toBeTruthy();
   });
 

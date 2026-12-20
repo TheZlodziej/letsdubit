@@ -142,18 +142,20 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
             </div>
           )}
           {info && !info.split && <p className="lbl" style={{ margin: 0, padding: "8px 12px" }}>Download the models in Settings to keep voices that talk over each other apart.</p>}
-          {info?.characters.map((c) => {
-            const off = muted.includes(c.id);
+          {/* No row per character, only one Mute for every original voice, in case the split lets some through: a
+              recorded line always takes its character's voice out (Jakub, 20 Dec 23:11 and 21 Dec 00:02). */}
+          {info?.split && (() => {
+            const ids = info.characters.map((c) => c.id);
+            const off = ids.length > 0 && ids.every((id) => muted.includes(id));
             return (
-              <div key={c.id} className="export-voice" data-muted={off || undefined}>
-                <span>{c.name}</span>
-                <button type="button" className="tp" aria-label={off ? "Unmute" : "Mute"}
-                  // Only the original voice: a recorded line is always in (Jakub, 20 Dec 23:09).
-                  title={off ? `Unmute ${c.name}'s original voice` : `Mute ${c.name}'s original voice. Recorded lines stay`} aria-pressed={off} disabled={busy}
-                  onClick={() => setMuted(off ? muted.filter((id) => id !== c.id) : [...muted, c.id])}><Icon name={off ? "mute" : "volume"} size={16} /></button>
+              <div className="export-voice" data-muted={off || undefined}>
+                <span>Original voices</span>
+                <button type="button" className="tp" aria-label={off ? "Unmute" : "Mute"} aria-pressed={off} disabled={busy}
+                  title={off ? "Unmute the original voices" : "Mute the original voices. Recorded lines stay"}
+                  onClick={() => setMuted(off ? [] : ids)}><Icon name={off ? "mute" : "volume"} size={16} /></button>
               </div>
             );
-          })}
+          })()}
           <div className="phd" style={{ marginTop: 12 }}><span>Destination</span></div>
           <div style={{ display: "flex", gap: 6, padding: "10px 12px" }}>
             <input className="fld mono" aria-label="Export folder" readOnly value={folder} />
