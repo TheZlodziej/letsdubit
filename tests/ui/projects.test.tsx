@@ -585,9 +585,10 @@ describe("A project being worked on keeps its buttons in line (DUB-29)", () => {
     act(() => void d.projects.update("p1", { state: "finding", step: "words", percent: 33, lengthMs: 247_000 }));
     const r = await waitFor(() => { const x = row("space-pirates-ep4"); expect(x.querySelector("[data-percent]")).toBeTruthy(); return x; });
     const cells = [...r.children] as HTMLElement[];
-    expect(cells).toHaveLength(5);
-    expect(cells[4].style.gridColumn).toBe("5 / 7");
-    expect(cells[4].querySelector("[data-percent]")!.parentElement!.style.minWidth).toMatch(/^0(px)?$/);
+    // Size came before Edited in DUB-51, so the progress is one column further on.
+    expect(cells).toHaveLength(6);
+    expect(cells[5].style.gridColumn).toBe("6 / 8");
+    expect(cells[5].querySelector("[data-percent]")!.parentElement!.style.minWidth).toMatch(/^0(px)?$/);
   });
 
   it("the row's buttons never squeeze", () => {
@@ -622,7 +623,7 @@ describe("Stopping, and a steady progress bar (DUB-29)", () => {
     const d = await projects();
     await newProject();
     const slots = () => {
-      const cell = row("space-pirates-ep4").children[4] as HTMLElement;
+      const cell = row("space-pirates-ep4").children[5] as HTMLElement;
       return [...cell.children].map((c) => c.getAttribute("aria-label")?.split(" ")[0] ?? (c.querySelector("progress") ? "bar" : c.getAttribute("data-slot")));
     };
     act(() => void d.projects.update("p1", { state: "copying", step: null, percent: 10, lengthMs: 247_000 }));
@@ -663,9 +664,9 @@ describe("The Projects table's columns (DUB-29)", () => {
     await projects();
     await newProject();
     await screen.findByText("space-pirates-ep4");
-    const align = (cells: Element[]) => cells.slice(0, 5).map((c) => (c.classList.contains("c-num") ? "right" : c.classList.contains("c-mid") ? "center" : "left"));
-    expect(align([...head().children])).toEqual(["left", "right", "right", "center", "center"]);
+    const align = (cells: Element[]) => cells.slice(0, 6).map((c) => (c.classList.contains("c-num") ? "right" : c.classList.contains("c-mid") ? "center" : "left"));
+    expect(align([...head().children])).toEqual(["left", "right", "right", "center", "right", "center"]);
     // The row is still copying, so its progress takes the Edited column (table-alignment.test.tsx checks a ready row).
-    expect(align([...row("space-pirates-ep4").children]).slice(0, 4)).toEqual(["left", "right", "right", "center"]);
+    expect(align([...row("space-pirates-ep4").children]).slice(0, 5)).toEqual(["left", "right", "right", "center", "right"]);
   });
 });

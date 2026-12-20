@@ -5,9 +5,9 @@ import { Menu, type MenuItem } from "../../components/Menu";
 import { NameDialog } from "../../components/NameDialog";
 import { shortPath } from "../../components/shortPath";
 import type { DubbedVideo, VideosPort } from "../../ports";
-import { length, savedAt } from "../projects/format";
+import { dateTime, length, size } from "../projects/format";
 
-const COLS = "minmax(0, 2.4fr) minmax(0, 1.6fr) 80px 150px 80px";
+const COLS = "minmax(0, 2.4fr) minmax(0, 1.6fr) 80px 80px 150px 80px";
 
 /** H1 Dubbed videos: what you exported on this computer, newest first (DUB-29). */
 export function VideosView({ videos }: { videos?: VideosPort }) {
@@ -53,7 +53,7 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
         </div>
       </div>
       <div className="th" style={{ gridTemplateColumns: COLS }}>
-        <span>Name</span><span>Cast</span><span className="c-mid">Length</span><span className="c-mid">Saved</span><span />
+        <span>Name</span><span>Cast</span><span className="c-mid">Length</span><span className="c-num">Size</span><span className="c-mid">Saved</span><span />
       </div>
       {rows && rows.length === 0 && (
         <div className="empty">
@@ -72,7 +72,8 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
               </span>
               <span role="cell" className="ed-cut" style={{ color: "var(--text-2)" }}>{v.voices.join("; ")}</span>
               <span role="cell" className="mono c-mid">{length(v.lengthMs)}</span>
-              <span role="cell" className="c-mid" style={{ color: "var(--text-2)" }}>{savedAt(v.dubbedMs)}</span>
+              <span role="cell" className="mono c-num" style={{ color: "var(--text-2)" }}>{size(v.sizeBytes)}</span>
+              <span role="cell" className="c-mid" style={{ color: "var(--text-2)" }}>{dateTime(v.dubbedMs)}</span>
               <span role="cell" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6 }}>
                 <button type="button" className="tp" aria-label={`Delete ${v.project}`} title="Delete" onClick={() => setAsked(v)}><Icon name="trash" /></button>
                 <button type="button" className="tp" aria-label={`More for ${v.project}`} aria-haspopup="menu" title="More"

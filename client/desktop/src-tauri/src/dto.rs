@@ -65,6 +65,9 @@ pub struct ProjectDto {
     /// The parts of the whole video kept, when it was cut (DUB-17).
     #[serde(skip_serializing_if = "Option::is_none")]
     clip: Option<ClipDto>,
+    /// Disk space its folder takes (DUB-51); left out when not read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    size_bytes: Option<u64>,
 }
 
 #[derive(serde::Serialize, Clone)]
@@ -85,7 +88,7 @@ impl ProjectDto {
             Unreadable => "unreadable",
             Unfinished => "unfinished",
         };
-        Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent, characters: None, lines: None, step: None, error: None,
+        Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent, characters: None, lines: None, step: None, error: None, size_bytes: None,
             clip: p.clip.as_ref().map(|c| ClipDto { source_ms: c.source_ms, parts: c.parts.iter().map(|&(a, b)| [a, b]).collect() }) }
     }
 
@@ -96,6 +99,11 @@ impl ProjectDto {
 
     pub fn with_step(mut self, step: &'static str) -> Self {
         self.step = Some(step);
+        self
+    }
+
+    pub fn with_size(mut self, bytes: u64) -> Self {
+        self.size_bytes = Some(bytes);
         self
     }
 

@@ -7,7 +7,7 @@ import { Notices, errorItems } from "../../components/Notices";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { ClipboardPort, PickerPort, Project, ProjectsPort, SpeechPort } from "../../ports";
 import { stepName } from "../speech/steps";
-import { edited, length } from "./format";
+import { dateTime, length, size } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
 
 // The name keeps room for a few words when the window is narrow (DUB-18: names vanished).
@@ -15,7 +15,7 @@ import { NewProjectDialog } from "./NewProjectDialog";
 const NAME_WIDTH = "letsdubit.projects.nameWidth";
 const NAME_MIN = 160, NAME_MAX = 900;
 const savedName = () => { const n = Number(localStorage.getItem(NAME_WIDTH)); return n >= NAME_MIN && n <= NAME_MAX ? n : null; };
-const cols = (name: number | null) => ({ gridTemplateColumns: `${name ? `minmax(160px, ${name}px)` : "minmax(160px, 2.4fr)"} 100px 60px 80px 100px ${name ? "minmax(200px, 1fr)" : "200px"}`, columnGap: 12 });
+const cols = (name: number | null) => ({ gridTemplateColumns: `${name ? `minmax(160px, ${name}px)` : "minmax(160px, 2.4fr)"} 100px 60px 80px 80px 150px ${name ? "minmax(200px, 1fr)" : "200px"}`, columnGap: 12 });
 export const COLS = cols(null);
 // Numbers sit right, words left, the length in the middle (Jakub, 17 Dec 15:11).
 
@@ -146,7 +146,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
       </div>
       <div className="th" style={grid}>
         <span style={{ position: "relative" }}>Name<NameResize value={nameWidth} onChange={setNameWidth} /></span>
-        <span className="c-num">Characters</span><span className="c-num">Lines</span><span className="c-mid">Length</span><span className="c-mid">Edited</span><span />
+        <span className="c-num">Characters</span><span className="c-num">Lines</span><span className="c-mid">Length</span><span className="c-num">Size</span><span className="c-mid">Edited</span><span />
       </div>
       <div style={{ flex: 1, overflow: "auto" }}>
         {rows !== null && rows.length === 0 && (
@@ -226,9 +226,10 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS }: { p: Pro
       <span className="mono c-num" data-count="characters" style={{ color: "var(--text-2)" }}>{p.characters ?? ""}</span>
       <span className="mono c-num" data-count="lines" style={{ color: "var(--text-2)" }}>{p.lines ?? ""}</span>
       <span className="mono c-mid" style={{ color: "var(--text-2)" }}>{length(p.lengthMs)}</span>
-      {!copying && <span className="c-mid" style={{ color: "var(--muted)" }}>{edited(p.editedMs)}</span>}
+      <span className="mono c-num" data-size style={{ color: "var(--text-2)" }}>{size(p.sizeBytes)}</span>
+      {!copying && <span className="c-mid" style={{ color: "var(--muted)" }}>{dateTime(p.editedMs)}</span>}
       {/* While it's worked on, the progress takes the Edited column too, so the buttons keep their size (Jakub, 17 Dec 14:57). */}
-      <span style={{ display: "flex", gap: 6, justifyContent: "flex-end", alignItems: "center", gridColumn: copying ? "5 / 7" : undefined }}>
+      <span style={{ display: "flex", gap: 6, justifyContent: "flex-end", alignItems: "center", gridColumn: copying ? "6 / 8" : undefined }}>
         {p.state === "ready" && (
           <button type="button" className="tp" aria-label={`Edit ${p.name}`} title="Edit" onClick={() => a.edit(p)}><Icon name="edit" /></button>
         )}
