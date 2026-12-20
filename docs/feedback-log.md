@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 20 Dec 21:05: Delete last in the Projects and Library menus (DUB-51)
+
+- "Delete should always be last after splitter": both row menus go Edit (Projects only), Rename, the rest, Reveal in File Explorer, a divider, then Delete. **Done.** Tests: projects.test.tsx "context menu for every project", dubbing-feedback.test.tsx "lists what you exported".
+
 ## 20 Dec 05:10: a local party and its server are one (DUB-50)
 
 - "host a party local button should automatically start local server": Host party on Local starts it, then opens the lobby. The port is on the Host card now, as the tab isn't there before.
