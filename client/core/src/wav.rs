@@ -16,24 +16,39 @@ fn u32_at(b: &[u8], i: usize) -> u32 {
 
 /// The samples and how many there are each second.
 pub fn mono16(bytes: &[u8]) -> io::Result<(Vec<f32>, u32)> {
+    let (mut channels, rate) = pcm16(bytes)?;
+    if channels.len() != 1 {
+        return Err(bad("not PCM, mono, 16-bit"));
+    }
+    Ok((channels.remove(0), rate))
+}
+
+/// Each channel's samples of a 16-bit PCM WAV, and how many there are each second (DUB-56: the sound to split is stereo).
+pub fn pcm16(bytes: &[u8]) -> io::Result<(Vec<Vec<f32>>, u32)> {
     if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return Err(bad("no RIFF header"));
     }
-    let (mut rate, mut at) = (None, 12);
+    let (mut format, mut at) = (None, 12);
     while at + 8 <= bytes.len() {
         let id = &bytes[at..at + 4];
         let len = u32_at(bytes, at + 4) as usize;
         let body = at + 8;
         let end = (body + len).min(bytes.len());
         if id == b"fmt " {
-            if end - body < 16 || u16_at(bytes, body) != 1 || u16_at(bytes, body + 2) != 1 || u16_at(bytes, body + 14) != 16 {
+            let count = if end - body < 16 { 0 } else { u16_at(bytes, body + 2) as usize };
+            if count == 0 || u16_at(bytes, body) != 1 || u16_at(bytes, body + 14) != 16 {
                 return Err(bad("not PCM, mono, 16-bit"));
             }
-            rate = Some(u32_at(bytes, body + 4));
+            format = Some((count, u32_at(bytes, body + 4)));
         } else if id == b"data" {
-            let rate = rate.ok_or_else(|| bad("data before fmt"))?;
-            let samples = bytes[body..end].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0).collect();
-            return Ok((samples, rate));
+            let (count, rate) = format.ok_or_else(|| bad("data before fmt"))?;
+            let mut channels = vec![Vec::with_capacity((end - body) / 2 / count); count];
+            for (i, c) in bytes[body..end].chunks_exact(2).enumerate() {
+                channels[i % count].push(i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0);
+            }
+            let whole = channels[count - 1].len();
+            channels.iter_mut().for_each(|c| c.truncate(whole));
+            return Ok((channels, rate));
         }
         at = body + len + (len & 1);
     }
@@ -42,22 +57,31 @@ pub fn mono16(bytes: &[u8]) -> io::Result<(Vec<f32>, u32)> {
 
 /// Writes samples from -1 to 1 as a 16-bit mono WAV (DUB-11 takes).
 pub fn encode_mono16(samples: &[f32], rate: u32) -> Vec<u8> {
-    let data = samples.len() as u32 * 2;
+    encode_pcm16(&[samples], rate)
+}
+
+/// Writes channels of samples from -1 to 1 (as long as the shortest) as a 16-bit WAV.
+pub fn encode_pcm16(channels: &[&[f32]], rate: u32) -> Vec<u8> {
+    let count = channels.len() as u16;
+    let frames = channels.iter().map(|c| c.len()).min().unwrap_or(0);
+    let data = (frames * channels.len() * 2) as u32;
     let mut b = Vec::with_capacity(44 + data as usize);
     b.extend(b"RIFF");
     b.extend((36 + data).to_le_bytes());
     b.extend(b"WAVEfmt ");
     b.extend(16u32.to_le_bytes());
     b.extend(1u16.to_le_bytes()); // PCM
-    b.extend(1u16.to_le_bytes()); // mono
+    b.extend(count.to_le_bytes());
     b.extend(rate.to_le_bytes());
-    b.extend((rate * 2).to_le_bytes());
-    b.extend(2u16.to_le_bytes());
+    b.extend((rate * 2 * count as u32).to_le_bytes());
+    b.extend((2 * count).to_le_bytes());
     b.extend(16u16.to_le_bytes());
     b.extend(b"data");
     b.extend(data.to_le_bytes());
-    for s in samples {
-        b.extend(((s.clamp(-1.0, 1.0) * 32767.0).round() as i16).to_le_bytes());
+    for i in 0..frames {
+        for c in channels {
+            b.extend(((c[i].clamp(-1.0, 1.0) * 32767.0).round() as i16).to_le_bytes());
+        }
     }
     b
 }
@@ -83,6 +107,17 @@ pub fn peaks(samples: &[f32], rate: u32, per_second: u32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stereo_is_written_and_read_back_channel_by_channel() {
+        let (l, r) = ([0.5, -0.5, 0.25], [0.0, 0.125, -1.0]);
+        let (got, rate) = pcm16(&encode_pcm16(&[&l, &r], 44_100)).unwrap();
+        assert_eq!(rate, 44_100);
+        for (want, got) in [l, r].iter().zip(&got) {
+            assert!(want.iter().zip(got).all(|(a, b)| (a - b).abs() < 0.001), "{got:?}");
+        }
+        assert!(mono16(&encode_pcm16(&[&l, &r], 44_100)).is_err(), "two channels aren't mono");
+    }
 
     fn wav(channels: u16, bits: u16, samples: &[i16]) -> Vec<u8> {
         let data: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
