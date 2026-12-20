@@ -83,7 +83,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
   const busy = percent !== null;
 
   const change = async () => {
-    const f = await picker?.folder();
+    const f = await picker?.folder("Export folder", folder);
     if (f) setFolder(f);
   };
   const go = async (replace?: string) => {

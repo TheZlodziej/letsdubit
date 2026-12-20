@@ -392,7 +392,8 @@ export interface ExportPort {
 
 export interface PickerPort {
   video(): Promise<string | null>;
-  folder(): Promise<string | null>;
+  /** A folder, titled `title`, opened at `start` (the folder in use; "" lets the system choose) (DUB-58). */
+  folder(title: string, start: string): Promise<string | null>;
   /** A project file to import (DUB-52). */
   projectFile?(): Promise<string | null>;
   /** Where to export a project file, `<projectName>.dubit` filled in. */

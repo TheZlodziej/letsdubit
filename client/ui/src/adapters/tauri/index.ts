@@ -137,7 +137,7 @@ const projects: ProjectsPort = {
 
 const picker: PickerPort = {
   video: async () => (await open({ title: "Pick a video", filters: [{ name: "Videos", extensions: VIDEO_EXTENSIONS }] })) as string | null,
-  folder: async () => (await open({ title: "Projects folder", directory: true })) as string | null,
+  folder: async (title, start) => (await open({ title, directory: true, ...(start ? { defaultPath: start } : {}) })) as string | null,
   projectFile: async () => (await open({ title: "Import project", filters: [{ name: "Let’s dub it! project", extensions: [PROJECT_FILE_EXTENSION] }] })) as string | null,
   saveProjectFile: async (projectName) => save({ title: "Export project", defaultPath: await invoke<string>("project_file_name", { name: projectName }), filters: [{ name: "Let’s dub it! project", extensions: [PROJECT_FILE_EXTENSION] }] }),
   onFileDrag(listener) {
