@@ -24,3 +24,9 @@ Folders are walked with the standard library; links aren't followed. The sizes a
 ## Library
 
 Jakub, 20 Dec 13:49: "rename "Dubbed videos" to "Library"". The sidebar item, the page heading, its table and its search box say Library. The empty list still says "No dubbed videos yet": that's what the list holds.
+
+## Play test 20 Dec 13:52-13:54
+
+- The Projects table scrolled sideways in the smallest window: fixed by the narrower columns above; a test checks the narrowest columns fit even with a widened Name column.
+- Hovering a name (and Library's cast) shows all of it.
+- Opening a folder is "Reveal in File Explorer" in both menus (Library said "Show in folder"). Menus go Edit, Rename, the rest, Reveal in File Explorer last.

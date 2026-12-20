@@ -230,17 +230,17 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
     expect(d.projects.rows[0].name).toBe("Pilot");
   });
 
-  it("\"context menu for every project\": right-click and More list Edit, Host party, Rename, Reveal in File Explorer and Delete", async () => {
+  it("\"context menu for every project\": right-click and More list Edit, Rename, Host party, Delete and Reveal in File Explorer (order since DUB-51)", async () => {
     const d = await withRows(ready("a", "Space Pirates"), { ...ready("b", "Cut copy", 1000), state: "unfinished", lengthMs: null });
     fireEvent.contextMenu(row("Space Pirates"), { clientX: 300, clientY: 200 });
     const menu = screen.getByRole("menu", { name: "Space Pirates actions" });
-    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Edit", "Host party", "Rename", "Reveal in File Explorer", "Delete"]);
+    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Edit", "Rename", "Host party", "Delete", "Reveal in File Explorer"]);
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Reveal in File Explorer" }));
     await waitFor(() => expect(d.projects.revealed).toEqual(["a"]));
     expect(screen.queryByRole("menu")).toBeNull();
 
     fireEvent.click(within(row("Cut copy")).getByRole("button", { name: "More for Cut copy" }));
-    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Try again", "Rename", "Reveal in File Explorer", "Delete"]);
+    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename", "Try again", "Delete", "Reveal in File Explorer"]);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
 

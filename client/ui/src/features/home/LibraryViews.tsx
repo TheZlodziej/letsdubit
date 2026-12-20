@@ -18,12 +18,13 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
   const [renaming, setRenaming] = useState<DubbedVideo | null>(null);
   const q = query.trim().toLowerCase();
   const shown = (rows ?? []).filter((v) => !q || v.project.toLowerCase().includes(q) || v.voices.some((x) => x.toLowerCase().includes(q)));
-  // Show in folder and Delete, by right-click or ⋯ (Jakub, 17 Dec 16:06).
   const [menu, setMenu] = useState<{ v: DubbedVideo; x: number; y: number } | null>(null);
+  // By right-click or ⋯ (Jakub, 17 Dec 16:06). Rename first and Reveal in File Explorer, named as in Projects, last
+  // (Jakub, 20 Dec 13:54).
   const items = (v: DubbedVideo): MenuItem[] => [
-    { label: "Show in folder", icon: "folder", onSelect: () => videos?.show(v.video ?? v.folder) },
     { label: "Rename", icon: "rename", onSelect: () => setRenaming(v) },
     { label: "Delete", icon: "trash", onSelect: () => setAsked(v), danger: true },
+    { label: "Reveal in File Explorer", icon: "folder", onSelect: () => videos?.show(v.video ?? v.folder) },
   ];
   const [problem, setProblem] = useState("");
   // For good: its folder and everything in it (Jakub, 17 Dec 15:49).
@@ -68,9 +69,9 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
               onContextMenu={(e) => { e.preventDefault(); setMenu({ v, x: e.clientX, y: e.clientY }); }}>
               <span role="cell" style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                 <Picture url={v.pictureUrl ?? null} />
-                <span className="ed-cut" style={{ fontWeight: 500 }}>{v.project}</span>
+                <span className="ed-cut" data-name title={v.project} style={{ fontWeight: 500 }}>{v.project}</span>
               </span>
-              <span role="cell" className="ed-cut" style={{ color: "var(--text-2)" }}>{v.voices.join("; ")}</span>
+              <span role="cell" className="ed-cut" title={v.voices.join("; ")} style={{ color: "var(--text-2)" }}>{v.voices.join("; ")}</span>
               <span role="cell" className="mono c-mid">{length(v.lengthMs)}</span>
               <span role="cell" className="mono c-num" style={{ color: "var(--text-2)" }}>{size(v.sizeBytes)}</span>
               <span role="cell" className="c-mid" style={{ color: "var(--text-2)" }}>{dateTime(v.dubbedMs)}</span>

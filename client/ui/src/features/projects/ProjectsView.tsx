@@ -15,7 +15,7 @@ import { NewProjectDialog } from "./NewProjectDialog";
 const NAME_WIDTH = "letsdubit.projects.nameWidth";
 const NAME_MIN = 160, NAME_MAX = 900;
 const savedName = () => { const n = Number(localStorage.getItem(NAME_WIDTH)); return n >= NAME_MIN && n <= NAME_MAX ? n : null; };
-const cols = (name: number | null) => ({ gridTemplateColumns: `${name ? `minmax(160px, ${name}px)` : "minmax(160px, 2.4fr)"} 80px 48px 64px 72px 128px ${name ? "minmax(102px, 1fr)" : "102px"}`, columnGap: 12 });
+export const cols = (name: number | null) => ({ gridTemplateColumns: `${name ? `minmax(160px, ${name}px)` : "minmax(160px, 2.4fr)"} 80px 48px 64px 72px 128px ${name ? "minmax(102px, 1fr)" : "102px"}`, columnGap: 12 });
 export const COLS = cols(null);
 // Size and the full date (DUB-51) fit the 960 px window: the fixed columns are as narrow as what they hold.
 // Numbers sit right, words left, the length in the middle (Jakub, 17 Dec 15:11).
@@ -61,13 +61,15 @@ const busy = (p: Project) => p.state === "downloading" || p.state === "copying" 
 export function menuItems(p: Project, a: ProjectActions, stopping = false): MenuItem[] {
   const ready = p.state === "ready";
   const copying = busy(p);
+  // Always Edit, Rename, then the rest, then Reveal in File Explorer last (Jakub, 20 Dec 13:54).
   return [
-    ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p) }, { label: "Host party", icon: "users" as const, onSelect: () => a.host(p) }] : []),
+    ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p) }] : []),
+    { label: "Rename", icon: "rename", onSelect: () => a.rename(p), disabled: copying },
+    ...(ready ? [{ label: "Host party", icon: "users" as const, onSelect: () => a.host(p) }] : []),
     ...(p.state === "unfinished" ? [{ label: "Try again", icon: "redo" as const, onSelect: () => a.retry(p) }] : []),
     ...(stoppable(p) ? [{ label: stopping ? "Stopping…" : "Stop", icon: "close" as const, onSelect: () => a.stop(p), disabled: stopping }] : []),
-    { label: "Rename", icon: "rename", onSelect: () => a.rename(p), disabled: copying },
-    { label: "Reveal in File Explorer", icon: "folder", onSelect: () => a.reveal(p) },
     { label: "Delete", icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
+    { label: "Reveal in File Explorer", icon: "folder", onSelect: () => a.reveal(p) },
   ];
 }
 
@@ -220,7 +222,7 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS }: { p: Pro
       <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
         <Thumb p={p} projects={projects} />
         <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-          <span data-name style={{ fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</span>
+          <span data-name title={p.name} style={{ fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</span>
           {note && <span style={{ fontSize: 12, color: note[1] }}>{note[0]}</span>}
         </span>
       </span>

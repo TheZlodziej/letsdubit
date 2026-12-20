@@ -64,12 +64,22 @@ describe("A Size column in both tables (DUB-51)", () => {
 });
 
 describe("Projects still fits the smallest window with Size and the full date (DUB-51)", () => {
+  // 960 window - 200 sidebar - 1 border - 24 row padding.
+  const ROOM = 960 - 200 - 1 - 24;
+  const narrowest = (grid: { gridTemplateColumns: string; columnGap: number }) => {
+    const widths = grid.gridTemplateColumns.replace(/minmax\((\d+)px, [^)]+\)/g, "$1px").split(" ").map((w) => parseInt(w, 10));
+    return widths.reduce((a, b) => a + b, 0) + (widths.length - 1) * grid.columnGap;
+  };
+
   it("at 960 px with the sidebar open, the columns at their narrowest fit, so the row's buttons aren't cut off", async () => {
     const { COLS } = await import("../../client/ui/src/features/projects/ProjectsView");
-    const widths = String(COLS.gridTemplateColumns).replace(/minmax\((\d+)px, [^)]+\)/g, "$1px").split(" ").map((w) => parseInt(w, 10));
-    // 960 window - 200 sidebar - 1 border - 24 row padding.
-    const room = 960 - 200 - 1 - 24;
-    expect(widths.reduce((a, b) => a + b, 0) + (widths.length - 1) * COLS.columnGap).toBeLessThanOrEqual(room);
+    expect(narrowest(COLS)).toBeLessThanOrEqual(ROOM);
+  });
+
+  // Jakub, 20 Dec 13:52: "when i change size of the app, it starts displaying scroll instead of resizing the columns".
+  it("a Name column made wide still gives way when the window gets narrow, so there's no scrollbar", async () => {
+    const { cols } = await import("../../client/ui/src/features/projects/ProjectsView");
+    for (const name of [160, 404, 900]) expect(narrowest(cols(name)), `Name at ${name} px`).toBeLessThanOrEqual(ROOM);
   });
 });
 
@@ -85,5 +95,27 @@ describe("Dubbed videos is called Library (DUB-51)", () => {
     expect(screen.getByRole("table", { name: "Library" })).toBeTruthy();
     expect(screen.getByRole("searchbox", { name: "Search library" })).toBeTruthy();
     expect(document.body.textContent).not.toContain("Dubbed videos");
+  });
+});
+
+// Jakub, 20 Dec 13:53: "when you hover over name column ... it should display whole name in a tooltip because sometimes
+// the name does not fit in the column".
+describe("Hovering a name shows all of it (DUB-51)", () => {
+  const LONG = "Jesse's Comedy special, the whole thing with the long name";
+  it("Projects", async () => {
+    const d = desktop();
+    d.projects.rows = [{ id: "p", name: LONG, lengthMs: 60_000, editedMs: AT, state: "ready", percent: null }];
+    render(<App platform={d.platform} />);
+    expect((await screen.findByText(LONG, { selector: "[data-name]" })).getAttribute("title")).toBe(LONG);
+  });
+
+  it("Library: the name and the cast", async () => {
+    const d = desktop();
+    const videos = new FakeVideos();
+    videos.rows = [{ folder: "C:\\V\\Pilot", video: null, project: LONG, voices: ["Vela, Ola", "Bolt, Jakub"], lengthMs: 1000, dubbedMs: AT }];
+    render(<App platform={{ ...d.platform, videos }} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
+    expect((await screen.findByText(LONG, { selector: "[data-name]" })).getAttribute("title")).toBe(LONG);
+    expect(screen.getByText("Vela, Ola; Bolt, Jakub").getAttribute("title")).toBe("Vela, Ola; Bolt, Jakub");
   });
 });
