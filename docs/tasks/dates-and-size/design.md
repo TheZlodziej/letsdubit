@@ -20,3 +20,7 @@ Folders are walked with the standard library; links aren't followed. The sizes a
 ## Ports
 
 `Project.sizeBytes` and `DubbedVideo.sizeBytes`: `number | null`, optional so older fakes and events still fit.
+
+## Library
+
+Jakub, 20 Dec 13:49: "rename "Dubbed videos" to "Library"". The sidebar item, the page heading, its table and its search box say Library. The empty list still says "No dubbed videos yet": that's what the list holds.

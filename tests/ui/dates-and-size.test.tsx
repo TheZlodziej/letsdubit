@@ -24,7 +24,7 @@ describe("Projects and Dubbed videos show dates the same way (DUB-51)", () => {
     const videos = new FakeVideos();
     videos.rows = [{ folder: "C:\\V\\Pilot", video: null, project: "Pilot", voices: [], lengthMs: 1000, dubbedMs: AT }];
     render(<App platform={{ ...d.platform, videos }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Dubbed videos" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     const [row] = await screen.findAllByRole("row");
     expect(cellUnder(row, "Saved").textContent).toBe(dateTime(AT));
   });
@@ -50,7 +50,7 @@ describe("A Size column in both tables (DUB-51)", () => {
     const videos = new FakeVideos();
     videos.rows = [{ folder: "C:\\V\\Pilot", video: null, project: "Pilot", voices: [], lengthMs: 1000, dubbedMs: AT, sizeBytes: 1_288_490_189 }];
     render(<App platform={{ ...d.platform, videos }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Dubbed videos" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     const [row] = await screen.findAllByRole("row");
     expect(heads().indexOf("Size")).toBe(heads().indexOf("Length") + 1);
     expect(cellUnder(row, "Size").textContent).toBe("1.2 GB");
@@ -70,5 +70,20 @@ describe("Projects still fits the smallest window with Size and the full date (D
     // 960 window - 200 sidebar - 1 border - 24 row padding.
     const room = 960 - 200 - 1 - 24;
     expect(widths.reduce((a, b) => a + b, 0) + (widths.length - 1) * COLS.columnGap).toBeLessThanOrEqual(room);
+  });
+});
+
+// Jakub, 20 Dec 13:49: "rename "Dubbed videos" to "Library"".
+describe("Dubbed videos is called Library (DUB-51)", () => {
+  it("in the sidebar, its heading and its table, and the old name is gone", async () => {
+    const d = desktop();
+    const videos = new FakeVideos();
+    videos.rows = [{ folder: "C:\\V\\Pilot", video: null, project: "Pilot", voices: [], lengthMs: 1000, dubbedMs: AT }];
+    render(<App platform={{ ...d.platform, videos }} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
+    expect(await screen.findByRole("heading", { name: "Library" })).toBeTruthy();
+    expect(screen.getByRole("table", { name: "Library" })).toBeTruthy();
+    expect(screen.getByRole("searchbox", { name: "Search library" })).toBeTruthy();
+    expect(document.body.textContent).not.toContain("Dubbed videos");
   });
 });

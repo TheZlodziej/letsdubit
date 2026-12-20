@@ -54,7 +54,7 @@ describe("Table columns line up by what they hold (DUB-33)", () => {
     const videos = new FakeVideos();
     videos.rows = [{ folder: "C:\\V\\Pilot", video: null, project: "Pilot", voices: ["Vela, Ola"], lengthMs: 60_000, dubbedMs: Date.now() }];
     render(<App platform={{ ...d.platform, videos }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Dubbed videos" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     await screen.findAllByRole("row");
     check(document.querySelector(".th")!, screen.getAllByRole("row").filter((r) => r.classList.contains("tr")));
   });

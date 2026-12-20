@@ -9,7 +9,7 @@ import { dateTime, length, size } from "../projects/format";
 
 const COLS = "minmax(0, 2.4fr) minmax(0, 1.6fr) 64px 72px 128px 80px";
 
-/** H1 Dubbed videos: what you exported on this computer, newest first (DUB-29). */
+/** H1 Library (was Dubbed videos, DUB-51): what you exported on this computer, newest first (DUB-29). */
 export function VideosView({ videos }: { videos?: VideosPort }) {
   const [rows, setRows] = useState<DubbedVideo[] | null>(null);
   const [asked, setAsked] = useState<DubbedVideo | null>(null);
@@ -44,11 +44,11 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
   }, [videos]);
   return (
     <>
-      <h1 className="phd">Dubbed videos</h1>
+      <h1 className="phd">Library</h1>
       <div className="toolbar">
         <div style={{ position: "relative", width: 260 }}>
           <span style={{ position: "absolute", left: 8, top: 7, color: "var(--muted)" }}><Icon name="search" /></span>
-          <input className="fld" type="search" aria-label="Search dubbed videos" placeholder="Search" style={{ paddingLeft: 30 }}
+          <input className="fld" type="search" aria-label="Search library" placeholder="Search" style={{ paddingLeft: 30 }}
             value={query} onChange={(e) => setQuery(e.target.value)} disabled={!rows?.length} />
         </div>
       </div>
@@ -62,7 +62,7 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
         </div>
       )}
       {rows && rows.length > 0 && (
-        <div role="table" aria-label="Dubbed videos" className="tbl">
+        <div role="table" aria-label="Library" className="tbl">
           {shown.map((v) => (
             <div key={`${v.folder}-${v.dubbedMs}`} role="row" className="tr" style={{ gridTemplateColumns: COLS }}
               onContextMenu={(e) => { e.preventDefault(); setMenu({ v, x: e.clientX, y: e.clientY }); }}>

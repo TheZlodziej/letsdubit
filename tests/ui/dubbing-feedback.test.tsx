@@ -159,7 +159,7 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
       { folder: "C:\\V\\Muffin 2026-12-15", video: null, project: "Muffin", voices: [], lengthMs: 75_000, dubbedMs: Date.now() - 2 * 86_400_000 },
     ];
     render(<App platform={{ ...d.platform, videos }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Dubbed videos" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     const rows = await screen.findAllByRole("row");
     expect(rows.map((r) => r.textContent)).toEqual([
       expect.stringContaining("Pilot"), expect.stringContaining("Muffin"),
@@ -190,7 +190,7 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
       { folder: "C:\\V\\Old", video: null, project: "Old", voices: [], lengthMs: 1000, dubbedMs: at, pictureUrl: null },
     ];
     render(<App platform={{ ...d.platform, videos }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Dubbed videos" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     const rows = await screen.findAllByRole("row");
     expect(rows[0].querySelector("img.thumb")?.getAttribute("src")).toBe("asset://pilot.jpg");
     expect(rows[1].querySelector("img")).toBeNull();
@@ -212,7 +212,7 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
       { folder: "C:\\V\\Muffin 2026-12-15", video: null, project: "Muffin", voices: [], lengthMs: 1000, dubbedMs: 1 },
     ];
     render(<App platform={{ ...d.platform, videos }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Dubbed videos" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     const rows = await screen.findAllByRole("row");
     fireEvent.click(within(rows[0]).getByRole("button", { name: "Delete Pilot" }));
     const ask = screen.getByRole("alertdialog", { name: "Delete Pilot?" });
@@ -235,9 +235,9 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
       { folder: "C:\\V\\Muffin", video: null, project: "Muffin", voices: ["Bolt, Jakub"], lengthMs: 1000, dubbedMs: 1 },
     ];
     render(<App platform={{ ...d.platform, videos }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Dubbed videos" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     await screen.findAllByRole("row");
-    const search = screen.getByRole("searchbox", { name: "Search dubbed videos" });
+    const search = screen.getByRole("searchbox", { name: "Search library" });
     fireEvent.change(search, { target: { value: "muf" } });
     expect(screen.getAllByRole("row").map((r) => r.textContent)).toEqual([expect.stringContaining("Muffin")]);
     fireEvent.change(search, { target: { value: "ola" } });
@@ -255,7 +255,7 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
   it("says so when there are none", async () => {
     const d = desktop();
     render(<App platform={{ ...d.platform, videos: new FakeVideos() }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Dubbed videos" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     expect(await screen.findByText("No dubbed videos yet")).toBeTruthy();
   });
 });

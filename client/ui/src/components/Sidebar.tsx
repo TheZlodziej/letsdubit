@@ -53,7 +53,7 @@ export function Sidebar({ current, go, party, server = false, off, recording = f
       {/* Play first, no Library heading (DUB-36, Jakub 19 Dec). */}
       <Item place="play" label="Play" icon="users" {...common} />
       <Item place="projects" label="Projects" icon="projects" {...common} />
-      <Item place="videos" label="Dubbed videos" icon="videos" {...common} />
+      <Item place="videos" label="Library" icon="videos" {...common} />
       {party !== null && (
         <>
           {/* A local party has no code (DUB-31). */}

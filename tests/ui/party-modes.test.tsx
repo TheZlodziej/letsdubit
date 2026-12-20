@@ -28,13 +28,14 @@ const status = () => within(within(screen.getByRole("main", { name: "Play" })).g
 const OLA = { peer: 1, name: "Ola", device: "browser" as const, connected: true, micReady: true };
 
 describe("AC1: Play is the sidebar's first item, with no Library heading", () => {
-  it("lists Play, Projects and Dubbed videos, then Local server (while it runs, DUB-50) and Settings", async () => {
+  it("lists Play, Projects and Library, then Local server (while it runs, DUB-50) and Settings", async () => {
     render(<App platform={(await running(playDesktop())).platform} />);
     const nav = await screen.findByRole("navigation", { name: "App" });
     await within(nav).findByRole("link", { name: "Local server" });
     const items = [...nav.querySelectorAll("a.sbi")].map((a) => a.getAttribute("aria-label"));
-    expect(items).toEqual(["Play", "Projects", "Dubbed videos", "Local server", "Settings"]);
-    expect(within(nav).queryByText("Library")).toBeNull();
+    expect(items).toEqual(["Play", "Projects", "Library", "Local server", "Settings"]);
+    // No Library section heading; since DUB-51 "Library" is only the old Dubbed videos item's name.
+    expect(within(nav).queryAllByText("Library").every((el) => el.closest("a.sbi"))).toBe(true);
     expect(within(nav).queryByText("Host a party")).toBeNull();
     expect(within(nav).queryByText("Join a party")).toBeNull();
   });
