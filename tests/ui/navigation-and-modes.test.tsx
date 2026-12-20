@@ -16,12 +16,7 @@ describe("An empty party locks nothing (DUB-25)", () => {
   it("after Host party on the local server, Close lobby leaves the empty party without asking and Online can be picked", async () => {
     const d = hostingDesktop(JAKUB, "local");
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
-    await h1("Local server");
-    fireEvent.click(btn("Start"));
-    // Starting the server makes no lobby by itself (Jakub, 19 Dec 20:12).
-    await screen.findByRole("button", { name: "Stop" });
-    fireEvent.click(screen.getByRole("link", { name: "Play" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Play" }));
     fireEvent.click(await screen.findByRole("button", { name: "Host party" }));
     await waitFor(() => expect(d.host.started).toEqual(["ws://127.0.0.1:6767"]));
     act(() => d.host.emit(OPEN));

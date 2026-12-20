@@ -186,6 +186,7 @@ describe("Back and Forward through every screen (Jakub, 17 Dec 02:08)", () => {
 
   it("walks back through every screen and forward again", async () => {
     const d = hostingDesktop();
+    await d.server.start(6767); // Local server is there only while it runs (DUB-50).
     d.projects.rows = [editable()];
     render(<App platform={d.platform} />);
     await h1("Projects");

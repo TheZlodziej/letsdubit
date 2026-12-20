@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { browser, desktopPlayer, hostingDesktop, JAKUB, PLAYER_IDLE, playDesktop } from "./fakes/platform";
-import { card, openPlay } from "./fakes/play";
+import { card, openPlay, openServerTab, pressHost } from "./fakes/play";
 
 const OPEN = { status: "open" as const, code: "KXR-428", joinLink: null, players: [] };
 const btn = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
@@ -20,11 +20,6 @@ async function openHost(d: { platform: ReturnType<typeof hostingDesktop>["platfo
   render(<App platform={d.platform} />);
   await openPlay();
   await screen.findByRole("radiogroup", { name: "Where to host" });
-}
-
-async function openServerTab() {
-  fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
-  return screen.findByRole("heading", { level: 1, name: "Local server" });
 }
 
 describe("Where to host (DUB-22)", () => {
@@ -79,49 +74,14 @@ describe("Where to host (DUB-22)", () => {
     expect(btn("Host party").disabled).toBe(true);
   });
 
-  it("AC3: Local network with the server off opens the Local server tab", async () => {
-    const d = hostingDesktop(JAKUB, "local");
-    await openHost(d);
-    expect(screen.queryByRole("button", { name: "Host party" })).toBeNull();
-    fireEvent.click(btn("Open Local server"));
-    await screen.findByRole("heading", { level: 1, name: "Local server" });
-  });
-
-  it("AC4: the Local server tab starts on a port and lists the addresses to share; a taken port says so", async () => {
-    const d = hostingDesktop();
-    render(<App platform={d.platform} />);
-    await openServerTab();
-    const port = screen.getByLabelText("Port") as HTMLInputElement;
-    // 6767 by default (Jakub, 16 Dec 23:56).
-    expect(port.value).toBe("6767");
-    d.server.failStart = "Port 6767 is in use, pick another";
-    fireEvent.click(btn("Start"));
-    expect(await screen.findByText("Port 6767 is in use, pick another")).toBeTruthy();
-    fireEvent.change(port, { target: { value: "7788" } });
-    fireEvent.click(btn("Start"));
-    expect(await within(screen.getByRole("main")).findByText("Running")).toBeTruthy();
-    expect(d.server.started).toEqual([6767, 7788]);
-    // One address: the port field's mask, copied with the button next to it (Jakub, 16 Dec 23:56).
-    fireEvent.click(btn("Copy websocket address"));
-    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7788"));
-    fireEvent.click(btn("Stop"));
-    expect(await screen.findByText("Stopped")).toBeTruthy();
-  });
-
-  it("AC4: refuses a port that isn't 1024 to 65535", async () => {
-    render(<App platform={hostingDesktop().platform} />);
-    await openServerTab();
-    fireEvent.change(screen.getByLabelText("Port"), { target: { value: "80" } });
-    expect(screen.getByText("Use a port from 1024 to 65535")).toBeTruthy();
-    expect(btn("Start").disabled).toBe(true);
-  });
+  // AC3 and AC4 (Open Local server, the tab's Start and its port) went with DUB-50: local-party-server.test.tsx.
 
   // DUB-31: a local lobby has no code; it is opened, and shows the address players join (local-multiplayer.test.tsx).
   it("AC5: with the local server running, Host party makes the lobby on it", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777);
     await openHost(d);
-    fireEvent.click(await screen.findByRole("button", { name: "Host party" }));
+    await pressHost(d.host);
     expect(d.host.started).toEqual(["ws://127.0.0.1:7777"]);
   });
 
@@ -171,7 +131,7 @@ describe("Where to host (DUB-22)", () => {
     expect(within(nav).queryByRole("status")).toBeNull();
     expect(nav.textContent).not.toMatch(/Connected|Offline|Connecting/);
     await openPlay();
-    fireEvent.click(btn("Host party"));
+    await pressHost(d.host);
     act(() => d.host.emit(OPEN));
     expect(within(await screen.findByRole("complementary", { name: "Party" })).getByRole("status", { name: "Connected" })).toBeTruthy();
   });
@@ -181,7 +141,7 @@ describe("Where to host (DUB-22)", () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777);
     await openHost(d);
-    fireEvent.click(btn("Host party"));
+    await pressHost(d.host);
     act(() => d.host.emit(OPEN));
     await screen.findByRole("button", { name: "Close lobby" });
     expect(within(panel()).queryByRole("status")).toBeNull();
@@ -201,7 +161,7 @@ describe("Where to host (DUB-22)", () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777);
     await openHost(d);
-    fireEvent.click(btn("Host party"));
+    await pressHost(d.host);
     act(() => d.host.emit({ ...OPEN, name: "Jakub" }));
     await screen.findByRole("button", { name: "Close lobby" });
     expect(title()).toBe("Jakub’s lobby");
@@ -233,12 +193,12 @@ describe("Where to host (DUB-22)", () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(7777);
     await openHost(d);
-    fireEvent.click(btn("Host party"));
+    await pressHost(d.host);
     act(() => d.host.emit(OPEN));
     fireEvent.click(await screen.findByRole("button", { name: "Close lobby" }));
     await waitFor(() => expect(d.host.leaves).toBe(1));
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    fireEvent.click(await screen.findByRole("button", { name: "Host party" }));
+    await pressHost(d.host);
     act(() => d.host.emit({ ...OPEN, players: [{ peer: 2, name: "Ola", device: "browser", connected: true, micReady: true }] }));
     fireEvent.click(await screen.findByRole("button", { name: "Close lobby" }));
     const ask = await screen.findByRole("alertdialog", { name: "Close the lobby?" });
@@ -263,7 +223,7 @@ describe("Where to host (DUB-22)", () => {
     await d.server.start(7777);
     d.server.state.people = [{ id: 1, name: "Jakub", role: "host", device: "desktop", address: "127.0.0.1", since: Date.now() }];
     await openHost(d);
-    fireEvent.click(btn("Host party"));
+    await pressHost(d.host);
     act(() => d.host.emit({ ...OPEN, joinLink: "http://localhost:8080/j/KXR-428" }));
     fireEvent.click(await within(await screen.findByRole("complementary", { name: "Party" })).findByRole("button", { name: "Copy address" }));
     await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7777"));

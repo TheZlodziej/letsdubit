@@ -60,7 +60,6 @@ const paths = {
   server: (<><rect x="4" y="4" width="16" height="6" rx="1" /><rect x="4" y="14" width="16" height="6" rx="1" /><path d="M8 7h.01M8 17h.01" /></>),
   /** The server's status (DUB-25): a circle with a check, or with a dash. */
   running: (<><circle cx="12" cy="12" r="8.5" /><path d="M8.5 12.5l2.5 2.5 4.5-5" /></>),
-  stopped: (<><circle cx="12" cy="12" r="8.5" /><path d="M8.5 12h7" /></>),
   /** People's devices (DUB-31): a monitor, and a browser window. */
   desktop: (<><rect x="3" y="4" width="18" height="12" rx="1" /><path d="M9 20h6M12 16v4" /></>),
   browser: (<><rect x="3" y="4" width="18" height="16" rx="1" /><path d="M3 9h18M6.5 6.5h.01M9 6.5h.01" /></>),

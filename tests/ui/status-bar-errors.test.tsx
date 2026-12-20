@@ -52,9 +52,10 @@ describe("Errors in the status bar", () => {
     expect(errors()).toHaveLength(2);
   });
 
-  it("Local server and Settings show a wrong field there too", async () => {
+  // The port is on Play's Host card since DUB-50.
+  it("the local server's port and Settings show a wrong field there too", async () => {
     render(<App platform={hostingDesktop(JAKUB, "local").platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Play" }));
     fireEvent.change(await screen.findByLabelText("Port"), { target: { value: "80" } });
     expect(errors()).toEqual(["Use a port from 1024 to 65535"]);
     expect(screen.getAllByText("Use a port from 1024 to 65535")).toHaveLength(1);

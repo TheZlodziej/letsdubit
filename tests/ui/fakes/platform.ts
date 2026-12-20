@@ -441,6 +441,8 @@ export class FakeLocalServer implements LocalServerPort {
   /** Whether each start served the web app too (DUB-31). */
   webs: boolean[] = [];
   async start(port: number, web = false) {
+    // As the app's: one that runs already stays as it is.
+    if (this.state.running) return this.state;
     this.started.push(port);
     this.webs.push(web);
     if (this.failStart) { const e = this.failStart; this.failStart = null; throw e; }
