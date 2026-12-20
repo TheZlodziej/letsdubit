@@ -2,6 +2,11 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 20 Dec 04:41: Muted exports and Leave party (DUB-37, DUB-36)
+
+- "When i export with slider on the right (Muted) it is sometimes not muted. I can still hear the original, very quited but can hear it": where an undubbed line overlapped a take, Muted only turned the original down 15 dB (asked for on 18 Dec 03:56). Muted is now silent under every take; every other setting still keeps undubbed people audible there. Tests: core export.rs, the ffmpeg adapter's mix test.
+- "Leave party should also be just x button": a × on the code's row, like Close lobby. Test: party-modes.test.tsx.
+
 ## 20 Dec 04:31: the next game waits for everyone (DUB-49)
 
 - "host could start another game before everyone pressed back to lobby": Start recording is off until every connected player is back in the lobby, and the status bar names who it waits for. Tests: back-in-lobby.test.tsx, core_host.rs, core_player.rs.
