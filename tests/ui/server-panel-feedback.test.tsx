@@ -8,7 +8,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { hostingDesktop, JAKUB } from "./fakes/platform";
-import { hostParty } from "./fakes/play";
+import { hostParty, openServerTab as serverTab, running } from "./fakes/play";
 
 const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
 const rule = (sel: string) => css.split("}").find((r) => r.split("{")[0].split(",").map((x) => x.trim()).includes(sel)) ?? "";
@@ -20,10 +20,10 @@ async function openHost(d: ReturnType<typeof hostingDesktop>) {
   render(<App platform={d.platform} />);
   await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: null, players: [] });
 }
+// The tab is there only while the server runs (DUB-50).
 async function openServerTab(d: ReturnType<typeof hostingDesktop>) {
-  render(<App platform={d.platform} />);
-  fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
-  await screen.findByRole("heading", { level: 1, name: "Local server" });
+  render(<App platform={(await running(d)).platform} />);
+  await serverTab();
 }
 
 describe("Lobby, second round (DUB-25)", () => {
@@ -64,16 +64,9 @@ describe("Local server tab, second round (DUB-25)", () => {
   });
 
   // Simpler icons (Jakub, 16 Dec 23:56): a circle with one mark, two shapes at most.
-  it("the status has its own simple icon for running and stopped", async () => {
-    const d = hostingDesktop();
-    await openServerTab(d);
-    const side = await screen.findByRole("complementary", { name: "Server" });
-    const off = within(side).getByRole("status").querySelector('[data-icon="stopped"]')!;
-    expect(off).toBeTruthy();
-    expect(off.children.length).toBeLessThanOrEqual(2);
-    fireEvent.click(btn("Start"));
-    await within(side).findByText("Running");
-    const on = within(side).getByRole("status").querySelector('[data-icon="running"]')!;
+  it("the status has its own simple icon", async () => {
+    await openServerTab(hostingDesktop());
+    const on = within(await screen.findByRole("complementary", { name: "Server" })).getByRole("status").querySelector('[data-icon="running"]')!;
     expect(on).toBeTruthy();
     expect(on.children.length).toBeLessThanOrEqual(2);
   });
@@ -141,16 +134,11 @@ describe("Local server tab, third round (DUB-25)", () => {
     await waitFor(() => expect(d.server.stops).toBe(1));
   });
 
-  it("the settings are in the right pane, and Start turns into Stop in the same place", async () => {
-    const d = hostingDesktop();
-    await openServerTab(d);
+  it("the address and Stop are in the right pane; there is no Start (DUB-50)", async () => {
+    await openServerTab(hostingDesktop());
     const side = await screen.findByRole("complementary", { name: "Server" });
     expect(within(side).getByLabelText("Port")).toBeTruthy();
-    const start = within(side).getByRole("button", { name: "Start" });
-    expect(start.classList.contains("srv-go")).toBe(true);
-    fireEvent.click(start);
-    const stop = await within(side).findByRole("button", { name: "Stop" });
-    expect(stop.classList.contains("srv-go")).toBe(true);
+    expect(within(side).getByRole("button", { name: "Stop" }).classList.contains("srv-go")).toBe(true);
     expect(within(side).queryByRole("button", { name: "Start" })).toBeNull();
     expect(rule(".srv-top .srv-go")).toContain("width:100%");
   });
@@ -222,21 +210,17 @@ describe("Local server tab, fourth round (DUB-25)", () => {
     expect(within(list).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Name", "Connected for", "", ""]);
   });
 
-  it("the port sits behind this computer's address, 6767 by default, with Copy next to it", async () => {
-    const d = hostingDesktop();
+  it("the port sits behind this computer's address, with Copy next to it", async () => {
+    const d = await running(hostingDesktop(), 7790);
     await openServerTab(d);
     const side = await screen.findByRole("complementary", { name: "Server" });
     const port = within(side).getByLabelText("Port") as HTMLInputElement;
-    expect(port.value).toBe("6767");
+    expect(port.value).toBe("7790");
     const field = port.closest(".fld-mask")!;
     // One field for both addresses, no ws:// (Jakub, 17 Dec 20:23); the two Copy buttons sit under it.
     expect(field.textContent).toBe("192.168.1.20:");
     const copy = within(side).getByRole("button", { name: "Copy websocket address" }) as HTMLButtonElement;
     expect(copy.closest(".srv-copies")).toBeTruthy();
-    expect(copy.disabled).toBe(true);
-    fireEvent.change(port, { target: { value: "7790" } });
-    fireEvent.click(btn("Start"));
-    await within(side).findByText("Running");
     expect(port.disabled).toBe(true);
     expect(copy.disabled).toBe(false);
     fireEvent.click(copy);

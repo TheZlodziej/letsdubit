@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { codeFrom, serverFrom } from "../../client/ui/src/adapters/browser";
 import { browser, desktopJoiner, hostingDesktop, JAKUB, PLAYER_IDLE } from "./fakes/platform";
-import { card, hostParty, openPlay } from "./fakes/play";
+import { card, hostParty, openPlay, openServerTab, pressHost, running } from "./fakes/play";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -19,14 +19,15 @@ async function hostLocal(d: ReturnType<typeof hostingDesktop>, web = false) {
   await d.server.start(7777, web);
   render(<App platform={d.platform} />);
   await openPlay();
-  fireEvent.click(card("Host a party").getByRole("button", { name: "Host party" }));
+  await pressHost(d.host);
 }
 
 describe("Local multiplayer (DUB-31)", () => {
   it("Local server sits at the bottom of the sidebar, next to Settings", async () => {
-    const d = hostingDesktop();
+    const d = await running(hostingDesktop());
     render(<App platform={d.platform} />);
     const nav = await screen.findByRole("navigation", { name: "App" });
+    await within(nav).findByRole("link", { name: "Local server" });
     const links = within(nav).getAllByRole("link").map((a) => a.getAttribute("aria-label"));
     expect(links.slice(-2)).toEqual(["Local server", "Settings"]);
     // Below the gap that pushes Settings down, not with the Library items.
@@ -64,8 +65,10 @@ describe("Local multiplayer (DUB-31)", () => {
     await hostLocal(d);
     act(() => d.host.emit({ status: "taken", code: null, joinLink: null, players: [] }));
     expect(await screen.findByText("This server already has a party.")).toBeTruthy();
-    fireEvent.click(card("Host a party").getByRole("button", { name: "Host party" }));
-    expect(d.host.started).toEqual(["ws://127.0.0.1:7777", "ws://127.0.0.1:7777"]);
+    // The lobby didn't open, so its server stopped; trying again starts one (DUB-50).
+    await waitFor(() => expect(d.server.stops).toBe(1));
+    await pressHost(d.host);
+    expect(d.host.started).toEqual(["ws://127.0.0.1:7777", "ws://127.0.0.1:6767"]);
   });
   it("joining on the desktop: Local asks for the server only and joins without a code", async () => {
     const d = desktopJoiner({ saved: "ws://192.168.1.20:7777" });
@@ -115,11 +118,10 @@ describe("Local multiplayer (DUB-31)", () => {
   it("Local server always hosts the web app too; there is no switch for it", async () => {
     const d = hostingDesktop(JAKUB, "local");
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
-    await screen.findByRole("heading", { level: 1, name: "Local server" });
+    await hostParty(d.host);
+    expect(d.server.webs).toEqual([true]);
+    await openServerTab();
     expect(screen.queryByRole("radiogroup", { name: "Web app" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Start" }));
-    await waitFor(() => expect(d.server.webs).toEqual([true]));
     fireEvent.click(await screen.findByRole("button", { name: "Copy website address" }));
     await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:6767"));
   });
@@ -194,14 +196,12 @@ describe("Local multiplayer (DUB-31)", () => {
 // Changed by Jakub, 17 Dec 19:56: "the dot in collapsed list should be green. in expanded I think you should do the same
 // (dot in corner of icon) because the running string doesnt fit there".
 describe("Local server in the sidebar shows when it's on (DUB-31)", () => {
+  // Stopped, the whole item is gone since DUB-50.
   it("a dot on the icon while it runs, open or collapsed; no Running tag", async () => {
-    const d = hostingDesktop(JAKUB, "local");
+    const d = await running(hostingDesktop(JAKUB, "local"));
     render(<App platform={d.platform} />);
     const item = () => screen.getByRole("link", { name: "Local server" });
-    await waitFor(() => expect(item()).toBeTruthy());
-    expect(item().querySelector(".sb-tag")).toBeNull();
-    fireEvent.click(item());
-    fireEvent.click(await screen.findByRole("button", { name: "Start" }));
+    await openServerTab();
     await waitFor(() => expect(item().querySelector(".sb-icon .sb-icon-dot")).toBeTruthy());
     expect(item().querySelector(".sb-tag")).toBeNull();
     expect(item().textContent).toBe("Local server");
@@ -209,7 +209,7 @@ describe("Local server in the sidebar shows when it's on (DUB-31)", () => {
     expect(item().querySelector(".sb-icon .sb-icon-dot")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
-    await waitFor(() => expect(item().querySelector(".sb-icon-dot")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Local server" })).toBeNull());
   });
 
   it("the dot is green, in the icon's corner", () => {
@@ -280,24 +280,22 @@ describe("Local server: the Server panel (DUB-31)", () => {
 
   // Jakub, 17 Dec 20:05: "this was supposed to be just inspiration of how to present the data. We need to stay
   // consistant with the design." The panel keeps the app's layout: no cards, no header pill.
-  it("keeps the app's layout: the status, fields with labels and the full-width Start, no cards", async () => {
-    const d = hostingDesktop(JAKUB, "local");
+  it("keeps the app's layout: the status, fields with labels and the full-width Stop, no cards", async () => {
+    const d = await running(hostingDesktop(JAKUB, "local"));
     const side = await open(d);
     expect(side.querySelector(".srv-card, .srv-cards, .srv-head, .srv-pill")).toBeNull();
     expect(side.querySelector(".srv-top .srv-state")).toBeTruthy();
-    expect(within(side).getByRole("button", { name: "Start" }).classList.contains("srv-go")).toBe(true);
+    expect(within(side).getByRole("button", { name: "Stop" }).classList.contains("srv-go")).toBe(true);
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).not.toMatch(/\.srv-card|\.srv-pill|\.srv-head/);
   });
 
   // Changed by Jakub, 17 Dec 20:23: "Remove ws:// from the server address (hide it). we will use the same input for both. Host the webapp by default. add Copy websocket address and copy website address next to each other."
   it("one address field without ws://; Copy websocket address and Copy website address side by side", async () => {
-    const d = hostingDesktop(JAKUB, "local");
+    const d = await running(hostingDesktop(JAKUB, "local"), 7000);
     const side = await open(d);
     expect(within(side).queryByLabelText("Web app address")).toBeNull();
     expect(side.querySelector(".fld-pre")?.textContent).toBe("192.168.1.20:");
-    fireEvent.change(within(side).getByLabelText("Port"), { target: { value: "7000" } });
-    fireEvent.click(within(side).getByRole("button", { name: "Start" }));
     const ws = await within(side).findByRole("button", { name: "Copy websocket address" });
     const web = within(side).getByRole("button", { name: "Copy website address" });
     expect(ws.parentElement).toBe(web.parentElement);
@@ -354,7 +352,7 @@ describe("Counts in a corner (DUB-31)", () => {
 // then auto scroll toggle)".
 describe("Server log: search and auto-scroll (DUB-31)", () => {
   const open = async () => {
-    const d = hostingDesktop(JAKUB, "local");
+    const d = await running(hostingDesktop(JAKUB, "local"));
     d.server.lines = [{ at: Date.now(), text: "Server started on port 6767" }, { at: Date.now(), text: "Ola joined KXR-428" }];
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
