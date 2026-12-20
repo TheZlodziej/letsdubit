@@ -165,3 +165,9 @@ describe("The updater key's folder (Jakub, 20 Dec)", () => {
     expect(read(".dockerignore").split(/\r?\n/)).toContain(".keys");
   });
 });
+
+// Regression, Jakub, 20 Dec 03:37: "the update downloaded and crashed". See ffmpeg lib.rs for the behaviour itself.
+it("the installer may outlive the app, only once the update is downloaded", () => {
+  const source = read("client/desktop/src-tauri/src/updates.rs").replace(/\s+/g, " ");
+  expect(source).toMatch(/\.download\(.*let_new_programs_outlive_app\(true\).*\.install\(.*let_new_programs_outlive_app\(false\)/);
+});

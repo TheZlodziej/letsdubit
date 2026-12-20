@@ -85,8 +85,8 @@ pub async fn update_install(app: AppHandle, progress: Channel<u8>) -> Result<(),
     let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?
         .ok_or("There's no newer version any more")?;
     let (mut downloaded, mut shown) = (0u64, None);
-    update
-        .download_and_install(
+    let bytes = update
+        .download(
             |chunk, total| {
                 downloaded += chunk as u64;
                 let p = percent(downloaded, total);
@@ -99,6 +99,12 @@ pub async fn update_install(app: AppHandle, progress: Channel<u8>) -> Result<(),
         )
         .await
         .map_err(|e| e.to_string())?;
+    // Windows: install starts the installer and closes the app, which must not end the installer.
+    letsdubit_ffmpeg::let_new_programs_outlive_app(true).map_err(|e| e.to_string())?;
+    if let Err(e) = update.install(bytes) {
+        let _ = letsdubit_ffmpeg::let_new_programs_outlive_app(false);
+        return Err(e.to_string());
+    }
     app.restart()
 }
 
