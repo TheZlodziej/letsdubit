@@ -1,0 +1,55 @@
+# DUB-57: Hear and see the split voices in the editor
+
+Jakub, 20 Dec 17:50: "Update my branch so i can see the split voices in the editor." DUB-56 (PR 22) splits every
+line's original voice into its own take (`original/NNN.wav`, listed in `original/index.txt` as id, from, to,
+character), but only Export uses them. He picked "Yes, as a separate task after" PR 22 (20 Dec 17:52): the editor
+plays a line's own original voice and shows its wave from the saved take, with a way to hear one character alone.
+
+Today the editor plays the video's own sound, and the timeline shows one wave for the whole sound, above the lanes.
+Line blocks are plain coloured bars.
+
+## What changes
+
+1. **Each line shows its own voice.** A line's block on the timeline draws the wave of its original take, in the
+   character's colour, where in the video the take was cut from. The row above the lanes keeps the whole sound, so the
+   two can be compared. Where two lines were spoken at once, each block shows only its character's half.
+2. **Hear one character alone.** Each character's lane label gets an icon button with the headphones icon, beside
+   Actions (…): "Hear Anna alone" (title and accessible name), pressed while on. While it's on, the video's own sound
+   is off and only that character's original takes play, in time with the picture: no music, nobody else. Pressing it
+   again goes back to the whole sound (Esc stays as it is: it unticks, DUB-53). One character at a time: pressing another one moves it there. The
+   character's row in the Characters table shows the same headphones icon while it's on.
+3. **Play line and Loop** play as they do now; with a character heard alone, they play that line's take alone, so a
+   line's own voice can be checked on its own. A line of another character plays silent then (the picture still
+   moves), and the status bar says "Hearing Anna alone".
+4. **Volume and Mute** in the player work on the takes too.
+5. **The waves follow the edits.** Unsaved changes don't make new takes: a block that's been moved or made longer
+   still shows the take where it was cut, clipped to the block, and a line added since Save has no wave. After Save,
+   DUB-56 makes the takes again in the background; when they're done the editor loads the new waves and sounds by
+   itself (no reload, the playhead stays).
+6. **Without split voices** (the voice split files aren't downloaded, or an older project that couldn't be updated)
+   the blocks have no waves and the headphones buttons are disabled, titled "Download the voice split files in
+   Settings to hear a character alone". Everything else works as today.
+
+Not in this task: muting characters in the editor (that is Export's Mute, saved with the project for the dubbed
+video; reusing it here would change the export), and hearing the background alone.
+
+## How (for core.md)
+
+- `ProjectsPort.originals?(id) -> OriginalVoice[]`: each take's line id, character id, from, to, a URL to play it and
+  its loudness (50 bytes a second, as `waveform`). Desktop: `project_originals`, from `original::takes` and
+  `wav::peaks`, the `original/` folder allowed in the asset scope.
+- `ProjectsPort.onOriginals?(id, listener)`: called when the background update after a Save or a cut has finished
+  (desktop: a `voices` event from `export::queue_voices`).
+- A `VoicePlayer` port the UI owns (`play(takes, fromMs)`, `stop()`, `volume(v)`), with a Web Audio adapter that
+  decodes the character's takes once and starts each at its time from the video's clock. The editor keeps it in step
+  on play, pause, seek and the cut parts it skips.
+- Timeline: `Lane` blocks take an optional wave; `Wave` draws a slice. The headphones button sits in `.tl-label`.
+
+The new buttons aren't on the design canvas: they use the lane label's existing `tb` icon button and the
+`headphones` icon from the brand set (`dubparty-icons/headphones.svg`, added to `Icon`).
+
+Gameplay test: open a project made with the voice split files, where two characters talk over each other. Each block
+shows a wave, and the two overlapping blocks show different waves. Press the headphones on one of them and play: only
+their voice is heard, nothing else, and Play line on one of their lines plays it alone. Press it on the other one: only
+theirs. Press it again: the whole sound is back. Move a line and Save: after a moment its block shows its voice at the new place.
+On a project without the split files the headphones are disabled and say why.
