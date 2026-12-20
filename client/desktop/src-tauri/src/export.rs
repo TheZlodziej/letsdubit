@@ -101,7 +101,7 @@ fn job(state: &AppState, id: &str) -> Result<Job, String> {
             _ => None,
         }
     };
-    let plan = plan(&script, &takes, &who);
+    let plan = plan(&script, &takes, &who, &Vec::new(), &[]);
     Ok(Job { project, script, plan, store })
 }
 

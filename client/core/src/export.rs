@@ -1,6 +1,7 @@
 //! Export (DUB-13): what goes into the exported folder, worked out from the
 //! script and the kept takes. The media work is `ports::Media::mix`.
 
+use crate::original::Speech;
 use crate::script::Script;
 use crate::take::Takes;
 
@@ -26,16 +27,31 @@ pub struct Placed {
 pub struct Plan {
     /// In time order.
     pub takes: Vec<Placed>,
-    /// Where the original sound is turned down, merged and in order.
+    /// Where the original voices are turned down (cut, when they're split from the background): around the speech
+    /// of every line with a kept take and of muted characters, merged and in order.
     pub ducks: Vec<(u64, u64)>,
+    /// The parts of `ducks` that are a muted character's: silent whatever the level (DUB-56).
+    pub silent: Vec<(u64, u64)>,
     /// The parts of `ducks` where a line that keeps the original voice is spoken, merged and in order.
     pub shared: Vec<(u64, u64)>,
+    /// `shared` line by line, with whose voice stays: split in two speakers when the models are there (DUB-56).
+    pub splits: Vec<Split>,
     /// Lines that keep the original voice (no kept take).
     pub original_lines: usize,
 }
 
-/// `who(character id)` names the person who played it.
-pub fn plan(script: &Script, takes: &Takes, who: &dyn Fn(&str) -> Option<String>) -> Plan {
+/// Where two voices are told apart: the speech of a line that stays, inside a duck.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Split {
+    pub from_ms: u64,
+    pub to_ms: u64,
+    /// The character whose voice stays.
+    pub keep: String,
+}
+
+/// `who(character id)` names the person who played it. `speech` is where each line is really spoken
+/// (`original::span`); `muted` are the characters left out, takes and original voice both (DUB-56).
+pub fn plan(script: &Script, takes: &Takes, who: &dyn Fn(&str) -> Option<String>, _speech: &Speech, _muted: &[String]) -> Plan {
     let mut kept: Vec<_> = takes
         .takes
         .iter()
@@ -86,7 +102,7 @@ pub fn plan(script: &Script, takes: &Takes, who: &dyn Fn(&str) -> Option<String>
             _ => shared.push((a, b)),
         }
     }
-    Plan { takes: placed, ducks, shared, original_lines: originals.len() }
+    Plan { takes: placed, ducks, silent: vec![], shared, splits: vec![], original_lines: originals.len() }
 }
 
 /// How loud the original is under the takes: (from, to, gain in dB; minus infinity is silent). Where a line that keeps
@@ -189,17 +205,78 @@ mod tests {
     #[test]
     fn kept_takes_are_laid_down_where_they_were_moved_to() {
         let t = Takes { takes: vec![take("1", 900, 1_300, 50, true), take("2", 4_900, 1_800, -100, true), take("3", 3_723_000, 900, 0, false)], later: vec![] };
-        let p = plan(&script(), &t, &who);
+        let p = plan(&script(), &t, &who, &vec![], &[]);
         assert_eq!(p.takes.iter().map(|x| (x.line.as_str(), x.at_ms, x.length_ms)).collect::<Vec<_>>(), vec![("1", 950, 1_300), ("2", 4_800, 1_800)]);
         assert_eq!(p.original_lines, 1);
     }
 
     #[test]
-    fn the_original_is_turned_down_around_each_take_and_close_ones_merge() {
-        let t = Takes { takes: vec![take("1", 1_000, 1_000, 0, true), take("2", 2_100, 500, 0, true)], later: vec![] };
-        assert_eq!(plan(&script(), &t, &who).ducks, vec![(900, 2_700)]);
-        let t = Takes { takes: vec![take("1", 50, 1_000, 0, true), take("2", 5_000, 500, 0, true)], later: vec![] };
-        assert_eq!(plan(&script(), &t, &who).ducks, vec![(0, 1_150), (4_900, 5_600)]);
+    /// Changed by DUB-56 (20 Dec 15:37): around what the line's character says in the original, not around the take,
+    /// which is as long as the padded line and reached into the next voice.
+    fn the_original_is_turned_down_around_the_speech_of_each_dubbed_line_and_close_ones_merge() {
+        let t = Takes { takes: vec![take("1", 0, 3_000, 0, true), take("2", 4_000, 3_500, 0, true)], later: vec![] };
+        assert_eq!(plan(&script(), &t, &who, &vec![], &[]).ducks, vec![(900, 2_100), (4_900, 6_600)], "no found speech: the whole line");
+        let speech: Speech = vec![("1".into(), 1_200, 1_700), ("2".into(), 5_500, 6_000)];
+        assert_eq!(plan(&script(), &t, &who, &speech, &[]).ducks, vec![(1_100, 1_800), (5_400, 6_100)]);
+        let close: Speech = vec![("1".into(), 0, 2_000), ("2".into(), 2_150, 6_000)];
+        assert_eq!(plan(&script(), &t, &who, &close, &[]).ducks, vec![(900, 2_100), (4_900, 6_100)], "kept inside the lines");
+    }
+
+    fn two() -> Script {
+        let c = |id: &str| Character { id: id.into(), name: id.into(), colour: "#A98BFF".into() };
+        let l = |id: &str, ch: &str, s: u64, e: u64| Line { id: id.into(), character: Some(ch.into()), start_ms: s, end_ms: e, text: "x".into() };
+        // Found 1 s shorter each side: v speaks 1-3 s, b speaks 2.5-5 s and 8-9 s.
+        Script { characters: vec![c("v"), c("b")], lines: vec![l("1", "v", 0, 4_000), l("2", "b", 1_500, 6_000), l("3", "b", 7_000, 10_000)] }
+    }
+    fn two_speech() -> Speech {
+        vec![("1".into(), 1_000, 3_000), ("2".into(), 2_500, 5_000), ("3".into(), 8_000, 9_000)]
+    }
+
+    /// Jakub, 20 Dec 15:37: "when you keep original voice on a character that overlaps another one that you are
+    /// dubbing ... the original voice gets cut off".
+    #[test]
+    fn where_a_dubbed_line_and_one_that_stays_are_spoken_at_once_the_voices_are_split() {
+        let t = Takes { takes: vec![take("1", 0, 4_000, 0, true)], later: vec![] };
+        let p = plan(&two(), &t, &who, &two_speech(), &[]);
+        assert_eq!(p.ducks, vec![(900, 3_100)]);
+        assert_eq!(p.splits, vec![Split { from_ms: 2_500, to_ms: 3_100, keep: "b".into() }]);
+        assert_eq!(p.shared, vec![(2_500, 3_100)]);
+        assert_eq!(p.silent, vec![]);
+    }
+
+    #[test]
+    fn padded_lines_that_only_touch_are_not_split() {
+        let t = Takes { takes: vec![take("3", 7_000, 3_000, 0, true)], later: vec![] };
+        let p = plan(&two(), &t, &who, &two_speech(), &[]);
+        assert_eq!(p.ducks, vec![(7_900, 9_100)]);
+        assert_eq!(p.splits, vec![]);
+        let t = Takes { takes: vec![take("2", 1_500, 4_500, 0, true)], later: vec![] };
+        let far: Speech = vec![("1".into(), 1_000, 2_000), ("2".into(), 2_500, 5_000)];
+        assert_eq!(plan(&two(), &t, &who, &far, &[]).splits, vec![], "the lines overlap, what is said doesn't");
+    }
+
+    /// Jakub, 20 Dec 14:34: "you should be able to mute only certain voices".
+    #[test]
+    fn a_muted_character_is_cut_like_a_dubbed_one_and_their_takes_are_left_out() {
+        let t = Takes { takes: vec![take("1", 0, 4_000, 0, true)], later: vec![] };
+        let p = plan(&two(), &t, &who, &two_speech(), &["b".to_string()]);
+        assert_eq!(p.takes.len(), 1);
+        assert_eq!(p.ducks, vec![(900, 5_100), (7_900, 9_100)]);
+        assert_eq!(p.silent, vec![(2_400, 5_100), (7_900, 9_100)]);
+        assert_eq!(p.splits, vec![], "both are cut: nothing to tell apart");
+        assert_eq!(p.original_lines, 0, "muted lines don't use the original voice");
+        let p = plan(&two(), &t, &who, &two_speech(), &["v".to_string()]);
+        assert_eq!(p.takes, vec![], "a muted character's recordings are left out too");
+        assert_eq!(p.ducks, vec![(900, 3_100)]);
+        assert_eq!(p.splits, vec![Split { from_ms: 2_500, to_ms: 3_100, keep: "b".into() }]);
+    }
+
+    #[test]
+    fn a_muted_character_is_silent_at_every_level() {
+        let t = Takes { takes: vec![take("1", 0, 4_000, 0, true)], later: vec![] };
+        let p = plan(&two(), &t, &who, &two_speech(), &["b".to_string()]);
+        let m = f32::NEG_INFINITY;
+        assert_eq!(under_takes(&p, -10.0), vec![(900, 2_400, -10.0), (2_400, 5_100, m), (7_900, 9_100, m)]);
     }
 
     /// Jakub, 18 Dec 03:56: "when voices overlap and we do mute the other characters get muted (if not dubbed)".
@@ -211,7 +288,8 @@ mod tests {
         let l = |id: &str, ch: &str, s: u64, e: u64| Line { id: id.into(), character: Some(ch.into()), start_ms: s, end_ms: e, text: "x".into() };
         let s = Script { characters: vec![c("v"), c("b")], lines: vec![l("1", "v", 1_000, 2_000), l("2", "b", 1_500, 3_000)] };
         let t = Takes { takes: vec![take("1", 1_000, 1_000, 0, true)], later: vec![] };
-        let p = plan(&s, &t, &who);
+        let p = plan(&s, &t, &who, &vec![], &[]);
+        assert_eq!(p.splits, vec![Split { from_ms: 1_500, to_ms: 2_100, keep: "b".into() }]);
         assert_eq!(p.ducks, vec![(900, 2_100)]);
         assert_eq!(p.shared, vec![(1_500, 2_100)]);
         let m = f32::NEG_INFINITY;
@@ -224,13 +302,13 @@ mod tests {
     #[test]
     fn takes_of_lines_that_are_gone_are_left_out() {
         let t = Takes { takes: vec![take("9", 0, 500, 0, true)], later: vec![] };
-        assert_eq!(plan(&script(), &t, &who), Plan { takes: vec![], ducks: vec![], shared: vec![], original_lines: 3 });
+        assert_eq!(plan(&script(), &t, &who, &vec![], &[]), Plan { takes: vec![], ducks: vec![], silent: vec![], shared: vec![], splits: vec![], original_lines: 3 });
     }
 
     #[test]
     fn voices_go_in_a_folder_per_character_and_player_numbered_in_time_order() {
         let t = Takes { takes: vec![take("3", 3_723_400, 500, 0, true), take("1", 1_000, 500, 0, true), take("2", 5_000, 500, 0, true)], later: vec![] };
-        let p = plan(&script(), &t, &who);
+        let p = plan(&script(), &t, &who, &vec![], &[]);
         let files: Vec<_> = p.takes.iter().map(|x| format!("{}/{}", x.dir, x.file)).collect();
         assert_eq!(files, vec!["Vela, Ola/001.wav", "Bolt Two/001.wav", "Vela, Ola/002.wav"]);
     }

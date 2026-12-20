@@ -38,8 +38,8 @@ voice from the original, and nothing else of the dubbed character is left in the
    turn down.
 6. **Without the models** (not downloaded) Export works as today, slider included, with one fix: the original is turned
    down over the lines' speech spans, not the padded lines, so the cut no longer reaches a second into the next voice.
-7. **Settings > Models** gets a "Voice split" row (two files, 260 MB) with Download and Remove, apart from the
-   line-finding model: finding lines doesn't need it.
+7. **Settings, Lines recognition:** the two voice split files (260 MB) download with the chosen model; Settings shows
+   what's left to download. Finding lines doesn't wait for them.
 
 ## Models (tried 20 Dec, 4 cores, no GPU)
 

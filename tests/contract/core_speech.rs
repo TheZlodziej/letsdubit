@@ -119,6 +119,21 @@ fn found_lines_get_a_second_more_on_each_side() {
     assert_eq!(s.lines.iter().map(|l| (l.text.as_str(), l.start_ms, l.end_ms)).collect::<Vec<_>>(), [("Hold on.", 0, 3000), ("No! *laughs*", 1200, 5200)]);
 }
 
+/// DUB-56: where each line is really spoken is kept, so Export cuts only that out of the original voices.
+#[test]
+fn where_each_found_line_is_spoken_is_saved_before_the_second_is_added() {
+    let dir = temp("speech-spans");
+    let models = dir.join("models");
+    with_model(&models);
+    let disk = Disk::new(&dir);
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
+    let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
+    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
+    let s = disk.script.borrow().clone().unwrap();
+    let saved = letsdubit_core::original::from_text(&std::fs::read_to_string(dir.join(letsdubit_core::original::SPEECH_FILE)).unwrap());
+    assert_eq!(saved, vec![(s.lines[0].id.clone(), 1000, 2000), (s.lines[1].id.clone(), 2200, 4200)]);
+}
+
 #[test]
 fn a_new_project_finds_its_characters_and_lines_saves_them_and_is_ready() {
     let dir = temp("find");
