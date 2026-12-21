@@ -396,6 +396,22 @@ fn where_only_the_other_character_is_heard_a_line_gets_nothing() {
     assert!(near(level(&all[1].file, 250), 0.5), "b: the voice heard");
 }
 
+/// Jakub, 21 Dec 15:35, Riverdale: "you can hear the other guy's voice too". Two lines overlapped while the two took
+/// turns: one voice was heard, both characters sounded like it, and each line got half of it. It goes whole to the one
+/// it sounds more like.
+#[test]
+fn one_voice_heard_where_two_lines_overlap_goes_whole_to_who_it_sounds_more_like() {
+    let (dir, disk) = split_project("one-voice");
+    let (s, sp) = (script(), speech());
+    let models = Models { b_quiet: true, ..Models::default() };
+    // Voice A ([1, 0]) is like both, more like v (0.8) than b (0.6).
+    make_takes(&disk, &Ffmpeg::default(), &models, &Prints { v: vec![0.8, 0.6], b: vec![0.6, 0.8] }, "p", &s, &sp, &mut |_| {}).unwrap();
+    let all = takes(&disk, "p");
+    assert!(near(level(&all[0].file, 1_750), 0.1), "v: the voice whole, {}", level(&all[0].file, 1_750));
+    assert!(near(level(&all[1].file, 250), 0.0), "b: nothing, {}", level(&all[1].file, 250));
+    assert_eq!(std::fs::read_to_string(dir.join("original").join("unsure.txt")).unwrap(), "", "decided, not unsure");
+}
+
 // Jakub, 20 Dec 17:36: "Can we not split them on project creation so you can edit/combine them too?"
 #[test]
 fn preparing_splits_and_makes_the_takes_once_and_again_only_after_an_edit() {
