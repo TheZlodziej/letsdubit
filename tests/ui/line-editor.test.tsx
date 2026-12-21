@@ -330,7 +330,7 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     fireEvent.keyDown(table, { key: "ArrowUp" });
     // 232 by default since B32 (three rows show), so 216 after one step.
     expect(table.getAttribute("aria-valuenow")).toBe("216");
-    expect(JSON.parse(localStorage.getItem("letsdubit.editor.sizes")!)).toEqual({ w: 620, ch: 216, tl: 256 });
+    expect(JSON.parse(localStorage.getItem("letsdubit.editor.sizes")!)).toEqual({ w: 620, ch: 216, tl: 256, vid: 300 });
     localStorage.removeItem("letsdubit.editor.sizes");
   });
 
@@ -752,7 +752,7 @@ describe("Feedback, 15 Dec evening", () => {
     fireEvent.click(within(chars()[1]).getByRole("checkbox", { name: "Tick Bolt" }));
     fireEvent.click(chars()[0], { ctrlKey: true });
     expect((screen.getByRole("button", { name: "Add character" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Merge 2 characters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Merge selected (2)" }));
     expect(chars().map((c) => c.textContent)).toEqual([expect.stringContaining("Bolt")]);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(d.projects.saved).toHaveLength(1));

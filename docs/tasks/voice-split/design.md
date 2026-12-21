@@ -101,3 +101,11 @@ Gameplay test: a project where a character on Original voice talks over a dubbed
 character is heard whole over the take, the dubbed character's original isn't heard at all, the music carries on under
 every take, and the project folder holds one file per line in `original/`. Mute the Original voice character on
 Export: their lines are silent and the music stays. Mute a dubbed character: their recorded takes are left out.
+
+### Fix, 21 Dec 15:35
+
+Riverdale: "If we weren't here…" — "you can hear the other guy's voice too". The line ran 4 s past its words into the
+next line, so the two overlapped while they took turns. The speaker split found one voice there, both characters
+sounded like it (above SAME_VOICE), and each line got half. Now a lone voice goes whole to the character it sounds
+more like (by PICK_MARGIN), and the other line gets nothing there; only a close call still shares it. Takes made
+before this are made again (the reclaimed marker says "one voice to one line"); the split isn't redone.

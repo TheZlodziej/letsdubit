@@ -26,10 +26,27 @@ export function ResultScreen({ view, player, onLobby }: Props) {
     return () => { live = false; };
   }, [whole, player]);
 
-  const save = async () => {
+  const save = async (what: () => Promise<string>) => {
     setError(""); setSaved(null);
-    try { setSaved(await player.saveResult!()); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    try { setSaved(await what()); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
+
+  // The party's project, when the host lets players save it (DUB-55): Download asks for it, and it's saved once it's in.
+  const offer = view.projectFile ?? null;
+  const [asked, setAsked] = useState(false);
+  useEffect(() => { if (!offer) setAsked(false); }, [offer]);
+  useEffect(() => {
+    if (!asked || !offer?.saved) return;
+    setAsked(false);
+    void save(() => player.saveProject!());
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked, offer?.saved]);
+  const getProject = () => {
+    if (offer?.saved) { void save(() => player.saveProject!()); return; }
+    setAsked(true);
+    player.wantProject!().catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  };
+  const getting = offer?.getting ?? null;
 
   return (
     <>
@@ -49,8 +66,16 @@ export function ResultScreen({ view, player, onLobby }: Props) {
             <div className="result-dl">
               <span><span style={{ fontWeight: 500, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={files.zip.name}>{files.zip.name}</span>
                 <span className="lbl mono">ZIP, {size(files.zip.size)}</span></span>
-              <button type="button" className="btn" aria-label={`Download ${files.zip.name}`} disabled={!player.saveResult} onClick={() => void save()}>
+              <button type="button" className="btn" aria-label={`Download ${files.zip.name}`} disabled={!player.saveResult} onClick={() => void save(() => player.saveResult!())}>
                 <Icon name="download" size={14} />Download</button>
+            </div>
+          )}
+          {offer && player.wantProject && player.saveProject && (
+            <div className="result-dl">
+              <span><span style={{ fontWeight: 500, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={offer.name}>{offer.name}</span>
+                <span className="lbl mono">Project file, {size(offer.size)}</span></span>
+              <button type="button" className="btn" aria-label={`Download ${offer.name}`} disabled={!!getting} onClick={getProject}>
+                <Icon name="download" size={14} />{getting ? `Getting ${getting.of ? Math.floor((getting.got * 100) / getting.of) : 0}%` : "Download"}</button>
             </div>
           )}
           <CastTakes roles={view.roles ?? []} />

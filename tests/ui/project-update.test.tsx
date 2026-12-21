@@ -33,7 +33,7 @@ describe("An older project is updated when it's opened", () => {
     expect((within(box).getByRole("progressbar", { name: "Updating project" }) as HTMLProgressElement).value).toBe(40);
     expect(within(box).getByText("40%")).toBeTruthy();
     expect(within(box).queryByRole("button")).toBeNull();
-    expect(box.parentElement!.className).toBe("overlay");
+    expect(box.parentElement!.className).toBe("ed-busy");
     // Keys don't reach the editor under it (Space would play, Delete would remove a line).
     let reached = false;
     const under = () => { reached = true; };
