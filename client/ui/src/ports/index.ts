@@ -91,6 +91,8 @@ export interface HostPort {
   startRecording?(): Promise<void>;
   /** Recording ends for everyone: the host left Record (DUB-26). */
   endRecording?(): Promise<void>;
+  /** The host left the game before its end: recording stops and everyone goes back to the lobby (DUB-62). */
+  cancelGame?(): Promise<void>;
   /** Leaves the party; nobody was in it (DUB-25). */
   leave?(): Promise<void>;
   /** A new name in the party and for the next one (DUB-36). */
@@ -140,6 +142,8 @@ export interface PlayerView {
   clips?: { character: string; count: number }[];
   /** The host started recording (DUB-12). */
   recording?: boolean;
+  /** The host cancelled the last game: back to the lobby, no Result (DUB-62). */
+  cancelled?: boolean;
   /** The dubbed video on its way: pieces in, of how many (DUB-14). */
   result?: { got: number; of: number } | null;
   /** The host's project, "" until one is picked; a new name the server refused (DUB-36). */
