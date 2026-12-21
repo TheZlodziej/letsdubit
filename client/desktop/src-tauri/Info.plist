@@ -5,6 +5,9 @@
      (project-file.icns, in Resources through tauri.macos.conf.json). Keep them in step. -->
 <plist version="1.0">
 <dict>
+  <!-- DUB-69: macOS shows this when it asks for the microphone; without it, it never asks. -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Let’s dub it! uses the microphone to record your lines.</string>
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>

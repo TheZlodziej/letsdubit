@@ -9,7 +9,7 @@ Problem: "The first launch asks for a relay server before I know what that is. I
    1. Profile: your name (the only step that can't be skipped; the computer ID is made here, unseen).
    2. Audio: pick the microphone, Test mic, Hear myself.
    3. Appearance: System, Light or Dark, applied at once.
-   4. Storage: the projects folder (shows the default; Change opens the folder picker).
+   4. Storage: the projects folder and the Library folder (DUB-59), each showing the default; Change opens the folder picker.
    5. Lines recognition: pick a speech model; Download now, or Later (the default). Downloading goes on after the wizard ends.
    Finish saves everything and opens Projects.
 2. Settings: a last group at the very bottom, "Setup", with "Run setup again". It opens the wizard filled with the current values; Finish saves, Cancel (top right) leaves everything as it was.

@@ -119,7 +119,9 @@ describe("Players save the project on Result (DUB-55)", () => {
     expect(d.player.savedProject).toEqual([]);
     act(() => d.player.emit(projectFile({ saved: true })));
     await waitFor(() => expect(d.player.savedProject).toEqual(["Space Pirates.dubit"]));
-    expect((await screen.findByRole("status")).textContent).toContain("Saved to D:\\Videos\\Let's dub it!\\Space Pirates.dubit");
+    expect((await screen.findByRole("status")).textContent).toContain("Saved to D:\\Projects\\p-1");
+    // Changed by Jakub, 21 Dec 19:07: it goes into Projects, and a dialog says so (DUB-66).
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Saved to Projects" })).getByRole("button", { name: "OK" }));
     // Once it's in, Download saves another copy without asking again.
     fireEvent.click(download());
     await waitFor(() => expect(d.player.savedProject).toEqual(["Space Pirates.dubit", "Space Pirates.dubit"]));

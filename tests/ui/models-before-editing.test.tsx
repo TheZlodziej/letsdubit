@@ -1,0 +1,69 @@
+// DUB-67. Jakub, 21 Dec 19:12: "when you dont have all of the models (after update) it allowed me to edit even though it
+// should not do that (it should force me to download the models first)".
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { App } from "../../client/ui/src/App";
+import type { Project } from "../../client/ui/src/ports";
+import { desktop, FakeSpeech } from "./fakes/platform";
+
+const row: Project = { id: "p", name: "Pilot", lengthMs: 20_000, editedMs: Date.now(), state: "ready", percent: null };
+
+async function edit(missing: string[] | null) {
+  const d = desktop();
+  d.projects.rows = [row];
+  if (missing) { d.speech.ready = false; d.speech.missing = missing; d.speech.left = 232_495_744; }
+  render(<App platform={d.platform} />);
+  const name = await screen.findByText("Pilot", { selector: "[data-name]" });
+  fireEvent.click(within(name.closest(".tr") as HTMLElement).getByRole("button", { name: "Edit Pilot" }));
+  await screen.findByLabelText("Pilot video");
+  return d;
+}
+
+describe("The editor needs every model first", () => {
+  it("a model missing after an update covers the editor with Download, and nothing under it takes keys", async () => {
+    const d = await edit([FakeSpeech.FILES[4]]);
+    const box = await screen.findByRole("alertdialog", { name: "Download the models" });
+    expect(box.parentElement!.className).toBe("ed-busy");
+    expect(within(box).getByText(/232 MB/)).toBeTruthy();
+    expect(within(box).getByRole("button", { name: "Download models" })).toBeTruthy();
+    // The project isn't brought up to date without the models.
+    expect(d.projects.upgrades).toEqual([]);
+    let reached = false;
+    const under = () => { reached = true; };
+    addEventListener("keydown", under);
+    const key = new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true });
+    document.body.dispatchEvent(key);
+    expect(reached).toBe(false);
+    removeEventListener("keydown", under);
+  });
+
+  it("Download shows its progress, and once they're here the editor opens and the project is brought up to date", async () => {
+    const d = await edit([FakeSpeech.FILES[4]]);
+    fireEvent.click(await screen.findByRole("button", { name: "Download models" }));
+    expect(d.speech.downloads).toBe(1);
+    act(() => d.speech.step(30));
+    const box = screen.getByRole("alertdialog", { name: "Download the models" });
+    expect((within(box).getByRole("progressbar", { name: "Downloading the models" }) as HTMLProgressElement).value).toBe(30);
+    expect(within(box).getByRole("button", { name: "Stop the download" })).toBeTruthy();
+    await act(async () => d.speech.finish());
+    await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "Download the models" })).toBeNull());
+    await waitFor(() => expect(d.projects.upgrades).toEqual(["p"]));
+  });
+
+  it("a failed download keeps the cover, says why in red and offers Download again", async () => {
+    const d = await edit(FakeSpeech.FILES);
+    fireEvent.click(await screen.findByRole("button", { name: "Download models" }));
+    await act(async () => d.speech.fail("No connection"));
+    const box = await screen.findByRole("alertdialog", { name: "Download the models" });
+    expect(within(box).getByRole("alert").textContent).toMatch(/No connection/);
+    expect(within(box).getByRole("alert").className).toBe("err");
+    expect(within(box).getByRole("button", { name: "Download models" })).toBeTruthy();
+    expect(d.projects.upgrades).toEqual([]);
+  });
+
+  it("with every model here the editor opens at once", async () => {
+    const d = await edit(null);
+    expect(screen.queryByRole("alertdialog", { name: "Download the models" })).toBeNull();
+    await waitFor(() => expect(d.projects.upgrades).toEqual(["p"]));
+  });
+});

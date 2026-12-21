@@ -180,16 +180,26 @@ export interface PlayerPort {
   sendTake?(line: string, startMs: number, recording: Recording, tries?: number, normalize?: boolean): Promise<void>;
   /** The dubbed video the host sent, once it is all in (DUB-14). */
   result?(): Promise<ResultFiles | null>;
-  /** Saves a copy of the zip where the player keeps videos; answers with the file. */
-  saveResult?(): Promise<string>;
+  /** Saves the host's export: the desktop app unzips it into the Library folder and lists it in Library (DUB-66),
+   * a browser downloads the zip. */
+  saveResult?(): Promise<Saved>;
   /** Asks the host for the project file (DUB-55); `projectFile.saved` says when it's in. */
   wantProject?(): Promise<void>;
-  /** Saves the project file where the player keeps videos (a browser downloads it); answers with the file. */
-  saveProject?(): Promise<string>;
+  /** Saves the party's project: the desktop app adds it to Projects (DUB-66), a browser downloads the project file. */
+  saveProject?(): Promise<Saved>;
   /** Opens the file manager at a file. */
   showFile?(path: string): void;
   /** Calls back now and on every change; returns an unsubscribe function. */
   subscribe(listener: (view: PlayerView) => void): () => void;
+}
+
+/** What a player saved (DUB-66): the file or folder, its name, and the tab that lists it (none in a browser, which
+ * downloads it). `already`: it was in Projects before, so nothing was added. */
+export interface Saved {
+  path: string;
+  name: string;
+  tab?: "Library" | "Projects";
+  already?: boolean;
 }
 
 export type MicState = "allowed" | "blocked" | "missing";
@@ -325,7 +335,8 @@ export interface ProjectsPort {
   /** Like create, from a link: downloads just the part, then imports it. */
   createFromLink(part: LinkPart, name: string, hints?: FindHints): Promise<Project>;
   retry(id: string): Promise<Project>;
-  /** Stops a download or line finding; the row comes back unfinished ("Stopped") as an event. */
+  /** Stops a download, a copy or line finding; the row comes back unfinished ("Stopped") as an event. A stopped cut
+   *  (`recut`) comes back ready, with the old video and "Stopped". */
   stop(id: string): Promise<void>;
   remove(id: string): Promise<void>;
   /** Rejects with a message to show when the name can't be used. */
@@ -372,8 +383,8 @@ export interface ProjectsPort {
   folder(): Promise<string>;
   setFolder(path: string): Promise<string>;
   /** Moves the projects to another folder and uses it. On a rejection (with a message to show) nothing has changed.
-   *  `left`: the projects are moved, but some old files couldn't be deleted. */
-  moveFolder(path: string, progress: (percent: number) => void): Promise<{ left: boolean }>;
+   *  `left`: the projects are moved, but some old files couldn't be deleted. `stop` ends the copy: it rejects with "Stopped" (DUB-68). */
+  moveFolder(path: string, progress: (percent: number) => void, stop: AbortSignal): Promise<{ left: boolean }>;
 }
 
 /** A line's own voice, kept in the project as a take (DUB-56), as the editor shows and plays it (DUB-57). */
@@ -577,15 +588,15 @@ export interface VideosPort {
   /** Uses another Library folder; the videos already dubbed stay where they are. */
   setFolder?(path: string): Promise<string>;
   /** Moves every dubbed video into it and uses it. On a rejection (with a message to show) nothing has changed.
-   *  `left`: they are moved, but some old files couldn't be deleted. */
-  moveFolder?(path: string, progress: (percent: number) => void): Promise<{ left: boolean }>;
+   *  `left`: they are moved, but some old files couldn't be deleted. `stop` ends the copy: it rejects with "Stopped" (DUB-68). */
+  moveFolder?(path: string, progress: (percent: number) => void, stop: AbortSignal): Promise<{ left: boolean }>;
 }
 
 /** A folder setting that can take its contents along: Projects folder, Library folder (DUB-59). */
 export interface MovableFolder {
   folder(): Promise<string>;
   setFolder(path: string): Promise<string>;
-  moveFolder(path: string, progress: (percent: number) => void): Promise<{ left: boolean }>;
+  moveFolder(path: string, progress: (percent: number) => void, stop: AbortSignal): Promise<{ left: boolean }>;
   /** How many things a move would take along. */
   count(): Promise<number>;
 }

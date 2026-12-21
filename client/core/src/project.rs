@@ -223,13 +223,14 @@ pub fn download_link(store: &impl ProjectStore, source: &impl VideoSource, clock
     }
 }
 
-/// Copies the video in and makes the playback copy (slow: run it off the UI).
+/// Copies the video in and makes the playback copy (slow: run it off the UI). Stopped by `progress`, the project is
+/// Unfinished, to try again or delete (DUB-68).
 pub fn finish_import(
     store: &impl ProjectStore,
     media: &impl Media,
     clock: &impl Clock,
     mut p: Project,
-    progress: &mut dyn FnMut(u8),
+    progress: crate::ports::Progress,
 ) -> io::Result<Project> {
     p.state = ProjectState::Copying;
     keep_saved_name(store, &mut p)?;
@@ -237,27 +238,31 @@ pub fn finish_import(
     // Try again after the copy was made (cut off while finding lines): the picked file may be
     // gone, and a download is deleted once copied in, so keep the copy the project has.
     let copied = !p.video.as_os_str().is_empty() && media.length_ms(&p.video).is_some();
-    let video = if copied { Ok(p.video.clone()) } else { store.copy_in(&p.id, &p.source) };
-    let done = match video {
-        Err(_) => None,
+    let video = if copied { Ok(p.video.clone()) } else { store.copy_in(&p.id, &p.source, &mut || progress(0)) };
+    let made = match video {
+        Err(e) => Err(e.kind()),
         Ok(video) => {
             p.video = video;
             match media.length_ms(&p.video) {
-                None => None,
+                None => Err(io::ErrorKind::InvalidData),
                 Some(len) => {
                     // The part picked at import, when it fits the video; else all of it.
                     let whole = vec![(0, len)];
                     let parts = p.clip.as_ref().and_then(|c| check_parts(&c.parts, len).ok()).unwrap_or_else(|| whole.clone());
                     p.clip = (parts != whole).then(|| Clip { source_ms: len, parts: parts.clone() });
                     p.length_ms = Some(playback_ms(&parts));
-                    media.make_proxy(&p.video, &store.proxy_path(&p.id), &parts, progress).ok()
+                    media.make_proxy(&p.video, &store.proxy_path(&p.id), &parts, progress).map_err(|e| e.kind())
                 }
             }
         }
     };
-    p.state = if done.is_some() { ProjectState::Ready } else { ProjectState::Unreadable };
+    p.state = match made {
+        Ok(()) => ProjectState::Ready,
+        Err(io::ErrorKind::Interrupted) => ProjectState::Unfinished,
+        Err(_) => ProjectState::Unreadable,
+    };
     // A download is only needed until it's copied in.
-    if done.is_some() && p.link.is_some() {
+    if made.is_ok() && p.link.is_some() {
         let _ = std::fs::remove_file(&p.source);
     }
     p.edited_ms = clock.now_ms();
@@ -355,14 +360,14 @@ pub enum RecutError {
 }
 
 /// Makes the playback copy again from `parts` of the whole video (slow: run it off the UI),
-/// moves the lines with the video and saves both. A failure keeps the old copy and lines.
+/// moves the lines with the video and saves both. A failure or a stop keeps the old copy and lines.
 pub fn recut(
     store: &impl ProjectStore,
     media: &impl Media,
     clock: &impl Clock,
     id: &str,
     parts: &[Span],
-    progress: &mut dyn FnMut(u8),
+    progress: crate::ports::Progress,
 ) -> Result<Project, RecutError> {
     let mut p = store.list().map_err(RecutError::Io)?.into_iter().find(|p| p.id == id).ok_or(RecutError::Gone)?;
     let source_ms = media.length_ms(&p.video).ok_or(RecutError::VideoMissing)?;

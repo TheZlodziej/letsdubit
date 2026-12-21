@@ -5,7 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
-import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechDownload, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ExportStep, ResultFiles, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort, VoicesStep } from "../../ports";
+import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechDownload, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ExportStep, ResultFiles, Saved, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort, VoicesStep } from "../../ports";
 import { PROJECT_FILE_EXTENSION, VIDEO_EXTENSIONS } from "../../ports";
 import { webAudioSound } from "../webaudio";
 import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice, browserJoinServer } from "../browser";
@@ -63,9 +63,9 @@ const player: PlayerPort = {
     const t = Date.now();
     return r && { ...r, video: r.video && `${convertFileSrc(r.video)}?t=${t}`, subtitles: `${convertFileSrc(r.subtitles)}?t=${t}` };
   },
-  saveResult: () => invoke<string>("player_result_save"),
+  saveResult: () => invoke<Saved>("player_result_save"),
   wantProject: () => invoke("player_want_project"),
-  saveProject: () => invoke<string>("player_project_save"),
+  saveProject: () => invoke<Saved>("player_project_save"),
   showFile: (path) => void invoke("export_show", { path }),
   sendTake: (line, startMs, rec, tries = 1, normalize = true) => {
     const s = rec.samples;
@@ -95,6 +95,14 @@ const takes: TakesPort = {
   waveform: async (project, line) => new Uint8Array(await invoke<ArrayBuffer>("take_waveform", { project, line })),
   // A retake writes the same file: a new query makes the player read it again.
   audioUrl: async (project, line) => `${convertFileSrc(await invoke<string>("take_path", { project, line }))}?t=${Date.now()}`,
+};
+
+/** Moves the projects or the dubbed videos to another folder, until `stop` (DUB-68). */
+const moveTo = (command: string, path: string, onProgress: (percent: number) => void, stop: AbortSignal) => {
+  const progress = new Channel<number>();
+  progress.onmessage = onProgress;
+  stop.addEventListener("abort", () => void invoke("move_stop"), { once: true });
+  return invoke<{ left: boolean }>(command, { path, progress });
 };
 
 const projects: ProjectsPort = {
@@ -157,11 +165,7 @@ const projects: ProjectsPort = {
   },
   folder: () => invoke("projects_folder"),
   setFolder: (path) => invoke("projects_set_folder", { path }),
-  moveFolder(path, onProgress) {
-    const progress = new Channel<number>();
-    progress.onmessage = onProgress;
-    return invoke("projects_move_folder", { path, progress });
-  },
+  moveFolder: (path, onProgress, stop) => moveTo("projects_move_folder", path, onProgress, stop),
 };
 
 const picker: PickerPort = {
@@ -235,11 +239,7 @@ const videos: VideosPort = {
   rename: (folder, name) => invoke("videos_rename", { folder, name }),
   folder: () => invoke("library_folder"),
   setFolder: (path) => invoke("library_set_folder", { path }),
-  moveFolder(path, onProgress) {
-    const progress = new Channel<number>();
-    progress.onmessage = onProgress;
-    return invoke("library_move_folder", { path, progress });
-  },
+  moveFolder: (path, onProgress, stop) => moveTo("library_move_folder", path, onProgress, stop),
 };
 
 const updates: UpdatesPort = {

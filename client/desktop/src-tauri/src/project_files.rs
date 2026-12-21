@@ -2,7 +2,9 @@
 //! opens the app with.
 
 use crate::dto::ProjectDto;
+use crate::export::SavedDto;
 use crate::AppState;
+use letsdubit_project_folder::ProjectFolder;
 use letsdubit_core::ports::ProjectStore;
 use letsdubit_core::project_file::{export_project, file_name, import_project, ProjectFileError, EXTENSION};
 use letsdubit_os_random::OsRandom;
@@ -124,16 +126,54 @@ pub async fn host_project_offer(state: State<'_, AppState>, on: bool) -> Result<
     Ok(())
 }
 
-/// The party's project file the host sent (DUB-55), copied beside the dubbed videos; answers with the file.
+/// The party's project file the host sent (DUB-55), added to Projects (Jakub, 21 Dec 19:07: "it's available in
+/// corresponding tabs"). One already there stays as it is and is named.
 #[tauri::command]
-pub fn player_project_save(app: AppHandle, state: State<AppState>) -> Result<String, String> {
+pub async fn player_project_save(state: State<'_, AppState>) -> Result<SavedDto, String> {
     let from = std::fs::read_dir(state.data.join("result").join("project")).ok().and_then(|d| d.flatten().map(|e| e.path()).find(|p| p.is_file())).ok_or("Nothing to save")?;
-    crate::export::save_copy(&app, &state.data, &from)
+    let store = state.store();
+    tauri::async_runtime::spawn_blocking(move || into_projects(&store, &from)).await.map_err(|e| e.to_string())?
+}
+
+fn into_projects(store: &ProjectFolder, from: &Path) -> Result<SavedDto, String> {
+    match import_project(store, store, &SystemClock, &mut OsRandom, from, false) {
+        Ok(p) => Ok(SavedDto { path: store.folder_of(&p.id).display().to_string(), name: p.name, tab: "Projects", already: false }),
+        Err(ProjectFileError::AlreadyThere(name)) => Ok(SavedDto { path: store.root().display().to_string(), name, tab: "Projects", already: true }),
+        Err(ProjectFileError::Io(e)) => Err(format!("Couldn't save: {e}")),
+        Err(e) => Err(message(e)),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // DUB-66, Jakub, 21 Dec 19:07: the party's project is "available in corresponding tabs": in Projects.
+    #[test]
+    fn a_players_project_goes_into_projects_once() {
+        let root = std::env::temp_dir().join(format!("letsdubit-into-projects-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let host = ProjectFolder::new(root.join("host"));
+        let dir = host.folder_of("a");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("original.mp4"), b"mp4").unwrap();
+        let p = letsdubit_core::project::Project {
+            id: "a".into(), name: "Pilot".into(), source: dir.join("original.mp4"), video: dir.join("original.mp4"), length_ms: Some(1000), edited_ms: 1,
+            state: letsdubit_core::project::ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![],
+        };
+        host.save(&p).unwrap();
+        let file = root.join("Pilot.dubit");
+        export_project(&host, &host, "a", &file).unwrap();
+        let player = ProjectFolder::new(root.join("player"));
+        let saved = into_projects(&player, &file).unwrap();
+        assert_eq!((saved.name.as_str(), saved.tab, saved.already), ("Pilot", "Projects", false));
+        assert_eq!(player.list().unwrap().iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Pilot"]);
+        assert!(Path::new(&saved.path).starts_with(player.root()));
+        let again = into_projects(&player, &file).unwrap();
+        assert_eq!((again.name.as_str(), again.already), ("Pilot", true));
+        assert_eq!(player.list().unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn only_project_files_among_the_arguments_are_opened() {
