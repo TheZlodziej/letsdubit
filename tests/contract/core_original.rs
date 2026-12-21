@@ -1,7 +1,7 @@
 //! DUB-56: the original sound split into voices and background, and overlapping voices told apart, with fake tools.
 
 use letsdubit_core::detect::Turn;
-use letsdubit_core::original::{bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE, SPLIT_BY_FILE, is_split, split_mark};
+use letsdubit_core::original::{loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE, SPLIT_BY_FILE, is_split, split_mark};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
@@ -192,6 +192,26 @@ fn every_line_gets_its_own_voice_as_a_take_kept_in_the_project() {
     assert!(near(level(&all[1].file, 250), 0.5) && near(level(&all[1].file, 1_500), 0.1), "b: voice A in the overlap");
     assert!(near(level(&all[2].file, 500), 0.1));
     assert_eq!(*models.spans.borrow(), vec![16 * 2_500], "the half second both speak, and a second each side, is split");
+}
+
+/// DUB-64, Jakub, 21 Dec: "make the recording loudness match the original audio loudness". A line's original voice
+/// is as loud as its own take once the voices are split, and as the video's sound where it's spoken before that.
+#[test]
+fn a_lines_original_voice_is_as_loud_as_its_own_take_or_else_the_sound_where_its_spoken() {
+    let (dir, disk) = split_project("loudness");
+    let (s, sp) = (script(), speech());
+    assert_eq!(loudness(&disk, "p", &s, "3"), None, "nothing to go by");
+    // The sound the lines were found in: quiet, but line 3's speech (8 to 9 s) is loud.
+    let sound: Vec<f32> = (0..16_000 * 10).map(|i| if (16_000 * 8..16_000 * 9).contains(&i) { 0.4 } else { 0.05 }).collect();
+    std::fs::write(dir.join(SOUND16_FILE), encode_mono16(&sound, 16_000)).unwrap();
+    std::fs::write(dir.join(SPEECH_FILE), to_text(&sp)).unwrap();
+    let near_to = |got: Option<f32>, want: f32| got.is_some_and(|g| (g - want).abs() < 0.002);
+    assert!(near_to(loudness(&disk, "p", &s, "3"), 0.4), "{:?}", loudness(&disk, "p", &s, "3"));
+    assert!(near_to(loudness(&disk, "p", &s, "1"), 0.05));
+    assert_eq!(loudness(&disk, "p", &s, "gone"), None);
+    // Split: each line's own voice is 0.1.
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    assert!(near_to(loudness(&disk, "p", &s, "3"), 0.1), "{:?}", loudness(&disk, "p", &s, "3"));
 }
 
 #[test]

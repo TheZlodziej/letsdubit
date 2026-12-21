@@ -254,7 +254,7 @@ fn find(
     if !progress(Step::Sound, 0) {
         return Err(DetectError::Stopped);
     }
-    let wav: PathBuf = store.cache_path(id, "speech.wav");
+    let wav: PathBuf = store.cache_path(id, original::SOUND16_FILE);
     if !wav.exists() {
         media.speech(&store.proxy_path(id), &wav).map_err(DetectError::Io)?;
     }

@@ -6,6 +6,7 @@ pub mod detect;
 pub mod export;
 pub mod game;
 pub mod host;
+pub mod level;
 pub mod original;
 pub mod player;
 pub mod ports;

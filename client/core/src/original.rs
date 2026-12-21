@@ -13,6 +13,8 @@ pub type Speech = Vec<(String, u64, u64)>;
 
 /// Made files, next to the playback copy; dropped when the video is cut.
 pub const SPEECH_FILE: &str = "speech.txt";
+/// The video's whole sound at 16 kHz mono, made to find the lines.
+pub const SOUND16_FILE: &str = "speech.wav";
 pub const VOICES_FILE: &str = "voices.wav";
 pub const BACKGROUND_FILE: &str = "background.wav";
 /// The folder of the original takes (DUB-56): each line's own voice, kept with the project.
@@ -324,6 +326,23 @@ pub fn takes(store: &impl ProjectStore, id: &str) -> Vec<OriginalTake> {
             Some(OriginalTake { line: line.into(), from_ms, to_ms, character: character.into(), file: take_file(store, id, n) })
         })
         .collect()
+}
+
+/// How loud the original voice of a line is (`level::speech`), for its takes to match (DUB-64): its original take
+/// when the voices are split, else the video's sound where the line is spoken. None when there's neither, or it's silent.
+pub fn loudness(store: &impl ProjectStore, id: &str, script: &Script, line: &str) -> Option<f32> {
+    let l = script.lines.iter().find(|l| l.id == line)?;
+    if let Some(t) = takes(store, id).into_iter().find(|t| t.line == line)
+        && let Ok((channels, rate)) = std::fs::read(&t.file).and_then(|b| pcm16(&b))
+    {
+        let frames = channels.iter().map(|c| c.len()).min().unwrap_or(0);
+        let n = channels.len().max(1) as f32;
+        let mixed: Vec<f32> = (0..frames).map(|i| channels.iter().map(|c| c[i]).sum::<f32>() / n).collect();
+        return crate::level::speech(&mixed, rate);
+    }
+    let (from, to) = span(l, &load(store, id));
+    let (sound, rate) = crate::wav::read_mono16_span(&store.cache_path(id, SOUND16_FILE), from, to).ok()?;
+    crate::level::speech(&sound, rate)
 }
 
 /// Whether every line has its original take, made for the speech and character it has now.
