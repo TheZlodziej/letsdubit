@@ -764,9 +764,15 @@ export function EditorScreen({ project, projects, clipboard, sound, onDirty }: {
         </ConfirmDialog>
       )}
       {recutting && (
-        <div className="ed-busy" role="status">
-          <strong>Making the video without the cut parts</strong>
-          <span className="mono">{live.percent ?? 0}%</span>
+        <div className="ed-busy">
+          {/* The same look as the voices cover and Moving projects (Jakub, 21 Dec 01:05). */}
+          <div role="dialog" aria-modal="true" aria-labelledby="recut-h" className="dialog">
+            <h2 id="recut-h" className="dialog-h">Making the video without the cut parts</h2>
+            <span style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
+              <span className="mono lbl" data-percent style={{ width: 40 }}>{live.percent ?? 0}%</span>
+              <progress max={100} value={live.percent ?? 0} aria-label="Making the video without the cut parts" style={{ flex: 1 }} />
+            </span>
+          </div>
         </div>
       )}
       {menu && <Menu label={menu.label} at={menu} items={menu.items} onClose={() => setMenu(null)} />}

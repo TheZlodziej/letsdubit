@@ -109,3 +109,9 @@ When a project has voices and the lines' start, end or character changed since t
 - Record (21 Dec 01:08): no Mute switch. A slider on the Original track, halfway at first, turns the original voice down during your line: left plays it as it is, right mutes it. With split voices only the character's voice is turned down (the video at the voice's level, the sound without the character making up the rest). Same screen in the desktop app and the web client.
 - Export (Breaking Bad, 21 Dec): a line that stays, said inside a dubbed one and not told apart from it, isn't left out when the overlap is most of it (it vanished from the dub).
 - The faint voice (21 Dec 00:24 to 00:49): tried on Saul and Breaking Bad, a second split of the music under dubbed lines (A) didn't lower Dan or the second Yep; turning the music's voice range down under dubbed lines did. Export and Record's sound without the character turn 120 Hz to 10 kHz of the background down 30 dB under each dubbed line (linear-phase FIR, 50 ms fades); the music elsewhere is untouched.
+
+### Feedback, 21 Dec 01:05
+
+"We dont need the spinner if it has percentage. remove that and make it more consistent with the rest of the ui": the
+voices cover and "Making the video without the cut parts" are now plain dialogs like Moving projects: title, what's
+happening, then the percent beside a progress bar. No spinner.

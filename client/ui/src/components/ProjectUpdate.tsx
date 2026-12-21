@@ -3,8 +3,10 @@ import { stepName } from "../features/speech/steps";
 import type { ProjectsPort, VoicesStep } from "../ports";
 
 /**
- * Covers the screen while the project's voices are made (Jakub, 20 Dec 22:36: "whole screen grayed out and then
- * spinner in the middle with % progress and description of whats happening"): when a project made by an older
+ * Covers the screen while the project's voices are made (Jakub, 20 Dec 22:36: "whole screen grayed out ... with %
+ * progress and description of whats happening"). No spinner, and laid out like the other dialogs with the percent beside
+ * the bar, as in Moving projects (Jakub, 21 Dec 01:05: "We dont need the spinner if it has percentage. remove that and
+ * make it more consistent with the rest of the ui"): when a project made by an older
  * version is brought up to date as it's opened (DUB-56), and when the voices are made again after a Save or a cut
  * (DUB-57). Nothing under it takes clicks or keys (Jakub, 20 Dec 17:49). Shows nothing when there's nothing to do.
  */
@@ -36,13 +38,14 @@ export function ProjectUpdate({ projects, id }: { projects: ProjectsPort | undef
   const title = now.upgrade ? "Updating project" : "Making the voices";
   return (
     <div className="overlay">
-      <div role="alertdialog" aria-modal="true" aria-labelledby="update-h" aria-describedby="update-p" className="dialog" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, textAlign: "center" }}>
-        <span className="spin-dot" aria-hidden="true" style={{ width: 32, height: 32, borderWidth: 3 }} />
-        <span className="mono" data-percent style={{ fontSize: 20, color: "var(--primary)" }}>{now.percent}%</span>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="update-h" aria-describedby="update-p" className="dialog">
         <h2 id="update-h" className="dialog-h">{title}</h2>
-        <p id="update-p" className="dialog-p">{now.step ? stepName(now.step) : "Saving each voice…"}</p>
-        {now.upgrade && <p className="dialog-p">Updating the project files to the latest version. This is done once.</p>}
-        <progress max={100} value={now.percent} aria-label={title} style={{ width: "100%" }} />
+        <p id="update-p" className="dialog-p" style={{ marginBottom: 12 }}>{now.step ? stepName(now.step) : "Saving each voice…"}</p>
+        <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span className="mono lbl" data-percent style={{ width: 40 }}>{now.percent}%</span>
+          <progress max={100} value={now.percent} aria-label={title} style={{ flex: 1 }} />
+        </span>
+        {now.upgrade && <p className="dialog-p" style={{ margin: "12px 0 0" }}>Updating the project files to the latest version. This is done once.</p>}
       </div>
     </div>
   );

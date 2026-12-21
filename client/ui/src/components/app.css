@@ -254,7 +254,7 @@ progress{accent-color:var(--primary);height:6px}
 .ed-row[data-cut=gone] span{color:var(--rec-text) !important}
 .ed-row[data-cut=short] .ed-in{color:var(--warn)}
 .editor{position:relative}
-.ed-busy{position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:color-mix(in srgb,var(--bg) 82%,transparent);color:var(--text)}
+.ed-busy{position:absolute;inset:0;z-index:30;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 70%,transparent)}
 .tl-cut[data-picked]{box-shadow:inset 2px 0 0 var(--rec),inset -2px 0 0 var(--rec),inset 0 2px 0 var(--rec);background:color-mix(in srgb,var(--rec) 30%,transparent)}
 .tl-range{position:absolute;z-index:1;top:26px;bottom:0;background:color-mix(in srgb,var(--primary) 18%,transparent);box-shadow:inset 1px 0 0 var(--primary),inset -1px 0 0 var(--primary);pointer-events:none}
 .tl-cut{position:absolute;z-index:1;top:26px;bottom:0;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--rec) 22%,transparent) 0 6px,color-mix(in srgb,var(--rec) 8%,transparent) 6px 12px);box-shadow:inset 1px 0 0 var(--rec),inset -1px 0 0 var(--rec);pointer-events:none}

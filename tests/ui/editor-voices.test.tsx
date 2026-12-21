@@ -170,14 +170,19 @@ describe("Solo characters: only theirs are heard (DUB-57)", () => {
 
 // Jakub, 20 Dec 22:36: "Can we have some progress when the voices are being done like whole screen grayed out and then
 // spinner in the middle with % progress and description of whats happening".
-describe("While the voices are made, the screen is covered with a spinner, the percent and what's happening (DUB-57)", () => {
+// Jakub, 21 Dec 01:05: "We dont need the spinner if it has percentage. remove that and make it more consistent with the
+// rest of the ui": no spinner, and the percent sits beside the bar as in Moving projects.
+describe("While the voices are made, the screen is covered with the percent and what's happening (DUB-57)", () => {
   it("after Save, while the voices are made again", async () => {
     const d = await editor();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     act(() => d.projects.voicesAt("p", 30, "split"));
     const box = screen.getByRole("alertdialog", { name: "Making the voices" });
     expect(box.parentElement!.className).toBe("overlay");
-    expect(box.querySelector(".spin-dot")).not.toBeNull();
+    expect(box.querySelector(".spin-dot")).toBeNull();
+    expect(box.querySelector("[data-percent]")!.className).toBe("mono lbl");
+    expect(box.querySelector("[data-percent]")!.nextElementSibling!.tagName).toBe("PROGRESS");
+    expect(box.getAttribute("style")).toBeNull();
     expect(within(box).getByText("30%")).toBeTruthy();
     expect(within(box).getByText("Splitting voices from music…")).toBeTruthy();
     act(() => d.projects.voicesAt("p", 70, "takes"));
@@ -202,7 +207,10 @@ describe("While the voices are made, the screen is covered with a spinner, the p
     await waitFor(() => expect(d.projects.upgrading).not.toBeNull());
     act(() => d.projects.upgrading!.progress(12, "split"));
     const box = screen.getByRole("alertdialog", { name: "Updating project" });
-    expect(box.querySelector(".spin-dot")).not.toBeNull();
+    expect(box.querySelector(".spin-dot")).toBeNull();
+    expect(box.querySelector("[data-percent]")!.className).toBe("mono lbl");
+    expect(box.querySelector("[data-percent]")!.nextElementSibling!.tagName).toBe("PROGRESS");
+    expect(box.getAttribute("style")).toBeNull();
     expect(within(box).getByText("12%")).toBeTruthy();
     expect(within(box).getByText("Splitting voices from music…")).toBeTruthy();
     expect(within(box).getByText(/Updating the project files to the latest version/)).toBeTruthy();
