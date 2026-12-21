@@ -31,7 +31,7 @@ export function FolderField({ projects, picker, note }: { projects: ProjectsPort
 
   async function change() {
     try {
-      const picked = await picker?.folder();
+      const picked = await picker?.folder("Projects folder", folder);
       if (!picked || picked === folder) return;
       const count = (await projects.list()).length;
       if (count) setAsk({ to: picked, count });

@@ -96,7 +96,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
     try { await offerProject!(on); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setPacking(false); }
   };
   const change = async () => {
-    const f = await picker?.folder();
+    const f = await picker?.folder("Export folder", folder);
     if (f) setFolder(f);
   };
   const go = async (replace?: string) => {
