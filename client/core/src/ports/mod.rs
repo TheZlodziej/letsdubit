@@ -183,11 +183,14 @@ pub trait SpeechToText {
 
 /// Tells the voices apart (speaker diarization).
 pub trait Speakers {
-    /// `count` is how many voices there are, when the host knows.
-    fn turns(&self, wav: &Path, count: Option<u32>, progress: Progress) -> io::Result<Vec<crate::detect::Turn>>;
+    fn turns(&self, wav: &Path, progress: Progress) -> io::Result<Vec<crate::detect::Turn>>;
     /// One voice print for what is said in `spans` (ms) of a 16 kHz mono WAV (DUB-56).
     fn print(&self, _wav: &Path, _spans: &[(u64, u64)]) -> io::Result<Vec<f32>> {
         Err(io::Error::other("can't make voice prints"))
+    }
+    /// One voice print for each turn; `None` where one can't be made (DUB-61).
+    fn prints(&self, wav: &Path, turns: &[crate::detect::Turn]) -> io::Result<Vec<Option<Vec<f32>>>> {
+        Ok(turns.iter().map(|t| self.print(wav, &[(t.start_ms, t.end_ms)]).ok()).collect())
     }
 }
 

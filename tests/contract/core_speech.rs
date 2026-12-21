@@ -88,10 +88,11 @@ impl SpeechToText for Whisper {
     }
 }
 
-struct Voices(RefCell<Option<u32>>);
+/// Whether it was asked for the turns.
+struct Voices(RefCell<bool>);
 impl Speakers for Voices {
-    fn turns(&self, _: &Path, count: Option<u32>, progress: Progress) -> io::Result<Vec<Turn>> {
-        *self.0.borrow_mut() = count;
+    fn turns(&self, _: &Path, progress: Progress) -> io::Result<Vec<Turn>> {
+        *self.0.borrow_mut() = true;
         progress(100);
         Ok(vec![Turn { start_ms: 900, end_ms: 2100, speaker: 1 }, Turn { start_ms: 2100, end_ms: 2700, speaker: 0 }])
     }
@@ -113,7 +114,7 @@ fn found_lines_get_a_second_more_on_each_side() {
     let models = dir.join("models");
     with_model(&models);
     let disk = Disk::new(&dir);
-    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
     let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
     find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
     let s = disk.script.borrow().clone().unwrap();
@@ -127,7 +128,7 @@ fn where_each_found_line_is_spoken_is_saved_before_the_second_is_added() {
     let models = dir.join("models");
     with_model(&models);
     let disk = Disk::new(&dir);
-    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
     let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
     find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
     let s = disk.script.borrow().clone().unwrap();
@@ -141,7 +142,7 @@ fn a_new_project_finds_its_characters_and_lines_saves_them_and_is_ready() {
     let models = dir.join("models");
     with_model(&models);
     let disk = Disk::new(&dir);
-    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
     let mut steps = Vec::new();
     let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
     let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |st, n| { steps.push((st, n)); true }).unwrap();
@@ -152,18 +153,18 @@ fn a_new_project_finds_its_characters_and_lines_saves_them_and_is_ready() {
     // The laugh right after "No!", same voice, joins its line; [Music] is left out (DUB-30).
     assert_eq!(s.lines.iter().map(|l| (l.character.as_deref(), l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(),
         [(Some("v1"), 0, 3000, "Hold on."), (Some("v2"), 1200, 5200, "No! *laughs*")]);
-    assert_eq!((whisper.0.borrow().as_deref(), *voices.0.borrow()), (Some("en"), Some(2)));
+    assert_eq!((whisper.0.borrow().as_deref(), *voices.0.borrow()), (Some("en"), true));
     assert_eq!(steps.iter().map(|s| s.0).fold(Vec::new(), |mut v, s| { if v.last() != Some(&s) { v.push(s) } v }), [Step::Sound, Step::Words, Step::Voices, Step::Group]);
     // The sound is made once and kept.
     find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true).unwrap();
-    assert_eq!((*ffmpeg.0.borrow(), whisper.0.borrow().clone(), *voices.0.borrow()), (1, None, None));
+    assert_eq!((*ffmpeg.0.borrow(), whisper.0.borrow().clone(), *voices.0.borrow()), (1, None, true));
 }
 
 #[test]
 fn it_needs_the_model_and_the_playback_copy_and_a_stop_leaves_the_project_unfinished() {
     let dir = temp("refuse");
     let models = dir.join("models");
-    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
     let disk = Disk::new(&dir);
     let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true);
     assert!(matches!(r, Err(DetectError::NoModel)), "{r:?}");
@@ -177,6 +178,40 @@ fn it_needs_the_model_and_the_playback_copy_and_a_stop_leaves_the_project_unfini
     assert!(disk.script.borrow().is_none());
 }
 
+/// DUB-61, Jakub, 21 Dec: "I gave it ... even number of people in it and it recognized it bad". The voices are told
+/// apart into as many as there seem to be, then joined by their prints into as many as the host said.
+#[test]
+fn the_number_of_characters_the_host_gives_groups_the_voices_by_their_prints() {
+    struct Three;
+    impl SpeechToText for Three {
+        fn words(&self, _: &Path, _: Option<&str>, _: Progress) -> io::Result<Vec<Word>> {
+            Ok([(1000, "One."), (3000, "Two."), (5000, "Three.")].map(|(at, text)| Word { start_ms: at, end_ms: at + 900, text: text.into() }).into())
+        }
+    }
+    impl Speakers for Three {
+        fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> {
+            Ok([(0, 7), (1000, 0), (3000, 1), (5000, 2)].map(|(at, speaker)| Turn { start_ms: at, end_ms: at + 900, speaker }).into())
+        }
+        // The third sounds more like the first than the second, but not enough to be joined without being told.
+        fn print(&self, _: &Path, spans: &[(u64, u64)]) -> io::Result<Vec<f32>> {
+            Ok(match spans[0].0 { 0 => vec![0.0, 0.0, 1.0], 1000 => vec![1.0, 0.0, 0.0], 3000 => vec![0.0, 1.0, 0.0], _ => vec![0.4, 0.1, 0.9] })
+        }
+    }
+    let said_by = |characters: Option<u32>| {
+        let dir = temp(&format!("count-{characters:?}"));
+        let models = dir.join("models");
+        with_model(&models);
+        let disk = Disk::new(&dir);
+        let hints = Hints { characters, ..Hints::default() };
+        find_and_save(&disk, &Ffmpeg::default(), &Three, &Three, &Now, &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
+        let s = disk.script.borrow().clone().unwrap();
+        (s.characters.len(), s.lines.iter().map(|l| (l.character.clone().unwrap(), l.text.clone())).collect::<Vec<_>>())
+    };
+    let line = |who: &str, text: &str| (who.to_string(), text.to_string());
+    assert_eq!(said_by(Some(2)), (2, vec![line("v1", "One."), line("v2", "Two."), line("v1", "Three.")]));
+    assert_eq!(said_by(Some(3)).0, 3);
+}
+
 #[test]
 fn a_video_where_nobody_speaks_is_ready_with_no_lines() {
     struct Quiet;
@@ -184,7 +219,7 @@ fn a_video_where_nobody_speaks_is_ready_with_no_lines() {
         fn words(&self, _: &Path, _: Option<&str>, _: Progress) -> io::Result<Vec<Word>> { Ok(vec![]) }
     }
     impl Speakers for Quiet {
-        fn turns(&self, _: &Path, _: Option<u32>, _: Progress) -> io::Result<Vec<Turn>> { Ok(vec![]) }
+        fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> { Ok(vec![]) }
     }
     let dir = temp("quiet");
     let models = dir.join("models");
@@ -271,12 +306,12 @@ fn every_model_file_comes_from_this_repos_release_and_nowhere_else() {
 fn skipping_finds_nothing_needs_no_model_and_the_project_is_ready() {
     let dir = temp("skip");
     let models = dir.join("models");
-    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
     let disk = Disk::new(&dir);
     assert!(!Hints::default().skip, "finding lines is on unless turned off");
     let hints = Hints { skip: true, ..Hints::default() };
     let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |_, _| panic!("nothing is found")).unwrap();
     assert_eq!(p.state, ProjectState::Ready);
-    assert_eq!((*ffmpeg.0.borrow(), whisper.0.borrow().clone(), *voices.0.borrow()), (0, None, None));
+    assert_eq!((*ffmpeg.0.borrow(), whisper.0.borrow().clone(), *voices.0.borrow()), (0, None, false));
     assert!(disk.states.borrow().is_empty());
 }

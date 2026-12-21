@@ -259,15 +259,19 @@ fn find(
         media.speech(&store.proxy_path(id), &wav).map_err(DetectError::Io)?;
     }
     let words = stt.words(&wav, hints.language.as_deref(), &mut |n| progress(Step::Words, n)).map_err(stopped)?;
-    let turns = voices.turns(&wav, hints.characters, &mut |n| progress(Step::Voices, n)).map_err(stopped)?;
+    let turns = voices.turns(&wav, &mut |n| progress(Step::Voices, n)).map_err(stopped)?;
+    // Laughs and sighs Whisper wrote down become lines of their own (DUB-30).
+    let (words, sounds) = detect::split_sounds(&words);
+    let said: Vec<(u64, u64)> = words.iter().map(|w| (w.start_ms, w.end_ms)).chain(sounds.iter().map(|s| (s.start_ms, s.end_ms))).collect();
     // Nobody said how many: voices that sound alike are one person (DUB-57, Jakub 20 Dec 21:13: Saul's two TV
-    // ads were found as two people).
-    let turns = if hints.characters.is_some() { turns } else { detect::one_voice_per_person(turns, &mut |spans| voices.print(&wav, spans).ok()) };
+    // ads were found as two people). When the host did, the turns are grouped into that many (DUB-61).
+    let turns = match hints.characters {
+        Some(n) => detect::group_voices(turns, &said, n as usize, &mut |turns| voices.prints(&wav, turns).unwrap_or_default()),
+        None => detect::one_voice_per_person(turns, &mut |spans| voices.print(&wav, spans).ok()),
+    };
     if !progress(Step::Group, 0) {
         return Err(DetectError::Stopped);
     }
-    // Laughs and sighs Whisper wrote down become lines of their own (DUB-30).
-    let (words, sounds) = detect::split_sounds(&words);
     let found = detect::script(&words, &turns, &sounds, length);
     // Where each line is spoken, before it's made longer: Export cuts only that from the original voices (DUB-56).
     std::fs::write(store.cache_path(id, original::SPEECH_FILE), original::to_text(&original::found(&found))).map_err(DetectError::Io)?;

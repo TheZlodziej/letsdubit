@@ -204,6 +204,51 @@ pub fn one_voice_per_person(mut turns: Vec<Turn>, print: &mut dyn FnMut(&[(u64, 
     turns
 }
 
+/// Groups the turns into `count` people by their voice prints (DUB-61, Jakub, 21 Dec: "I gave it ... even number of
+/// people in it and it recognized it bad"). Turns with nothing `said` in them (music, a door) are left out, or they'd
+/// take up a person. `prints` makes one print per turn (None when it can't). The turns stay as they were when fewer
+/// than `count` have a print.
+pub fn group_voices(turns: Vec<Turn>, said: &[(u64, u64)], count: usize, prints: &mut dyn FnMut(&[Turn]) -> Vec<Option<Vec<f32>>>) -> Vec<Turn> {
+    let spoken: Vec<Turn> = turns.iter().copied().filter(|t| said.iter().any(|&(a, b)| a < t.end_ms && t.start_ms < b)).collect();
+    let printed: Vec<(Turn, Vec<f32>)> = spoken.iter().copied().zip(prints(&spoken)).filter_map(|(t, p)| Some((t, p?))).collect();
+    if count == 0 || printed.len() < count {
+        return turns;
+    }
+    let like: Vec<Vec<f32>> = printed.iter().map(|(_, a)| printed.iter().map(|(_, b)| crate::original::alike(a, b)).collect()).collect();
+    let ms: Vec<u64> = printed.iter().map(|(t, _)| t.end_ms - t.start_ms).collect();
+    printed.iter().zip(groups(&like, &ms, count)).map(|((t, _), g)| Turn { speaker: g as u32, ..*t }).collect()
+}
+
+/// Which of `count` groups each turn is in: the two groups that lose the least by joining join, until `count` are
+/// left (Ward's method). The longer a turn, the steadier its print and the more it counts, so a short shaky one
+/// doesn't take up a person of its own. `like[i][j]` is how alike turns i and j are, `ms` how long each is.
+fn groups(like: &[Vec<f32>], ms: &[u64], count: usize) -> Vec<usize> {
+    let mut groups: Vec<(f32, Vec<usize>)> = ms.iter().enumerate().map(|(i, ms)| ((*ms).max(1) as f32, vec![i])).map(|(w, g)| (w.sqrt(), g)).collect();
+    // What joining each two groups loses, kept up to date as they join.
+    let mut loss: Vec<Vec<f32>> = (0..groups.len())
+        .map(|i| (0..groups.len()).map(|j| groups[i].0 * groups[j].0 / (groups[i].0 + groups[j].0) * 2.0 * (1.0 - like[i][j])).collect())
+        .collect();
+    while groups.len() > count {
+        let pairs = (1..groups.len()).flat_map(|b| (0..b).map(move |a| (a, b)));
+        let Some((a, b)) = pairs.min_by(|x, y| loss[x.0][x.1].total_cmp(&loss[y.0][y.1])) else { break };
+        let (wa, wb, ab) = (groups[a].0, groups[b].0, loss[a][b]);
+        for g in (0..groups.len()).filter(|&g| g != a && g != b) {
+            let w = groups[g].0;
+            let both = ((wa + w) * loss[a][g] + (wb + w) * loss[b][g] - w * ab) / (wa + wb + w);
+            loss[a][g] = both;
+            loss[g][a] = both;
+        }
+        let (w, gone) = groups.remove(b);
+        groups[a].0 += w;
+        groups[a].1.extend(gone);
+        loss.remove(b);
+        for row in &mut loss {
+            row.remove(b);
+        }
+    }
+    (0..like.len()).map(|i| groups.iter().position(|g| g.1.contains(&i)).unwrap_or(0)).collect()
+}
+
 /// A pause this long starts a new line; shorter ones keep a character's words in one line (Jakub, 17 Dec: "less then 3s apart you should just join them").
 pub const PAUSE_MS: u64 = 3_000;
 /// A line is cut once it runs this long.
@@ -374,6 +419,53 @@ mod tests {
         let turns = vec![t(0, 1_000, 0), t(1_000, 2_000, 1)];
         let out = one_voice_per_person(turns, &mut |spans| Some(if spans[0].0 == 0 { vec![1.0, 0.0] } else { vec![0.34, 0.94] }));
         assert_eq!(out.iter().map(|t| t.speaker).collect::<Vec<_>>(), vec![0, 1]);
+    }
+
+    /// DUB-61, Jakub, 21 Dec: "I gave it https://www.youtube.com/shorts/8FA8GcIaRBc ... and even number of people in
+    /// it and it recognized it bad". How alike its turns' real voice prints are, and how long they are. The
+    /// diarization, told 3, had put two of Nathan's turns on a third person and his others with his friend's.
+    #[test]
+    fn the_one_tree_hill_short_groups_into_its_three_people() {
+        let ms = [2514, 320, 642, 641, 1536, 1131, 1890, 2194, 1587, 1840, 1789, 1080, 945, 490, 894, 4978, 1603];
+        let like: [[f32; 17]; 17] = [
+            [1.00, 0.21, 0.05, 0.03, -0.04, 0.18, -0.06, 0.04, 0.13, 0.49, 0.04, 0.36, 0.04, 0.03, 0.03, 0.46, -0.10],
+            [0.21, 1.00, 0.20, 0.06, -0.09, 0.10, 0.17, 0.09, 0.22, 0.17, 0.05, 0.13, 0.04, 0.05, 0.12, 0.14, 0.05],
+            [0.05, 0.20, 1.00, -0.06, 0.34, 0.20, 0.41, 0.04, 0.19, 0.05, 0.31, 0.08, 0.11, 0.05, 0.06, -0.08, 0.12],
+            [0.03, 0.06, -0.06, 1.00, 0.02, 0.08, -0.00, 0.23, -0.12, 0.09, 0.13, 0.12, 0.03, 0.04, 0.24, 0.24, 0.05],
+            [-0.04, -0.09, 0.34, 0.02, 1.00, -0.00, 0.40, 0.03, 0.16, 0.11, 0.46, 0.10, 0.14, 0.13, 0.08, 0.13, 0.37],
+            [0.18, 0.10, 0.20, 0.08, -0.00, 1.00, -0.10, 0.28, 0.16, 0.15, 0.09, 0.03, 0.02, 0.09, -0.06, 0.06, 0.05],
+            [-0.06, 0.17, 0.41, -0.00, 0.40, -0.10, 1.00, -0.00, 0.24, 0.03, 0.36, -0.01, 0.18, -0.01, 0.07, 0.04, 0.25],
+            [0.04, 0.09, 0.04, 0.23, 0.03, 0.28, -0.00, 1.00, 0.03, 0.07, 0.11, 0.16, -0.02, -0.01, 0.03, 0.07, 0.18],
+            [0.13, 0.22, 0.19, -0.12, 0.16, 0.16, 0.24, 0.03, 1.00, 0.14, 0.17, -0.09, 0.05, 0.06, 0.08, 0.04, 0.06],
+            [0.49, 0.17, 0.05, 0.09, 0.11, 0.15, 0.03, 0.07, 0.14, 1.00, 0.16, 0.42, 0.27, 0.03, 0.31, 0.50, 0.07],
+            [0.04, 0.05, 0.31, 0.13, 0.46, 0.09, 0.36, 0.11, 0.17, 0.16, 1.00, 0.19, 0.11, 0.09, 0.07, 0.07, 0.41],
+            [0.36, 0.13, 0.08, 0.12, 0.10, 0.03, -0.01, 0.16, -0.09, 0.42, 0.19, 1.00, 0.46, -0.15, 0.24, 0.37, 0.05],
+            [0.04, 0.04, 0.11, 0.03, 0.14, 0.02, 0.18, -0.02, 0.05, 0.27, 0.11, 0.46, 1.00, -0.19, 0.21, 0.26, -0.02],
+            [0.03, 0.05, 0.05, 0.04, 0.13, 0.09, -0.01, -0.01, 0.06, 0.03, 0.09, -0.15, -0.19, 1.00, -0.04, -0.07, 0.01],
+            [0.03, 0.12, 0.06, 0.24, 0.08, -0.06, 0.07, 0.03, 0.08, 0.31, 0.07, 0.24, 0.21, -0.04, 1.00, 0.42, -0.02],
+            [0.46, 0.14, -0.08, 0.24, 0.13, 0.06, 0.04, 0.07, 0.04, 0.50, 0.07, 0.37, 0.26, -0.07, 0.42, 1.00, -0.06],
+            [-0.10, 0.05, 0.12, 0.05, 0.37, 0.05, 0.25, 0.18, 0.06, 0.07, 0.41, 0.05, -0.02, 0.01, -0.02, -0.06, 1.00],
+        ];
+        let g = groups(&like.map(Vec::from), &ms, 3);
+        let (haley, nathan, friend) = (g[0], g[4], g[5]);
+        assert!(haley != nathan && nathan != friend && friend != haley, "{g:?}");
+        assert_eq!([0, 9, 11, 12, 14, 15].map(|i| g[i]), [haley; 6], "{g:?}");
+        assert_eq!([2, 4, 6, 8, 10, 16].map(|i| g[i]), [nathan; 6], "{g:?}");
+        assert_eq!([5, 7].map(|i| g[i]), [friend; 2], "{g:?}");
+    }
+
+    #[test]
+    fn turns_where_nobody_says_a_word_take_up_no_person() {
+        // Music over the titles, then two people; the diarization took the music for one of the two.
+        let turns = vec![t(0, 3000, 0), t(4000, 5000, 1), t(5000, 6000, 1), t(6000, 6300, 1)];
+        let said = [(4100, 4900), (5100, 5900), (6000, 6300)];
+        let out = group_voices(turns.clone(), &said, 2, &mut |ts| {
+            ts.iter().map(|t| Some(match t.start_ms { 0 => vec![0.0, 0.0, 1.0], 5000 => vec![0.0, 1.0, 0.0], _ => vec![1.0, 0.1, 0.0] })).collect()
+        });
+        assert_eq!(out, [t(4000, 5000, 0), t(5000, 6000, 1), t(6000, 6300, 0)]);
+        // Too few prints to go by: left as they were.
+        assert_eq!(group_voices(turns.clone(), &said, 2, &mut |ts| vec![None; ts.len()]), turns);
+        assert_eq!(group_voices(turns.clone(), &said, 2, &mut |_| vec![]), turns);
     }
 
     #[test]

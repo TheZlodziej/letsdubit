@@ -26,8 +26,8 @@ impl Diarization {
     }
 }
 
-/// How alike two voice prints must be to count as one voice, when the host
-/// doesn't say how many there are. sherpa-onnx's default.
+/// How alike two voice prints must be to count as one voice. sherpa-onnx's default. It finds too many rather than
+/// too few; `detect` joins them, into as many as the host says (DUB-61: told the number, sherpa-onnx groups worse).
 const SAME_VOICE: f32 = 0.5;
 
 /// The models are small: threads mostly wait for each other. 90 s of sound on 16 processors took 28 s with
@@ -36,8 +36,29 @@ fn threads(processors: usize) -> i32 {
     processors.min(2) as i32
 }
 
+impl Diarization {
+    fn extractor(&self) -> io::Result<SpeakerEmbeddingExtractor> {
+        let config = SpeakerEmbeddingExtractorConfig { model: Some(self.voice.display().to_string()), num_threads: 1, ..Default::default() };
+        SpeakerEmbeddingExtractor::create(&config).ok_or_else(|| io::Error::other("can't load the voice models"))
+    }
+}
+
+/// One voice print for what is said in `spans` (ms).
+fn print_of(extractor: &SpeakerEmbeddingExtractor, (samples, rate): &(Vec<f32>, u32), spans: &[(u64, u64)]) -> io::Result<Vec<f32>> {
+    let at = |ms: u64| ((ms * *rate as u64 / 1000) as usize).min(samples.len());
+    let said: Vec<f32> = spans.iter().flat_map(|&(a, b)| samples[at(a)..at(b).max(at(a))].iter().copied()).collect();
+    let no = || io::Error::other("can't make a voice print");
+    let stream = extractor.create_stream().ok_or_else(no)?;
+    stream.accept_waveform(*rate as i32, &said);
+    stream.input_finished();
+    if !extractor.is_ready(&stream) {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "too little is said for a voice print"));
+    }
+    extractor.compute(&stream).ok_or_else(no)
+}
+
 impl Speakers for Diarization {
-    fn turns(&self, wav: &Path, count: Option<u32>, progress: Progress) -> io::Result<Vec<Turn>> {
+    fn turns(&self, wav: &Path, progress: Progress) -> io::Result<Vec<Turn>> {
         let (samples, rate) = read_mono16(wav)?;
         let mut c = OfflineSpeakerDiarizationConfig::default();
         c.segmentation.pyannote.model = Some(self.segmentation.display().to_string());
@@ -45,7 +66,7 @@ impl Speakers for Diarization {
         let threads = threads(std::thread::available_parallelism().map_or(2, |n| n.get()));
         c.segmentation.num_threads = threads;
         c.embedding.num_threads = threads;
-        c.clustering.num_clusters = count.map_or(-1, |n| n as i32);
+        c.clustering.num_clusters = -1;
         c.clustering.threshold = SAME_VOICE;
         watched(
             move |watch| {
@@ -72,19 +93,13 @@ impl Speakers for Diarization {
     }
 
     fn print(&self, wav: &Path, spans: &[(u64, u64)]) -> io::Result<Vec<f32>> {
-        let (samples, rate) = read_mono16(wav)?;
-        let at = |ms: u64| ((ms * rate as u64 / 1000) as usize).min(samples.len());
-        let said: Vec<f32> = spans.iter().flat_map(|&(a, b)| samples[at(a)..at(b).max(at(a))].iter().copied()).collect();
-        let config = SpeakerEmbeddingExtractorConfig { model: Some(self.voice.display().to_string()), num_threads: 1, ..Default::default() };
-        let no = || io::Error::other("can't make a voice print");
-        let extractor = SpeakerEmbeddingExtractor::create(&config).ok_or_else(|| io::Error::other("can't load the voice models"))?;
-        let stream = extractor.create_stream().ok_or_else(no)?;
-        stream.accept_waveform(rate as i32, &said);
-        stream.input_finished();
-        if !extractor.is_ready(&stream) {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "too little is said for a voice print"));
-        }
-        extractor.compute(&stream).ok_or_else(no)
+        print_of(&self.extractor()?, &read_mono16(wav)?, spans)
+    }
+
+    // The sound and the model are read once for all the turns.
+    fn prints(&self, wav: &Path, turns: &[Turn]) -> io::Result<Vec<Option<Vec<f32>>>> {
+        let (extractor, sound) = (self.extractor()?, read_mono16(wav)?);
+        Ok(turns.iter().map(|t| print_of(&extractor, &sound, &[(t.start_ms, t.end_ms)]).ok()).collect())
     }
 }
 
