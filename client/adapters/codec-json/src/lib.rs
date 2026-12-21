@@ -98,7 +98,11 @@ enum MessageJson {
     #[serde(rename_all = "camelCase")]
     Clip { line: LineJson, character: String, lead_ms: u64, file_id: u64 },
     #[serde(rename_all = "camelCase")]
-    Take { line: String, start_ms: u64, file_id: u64, #[serde(default = "one")] tries: u32 },
+    Take { line: String, start_ms: u64, file_id: u64, #[serde(default = "one")] tries: u32,
+        /// Takes from players before DUB-64 say nothing: the host normalized them then.
+        #[serde(default = "yes")]
+        normalize: bool,
+    },
     #[serde(rename_all = "camelCase")]
     Result { file_id: u64, pieces: u32, name: String, srt: String, vtt: String },
     ResultWithdrawn,
@@ -176,7 +180,7 @@ impl Codec for JsonCodec {
             GameMessage::Clip { line, character, lead_ms, file_id } => {
                 MessageJson::Clip { line: line.into(), character: character.clone(), lead_ms: *lead_ms, file_id: *file_id }
             }
-            GameMessage::Take { line, start_ms, file_id, tries } => MessageJson::Take { line: line.clone(), start_ms: *start_ms, file_id: *file_id, tries: *tries },
+            GameMessage::Take { line, start_ms, file_id, tries, normalize } => MessageJson::Take { line: line.clone(), start_ms: *start_ms, file_id: *file_id, tries: *tries, normalize: *normalize },
             GameMessage::Result { file_id, pieces, name, srt, vtt } => MessageJson::Result { file_id: *file_id, pieces: *pieces, name: name.clone(), srt: srt.clone(), vtt: vtt.clone() },
             GameMessage::ResultWithdrawn => MessageJson::ResultWithdrawn,
             GameMessage::Got => MessageJson::Got,
@@ -196,7 +200,7 @@ impl Codec for JsonCodec {
             },
             MessageJson::PlayerStatus { mic_ready, in_lobby } => GameMessage::PlayerStatus { mic_ready, in_lobby },
             MessageJson::Clip { line, character, lead_ms, file_id } => GameMessage::Clip { line: line.into(), character, lead_ms, file_id },
-            MessageJson::Take { line, start_ms, file_id, tries } => GameMessage::Take { line, start_ms, file_id, tries },
+            MessageJson::Take { line, start_ms, file_id, tries, normalize } => GameMessage::Take { line, start_ms, file_id, tries, normalize },
             MessageJson::Result { file_id, pieces, name, srt, vtt } => GameMessage::Result { file_id, pieces, name, srt, vtt },
             MessageJson::ResultWithdrawn => GameMessage::ResultWithdrawn,
             MessageJson::Got => GameMessage::Got,
@@ -296,17 +300,17 @@ mod tests {
 
     /// DUB-36: a take from an older app, without its count, still reads.
     #[test]
-    fn a_take_without_tries_reads_as_one() {
+    fn a_take_without_tries_reads_as_one_normalized() {
         let bytes = br#"{"type":"take","line":"2","startMs":2100,"fileId":4}"#;
-        assert_eq!(JsonCodec.decode(bytes), Some(GameMessage::Take { line: "2".into(), start_ms: 2100, file_id: 4, tries: 1 }));
+        assert_eq!(JsonCodec.decode(bytes), Some(GameMessage::Take { line: "2".into(), start_ms: 2100, file_id: 4, tries: 1, normalize: true }));
     }
 
     /// DUB-12: a take's announcement, and recording and kept in the lobby.
     #[test]
     fn a_take_and_progress_round_trip() {
-        let m = GameMessage::Take { line: "2".into(), start_ms: 2100, file_id: 4, tries: 3 };
+        let m = GameMessage::Take { line: "2".into(), start_ms: 2100, file_id: 4, tries: 3, normalize: false };
         let bytes = JsonCodec.encode(&m);
-        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"take","line":"2","startMs":2100,"fileId":4,"tries":3}"#);
+        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"take","line":"2","startMs":2100,"fileId":4,"tries":3,"normalize":false}"#);
         assert_eq!(JsonCodec.decode(&bytes), Some(m));
         let state = GameMessage::LobbyState {
             host_name: "Jakub".into(),

@@ -97,7 +97,7 @@ pub struct HostSession<C: Codec> {
     kept: BTreeSet<String>,
     take_sink: Option<Box<dyn TakeSink + Send>>,
     /// Takes on their way, by sender and file id: the line, its start, the pieces.
-    takes_in: BTreeMap<(u32, u64), (String, u64, Option<Assembler>)>,
+    takes_in: BTreeMap<(u32, u64), (String, u64, bool, Option<Assembler>)>,
     attempt: usize,
     /// The dubbed video and its subtitles (SRT, VTT), once exported (DUB-14).
     /// The last export, zipped, with its name and subtitles (DUB-14, Jakub 17 Dec 22:14).
@@ -246,12 +246,12 @@ impl<C: Codec> HostSession<C> {
     /// player plays the line.
     fn take_piece(&mut self, from: u32, c: letsdubit_protocol::chunk::Chunk) -> Vec<Effect> {
         let key = (from, c.file_id);
-        let Some((_, _, pieces)) = self.takes_in.get_mut(&key) else { return vec![] };
+        let Some((_, _, _, pieces)) = self.takes_in.get_mut(&key) else { return vec![] };
         let a = pieces.get_or_insert_with(|| Assembler::new(&c));
         if a.add(c).is_err() || !a.missing().is_empty() {
             return vec![];
         }
-        let (line, start_ms, pieces) = self.takes_in.remove(&key).expect("just found");
+        let (line, start_ms, normalize, pieces) = self.takes_in.remove(&key).expect("just found");
         let Ok(wav) = pieces.expect("just made").finish() else { return vec![] };
         let Some(name) = self.players.iter().find(|p| p.peer == from).map(|p| p.name.clone()) else { return vec![] };
         let plays = self.lines.iter().find(|l| l.id == line).and_then(|l| self.cast.iter().find(|c| c.character.id == l.character)).is_some_and(|c| c.part == Part::Player(name));
@@ -259,7 +259,7 @@ impl<C: Codec> HostSession<C> {
             return vec![];
         }
         match &self.take_sink {
-            Some(sink) if sink.take(&line, start_ms, &wav).is_ok() => {
+            Some(sink) if sink.take(&line, start_ms, &wav, normalize).is_ok() => {
                 self.kept.insert(line);
                 self.share()
             }
@@ -533,10 +533,10 @@ impl<C: Codec> HostSession<C> {
             Err(_) => return vec![],
         };
         match self.codec.decode(&bytes) {
-            Some(GameMessage::Take { line, start_ms, file_id, tries }) => {
+            Some(GameMessage::Take { line, start_ms, file_id, tries, normalize }) => {
                 // The player counts every take of the line; the newest count stands (DUB-36).
                 self.tries.insert(line.clone(), tries);
-                self.takes_in.insert((from, file_id), (line, start_ms, None));
+                self.takes_in.insert((from, file_id), (line, start_ms, normalize, None));
                 self.share()
             }
             Some(GameMessage::Got) => {

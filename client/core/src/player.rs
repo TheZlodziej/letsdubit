@@ -140,14 +140,15 @@ impl<C: Codec + Clone> PlayerSession<C> {
         }
     }
 
-    /// Sends a kept take to the host: the announcement, then the pieces (DUB-12).
-    pub fn send_take(&mut self, line: &str, start_ms: u64, wav: Vec<u8>, tries: u32) -> Vec<Effect> {
+    /// Sends a kept take to the host: the announcement, then the pieces (DUB-12). `normalize`: Normalize loudness
+    /// (DUB-64).
+    pub fn send_take(&mut self, line: &str, start_ms: u64, wav: Vec<u8>, tries: u32, normalize: bool) -> Vec<Effect> {
         if self.status != PlayerStatus::Joined {
             return vec![];
         }
         let file_id = self.next_file;
         self.next_file += 1;
-        let msg = GameMessage::Take { line: line.to_string(), start_ms, file_id, tries };
+        let msg = GameMessage::Take { line: line.to_string(), start_ms, file_id, tries, normalize };
         let mut fx = vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Message(self.codec.encode(&msg)).encode() })];
         fx.extend(letsdubit_protocol::chunk::split(file_id, &wav).into_iter().map(|c| Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Chunk(c).encode() })));
         fx

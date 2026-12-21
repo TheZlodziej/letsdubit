@@ -64,10 +64,10 @@ const player: PlayerPort = {
   },
   saveResult: () => invoke<string>("player_result_save"),
   showFile: (path) => void invoke("export_show", { path }),
-  sendTake: (line, startMs, rec, tries = 1) => {
+  sendTake: (line, startMs, rec, tries = 1, normalize = true) => {
     const s = rec.samples;
     const body = new Uint8Array(s.buffer.slice(s.byteOffset, s.byteOffset + s.byteLength));
-    return invoke("player_send_take", body, { headers: { line, "start-ms": String(Math.round(startMs)), rate: String(rec.rate), tries: String(tries) } });
+    return invoke("player_send_take", body, { headers: { line, "start-ms": String(Math.round(startMs)), rate: String(rec.rate), tries: String(tries), normalize: String(normalize) } });
   },
   subscribe(listener) {
     let stopped = false;
@@ -80,11 +80,12 @@ const player: PlayerPort = {
 const takes: TakesPort = {
   list: (project) => invoke("takes_list", { project }),
   clear: (project) => invoke("takes_clear", { project }),
-  save: (project, line, startMs, rec) => {
+  save: (project, line, startMs, rec, normalize = true) => {
     const s = rec.samples;
     const body = new Uint8Array(s.buffer.slice(s.byteOffset, s.byteOffset + s.byteLength));
-    return invoke("take_save", body, { headers: { project, line, "start-ms": String(Math.round(startMs)), rate: String(rec.rate) } });
+    return invoke("take_save", body, { headers: { project, line, "start-ms": String(Math.round(startMs)), rate: String(rec.rate), normalize: String(normalize) } });
   },
+  normalize: (project, line, on) => invoke("take_normalize", { project, line, on }),
   keep: (project, line) => invoke("take_keep", { project, line }),
   move: (project, line, offsetMs) => invoke("take_move", { project, line, offsetMs }),
   later: (project, line, on) => invoke("take_later", { project, line, on }),

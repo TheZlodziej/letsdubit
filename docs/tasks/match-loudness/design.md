@@ -11,11 +11,22 @@ Jakub, 21 Dec: "make the recording loudness match the original audio loudness" a
 - A project with nothing to go by (lines typed in, never found) keeps the takes as recorded.
 - Cutting the video drops `speech.wav` with the rest of what was made from the sound, so lines found again and loudness come from the cut video.
 
+## Normalize loudness is a choice (Jakub, 21 Dec 16:11)
+
+"Make this an option when recording a line next to Take start (add a split in the middle and make Normalize loudness checkbox)".
+
+- The Record screen has a Normalize loudness checkbox after Take start, with a divider between them. It is on at first.
+- Before a take, it says what the next take gets, and stays as you left it for the lines after.
+- With a take, it shows that take's own setting. Turning it on or off makes the take again from the recording as it was made (kept in `takes/raw/`), so off is always the voice as recorded. The take's sound and waveform reload.
+- On with nothing to go by leaves the take as recorded, and the box goes back to off.
+- A player's choice goes to the host with the take (`normalize` in the take message; older players' takes are normalized, as before). Changing it after keeping sends the take again on the next keep, as moving it does. The player hears their take as recorded: only the host has the original voice to match.
+- Takes from before have no recording as made: turning Normalize loudness on or off uses the one there is.
+
 ## Long lines end at a full sentence
 
 - A character's line still ends after a 3 s pause. When it would run past 20 s, it ends after its last full sentence (a word ending in `.`, `!`, `?` or `…`), and the unfinished sentence starts the next line.
 - A sentence is never cut in the middle: a line with no sentence end yet runs on past 20 s until the sentence ends or there is a pause.
 
-Tests: `client/core/src/level.rs`, `client/core/src/wav.rs`, `client/core/src/detect.rs` (inline), `tests/contract/core_take.rs`, `tests/contract/core_original.rs`.
+Tests: `tests/ui/record-line.test.tsx`, `tests/ui/takes.test.tsx`, `tests/contract/core_host.rs`, `tests/contract/core_player.rs`, codec-json, project-folder, `client/core/src/level.rs`, `client/core/src/wav.rs`, `client/core/src/detect.rs` (inline), `tests/contract/core_take.rs`, `tests/contract/core_original.rs`.
 
 Gameplay test: record a line quietly in a project whose lines were found: the take plays back about as loud as the original voice. Find lines in a video with someone talking for over 20 s without a pause: every line ends with a full sentence.
