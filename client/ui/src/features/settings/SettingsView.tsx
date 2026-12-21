@@ -21,9 +21,7 @@ function Group({ id, title, children }: { id: string; title: string; children: R
 }
 
 /** H1 Settings: edit, then Save. Leaving with unsaved changes asks first (see App). */
-export function SettingsView({ onBack, backTo = "Projects", profile, save, newId, mic, onDirty, projects, videos, picker, clipboard, speech, onSetup }: {
-  /** Back to where Settings was opened from. */
-  onBack?: () => void; backTo?: string;
+export function SettingsView({ profile, save, newId, mic, onDirty, projects, videos, picker, clipboard, speech, onSetup }: {
   profile: Profile; save: (d: ProfileDraft) => Promise<void>; newId: () => Promise<void>; mic?: Mic;
   onDirty: (dirty: boolean) => void; projects?: ProjectsPort; videos?: VideosPort; picker?: PickerPort; clipboard?: ClipboardPort; speech?: SpeechPort;
   /** Run setup again (DUB-21). */
@@ -124,7 +122,6 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
         )}
       </div>
       <footer className="footer">
-        {onBack && <button type="button" className="tb" onClick={onBack}><Icon name="back" />{backTo}</button>}
         <div role="status" className="footer-status"><Notices items={[...errorItems(nameErr ? nameMessage[nameErr] : "", statusBad ? status : "", modelErr), !statusBad && status]} /></div>
         <button type="submit" className="btn pri" disabled={!dirty || !!nameErr || saving}>Save</button>
       </footer>
