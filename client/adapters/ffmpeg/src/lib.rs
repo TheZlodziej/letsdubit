@@ -3,7 +3,7 @@
 //! The playback proxy is H.264 + AAC in MP4, at most 720 pixels high, with the
 //! index at the front, so every webview and browser can play and stream it.
 
-use letsdubit_core::ports::Media;
+use letsdubit_core::ports::{Media, Progress};
 use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -175,8 +175,8 @@ mod job {
 
 impl Ffmpeg {
     /// Converts `from_ms` to `to_ms` of the video to the playback format, calling `done` with
-    /// how many ms of it are done.
-    fn convert(&self, video: &Path, out: &Path, from_ms: u64, to_ms: u64, done: &mut dyn FnMut(u64)) -> io::Result<()> {
+    /// how many ms of it are done; false ends FFmpeg.
+    fn convert(&self, video: &Path, out: &Path, from_ms: u64, to_ms: u64, done: &mut dyn FnMut(u64) -> bool) -> io::Result<()> {
         let secs = |ms: u64| format!("{:.3}", ms as f64 / 1000.0);
         let mut child = self
             .tool("ffmpeg")
@@ -196,9 +196,16 @@ impl Ffmpeg {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()?;
+        let mut ms = 0;
         for line in BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
-            if let Some(us) = line.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<u64>().ok()) {
-                done((us / 1000).min(to_ms - from_ms));
+            let Some(us) = line.strip_prefix("out_time_us=") else { continue };
+            // "N/A" until the first frame: asked all the same, so it can be stopped then too.
+            ms = us.trim().parse::<u64>().map_or(ms, |us| (us / 1000).min(to_ms - from_ms));
+            if !done(ms) {
+                let _ = child.kill();
+                // Ended before its file is deleted: Windows keeps an open one.
+                child.wait()?;
+                return Err(io::ErrorKind::Interrupted.into());
             }
         }
         if child.wait()?.success() {
@@ -294,8 +301,10 @@ impl Media for Ffmpeg {
         self.wav(sound, out, SPEECH)
     }
 
-    fn make_proxy(&self, video: &Path, out: &Path, parts: &[(u64, u64)], progress: &mut dyn FnMut(u8)) -> io::Result<()> {
-        progress(0);
+    fn make_proxy(&self, video: &Path, out: &Path, parts: &[(u64, u64)], progress: Progress) -> io::Result<()> {
+        if !progress(0) {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
         let total: u64 = parts.iter().map(|(a, b)| b - a).sum::<u64>().max(1);
         let made = if let [(a, b)] = parts {
             self.convert(video, out, *a, *b, &mut |done| progress((done * 100 / total).min(99) as u8))
@@ -651,12 +660,36 @@ mod tests {
         assert!(made.success());
         let out = dir.join("proxy.mp4");
         let mut seen = vec![];
-        ff.make_proxy(&src, &out, &[(1_000, 3_000), (6_000, 9_000)], &mut |p| seen.push(p)).unwrap();
+        ff.make_proxy(&src, &out, &[(1_000, 3_000), (6_000, 9_000)], &mut |p| { seen.push(p); true }).unwrap();
         assert_eq!((seen.first(), seen.last()), (Some(&0), Some(&100)));
         assert!(seen.windows(2).all(|w| w[0] <= w[1]), "{seen:?}");
         let len = ff.length_ms(&out).unwrap();
         assert!((4_800..=5_300).contains(&len), "two parts of 2 s and 3 s: {len}");
         assert!(!dir.join("proxy.parts").exists(), "the parts are cleaned up");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// DUB-68: stopping ends FFmpeg at once and deletes the half-made copy. Needs FFmpeg on PATH; skipped without it.
+    #[test]
+    fn a_stopped_proxy_leaves_no_file() {
+        let ff = Ffmpeg::new("");
+        if !ff.available() {
+            eprintln!("FFmpeg not found: skipped");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("letsdubit-ff-stop-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("in.mkv");
+        let made = ff.tool("ffmpeg").args(["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=10", "-c:v", "mpeg4"]).arg(&src).status().unwrap();
+        assert!(made.success());
+        let out = dir.join("proxy.mp4");
+        for parts in [vec![(0, 10_000)], vec![(0, 4_000), (5_000, 10_000)]] {
+            // The first call is before FFmpeg starts, the second while it runs.
+            let mut heard = 0;
+            let e = ff.make_proxy(&src, &out, &parts, &mut |_| { heard += 1; heard < 2 }).unwrap_err();
+            assert_eq!((e.kind(), heard), (io::ErrorKind::Interrupted, 2));
+            assert!(!out.exists() && !dir.join("proxy.parts").exists());
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -682,7 +715,7 @@ mod tests {
         assert!((1900..=2100).contains(&len), "{len}");
         let out = dir.join("proxy.mp4");
         let mut seen = vec![];
-        ff.make_proxy(&src, &out, &[(0, len)], &mut |p| seen.push(p)).unwrap();
+        ff.make_proxy(&src, &out, &[(0, len)], &mut |p| { seen.push(p); true }).unwrap();
         assert_eq!((seen.first(), seen.last()), (Some(&0), Some(&100)));
         let probe = ff
             .tool("ffprobe")
@@ -880,7 +913,7 @@ mod tests {
         make(&["-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=4", "-f", "lavfi", "-i", "sine=f=440:d=4", "-shortest"], &video);
         make(&["-f", "lavfi", "-i", "sine=f=880:d=1", "-ac", "1", "-c:a", "pcm_s16le"], &tone);
         let (copy, clip, export) = (dir.join("copy.mp4"), dir.join("clip.mp4"), dir.join("export.mp4"));
-        ff.make_proxy(&video, &copy, &[(0, 4_000)], &mut |_| {}).unwrap();
+        ff.make_proxy(&video, &copy, &[(0, 4_000)], &mut |_| true).unwrap();
         ff.clip(&video, &clip, 1_000, 3_000).unwrap();
         ff.mix(&copy, &[(tone, 2_000)], &[(1_900, 3_100, -20.0)], &export, &mut |_| {}).unwrap();
         let codec = ff.tool("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0"]).arg(&export).output().unwrap();
