@@ -34,6 +34,7 @@ Tried and left out:
 
 - Joining turns by average likeness: One Tree Hill right, but nearly all of Jesse's lines went to Walter.
 - Joining single turns instead of voices: One Tree Hill all right, but Riverdale down to 65%.
+- Going over the sentences a second time, with each person's print remade from their own sentences: One Tree Hill the same 94%, Riverdale 94% to 91%, Blowfish 92% to 91%.
 - The voices with the music taken out first: no better.
 - Parakeet TDT 0.6b v3 in place of Whisper: much faster and times words better, but it left out whole lines ("Are you really that embarrassed to be seen with me?") and got others wrong ("Hey Anna. Sorry."). Whisper's text with Parakeet's times: 88% of sentences against 87%, for a second large model.
 - Other voice print models (tested in the editor voices thread, Ward grouping, average per person): CAM++ 0.75, ERes2Net 0.69, TitaNet 0.71, WeSpeaker ResNet34 0.70, ResNet293 0.71 and 9 times slower. CAM++ stays.

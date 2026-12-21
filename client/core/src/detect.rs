@@ -524,6 +524,85 @@ mod tests {
         assert_eq!([4, 6].map(|i| g[i]), [nathan; 2], "{g:?}");
     }
 
+    /// The One Tree Hill short (DUB-61): the turns as the diarization found them, and its sentences, each with its real
+    /// voice print cut down to its 10 strongest directions.
+    const ONE_TREE_HILL_TURNS: [(u64, u64, u32, [f32; 10]); 18] = [
+        (368, 2882, 0, [-0.47, -0.44, 0.00, 0.49, -0.14, 0.00, 0.00, -0.23, 0.26, -0.04]),
+        (5144, 5464, 1, [-0.34, -0.02, 0.18, 0.06, 0.44, 0.21, 0.18, 0.06, 0.43, 0.13]),
+        (6510, 7152, 1, [-0.44, 0.51, 0.07, 0.16, 0.13, 0.26, -0.24, -0.20, -0.11, 0.18]),
+        (8232, 8873, 1, [-0.21, -0.22, 0.25, -0.42, 0.14, -0.37, 0.06, -0.28, -0.01, 0.36]),
+        (9902, 11438, 1, [-0.47, 0.53, -0.20, -0.19, -0.16, -0.25, -0.23, 0.05, -0.11, -0.25]),
+        (12383, 13514, 1, [-0.30, -0.07, 0.67, 0.29, 0.00, 0.02, -0.21, 0.04, -0.32, 0.01]),
+        (14644, 16534, 2, [-0.40, 0.57, -0.28, -0.02, 0.25, 0.01, 0.10, -0.37, 0.08, -0.02]),
+        (17766, 19960, 3, [-0.29, -0.04, 0.62, -0.28, 0.01, 0.03, 0.32, -0.14, -0.17, -0.28]),
+        (19960, 20972, 4, [-0.14, 0.13, 0.01, -0.40, 0.40, 0.00, -0.13, 0.16, 0.25, 0.00]),
+        (25697, 27284, 5, [-0.29, 0.25, 0.00, 0.52, 0.34, -0.22, 0.33, 0.31, -0.16, -0.12]),
+        (27300, 29140, 6, [-0.67, -0.40, -0.12, 0.18, -0.09, -0.02, -0.03, 0.13, 0.14, -0.07]),
+        (29342, 31131, 7, [-0.52, 0.40, -0.01, -0.10, -0.36, -0.09, 0.08, 0.12, -0.07, 0.32]),
+        (31890, 32970, 6, [-0.54, -0.39, -0.15, -0.21, -0.25, 0.38, 0.04, -0.06, -0.08, -0.05]),
+        (32970, 33915, 8, [-0.40, -0.14, -0.34, -0.21, 0.10, 0.40, -0.07, 0.13, -0.26, -0.11]),
+        (34894, 35384, 8, [-0.04, 0.14, 0.23, 0.12, -0.05, -0.29, -0.42, 0.13, 0.37, 0.03]),
+        (40328, 41222, 9, [-0.40, -0.24, -0.22, -0.28, 0.29, -0.20, -0.06, 0.14, -0.15, 0.17]),
+        (43011, 47989, 9, [-0.56, -0.52, -0.28, -0.05, 0.12, -0.33, -0.05, -0.05, -0.05, -0.08]),
+        (49879, 51482, 7, [-0.31, 0.42, 0.09, -0.25, -0.40, -0.19, 0.36, 0.10, 0.22, -0.11]),
+    ];
+    const ONE_TREE_HILL: [(u64, u64, &str, [f32; 10]); 22] = [
+        (660, 1760, "So, what about you?", [-0.34, -0.21, 0.03, 0.40, -0.16, -0.01, -0.01, -0.23, 0.45, 0.07]),
+        (1760, 2800, "What's your secret?", [-0.43, -0.21, 0.02, 0.42, -0.21, -0.10, 0.15, -0.27, -0.09, -0.08]),
+        (5320, 5800, "Hey.", [-0.36, 0.04, 0.36, -0.15, 0.21, 0.36, -0.13, 0.16, 0.34, 0.01]),
+        (6580, 7800, "What's up, guys?", [-0.44, 0.56, 0.16, 0.14, 0.05, 0.24, -0.12, -0.16, -0.05, 0.08]),
+        (8360, 9800, "What's this?", [-0.16, -0.19, 0.48, -0.35, 0.24, -0.31, 0.17, -0.29, 0.01, 0.17]),
+        (10100, 11800, "Well, you know Haley's my tutor, right?", [-0.45, 0.60, -0.17, -0.15, -0.11, -0.18, -0.23, 0.04, -0.12, -0.24]),
+        (12440, 13800, "It's more like a date to me.", [-0.32, -0.05, 0.67, 0.28, 0.03, 0.05, -0.22, 0.01, -0.33, 0.00]),
+        (14880, 15540, "No, dude, no.", [-0.43, 0.40, -0.24, -0.09, 0.22, 0.08, 0.13, -0.31, -0.15, 0.14]),
+        (15540, 16800, "It's definitely not a date.", [-0.19, 0.47, -0.21, 0.13, 0.27, 0.09, -0.09, -0.36, 0.21, -0.17]),
+        (18420, 19220, "Okay.", [-0.13, 0.00, 0.21, -0.23, 0.49, 0.11, 0.24, 0.01, 0.04, -0.36]),
+        (19220, 19800, "If that's your story.", [-0.29, -0.11, 0.59, -0.16, -0.19, 0.00, 0.09, -0.09, -0.11, -0.14]),
+        (25840, 27200, "Hey, I'm sorry about that.", [-0.23, 0.30, 0.00, 0.61, 0.29, -0.19, 0.30, 0.32, -0.12, -0.08]),
+        (27420, 28800, "Are you really that embarrassed to be seen with me?", [-0.65, -0.36, -0.12, 0.19, -0.07, -0.01, -0.08, 0.14, 0.13, -0.06]),
+        (29580, 30520, "No, he just...", [-0.50, 0.25, 0.15, -0.04, -0.38, 0.06, 0.02, 0.10, 0.00, 0.37]),
+        (30520, 30780, "he was gonna...", [-0.26, 0.45, -0.10, -0.01, 0.09, -0.04, -0.02, 0.29, -0.06, 0.33]),
+        (31020, 31600, "Hey.", [-0.06, -0.12, 0.23, -0.26, 0.00, -0.05, -0.29, 0.17, 0.12, -0.18]),
+        (32140, 33820, "Why are you only nice to me when we're alone?", [-0.55, -0.35, -0.30, -0.24, -0.16, 0.42, 0.02, -0.04, -0.14, -0.08]),
+        (34940, 35600, "I...", [-0.15, 0.17, 0.18, -0.07, 0.03, -0.12, -0.57, 0.01, 0.09, -0.25]),
+        (40800, 41600, "You know?", [-0.49, -0.38, -0.12, -0.13, 0.20, -0.21, -0.07, 0.24, -0.04, 0.19]),
+        (43120, 47860, "For a few hours, I was actually starting to think that you weren't a son of a bitch, and you just got fooled me again.", [-0.56, -0.52, -0.27, -0.05, 0.14, -0.31, -0.06, -0.05, -0.06, -0.09]),
+        (50120, 51600, "No, Haley, wait.", [-0.30, 0.40, 0.03, -0.28, -0.38, -0.19, 0.35, 0.13, 0.25, -0.21]),
+        (51740, 51900, "Thank you.", [-0.25, -0.08, 0.20, -0.05, 0.00, 0.38, 0.17, 0.41, 0.16, 0.09]),
+    ];
+
+    /// Jakub, 21 Dec, with 3 people given: the friend's lines and Nathan's were one character, and Nathan's "I'm sorry
+    /// about that" another.
+    #[test]
+    fn the_one_tree_hill_short_gives_nathan_and_his_friend_their_own_lines() {
+        let turns: Vec<Turn> = ONE_TREE_HILL_TURNS.iter().map(|x| t(x.0, x.1, x.2)).collect();
+        let words: Vec<Word> = ONE_TREE_HILL.iter().map(|x| w(x.0, x.1, x.2)).collect();
+        let said: Vec<(u64, u64)> = words.iter().map(|w| (w.start_ms, w.end_ms)).collect();
+        let mut prints = |ts: &[Turn]| -> Vec<Option<Vec<f32>>> {
+            let all = || ONE_TREE_HILL_TURNS.iter().map(|x| (x.0, x.1, x.3)).chain(ONE_TREE_HILL.iter().map(|x| (x.0, x.1, x.3)));
+            ts.iter().map(|t| all().find(|x| (x.0, x.1) == (t.start_ms, t.end_ms)).map(|x| x.2.to_vec())).collect()
+        };
+        let turns = one_voice_per_person(turns, &mut |spans| {
+            let of: Vec<Turn> = spans.iter().map(|s| t(s.0, s.1, 0)).collect();
+            let made = prints(&of);
+            voice_prints(of.iter().zip(&made).filter_map(|(t, p)| Some((t, p.as_deref()?))), |ms| ms as f32).pop().map(|v| v.print)
+        });
+        let out = by_sentence(group_voices(turns, &said, 3, &mut prints), &words, &mut prints);
+        let who = |text: &str| voice_of(words.iter().find(|w| w.text.contains(text)).unwrap(), &out).unwrap();
+        let (haley, nathan, friend) = (who("What's your secret?"), who("Haley's my tutor"), who("What's this?"));
+        assert!(haley != nathan && nathan != friend && friend != haley);
+        for (person, texts) in [
+            (haley, vec!["what about you?", "embarrassed", "only nice to me", "You know?", "For a few hours"]),
+            (nathan, vec!["No, dude, no.", "definitely not", "sorry about that", "No, he just", "No, Haley, wait."]),
+            // Not "It's more like a date to me": its print is like nobody's, and the real clip gives it to Nathan.
+            (friend, vec!["Okay.", "If that's your story."]),
+        ] {
+            for text in texts {
+                assert_eq!(who(text), person, "{text}");
+            }
+        }
+    }
+
     /// Jakub, 21 Dec 03:04: "it doesnt assign them to correct person when they are having a conversation without
     /// pauses". As in Breaking Bad: "Somebody crossed you. That's not how it happened. Who cares?" is heard as one turn.
     #[test]
