@@ -173,6 +173,8 @@ progress{accent-color:var(--primary);height:6px}
 .th>.tick-cell{margin:-8px 0 -8px -12px;padding:8px 0 8px 12px}
 .ed-cut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:8px}
 .stage{position:relative;flex:0 0 40%;min-height:0;background:#000;display:grid;place-items:center;overflow:hidden;color-scheme:only dark}
+.stage-box{flex-shrink:0;display:flex;flex-direction:column;min-height:0}
+.stage-box>.stage{flex:1 1 0}
 .stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;cursor:pointer}
 .stage-subs{position:absolute;bottom:14px;left:50%;translate:-50% 0;width:90%;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none}
 .stage-sub{max-width:100%;color:#FFFFFF;background:rgba(0,0,0,.7);padding:3px 10px;font-size:15px;text-align:center;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
@@ -231,6 +233,13 @@ progress{accent-color:var(--primary);height:6px}
 .ed-name{justify-self:start;max-width:100%;padding:2px 4px;margin-left:-4px;border:0;border-radius:4px;background:transparent;font:500 13px Geist,sans-serif;text-align:left;cursor:text;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ed-name:hover{background:var(--line-soft)}
 .tl-more{height:24px;padding:0 4px;flex-shrink:0;opacity:0}
+.tl-hear{height:24px;padding:0 4px;flex-shrink:0;color:var(--muted)}
+.tl-hear[aria-pressed="true"]{color:var(--primary);background:var(--primary-tint)}
+/* A character's voice track under their lines (DUB-57): their colour, the lines over it see-through. */
+.tl-voice{top:0;left:0;pointer-events:none}
+.tl-voice .tl-wave{color:inherit;opacity:.7}
+.tl-lane:has(.tl-voice) .tl-block{background:color-mix(in srgb,var(--c) 14%,transparent)}
+.tl-lane:has(.tl-voice) .tl-block[aria-pressed="true"]{background:color-mix(in srgb,var(--c) 45%,transparent)}
 .tl-lane:hover .tl-more,.tl-more:focus-visible,.tl-more[aria-expanded="true"]{opacity:1}
 .tl-wave{position:absolute;top:0;color:var(--line-dim)}
 .confirm-more{display:block;margin-top:8px}
@@ -250,7 +259,7 @@ progress{accent-color:var(--primary);height:6px}
 .ed-row[data-cut=gone] span{color:var(--rec-text) !important}
 .ed-row[data-cut=short] .ed-in{color:var(--warn)}
 .editor{position:relative}
-.ed-busy{position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:color-mix(in srgb,var(--bg) 82%,transparent);color:var(--text)}
+.ed-busy{position:absolute;inset:0;z-index:30;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 70%,transparent)}
 .tl-cut[data-picked]{box-shadow:inset 2px 0 0 var(--rec),inset -2px 0 0 var(--rec),inset 0 2px 0 var(--rec);background:color-mix(in srgb,var(--rec) 30%,transparent)}
 .tl-range{position:absolute;z-index:1;top:26px;bottom:0;background:color-mix(in srgb,var(--primary) 18%,transparent);box-shadow:inset 1px 0 0 var(--primary),inset -1px 0 0 var(--primary);pointer-events:none}
 .tl-cut{position:absolute;z-index:1;top:26px;bottom:0;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--rec) 22%,transparent) 0 6px,color-mix(in srgb,var(--rec) 8%,transparent) 6px 12px);box-shadow:inset 1px 0 0 var(--rec),inset -1px 0 0 var(--rec);pointer-events:none}
@@ -300,12 +309,15 @@ progress{accent-color:var(--primary);height:6px}
 .rec-edge::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:2px;background:var(--primary);border-radius:1px}
 .rec-edge:hover::after,.rec-edge:focus-visible::after{left:3px;width:4px}
 .rec-edge:focus-visible{outline:none}
-.rec-mute{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--muted);cursor:pointer}
-.rec-mute:hover{background:var(--line-soft);color:var(--text)}
-.rec-mute[aria-checked="true"]{color:var(--rec-text)}
+.rec-trk>.nm:has(.rec-level){flex-direction:column;align-items:stretch;justify-content:center;gap:2px}
+.rec-level{width:100%;min-width:0;height:14px;margin:0;accent-color:var(--primary)}
 .rec-trk>.ar{cursor:pointer}
 .rec-head{position:absolute;top:0;bottom:0;width:1px;background:var(--text);pointer-events:none}
 .rec-slip{display:flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-top:1px solid var(--line-soft);background:var(--surface)}
+.rec-slip-group{display:flex;align-items:center;gap:6px}
+/* Take start | Normalize loudness (DUB-64). */
+.rec-slip-split{width:1px;height:20px;margin:0 10px;background:var(--line)}
+.rec-normalize{display:flex;align-items:center;gap:6px}
 .rec-slip output{width:64px;text-align:center;color:var(--ok)}
 .rec-slip output[data-moved]{color:var(--warn)}
 .kbd{font:11px var(--font-mono);color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:0 4px;margin-left:6px}
@@ -367,10 +379,8 @@ progress{accent-color:var(--primary);height:6px}
 .export-row{display:grid;grid-template-columns:28px minmax(0,1fr) 100px;align-items:center;height:40px;padding:0 12px;border-bottom:1px solid var(--line-soft);cursor:pointer}
 .export-mix{display:grid;grid-template-columns:110px minmax(0,1fr) 56px auto;align-items:center;gap:12px;height:44px;padding:0 12px;border-bottom:1px solid var(--line-soft)}
 /* One character per row, Mute at the right edge; a muted one is dimmed (DUB-56). */
-.export-voice{display:flex;align-items:center;justify-content:space-between;gap:12px;height:40px;padding:0 6px 0 12px;border-bottom:1px solid var(--line-soft)}
-.export-voice[data-muted]>span{color:var(--muted);text-decoration:line-through}
 .export-files,.export-side{background:var(--surface);display:flex;flex-direction:column;min-height:0}
-.export-side{overflow:auto}
+.export-side{overflow-y:auto}.export-side>*{flex:none}.export-side>pre{flex:1 1 0;min-height:8lh}.export-side>.result-cast{flex:1 1 0;min-height:120px;overflow:auto}
 .export-grid>.export-stage{padding:0;background:#000;justify-content:center;align-items:center}
 .export-files pre,.export-side pre{margin:0;padding:12px;font:12px/1.8 'Geist Mono',ui-monospace,monospace;color:var(--text-2);overflow:auto}
 .footer-status .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}

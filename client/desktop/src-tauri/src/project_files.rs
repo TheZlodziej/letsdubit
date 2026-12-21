@@ -97,6 +97,40 @@ pub async fn project_import(state: State<'_, AppState>, path: String, again: Opt
     .map_err(|e| e.to_string())?
 }
 
+/// Players can (`on`) or can't save the party's project (DUB-55). Allowing it packs the project as a project file
+/// once, for the host to send to whoever asks.
+#[tauri::command]
+pub async fn host_project_offer(state: State<'_, AppState>, on: bool) -> Result<(), String> {
+    if !on {
+        state.host.act(|h| h.withdraw_project());
+        return Ok(());
+    }
+    let id = state.party_project.lock().unwrap().clone().ok_or("Pick a project first")?;
+    let (store, tmp) = (state.store(), state.data.join("party-project.dubit"));
+    let (file, name) = tauri::async_runtime::spawn_blocking(move || {
+        let name = store.list().map_err(ProjectFileError::Io)?.into_iter().find(|p| p.id == id).map(|p| file_name(&p.name)).ok_or(ProjectFileError::Gone)?;
+        export_project(&store, &store, &id, &tmp)?;
+        let file = std::fs::read(&tmp).map_err(ProjectFileError::Io);
+        let _ = std::fs::remove_file(&tmp);
+        Ok((file?, name))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| match e {
+        ProjectFileError::Io(e) => format!("Can't pack the project: {e}"),
+        e => message(e),
+    })?;
+    state.host.act(move |h| h.offer_project(file, name));
+    Ok(())
+}
+
+/// The party's project file the host sent (DUB-55), copied beside the dubbed videos; answers with the file.
+#[tauri::command]
+pub fn player_project_save(app: AppHandle, state: State<AppState>) -> Result<String, String> {
+    let from = std::fs::read_dir(state.data.join("result").join("project")).ok().and_then(|d| d.flatten().map(|e| e.path()).find(|p| p.is_file())).ok_or("Nothing to save")?;
+    crate::export::save_copy(&app, &state.data, &from)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

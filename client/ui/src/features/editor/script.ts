@@ -6,7 +6,15 @@ export const PALETTE = ["#9270ED", "#E6579F", "#2FBAA4", "#EC8443", "#4F8EF7", "
 export const LINE_MIN_MS = 200;
 export const NEW_LINE_MS = 2000;
 
-export const newId = (): string => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+/** A version 4 UUID, like core's ids (DUB-60), also where a browser has no crypto.randomUUID (plain http). */
+export function newId(): string {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  const b = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
 
 const sorted = (lines: Line[]) => [...lines].sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));

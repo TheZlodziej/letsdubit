@@ -2,7 +2,7 @@
 
 use crate::detect;
 use crate::original;
-use crate::ports::{Clock, Downloader, Media, ProjectStore, Speakers, SpeechToText};
+use crate::ports::{Clock, Downloader, Media, ProjectStore, Random, Speakers, SpeechToText};
 use crate::project::{Project, ProjectState};
 use crate::script::Script;
 use std::io;
@@ -51,10 +51,10 @@ pub const MODEL: [ModelFile; 3] = [
 /// tools/export-mossformer2.py) takes two people talking at once apart.
 pub const SPLIT: [ModelFile; 2] = [
     ModelFile {
-        path: "UVR_MDXNET_9482.onnx",
-        url: "https://github.com/TheZlodziej/letsdubit/releases/download/models/UVR_MDXNET_9482.onnx",
-        source: "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR_MDXNET_9482.onnx",
-        bytes: 29_704_738,
+        path: "UVR-MDX-NET-Voc_FT.onnx",
+        url: "https://github.com/TheZlodziej/letsdubit/releases/download/models/UVR-MDX-NET-Voc_FT.onnx",
+        source: "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR-MDX-NET-Voc_FT.onnx",
+        bytes: 66_762_795,
         archive: false,
     },
     ModelFile {
@@ -210,12 +210,14 @@ fn stopped(e: io::Error) -> DetectError {
 /// in the video and saves them. The project is `Finding` meanwhile and `Ready`
 /// after, even when nobody speaks. If it fails or is stopped, the project is
 /// `Unfinished` (Retry makes it again).
+#[allow(clippy::too_many_arguments)]
 pub fn find_and_save(
     store: &impl ProjectStore,
     media: &impl Media,
     stt: &impl SpeechToText,
     voices: &impl Speakers,
     clock: &impl Clock,
+    random: &mut impl Random,
     models: &Path,
     mut p: Project,
     hints: &Hints,
@@ -233,7 +235,7 @@ pub fn find_and_save(
     }
     p.state = ProjectState::Finding;
     store.save(&p).map_err(DetectError::Io)?;
-    let found = find(store, media, stt, voices, &p.id, length, hints, progress)
+    let found = find(store, media, stt, voices, random, &p.id, length, hints, progress)
         .and_then(|s| store.save_script(&p.id, &s).map_err(DetectError::Io));
     p.state = if found.is_ok() { ProjectState::Ready } else { ProjectState::Unfinished };
     p.edited_ms = clock.now_ms();
@@ -241,11 +243,13 @@ pub fn find_and_save(
     found.map(|_| p)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn find(
     store: &impl ProjectStore,
     media: &impl Media,
     stt: &impl SpeechToText,
     voices: &impl Speakers,
+    random: &mut impl Random,
     id: &str,
     length: u64,
     hints: &Hints,
@@ -254,18 +258,27 @@ fn find(
     if !progress(Step::Sound, 0) {
         return Err(DetectError::Stopped);
     }
-    let wav: PathBuf = store.cache_path(id, "speech.wav");
+    let wav: PathBuf = store.cache_path(id, original::SOUND16_FILE);
     if !wav.exists() {
         media.speech(&store.proxy_path(id), &wav).map_err(DetectError::Io)?;
     }
     let words = stt.words(&wav, hints.language.as_deref(), &mut |n| progress(Step::Words, n)).map_err(stopped)?;
-    let turns = voices.turns(&wav, hints.characters, &mut |n| progress(Step::Voices, n)).map_err(stopped)?;
+    let turns = voices.turns(&wav, &mut |n| progress(Step::Voices, n)).map_err(stopped)?;
+    // Laughs and sighs Whisper wrote down become lines of their own (DUB-30).
+    let (words, sounds) = detect::split_sounds(&words);
+    let said: Vec<(u64, u64)> = words.iter().map(|w| (w.start_ms, w.end_ms)).chain(sounds.iter().map(|s| (s.start_ms, s.end_ms))).collect();
+    // Voices that sound alike are one person (DUB-57, Jakub 20 Dec 21:13: Saul's two TV ads were found as two
+    // people). When the host said how many there are, the rest are joined into that many (DUB-61).
+    let turns = detect::one_voice_per_person(turns, &mut |spans| voices.print(&wav, spans).ok());
+    let turns = match hints.characters {
+        Some(n) => detect::group_voices(turns, &said, n as usize, &mut |turns| voices.prints(&wav, turns).unwrap_or_default()),
+        None => turns,
+    };
+    let turns = detect::by_sentence(turns, &words, &mut |turns| voices.prints(&wav, turns).unwrap_or_default());
     if !progress(Step::Group, 0) {
         return Err(DetectError::Stopped);
     }
-    // Laughs and sighs Whisper wrote down become lines of their own (DUB-30).
-    let (words, sounds) = detect::split_sounds(&words);
-    let found = detect::script(&words, &turns, &sounds, length);
+    let found = detect::script(&words, &turns, &sounds, length, random);
     // Where each line is spoken, before it's made longer: Export cuts only that from the original voices (DUB-56).
     std::fs::write(store.cache_path(id, original::SPEECH_FILE), original::to_text(&original::found(&found))).map_err(DetectError::Io)?;
     let s = detect::pad(found, length);
@@ -338,11 +351,11 @@ mod model_tests {
         assert_eq!(missing(&dir).iter().map(|f| f.path).collect::<Vec<_>>(), [
             "ggml-large-v3-turbo-q5_0.bin",
             "mossformer2_ss_16k.onnx",
-            "UVR_MDXNET_9482.onnx",
+            "UVR-MDX-NET-Voc_FT.onnx",
             "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
             "sherpa-onnx-pyannote-segmentation-3-0/model.onnx",
         ]);
-        assert_eq!(model_bytes(), 574_041_195 + 6_958_444 + 29_596_979 + 29_704_738 + 232_495_744);
+        assert_eq!(model_bytes(), 574_041_195 + 6_958_444 + 29_596_979 + 66_762_795 + 232_495_744);
         // A smaller model from an older version doesn't count.
         std::fs::write(dir.join("ggml-small-q5_1.bin"), b"x").unwrap();
         std::fs::write(dir.join("chosen.txt"), "small").unwrap();
@@ -365,7 +378,7 @@ mod model_tests {
         assert!(!split_ready(&dir));
         put(&dir, &SPLIT[1]);
         assert!(split_ready(&dir) && missing(&dir).is_empty() && ready(&dir));
-        assert_eq!((uvr_model(&dir), speakers_model(&dir)), (dir.join("UVR_MDXNET_9482.onnx"), dir.join("mossformer2_ss_16k.onnx")));
+        assert_eq!((uvr_model(&dir), speakers_model(&dir)), (dir.join("UVR-MDX-NET-Voc_FT.onnx"), dir.join("mossformer2_ss_16k.onnx")));
         // The voice prints come from the lines model's voice file.
         std::fs::remove_file(dir.join(MODEL[2].path)).unwrap();
         assert!(!split_ready(&dir));

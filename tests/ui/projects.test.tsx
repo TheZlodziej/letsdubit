@@ -9,6 +9,7 @@ import { desktop, FakeMic, FakeSpeech, FakeTakes } from "./fakes/platform";
 import type { Project } from "../../client/ui/src/ports";
 import { choose, optionsOf } from "./fakes/select";
 import { card } from "./fakes/play";
+import { order } from "./fakes/menu";
 
 const NOW = new Date(2026, 11, 14, 15, 0).getTime();
 
@@ -230,17 +231,20 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
     expect(d.projects.rows[0].name).toBe("Pilot");
   });
 
-  it("\"context menu for every project\": right-click and More list Edit, Rename, Host party, Delete and Reveal in File Explorer (order since DUB-51)", async () => {
+  it("\"context menu for every project\": right-click and More list Edit, Rename, Host party, Reveal in File Explorer, a divider, then Delete", async () => {
     const d = await withRows(ready("a", "Space Pirates"), { ...ready("b", "Cut copy", 1000), state: "unfinished", lengthMs: null });
     fireEvent.contextMenu(row("Space Pirates"), { clientX: 300, clientY: 200 });
     const menu = screen.getByRole("menu", { name: "Space Pirates actions" });
-    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Edit", "Rename", "Host party", "Export project", "Delete", "Reveal in File Explorer"]);
+    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Edit", "Rename", "Host party", "Export project", "Reveal in File Explorer", "Delete"]);
+    // Jakub, 20 Dec 21:05: "Delete should always be last after splitter".
+    expect(order(menu)).toEqual(["Edit", "Rename", "Host party", "Export project", "Reveal in File Explorer", "|", "Delete"]);
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Reveal in File Explorer" }));
     await waitFor(() => expect(d.projects.revealed).toEqual(["a"]));
     expect(screen.queryByRole("menu")).toBeNull();
 
     fireEvent.click(within(row("Cut copy")).getByRole("button", { name: "More for Cut copy" }));
-    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename", "Try again", "Delete", "Reveal in File Explorer"]);
+    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename", "Try again", "Reveal in File Explorer", "Delete"]);
+    expect(order(screen.getByRole("menu"))).toEqual(["Rename", "Try again", "Reveal in File Explorer", "|", "Delete"]);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
 
@@ -530,7 +534,7 @@ describe("Settings: the model (Jakub, 16 Dec)", () => {
     const box = (await screen.findByRole("button", { name: "Remove models" })).closest("[data-speech-model]") as HTMLElement;
     fireEvent.click(within(box).getByRole("button", { name: "Remove models" }));
     const ask = screen.getByRole("alertdialog", { name: "Remove the models?" });
-    expect(ask.textContent).toContain("It frees 873 MB. New projects can't be made until you download them again.");
+    expect(ask.textContent).toContain("It frees 910 MB. New projects can't be made until you download them again.");
     fireEvent.click(within(ask).getByRole("button", { name: "Remove models" }));
     expect(await within(box).findByRole("button", { name: "Download models" })).toBeTruthy();
     expect(d.speech.removed).toBe(1);
@@ -558,12 +562,12 @@ describe("Settings: the models (Jakub, 20 Dec)", () => {
     const rows = [...group.querySelectorAll(".models > *")] as HTMLElement[];
     expect(rows.map((r) => r.querySelector(".model-name")?.textContent ?? `# ${r.textContent}`)).toEqual([
       // 20:11: "sort the models from largest to smallest (memory usage)".
-      "Whisper Large v3 Turbo574 MB", "MossFormer2232 MB", "UVR MDX-Net30 MB", "CAM++30 MB", "Pyannote Segmentation 3.07 MB",
+      "Whisper Large v3 Turbo574 MB", "MossFormer2232 MB", "UVR MDX-Net67 MB", "CAM++30 MB", "Pyannote Segmentation 3.07 MB",
       "All models are ready",
     ]);
     expect(within(group).queryByText("Lines recognition")).toBeNull();
     expect(within(group).queryByText("Voice split")).toBeNull();
-    expect(rows.at(-1)!.textContent).toContain("873 MB");
+    expect(rows.at(-1)!.textContent).toContain("910 MB");
     expect([...group.querySelectorAll("[data-file]")].every((r) => (r.querySelector(".model-text > .lbl")?.textContent ?? "").length > 20)).toBe(true);
   });
 
@@ -619,7 +623,7 @@ describe("Settings: the models (Jakub, 20 Dec)", () => {
     const d = desktop();
     d.speech.none();
     // The lines models are here from before; the voice split isn't.
-    d.speech.missing = ["UVR_MDXNET_9482.onnx", "mossformer2_ss_16k.onnx"];
+    d.speech.missing = ["UVR-MDX-NET-Voc_FT.onnx", "mossformer2_ss_16k.onnx"];
     d.speech.left = 262_200_482;
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
@@ -632,14 +636,14 @@ describe("Settings: the models (Jakub, 20 Dec)", () => {
     fireEvent.click(within(group).getByRole("button", { name: "Download models" }));
     await waitFor(() => expect(pills(group).map((p) => p[1])).toEqual(["Ready", "0%", "0%", "Ready", "Ready"]));
     // Both are on their way at once, each at its own percent.
-    await act(async () => d.speech.step(12, { "mossformer2_ss_16k.onnx": 8, "UVR_MDXNET_9482.onnx": 44 }));
+    await act(async () => d.speech.step(12, { "mossformer2_ss_16k.onnx": 8, "UVR-MDX-NET-Voc_FT.onnx": 44 }));
     await waitFor(() => expect(pills(group)).toEqual([
       ["Whisper Large v3 Turbo", "Ready", "ready"], ["MossFormer2", "8%", "downloading"], ["UVR MDX-Net", "44%", "downloading"],
       ["CAM++", "Ready", "ready"], ["Pyannote Segmentation 3.0", "Ready", "ready"],
     ]));
     // The small file is whole: it's Ready while the other is still on its way.
     d.speech.missing = ["mossformer2_ss_16k.onnx"];
-    await act(async () => d.speech.step(50, { "mossformer2_ss_16k.onnx": 43, "UVR_MDXNET_9482.onnx": 100 }));
+    await act(async () => d.speech.step(50, { "mossformer2_ss_16k.onnx": 43, "UVR-MDX-NET-Voc_FT.onnx": 100 }));
     await waitFor(() => expect(pills(group).map((p) => p[1])).toEqual(["Ready", "43%", "Ready", "Ready", "Ready"]));
     await act(async () => d.speech.finish());
     await waitFor(() => expect(pills(group).map((p) => p[1])).toEqual(["Ready", "Ready", "Ready", "Ready", "Ready"]));
