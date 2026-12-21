@@ -91,6 +91,8 @@ pub struct HostSession<C: Codec> {
     failed: BTreeSet<String>,
     next_file: u64,
     recording: bool,
+    /// The host cancelled the last game (DUB-62).
+    cancelled: bool,
     /// Lines with a kept take.
     kept: BTreeSet<String>,
     take_sink: Option<Box<dyn TakeSink + Send>>,
@@ -120,7 +122,7 @@ const WINDOW: u32 = 32;
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), result_files: BTreeSet::new(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), rounds: BTreeMap::new() }
+        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, cancelled: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), result_files: BTreeSet::new(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), rounds: BTreeMap::new() }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -203,6 +205,7 @@ impl<C: Codec> HostSession<C> {
             return vec![];
         }
         self.recording = true;
+        self.cancelled = false;
         self.drop_result();
         // Every game starts clean (Jakub, 17 Dec 22:24); the app cleared the project's takes too.
         self.kept.clear();
@@ -213,6 +216,17 @@ impl<C: Codec> HostSession<C> {
     /// Recording ends for everyone: the host left Record (DUB-26).
     pub fn stop_recording(&mut self) -> Vec<Effect> {
         self.recording = false;
+        self.cancelled = false;
+        self.share()
+    }
+
+    /// The host left the game before its end: recording stops and the players go back to the lobby (DUB-62).
+    pub fn cancel_game(&mut self) -> Vec<Effect> {
+        if !self.recording {
+            return vec![];
+        }
+        self.recording = false;
+        self.cancelled = true;
         self.share()
     }
 
@@ -494,7 +508,7 @@ impl<C: Codec> HostSession<C> {
 
     /// Tells every player who is in the lobby.
     fn broadcast(&self) -> Vec<Effect> {
-        let state = GameMessage::LobbyState { host_name: self.host_name.clone(), project: self.project.clone(), players: self.players.clone(), roles: self.roles(), recording: self.recording };
+        let state = GameMessage::LobbyState { host_name: self.host_name.clone(), project: self.project.clone(), players: self.players.clone(), roles: self.roles(), recording: self.recording, cancelled: self.cancelled };
         let payload = Payload::Message(self.codec.encode(&state)).encode();
         vec![Effect::Send(ClientFrame::Send { to: Route::AllPlayers, payload })]
     }

@@ -149,6 +149,8 @@ pub struct PlayerJson {
     roles: Vec<RoleJson>,
     clips: Vec<HaveJson>,
     recording: bool,
+    /// The host cancelled the last game (DUB-62).
+    cancelled: bool,
     /// The dubbed video on its way (DUB-14).
     result: Option<GotJson>,
     /// The host's project's name, and a new name refused (DUB-36).
@@ -203,6 +205,7 @@ impl From<&PlayerView> for PlayerJson {
             roles: v.roles.iter().map(Into::into).collect(),
             clips: v.clips.iter().map(|(character, count)| HaveJson { character: character.clone(), count: *count }).collect(),
             recording: v.recording,
+            cancelled: v.cancelled,
             result: v.result.map(|(got, of)| GotJson { got, of }),
             project: v.project.clone(),
             rename_error: name_error(v.rename_error),

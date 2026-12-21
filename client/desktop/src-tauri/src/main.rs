@@ -293,6 +293,12 @@ fn host_end_recording(state: State<AppState>) {
     state.host.act(|s| s.stop_recording());
 }
 
+/// The host left the game before its end: everyone goes back to the lobby (DUB-62).
+#[tauri::command]
+fn host_cancel_game(state: State<AppState>) {
+    state.host.act(|s| s.cancel_game());
+}
+
 /// The lines of the party's project that have a kept take (DUB-12).
 fn kept_lines(store: &ProjectFolder, project: &str) -> Vec<String> {
     script_of(store, project)
@@ -1366,7 +1372,7 @@ fn main() {
             project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_upgrade, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_model_download, speech_model_remove, speech_stop, project_stop,
-            takes_list, takes_clear, take_save, take_keep, take_move, take_later, take_path, take_waveform, host_end_recording
+            takes_list, takes_clear, take_save, take_keep, take_move, take_later, take_path, take_waveform, host_end_recording, host_cancel_game
         ])
         .build(tauri::generate_context!())
         .expect("failed to start Let's dub it!");

@@ -140,7 +140,7 @@ fn people_come_from_the_host() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
     let people = vec![Person { peer: 3, name: "Ola".into(), device: Device::Browser, connected: true, mic_ready: true, in_lobby: true }];
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: people.clone(), roles: vec![], recording: false }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: people.clone(), roles: vec![], recording: false, cancelled: false }));
     assert_eq!(s.view().host_name.as_deref(), Some("Jakub"));
     assert_eq!(s.view().people, people);
 }
@@ -213,7 +213,7 @@ fn the_cast_comes_from_the_host() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
     let roles = vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()), kept: 0, takes: 0 }];
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: roles.clone(), recording: false }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: roles.clone(), recording: false, cancelled: false }));
     assert_eq!(s.view().roles, roles);
 }
 
@@ -316,8 +316,23 @@ fn recording_started_comes_from_the_host() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
     assert!(!s.view().recording);
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: true }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: true, cancelled: false }));
     assert!(s.view().recording);
+}
+
+/// DUB-62: a cancelled game sends the player back to the lobby; the next one clears it.
+#[test]
+fn a_cancelled_game_comes_from_the_host() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    let state = |recording, cancelled| GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording, cancelled };
+    s.frame(deliver(&codec, 0, &state(true, false)));
+    assert!(!s.view().cancelled);
+    s.frame(deliver(&codec, 0, &state(false, true)));
+    assert!(!s.view().recording);
+    assert!(s.view().cancelled);
+    s.frame(deliver(&codec, 0, &state(true, false)));
+    assert!(!s.view().cancelled);
 }
 
 /// DUB-14: the dubbed video arrives announced, then in pieces, and is saved with its subtitles.
@@ -389,9 +404,9 @@ fn the_next_game_drops_the_last_result() {
         s.frame(f);
     }
     assert_eq!(s.view().result, Some((1, 1)));
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: false }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: false, cancelled: false }));
     assert_eq!(s.view().result, Some((1, 1)), "still the last game");
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: true }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: true, cancelled: false }));
     assert_eq!(s.view().result, None);
 }
 
@@ -439,7 +454,7 @@ fn the_hosts_project_name_is_shown() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
     assert_eq!(s.view().project, "");
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: "Night bus - pilot scene".into(), players: vec![], roles: vec![], recording: false }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: "Night bus - pilot scene".into(), players: vec![], roles: vec![], recording: false, cancelled: false }));
     assert_eq!(s.view().project, "Night bus - pilot scene");
 }
 
@@ -489,7 +504,7 @@ fn a_take_says_how_many_takes_it_took() {
 
 fn cast_of(codec: &TableCodec, by: &str) -> RelayFrame {
     let roles = vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 2, played_by: Some(by.into()), kept: 0, takes: 0 }];
-    deliver(codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles, recording: false })
+    deliver(codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles, recording: false, cancelled: false })
 }
 
 /// Jakub, 18 Dec 12:52: "changed player's assignment but the old lines stayed" (DUB-38).

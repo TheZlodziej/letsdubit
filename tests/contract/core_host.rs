@@ -157,7 +157,7 @@ fn every_change_in_people_is_sent_to_all_players() {
         sent_message(&codec, f),
         Some((
             Route::AllPlayers,
-            GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), roles: vec![], recording: false, players: vec![person(1, "Ola", Device::Browser, true, false)] }
+            GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), roles: vec![], recording: false, cancelled: false, players: vec![person(1, "Ola", Device::Browser, true, false)] }
         ))
     );
     assert_eq!(s.frame(RelayFrame::PeerAway { peer: 1 }).len(), 1);
@@ -468,6 +468,27 @@ fn ending_recording_is_shared_with_everyone() {
     let e = s.stop_recording();
     assert!(!s.view().recording);
     assert!(!roles_now(&codec, &e).0);
+}
+
+fn cancelled_now(codec: &TableCodec, e: &[Effect]) -> (bool, bool) {
+    let Some(Effect::Send(f)) = e.last() else { panic!("nothing sent: {e:?}") };
+    let Some((Route::AllPlayers, GameMessage::LobbyState { recording, cancelled, .. })) = sent_message(codec, f) else { panic!() };
+    (recording, cancelled)
+}
+
+// DUB-62: the host going back to the lobby during a game cancels it, and the players hear it was cancelled, not ended.
+#[test]
+fn cancelling_a_game_sends_everyone_back_to_the_lobby() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    assert_eq!(s.cancel_game(), vec![], "no game, nothing to cancel");
+    s.start_recording();
+    let e = s.cancel_game();
+    assert!(!s.view().recording);
+    assert_eq!(cancelled_now(&codec, &e), (false, true));
+    // The next game, or one ended with End recording, isn't cancelled.
+    assert_eq!(cancelled_now(&codec, &s.start_recording()), (true, false));
+    assert_eq!(cancelled_now(&codec, &s.stop_recording()), (false, false));
 }
 
 #[test]
