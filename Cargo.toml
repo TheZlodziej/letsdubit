@@ -34,3 +34,7 @@ publish = false
 # whisper.cpp is built by CMake from the profile's opt-level: keep it fast in debug builds too.
 [profile.dev.package.whisper-rs-sys]
 opt-level = 3
+
+# The voice duck filters every sample under a dubbed line (DUB-57): keep it fast in debug builds too.
+[profile.dev.package.letsdubit-core]
+opt-level = 3

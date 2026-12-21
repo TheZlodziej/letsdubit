@@ -1,4 +1,4 @@
-// DUB-56: Export mutes single characters, and has no level slider once the original voices are split from the music.
+// DUB-56/57: Export has no Mix and no level slider once the original voices are split from the music.
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ExportScreen } from "../../client/ui/src/features/export/ExportScreen";
@@ -12,55 +12,48 @@ function open(change?: (e: FakeExport) => void) {
   render(<ExportScreen project="a" exporter={exporter} picker={new FakePicker()} />);
   return exporter;
 }
-const row = async (name: string) => (await screen.findByText(name, { selector: ".export-voice span" })).closest(".export-voice") as HTMLElement;
 
-describe("Mute single voices (DUB-56)", () => {
-  // Jakub, 20 Dec 14:34: "you should be able to mute only certain voices".
-  it("lists the characters, each with Mute, and exports without the muted ones", async () => {
-    const exporter = open();
-    const bolt = await row("Bolt");
-    const mute = within(bolt).getByRole("button", { name: "Mute" });
-    expect(mute.getAttribute("aria-pressed")).toBe("false");
-    expect(mute.getAttribute("title")).toBe("Mute");
-    fireEvent.click(mute);
-    const unmute = within(bolt).getByRole("button", { name: "Unmute" });
-    expect(unmute.getAttribute("aria-pressed")).toBe("true");
-    expect(within(await row("Vela")).getByRole("button", { name: "Mute" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Export" }));
-    await waitFor(() => expect(exporter.runs.length).toBe(1));
-    expect(exporter.runs[0]!.options.muted).toEqual(["b"]);
-  });
-
-  it("starts with the characters muted last time", async () => {
-    open((e) => { e.infoOf.characters[0]!.muted = true; });
-    expect(within(await row("Vela")).getByRole("button", { name: "Unmute" })).toBeTruthy();
-    expect(within(await row("Bolt")).getByRole("button", { name: "Mute" })).toBeTruthy();
-  });
-
-  it("Unmute puts a character back", async () => {
-    const exporter = open((e) => { e.infoOf.characters[0]!.muted = true; });
-    fireEvent.click(within(await row("Vela")).getByRole("button", { name: "Unmute" }));
+describe("Export has no Mix once the voices are split (DUB-57)", () => {
+  // Jakub, 20 Dec 23:11: "just remvoe this"; 21 Dec 00:04: "But why? I asked you to remove this."
+  it("shows no Mix heading, no character rows and no Mute, and mutes nobody", async () => {
+    const exporter = open((e) => { e.infoOf.split = true; e.infoOf.characters[0]!.muted = true; });
+    await screen.findByText("Destination");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Export" }).hasAttribute("disabled")).toBe(false));
+    expect(screen.queryByText("Mix")).toBeNull();
+    expect(screen.queryByText("Vela")).toBeNull();
+    expect(screen.queryByText("Original voices")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mute" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Unmute" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await waitFor(() => expect(exporter.runs.length).toBe(1));
     expect(exporter.runs[0]!.options.muted).toEqual([]);
   });
 
+  it("keeps Mix with its level slider, and no character rows, without the voice split files", async () => {
+    open();
+    expect(await screen.findByLabelText("Original voices")).toBeTruthy();
+    expect(screen.getByText("Mix")).toBeTruthy();
+    expect(screen.queryByText("Vela")).toBeNull();
+  });
+});
+
+describe("Voice split on Export (DUB-56)", () => {
   it("has no level slider once the voices are split from the music: nothing is turned down", async () => {
     open((e) => { e.infoOf.split = true; });
-    await row("Vela");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Export" }).hasAttribute("disabled")).toBe(false));
     expect(screen.queryByLabelText("Original voices")).toBeNull();
   });
 
   it("keeps the level slider while the voice split models aren't downloaded", async () => {
     open();
-    await row("Vela");
-    expect(screen.getByLabelText("Original voices")).toBeTruthy();
+    expect(await screen.findByLabelText("Original voices")).toBeTruthy();
+    expect(screen.queryByText("Vela")).toBeNull();
     expect(screen.getByText("−15 dB")).toBeTruthy();
   });
 
   it("the first export of a project says it is splitting the voices from the music", async () => {
     const exporter = open((e) => { e.infoOf.split = true; });
-    await row("Vela");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Export" }).hasAttribute("disabled")).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await waitFor(() => expect(exporter.progress).toBeTruthy());
     exporter.step!("split", 40);
@@ -71,7 +64,7 @@ describe("Mute single voices (DUB-56)", () => {
 
   it("says on Export where to get the voice split files while they aren't here", async () => {
     open();
-    await row("Vela");
+    await screen.findByLabelText("Original voices");
     expect(screen.getByText(/Download the models in Settings/)).toBeTruthy();
   });
 

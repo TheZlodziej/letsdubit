@@ -12,7 +12,7 @@ const mb = (b: number) => `${Math.round(b / 1_000_000)} MB`;
 export const MODELS: [name: string, about: string, bytes: number, path: string][] = [
   ["Whisper Large v3 Turbo", "Writes down what is said, in about 100 languages.", 574_041_195, "ggml-large-v3-turbo-q5_0.bin"],
   ["MossFormer2", "Tells two people talking at once apart, so every character has their own voice.", 232_495_744, "mossformer2_ss_16k.onnx"],
-  ["UVR MDX-Net", "Tells the voices from the music and the effects.", 29_704_738, "UVR_MDXNET_9482.onnx"],
+  ["UVR MDX-Net", "Tells the voices from the music and the effects.", 66_762_795, "UVR-MDX-NET-Voc_FT.onnx"],
   ["CAM++", "Tells whose voice it is, so lines go to the right character.", 29_596_979, "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"],
   ["Pyannote Segmentation 3.0", "Finds where each person speaks.", 6_958_444, "sherpa-onnx-pyannote-segmentation-3-0/model.onnx"],
 ];

@@ -53,6 +53,8 @@ pub struct PlayerView {
     pub clips: Vec<(String, u32)>,
     /// The host started recording (DUB-12).
     pub recording: bool,
+    /// The host cancelled the last game: back to the lobby, no Result (DUB-62).
+    pub cancelled: bool,
     /// The dubbed video on its way: pieces in, of how many (DUB-14).
     pub result: Option<(u32, u32)>,
     /// The host's project, "" until one is picked (DUB-36).
@@ -100,6 +102,7 @@ pub struct PlayerSession<C: Codec + Clone> {
     /// Lines saved, per character name.
     saved: BTreeMap<String, BTreeSet<String>>,
     recording: bool,
+    cancelled: bool,
     next_file: u64,
     project: String,
     rename_error: Option<NameError>,
@@ -130,20 +133,22 @@ impl<C: Codec + Clone> PlayerSession<C> {
             result: None,
             saved: BTreeMap::new(),
             recording: false,
+            cancelled: false,
             next_file: 1,
             project: String::new(),
             rename_error: None,
         }
     }
 
-    /// Sends a kept take to the host: the announcement, then the pieces (DUB-12).
-    pub fn send_take(&mut self, line: &str, start_ms: u64, wav: Vec<u8>, tries: u32) -> Vec<Effect> {
+    /// Sends a kept take to the host: the announcement, then the pieces (DUB-12). `normalize`: Normalize loudness
+    /// (DUB-64).
+    pub fn send_take(&mut self, line: &str, start_ms: u64, wav: Vec<u8>, tries: u32, normalize: bool) -> Vec<Effect> {
         if self.status != PlayerStatus::Joined {
             return vec![];
         }
         let file_id = self.next_file;
         self.next_file += 1;
-        let msg = GameMessage::Take { line: line.to_string(), start_ms, file_id, tries };
+        let msg = GameMessage::Take { line: line.to_string(), start_ms, file_id, tries, normalize };
         let mut fx = vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Message(self.codec.encode(&msg)).encode() })];
         fx.extend(letsdubit_protocol::chunk::split(file_id, &wav).into_iter().map(|c| Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Chunk(c).encode() })));
         fx
@@ -222,6 +227,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             roles: self.roles.clone(),
             clips: self.saved.iter().map(|(k, v)| (k.clone(), v.len() as u32)).collect(),
             recording: self.recording,
+            cancelled: self.cancelled,
             result: self.result.map(|(_, got, of)| (got, of)),
             project: self.project.clone(),
             rename_error: self.rename_error,
@@ -375,7 +381,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
             (PlayerStatus::Joined, RelayFrame::Deliver { from: HOST, payload }) => {
                 match Payload::decode(&payload) {
                     Ok(Payload::Message(bytes)) => match self.codec.decode(&bytes) {
-                        Some(GameMessage::LobbyState { host_name, project, players, roles, recording }) => {
+                        Some(GameMessage::LobbyState { host_name, project, players, roles, recording, cancelled }) => {
                             self.host_name = Some(host_name);
                             self.project = project;
                             self.people = players;
@@ -388,6 +394,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                                 }
                             }
                             self.recording = recording;
+                            self.cancelled = cancelled;
                         }
                         Some(GameMessage::Clip { line, character, lead_ms, file_id }) => {
                             self.incoming.insert(file_id, Incoming::Clip { line, character, lead_ms, pieces: None });

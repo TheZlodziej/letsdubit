@@ -2,7 +2,6 @@
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Notices, SavedTo } from "../../components/Notices";
 import { CastTakes } from "../../components/CastTakes";
-import { Icon } from "../../components/Icon";
 import { useEffect, useState } from "react";
 import type { ExportInfo, ExportPort, ExportStep, PickerPort, Role } from "../../ports";
 
@@ -17,7 +16,6 @@ export function size(bytes: number): string {
 }
 
 type Part = "video" | "subtitles" | "voices" | "original";
-const ALL: Record<Part, boolean> = { video: true, subtitles: true, voices: true, original: true };
 /** The slider goes this far down; one more step mutes. */
 const MAX_DUCK = 40;
 /** What a first export says while it gets the voices ready (DUB-56). */
@@ -72,15 +70,13 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
   const [percent, setPercent] = useState<number | null>(null);
   // What a first export does before it mixes (DUB-56).
   const [step, setStep] = useState<{ name: Exclude<ExportStep, "mix">; percent: number } | null>(null);
-  // The characters left out of the dubbed video (Jakub, 20 Dec 14:34: "mute only certain voices").
-  const [muted, setMuted] = useState<string[]>([]);
   const [saved, setSaved] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let live = true;
-    exporter.info(project).then((i) => { if (live) { setInfo(i); setFolder(i.folder); setMuted(i.characters.filter((c) => c.muted).map((c) => c.id)); } }, (e) => live && setError(String(e)));
+    exporter.info(project).then((i) => { if (live) { setInfo(i); setFolder(i.folder); } }, (e) => live && setError(String(e)));
     return () => { live = false; };
   }, [exporter, project]);
 
@@ -97,7 +93,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
   const go = async (replace?: string) => {
     setError(""); setSaved(null); setSent(false); setPreview(null); setPercent(0); setStep(null);
     try {
-      const made = await exporter.run(project, { ...on, duckDb: Math.min(duck, MAX_DUCK), muteOriginal: mute, muted, folder, ...(replace ? { replace } : {}) },
+      const made = await exporter.run(project, { ...on, duckDb: Math.min(duck, MAX_DUCK), muteOriginal: mute, muted: [], folder, ...(replace ? { replace } : {}) },
         (p) => { setStep(null); setPercent(p); }, (name, p) => setStep(name === "mix" ? null : { name, percent: p }));
       setSaved(made);
       setSavedIn(folder);
@@ -131,7 +127,9 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
               <span className="mono lbl" style={{ textAlign: "right" }}>{info ? size(info.sizes[k]) : ""}</span>
             </label>
           ))}
-          <div className="phd" style={{ marginTop: 12 }}><span>Mix</span></div>
+          {/* Mix is only the level slider: once the voices are split there's nothing to set, and no Mute per character
+              (Jakub, 20 Dec 23:11: "just remvoe this"; 21 Dec 00:04: "I asked you to remove this"). */}
+          {info && !info.split && <div className="phd" style={{ marginTop: 12 }}><span>Mix</span></div>}
           {/* Once the voices are split from the music nothing is turned down under the takes (DUB-56). */}
           {info && !info.split && (
             <div className="export-mix">
@@ -141,24 +139,15 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
             </div>
           )}
           {info && !info.split && <p className="lbl" style={{ margin: 0, padding: "8px 12px" }}>Download the models in Settings to keep voices that talk over each other apart.</p>}
-          {info?.characters.map((c) => {
-            const off = muted.includes(c.id);
-            return (
-              <div key={c.id} className="export-voice" data-muted={off || undefined}>
-                <span>{c.name}</span>
-                <button type="button" className="tp" aria-label={off ? "Unmute" : "Mute"} title={off ? "Unmute" : "Mute"} aria-pressed={off} disabled={busy}
-                  onClick={() => setMuted(off ? muted.filter((id) => id !== c.id) : [...muted, c.id])}><Icon name={off ? "mute" : "volume"} size={16} /></button>
-              </div>
-            );
-          })}
           <div className="phd" style={{ marginTop: 12 }}><span>Destination</span></div>
           <div style={{ display: "flex", gap: 6, padding: "10px 12px" }}>
             <input className="fld mono" aria-label="Export folder" readOnly value={folder} />
             {picker && <button type="button" className="btn" disabled={busy} onClick={() => void change()}>Change</button>}
           </div>
           <div className="phd" style={{ marginTop: 12 }}><span>Files</span><span className="lbl mono files-total" style={{ fontWeight: 400 }}>{size(total)}</span></div>
-          {/* Room for every file, so ticking boxes doesn't move the panel (Jakub, 18 Dec 03:56). */}
-          <pre aria-label="Files" style={{ minHeight: info ? `${tree(info, ALL).split("\n").length}lh` : undefined }}>{info ? tree(info, on) : ""}</pre>
+          {/* Files takes the room the rest leaves and is the only part that scrolls, so ticking boxes doesn't move the panel
+              (Jakub, 18 Dec 03:56) and the panel never scrolls (21 Dec 00:18). */}
+          <pre aria-label="Files">{info ? tree(info, on) : ""}</pre>
           {cast && cast.length > 0 && <CastTakes roles={cast} />}
         </aside>
       </div>

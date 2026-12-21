@@ -8,7 +8,7 @@ mod project_files;
 pub use clips::{ClipFolder, ResultFolder};
 pub use moving::{move_projects, Moved};
 
-use letsdubit_core::original::{BACKGROUND_FILE, SPEECH_FILE, TAKES_DIR, VOICES16_FILE, VOICES_FILE};
+use letsdubit_core::original::{BACKGROUND_FILE, SOUND16_FILE, SPEECH_FILE, TAKES_DIR, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::{ProjectStore, TakeStore};
 use letsdubit_core::take::{Take, Takes};
 use letsdubit_core::clip::Clip;
@@ -205,6 +205,17 @@ struct StoredTake {
     kept: bool,
     line_start_ms: u64,
     line_end_ms: u64,
+    /// Takes saved before DUB-64 have none: they're as recorded.
+    #[serde(default)]
+    normalized: bool,
+}
+
+/// Writes the file under another name first, so it is never left half written.
+fn write_whole(to: &Path, bytes: &[u8]) -> io::Result<()> {
+    std::fs::create_dir_all(to.parent().unwrap())?;
+    let tmp = to.with_extension("wav.tmp");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(tmp, to)
 }
 
 /// Never let an id walk out of its folder.
@@ -220,6 +231,11 @@ impl ProjectFolder {
     pub fn take_path(&self, project: &str, line: &str) -> io::Result<PathBuf> {
         Ok(self.dir(safe(project)?).join("takes").join(format!("{}.wav", safe(line)?)))
     }
+
+    /// The recording as it was made, before its loudness was matched (DUB-64).
+    fn raw_take_path(&self, project: &str, line: &str) -> io::Result<PathBuf> {
+        Ok(self.dir(safe(project)?).join("takes").join("raw").join(format!("{}.wav", safe(line)?)))
+    }
 }
 
 impl TakeStore for ProjectFolder {
@@ -231,7 +247,7 @@ impl TakeStore for ProjectFolder {
         };
         let s: StoredTakes = serde_json::from_str(&text).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         Ok(Takes {
-            takes: s.takes.into_iter().map(|t| Take { line: t.line, start_ms: t.start_ms, length_ms: t.length_ms, offset_ms: t.offset_ms, kept: t.kept, line_start_ms: t.line_start_ms, line_end_ms: t.line_end_ms }).collect(),
+            takes: s.takes.into_iter().map(|t| Take { line: t.line, start_ms: t.start_ms, length_ms: t.length_ms, offset_ms: t.offset_ms, kept: t.kept, line_start_ms: t.line_start_ms, line_end_ms: t.line_end_ms, normalized: t.normalized }).collect(),
             later: s.later,
         })
     }
@@ -239,7 +255,7 @@ impl TakeStore for ProjectFolder {
     fn save_takes(&self, project: &str, takes: &Takes) -> io::Result<()> {
         let s = StoredTakes {
             version: 1,
-            takes: takes.takes.iter().map(|t| StoredTake { line: t.line.clone(), start_ms: t.start_ms, length_ms: t.length_ms, offset_ms: t.offset_ms, kept: t.kept, line_start_ms: t.line_start_ms, line_end_ms: t.line_end_ms }).collect(),
+            takes: takes.takes.iter().map(|t| StoredTake { line: t.line.clone(), start_ms: t.start_ms, length_ms: t.length_ms, offset_ms: t.offset_ms, kept: t.kept, line_start_ms: t.line_start_ms, line_end_ms: t.line_end_ms, normalized: t.normalized }).collect(),
             later: takes.later.clone(),
         };
         let dir = self.dir(safe(project)?);
@@ -250,18 +266,28 @@ impl TakeStore for ProjectFolder {
     }
 
     fn write_take_audio(&self, project: &str, line: &str, wav: &[u8]) -> io::Result<()> {
-        let to = self.take_path(project, line)?;
-        std::fs::create_dir_all(to.parent().unwrap())?;
-        let tmp = to.with_extension("wav.tmp");
-        std::fs::write(&tmp, wav)?;
-        std::fs::rename(tmp, to)
+        write_whole(&self.take_path(project, line)?, wav)
+    }
+
+    fn write_raw_take_audio(&self, project: &str, line: &str, wav: &[u8]) -> io::Result<()> {
+        write_whole(&self.raw_take_path(project, line)?, wav)
+    }
+
+    fn read_raw_take_audio(&self, project: &str, line: &str) -> io::Result<Vec<u8>> {
+        match std::fs::read(self.raw_take_path(project, line)?) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => std::fs::read(self.take_path(project, line)?),
+            r => r,
+        }
     }
 
     fn remove_take_audio(&self, project: &str, line: &str) -> io::Result<()> {
-        match std::fs::remove_file(self.take_path(project, line)?) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-            r => r,
+        for path in [self.take_path(project, line)?, self.raw_take_path(project, line)?] {
+            match std::fs::remove_file(path) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                r => r?,
+            }
         }
+        Ok(())
     }
 }
 
@@ -367,8 +393,9 @@ impl ProjectStore for ProjectFolder {
 
     fn swap_proxy(&self, id: &str, made: &Path) -> io::Result<()> {
         std::fs::rename(made, self.proxy_path(id))?;
-        // And what was made from its sound (DUB-56): the split, where the lines were spoken, the original takes.
-        for name in ["picture.jpg", "waveform.bin", VOICES_FILE, BACKGROUND_FILE, VOICES16_FILE, SPEECH_FILE] {
+        // And what was made from its sound (DUB-56): the split, where the lines were spoken, the original takes, and
+        // the sound the lines were found in, which takes match the loudness of (DUB-64).
+        for name in ["picture.jpg", "waveform.bin", VOICES_FILE, BACKGROUND_FILE, VOICES16_FILE, SPEECH_FILE, SOUND16_FILE] {
             let _ = std::fs::remove_file(self.cache_path(id, name));
         }
         let _ = std::fs::remove_dir_all(self.cache_path(id, TAKES_DIR));
@@ -526,7 +553,7 @@ mod tests {
         let store = ProjectFolder::new(&root);
         assert_eq!(store.load_takes("p1").unwrap(), Takes::default(), "no takes.json is no takes");
         let t = Takes {
-            takes: vec![Take { line: "l".into(), start_ms: 10_000, length_ms: 3_000, offset_ms: -100, kept: true, line_start_ms: 10_000, line_end_ms: 12_000 }],
+            takes: vec![Take { line: "l".into(), start_ms: 10_000, length_ms: 3_000, offset_ms: -100, kept: true, line_start_ms: 10_000, line_end_ms: 12_000, normalized: true }],
             later: vec!["m".into()],
         };
         store.save_takes("p1", &t).unwrap();
@@ -540,6 +567,22 @@ mod tests {
         assert!(!root.join("p1").join("takes").join("l.wav").exists());
         store.remove_take_audio("p1", "l").unwrap();
         assert!(store.write_take_audio("p1", "../x", b"RIFF").is_err(), "a line id never leaves the takes folder");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// DUB-64: the recording as it was made is kept beside the one played, for Normalize loudness to go off again.
+    #[test]
+    fn keeps_each_recording_as_it_was_made_too() {
+        let root = scratch("raw-takes");
+        let store = ProjectFolder::new(&root);
+        store.write_take_audio("p1", "l", b"RIFF-old").unwrap();
+        assert_eq!(store.read_raw_take_audio("p1", "l").unwrap(), b"RIFF-old", "a take from before has only the one played");
+        store.write_raw_take_audio("p1", "l", b"RIFF-raw").unwrap();
+        store.write_take_audio("p1", "l", b"RIFF-loud").unwrap();
+        assert_eq!(store.read_raw_take_audio("p1", "l").unwrap(), b"RIFF-raw");
+        assert_eq!(std::fs::read(root.join("p1").join("takes").join("l.wav")).unwrap(), b"RIFF-loud");
+        store.remove_take_audio("p1", "l").unwrap();
+        assert!(store.read_raw_take_audio("p1", "l").is_err(), "both go");
         let _ = std::fs::remove_dir_all(root);
     }
 

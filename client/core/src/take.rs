@@ -19,6 +19,8 @@ pub struct Take {
     /// The line's times when it was recorded, to notice when it moves.
     pub line_start_ms: u64,
     pub line_end_ms: u64,
+    /// Turned up or down to the loudness of the voice it replaces (DUB-64: Normalize loudness).
+    pub normalized: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -114,17 +116,42 @@ pub fn line_takes(store: &impl TakeStore, project: &str, script: &Script) -> io:
     Ok(view(&load(store, project, script)?, script))
 }
 
-/// Saves a new recording for the line in place of its old one, not kept yet.
-pub fn save_take(store: &impl TakeStore, project: &str, script: &Script, line: &str, start_ms: u64, samples: &[f32], rate: u32) -> Result<Vec<LineTake>, TakeError> {
+/// Saves a new recording for the line in place of its old one, not kept yet. With `normalize` and `level`, how loud
+/// the line's original voice is (`original::loudness`), the take is turned up or down to it (DUB-64); the recording
+/// as it was made is kept too, for Normalize loudness to be turned off again.
+#[allow(clippy::too_many_arguments)]
+pub fn save_take(store: &impl TakeStore, project: &str, script: &Script, line: &str, start_ms: u64, samples: &[f32], rate: u32, level: Option<f32>, normalize: bool) -> Result<Vec<LineTake>, TakeError> {
     let l = script.lines.iter().find(|l| l.id == line).ok_or(TakeError::NoSuchLine)?;
     let mut takes = load(store, project, script)?;
-    store.write_take_audio(project, line, &crate::wav::encode_mono16(samples, rate))?;
+    let raw = crate::wav::encode_mono16(samples, rate);
+    store.write_raw_take_audio(project, line, &raw)?;
+    let normalized = normalize && level.is_some();
+    match level.filter(|_| normalize) {
+        Some(target) => store.write_take_audio(project, line, &crate::wav::encode_mono16(&crate::level::matched(samples, rate, target), rate))?,
+        None => store.write_take_audio(project, line, &raw)?,
+    }
     let length_ms = if rate == 0 { 0 } else { samples.len() as u64 * 1000 / rate as u64 };
-    let take = Take { line: line.into(), start_ms, length_ms, offset_ms: 0, kept: false, line_start_ms: l.start_ms, line_end_ms: l.end_ms };
+    let take = Take { line: line.into(), start_ms, length_ms, offset_ms: 0, kept: false, line_start_ms: l.start_ms, line_end_ms: l.end_ms, normalized };
     match takes.takes.iter_mut().find(|t| t.line == line) {
         Some(t) => *t = take,
         None => takes.takes.push(take),
     }
+    store.save_takes(project, &takes)?;
+    Ok(view(&takes, script))
+}
+
+/// Turns Normalize loudness on or off for the line's take (DUB-64): the take is made again from the recording as it
+/// was made, turned to `level` when on. On with nothing to go by (no `level`) leaves it as recorded.
+pub fn normalize_take(store: &impl TakeStore, project: &str, script: &Script, line: &str, on: bool, level: Option<f32>) -> Result<Vec<LineTake>, TakeError> {
+    let mut takes = load(store, project, script)?;
+    let t = takes.takes.iter_mut().find(|t| t.line == line).ok_or(TakeError::NoTake)?;
+    let (samples, rate) = crate::wav::mono16(&store.read_raw_take_audio(project, line)?)?;
+    let samples = match level.filter(|_| on) {
+        Some(target) => crate::level::matched(&samples, rate, target),
+        None => samples,
+    };
+    store.write_take_audio(project, line, &crate::wav::encode_mono16(&samples, rate))?;
+    t.normalized = on && level.is_some();
     store.save_takes(project, &takes)?;
     Ok(view(&takes, script))
 }
