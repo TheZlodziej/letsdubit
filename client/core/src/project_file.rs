@@ -12,9 +12,9 @@ pub const EXTENSION: &str = "dubit";
 
 /// Whether a file of the project's folder (relative, `/` between folders) goes in its project
 /// file. What the app makes again when it's needed (picture, waveform) and what is half
-/// written stays out.
+/// written stays out. The split sound and the original takes (DUB-56) go in: they take long to make.
 pub fn packed(name: &str) -> bool {
-    !matches!(name, "picture.jpg" | "waveform.bin") && name != DOWNLOAD_FILE && !name.ends_with(".tmp")
+    !matches!(name, "picture.jpg" | "waveform.bin") && name != DOWNLOAD_FILE && !name.ends_with(".tmp") && !name.ends_with(".part.wav")
 }
 
 /// The file name a project is exported as: its name with what Windows, macOS or Linux

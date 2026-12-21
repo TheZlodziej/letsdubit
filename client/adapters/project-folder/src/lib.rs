@@ -8,6 +8,7 @@ mod project_files;
 pub use clips::{ClipFolder, ResultFolder};
 pub use moving::{move_projects, Moved};
 
+use letsdubit_core::original::{BACKGROUND_FILE, SOUND16_FILE, SPEECH_FILE, TAKES_DIR, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::{ProjectStore, TakeStore};
 use letsdubit_core::take::{Take, Takes};
 use letsdubit_core::clip::Clip;
@@ -104,6 +105,9 @@ struct Stored {
     /// The id of the project it was first exported from, once imported (DUB-52).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     origin: Option<String>,
+    /// The characters left out of the dubbed video (DUB-56).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    muted: Vec<String>,
 }
 
 impl Stored {
@@ -112,7 +116,7 @@ impl Stored {
         let video = if self.video.as_os_str().is_empty() { PathBuf::new() } else { dir.join(&self.video) };
         Project { id: self.id, name: self.name, source: self.source, video, length_ms: self.length_ms, edited_ms: self.edited_ms, state: state_from(&self.state),
             link: self.link.map(|l| Link { url: l.url, from_ms: l.from_ms, to_ms: l.to_ms, max_height: l.max_height }),
-            clip: self.clip.map(|c| Clip { source_ms: c.source_ms, parts: c.parts.into_iter().map(|[a, b]| (a, b)).collect() }), origin: self.origin }
+            clip: self.clip.map(|c| Clip { source_ms: c.source_ms, parts: c.parts.into_iter().map(|[a, b]| (a, b)).collect() }), origin: self.origin, muted: self.muted }
     }
 }
 
@@ -201,6 +205,17 @@ struct StoredTake {
     kept: bool,
     line_start_ms: u64,
     line_end_ms: u64,
+    /// Takes saved before DUB-64 have none: they're as recorded.
+    #[serde(default)]
+    normalized: bool,
+}
+
+/// Writes the file under another name first, so it is never left half written.
+fn write_whole(to: &Path, bytes: &[u8]) -> io::Result<()> {
+    std::fs::create_dir_all(to.parent().unwrap())?;
+    let tmp = to.with_extension("wav.tmp");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(tmp, to)
 }
 
 /// Never let an id walk out of its folder.
@@ -216,6 +231,11 @@ impl ProjectFolder {
     pub fn take_path(&self, project: &str, line: &str) -> io::Result<PathBuf> {
         Ok(self.dir(safe(project)?).join("takes").join(format!("{}.wav", safe(line)?)))
     }
+
+    /// The recording as it was made, before its loudness was matched (DUB-64).
+    fn raw_take_path(&self, project: &str, line: &str) -> io::Result<PathBuf> {
+        Ok(self.dir(safe(project)?).join("takes").join("raw").join(format!("{}.wav", safe(line)?)))
+    }
 }
 
 impl TakeStore for ProjectFolder {
@@ -227,7 +247,7 @@ impl TakeStore for ProjectFolder {
         };
         let s: StoredTakes = serde_json::from_str(&text).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         Ok(Takes {
-            takes: s.takes.into_iter().map(|t| Take { line: t.line, start_ms: t.start_ms, length_ms: t.length_ms, offset_ms: t.offset_ms, kept: t.kept, line_start_ms: t.line_start_ms, line_end_ms: t.line_end_ms }).collect(),
+            takes: s.takes.into_iter().map(|t| Take { line: t.line, start_ms: t.start_ms, length_ms: t.length_ms, offset_ms: t.offset_ms, kept: t.kept, line_start_ms: t.line_start_ms, line_end_ms: t.line_end_ms, normalized: t.normalized }).collect(),
             later: s.later,
         })
     }
@@ -235,7 +255,7 @@ impl TakeStore for ProjectFolder {
     fn save_takes(&self, project: &str, takes: &Takes) -> io::Result<()> {
         let s = StoredTakes {
             version: 1,
-            takes: takes.takes.iter().map(|t| StoredTake { line: t.line.clone(), start_ms: t.start_ms, length_ms: t.length_ms, offset_ms: t.offset_ms, kept: t.kept, line_start_ms: t.line_start_ms, line_end_ms: t.line_end_ms }).collect(),
+            takes: takes.takes.iter().map(|t| StoredTake { line: t.line.clone(), start_ms: t.start_ms, length_ms: t.length_ms, offset_ms: t.offset_ms, kept: t.kept, line_start_ms: t.line_start_ms, line_end_ms: t.line_end_ms, normalized: t.normalized }).collect(),
             later: takes.later.clone(),
         };
         let dir = self.dir(safe(project)?);
@@ -246,18 +266,28 @@ impl TakeStore for ProjectFolder {
     }
 
     fn write_take_audio(&self, project: &str, line: &str, wav: &[u8]) -> io::Result<()> {
-        let to = self.take_path(project, line)?;
-        std::fs::create_dir_all(to.parent().unwrap())?;
-        let tmp = to.with_extension("wav.tmp");
-        std::fs::write(&tmp, wav)?;
-        std::fs::rename(tmp, to)
+        write_whole(&self.take_path(project, line)?, wav)
+    }
+
+    fn write_raw_take_audio(&self, project: &str, line: &str, wav: &[u8]) -> io::Result<()> {
+        write_whole(&self.raw_take_path(project, line)?, wav)
+    }
+
+    fn read_raw_take_audio(&self, project: &str, line: &str) -> io::Result<Vec<u8>> {
+        match std::fs::read(self.raw_take_path(project, line)?) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => std::fs::read(self.take_path(project, line)?),
+            r => r,
+        }
     }
 
     fn remove_take_audio(&self, project: &str, line: &str) -> io::Result<()> {
-        match std::fs::remove_file(self.take_path(project, line)?) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-            r => r,
+        for path in [self.take_path(project, line)?, self.raw_take_path(project, line)?] {
+            match std::fs::remove_file(path) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                r => r?,
+            }
         }
+        Ok(())
     }
 }
 
@@ -329,6 +359,7 @@ impl ProjectStore for ProjectFolder {
             link: p.link.as_ref().map(|l| StoredLink { url: l.url.clone(), from_ms: l.from_ms, to_ms: l.to_ms, max_height: l.max_height }),
             clip: p.clip.as_ref().map(|c| StoredClip { source_ms: c.source_ms, parts: c.parts.iter().map(|&(a, b)| [a, b]).collect() }),
             origin: p.origin.clone(),
+            muted: p.muted.clone(),
         };
         let text = serde_json::to_string_pretty(&s).map_err(io::Error::other)?;
         // Write then rename, so a crash never leaves half a file.
@@ -362,9 +393,12 @@ impl ProjectStore for ProjectFolder {
 
     fn swap_proxy(&self, id: &str, made: &Path) -> io::Result<()> {
         std::fs::rename(made, self.proxy_path(id))?;
-        for name in ["picture.jpg", "waveform.bin"] {
+        // And what was made from its sound (DUB-56): the split, where the lines were spoken, the original takes, and
+        // the sound the lines were found in, which takes match the loudness of (DUB-64).
+        for name in ["picture.jpg", "waveform.bin", VOICES_FILE, BACKGROUND_FILE, VOICES16_FILE, SPEECH_FILE, SOUND16_FILE] {
             let _ = std::fs::remove_file(self.cache_path(id, name));
         }
+        let _ = std::fs::remove_dir_all(self.cache_path(id, TAKES_DIR));
         Ok(())
     }
 
@@ -410,7 +444,7 @@ mod tests {
         std::fs::write(&src, b"video").unwrap();
         let video = store.copy_in("p1", &src).unwrap();
         assert_eq!(video, root.join("p1").join("original.mkv"));
-        let p = Project { id: "p1".into(), name: "Zoë".into(), source: src, video, length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None, origin: None };
+        let p = Project { id: "p1".into(), name: "Zoë".into(), source: src, video, length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![] };
         store.save(&p).unwrap();
         assert_eq!(store.list().unwrap(), vec![p.clone()]);
         let json = std::fs::read_to_string(root.join("p1").join("letsdubit.json")).unwrap();
@@ -427,7 +461,7 @@ mod tests {
     fn a_project_saved_under_the_old_name_is_listed_and_its_file_renamed() {
         let root = scratch("old");
         let store = ProjectFolder::new(&root);
-        let p = Project { id: "p3".into(), name: "Old".into(), source: PathBuf::new(), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Ready, link: None, clip: None, origin: None };
+        let p = Project { id: "p3".into(), name: "Old".into(), source: PathBuf::new(), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![] };
         store.save(&p).unwrap();
         std::fs::rename(root.join("p3").join(FILE), root.join("p3").join(OLD_FILE)).unwrap();
         assert_eq!(store.list().unwrap(), vec![p]);
@@ -441,7 +475,7 @@ mod tests {
         let root = scratch("link");
         let store = ProjectFolder::new(&root);
         let link = Link { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), from_ms: Some(1000), to_ms: None, max_height: Some(480) };
-        let p = Project { id: "p2".into(), name: "Clip".into(), source: store.cache_path("p2", "download.mp4"), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Downloading, link: Some(link), clip: None, origin: None };
+        let p = Project { id: "p2".into(), name: "Clip".into(), source: store.cache_path("p2", "download.mp4"), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Downloading, link: Some(link), clip: None, origin: None, muted: vec![] };
         store.save(&p).unwrap();
         assert_eq!(store.list().unwrap(), vec![p]);
         let json = std::fs::read_to_string(root.join("p2").join("letsdubit.json")).unwrap();
@@ -450,11 +484,47 @@ mod tests {
     }
 
     #[test]
+    fn muted_characters_are_kept_with_the_project() {
+        let root = scratch("muted");
+        let store = ProjectFolder::new(&root);
+        let mut p = Project { id: "p4".into(), name: "Quiet".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: Some(30_000), edited_ms: 1, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec!["v2".into()] };
+        store.save(&p).unwrap();
+        assert_eq!(store.list().unwrap(), vec![p.clone()]);
+        p.muted.clear();
+        store.save(&p).unwrap();
+        assert!(!std::fs::read_to_string(root.join("p4").join("letsdubit.json")).unwrap().contains("muted"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// DUB-56: the split sound and the speech spans belong to the old cut.
+    #[test]
+    fn a_new_playback_copy_drops_what_was_made_from_the_old_sound() {
+        let root = scratch("swap-sound");
+        let store = ProjectFolder::new(&root);
+        let dir = root.join("p5");
+        std::fs::create_dir_all(&dir).unwrap();
+        let made = ["picture.jpg", "waveform.bin", "voices.wav", "background.wav", "voices16.wav", "speech.txt"];
+        for f in made.iter().chain(&["proxy.new.mp4", "script.json"]) {
+            std::fs::write(dir.join(f), b"x").unwrap();
+        }
+        std::fs::create_dir_all(dir.join("original")).unwrap();
+        std::fs::write(dir.join("original").join("001.wav"), b"x").unwrap();
+        std::fs::create_dir_all(dir.join("takes")).unwrap();
+        store.swap_proxy("p5", &dir.join("proxy.new.mp4")).unwrap();
+        assert!(!dir.join("original").exists() && dir.join("takes").exists(), "the original takes go, the recorded ones stay");
+        for f in made {
+            assert!(!dir.join(f).exists(), "{f}");
+        }
+        assert!(dir.join("proxy.mp4").exists() && dir.join("script.json").exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn a_cut_project_keeps_its_parts() {
         let root = scratch("clip");
         let store = ProjectFolder::new(&root);
         let clip = Clip { source_ms: 60_000, parts: vec![(0, 5_000), (15_000, 40_000)] };
-        let p = Project { id: "p3".into(), name: "Cut".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: Some(30_000), edited_ms: 1, state: ProjectState::Ready, link: None, clip: Some(clip), origin: None };
+        let p = Project { id: "p3".into(), name: "Cut".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: Some(30_000), edited_ms: 1, state: ProjectState::Ready, link: None, clip: Some(clip), origin: None, muted: vec![] };
         store.save(&p).unwrap();
         assert_eq!(store.list().unwrap(), vec![p]);
         let _ = std::fs::remove_dir_all(root);
@@ -483,7 +553,7 @@ mod tests {
         let store = ProjectFolder::new(&root);
         assert_eq!(store.load_takes("p1").unwrap(), Takes::default(), "no takes.json is no takes");
         let t = Takes {
-            takes: vec![Take { line: "l".into(), start_ms: 10_000, length_ms: 3_000, offset_ms: -100, kept: true, line_start_ms: 10_000, line_end_ms: 12_000 }],
+            takes: vec![Take { line: "l".into(), start_ms: 10_000, length_ms: 3_000, offset_ms: -100, kept: true, line_start_ms: 10_000, line_end_ms: 12_000, normalized: true }],
             later: vec!["m".into()],
         };
         store.save_takes("p1", &t).unwrap();
@@ -497,6 +567,22 @@ mod tests {
         assert!(!root.join("p1").join("takes").join("l.wav").exists());
         store.remove_take_audio("p1", "l").unwrap();
         assert!(store.write_take_audio("p1", "../x", b"RIFF").is_err(), "a line id never leaves the takes folder");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// DUB-64: the recording as it was made is kept beside the one played, for Normalize loudness to go off again.
+    #[test]
+    fn keeps_each_recording_as_it_was_made_too() {
+        let root = scratch("raw-takes");
+        let store = ProjectFolder::new(&root);
+        store.write_take_audio("p1", "l", b"RIFF-old").unwrap();
+        assert_eq!(store.read_raw_take_audio("p1", "l").unwrap(), b"RIFF-old", "a take from before has only the one played");
+        store.write_raw_take_audio("p1", "l", b"RIFF-raw").unwrap();
+        store.write_take_audio("p1", "l", b"RIFF-loud").unwrap();
+        assert_eq!(store.read_raw_take_audio("p1", "l").unwrap(), b"RIFF-raw");
+        assert_eq!(std::fs::read(root.join("p1").join("takes").join("l.wav")).unwrap(), b"RIFF-loud");
+        store.remove_take_audio("p1", "l").unwrap();
+        assert!(store.read_raw_take_audio("p1", "l").is_err(), "both go");
         let _ = std::fs::remove_dir_all(root);
     }
 

@@ -283,7 +283,7 @@ describe("Leaving Record (DUB-26)", () => {
     await screen.findByRole("heading", { level: 1, name: "Projects" });
   });
 
-  it("hosting: leaving the recording asks, then ends it for everyone", async () => {
+  it("hosting: leaving the recording asks, then cancels the game for everyone", async () => {
     const d = hostingDesktop(JAKUB, "online");
     d.projects.rows = [PILOT];
     d.projects.scripts.p = SCRIPT;
@@ -300,10 +300,12 @@ describe("Leaving Record (DUB-26)", () => {
     fireEvent.click(go);
     await screen.findByRole("row", { name: /Vela/ });
     fireEvent.click(screen.getByRole("link", { name: "Projects" }));
-    const ask = screen.getByRole("alertdialog", { name: "End the recording?" });
-    expect(ask.textContent).toContain("Recording ends for everyone in the party.");
-    fireEvent.click(within(ask).getByRole("button", { name: "End the recording" }));
-    await waitFor(() => expect(d.host.recordingEnds).toBe(1));
+    // DUB-62: it's a cancel, not an end; the players go back to the lobby, not to Result.
+    const ask = screen.getByRole("alertdialog", { name: "Cancel the game?" });
+    expect(ask.textContent).toContain("The takes so far are lost, and Ola go back to the lobby.");
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel the game" }));
+    await waitFor(() => expect(d.host.cancels).toBe(1));
+    expect(d.host.recordingEnds).toBe(0);
     await screen.findByRole("heading", { level: 1, name: "Projects" });
   });
 

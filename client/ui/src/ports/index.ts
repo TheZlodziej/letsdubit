@@ -92,6 +92,8 @@ export interface HostPort {
   startRecording?(): Promise<void>;
   /** Recording ends for everyone: the host left Record (DUB-26). */
   endRecording?(): Promise<void>;
+  /** The host left the game before its end: recording stops and everyone goes back to the lobby (DUB-62). */
+  cancelGame?(): Promise<void>;
   /** Leaves the party; nobody was in it (DUB-25). */
   leave?(): Promise<void>;
   /** A new name in the party and for the next one (DUB-36). */
@@ -141,6 +143,8 @@ export interface PlayerView {
   clips?: { character: string; count: number }[];
   /** The host started recording (DUB-12). */
   recording?: boolean;
+  /** The host cancelled the last game: back to the lobby, no Result (DUB-62). */
+  cancelled?: boolean;
   /** The dubbed video on its way: pieces in, of how many (DUB-14). */
   result?: { got: number; of: number } | null;
   /** The host's project, "" until one is picked; a new name the server refused (DUB-36). */
@@ -166,7 +170,8 @@ export interface PlayerPort {
   /** The clips the host sent this party (DUB-10). */
   clips?(): Promise<ClipFile[]>;
   /** Sends a kept take to the host; it starts at `startMs` in the video (DUB-12). */
-  sendTake?(line: string, startMs: number, recording: Recording, tries?: number): Promise<void>;
+  /** `normalize` (on unless false): the host turns it to the loudness of the voice it replaces (DUB-64). */
+  sendTake?(line: string, startMs: number, recording: Recording, tries?: number, normalize?: boolean): Promise<void>;
   /** The dubbed video the host sent, once it is all in (DUB-14). */
   result?(): Promise<ResultFiles | null>;
   /** Saves a copy of the zip where the player keeps videos; answers with the file. */
@@ -340,6 +345,18 @@ export interface ProjectsPort {
   script(id: string): Promise<Script>;
   /** Checks and saves them; rejects with a message to show. Resolves with the script as saved (lines sorted). */
   saveScript(id: string, script: Script): Promise<Script>;
+  /** Each line's own voice from the original (DUB-57); empty when the project has none (no voice split files). */
+  originals?(id: string): Promise<OriginalVoice[]>;
+  /** The sound without one character's voice (the music and everyone else), as a URL to play while dubbing them
+   *  (Jakub, 20 Dec 23:11); null until the project's voices are made. */
+  without?(id: string, character: string): Promise<string | null>;
+  /** Called each time the project's original takes have been made again (after a Save or a cut), or that failed. */
+  onOriginals?(id: string, listener: () => void): () => void;
+  /** How far making them again has got, while it runs (Jakub, 20 Dec 22:36: "some progress when the voices are being done"). */
+  onVoicesProgress?(id: string, listener: (percent: number, step: VoicesStep) => void): () => void;
+  /** Brings a project made by an older version up to date (DUB-56: splits its voices and saves each one in it).
+   *  `progress` is only called when there is something to do; resolves at once otherwise. */
+  upgrade?(id: string, progress: (percent: number, step?: VoicesStep) => void): Promise<void>;
   /** Progress and finished rows. */
   subscribe(listener: (p: Project) => void): () => void;
   folder(): Promise<string>;
@@ -347,6 +364,29 @@ export interface ProjectsPort {
   /** Moves the projects to another folder and uses it. On a rejection (with a message to show) nothing has changed.
    *  `left`: the projects are moved, but some old files couldn't be deleted. */
   moveFolder(path: string, progress: (percent: number) => void): Promise<{ left: boolean }>;
+}
+
+/** A line's own voice, kept in the project as a take (DUB-56), as the editor shows and plays it (DUB-57). */
+export interface OriginalVoice {
+  line: string;
+  /** The character it was made for ("" for an unassigned line). */
+  character: string;
+  /** Where in the video it was cut from. */
+  fromMs: number;
+  toMs: number;
+  url: string;
+  /** Its loudness, 50 bytes a second. */
+  wave: Uint8Array;
+}
+
+/** What making a project's voices is doing: splitting them from the music, or saving each line's. */
+export type VoicesStep = "split" | "takes";
+
+/** Plays sound files in time with the video (DUB-57: one character's voices alone). */
+export interface SoundPort {
+  /** Plays each clip at its place on the video's clock (`fromMs`), starting from `atMs` now, in place of what played before. */
+  play(clips: { url: string; fromMs: number }[], atMs: number, volume: number): void;
+  stop(): void;
 }
 
 /** A file dragged over the window: "over" while it hovers, then "drop" or "leave". */
@@ -366,7 +406,14 @@ export interface ExportInfo {
   /** Lines without a kept take. */
   originalLines: number;
   sizes: { video: number; subtitles: number; voices: number; original: number };
+  /** Every character, and whether it was left out last time (DUB-56). */
+  characters: { id: string; name: string; muted: boolean }[];
+  /** The original voices are split from the music (the voice split files are here): nothing is turned down. */
+  split: boolean;
 }
+
+/** What a long export is doing before it mixes (DUB-56): splitting the sound, then keeping each line's voice. */
+export type ExportStep = "split" | "voices" | "mix";
 
 export interface ExportOptions {
   /** The last export's folder, which this one replaces (Jakub, 17 Dec 22:14). */
@@ -379,13 +426,15 @@ export interface ExportOptions {
   duckDb: number;
   /** The original voices are silent under the takes (duckDb is ignored). */
   muteOriginal: boolean;
+  /** The characters whose original voice is left out of the dubbed video, by id (DUB-56); their takes stay (DUB-57). */
+  muted: string[];
   folder: string;
 }
 
 export interface ExportPort {
   info(project: string): Promise<ExportInfo>;
   /** Answers with the folder made. */
-  run(project: string, options: ExportOptions, onProgress: (percent: number) => void): Promise<string>;
+  run(project: string, options: ExportOptions, onProgress: (percent: number) => void, onStep?: (step: ExportStep, percent: number) => void): Promise<string>;
   /** Opens the folder in the file manager. */
   show(path: string): void;
   /** The dubbed video in an export folder, as a URL to play, if it has one (DUB-31). */
@@ -409,8 +458,8 @@ export const PROJECT_FILE_EXTENSION = "dubit";
 /** Extensions New project takes (the system picker's filter, and drops). */
 export const VIDEO_EXTENSIONS = ["mp4", "mov", "mkv", "webm", "avi", "m4v"];
 
-/** The steps of Find lines, in order. */
-export type FindStep = "sound" | "words" | "voices" | "group";
+/** The steps of Find lines, in order; the last two save each voice in the project (DUB-56). */
+export type FindStep = "sound" | "words" | "voices" | "group" | "split" | "takes";
 export interface FindHints {
   /** Exactly this many characters; null detects them. */
   characters: number | null;
@@ -419,45 +468,38 @@ export interface FindHints {
   /** Don't find lines: the project starts with none (Jakub, 16 Dec). */
   skip?: boolean;
 }
-/** The lines recognition model, downloaded once (DUB-7). */
-/** A lines recognition model to choose from (Jakub, 16 Dec). */
-export interface SpeechModelInfo {
-  id: string;
-  name: string;
-  about: string;
-  /** Its file's size. */
-  bytes: number;
-  /** Its file is here. */
+
+/** The model files: lines recognition (Whisper Large v3 Turbo with speaker detection) and voice split. There is one
+ *  of each, downloaded and removed together (Jakub, 20 Dec 18:12). */
+export interface SpeechModelState {
+  /** Every file is here: projects can be made. */
   ready: boolean;
-  /** Added from a file. */
-  own: boolean;
+  /** The size of all the files. */
+  bytes: number;
+  /** What is left to download (0 once they're here). */
+  left: number;
+  /** The files not here yet, by their path in the models folder. */
+  missing: string[];
 }
 
-export interface SpeechModelState {
-  /** The chosen model can be used (its files and the voice files are here). */
-  ready: boolean;
-  /** What is left to download, or the whole model once it's here. */
-  bytes: number;
-  /** Null until one is picked or downloaded: none is picked for you. */
-  chosen: string | null;
-  models: SpeechModelInfo[];
+/** How far a download of the models is (0–100): all of it, and each file it's getting, by its path in the models
+ *  folder. The files download at the same time. */
+export interface SpeechDownload {
+  percent: number;
+  files: Record<string, number>;
 }
 
 export interface SpeechPort {
   model(): Promise<SpeechModelState>;
-  /** Makes it the model new projects use; rejects with a message to show. */
-  choose(id: string): Promise<void>;
-  /** Asks for a model file, copies it in and uses it. False when nothing was picked. Rejects with a message to show. */
-  addOwn?(): Promise<boolean>;
-  /** Downloads what `id` (the chosen model) still needs. Rejects with "Stopped" after stop(). While one is running, joins it
+  /** Downloads the files that are missing. Rejects with "Stopped" after stop(). While one is running, joins it
    *  instead of starting another. */
-  download(id: string, progress: (percent: number) => void): Promise<void>;
-  /** The download that is running (started from any screen), or null: its model and percent. */
-  running(): { id: string; percent: number } | null;
+  download(progress: (now: SpeechDownload) => void): Promise<void>;
+  /** The download that is running (started from any screen), or null. */
+  running(): SpeechDownload | null;
   /** Stops the download that is running. */
   stop(): void;
-  /** Removes a downloaded model (it can be downloaded again); rejects with a message to show. */
-  remove(id: string): Promise<void>;
+  /** Removes the downloaded files (they can be downloaded again); rejects with a message to show. */
+  remove(): Promise<void>;
 }
 
 /** todo: nothing yet; recorded: not kept yet; moved: the line's times changed after its take. */
@@ -471,13 +513,18 @@ export interface LineTake {
   startMs: number | null;
   /** How far the host moved the take; positive is later. */
   offsetMs: number;
+  /** Turned up or down to the loudness of the voice it replaces (DUB-64: Normalize loudness). */
+  normalized?: boolean;
 }
 
 /** Takes are kept with the project. Each call answers with every line's take. */
 export interface TakesPort {
   list(project: string): Promise<LineTake[]>;
-  /** A new recording for the line in place of its old one, not kept yet. */
-  save(project: string, line: string, startMs: number, recording: Recording): Promise<LineTake[]>;
+  /** A new recording for the line in place of its old one, not kept yet; `normalize` (on unless false) turns it to
+   *  the loudness of the voice it replaces (DUB-64). */
+  save(project: string, line: string, startMs: number, recording: Recording, normalize?: boolean): Promise<LineTake[]>;
+  /** Normalize loudness on or off for the line's take (DUB-64). */
+  normalize?(project: string, line: string, on: boolean): Promise<LineTake[]>;
   keep(project: string, line: string): Promise<LineTake[]>;
   move(project: string, line: string, offsetMs: number): Promise<LineTake[]>;
   later(project: string, line: string, on: boolean): Promise<LineTake[]>;
@@ -611,6 +658,8 @@ export interface Platform {
   micChoice?: MicChoice;
   relay?: RelayWatch;
   projects?: ProjectsPort;
+  /** Sound in time with the editor's video (DUB-57). */
+  sound?: SoundPort;
   takes?: TakesPort;
   picker?: PickerPort;
   /** Export the dubbed video (DUB-13). */

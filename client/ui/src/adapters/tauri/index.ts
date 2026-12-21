@@ -5,8 +5,9 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
-import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ResultFiles, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort } from "../../ports";
+import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechDownload, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ExportStep, ResultFiles, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort, VoicesStep } from "../../ports";
 import { PROJECT_FILE_EXTENSION, VIDEO_EXTENSIONS } from "../../ports";
+import { webAudioSound } from "../webaudio";
 import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice, browserJoinServer } from "../browser";
 
 /** The Rust side may be older than this UI: fill in fields it does not send. */
@@ -38,6 +39,7 @@ const host: HostPort = {
   setCast: (cast, project) => invoke("host_set_cast", { cast, project: project ?? null }),
   startRecording: () => invoke("host_start_recording"),
   endRecording: () => invoke("host_end_recording"),
+  cancelGame: () => invoke("host_cancel_game"),
   assign: (id, part) => invoke("host_assign", { id, part }),
   subscribe(listener) {
     let stopped = false;
@@ -62,10 +64,10 @@ const player: PlayerPort = {
   },
   saveResult: () => invoke<string>("player_result_save"),
   showFile: (path) => void invoke("export_show", { path }),
-  sendTake: (line, startMs, rec, tries = 1) => {
+  sendTake: (line, startMs, rec, tries = 1, normalize = true) => {
     const s = rec.samples;
     const body = new Uint8Array(s.buffer.slice(s.byteOffset, s.byteOffset + s.byteLength));
-    return invoke("player_send_take", body, { headers: { line, "start-ms": String(Math.round(startMs)), rate: String(rec.rate), tries: String(tries) } });
+    return invoke("player_send_take", body, { headers: { line, "start-ms": String(Math.round(startMs)), rate: String(rec.rate), tries: String(tries), normalize: String(normalize) } });
   },
   subscribe(listener) {
     let stopped = false;
@@ -78,11 +80,12 @@ const player: PlayerPort = {
 const takes: TakesPort = {
   list: (project) => invoke("takes_list", { project }),
   clear: (project) => invoke("takes_clear", { project }),
-  save: (project, line, startMs, rec) => {
+  save: (project, line, startMs, rec, normalize = true) => {
     const s = rec.samples;
     const body = new Uint8Array(s.buffer.slice(s.byteOffset, s.byteOffset + s.byteLength));
-    return invoke("take_save", body, { headers: { project, line, "start-ms": String(Math.round(startMs)), rate: String(rec.rate) } });
+    return invoke("take_save", body, { headers: { project, line, "start-ms": String(Math.round(startMs)), rate: String(rec.rate), normalize: String(normalize) } });
   },
+  normalize: (project, line, on) => invoke("take_normalize", { project, line, on }),
   keep: (project, line) => invoke("take_keep", { project, line }),
   move: (project, line, offsetMs) => invoke("take_move", { project, line, offsetMs }),
   later: (project, line, on) => invoke("take_later", { project, line, on }),
@@ -120,8 +123,31 @@ const projects: ProjectsPort = {
   },
   pictureUrl: async (id) => convertFileSrc(await invoke<string>("project_picture_path", { id })),
   waveform: async (id) => new Uint8Array(await invoke<ArrayBuffer>("project_waveform_bytes", { id })),
+  originals: async (id) => {
+    const t = Date.now();
+    const list = await invoke<{ line: string; character: string; fromMs: number; toMs: number; path: string; wave: number[] }[]>("project_originals", { id });
+    // The files keep their names when they're made again: the time makes the page fetch the new ones.
+    return list.map(({ path, wave, ...v }) => ({ ...v, url: `${convertFileSrc(path)}?t=${t}`, wave: Uint8Array.from(wave) }));
+  },
+  without: async (id, character) => {
+    const path = await invoke<string | null>("project_without", { id, character });
+    return path && `${convertFileSrc(path)}?t=${Date.now()}`;
+  },
+  onVoicesProgress(id, listener) {
+    const unlisten = listen<[string, VoicesStep, number]>("voices-progress", (e) => { if (e.payload[0] === id) listener(e.payload[2], e.payload[1]); });
+    return () => void unlisten.then((f) => f());
+  },
+  onOriginals(id, listener) {
+    const unlisten = listen<string>("voices", (e) => { if (e.payload === id) listener(); });
+    return () => void unlisten.then((f) => f());
+  },
   script: (id) => invoke("project_script", { id }),
   saveScript: (id, script) => invoke("project_script_save", { id, script }),
+  upgrade: (id, onProgress) => {
+    const progress = new Channel<[number, VoicesStep]>();
+    progress.onmessage = ([percent, step]) => onProgress(percent, step);
+    return invoke("project_upgrade", { id, progress });
+  },
   subscribe(listener) {
     const unlisten = listen<Project>("project", (e) => listener(e.payload));
     return () => void unlisten.then((f) => f());
@@ -158,42 +184,40 @@ const windowControls: WindowPort = {
 };
 
 /** One download for the whole app: a screen opened later joins it. */
-let modelDownload: { id: string; percent: number; listeners: Set<(p: number) => void>; done: Promise<void> } | null = null;
+let modelDownload: { now: SpeechDownload; listeners: Set<(p: SpeechDownload) => void>; done: Promise<void> } | null = null;
 const speech: SpeechPort = {
   model: () => invoke("speech_model"),
-  remove: (id) => invoke("speech_model_remove", { id }),
-  choose: (id) => invoke("speech_model_choose", { id }),
-  async addOwn() {
-    const path = (await open({ title: "Add a Whisper model", filters: [{ name: "Whisper model (ggml)", extensions: ["bin"] }] })) as string | null;
-    if (!path) return false;
-    await invoke("speech_model_add", { path });
-    return true;
-  },
-  download(id, progress) {
+  remove: () => invoke("speech_model_remove"),
+  download(progress) {
     if (modelDownload) {
       modelDownload.listeners.add(progress);
       return modelDownload.done;
     }
-    const run = { id, percent: 0, listeners: new Set([progress]), done: Promise.resolve() };
-    const ch = new Channel<number>();
-    ch.onmessage = (p) => { run.percent = p; for (const l of run.listeners) l(p); };
+    const run = { now: { percent: 0, files: {} } as SpeechDownload, listeners: new Set([progress]), done: Promise.resolve() };
+    const ch = new Channel<{ path: string; percent: number; all: number }>();
+    ch.onmessage = (p) => {
+      run.now = { percent: p.all, files: { ...run.now.files, [p.path]: p.percent } };
+      for (const l of run.listeners) l(run.now);
+    };
     run.done = invoke<void>("speech_model_download", { progress: ch }).finally(() => { modelDownload = null; });
     modelDownload = run;
     return run.done;
   },
-  running: () => modelDownload && { id: modelDownload.id, percent: modelDownload.percent },
+  running: () => modelDownload && modelDownload.now,
   stop() { void invoke("speech_stop"); },
 };
 
 const exporter: ExportPort = {
   // The user's clock, for the time in the export's name (Jakub, 17 Dec 23:54).
   info: (project) => invoke<ExportInfo>("export_info", { project, offsetMin: -new Date().getTimezoneOffset() }),
-  async run(project, options, onProgress) {
+  async run(project, options, onProgress, onStep) {
     const unlisten = await listen<number>("export", (e) => onProgress(e.payload));
+    const unlistenStep = await listen<[ExportStep, number]>("export-step", (e) => onStep?.(...e.payload));
     try {
       return await invoke<string>("export_run", { project, options, offsetMin: -new Date().getTimezoneOffset() });
     } finally {
       unlisten();
+      unlistenStep();
     }
   },
   show: (path) => void invoke("export_show", { path }),
@@ -220,5 +244,5 @@ const updates: UpdatesPort = {
 
 export function tauriPlatform(): Platform {
   const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
-  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech, exporter, videos };
+  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech, exporter, videos, sound: webAudioSound() };
 }

@@ -89,13 +89,20 @@ enum MessageJson {
         /// DUB-12; absent in older messages.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         recording: bool,
+        /// DUB-62; absent while false, so older apps read the message as before.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        cancelled: bool,
     },
     #[serde(rename_all = "camelCase")]
     PlayerStatus { mic_ready: bool, #[serde(default = "yes", skip_serializing_if = "is_yes")] in_lobby: bool },
     #[serde(rename_all = "camelCase")]
     Clip { line: LineJson, character: String, lead_ms: u64, file_id: u64 },
     #[serde(rename_all = "camelCase")]
-    Take { line: String, start_ms: u64, file_id: u64, #[serde(default = "one")] tries: u32 },
+    Take { line: String, start_ms: u64, file_id: u64, #[serde(default = "one")] tries: u32,
+        /// Takes from players before DUB-64 say nothing: the host normalized them then.
+        #[serde(default = "yes")]
+        normalize: bool,
+    },
     #[serde(rename_all = "camelCase")]
     Result { file_id: u64, pieces: u32, name: String, srt: String, vtt: String },
     ResultWithdrawn,
@@ -161,18 +168,19 @@ pub struct JsonCodec;
 impl Codec for JsonCodec {
     fn encode(&self, m: &GameMessage) -> Vec<u8> {
         let json = match m {
-            GameMessage::LobbyState { host_name, project, players, roles, recording } => MessageJson::LobbyState {
+            GameMessage::LobbyState { host_name, project, players, roles, recording, cancelled } => MessageJson::LobbyState {
                 host_name: host_name.clone(),
                 project: project.clone(),
                 players: players.iter().map(Into::into).collect(),
                 roles: roles.iter().map(Into::into).collect(),
                 recording: *recording,
+                cancelled: *cancelled,
             },
             GameMessage::PlayerStatus { mic_ready, in_lobby } => MessageJson::PlayerStatus { mic_ready: *mic_ready, in_lobby: *in_lobby },
             GameMessage::Clip { line, character, lead_ms, file_id } => {
                 MessageJson::Clip { line: line.into(), character: character.clone(), lead_ms: *lead_ms, file_id: *file_id }
             }
-            GameMessage::Take { line, start_ms, file_id, tries } => MessageJson::Take { line: line.clone(), start_ms: *start_ms, file_id: *file_id, tries: *tries },
+            GameMessage::Take { line, start_ms, file_id, tries, normalize } => MessageJson::Take { line: line.clone(), start_ms: *start_ms, file_id: *file_id, tries: *tries, normalize: *normalize },
             GameMessage::Result { file_id, pieces, name, srt, vtt } => MessageJson::Result { file_id: *file_id, pieces: *pieces, name: name.clone(), srt: srt.clone(), vtt: vtt.clone() },
             GameMessage::ResultWithdrawn => MessageJson::ResultWithdrawn,
             GameMessage::Got => MessageJson::Got,
@@ -182,16 +190,17 @@ impl Codec for JsonCodec {
 
     fn decode(&self, bytes: &[u8]) -> Option<GameMessage> {
         Some(match serde_json::from_slice(bytes).ok()? {
-            MessageJson::LobbyState { host_name, project, players, roles, recording } => GameMessage::LobbyState {
+            MessageJson::LobbyState { host_name, project, players, roles, recording, cancelled } => GameMessage::LobbyState {
                 host_name,
                 project,
                 players: players.into_iter().map(Into::into).collect(),
                 roles: roles.into_iter().map(Into::into).collect(),
                 recording,
+                cancelled,
             },
             MessageJson::PlayerStatus { mic_ready, in_lobby } => GameMessage::PlayerStatus { mic_ready, in_lobby },
             MessageJson::Clip { line, character, lead_ms, file_id } => GameMessage::Clip { line: line.into(), character, lead_ms, file_id },
-            MessageJson::Take { line, start_ms, file_id, tries } => GameMessage::Take { line, start_ms, file_id, tries },
+            MessageJson::Take { line, start_ms, file_id, tries, normalize } => GameMessage::Take { line, start_ms, file_id, tries, normalize },
             MessageJson::Result { file_id, pieces, name, srt, vtt } => GameMessage::Result { file_id, pieces, name, srt, vtt },
             MessageJson::ResultWithdrawn => GameMessage::ResultWithdrawn,
             MessageJson::Got => GameMessage::Got,
@@ -210,6 +219,7 @@ mod tests {
             project: String::new(),
             roles: vec![],
             recording: false,
+            cancelled: false,
             players: vec![Person { peer: 1, name: "Ola".into(), device: Device::Browser, connected: true, mic_ready: false, in_lobby: true }],
         };
         let bytes = JsonCodec.encode(&state);
@@ -241,12 +251,13 @@ mod tests {
             players: vec![],
             roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()), kept: 0, takes: 0 }],
             recording: false,
+            cancelled: false,
         };
         let bytes = JsonCodec.encode(&state);
         assert!(String::from_utf8(bytes.clone()).unwrap().contains(r##""roles":[{"name":"Vela","colour":"#A98BFF","lines":31,"playedBy":"Ola"}]"##));
         assert_eq!(JsonCodec.decode(&bytes), Some(state));
         let old = JsonCodec.decode(br#"{"type":"lobby_state","hostName":"Jakub","players":[]}"#);
-        assert_eq!(old, Some(GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: false }));
+        assert_eq!(old, Some(GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: false, cancelled: false }));
     }
 
     /// DUB-10: a clip's announcement.
@@ -289,17 +300,17 @@ mod tests {
 
     /// DUB-36: a take from an older app, without its count, still reads.
     #[test]
-    fn a_take_without_tries_reads_as_one() {
+    fn a_take_without_tries_reads_as_one_normalized() {
         let bytes = br#"{"type":"take","line":"2","startMs":2100,"fileId":4}"#;
-        assert_eq!(JsonCodec.decode(bytes), Some(GameMessage::Take { line: "2".into(), start_ms: 2100, file_id: 4, tries: 1 }));
+        assert_eq!(JsonCodec.decode(bytes), Some(GameMessage::Take { line: "2".into(), start_ms: 2100, file_id: 4, tries: 1, normalize: true }));
     }
 
     /// DUB-12: a take's announcement, and recording and kept in the lobby.
     #[test]
     fn a_take_and_progress_round_trip() {
-        let m = GameMessage::Take { line: "2".into(), start_ms: 2100, file_id: 4, tries: 3 };
+        let m = GameMessage::Take { line: "2".into(), start_ms: 2100, file_id: 4, tries: 3, normalize: false };
         let bytes = JsonCodec.encode(&m);
-        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"take","line":"2","startMs":2100,"fileId":4,"tries":3}"#);
+        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"take","line":"2","startMs":2100,"fileId":4,"tries":3,"normalize":false}"#);
         assert_eq!(JsonCodec.decode(&bytes), Some(m));
         let state = GameMessage::LobbyState {
             host_name: "Jakub".into(),
@@ -307,16 +318,26 @@ mod tests {
             players: vec![],
             roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: None, kept: 12, takes: 20 }],
             recording: true,
+            cancelled: false,
         };
         let bytes = JsonCodec.encode(&state);
-        assert!(String::from_utf8(bytes.clone()).unwrap().contains(r#""kept":12,"takes":20}],"recording":true"#));
+        assert!(String::from_utf8(bytes.clone()).unwrap().contains(r#""kept":12,"takes":20}],"recording":true}"#));
+        assert_eq!(JsonCodec.decode(&bytes), Some(state));
+    }
+
+    /// DUB-62: a cancelled game says so; while it isn't, the message is as before.
+    #[test]
+    fn lobby_state_says_a_game_was_cancelled() {
+        let state = GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: false, cancelled: true };
+        let bytes = JsonCodec.encode(&state);
+        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"lobby_state","hostName":"Jakub","players":[],"cancelled":true}"#);
         assert_eq!(JsonCodec.decode(&bytes), Some(state));
     }
 
     /// DUB-36: players see the host's project by name; older messages have none.
     #[test]
     fn lobby_state_carries_the_project_name() {
-        let state = GameMessage::LobbyState { host_name: "Ola".into(), project: "Night bus - pilot scene".into(), players: vec![], roles: vec![], recording: false };
+        let state = GameMessage::LobbyState { host_name: "Ola".into(), project: "Night bus - pilot scene".into(), players: vec![], roles: vec![], recording: false, cancelled: false };
         let bytes = JsonCodec.encode(&state);
         assert!(String::from_utf8(bytes.clone()).unwrap().contains(r#""project":"Night bus - pilot scene""#));
         assert_eq!(JsonCodec.decode(&bytes), Some(state));

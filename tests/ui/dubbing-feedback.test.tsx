@@ -14,6 +14,7 @@ import type { Project, Script } from "../../client/ui/src/ports";
 import { desktop, FakeMic, FakeProjects, FakeTakes, FakeVideos } from "./fakes/platform";
 import { choose, optionsOf } from "./fakes/select";
 import { startSolo } from "./fakes/play";
+import { order } from "./fakes/menu";
 
 const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
 const tokens = readFileSync(resolve(__dirname, "../../client/ui/src/tokens/tokens.css"), "utf8");
@@ -172,7 +173,8 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
     // No Show in folder button: it's in the row's menu, by right-click or ⋯ (Jakub, 17 Dec 16:06).
     expect(within(rows[0]).queryByRole("button", { name: /in folder/ })).toBeNull();
     fireEvent.contextMenu(rows[0]);
-    expect(within(screen.getByRole("menu", { name: "Pilot actions" })).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename", "Delete", "Reveal in File Explorer"]);
+    // Jakub, 20 Dec 21:05: "Delete should always be last after splitter".
+    expect(order(screen.getByRole("menu", { name: "Pilot actions" }))).toEqual(["Rename", "Reveal in File Explorer", "|", "Delete"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Reveal in File Explorer" }));
     expect(videos.shown).toEqual(["C:\\V\\Pilot 2026-12-17\\Pilot (dubbed).mp4"]);
     fireEvent.click(within(rows[1]).getByRole("button", { name: "More for Muffin" }));

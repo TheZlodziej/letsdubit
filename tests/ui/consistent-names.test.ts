@@ -23,7 +23,7 @@ describe("One name for one action (DUB-32)", () => {
 
   // Jakub, 20 Dec 13:53-13:54: "library tab has "Show in folder" instead of "Reveal in file explorer"" and "The
   // options should alaways go Edit, Rename, ... (other options), Reveal in file explorer".
-  // The menus' order (Edit, Rename, the rest, Reveal in File Explorer) is checked in projects.test.tsx and
+  // The menus' order (Edit, Rename, the rest, Reveal in File Explorer, a divider, Delete) is checked in projects.test.tsx and
   // dubbing-feedback.test.tsx.
   it("opening a folder is Reveal in File Explorer everywhere, never Show in folder", () => {
     expect(labels).toContain("Reveal in File Explorer");

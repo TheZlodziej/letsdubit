@@ -19,14 +19,15 @@ describe("Every error is red", () => {
 
   it("Settings: a model that can't be downloaded, in the status bar until the next try", async () => {
     const d = desktop();
+    d.speech.none();
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Download Whisper Base" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Download models" }));
     await waitFor(() => expect(d.speech.running()).toBeTruthy());
     await act(async () => d.speech.fail("offline"));
     expect(red()).toEqual(["The download stopped: offline. Press Download to try again."]);
     expect(document.querySelector("[data-speech-model] [role=alert]")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Download Whisper Base" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download models" }));
     await waitFor(() => expect(red()).toEqual([]));
   });
 
@@ -36,7 +37,7 @@ describe("Every error is red", () => {
     render(<App platform={{ ...d.platform, mic: new FakeMic() }} />);
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Jakub" } });
     for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Download Whisper Small" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Download models" }));
     await waitFor(() => expect(d.speech.running()).toBeTruthy());
     await act(async () => d.speech.fail("offline"));
     expect(red()).toEqual(["The download stopped: offline. Press Download to try again."]);

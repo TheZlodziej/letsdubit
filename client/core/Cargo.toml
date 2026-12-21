@@ -37,6 +37,10 @@ name = "core_speech"
 path = "../../tests/contract/core_speech.rs"
 
 [[test]]
+name = "core_original"
+path = "../../tests/contract/core_original.rs"
+
+[[test]]
 name = "core_take"
 path = "../../tests/contract/core_take.rs"
 

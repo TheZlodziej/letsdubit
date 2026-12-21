@@ -258,7 +258,7 @@ fn project_names_are_one_line_of_80_characters_at_most() {
 #[test]
 fn a_script_is_checked_saved_and_marks_the_project_edited() {
     let disk = Disk::default();
-    let p = Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), length_ms: Some(20_000), edited_ms: 1, state: ProjectState::Ready, link: None, clip: None, origin: None };
+    let p = Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), length_ms: Some(20_000), edited_ms: 1, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![] };
     disk.save(&p).unwrap();
     let cap = Character { id: "c1".into(), name: "Captain".into(), colour: "#4F8EF7".into() };
     let at = |id: &str, a, b| Line { id: id.into(), character: Some("c1".into()), start_ms: a, end_ms: b, text: "Ahoy".into() };

@@ -1,0 +1,65 @@
+# The app's model files, copied to this repo's "models" release so the app downloads them all from one place
+# (Jakub, 20 Dec 18:12). Run by hand: Actions, Publish models, Run workflow. The release is never marked Latest:
+# releases/latest/download/<file> must keep giving the desktop app.
+#
+# The files and their sizes are the `source` and `bytes` of each ModelFile in client/core/src/speech.rs (tests/deploy/models-release.test.ts keeps
+# the two in step). mossformer2_ss_16k.onnx isn't here: nobody else publishes it, so it's uploaded by hand
+# (tools/export-mossformer2.py makes it).
+name: Publish models
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Copy each file from where it was first published
+        run: |
+          set -euo pipefail
+          # url, size in bytes
+          files=(
+            "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin 574041195"
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2 6958444"
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx 29596979"
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR-MDX-NET-Voc_FT.onnx 66762795"
+          )
+          if ! gh release view models > /dev/null 2>&1; then
+            gh release create models --latest=false --title "Model files" --notes "Model files the app downloads."
+          fi
+          mkdir files
+          for entry in "${files[@]}"; do
+            read -r url size <<< "$entry"
+            name="${url##*/}"
+            curl -fL --retry 3 -o "files/$name" "$url"
+            got=$(stat -c %s "files/$name")
+            if [ "$got" != "$size" ]; then
+              echo "::error::$name is $got bytes, the app expects $size"
+              exit 1
+            fi
+            gh release upload models "files/$name" --clobber
+            rm "files/$name"
+          done
+          # The release's description, as Jakub set it (21 Dec 00:34). Quoted heredoc: the backticks stay as they are.
+          cat > notes.md <<'NOTES'
+          ### Lines recognition
+          - `ggml-large-v3-turbo-q5_0.bin`: Whisper Large v3 Turbo, speech to text. MIT (OpenAI). Source: [whisper.cpp on Hugging Face](https://huggingface.co/ggerganov/whisper.cpp)
+          - `sherpa-onnx-pyannote-segmentation-3-0.tar.bz2`: pyannote segmentation 3.0, who speaks when. MIT (pyannote). Source: [sherpa-onnx speaker segmentation models](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-segmentation-models)
+          - `3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`: CAM++ voice prints, tells characters apart. 3D-Speaker (Apache-2.0 code). Source: [sherpa-onnx speaker recognition models](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models)
+
+          ### Voice split
+          - `UVR-MDX-NET-Voc_FT.onnx`: UVR MDX-Net Voc FT, voices vs. music and effects. MIT (Ultimate Vocal Remover). Source: [sherpa-onnx source separation models](https://github.com/k2-fsa/sherpa-onnx/releases/tag/source-separation-models)
+          - `mossformer2_ss_16k.onnx`: MossFormer2, separates two overlapping speakers. Apache-2.0, exported to ONNX by us. Source: [ClearerVoice-Studio](https://github.com/modelscope/ClearerVoice-Studio)
+
+          ### Older versions
+          - `UVR_MDXNET_9482.onnx`: the voice split model before DUB-57, replaced by Voc FT. MIT (Ultimate Vocal Remover). Source: [sherpa-onnx source separation models](https://github.com/k2-fsa/sherpa-onnx/releases/tag/source-separation-models)
+
+          ONNX conversions via [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0).
+          NOTES
+          gh release edit models --latest=false --notes-file notes.md
