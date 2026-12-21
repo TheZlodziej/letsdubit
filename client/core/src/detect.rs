@@ -282,7 +282,7 @@ fn groups(like: &[Vec<f32>], ms: &[u64], count: usize) -> Vec<usize> {
 
 /// A pause this long starts a new line; shorter ones keep a character's words in one line (Jakub, 17 Dec: "less then 3s apart you should just join them").
 pub const PAUSE_MS: u64 = 3_000;
-/// A line is cut once it runs this long.
+/// A line runs this long at most, unless a sentence in it does: lines end only where a sentence ends (DUB-64).
 pub const LINE_MAX_MS: u64 = 20_000;
 /// The shortest line the editor accepts.
 pub const LINE_MIN_MS: u64 = 200;
@@ -381,23 +381,37 @@ fn at_sentence_ends(words: &[&Word], mut voices: Vec<Option<u32>>) -> Vec<Option
 
 /// Characters (Person 1, Person 2, … in order of first line) and their lines.
 /// A line ends after a pause of [`PAUSE_MS`] in that voice, whoever speaks in between
-/// (Jakub, 19 Dec 22:17), or once it runs [`LINE_MAX_MS`]. Words nobody's voice covers go to the nearest voice;
+/// (Jakub, 19 Dec 22:17), or at the end of its last full sentence once it runs past [`LINE_MAX_MS`] (DUB-64). Words nobody's voice covers go to the nearest voice;
 /// with no voices at all every line is said by nobody.
 pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64) -> Script {
     let mut words: Vec<&Word> = words.iter().filter(|w| !w.text.trim().is_empty() && w.start_ms < length_ms).collect();
     words.sort_by_key(|w| w.start_ms);
     let voices = at_sentence_ends(&words, words.iter().map(|w| voice_of(w, turns)).collect());
-    let mut groups: Vec<(Option<u32>, u64, u64, Vec<&str>)> = Vec::new();
+    let end_of = |w: &Word| w.end_ms.min(length_ms).max(w.start_ms);
+    let mut said: Vec<(Option<u32>, Vec<&Word>)> = Vec::new();
     for (w, v) in words.into_iter().zip(voices) {
-        let end = w.end_ms.min(length_ms).max(w.start_ms);
-        match groups.iter_mut().rev().find(|g| g.0 == v) {
-            Some((_, start, gend, text)) if w.start_ms.saturating_sub(*gend) < PAUSE_MS && end - *start <= LINE_MAX_MS => {
-                *gend = (*gend).max(end);
-                text.push(w.text.trim());
+        let Some(i) = said.iter().rposition(|g| g.0 == v).filter(|&i| w.start_ms.saturating_sub(said[i].1.iter().map(|x| end_of(x)).max().unwrap_or(0)) < PAUSE_MS) else {
+            said.push((v, vec![w]));
+            continue;
+        };
+        let line = &mut said[i].1;
+        if end_of(w) - line[0].start_ms <= LINE_MAX_MS {
+            line.push(w);
+            continue;
+        }
+        // Too long: the line ends at its last full sentence, and the rest starts the next one. A line with no
+        // sentence end yet runs on until it has one (DUB-64, Jakub, 21 Dec: "if you split line because of length
+        // limit, end full sentence... (do not split sentence in the middle because of the limit)").
+        match line.iter().rposition(|x| ends_sentence(x)) {
+            Some(j) => {
+                let rest: Vec<&Word> = line.drain(j + 1..).chain([w]).collect();
+                said.push((v, rest));
             }
-            _ => groups.push((v, w.start_ms, end, vec![w.text.trim()])),
+            None => line.push(w),
         }
     }
+    let mut groups: Vec<(Option<u32>, u64, u64, Vec<&str>)> =
+        said.into_iter().map(|(v, ws)| (v, ws[0].start_ms, ws.iter().map(|x| end_of(x)).max().unwrap_or(0), ws.iter().map(|x| x.text.trim()).collect())).collect();
     // Sounds people make, minus the time words cover (DUB-30).
     let spoken: Vec<(u64, u64)> = groups.iter().map(|g| (g.1, g.2)).collect();
     for snd in join_sounds(sounds) {
@@ -687,9 +701,31 @@ mod tests {
         let words = [w(0, 500, "One"), w(3500, 3800, "two"), w(3800, 4000, "three"), w(6900, 7200, "four")];
         let s = script(&words, &[t(0, 8000, 0)], &[], 30_000);
         assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["One", "two three four"]);
-        let long: Vec<Word> = (0..50).map(|i| w(i * 500, i * 500 + 450, "la")).collect();
+        // Sentences of five words: the long stretch is cut where one ends.
+        let long: Vec<Word> = (0..50).map(|i| w(i * 500, i * 500 + 450, if i % 5 == 4 { "la." } else { "la" })).collect();
         let s = script(&long, &[t(0, 30_000, 0)], &[], 30_000);
-        assert!(s.lines.len() == 2 && s.lines.iter().all(|l| l.end_ms - l.start_ms <= LINE_MAX_MS), "{:?}", s.lines);
+        assert!(s.lines.len() == 2 && s.lines.iter().all(|l| l.end_ms - l.start_ms <= LINE_MAX_MS && l.text.ends_with('.')), "{:?}", s.lines);
+    }
+
+    /// DUB-64, Jakub, 21 Dec: "if you split line because of length limit, end full sentence... (do not split sentence
+    /// in the middle because of the limit)".
+    #[test]
+    fn a_line_too_long_ends_after_its_last_full_sentence() {
+        // Two sentences of 20 words, one word every 600 ms without a pause: the limit is reached in the second one, so
+        // the line ends after the first, and the whole second sentence is the next line.
+        let words: Vec<Word> = (0..40).map(|i| w(i * 600, i * 600 + 500, if i % 20 == 19 { "end." } else { "word" })).collect();
+        let s = script(&words, &[t(0, 30_000, 0)], &[], 30_000);
+        let sentence = format!("{}end.", "word ".repeat(19));
+        assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), [sentence.as_str(), sentence.as_str()]);
+        // A sentence that never ends stays whole however long it runs.
+        let endless: Vec<Word> = (0..50).map(|i| w(i * 500, i * 500 + 450, "la")).collect();
+        let s = script(&endless, &[t(0, 30_000, 0)], &[], 30_000);
+        assert_eq!(s.lines.len(), 1, "{:?}", s.lines);
+        // A sentence that ends exactly where the limit is reached: the next starts a new line.
+        let mut words: Vec<Word> = (0..40).map(|i| w(i * 500, i * 500 + 450, if i == 39 { "la." } else { "la" })).collect();
+        words.push(w(20_000, 20_400, "Next."));
+        let s = script(&words, &[t(0, 30_000, 0)], &[], 30_000);
+        assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().last(), Some(&"Next."));
     }
 
     /// Jakub, 19 Dec 22:17: "you once had a task to connect lines that arent at least 3 seconds apart... One of them ends
