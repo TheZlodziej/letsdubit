@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNote } from "../../components/useNote";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ProjectUpdate } from "../../components/ProjectUpdate";
+import { ModelsNeeded } from "../speech/ModelsNeeded";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { afterCuts, effectiveCuts, joined, partsWithout, shifted } from "../editor/cuts";
-import type { Character, ClipboardPort, Line, OriginalVoice, Project, ProjectsPort, Script, SoundPort } from "../../ports";
+import type { Character, ClipboardPort, Line, OriginalVoice, Project, ProjectsPort, Script, SoundPort, SpeechPort } from "../../ports";
 import { modKey, redoKey, shortcut } from "../../components/keys";
 import { Splitter } from "../editor/Splitter";
 import { moveToItem, Timeline } from "../editor/Timeline";
@@ -48,8 +49,10 @@ function loadSizes(): Sizes {
 const LINE_COLS = "24px 32px 88px 100px minmax(0, 1fr)";
 const CHAR_COLS = "24px 32px 64px minmax(0, 1fr)";
 
-export function EditorScreen({ project, projects, clipboard, sound, onDirty }: {
-  project: Project; projects: ProjectsPort; clipboard?: ClipboardPort; sound?: SoundPort; onDirty: (dirty: boolean) => void;
+export function EditorScreen({ project, projects, clipboard, sound, speech, onDirty }: {
+  project: Project; projects: ProjectsPort; clipboard?: ClipboardPort; sound?: SoundPort;
+  /** Asks for any missing model before the project can be edited (DUB-67). */
+  speech?: SpeechPort; onDirty: (dirty: boolean) => void;
 }) {
   const [status, setStatus] = useNote();
   // The project's row as it changes (a cut makes a new video while the editor stays open).
@@ -559,7 +562,8 @@ export function EditorScreen({ project, projects, clipboard, sound, onDirty }: {
 
   return (
     <main className="main editor" data-covered>
-      <ProjectUpdate projects={projects} id={project.id} pane />
+      {/* Brought up to date only once every model is here: without them it quietly did nothing (DUB-67). */}
+      <ModelsNeeded speech={speech}><ProjectUpdate projects={projects} id={project.id} pane /></ModelsNeeded>
       {/* Saved sizes give way in a small window, so the video and the lines list keep room (DUB-18). */}
       <div className="editor-body" style={{
         // The video keeps its 480 px (16 Dec); the lines give way in the smallest window (960 wide), so nothing runs off the right (B22).
