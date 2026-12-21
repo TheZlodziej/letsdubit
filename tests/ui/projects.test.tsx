@@ -9,6 +9,7 @@ import { desktop, FakeMic, FakeSpeech, FakeTakes } from "./fakes/platform";
 import type { Project } from "../../client/ui/src/ports";
 import { choose, optionsOf } from "./fakes/select";
 import { card } from "./fakes/play";
+import { order } from "./fakes/menu";
 
 const NOW = new Date(2026, 11, 14, 15, 0).getTime();
 
@@ -230,17 +231,20 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
     expect(d.projects.rows[0].name).toBe("Pilot");
   });
 
-  it("\"context menu for every project\": right-click and More list Edit, Rename, Host party, Delete and Reveal in File Explorer (order since DUB-51)", async () => {
+  it("\"context menu for every project\": right-click and More list Edit, Rename, Host party, Reveal in File Explorer, a divider, then Delete", async () => {
     const d = await withRows(ready("a", "Space Pirates"), { ...ready("b", "Cut copy", 1000), state: "unfinished", lengthMs: null });
     fireEvent.contextMenu(row("Space Pirates"), { clientX: 300, clientY: 200 });
     const menu = screen.getByRole("menu", { name: "Space Pirates actions" });
-    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Edit", "Rename", "Host party", "Export project", "Delete", "Reveal in File Explorer"]);
+    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Edit", "Rename", "Host party", "Export project", "Reveal in File Explorer", "Delete"]);
+    // Jakub, 20 Dec 21:05: "Delete should always be last after splitter".
+    expect(order(menu)).toEqual(["Edit", "Rename", "Host party", "Export project", "Reveal in File Explorer", "|", "Delete"]);
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Reveal in File Explorer" }));
     await waitFor(() => expect(d.projects.revealed).toEqual(["a"]));
     expect(screen.queryByRole("menu")).toBeNull();
 
     fireEvent.click(within(row("Cut copy")).getByRole("button", { name: "More for Cut copy" }));
-    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename", "Try again", "Delete", "Reveal in File Explorer"]);
+    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename", "Try again", "Reveal in File Explorer", "Delete"]);
+    expect(order(screen.getByRole("menu"))).toEqual(["Rename", "Try again", "Reveal in File Explorer", "|", "Delete"]);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
 

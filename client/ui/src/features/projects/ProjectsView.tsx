@@ -63,7 +63,8 @@ const busy = (p: Project) => p.state === "downloading" || p.state === "copying" 
 export function menuItems(p: Project, a: ProjectActions, stopping = false): MenuItem[] {
   const ready = p.state === "ready";
   const copying = busy(p);
-  // Always Edit, Rename, then the rest, then Reveal in File Explorer last (Jakub, 20 Dec 13:54).
+  // Always Edit, Rename, then the rest, then Reveal in File Explorer (Jakub, 20 Dec 13:54), then Delete
+  // alone after the divider (Jakub, 20 Dec 21:05).
   return [
     ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p) }] : []),
     { label: "Rename", icon: "rename", onSelect: () => a.rename(p), disabled: copying },
@@ -71,8 +72,8 @@ export function menuItems(p: Project, a: ProjectActions, stopping = false): Menu
     ...(p.state === "unfinished" ? [{ label: "Try again", icon: "redo" as const, onSelect: () => a.retry(p) }] : []),
     ...(stoppable(p) ? [{ label: stopping ? "Stopping…" : "Stop", icon: "close" as const, onSelect: () => a.stop(p), disabled: stopping }] : []),
     ...(ready && a.exportFile ? [{ label: "Export project", icon: "upload" as const, onSelect: () => a.exportFile!(p) }] : []),
-    { label: "Delete", icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
     { label: "Reveal in File Explorer", icon: "folder", onSelect: () => a.reveal(p) },
+    { label: "Delete", icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
   ];
 }
 

@@ -92,9 +92,13 @@ pub const SPAN_MIN_MS: u64 = 600;
 /// the line's speech for music (a voice in a jingle, a processed voice): it's moved back into the voices there. It was
 /// 10 dB quieter, but Voc FT splits such a voice in two, half in each (Jakub, 21 Dec 00:58: "It didnt really mute all
 /// of the lines for players": Dan's line, voices only 2.4 dB above the background).
-pub const RECLAIM: f32 = 2.0;
+pub const RECLAIM: f32 = 1.5;
+/// Where the voices and the background are compared: speech's range only. Over the whole range the low notes of the
+/// music under a line made it look as loud as the voice, and the music went into the voices (Jakub, 21 Dec 02:53,
+/// One Tree Hill: "it also totally recognized music as part of the voice").
+pub const RECLAIM_BAND: (f32, f32) = (300.0, 3_400.0);
 /// What `RECLAIMED_FILE` says: takes made with another test are made again.
-const RECLAIMED_BY: &str = "6 dB";
+pub const RECLAIMED_BY: &str = "speech 3.5 dB";
 
 /// Moves the background back into the voices over each line where the voices are much quieter than it
 /// ([`RECLAIM`]), with `FADE_MS` fades, so the line's take holds what was said (Jakub, 20 Dec 21:13: "some voices
@@ -112,13 +116,14 @@ pub fn reclaim(store: &impl ProjectStore, media: &impl Media, id: &str, script: 
     let at = |ms: u64| ((ms * rate as u64 / 1000) as usize).min(frames);
     let fade = (FADE_MS * rate as u64 / 1000) as usize;
     let mut moved = false;
+    let filter = band_pass(rate, 255, RECLAIM_BAND);
     for l in &script.lines {
         let (a, b) = span(l, speech);
         let (a, b) = (at(a), at(b));
         if b <= a {
             continue;
         }
-        let rms = |ch: &[Vec<f32>]| loud(&ch.iter().flat_map(|c| c[a..b].iter().copied()).collect::<Vec<_>>());
+        let rms = |ch: &[Vec<f32>]| speech_loud(ch, a, b, &filter);
         let (v, g) = (rms(&voices), rms(&background));
         if g <= 0.0 || v >= g * RECLAIM {
             continue;
@@ -217,10 +222,16 @@ pub fn pick(keep: &[f32], a: &Voice, b: &Voice) -> Pick {
 pub const SPLIT_BY_FILE: &str = "split-by.txt";
 pub const SPLIT_BY: &str = crate::speech::SPLIT[0].path;
 
+/// What `SPLIT_BY_FILE` says: the model, and how voice was moved back from the background. Voices that had music
+/// moved into them by an older test are split again, since the moved part can't be told apart any more.
+pub fn split_mark() -> String {
+    format!("{SPLIT_BY}\n{RECLAIMED_BY}")
+}
+
 /// Whether the project's sound is split already, by the current model.
 pub fn is_split(store: &impl ProjectStore, id: &str) -> bool {
     [VOICES_FILE, BACKGROUND_FILE, VOICES16_FILE].iter().all(|f| store.cache_path(id, f).is_file())
-        && std::fs::read_to_string(store.cache_path(id, SPLIT_BY_FILE)).is_ok_and(|by| by.trim() == SPLIT_BY)
+        && std::fs::read_to_string(store.cache_path(id, SPLIT_BY_FILE)).is_ok_and(|by| by.trim() == split_mark())
 }
 
 /// The voices and the background of the project's sound, made once: `VOICES_FILE`, `BACKGROUND_FILE`, `VOICES16_FILE`.
@@ -245,7 +256,7 @@ pub fn split(store: &impl ProjectStore, media: &impl Media, separator: &impl Sep
     for name in [BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE] {
         std::fs::rename(part(&path(name)), path(name))?;
     }
-    std::fs::write(path(SPLIT_BY_FILE), SPLIT_BY)?;
+    std::fs::write(path(SPLIT_BY_FILE), split_mark())?;
     progress(100);
     Ok(())
 }
@@ -259,6 +270,23 @@ pub struct OriginalTake {
     /// The character it was made for ("" for a line nobody says).
     pub character: String,
     pub file: PathBuf,
+}
+
+/// How loud `from..to` of the sound is in `filter`'s range, its channels taken together.
+fn speech_loud(sound: &[Vec<f32>], from: usize, to: usize, filter: &[f32]) -> f32 {
+    let half = filter.len() / 2;
+    let mut sum = 0.0f32;
+    let mut n = 0usize;
+    for channel in sound {
+        for k in from..to {
+            let (lo, hi) = (k.saturating_sub(half), (k + half + 1).min(channel.len()));
+            let f = &filter[half + lo - k..half + hi - k];
+            let y = dot8(&channel[lo..hi], f);
+            sum += y * y;
+            n += 1;
+        }
+    }
+    if n == 0 { 0.0 } else { (sum / n as f32).sqrt() }
 }
 
 fn loud(samples: &[f32]) -> f32 {
