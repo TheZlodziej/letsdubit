@@ -727,7 +727,7 @@ mod tests {
     impl Media for FakeMedia {
         fn available(&self) -> bool { true }
         fn length_ms(&self, _: &Path) -> Option<u64> { Some(4000) }
-        fn make_proxy(&self, _: &Path, _: &Path, _: &[letsdubit_core::clip::Span], _: &mut dyn FnMut(u8)) -> std::io::Result<()> { Ok(()) }
+        fn make_proxy(&self, _: &Path, _: &Path, _: &[letsdubit_core::clip::Span], _: &mut dyn FnMut(u8) -> bool) -> std::io::Result<()> { Ok(()) }
         fn picture(&self, _: &Path, at_ms: u64, out: &Path) -> std::io::Result<()> { std::fs::write(out, at_ms.to_string()) }
         fn waveform(&self, _: &Path, _: u32, _: &Path) -> std::io::Result<()> { Ok(()) }
         fn speech(&self, _: &Path, _: &Path) -> std::io::Result<()> { Ok(()) }
