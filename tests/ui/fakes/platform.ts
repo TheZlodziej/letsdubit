@@ -1,7 +1,7 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, DubbedVideo, VideosPort, OriginalVoice, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, Saved, DubbedVideo, VideosPort, OriginalVoice, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -367,12 +367,26 @@ export class FakePlayer implements PlayerPort {
   savedResult: string[] = [];
   shownFiles: string[] = [];
   async result() { return this.files; }
-  async saveResult() { this.savedResult.push("zip"); return `D:\\Videos\\Let's dub it!\\${this.files?.zip.name ?? "Dubbed.zip"}`; }
+  /** A browser downloads what it saves; the desktop app says which tab lists it (DUB-66). */
+  inBrowser = false;
+  async saveResult(): Promise<Saved> {
+    this.savedResult.push("zip");
+    const zip = this.files?.zip.name ?? "Dubbed.zip";
+    if (this.inBrowser) return { path: zip, name: zip };
+    return { path: `D:\\Videos\\Let's dub it!\\${zip.replace(/\.zip$/, "")}`, name: "Space Pirates", tab: "Library" };
+  }
   /** The project file asked for and saved (DUB-55). */
   projectWants = 0;
   savedProject: string[] = [];
   async wantProject() { this.projectWants++; }
-  async saveProject() { const n = this.view.projectFile?.name ?? "Project.dubit"; this.savedProject.push(n); return `D:\\Videos\\Let's dub it!\\${n}`; }
+  /** The project was in Projects before (DUB-66). */
+  projectThere = false;
+  async saveProject(): Promise<Saved> {
+    const n = this.view.projectFile?.name ?? "Project.dubit";
+    this.savedProject.push(n);
+    if (this.inBrowser) return { path: n, name: n };
+    return { path: "D:\\Projects\\p-1", name: n.replace(/\.dubit$/, ""), tab: "Projects", already: this.projectThere || undefined };
+  }
   showFile(path: string) { this.shownFiles.push(path); }
   async leave() { this.leaves++; this.emit({ status: "idle" }); }
   /** Names asked for in the lobby (DUB-36). */
@@ -499,7 +513,7 @@ export class MemoryMicChoice implements MicChoice {
 
 /** A browser player opening the join link (or the start page when code is undefined). */
 export function browser(code?: string, lastName = "") {
-  const p = { player: new FakePlayer(), mic: new FakeMic(), clipboard: new FakeClipboard(), names: new MemoryNames(lastName), micChoice: new MemoryMicChoice(), relay: new FakeRelay() };
+  const p = { player: Object.assign(new FakePlayer(), { inBrowser: true }), mic: new FakeMic(), clipboard: new FakeClipboard(), names: new MemoryNames(lastName), micChoice: new MemoryMicChoice(), relay: new FakeRelay() };
   const platform: Platform = { device: "browser", joinCode: code, relayUrl: "ws://party.test/relay", ...p };
   return { platform, ...p };
 }

@@ -24,7 +24,7 @@ describe("Long paths are shortened (DUB-29)", () => {
     const notices = readFileSync(resolve(__dirname, "../../client/ui/src/components/Notices.tsx"), "utf8");
     expect(notices).toMatch(/title=\{saved\}[^>]*>\{shortPath\(saved\)\}<\/button>/);
     for (const f of ["features/export/ExportScreen.tsx", "features/result/ResultScreen.tsx"]) {
-      expect(readFileSync(resolve(__dirname, "../../client/ui/src", f), "utf8"), f).toMatch(/<SavedTo saved=\{saved\}/);
+      expect(readFileSync(resolve(__dirname, "../../client/ui/src", f), "utf8"), f).toMatch(/<SavedTo saved=\{saved(\.path)?\}/);
     }
   });
 });

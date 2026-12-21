@@ -2,8 +2,9 @@
 import { Icon } from "../../components/Icon";
 import { Notices, SavedTo } from "../../components/Notices";
 import { CastTakes } from "../../components/CastTakes";
+import { SavedDialog } from "../../components/SavedDialog";
 import { useEffect, useState } from "react";
-import type { PlayerPort, PlayerView, ResultFiles } from "../../ports";
+import type { PlayerPort, PlayerView, ResultFiles, Saved } from "../../ports";
 import { size } from "../export/ExportScreen";
 
 interface Props {
@@ -16,7 +17,9 @@ export function ResultScreen({ view, player, onLobby }: Props) {
   const got = view.result;
   const whole = !!got && got.of > 0 && got.got >= got.of;
   const [files, setFiles] = useState<ResultFiles | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState<Saved | null>(null);
+  // The desktop app says which tab lists what it saved, in a dialog (DUB-66); a browser's own download says it.
+  const [told, setTold] = useState<(Saved & { tab: string }) | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -26,9 +29,13 @@ export function ResultScreen({ view, player, onLobby }: Props) {
     return () => { live = false; };
   }, [whole, player]);
 
-  const save = async (what: () => Promise<string>) => {
+  const save = async (what: () => Promise<Saved>) => {
     setError(""); setSaved(null);
-    try { setSaved(await what()); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    try {
+      const s = await what();
+      setSaved(s);
+      if (s.tab) setTold({ ...s, tab: s.tab });
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
 
   // The party's project, when the host lets players save it (DUB-55): Download asks for it, and it's saved once it's in.
@@ -86,12 +93,13 @@ export function ResultScreen({ view, player, onLobby }: Props) {
           ? <div role="alert" className="footer-status err">{error}</div>
           : <div role="status" className="footer-status">
               <Notices items={[
-                saved ? <SavedTo saved={saved} show={player.showFile && ((p) => player.showFile!(p))} />
+                saved ? <SavedTo saved={saved.path} show={player.showFile && ((p) => player.showFile!(p))} />
                   : whole && <span className="notice"><span className="dot" style={{ background: "var(--ok)" }} />Finished</span>,
               ]} />
             </div>}
         <button type="button" className="btn" onClick={onLobby}>Back to lobby</button>
       </footer>
+      {told && <SavedDialog saved={told} onClose={() => setTold(null)} />}
     </>
   );
 }

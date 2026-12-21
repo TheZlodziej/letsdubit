@@ -642,27 +642,76 @@ pub fn player_result(state: State<AppState>) -> Option<ResultFiles> {
     })
 }
 
-/// A copy of the zip in the export folder, under its own name; answers with the file (Jakub, 17 Dec 22:14).
-#[tauri::command]
-pub fn player_result_save(app: AppHandle, state: State<AppState>) -> Result<String, String> {
-    let from = result_zip(&state.data).ok_or("Nothing to save")?;
-    save_copy(&app, &state.data, &from)
+/// What a player saved (DUB-66): where it is, its name, and the tab that lists it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedDto {
+    pub path: String,
+    pub name: String,
+    pub tab: &'static str,
+    /// It was in that tab already, so nothing was added.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub already: bool,
 }
 
-/// A copy of a file the host sent, in the export folder under its own name (`Name (2).zip` if that's taken).
-pub fn save_copy(app: &AppHandle, data: &Path, from: &Path) -> Result<String, String> {
-    let to_dir = PathBuf::from(folder(app, data));
-    std::fs::create_dir_all(&to_dir).map_err(|e| format!("Couldn't save: {e}"))?;
-    let stem = from.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Dubbed".into());
-    let ext = from.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_else(|| "zip".into());
-    let mut to = to_dir.join(format!("{stem}.{ext}"));
-    let mut n = 2;
-    while to.exists() {
-        to = to_dir.join(format!("{stem} ({n}).{ext}"));
-        n += 1;
+/// The host's export, unzipped into the Library folder and listed in Library (Jakub, 21 Dec 19:07: "It should also
+/// unzip it in the user's library folder").
+#[tauri::command]
+pub async fn player_result_save(app: AppHandle, state: State<'_, AppState>) -> Result<SavedDto, String> {
+    let zip = result_zip(&state.data).ok_or("Nothing to save")?;
+    let (data, library) = (state.data.clone(), PathBuf::from(folder(&app, &state.data)));
+    let v = tauri::async_runtime::spawn_blocking(move || unpack_result(&data, &zip, &library, &ffmpeg()))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("Couldn't save: {e}"))?;
+    Ok(SavedDto { path: v.folder, name: v.project, tab: "Library", already: false })
+}
+
+/// Unzips an export the host sent into a new folder under `library`, named as the zip, and lists it as a dubbed
+/// video: its project, voices and picture come from the export itself. Nothing is left behind if it fails.
+fn unpack_result(data: &Path, zip: &Path, library: &Path, media: &impl Media) -> std::io::Result<Video> {
+    let top = zip.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Dubbed".into());
+    std::fs::create_dir_all(library)?;
+    let dir = fresh(library, &top);
+    let unzipped = std::fs::File::open(zip).and_then(|mut f| {
+        letsdubit_core::zip::read_each(&mut f, |name, bytes| {
+            // The export's files are under one folder named as the export; that folder is `dir`.
+            let rest = name.split_once('/').filter(|(first, _)| *first == top).map_or(name, |(_, rest)| rest);
+            let to = dir.join(rest);
+            if let Some(parent) = to.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::io::copy(bytes, &mut std::fs::File::create(&to)?).map(|_| ())
+        })
+    });
+    if let Err(e) = unzipped {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err(e);
     }
-    std::fs::copy(from, &to).map_err(|e| format!("Couldn't save: {e}"))?;
-    Ok(to.display().to_string())
+    let about: serde_json::Value = std::fs::read(dir.join("letsdubit.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let video = std::fs::read_dir(&dir)?.flatten().map(|e| e.path()).find(|p| p.to_string_lossy().ends_with(" (dubbed).mp4"));
+    let mut voices: Vec<String> = std::fs::read_dir(dir.join("voices")).map(|d| d.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
+    voices.sort();
+    let length_ms = video.as_deref().and_then(|v| media.length_ms(v)).unwrap_or(0);
+    let at = now_ms();
+    let picture = video.as_deref().and_then(|v| {
+        let pictures = data.join("video-pictures");
+        std::fs::create_dir_all(&pictures).ok()?;
+        let to = pictures.join(format!("{at}.jpg"));
+        media.picture(v, if length_ms > 2000 { 1000 } else { 0 }, &to).ok()?;
+        Some(to.display().to_string())
+    });
+    let v = Video {
+        folder: dir.display().to_string(),
+        video: video.map(|v| v.display().to_string()),
+        project: about["project"].as_str().map(str::to_string).unwrap_or(top),
+        voices,
+        length_ms,
+        dubbed_ms: about["exportedMs"].as_u64().unwrap_or(at),
+        picture,
+    };
+    remember(data, v.clone())?;
+    Ok(v)
 }
 
 #[cfg(test)]
@@ -671,6 +720,67 @@ mod tests {
 
     fn video(folder: &Path, project: &str, at: u64) -> Video {
         Video { folder: folder.display().to_string(), video: None, project: project.into(), voices: vec!["Vela, Ola".into()], length_ms: 1000, dubbed_ms: at, picture: None }
+    }
+
+    /// A video four seconds long whose picture is a few bytes.
+    struct FakeMedia;
+    impl Media for FakeMedia {
+        fn available(&self) -> bool { true }
+        fn length_ms(&self, _: &Path) -> Option<u64> { Some(4000) }
+        fn make_proxy(&self, _: &Path, _: &Path, _: &[letsdubit_core::clip::Span], _: &mut dyn FnMut(u8) -> bool) -> std::io::Result<()> { Ok(()) }
+        fn picture(&self, _: &Path, at_ms: u64, out: &Path) -> std::io::Result<()> { std::fs::write(out, at_ms.to_string()) }
+        fn waveform(&self, _: &Path, _: u32, _: &Path) -> std::io::Result<()> { Ok(()) }
+        fn speech(&self, _: &Path, _: &Path) -> std::io::Result<()> { Ok(()) }
+    }
+
+    /// The zip a host sends: an export folder zipped by `zip_folder`.
+    fn sent_zip(root: &Path) -> PathBuf {
+        let export = root.join("host").join("Pilot 2026-12-17 15-07");
+        std::fs::create_dir_all(export.join("voices").join("Vela, Ola")).unwrap();
+        std::fs::write(export.join("Pilot (dubbed).mp4"), b"mp4").unwrap();
+        std::fs::write(export.join("voices").join("Vela, Ola").join("1.wav"), b"wav").unwrap();
+        std::fs::write(export.join("letsdubit.json"), br#"{"project":"Pilot","exportedMs":5}"#).unwrap();
+        let (bytes, name) = zip_folder(&export).unwrap();
+        let zip = root.join("result").join(name);
+        std::fs::create_dir_all(zip.parent().unwrap()).unwrap();
+        std::fs::write(&zip, bytes).unwrap();
+        zip
+    }
+
+    // DUB-66, Jakub, 21 Dec 19:07: "It should also unzip it in the user's library folder."
+    #[test]
+    fn a_players_download_is_unzipped_into_the_library_and_listed() {
+        let root = std::env::temp_dir().join(format!("letsdubit-unpack-{}", now_ms()));
+        let (data, library) = (root.join("data"), root.join("Library"));
+        std::fs::create_dir_all(&data).unwrap();
+        let zip = sent_zip(&root);
+        let v = unpack_result(&data, &zip, &library, &FakeMedia).unwrap();
+        let dir = library.join("Pilot 2026-12-17 15-07");
+        assert_eq!(Path::new(&v.folder), dir);
+        assert_eq!(std::fs::read(dir.join("Pilot (dubbed).mp4")).unwrap(), b"mp4");
+        assert_eq!(std::fs::read(dir.join("voices").join("Vela, Ola").join("1.wav")).unwrap(), b"wav");
+        assert_eq!(v.video.as_deref().map(Path::new), Some(dir.join("Pilot (dubbed).mp4").as_path()));
+        assert_eq!((v.project.as_str(), v.voices.clone(), v.length_ms, v.dubbed_ms), ("Pilot", vec!["Vela, Ola".to_string()], 4000, 5));
+        assert_eq!(std::fs::read_to_string(v.picture.as_deref().unwrap()).unwrap(), "1000");
+        assert_eq!(listed(&data), vec![v.clone()]);
+        // Downloading it again makes a second folder; the first stays.
+        let again = unpack_result(&data, &zip, &library, &FakeMedia).unwrap();
+        assert_eq!(Path::new(&again.folder), library.join("Pilot 2026-12-17 15-07 (2)"));
+        assert_eq!(listed(&data).len(), 2);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_download_that_isnt_a_zip_leaves_nothing() {
+        let root = std::env::temp_dir().join(format!("letsdubit-unpack-bad-{}", now_ms()));
+        let (data, library) = (root.join("data"), root.join("Library"));
+        std::fs::create_dir_all(&data).unwrap();
+        let zip = root.join("Broken.zip");
+        std::fs::write(&zip, b"not a zip").unwrap();
+        assert!(unpack_result(&data, &zip, &library, &FakeMedia).is_err());
+        assert!(!library.join("Broken").exists());
+        assert!(listed(&data).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

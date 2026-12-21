@@ -163,7 +163,7 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
       const a = Object.assign(document.createElement("a"), { href: url, download: name });
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      return name;
+      return { path: name, name };
     },
     async wantProject() {
       if (core) apply(core.wantProject());
@@ -176,7 +176,7 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
       const url = URL.createObjectURL(new Blob([file as BlobPart], { type: "application/zip" }));
       Object.assign(document.createElement("a"), { href: url, download: name }).click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      return name;
+      return { path: name, name };
     },
     async sendTake(line, startMs, rec, tries = 1, normalize = true) {
       if (core) apply(core.sendTake(line, BigInt(Math.max(0, Math.round(startMs))), rec.samples, rec.rate, tries, normalize));

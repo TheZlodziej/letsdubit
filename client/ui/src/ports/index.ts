@@ -180,16 +180,26 @@ export interface PlayerPort {
   sendTake?(line: string, startMs: number, recording: Recording, tries?: number, normalize?: boolean): Promise<void>;
   /** The dubbed video the host sent, once it is all in (DUB-14). */
   result?(): Promise<ResultFiles | null>;
-  /** Saves a copy of the zip where the player keeps videos; answers with the file. */
-  saveResult?(): Promise<string>;
+  /** Saves the host's export: the desktop app unzips it into the Library folder and lists it in Library (DUB-66),
+   * a browser downloads the zip. */
+  saveResult?(): Promise<Saved>;
   /** Asks the host for the project file (DUB-55); `projectFile.saved` says when it's in. */
   wantProject?(): Promise<void>;
-  /** Saves the project file where the player keeps videos (a browser downloads it); answers with the file. */
-  saveProject?(): Promise<string>;
+  /** Saves the party's project: the desktop app adds it to Projects (DUB-66), a browser downloads the project file. */
+  saveProject?(): Promise<Saved>;
   /** Opens the file manager at a file. */
   showFile?(path: string): void;
   /** Calls back now and on every change; returns an unsubscribe function. */
   subscribe(listener: (view: PlayerView) => void): () => void;
+}
+
+/** What a player saved (DUB-66): the file or folder, its name, and the tab that lists it (none in a browser, which
+ * downloads it). `already`: it was in Projects before, so nothing was added. */
+export interface Saved {
+  path: string;
+  name: string;
+  tab?: "Library" | "Projects";
+  already?: boolean;
 }
 
 export type MicState = "allowed" | "blocked" | "missing";
