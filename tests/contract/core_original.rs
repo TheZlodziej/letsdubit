@@ -97,7 +97,7 @@ struct Prints {
     b: Vec<f32>,
 }
 impl Speakers for Prints {
-    fn turns(&self, _: &Path, _: Option<u32>, _: Progress) -> io::Result<Vec<Turn>> { unreachable!() }
+    fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> { unreachable!() }
     fn print(&self, wav: &Path, spans: &[(u64, u64)]) -> io::Result<Vec<f32>> {
         if wav.ends_with(VOICES16_FILE) {
             // Each from where only they speak.
@@ -353,7 +353,7 @@ fn a_line_that_stays_inside_a_dubbed_one_is_not_left_out_whole() {
     // Neither voice is like either character: the two lines aren't told apart.
     struct Alike;
     impl Speakers for Alike {
-        fn turns(&self, _: &Path, _: Option<u32>, _: Progress) -> io::Result<Vec<Turn>> { unreachable!() }
+        fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> { unreachable!() }
         fn print(&self, _: &Path, _: &[(u64, u64)]) -> io::Result<Vec<f32>> { Ok(vec![0.7, 0.7]) }
     }
     make_takes(&disk, &Ffmpeg::default(), &Models::default(), &Alike, "p", &s, &sp, &mut |_| {}).unwrap();
