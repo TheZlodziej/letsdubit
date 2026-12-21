@@ -55,10 +55,25 @@ fn every_line_is_listed_in_time_order_with_nothing_recorded() {
     assert!(all.iter().all(|t| t.take.is_none()));
 }
 
+/// DUB-64, Jakub, 21 Dec: "make the recording loudness match the original audio loudness".
+#[test]
+fn a_recording_is_saved_as_loud_as_the_voice_it_replaces() {
+    let disk = Disk::default();
+    let quiet: Vec<f32> = (0..48_000).map(|i| 0.05 * (i as f32 * 0.05).sin()).collect();
+    let saved = |disk: &Disk| mono16(&disk.audio.borrow()[&("p".to_string(), "b".to_string())]).unwrap().0;
+    save_take(&disk, "p", &script(), "b", 10_000, &quiet, 48_000, Some(0.2)).unwrap();
+    let got = letsdubit_core::level::speech(&saved(&disk), 48_000).unwrap();
+    assert!((got - 0.2).abs() < 0.005, "{got}");
+    // Nothing to go by: as recorded.
+    save_take(&disk, "p", &script(), "b", 10_000, &quiet, 48_000, None).unwrap();
+    let got = letsdubit_core::level::speech(&saved(&disk), 48_000).unwrap();
+    assert!((got - letsdubit_core::level::speech(&quiet, 48_000).unwrap()).abs() < 0.001, "{got}");
+}
+
 #[test]
 fn a_recording_is_saved_as_a_wav_where_it_started_and_not_kept_yet() {
     let disk = Disk::default();
-    let all = save_take(&disk, "p", &script(), "b", 10_000, &VOICE, 48_000).unwrap();
+    let all = save_take(&disk, "p", &script(), "b", 10_000, &VOICE, 48_000, None).unwrap();
     assert_eq!(states(&all)[1], ("b", LineState::Recorded));
     let t = all[1].take.clone().unwrap();
     assert_eq!((t.start_ms, t.offset_ms, t.kept, t.line_start_ms, t.line_end_ms), (10_000, 0, false, 10_000, 12_000));
@@ -70,9 +85,9 @@ fn a_recording_is_saved_as_a_wav_where_it_started_and_not_kept_yet() {
 #[test]
 fn a_retake_replaces_the_old_one() {
     let disk = Disk::default();
-    save_take(&disk, "p", &script(), "b", 10_000, &VOICE, 48_000).unwrap();
+    save_take(&disk, "p", &script(), "b", 10_000, &VOICE, 48_000, None).unwrap();
     keep_take(&disk, "p", &script(), "b").unwrap();
-    let all = save_take(&disk, "p", &script(), "b", 10_040, &[0.1; 10], 48_000).unwrap();
+    let all = save_take(&disk, "p", &script(), "b", 10_040, &[0.1; 10], 48_000, None).unwrap();
     assert_eq!(states(&all)[1], ("b", LineState::Recorded), "a new recording waits to be kept again");
     assert_eq!(all[1].take.as_ref().unwrap().start_ms, 10_040);
     assert_eq!(disk.load_takes("p").unwrap().takes.len(), 1);
@@ -85,7 +100,7 @@ fn keeping_ticks_the_line_and_removes_its_later_flag() {
     let disk = Disk::default();
     let all = leave_for_later(&disk, "p", &script(), "b", true).unwrap();
     assert_eq!(states(&all)[1], ("b", LineState::Later));
-    let all = save_take(&disk, "p", &script(), "b", 10_000, &VOICE, 48_000).unwrap();
+    let all = save_take(&disk, "p", &script(), "b", 10_000, &VOICE, 48_000, None).unwrap();
     assert_eq!(states(&all)[1], ("b", LineState::Later), "the flag stays until the take is kept");
     let all = keep_take(&disk, "p", &script(), "b").unwrap();
     assert_eq!(states(&all)[1], ("b", LineState::Kept));
@@ -100,14 +115,14 @@ fn keeping_or_moving_needs_a_take_and_a_line() {
     let disk = Disk::default();
     assert!(matches!(keep_take(&disk, "p", &script(), "a"), Err(TakeError::NoTake)));
     assert!(matches!(move_take(&disk, "p", &script(), "a", 100), Err(TakeError::NoTake)));
-    assert!(matches!(save_take(&disk, "p", &script(), "zz", 0, &VOICE, 48_000), Err(TakeError::NoSuchLine)));
+    assert!(matches!(save_take(&disk, "p", &script(), "zz", 0, &VOICE, 48_000, None), Err(TakeError::NoSuchLine)));
     assert!(matches!(leave_for_later(&disk, "p", &script(), "zz", true), Err(TakeError::NoSuchLine)));
 }
 
 #[test]
 fn a_take_moves_by_its_offset_up_to_two_seconds() {
     let disk = Disk::default();
-    save_take(&disk, "p", &script(), "b", 10_000, &VOICE, 48_000).unwrap();
+    save_take(&disk, "p", &script(), "b", 10_000, &VOICE, 48_000, None).unwrap();
     let all = move_take(&disk, "p", &script(), "b", -100).unwrap();
     assert_eq!(all[1].take.as_ref().unwrap().offset_ms, -100);
     let all = move_take(&disk, "p", &script(), "b", 9_000).unwrap();
@@ -119,7 +134,7 @@ fn a_take_moves_by_its_offset_up_to_two_seconds() {
 #[test]
 fn everything_is_read_back_from_the_store() {
     let disk = Disk::default();
-    save_take(&disk, "p", &script(), "b", 10_000, &VOICE, 48_000).unwrap();
+    save_take(&disk, "p", &script(), "b", 10_000, &VOICE, 48_000, None).unwrap();
     move_take(&disk, "p", &script(), "b", 200).unwrap();
     keep_take(&disk, "p", &script(), "b").unwrap();
     leave_for_later(&disk, "p", &script(), "c", true).unwrap();
@@ -131,9 +146,9 @@ fn everything_is_read_back_from_the_store() {
 #[test]
 fn a_moved_line_asks_for_a_new_take_and_a_deleted_one_loses_its_take() {
     let disk = Disk::default();
-    save_take(&disk, "p", &script(), "b", 10_000, &VOICE, 48_000).unwrap();
+    save_take(&disk, "p", &script(), "b", 10_000, &VOICE, 48_000, None).unwrap();
     keep_take(&disk, "p", &script(), "b").unwrap();
-    save_take(&disk, "p", &script(), "c", 20_000, &VOICE, 48_000).unwrap();
+    save_take(&disk, "p", &script(), "c", 20_000, &VOICE, 48_000, None).unwrap();
     let mut edited = script();
     edited.lines[0].start_ms = 10_500; // b moved
     edited.lines.retain(|l| l.id != "c"); // c deleted
@@ -143,7 +158,7 @@ fn a_moved_line_asks_for_a_new_take_and_a_deleted_one_loses_its_take() {
     assert_eq!(disk.load_takes("p").unwrap().takes.iter().map(|t| t.line.as_str()).collect::<Vec<_>>(), vec!["b"]);
     assert!(!disk.audio.borrow().contains_key(&("p".to_string(), "c".to_string())));
     // A new take at the new times is fine again.
-    save_take(&disk, "p", &edited, "b", 10_500, &VOICE, 48_000).unwrap();
+    save_take(&disk, "p", &edited, "b", 10_500, &VOICE, 48_000, None).unwrap();
     let all = keep_take(&disk, "p", &edited, "b").unwrap();
     assert_eq!(states(&all)[1], ("b", LineState::Kept));
 }
@@ -164,10 +179,10 @@ fn wav_round_trip_keeps_rate_and_samples() {
 #[test]
 fn starting_over_drops_every_take_and_later_flag() {
     let disk = Disk::default();
-    save_take(&disk, "p", &script(), "b", 10_000, &VOICE, 48_000).unwrap();
+    save_take(&disk, "p", &script(), "b", 10_000, &VOICE, 48_000, None).unwrap();
     keep_take(&disk, "p", &script(), "b").unwrap();
     leave_for_later(&disk, "p", &script(), "c", true).unwrap();
-    save_take(&disk, "q", &script(), "a", 1_200, &VOICE, 48_000).unwrap();
+    save_take(&disk, "q", &script(), "a", 1_200, &VOICE, 48_000, None).unwrap();
     start_over(&disk, "p").unwrap();
     let all = line_takes(&disk, "p", &script()).unwrap();
     assert_eq!(states(&all), vec![("a", LineState::Todo), ("b", LineState::Todo), ("c", LineState::Todo)]);

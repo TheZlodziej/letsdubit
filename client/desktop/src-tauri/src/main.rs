@@ -314,7 +314,8 @@ impl letsdubit_core::ports::TakeSink for PartyTakes {
         let (samples, rate) = letsdubit_core::wav::mono16(wav)?;
         let fail = |e: TakeError| std::io::Error::other(format!("{e:?}"));
         let sc = script_of(&store, &id).map_err(fail)?;
-        save_take(&store, &id, &sc, line, start_ms, &samples, rate).map_err(fail)?;
+        let level = letsdubit_core::original::loudness(&store, &id, &sc, line);
+        save_take(&store, &id, &sc, line, start_ms, &samples, rate, level).map_err(fail)?;
         keep_take(&store, &id, &sc, line).map_err(fail)?;
         Ok(())
     }
@@ -737,7 +738,11 @@ fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResul
         let l = line.clone();
         state.host.act(move |s| s.tried(&l));
     }
-    takes_answer(script_of(&store, &project).and_then(|s| save_take(&store, &project, &s, &line, start_ms, &samples, rate)))
+    // As loud as the voice it replaces (DUB-64).
+    takes_answer(script_of(&store, &project).and_then(|s| {
+        let level = letsdubit_core::original::loudness(&store, &project, &s, &line);
+        save_take(&store, &project, &s, &line, start_ms, &samples, rate, level)
+    }))
 }
 
 #[tauri::command]

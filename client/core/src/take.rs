@@ -114,11 +114,16 @@ pub fn line_takes(store: &impl TakeStore, project: &str, script: &Script) -> io:
     Ok(view(&load(store, project, script)?, script))
 }
 
-/// Saves a new recording for the line in place of its old one, not kept yet.
-pub fn save_take(store: &impl TakeStore, project: &str, script: &Script, line: &str, start_ms: u64, samples: &[f32], rate: u32) -> Result<Vec<LineTake>, TakeError> {
+/// Saves a new recording for the line in place of its old one, not kept yet. With `level`, how loud the line's
+/// original voice is (`original::loudness`), the recording is turned up or down to it (DUB-64).
+pub fn save_take(store: &impl TakeStore, project: &str, script: &Script, line: &str, start_ms: u64, samples: &[f32], rate: u32, level: Option<f32>) -> Result<Vec<LineTake>, TakeError> {
     let l = script.lines.iter().find(|l| l.id == line).ok_or(TakeError::NoSuchLine)?;
     let mut takes = load(store, project, script)?;
-    store.write_take_audio(project, line, &crate::wav::encode_mono16(samples, rate))?;
+    let samples = match level {
+        Some(target) => crate::level::matched(samples, rate, target),
+        None => samples.to_vec(),
+    };
+    store.write_take_audio(project, line, &crate::wav::encode_mono16(&samples, rate))?;
     let length_ms = if rate == 0 { 0 } else { samples.len() as u64 * 1000 / rate as u64 };
     let take = Take { line: line.into(), start_ms, length_ms, offset_ms: 0, kept: false, line_start_ms: l.start_ms, line_end_ms: l.end_ms };
     match takes.takes.iter_mut().find(|t| t.line == line) {
