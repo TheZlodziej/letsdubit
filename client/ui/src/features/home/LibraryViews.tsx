@@ -72,7 +72,7 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
                 <span className="ed-cut" data-name title={v.project} style={{ fontWeight: 500 }}>{v.project}</span>
               </span>
               <span role="cell" className="ed-cut" title={v.voices.join("; ")} style={{ color: "var(--text-2)" }}>{v.voices.join("; ")}</span>
-              <span role="cell" className="mono c-mid">{length(v.lengthMs)}</span>
+              <span role="cell" className="mono c-mid" style={{ color: "var(--text-2)" }}>{length(v.lengthMs)}</span>
               <span role="cell" className="mono c-num" style={{ color: "var(--text-2)" }}>{size(v.sizeBytes)}</span>
               <span role="cell" className="c-mid" style={{ color: "var(--text-2)" }}>{dateTime(v.dubbedMs)}</span>
               <span role="cell" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6 }}>

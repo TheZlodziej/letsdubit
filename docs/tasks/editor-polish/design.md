@@ -24,7 +24,7 @@ Jakub, 21 Dec 03:40, from his play-test list:
 5. **Making the voices covers only the editor.** The "Making the voices" and "Updating project" cover sits over the
    editor pane only (like Making the video without the cut parts), so the sidebar and title bar still work and you can
    go to Projects while it runs. Keys typed outside the editor aren't taken. The Projects list shows the work on the
-   project's row as it runs, the same way as Copying files…: the step ("Splitting voices…", "Saving each voice…") and the
+   project's row as it runs, the same way as Copying files…: the step ("Splitting voices from music…", "Saving each voice…") and the
    percent with a bar, until it's done. The Lobby and Record screens keep the full cover.
 6. **Same text colour in every column.** In Projects and Library, every column but the name uses the secondary text
    colour: Projects' Edited was muted and Library's Length was the main colour.
