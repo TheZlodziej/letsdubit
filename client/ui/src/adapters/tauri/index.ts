@@ -5,7 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
-import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechDownload, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ExportStep, ResultFiles, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort, VoicesStep } from "../../ports";
+import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechDownload, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ExportStep, ResultFiles, Saved, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort, VoicesStep } from "../../ports";
 import { PROJECT_FILE_EXTENSION, VIDEO_EXTENSIONS } from "../../ports";
 import { webAudioSound } from "../webaudio";
 import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice, browserJoinServer } from "../browser";
@@ -63,9 +63,9 @@ const player: PlayerPort = {
     const t = Date.now();
     return r && { ...r, video: r.video && `${convertFileSrc(r.video)}?t=${t}`, subtitles: `${convertFileSrc(r.subtitles)}?t=${t}` };
   },
-  saveResult: () => invoke<string>("player_result_save"),
+  saveResult: () => invoke<Saved>("player_result_save"),
   wantProject: () => invoke("player_want_project"),
-  saveProject: () => invoke<string>("player_project_save"),
+  saveProject: () => invoke<Saved>("player_project_save"),
   showFile: (path) => void invoke("export_show", { path }),
   sendTake: (line, startMs, rec, tries = 1, normalize = true) => {
     const s = rec.samples;
