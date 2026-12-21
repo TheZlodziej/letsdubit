@@ -200,7 +200,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     return <SetupWizard profile={profile} save={save} window={platform.window} onTheme={showTheme}
       onDone={() => setSetup(false)}
       onCancel={profile ? () => { showTheme(profile.theme); setSetup(false); } : undefined}
-      mic={platform.mic ? mic : undefined} projects={platform.projects} picker={platform.picker} speech={platform.speech} />;
+      mic={platform.mic ? mic : undefined} projects={platform.projects} videos={platform.videos} picker={platform.picker} speech={platform.speech} />;
   }
 
   // Host party on the Host card (DUB-36): the lobby opens at once and says when the code comes.

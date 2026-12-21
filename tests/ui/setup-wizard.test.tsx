@@ -5,7 +5,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
-import { desktop, FakeMic, JAKUB } from "./fakes/platform";
+import { desktop, FakeMic, FakeVideos, JAKUB } from "./fakes/platform";
 
 const full = (profile = null as typeof JAKUB | null) => {
   const d = desktop(profile);
@@ -14,6 +14,12 @@ const full = (profile = null as typeof JAKUB | null) => {
 const steps = () => within(screen.getByRole("list", { name: "Setup steps" })).getAllByRole("listitem").map((li) => li.textContent);
 const btn = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
 const step = async (title: string) => screen.findByRole("heading", { level: 2, name: title });
+/** From the first step to Storage. */
+async function toStorage() {
+  fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Jakub" } });
+  for (let i = 0; i < 3; i++) fireEvent.click(btn("Next"));
+  await step("Storage");
+}
 
 describe("Setup wizard (DUB-21)", () => {
   it("AC1: opens on first launch with the Settings steps in order; Profile has no Skip", async () => {
@@ -127,5 +133,34 @@ describe("Setup wizard (DUB-21)", () => {
     expect(screen.queryByText("Type the relay server address")).toBeNull();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Kuba" } });
     expect(btn("Save").disabled).toBe(false);
+  });
+
+  // Jakub, 21 Dec 19:48: "missing library folder in wizard". AC6 only compares the groups, so it missed a field.
+  it("AC8: the Storage step has the same fields as Settings' Storage, Library folder included", async () => {
+    const labels = (root: Element) => [...root.querySelectorAll(".ilb")].map((l) => l.textContent);
+    const { unmount } = render(<App platform={{ ...full(JAKUB).platform, videos: new FakeVideos() }} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    const inSettings = labels(await screen.findByRole("region", { name: "Storage" }));
+    unmount();
+    render(<App platform={{ ...full().platform, videos: new FakeVideos() }} />);
+    await toStorage();
+    expect(labels(document.querySelector(".split-fields")!)).toEqual(inSettings);
+    expect(inSettings).toEqual(["Projects folder", "Library folder"]);
+  });
+
+  it("AC9: Change in the wizard uses another Library folder and leaves the Projects folder alone", async () => {
+    const { d, platform } = full();
+    const videos = new FakeVideos();
+    const [was, projects] = [videos.where, d.projects.where];
+    d.picker.nextFolder = "E:\\Dubs";
+    render(<App platform={{ ...platform, videos }} />);
+    await toStorage();
+    await screen.findByText(was);
+    fireEvent.click(within(screen.getByText("Library folder").parentElement!).getByRole("button", { name: "Change" }));
+    expect(await screen.findByText("E:\\Dubs")).toBeTruthy();
+    expect(screen.getByText("Library folder changed")).toBeTruthy();
+    expect(d.picker.folderAsks).toEqual([{ title: "Library folder", start: was }]);
+    expect(videos.where).toBe("E:\\Dubs");
+    expect(d.projects.where).toBe(projects);
   });
 });

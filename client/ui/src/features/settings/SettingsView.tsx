@@ -4,7 +4,7 @@ import { Notices, errorItems } from "../../components/Notices";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { ClipboardPort, PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort, VideosPort } from "../../ports";
 import { CopyValue } from "../../components/CopyValue";
-import { FolderField, LibraryFolderField, ThemeField } from "./fields";
+import { StorageFields, ThemeField } from "./fields";
 import { SpeechModel } from "../speech/SpeechModel";
 import { checkName, nameMessage } from "../profile/rules";
 import { MicField } from "../player/MicPanel";
@@ -98,10 +98,7 @@ export function SettingsView({ profile, save, newId, mic, onDirty, projects, vid
         </Group>
         {projects && (
           <Group id="g-storage" title="Storage">
-            <FolderField projects={projects} picker={picker} clipboard={clipboard} note={(t, problem) => setStatus(t, problem ? PROBLEM_MS : undefined)} />
-            {videos?.folder && videos.setFolder && videos.moveFolder && (
-              <LibraryFolderField videos={videos as Required<VideosPort>} picker={picker} clipboard={clipboard} note={(t, problem) => setStatus(t, problem ? PROBLEM_MS : undefined)} />
-            )}
+            <StorageFields projects={projects} videos={videos} picker={picker} clipboard={clipboard} note={(t, problem) => setStatus(t, problem ? PROBLEM_MS : undefined)} />
           </Group>
         )}
         {speech && (
