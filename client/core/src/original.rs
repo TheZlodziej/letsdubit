@@ -88,9 +88,13 @@ pub fn span(line: &Line, speech: &Speech) -> (u64, u64) {
 /// The shortest a found span is taken to be.
 pub const SPAN_MIN_MS: u64 = 600;
 
-/// Over a line, the voices this much quieter than the background (about 10 dB) means the split took the line's
-/// speech for music (a voice in a jingle, a processed voice): it's moved back into the voices there.
-pub const RECLAIM: f32 = 0.316;
+/// Over a line, the voices less than this much louder than the background (about 6 dB) means the split took some of
+/// the line's speech for music (a voice in a jingle, a processed voice): it's moved back into the voices there. It was
+/// 10 dB quieter, but Voc FT splits such a voice in two, half in each (Jakub, 21 Dec 00:58: "It didnt really mute all
+/// of the lines for players": Dan's line, voices only 2.4 dB above the background).
+pub const RECLAIM: f32 = 2.0;
+/// What `RECLAIMED_FILE` says: takes made with another test are made again.
+const RECLAIMED_BY: &str = "6 dB";
 
 /// Moves the background back into the voices over each line where the voices are much quieter than it
 /// ([`RECLAIM`]), with `FADE_MS` fades, so the line's take holds what was said (Jakub, 20 Dec 21:13: "some voices
@@ -300,7 +304,7 @@ pub fn takes_made(store: &impl ProjectStore, id: &str, script: &Script, speech: 
     have.iter().map(|t| (t.line.clone(), t.from_ms, t.to_ms, t.character.clone())).collect::<Vec<_>>() == wanted(script, speech)
         && have.iter().all(|t| t.file.is_file())
         // Takes made before speech in the background was moved back (DUB-57) are made again.
-        && store.cache_path(id, TAKES_DIR).join(RECLAIMED_FILE).is_file()
+        && std::fs::read_to_string(store.cache_path(id, TAKES_DIR).join(RECLAIMED_FILE)).is_ok_and(|by| by == RECLAIMED_BY)
         // And before the overlaps not told apart were listed.
         && store.cache_path(id, TAKES_DIR).join(UNSURE_FILE).is_file()
 }
@@ -386,7 +390,7 @@ pub fn make_takes(
     std::fs::create_dir_all(&dir)?;
     let _ = std::fs::remove_file(dir.join(INDEX_FILE));
     let moved = reclaim(store, media, id, script, speech)?;
-    std::fs::write(dir.join(RECLAIMED_FILE), b"")?;
+    std::fs::write(dir.join(RECLAIMED_FILE), RECLAIMED_BY)?;
     if moved {
         // The voices changed under the old splits of overlaps: they're made again.
         for e in std::fs::read_dir(&dir)?.flatten() {

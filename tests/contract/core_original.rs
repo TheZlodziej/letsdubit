@@ -248,14 +248,14 @@ fn nothing_of_a_dubbed_line_is_heard_even_outside_its_found_speech() {
 #[test]
 fn recording_a_character_plays_the_music_and_the_others_without_their_voice() {
     let (dir, disk) = split_project("without");
-    std::fs::write(dir.join(BACKGROUND_FILE), encode_pcm16(&[&vec![0.2; 80_000], &vec![0.2; 80_000]], 8_000)).unwrap();
+    std::fs::write(dir.join(BACKGROUND_FILE), encode_pcm16(&[&vec![0.04; 80_000], &vec![0.04; 80_000]], 8_000)).unwrap();
     let (s, sp) = (script(), speech());
     make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
     let out = dir.join("without.wav");
     without(&disk, "p", &s, "v", &out).unwrap();
-    assert!(near(level(&out, 500), 0.2) && near(level(&out, 1_750), 0.2), "v's line: only the music");
-    assert!(near(level(&out, 2_750), 0.7), "both at once: the music and b (voice A)");
-    assert!(near(level(&out, 8_500), 0.3) && near(level(&out, 6_500), 0.3), "b and what is said in no line stay");
+    assert!(near(level(&out, 500), 0.04) && near(level(&out, 1_750), 0.04), "v's line: only the music");
+    assert!(near(level(&out, 2_750), 0.54), "both at once: the music and b (voice A)");
+    assert!(near(level(&out, 8_500), 0.14) && near(level(&out, 6_500), 0.14), "b and what is said in no line stay");
     assert!(!dir.join("without.voices.wav").exists(), "nothing left behind");
 }
 
@@ -367,4 +367,19 @@ fn speech_the_split_put_in_the_background_goes_back_into_the_voices_over_that_li
     assert!(near(level(&dir.join(BACKGROUND_FILE), 1_500), 0.02));
     // Done once: nothing more to move.
     assert!(!reclaim(&disk, &media, "p", &script(), &speech()).unwrap());
+}
+
+/// Jakub, 21 Dec 00:58: "It didnt really mute all of the lines for players". Voc FT split Dan's TV voice in two, the
+/// voices only 2.4 dB above the background: under 6 dB it all goes back into the voices. 8 dB above stays as it is.
+#[test]
+fn a_voice_split_half_into_the_background_goes_back_too() {
+    let (dir, disk) = split_project("reclaim-half");
+    let voices = vec![0.1f32; 8_000 * 10];
+    let mut bg = vec![0.04f32; 8_000 * 10];
+    bg[8_000 * 8..8_000 * 9].iter_mut().for_each(|x| *x = 0.075);
+    std::fs::write(dir.join(VOICES_FILE), encode_pcm16(&[&voices, &voices], 8_000)).unwrap();
+    std::fs::write(dir.join(BACKGROUND_FILE), encode_pcm16(&[&bg, &bg], 8_000)).unwrap();
+    assert!(reclaim(&disk, &Ffmpeg::default(), "p", &script(), &speech()).unwrap());
+    assert!(near(level(&dir.join(VOICES_FILE), 8_500), 0.175) && near(level(&dir.join(BACKGROUND_FILE), 8_500), 0.0), "line 3: 2.5 dB apart");
+    assert!(near(level(&dir.join(VOICES_FILE), 4_000), 0.1) && near(level(&dir.join(BACKGROUND_FILE), 4_000), 0.04), "line 2: 8 dB apart");
 }
