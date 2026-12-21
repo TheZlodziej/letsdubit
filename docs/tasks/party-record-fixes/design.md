@@ -10,7 +10,7 @@ Jakub, 20 Dec, after a play test:
 
 **Why.** A player's Record is built from the clips the host sent. It had no characters at all (`characters: []`), so it showed no filter, no character name on each line and no character colour. Each clip's line carried the host's id for its character, which the player can't match to anything: players know characters only by name (roles, clip counts).
 
-**Fix.** The player's session saves each clip's line with its character's name (the Clip message already carries it). Record gets the player's roles and makes its characters from the ones its clips name, with their colours. Only names and colours feed Record, so kept counts changing don't reload it.
+**Fix.** The player's session saves each clip under its character's name (the Clip message already carries it; `ClipStore::save` takes it). Record gets the player's roles and makes its characters from the ones its clips name, with their colours. Only names and colours feed Record, so kept counts changing don't reload it.
 
 ## 2. Live waveform differs from the saved one
 

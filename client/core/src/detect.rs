@@ -1,6 +1,8 @@
 //! Turning what was said (words with times) and who said it (voice turns)
 //! into characters and lines for the line editor.
 
+use crate::id::Id;
+use crate::ports::Random;
 use crate::script::{Character, Line, PALETTE, Script};
 
 /// One word as speech-to-text heard it.
@@ -223,7 +225,27 @@ pub fn group_voices(turns: Vec<Turn>, said: &[(u64, u64)], count: usize, prints:
     let ms: Vec<u64> = voices.iter().map(|v| v.ms).collect();
     let into = groups(&like, &ms, count);
     let person = |speaker: u32| voices.iter().position(|v| v.speaker == speaker).map_or(0, |i| into[i] as u32);
-    printed.iter().map(|(t, _)| Turn { speaker: person(t.speaker), ..*t }).collect()
+    printed.iter_mut().for_each(|(t, _)| t.speaker = person(t.speaker));
+    let people = voice_prints(printed.iter().map(|(t, p)| (t, p.as_slice())), |ms| ms as f32);
+    let moved: Vec<Turn> = printed
+        .iter()
+        .map(|(t, p)| match most_alike(p, &people).filter(|_| t.end_ms - t.start_ms >= TURN_PRINT_MS) {
+            Some(speaker) => Turn { speaker, ..*t },
+            None => *t,
+        })
+        .collect();
+    let all_there = people.iter().all(|v| moved.iter().any(|t| t.speaker == v.speaker));
+    if all_there { moved } else { printed.iter().map(|(t, _)| *t).collect() }
+}
+
+/// A turn at least this long goes to the person it's most like, whichever voice it was in: one of somebody else's
+/// turns in a voice makes that person sound like them (DUB-61).
+pub const TURN_PRINT_MS: u64 = 1000;
+
+/// Whose voice a print is most like.
+fn most_alike(print: &[f32], people: &[Voice]) -> Option<u32> {
+    let like = |v: &Voice| crate::original::alike(print, &v.print);
+    people.iter().max_by(|a, b| like(a).total_cmp(&like(b))).map(|v| v.speaker)
 }
 
 /// One voice: how long it speaks, and the print of all its turns together.
@@ -311,12 +333,11 @@ pub fn by_sentence(turns: Vec<Turn>, words: &[Word], prints: &mut dyn FnMut(&[Tu
     if made.len() != all.len() {
         return turns;
     }
-    let people = voice_prints(turns.iter().zip(&made).filter_map(|(t, p)| Some((t, p.as_deref()?))), weight);
+    let people = voice_prints(turns.iter().zip(&made).filter_map(|(t, p)| Some((t, p.as_deref()?))), |ms| ms as f32);
     for (t, p) in said.iter_mut().zip(&made[turns.len()..]) {
         let Some(p) = p.as_ref().filter(|_| t.end_ms - t.start_ms >= SENTENCE_PRINT_MS) else { continue };
-        let like = |q: &[f32]| crate::original::alike(p, q);
-        if let Some(v) = people.iter().max_by(|a, b| like(&a.print).total_cmp(&like(&b.print))) {
-            t.speaker = v.speaker;
+        if let Some(speaker) = most_alike(p, &people) {
+            t.speaker = speaker;
         }
     }
     let silent = turns.into_iter().filter(|t| !words.iter().any(|w| w.start_ms < t.end_ms && t.start_ms < w.end_ms));
@@ -382,8 +403,8 @@ fn at_sentence_ends(words: &[&Word], mut voices: Vec<Option<u32>>) -> Vec<Option
 /// Characters (Person 1, Person 2, … in order of first line) and their lines.
 /// A line ends after a pause of [`PAUSE_MS`] in that voice, whoever speaks in between
 /// (Jakub, 19 Dec 22:17), or at the end of its last full sentence once it runs past [`LINE_MAX_MS`] (DUB-64). Words nobody's voice covers go to the nearest voice;
-/// with no voices at all every line is said by nobody.
-pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64) -> Script {
+/// with no voices at all every line is said by nobody. Every character and line gets a fresh UUID (DUB-60).
+pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64, random: &mut impl Random) -> Script {
     let mut words: Vec<&Word> = words.iter().filter(|w| !w.text.trim().is_empty() && w.start_ms < length_ms).collect();
     words.sort_by_key(|w| w.start_ms);
     let voices = at_sentence_ends(&words, words.iter().map(|w| voice_of(w, turns)).collect());
@@ -436,26 +457,29 @@ pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64) 
         }
     }
     let groups = joined;
-    let mut order: Vec<u32> = Vec::new();
+    let mut order: Vec<(u32, Id)> = Vec::new();
     let mut lines = Vec::new();
-    for (i, (v, start, end, text)) in groups.into_iter().enumerate() {
-        if let Some(v) = v
-            && !order.contains(&v)
-        {
-            order.push(v);
-        }
+    for (v, start, end, text) in groups {
+        let character = v.map(|v| match order.iter().find(|o| o.0 == v) {
+            Some(o) => o.1,
+            None => {
+                let id = Id::new(random);
+                order.push((v, id));
+                id
+            }
+        });
         let end = end.max(start + LINE_MIN_MS).min(length_ms);
         let start = start.min(end.saturating_sub(LINE_MIN_MS));
         lines.push(Line {
-            id: format!("l{}", i + 1),
-            character: v.map(|v| format!("v{}", order.iter().position(|o| *o == v).unwrap_or(0) + 1)),
+            id: Id::new(random),
+            character,
             start_ms: start,
             end_ms: end,
             text: join(&text),
         });
     }
     let characters = (0..order.len())
-        .map(|i| Character { id: format!("v{}", i + 1), name: format!("Person {}", i + 1), colour: PALETTE[i % PALETTE.len()].to_string() })
+        .map(|i| Character { id: order[i].1, name: format!("Person {}", i + 1), colour: PALETTE[i % PALETTE.len()].to_string() })
         .collect();
     Script { characters, lines }
 }
@@ -477,7 +501,7 @@ pub const LINE_PAD_MS: u64 = 1000;
 
 /// Each line a little longer on both sides, kept inside the video and off the same character's next line.
 pub fn pad(mut s: Script, length_ms: u64) -> Script {
-    let found: Vec<_> = s.lines.iter().map(|l| (l.character.clone(), l.start_ms, l.end_ms)).collect();
+    let found: Vec<_> = s.lines.iter().map(|l| (l.character, l.start_ms, l.end_ms)).collect();
     for (i, l) in s.lines.iter_mut().enumerate() {
         // Half the way to the character's lines before and after, which are close where a long line was cut.
         let before = found[..i].iter().rev().find(|f| f.0 == l.character).map_or(0, |f| f.2 + l.start_ms.saturating_sub(f.2) / 2);
@@ -608,8 +632,7 @@ mod tests {
         for (person, texts) in [
             (haley, vec!["what about you?", "embarrassed", "only nice to me", "You know?", "For a few hours"]),
             (nathan, vec!["No, dude, no.", "definitely not", "sorry about that", "No, he just", "No, Haley, wait."]),
-            // Not "It's more like a date to me": its print is like nobody's, and the real clip gives it to Nathan.
-            (friend, vec!["Okay.", "If that's your story."]),
+            (friend, vec!["like a date to me", "Okay.", "If that's your story."]),
         ] {
             for text in texts {
                 assert_eq!(who(text), person, "{text}");
@@ -634,12 +657,39 @@ mod tests {
         let out = by_sentence(turns.clone(), &words, &mut print);
         // "Hm?" is too short to go by its print; the turn without words stays.
         assert_eq!(out, [t(0, 2000, 0), t(2000, 4000, 1), t(4000, 5700, 0), t(5700, 6000, 0), t(9000, 11_000, 1), t(12_000, 13_000, 1)]);
-        let s = script(&words, &out, &[], 20_000);
-        assert_eq!(s.lines.iter().map(|l| (l.character.as_deref().unwrap(), l.text.as_str())).collect::<Vec<_>>(),
+        let s = found(&words, &out, &[], 20_000);
+        assert_eq!(s.lines.iter().map(|l| (who(&s, l).unwrap(), l.text.as_str())).collect::<Vec<_>>(),
             [("v1", "Somebody crossed you. Who cares? Hm?"), ("v2", "That's not how it happened."), ("v2", "Look.")]);
         // No prints: left as they were.
         assert_eq!(by_sentence(turns.clone(), &words, &mut |_| vec![]), turns);
         assert_eq!(by_sentence(vec![], &words, &mut print), []);
+    }
+
+    /// Jakub, 21 Dec, on "You are a blowfish" with 2 people given: "Yeah, man" is said by Jesse, not Walter. Jesse's
+    /// "'Cause it's not our territory" was in a voice of Walter's, which made Walter sound like Jesse.
+    #[test]
+    fn a_turn_put_with_the_wrong_person_moves_before_the_sentences_are_given_out() {
+        let turns = vec![t(0, 5000, 0), t(5360, 5760, 0), t(6000, 9000, 0), t(10_000, 14_000, 1)];
+        let words = [w(0, 5000, "This is our territory."), w(5360, 5760, "Yeah, man."), w(6000, 9000, "'Cause it's not our territory."), w(10_000, 14_000, "Yo, you follow me here?")];
+        let said: Vec<(u64, u64)> = words.iter().map(|w| (w.start_ms, w.end_ms)).collect();
+        let mut print = |ts: &[Turn]| -> Vec<Option<Vec<f32>>> {
+            ts.iter().map(|t| Some(match t.start_ms { 0 => vec![1.0, 0.0, 0.0], 5360 => vec![0.35, 0.4, 0.1], 6000 => vec![0.2, 0.9, 0.39], _ => vec![0.0, 0.7, 0.7] })).collect()
+        };
+        let grouped = group_voices(turns, &said, 2, &mut print);
+        assert_eq!(grouped, [t(0, 5000, 0), t(5360, 5760, 0), t(6000, 9000, 1), t(10_000, 14_000, 1)], "a turn under a second stays");
+        let out = by_sentence(grouped, &words, &mut print);
+        assert_eq!(out, [t(0, 5000, 0), t(5360, 5760, 1), t(6000, 9000, 1), t(10_000, 14_000, 1)]);
+    }
+
+    /// Everyone the host counted keeps at least one turn.
+    #[test]
+    fn moving_turns_never_leaves_a_person_without_any() {
+        let turns = vec![t(0, 9000, 0), t(9000, 10_500, 1), t(11_000, 12_500, 1)];
+        let mut print = |ts: &[Turn]| -> Vec<Option<Vec<f32>>> {
+            ts.iter().map(|t| Some(match t.start_ms { 0 => vec![1.0, 0.0, 0.0], 9000 => vec![0.7, 0.71, 0.0], _ => vec![0.7, -0.71, 0.0] })).collect()
+        };
+        let out = group_voices(turns, &[(0, 12_500)], 2, &mut print);
+        assert!(out.iter().any(|t| t.speaker == 0) && out.iter().any(|t| t.speaker == 1), "{out:?}");
     }
 
     #[test]
@@ -665,13 +715,50 @@ mod tests {
 
     #[test]
     fn pad_adds_a_second_each_side_inside_the_video() {
-        let line = |id: &str, a: u64, b: u64| crate::script::Line { id: id.into(), character: None, start_ms: a, end_ms: b, text: String::new() };
+        let line = |id: &str, a: u64, b: u64| crate::script::Line { id: Id::read(id), character: None, start_ms: a, end_ms: b, text: String::new() };
         let s = Script { characters: vec![], lines: vec![line("a", 400, 2000), line("b", 5000, 6000), line("c", 9500, 9900)] };
         let p = super::pad(s, 10_000);
         assert_eq!(p.lines.iter().map(|l| (l.start_ms, l.end_ms)).collect::<Vec<_>>(), [(0, 3000), (4000, 7000), (8500, 10_000)]);
     }
 
     use super::*;
+    use crate::id::Id;
+    use crate::ports::Random;
+
+    /// Hands out 0, 1, 2, … so every id differs.
+    struct Counting(u8);
+    impl Random for Counting {
+        fn fill(&mut self, buf: &mut [u8]) {
+            for b in buf {
+                *b = self.0;
+                self.0 = self.0.wrapping_add(1);
+            }
+        }
+    }
+
+    fn found(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64) -> Script {
+        script(words, turns, sounds, length_ms, &mut Counting(0))
+    }
+
+    /// "v1" for the line's character if it is the first, "v2" for the second, …
+    fn who(s: &Script, l: &Line) -> Option<&'static str> {
+        const N: [&str; 8] = ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"];
+        l.character.map(|c| N[s.characters.iter().position(|x| x.id == c).expect("a character of the script")])
+    }
+
+    /// AC1 (DUB-60): Find lines gives every character and line its own random UUID.
+    #[test]
+    fn every_character_and_line_gets_its_own_random_uuid() {
+        let words = [w(1000, 1400, "Hold"), w(1400, 1700, "the"), w(1700, 2200, "course."), w(2300, 2600, "Aye,"), w(2600, 3100, "captain!"), w(5500, 5900, "Now.")];
+        let s = found(&words, &[t(900, 2250, 4), t(2250, 3200, 1), t(5400, 6000, 4)], &[], 10_000);
+        let ids: Vec<Id> = s.characters.iter().map(|c| c.id).chain(s.lines.iter().map(|l| l.id)).collect();
+        assert_eq!(ids.len(), 5);
+        for (i, id) in ids.iter().enumerate() {
+            let text = id.to_string();
+            assert_eq!(&text[14..15], "4", "version 4: {text}");
+            assert!(!ids[i + 1..].contains(id), "{text} twice");
+        }
+    }
 
     fn w(start_ms: u64, end_ms: u64, text: &str) -> Word {
         Word { start_ms, end_ms, text: text.into() }
@@ -684,10 +771,10 @@ mod tests {
     fn each_voice_becomes_a_character_in_order_of_first_line() {
         let words = [w(1000, 1400, "Hold"), w(1400, 1700, "the"), w(1700, 2200, "course."), w(2300, 2600, "Aye,"), w(2600, 3100, "captain!"), w(5500, 5900, "Now.")];
         let turns = [t(900, 2250, 4), t(2250, 3200, 1), t(5400, 6000, 4)];
-        let s = script(&words, &turns, &[], 10_000);
-        assert_eq!(s.characters.iter().map(|c| (c.id.as_str(), c.name.as_str(), c.colour.as_str())).collect::<Vec<_>>(),
-            [("v1", "Person 1", PALETTE[0]), ("v2", "Person 2", PALETTE[1])]);
-        let lines: Vec<_> = s.lines.iter().map(|l| (l.character.as_deref(), l.start_ms, l.end_ms, l.text.as_str())).collect();
+        let s = found(&words, &turns, &[], 10_000);
+        assert_eq!(s.characters.iter().map(|c| (c.name.as_str(), c.colour.as_str())).collect::<Vec<_>>(),
+            [("Person 1", PALETTE[0]), ("Person 2", PALETTE[1])]);
+        let lines: Vec<_> = s.lines.iter().map(|l| (who(&s, l), l.start_ms, l.end_ms, l.text.as_str())).collect();
         assert_eq!(lines, [
             (Some("v1"), 1000, 2200, "Hold the course."),
             (Some("v2"), 2300, 3100, "Aye, captain!"),
@@ -699,11 +786,11 @@ mod tests {
     fn a_pause_or_a_long_stretch_starts_a_new_line() {
         // Jakub, 17 Dec 18:33: "if a character has lines that are like less then 3s apart you should just join them together".
         let words = [w(0, 500, "One"), w(3500, 3800, "two"), w(3800, 4000, "three"), w(6900, 7200, "four")];
-        let s = script(&words, &[t(0, 8000, 0)], &[], 30_000);
+        let s = found(&words, &[t(0, 8000, 0)], &[], 30_000);
         assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["One", "two three four"]);
         // Sentences of five words: the long stretch is cut where one ends.
         let long: Vec<Word> = (0..50).map(|i| w(i * 500, i * 500 + 450, if i % 5 == 4 { "la." } else { "la" })).collect();
-        let s = script(&long, &[t(0, 30_000, 0)], &[], 30_000);
+        let s = found(&long, &[t(0, 30_000, 0)], &[], 30_000);
         assert!(s.lines.len() == 2 && s.lines.iter().all(|l| l.end_ms - l.start_ms <= LINE_MAX_MS && l.text.ends_with('.')), "{:?}", s.lines);
     }
 
@@ -714,17 +801,17 @@ mod tests {
         // Two sentences of 20 words, one word every 600 ms without a pause: the limit is reached in the second one, so
         // the line ends after the first, and the whole second sentence is the next line.
         let words: Vec<Word> = (0..40).map(|i| w(i * 600, i * 600 + 500, if i % 20 == 19 { "end." } else { "word" })).collect();
-        let s = script(&words, &[t(0, 30_000, 0)], &[], 30_000);
+        let s = found(&words, &[t(0, 30_000, 0)], &[], 30_000);
         let sentence = format!("{}end.", "word ".repeat(19));
         assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), [sentence.as_str(), sentence.as_str()]);
         // A sentence that never ends stays whole however long it runs.
         let endless: Vec<Word> = (0..50).map(|i| w(i * 500, i * 500 + 450, "la")).collect();
-        let s = script(&endless, &[t(0, 30_000, 0)], &[], 30_000);
+        let s = found(&endless, &[t(0, 30_000, 0)], &[], 30_000);
         assert_eq!(s.lines.len(), 1, "{:?}", s.lines);
         // A sentence that ends exactly where the limit is reached: the next starts a new line.
         let mut words: Vec<Word> = (0..40).map(|i| w(i * 500, i * 500 + 450, if i == 39 { "la." } else { "la" })).collect();
         words.push(w(20_000, 20_400, "Next."));
-        let s = script(&words, &[t(0, 30_000, 0)], &[], 30_000);
+        let s = found(&words, &[t(0, 30_000, 0)], &[], 30_000);
         assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().last(), Some(&"Next."));
     }
 
@@ -735,8 +822,8 @@ mod tests {
     fn one_persons_lines_join_across_somebody_elses() {
         let words = [w(0, 1000, "Once."), w(13_300, 17_000, "It's"), w(17_000, 21_900, "happening!"), w(22_200, 23_200, "No."), w(23_200, 26_200, "So...")];
         let turns = [t(0, 1100, 0), t(13_000, 22_000, 1), t(22_100, 23_200, 2), t(23_200, 26_500, 1)];
-        let s = script(&words, &turns, &[], 60_000);
-        assert_eq!(s.lines.iter().map(|l| (l.character.as_deref(), l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(), [
+        let s = found(&words, &turns, &[], 60_000);
+        assert_eq!(s.lines.iter().map(|l| (who(&s, l), l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(), [
             (Some("v1"), 0, 1000, "Once."),
             (Some("v2"), 13_300, 26_200, "It's happening! So..."),
             (Some("v3"), 22_200, 23_200, "No."),
@@ -746,7 +833,7 @@ mod tests {
     #[test]
     fn a_sound_between_one_persons_words_joins_them_all() {
         let words = [w(0, 1000, "Well"), w(4500, 5000, "fine.")];
-        let s = script(&words, &[t(0, 6000, 0)], &[snd(2000, 3000, SoundKind::Sigh)], 10_000);
+        let s = found(&words, &[t(0, 6000, 0)], &[snd(2000, 3000, SoundKind::Sigh)], 10_000);
         assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["Well *sighs* fine."]);
     }
 
@@ -755,7 +842,7 @@ mod tests {
     fn one_persons_padded_lines_never_overlap() {
         let mut words: Vec<Word> = (0..50).map(|i| w(i * 500, i * 500 + 450, "la")).collect();
         words.push(w(10_000, 10_400, "Hey."));
-        let p = pad(script(&words, &[t(0, 9_900, 0), t(9_950, 10_420, 1), t(10_430, 30_000, 0)], &[], 30_000), 30_000);
+        let p = pad(found(&words, &[t(0, 9_900, 0), t(9_950, 10_420, 1), t(10_430, 30_000, 0)], &[], 30_000), 30_000);
         for a in &p.lines {
             for b in p.lines.iter().filter(|b| b.id != a.id && b.character == a.character && b.start_ms >= a.start_ms) {
                 assert!(b.start_ms >= a.end_ms, "{a:?} {b:?}");
@@ -765,16 +852,16 @@ mod tests {
 
     #[test]
     fn a_word_between_turns_goes_to_the_nearest_voice_and_without_voices_to_nobody() {
-        let s = script(&[w(5000, 5300, "Hm.")], &[t(0, 1000, 0), t(5400, 6000, 1)], &[], 10_000);
-        assert_eq!(s.lines[0].character.as_deref(), Some("v1"));
+        let s = found(&[w(5000, 5300, "Hm.")], &[t(0, 1000, 0), t(5400, 6000, 1)], &[], 10_000);
+        assert_eq!(who(&s, &s.lines[0]), Some("v1"));
         assert_eq!(s.characters[0].name, "Person 1", "Jakub, 16 Dec: \"Instead of Voice 1, Voice 2, call them Person 1, Person 2\"");
-        let s = script(&[w(0, 300, "Hi.")], &[], &[], 10_000);
+        let s = found(&[w(0, 300, "Hi.")], &[], &[], 10_000);
         assert_eq!((s.characters.len(), s.lines[0].character.clone()), (0, None));
     }
 
     #[test]
     fn lines_are_at_least_200_ms_and_inside_the_video() {
-        let s = script(&[w(0, 50, "Oh."), w(9_950, 10_400, "End."), w(12_000, 12_500, "Past.")], &[t(0, 11_000, 0)], &[], 10_000);
+        let s = found(&[w(0, 50, "Oh."), w(9_950, 10_400, "End."), w(12_000, 12_500, "Past.")], &[t(0, 11_000, 0)], &[], 10_000);
         let spans: Vec<_> = s.lines.iter().map(|l| (l.start_ms, l.end_ms)).collect();
         assert_eq!(spans, [(0, 200), (9_800, 10_000)]);
         assert!(crate::script::check_script(&s, 10_000).is_ok());
@@ -837,12 +924,12 @@ mod tests {
         // A pause of 3 s before the words, and another voice after them: lines of their own.
         let words = [w(4000, 4500, "Hold"), w(4500, 5000, "on.")];
         let turns = [t(3900, 5100, 3), t(5400, 6500, 8)];
-        let s = script(&words, &turns, &[snd(5500, 6400, SoundKind::Laugh), snd(200, 1000, SoundKind::Sigh)], 10_000);
-        let lines: Vec<_> = s.lines.iter().map(|l| (l.id.as_str(), l.character.as_deref(), l.start_ms, l.end_ms, l.text.as_str())).collect();
+        let s = found(&words, &turns, &[snd(5500, 6400, SoundKind::Laugh), snd(200, 1000, SoundKind::Sigh)], 10_000);
+        let lines: Vec<_> = s.lines.iter().map(|l| (who(&s, l), l.start_ms, l.end_ms, l.text.as_str())).collect();
         assert_eq!(lines, [
-            ("l1", Some("v1"), 200, 1000, "*sighs*"),
-            ("l2", Some("v1"), 4000, 5000, "Hold on."),
-            ("l3", Some("v2"), 5500, 6400, "*laughs*"),
+            (Some("v1"), 200, 1000, "*sighs*"),
+            (Some("v1"), 4000, 5000, "Hold on."),
+            (Some("v2"), 5500, 6400, "*laughs*"),
         ]);
         assert!(crate::script::check_script(&s, 10_000).is_ok());
     }
@@ -852,8 +939,8 @@ mod tests {
     fn a_voice_change_a_word_or_two_off_a_sentence_end_moves_to_it() {
         let words = [w(0, 400, "We"), w(400, 800, "go"), w(800, 1200, "home."), w(1300, 1700, "Okay,"), w(1700, 2100, "sure.")];
         let lines = |turns: &[Turn]| {
-            let s = script(&words, turns, &[], 10_000);
-            s.lines.iter().map(|l| (l.character.clone().unwrap_or_default(), l.text.clone())).collect::<Vec<_>>()
+            let s = found(&words, turns, &[], 10_000);
+            s.lines.iter().map(|l| (who(&s, l).unwrap_or_default().to_string(), l.text.clone())).collect::<Vec<_>>()
         };
         let right = [("v1".to_string(), "We go home.".to_string()), ("v2".to_string(), "Okay, sure.".to_string())];
         // The second voice starts early and takes "home.".
@@ -861,7 +948,7 @@ mod tests {
         // The first voice runs late and takes "Okay,".
         assert_eq!(lines(&[t(0, 1750, 0), t(1750, 2200, 1)]), right);
         // Without a sentence end close by, the voices decide.
-        let s = script(&[w(0, 400, "We"), w(400, 800, "go"), w(800, 1200, "home"), w(1300, 1700, "okay"), w(1700, 2100, "sure")], &[t(0, 750, 0), t(750, 2200, 1)], &[], 10_000);
+        let s = found(&[w(0, 400, "We"), w(400, 800, "go"), w(800, 1200, "home"), w(1300, 1700, "okay"), w(1700, 2100, "sure")], &[t(0, 750, 0), t(750, 2200, 1)], &[], 10_000);
         assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["We go", "home okay sure"]);
     }
 
@@ -871,12 +958,12 @@ mod tests {
     fn whoever_starts_a_sentence_keeps_it_to_its_end() {
         let words = [w(0, 300, "I"), w(300, 600, "told"), w(600, 900, "you"), w(900, 1200, "we"), w(1200, 1500, "should"), w(1500, 1800, "turn"),
             w(1800, 2100, "back"), w(2100, 2500, "now."), w(2700, 3000, "Fine."), w(3000, 3400, "Go.")];
-        let s = script(&words, &[t(0, 1000, 0), t(1000, 3500, 1)], &[], 10_000);
-        assert_eq!(s.lines.iter().map(|l| (l.character.clone().unwrap_or_default(), l.text.clone())).collect::<Vec<_>>(),
+        let s = found(&words, &[t(0, 1000, 0), t(1000, 3500, 1)], &[], 10_000);
+        assert_eq!(s.lines.iter().map(|l| (who(&s, l).unwrap_or_default().to_string(), l.text.clone())).collect::<Vec<_>>(),
             [("v1".to_string(), "I told you we should turn back now.".to_string()), ("v2".to_string(), "Fine. Go.".to_string())]);
         // A sentence that runs on too long is split where the voice changes.
         let long: Vec<Word> = (0..20).map(|i| w(i * 400, i * 400 + 350, if i == 19 { "end." } else { "la" })).collect();
-        let s = script(&long, &[t(0, 1000, 0), t(1000, 9000, 1)], &[], 10_000);
+        let s = found(&long, &[t(0, 1000, 0), t(1000, 9000, 1)], &[], 10_000);
         assert_eq!(s.lines.len(), 2);
     }
 
@@ -886,8 +973,8 @@ mod tests {
     fn a_sigh_just_before_the_same_voice_speaks_is_one_line_with_the_words() {
         let words = [w(1600, 1900, "Here"), w(1900, 2100, "we"), w(2100, 2400, "go.")];
         let turns = [t(900, 2500, 0), t(2600, 4000, 1)];
-        let s = script(&words, &turns, &[snd(1000, 1500, SoundKind::Sigh), snd(2700, 3500, SoundKind::Laugh)], 10_000);
-        assert_eq!(s.lines.iter().map(|l| (l.character.as_deref(), l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(),
+        let s = found(&words, &turns, &[snd(1000, 1500, SoundKind::Sigh), snd(2700, 3500, SoundKind::Laugh)], 10_000);
+        assert_eq!(s.lines.iter().map(|l| (who(&s, l), l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(),
             [(Some("v1"), 1000, 2400, "*sighs* Here we go."), (Some("v2"), 2700, 3500, "*laughs*")]);
     }
 
@@ -896,19 +983,19 @@ mod tests {
         let words = [w(1000, 1500, "Ha,"), w(1500, 2000, "funny.")];
         let turns = [t(0, 5000, 0)];
         // Covered by words: no line of its own.
-        let s = script(&words, &turns, &[snd(1100, 1900, SoundKind::Laugh)], 10_000);
+        let s = found(&words, &turns, &[snd(1100, 1900, SoundKind::Laugh)], 10_000);
         assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["Ha, funny."]);
         // Going on after the words: the part after them, in the same line (Jakub, 17 Dec 18:21).
-        let s = script(&words, &turns, &[snd(1500, 3000, SoundKind::Laugh)], 10_000);
+        let s = found(&words, &turns, &[snd(1500, 3000, SoundKind::Laugh)], 10_000);
         assert_eq!(s.lines.iter().map(|l| (l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(), [(1000, 3000, "Ha, funny. *laughs*")]);
         // Less than 300 ms left: left out.
-        let s = script(&words, &turns, &[snd(1500, 2250, SoundKind::Laugh)], 10_000);
+        let s = found(&words, &turns, &[snd(1500, 2250, SoundKind::Laugh)], 10_000);
         assert_eq!(s.lines.len(), 1);
     }
 
     #[test]
     fn punctuation_sticks_to_the_word_before() {
-        let s = script(&[w(0, 300, "Well"), w(300, 400, ","), w(400, 800, "no"), w(800, 900, "!")], &[t(0, 1000, 0)], &[], 10_000);
+        let s = found(&[w(0, 300, "Well"), w(300, 400, ","), w(400, 800, "no"), w(800, 900, "!")], &[t(0, 1000, 0)], &[], 10_000);
         assert_eq!(s.lines[0].text, "Well, no!");
     }
 }

@@ -137,8 +137,10 @@ mod tests {
     use super::*;
     use crate::script::Line;
 
+    use crate::id::Id;
+
     fn line(id: &str, a: u64, b: u64) -> Line {
-        Line { id: id.into(), character: None, start_ms: a, end_ms: b, text: id.into() }
+        Line { id: Id::read(id), character: None, start_ms: a, end_ms: b, text: id.into() }
     }
 
     #[test]
@@ -166,11 +168,11 @@ mod tests {
         let s = Script { characters: vec![], lines: vec![line("a", 2_000, 4_000), line("b", 12_000, 18_000), line("c", 30_000, 32_000), line("d", 58_000, 59_000)] };
         // Keep 0-5 s and 15-40 s of a 60 s video.
         let got = move_lines(&s, &[(0, 60_000)], &[(0, 5_000), (15_000, 40_000)]);
-        let t: Vec<_> = got.lines.iter().map(|l| (l.id.as_str(), l.start_ms, l.end_ms)).collect();
+        let t: Vec<_> = got.lines.iter().map(|l| (l.text.as_str(), l.start_ms, l.end_ms)).collect();
         assert_eq!(t, vec![("a", 2_000, 4_000), ("b", 5_000, 8_000), ("c", 20_000, 22_000)]);
         // Putting the whole video back moves them home (b keeps what was left of it).
         let back = move_lines(&got, &[(0, 5_000), (15_000, 40_000)], &[(0, 60_000)]);
-        let t: Vec<_> = back.lines.iter().map(|l| (l.id.as_str(), l.start_ms, l.end_ms)).collect();
+        let t: Vec<_> = back.lines.iter().map(|l| (l.text.as_str(), l.start_ms, l.end_ms)).collect();
         assert_eq!(t, vec![("a", 2_000, 4_000), ("b", 15_000, 18_000), ("c", 30_000, 32_000)]);
     }
 

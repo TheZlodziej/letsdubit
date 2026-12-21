@@ -2,7 +2,7 @@
 
 use crate::detect;
 use crate::original;
-use crate::ports::{Clock, Downloader, Media, ProjectStore, Speakers, SpeechToText};
+use crate::ports::{Clock, Downloader, Media, ProjectStore, Random, Speakers, SpeechToText};
 use crate::project::{Project, ProjectState};
 use crate::script::Script;
 use std::io;
@@ -210,12 +210,14 @@ fn stopped(e: io::Error) -> DetectError {
 /// in the video and saves them. The project is `Finding` meanwhile and `Ready`
 /// after, even when nobody speaks. If it fails or is stopped, the project is
 /// `Unfinished` (Retry makes it again).
+#[allow(clippy::too_many_arguments)]
 pub fn find_and_save(
     store: &impl ProjectStore,
     media: &impl Media,
     stt: &impl SpeechToText,
     voices: &impl Speakers,
     clock: &impl Clock,
+    random: &mut impl Random,
     models: &Path,
     mut p: Project,
     hints: &Hints,
@@ -233,7 +235,7 @@ pub fn find_and_save(
     }
     p.state = ProjectState::Finding;
     store.save(&p).map_err(DetectError::Io)?;
-    let found = find(store, media, stt, voices, &p.id, length, hints, progress)
+    let found = find(store, media, stt, voices, random, &p.id, length, hints, progress)
         .and_then(|s| store.save_script(&p.id, &s).map_err(DetectError::Io));
     p.state = if found.is_ok() { ProjectState::Ready } else { ProjectState::Unfinished };
     p.edited_ms = clock.now_ms();
@@ -241,11 +243,13 @@ pub fn find_and_save(
     found.map(|_| p)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn find(
     store: &impl ProjectStore,
     media: &impl Media,
     stt: &impl SpeechToText,
     voices: &impl Speakers,
+    random: &mut impl Random,
     id: &str,
     length: u64,
     hints: &Hints,
@@ -274,7 +278,7 @@ fn find(
     if !progress(Step::Group, 0) {
         return Err(DetectError::Stopped);
     }
-    let found = detect::script(&words, &turns, &sounds, length);
+    let found = detect::script(&words, &turns, &sounds, length, random);
     // Where each line is spoken, before it's made longer: Export cuts only that from the original voices (DUB-56).
     std::fs::write(store.cache_path(id, original::SPEECH_FILE), original::to_text(&original::found(&found))).map_err(DetectError::Io)?;
     let s = detect::pad(found, length);

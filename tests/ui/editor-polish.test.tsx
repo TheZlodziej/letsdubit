@@ -155,8 +155,11 @@ describe("Making the voices covers only the editor and shows in Projects", () =>
     expect(key.defaultPrevented).toBe(false);
     fireEvent.click(link);
     const row = (await screen.findByText("Pilot", { selector: "[data-name]" })).closest(".tr") as HTMLElement;
-    act(() => d.projects.voicesAt("p", 55, "takes"));
-    expect(within(row).getByText("Saving each voice…")).toBeTruthy();
+    // The row listens once its effect has run, which can be just after it's on screen (failed on macOS CI, 21 Dec).
+    await waitFor(() => {
+      act(() => d.projects.voicesAt("p", 55, "takes"));
+      expect(within(row).getByText("Saving each voice…")).toBeTruthy();
+    });
     expect(within(row).getByText("55%")).toBeTruthy();
     expect((within(row).getByRole("progressbar", { name: "Saving each voice…" }) as HTMLProgressElement).value).toBe(55);
     expect((within(row).getByRole("button", { name: "Delete Pilot" }) as HTMLButtonElement).disabled).toBe(true);

@@ -2,6 +2,7 @@
 
 use super::{ffmpeg, AppState};
 use letsdubit_core::export::{file_name, folder_name, plan, srt, vtt, Plan};
+use letsdubit_core::id::Id;
 use letsdubit_core::game::Part;
 use letsdubit_core::original;
 use letsdubit_core::ports::{Media, ProjectStore, TakeStore};
@@ -15,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Who plays each character of the party, by character id (kept by the lobby).
-pub type Cast = Arc<Mutex<Vec<(String, Part)>>>;
+pub type Cast = Arc<Mutex<Vec<(Id, Part)>>>;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -104,7 +105,7 @@ struct Job {
 }
 
 /// `muted`: the characters left out; `None` takes the ones saved with the project.
-fn job(state: &AppState, id: &str, muted: Option<&[String]>) -> Result<Job, String> {
+fn job(state: &AppState, id: &str, muted: Option<&[Id]>) -> Result<Job, String> {
     let store = state.store();
     let project = store.list().map_err(|e| e.to_string())?.into_iter().find(|p| p.id == id).ok_or("The project is gone")?;
     let script = store.load_script(id).map_err(|e| e.to_string())?;
@@ -112,7 +113,7 @@ fn job(state: &AppState, id: &str, muted: Option<&[String]>) -> Result<Job, Stri
     let host = state.profiles_name();
     let cast = state.party_cast.lock().unwrap().clone();
     let party = state.party_project.lock().unwrap().as_deref() == Some(id);
-    let who = |ch: &str| -> Option<String> {
+    let who = |ch: &Id| -> Option<String> {
         if !party {
             return Some(host.clone());
         }
@@ -145,7 +146,7 @@ pub fn export_info(app: AppHandle, state: State<AppState>, project: String, offs
             voices: voice_bytes,
             original: size(&j.store.folder_of(&project).join(&j.project.video)),
         },
-        characters: j.script.characters.iter().map(|c| CharacterInfo { id: c.id.clone(), name: c.name.clone(), muted: j.project.muted.contains(&c.id) }).collect(),
+        characters: j.script.characters.iter().map(|c| CharacterInfo { id: c.id.to_string(), name: c.name.clone(), muted: j.project.muted.contains(&c.id) }).collect(),
         split,
     })
 }
@@ -246,7 +247,7 @@ fn voices_bed(app: &AppHandle, j: &Job, id: &str) -> std::io::Result<PathBuf> {
         let _ = app.emit("export-step", (name, percent));
     })?;
     let bed = j.store.cache_path(id, "bed.part.wav");
-    original::bed(&j.store, id, &j.script, &|line| j.plan.originals.iter().any(|o| o.line == line), &bed)?;
+    original::bed(&j.store, id, &j.script, &|line| j.plan.originals.iter().any(|o| o.line == *line), &bed)?;
     Ok(bed)
 }
 
@@ -286,7 +287,7 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: PathBuf) -> std::io:
             let bed = voices_bed(app, &j, id)?;
             // What the split left of a dubbed voice in the music isn't heard either (Jakub, 21 Dec 00:24 and 00:49).
             let background = j.store.cache_path(id, "background-ducked.part.wav");
-            let stays = |line: &str| j.plan.originals.iter().any(|o| o.line == line);
+            let stays = |line: &Id| j.plan.originals.iter().any(|o| o.line == *line);
             if let Err(e) = original::ducked_background(&j.store, id, &j.script, &stays, &background) {
                 let _ = std::fs::remove_file(&bed);
                 return Err(e);
@@ -339,7 +340,7 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: PathBuf) -> std::io:
         .map(|l| {
             let t = j.plan.takes.iter().find(|t| t.line == l.id).or_else(|| originals.iter().map(|(o, _)| *o).find(|o| o.line == l.id).filter(|_| o.voices));
             serde_json::json!({
-                "id": l.id, "character": l.character, "startMs": l.start_ms, "endMs": l.end_ms, "text": l.text,
+                "id": l.id.to_string(), "character": l.character.map(|c| c.to_string()), "startMs": l.start_ms, "endMs": l.end_ms, "text": l.text,
                 "voice": t.map(|t| format!("voices/{}/{}", t.dir, t.file)), "atMs": t.map(|t| t.at_ms),
             })
         })
@@ -348,7 +349,7 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: PathBuf) -> std::io:
         "version": 1,
         "project": j.project.name,
         "exportedMs": now_ms(),
-        "characters": j.script.characters.iter().map(|c| serde_json::json!({ "id": c.id, "name": c.name, "colour": c.colour })).collect::<Vec<_>>(),
+        "characters": j.script.characters.iter().map(|c| serde_json::json!({ "id": c.id.to_string(), "name": c.name, "colour": c.colour })).collect::<Vec<_>>(),
         "lines": lines,
         "originalVoiceDb": if split { serde_json::json!(0.0) } else if o.mute_original { serde_json::Value::Null } else { serde_json::json!(-o.duck_db.abs()) },
         "muted": o.muted,
@@ -470,10 +471,11 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     if !(options.video || options.subtitles || options.voices || options.original) {
         return Err("Include something first".into());
     }
-    let mut j = job(&state, &project, Some(&options.muted))?;
+    let muted: Vec<Id> = options.muted.iter().map(|c| Id::read(c)).collect();
+    let mut j = job(&state, &project, Some(&muted))?;
     // The muted characters are remembered with the project (DUB-56).
-    if j.project.muted != options.muted {
-        j.project.muted = options.muted.clone();
+    if j.project.muted != muted {
+        j.project.muted = muted;
         j.store.save(&j.project).map_err(|e| e.to_string())?;
     }
     let _ = std::fs::write(state.data.join("export-folder.txt"), &options.folder);
@@ -591,16 +593,22 @@ pub fn player_result(state: State<AppState>) -> Option<ResultFiles> {
 #[tauri::command]
 pub fn player_result_save(app: AppHandle, state: State<AppState>) -> Result<String, String> {
     let from = result_zip(&state.data).ok_or("Nothing to save")?;
-    let to_dir = PathBuf::from(folder(&app, &state.data));
+    save_copy(&app, &state.data, &from)
+}
+
+/// A copy of a file the host sent, in the export folder under its own name (`Name (2).zip` if that's taken).
+pub fn save_copy(app: &AppHandle, data: &Path, from: &Path) -> Result<String, String> {
+    let to_dir = PathBuf::from(folder(app, data));
     std::fs::create_dir_all(&to_dir).map_err(|e| format!("Couldn't save: {e}"))?;
     let stem = from.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Dubbed".into());
-    let mut to = to_dir.join(format!("{stem}.zip"));
+    let ext = from.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_else(|| "zip".into());
+    let mut to = to_dir.join(format!("{stem}.{ext}"));
     let mut n = 2;
     while to.exists() {
-        to = to_dir.join(format!("{stem} ({n}).zip"));
+        to = to_dir.join(format!("{stem} ({n}).{ext}"));
         n += 1;
     }
-    std::fs::copy(&from, &to).map_err(|e| format!("Couldn't save: {e}"))?;
+    std::fs::copy(from, &to).map_err(|e| format!("Couldn't save: {e}"))?;
     Ok(to.display().to_string())
 }
 

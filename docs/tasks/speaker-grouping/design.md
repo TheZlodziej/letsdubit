@@ -13,6 +13,7 @@ And 03:04: "currently it's recognizing people wrong and although it has correct 
 
 - The diarization always finds as many voices as there seem to be (too many rather than too few). Voices that clearly sound alike are joined, as without a number (`one_voice_per_person`, DUB-57).
 - With a number, `detect::group_voices` joins the rest into that many: each time the two that lose the least by joining (Ward's method), a voice that speaks longer counting more (square root of its time). With fewer voices than the number, it joins the single turns instead. Turns with no words or laughs in them (music, a door) are left out, so they don't take up a person.
+- Then each turn of a second or more goes to the person it is most like, everyone's voice being all their turns together, each counting by its length. One of Jesse's turns in a voice of Walter's made Walter sound like Jesse, so Jesse's "Yeah, man" went to Walter (Jakub, 21 Dec).
 - `detect::by_sentence` then makes a print of each sentence and gives it to the person it's most like, with or without a number. Sentences under 0.4 s stay with their turn.
 - A word that two turns cover goes to the shorter one (someone talking over somebody else).
 
@@ -24,11 +25,11 @@ Sentences on the right person, on the five projects on Jakub's PC, with the real
 
 | Clip | People | Sentences | Number given, before | after | No number, before | after |
 |---|---|---|---|---|---|---|
-| Not a Date (One Tree Hill) | 3 | 17 | 76% | 94% | 53% | 59% |
+| Not a Date (One Tree Hill) | 3 | 17 | 76% | 100% | 53% | 59% |
 | Saul Shows Mesa Verde | 6 | 26 | 81% | 88% | 92% | 85% |
 | Jesse's Comedy Gold | 2 | 45 | 78% | 84% | 78% | 82% |
-| You Are a Blowfish | 2 | 86 | 87% | 92% | 83% | 86% |
-| Riverdale | 6 | 34 | 79% | 94% | 88% | 94% |
+| You Are a Blowfish | 2 | 86 | 87% | 93% | 83% | 86% |
+| Riverdale | 6 | 34 | 79% | 91% | 88% | 91% |
 
 Tried and left out:
 

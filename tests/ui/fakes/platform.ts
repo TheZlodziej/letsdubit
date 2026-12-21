@@ -56,6 +56,14 @@ export class FakeHost implements HostPort {
   /** The project each cast came from (DUB-10). */
   castProjects: (string | undefined)[] = [];
   async setCast(c: CastCharacter[], project?: string) { this.casts.push(c); this.castProjects.push(project); this.emit({ cast: c.map((x) => ({ id: x.id, part: { kind: "original" } as CastPart, clips: { sent: 0, failed: 0, total: x.lines } })) }); }
+  /** Players allowed or not to save the project (DUB-55); packing ends when the test calls packed(). */
+  offers: boolean[] = [];
+  packed: (() => void) | null = null;
+  offerProject(on: boolean) {
+    this.offers.push(on);
+    if (!on) { this.emit({ projectOffered: false }); return Promise.resolve(); }
+    return new Promise<void>((done) => { this.packed = () => { this.emit({ projectOffered: true }); done(); }; });
+  }
   async assign(id: string, part: CastPart) { this.parts.push([id, part]); this.emit({ cast: (this.view.cast ?? []).map((c) => c.id === id ? { ...c, part } : c) }); }
   subscribe(cb: (v: LobbyView) => void) {
     this.listeners.add(cb);
@@ -184,8 +192,13 @@ export class FakeProjects implements ProjectsPort {
     if (this.openedFirst.length) l(this.openedFirst.splice(0));
     return () => { this.openedListeners = this.openedListeners.filter((x) => x !== l); };
   }
-  /** A project file opened from the file manager while the app runs. */
-  open(...paths: string[]) { for (const l of this.openedListeners) l(paths); }
+  /** A project file opened from the file manager while the app runs. Like the desktop, which keeps opened
+   *  files until Projects asks, a file opened before Projects listens waits for it (DUB-52: the test that
+   *  opened one at once lost it on slow CI runners). */
+  open(...paths: string[]) {
+    if (!this.openedListeners.length) return void this.openedFirst.push(...paths);
+    for (const l of this.openedListeners) l(paths);
+  }
   showFile(path: string) { this.shown.push(path); }
   async videoUrl(id: string) { return `asset://localhost/${id}/proxy.mp4`; }
   /** Paths previewed in New project; files named unreadable.* can't be read. */
@@ -353,6 +366,11 @@ export class FakePlayer implements PlayerPort {
   shownFiles: string[] = [];
   async result() { return this.files; }
   async saveResult() { this.savedResult.push("zip"); return `D:\\Videos\\Let's dub it!\\${this.files?.zip.name ?? "Dubbed.zip"}`; }
+  /** The project file asked for and saved (DUB-55). */
+  projectWants = 0;
+  savedProject: string[] = [];
+  async wantProject() { this.projectWants++; }
+  async saveProject() { const n = this.view.projectFile?.name ?? "Project.dubit"; this.savedProject.push(n); return `D:\\Videos\\Let's dub it!\\${n}`; }
   showFile(path: string) { this.shownFiles.push(path); }
   async leave() { this.leaves++; this.emit({ status: "idle" }); }
   /** Names asked for in the lobby (DUB-36). */
