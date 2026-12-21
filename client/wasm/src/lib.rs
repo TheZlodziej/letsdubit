@@ -203,25 +203,26 @@ impl MemoryResult {
 /// The clips the host sent, kept in memory: a browser has no folder for them (DUB-31).
 #[derive(Clone, Default)]
 struct MemoryClips(
-    std::sync::Arc<std::sync::Mutex<Vec<(letsdubit_core::game::LineInfo, u64, Vec<u8>)>>>,
+    std::sync::Arc<std::sync::Mutex<Vec<(letsdubit_core::game::LineInfo, String, u64, Vec<u8>)>>>,
 );
 
 impl letsdubit_core::ports::ClipStore for MemoryClips {
     fn save(
         &self,
         line: &letsdubit_core::game::LineInfo,
+        character: &str,
         lead_ms: u64,
         bytes: &[u8],
     ) -> std::io::Result<()> {
         let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        all.retain(|(l, _, _)| l.id != line.id);
-        all.push((line.clone(), lead_ms, bytes.to_vec()));
+        all.retain(|(l, ..)| l.id != line.id);
+        all.push((line.clone(), character.to_string(), lead_ms, bytes.to_vec()));
         Ok(())
     }
 
     fn remove(&self, line: &Id) -> std::io::Result<()> {
         let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        all.retain(|(l, _, _)| l.id != *line);
+        all.retain(|(l, ..)| l.id != *line);
         Ok(())
     }
 }
@@ -247,10 +248,10 @@ impl MemoryClips {
         }
         let list: Vec<_> = all
             .iter()
-            .map(|(l, lead, _)| Clip {
+            .map(|(l, character, lead, _)| Clip {
                 line: Line {
                     id: l.id.to_string(),
-                    character: l.character.to_string(),
+                    character: character.clone(),
                     start_ms: l.start_ms,
                     end_ms: l.end_ms,
                     text: &l.text,
@@ -266,7 +267,7 @@ impl MemoryClips {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(i)
-            .map(|c| c.2.clone())
+            .map(|c| c.3.clone())
             .unwrap_or_default()
     }
 }
@@ -288,11 +289,11 @@ mod tests {
             end_ms: 3000,
             text: "Go".into(),
         };
-        clips.save(&line, 2000, b"mp4").unwrap();
-        clips.save(&line, 1500, b"newer").unwrap();
+        clips.save(&line, "Vela", 2000, b"mp4").unwrap();
+        clips.save(&line, "Vela", 1500, b"newer").unwrap();
         assert_eq!(
             clips.list(),
-            r#"[{"line":{"id":"3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c","character":"00010203-0405-4607-8809-0a0b0c0d0e0f","startMs":2000,"endMs":3000,"text":"Go"},"leadMs":1500}]"#
+            r#"[{"line":{"id":"3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c","character":"Vela","startMs":2000,"endMs":3000,"text":"Go"},"leadMs":1500}]"#
         );
         assert_eq!(clips.bytes(0), b"newer");
         // The character went to someone else (DUB-38).

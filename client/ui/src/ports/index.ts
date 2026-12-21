@@ -75,7 +75,8 @@ export interface CastCharacter { id: string; name: string; colour: string; lines
 /** A character as players see it; playedBy is a name, or null for nobody or the original voice. */
 export interface Role { name: string; colour: string; lines: number; playedBy: string | null; kept?: number; takes?: number }
 
-/** A clip the host sent: its line, where the line starts in it, and where to play it from (DUB-10). */
+/** A clip the host sent: its line, where the line starts in it, and where to play it from (DUB-10). The line's
+ * `character` is the character's name, as roles name it. */
 export interface ClipFile { line: { id: string; character: string; startMs: number; endMs: number; text: string }; leadMs: number; url: string }
 
 /** The host's lobby (desktop only). */
@@ -199,8 +200,9 @@ export interface MicDevice {
 }
 
 export interface MicPort {
-  /** Opens a mic (null: the default one) and reports its level, 0 to 1, until close. */
-  open(deviceId: string | null, onLevel: (level: number) => void): Promise<MicState>;
+  /** Opens a mic (null: the default one) and reports its level, 0 to 1, until close. `peak` is the loudest sample
+   * since the last report, 0 to 1: what a take's waveform shows, so the live one matches it (Jakub, 20 Dec). */
+  open(deviceId: string | null, onLevel: (level: number, peak: number) => void): Promise<MicState>;
   /** The mics there are; labels only once allowed. */
   devices(): Promise<MicDevice[]>;
   close(): void;

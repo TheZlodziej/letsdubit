@@ -83,7 +83,7 @@ describe("Settings", () => {
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     await screen.findByLabelText("Microphone");
-    act(() => d.mic.level?.(0.25));
+    act(() => d.mic.level?.(0.25, 0.25));
     expect(screen.getByLabelText("Input level").querySelectorAll(".on").length).toBe(5);
     await choose(() => screen.getByLabelText("Microphone"), "built-in");
     await waitFor(() => expect(d.micChoice.id).toBe("built-in"));

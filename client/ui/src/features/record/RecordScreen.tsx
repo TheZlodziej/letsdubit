@@ -166,7 +166,9 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
 
   useEffect(() => {
     let live = true;
-    mic.open(device, (l) => { if (!live) return; setLevel(l); if (phaseRef.current === "rec") heard.current.push([lastT.current, l]); }).then(async (s) => {
+    // The live waveform draws the mic's peaks, as the saved take's waveform does (Jakub, 20 Dec: "the preview waveform is
+    // different from when you stop recording"); the meter keeps the level.
+    mic.open(device, (l, peak) => { if (!live) return; setLevel(l); if (phaseRef.current === "rec") heard.current.push([lastT.current, peak]); }).then(async (s) => {
       if (!live) return;
       setMicState(s);
       if (s === "allowed") { const list = await mic.devices(); if (live) setDevices(list); }

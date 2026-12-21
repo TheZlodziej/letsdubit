@@ -60,9 +60,10 @@ export function browserMic(): MicPort {
       const tick = () => {
         analyser.getFloatTimeDomainData(samples);
         let sum = 0;
-        for (const s of samples) sum += s * s;
+        let peak = 0;
+        for (const s of samples) { sum += s * s; peak = Math.max(peak, Math.abs(s)); }
         // RMS of speech is about 0.05 to 0.2: scale so talking fills most of the meter.
-        onLevel(Math.min(1, Math.sqrt(sum / samples.length) * 5));
+        onLevel(Math.min(1, Math.sqrt(sum / samples.length) * 5), Math.min(1, peak));
         frame = requestAnimationFrame(tick);
       };
       tick();

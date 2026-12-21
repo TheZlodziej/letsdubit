@@ -40,7 +40,7 @@ describe("P1 Join in the browser", () => {
     render(<App platform={b.platform} />);
     await screen.findByLabelText("Input level");
     expect(optionsOf(() => screen.getByLabelText("Microphone"))).toContain("USB headset microphone");
-    act(() => b.mic.level?.(0.5));
+    act(() => b.mic.level?.(0.5, 0.5));
     expect(screen.getByLabelText("Input level").querySelectorAll(".on").length).toBe(10);
     expect(b.player.mic.at(-1)).toBe(true);
   });

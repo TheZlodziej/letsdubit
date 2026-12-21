@@ -222,7 +222,7 @@ fn the_cast_comes_from_the_host() {
 #[derive(Clone, Default)]
 struct Saved(std::sync::Arc<std::sync::Mutex<Vec<(Id, u64, Vec<u8>)>>>);
 impl ClipStore for Saved {
-    fn save(&self, line: &LineInfo, lead_ms: u64, bytes: &[u8]) -> std::io::Result<()> {
+    fn save(&self, line: &LineInfo, _: &str, lead_ms: u64, bytes: &[u8]) -> std::io::Result<()> {
         self.0.lock().unwrap().push((line.id, lead_ms, bytes.to_vec()));
         Ok(())
     }
@@ -257,6 +257,30 @@ fn a_clip_is_saved_once_all_its_pieces_are_in_and_counted_per_character() {
     }
     assert_eq!(*saved.0.lock().unwrap(), vec![(Id::read("1"), 2000, bytes)]);
     assert_eq!(s.view().clips, vec![("Vela".to_string(), 1)]);
+}
+
+/// Jakub, 20 Dec: a player's Record had no character filter and no colours. Players know characters by name (roles),
+/// so a saved clip's line names its character, not the host's id for it.
+#[test]
+fn a_saved_clip_names_its_character() {
+    #[derive(Clone, Default)]
+    struct Characters(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
+    impl ClipStore for Characters {
+        fn save(&self, _: &LineInfo, character: &str, _: u64, _: &[u8]) -> std::io::Result<()> {
+            self.0.lock().unwrap().push(character.to_string());
+            Ok(())
+        }
+        fn remove(&self, _: &Id) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let codec = TableCodec::default();
+    let saved = Characters::default();
+    let mut s = joined(&codec).with_clips(Box::new(saved.clone()));
+    for f in clip_frames(&codec, "1", 9, &[1, 2, 3]) {
+        s.frame(f);
+    }
+    assert_eq!(*saved.0.lock().unwrap(), vec!["Vela".to_string()]);
 }
 
 #[test]

@@ -395,9 +395,9 @@ export class FakePlayer implements PlayerPort {
 
 export class FakeMic implements MicPort {
   constructor(public state: MicState = "allowed", public list: MicDevice[] = [{ id: "usb", label: "USB headset microphone" }, { id: "built-in", label: "Built-in microphone" }]) {}
-  level: ((l: number) => void) | null = null;
+  level: ((l: number, peak: number) => void) | null = null;
   opened: (string | null)[] = [];
-  async open(deviceId: string | null, onLevel: (l: number) => void) {
+  async open(deviceId: string | null, onLevel: (l: number, peak: number) => void) {
     this.opened.push(deviceId);
     this.level = onLevel;
     return this.state;

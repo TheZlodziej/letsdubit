@@ -30,10 +30,10 @@ impl ClipFolder {
 }
 
 impl ClipStore for ClipFolder {
-    fn save(&self, line: &LineInfo, lead_ms: u64, bytes: &[u8]) -> io::Result<()> {
+    fn save(&self, line: &LineInfo, character: &str, lead_ms: u64, bytes: &[u8]) -> io::Result<()> {
         std::fs::create_dir_all(&self.dir)?;
         std::fs::write(self.dir.join(format!("{}.mp4", line.id)), bytes)?;
-        let about = ClipLine { id: line.id.to_string(), character: line.character.to_string(), start_ms: line.start_ms, end_ms: line.end_ms, text: &line.text, lead_ms };
+        let about = ClipLine { id: line.id.to_string(), character: character.to_string(), start_ms: line.start_ms, end_ms: line.end_ms, text: &line.text, lead_ms };
         std::fs::write(self.dir.join(format!("{}.json", line.id)), serde_json::to_vec(&about).map_err(io::Error::other)?)
     }
 
@@ -131,12 +131,13 @@ mod tests {
 
     #[test]
     fn a_clip_and_its_line_are_kept_under_the_line_id() {
+        // Its character by name, as the player's roles name it (DUB-54).
         let dir = std::env::temp_dir().join(format!("letsdubit-clips-{}", std::process::id()));
         let f = ClipFolder::new(&dir);
-        f.save(&line(), 1500, b"mp4").unwrap();
+        f.save(&line(), "Vela", 1500, b"mp4").unwrap();
         assert_eq!(std::fs::read(dir.join(format!("{LINE}.mp4"))).unwrap(), b"mp4");
         let about = std::fs::read_to_string(dir.join(format!("{LINE}.json"))).unwrap();
-        assert_eq!(about, format!(r#"{{"id":"{LINE}","character":"{CHARACTER}","startMs":2000,"endMs":3000,"text":"Hi","leadMs":1500}}"#));
+        assert_eq!(about, format!(r#"{{"id":"{LINE}","character":"Vela","startMs":2000,"endMs":3000,"text":"Hi","leadMs":1500}}"#));
         // The character went to someone else (DUB-38).
         f.remove(&line().id).unwrap();
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
