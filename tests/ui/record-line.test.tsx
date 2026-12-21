@@ -162,7 +162,7 @@ describe("Record (DUB-11 AC2)", () => {
     tick(8);
     expect(video().volume).toBe(1);
     tick(10.5);
-    expect(video().volume).toBeLessThan(0.5);
+    expect(video().volume).toBe(0.5);
   });
 });
 
@@ -215,7 +215,7 @@ describe("Preview (DUB-11 AC5)", () => {
     expect(played).not.toContain(take());
     tick(10);
     expect(played).toContain(take());
-    expect(video().volume).toBeLessThan(0.5);
+    expect(video().volume).toBe(0.5);
     tick(13.5);
     expect(video().volume).toBe(1);
   });

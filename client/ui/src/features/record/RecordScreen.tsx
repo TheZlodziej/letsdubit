@@ -30,8 +30,9 @@ export interface RecordScreenProps {
 
 type Phase = "ready" | "count" | "rec" | "saving" | "preview";
 
-/** How loud the original stays while you record or preview a take. */
-const DUCK = 0.3;
+/** How far the original voice is turned down during your line, 0 (as it is) to 1 (silent): halfway at first
+ *  (Jakub, 21 Dec 01:08: "It should be in the middle by default (so slightly turn down)"). */
+const TURN_DOWN = 0.5;
 const STEP_MS = 100;
 
 const STATUS: Record<TakeState, string> = {
@@ -126,10 +127,11 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const heard = useRef<[number, number][]>([]);
   // The video time the last frame saw, to place each mic level (DUB-29).
   const lastT = useRef(0);
-  // Mute the original completely during your line, instead of turning it down (DUB-29).
-  const [muted, setMuted] = useState(false);
-  const mutedRef = useRef(false);
-  mutedRef.current = muted;
+  // How far the original voice is turned down during your line: a slider, left plays it, right mutes it (Jakub,
+  // 21 Dec 01:08: "a slider of how much you actually wanna hear the original ... The mute was not a good idea").
+  const [down, setDown] = useState(TURN_DOWN);
+  const downRef = useRef(TURN_DOWN);
+  downRef.current = down;
   // A line edge being dragged on the Subtitles track (DUB-29).
   const dragging = useRef<{ edge: "start" | "end"; from: number; span: number; left: number; width: number } | null>(null);
   const rowsBox = useRef<HTMLDivElement>(null);
@@ -195,10 +197,6 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     projects.without(project.id, character).then((u) => live && setOthers(u), () => {});
     return () => { live = false; };
   }, [project.id, projects, clips, character]);
-  // A line with a take starts with the cut-out on, so its preview has your take in place of the voice; one without
-  // starts with it off, to hear what to dub (Jakub, 21 Dec 00:17: "When you record something automatically apply that
-  // cut-out toggle"). The switch still flips by hand.
-  useEffect(() => { if (others) setMuted(hasTake); }, [picked, others, hasTake]);
 
   // The take's sound, read again after each new recording.
   useEffect(() => {
@@ -275,19 +273,24 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
       mic.startRecording();
       go("rec");
     }
-    // The original plays as it is; Mute plays it with the character's voice cut out, at full level, once the voices
-    // are split (Jakub, 21 Dec 00:14: "the preview should show the original voice without cutout. If you mute it then
-    // it should be with the cutout"). Without split voices Mute silences it during your line, as before.
+    // During your line the original voice is turned down as far as the slider says. Once the voices are split only the
+    // character's voice is: the video plays at the voice's level and the sound without it makes up the rest, so the
+    // music and the others stay as they are (Jakub, 21 Dec 00:14 and 01:08).
     const a = othersEl.current;
-    const cut = !!(a && othersRef.current && mutedRef.current);
-    if (cut) {
-      v.volume = 0;
+    const split = !!(a && othersRef.current);
+    if (split) {
       if (Math.abs(a!.currentTime * 1000 - t) > 80) a!.currentTime = t / 1000;
       if (a!.paused) void a!.play();
-    } else if (a && !a.paused) a.pause();
-    const under = (vol: number) => { if (cut) a!.volume = 1; else v.volume = vol; };
+    }
+    const under = (inLine: boolean) => {
+      const level = inLine ? 1 - downRef.current : 1;
+      v.volume = level;
+      if (split) a!.volume = 1 - level;
+    };
+    // Before the line both play, the sound without the character silent, so nothing is heard twice.
+    if (phaseRef.current === "count") under(false);
     if (phaseRef.current === "rec") {
-      under(mutedRef.current ? 0 : DUCK);
+      under(true);
       if (t >= c.stopMs || v.ended) return void finishTake();
     }
     if (p === "preview") {
@@ -298,7 +301,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
         void a.play();
         takePlaying.current = true;
       }
-      under(mine?.startMs != null && t >= c.recordMs && t < c.stopMs ? (mutedRef.current ? 0 : DUCK) : 1);
+      under(mine?.startMs != null && t >= c.recordMs && t < c.stopMs);
       if (t >= c.stopMs + 500 || v.ended) { halt(); go("ready"); return; }
     }
     frame.current = requestAnimationFrame(loop);
@@ -528,8 +531,10 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
               })}
             </div></div>
             <div className="rec-trk" data-track="original"><span className="nm">Original
-              <button type="button" role="switch" aria-checked={muted} aria-label="Mute the original" title={others ? (muted ? "Muted: your character's voice is cut out" : "Mute your character's voice") : muted ? "Muted during your line" : "Mute during your line"}
-                className="rec-mute" onClick={() => setMuted((m) => !m)}><Icon name={muted ? "mute" : "volume"} size={14} /></button>
+              <input type="range" className="rec-level" aria-label="Original voice during your line" min={0} max={1} step={0.05} value={down}
+                title="Original voice during your line: left plays it, right mutes it"
+                aria-valuetext={down === 0 ? "As it is" : down === 1 ? "Muted" : `Turned down ${Math.round(down * 100)}%`}
+                onChange={(e) => setDown(Number(e.target.value))} />
             </span><div className="ar rec-wave" onPointerDown={jump}>
               {wave.map((b, i) => <span key={i} style={{ height: barHeight(b), opacity: busy && phase === "rec" ? 0.35 : 0.9 }} />)}
             </div></div>
