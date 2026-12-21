@@ -223,7 +223,27 @@ pub fn group_voices(turns: Vec<Turn>, said: &[(u64, u64)], count: usize, prints:
     let ms: Vec<u64> = voices.iter().map(|v| v.ms).collect();
     let into = groups(&like, &ms, count);
     let person = |speaker: u32| voices.iter().position(|v| v.speaker == speaker).map_or(0, |i| into[i] as u32);
-    printed.iter().map(|(t, _)| Turn { speaker: person(t.speaker), ..*t }).collect()
+    printed.iter_mut().for_each(|(t, _)| t.speaker = person(t.speaker));
+    let people = voice_prints(printed.iter().map(|(t, p)| (t, p.as_slice())), |ms| ms as f32);
+    let moved: Vec<Turn> = printed
+        .iter()
+        .map(|(t, p)| match most_alike(p, &people).filter(|_| t.end_ms - t.start_ms >= TURN_PRINT_MS) {
+            Some(speaker) => Turn { speaker, ..*t },
+            None => *t,
+        })
+        .collect();
+    let all_there = people.iter().all(|v| moved.iter().any(|t| t.speaker == v.speaker));
+    if all_there { moved } else { printed.iter().map(|(t, _)| *t).collect() }
+}
+
+/// A turn at least this long goes to the person it's most like, whichever voice it was in: one of somebody else's
+/// turns in a voice makes that person sound like them (DUB-61).
+pub const TURN_PRINT_MS: u64 = 1000;
+
+/// Whose voice a print is most like.
+fn most_alike(print: &[f32], people: &[Voice]) -> Option<u32> {
+    let like = |v: &Voice| crate::original::alike(print, &v.print);
+    people.iter().max_by(|a, b| like(a).total_cmp(&like(b))).map(|v| v.speaker)
 }
 
 /// One voice: how long it speaks, and the print of all its turns together.
@@ -311,12 +331,11 @@ pub fn by_sentence(turns: Vec<Turn>, words: &[Word], prints: &mut dyn FnMut(&[Tu
     if made.len() != all.len() {
         return turns;
     }
-    let people = voice_prints(turns.iter().zip(&made).filter_map(|(t, p)| Some((t, p.as_deref()?))), weight);
+    let people = voice_prints(turns.iter().zip(&made).filter_map(|(t, p)| Some((t, p.as_deref()?))), |ms| ms as f32);
     for (t, p) in said.iter_mut().zip(&made[turns.len()..]) {
         let Some(p) = p.as_ref().filter(|_| t.end_ms - t.start_ms >= SENTENCE_PRINT_MS) else { continue };
-        let like = |q: &[f32]| crate::original::alike(p, q);
-        if let Some(v) = people.iter().max_by(|a, b| like(&a.print).total_cmp(&like(&b.print))) {
-            t.speaker = v.speaker;
+        if let Some(speaker) = most_alike(p, &people) {
+            t.speaker = speaker;
         }
     }
     let silent = turns.into_iter().filter(|t| !words.iter().any(|w| w.start_ms < t.end_ms && t.start_ms < w.end_ms));
@@ -608,8 +627,7 @@ mod tests {
         for (person, texts) in [
             (haley, vec!["what about you?", "embarrassed", "only nice to me", "You know?", "For a few hours"]),
             (nathan, vec!["No, dude, no.", "definitely not", "sorry about that", "No, he just", "No, Haley, wait."]),
-            // Not "It's more like a date to me": its print is like nobody's, and the real clip gives it to Nathan.
-            (friend, vec!["Okay.", "If that's your story."]),
+            (friend, vec!["like a date to me", "Okay.", "If that's your story."]),
         ] {
             for text in texts {
                 assert_eq!(who(text), person, "{text}");
@@ -640,6 +658,33 @@ mod tests {
         // No prints: left as they were.
         assert_eq!(by_sentence(turns.clone(), &words, &mut |_| vec![]), turns);
         assert_eq!(by_sentence(vec![], &words, &mut print), []);
+    }
+
+    /// Jakub, 21 Dec, on "You are a blowfish" with 2 people given: "Yeah, man" is said by Jesse, not Walter. Jesse's
+    /// "'Cause it's not our territory" was in a voice of Walter's, which made Walter sound like Jesse.
+    #[test]
+    fn a_turn_put_with_the_wrong_person_moves_before_the_sentences_are_given_out() {
+        let turns = vec![t(0, 5000, 0), t(5360, 5760, 0), t(6000, 9000, 0), t(10_000, 14_000, 1)];
+        let words = [w(0, 5000, "This is our territory."), w(5360, 5760, "Yeah, man."), w(6000, 9000, "'Cause it's not our territory."), w(10_000, 14_000, "Yo, you follow me here?")];
+        let said: Vec<(u64, u64)> = words.iter().map(|w| (w.start_ms, w.end_ms)).collect();
+        let mut print = |ts: &[Turn]| -> Vec<Option<Vec<f32>>> {
+            ts.iter().map(|t| Some(match t.start_ms { 0 => vec![1.0, 0.0, 0.0], 5360 => vec![0.35, 0.4, 0.1], 6000 => vec![0.2, 0.9, 0.39], _ => vec![0.0, 0.7, 0.7] })).collect()
+        };
+        let grouped = group_voices(turns, &said, 2, &mut print);
+        assert_eq!(grouped, [t(0, 5000, 0), t(5360, 5760, 0), t(6000, 9000, 1), t(10_000, 14_000, 1)], "a turn under a second stays");
+        let out = by_sentence(grouped, &words, &mut print);
+        assert_eq!(out, [t(0, 5000, 0), t(5360, 5760, 1), t(6000, 9000, 1), t(10_000, 14_000, 1)]);
+    }
+
+    /// Everyone the host counted keeps at least one turn.
+    #[test]
+    fn moving_turns_never_leaves_a_person_without_any() {
+        let turns = vec![t(0, 9000, 0), t(9000, 10_500, 1), t(11_000, 12_500, 1)];
+        let mut print = |ts: &[Turn]| -> Vec<Option<Vec<f32>>> {
+            ts.iter().map(|t| Some(match t.start_ms { 0 => vec![1.0, 0.0, 0.0], 9000 => vec![0.7, 0.71, 0.0], _ => vec![0.7, -0.71, 0.0] })).collect()
+        };
+        let out = group_voices(turns, &[(0, 12_500)], 2, &mut print);
+        assert!(out.iter().any(|t| t.speaker == 0) && out.iter().any(|t| t.speaker == 1), "{out:?}");
     }
 
     #[test]

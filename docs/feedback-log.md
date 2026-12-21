@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 21 Dec 16:11: who says which line, checked in the app (DUB-61)
+
+- Blowfish with 2 people, "Yeah, man" in the first line "is said by Jessie" ("but it works better than before"): a turn put with the wrong person moves before the sentences are given out. That also puts One Tree Hill's "It's more like a date to me" with the friend. **Done.** Test: core detect.rs `a_turn_put_with_the_wrong_person_moves_before_the_sentences_are_given_out`.
+
 ## 21 Dec 02:47: speaker recognition with the number of people given (DUB-61)
 
 - "I gave it ... even number of people in it and it recognized it bad": the voices are joined by their voice prints into the number given, instead of by sherpa-onnx. Tests: core detect.rs `the_one_tree_hill_short_joins_into_its_three_people`, core_speech.rs `the_number_of_characters_the_host_gives_groups_the_voices_by_their_prints`.
