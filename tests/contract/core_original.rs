@@ -199,7 +199,7 @@ fn every_line_gets_its_own_voice_as_a_take_kept_in_the_project() {
 /// that now reads those as UUIDs still has them all.
 #[test]
 fn older_original_takes_point_at_the_uuids_their_ids_read_as() {
-    let (dir, disk) = split_project("older");
+    let (dir, disk) = split_project("older-ids");
     let (s, sp, models) = (script(), speech(), Models::default());
     make_takes(&disk, &Ffmpeg::default(), &models, &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
     let index = dir.join("original").join("index.txt");
