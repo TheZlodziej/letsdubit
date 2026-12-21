@@ -23,6 +23,7 @@ use letsdubit_core::script::{save_script, SaveScriptError, Script, ScriptError};
 use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, save_take, TakeError};
 use letsdubit_core::profile::{check_relay, new_computer_id, save_profile, Profile, SaveError};
 use letsdubit_core::clip::ClipError;
+use letsdubit_core::prep::{Prep, Stage as PrepStage};
 use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
 use letsdubit_ffmpeg::Ffmpeg;
 use letsdubit_project_folder::{move_projects, ClipFolder, ProjectFolder, ResultFolder};
@@ -804,6 +805,8 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
     let id = p.id.clone();
     let go_on = move || !stopping.lock().unwrap().contains(&id);
     std::thread::spawn(move || {
+        // One bar for every stage, each with its rough share (DUB-65).
+        let bar = Prep::import(needs_download(&p), !hints.skip, letsdubit_core::speech::split_ready(&models));
         // A project from a link downloads its part first.
         let p = if needs_download(&p) {
             let downloading = Project { state: ProjectState::Downloading, ..p.clone() };
@@ -811,7 +814,7 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
             let got = download_link(&store, &yt_dlp(&data), &SystemClock, p.clone(), &mut |n| {
                 if last != Some(n) {
                     last = Some(n);
-                    let _ = app.emit("project", ProjectDto::new(&downloading, Some(n)));
+                    let _ = app.emit("project", ProjectDto::new(&downloading, Some(bar.percent(PrepStage::Download, n))));
                 }
                 go_on()
             });
@@ -836,7 +839,7 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
         let done = finish_import(&store, &ffmpeg(), &SystemClock, p, &mut |n| {
             if last != Some(n) {
                 last = Some(n);
-                let _ = app.emit("project", ProjectDto::new(&row, Some(n)));
+                let _ = app.emit("project", ProjectDto::new(&row, Some(bar.percent(PrepStage::Copy, n))));
             }
         });
         let mut error = None;
@@ -849,7 +852,7 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
                 let found = find_and_save(&store, &ffmpeg(), &stt, &voices, &SystemClock, &models, p.clone(), &hints, &mut |step, n| {
                     if last != Some((step, n)) {
                         last = Some((step, n));
-                        let _ = app.emit("project", ProjectDto::new(&finding, Some(n)).with_step(step_name(step)));
+                        let _ = app.emit("project", ProjectDto::new(&finding, Some(bar.percent(step.into(), n))).with_step(step_name(step)));
                     }
                     go_on()
                 });
@@ -866,7 +869,7 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
                                         letsdubit_core::original::Stage::Split => "split",
                                         letsdubit_core::original::Stage::Takes => "takes",
                                     };
-                                    let _ = app.emit("project", ProjectDto::new(&finding, Some(n)).with_step(step));
+                                    let _ = app.emit("project", ProjectDto::new(&finding, Some(bar.percent(stage.into(), n))).with_step(step));
                                 }
                             });
                         }

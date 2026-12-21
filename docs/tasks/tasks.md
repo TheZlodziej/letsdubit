@@ -54,6 +54,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-48 | The installed app makes playback copies, clips and exports with the FFmpeg it ships | G2 (tests pass) | fix/DUB-48-shipped-ffmpeg | [shipped-ffmpeg/](shipped-ffmpeg/) |
 | DUB-49 | The next game waits until everyone is back in the lobby | G2 (tests pass) | feat/DUB-49-back-in-lobby | [back-in-lobby/](back-in-lobby/) |
 | DUB-50 | A local party and its server are one: Host party starts it, closing either closes both | G2 (tests pass) | feat/DUB-50-local-party-server | [local-party-server/](local-party-server/) |
+| DUB-65 | One progress bar while a new project is prepared: each stage gets a rough share, so it goes from 0 to 100 once | CI | feat/DUB-65-one-progress-bar | [one-progress-bar/](one-progress-bar/) |
 | DUB-51 | Projects and Library (was Dubbed videos) show dates the same way ("17 Dec 2026, 15:07"), and both have a Size column (disk space) | G2 (tests pass) | feat/DUB-51-dates-and-size | [dates-and-size/](dates-and-size/) |
 | DUB-52 | Project files: Export project and Import project as .dubit zips, opened from the file manager, with their own file icon | G2 (tests pass) | feat/DUB-52-project-files | [project-files/](project-files/) |
 | DUB-53 | Keyboard shortcuts in the line editor: Delete, copy, cut, paste, tick all, Esc, save, Mod+click on the timeline, the platform's own keys | G2 (tests pass) | feat/DUB-53-editor-shortcuts | [editor-shortcuts/](editor-shortcuts/) |
