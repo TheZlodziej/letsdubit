@@ -338,9 +338,18 @@ export interface ProjectsPort {
   script(id: string): Promise<Script>;
   /** Checks and saves them; rejects with a message to show. Resolves with the script as saved (lines sorted). */
   saveScript(id: string, script: Script): Promise<Script>;
+  /** Each line's own voice from the original (DUB-57); empty when the project has none (no voice split files). */
+  originals?(id: string): Promise<OriginalVoice[]>;
+  /** The sound without one character's voice (the music and everyone else), as a URL to play while dubbing them
+   *  (Jakub, 20 Dec 23:11); null until the project's voices are made. */
+  without?(id: string, character: string): Promise<string | null>;
+  /** Called each time the project's original takes have been made again (after a Save or a cut), or that failed. */
+  onOriginals?(id: string, listener: () => void): () => void;
+  /** How far making them again has got, while it runs (Jakub, 20 Dec 22:36: "some progress when the voices are being done"). */
+  onVoicesProgress?(id: string, listener: (percent: number, step: VoicesStep) => void): () => void;
   /** Brings a project made by an older version up to date (DUB-56: splits its voices and saves each one in it).
    *  `progress` is only called when there is something to do; resolves at once otherwise. */
-  upgrade?(id: string, progress: (percent: number) => void): Promise<void>;
+  upgrade?(id: string, progress: (percent: number, step?: VoicesStep) => void): Promise<void>;
   /** Progress and finished rows. */
   subscribe(listener: (p: Project) => void): () => void;
   folder(): Promise<string>;
@@ -348,6 +357,29 @@ export interface ProjectsPort {
   /** Moves the projects to another folder and uses it. On a rejection (with a message to show) nothing has changed.
    *  `left`: the projects are moved, but some old files couldn't be deleted. */
   moveFolder(path: string, progress: (percent: number) => void): Promise<{ left: boolean }>;
+}
+
+/** A line's own voice, kept in the project as a take (DUB-56), as the editor shows and plays it (DUB-57). */
+export interface OriginalVoice {
+  line: string;
+  /** The character it was made for ("" for an unassigned line). */
+  character: string;
+  /** Where in the video it was cut from. */
+  fromMs: number;
+  toMs: number;
+  url: string;
+  /** Its loudness, 50 bytes a second. */
+  wave: Uint8Array;
+}
+
+/** What making a project's voices is doing: splitting them from the music, or saving each line's. */
+export type VoicesStep = "split" | "takes";
+
+/** Plays sound files in time with the video (DUB-57: one character's voices alone). */
+export interface SoundPort {
+  /** Plays each clip at its place on the video's clock (`fromMs`), starting from `atMs` now, in place of what played before. */
+  play(clips: { url: string; fromMs: number }[], atMs: number, volume: number): void;
+  stop(): void;
 }
 
 /** A file dragged over the window: "over" while it hovers, then "drop" or "leave". */
@@ -387,7 +419,7 @@ export interface ExportOptions {
   duckDb: number;
   /** The original voices are silent under the takes (duckDb is ignored). */
   muteOriginal: boolean;
-  /** The characters left out of the dubbed video, by id (DUB-56). */
+  /** The characters whose original voice is left out of the dubbed video, by id (DUB-56); their takes stay (DUB-57). */
   muted: string[];
   folder: string;
 }
@@ -614,6 +646,8 @@ export interface Platform {
   micChoice?: MicChoice;
   relay?: RelayWatch;
   projects?: ProjectsPort;
+  /** Sound in time with the editor's video (DUB-57). */
+  sound?: SoundPort;
   takes?: TakesPort;
   picker?: PickerPort;
   /** Export the dubbed video (DUB-13). */

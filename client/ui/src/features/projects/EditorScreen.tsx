@@ -5,7 +5,7 @@ import { ProjectUpdate } from "../../components/ProjectUpdate";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { afterCuts, effectiveCuts, joined, partsWithout, shifted } from "../editor/cuts";
-import type { Character, ClipboardPort, Line, Project, ProjectsPort, Script } from "../../ports";
+import type { Character, ClipboardPort, Line, OriginalVoice, Project, ProjectsPort, Script, SoundPort } from "../../ports";
 import { modKey, redoKey, shortcut } from "../../components/keys";
 import { Splitter } from "../editor/Splitter";
 import { moveToItem, Timeline } from "../editor/Timeline";
@@ -46,8 +46,8 @@ function loadSizes(): Sizes {
 const LINE_COLS = "24px 32px 88px 100px minmax(0, 1fr)";
 const CHAR_COLS = "24px 32px 64px minmax(0, 1fr)";
 
-export function EditorScreen({ project, projects, clipboard, onDirty }: {
-  project: Project; projects: ProjectsPort; clipboard?: ClipboardPort; onDirty: (dirty: boolean) => void;
+export function EditorScreen({ project, projects, clipboard, sound, onDirty }: {
+  project: Project; projects: ProjectsPort; clipboard?: ClipboardPort; sound?: SoundPort; onDirty: (dirty: boolean) => void;
 }) {
   const [status, setStatus] = useNote();
   // The project's row as it changes (a cut makes a new video while the editor stays open).
@@ -62,6 +62,11 @@ export function EditorScreen({ project, projects, clipboard, onDirty }: {
   const [video, setVideo] = useState<string | null>(null);
   const [videoError, setVideoError] = useState("");
   const [wave, setWave] = useState<Uint8Array | null>(null);
+  // Each line's own voice (DUB-57), and the characters soloed: only theirs are heard (several at once, 20 Dec 21:13).
+  const [voices, setVoices] = useState<OriginalVoice[]>([]);
+  const [solo, setSolo] = useState<string[]>([]);
+  /** Counts the video's seeks, so soloed characters play from the new place. */
+  const [seeks, setSeeks] = useState(0);
   const [saved, setSaved] = useState<Script | null>(null);
   const [script, setScript] = useState<Script>(EMPTY);
   const [selLine, setSelLine] = useState<string | null>(null);
@@ -122,12 +127,36 @@ export function EditorScreen({ project, projects, clipboard, onDirty }: {
     projects.videoUrl(project.id).then((u) => live && setVideo(`${u}${u.includes("?") ? "&" : "?"}v=${loads}.${opened.current}`), (e) => live && setVideoError(String(e)));
     projects.script(project.id).then((s) => { if (live) { setSaved(s); setScript(s); past.current = []; future.current = []; } }, (e) => live && setError(String(e)));
     projects.waveform(project.id).then((w) => live && setWave(w), () => undefined);
+    projects.originals?.(project.id).then((v) => live && setVoices(v), () => undefined);
     return () => { live = false; };
   }, [projects, project.id, loads]);
+  // The takes are made again after a Save or a cut: show and play the new ones (DUB-57).
+  useEffect(() => projects.onOriginals?.(project.id, () => {
+    projects.originals?.(project.id).then(setVoices, () => undefined);
+  }), [projects, project.id]);
   // While the new video is made, the changes are already saved: leaving loses nothing (B7).
   useEffect(() => { onDirty((dirty || cuts.length > 0) && !recutting && !saving); }, [dirty, cuts.length, recutting, saving, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
-  useEffect(() => { if (player.current) { player.current.volume = volume; player.current.muted = muted; } }, [volume, muted, video]);
+  useEffect(() => { if (player.current) { player.current.volume = volume; player.current.muted = muted || solo.length > 0; } }, [volume, muted, video, solo.length]);
+  // Soloed characters: only their original takes play, from wherever the video is (DUB-57). A take counts as the
+  // character its line has now, so merged or moved lines are heard with their new character before Save.
+  useEffect(() => {
+    if (!sound) return;
+    const v = player.current;
+    if (solo.length === 0 || !playing || !v) return sound.stop();
+    const now = new Map(script.lines.map((l) => [l.id, l.character ?? ""]));
+    const clips = voices.filter((x) => solo.includes(now.get(x.line) ?? x.character)).map((x) => ({ url: x.url, fromMs: x.fromMs }));
+    sound.play(clips, v.currentTime * 1000, muted ? 0 : volume);
+  }, [sound, solo, playing, volume, muted, voices, seeks, script.lines]);
+  useEffect(() => () => sound?.stop(), [sound]);
+  // A removed or merged character isn't heard any more.
+  useEffect(() => { if (solo.some((id) => !script.characters.some((c) => c.id === id))) setSolo((s) => s.filter((id) => script.characters.some((c) => c.id === id))); }, [solo, script.characters]);
+  const toggleSolo = (c: Character) => {
+    const next = solo.includes(c.id) ? solo.filter((id) => id !== c.id) : [...solo, c.id];
+    setSolo(next);
+    const names = script.characters.filter((x) => next.includes(x.id)).map((x) => x.name);
+    setStatus(names.length ? `Hearing only ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]}` : "Hearing the whole sound");
+  };
 
   const lines = script.lines;
   const line = lines.find((l) => l.id === selLine) ?? null;
@@ -495,6 +524,10 @@ export function EditorScreen({ project, projects, clipboard, onDirty }: {
   };
   const discard = () => { if (saved) edit(saved); cutsRef.current = []; setCuts([]); setError(""); setRenaming(null); };
   const unsaved = dirty || cuts.length > 0;
+  // What Save will do to the voices, said until it's done (Jakub, 20 Dec 22:48: "status bar with 'Save to ....'").
+  const linesOf = (x: Script | null) => JSON.stringify((x?.lines ?? []).map((l) => [l.id, l.startMs, l.endMs, l.character]));
+  const voicesStale = voices.length > 0 && (cuts.length > 0 || linesOf(script) !== linesOf(saved));
+  const saveTo = !voicesStale ? "" : cuts.length > 0 ? "Save to delete the marked parts and update the voices" : "Save to update the voices";
   const gone = lines.filter((l) => fates.get(l.id) === null);
   const shortened = lines.filter((l) => fates.get(l.id));
   // The lines a delete removes or shortens, as a list that scrolls when there are many (Jakub, 16 Dec).
@@ -645,7 +678,7 @@ export function EditorScreen({ project, projects, clipboard, onDirty }: {
             {video
               ? <video ref={player} src={video} preload="auto" aria-label={`${project.name} video`} onClick={togglePlay}
                 onContextMenu={(e) => e.preventDefault()}
-                onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
+                onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onSeeked={() => setSeeks((n) => n + 1)}
                 onTimeUpdate={(e) => setTime(e.currentTarget.currentTime * 1000)} />
               : <span style={{ color: "#C9CED6", padding: 24 }}>{videoError || "Loading the video…"}</span>}
             {/* What would show at this moment; the picked line, when it's one of them, stands out. */}
@@ -684,6 +717,7 @@ export function EditorScreen({ project, projects, clipboard, onDirty }: {
       <Splitter label="Resize timeline" axis="y" sign={-1} value={sizes.tl} min={LIMITS.tl[0]} max={LIMITS.tl[1]} onChange={size("tl")} />
       <div style={{ height: `min(${sizes.tl}px, 30vh)`, flexShrink: 0, display: "flex", minHeight: 0 }}>
         <Timeline script={script} lengthMs={lengthMs} timeMs={time} selected={selLine} ticked={ticked} waveform={wave} cuts={cuts}
+          voices={voices} solo={solo} onSolo={sound && projects.originals ? { toggle: toggleSolo, can: voices.length > 0 } : undefined}
           act={{
           cutOut: (span) => {
             markCuts(joined([...cutsRef.current, span]));
@@ -703,7 +737,7 @@ export function EditorScreen({ project, projects, clipboard, onDirty }: {
         <div className="footer-status">
           {error
             ? <span role="alert" className="err" style={{ margin: 0 }}>{error}</span>
-            : <span role="status">{status}{status && unsaved && " · "}{unsaved && <span style={{ color: "var(--warn)" }}>Not saved</span>}</span>}
+            : <span role="status">{status}{status && unsaved && " · "}{unsaved && <span style={{ color: "var(--warn)" }}>Not saved{saveTo && <span data-save-to>{`. ${saveTo}`}</span>}</span>}</span>}
         </div>
         <button type="button" className="btn" disabled={!unsaved || saving || recutting} onClick={discard}>Discard</button>
         <button type="button" className="btn pri" disabled={!unsaved || saving || recutting} title={`Save (${shortcut("S")})`} onClick={() => void save()}>Save</button>
@@ -730,9 +764,15 @@ export function EditorScreen({ project, projects, clipboard, onDirty }: {
         </ConfirmDialog>
       )}
       {recutting && (
-        <div className="ed-busy" role="status">
-          <strong>Making the video without the cut parts</strong>
-          <span className="mono">{live.percent ?? 0}%</span>
+        <div className="ed-busy">
+          {/* The same look as the voices cover and Moving projects (Jakub, 21 Dec 01:05). */}
+          <div role="dialog" aria-modal="true" aria-labelledby="recut-h" className="dialog">
+            <h2 id="recut-h" className="dialog-h">Making the video without the cut parts</h2>
+            <span style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
+              <span className="mono lbl" data-percent style={{ width: 40 }}>{live.percent ?? 0}%</span>
+              <progress max={100} value={live.percent ?? 0} aria-label="Making the video without the cut parts" style={{ flex: 1 }} />
+            </span>
+          </div>
         </div>
       )}
       {menu && <Menu label={menu.label} at={menu} items={menu.items} onClose={() => setMenu(null)} />}

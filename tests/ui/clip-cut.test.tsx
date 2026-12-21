@@ -152,6 +152,12 @@ describe("Cutting, round 2 (Jakub, 15 Dec evening)", () => {
     await waitFor(() => expect(d.projects.recuts).toEqual([{ id: "p", parts: [[0, 10_000], [20_000, 60_000]] }]));
     // Still in the editor, covered while the new video is made, then it loads again.
     expect(await screen.findByText("Making the video without the cut parts")).toBeTruthy();
+    // Looks like the other progress dialogs, the percent beside the bar and no spinner (Jakub, 21 Dec 01:05).
+    const busy = screen.getByRole("dialog", { name: "Making the video without the cut parts" });
+    expect(busy.className).toBe("dialog");
+    expect(busy.querySelector(".spin-dot")).toBeNull();
+    expect(busy.querySelector("[data-percent]")!.className).toBe("mono lbl");
+    expect(within(busy).getByRole("progressbar", { name: "Making the video without the cut parts" })).toBeTruthy();
     d.projects.scripts.p = { ...SCRIPT, lines: [{ ...SCRIPT.lines[1], startMs: 10_000, endMs: 15_000 }, { ...SCRIPT.lines[2], startMs: 20_000, endMs: 22_000 }] };
     act(() => { d.projects.update("p", { state: "ready", percent: null, lengthMs: 50_000 }); });
     await waitFor(() => expect(screen.queryByText("Making the video without the cut parts")).toBeNull());

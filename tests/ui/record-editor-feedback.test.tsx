@@ -194,16 +194,25 @@ describe("Record: the line list (DUB-29)", () => {
   });
 });
 
-describe("Record: mute the original (DUB-29)", () => {
-  it("a Mute switch on the Original track silences it during your line", async () => {
+describe("Record: how much of the original voice plays (DUB-29, DUB-57)", () => {
+  // Jakub, 21 Dec 01:08: "a slider of how much you actually wanna hear the original (the left isx play original and the
+  // right side is fully mute). The mute was not a good idea. It should be in the middle by default".
+  it("a slider on the Original track, halfway at first: left plays it, right mutes it during your line", async () => {
     await ready((t) => t.seed("p", "b", "recorded", 10_000));
     fireEvent.click(items()[1]);
+    const slider = screen.getByRole("slider", { name: "Original voice during your line" }) as HTMLInputElement;
+    expect(slider.value).toBe("0.5");
+    expect(screen.queryByRole("switch", { name: "Mute the original" })).toBeNull();
     fireEvent.click(button(/^Preview/));
     tick(7); tick(10.5);
-    expect(video().volume).toBe(0.3);
-    fireEvent.click(screen.getByRole("switch", { name: "Mute the original" }));
+    expect(video().volume).toBe(0.5);
+    fireEvent.change(slider, { target: { value: "1" } });
     tick(10.6);
     expect(video().volume).toBe(0);
+    fireEvent.change(slider, { target: { value: "0" } });
+    tick(10.7);
+    expect(video().volume).toBe(1);
+    fireEvent.change(slider, { target: { value: "1" } });
     // Before the line it plays as usual.
     fireEvent.pointerDown(area("original"), { clientX: 100, pointerId: 1 });
     tick(7.6);

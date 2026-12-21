@@ -93,7 +93,7 @@ mod tests {
     use super::*;
 
     /// 19 Dec, a 17:40 video: with a thread for each of 16 processors the voices took over 25 minutes, 13 of them at 0%.
-    /// DUB-56, with the real models: set `LETSDUBIT_SPLIT_TEST` to a folder holding `UVR_MDXNET_9482.onnx`,
+    /// DUB-56, with the real models: set `LETSDUBIT_SPLIT_TEST` to a folder holding `UVR-MDX-NET-Voc_FT.onnx`,
     /// `mossformer2_ss_16k.onnx`, the CAM++ voice print model, `a.wav`, `a2.wav` (one person, twice), `b.wav`
     /// (someone else), all 16 kHz mono and 5 s or more, and `music.wav` (16-bit). Skipped without it: CI has no models.
     #[test]
@@ -106,7 +106,7 @@ mod tests {
         };
         let out = std::env::temp_dir().join(format!("letsdubit-sherpa-split-{}", std::process::id()));
         std::fs::create_dir_all(&out).unwrap();
-        let separation = Separation::new(dir.join("UVR_MDXNET_9482.onnx"), dir.join("mossformer2_ss_16k.onnx"));
+        let separation = Separation::new(dir.join("UVR-MDX-NET-Voc_FT.onnx"), dir.join("mossformer2_ss_16k.onnx"));
         let prints = Diarization::new("", dir.join("3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"));
         let alike = |x: &[f32], y: &[f32]| {
             let n = x.len().min(y.len());

@@ -51,10 +51,10 @@ pub const MODEL: [ModelFile; 3] = [
 /// tools/export-mossformer2.py) takes two people talking at once apart.
 pub const SPLIT: [ModelFile; 2] = [
     ModelFile {
-        path: "UVR_MDXNET_9482.onnx",
-        url: "https://github.com/TheZlodziej/letsdubit/releases/download/models/UVR_MDXNET_9482.onnx",
-        source: "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR_MDXNET_9482.onnx",
-        bytes: 29_704_738,
+        path: "UVR-MDX-NET-Voc_FT.onnx",
+        url: "https://github.com/TheZlodziej/letsdubit/releases/download/models/UVR-MDX-NET-Voc_FT.onnx",
+        source: "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR-MDX-NET-Voc_FT.onnx",
+        bytes: 66_762_795,
         archive: false,
     },
     ModelFile {
@@ -260,6 +260,9 @@ fn find(
     }
     let words = stt.words(&wav, hints.language.as_deref(), &mut |n| progress(Step::Words, n)).map_err(stopped)?;
     let turns = voices.turns(&wav, hints.characters, &mut |n| progress(Step::Voices, n)).map_err(stopped)?;
+    // Nobody said how many: voices that sound alike are one person (DUB-57, Jakub 20 Dec 21:13: Saul's two TV
+    // ads were found as two people).
+    let turns = if hints.characters.is_some() { turns } else { detect::one_voice_per_person(turns, &mut |spans| voices.print(&wav, spans).ok()) };
     if !progress(Step::Group, 0) {
         return Err(DetectError::Stopped);
     }
@@ -338,11 +341,11 @@ mod model_tests {
         assert_eq!(missing(&dir).iter().map(|f| f.path).collect::<Vec<_>>(), [
             "ggml-large-v3-turbo-q5_0.bin",
             "mossformer2_ss_16k.onnx",
-            "UVR_MDXNET_9482.onnx",
+            "UVR-MDX-NET-Voc_FT.onnx",
             "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
             "sherpa-onnx-pyannote-segmentation-3-0/model.onnx",
         ]);
-        assert_eq!(model_bytes(), 574_041_195 + 6_958_444 + 29_596_979 + 29_704_738 + 232_495_744);
+        assert_eq!(model_bytes(), 574_041_195 + 6_958_444 + 29_596_979 + 66_762_795 + 232_495_744);
         // A smaller model from an older version doesn't count.
         std::fs::write(dir.join("ggml-small-q5_1.bin"), b"x").unwrap();
         std::fs::write(dir.join("chosen.txt"), "small").unwrap();
@@ -365,7 +368,7 @@ mod model_tests {
         assert!(!split_ready(&dir));
         put(&dir, &SPLIT[1]);
         assert!(split_ready(&dir) && missing(&dir).is_empty() && ready(&dir));
-        assert_eq!((uvr_model(&dir), speakers_model(&dir)), (dir.join("UVR_MDXNET_9482.onnx"), dir.join("mossformer2_ss_16k.onnx")));
+        assert_eq!((uvr_model(&dir), speakers_model(&dir)), (dir.join("UVR-MDX-NET-Voc_FT.onnx"), dir.join("mossformer2_ss_16k.onnx")));
         // The voice prints come from the lines model's voice file.
         std::fs::remove_file(dir.join(MODEL[2].path)).unwrap();
         assert!(!split_ready(&dir));

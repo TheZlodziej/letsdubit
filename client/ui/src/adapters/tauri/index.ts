@@ -5,8 +5,9 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
-import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechDownload, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ExportStep, ResultFiles, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort } from "../../ports";
+import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechDownload, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ExportStep, ResultFiles, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort, VoicesStep } from "../../ports";
 import { PROJECT_FILE_EXTENSION, VIDEO_EXTENSIONS } from "../../ports";
+import { webAudioSound } from "../webaudio";
 import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice, browserJoinServer } from "../browser";
 
 /** The Rust side may be older than this UI: fill in fields it does not send. */
@@ -120,11 +121,29 @@ const projects: ProjectsPort = {
   },
   pictureUrl: async (id) => convertFileSrc(await invoke<string>("project_picture_path", { id })),
   waveform: async (id) => new Uint8Array(await invoke<ArrayBuffer>("project_waveform_bytes", { id })),
+  originals: async (id) => {
+    const t = Date.now();
+    const list = await invoke<{ line: string; character: string; fromMs: number; toMs: number; path: string; wave: number[] }[]>("project_originals", { id });
+    // The files keep their names when they're made again: the time makes the page fetch the new ones.
+    return list.map(({ path, wave, ...v }) => ({ ...v, url: `${convertFileSrc(path)}?t=${t}`, wave: Uint8Array.from(wave) }));
+  },
+  without: async (id, character) => {
+    const path = await invoke<string | null>("project_without", { id, character });
+    return path && `${convertFileSrc(path)}?t=${Date.now()}`;
+  },
+  onVoicesProgress(id, listener) {
+    const unlisten = listen<[string, VoicesStep, number]>("voices-progress", (e) => { if (e.payload[0] === id) listener(e.payload[2], e.payload[1]); });
+    return () => void unlisten.then((f) => f());
+  },
+  onOriginals(id, listener) {
+    const unlisten = listen<string>("voices", (e) => { if (e.payload === id) listener(); });
+    return () => void unlisten.then((f) => f());
+  },
   script: (id) => invoke("project_script", { id }),
   saveScript: (id, script) => invoke("project_script_save", { id, script }),
   upgrade: (id, onProgress) => {
-    const progress = new Channel<number>();
-    progress.onmessage = onProgress;
+    const progress = new Channel<[number, VoicesStep]>();
+    progress.onmessage = ([percent, step]) => onProgress(percent, step);
     return invoke("project_upgrade", { id, progress });
   },
   subscribe(listener) {
@@ -223,5 +242,5 @@ const updates: UpdatesPort = {
 
 export function tauriPlatform(): Platform {
   const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
-  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech, exporter, videos };
+  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech, exporter, videos, sound: webAudioSound() };
 }

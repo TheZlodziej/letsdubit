@@ -534,7 +534,7 @@ describe("Settings: the model (Jakub, 16 Dec)", () => {
     const box = (await screen.findByRole("button", { name: "Remove models" })).closest("[data-speech-model]") as HTMLElement;
     fireEvent.click(within(box).getByRole("button", { name: "Remove models" }));
     const ask = screen.getByRole("alertdialog", { name: "Remove the models?" });
-    expect(ask.textContent).toContain("It frees 873 MB. New projects can't be made until you download them again.");
+    expect(ask.textContent).toContain("It frees 910 MB. New projects can't be made until you download them again.");
     fireEvent.click(within(ask).getByRole("button", { name: "Remove models" }));
     expect(await within(box).findByRole("button", { name: "Download models" })).toBeTruthy();
     expect(d.speech.removed).toBe(1);
@@ -562,12 +562,12 @@ describe("Settings: the models (Jakub, 20 Dec)", () => {
     const rows = [...group.querySelectorAll(".models > *")] as HTMLElement[];
     expect(rows.map((r) => r.querySelector(".model-name")?.textContent ?? `# ${r.textContent}`)).toEqual([
       // 20:11: "sort the models from largest to smallest (memory usage)".
-      "Whisper Large v3 Turbo574 MB", "MossFormer2232 MB", "UVR MDX-Net30 MB", "CAM++30 MB", "Pyannote Segmentation 3.07 MB",
+      "Whisper Large v3 Turbo574 MB", "MossFormer2232 MB", "UVR MDX-Net67 MB", "CAM++30 MB", "Pyannote Segmentation 3.07 MB",
       "All models are ready",
     ]);
     expect(within(group).queryByText("Lines recognition")).toBeNull();
     expect(within(group).queryByText("Voice split")).toBeNull();
-    expect(rows.at(-1)!.textContent).toContain("873 MB");
+    expect(rows.at(-1)!.textContent).toContain("910 MB");
     expect([...group.querySelectorAll("[data-file]")].every((r) => (r.querySelector(".model-text > .lbl")?.textContent ?? "").length > 20)).toBe(true);
   });
 
@@ -623,7 +623,7 @@ describe("Settings: the models (Jakub, 20 Dec)", () => {
     const d = desktop();
     d.speech.none();
     // The lines models are here from before; the voice split isn't.
-    d.speech.missing = ["UVR_MDXNET_9482.onnx", "mossformer2_ss_16k.onnx"];
+    d.speech.missing = ["UVR-MDX-NET-Voc_FT.onnx", "mossformer2_ss_16k.onnx"];
     d.speech.left = 262_200_482;
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
@@ -636,14 +636,14 @@ describe("Settings: the models (Jakub, 20 Dec)", () => {
     fireEvent.click(within(group).getByRole("button", { name: "Download models" }));
     await waitFor(() => expect(pills(group).map((p) => p[1])).toEqual(["Ready", "0%", "0%", "Ready", "Ready"]));
     // Both are on their way at once, each at its own percent.
-    await act(async () => d.speech.step(12, { "mossformer2_ss_16k.onnx": 8, "UVR_MDXNET_9482.onnx": 44 }));
+    await act(async () => d.speech.step(12, { "mossformer2_ss_16k.onnx": 8, "UVR-MDX-NET-Voc_FT.onnx": 44 }));
     await waitFor(() => expect(pills(group)).toEqual([
       ["Whisper Large v3 Turbo", "Ready", "ready"], ["MossFormer2", "8%", "downloading"], ["UVR MDX-Net", "44%", "downloading"],
       ["CAM++", "Ready", "ready"], ["Pyannote Segmentation 3.0", "Ready", "ready"],
     ]));
     // The small file is whole: it's Ready while the other is still on its way.
     d.speech.missing = ["mossformer2_ss_16k.onnx"];
-    await act(async () => d.speech.step(50, { "mossformer2_ss_16k.onnx": 43, "UVR_MDXNET_9482.onnx": 100 }));
+    await act(async () => d.speech.step(50, { "mossformer2_ss_16k.onnx": 43, "UVR-MDX-NET-Voc_FT.onnx": 100 }));
     await waitFor(() => expect(pills(group).map((p) => p[1])).toEqual(["Ready", "43%", "Ready", "Ready", "Ready"]));
     await act(async () => d.speech.finish());
     await waitFor(() => expect(pills(group).map((p) => p[1])).toEqual(["Ready", "Ready", "Ready", "Ready", "Ready"]));

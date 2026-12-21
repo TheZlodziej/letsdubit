@@ -148,6 +148,62 @@ fn uncovered(s: &Sound, spoken: &[(u64, u64)]) -> (u64, u64) {
     free.into_iter().max_by_key(|(x, y)| y - x).unwrap_or((s.start_ms, s.start_ms))
 }
 
+/// Two voices whose prints are at least this alike are one person (DUB-57, Jakub 20 Dec 21:13: "There are still
+/// errors in detecting which line belongs to who"). On Saul Shows Mesa Verde, Saul's two TV ads were 0.80 alike;
+/// different people 0.34 at most (and a 0.9 s sigh of Saul's 0.46, which is left apart to be safe).
+pub const ONE_PERSON: f32 = 0.5;
+/// How much of each voice its print is made from.
+pub const MERGE_PRINT_MS: u64 = 30_000;
+
+/// Joins voices the diarization told apart but whose prints say are one person: each voice, in order of first
+/// turn, goes to the first earlier voice at least [`ONE_PERSON`] alike. `print` makes a print of those spans (None
+/// when it can't).
+pub fn one_voice_per_person(mut turns: Vec<Turn>, print: &mut dyn FnMut(&[(u64, u64)]) -> Option<Vec<f32>>) -> Vec<Turn> {
+    let mut order: Vec<u32> = Vec::new();
+    let mut sorted = turns.clone();
+    sorted.sort_by_key(|t| t.start_ms);
+    for t in &sorted {
+        if !order.contains(&t.speaker) {
+            order.push(t.speaker);
+        }
+    }
+    let prints: Vec<(u32, Option<Vec<f32>>)> = order
+        .iter()
+        .map(|&v| {
+            let mut spans: Vec<(u64, u64)> = sorted.iter().filter(|t| t.speaker == v).map(|t| (t.start_ms, t.end_ms)).collect();
+            // The longest turns first: they make the steadiest print.
+            spans.sort_by_key(|s| std::cmp::Reverse(s.1 - s.0));
+            let mut left = MERGE_PRINT_MS;
+            spans.retain_mut(|s| {
+                s.1 = s.1.min(s.0 + left);
+                left -= s.1 - s.0;
+                s.1 > s.0
+            });
+            spans.sort();
+            (v, if spans.is_empty() { None } else { print(&spans) })
+        })
+        .collect();
+    let mut into: Vec<(u32, u32)> = Vec::new();
+    for (i, (v, p)) in prints.iter().enumerate() {
+        let Some(p) = p else { continue };
+        let same = prints[..i]
+            .iter()
+            .filter(|(o, _)| !into.iter().any(|(from, _)| from == o))
+            .filter_map(|(o, q)| q.as_ref().map(|q| (*o, crate::original::alike(p, q))))
+            .filter(|(_, a)| *a >= ONE_PERSON)
+            .max_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((o, _)) = same {
+            into.push((*v, o));
+        }
+    }
+    for t in &mut turns {
+        if let Some((_, o)) = into.iter().find(|(from, _)| *from == t.speaker) {
+            t.speaker = *o;
+        }
+    }
+    turns
+}
+
 /// A pause this long starts a new line; shorter ones keep a character's words in one line (Jakub, 17 Dec: "less then 3s apart you should just join them").
 pub const PAUSE_MS: u64 = 3_000;
 /// A line is cut once it runs this long.
@@ -296,6 +352,30 @@ pub fn pad(mut s: Script, length_ms: u64) -> Script {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn voices_with_alike_prints_are_one_person() {
+        use super::{one_voice_per_person, Turn};
+        let t = |a: u64, b: u64, speaker: u32| Turn { start_ms: a, end_ms: b, speaker };
+        // 0 and 2 sound the same (Saul found twice), 1 is someone else.
+        let turns = vec![t(0, 1_000, 0), t(1_000, 2_000, 1), t(2_000, 3_000, 2), t(3_000, 4_000, 0)];
+        let mut asked = Vec::new();
+        let out = one_voice_per_person(turns, &mut |spans| {
+            asked.push(spans.to_vec());
+            Some(match spans[0].0 { 1_000 => vec![0.0, 1.0], 2_000 => vec![0.9, 0.2], _ => vec![1.0, 0.0] })
+        });
+        assert_eq!(out.iter().map(|t| t.speaker).collect::<Vec<_>>(), vec![0, 1, 0, 0]);
+        assert_eq!(asked[0], vec![(0, 1_000), (3_000, 4_000)], "each voice's print from all its turns");
+    }
+
+    #[test]
+    fn voices_that_are_not_alike_stay_apart() {
+        use super::{one_voice_per_person, Turn};
+        let t = |a: u64, b: u64, speaker: u32| Turn { start_ms: a, end_ms: b, speaker };
+        let turns = vec![t(0, 1_000, 0), t(1_000, 2_000, 1)];
+        let out = one_voice_per_person(turns, &mut |spans| Some(if spans[0].0 == 0 { vec![1.0, 0.0] } else { vec![0.34, 0.94] }));
+        assert_eq!(out.iter().map(|t| t.speaker).collect::<Vec<_>>(), vec![0, 1]);
+    }
+
     #[test]
     fn pad_adds_a_second_each_side_inside_the_video() {
         let line = |id: &str, a: u64, b: u64| crate::script::Line { id: id.into(), character: None, start_ms: a, end_ms: b, text: String::new() };
