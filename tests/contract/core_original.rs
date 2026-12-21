@@ -309,6 +309,38 @@ fn voices_that_cannot_be_told_apart_are_shared_by_the_two_lines() {
     assert!(near(level(&out, 4_000), 0.1), "and is as it was after");
 }
 
+/// Jakub, 21 Dec 01:15: "The quality of that is very bad". In Record the man answering over the line went with the
+/// character's voice wherever the two weren't told apart; there he stays, with the trace of the character under him.
+#[test]
+fn recording_a_character_keeps_the_others_where_they_were_not_told_apart() {
+    let (dir, disk) = split_project("without-unsure");
+    std::fs::write(dir.join(BACKGROUND_FILE), encode_pcm16(&[&vec![0.0; 80_000], &vec![0.0; 80_000]], 8_000)).unwrap();
+    let (s, sp) = (script(), speech());
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &Prints { v: vec![0.7, 0.7], b: vec![0.7, 0.7] }, "p", &s, &sp, &mut |_| {}).unwrap();
+    let out = dir.join("without.wav");
+    without(&disk, "p", &s, "v", &out).unwrap();
+    assert!(near(level(&out, 2_750), 0.05), "b's half of the overlap is there");
+    assert!(near(level(&out, 1_750), 0.0), "v alone: gone");
+}
+
+/// In Record the music under your line goes down less than in the export, so it isn't a silent hole (Jakub, 21 Dec 01:15).
+#[test]
+fn recording_a_character_turns_the_music_under_their_line_down_a_little() {
+    let (dir, disk) = split_project("without-duck");
+    let hum: Vec<f32> = (0..80_000).map(|i| 0.1 * (2.0 * std::f32::consts::PI * 1_000.0 * i as f32 / 8_000.0).sin()).collect();
+    std::fs::write(dir.join(BACKGROUND_FILE), encode_pcm16(&[&hum, &hum], 8_000)).unwrap();
+    let (s, sp) = (script(), speech());
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    let out = dir.join("without.wav");
+    // b's line 3 (7 to 10 s), where only the music is.
+    without(&disk, "p", &s, "b", &out).unwrap();
+    let (ch, _) = pcm16(&std::fs::read(&out).unwrap()).unwrap();
+    let rms = |a: usize, b: usize| (ch[0][a * 8..b * 8].iter().map(|x| x * x).sum::<f32>() / ((b - a) * 8) as f32).sqrt();
+    let db = 20.0 * (rms(8_000, 9_500) / (0.1 / 2f32.sqrt())).log10();
+    // The test sound is at 8 kHz, so the band reaches past its top and the duck lands a few dB off 12.
+    assert!((-20.0..-8.0).contains(&db), "about 12 dB down, not 30: {db}");
+}
+
 /// Jakub's Breaking Bad export, 21 Dec: a short line that stays, said inside a long dubbed one and not told apart from
 /// it, vanished from the dub. It stays as it is when the overlap is most of it.
 #[test]

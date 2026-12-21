@@ -115,3 +115,15 @@ When a project has voices and the lines' start, end or character changed since t
 "We dont need the spinner if it has percentage. remove that and make it more consistent with the rest of the ui": the
 voices cover and "Making the video without the cut parts" are now plain dialogs like Moving projects: title, what's
 happening, then the percent beside a progress bar. No spinner.
+
+### Feedback, 21 Dec 01:15
+
+"the slider doesn't fit, The quality of that is very bad. Can you test it on an actual clip?" Tested on the Saul and
+Breaking Bad projects: the two players stay within about 16 ms, and even 40 ms apart made no audible difference, so
+playing the music twice wasn't the problem. The sound without the character was:
+
+- Where another character talked over the line and the two weren't told apart, the other was dropped too (Saul's man
+  answering at 38.7 s, Walter's "Think about it"). Record now keeps them whole; Export still drops them.
+- The music under the line went down 30 dB, so the line was nearly a silent hole. Record ducks it 12 dB.
+- The original voice now fades down and back over 50 ms at the line's edges instead of in one frame.
+- The slider sits under "Original", as wide as the name column, instead of squeezed beside it.

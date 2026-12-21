@@ -33,6 +33,8 @@ type Phase = "ready" | "count" | "rec" | "saving" | "preview";
 /** How far the original voice is turned down during your line, 0 (as it is) to 1 (silent): halfway at first
  *  (Jakub, 21 Dec 01:08: "It should be in the middle by default (so slightly turn down)"). */
 const TURN_DOWN = 0.5;
+/** How long the original voice takes to go down or back up at the line's edges, in the video's ms. */
+const LEVEL_FADE_MS = 50;
 const STEP_MS = 100;
 
 const STATUS: Record<TakeState, string> = {
@@ -131,6 +133,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // 21 Dec 01:08: "a slider of how much you actually wanna hear the original ... The mute was not a good idea").
   const [down, setDown] = useState(TURN_DOWN);
   const downRef = useRef(TURN_DOWN);
+  const lastLevel = useRef({ level: 1, at: 0 });
   downRef.current = down;
   // A line edge being dragged on the Subtitles track (DUB-29).
   const dragging = useRef<{ edge: "start" | "end"; from: number; span: number; left: number; width: number } | null>(null);
@@ -222,6 +225,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     cancelAnimationFrame(frame.current);
     const v = player.current;
     if (v) { v.pause(); v.volume = 1; }
+    lastLevel.current = { level: 1, at: 0 };
     takeEl.current?.pause();
     othersEl.current?.pause();
     takePlaying.current = false;
@@ -282,8 +286,13 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
       if (Math.abs(a!.currentTime * 1000 - t) > 80) a!.currentTime = t / 1000;
       if (a!.paused) void a!.play();
     }
+    // Over FADE_MS of the video, not at once, so the line's edges don't click (Jakub, 21 Dec 01:15).
+    const was = lastLevel.current;
+    const step = Math.min(1, Math.abs(t - was.at) / LEVEL_FADE_MS);
     const under = (inLine: boolean) => {
-      const level = inLine ? 1 - downRef.current : 1;
+      const want = inLine ? 1 - downRef.current : 1;
+      const level = was.level + Math.max(-step, Math.min(step, want - was.level));
+      lastLevel.current = { level, at: t };
       v.volume = level;
       if (split) a!.volume = 1 - level;
     };

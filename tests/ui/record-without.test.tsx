@@ -1,6 +1,8 @@
 // DUB-57, Jakub 20 Dec 23:11, 21 Dec 00:14 and 01:08: Record's slider turns the original voice down during your line;
 // once the voices are split only the line's character is turned down, the music and the others play on.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import type { Project, Script } from "../../client/ui/src/ports";
@@ -101,5 +103,28 @@ describe("Record's slider turns down only your character's voice once the voices
     tick(7); tick(10); tick(13);
     await waitFor(() => expect(screen.getByRole("button", { name: /^Retake/ })).toBeTruthy());
     expect((slider() as HTMLInputElement).value).toBe("0.5");
+  });
+
+  // Jakub, 21 Dec 01:15: "The quality of that is very bad". The voice dropped in one frame at the line's edge.
+  it("goes down over 50 ms at the line's start, not at once", async () => {
+    await setup(true);
+    await waitFor(() => expect(others()).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
+    tick(8); tick(9.99);
+    expect(video().volume).toBe(1);
+    tick(10.01);
+    expect(video().volume).toBeCloseTo(0.6, 5);
+    expect(others()!.volume).toBeCloseTo(0.4, 5);
+    tick(10.06);
+    expect(video().volume).toBe(0.5);
+  });
+
+  // Jakub, 21 Dec 01:15: "the slider doesn't fit". It sat right against "Original", 44px wide; now it goes under the
+  // name, as wide as the column.
+  it("sits under the track's name, as wide as the column", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.rec-trk>\.nm:has\(\.rec-level\)\{flex-direction:column;align-items:stretch;/);
+    expect(css).toMatch(/\.rec-level\{width:100%;min-width:0;/);
+    expect(css).not.toMatch(/\.rec-level\{[^}]*width:44px/);
   });
 });

@@ -522,6 +522,11 @@ pub fn make_takes(
 /// i recorded empty line"). Takes fade in and out over `FADE_MS`, against what's around them, so a take that stays
 /// sounds exactly as the original did.
 pub fn bed(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(&str) -> bool, out: &Path) -> io::Result<()> {
+    bed_with(store, id, script, stays, true, out)
+}
+
+/// [`bed`], leaving a take that stays whole over its unsure overlaps when `cut_unsure` is false.
+fn bed_with(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(&str) -> bool, cut_unsure: bool, out: &Path) -> io::Result<()> {
     let (voices, rate) = pcm16(&std::fs::read(store.cache_path(id, VOICES_FILE))?)?;
     let frames = voices[0].len();
     let at = |ms: u64| ((ms * rate as u64 / 1000) as usize).min(frames);
@@ -548,13 +553,13 @@ pub fn bed(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(
         })
         .collect();
     for t in all.iter().filter(|t| stays(&t.line)) {
-        let shared: Vec<(usize, usize)> = unsure
+        let shared: Vec<(usize, usize)> = if !cut_unsure { Vec::new() } else { unsure
             .iter()
             .filter_map(|(a, b, from, to)| {
                 let other = if *a == t.line { b } else if *b == t.line { a } else { return None };
                 (!stays(other)).then(|| (at(*from).saturating_sub(at(t.from_ms)), at(*to).saturating_sub(at(t.from_ms))))
             })
-            .collect();
+            .collect() };
         // Unless that's most of the line: then it would be gone from the dub, so it stays as it is (Jakub's Breaking Bad
         // export, 21 Dec: "That's not how it happened", said inside a long dubbed line, was missing).
         let len = at(t.to_ms) - at(t.from_ms);
@@ -578,6 +583,9 @@ pub fn bed(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(
 /// How far the voice range of the music is turned down under a dubbed line (Jakub, 21 Dec 00:24: the faint voice
 /// the split leaves in the music; he picked the duck over a second split, 00:49).
 pub const SPEECH_DUCK_DB: f32 = 30.0;
+/// The same in Record, under the character being recorded: milder, so the room and the music go on under your line
+/// (Jakub, 21 Dec 01:15: "The quality of that is very bad"; at 30 dB the line was nearly a silent hole).
+pub const RECORD_DUCK_DB: f32 = 12.0;
 /// The voice range, in Hz: all of it, the low hum and the s and t sounds too ("I still hear some noise").
 pub const SPEECH_BAND: (f32, f32) = (120.0, 10_000.0);
 /// The duck fades in and out over this long.
@@ -663,14 +671,16 @@ fn merge(mut spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
 pub fn without(store: &impl ProjectStore, id: &str, script: &Script, character: &str, out: &Path) -> io::Result<()> {
     let voices = out.with_extension("voices.wav");
     let theirs = |line: &str| script.lines.iter().any(|l| l.id == line && l.character.as_deref() == Some(character));
-    bed(store, id, script, &|line| !theirs(line), &voices)?;
+    // The others stay whole where they talk over the character and weren't told apart: a trace of the character under
+    // them is better than losing them (Jakub, 21 Dec 01:15; his Saul and Breaking Bad clips lost the man answering).
+    bed_with(store, id, script, &|line| !theirs(line), false, &voices)?;
     let made = pcm16(&std::fs::read(&voices)?);
     let _ = std::fs::remove_file(&voices);
     let (mut mixed, rate) = made?;
     let (mut background, background_rate) = pcm16(&std::fs::read(store.cache_path(id, BACKGROUND_FILE))?)?;
     // What the split left of their voice in the music isn't heard either.
     let spans = script.lines.iter().filter(|l| theirs(&l.id)).map(|l| (l.start_ms, l.end_ms)).collect();
-    duck_speech(&mut background, background_rate, &merge(spans), SPEECH_BAND, SPEECH_DUCK_DB);
+    duck_speech(&mut background, background_rate, &merge(spans), SPEECH_BAND, RECORD_DUCK_DB);
     if background_rate != rate {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "the background isn't at the voices' rate"));
     }
