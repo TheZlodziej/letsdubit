@@ -1462,7 +1462,7 @@ mod tests {
         let sink = PartyTakes { root: Arc::new(Mutex::new(root.clone())), project: Arc::new(Mutex::new(Some("p".into()))) };
         let wav = letsdubit_core::wav::encode_mono16(&[0.0; 480], 48_000);
         let held = takes_lock();
-        let player = std::thread::spawn(move || letsdubit_core::ports::TakeSink::take(&sink, "p", 0, &wav).unwrap());
+        let player = std::thread::spawn(move || letsdubit_core::ports::TakeSink::take(&sink, "p", 0, &wav, false).unwrap());
         std::thread::sleep(std::time::Duration::from_millis(300));
         assert!(!player.is_finished(), "the player's take waits for the host's change");
         drop(held);
