@@ -20,6 +20,10 @@ export function joined(spans: Span[]): Span[] {
  * from what `parts` play. Bits shorter than 1 s go too.
  */
 export function partsWithout(parts: Span[], removed: Span[]): Span[] {
+  // Whole milliseconds in and out: the desktop app refuses anything else (Jakub, 20 Dec).
+  const whole = (spans: Span[]) => spans.map(([a, b]) => [Math.round(a), Math.round(b)] as Span);
+  parts = whole(parts);
+  removed = whole(removed);
   // Each removed span, in the whole video's time (it may cross a join of two parts).
   const gone: Span[] = [];
   for (const [ra, rb] of joined(removed)) {

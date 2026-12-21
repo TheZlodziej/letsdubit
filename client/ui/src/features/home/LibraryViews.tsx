@@ -19,12 +19,12 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
   const q = query.trim().toLowerCase();
   const shown = (rows ?? []).filter((v) => !q || v.project.toLowerCase().includes(q) || v.voices.some((x) => x.toLowerCase().includes(q)));
   const [menu, setMenu] = useState<{ v: DubbedVideo; x: number; y: number } | null>(null);
-  // By right-click or ⋯ (Jakub, 17 Dec 16:06). Rename first and Reveal in File Explorer, named as in Projects, last
-  // (Jakub, 20 Dec 13:54).
+  // By right-click or ⋯ (Jakub, 17 Dec 16:06). Rename first, then Reveal in File Explorer, named as in Projects
+  // (Jakub, 20 Dec 13:54), then Delete alone after the divider (Jakub, 20 Dec 21:05).
   const items = (v: DubbedVideo): MenuItem[] => [
     { label: "Rename", icon: "rename", onSelect: () => setRenaming(v) },
-    { label: "Delete", icon: "trash", onSelect: () => setAsked(v), danger: true },
     { label: "Reveal in File Explorer", icon: "folder", onSelect: () => videos?.show(v.video ?? v.folder) },
+    { label: "Delete", icon: "trash", onSelect: () => setAsked(v), danger: true },
   ];
   const [problem, setProblem] = useState("");
   // For good: its folder and everything in it (Jakub, 17 Dec 15:49).
@@ -72,7 +72,7 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
                 <span className="ed-cut" data-name title={v.project} style={{ fontWeight: 500 }}>{v.project}</span>
               </span>
               <span role="cell" className="ed-cut" title={v.voices.join("; ")} style={{ color: "var(--text-2)" }}>{v.voices.join("; ")}</span>
-              <span role="cell" className="mono c-mid">{length(v.lengthMs)}</span>
+              <span role="cell" className="mono c-mid" style={{ color: "var(--text-2)" }}>{length(v.lengthMs)}</span>
               <span role="cell" className="mono c-num" style={{ color: "var(--text-2)" }}>{size(v.sizeBytes)}</span>
               <span role="cell" className="c-mid" style={{ color: "var(--text-2)" }}>{dateTime(v.dubbedMs)}</span>
               <span role="cell" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6 }}>

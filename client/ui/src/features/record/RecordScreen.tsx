@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Character, Line, LineTake, MicDevice, MicPort, MicState, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
 import { Icon } from "../../components/Icon";
+import { ProjectUpdate } from "../../components/ProjectUpdate";
 import { Notices, errorItems } from "../../components/Notices";
 import { Splitter } from "../editor/Splitter";
 import { clock } from "../editor/script";
@@ -29,8 +30,11 @@ export interface RecordScreenProps {
 
 type Phase = "ready" | "count" | "rec" | "saving" | "preview";
 
-/** How loud the original stays while you record or preview a take. */
-const DUCK = 0.3;
+/** How far the original voice is turned down during your line, 0 (as it is) to 1 (silent): halfway at first
+ *  (Jakub, 21 Dec 01:08: "It should be in the middle by default (so slightly turn down)"). */
+const TURN_DOWN = 0.5;
+/** How long the original voice takes to go down or back up at the line's edges, in the video's ms. */
+const LEVEL_FADE_MS = 50;
 const STEP_MS = 100;
 
 const STATUS: Record<TakeState, string> = {
@@ -113,6 +117,10 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const [loud, setLoud] = useState<Uint8Array | null>(null);
   const player = useRef<HTMLVideoElement>(null);
   const takeEl = useRef<HTMLAudioElement>(null);
+  // The music and the other characters without this line's character, played instead of the video's sound once the
+  // voices are split (Jakub, 20 Dec 23:11: "I'd like to not hear the original voice lines at all when I'm recording them").
+  const [others, setOthers] = useState<string | null>(null);
+  const othersEl = useRef<HTMLAudioElement>(null);
   const phaseRef = useRef<Phase>("ready");
   const frame = useRef(0);
   const recStart = useRef(0);
@@ -121,16 +129,22 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const heard = useRef<[number, number][]>([]);
   // The video time the last frame saw, to place each mic level (DUB-29).
   const lastT = useRef(0);
-  // Mute the original completely during your line, instead of turning it down (DUB-29).
-  const [muted, setMuted] = useState(false);
-  const mutedRef = useRef(false);
-  mutedRef.current = muted;
+  // How far the original voice is turned down during your line: a slider, left plays it, right mutes it (Jakub,
+  // 21 Dec 01:08: "a slider of how much you actually wanna hear the original ... The mute was not a good idea").
+  const [down, setDown] = useState(TURN_DOWN);
+  /** Normalize loudness for the next take (DUB-64): on at first, as you last left it. */
+  const [normalizeNext, setNormalizeNext] = useState(true);
+  const downRef = useRef(TURN_DOWN);
+  const lastLevel = useRef({ level: 1, at: 0 });
+  downRef.current = down;
   // A line edge being dragged on the Subtitles track (DUB-29).
   const dragging = useRef<{ edge: "start" | "end"; from: number; span: number; left: number; width: number } | null>(null);
   const rowsBox = useRef<HTMLDivElement>(null);
   // The offset as last asked for, so quick presses add up before the store answers.
   const offsets = useRef<Record<string, number>>({});
 
+  const othersRef = useRef<string | null>(null);
+  othersRef.current = others;
   const go = (p: Phase) => { phaseRef.current = p; setPhase(p); };
 
   useEffect(() => {
@@ -180,6 +194,14 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const mine = all.find((t) => t.line === picked) ?? null;
   const hasTake = mine?.startMs != null;
   const c = line ? cue(line) : null;
+  const character = line?.character ?? null;
+  useEffect(() => {
+    setOthers(null);
+    if (clips || !character || !projects.without) return;
+    let live = true;
+    projects.without(project.id, character).then((u) => live && setOthers(u), () => {});
+    return () => { live = false; };
+  }, [project.id, projects, clips, character]);
 
   // The take's sound, read again after each new recording.
   useEffect(() => {
@@ -188,7 +210,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     let live = true;
     takes.audioUrl(project.id, picked).then((u) => live && setTakeUrl(u), () => {});
     return () => { live = false; };
-  }, [project.id, takes, picked, mine?.startMs, mine?.state]);
+  }, [project.id, takes, picked, mine?.startMs, mine?.state, mine?.normalized]);
   // Its loudness, for the take's waveform (DUB-26).
   useEffect(() => {
     setTakeWave(null);
@@ -196,7 +218,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     let live = true;
     takes.waveform(project.id, picked).then((w) => live && setTakeWave(w), () => {});
     return () => { live = false; };
-  }, [project.id, takes, picked, mine?.startMs, mine?.state]);
+  }, [project.id, takes, picked, mine?.startMs, mine?.state, mine?.normalized]);
 
   const base = useRef(0);
   const seek = (ms: number) => { const v = player.current; if (v) v.currentTime = Math.max(0, (ms - base.current) / 1000); setNow(ms); };
@@ -205,7 +227,9 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     cancelAnimationFrame(frame.current);
     const v = player.current;
     if (v) { v.pause(); v.volume = 1; }
+    lastLevel.current = { level: 1, at: 0 };
     takeEl.current?.pause();
+    othersEl.current?.pause();
     takePlaying.current = false;
   }, []);
   useEffect(() => () => { halt(); }, [halt]);
@@ -233,7 +257,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     halt();
     try {
       const rec = await mic.stopTake();
-      const t = await takes.save(project.id, picked, recStart.current, rec);
+      const t = await takes.save(project.id, picked, recStart.current, rec, normalizeNext);
       delete offsets.current[picked];
       setAll(t);
     } catch (e) {
@@ -255,8 +279,29 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
       mic.startRecording();
       go("rec");
     }
+    // During your line the original voice is turned down as far as the slider says. Once the voices are split only the
+    // character's voice is: the video plays at the voice's level and the sound without it makes up the rest, so the
+    // music and the others stay as they are (Jakub, 21 Dec 00:14 and 01:08).
+    const a = othersEl.current;
+    const split = !!(a && othersRef.current);
+    if (split) {
+      if (Math.abs(a!.currentTime * 1000 - t) > 80) a!.currentTime = t / 1000;
+      if (a!.paused) void a!.play();
+    }
+    // Over FADE_MS of the video, not at once, so the line's edges don't click (Jakub, 21 Dec 01:15).
+    const was = lastLevel.current;
+    const step = Math.min(1, Math.abs(t - was.at) / LEVEL_FADE_MS);
+    const under = (inLine: boolean) => {
+      const want = inLine ? 1 - downRef.current : 1;
+      const level = was.level + Math.max(-step, Math.min(step, want - was.level));
+      lastLevel.current = { level, at: t };
+      v.volume = level;
+      if (split) a!.volume = 1 - level;
+    };
+    // Before the line both play, the sound without the character silent, so nothing is heard twice.
+    if (phaseRef.current === "count") under(false);
     if (phaseRef.current === "rec") {
-      v.volume = mutedRef.current ? 0 : DUCK;
+      under(true);
       if (t >= c.stopMs || v.ended) return void finishTake();
     }
     if (p === "preview") {
@@ -267,7 +312,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
         void a.play();
         takePlaying.current = true;
       }
-      v.volume = mine?.startMs != null && t >= c.recordMs && t < c.stopMs ? (mutedRef.current ? 0 : DUCK) : 1;
+      under(mine?.startMs != null && t >= c.recordMs && t < c.stopMs);
       if (t >= c.stopMs + 500 || v.ended) { halt(); go("ready"); return; }
     }
     frame.current = requestAnimationFrame(loop);
@@ -354,6 +399,14 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     offsets.current[picked] = to;
     setAll((a) => a.map((t) => (t.line === picked ? { ...t, offsetMs: to } : t)));
     takes.move(project.id, picked, to).then(setAll, (e) => setNote(String(e)));
+  };
+
+  // Normalize loudness (DUB-64, Jakub 21 Dec 16:11): the take's own when it has one, else what the next take gets.
+  const normalizeOn = hasTake && takes.normalize ? !!mine?.normalized : normalizeNext;
+  const normalize = (on: boolean) => {
+    setNormalizeNext(on);
+    if (!picked || !hasTake || !takes.normalize) return;
+    takes.normalize(project.id, picked, on).then(setAll, (e) => setNote(String(e instanceof Error ? e.message : e)));
   };
 
   const after = (t: LineTake[], from: string) => {
@@ -467,6 +520,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
 
   return (
     <div className="rec" style={tint}>
+      <ProjectUpdate projects={projects} id={project.id} />
       <div className="rec-body">
         <main className="rec-main">
           <div className="stage rec-stage">
@@ -481,6 +535,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
           <Splitter label="Resize video" axis="y" sign={-1} value={tracksH} min={178} max={400} onChange={setTracksH} />
           <div className="rec-under" style={{ height: tracksH }}>
           {takeUrl && <audio ref={takeEl} data-take src={takeUrl} preload="auto" />}
+          {others && <audio ref={othersEl} data-others src={others} preload="auto" />}
           <section aria-label="Tracks" className="rec-tracks">
             <div className="rec-trk" data-track="subtitles"><span className="nm">Subtitles</span><div className="ar" onPointerDown={jump}>
               {line && c && <span className="rec-sub" style={{ left: at(line.startMs), width: `${((line.endMs - line.startMs) / span) * 100}%` }}>{line.text}</span>}
@@ -495,8 +550,10 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
               })}
             </div></div>
             <div className="rec-trk" data-track="original"><span className="nm">Original
-              <button type="button" role="switch" aria-checked={muted} aria-label="Mute the original" title={muted ? "Muted during your line" : "Mute during your line"}
-                className="rec-mute" onClick={() => setMuted((m) => !m)}><Icon name={muted ? "mute" : "volume"} size={14} /></button>
+              <input type="range" className="rec-level" aria-label="Original voice during your line" min={0} max={1} step={0.05} value={down}
+                title="Original voice during your line: left plays it, right mutes it"
+                aria-valuetext={down === 0 ? "As it is" : down === 1 ? "Muted" : `Turned down ${Math.round(down * 100)}%`}
+                onChange={(e) => setDown(Number(e.target.value))} />
             </span><div className="ar rec-wave" onPointerDown={jump}>
               {wave.map((b, i) => <span key={i} style={{ height: barHeight(b), opacity: busy && phase === "rec" ? 0.35 : 0.9 }} />)}
             </div></div>
@@ -511,12 +568,18 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
             {c && now >= c.fromMs && now <= c.stopMs + 500 && <span aria-hidden="true" className="rec-head" style={{ left: `calc(112px + (100% - 112px) * ${Math.min(1, (now - c.fromMs) / span)})` }} />}
           </section>
           {/* Take start shows before the first take too, off until there is one (DUB-26). */}
-          <div role="group" aria-label="Take start" className="rec-slip">
+          <div className="rec-slip">
+          <div role="group" aria-label="Take start" className="rec-slip-group">
             <span className="lbl" style={{ width: 100 }}>Take start</span>
             <button type="button" className="btn" disabled={!hasTake || busy} aria-label="Move take 0.1 seconds earlier" onClick={() => move(offset - STEP_MS)}><Icon name="back" size={14} /><span className="kbd">,</span></button>
             <output className="mono" data-moved={offset !== 0 || undefined}>{offsetText(offset)}</output>
             <button type="button" className="btn" disabled={!hasTake || busy} aria-label="Move take 0.1 seconds later" onClick={() => move(offset + STEP_MS)}><span className="kbd">.</span><Icon name="right" size={14} /></button>
             <button type="button" className="tb" disabled={!hasTake || busy} onClick={() => move(0)}>Reset</button>
+          </div>
+          <span aria-hidden="true" className="rec-slip-split" />
+          <label className="lbl rec-normalize" title="Turn the take up or down to the loudness of the original voice it replaces">
+            <input type="checkbox" checked={normalizeOn} disabled={busy} onChange={(e) => normalize(e.target.checked)} />Normalize loudness
+          </label>
           </div>
           </div>
         </main>

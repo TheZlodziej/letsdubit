@@ -157,7 +157,7 @@ fn every_change_in_people_is_sent_to_all_players() {
         sent_message(&codec, f),
         Some((
             Route::AllPlayers,
-            GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), roles: vec![], recording: false, players: vec![person(1, "Ola", Device::Browser, true, false)] }
+            GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), roles: vec![], recording: false, cancelled: false, players: vec![person(1, "Ola", Device::Browser, true, false)] }
         ))
     );
     assert_eq!(s.frame(RelayFrame::PeerAway { peer: 1 }).len(), 1);
@@ -427,16 +427,20 @@ fn a_failed_clip_is_counted_and_not_wanted_until_the_part_is_given_again() {
 // DUB-12: takes come back from players; everyone sees what is kept.
 
 #[derive(Clone, Default)]
-struct Sink(std::sync::Arc<std::sync::Mutex<Vec<(String, u64, Vec<u8>)>>>);
+struct Sink(std::sync::Arc<std::sync::Mutex<Vec<(String, u64, Vec<u8>, bool)>>>);
 impl letsdubit_core::ports::TakeSink for Sink {
-    fn take(&self, line: &str, start_ms: u64, wav: &[u8]) -> std::io::Result<()> {
-        self.0.lock().unwrap().push((line.into(), start_ms, wav.to_vec()));
+    fn take(&self, line: &str, start_ms: u64, wav: &[u8], normalize: bool) -> std::io::Result<()> {
+        self.0.lock().unwrap().push((line.into(), start_ms, wav.to_vec(), normalize));
         Ok(())
     }
 }
 
 fn take_frames(codec: &TableCodec, from: u32, line: &str, file_id: u64, wav: &[u8]) -> Vec<RelayFrame> {
-    let mut v = vec![deliver(codec, from, &GameMessage::Take { line: line.into(), start_ms: 2100, file_id, tries: 1 })];
+    take_frames_normalized(codec, from, line, file_id, wav, true)
+}
+
+fn take_frames_normalized(codec: &TableCodec, from: u32, line: &str, file_id: u64, wav: &[u8], normalize: bool) -> Vec<RelayFrame> {
+    let mut v = vec![deliver(codec, from, &GameMessage::Take { line: line.into(), start_ms: 2100, file_id, tries: 1, normalize })];
     for c in letsdubit_protocol::chunk::split(file_id, wav) {
         v.push(RelayFrame::Deliver { from, payload: Payload::Chunk(c).encode() });
     }
@@ -470,6 +474,27 @@ fn ending_recording_is_shared_with_everyone() {
     assert!(!roles_now(&codec, &e).0);
 }
 
+fn cancelled_now(codec: &TableCodec, e: &[Effect]) -> (bool, bool) {
+    let Some(Effect::Send(f)) = e.last() else { panic!("nothing sent: {e:?}") };
+    let Some((Route::AllPlayers, GameMessage::LobbyState { recording, cancelled, .. })) = sent_message(codec, f) else { panic!() };
+    (recording, cancelled)
+}
+
+// DUB-62: the host going back to the lobby during a game cancels it, and the players hear it was cancelled, not ended.
+#[test]
+fn cancelling_a_game_sends_everyone_back_to_the_lobby() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    assert_eq!(s.cancel_game(), vec![], "no game, nothing to cancel");
+    s.start_recording();
+    let e = s.cancel_game();
+    assert!(!s.view().recording);
+    assert_eq!(cancelled_now(&codec, &e), (false, true));
+    // The next game, or one ended with End recording, isn't cancelled.
+    assert_eq!(cancelled_now(&codec, &s.start_recording()), (true, false));
+    assert_eq!(cancelled_now(&codec, &s.stop_recording()), (false, false));
+}
+
 #[test]
 fn a_players_take_is_saved_and_counted_for_everyone() {
     let codec = TableCodec::default();
@@ -482,9 +507,23 @@ fn a_players_take_is_saved_and_counted_for_everyone() {
     for f in take_frames(&codec, 1, "2", 4, &wav) {
         last = s.frame(f);
     }
-    assert_eq!(*sink.0.lock().unwrap(), vec![("2".to_string(), 2100, wav)]);
+    assert_eq!(*sink.0.lock().unwrap(), vec![("2".to_string(), 2100, wav, true)]);
     assert_eq!(roles_now(&codec, &last).1, vec![1, 0, 0]);
     assert_eq!(s.view().cast[0].kept, 1);
+}
+
+/// DUB-64: a player's Normalize loudness goes with their take.
+#[test]
+fn a_players_take_says_whether_to_normalize_its_loudness() {
+    let codec = TableCodec::default();
+    let sink = Sink::default();
+    let mut s = party(&codec).with_takes(Box::new(sink.clone()));
+    s.assign("c1", Part::Player("Ola".into()));
+    s.start_recording();
+    for f in take_frames_normalized(&codec, 1, "2", 4, b"wav", false) {
+        s.frame(f);
+    }
+    assert_eq!(sink.0.lock().unwrap().iter().map(|t| t.3).collect::<Vec<_>>(), [false]);
 }
 
 #[test]
@@ -731,10 +770,10 @@ fn takes_are_counted_for_the_stats_at_the_end() {
     s.start_recording();
     s.tried("3");
     s.tried("3");
-    s.frame(deliver(&codec, 1, &GameMessage::Take { line: "1".into(), start_ms: 2100, file_id: 9, tries: 4 }));
-    s.frame(deliver(&codec, 1, &GameMessage::Take { line: "2".into(), start_ms: 5100, file_id: 10, tries: 1 }));
+    s.frame(deliver(&codec, 1, &GameMessage::Take { line: "1".into(), start_ms: 2100, file_id: 9, tries: 4, normalize: true }));
+    s.frame(deliver(&codec, 1, &GameMessage::Take { line: "2".into(), start_ms: 5100, file_id: 10, tries: 1, normalize: true }));
     // Kept again after more takes: the newer count stands.
-    s.frame(deliver(&codec, 1, &GameMessage::Take { line: "1".into(), start_ms: 2100, file_id: 11, tries: 6 }));
+    s.frame(deliver(&codec, 1, &GameMessage::Take { line: "1".into(), start_ms: 2100, file_id: 11, tries: 6, normalize: true }));
     assert_eq!(s.view().cast.iter().map(|c| c.takes).collect::<Vec<_>>(), vec![7, 2, 0]);
     let roles = last_roles(&codec, &s.tried("3"));
     assert_eq!(roles.iter().map(|r| r.takes).collect::<Vec<_>>(), vec![7, 3, 0]);

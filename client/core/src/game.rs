@@ -70,7 +70,8 @@ pub enum NameError {
 pub enum GameMessage {
     /// Host to all players, after every change in the lobby or the cast.
     /// `project` is the picked project's name, "" before one is picked (DUB-36).
-    LobbyState { host_name: String, project: String, players: Vec<Person>, roles: Vec<Role>, recording: bool },
+    /// `cancelled`: the host cancelled the last game; players go back to the lobby, not to Result (DUB-62).
+    LobbyState { host_name: String, project: String, players: Vec<Person>, roles: Vec<Role>, recording: bool, cancelled: bool },
     /// Player to host.
     PlayerStatus { mic_ready: bool, in_lobby: bool },
     /// Host to one player: the clip of a line follows as pieces with this
@@ -79,7 +80,8 @@ pub enum GameMessage {
     /// Player to host: a kept take of a line follows as pieces; it starts at
     /// `start_ms` in the video (DUB-12).
     /// `tries`: takes recorded for the line, this one included (DUB-36).
-    Take { line: String, start_ms: u64, file_id: u64, tries: u32 },
+    /// `normalize`: turned to the loudness of the voice it replaces (DUB-64); an older player's takes are.
+    Take { line: String, start_ms: u64, file_id: u64, tries: u32, normalize: bool },
     /// Host to one player: the host's whole export follows as a zip in pieces
     /// with this file id, named `name`; the subtitles come along to watch it
     /// with (DUB-14, Jakub 17 Dec 22:14).

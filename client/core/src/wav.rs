@@ -16,24 +16,39 @@ fn u32_at(b: &[u8], i: usize) -> u32 {
 
 /// The samples and how many there are each second.
 pub fn mono16(bytes: &[u8]) -> io::Result<(Vec<f32>, u32)> {
+    let (mut channels, rate) = pcm16(bytes)?;
+    if channels.len() != 1 {
+        return Err(bad("not PCM, mono, 16-bit"));
+    }
+    Ok((channels.remove(0), rate))
+}
+
+/// Each channel's samples of a 16-bit PCM WAV, and how many there are each second (DUB-56: the sound to split is stereo).
+pub fn pcm16(bytes: &[u8]) -> io::Result<(Vec<Vec<f32>>, u32)> {
     if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return Err(bad("no RIFF header"));
     }
-    let (mut rate, mut at) = (None, 12);
+    let (mut format, mut at) = (None, 12);
     while at + 8 <= bytes.len() {
         let id = &bytes[at..at + 4];
         let len = u32_at(bytes, at + 4) as usize;
         let body = at + 8;
         let end = (body + len).min(bytes.len());
         if id == b"fmt " {
-            if end - body < 16 || u16_at(bytes, body) != 1 || u16_at(bytes, body + 2) != 1 || u16_at(bytes, body + 14) != 16 {
+            let count = if end - body < 16 { 0 } else { u16_at(bytes, body + 2) as usize };
+            if count == 0 || u16_at(bytes, body) != 1 || u16_at(bytes, body + 14) != 16 {
                 return Err(bad("not PCM, mono, 16-bit"));
             }
-            rate = Some(u32_at(bytes, body + 4));
+            format = Some((count, u32_at(bytes, body + 4)));
         } else if id == b"data" {
-            let rate = rate.ok_or_else(|| bad("data before fmt"))?;
-            let samples = bytes[body..end].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0).collect();
-            return Ok((samples, rate));
+            let (count, rate) = format.ok_or_else(|| bad("data before fmt"))?;
+            let mut channels = vec![Vec::with_capacity((end - body) / 2 / count); count];
+            for (i, c) in bytes[body..end].chunks_exact(2).enumerate() {
+                channels[i % count].push(i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0);
+            }
+            let whole = channels[count - 1].len();
+            channels.iter_mut().for_each(|c| c.truncate(whole));
+            return Ok((channels, rate));
         }
         at = body + len + (len & 1);
     }
@@ -42,22 +57,31 @@ pub fn mono16(bytes: &[u8]) -> io::Result<(Vec<f32>, u32)> {
 
 /// Writes samples from -1 to 1 as a 16-bit mono WAV (DUB-11 takes).
 pub fn encode_mono16(samples: &[f32], rate: u32) -> Vec<u8> {
-    let data = samples.len() as u32 * 2;
+    encode_pcm16(&[samples], rate)
+}
+
+/// Writes channels of samples from -1 to 1 (as long as the shortest) as a 16-bit WAV.
+pub fn encode_pcm16(channels: &[&[f32]], rate: u32) -> Vec<u8> {
+    let count = channels.len() as u16;
+    let frames = channels.iter().map(|c| c.len()).min().unwrap_or(0);
+    let data = (frames * channels.len() * 2) as u32;
     let mut b = Vec::with_capacity(44 + data as usize);
     b.extend(b"RIFF");
     b.extend((36 + data).to_le_bytes());
     b.extend(b"WAVEfmt ");
     b.extend(16u32.to_le_bytes());
     b.extend(1u16.to_le_bytes()); // PCM
-    b.extend(1u16.to_le_bytes()); // mono
+    b.extend(count.to_le_bytes());
     b.extend(rate.to_le_bytes());
-    b.extend((rate * 2).to_le_bytes());
-    b.extend(2u16.to_le_bytes());
+    b.extend((rate * 2 * count as u32).to_le_bytes());
+    b.extend((2 * count).to_le_bytes());
     b.extend(16u16.to_le_bytes());
     b.extend(b"data");
     b.extend(data.to_le_bytes());
-    for s in samples {
-        b.extend(((s.clamp(-1.0, 1.0) * 32767.0).round() as i16).to_le_bytes());
+    for i in 0..frames {
+        for c in channels {
+            b.extend(((c[i].clamp(-1.0, 1.0) * 32767.0).round() as i16).to_le_bytes());
+        }
     }
     b
 }
@@ -65,6 +89,43 @@ pub fn encode_mono16(samples: &[f32], rate: u32) -> Vec<u8> {
 /// Reads a file with [`mono16`].
 pub fn read_mono16(path: &std::path::Path) -> io::Result<(Vec<f32>, u32)> {
     mono16(&std::fs::read(path)?)
+}
+
+/// The part of a 16-bit mono WAV file from `from_ms` to `to_ms`, read without reading the rest (DUB-64: one line's
+/// sound out of the whole video's).
+pub fn read_mono16_span(path: &std::path::Path, from_ms: u64, to_ms: u64) -> io::Result<(Vec<f32>, u32)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(path)?;
+    let mut head = [0u8; 12];
+    f.read_exact(&mut head)?;
+    if &head[0..4] != b"RIFF" || &head[8..12] != b"WAVE" {
+        return Err(bad("no RIFF header"));
+    }
+    let mut rate = None;
+    loop {
+        let mut chunk = [0u8; 8];
+        f.read_exact(&mut chunk).map_err(|_| bad("no data"))?;
+        let len = u32_at(&chunk, 4) as u64;
+        if &chunk[0..4] == b"fmt " {
+            let mut body = vec![0u8; len.min(64) as usize];
+            f.read_exact(&mut body)?;
+            if body.len() < 16 || u16_at(&body, 0) != 1 || u16_at(&body, 2) != 1 || u16_at(&body, 14) != 16 {
+                return Err(bad("not PCM, mono, 16-bit"));
+            }
+            rate = Some(u32_at(&body, 4));
+            f.seek(SeekFrom::Current((len - body.len() as u64 + (len & 1)) as i64))?;
+        } else if &chunk[0..4] == b"data" {
+            let rate = rate.ok_or_else(|| bad("data before fmt"))?;
+            let at = |ms: u64| (ms * rate as u64 / 1000 * 2).min(len);
+            let (from, to) = (at(from_ms), at(to_ms));
+            f.seek(SeekFrom::Current(from as i64))?;
+            let mut bytes = Vec::new();
+            f.take(to.saturating_sub(from)).read_to_end(&mut bytes)?;
+            return Ok((bytes.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0).collect(), rate));
+        } else {
+            f.seek(SeekFrom::Current((len + (len & 1)) as i64))?;
+        }
+    }
 }
 
 /// Loudness, `per_second` bytes a second: the loudest sample of each step, 0 to 255 (DUB-26: your take's waveform).
@@ -83,6 +144,30 @@ pub fn peaks(samples: &[f32], rate: u32, per_second: u32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stereo_is_written_and_read_back_channel_by_channel() {
+        let (l, r) = ([0.5, -0.5, 0.25], [0.0, 0.125, -1.0]);
+        let (got, rate) = pcm16(&encode_pcm16(&[&l, &r], 44_100)).unwrap();
+        assert_eq!(rate, 44_100);
+        for (want, got) in [l, r].iter().zip(&got) {
+            assert!(want.iter().zip(got).all(|(a, b)| (a - b).abs() < 0.001), "{got:?}");
+        }
+        assert!(mono16(&encode_pcm16(&[&l, &r], 44_100)).is_err(), "two channels aren't mono");
+    }
+
+    #[test]
+    fn a_span_of_a_file_is_read_alone() {
+        let samples: Vec<f32> = (0..1000).map(|i| i as f32 / 2000.0).collect();
+        let path = std::env::temp_dir().join(format!("letsdubit-wav-span-{}.wav", std::process::id()));
+        std::fs::write(&path, encode_mono16(&samples, 1000)).unwrap();
+        let (got, rate) = read_mono16_span(&path, 100, 300).unwrap();
+        assert_eq!(rate, 1000);
+        assert_eq!(got.len(), 200);
+        assert!(got.iter().zip(&samples[100..300]).all(|(a, b)| (a - b).abs() < 0.001));
+        assert_eq!(read_mono16_span(&path, 900, 5000).unwrap().0.len(), 100, "past the end stops at the end");
+        std::fs::remove_file(path).unwrap();
+    }
 
     fn wav(channels: u16, bits: u16, samples: &[i16]) -> Vec<u8> {
         let data: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();

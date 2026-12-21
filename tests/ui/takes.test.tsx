@@ -97,6 +97,17 @@ describe("Players record (DUB-12)", () => {
     expect(sent).toEqual([["2", 2300]]);
   });
 
+  it("a player's take goes with their Normalize loudness, sent again when it changes after keeping (DUB-64)", async () => {
+    const sent: [string, boolean][] = [];
+    const t = new PartyTakes([{ id: "2", startMs: 2000, endMs: 3000 }], (line, _at, _rec, _tries, normalize) => { sent.push([line, normalize]); });
+    await t.save("party", "2", 2100, { rate: 48000, samples: new Float32Array(10) }, false);
+    expect((await t.keep("party", "2")).find((r) => r.line === "2")?.normalized).toBe(false);
+    const rows = await t.normalize("party", "2", true);
+    expect(rows.find((r) => r.line === "2")).toMatchObject({ state: "recorded", normalized: true });
+    await t.keep("party", "2");
+    expect(sent).toEqual([["2", false], ["2", true]]);
+  });
+
   it("the cast shows how many lines each character has kept", () => {
     const mic = { state: "allowed", devices: [], device: null, level: 0, pick: () => {}, retry: () => {} } as unknown as Mic;
     render(<PlayerLobby view={{ ...PLAYER_IDLE, status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [OLA], recording: true,

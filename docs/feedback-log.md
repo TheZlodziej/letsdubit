@@ -2,6 +2,15 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 21 Dec 02:47: speaker recognition with the number of people given (DUB-61)
+
+- "I gave it ... even number of people in it and it recognized it bad": the voices are joined by their voice prints into the number given, instead of by sherpa-onnx. Tests: core detect.rs `the_one_tree_hill_short_joins_into_its_three_people`, core_speech.rs `the_number_of_characters_the_host_gives_groups_the_voices_by_their_prints`.
+- 03:04 "it doesnt assign them to correct person when they are having a conversation without pauses": each sentence goes to the person it sounds most like. Tests: core detect.rs `a_sentence_said_without_a_pause_goes_to_who_it_sounds_like`, `a_word_two_people_talk_over_goes_to_the_shorter_turn`.
+
+## 20 Dec 21:05: Delete last in the Projects and Library menus (DUB-51)
+
+- "Delete should always be last after splitter": both row menus go Edit (Projects only), Rename, the rest, Reveal in File Explorer, a divider, then Delete. **Done.** Tests: projects.test.tsx "context menu for every project", dubbing-feedback.test.tsx "lists what you exported".
+
 ## 20 Dec 05:10: a local party and its server are one (DUB-50)
 
 - "host a party local button should automatically start local server": Host party on Local starts it, then opens the lobby. The port is on the Host card now, as the tab isn't there before.

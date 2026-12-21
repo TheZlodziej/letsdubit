@@ -162,7 +162,7 @@ describe("Record (DUB-11 AC2)", () => {
     tick(8);
     expect(video().volume).toBe(1);
     tick(10.5);
-    expect(video().volume).toBeLessThan(0.5);
+    expect(video().volume).toBe(0.5);
   });
 });
 
@@ -215,7 +215,7 @@ describe("Preview (DUB-11 AC5)", () => {
     expect(played).not.toContain(take());
     tick(10);
     expect(played).toContain(take());
-    expect(video().volume).toBeLessThan(0.5);
+    expect(video().volume).toBe(0.5);
     tick(13.5);
     expect(video().volume).toBe(1);
   });
@@ -325,6 +325,44 @@ describe("Coming back (DUB-11 AC10)", () => {
     expect(within(items()[2]).getByRole("img").getAttribute("aria-label")).toBe("Left for later");
     fireEvent.click(items()[0]);
     expect(screen.getByRole("group", { name: "Take start" }).querySelector("output")!.textContent).toBe("−0.10 s");
+  });
+});
+
+/** Jakub, 21 Dec 16:11: "Make this an option when recording a line next to Take start (add a split in the middle and
+ *  make Normalize loudness checkbox)". */
+describe("Normalize loudness (DUB-64)", () => {
+  const box = () => screen.getByRole("checkbox", { name: "Normalize loudness" }) as HTMLInputElement;
+
+  it("sits after Take start, past a divider, and is on for the first take", async () => {
+    await ready();
+    const group = screen.getByRole("group", { name: "Take start" });
+    const split = group.nextElementSibling!;
+    expect(split.className).toBe("rec-slip-split");
+    expect(split.nextElementSibling!.contains(box())).toBe(true);
+    expect(within(group).queryByRole("checkbox")).toBeNull();
+    expect(box().checked).toBe(true);
+  });
+
+  it("off before recording: the take is saved as recorded, and the next one too", async () => {
+    const s = await ready();
+    fireEvent.click(box());
+    expect(box().checked).toBe(false);
+    expect(s.takes.calls.some((c) => c.startsWith("normalize"))).toBe(false);
+    await recordB(s);
+    expect(s.takes.saved[0].normalize).toBe(false);
+    expect(box().checked).toBe(false);
+  });
+
+  it("turned on or off for a take already recorded changes that take", async () => {
+    const s = await ready();
+    await recordB(s);
+    expect(s.takes.saved[0].normalize).toBe(true);
+    expect(box().checked).toBe(true);
+    fireEvent.click(box());
+    await waitFor(() => expect(s.takes.calls).toContain("normalize b false"));
+    await waitFor(() => expect(box().checked).toBe(false));
+    fireEvent.click(box());
+    await waitFor(() => expect(s.takes.calls).toContain("normalize b true"));
   });
 });
 

@@ -93,11 +93,13 @@ pub struct HostSession<C: Codec> {
     failed: BTreeSet<String>,
     next_file: u64,
     recording: bool,
+    /// The host cancelled the last game (DUB-62).
+    cancelled: bool,
     /// Lines with a kept take.
     kept: BTreeSet<String>,
     take_sink: Option<Box<dyn TakeSink + Send>>,
     /// Takes on their way, by sender and file id: the line, its start, the pieces.
-    takes_in: BTreeMap<(u32, u64), (String, u64, Option<Assembler>)>,
+    takes_in: BTreeMap<(u32, u64), (String, u64, bool, Option<Assembler>)>,
     attempt: usize,
     /// The dubbed video and its subtitles (SRT, VTT), once exported (DUB-14).
     /// The last export, zipped, with its name and subtitles (DUB-14, Jakub 17 Dec 22:14).
@@ -126,7 +128,7 @@ const WINDOW: u32 = 32;
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), result_files: BTreeSet::new(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new() }
+        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, cancelled: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), result_files: BTreeSet::new(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new() }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -210,6 +212,7 @@ impl<C: Codec> HostSession<C> {
             return vec![];
         }
         self.recording = true;
+        self.cancelled = false;
         self.drop_result();
         // The next game takes the project back; the host allows it again after it (DUB-55).
         let mut fx = self.withdraw_project();
@@ -223,6 +226,17 @@ impl<C: Codec> HostSession<C> {
     /// Recording ends for everyone: the host left Record (DUB-26).
     pub fn stop_recording(&mut self) -> Vec<Effect> {
         self.recording = false;
+        self.cancelled = false;
+        self.share()
+    }
+
+    /// The host left the game before its end: recording stops and the players go back to the lobby (DUB-62).
+    pub fn cancel_game(&mut self) -> Vec<Effect> {
+        if !self.recording {
+            return vec![];
+        }
+        self.recording = false;
+        self.cancelled = true;
         self.share()
     }
 
@@ -242,12 +256,12 @@ impl<C: Codec> HostSession<C> {
     /// player plays the line.
     fn take_piece(&mut self, from: u32, c: letsdubit_protocol::chunk::Chunk) -> Vec<Effect> {
         let key = (from, c.file_id);
-        let Some((_, _, pieces)) = self.takes_in.get_mut(&key) else { return vec![] };
+        let Some((_, _, _, pieces)) = self.takes_in.get_mut(&key) else { return vec![] };
         let a = pieces.get_or_insert_with(|| Assembler::new(&c));
         if a.add(c).is_err() || !a.missing().is_empty() {
             return vec![];
         }
-        let (line, start_ms, pieces) = self.takes_in.remove(&key).expect("just found");
+        let (line, start_ms, normalize, pieces) = self.takes_in.remove(&key).expect("just found");
         let Ok(wav) = pieces.expect("just made").finish() else { return vec![] };
         let Some(name) = self.players.iter().find(|p| p.peer == from).map(|p| p.name.clone()) else { return vec![] };
         let plays = self.lines.iter().find(|l| l.id == line).and_then(|l| self.cast.iter().find(|c| c.character.id == l.character)).is_some_and(|c| c.part == Part::Player(name));
@@ -255,7 +269,7 @@ impl<C: Codec> HostSession<C> {
             return vec![];
         }
         match &self.take_sink {
-            Some(sink) if sink.take(&line, start_ms, &wav).is_ok() => {
+            Some(sink) if sink.take(&line, start_ms, &wav, normalize).is_ok() => {
                 self.kept.insert(line);
                 self.share()
             }
@@ -555,7 +569,7 @@ impl<C: Codec> HostSession<C> {
 
     /// Tells every player who is in the lobby.
     fn broadcast(&self) -> Vec<Effect> {
-        let state = GameMessage::LobbyState { host_name: self.host_name.clone(), project: self.project.clone(), players: self.players.clone(), roles: self.roles(), recording: self.recording };
+        let state = GameMessage::LobbyState { host_name: self.host_name.clone(), project: self.project.clone(), players: self.players.clone(), roles: self.roles(), recording: self.recording, cancelled: self.cancelled };
         let payload = Payload::Message(self.codec.encode(&state)).encode();
         vec![Effect::Send(ClientFrame::Send { to: Route::AllPlayers, payload })]
     }
@@ -580,10 +594,10 @@ impl<C: Codec> HostSession<C> {
             Err(_) => return vec![],
         };
         match self.codec.decode(&bytes) {
-            Some(GameMessage::Take { line, start_ms, file_id, tries }) => {
+            Some(GameMessage::Take { line, start_ms, file_id, tries, normalize }) => {
                 // The player counts every take of the line; the newest count stands (DUB-36).
                 self.tries.insert(line.clone(), tries);
-                self.takes_in.insert((from, file_id), (line, start_ms, None));
+                self.takes_in.insert((from, file_id), (line, start_ms, normalize, None));
                 self.share()
             }
             Some(GameMessage::WantProject) => self.project_to(from),

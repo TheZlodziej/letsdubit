@@ -208,10 +208,14 @@ describe("Solo editing bugs, 16 Dec: ticking", () => {
     const ask = screen.getByRole("alertdialog", { name: "Remove 2 characters?" });
     expect([...ask.querySelectorAll(".role-tag:not([data-role])")].map((t) => t.textContent)).toEqual(["Voice 1", "Voice 3"]);
     fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    // With two ticked, the menu only offers Merge selected (DUB-63), so one tick is left for Merge into.
+    fireEvent.click(screen.getByLabelText("Tick Voice 3"));
     fireEvent.contextMenu(within(chars).getByText("Voice 1"));
     fireEvent.click(screen.getByRole("menuitem", { name: "Merge into" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Voice 2" }));
+    expect(screen.queryByLabelText("Tick Voice 1")).toBeNull();
     expect(screen.queryByRole("button", { name: "Remove 2 characters" })).toBeNull();
+    // Voice 2 and Voice 3 are all there is, but only Voice 3 is ticked.
     expect((screen.getByLabelText("Tick all characters") as HTMLInputElement).checked).toBe(false);
   });
 
