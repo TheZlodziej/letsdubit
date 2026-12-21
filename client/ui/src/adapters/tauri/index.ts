@@ -39,6 +39,7 @@ const host: HostPort = {
   setCast: (cast, project) => invoke("host_set_cast", { cast, project: project ?? null }),
   startRecording: () => invoke("host_start_recording"),
   endRecording: () => invoke("host_end_recording"),
+  cancelGame: () => invoke("host_cancel_game"),
   assign: (id, part) => invoke("host_assign", { id, part }),
   subscribe(listener) {
     let stopped = false;
