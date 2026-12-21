@@ -132,6 +132,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // How far the original voice is turned down during your line: a slider, left plays it, right mutes it (Jakub,
   // 21 Dec 01:08: "a slider of how much you actually wanna hear the original ... The mute was not a good idea").
   const [down, setDown] = useState(TURN_DOWN);
+  /** Normalize loudness for the next take (DUB-64): on at first, as you last left it. */
+  const [normalizeNext, setNormalizeNext] = useState(true);
   const downRef = useRef(TURN_DOWN);
   const lastLevel = useRef({ level: 1, at: 0 });
   downRef.current = down;
@@ -208,7 +210,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     let live = true;
     takes.audioUrl(project.id, picked).then((u) => live && setTakeUrl(u), () => {});
     return () => { live = false; };
-  }, [project.id, takes, picked, mine?.startMs, mine?.state]);
+  }, [project.id, takes, picked, mine?.startMs, mine?.state, mine?.normalized]);
   // Its loudness, for the take's waveform (DUB-26).
   useEffect(() => {
     setTakeWave(null);
@@ -216,7 +218,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     let live = true;
     takes.waveform(project.id, picked).then((w) => live && setTakeWave(w), () => {});
     return () => { live = false; };
-  }, [project.id, takes, picked, mine?.startMs, mine?.state]);
+  }, [project.id, takes, picked, mine?.startMs, mine?.state, mine?.normalized]);
 
   const base = useRef(0);
   const seek = (ms: number) => { const v = player.current; if (v) v.currentTime = Math.max(0, (ms - base.current) / 1000); setNow(ms); };
@@ -255,7 +257,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     halt();
     try {
       const rec = await mic.stopTake();
-      const t = await takes.save(project.id, picked, recStart.current, rec);
+      const t = await takes.save(project.id, picked, recStart.current, rec, normalizeNext);
       delete offsets.current[picked];
       setAll(t);
     } catch (e) {
@@ -397,6 +399,14 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     offsets.current[picked] = to;
     setAll((a) => a.map((t) => (t.line === picked ? { ...t, offsetMs: to } : t)));
     takes.move(project.id, picked, to).then(setAll, (e) => setNote(String(e)));
+  };
+
+  // Normalize loudness (DUB-64, Jakub 21 Dec 16:11): the take's own when it has one, else what the next take gets.
+  const normalizeOn = hasTake && takes.normalize ? !!mine?.normalized : normalizeNext;
+  const normalize = (on: boolean) => {
+    setNormalizeNext(on);
+    if (!picked || !hasTake || !takes.normalize) return;
+    takes.normalize(project.id, picked, on).then(setAll, (e) => setNote(String(e instanceof Error ? e.message : e)));
   };
 
   const after = (t: LineTake[], from: string) => {
@@ -558,12 +568,18 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
             {c && now >= c.fromMs && now <= c.stopMs + 500 && <span aria-hidden="true" className="rec-head" style={{ left: `calc(112px + (100% - 112px) * ${Math.min(1, (now - c.fromMs) / span)})` }} />}
           </section>
           {/* Take start shows before the first take too, off until there is one (DUB-26). */}
-          <div role="group" aria-label="Take start" className="rec-slip">
+          <div className="rec-slip">
+          <div role="group" aria-label="Take start" className="rec-slip-group">
             <span className="lbl" style={{ width: 100 }}>Take start</span>
             <button type="button" className="btn" disabled={!hasTake || busy} aria-label="Move take 0.1 seconds earlier" onClick={() => move(offset - STEP_MS)}><Icon name="back" size={14} /><span className="kbd">,</span></button>
             <output className="mono" data-moved={offset !== 0 || undefined}>{offsetText(offset)}</output>
             <button type="button" className="btn" disabled={!hasTake || busy} aria-label="Move take 0.1 seconds later" onClick={() => move(offset + STEP_MS)}><span className="kbd">.</span><Icon name="right" size={14} /></button>
             <button type="button" className="tb" disabled={!hasTake || busy} onClick={() => move(0)}>Reset</button>
+          </div>
+          <span aria-hidden="true" className="rec-slip-split" />
+          <label className="lbl rec-normalize" title="Turn the take up or down to the loudness of the original voice it replaces">
+            <input type="checkbox" checked={normalizeOn} disabled={busy} onChange={(e) => normalize(e.target.checked)} />Normalize loudness
+          </label>
           </div>
           </div>
         </main>

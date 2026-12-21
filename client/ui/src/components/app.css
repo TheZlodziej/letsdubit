@@ -311,6 +311,10 @@ progress{accent-color:var(--primary);height:6px}
 .rec-trk>.ar{cursor:pointer}
 .rec-head{position:absolute;top:0;bottom:0;width:1px;background:var(--text);pointer-events:none}
 .rec-slip{display:flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-top:1px solid var(--line-soft);background:var(--surface)}
+.rec-slip-group{display:flex;align-items:center;gap:6px}
+/* Take start | Normalize loudness (DUB-64). */
+.rec-slip-split{width:1px;height:20px;margin:0 10px;background:var(--line)}
+.rec-normalize{display:flex;align-items:center;gap:6px}
 .rec-slip output{width:64px;text-align:center;color:var(--ok)}
 .rec-slip output[data-moved]{color:var(--warn)}
 .kbd{font:11px var(--font-mono);color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:0 4px;margin-left:6px}

@@ -20,7 +20,7 @@ use letsdubit_core::host::HostSession;
 use letsdubit_core::player::PlayerSession;
 use letsdubit_core::ports::{ProfileStore, ProjectStore};
 use letsdubit_core::script::{save_script, SaveScriptError, Script, ScriptError};
-use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, save_take, TakeError};
+use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, normalize_take, save_take, TakeError};
 use letsdubit_core::profile::{check_relay, new_computer_id, save_profile, Profile, SaveError};
 use letsdubit_core::clip::ClipError;
 use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
@@ -314,14 +314,14 @@ struct PartyTakes {
 }
 
 impl letsdubit_core::ports::TakeSink for PartyTakes {
-    fn take(&self, line: &str, start_ms: u64, wav: &[u8]) -> std::io::Result<()> {
+    fn take(&self, line: &str, start_ms: u64, wav: &[u8], normalize: bool) -> std::io::Result<()> {
         let id = self.project.lock().unwrap().clone().ok_or_else(|| std::io::Error::other("no party project"))?;
         let store = ProjectFolder::new(self.root.lock().unwrap().clone());
         let (samples, rate) = letsdubit_core::wav::mono16(wav)?;
         let fail = |e: TakeError| std::io::Error::other(format!("{e:?}"));
         let sc = script_of(&store, &id).map_err(fail)?;
         let level = letsdubit_core::original::loudness(&store, &id, &sc, line);
-        save_take(&store, &id, &sc, line, start_ms, &samples, rate, level).map_err(fail)?;
+        save_take(&store, &id, &sc, line, start_ms, &samples, rate, level, normalize).map_err(fail)?;
         keep_take(&store, &id, &sc, line).map_err(fail)?;
         Ok(())
     }
@@ -361,7 +361,9 @@ fn player_send_take(state: State<AppState>, request: tauri::ipc::Request) -> Res
     let wav = letsdubit_core::wav::encode_mono16(&samples, rate);
     // How many takes the line took (DUB-36); an older page sends none.
     let tries: u32 = header("tries").ok().and_then(|t| t.parse().ok()).unwrap_or(1);
-    state.player.act(move |s| s.send_take(&line, start_ms, wav, tries));
+    // Normalize loudness (DUB-64); on unless the page says off.
+    let normalize = header("normalize").map_or(true, |n| n != "false");
+    state.player.act(move |s| s.send_take(&line, start_ms, wav, tries, normalize));
     Ok(())
 }
 
@@ -745,9 +747,21 @@ fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResul
         state.host.act(move |s| s.tried(&l));
     }
     // As loud as the voice it replaces (DUB-64).
+    // Normalize loudness (DUB-64); on unless the page says off.
+    let normalize = header("normalize").map_or(true, |n| n != "false");
     takes_answer(script_of(&store, &project).and_then(|s| {
         let level = letsdubit_core::original::loudness(&store, &project, &s, &line);
-        save_take(&store, &project, &s, &line, start_ms, &samples, rate, level)
+        save_take(&store, &project, &s, &line, start_ms, &samples, rate, level, normalize)
+    }))
+}
+
+/// Normalize loudness turned on or off for the line's take (DUB-64).
+#[tauri::command]
+fn take_normalize(state: State<AppState>, project: String, line: String, on: bool) -> TakesResult {
+    let store = state.store();
+    takes_answer(script_of(&store, &project).and_then(|s| {
+        let level = letsdubit_core::original::loudness(&store, &project, &s, &line);
+        normalize_take(&store, &project, &s, &line, on, level)
     }))
 }
 
@@ -1377,7 +1391,7 @@ fn main() {
             project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_upgrade, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_model_download, speech_model_remove, speech_stop, project_stop,
-            takes_list, takes_clear, take_save, take_keep, take_move, take_later, take_path, take_waveform, host_end_recording, host_cancel_game
+            takes_list, takes_clear, take_save, take_keep, take_move, take_later, take_normalize, take_path, take_waveform, host_end_recording, host_cancel_game
         ])
         .build(tauri::generate_context!())
         .expect("failed to start Let's dub it!");

@@ -410,7 +410,7 @@ export class FakeMic implements MicPort {
  *  keeping takes the later flag away. `lines` is each project's lines (id, start, end). */
 export class FakeTakes implements TakesPort {
   lines: Record<string, { id: string; startMs: number; endMs: number }[]> = {};
-  rows: Record<string, Record<string, { state: TakeState; startMs: number | null; offsetMs: number; flag: boolean }>> = {};
+  rows: Record<string, Record<string, { state: TakeState; startMs: number | null; offsetMs: number; flag: boolean; normalized?: boolean }>> = {};
   calls: string[] = [];
   failSave = false;
   private row(p: string, l: string) {
@@ -421,7 +421,7 @@ export class FakeTakes implements TakesPort {
     return [...(this.lines[p] ?? [])].sort((a, b) => a.startMs - b.startMs).map((l) => {
       const r = this.row(p, l.id);
       const state: TakeState = r.state === "kept" || r.state === "moved" ? r.state : r.flag ? "later" : r.state;
-      return { line: l.id, state, startMs: r.startMs, offsetMs: r.offsetMs };
+      return { line: l.id, state, startMs: r.startMs, offsetMs: r.offsetMs, normalized: r.normalized };
     });
   }
   /** Sets a line's state as if it had been saved earlier. */
@@ -433,12 +433,18 @@ export class FakeTakes implements TakesPort {
   async clear(p: string) { this.calls.push("clear"); this.rows[p] = {}; }
   /** A recorded line's loudness, 50 a second (DUB-26). */
   async waveform(p: string, l: string) { this.calls.push(`waveform ${l}`); return new Uint8Array(200).fill(this.row(p, l).startMs == null ? 0 : 180); }
-  saved: { line: string; startMs: number; recording: Recording }[] = [];
-  async save(p: string, l: string, startMs: number, recording: Recording) {
+  saved: { line: string; startMs: number; recording: Recording; normalize?: boolean }[] = [];
+  async save(p: string, l: string, startMs: number, recording: Recording, normalize?: boolean) {
     this.calls.push(`save ${l}`);
     if (this.failSave) throw "Couldn't save the take";
-    this.saved.push({ line: l, startMs, recording });
-    Object.assign(this.row(p, l), { state: "recorded", startMs, offsetMs: 0 });
+    this.saved.push({ line: l, startMs, recording, normalize });
+    Object.assign(this.row(p, l), { state: "recorded", startMs, offsetMs: 0, normalized: normalize !== false });
+    return this.view(p);
+  }
+  /** Normalize loudness on or off (DUB-64). */
+  async normalize(p: string, l: string, on: boolean) {
+    this.calls.push(`normalize ${l} ${on}`);
+    this.row(p, l).normalized = on;
     return this.view(p);
   }
   async keep(p: string, l: string) {

@@ -2,7 +2,7 @@
 import type { LineTake, Recording, TakeState, TakesPort } from "../../ports";
 import { peaks } from "./peaks";
 
-interface Row { state: TakeState; startMs: number | null; offsetMs: number; rec: Recording | null; url: string | null; tries: number }
+interface Row { state: TakeState; startMs: number | null; offsetMs: number; rec: Recording | null; url: string | null; tries: number; normalize: boolean }
 
 /** 16-bit mono WAV of the recording, to play it back here. */
 function wav({ rate, samples }: Recording): Blob {
@@ -18,31 +18,40 @@ function wav({ rate, samples }: Recording): Blob {
 
 export class PartyTakes implements TakesPort {
   private rows = new Map<string, Row>();
-  constructor(private lines: { id: string; startMs: number; endMs: number }[], private send: (line: string, startMs: number, rec: Recording, tries: number) => void) {}
+  constructor(private lines: { id: string; startMs: number; endMs: number }[], private send: (line: string, startMs: number, rec: Recording, tries: number, normalize: boolean) => void) {}
 
   /** The lines this player has clips for, read each time Record opens. */
   setLines(lines: { id: string; startMs: number; endMs: number }[]) { this.lines = lines; }
 
   private row(id: string): Row {
     let r = this.rows.get(id);
-    if (!r) { r = { state: "todo", startMs: null, offsetMs: 0, rec: null, url: null, tries: 0 }; this.rows.set(id, r); }
+    if (!r) { r = { state: "todo", startMs: null, offsetMs: 0, rec: null, url: null, tries: 0, normalize: true }; this.rows.set(id, r); }
     return r;
   }
 
   private all(): LineTake[] {
     return [...this.lines].sort((a, b) => a.startMs - b.startMs).map((l) => {
       const r = this.row(l.id);
-      return { line: l.id, state: r.state, startMs: r.startMs, offsetMs: r.offsetMs };
+      return { line: l.id, state: r.state, startMs: r.startMs, offsetMs: r.offsetMs, normalized: r.rec ? r.normalize : undefined };
     });
   }
 
   async list() { return this.all(); }
 
-  async save(_project: string, line: string, startMs: number, rec: Recording) {
+  async save(_project: string, line: string, startMs: number, rec: Recording, normalize = true) {
     const r = this.row(line);
     if (r.url) URL.revokeObjectURL?.(r.url);
     // Every recording counts, for the stats at the end (DUB-36).
-    Object.assign(r, { state: "recorded", startMs, offsetMs: 0, rec, url: null, tries: r.tries + 1 });
+    Object.assign(r, { state: "recorded", startMs, offsetMs: 0, rec, url: null, tries: r.tries + 1, normalize });
+    return this.all();
+  }
+
+  /** The host turns it to the voice's loudness when it's kept (DUB-64); a kept take goes again on the next keep. */
+  async normalize(_project: string, line: string, on: boolean) {
+    const r = this.row(line);
+    if (!r.rec) throw new Error("Record the line first");
+    r.normalize = on;
+    if (r.state === "kept") r.state = "recorded";
     return this.all();
   }
 
@@ -50,7 +59,7 @@ export class PartyTakes implements TakesPort {
     const r = this.row(line);
     if (r.rec && r.startMs != null) {
       r.state = "kept";
-      this.send(line, Math.max(0, r.startMs + r.offsetMs), r.rec, r.tries);
+      this.send(line, Math.max(0, r.startMs + r.offsetMs), r.rec, r.tries, r.normalize);
     }
     return this.all();
   }

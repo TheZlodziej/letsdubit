@@ -80,7 +80,8 @@ pub enum GameMessage {
     /// Player to host: a kept take of a line follows as pieces; it starts at
     /// `start_ms` in the video (DUB-12).
     /// `tries`: takes recorded for the line, this one included (DUB-36).
-    Take { line: String, start_ms: u64, file_id: u64, tries: u32 },
+    /// `normalize`: turned to the loudness of the voice it replaces (DUB-64); an older player's takes are.
+    Take { line: String, start_ms: u64, file_id: u64, tries: u32, normalize: bool },
     /// Host to one player: the host's whole export follows as a zip in pieces
     /// with this file id, named `name`; the subtitles come along to watch it
     /// with (DUB-14, Jakub 17 Dec 22:14).
