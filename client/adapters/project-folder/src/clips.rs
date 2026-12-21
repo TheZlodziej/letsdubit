@@ -2,6 +2,7 @@
 //! (the line and where it starts in the clip) in one folder.
 
 use letsdubit_core::game::LineInfo;
+use letsdubit_core::id::Id;
 use letsdubit_core::ports::ClipStore;
 use serde::Serialize;
 use std::io;
@@ -14,8 +15,8 @@ pub struct ClipFolder {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ClipLine<'a> {
-    id: &'a str,
-    character: &'a str,
+    id: String,
+    character: String,
     start_ms: u64,
     end_ms: u64,
     text: &'a str,
@@ -28,26 +29,15 @@ impl ClipFolder {
     }
 }
 
-/// Line ids name files, so only plain ones are kept.
-fn plain(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-}
-
 impl ClipStore for ClipFolder {
-    fn save(&self, line: &LineInfo, lead_ms: u64, bytes: &[u8]) -> io::Result<()> {
-        if !plain(&line.id) {
-            return Err(io::Error::other("not a line id"));
-        }
+    fn save(&self, line: &LineInfo, character: &str, lead_ms: u64, bytes: &[u8]) -> io::Result<()> {
         std::fs::create_dir_all(&self.dir)?;
         std::fs::write(self.dir.join(format!("{}.mp4", line.id)), bytes)?;
-        let about = ClipLine { id: &line.id, character: &line.character, start_ms: line.start_ms, end_ms: line.end_ms, text: &line.text, lead_ms };
+        let about = ClipLine { id: line.id.to_string(), character: character.to_string(), start_ms: line.start_ms, end_ms: line.end_ms, text: &line.text, lead_ms };
         std::fs::write(self.dir.join(format!("{}.json", line.id)), serde_json::to_vec(&about).map_err(io::Error::other)?)
     }
 
-    fn remove(&self, line: &str) -> io::Result<()> {
-        if !plain(line) {
-            return Err(io::Error::other("not a line id"));
-        }
+    fn remove(&self, line: &Id) -> io::Result<()> {
         // The line first: without it the clip isn't listed, even if the video is still open somewhere.
         for ext in ["json", "mp4"] {
             match std::fs::remove_file(self.dir.join(format!("{line}.{ext}"))) {
@@ -90,6 +80,17 @@ impl letsdubit_core::ports::ResultStore for ResultFolder {
         std::fs::create_dir_all(&zips)?;
         std::fs::write(zips.join(&r.name), &r.zip)
     }
+
+    /// The party's project file (DUB-55), as `project/<name>`, the only file there.
+    fn save_project(&self, name: &str, file: &[u8]) -> io::Result<()> {
+        if name.is_empty() || name.contains(['/', '\\', ':']) || name.contains("..") {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file name"));
+        }
+        let dir = self.dir.join("project");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join(name), file)
+    }
 }
 
 #[cfg(test)]
@@ -121,25 +122,26 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    fn line(id: &str) -> LineInfo {
-        LineInfo { id: id.into(), character: "c1".into(), start_ms: 2000, end_ms: 3000, text: "Hi".into() }
+    const LINE: &str = "3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c";
+    const CHARACTER: &str = "00010203-0405-4607-8809-0a0b0c0d0e0f";
+
+    fn line() -> LineInfo {
+        LineInfo { id: Id::read(LINE), character: Id::read(CHARACTER), start_ms: 2000, end_ms: 3000, text: "Hi".into() }
     }
 
     #[test]
-    fn a_clip_and_its_line_are_kept_and_odd_ids_refused() {
+    fn a_clip_and_its_line_are_kept_under_the_line_id() {
+        // Its character by name, as the player's roles name it (DUB-54).
         let dir = std::env::temp_dir().join(format!("letsdubit-clips-{}", std::process::id()));
         let f = ClipFolder::new(&dir);
-        f.save(&line("a1-b_2"), 1500, b"mp4").unwrap();
-        assert_eq!(std::fs::read(dir.join("a1-b_2.mp4")).unwrap(), b"mp4");
-        let about = std::fs::read_to_string(dir.join("a1-b_2.json")).unwrap();
-        assert_eq!(about, r#"{"id":"a1-b_2","character":"c1","startMs":2000,"endMs":3000,"text":"Hi","leadMs":1500}"#);
+        f.save(&line(), "Vela", 1500, b"mp4").unwrap();
+        assert_eq!(std::fs::read(dir.join(format!("{LINE}.mp4"))).unwrap(), b"mp4");
+        let about = std::fs::read_to_string(dir.join(format!("{LINE}.json"))).unwrap();
+        assert_eq!(about, format!(r#"{{"id":"{LINE}","character":"Vela","startMs":2000,"endMs":3000,"text":"Hi","leadMs":1500}}"#));
         // The character went to someone else (DUB-38).
-        f.remove("a1-b_2").unwrap();
+        f.remove(&line().id).unwrap();
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
-        f.remove("a1-b_2").unwrap();
-        assert!(f.remove("../x").is_err());
-        assert!(f.save(&line("../x"), 0, b"").is_err());
-        assert!(f.save(&line(""), 0, b"").is_err());
+        f.remove(&line().id).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

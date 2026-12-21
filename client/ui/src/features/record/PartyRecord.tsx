@@ -1,12 +1,14 @@
 // P3 Record for a player in a party (DUB-12): their lines, each from its clip; kept takes go to the host.
 import { useEffect, useMemo, useState } from "react";
-import type { ClipFile, MicPort, PlayerPort, Project, ProjectsPort } from "../../ports";
+import type { Character, ClipFile, MicPort, PlayerPort, Project, ProjectsPort, Role } from "../../ports";
 import { RecordScreen } from "./RecordScreen";
 import type { PartyTakes } from "./partyTakes";
 import { clipPeaks } from "./clipPeaks";
 
 interface Props {
   player: PlayerPort;
+  /** Every character and its colour, from the party (Jakub, 20 Dec: no filter, no colours in a player's Record). */
+  roles?: Role[];
   /** This game's takes; they outlive this screen (DUB-38). */
   takes: PartyTakes;
   code: string;
@@ -17,23 +19,26 @@ interface Props {
   onSettings: () => void;
 }
 
-export function PartyRecord({ player, takes, code, mic, deviceId, onMic, onDone, onSettings }: Props) {
+export function PartyRecord({ player, roles, takes, code, mic, deviceId, onMic, onDone, onSettings }: Props) {
   const [clips, setClips] = useState<ClipFile[] | null>(null);
   useEffect(() => {
     let on = true;
     (player.clips?.() ?? Promise.resolve([])).then((c) => on && setClips(c), () => on && setClips([]));
     return () => { on = false; };
   }, [player]);
+  // A clip's line names its character; only these, so roles' kept counts changing don't reload Record.
+  const named = JSON.stringify((roles ?? []).filter((r) => clips?.some((c) => c.line.character === r.name)).map((r) => [r.name, r.colour]));
   const parts = useMemo(() => {
     if (!clips) return null;
+    const characters: Character[] = (JSON.parse(named) as [string, string][]).map(([name, colour]) => ({ id: name, name, colour }));
     const lines = clips.map((c) => ({ ...c.line })).sort((a, b) => a.startMs - b.startMs);
     const project: Project = { id: "party", name: `Party ${code}`, lengthMs: 0, editedMs: 0, state: "ready", percent: null };
     // Only what Record reads: the lines. The video comes from each line's clip.
-    const projects = { script: async () => ({ characters: [], lines }) } as unknown as ProjectsPort;
+    const projects = { script: async () => ({ characters, lines }) } as unknown as ProjectsPort;
     takes.setLines(lines);
     const byLine = new Map(clips.map((c) => [c.line.id, { url: c.url, leadMs: c.leadMs, peaks: () => clipPeaks(c.url) }]));
     return { project, projects, clip: (id: string) => byLine.get(id) ?? null };
-  }, [clips, code, takes]);
+  }, [clips, code, takes, named]);
   if (!parts) return null;
   if (clips!.length === 0) {
     return <main className="main"><div className="empty"><span>No clips yet. They arrive once the host gives you a part.</span></div></main>;

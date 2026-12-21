@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- DUB-52: merged over the Info.plist Tauri writes. Its file association (tauri.conf.json)
+     has no icon, so these two keys are written whole here with the project-file icon
+     (project-file.icns, in Resources through tauri.macos.conf.json). Keep them in step. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeExtensions</key>
+      <array><string>dubit</string></array>
+      <key>CFBundleTypeIconFile</key>
+      <string>project-file.icns</string>
+      <key>CFBundleTypeName</key>
+      <string>Let’s dub it! project</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>LSItemContentTypes</key>
+      <array><string>app.letsdubit.project</string></array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>app.letsdubit.project</string>
+      <key>UTTypeDescription</key>
+      <string>Let’s dub it! project</string>
+      <key>UTTypeConformsTo</key>
+      <array><string>public.data</string><string>public.zip-archive</string></array>
+      <key>UTTypeIconFile</key>
+      <string>project-file.icns</string>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array><string>dubit</string></array>
+        <key>public.mime-type</key>
+        <string>application/x-letsdubit-project</string>
+      </dict>
+    </dict>
+  </array>
+</dict>
+</plist>

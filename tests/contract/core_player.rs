@@ -3,6 +3,7 @@
 #[path = "support/table_codec.rs"]
 mod table_codec;
 
+use letsdubit_core::id::Id;
 use letsdubit_core::game::{GameMessage, LineInfo, NameError, Person, Role};
 use letsdubit_core::ports::ClipStore;
 use letsdubit_protocol::chunk::split;
@@ -140,7 +141,7 @@ fn people_come_from_the_host() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
     let people = vec![Person { peer: 3, name: "Ola".into(), device: Device::Browser, connected: true, mic_ready: true, in_lobby: true }];
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: people.clone(), roles: vec![], recording: false }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: people.clone(), roles: vec![], recording: false, cancelled: false }));
     assert_eq!(s.view().host_name.as_deref(), Some("Jakub"));
     assert_eq!(s.view().people, people);
 }
@@ -213,26 +214,26 @@ fn the_cast_comes_from_the_host() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
     let roles = vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 31, played_by: Some("Ola".into()), kept: 0, takes: 0 }];
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: roles.clone(), recording: false }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: roles.clone(), recording: false, cancelled: false }));
     assert_eq!(s.view().roles, roles);
 }
 
 /// DUB-10: clips arrive announced, then in pieces, and are saved.
 #[derive(Clone, Default)]
-struct Saved(std::sync::Arc<std::sync::Mutex<Vec<(String, u64, Vec<u8>)>>>);
+struct Saved(std::sync::Arc<std::sync::Mutex<Vec<(Id, u64, Vec<u8>)>>>);
 impl ClipStore for Saved {
-    fn save(&self, line: &LineInfo, lead_ms: u64, bytes: &[u8]) -> std::io::Result<()> {
-        self.0.lock().unwrap().push((line.id.clone(), lead_ms, bytes.to_vec()));
+    fn save(&self, line: &LineInfo, _: &str, lead_ms: u64, bytes: &[u8]) -> std::io::Result<()> {
+        self.0.lock().unwrap().push((line.id, lead_ms, bytes.to_vec()));
         Ok(())
     }
-    fn remove(&self, line: &str) -> std::io::Result<()> {
-        self.0.lock().unwrap().retain(|c| c.0 != line);
+    fn remove(&self, line: &Id) -> std::io::Result<()> {
+        self.0.lock().unwrap().retain(|c| c.0 != *line);
         Ok(())
     }
 }
 
 fn clip_frames(codec: &TableCodec, id: &str, file_id: u64, bytes: &[u8]) -> Vec<RelayFrame> {
-    let line = LineInfo { id: id.into(), character: "c1".into(), start_ms: 2000, end_ms: 3000, text: "Hi".into() };
+    let line = LineInfo { id: Id::read(id), character: Id::read("c1"), start_ms: 2000, end_ms: 3000, text: "Hi".into() };
     let mut v = vec![deliver(codec, 0, &GameMessage::Clip { line, character: "Vela".into(), lead_ms: 2000, file_id })];
     for c in split(file_id, bytes).into_iter().rev() {
         v.push(RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() });
@@ -254,8 +255,32 @@ fn a_clip_is_saved_once_all_its_pieces_are_in_and_counted_per_character() {
             assert!(saved.0.lock().unwrap().is_empty());
         }
     }
-    assert_eq!(*saved.0.lock().unwrap(), vec![("1".to_string(), 2000, bytes)]);
+    assert_eq!(*saved.0.lock().unwrap(), vec![(Id::read("1"), 2000, bytes)]);
     assert_eq!(s.view().clips, vec![("Vela".to_string(), 1)]);
+}
+
+/// Jakub, 20 Dec: a player's Record had no character filter and no colours. Players know characters by name (roles),
+/// so a saved clip's line names its character, not the host's id for it.
+#[test]
+fn a_saved_clip_names_its_character() {
+    #[derive(Clone, Default)]
+    struct Characters(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
+    impl ClipStore for Characters {
+        fn save(&self, _: &LineInfo, character: &str, _: u64, _: &[u8]) -> std::io::Result<()> {
+            self.0.lock().unwrap().push(character.to_string());
+            Ok(())
+        }
+        fn remove(&self, _: &Id) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let codec = TableCodec::default();
+    let saved = Characters::default();
+    let mut s = joined(&codec).with_clips(Box::new(saved.clone()));
+    for f in clip_frames(&codec, "1", 9, &[1, 2, 3]) {
+        s.frame(f);
+    }
+    assert_eq!(*saved.0.lock().unwrap(), vec!["Vela".to_string()]);
 }
 
 #[test]
@@ -289,11 +314,11 @@ fn a_take_goes_to_the_host_in_pieces() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
     let wav = vec![9u8; 300 * 1024];
-    let e = s.send_take("2", 2100, wav.clone(), 1);
+    let e = s.send_take(Id::read("2"), 2100, wav.clone(), 1, true);
     let frames: Vec<&ClientFrame> = e.iter().map(|x| match x { Effect::Send(f) => f, _ => panic!("{x:?}") }).collect();
     assert_eq!(frames.len(), 3);
     let Some((Route::Host, GameMessage::Take { line, start_ms, file_id, .. })) = sent_message(&codec, frames[0]) else { panic!() };
-    assert_eq!((line.as_str(), start_ms), ("2", 2100));
+    assert_eq!((line, start_ms), (Id::read("2"), 2100));
     let mut a: Option<letsdubit_protocol::chunk::Assembler> = None;
     for f in &frames[1..] {
         let ClientFrame::Send { to: Route::Host, payload } = f else { panic!() };
@@ -308,7 +333,7 @@ fn a_take_goes_to_the_host_in_pieces() {
 fn no_take_is_sent_before_joining() {
     let codec = TableCodec::default();
     let mut s = session(&codec);
-    assert_eq!(s.send_take("2", 0, vec![1], 1), vec![]);
+    assert_eq!(s.send_take(Id::read("2"), 0, vec![1], 1, true), vec![]);
 }
 
 #[test]
@@ -316,8 +341,23 @@ fn recording_started_comes_from_the_host() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
     assert!(!s.view().recording);
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: true }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: true, cancelled: false }));
     assert!(s.view().recording);
+}
+
+/// DUB-62: a cancelled game sends the player back to the lobby; the next one clears it.
+#[test]
+fn a_cancelled_game_comes_from_the_host() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    let state = |recording, cancelled| GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording, cancelled };
+    s.frame(deliver(&codec, 0, &state(true, false)));
+    assert!(!s.view().cancelled);
+    s.frame(deliver(&codec, 0, &state(false, true)));
+    assert!(!s.view().recording);
+    assert!(s.view().cancelled);
+    s.frame(deliver(&codec, 0, &state(true, false)));
+    assert!(!s.view().cancelled);
 }
 
 /// DUB-14: the dubbed video arrives announced, then in pieces, and is saved with its subtitles.
@@ -326,6 +366,9 @@ struct Result(std::sync::Arc<std::sync::Mutex<Vec<letsdubit_core::ports::ResultB
 impl letsdubit_core::ports::ResultStore for Result {
     fn save(&self, r: &letsdubit_core::ports::ResultBundle) -> std::io::Result<()> {
         self.0.lock().unwrap().push(r.clone());
+        Ok(())
+    }
+    fn save_project(&self, _: &str, _: &[u8]) -> std::io::Result<()> {
         Ok(())
     }
 }
@@ -389,9 +432,9 @@ fn the_next_game_drops_the_last_result() {
         s.frame(f);
     }
     assert_eq!(s.view().result, Some((1, 1)));
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: false }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: false, cancelled: false }));
     assert_eq!(s.view().result, Some((1, 1)), "still the last game");
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: true }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: true, cancelled: false }));
     assert_eq!(s.view().result, None);
 }
 
@@ -439,7 +482,7 @@ fn the_hosts_project_name_is_shown() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
     assert_eq!(s.view().project, "");
-    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: "Night bus - pilot scene".into(), players: vec![], roles: vec![], recording: false }));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: "Night bus - pilot scene".into(), players: vec![], roles: vec![], recording: false, cancelled: false }));
     assert_eq!(s.view().project, "Night bus - pilot scene");
 }
 
@@ -481,15 +524,16 @@ fn every_piece_that_arrives_is_answered() {
 fn a_take_says_how_many_takes_it_took() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
-    let e = s.send_take("2", 2100, vec![9u8; 10], 5);
+    let e = s.send_take(Id::read("2"), 2100, vec![9u8; 10], 5, false);
     let Some(Effect::Send(f)) = e.first() else { panic!() };
-    let Some((Route::Host, GameMessage::Take { tries, .. })) = sent_message(&codec, f) else { panic!() };
-    assert_eq!(tries, 5);
+    let Some((Route::Host, GameMessage::Take { tries, normalize, .. })) = sent_message(&codec, f) else { panic!() };
+    // And whether it's turned to the voice's loudness (DUB-64).
+    assert_eq!((tries, normalize), (5, false));
 }
 
 fn cast_of(codec: &TableCodec, by: &str) -> RelayFrame {
     let roles = vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 2, played_by: Some(by.into()), kept: 0, takes: 0 }];
-    deliver(codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles, recording: false })
+    deliver(codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles, recording: false, cancelled: false })
 }
 
 /// Jakub, 18 Dec 12:52: "changed player's assignment but the old lines stayed" (DUB-38).
@@ -510,4 +554,115 @@ fn clips_of_a_character_given_to_someone_else_are_dropped() {
     assert!(s.view().clips.is_empty());
     for f in late { s.frame(f); }
     assert!(saved.0.lock().unwrap().is_empty(), "one on its way is dropped too");
+}
+
+// DUB-55: players save the party's project, when the host allows it (Jakub, 20 Dec 14:34).
+
+#[derive(Clone, Default)]
+struct Projects(std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<u8>)>>>);
+impl letsdubit_core::ports::ResultStore for Projects {
+    fn save(&self, _: &letsdubit_core::ports::ResultBundle) -> std::io::Result<()> {
+        Ok(())
+    }
+    fn save_project(&self, name: &str, file: &[u8]) -> std::io::Result<()> {
+        self.0.lock().unwrap().push((name.into(), file.to_vec()));
+        Ok(())
+    }
+}
+
+fn offer(codec: &TableCodec, size: u64) -> RelayFrame {
+    deliver(codec, 0, &GameMessage::ProjectOffered { name: "Space Pirates.dubit".into(), size })
+}
+
+fn project_frames(codec: &TableCodec, file_id: u64, file: &[u8]) -> Vec<RelayFrame> {
+    let mut v = vec![deliver(codec, 0, &GameMessage::ProjectFile { file_id, pieces: split(file_id, file).len() as u32 })];
+    v.extend(split(file_id, file).into_iter().map(|c| RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() }));
+    v
+}
+
+fn offered(s: &PlayerSession<TableCodec>) -> Option<(String, u64, Option<(u32, u32)>, bool)> {
+    s.view().project_file.map(|o| (o.name, o.size, o.getting, o.saved))
+}
+
+#[test]
+fn the_project_is_offered_asked_for_counted_and_saved_once_whole() {
+    let codec = TableCodec::default();
+    let saved = Projects::default();
+    let mut s = joined(&codec).with_result(Box::new(saved.clone()));
+    assert_eq!(offered(&s), None);
+    assert!(s.want_project().is_empty(), "nothing offered");
+    let file = vec![9u8; 600 * 1024];
+    s.frame(offer(&codec, file.len() as u64));
+    assert_eq!(offered(&s), Some(("Space Pirates.dubit".into(), 600 * 1024, None, false)));
+    let fx = s.want_project();
+    let [Effect::Send(f)] = fx.as_slice() else { panic!("{fx:?}") };
+    assert_eq!(sent_message(&codec, f), Some((Route::Host, GameMessage::WantProject)));
+    assert_eq!(offered(&s).unwrap().2, Some((0, 0)), "asked");
+    assert!(s.want_project().is_empty(), "asked once");
+    let mut frames = project_frames(&codec, 5, &file).into_iter();
+    s.frame(frames.next().unwrap());
+    assert_eq!(offered(&s).unwrap().2, Some((0, 3)));
+    s.frame(frames.next().unwrap());
+    assert_eq!(offered(&s).unwrap().2, Some((1, 3)));
+    for f in frames {
+        s.frame(f);
+    }
+    assert_eq!(offered(&s).unwrap().2, None, "all in");
+    assert!(offered(&s).unwrap().3, "saved");
+    assert_eq!(*saved.0.lock().unwrap(), vec![("Space Pirates.dubit".to_string(), file)]);
+}
+
+#[test]
+fn a_project_file_nobody_asked_for_is_not_kept() {
+    let codec = TableCodec::default();
+    let saved = Projects::default();
+    let mut s = joined(&codec).with_result(Box::new(saved.clone()));
+    s.frame(offer(&codec, 3));
+    for f in project_frames(&codec, 5, &[1, 2, 3]) {
+        s.frame(f);
+    }
+    assert!(saved.0.lock().unwrap().is_empty());
+    assert_eq!(offered(&s), Some(("Space Pirates.dubit".into(), 3, None, false)));
+}
+
+#[test]
+fn a_withdrawn_project_goes_away_even_halfway() {
+    let codec = TableCodec::default();
+    let saved = Projects::default();
+    let mut s = joined(&codec).with_result(Box::new(saved.clone()));
+    s.frame(offer(&codec, 600 * 1024));
+    s.want_project();
+    let mut frames = project_frames(&codec, 5, &vec![9u8; 600 * 1024]).into_iter();
+    s.frame(frames.next().unwrap());
+    s.frame(frames.next().unwrap());
+    s.frame(deliver(&codec, 0, &GameMessage::ProjectWithdrawn));
+    assert_eq!(offered(&s), None);
+    for f in frames {
+        s.frame(f);
+    }
+    assert!(saved.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn the_next_game_takes_the_project_offer_away() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    s.frame(offer(&codec, 3));
+    s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: true, cancelled: false }));
+    assert_eq!(offered(&s), None);
+}
+
+#[test]
+fn a_dropped_connection_lets_the_player_ask_again() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec).with_result(Box::new(Projects::default()));
+    s.frame(offer(&codec, 600 * 1024));
+    s.want_project();
+    s.frame(project_frames(&codec, 5, &vec![9u8; 600 * 1024]).remove(0));
+    s.connection_lost();
+    assert_eq!(offered(&s).unwrap().2, None);
+    s.retry_due();
+    s.connected();
+    s.frame(RelayFrame::Joined { peer: 3, rejoined: true });
+    assert_eq!(s.want_project().len(), 1);
 }

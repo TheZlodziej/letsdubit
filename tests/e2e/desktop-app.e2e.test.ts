@@ -88,7 +88,7 @@ describe.runIf(windows)("the real desktop app opens every tab", () => {
     const app = await devtools();
     await until(async () => (await app.ev("!!document.querySelector('nav a')")) || undefined, "the sidebar");
     const tabs: string[] = await app.ev("[...document.querySelectorAll('nav a')].map(a => a.textContent.trim()).filter(Boolean)");
-    expect(tabs).toEqual(expect.arrayContaining(["Projects", "Dubbed videos", "Host a party", "Join a party", "Settings"]));
+    expect(tabs).toEqual(expect.arrayContaining(["Projects", "Library", "Host a party", "Join a party", "Settings"]));
     for (const tab of tabs) {
       await app.ev(`[...document.querySelectorAll('nav a')].find(a => a.textContent.trim() === ${JSON.stringify(tab)}).click()`);
       const heading = await until(async () => (await app.ev("document.querySelector('.main h1, .main .phd')?.textContent")) || undefined, `the ${tab} page`, 10_000);

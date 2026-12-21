@@ -1,11 +1,12 @@
 //! DUB-7: downloading the speech model and finding lines when a project is made, with fake tools.
 
 use letsdubit_core::detect::{Turn, Word};
-use letsdubit_core::ports::{Clock, Downloader, Media, Progress, ProjectStore, Speakers, SpeechToText};
+use letsdubit_core::ports::{Clock, Downloader, Media, Progress, ProjectStore, Random, Speakers, SpeechToText};
 use letsdubit_core::project::{Project, ProjectState};
-use letsdubit_core::script::Script;
-use letsdubit_core::speech::{choose, download_model, find_and_save, missing, DetectError, Hints, Step, MODEL};
+use letsdubit_core::script::{Line, Script};
+use letsdubit_core::speech::{download_model, find_and_save, missing, DetectError, Hints, Step, MODEL};
 use std::cell::RefCell;
+use std::sync::Mutex;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -28,11 +29,21 @@ impl Disk {
     }
 }
 fn project(state: ProjectState) -> Project {
-    Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), state, length_ms: Some(10_000), edited_ms: 0, link: None, clip: None }
+    Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), state, length_ms: Some(10_000), edited_ms: 0, link: None, clip: None, origin: None, muted: vec![] }
 }
 struct Now;
 impl Clock for Now {
     fn now_ms(&self) -> u64 { 5 }
+}
+/// Hands out 0, 1, 2, … so every id differs.
+struct Counting(u8);
+impl Random for Counting {
+    fn fill(&mut self, buf: &mut [u8]) {
+        for b in buf {
+            *b = self.0;
+            self.0 = self.0.wrapping_add(1);
+        }
+    }
 }
 impl ProjectStore for Disk {
     fn list(&self) -> io::Result<Vec<Project>> { unreachable!() }
@@ -87,17 +98,18 @@ impl SpeechToText for Whisper {
     }
 }
 
-struct Voices(RefCell<Option<u32>>);
+/// Whether it was asked for the turns.
+struct Voices(RefCell<bool>);
 impl Speakers for Voices {
-    fn turns(&self, _: &Path, count: Option<u32>, progress: Progress) -> io::Result<Vec<Turn>> {
-        *self.0.borrow_mut() = count;
+    fn turns(&self, _: &Path, progress: Progress) -> io::Result<Vec<Turn>> {
+        *self.0.borrow_mut() = true;
         progress(100);
         Ok(vec![Turn { start_ms: 900, end_ms: 2100, speaker: 1 }, Turn { start_ms: 2100, end_ms: 2700, speaker: 0 }])
     }
 }
 
 fn with_model(dir: &Path) {
-    for f in MODEL {
+    for f in MODEL.into_iter().chain(letsdubit_core::speech::SPLIT) {
         let p = dir.join(f.path);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, b"m").unwrap();
@@ -112,11 +124,26 @@ fn found_lines_get_a_second_more_on_each_side() {
     let models = dir.join("models");
     with_model(&models);
     let disk = Disk::new(&dir);
-    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
     let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
-    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
+    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
     let s = disk.script.borrow().clone().unwrap();
     assert_eq!(s.lines.iter().map(|l| (l.text.as_str(), l.start_ms, l.end_ms)).collect::<Vec<_>>(), [("Hold on.", 0, 3000), ("No! *laughs*", 1200, 5200)]);
+}
+
+/// DUB-56: where each line is really spoken is kept, so Export cuts only that out of the original voices.
+#[test]
+fn where_each_found_line_is_spoken_is_saved_before_the_second_is_added() {
+    let dir = temp("speech-spans");
+    let models = dir.join("models");
+    with_model(&models);
+    let disk = Disk::new(&dir);
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
+    let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
+    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
+    let s = disk.script.borrow().clone().unwrap();
+    let saved = letsdubit_core::original::from_text(&std::fs::read_to_string(dir.join(letsdubit_core::original::SPEECH_FILE)).unwrap());
+    assert_eq!(saved, vec![(s.lines[0].id.clone(), 1000, 2000), (s.lines[1].id.clone(), 2200, 4200)]);
 }
 
 #[test]
@@ -125,40 +152,76 @@ fn a_new_project_finds_its_characters_and_lines_saves_them_and_is_ready() {
     let models = dir.join("models");
     with_model(&models);
     let disk = Disk::new(&dir);
-    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
     let mut steps = Vec::new();
     let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
-    let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |st, n| { steps.push((st, n)); true }).unwrap();
+    let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |st, n| { steps.push((st, n)); true }).unwrap();
     assert_eq!((p.state, p.edited_ms), (ProjectState::Ready, 5));
     assert_eq!(*disk.states.borrow(), [ProjectState::Finding, ProjectState::Ready]);
     let s = disk.script.borrow().clone().unwrap();
     assert_eq!(s.characters.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Person 1", "Person 2"]);
     // The laugh right after "No!", same voice, joins its line; [Music] is left out (DUB-30).
-    assert_eq!(s.lines.iter().map(|l| (l.character.as_deref(), l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(),
-        [(Some("v1"), 0, 3000, "Hold on."), (Some("v2"), 1200, 5200, "No! *laughs*")]);
-    assert_eq!((whisper.0.borrow().as_deref(), *voices.0.borrow()), (Some("en"), Some(2)));
+    let who = |l: &Line| l.character.and_then(|c| s.characters.iter().position(|x| x.id == c));
+    assert_eq!(s.lines.iter().map(|l| (who(l), l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(),
+        [(Some(0), 0, 3000, "Hold on."), (Some(1), 1200, 5200, "No! *laughs*")]);
+    assert_eq!((whisper.0.borrow().as_deref(), *voices.0.borrow()), (Some("en"), true));
     assert_eq!(steps.iter().map(|s| s.0).fold(Vec::new(), |mut v, s| { if v.last() != Some(&s) { v.push(s) } v }), [Step::Sound, Step::Words, Step::Voices, Step::Group]);
     // The sound is made once and kept.
-    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true).unwrap();
-    assert_eq!((*ffmpeg.0.borrow(), whisper.0.borrow().clone(), *voices.0.borrow()), (1, None, None));
+    find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true).unwrap();
+    assert_eq!((*ffmpeg.0.borrow(), whisper.0.borrow().clone(), *voices.0.borrow()), (1, None, true));
 }
 
 #[test]
 fn it_needs_the_model_and_the_playback_copy_and_a_stop_leaves_the_project_unfinished() {
     let dir = temp("refuse");
     let models = dir.join("models");
-    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
     let disk = Disk::new(&dir);
-    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true);
+    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true);
     assert!(matches!(r, Err(DetectError::NoModel)), "{r:?}");
     with_model(&models);
-    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Copying), &Hints::default(), &mut |_, _| true);
+    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Copying), &Hints::default(), &mut |_, _| true);
     assert!(matches!(r, Err(DetectError::NotReady)), "{r:?}");
     assert!(disk.states.borrow().is_empty(), "a refusal changes nothing");
-    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |st, _| st != Step::Words);
+    let r = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &Hints::default(), &mut |st, _| st != Step::Words);
     assert!(matches!(r, Err(DetectError::Stopped)), "{r:?}");
     assert_eq!(*disk.states.borrow(), [ProjectState::Finding, ProjectState::Unfinished]);
     assert!(disk.script.borrow().is_none());
+}
+
+/// DUB-61, Jakub, 21 Dec: "I gave it ... even number of people in it and it recognized it bad". The voices are told
+/// apart into as many as there seem to be, then joined by their prints into as many as the host said.
+#[test]
+fn the_number_of_characters_the_host_gives_groups_the_voices_by_their_prints() {
+    struct Three;
+    impl SpeechToText for Three {
+        fn words(&self, _: &Path, _: Option<&str>, _: Progress) -> io::Result<Vec<Word>> {
+            Ok([(1000, "One."), (3000, "Two."), (5000, "Three.")].map(|(at, text)| Word { start_ms: at, end_ms: at + 900, text: text.into() }).into())
+        }
+    }
+    impl Speakers for Three {
+        fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> {
+            Ok([(0, 7), (1000, 0), (3000, 1), (5000, 2)].map(|(at, speaker)| Turn { start_ms: at, end_ms: at + 900, speaker }).into())
+        }
+        // The third sounds more like the first than the second, but not enough to be joined without being told.
+        fn print(&self, _: &Path, spans: &[(u64, u64)]) -> io::Result<Vec<f32>> {
+            Ok(match spans[0].0 { 0 => vec![0.0, 0.0, 1.0], 1000 => vec![1.0, 0.0, 0.0], 3000 => vec![0.0, 1.0, 0.0], _ => vec![0.4, 0.1, 0.9] })
+        }
+    }
+    let said_by = |characters: Option<u32>| {
+        let dir = temp(&format!("count-{characters:?}"));
+        let models = dir.join("models");
+        with_model(&models);
+        let disk = Disk::new(&dir);
+        let hints = Hints { characters, ..Hints::default() };
+        find_and_save(&disk, &Ffmpeg::default(), &Three, &Three, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
+        let s = disk.script.borrow().clone().unwrap();
+        let who = |l: &Line| format!("v{}", 1 + s.characters.iter().position(|c| Some(c.id) == l.character).unwrap());
+        (s.characters.len(), s.lines.iter().map(|l| (who(l), l.text.clone())).collect::<Vec<_>>())
+    };
+    let line = |who: &str, text: &str| (who.to_string(), text.to_string());
+    assert_eq!(said_by(Some(2)), (2, vec![line("v1", "One."), line("v2", "Two."), line("v1", "Three.")]));
+    assert_eq!(said_by(Some(3)).0, 3);
 }
 
 #[test]
@@ -168,19 +231,19 @@ fn a_video_where_nobody_speaks_is_ready_with_no_lines() {
         fn words(&self, _: &Path, _: Option<&str>, _: Progress) -> io::Result<Vec<Word>> { Ok(vec![]) }
     }
     impl Speakers for Quiet {
-        fn turns(&self, _: &Path, _: Option<u32>, _: Progress) -> io::Result<Vec<Turn>> { Ok(vec![]) }
+        fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> { Ok(vec![]) }
     }
     let dir = temp("quiet");
     let models = dir.join("models");
     with_model(&models);
     let disk = Disk::new(&dir);
-    let p = find_and_save(&disk, &Ffmpeg::default(), &Quiet, &Quiet, &Now, &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true).unwrap();
+    let p = find_and_save(&disk, &Ffmpeg::default(), &Quiet, &Quiet, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true).unwrap();
     assert_eq!(p.state, ProjectState::Ready);
     assert_eq!(disk.script.borrow().clone().unwrap(), Script::default());
 }
 
 struct Net {
-    got: RefCell<Vec<String>>,
+    got: Mutex<Vec<String>>,
     fail: Option<&'static str>,
 }
 impl Downloader for Net {
@@ -188,8 +251,8 @@ impl Downloader for Net {
         if self.fail.is_some_and(|f| url.contains(f)) {
             return Err(io::Error::other("offline"));
         }
-        self.got.borrow_mut().push(url.into());
-        let size = MODEL.iter().find(|f| f.url == url).unwrap().bytes;
+        self.got.lock().unwrap().push(url.into());
+        let size = MODEL.iter().chain(&letsdubit_core::speech::SPLIT).find(|f| f.url == url).unwrap().bytes;
         progress(size / 2, size);
         std::fs::write(out, b"data")
     }
@@ -204,17 +267,50 @@ impl Downloader for Net {
 #[test]
 fn the_model_downloads_once_and_a_failed_file_is_fetched_again() {
     let dir = temp("download");
-    let net = Net { got: RefCell::new(vec![]), fail: Some("campplus") };
-    choose(&dir, "large-v3-turbo").unwrap();
-    let mut seen = Vec::new();
-    assert!(download_model(&net, &dir, &mut |n| { seen.push(n); true }).is_err());
-    assert_eq!(missing(&dir).iter().map(|f| f.path).collect::<Vec<_>>(), [MODEL[2].path]);
-    assert!(seen.windows(2).all(|w| w[0] <= w[1]) && !seen.is_empty());
-    let net = Net { got: RefCell::new(vec![]), fail: None };
-    download_model(&net, &dir, &mut |_| true).unwrap();
-    assert_eq!(*net.got.borrow(), [MODEL[2].url]);
+    let net = Net { got: Mutex::new(vec![]), fail: Some("campplus") };
+    let seen: Mutex<Vec<(String, u64)>> = Mutex::default();
+    let err = download_model(&net, &dir, &|path, done| { seen.lock().unwrap().push((path.into(), done)); true }).unwrap_err();
+    // What went wrong with the one file, not the "stopped" of the others.
+    assert_eq!(err.to_string(), "offline");
+    assert!(missing(&dir).iter().any(|f| f.path == MODEL[2].path));
+    // Jakub, 20 Dec 20:15: "I thought it would update it live (either percentage of each ...": each file reports its
+    // own bytes, and all of them only once it's under its name.
+    let seen = seen.into_inner().unwrap();
+    assert!(!seen.is_empty() && seen.iter().all(|(p, _)| p != MODEL[2].path));
+    for f in MODEL.iter().chain(&letsdubit_core::speech::SPLIT) {
+        assert_eq!(seen.contains(&(f.path.to_string(), f.bytes)), dir.join(f.path).is_file(), "{}", f.path);
+    }
+    let left: Vec<&str> = missing(&dir).iter().map(|f| f.url).collect();
+    let net = Net { got: Mutex::new(vec![]), fail: None };
+    download_model(&net, &dir, &|_, _| true).unwrap();
+    let mut got = net.got.lock().unwrap().clone();
+    got.sort();
+    let mut left = left;
+    left.sort();
+    assert_eq!(got, left);
     assert!(missing(&dir).is_empty());
     assert!(!dir.join("sherpa-onnx-pyannote-segmentation-3-0.tar.bz2.part").exists());
+}
+
+/// Jakub, 20 Dec 18:38: "Keep in mind I want all the models in our repo so it's self contained".
+#[test]
+fn every_model_file_comes_from_this_repos_release_and_nowhere_else() {
+    let dir = temp("download-ours");
+    let net = Net { got: Mutex::new(vec![]), fail: None };
+    download_model(&net, &dir, &|_, _| true).unwrap();
+    let got = net.got.lock().unwrap().clone();
+    assert_eq!(got.len(), 5);
+    assert!(got.iter().all(|u| u.starts_with("https://github.com/TheZlodziej/letsdubit/releases/download/models/")));
+    assert!(got.contains(&"https://github.com/TheZlodziej/letsdubit/releases/download/models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2".to_string()));
+    // A file the release doesn't have is an error, not a download from somewhere else.
+    let dir = temp("download-ours-missing");
+    let net = Net { got: Mutex::new(vec![]), fail: Some("UVR-MDX-NET") };
+    assert!(download_model(&net, &dir, &|_, _| true).is_err());
+    assert!(net.got.lock().unwrap().iter().all(|u| u.starts_with("https://github.com/TheZlodziej/letsdubit/releases/download/models/")));
+    // Each file keeps the name it has where others publish it, so the workflow's copy is found.
+    for f in MODEL.iter().chain(&letsdubit_core::speech::SPLIT).filter(|f| !f.source.is_empty()) {
+        assert_eq!(f.url.rsplit('/').next(), f.source.rsplit('/').next());
+    }
 }
 
 /// Jakub, 16 Dec: "Add an option to skip automatic generation (Automatic subs enabled by default)".
@@ -222,12 +318,12 @@ fn the_model_downloads_once_and_a_failed_file_is_fetched_again() {
 fn skipping_finds_nothing_needs_no_model_and_the_project_is_ready() {
     let dir = temp("skip");
     let models = dir.join("models");
-    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(None)));
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
     let disk = Disk::new(&dir);
     assert!(!Hints::default().skip, "finding lines is on unless turned off");
     let hints = Hints { skip: true, ..Hints::default() };
-    let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &models, project(ProjectState::Ready), &hints, &mut |_, _| panic!("nothing is found")).unwrap();
+    let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| panic!("nothing is found")).unwrap();
     assert_eq!(p.state, ProjectState::Ready);
-    assert_eq!((*ffmpeg.0.borrow(), whisper.0.borrow().clone(), *voices.0.borrow()), (0, None, None));
+    assert_eq!((*ffmpeg.0.borrow(), whisper.0.borrow().clone(), *voices.0.borrow()), (0, None, false));
     assert!(disk.states.borrow().is_empty());
 }

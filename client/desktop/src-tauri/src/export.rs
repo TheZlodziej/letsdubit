@@ -2,17 +2,22 @@
 
 use super::{ffmpeg, AppState};
 use letsdubit_core::export::{file_name, folder_name, plan, srt, vtt, Plan};
+use letsdubit_core::id::Id;
 use letsdubit_core::game::Part;
+use letsdubit_core::original;
 use letsdubit_core::ports::{Media, ProjectStore, TakeStore};
+use letsdubit_core::speech::{segmentation_model, speakers_model, split_ready, uvr_model, voice_model};
+use letsdubit_sherpa::{Diarization, Separation};
 use letsdubit_core::script::Script;
-use letsdubit_project_folder::ProjectFolder;
+use letsdubit_project_folder::{move_folders, ProjectFolder};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Who plays each character of the party, by character id (kept by the lobby).
-pub type Cast = Arc<Mutex<Vec<(String, Part)>>>;
+pub type Cast = Arc<Mutex<Vec<(Id, Part)>>>;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,6 +37,17 @@ pub struct Info {
     voices: Vec<String>,
     original_lines: usize,
     sizes: Sizes,
+    /// Every character, to mute one by one (DUB-56).
+    characters: Vec<CharacterInfo>,
+    /// The voice split files are here: the original voices are split from the music, and nothing is turned down.
+    split: bool,
+}
+
+#[derive(Serialize)]
+pub struct CharacterInfo {
+    id: String,
+    name: String,
+    muted: bool,
 }
 
 /// Now on the user's clock: the UI sends its offset from UTC in minutes (the app has no time-zone library).
@@ -50,6 +66,9 @@ pub struct Options {
     /// Silent under the takes (Jakub, 17 Dec 12:58).
     #[serde(default)]
     mute_original: bool,
+    /// The characters left out of the dubbed video, by id (DUB-56).
+    #[serde(default)]
+    muted: Vec<String>,
     folder: String,
     /// The last export's folder, which this one replaces (Jakub, 17 Dec 22:14).
     #[serde(default)]
@@ -81,9 +100,13 @@ struct Job {
     script: Script,
     plan: Plan,
     store: ProjectFolder,
+    /// Where each line is spoken.
+    speech: original::Speech,
+    models: PathBuf,
 }
 
-fn job(state: &AppState, id: &str) -> Result<Job, String> {
+/// `muted`: the characters left out; `None` takes the ones saved with the project.
+fn job(state: &AppState, id: &str, muted: Option<&[Id]>) -> Result<Job, String> {
     let store = state.store();
     let project = store.list().map_err(|e| e.to_string())?.into_iter().find(|p| p.id == id).ok_or("The project is gone")?;
     let script = store.load_script(id).map_err(|e| e.to_string())?;
@@ -91,7 +114,7 @@ fn job(state: &AppState, id: &str) -> Result<Job, String> {
     let host = state.profiles_name();
     let cast = state.party_cast.lock().unwrap().clone();
     let party = state.party_project.lock().unwrap().as_deref() == Some(id);
-    let who = |ch: &str| -> Option<String> {
+    let who = |ch: &Id| -> Option<String> {
         if !party {
             return Some(host.clone());
         }
@@ -101,19 +124,16 @@ fn job(state: &AppState, id: &str) -> Result<Job, String> {
             _ => None,
         }
     };
-    let plan = plan(&script, &takes, &who);
-    Ok(Job { project, script, plan, store })
+    let speech = original::load(&store, id);
+    let plan = plan(&script, &takes, &who, &speech, muted.unwrap_or(&project.muted));
+    Ok(Job { project, script, plan, store, speech, models: state.models() })
 }
 
 #[tauri::command]
 pub fn export_info(app: AppHandle, state: State<AppState>, project: String, offset_min: Option<i64>) -> Result<Info, String> {
-    let j = job(&state, &project)?;
-    let mut voices: Vec<String> = Vec::new();
-    for t in &j.plan.takes {
-        if !voices.contains(&t.dir) {
-            voices.push(t.dir.clone());
-        }
-    }
+    let j = job(&state, &project, None)?;
+    let split = split_ready(&j.models);
+    let voices = voice_folders(&j.plan, split);
     let voice_bytes = j.plan.takes.iter().filter_map(|t| j.store.take_path(&project, &t.line).ok()).map(|p| size(&p)).sum();
     Ok(Info {
         folder: folder(&app, &state.data),
@@ -127,7 +147,109 @@ pub fn export_info(app: AppHandle, state: State<AppState>, project: String, offs
             voices: voice_bytes,
             original: size(&j.store.folder_of(&project).join(&j.project.video)),
         },
+        characters: j.script.characters.iter().map(|c| CharacterInfo { id: c.id.to_string(), name: c.name.clone(), muted: j.project.muted.contains(&c.id) }).collect(),
+        split,
     })
+}
+
+/// The folders under `voices/`: one for each character with kept takes, then, when the original voices are split,
+/// one for each character with lines that keep theirs.
+fn voice_folders(plan: &Plan, split: bool) -> Vec<String> {
+    let mut voices: Vec<String> = Vec::new();
+    for t in plan.takes.iter().chain(plan.originals.iter().filter(|_| split)) {
+        if !voices.contains(&t.dir) {
+            voices.push(t.dir.clone());
+        }
+    }
+    voices
+}
+
+/// One at a time: making the original takes and anything that reads or drops them.
+static VOICES: Mutex<()> = Mutex::new(());
+/// The projects waiting for `queue_voices`.
+static QUEUED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Held while the project's split sound and original takes are made, read or dropped.
+pub fn voices_busy() -> std::sync::MutexGuard<'static, ()> {
+    VOICES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn prepare(store: &ProjectFolder, models: &Path, id: &str, script: &Script, progress: &mut dyn FnMut(original::Stage, u8)) -> std::io::Result<()> {
+    let speech = original::load(store, id);
+    // Nothing to do is found out before the models are loaded: this runs each time the lines are opened.
+    if original::is_split(store, id) && original::takes_made(store, id, script, &speech) {
+        return Ok(());
+    }
+    let separation = Separation::new(uvr_model(models), speakers_model(models));
+    let prints = Diarization::new(segmentation_model(models), voice_model(models));
+    original::prepare(store, &ffmpeg(), &separation, &prints, id, script, &speech, progress)
+}
+
+/// The name the screens know a stage by.
+pub fn step_of(stage: original::Stage) -> &'static str {
+    match stage {
+        original::Stage::Split => "split",
+        original::Stage::Takes => "takes",
+    }
+}
+
+/// Splits the project's sound and saves each line's original voice in it, or brings them up to date (DUB-56).
+/// Does nothing without the voice split files: Export does it once they're here.
+pub fn prepare_voices(store: &ProjectFolder, models: &Path, id: &str, progress: &mut dyn FnMut(original::Stage, u8)) -> std::io::Result<()> {
+    if !split_ready(models) {
+        return Ok(());
+    }
+    let _busy = voices_busy();
+    prepare(store, models, id, &store.load_script(id)?, progress)
+}
+
+/// The same in the background, after the lines are opened or saved (Jakub, 20 Dec 17:36: the takes follow the
+/// edits). Saves that come while one waits are covered by it: it reads the lines when it starts.
+/// Sends `voices` with the project's id once its takes are made again, so an open editor shows them (DUB-57).
+pub fn queue_voices(app: AppHandle, store: ProjectFolder, models: PathBuf, id: String) {
+    if !split_ready(&models) {
+        return;
+    }
+    {
+        let mut queued = QUEUED.lock().unwrap_or_else(|e| e.into_inner());
+        if queued.contains(&id) {
+            return;
+        }
+        queued.push(id.clone());
+    }
+    std::thread::spawn(move || {
+        let _busy = voices_busy();
+        QUEUED.lock().unwrap_or_else(|e| e.into_inner()).retain(|q| *q != id);
+        if let Ok(script) = store.load_script(&id) {
+            // Export makes them if this fails.
+            // An open editor covers the screen with this (Jakub, 20 Dec 22:36), until `voices`, sent either way.
+            let mut last = None;
+            let _ = prepare(&store, &models, &id, &script, &mut |stage, n| {
+                let step = step_of(stage);
+                if last != Some((step, n)) {
+                    last = Some((step, n));
+                    let _ = app.emit("voices-progress", (&id, step, n));
+                }
+            });
+            let _ = app.emit("voices", &id);
+        }
+    });
+}
+
+/// The dubbed video's voices from the project's original takes (DUB-56), written to `bed.wav`: splits the sound and
+/// makes the takes first when the project doesn't have them yet, or the lines changed since.
+fn voices_bed(app: &AppHandle, j: &Job, id: &str) -> std::io::Result<PathBuf> {
+    let _busy = voices_busy();
+    prepare(&j.store, &j.models, id, &j.script, &mut |stage, percent| {
+        let name = match stage {
+            original::Stage::Split => "split",
+            original::Stage::Takes => "voices",
+        };
+        let _ = app.emit("export-step", (name, percent));
+    })?;
+    let bed = j.store.cache_path(id, "bed.part.wav");
+    original::bed(&j.store, id, &j.script, &|line| j.plan.originals.iter().any(|o| o.line == *line), &bed)?;
+    Ok(bed)
 }
 
 /// A folder that isn't there yet: `name`, else `name (2)`, `name (3)`...
@@ -157,13 +279,38 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: PathBuf) -> std::io:
     let progress = |p: u8| {
         let _ = app.emit("export", p);
     };
+    let split = split_ready(&j.models);
     if o.video {
         let takes: Vec<(PathBuf, u64)> = j.plan.takes.iter().map(|t| j.store.take_path(id, &t.line).map(|p| (p, t.at_ms))).collect::<Result<_, _>>()?;
-        let gain = if o.mute_original { f32::NEG_INFINITY } else { -o.duck_db.abs() };
-        // Characters nobody dubbed stay audible where they speak under a take, unless it's muted (DUB-37).
-        let ducks = letsdubit_core::export::under_takes(&j.plan, gain);
-        ffmpeg().mix(&j.store.proxy_path(id), &takes, &ducks, &dir.join(format!("{name} (dubbed).mp4")), &mut |p| progress(p))?;
+        let out = dir.join(format!("{name} (dubbed).mp4"));
+        if split {
+            // The background whole, each line's original voice that stays, and the takes: nothing is turned down.
+            let bed = voices_bed(app, &j, id)?;
+            // What the split left of a dubbed voice in the music isn't heard either (Jakub, 21 Dec 00:24 and 00:49).
+            let background = j.store.cache_path(id, "background-ducked.part.wav");
+            let stays = |line: &Id| j.plan.originals.iter().any(|o| o.line == *line);
+            if let Err(e) = original::ducked_background(&j.store, id, &j.script, &stays, &background) {
+                let _ = std::fs::remove_file(&bed);
+                return Err(e);
+            }
+            let mixed = ffmpeg().mix_split(&j.store.proxy_path(id), &background, &bed, &[], &takes, &out, &mut |p| progress(p));
+            let _ = std::fs::remove_file(&bed);
+            let _ = std::fs::remove_file(&background);
+            mixed?;
+        } else {
+            let gain = if o.mute_original { f32::NEG_INFINITY } else { -o.duck_db.abs() };
+            // Characters nobody dubbed stay audible where they speak under a take, unless it's muted (DUB-37).
+            let ducks = letsdubit_core::export::under_takes(&j.plan, gain);
+            ffmpeg().mix(&j.store.proxy_path(id), &takes, &ducks, &out, &mut |p| progress(p))?;
+        }
     }
+    // The original voices that stay are in the project once it's split: they go with the voice lines.
+    let originals: Vec<(&letsdubit_core::export::Placed, PathBuf)> = if original::takes_made(&j.store, id, &j.script, &j.speech) {
+        let made = original::takes(&j.store, id);
+        j.plan.originals.iter().filter_map(|o| made.iter().find(|t| t.line == o.line).map(|t| (o, t.file.clone()))).collect()
+    } else {
+        Vec::new()
+    };
     if o.original {
         let video = j.store.folder_of(id).join(&j.project.video);
         let ext = video.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_else(|| "mp4".into());
@@ -181,15 +328,20 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: PathBuf) -> std::io:
             std::fs::create_dir_all(&to)?;
             std::fs::copy(j.store.take_path(id, &t.line)?, to.join(&t.file))?;
         }
+        for (o, file) in &originals {
+            let to = dir.join("voices").join(&o.dir);
+            std::fs::create_dir_all(&to)?;
+            std::fs::copy(file, to.join(&o.file))?;
+        }
     }
     let lines: Vec<_> = j
         .script
         .lines
         .iter()
         .map(|l| {
-            let t = j.plan.takes.iter().find(|t| t.line == l.id);
+            let t = j.plan.takes.iter().find(|t| t.line == l.id).or_else(|| originals.iter().map(|(o, _)| *o).find(|o| o.line == l.id).filter(|_| o.voices));
             serde_json::json!({
-                "id": l.id, "character": l.character, "startMs": l.start_ms, "endMs": l.end_ms, "text": l.text,
+                "id": l.id.to_string(), "character": l.character.map(|c| c.to_string()), "startMs": l.start_ms, "endMs": l.end_ms, "text": l.text,
                 "voice": t.map(|t| format!("voices/{}/{}", t.dir, t.file)), "atMs": t.map(|t| t.at_ms),
             })
         })
@@ -198,9 +350,10 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: PathBuf) -> std::io:
         "version": 1,
         "project": j.project.name,
         "exportedMs": now_ms(),
-        "characters": j.script.characters.iter().map(|c| serde_json::json!({ "id": c.id, "name": c.name, "colour": c.colour })).collect::<Vec<_>>(),
+        "characters": j.script.characters.iter().map(|c| serde_json::json!({ "id": c.id.to_string(), "name": c.name, "colour": c.colour })).collect::<Vec<_>>(),
         "lines": lines,
-        "originalVoiceDb": if o.mute_original { serde_json::Value::Null } else { serde_json::json!(-o.duck_db.abs()) },
+        "originalVoiceDb": if split { serde_json::json!(0.0) } else if o.mute_original { serde_json::Value::Null } else { serde_json::json!(-o.duck_db.abs()) },
+        "muted": o.muted,
     });
     std::fs::write(dir.join("letsdubit.json"), serde_json::to_vec_pretty(&about)?)?;
     progress(100);
@@ -285,6 +438,55 @@ fn rename_video(data: &Path, folder: &str, name: &str) -> std::io::Result<()> {
     std::fs::write(videos_file(data), serde_json::to_vec_pretty(&all)?)
 }
 
+/// Points the list at the folders' new places after a move (DUB-59); the video file moved with its folder.
+fn follow(all: &mut [Video], moved: &[(PathBuf, PathBuf)]) {
+    for v in all.iter_mut() {
+        let Some((old, new)) = moved.iter().find(|(old, _)| Path::new(&v.folder) == old) else { continue };
+        v.folder = new.display().to_string();
+        if let Some(rest) = v.video.as_deref().and_then(|f| Path::new(f).strip_prefix(old).ok()) {
+            v.video = Some(new.join(rest).display().to_string());
+        }
+    }
+}
+
+fn set_library(data: &Path, path: &str) -> Result<(), String> {
+    std::fs::create_dir_all(path).map_err(|e| format!("Can't use that folder: {e}"))?;
+    std::fs::write(data.join("export-folder.txt"), path).map_err(|e| format!("Can't save the folder: {e}"))
+}
+
+/// The Library folder (DUB-59): where Export puts dubbed videos.
+#[tauri::command]
+pub fn library_folder(app: AppHandle, state: State<AppState>) -> String {
+    folder(&app, &state.data)
+}
+
+#[tauri::command]
+pub fn library_set_folder(state: State<AppState>, path: String) -> Result<String, String> {
+    set_library(&state.data, &path)?;
+    Ok(path)
+}
+
+/// Moves every dubbed video into `path`, points the list there and uses it; on a failure nothing has changed.
+#[tauri::command]
+pub async fn library_move_folder(state: State<'_, AppState>, path: String, progress: Channel<u8>) -> Result<crate::MovedDto, String> {
+    let data = state.data.clone();
+    let folders: Vec<PathBuf> = listed(&data).into_iter().map(|v| PathBuf::from(v.folder)).collect();
+    let to = PathBuf::from(&path);
+    let moved = tauri::async_runtime::spawn_blocking(move || move_folders(folders, &to, &mut |p| { let _ = progress.send(p); }))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    let mut all = read_videos(&data);
+    follow(&mut all, moved.dirs());
+    let saved = serde_json::to_vec_pretty(&all).map_err(|e| e.to_string()).and_then(|j| std::fs::write(videos_file(&data), j).map_err(|e| e.to_string()));
+    if let Err(e) = saved.and_then(|()| set_library(&data, &path)) {
+        moved.undo();
+        return Err(e);
+    }
+    let done = tauri::async_runtime::spawn_blocking(move || moved.finish()).await.unwrap_or(false);
+    Ok(crate::MovedDto { left: !done })
+}
+
 #[tauri::command]
 pub fn videos_rename(state: State<AppState>, folder: String, name: String) -> Result<(), String> {
     rename_video(&state.data, &folder, &name).map_err(|e| e.to_string())
@@ -295,9 +497,23 @@ pub fn videos_remove(state: State<AppState>, folder: String) -> Result<(), Strin
     forget(&state.data, &folder).map_err(|e| format!("Couldn't delete it: {e}"))
 }
 
+/// A dubbed video as the list shows it: with the disk space its export folder takes (DUB-51), read each time and not
+/// kept in `videos.json`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListedVideo {
+    #[serde(flatten)]
+    video: Video,
+    size_bytes: u64,
+}
+
+fn with_sizes(all: Vec<Video>) -> Vec<ListedVideo> {
+    all.into_iter().map(|v| ListedVideo { size_bytes: letsdubit_project_folder::folder_size(Path::new(&v.folder)), video: v }).collect()
+}
+
 #[tauri::command]
-pub fn videos_list(state: State<AppState>) -> Vec<Video> {
-    listed(&state.data)
+pub fn videos_list(state: State<AppState>) -> Vec<ListedVideo> {
+    with_sizes(listed(&state.data))
 }
 
 #[tauri::command]
@@ -305,7 +521,13 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     if !(options.video || options.subtitles || options.voices || options.original) {
         return Err("Include something first".into());
     }
-    let j = job(&state, &project)?;
+    let muted: Vec<Id> = options.muted.iter().map(|c| Id::read(c)).collect();
+    let mut j = job(&state, &project, Some(&muted))?;
+    // The muted characters are remembered with the project (DUB-56).
+    if j.project.muted != muted {
+        j.project.muted = muted;
+        j.store.save(&j.project).map_err(|e| e.to_string())?;
+    }
     let _ = std::fs::write(state.data.join("export-folder.txt"), &options.folder);
     let a = app.clone();
     let name = file_name(&j.project.name);
@@ -313,12 +535,7 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     let vtt_text = vtt(&j.script);
     let id = project.clone();
     let video = options.video;
-    let mut voices: Vec<String> = Vec::new();
-    for t in &j.plan.takes {
-        if !voices.contains(&t.dir) {
-            voices.push(t.dir.clone());
-        }
-    }
+    let voices = voice_folders(&j.plan, split_ready(&j.models));
     let (project_name, length_ms) = (j.project.name.clone(), j.project.length_ms.unwrap_or(0));
     let (store, shown) = (state.store(), j.project.clone());
     let to = target(&state.data, Path::new(&options.folder), &folder_name(&j.project.name, local_ms(offset_min)), options.replace.as_deref()).map_err(|e| format!("Couldn't replace the last export: {e}"))?;
@@ -426,16 +643,22 @@ pub fn player_result(state: State<AppState>) -> Option<ResultFiles> {
 #[tauri::command]
 pub fn player_result_save(app: AppHandle, state: State<AppState>) -> Result<String, String> {
     let from = result_zip(&state.data).ok_or("Nothing to save")?;
-    let to_dir = PathBuf::from(folder(&app, &state.data));
+    save_copy(&app, &state.data, &from)
+}
+
+/// A copy of a file the host sent, in the export folder under its own name (`Name (2).zip` if that's taken).
+pub fn save_copy(app: &AppHandle, data: &Path, from: &Path) -> Result<String, String> {
+    let to_dir = PathBuf::from(folder(app, data));
     std::fs::create_dir_all(&to_dir).map_err(|e| format!("Couldn't save: {e}"))?;
     let stem = from.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Dubbed".into());
-    let mut to = to_dir.join(format!("{stem}.zip"));
+    let ext = from.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_else(|| "zip".into());
+    let mut to = to_dir.join(format!("{stem}.{ext}"));
     let mut n = 2;
     while to.exists() {
-        to = to_dir.join(format!("{stem} ({n}).zip"));
+        to = to_dir.join(format!("{stem} ({n}).{ext}"));
         n += 1;
     }
-    std::fs::copy(&from, &to).map_err(|e| format!("Couldn't save: {e}"))?;
+    std::fs::copy(from, &to).map_err(|e| format!("Couldn't save: {e}"))?;
     Ok(to.display().to_string())
 }
 
@@ -445,6 +668,18 @@ mod tests {
 
     fn video(folder: &Path, project: &str, at: u64) -> Video {
         Video { folder: folder.display().to_string(), video: None, project: project.into(), voices: vec!["Vela, Ola".into()], length_ms: 1000, dubbed_ms: at, picture: None }
+    }
+
+    #[test]
+    fn the_list_says_how_much_space_each_export_folder_takes() {
+        let folder = std::env::temp_dir().join(format!("letsdubit-size-{}", now_ms()));
+        std::fs::create_dir_all(folder.join("voices")).unwrap();
+        std::fs::write(folder.join("Pilot (dubbed).mp4"), vec![0u8; 2000]).unwrap();
+        std::fs::write(folder.join("voices").join("Vela.wav"), vec![0u8; 48]).unwrap();
+        let json = serde_json::to_value(with_sizes(vec![video(&folder, "Pilot", 5)])).unwrap();
+        assert_eq!(json[0]["sizeBytes"], 2048);
+        assert_eq!(json[0]["project"], "Pilot");
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
@@ -520,6 +755,19 @@ mod tests {
         assert!(a.is_dir(), "the folder keeps its name");
         assert!(rename_video(&data, &a.display().to_string(), "  ").is_err(), "a name is needed");
         assert!(rename_video(&data, "C:\\nowhere", "X").is_err());
+    }
+
+    #[test]
+    fn the_list_follows_a_move_of_the_library() {
+        let (old, new) = (PathBuf::from("C:/V/Pilot"), PathBuf::from("E:/Dubs/Pilot"));
+        let mut all = vec![
+            Video { video: Some(old.join("Pilot.mp4").display().to_string()), ..video(&old, "Pilot", 1) },
+            video(Path::new("C:/V/Stays"), "Stays", 2),
+        ];
+        follow(&mut all, &[(old, new.clone())]);
+        assert_eq!(all[0].folder, new.display().to_string());
+        assert_eq!(all[0].video.as_deref(), Some(new.join("Pilot.mp4").display().to_string().as_str()));
+        assert_eq!(all[1].folder, "C:/V/Stays");
     }
 
     #[test]

@@ -3,11 +3,11 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { NameDialog } from "../../components/NameDialog";
-import { Notices, errorItems } from "../../components/Notices";
+import { Notices, SavedTo, errorItems } from "../../components/Notices";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
-import type { ClipboardPort, PickerPort, Project, ProjectsPort, SpeechPort } from "../../ports";
+import type { ClipboardPort, PickerPort, Project, ProjectsPort, SpeechPort, VoicesStep } from "../../ports";
 import { stepName } from "../speech/steps";
-import { edited, length } from "./format";
+import { dateTime, length, size } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
 
 // The name keeps room for a few words when the window is narrow (DUB-18: names vanished).
@@ -15,8 +15,9 @@ import { NewProjectDialog } from "./NewProjectDialog";
 const NAME_WIDTH = "letsdubit.projects.nameWidth";
 const NAME_MIN = 160, NAME_MAX = 900;
 const savedName = () => { const n = Number(localStorage.getItem(NAME_WIDTH)); return n >= NAME_MIN && n <= NAME_MAX ? n : null; };
-const cols = (name: number | null) => ({ gridTemplateColumns: `${name ? `minmax(160px, ${name}px)` : "minmax(160px, 2.4fr)"} 100px 60px 80px 100px ${name ? "minmax(200px, 1fr)" : "200px"}`, columnGap: 12 });
+export const cols = (name: number | null) => ({ gridTemplateColumns: `${name ? `minmax(160px, ${name}px)` : "minmax(160px, 2.4fr)"} 80px 48px 64px 72px 128px ${name ? "minmax(102px, 1fr)" : "102px"}`, columnGap: 12 });
 export const COLS = cols(null);
+// Size and the full date (DUB-51) fit the 960 px window: the fixed columns are as narrow as what they hold.
 // Numbers sit right, words left, the length in the middle (Jakub, 17 Dec 15:11).
 
 function NameResize({ value, onChange }: { value: number | null; onChange: (v: number) => void }) {
@@ -49,22 +50,30 @@ export interface ProjectActions {
   retry: (p: Project) => void;
   remove: (p: Project) => void;
   stop: (p: Project) => void;
+  /** Export project (DUB-52), where the platform can write project files. */
+  exportFile?: (p: Project) => void;
 }
 
 /** Downloading or finding lines: long, so they can be stopped (the copy itself is short). */
 const stoppable = (p: Project) => p.state === "downloading" || p.state === "finding";
 
 /** Making the playback copy or finding lines: it can't be edited, renamed or deleted yet. */
+type Voicing = { percent: number; step: VoicesStep };
 const busy = (p: Project) => p.state === "downloading" || p.state === "copying" || p.state === "finding";
 
-export function menuItems(p: Project, a: ProjectActions, stopping = false): MenuItem[] {
+export function menuItems(p: Project, a: ProjectActions, stopping = false, making = false): MenuItem[] {
   const ready = p.state === "ready";
-  const copying = busy(p);
+  // Nor deleted while its voices are made (DUB-63).
+  const copying = busy(p) || making;
+  // Always Edit, Rename, then the rest, then Reveal in File Explorer (Jakub, 20 Dec 13:54), then Delete
+  // alone after the divider (Jakub, 20 Dec 21:05).
   return [
-    ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p) }, { label: "Host party", icon: "users" as const, onSelect: () => a.host(p) }] : []),
+    ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p) }] : []),
+    { label: "Rename", icon: "rename", onSelect: () => a.rename(p), disabled: copying },
+    ...(ready ? [{ label: "Host party", icon: "users" as const, onSelect: () => a.host(p) }] : []),
     ...(p.state === "unfinished" ? [{ label: "Try again", icon: "redo" as const, onSelect: () => a.retry(p) }] : []),
     ...(stoppable(p) ? [{ label: stopping ? "Stopping…" : "Stop", icon: "close" as const, onSelect: () => a.stop(p), disabled: stopping }] : []),
-    { label: "Rename", icon: "rename", onSelect: () => a.rename(p), disabled: copying },
+    ...(ready && a.exportFile ? [{ label: "Export project", icon: "upload" as const, onSelect: () => a.exportFile!(p) }] : []),
     { label: "Reveal in File Explorer", icon: "folder", onSelect: () => a.reveal(p) },
     { label: "Delete", icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
   ];
@@ -86,6 +95,9 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   const grid = cols(nameWidth);
   // Stopping can take a few seconds (whisper stops between steps): say so at once (Jakub, 17 Dec 15:09).
   const [stopping, setStopping] = useState<string[]>([]);
+  // Export and import take a while with a long video: what runs stays in the status bar until it's done (DUB-52).
+  const [working, setWorking] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
   useEffect(() => {
     setStopping((ids) => (ids.some((id) => !rows?.find((r) => r.id === id && stoppable(r))) ? ids.filter((id) => rows?.find((r) => r.id === id && stoppable(r))) : ids));
   }, [rows]);
@@ -110,8 +122,44 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   };
   const run = async (what: () => Promise<void>) => {
     setStatus("");
+    setSaved(null);
     try { await what(); } catch (e) { setStatus(String(e), PROBLEM_MS); }
   };
+  /** Runs a project file's export or import, saying `doing` until it's done. */
+  const long = (doing: string, what: () => Promise<void>) => run(async () => {
+    setWorking(doing);
+    try { await what(); } finally { setWorking(null); }
+  });
+  const exportFile = projects?.exportFile && picker?.saveProjectFile ? (p: Project) => void run(async () => {
+    const to = await picker.saveProjectFile!(p.name);
+    if (!to) return;
+    await long(`Exporting ${p.name}…`, async () => setSaved(await projects.exportFile!(p.id, to)));
+  }) : undefined;
+  // A project already in Projects is asked about before it's imported again (Jakub, 20 Dec 13:51).
+  const [asking, setAsking] = useState<{ path: string; name: string }[]>([]);
+  const importOne = (path: string, again = false) => long(`Importing ${path.split(/[\\/]/).pop()}…`, async () => {
+    const got = await projects!.importFile!(path, again);
+    if ("alreadyThere" in got) { setAsking((a) => [...a, { path, name: got.alreadyThere }]); return; }
+    put(got.project);
+    setStatus(`Imported ${got.project.name}`);
+  });
+  const importFiles = async (paths: string[]) => {
+    for (const path of paths) await importOne(path);
+  };
+  const answerAsking = (again: boolean) => {
+    const [first] = asking;
+    setAsking((a) => a.slice(1));
+    if (again && first) void importOne(first.path, true);
+  };
+  const canImport = !!projects?.importFile;
+  const importFile = canImport && picker?.projectFile ? () => void run(async () => {
+    const path = await picker.projectFile!();
+    if (path) await importFiles([path]);
+  }) : undefined;
+  // A project file opened from the file manager is imported here (DUB-52).
+  const opened = useRef(importFiles);
+  opened.current = importFiles;
+  useEffect(() => (canImport && projects?.onOpened ? projects.onOpened((paths) => void opened.current(paths)) : undefined), [projects, canImport]);
   const actions: ProjectActions = {
     edit: onEdit,
     host: onHost,
@@ -120,6 +168,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
     retry: (p) => void run(() => answer(p.id, () => projects!.retry(p.id))),
     stop: (p) => { setStopping((ids) => (ids.includes(p.id) ? ids : [...ids, p.id])); void run(() => projects!.stop(p.id)); },
     remove: setRemoving,
+    exportFile,
   };
   const remove = (p: Project) => run(async () => {
     setRemoving(null);
@@ -127,6 +176,18 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
     setRows((all) => all!.filter((r) => r.id !== p.id));
     setStatus(`Deleted ${p.name}`);
   });
+
+  // The voices made again after a Save in the editor, or as an older project is updated, go on in the background:
+  // each row shows how far (Jakub, 21 Dec 03:40: "Add loading state in the projects list").
+  const [voicing, setVoicing] = useState<Record<string, Voicing>>({});
+  const ids = (rows ?? []).map((r) => r.id).join("\n");
+  useEffect(() => {
+    const offs = ids.split("\n").filter(Boolean).flatMap((id) => [
+      projects?.onVoicesProgress?.(id, (percent, step) => setVoicing((v) => ({ ...v, [id]: { percent, step } }))),
+      projects?.onOriginals?.(id, () => setVoicing((v) => { const { [id]: _, ...rest } = v; return rest; })),
+    ]);
+    return () => offs.forEach((off) => off?.());
+  }, [projects, ids]);
 
   // Newest edited first, as the saved list comes back after a restart.
   const shown = (rows ?? [])
@@ -142,11 +203,12 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
             value={query} onChange={(e) => setQuery(e.target.value)} disabled={!rows?.length} />
         </div>
         <span style={{ flex: 1 }} />
+        {importFile && <button type="button" className="btn" disabled={!!working} onClick={importFile}><Icon name="download" />Import project</button>}
         <button type="button" className="btn pri" disabled={!projects || !picker} onClick={() => setAdding(true)}><Icon name="plus" />New project</button>
       </div>
       <div className="th" style={grid}>
         <span style={{ position: "relative" }}>Name<NameResize value={nameWidth} onChange={setNameWidth} /></span>
-        <span className="c-num">Characters</span><span className="c-num">Lines</span><span className="c-mid">Length</span><span className="c-mid">Edited</span><span />
+        <span className="c-num">Characters</span><span className="c-num">Lines</span><span className="c-mid">Length</span><span className="c-num">Size</span><span className="c-mid">Edited</span><span />
       </div>
       <div style={{ flex: 1, overflow: "auto" }}>
         {rows !== null && rows.length === 0 && (
@@ -156,16 +218,18 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
           </div>
         )}
         {shown.map((p) => (
-          <Row key={p.id} p={p} a={actions} projects={projects} stopping={stopping.includes(p.id)} grid={grid}
+          <Row key={p.id} p={p} a={actions} projects={projects} stopping={stopping.includes(p.id)} grid={grid} voicing={voicing[p.id] ?? null}
             onMenu={(x, y) => setMenu({ p, x, y })} />
         ))}
       </div>
-      {status && (
+      {(status || working || saved) && (
         <footer className="footer">
-          <div role="status" className="footer-status"><Notices items={statusBad ? errorItems(status) : [status]} /></div>
+          <div role="status" className="footer-status">
+            <Notices items={working ? [working] : [saved && <SavedTo saved={saved} show={projects?.showFile && ((f) => projects.showFile!(f))} />, ...(statusBad ? errorItems(status) : [status])]} />
+          </div>
         </footer>
       )}
-      {menu && <Menu label={`${menu.p.name} actions`} at={menu} items={menuItems(menu.p, actions, stopping.includes(menu.p.id))} onClose={() => setMenu(null)} />}
+      {menu && <Menu label={`${menu.p.name} actions`} at={menu} items={menuItems(menu.p, actions, stopping.includes(menu.p.id), menu.p.state === "ready" && !!voicing[menu.p.id])} onClose={() => setMenu(null)} />}
       {adding && picker && projects && (
         <NewProjectDialog picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined}
           lookLink={projects ? (t) => projects.lookLink(t) : undefined} readClipboard={clipboard?.read ? () => clipboard.read!() : undefined}
@@ -175,6 +239,12 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
       {renaming && projects && (
         <NameDialog title={`Rename ${renaming.name}`} label="Name" value={renaming.name} yes="Rename" onClose={() => setRenaming(null)}
           save={async (name) => { put(await projects.rename(renaming.id, name)); }} />
+      )}
+      {asking[0] && (
+        <ConfirmDialog title={`${asking[0].name} is already in Projects`} yes="Import again" no="Cancel"
+          onYes={() => answerAsking(true)} onNo={() => answerAsking(false)}>
+          Importing it again adds another copy. The one in Projects stays as it is.
+        </ConfirmDialog>
       )}
       {removing && (
         <ConfirmDialog title={`Delete ${removing.name}?`} yes="Delete project" no="Cancel"
@@ -205,13 +275,18 @@ function Thumb({ p, projects }: { p: Project; projects?: ProjectsPort }) {
   );
 }
 
-function Row({ p, a, projects, onMenu, stopping = false, grid = COLS }: { p: Project; a: ProjectActions; projects?: ProjectsPort; onMenu: (x: number, y: number) => void; stopping?: boolean; grid?: React.CSSProperties }) {
-  const work = stopping ? "Stopping…" : p.state === "downloading" ? "Downloading from YouTube" : p.state === "copying" ? "Making playback copy" : p.state === "finding" ? stepName(p.step) : null;
+function Row({ p, a, projects, onMenu, stopping = false, grid = COLS, voicing = null }: {
+  p: Project; a: ProjectActions; projects?: ProjectsPort; onMenu: (x: number, y: number) => void; stopping?: boolean; grid?: React.CSSProperties; voicing?: Voicing | null;
+}) {
+  const making = p.state === "ready" && voicing !== null;
+  const work = stopping ? "Stopping…" : p.state === "downloading" ? "Downloading from YouTube…" : p.state === "copying" ? "Copying files…" : p.state === "finding" ? stepName(p.step)
+    : making ? stepName(voicing.step) : null;
   const note = work ? [work, "var(--muted)"]
     : p.state === "unreadable" ? ["Can't read this video", "var(--rec-text)"]
     : p.state === "ready" && p.error ? [p.error, "var(--rec-text)"]
     : p.state === "unfinished" ? [p.error || "Unfinished: try again", "var(--warn)"] : null;
-  const copying = busy(p);
+  const copying = busy(p) || making;
+  const percent = making ? voicing.percent : p.percent ?? 0;
   return (
     <div className="tr" style={grid} data-project={p.id}
       onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
@@ -219,23 +294,25 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS }: { p: Pro
       <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
         <Thumb p={p} projects={projects} />
         <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-          <span data-name style={{ fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</span>
+          <span data-name title={p.name} style={{ fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</span>
           {note && <span style={{ fontSize: 12, color: note[1] }}>{note[0]}</span>}
         </span>
       </span>
       <span className="mono c-num" data-count="characters" style={{ color: "var(--text-2)" }}>{p.characters ?? ""}</span>
       <span className="mono c-num" data-count="lines" style={{ color: "var(--text-2)" }}>{p.lines ?? ""}</span>
       <span className="mono c-mid" style={{ color: "var(--text-2)" }}>{length(p.lengthMs)}</span>
-      {!copying && <span className="c-mid" style={{ color: "var(--muted)" }}>{edited(p.editedMs)}</span>}
+      <span className="mono c-num" data-size style={{ color: "var(--text-2)" }}>{size(p.sizeBytes)}</span>
+      {/* The same colour as the other columns (Jakub, 21 Dec 03:40). */}
+      {!copying && <span className="c-mid" data-edited style={{ color: "var(--text-2)" }}>{dateTime(p.editedMs)}</span>}
       {/* While it's worked on, the progress takes the Edited column too, so the buttons keep their size (Jakub, 17 Dec 14:57). */}
-      <span style={{ display: "flex", gap: 6, justifyContent: "flex-end", alignItems: "center", gridColumn: copying ? "5 / 7" : undefined }}>
+      <span style={{ display: "flex", gap: 6, justifyContent: "flex-end", alignItems: "center", gridColumn: copying ? "6 / 8" : undefined }}>
         {p.state === "ready" && (
           <button type="button" className="tp" aria-label={`Edit ${p.name}`} title="Edit" onClick={() => a.edit(p)}><Icon name="edit" /></button>
         )}
         {copying && (
           <span style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0, color: "var(--primary)" }}>
-            <span className="mono" data-percent style={{ width: 36 }}>{p.percent ?? 0}%</span>
-            <progress max={100} value={p.percent ?? 0} aria-label={work ?? ""} style={{ flex: 1 }} />
+            <span className="mono" data-percent style={{ width: 36 }}>{percent}%</span>
+            <progress max={100} value={percent} aria-label={work ?? ""} style={{ flex: 1 }} />
           </span>
         )}
         {stoppable(p) && (
@@ -246,7 +323,7 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS }: { p: Pro
         {p.state === "unfinished" && (
           <button type="button" className="tp" aria-label={`Try again ${p.name}`} title="Try again" onClick={() => a.retry(p)}><Icon name="redo" /></button>
         )}
-        <button type="button" className="tp" aria-label={`Delete ${p.name}`} title={copying ? "Delete it once its lines are found" : "Delete"}
+        <button type="button" className="tp" aria-label={`Delete ${p.name}`} title={making ? "Delete it once its voices are made" : copying ? "Delete it once its lines are found" : "Delete"}
           disabled={copying} onClick={() => a.remove(p)}><Icon name="trash" /></button>
         <button type="button" className="tp" aria-label={`More for ${p.name}`} aria-haspopup="menu" title="More"
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.right - 210, r.bottom + 4); }}><Icon name="more" /></button>

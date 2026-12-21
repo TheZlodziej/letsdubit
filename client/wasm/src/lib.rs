@@ -6,6 +6,7 @@
 
 use letsdubit_codec_json::JsonCodec;
 use letsdubit_codec_json::views::PlayerJson;
+use letsdubit_core::id::Id;
 use letsdubit_core::player::PlayerSession;
 use letsdubit_core::session::{Effect, Session};
 use letsdubit_protocol::{Device, RelayFrame};
@@ -60,6 +61,18 @@ impl PlayerClient {
         self.2.zip()
     }
 
+    /// The party's project file, once the host allowed it and all of it came (DUB-55); empty before.
+    #[wasm_bindgen(js_name = projectFile)]
+    pub fn project_file(&self) -> Vec<u8> {
+        self.2.1.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Asks the host for the project file (DUB-55).
+    #[wasm_bindgen(js_name = wantProject)]
+    pub fn want_project(&mut self) -> String {
+        effects(self.0.want_project())
+    }
+
     /// Its subtitles: `kind` is "srt" or "vtt"; "name" is the zip's file name.
     #[wasm_bindgen(js_name = resultText)]
     pub fn result_text(&self, kind: &str) -> String {
@@ -85,12 +98,14 @@ impl PlayerClient {
         samples: Vec<f32>,
         rate: u32,
         tries: u32,
+        normalize: bool,
     ) -> String {
         effects(self.0.send_take(
-            &line,
+            Id::read(&line),
             start_ms,
             letsdubit_core::wav::encode_mono16(&samples, rate),
             tries,
+            normalize,
         ))
     }
 
@@ -148,11 +163,17 @@ impl PlayerClient {
 
 /// The dubbed video and its subtitles, kept in memory like the clips (DUB-31).
 #[derive(Clone, Default)]
-struct MemoryResult(std::sync::Arc<std::sync::Mutex<Option<letsdubit_core::ports::ResultBundle>>>);
+struct MemoryResult(std::sync::Arc<std::sync::Mutex<Option<letsdubit_core::ports::ResultBundle>>>, std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
 
 impl letsdubit_core::ports::ResultStore for MemoryResult {
     fn save(&self, r: &letsdubit_core::ports::ResultBundle) -> std::io::Result<()> {
         *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(r.clone());
+        Ok(())
+    }
+
+    /// The party's project file (DUB-55); its name is in the view.
+    fn save_project(&self, _name: &str, file: &[u8]) -> std::io::Result<()> {
+        *self.1.lock().unwrap_or_else(|e| e.into_inner()) = file.to_vec();
         Ok(())
     }
 }
@@ -182,25 +203,26 @@ impl MemoryResult {
 /// The clips the host sent, kept in memory: a browser has no folder for them (DUB-31).
 #[derive(Clone, Default)]
 struct MemoryClips(
-    std::sync::Arc<std::sync::Mutex<Vec<(letsdubit_core::game::LineInfo, u64, Vec<u8>)>>>,
+    std::sync::Arc<std::sync::Mutex<Vec<(letsdubit_core::game::LineInfo, String, u64, Vec<u8>)>>>,
 );
 
 impl letsdubit_core::ports::ClipStore for MemoryClips {
     fn save(
         &self,
         line: &letsdubit_core::game::LineInfo,
+        character: &str,
         lead_ms: u64,
         bytes: &[u8],
     ) -> std::io::Result<()> {
         let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        all.retain(|(l, _, _)| l.id != line.id);
-        all.push((line.clone(), lead_ms, bytes.to_vec()));
+        all.retain(|(l, ..)| l.id != line.id);
+        all.push((line.clone(), character.to_string(), lead_ms, bytes.to_vec()));
         Ok(())
     }
 
-    fn remove(&self, line: &str) -> std::io::Result<()> {
+    fn remove(&self, line: &Id) -> std::io::Result<()> {
         let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        all.retain(|(l, _, _)| l.id != line);
+        all.retain(|(l, ..)| l.id != *line);
         Ok(())
     }
 }
@@ -212,8 +234,8 @@ impl MemoryClips {
         #[derive(Serialize)]
         #[serde(rename_all = "camelCase")]
         struct Line<'a> {
-            id: &'a str,
-            character: &'a str,
+            id: String,
+            character: String,
             start_ms: u64,
             end_ms: u64,
             text: &'a str,
@@ -226,10 +248,10 @@ impl MemoryClips {
         }
         let list: Vec<_> = all
             .iter()
-            .map(|(l, lead, _)| Clip {
+            .map(|(l, character, lead, _)| Clip {
                 line: Line {
-                    id: &l.id,
-                    character: &l.character,
+                    id: l.id.to_string(),
+                    character: character.clone(),
                     start_ms: l.start_ms,
                     end_ms: l.end_ms,
                     text: &l.text,
@@ -245,7 +267,7 @@ impl MemoryClips {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(i)
-            .map(|c| c.2.clone())
+            .map(|c| c.3.clone())
             .unwrap_or_default()
     }
 }
@@ -261,21 +283,21 @@ mod tests {
     fn a_browser_keeps_its_clips_and_lists_them() {
         let clips = MemoryClips::default();
         let line = LineInfo {
-            id: "2".into(),
-            character: "v".into(),
+            id: Id::parse("3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c").unwrap(),
+            character: Id::parse("00010203-0405-4607-8809-0a0b0c0d0e0f").unwrap(),
             start_ms: 2000,
             end_ms: 3000,
             text: "Go".into(),
         };
-        clips.save(&line, 2000, b"mp4").unwrap();
-        clips.save(&line, 1500, b"newer").unwrap();
+        clips.save(&line, "Vela", 2000, b"mp4").unwrap();
+        clips.save(&line, "Vela", 1500, b"newer").unwrap();
         assert_eq!(
             clips.list(),
-            r#"[{"line":{"id":"2","character":"v","startMs":2000,"endMs":3000,"text":"Go"},"leadMs":1500}]"#
+            r#"[{"line":{"id":"3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c","character":"Vela","startMs":2000,"endMs":3000,"text":"Go"},"leadMs":1500}]"#
         );
         assert_eq!(clips.bytes(0), b"newer");
         // The character went to someone else (DUB-38).
-        clips.remove("2").unwrap();
+        clips.remove(&line.id).unwrap();
         assert_eq!(clips.list(), "[]");
     }
 

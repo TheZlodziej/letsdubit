@@ -1,0 +1,143 @@
+//! Project files (DUB-52): Export project and Import project, and `.dubit` files the system
+//! opens the app with.
+
+use crate::dto::ProjectDto;
+use crate::AppState;
+use letsdubit_core::ports::ProjectStore;
+use letsdubit_core::project_file::{export_project, file_name, import_project, ProjectFileError, EXTENSION};
+use letsdubit_os_random::OsRandom;
+use letsdubit_system_clock::SystemClock;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+/// Project files the app was opened with that Projects hasn't imported yet.
+#[derive(Default)]
+pub struct Opened(Mutex<Vec<String>>);
+
+/// The `.dubit` files among the app's arguments (Windows and Linux pass an opened file so).
+pub fn project_files_in(args: impl IntoIterator<Item = String>) -> Vec<String> {
+    args.into_iter().filter(|a| Path::new(a).extension().is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))).collect()
+}
+
+/// Keeps files to import and tells Projects (macOS hands them to the running app).
+pub fn open(app: &AppHandle, paths: Vec<String>) {
+    if paths.is_empty() {
+        return;
+    }
+    app.state::<Opened>().0.lock().unwrap().extend(paths);
+    let _ = app.emit("project-file", ());
+}
+
+/// The project files opened since Projects last asked; each is given once.
+#[tauri::command]
+pub fn projects_opened(opened: State<Opened>) -> Vec<String> {
+    std::mem::take(&mut *opened.0.lock().unwrap())
+}
+
+/// The name Export project's save dialog fills in.
+#[tauri::command]
+pub fn project_file_name(name: String) -> String {
+    file_name(&name)
+}
+
+fn message(e: ProjectFileError) -> String {
+    match e {
+        ProjectFileError::Gone => "That project is gone".into(),
+        ProjectFileError::NotReady => "Export it once its lines are found".into(),
+        ProjectFileError::NotAProjectFile => "That isn\u{2019}t a Let\u{2019}s dub it! project file".into(),
+        ProjectFileError::AlreadyThere(name) => format!("{name} is already in Projects"),
+        ProjectFileError::Io(e) => e.to_string(),
+    }
+}
+
+/// Writes the project to `path` as a project file; gives the path it was saved to.
+#[tauri::command]
+pub async fn project_export(state: State<'_, AppState>, id: String, path: String) -> Result<String, String> {
+    let mut to = PathBuf::from(&path);
+    if !to.extension().is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION)) {
+        to.as_mut_os_string().push(format!(".{EXTENSION}"));
+    }
+    let store = state.store();
+    tauri::async_runtime::spawn_blocking(move || export_project(&store, &store, &id, &to).map(|_| to.display().to_string()))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| match e {
+            ProjectFileError::Io(e) => format!("Can't export the project: {e}"),
+            e => message(e),
+        })
+}
+
+/// An import: the new project, or the name of the one already in Projects (nothing imported).
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    project: Option<ProjectDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    already_there: Option<String>,
+}
+
+/// Makes a new project from the project file at `path`. Unless `again`, a project that is
+/// already in Projects comes back as `alreadyThere`, for the UI to ask.
+#[tauri::command]
+pub async fn project_import(state: State<'_, AppState>, path: String, again: Option<bool>) -> Result<ImportDto, String> {
+    let store = state.store();
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = match import_project(&store, &store, &SystemClock, &mut OsRandom, Path::new(&path), again.unwrap_or(false)) {
+            Ok(p) => p,
+            Err(ProjectFileError::AlreadyThere(name)) => return Ok(ImportDto { project: None, already_there: Some(name) }),
+            Err(ProjectFileError::Io(e)) => return Err(format!("Can't import the project: {e}")),
+            Err(e) => return Err(message(e)),
+        };
+        let row = store.load_script(&p.id).map(|s| ProjectDto::new(&p, None).with_counts(&s)).unwrap_or_else(|_| ProjectDto::new(&p, None));
+        Ok(ImportDto { project: Some(row), already_there: None })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Players can (`on`) or can't save the party's project (DUB-55). Allowing it packs the project as a project file
+/// once, for the host to send to whoever asks.
+#[tauri::command]
+pub async fn host_project_offer(state: State<'_, AppState>, on: bool) -> Result<(), String> {
+    if !on {
+        state.host.act(|h| h.withdraw_project());
+        return Ok(());
+    }
+    let id = state.party_project.lock().unwrap().clone().ok_or("Pick a project first")?;
+    let (store, tmp) = (state.store(), state.data.join("party-project.dubit"));
+    let (file, name) = tauri::async_runtime::spawn_blocking(move || {
+        let name = store.list().map_err(ProjectFileError::Io)?.into_iter().find(|p| p.id == id).map(|p| file_name(&p.name)).ok_or(ProjectFileError::Gone)?;
+        export_project(&store, &store, &id, &tmp)?;
+        let file = std::fs::read(&tmp).map_err(ProjectFileError::Io);
+        let _ = std::fs::remove_file(&tmp);
+        Ok((file?, name))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| match e {
+        ProjectFileError::Io(e) => format!("Can't pack the project: {e}"),
+        e => message(e),
+    })?;
+    state.host.act(move |h| h.offer_project(file, name));
+    Ok(())
+}
+
+/// The party's project file the host sent (DUB-55), copied beside the dubbed videos; answers with the file.
+#[tauri::command]
+pub fn player_project_save(app: AppHandle, state: State<AppState>) -> Result<String, String> {
+    let from = std::fs::read_dir(state.data.join("result").join("project")).ok().and_then(|d| d.flatten().map(|e| e.path()).find(|p| p.is_file())).ok_or("Nothing to save")?;
+    crate::export::save_copy(&app, &state.data, &from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_project_files_among_the_arguments_are_opened() {
+        let args = ["C:\\Program Files\\Let's dub it\\letsdubit.exe", "C:\\Users\\j\\Space Pirates.dubit", "--flag", "/home/j/x.DUBIT", "/home/j/x.mp4"].map(String::from);
+        assert_eq!(project_files_in(args.into_iter().skip(1)), ["C:\\Users\\j\\Space Pirates.dubit", "/home/j/x.DUBIT"]);
+    }
+}

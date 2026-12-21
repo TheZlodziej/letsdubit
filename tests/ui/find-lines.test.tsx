@@ -43,8 +43,8 @@ describe("Lines are found when a project is made (DUB-7)", () => {
     const finding: Partial<Project> = { state: "finding", step: "words", percent: 42, lengthMs: 20_000 };
     act(() => void d.projects.update("p1", finding));
     const r = row("space-pirates-ep4");
-    expect(within(r).getByText("Writing down what is said")).toBeTruthy();
-    expect((within(r).getByRole("progressbar", { name: "Writing down what is said" }) as HTMLProgressElement).value).toBe(42);
+    expect(within(r).getByText("Detecting voice lines…")).toBeTruthy();
+    expect((within(r).getByRole("progressbar", { name: "Detecting voice lines…" }) as HTMLProgressElement).value).toBe(42);
     expect(within(r).queryByRole("button", { name: "Edit space-pirates-ep4" })).toBeNull();
     expect((within(r).getByRole("button", { name: "Delete space-pirates-ep4" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.doubleClick(within(r).getByText("space-pirates-ep4"));
@@ -72,11 +72,11 @@ describe("Lines are found when a project is made (DUB-7)", () => {
 
   it("without the model, New project offers the download and Create waits for it", async () => {
     const { d, dialog } = await newProject(false);
-    await within(dialog).findByText("Pick a model to find the lines with, then download it.");
+    await within(dialog).findByText("Finding the lines and splitting the voices needs the models (910 MB).");
     expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Download Whisper Large v3 Turbo" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Download models" }));
     act(() => d.speech.step(55));
-    expect((within(dialog).getByRole("progressbar", { name: "Downloading the lines recognition model" }) as HTMLProgressElement).value).toBe(55);
+    expect((within(dialog).getByRole("progressbar", { name: "Downloading the models" }) as HTMLProgressElement).value).toBe(55);
     await act(async () => d.speech.finish());
     await waitFor(() => expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(false));
   });
@@ -98,49 +98,49 @@ describe("Settings: Lines recognition (DUB-7)", () => {
     d.speech.ready = modelReady;
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    return { d, group: await screen.findByRole("region", { name: "Lines recognition" }) };
+    return { d, group: await screen.findByRole("region", { name: "Models" }) };
   }
 
   it("downloads the model with progress, and a failed download can be tried again", async () => {
     const { d, group } = await openSettings(false);
-    fireEvent.click(await within(group).findByRole("button", { name: "Download Whisper Large v3 Turbo" }));
+    fireEvent.click(await within(group).findByRole("button", { name: "Download models" }));
     act(() => d.speech.step(10));
     await act(async () => d.speech.fail("offline"));
     // Changed by DUB-47: errors go in the status bar, red (Jakub, 19 Dec 22:08).
     expect(document.querySelector(".footer-error")!.textContent).toBe("The download stopped: offline. Press Download to try again.");
-    fireEvent.click(within(group).getByRole("button", { name: "Download Whisper Large v3 Turbo" }));
+    fireEvent.click(within(group).getByRole("button", { name: "Download models" }));
     await act(async () => d.speech.finish());
-    expect(await within(group).findByRole("button", { name: "Remove Whisper Large v3 Turbo" })).toBeTruthy();
+    expect(await within(group).findByRole("button", { name: "Remove models" })).toBeTruthy();
     expect(d.speech.downloads).toBe(2);
   });
 
   // Model names were left out at first; Jakub, 16 Dec: "no model name in settings (keep the size but name is important)".
   it("\"Remove AI labels … Why does it have status?\": one plain heading, no status", async () => {
     const { group } = await openSettings(true);
-    await within(group).findByRole("button", { name: "Remove Whisper Large v3 Turbo" });
-    expect(within(group).getByText("Lines recognition model")).toBeTruthy();
+    await within(group).findByRole("button", { name: "Remove models" });
+    expect(within(group).getByText("Speech processing models")).toBeTruthy();
     expect(group.textContent).not.toMatch(/voice model|\bAI\b/);
     expect(within(group).queryByRole("status")).toBeNull();
-    expect(within(group).queryByRole("button", { name: "Download Whisper Large v3 Turbo" })).toBeNull();
+    expect(within(group).queryByRole("button", { name: "Download models" })).toBeNull();
   });
 });
 
 describe("New project without a model, and without finding lines (Jakub, 16 Dec)", () => {
-  it("\"When user doesn't have a model installed, let him pick from a list then install it. Do not suggest any models.\"", async () => {
+  // Was (16 Dec): "let him pick from a list then install it. Do not suggest any models." Changed by Jakub, 20 Dec
+  // 18:12: "I think we should allow only the largest model tbh. The other ones makes no sense (we just press download
+  // and it should download all of them from our repo)".
+  it("without the models there is nothing to pick: one Download gets them all", async () => {
     const d = desktop();
     d.speech.none();
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("button", { name: "New project" }));
     const dialog = await screen.findByRole("dialog", { name: "New project" });
-    const list = await within(dialog).findByRole("radiogroup", { name: "Lines recognition model" });
-    const radios = within(list).getAllByRole("radio");
-    expect(radios.map((r) => r.querySelector(".model-name")!.firstChild!.textContent)).toEqual(["Whisper Large v3 Turbo", "Whisper Small", "Whisper Base"]);
-    expect(radios.every((r) => r.getAttribute("aria-checked") === "false")).toBe(true);
-    expect((within(dialog).getByRole("button", { name: "Download" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(within(list).getByRole("radio", { name: /Whisper Small/ }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Download Whisper Small" }));
+    const download = await within(dialog).findByRole("button", { name: "Download models" });
+    expect((download as HTMLButtonElement).disabled).toBe(false);
+    expect(within(dialog).queryByRole("radiogroup", { name: /model/i })).toBeNull();
+    expect(dialog.textContent).not.toMatch(/Whisper Small|Whisper Base/);
+    fireEvent.click(download);
     await waitFor(() => expect(d.speech.downloads).toBe(1));
-    expect(d.speech.chose).toEqual(["small"]);
   });
 
   it("\"Add an option to skip automatic generation (Automatic subs enabled by default)\": off, no model is needed and nothing is found", async () => {
@@ -155,7 +155,7 @@ describe("New project without a model, and without finding lines (Jakub, 16 Dec)
     await within(dialog).findByText("space-pirates-ep4.mkv");
     expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(auto);
-    expect(within(dialog).queryByRole("radiogroup", { name: "Lines recognition model" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Download models" })).toBeNull();
     expect(within(dialog).queryByLabelText("Characters")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
     await waitFor(() => expect(d.projects.hints.at(-1)).toEqual({ characters: null, language: null, skip: true }));

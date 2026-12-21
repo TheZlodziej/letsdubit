@@ -2,8 +2,9 @@ import { Icon } from "../../components/Icon";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Notices, errorItems } from "../../components/Notices";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
-import type { PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort } from "../../ports";
-import { FolderField, ThemeField } from "./fields";
+import type { ClipboardPort, PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort, VideosPort } from "../../ports";
+import { CopyValue } from "../../components/CopyValue";
+import { FolderField, LibraryFolderField, ThemeField } from "./fields";
 import { SpeechModel } from "../speech/SpeechModel";
 import { checkName, nameMessage } from "../profile/rules";
 import { MicField } from "../player/MicPanel";
@@ -20,11 +21,9 @@ function Group({ id, title, children }: { id: string; title: string; children: R
 }
 
 /** H1 Settings: edit, then Save. Leaving with unsaved changes asks first (see App). */
-export function SettingsView({ onBack, backTo = "Projects", profile, save, newId, mic, onDirty, projects, picker, speech, onSetup }: {
-  /** Back to where Settings was opened from. */
-  onBack?: () => void; backTo?: string;
+export function SettingsView({ profile, save, newId, mic, onDirty, projects, videos, picker, clipboard, speech, onSetup }: {
   profile: Profile; save: (d: ProfileDraft) => Promise<void>; newId: () => Promise<void>; mic?: Mic;
-  onDirty: (dirty: boolean) => void; projects?: ProjectsPort; picker?: PickerPort; speech?: SpeechPort;
+  onDirty: (dirty: boolean) => void; projects?: ProjectsPort; videos?: VideosPort; picker?: PickerPort; clipboard?: ClipboardPort; speech?: SpeechPort;
   /** Run setup again (DUB-21). */
   onSetup?: () => void;
 }) {
@@ -84,7 +83,7 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
           <div>
             <span className="ilb">Computer ID</span>
             <span className="set-value">
-              <span className="mono">{profile.installId}</span>
+              <CopyValue label="Computer ID" text={profile.installId} clipboard={clipboard} note={(t, problem) => setStatus(t, problem ? PROBLEM_MS : undefined)} />
               <button type="button" className="btn icon-btn" aria-label="Regenerate" title="Regenerate" onClick={() => void regenerate()}><Icon name="refresh" size={14} /></button>
             </span>
           </div>
@@ -99,11 +98,14 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
         </Group>
         {projects && (
           <Group id="g-storage" title="Storage">
-            <FolderField projects={projects} picker={picker} note={(t, problem) => setStatus(t, problem ? PROBLEM_MS : undefined)} />
+            <FolderField projects={projects} picker={picker} clipboard={clipboard} note={(t, problem) => setStatus(t, problem ? PROBLEM_MS : undefined)} />
+            {videos?.folder && videos.setFolder && videos.moveFolder && (
+              <LibraryFolderField videos={videos as Required<VideosPort>} picker={picker} clipboard={clipboard} note={(t, problem) => setStatus(t, problem ? PROBLEM_MS : undefined)} />
+            )}
           </Group>
         )}
         {speech && (
-          <Group id="g-model" title="Lines recognition">
+          <Group id="g-model" title="Models">
             <SpeechModel speech={speech} list onError={setModelErr} />
           </Group>
         )}
@@ -120,7 +122,6 @@ export function SettingsView({ onBack, backTo = "Projects", profile, save, newId
         )}
       </div>
       <footer className="footer">
-        {onBack && <button type="button" className="tb" onClick={onBack}><Icon name="back" />{backTo}</button>}
         <div role="status" className="footer-status"><Notices items={[...errorItems(nameErr ? nameMessage[nameErr] : "", statusBad ? status : "", modelErr), !statusBad && status]} /></div>
         <button type="submit" className="btn pri" disabled={!dirty || !!nameErr || saving}>Save</button>
       </footer>

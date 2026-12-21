@@ -10,6 +10,7 @@ mod carry_over;
 mod dto;
 mod export;
 mod local_server;
+mod project_files;
 mod updates;
 
 use dto::{DraftDto, ProfileDto, ProjectDto, ScriptDto};
@@ -19,12 +20,14 @@ use letsdubit_core::host::HostSession;
 use letsdubit_core::player::PlayerSession;
 use letsdubit_core::ports::{ProfileStore, ProjectStore};
 use letsdubit_core::script::{save_script, SaveScriptError, Script, ScriptError};
-use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, save_take, TakeError};
+use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, normalize_take, save_take, TakeError};
 use letsdubit_core::profile::{check_relay, new_computer_id, save_profile, Profile, SaveError};
 use letsdubit_core::clip::ClipError;
+use letsdubit_core::prep::{Prep, Stage as PrepStage};
 use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
 use letsdubit_ffmpeg::Ffmpeg;
 use letsdubit_project_folder::{move_projects, ClipFolder, ProjectFolder, ResultFolder};
+use letsdubit_core::id::Id;
 use letsdubit_core::game::LineInfo;
 use letsdubit_core::host::Wanted;
 use letsdubit_core::ports::Media;
@@ -35,7 +38,7 @@ use letsdubit_profile_file::ProfileFile;
 use letsdubit_protocol::Device;
 use letsdubit_relay_ws::WsConnector;
 use letsdubit_runtime::{channel, run, Handle};
-use letsdubit_core::speech::{add_own, choose, chosen, download_model, find_and_save, missing, model_bytes, models, ready, remove_model, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
+use letsdubit_core::speech::{download_model, find_and_save, missing, model_bytes, ready, remove_model, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
 use letsdubit_http_download::Http;
 use letsdubit_sherpa::Diarization;
 use letsdubit_whisper::Whisper;
@@ -262,7 +265,7 @@ fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>, project: Opti
                 .collect()
         })
         .unwrap_or_default();
-    let kept = project.as_deref().map(|p| kept_lines(&state.store(), p)).unwrap_or_default();
+    let store = state.store();
     // Players see the project by name (DUB-36).
     let name = project
         .as_deref()
@@ -270,13 +273,18 @@ fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>, project: Opti
         .unwrap_or_default();
     let was = std::mem::replace(&mut *state.party_project.lock().unwrap(), project.clone());
     state.host.act(move |s| {
+        // Another project: players can't save the last one any more (DUB-55).
+        let mut fx = Vec::new();
         if was != project {
             s.new_project();
+            fx = s.withdraw_project();
         }
         s.set_lines(lines);
-        s.set_kept(kept);
+        // Read in the session, so a player's take it just kept is in the folder already.
+        s.set_kept(project.as_deref().map(|p| kept_lines(&store, p)).unwrap_or_default());
         s.set_project(name);
-        s.set_cast(cast.into_iter().map(Into::into).collect())
+        fx.extend(s.set_cast(cast.into_iter().map(Into::into).collect()));
+        fx
     });
 }
 
@@ -292,8 +300,15 @@ fn host_end_recording(state: State<AppState>) {
     state.host.act(|s| s.stop_recording());
 }
 
+/// The host left the game before its end: everyone goes back to the lobby (DUB-62).
+#[tauri::command]
+fn host_cancel_game(state: State<AppState>) {
+    state.host.act(|s| s.cancel_game());
+}
+
 /// The lines of the party's project that have a kept take (DUB-12).
-fn kept_lines(store: &ProjectFolder, project: &str) -> Vec<String> {
+fn kept_lines(store: &ProjectFolder, project: &str) -> Vec<Id> {
+    let _takes = takes_lock();
     script_of(store, project)
         .and_then(|sc| line_takes(store, project, &sc).map_err(TakeError::Io))
         .map(|t| t.into_iter().filter(|l| l.state == letsdubit_core::take::LineState::Kept).map(|l| l.line).collect())
@@ -307,14 +322,16 @@ struct PartyTakes {
 }
 
 impl letsdubit_core::ports::TakeSink for PartyTakes {
-    fn take(&self, line: &str, start_ms: u64, wav: &[u8]) -> std::io::Result<()> {
+    fn take(&self, line: &Id, start_ms: u64, wav: &[u8], normalize: bool) -> std::io::Result<()> {
         let id = self.project.lock().unwrap().clone().ok_or_else(|| std::io::Error::other("no party project"))?;
         let store = ProjectFolder::new(self.root.lock().unwrap().clone());
         let (samples, rate) = letsdubit_core::wav::mono16(wav)?;
         let fail = |e: TakeError| std::io::Error::other(format!("{e:?}"));
+        let _takes = takes_lock();
         let sc = script_of(&store, &id).map_err(fail)?;
-        save_take(&store, &id, &sc, line, start_ms, &samples, rate).map_err(fail)?;
-        keep_take(&store, &id, &sc, line).map_err(fail)?;
+        let level = letsdubit_core::original::loudness(&store, &id, &sc, *line);
+        save_take(&store, &id, &sc, *line, start_ms, &samples, rate, level, normalize).map_err(fail)?;
+        keep_take(&store, &id, &sc, *line).map_err(fail)?;
         Ok(())
     }
 }
@@ -353,7 +370,10 @@ fn player_send_take(state: State<AppState>, request: tauri::ipc::Request) -> Res
     let wav = letsdubit_core::wav::encode_mono16(&samples, rate);
     // How many takes the line took (DUB-36); an older page sends none.
     let tries: u32 = header("tries").ok().and_then(|t| t.parse().ok()).unwrap_or(1);
-    state.player.act(move |s| s.send_take(&line, start_ms, wav, tries));
+    let line = Id::read(&line);
+    // Normalize loudness (DUB-64); on unless the page says off.
+    let normalize = header("normalize").map_or(true, |n| n != "false");
+    state.player.act(move |s| s.send_take(line, start_ms, wav, tries, normalize));
     Ok(())
 }
 
@@ -363,12 +383,12 @@ const CLIP_TAIL_MS: u64 = 1000;
 
 /// The clips already made or being made, so none is made twice.
 #[derive(Default)]
-struct Made(Vec<(String, String, u32)>);
+struct Made(Vec<(String, Id, u32)>);
 
 impl Made {
     /// Someone who came back gets their clips again (a new round).
-    fn key(w: &Wanted) -> (String, String, u32) {
-        (w.player.clone(), w.line.id.clone(), w.round)
+    fn key(w: &Wanted) -> (String, Id, u32) {
+        (w.player.clone(), w.line.id, w.round)
     }
 
     /// Forgets what isn't wanted any more.
@@ -398,7 +418,7 @@ mod made_tests {
 
     #[test]
     fn a_failed_clip_is_made_again_when_wanted_again() {
-        let line = letsdubit_core::game::LineInfo { id: "l1".into(), character: "c1".into(), text: "Hi".into(), start_ms: 0, end_ms: 1000 };
+        let line = letsdubit_core::game::LineInfo { id: Id::read("l1"), character: Id::read("c1"), text: "Hi".into(), start_ms: 0, end_ms: 1000 };
         let w = Wanted { player: "Ola".into(), line, round: 0 };
         let mut made = Made::default();
         assert!(made.start(&w));
@@ -437,12 +457,12 @@ fn clip_maker(jobs: std::sync::mpsc::Receiver<Vec<Wanted>>, host: Handle<Host>, 
             }
             let (player, line, lead) = (w.player, w.line.id, w.line.start_ms - from);
             match bytes {
-                Ok(b) => host.act(move |s| s.send_clip(&player, &line, lead, b)),
+                Ok(b) => host.act(move |s| s.send_clip(&player, line, lead, b)),
                 Err(e) => {
                     eprintln!("can't make the clip of line {line}: {e}");
                     let _ = std::fs::remove_file(&out);
                     host.act(move |s| {
-                        s.clip_failed(&line);
+                        s.clip_failed(line);
                         vec![]
                     })
                 }
@@ -454,6 +474,7 @@ fn clip_maker(jobs: std::sync::mpsc::Receiver<Vec<Wanted>>, host: Handle<Host>, 
 /// Gives a character to someone (DUB-9).
 #[tauri::command]
 fn host_assign(state: State<AppState>, id: String, part: PartJson) {
+    let id = Id::read(&id);
     state.host.act(move |s| s.assign(&id, part.into()));
 }
 
@@ -479,6 +500,12 @@ async fn player_leave(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 
+/// Asks the host for the party's project file (DUB-55).
+#[tauri::command]
+fn player_want_project(state: State<AppState>) {
+    state.player.act(|s| s.want_project());
+}
+
 #[tauri::command]
 fn player_mic(state: State<AppState>, ready: bool) {
     state.player.act(move |s| s.set_mic_ready(ready));
@@ -502,9 +529,10 @@ fn projects_list(state: State<AppState>) -> Result<Vec<ProjectDto>, String> {
     Ok(list
         .iter()
         .map(|p| {
-            let row = ProjectDto::new(p, None);
+            let bytes = letsdubit_project_folder::folder_size(&store.folder_of(&p.id));
+            let row = ProjectDto::new(p, None).with_size(bytes);
             match p.state {
-                ProjectState::Ready => store.load_script(&p.id).map(|s| row.with_counts(&s)).unwrap_or_else(|_| ProjectDto::new(p, None)),
+                ProjectState::Ready => store.load_script(&p.id).map(|s| row.with_counts(&s)).unwrap_or_else(|_| ProjectDto::new(p, None).with_size(bytes)),
                 _ => row,
             }
         })
@@ -583,20 +611,107 @@ async fn project_waveform_bytes(state: State<'_, AppState>, id: String) -> Resul
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+/// A line's original take for the editor (DUB-57): where it was cut from, its file and its loudness.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OriginalDto {
+    line: String,
+    character: String,
+    from_ms: u64,
+    to_ms: u64,
+    path: String,
+    wave: Vec<u8>,
+}
+
+/// Every original take the project holds, each with its wave; none before its voices are split.
+#[tauri::command]
+async fn project_originals(state: State<'_, AppState>, id: String) -> Result<Vec<OriginalDto>, String> {
+    let store = state.store();
+    tauri::async_runtime::spawn_blocking(move || {
+        letsdubit_core::original::takes(&store, &id)
+            .into_iter()
+            .filter_map(|t| {
+                let wave = letsdubit_core::original::wave(&t).ok()?;
+                Some(OriginalDto { path: t.file.display().to_string(), line: t.line.to_string(), character: t.character.map(|c| c.to_string()).unwrap_or_default(), from_ms: t.from_ms, to_ms: t.to_ms, wave })
+            })
+            .collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// The sound without one character's voice, to dub them over (Jakub, 20 Dec 23:11); `None` before the project's
+/// voices are split and its original takes are made for its lines as they are.
+#[tauri::command]
+async fn project_without(state: State<'_, AppState>, id: String, character: String) -> Result<Option<String>, String> {
+    let store = state.store();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _busy = export::voices_busy();
+        let script = store.load_script(&id).map_err(|e| e.to_string())?;
+        let speech = letsdubit_core::original::load(&store, &id);
+        if !letsdubit_core::original::takes_made(&store, &id, &script, &speech) {
+            return Ok(None);
+        }
+        let name: String = character.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
+        let out = store.cache_path(&id, &format!("without-{name}.wav"));
+        letsdubit_core::original::without(&store, &id, &script, &Id::read(&character), &out).map_err(|e| e.to_string())?;
+        Ok(Some(out.display().to_string()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// The project's characters and lines.
 #[tauri::command]
 fn project_script(state: State<AppState>, id: String) -> Result<ScriptDto, String> {
     state.store().load_script(&id).map(|s| ScriptDto::from(&s)).map_err(|e| format!("Can't read the lines: {e}"))
 }
 
+/// Brings a project from before DUB-56 up to date when it's opened: its voices are split and saved in it. `progress`
+/// only hears of it when there is something to do (the screen is covered meanwhile: Jakub, 20 Dec 17:49).
 #[tauri::command]
-fn project_script_save(state: State<AppState>, id: String, script: ScriptDto) -> Result<ScriptDto, String> {
+async fn project_upgrade(app: AppHandle, state: State<'_, AppState>, id: String, progress: Channel<(u8, &'static str)>) -> Result<(), String> {
+    if state.importing.lock().unwrap().contains(&id) {
+        return Ok(());
+    }
+    let (store, models) = (state.store(), state.models());
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut worked = false;
+        let done = export::prepare_voices(&store, &models, &id, &mut |stage, n| {
+            worked = true;
+            // The split is most of it.
+            let percent = match stage {
+                letsdubit_core::original::Stage::Split => (n as u16 * 4 / 5) as u8,
+                letsdubit_core::original::Stage::Takes => 80 + n / 5,
+            };
+            // What it's doing too (Jakub, 20 Dec 22:36).
+            let _ = progress.send((percent, export::step_of(stage)));
+            // And to every screen showing this project, not only the one that asked (Jakub, 21 Dec 00:38: "I dont
+            // see any progress or anything when I opened the project").
+            let _ = app.emit("voices-progress", (&id, export::step_of(stage), percent));
+        });
+        if worked {
+            let _ = app.emit("voices", &id);
+        }
+        done
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| format!("Can't update the project: {e}"))
+}
+
+#[tauri::command]
+fn project_script_save(app: AppHandle, state: State<AppState>, id: String, script: ScriptDto) -> Result<ScriptDto, String> {
     if state.importing.lock().unwrap().contains(&id) {
         return Err("Save once the playback copy is made".into());
     }
     let script = Script::from(script);
     match save_script(&state.store(), &SystemClock, &id, &script) {
-        Ok(s) => Ok(ScriptDto::from(&s)),
+        Ok(s) => {
+            // Merged characters and changed lines take their original voices with them (DUB-56).
+            export::queue_voices(app, state.store(), state.models(), id);
+            Ok(ScriptDto::from(&s))
+        }
         Err(SaveScriptError::Script(e)) => Err(script_message(e, &script)),
         Err(SaveScriptError::Gone) => Err("That project is gone".into()),
         Err(SaveScriptError::NotReady) => Err("Save once the playback copy is made".into()),
@@ -615,6 +730,15 @@ fn takes_answer(r: Result<Vec<letsdubit_core::take::LineTake>, TakeError>) -> Ta
     }
 }
 
+/// Held while a project's takes change. The host's own takes (commands) and the players' (the party's session) are
+/// saved on different threads; each reads the takes file and writes it back, so without it one can undo the other
+/// (Jakub, 20 Dec: Progress said 6 / 7 while the player's Record had all 7 kept).
+static TAKES: Mutex<()> = Mutex::new(());
+
+fn takes_lock() -> std::sync::MutexGuard<'static, ()> {
+    TAKES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn script_of(store: &ProjectFolder, id: &str) -> Result<Script, TakeError> {
     store.load_script(id).map_err(TakeError::Io)
 }
@@ -622,6 +746,7 @@ fn script_of(store: &ProjectFolder, id: &str) -> Result<Script, TakeError> {
 /// Starts the project's dubbing over: no takes from before (DUB-29).
 #[tauri::command]
 fn takes_clear(state: State<AppState>, project: String) -> Result<(), String> {
+    let _takes = takes_lock();
     letsdubit_core::take::start_over(&state.store(), &project).map_err(|e| format!("Couldn't start over: {e}"))
 }
 
@@ -637,48 +762,71 @@ fn takes_list(state: State<AppState>, project: String) -> TakesResult {
 #[tauri::command]
 fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResult {
     let header = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).map(str::to_string).ok_or(format!("Couldn't save the take: no {k}"));
-    let (project, line) = (header("project")?, header("line")?);
+    let (project, line) = (header("project")?, Id::read(&header("line")?));
     let start_ms: u64 = header("start-ms")?.parse().map_err(|_| "Couldn't save the take: bad start".to_string())?;
     let rate: u32 = header("rate")?.parse().map_err(|_| "Couldn't save the take: bad rate".to_string())?;
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Couldn't save the take: no sound".into()) };
     let samples: Vec<f32> = bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
     let store = state.store();
+    let _takes = takes_lock();
     // The host's own takes count for the stats at the end (DUB-36).
     if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
-        let l = line.clone();
-        state.host.act(move |s| s.tried(&l));
+        state.host.act(move |s| s.tried(line));
     }
-    takes_answer(script_of(&store, &project).and_then(|s| save_take(&store, &project, &s, &line, start_ms, &samples, rate)))
+    // As loud as the voice it replaces (DUB-64).
+    // Normalize loudness (DUB-64); on unless the page says off.
+    let normalize = header("normalize").map_or(true, |n| n != "false");
+    takes_answer(script_of(&store, &project).and_then(|s| {
+        let level = letsdubit_core::original::loudness(&store, &project, &s, line);
+        save_take(&store, &project, &s, line, start_ms, &samples, rate, level, normalize)
+    }))
+}
+
+/// Normalize loudness turned on or off for the line's take (DUB-64).
+#[tauri::command]
+fn take_normalize(state: State<AppState>, project: String, line: String, on: bool) -> TakesResult {
+    let store = state.store();
+    let line = Id::read(&line);
+    takes_answer(script_of(&store, &project).and_then(|s| {
+        let level = letsdubit_core::original::loudness(&store, &project, &s, line);
+        normalize_take(&store, &project, &s, line, on, level)
+    }))
 }
 
 #[tauri::command]
 fn take_keep(state: State<AppState>, project: String, line: String) -> TakesResult {
     let store = state.store();
-    let answer = takes_answer(script_of(&store, &project).and_then(|s| keep_take(&store, &project, &s, &line)));
-    // The host's own takes count in everyone's progress (DUB-12).
-    if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
-        let kept = kept_lines(&store, &project);
-        state.host.act(move |s| s.set_kept(kept));
+    let answer = {
+        let _takes = takes_lock();
+        script_of(&store, &project).and_then(|s| keep_take(&store, &project, &s, Id::read(&line)))
+    };
+    // The host's own takes count in everyone's progress (DUB-12). Only this line is added: the kept lines read from
+    // the folder here could miss a player's take the session keeps meanwhile, and would take it off Progress.
+    if answer.is_ok() && state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
+        let line = Id::read(&line);
+        state.host.act(move |s| s.kept(line, true));
     }
-    answer
+    takes_answer(answer)
 }
 
 #[tauri::command]
 fn take_move(state: State<AppState>, project: String, line: String, offset_ms: i64) -> TakesResult {
     let store = state.store();
-    takes_answer(script_of(&store, &project).and_then(|s| move_take(&store, &project, &s, &line, offset_ms)))
+    let _takes = takes_lock();
+    takes_answer(script_of(&store, &project).and_then(|s| move_take(&store, &project, &s, Id::read(&line), offset_ms)))
 }
 
 #[tauri::command]
 fn take_later(state: State<AppState>, project: String, line: String, on: bool) -> TakesResult {
     let store = state.store();
-    takes_answer(script_of(&store, &project).and_then(|s| leave_for_later(&store, &project, &s, &line, on)))
+    let _takes = takes_lock();
+    takes_answer(script_of(&store, &project).and_then(|s| leave_for_later(&store, &project, &s, Id::read(&line), on)))
 }
 
 /// The take's loudness, for its waveform (DUB-26).
 #[tauri::command]
 async fn take_waveform(state: State<'_, AppState>, project: String, line: String) -> Result<tauri::ipc::Response, String> {
-    let path = state.store().take_path(&project, &line).map_err(|e| e.to_string())?;
+    let path = state.store().take_path(&project, &Id::read(&line)).map_err(|e| e.to_string())?;
     let bytes = tauri::async_runtime::spawn_blocking(move || {
         letsdubit_core::wav::read_mono16(&path).map(|(s, rate)| letsdubit_core::wav::peaks(&s, rate, letsdubit_core::project::WAVEFORM_PER_SECOND))
     })
@@ -691,7 +839,7 @@ async fn take_waveform(state: State<'_, AppState>, project: String, line: String
 /// Where the line's take is on disk, for the player.
 #[tauri::command]
 fn take_path(state: State<AppState>, project: String, line: String) -> Result<String, String> {
-    let path = state.store().take_path(&project, &line).map_err(|e| e.to_string())?;
+    let path = state.store().take_path(&project, &Id::read(&line)).map_err(|e| e.to_string())?;
     if path.exists() { Ok(path.display().to_string()) } else { Err("Record the line first".into()) }
 }
 
@@ -704,6 +852,8 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
     let id = p.id.clone();
     let go_on = move || !stopping.lock().unwrap().contains(&id);
     std::thread::spawn(move || {
+        // One bar for every stage, each with its rough share (DUB-65).
+        let bar = Prep::import(needs_download(&p), !hints.skip, letsdubit_core::speech::split_ready(&models));
         // A project from a link downloads its part first.
         let p = if needs_download(&p) {
             let downloading = Project { state: ProjectState::Downloading, ..p.clone() };
@@ -711,7 +861,7 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
             let got = download_link(&store, &yt_dlp(&data), &SystemClock, p.clone(), &mut |n| {
                 if last != Some(n) {
                     last = Some(n);
-                    let _ = app.emit("project", ProjectDto::new(&downloading, Some(n)));
+                    let _ = app.emit("project", ProjectDto::new(&downloading, Some(bar.percent(PrepStage::Download, n))));
                 }
                 go_on()
             });
@@ -736,7 +886,7 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
         let done = finish_import(&store, &ffmpeg(), &SystemClock, p, &mut |n| {
             if last != Some(n) {
                 last = Some(n);
-                let _ = app.emit("project", ProjectDto::new(&row, Some(n)));
+                let _ = app.emit("project", ProjectDto::new(&row, Some(bar.percent(PrepStage::Copy, n))));
             }
         });
         let mut error = None;
@@ -746,15 +896,32 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
                 let mut last = None;
                 let stt = Whisper::new(whisper_model(&models));
                 let voices = Diarization::new(segmentation_model(&models), voice_model(&models));
-                let found = find_and_save(&store, &ffmpeg(), &stt, &voices, &SystemClock, &models, p.clone(), &hints, &mut |step, n| {
+                let found = find_and_save(&store, &ffmpeg(), &stt, &voices, &SystemClock, &mut OsRandom, &models, p.clone(), &hints, &mut |step, n| {
                     if last != Some((step, n)) {
                         last = Some((step, n));
-                        let _ = app.emit("project", ProjectDto::new(&finding, Some(n)).with_step(step_name(step)));
+                        let _ = app.emit("project", ProjectDto::new(&finding, Some(bar.percent(step.into(), n))).with_step(step_name(step)));
                     }
                     go_on()
                 });
                 match found {
-                    Ok(p) => p,
+                    Ok(p) => {
+                        // The voices are split and saved in the project right away (Jakub, 20 Dec 17:36). Export
+                        // does it if this fails, or once the voice split files are downloaded.
+                        if !hints.skip && go_on() {
+                            let mut last = None;
+                            let _ = export::prepare_voices(&store, &models, &p.id, &mut |stage, n| {
+                                if last != Some((stage, n)) {
+                                    last = Some((stage, n));
+                                    let step = match stage {
+                                        letsdubit_core::original::Stage::Split => "split",
+                                        letsdubit_core::original::Stage::Takes => "takes",
+                                    };
+                                    let _ = app.emit("project", ProjectDto::new(&finding, Some(bar.percent(stage.into(), n))).with_step(step));
+                                }
+                            });
+                        }
+                        p
+                    }
                     Err(e) => {
                         error = Some(detect_message(e));
                         Project { state: ProjectState::Unfinished, ..p }
@@ -765,7 +932,7 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
             Err(_) => Project { state: ProjectState::Unfinished, ..row.clone() },
         };
         importing.lock().unwrap().retain(|id| *id != row.id);
-        let mut done = ProjectDto::new(&p, None).with_error(error);
+        let mut done = ProjectDto::new(&p, None).with_error(error).with_size(letsdubit_project_folder::folder_size(&store.folder_of(&p.id)));
         if p.state == ProjectState::Ready {
             if let Ok(s) = store.load_script(&p.id) {
                 done = done.with_counts(&s);
@@ -876,17 +1043,22 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
     let copying = Project { state: ProjectState::Copying, ..p.clone() };
     state.importing.lock().unwrap().push(id.clone());
     let importing = state.importing.clone();
+    let models = state.models();
     let parts: Vec<(u64, u64)> = parts.into_iter().map(|[a, b]| (a, b)).collect();
     let row = ProjectDto::new(&copying, Some(0));
     std::thread::spawn(move || {
         let mut last = None;
+        // Not while the old sound's voices are being saved: they'd outlive the cut.
+        let busy = export::voices_busy();
         let done = recut(&store, &ffmpeg(), &SystemClock, &id, &parts, &mut |n| {
             if last != Some(n) {
                 last = Some(n);
                 let _ = app.emit("project", ProjectDto::new(&copying, Some(n)));
             }
         });
+        drop(busy);
         importing.lock().unwrap().retain(|r| *r != id);
+        let cut = done.is_ok();
         let (p, error) = match done {
             Ok(p) => (p, None),
             Err(e) => (p, Some(match e {
@@ -898,11 +1070,15 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
                 RecutError::Io(e) => format!("Can't cut the video: {e}"),
             })),
         };
-        let mut out = ProjectDto::new(&p, None).with_error(error);
+        let mut out = ProjectDto::new(&p, None).with_error(error).with_size(letsdubit_project_folder::folder_size(&store.folder_of(&p.id)));
         if let Ok(s) = store.load_script(&p.id) {
             out = out.with_counts(&s);
         }
         let _ = app.emit("project", out);
+        // The cut video's voices are split and saved again (DUB-56).
+        if cut {
+            export::queue_voices(app.clone(), store, models, id);
+        }
     });
     Ok(row)
 }
@@ -957,7 +1133,10 @@ fn project_rename(state: State<AppState>, id: String, name: String) -> Result<Pr
         return Err("Rename it once the playback copy is made".into());
     }
     match rename_project(&state.store(), &SystemClock, &id, &name) {
-        Ok(p) => Ok(ProjectDto::new(&list_projects(&state.store(), &running).ok().and_then(|l| l.into_iter().find(|x| x.id == p.id)).unwrap_or(p), None)),
+        Ok(p) => {
+            let bytes = letsdubit_project_folder::folder_size(&state.store().folder_of(&p.id));
+            Ok(ProjectDto::new(&list_projects(&state.store(), &running).ok().and_then(|l| l.into_iter().find(|x| x.id == p.id)).unwrap_or(p), None).with_size(bytes))
+        }
         Err(RenameError::Name(e)) => Err(name_message(e).into()),
         Err(RenameError::Gone) => Err("That project is gone".into()),
         Err(RenameError::Io(e)) => Err(format!("Can't rename the project: {e}")),
@@ -1030,65 +1209,34 @@ async fn projects_move_folder(app: AppHandle, state: State<'_, AppState>, path: 
 }
 
 #[derive(serde::Serialize)]
-struct SpeechModelInfoDto {
-    id: String,
-    name: String,
-    about: String,
-    bytes: u64,
+struct SpeechModelDto {
+    /// Every model file is here.
     ready: bool,
-    own: bool,
+    /// The size of all of them.
+    bytes: u64,
+    /// What is left to download.
+    left: u64,
+    /// The files not here yet, by their path in the models folder.
+    missing: Vec<&'static str>,
 }
 
-#[derive(serde::Serialize)]
-struct SpeechModelDto {
-    /// The chosen model and the voice files are here.
-    ready: bool,
-    /// What is left to download, or the whole model once it's here.
-    bytes: u64,
-    chosen: Option<String>,
-    models: Vec<SpeechModelInfoDto>,
+/// How far one model file's download is, and all of them together (0–100).
+#[derive(serde::Serialize, Clone)]
+struct ModelProgress {
+    path: String,
+    percent: u8,
+    all: u8,
 }
 
 #[tauri::command]
 fn speech_model(state: State<AppState>) -> SpeechModelDto {
     let dir = state.models();
-    let left: u64 = missing(&dir).iter().map(|f| f.bytes).sum();
-    SpeechModelDto {
-        ready: ready(&dir),
-        bytes: if left == 0 { model_bytes(&dir) } else { left },
-        chosen: chosen(&dir),
-        // None picked yet: Settings and New project list them to pick from.
-        models: models(&dir)
-            .into_iter()
-            .map(|m| SpeechModelInfoDto { id: m.id, name: m.name, about: m.about, bytes: m.bytes, ready: m.ready, own: m.own })
-            .collect(),
-    }
-}
-
-/// Makes `id` the model new projects use (not while one downloads).
-#[tauri::command]
-fn speech_model_choose(state: State<AppState>, id: String) -> Result<(), String> {
-    if state.speech_downloading.load(Ordering::SeqCst) {
-        return Err("Stop the download first".into());
-    }
-    choose(&state.models(), &id).map_err(|e| e.to_string())
-}
-
-/// Copies a model file in and makes it the one in use.
-#[tauri::command]
-async fn speech_model_add(state: State<'_, AppState>, path: String) -> Result<(), String> {
-    if state.speech_downloading.load(Ordering::SeqCst) {
-        return Err("Stop the download first".into());
-    }
-    let dir = state.models();
-    tauri::async_runtime::spawn_blocking(move || add_own(&dir, std::path::Path::new(&path)).and_then(|id| choose(&dir, &id)))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+    let missing = missing(&dir);
+    SpeechModelDto { ready: ready(&dir), bytes: model_bytes(), left: missing.iter().map(|f| f.bytes).sum(), missing: missing.iter().map(|f| f.path).collect() }
 }
 
 #[tauri::command]
-async fn speech_model_download(state: State<'_, AppState>, progress: Channel<u8>) -> Result<(), String> {
+async fn speech_model_download(state: State<'_, AppState>, progress: Channel<ModelProgress>) -> Result<(), String> {
     let (dir, stop, running) = (state.models(), state.speech_stop.clone(), state.speech_downloading.clone());
     if running.swap(true, Ordering::SeqCst) {
         return Err("The model is already downloading".into());
@@ -1096,8 +1244,18 @@ async fn speech_model_download(state: State<'_, AppState>, progress: Channel<u8>
     stop.store(false, Ordering::Relaxed);
     let done = tauri::async_runtime::spawn_blocking(move || {
         std::fs::create_dir_all(&dir)?;
-        download_model(&Http, &dir, &mut |n| {
-            let _ = progress.send(n);
+        let todo = missing(&dir);
+        let total = todo.iter().map(|f| f.bytes).sum::<u64>().max(1);
+        // How many bytes of each file are here; a message goes out when a file's percent moves.
+        let got: Mutex<std::collections::HashMap<String, u64>> = Mutex::default();
+        download_model(&Http, &dir, &|path, done| {
+            let size = todo.iter().find(|f| f.path == path).map_or(1, |f| f.bytes);
+            let mut got = got.lock().unwrap();
+            let before = got.insert(path.into(), done).unwrap_or(0);
+            if done == 0 || before * 100 / size != done * 100 / size {
+                let all = got.values().sum::<u64>() * 100 / total;
+                let _ = progress.send(ModelProgress { path: path.into(), percent: (done * 100 / size) as u8, all: all as u8 });
+            }
             !stop.load(Ordering::Relaxed)
         })
     })
@@ -1119,14 +1277,14 @@ fn step_name(s: Step) -> &'static str {
 
 /// Removes the downloaded model, unless it's downloading or a project is being made.
 #[tauri::command]
-fn speech_model_remove(state: State<AppState>, id: String) -> Result<(), String> {
+fn speech_model_remove(state: State<AppState>) -> Result<(), String> {
     if state.speech_downloading.load(Ordering::SeqCst) {
         return Err("Stop the download first".into());
     }
     if !state.importing.lock().unwrap().is_empty() {
         return Err("Wait until the projects being made are ready".into());
     }
-    remove_model(&state.models(), &id).map_err(|e| format!("Can't remove the model: {e}"))
+    remove_model(&state.models()).map_err(|e| format!("Can't remove the models: {e}"))
 }
 
 #[tauri::command]
@@ -1190,7 +1348,7 @@ fn main() {
             let cast_of = party_cast.clone();
             let (host, lobby) = spawn(app.handle(), idle_host, "lobby", move |s: &Host| {
                 let v = s.view();
-                *cast_of.lock().unwrap() = v.cast.iter().map(|c| (c.character.id.clone(), c.part.clone())).collect();
+                *cast_of.lock().unwrap() = v.cast.iter().map(|c| (c.character.id, c.part.clone())).collect();
                 let w = s.wanted();
                 if !w.is_empty() {
                     let _ = clip_jobs.lock().unwrap().send(w);
@@ -1226,6 +1384,9 @@ fn main() {
             });
             std::thread::spawn(move || clip_maker(clip_rx, maker, roots, party_project));
             app.manage(local_server::LocalServer::new(data.clone(), local_server::web_dir(app)));
+            // A .dubit file opened from the file manager (DUB-52) starts the app with its path.
+            app.manage(project_files::Opened::default());
+            project_files::open(app.handle(), project_files::project_files_in(std::env::args().skip(1)));
             Ok(())
         })
         .plugin(tauri_plugin_dialog::init())
@@ -1251,6 +1412,9 @@ fn main() {
             export::export_show,
             export::export_preview,
             export::videos_list,
+            export::library_folder,
+            export::library_set_folder,
+            export::library_move_folder,
             export::videos_remove,
             export::videos_rename,
             export::player_result,
@@ -1261,16 +1425,24 @@ fn main() {
             player_join,
             player_leave,
             player_mic,
+            player_want_project,
             player_in_lobby,
             player_view,
-            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, projects_folder, projects_set_folder, projects_move_folder,
-            speech_model, speech_model_download, speech_model_remove, speech_model_choose, speech_model_add, speech_stop, project_stop,
-            takes_list, takes_clear, take_save, take_keep, take_move, take_later, take_path, take_waveform, host_end_recording
+            project_files::host_project_offer, project_files::player_project_save,
+            project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
+            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_upgrade, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
+            speech_model, speech_model_download, speech_model_remove, speech_stop, project_stop,
+            takes_list, takes_clear, take_save, take_keep, take_move, take_later, take_normalize, take_path, take_waveform, host_end_recording, host_cancel_game
         ])
         .build(tauri::generate_context!())
         .expect("failed to start Let's dub it!");
 
     app.run(|app, event| {
+        // macOS hands a .dubit file opened from Finder to the app as an event (DUB-52).
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Opened { urls } = &event {
+            project_files::open(app, urls.iter().filter_map(|u| u.to_file_path().ok()).map(|p| p.display().to_string()).collect());
+        }
         if let RunEvent::Exit = event {
             // Closing the app ends the party or leaves it: tell the relay, but never hang on it.
             let state = app.state::<AppState>();
@@ -1294,5 +1466,27 @@ mod tests {
         save_folder(&data, "D:\\Dubs").unwrap();
         assert_eq!(std::fs::read_to_string(data.join("projects-folder.txt")).unwrap(), "D:\\Dubs");
         let _ = std::fs::remove_dir_all(data.parent().unwrap());
+    }
+
+    /// Jakub, 20 Dec: Progress said 6 / 7 while the player's Record had all 7 kept. A player's take is saved on the
+    /// party's thread while the host saves their own on another; both rewrite the takes file, so they take turns.
+    #[test]
+    fn a_players_take_waits_while_the_host_changes_the_takes() {
+        let root = std::env::temp_dir().join(format!("letsdubit-takes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let store = ProjectFolder::new(root.clone());
+        std::fs::create_dir_all(store.folder_of("p")).unwrap();
+        let line = |id: &str| letsdubit_core::script::Line { id: Id::read(id), character: Some(Id::read("c")), start_ms: 0, end_ms: 1000, text: id.into() };
+        store.save_script("p", &Script { characters: vec![], lines: vec![line("h"), line("p")] }).unwrap();
+        let sink = PartyTakes { root: Arc::new(Mutex::new(root.clone())), project: Arc::new(Mutex::new(Some("p".into()))) };
+        let wav = letsdubit_core::wav::encode_mono16(&[0.0; 480], 48_000);
+        let held = takes_lock();
+        let player = std::thread::spawn(move || letsdubit_core::ports::TakeSink::take(&sink, &Id::read("p"), 0, &wav, false).unwrap());
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(!player.is_finished(), "the player's take waits for the host's change");
+        drop(held);
+        player.join().unwrap();
+        assert_eq!(kept_lines(&store, "p"), vec![Id::read("p")]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

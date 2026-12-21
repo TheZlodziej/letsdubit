@@ -4,11 +4,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
-import { edited, length } from "../../client/ui/src/features/projects/format";
-import { desktop, FakeMic, FakeTakes } from "./fakes/platform";
+import { dateTime, length } from "../../client/ui/src/features/projects/format";
+import { desktop, FakeMic, FakeSpeech, FakeTakes } from "./fakes/platform";
 import type { Project } from "../../client/ui/src/ports";
 import { choose, optionsOf } from "./fakes/select";
 import { card } from "./fakes/play";
+import { order } from "./fakes/menu";
 
 const NOW = new Date(2026, 11, 14, 15, 0).getTime();
 
@@ -37,9 +38,9 @@ describe("Projects tab (DUB-6)", () => {
     await newProject();
     expect(await screen.findByText("space-pirates-ep4")).toBeTruthy();
     expect(d.projects.created).toEqual(["C:\\videos\\space-pirates-ep4.mkv"]);
-    expect(within(row("space-pirates-ep4")).getByText("Making playback copy")).toBeTruthy();
+    expect(within(row("space-pirates-ep4")).getByText("Copying files…")).toBeTruthy();
     act(() => void d.projects.update("p1", { percent: 62 }));
-    expect(within(row("space-pirates-ep4")).getByRole("progressbar", { name: "Making playback copy" }).getAttribute("value")).toBe("62");
+    expect(within(row("space-pirates-ep4")).getByRole("progressbar", { name: "Copying files…" }).getAttribute("value")).toBe("62");
     expect(within(row("space-pirates-ep4")).getByText("62%")).toBeTruthy();
     expect(screen.queryByText("No projects yet")).toBeNull();
   });
@@ -48,10 +49,12 @@ describe("Projects tab (DUB-6)", () => {
     const d = await projects();
     await newProject();
     await screen.findByText("space-pirates-ep4");
-    act(() => void d.projects.update("p1", { state: "ready", percent: null, lengthMs: 1_325_000, editedMs: Date.now() }));
+    const at = Date.now();
+    act(() => void d.projects.update("p1", { state: "ready", percent: null, lengthMs: 1_325_000, editedMs: at }));
     const r = row("space-pirates-ep4");
     expect(within(r).getByText("22:05")).toBeTruthy();
-    expect(within(r).getByText("Just now")).toBeTruthy();
+    // The date as Dubbed videos shows it (DUB-51).
+    expect(within(r).getByText(dateTime(at))).toBeTruthy();
     expect(within(r).getByRole("button", { name: "Edit space-pirates-ep4" })).toBeTruthy();
     fireEvent.contextMenu(r);
     fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
@@ -106,7 +109,7 @@ describe("Projects tab (DUB-6)", () => {
     expect(within(r).getByText("Unfinished: try again")).toBeTruthy();
     fireEvent.click(within(r).getByRole("button", { name: "Try again cut" }));
     await waitFor(() => expect(d.projects.retried).toEqual(["a"]));
-    expect(await within(r).findByText("Making playback copy")).toBeTruthy();
+    expect(await within(r).findByText("Copying files…")).toBeTruthy();
   });
 
   it("Choose video opens one picker at a time (Jakub's build stacked seven)", async () => {
@@ -228,17 +231,20 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
     expect(d.projects.rows[0].name).toBe("Pilot");
   });
 
-  it("\"context menu for every project\": right-click and More list Edit, Host party, Rename, Reveal in File Explorer and Delete", async () => {
+  it("\"context menu for every project\": right-click and More list Edit, Rename, Host party, Reveal in File Explorer, a divider, then Delete", async () => {
     const d = await withRows(ready("a", "Space Pirates"), { ...ready("b", "Cut copy", 1000), state: "unfinished", lengthMs: null });
     fireEvent.contextMenu(row("Space Pirates"), { clientX: 300, clientY: 200 });
     const menu = screen.getByRole("menu", { name: "Space Pirates actions" });
-    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Edit", "Host party", "Rename", "Reveal in File Explorer", "Delete"]);
+    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Edit", "Rename", "Host party", "Export project", "Reveal in File Explorer", "Delete"]);
+    // Jakub, 20 Dec 21:05: "Delete should always be last after splitter".
+    expect(order(menu)).toEqual(["Edit", "Rename", "Host party", "Export project", "Reveal in File Explorer", "|", "Delete"]);
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Reveal in File Explorer" }));
     await waitFor(() => expect(d.projects.revealed).toEqual(["a"]));
     expect(screen.queryByRole("menu")).toBeNull();
 
     fireEvent.click(within(row("Cut copy")).getByRole("button", { name: "More for Cut copy" }));
-    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Try again", "Rename", "Reveal in File Explorer", "Delete"]);
+    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename", "Try again", "Reveal in File Explorer", "Delete"]);
+    expect(order(screen.getByRole("menu"))).toEqual(["Rename", "Try again", "Reveal in File Explorer", "|", "Delete"]);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
 
@@ -383,13 +389,9 @@ describe("formats", () => {
   it("length", () => {
     expect([length(0), length(192_000), length(1_325_000), length(3_725_000), length(null)]).toEqual(["0:00", "3:12", "22:05", "1:02:05", ""]);
   });
-  it("edited", () => {
-    expect(edited(NOW - 10_000, NOW)).toBe("Just now");
-    expect(edited(NOW - 5 * 60_000, NOW)).toBe("5 min ago");
-    expect(edited(NOW - 3 * 3_600_000, NOW)).toBe("Today");
-    expect(edited(NOW - 86_400_000, NOW)).toBe("Yesterday");
-    expect(edited(new Date(2026, 11, 2, 9).getTime(), NOW)).toBe("Dec 2");
-    expect(edited(new Date(2025, 10, 28, 9).getTime(), NOW)).toBe("Nov 28, 2025");
+  it("edited: the same date and time as Dubbed videos (DUB-51)", () => {
+    expect(dateTime(NOW - 10_000)).toBe("14 Dec 2026, 14:59");
+    expect(dateTime(new Date(2025, 10, 28, 9, 5).getTime())).toBe("28 Nov 2025, 09:05");
   });
   it("the progress bar uses the primary colour", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
@@ -434,7 +436,7 @@ describe("Projects feedback, round 4 (Jakub, 14 Dec)", () => {
     act(() => void d.projects.update("p1", { percent: 30 }));
     const r = row("space-pirates-ep4");
     expect(r.querySelector(".thumb-box[data-loading] .thumb-spin")).toBeTruthy();
-    expect(within(r).getByText("Making playback copy")).toBeTruthy();
+    expect(within(r).getByText("Copying files…")).toBeTruthy();
     const bar = r.querySelector("progress")!.parentElement!;
     expect(bar.firstElementChild?.textContent).toBe("30%");
     act(() => void d.projects.update("p1", { state: "ready", percent: null, lengthMs: 1_325_000 }));
@@ -461,7 +463,7 @@ describe("Projects feedback, round 4 (Jakub, 14 Dec)", () => {
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("button", { name: "New project" }));
     const dialog = screen.getByRole("dialog", { name: "New project" });
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Download Whisper Large v3 Turbo" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Download models" }));
     act(() => d.speech.step(28));
     const bar = within(dialog).getByRole("progressbar").parentElement!;
     expect(bar.firstElementChild?.textContent).toBe("28%");
@@ -529,53 +531,128 @@ describe("Settings: the model (Jakub, 16 Dec)", () => {
     const d = desktop();
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    const box = (await screen.findByRole("button", { name: "Remove Whisper Large v3 Turbo" })).closest("[data-speech-model]") as HTMLElement;
-    fireEvent.click(within(box).getByRole("button", { name: "Remove Whisper Large v3 Turbo" }));
-    const ask = screen.getByRole("alertdialog", { name: "Remove Whisper Large v3 Turbo?" });
-    expect(ask.textContent).toContain("New projects can't find their lines until you download it again or pick another model.");
-    fireEvent.click(within(ask).getByRole("button", { name: "Remove model" }));
-    expect(await within(box).findByRole("button", { name: "Download Whisper Large v3 Turbo" })).toBeTruthy();
-    expect(d.speech.removed).toEqual(["large-v3-turbo"]);
+    const box = (await screen.findByRole("button", { name: "Remove models" })).closest("[data-speech-model]") as HTMLElement;
+    fireEvent.click(within(box).getByRole("button", { name: "Remove models" }));
+    const ask = screen.getByRole("alertdialog", { name: "Remove the models?" });
+    expect(ask.textContent).toContain("It frees 910 MB. New projects can't be made until you download them again.");
+    fireEvent.click(within(ask).getByRole("button", { name: "Remove models" }));
+    expect(await within(box).findByRole("button", { name: "Download models" })).toBeTruthy();
+    expect(d.speech.removed).toBe(1);
   });
 });
 
-describe("Settings: choosing the model (Jakub, 16 Dec)", () => {
-  async function settings() {
+// Was "Settings: choosing the model" (Jakub, 16 Dec: several models with a short description, and your own file).
+// Changed by Jakub, 20 Dec 18:12: "I think we should allow only the largest model tbh. The other ones makes no sense
+// (we just press download and it should download all of them from our repo)".
+describe("Settings: the models (Jakub, 20 Dec)", () => {
+  async function settings(ready = true) {
     const d = desktop();
+    d.speech.ready = ready;
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    const group = await screen.findByRole("radiogroup", { name: "Lines recognition model" });
+    const group = await screen.findByRole("region", { name: "Models" });
+    await within(group).findByText("Whisper Large v3 Turbo");
     return { d, group };
   }
 
-  it("\"multiple model choices with short description\" and \"no model name in settings (keep the size but name is important)\"", async () => {
+  // Jakub, 20 Dec 18:35: "only 2 models are mentioned but you said there were 5. Can you mention all of them then?"
+  // 20:09, on a screenshot with "Lines recognition" and "Voice split" struck out: "apply this changes".
+  it("names all five models in one list with no headings between, each with its size and what it does, and the size of all", async () => {
     const { group } = await settings();
-    const rows = [...group.querySelectorAll("[data-model]")] as HTMLElement[];
-    expect(rows.map((r) => r.querySelector(".model-name")!.textContent)).toEqual(["Whisper Large v3 Turbo574 MB", "Whisper Small190 MB", "Whisper Base60 MB"]);
-    expect(rows.every((r) => (r.querySelector(".model-text > .lbl")?.textContent ?? "").length > 20)).toBe(true);
-    expect(within(group).getByRole("radio", { name: /Whisper Large v3 Turbo/ }).getAttribute("aria-checked")).toBe("true");
+    const rows = [...group.querySelectorAll(".models > *")] as HTMLElement[];
+    expect(rows.map((r) => r.querySelector(".model-name")?.textContent ?? `# ${r.textContent}`)).toEqual([
+      // 20:11: "sort the models from largest to smallest (memory usage)".
+      "Whisper Large v3 Turbo574 MB", "MossFormer2232 MB", "UVR MDX-Net67 MB", "CAM++30 MB", "Pyannote Segmentation 3.07 MB",
+      "All models are ready",
+    ]);
+    expect(within(group).queryByText("Lines recognition")).toBeNull();
+    expect(within(group).queryByText("Voice split")).toBeNull();
+    expect(rows.at(-1)!.textContent).toContain("910 MB");
+    expect([...group.querySelectorAll("[data-file]")].every((r) => (r.querySelector(".model-text > .lbl")?.textContent ?? "").length > 20)).toBe(true);
   });
 
-  it("\"no model selection in settings (from available? add new?)\": picking one uses it, and Download on another downloads and uses it", async () => {
-    const { d, group } = await settings();
-    fireEvent.click(within(group).getByRole("radio", { name: /Whisper Base/ }));
-    await waitFor(() => expect(within(group).getByRole("radio", { name: /Whisper Base/ }).getAttribute("aria-checked")).toBe("true"));
-    expect(d.speech.chose).toEqual(["base"]);
-    fireEvent.click(within(group).getByRole("button", { name: "Download Whisper Small" }));
+  it("the sizes shown are the files' own, and add up to the download", async () => {
+    const core = readFileSync(resolve(__dirname, "../../client/core/src/speech.rs"), "utf8");
+    const bytes = [...core.matchAll(/^        bytes: ([\d_]+),/gm)].map((m) => Number(m[1].replaceAll("_", "")));
+    const { MODELS } = await import("../../client/ui/src/features/speech/SpeechModel");
+    const shown = MODELS.map(([, , b]) => b);
+    expect(shown).toEqual([...bytes].sort((a, b) => b - a));
+    expect(new FakeSpeech().bytes).toBe(shown.reduce((a, b) => a + b, 0));
+  });
+
+  it("says Downloading while it downloads, not Not downloaded", async () => {
+    const { d, group } = await settings(false);
+    fireEvent.click(within(group).getByRole("button", { name: "Download models" }));
+    await waitFor(() => expect(d.speech.running()).toBeTruthy());
+    expect(within(group).getByText("Downloading models")).toBeTruthy();
+    expect(within(group).queryByText("No models yet")).toBeNull();
+    expect(within(group).queryByText("Not downloaded")).toBeNull();
+  });
+
+  it("only the largest lines model: nothing to choose from and no file to add", async () => {
+    const { group } = await settings();
+    expect(within(group).queryByRole("radio")).toBeNull();
+    expect(group.textContent).not.toMatch(/Whisper Small|Whisper Base/);
+    expect(screen.queryByRole("button", { name: "Add a model file" })).toBeNull();
+  });
+
+  it("one Download gets all of them, and says how much is left", async () => {
+    const { d, group } = await settings(false);
+    expect(within(group).getByText("No models yet")).toBeTruthy();
+    expect(within(group).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Download models"]);
+    fireEvent.click(within(group).getByRole("button", { name: "Download models" }));
     await waitFor(() => expect(d.speech.downloads).toBe(1));
-    expect(d.speech.chose).toEqual(["base", "small"]);
     await act(async () => d.speech.finish());
-    expect(await within(group).findByRole("button", { name: "Remove Whisper Small" })).toBeTruthy();
+    expect(await within(group).findByRole("button", { name: "Remove models" })).toBeTruthy();
   });
 
-  it("\"option to load your own\": Add a model file adds it to the list, in use", async () => {
-    const { d } = await settings();
-    d.speech.ownFile = "whisper-polish";
-    fireEvent.click(screen.getByRole("button", { name: "Add a model file" }));
-    const own = await screen.findByRole("radio", { name: /whisper-polish/ });
-    expect(own.getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Remove whisper-polish" }));
-    expect(screen.getByRole("alertdialog").textContent).toContain("You can add the file again later.");
+  it("shows the list alone, with no line above it about what the models are for", async () => {
+    const { group } = await settings(false);
+    // Jakub, 20 Dec 20:06, on "Required to create your own projects. ...": "remove this thing too". The wizard keeps it.
+    expect(within(group).queryByText(/Required to create your own projects/)).toBeNull();
+    // Jakub, 20 Dec 18:36: "Remove the "Needed to make your ..." label".
+    expect(within(group).queryByText(/Needed to make your/)).toBeNull();
+  });
+
+  // Jakub, 20 Dec 18:36: "show which one is ready".
+  const pills = (group: HTMLElement) => [...group.querySelectorAll("[data-file]")].map((r) => [r.getAttribute("data-file"), r.querySelector(".pill")!.textContent, r.querySelector(".pill")!.getAttribute("data-state")]);
+  // 20:15: "the downloading label in models updates all of them at once. I thought it would update it live (either
+  // percentage of each or update to ready once it downloads".
+  // 20:19: "why arent they downloading asynchronously???"
+  it("each model says whether it's Ready or Not downloaded, and while downloading its own percent, then Ready, each on its own", async () => {
+    const d = desktop();
+    d.speech.none();
+    // The lines models are here from before; the voice split isn't.
+    d.speech.missing = ["UVR-MDX-NET-Voc_FT.onnx", "mossformer2_ss_16k.onnx"];
+    d.speech.left = 262_200_482;
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    const group = await screen.findByRole("region", { name: "Models" });
+    await within(group).findByText("Some models are missing");
+    expect(pills(group)).toEqual([
+      ["Whisper Large v3 Turbo", "Ready", "ready"], ["MossFormer2", "Not downloaded", "none"], ["UVR MDX-Net", "Not downloaded", "none"],
+      ["CAM++", "Ready", "ready"], ["Pyannote Segmentation 3.0", "Ready", "ready"],
+    ]);
+    fireEvent.click(within(group).getByRole("button", { name: "Download models" }));
+    await waitFor(() => expect(pills(group).map((p) => p[1])).toEqual(["Ready", "0%", "0%", "Ready", "Ready"]));
+    // Both are on their way at once, each at its own percent.
+    await act(async () => d.speech.step(12, { "mossformer2_ss_16k.onnx": 8, "UVR-MDX-NET-Voc_FT.onnx": 44 }));
+    await waitFor(() => expect(pills(group)).toEqual([
+      ["Whisper Large v3 Turbo", "Ready", "ready"], ["MossFormer2", "8%", "downloading"], ["UVR MDX-Net", "44%", "downloading"],
+      ["CAM++", "Ready", "ready"], ["Pyannote Segmentation 3.0", "Ready", "ready"],
+    ]));
+    // The small file is whole: it's Ready while the other is still on its way.
+    d.speech.missing = ["mossformer2_ss_16k.onnx"];
+    await act(async () => d.speech.step(50, { "mossformer2_ss_16k.onnx": 43, "UVR-MDX-NET-Voc_FT.onnx": 100 }));
+    await waitFor(() => expect(pills(group).map((p) => p[1])).toEqual(["Ready", "43%", "Ready", "Ready", "Ready"]));
+    await act(async () => d.speech.finish());
+    await waitFor(() => expect(pills(group).map((p) => p[1])).toEqual(["Ready", "Ready", "Ready", "Ready", "Ready"]));
+  });
+
+  it("the pills are coloured from the tokens", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.pill\[data-state="ready"\]\{color:var\(--ok\);background:var\(--ok-bg\)\}/);
+    expect(css).toMatch(/\.pill\[data-state="downloading"\]\{color:var\(--primary\);background:var\(--primary-tint\)\}/);
   });
 });
 
@@ -587,9 +664,10 @@ describe("A project being worked on keeps its buttons in line (DUB-29)", () => {
     act(() => void d.projects.update("p1", { state: "finding", step: "words", percent: 33, lengthMs: 247_000 }));
     const r = await waitFor(() => { const x = row("space-pirates-ep4"); expect(x.querySelector("[data-percent]")).toBeTruthy(); return x; });
     const cells = [...r.children] as HTMLElement[];
-    expect(cells).toHaveLength(5);
-    expect(cells[4].style.gridColumn).toBe("5 / 7");
-    expect(cells[4].querySelector("[data-percent]")!.parentElement!.style.minWidth).toMatch(/^0(px)?$/);
+    // Size came before Edited in DUB-51, so the progress is one column further on.
+    expect(cells).toHaveLength(6);
+    expect(cells[5].style.gridColumn).toBe("6 / 8");
+    expect(cells[5].querySelector("[data-percent]")!.parentElement!.style.minWidth).toMatch(/^0(px)?$/);
   });
 
   it("the row's buttons never squeeze", () => {
@@ -624,7 +702,7 @@ describe("Stopping, and a steady progress bar (DUB-29)", () => {
     const d = await projects();
     await newProject();
     const slots = () => {
-      const cell = row("space-pirates-ep4").children[4] as HTMLElement;
+      const cell = row("space-pirates-ep4").children[5] as HTMLElement;
       return [...cell.children].map((c) => c.getAttribute("aria-label")?.split(" ")[0] ?? (c.querySelector("progress") ? "bar" : c.getAttribute("data-slot")));
     };
     act(() => void d.projects.update("p1", { state: "copying", step: null, percent: 10, lengthMs: 247_000 }));
@@ -665,9 +743,9 @@ describe("The Projects table's columns (DUB-29)", () => {
     await projects();
     await newProject();
     await screen.findByText("space-pirates-ep4");
-    const align = (cells: Element[]) => cells.slice(0, 5).map((c) => (c.classList.contains("c-num") ? "right" : c.classList.contains("c-mid") ? "center" : "left"));
-    expect(align([...head().children])).toEqual(["left", "right", "right", "center", "center"]);
+    const align = (cells: Element[]) => cells.slice(0, 6).map((c) => (c.classList.contains("c-num") ? "right" : c.classList.contains("c-mid") ? "center" : "left"));
+    expect(align([...head().children])).toEqual(["left", "right", "right", "center", "right", "center"]);
     // The row is still copying, so its progress takes the Edited column (table-alignment.test.tsx checks a ready row).
-    expect(align([...row("space-pirates-ep4").children]).slice(0, 4)).toEqual(["left", "right", "right", "center"]);
+    expect(align([...row("space-pirates-ep4").children]).slice(0, 5)).toEqual(["left", "right", "right", "center", "right"]);
   });
 });

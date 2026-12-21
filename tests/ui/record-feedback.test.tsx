@@ -210,9 +210,9 @@ describe("Subtitle and waveform (Jakub, 17 Dec 01:17)", () => {
     fireEvent.click(items()[1]);
     fireEvent.click(button(/^Record/));
     tick(7); tick(10);
-    act(() => s.mic.level!(0.8));
+    act(() => s.mic.level!(0.8, 0.8));
     tick(10.2);
-    act(() => s.mic.level!(0.2));
+    act(() => s.mic.level!(0.2, 0.2));
     tick(10.4);
     // DUB-29 (Jakub, 17 Dec 03:51): bars like Original's, at rest until recorded; their height follows the mic.
     const hs = [...document.querySelectorAll('[data-track="take"] [data-live] > span')].map((b) => (b as HTMLElement).style.height);
@@ -224,7 +224,7 @@ describe("Subtitle and waveform (Jakub, 17 Dec 01:17)", () => {
     fireEvent.click(items()[1]);
     fireEvent.click(button(/^Retake/));
     tick(7); tick(10);
-    act(() => s.mic.level!(0.5));
+    act(() => s.mic.level!(0.5, 0.5));
     tick(10.2);
     expect([...document.querySelectorAll('[data-track="take"] [data-live] > span')].some((b) => parseFloat((b as HTMLElement).style.height) > 2)).toBe(true);
   });
@@ -283,7 +283,7 @@ describe("Leaving Record (DUB-26)", () => {
     await screen.findByRole("heading", { level: 1, name: "Projects" });
   });
 
-  it("hosting: leaving the recording asks, then ends it for everyone", async () => {
+  it("hosting: leaving the recording asks, then cancels the game for everyone", async () => {
     const d = hostingDesktop(JAKUB, "online");
     d.projects.rows = [PILOT];
     d.projects.scripts.p = SCRIPT;
@@ -300,10 +300,12 @@ describe("Leaving Record (DUB-26)", () => {
     fireEvent.click(go);
     await screen.findByRole("row", { name: /Vela/ });
     fireEvent.click(screen.getByRole("link", { name: "Projects" }));
-    const ask = screen.getByRole("alertdialog", { name: "End the recording?" });
-    expect(ask.textContent).toContain("Recording ends for everyone in the party.");
-    fireEvent.click(within(ask).getByRole("button", { name: "End the recording" }));
-    await waitFor(() => expect(d.host.recordingEnds).toBe(1));
+    // DUB-62: it's a cancel, not an end; the players go back to the lobby, not to Result.
+    const ask = screen.getByRole("alertdialog", { name: "Cancel the game?" });
+    expect(ask.textContent).toContain("The takes so far are lost, and Ola go back to the lobby.");
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel the game" }));
+    await waitFor(() => expect(d.host.cancels).toBe(1));
+    expect(d.host.recordingEnds).toBe(0);
     await screen.findByRole("heading", { level: 1, name: "Projects" });
   });
 

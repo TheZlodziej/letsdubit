@@ -279,54 +279,19 @@ impl Media for Ffmpeg {
     }
 
     fn mix(&self, video: &Path, takes: &[(PathBuf, u64)], ducks: &[(u64, u64, f32)], out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
-        // The takes are read inside the filter (amovie), named relative to their
-        // folder, so neither the command line nor the filter needs long paths.
-        let folder = takes.first().and_then(|(p, _)| p.parent()).map(Path::to_path_buf).unwrap_or_default();
-        if takes.iter().any(|(p, _)| p.parent() != Some(folder.as_path())) {
-            return Err(io::Error::other("the takes must be in one folder"));
-        }
-        let mut graph = String::from("[0:a]");
-        graph.push_str(&under_takes(ducks));
-        graph.push_str("[bg];\n");
-        for (i, (path, at)) in takes.iter().enumerate() {
-            let name = path.file_name().map(|n| n.to_string_lossy().replace('\'', "")).unwrap_or_default();
-            graph.push_str(&format!("amovie='{name}',aformat=channel_layouts=stereo,adelay={at}:all=1[t{i}];\n"));
-        }
-        graph.push_str("[bg]");
-        for i in 0..takes.len() {
-            graph.push_str(&format!("[t{i}]"));
-        }
-        graph.push_str(&format!("amix=inputs={}:duration=first:normalize=0[a]\n", takes.len() + 1));
-        let script = out.with_extension("filter.txt");
-        std::fs::write(&script, graph)?;
-        let total = self.length_ms(video).unwrap_or(0).max(1);
-        let mut c = self.tool("ffmpeg");
-        if !folder.as_os_str().is_empty() {
-            c.current_dir(&folder);
-        }
-        let mut child = c
-            .args(["-y", "-v", "error", "-nostats", "-progress", "pipe:1", "-i"])
-            .arg(std::path::absolute(video)?)
-            .arg(self.knows().script())
-            .arg(std::path::absolute(&script)?)
-            .args(["-map", "0:v:0", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"])
-            .arg(std::path::absolute(out)?)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()?;
-        for line in BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
-            if let Some(us) = line.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<u64>().ok()) {
-                progress((us / 1000 * 100 / total).min(99) as u8);
-            }
-        }
-        let done = child.wait_with_output()?;
-        let _ = std::fs::remove_file(&script);
-        if done.status.success() {
-            progress(100);
-            Ok(())
-        } else {
-            Err(io::Error::other(format!("ffmpeg could not mix the video: {}", String::from_utf8_lossy(&done.stderr).trim())))
-        }
+        self.mixed(video, &[], &format!("[0:a]{}[bg0];\n", under_takes(ducks)), 1, takes, out, progress)
+    }
+
+    fn mix_split(&self, video: &Path, background: &Path, voices: &Path, cuts: &[(u64, u64)], takes: &[(PathBuf, u64)], out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+        self.mixed(video, &[background, voices], &split_bed(cuts), 2, takes, out, progress)
+    }
+
+    fn sound(&self, video: &Path, out: &Path) -> io::Result<()> {
+        self.wav(video, out, &["-map", "0:a:0", "-vn", "-ac", "2", "-ar", "44100", "-c:a", "pcm_s16le"])
+    }
+
+    fn speech_of(&self, sound: &Path, out: &Path) -> io::Result<()> {
+        self.wav(sound, out, SPEECH)
     }
 
     fn make_proxy(&self, video: &Path, out: &Path, parts: &[(u64, u64)], progress: &mut dyn FnMut(u8)) -> io::Result<()> {
@@ -418,16 +383,25 @@ impl Media for Ffmpeg {
     }
 
     fn speech(&self, video: &Path, out: &Path) -> io::Result<()> {
+        self.wav(video, out, SPEECH)
+    }
+}
+
+/// 16 kHz mono, for speech-to-text and telling voices apart.
+const SPEECH: &[&str] = &["-map", "0:a:0", "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"];
+
+/// The background whole and the voices silent in each of `cuts` (DUB-56). Both come out stereo: a mono voices file
+/// would otherwise play from one side.
+pub(crate) fn split_bed(cuts: &[(u64, u64)]) -> String {
+    let silent: Vec<(u64, u64, f32)> = cuts.iter().map(|&(a, b)| (a, b, f32::NEG_INFINITY)).collect();
+    format!("[1:a]aformat=channel_layouts=stereo[bg0];\n[2:a]aformat=channel_layouts=stereo,{}[bg1];\n", under_takes(&silent))
+}
+
+impl Ffmpeg {
+    /// The first sound of `from` as a WAV, written whole or not at all.
+    fn wav(&self, from: &Path, out: &Path, format: &[&str]) -> io::Result<()> {
         let tmp = out.with_extension("tmp.wav");
-        let status = self
-            .tool("ffmpeg")
-            .args(["-v", "error", "-y", "-i"])
-            .arg(video)
-            .args(["-map", "0:a:0", "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"])
-            .arg(&tmp)
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .output()?;
+        let status = self.tool("ffmpeg").args(["-v", "error", "-y", "-i"]).arg(from).args(format).arg(&tmp).stdout(Stdio::null()).stderr(Stdio::piped()).output()?;
         if !status.status.success() {
             let _ = std::fs::remove_file(&tmp);
             let why = String::from_utf8_lossy(&status.stderr);
@@ -435,6 +409,63 @@ impl Media for Ffmpeg {
             return Err(io::Error::other(why));
         }
         std::fs::rename(tmp, out)
+    }
+
+    /// The video's picture with `beds` sounds (`bed` names them `[bg0]`, `[bg1]`...; `more` are inputs 1, 2...) and
+    /// each take laid down at its time.
+    #[allow(clippy::too_many_arguments)]
+    fn mixed(&self, video: &Path, more: &[&Path], bed: &str, beds: usize, takes: &[(PathBuf, u64)], out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+        // The takes are read inside the filter (amovie), named relative to their
+        // folder, so neither the command line nor the filter needs long paths.
+        let folder = takes.first().and_then(|(p, _)| p.parent()).map(Path::to_path_buf).unwrap_or_default();
+        if takes.iter().any(|(p, _)| p.parent() != Some(folder.as_path())) {
+            return Err(io::Error::other("the takes must be in one folder"));
+        }
+        let mut graph = String::from(bed);
+        for (i, (path, at)) in takes.iter().enumerate() {
+            let name = path.file_name().map(|n| n.to_string_lossy().replace('\'', "")).unwrap_or_default();
+            graph.push_str(&format!("amovie='{name}',aformat=channel_layouts=stereo,adelay={at}:all=1[t{i}];\n"));
+        }
+        for i in 0..beds {
+            graph.push_str(&format!("[bg{i}]"));
+        }
+        for i in 0..takes.len() {
+            graph.push_str(&format!("[t{i}]"));
+        }
+        graph.push_str(&format!("amix=inputs={}:duration=first:normalize=0[a]\n", takes.len() + beds));
+        let script = out.with_extension("filter.txt");
+        std::fs::write(&script, graph)?;
+        let total = self.length_ms(video).unwrap_or(0).max(1);
+        let mut c = self.tool("ffmpeg");
+        if !folder.as_os_str().is_empty() {
+            c.current_dir(&folder);
+        }
+        c.args(["-y", "-v", "error", "-nostats", "-progress", "pipe:1", "-i"])
+            .arg(std::path::absolute(video)?);
+        for input in more {
+            c.arg("-i").arg(std::path::absolute(input)?);
+        }
+        let mut child = c
+            .arg(self.knows().script())
+            .arg(std::path::absolute(&script)?)
+            .args(["-map", "0:v:0", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"])
+            .arg(std::path::absolute(out)?)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        for line in BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
+            if let Some(us) = line.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<u64>().ok()) {
+                progress((us / 1000 * 100 / total).min(99) as u8);
+            }
+        }
+        let done = child.wait_with_output()?;
+        let _ = std::fs::remove_file(&script);
+        if done.status.success() {
+            progress(100);
+            Ok(())
+        } else {
+            Err(io::Error::other(format!("ffmpeg could not mix the video: {}", String::from_utf8_lossy(&done.stderr).trim())))
+        }
     }
 }
 
@@ -745,6 +776,75 @@ mod tests {
         ff.mix(&loud, &[(hush.clone(), 2_000)], &[(1_900, 3_100, f32::NEG_INFINITY)], &out, &mut |_| {}).unwrap();
         let inside = level(&ff, &out, 2_100, 2_900);
         assert!(inside < 0.0005, "silent: {inside}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_split_bed_is_the_background_whole_and_the_voices_silent_in_the_cuts() {
+        assert_eq!(
+            super::split_bed(&[(900, 3_100), (7_900, 9_100)]),
+            "[1:a]aformat=channel_layouts=stereo[bg0];\n[2:a]aformat=channel_layouts=stereo,volume=volume=0:enable='between(t,0.900,3.100)+between(t,7.900,9.100)'[bg1];\n"
+        );
+        assert_eq!(super::split_bed(&[]), "[1:a]aformat=channel_layouts=stereo[bg0];\n[2:a]aformat=channel_layouts=stereo,anull[bg1];\n");
+    }
+
+    /// DUB-56: the dubbed video is made from the split sound, not the video's own. Needs FFmpeg.
+    #[test]
+    fn the_split_mix_keeps_the_background_cuts_the_voices_and_lays_takes_down() {
+        let ff = Ffmpeg::new("");
+        if !ff.available() {
+            eprintln!("FFmpeg not found: skipped");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("letsdubit-ff-split-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let make = |args: &[&str], out: &Path| assert!(ff.tool("ffmpeg").args(["-y", "-v", "error"]).args(args).arg(out).status().unwrap().success());
+        let video = dir.join("loud.mp4");
+        make(&["-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=4", "-f", "lavfi", "-i", "sine=f=440:d=4", "-shortest", "-c:v", "libx264", "-c:a", "aac"], &video);
+        let silence = |out: &Path, layout: &str| make(&["-f", "lavfi", "-i", &format!("anullsrc=r=44100:cl={layout}"), "-t", "4", "-c:a", "pcm_s16le"], out);
+        let (quiet_bg, voices, quiet_voices, take) = (dir.join("quiet-bg.wav"), dir.join("voices.wav"), dir.join("quiet-voices.wav"), dir.join("take.wav"));
+        silence(&quiet_bg, "stereo");
+        silence(&quiet_voices, "mono");
+        make(&["-f", "lavfi", "-i", "sine=f=880:d=4", "-ac", "1", "-ar", "44100", "-c:a", "pcm_s16le"], &voices);
+        make(&["-f", "lavfi", "-i", "sine=f=660:d=1", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"], &take);
+
+        // The voices play, except in the cut. The video's own (loud) sound isn't used.
+        let out = dir.join("cut.mp4");
+        ff.mix_split(&video, &quiet_bg, &voices, &[(1_000, 2_000)], &[], &out, &mut |_| {}).unwrap();
+        let len = ff.length_ms(&out).unwrap();
+        assert!((3_800..=4_300).contains(&len), "as long as the video: {len}");
+        assert!(level(&ff, &out, 200, 800) > 0.05 && level(&ff, &out, 2_300, 3_500) > 0.05, "the voices play outside the cut");
+        assert!(level(&ff, &out, 1_100, 1_900) < 0.0005, "and are silent in it");
+
+        // The background plays through the cut, and a take (16 kHz, like a voice laid back in) goes where it belongs.
+        let out = dir.join("laid.mp4");
+        ff.mix_split(&video, &voices, &quiet_voices, &[(0, 4_000)], &[(take.clone(), 2_000)], &out, &mut |_| {}).unwrap();
+        let (bed, with_take) = (level(&ff, &out, 500, 1_500), level(&ff, &out, 2_200, 2_800));
+        assert!(bed > 0.05, "the background plays: {bed}");
+        assert!(with_take > bed * 1.2, "the take is added at 2 s: {with_take} vs {bed}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// DUB-56: the sound to split is 44.1 kHz stereo, and the voices go to 16 kHz mono for the speaker split.
+    #[test]
+    fn the_sound_is_44_khz_stereo_and_any_sound_goes_to_16_khz_mono() {
+        let ff = Ffmpeg::new("");
+        if !ff.available() {
+            eprintln!("FFmpeg not found: skipped");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("letsdubit-ff-sound-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let video = dir.join("v.mp4");
+        assert!(ff.tool("ffmpeg").args(["-y", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=1", "-f", "lavfi", "-i", "sine=f=440:d=1", "-shortest"]).arg(&video).status().unwrap().success());
+        let (sound, small) = (dir.join("sound.wav"), dir.join("small.wav"));
+        ff.sound(&video, &sound).unwrap();
+        let b = std::fs::read(&sound).unwrap();
+        assert_eq!((u16::from_le_bytes([b[22], b[23]]), u32::from_le_bytes([b[24], b[25], b[26], b[27]])), (2, 44_100));
+        ff.speech_of(&sound, &small).unwrap();
+        let (samples, rate) = letsdubit_core::wav::read_mono16(&small).unwrap();
+        assert_eq!(rate, 16_000);
+        assert!((15_000..=17_000).contains(&samples.len()), "{}", samples.len());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

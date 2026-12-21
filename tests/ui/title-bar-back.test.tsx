@@ -118,6 +118,21 @@ describe("The editor's footer back goes (Jakub, 17 Dec 02:02)", () => {
     expect(screen.queryByLabelText("Pilot video")).toBeNull();
   });
 
+  it("no back button in Settings' footer; the title bar's Back goes there (Jakub, 21 Dec: \"we have the navigation buttons\")", async () => {
+    render(<App platform={desktop().platform} />);
+    await h1("Projects");
+    fireEvent.click(screen.getByRole("link", { name: "Library" }));
+    await h1("Library");
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    await h1("Settings");
+    const footer = document.querySelector("footer")!;
+    expect(within(footer).queryByRole("button", { name: "Library" })).toBeNull();
+    expect(within(footer).getAllByRole("button").map((b) => b.textContent)).toEqual(["Save"]);
+    await waitFor(() => expect(back().title).toBe("Back to Library"));
+    fireEvent.click(back());
+    await h1("Library");
+  });
+
   it("with unsaved changes Back asks first; Keep editing stays in the editor", async () => {
     await openEditor();
     fireEvent.click(await screen.findByRole("button", { name: "Add character" }));
@@ -193,14 +208,14 @@ describe("Back and Forward through every screen (Jakub, 17 Dec 02:08)", () => {
     // Projects, the editor, Dubbed videos, Play (Host and Join are cards there since DUB-36), Local server, Settings.
     const steps: [string, () => Promise<unknown>, () => void][] = [
       ["editor", () => screen.findByLabelText("Pilot video"), () => fireEvent.click(screen.getByRole("button", { name: "Edit Pilot" }))],
-      ["Dubbed videos", () => h1("Dubbed videos"), () => fireEvent.click(screen.getByRole("link", { name: "Dubbed videos" }))],
+      ["Library", () => h1("Library"), () => fireEvent.click(screen.getByRole("link", { name: "Library" }))],
       ["Play", () => h1("Play"), () => fireEvent.click(screen.getByRole("link", { name: "Play" }))],
       ["Local server", () => h1("Local server"), () => fireEvent.click(screen.getByRole("link", { name: "Local server" }))],
       ["Settings", () => h1("Settings"), () => fireEvent.click(screen.getByRole("link", { name: "Settings" }))],
     ];
     await screen.findByRole("button", { name: "Edit Pilot" });
     for (const [, shown, open] of steps) { open(); await shown(); }
-    const names = ["Projects", "Pilot", "Dubbed videos", "Play", "Local server"];
+    const names = ["Projects", "Pilot", "Library", "Play", "Local server"];
     // Back from Settings to Projects, one screen at a time, each saying where it goes.
     for (let i = steps.length - 1; i >= 0; i--) {
       await waitFor(() => expect(back().title).toBe(`Back to ${names[i]}`));

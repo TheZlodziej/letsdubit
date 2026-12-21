@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
-import type { Character, Line, Script } from "../../ports";
+import type { Character, Line, OriginalVoice, Script } from "../../ports";
 import { clock, moveLine, setIn, setOut, snap, updateLine } from "./script";
 
 export const LABEL = 140;
@@ -10,6 +10,7 @@ const LANE = 32;
 const ZOOM = { min: 4, max: 400 };
 const SNAP_PX = 8;
 const WAVE_PER_SECOND = 50;
+const FOLLOW = "letsdubit.editor.follow";
 
 type Drag = { id: string; mode: "move" | "in" | "out"; x: number; y: number; sx: number; sy: number; last: { clientX: number; clientY: number }; line: Line; lane: number; moved: boolean; key: string };
 type Lane = { id: string | null; name: string; colour: string };
@@ -29,6 +30,8 @@ export interface TimelineActions {
   seek: (ms: number) => void;
   /** Picks a line; `stay` keeps the playhead where it is (a right-click, B25). */
   select: (l: Line, stay?: boolean) => void;
+  /** Ctrl+click (⌘ on a Mac) ticks a line, Shift+click the lines up to it, as in the list (DUB-53). */
+  tick?: (l: Line, range: boolean) => void;
   /** A change made by dragging; `f` gets the latest script. Changes with the same `key` undo as one. */
   change: (f: (s: Script) => Script, key?: string) => void;
   addAt: (character: string | null, ms: number) => void;
@@ -41,6 +44,8 @@ export interface TimelineActions {
   renameCharacter: (c: Character) => void;
   pickColour: (c: Character) => void;
   mergeCharacter: (from: Character, into: Character) => void;
+  /** Merges the ticked characters into the one picked first (DUB-63). */
+  mergeSelectedCharacters?: () => void;
   /** Gives the line to another character, or (null) to a new one (DUB-29). */
   moveTo?: (l: Line, to: Character | null) => void;
   /** Marks a part of the video (playback time) to cut out; `null` puts a marked part back. */
@@ -54,10 +59,22 @@ export interface TimelineActions {
  * move it (up or down to another character), or its edges to change In and Out;
  * right-click for more. Ctrl + wheel zooms.
  */
-export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cuts = [] }: {
+export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], waveform, act, cuts = [], voices = [], solo = [], onSolo, playing = false, tickedCharacters = [] }: {
   script: Script; lengthMs: number; timeMs: number; selected: string | null; waveform: Uint8Array | null; act: TimelineActions;
+  /** The video is playing: the tracks follow the playhead only with Follow playhead on (DUB-63). */
+  playing?: boolean;
+  /** Characters ticked in the list: with two or more, a lane's menu offers Merge selected (N) (DUB-63). */
+  tickedCharacters?: string[];
+  /** Lines ticked in the list, shown ticked here too. */
+  ticked?: string[];
   /** Parts marked to cut out (playback time); they're made when the project is saved. */
   cuts?: [number, number][];
+  /** Each line's own voice, drawn in its block (DUB-57). */
+  voices?: OriginalVoice[];
+  /** The characters soloed: only they are heard. */
+  solo?: string[];
+  /** The headphones (Solo) on a lane; without it there are none. */
+  onSolo?: { toggle: (c: Character) => void; can: boolean };
 }) {
   // A part of the video picked by dragging on the Original track.
   const [range, setRange] = useState<[number, number] | null>(null);
@@ -76,19 +93,27 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
   const [zoom, setZoom] = useState(40);
   const [top, setTop] = useState<string | null>(null);
   const [snapOn, setSnapOn] = useState(true);
+  // Off unless ticked, kept between visits (Jakub, 21 Dec 03:40: "auto scroll on play should be an option").
+  const [follow, setFollowNow] = useState(() => localStorage.getItem(FOLLOW) === "1");
+  const setFollow = (on: boolean) => { setFollowNow(on); localStorage.setItem(FOLLOW, on ? "1" : "0"); };
   const [menu, setMenu] = useState<{ x: number; y: number; label: string; items: MenuItem[] } | null>(null);
   const [view, setView] = useState({ left: 0, width: 800 });
   const drag = useRef<Drag | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const lastTime = useRef(timeMs);
   const anchor = useRef<{ ms: number; px: number } | null>(null);
   const pps = zoom; // pixels per second
   const width = Math.max(1, (lengthMs / 1000) * pps);
   const x = (ms: number) => (ms / 1000) * pps;
-  const msAt = (clientX: number, el: Element) => Math.max(0, Math.min(lengthMs, ((clientX - el.getBoundingClientRect().left) / pps) * 1000));
+  // Whole milliseconds: the desktop app takes nothing else (Jakub, 20 Dec: project_recut refused 228983.35).
+  const msAt = (clientX: number, el: Element) => Math.round(Math.max(0, Math.min(lengthMs, ((clientX - el.getBoundingClientRect().left) / pps) * 1000)));
   const step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find((s) => s * pps >= 70) ?? 600;
   const ticks: number[] = [];
   for (let s = 0; s * 1000 <= lengthMs; s += step) ticks.push(s);
 
+  // One voice track per character (Jakub, 20 Dec 21:44: "each person should be assigned a voice track"): their
+  // lines' original takes, by the character each line has now.
+  const tracks = useMemo(() => voiceTracks(voices, script.lines, lengthMs), [voices, script.lines, lengthMs]);
   const lanes: Lane[] = [
     ...script.characters.map((c) => ({ id: c.id, name: c.name, colour: c.colour })),
     { id: null, name: "Unassigned", colour: "var(--ink-grey)" },
@@ -128,8 +153,12 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
   // scroll so it's a quarter in (DUB-18). Not while dragging, which scrolls by itself.
   useEffect(() => {
     const el = scroller.current;
+    const was = lastTime.current;
+    lastTime.current = timeMs;
     // Nor while scrubbing the ruler, where it made the time leap (B31).
     if (!el || drag.current || scrub.current || !el.clientWidth) return;
+    // While playing, only with Follow playhead on, or when the playhead jumps (a picked line or a seek) (DUB-63).
+    if (playing && !follow && timeMs >= was && timeMs - was < 1000) return;
     const at = LABEL + x(timeMs);
     if (at < el.scrollLeft + LABEL || at > el.scrollLeft + el.clientWidth - 24) {
       el.scrollLeft = Math.max(0, at - LABEL - (el.clientWidth - LABEL) / 4);
@@ -155,6 +184,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
   const down = (e: React.PointerEvent<HTMLButtonElement>, l: Line, lane: number) => {
     if (e.button !== 0) return;
     e.stopPropagation();
+    if (act.tick && (e.ctrlKey || e.metaKey || e.shiftKey)) return act.tick(l, !e.ctrlKey && !e.metaKey);
     setTop(l.id);
     const r = e.currentTarget.getBoundingClientRect();
     const at = e.clientX - r.left;
@@ -253,7 +283,10 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
       x: at?.x ?? r.left, y: at?.y ?? r.bottom + 4, label: `Actions for ${c.name}`, items: [
         { label: "Rename", icon: "rename", onSelect: () => act.renameCharacter(c) },
         { label: "Change colour", icon: "palette", onSelect: () => act.pickColour(c) },
-        ...(script.characters.length > 1 ? [{
+        // With several ticked, only Merge selected (Jakub, 21 Dec 03:40).
+        ...(tickedCharacters.length >= 2 && act.mergeSelectedCharacters
+          ? [{ label: `Merge selected (${tickedCharacters.length})`, icon: "merge" as const, onSelect: act.mergeSelectedCharacters }]
+          : script.characters.length > 1 ? [{
           label: "Merge into", icon: "merge" as const,
           items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users" as const, swatch: o.colour, onSelect: () => act.mergeCharacter(c, o) })),
         }] : []),
@@ -336,6 +369,9 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
         <label className="lbl" style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <input type="checkbox" checked={snapOn} onChange={(e) => setSnapOn(e.target.checked)} />Snap
         </label>
+        <label className="lbl" style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: 8 }} title="Scroll the timeline with the playhead while the video plays">
+          <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />Follow playhead
+        </label>
         <label className="lbl" htmlFor="tl-zoom" style={{ marginLeft: 8 }}>Zoom</label>
         <input id="tl-zoom" type="range" min={ZOOM.min} max={ZOOM.max} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ width: 120 }}
           title="Zoom (Ctrl + wheel on the timeline)" />
@@ -388,6 +424,13 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
                 <span className="tl-label" style={{ boxShadow: `inset 3px 0 0 ${lane.colour}`, color: lane.colour }}
                   onContextMenu={c ? (e) => { e.preventDefault(); characterMenu(e, c, { x: e.clientX, y: e.clientY }); } : undefined}>
                   <span className="ed-cut" style={{ flex: 1, paddingRight: 0 }}>{lane.name}</span>
+                  {c && onSolo && (
+                    <button type="button" className="tb tl-hear" aria-pressed={solo.includes(c.id)} disabled={!onSolo.can}
+                      aria-label={`Solo ${c.name}`} title={onSolo.can ? `Solo ${c.name}: hear only the soloed characters` : "Download the voice split files in Settings to solo a character"}
+                      onClick={() => onSolo.toggle(c)}>
+                      <Icon name="headphones" />
+                    </button>
+                  )}
                   {c && (
                     <button type="button" className="tb tl-more" aria-haspopup="menu" aria-label={`Actions for ${c.name}`} onClick={(e) => characterMenu(e, c)}>
                       <Icon name="more" />
@@ -398,8 +441,9 @@ export function Timeline({ script, lengthMs, timeMs, selected, waveform, act, cu
                   onClick={(e) => seekOutside(msAt(e.clientX, e.currentTarget))}
                   onDoubleClick={(e) => act.addAt(lane.id, msAt(e.clientX, e.currentTarget))}
                   onContextMenu={(e) => laneMenu(e, lane)}>
+                  {tracks.get(lane.id ?? "") && <Wave data={tracks.get(lane.id ?? "")!} pps={pps} view={view} width={width} track={lane.name} colour={lane.colour} />}
                   {script.lines.filter((l) => l.character === lane.id).map((l) => (
-                    <button key={l.id} type="button" className="tl-block" aria-pressed={l.id === selected}
+                    <button key={l.id} type="button" className="tl-block" aria-pressed={l.id === selected} data-ticked={ticked.includes(l.id) || undefined}
                       // The picked or last pressed line is drawn over one it overlaps, so its edges can be grabbed (B24).
                       data-top={l.id === selected || l.id === top || undefined}
                       aria-label={`Line at ${clock(l.startMs)}${l.text ? `: ${l.text}` : ""}`}
@@ -448,8 +492,27 @@ export function waveBars(data: Uint8Array, pps: number, from: number, shown: num
   return out;
 }
 
+/**
+ * Each character's voice track (DUB-57): the loudness of all their lines' original takes, 50 bytes a second across
+ * the video, by the character each line has now (so merged characters' voices are one track). Unassigned lines
+ * are under "".
+ */
+export function voiceTracks(voices: OriginalVoice[], lines: Line[], lengthMs: number): Map<string, Uint8Array> {
+  const now = new Map(lines.map((l) => [l.id, l.character ?? ""]));
+  const size = Math.ceil((lengthMs / 1000) * WAVE_PER_SECOND);
+  const out = new Map<string, Uint8Array>();
+  for (const v of voices) {
+    const who = now.get(v.line) ?? v.character;
+    let track = out.get(who);
+    if (!track) out.set(who, (track = new Uint8Array(size)));
+    const at = Math.round((v.fromMs / 1000) * WAVE_PER_SECOND);
+    for (let i = 0; i < v.wave.length && at + i < size; i++) track[at + i] = Math.max(track[at + i], v.wave[i]);
+  }
+  return out;
+}
+
 /** The original sound's loudness, drawn only for the part in view (a long video is wider than a canvas can be). */
-function Wave({ data, pps, view, width }: { data: Uint8Array | null; pps: number; view: { left: number; width: number }; width: number }) {
+function Wave({ data, pps, view, width, track, colour }: { data: Uint8Array | null; pps: number; view: { left: number; width: number }; width: number; track?: string; colour?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const shown = Math.max(0, Math.min(width, view.width - LABEL));
   const from = Math.max(0, Math.min(width - shown, view.left));
@@ -469,8 +532,8 @@ function Wave({ data, pps, view, width }: { data: Uint8Array | null; pps: number
     for (const r of waveBars(data, pps, from, shown)) g.fillRect(r.x, r.y, r.w, r.h);
   }, [data, pps, from, shown]);
   return (
-    <div style={{ position: "relative", width, height: 28 }} aria-hidden="true">
-      <canvas ref={canvas} data-wave={data ? data.length : undefined} className="tl-wave" style={{ left: from, width: shown, height: 28 }} />
+    <div className={track === undefined ? undefined : "tl-voice"} data-voice-track={track} style={{ color: colour, position: track === undefined ? "relative" : "absolute", width, height: track === undefined ? 28 : "100%" }} aria-hidden="true">
+      <canvas ref={canvas} data-wave={data ? data.length : undefined} className="tl-wave" style={{ left: from, width: shown, height: track === undefined ? 28 : "100%" }} />
     </div>
   );
 }
