@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
-import type { Character, Line, Script } from "../../ports";
+import type { Character, Line, OriginalVoice, Script } from "../../ports";
 import { clock, moveLine, setIn, setOut, snap, updateLine } from "./script";
 
 export const LABEL = 140;
@@ -56,12 +56,18 @@ export interface TimelineActions {
  * move it (up or down to another character), or its edges to change In and Out;
  * right-click for more. Ctrl + wheel zooms.
  */
-export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], waveform, act, cuts = [] }: {
+export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], waveform, act, cuts = [], voices = [], solo = [], onSolo }: {
   script: Script; lengthMs: number; timeMs: number; selected: string | null; waveform: Uint8Array | null; act: TimelineActions;
   /** Lines ticked in the list, shown ticked here too. */
   ticked?: string[];
   /** Parts marked to cut out (playback time); they're made when the project is saved. */
   cuts?: [number, number][];
+  /** Each line's own voice, drawn in its block (DUB-57). */
+  voices?: OriginalVoice[];
+  /** The characters soloed: only they are heard. */
+  solo?: string[];
+  /** The headphones (Solo) on a lane; without it there are none. */
+  onSolo?: { toggle: (c: Character) => void; can: boolean };
 }) {
   // A part of the video picked by dragging on the Original track.
   const [range, setRange] = useState<[number, number] | null>(null);
@@ -93,6 +99,9 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
   const ticks: number[] = [];
   for (let s = 0; s * 1000 <= lengthMs; s += step) ticks.push(s);
 
+  // One voice track per character (Jakub, 20 Dec 21:44: "each person should be assigned a voice track"): their
+  // lines' original takes, by the character each line has now.
+  const tracks = useMemo(() => voiceTracks(voices, script.lines, lengthMs), [voices, script.lines, lengthMs]);
   const lanes: Lane[] = [
     ...script.characters.map((c) => ({ id: c.id, name: c.name, colour: c.colour })),
     { id: null, name: "Unassigned", colour: "var(--ink-grey)" },
@@ -393,6 +402,13 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
                 <span className="tl-label" style={{ boxShadow: `inset 3px 0 0 ${lane.colour}`, color: lane.colour }}
                   onContextMenu={c ? (e) => { e.preventDefault(); characterMenu(e, c, { x: e.clientX, y: e.clientY }); } : undefined}>
                   <span className="ed-cut" style={{ flex: 1, paddingRight: 0 }}>{lane.name}</span>
+                  {c && onSolo && (
+                    <button type="button" className="tb tl-hear" aria-pressed={solo.includes(c.id)} disabled={!onSolo.can}
+                      aria-label={`Solo ${c.name}`} title={onSolo.can ? `Solo ${c.name}: hear only the soloed characters` : "Download the voice split files in Settings to solo a character"}
+                      onClick={() => onSolo.toggle(c)}>
+                      <Icon name="headphones" />
+                    </button>
+                  )}
                   {c && (
                     <button type="button" className="tb tl-more" aria-haspopup="menu" aria-label={`Actions for ${c.name}`} onClick={(e) => characterMenu(e, c)}>
                       <Icon name="more" />
@@ -403,6 +419,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
                   onClick={(e) => seekOutside(msAt(e.clientX, e.currentTarget))}
                   onDoubleClick={(e) => act.addAt(lane.id, msAt(e.clientX, e.currentTarget))}
                   onContextMenu={(e) => laneMenu(e, lane)}>
+                  {tracks.get(lane.id ?? "") && <Wave data={tracks.get(lane.id ?? "")!} pps={pps} view={view} width={width} track={lane.name} colour={lane.colour} />}
                   {script.lines.filter((l) => l.character === lane.id).map((l) => (
                     <button key={l.id} type="button" className="tl-block" aria-pressed={l.id === selected} data-ticked={ticked.includes(l.id) || undefined}
                       // The picked or last pressed line is drawn over one it overlaps, so its edges can be grabbed (B24).
@@ -453,8 +470,27 @@ export function waveBars(data: Uint8Array, pps: number, from: number, shown: num
   return out;
 }
 
+/**
+ * Each character's voice track (DUB-57): the loudness of all their lines' original takes, 50 bytes a second across
+ * the video, by the character each line has now (so merged characters' voices are one track). Unassigned lines
+ * are under "".
+ */
+export function voiceTracks(voices: OriginalVoice[], lines: Line[], lengthMs: number): Map<string, Uint8Array> {
+  const now = new Map(lines.map((l) => [l.id, l.character ?? ""]));
+  const size = Math.ceil((lengthMs / 1000) * WAVE_PER_SECOND);
+  const out = new Map<string, Uint8Array>();
+  for (const v of voices) {
+    const who = now.get(v.line) ?? v.character;
+    let track = out.get(who);
+    if (!track) out.set(who, (track = new Uint8Array(size)));
+    const at = Math.round((v.fromMs / 1000) * WAVE_PER_SECOND);
+    for (let i = 0; i < v.wave.length && at + i < size; i++) track[at + i] = Math.max(track[at + i], v.wave[i]);
+  }
+  return out;
+}
+
 /** The original sound's loudness, drawn only for the part in view (a long video is wider than a canvas can be). */
-function Wave({ data, pps, view, width }: { data: Uint8Array | null; pps: number; view: { left: number; width: number }; width: number }) {
+function Wave({ data, pps, view, width, track, colour }: { data: Uint8Array | null; pps: number; view: { left: number; width: number }; width: number; track?: string; colour?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const shown = Math.max(0, Math.min(width, view.width - LABEL));
   const from = Math.max(0, Math.min(width - shown, view.left));
@@ -474,8 +510,8 @@ function Wave({ data, pps, view, width }: { data: Uint8Array | null; pps: number
     for (const r of waveBars(data, pps, from, shown)) g.fillRect(r.x, r.y, r.w, r.h);
   }, [data, pps, from, shown]);
   return (
-    <div style={{ position: "relative", width, height: 28 }} aria-hidden="true">
-      <canvas ref={canvas} data-wave={data ? data.length : undefined} className="tl-wave" style={{ left: from, width: shown, height: 28 }} />
+    <div className={track === undefined ? undefined : "tl-voice"} data-voice-track={track} style={{ color: colour, position: track === undefined ? "relative" : "absolute", width, height: track === undefined ? 28 : "100%" }} aria-hidden="true">
+      <canvas ref={canvas} data-wave={data ? data.length : undefined} className="tl-wave" style={{ left: from, width: shown, height: track === undefined ? 28 : "100%" }} />
     </div>
   );
 }

@@ -91,6 +91,8 @@ describe("Import project (DUB-52)", () => {
 
   it("imports a project file opened while the app runs", async () => {
     const d = await projects([]);
+    // Projects listens once its effects have run, which on a slow runner can be after the heading shows (macOS CI, 21 Dec).
+    await waitFor(() => expect(d.projects.openedListeners).toHaveLength(1));
     act(() => d.projects.open("C:\\Users\\jakub\\Downloads\\Robots.dubit"));
     await waitFor(() => expect(d.projects.imported).toEqual(["C:\\Users\\jakub\\Downloads\\Robots.dubit"]));
     await act(async () => d.projects.pending!.done());

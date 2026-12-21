@@ -33,7 +33,7 @@ None change.
 ## What it touches
 
 - Project data: `script.json` (character and line ids), `takes.json` and `takes/<line>.wav`, `project.json` (Mute's
-  character ids), `original/index.txt`. All still text, now UUIDs.
+  character ids), `original/index.txt` and `original/unsure.txt` (DUB-57), `speech.txt`. All still text, now UUIDs.
 - Network messages: lines, characters and takes sent to players carry UUIDs as text; the shape is the same.
 - Adapters: none new. The JSON codec, the project folder, the desktop app and the web app turn ids into text and back.
 - Platform specifics: none.

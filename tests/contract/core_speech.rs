@@ -268,7 +268,7 @@ fn every_model_file_comes_from_this_repos_release_and_nowhere_else() {
     assert!(got.contains(&"https://github.com/TheZlodziej/letsdubit/releases/download/models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2".to_string()));
     // A file the release doesn't have is an error, not a download from somewhere else.
     let dir = temp("download-ours-missing");
-    let net = Net { got: Mutex::new(vec![]), fail: Some("UVR_MDXNET") };
+    let net = Net { got: Mutex::new(vec![]), fail: Some("UVR-MDX-NET") };
     assert!(download_model(&net, &dir, &|_, _| true).is_err());
     assert!(net.got.lock().unwrap().iter().all(|u| u.starts_with("https://github.com/TheZlodziej/letsdubit/releases/download/models/")));
     // Each file keeps the name it has where others publish it, so the workflow's copy is found.

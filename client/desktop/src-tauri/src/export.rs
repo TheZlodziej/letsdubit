@@ -184,6 +184,14 @@ fn prepare(store: &ProjectFolder, models: &Path, id: &str, script: &Script, prog
     original::prepare(store, &ffmpeg(), &separation, &prints, id, script, &speech, progress)
 }
 
+/// The name the screens know a stage by.
+pub fn step_of(stage: original::Stage) -> &'static str {
+    match stage {
+        original::Stage::Split => "split",
+        original::Stage::Takes => "takes",
+    }
+}
+
 /// Splits the project's sound and saves each line's original voice in it, or brings them up to date (DUB-56).
 /// Does nothing without the voice split files: Export does it once they're here.
 pub fn prepare_voices(store: &ProjectFolder, models: &Path, id: &str, progress: &mut dyn FnMut(original::Stage, u8)) -> std::io::Result<()> {
@@ -196,7 +204,8 @@ pub fn prepare_voices(store: &ProjectFolder, models: &Path, id: &str, progress: 
 
 /// The same in the background, after the lines are opened or saved (Jakub, 20 Dec 17:36: the takes follow the
 /// edits). Saves that come while one waits are covered by it: it reads the lines when it starts.
-pub fn queue_voices(store: ProjectFolder, models: PathBuf, id: String) {
+/// Sends `voices` with the project's id once its takes are made again, so an open editor shows them (DUB-57).
+pub fn queue_voices(app: AppHandle, store: ProjectFolder, models: PathBuf, id: String) {
     if !split_ready(&models) {
         return;
     }
@@ -212,7 +221,16 @@ pub fn queue_voices(store: ProjectFolder, models: PathBuf, id: String) {
         QUEUED.lock().unwrap_or_else(|e| e.into_inner()).retain(|q| *q != id);
         if let Ok(script) = store.load_script(&id) {
             // Export makes them if this fails.
-            let _ = prepare(&store, &models, &id, &script, &mut |_, _| {});
+            // An open editor covers the screen with this (Jakub, 20 Dec 22:36), until `voices`, sent either way.
+            let mut last = None;
+            let _ = prepare(&store, &models, &id, &script, &mut |stage, n| {
+                let step = step_of(stage);
+                if last != Some((step, n)) {
+                    last = Some((step, n));
+                    let _ = app.emit("voices-progress", (&id, step, n));
+                }
+            });
+            let _ = app.emit("voices", &id);
         }
     });
 }
@@ -229,7 +247,7 @@ fn voices_bed(app: &AppHandle, j: &Job, id: &str) -> std::io::Result<PathBuf> {
         let _ = app.emit("export-step", (name, percent));
     })?;
     let bed = j.store.cache_path(id, "bed.part.wav");
-    original::bed(&j.store, id, &|line| j.plan.originals.iter().any(|o| o.line == *line), &bed)?;
+    original::bed(&j.store, id, &j.script, &|line| j.plan.originals.iter().any(|o| o.line == *line), &bed)?;
     Ok(bed)
 }
 
@@ -267,8 +285,16 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: PathBuf) -> std::io:
         if split {
             // The background whole, each line's original voice that stays, and the takes: nothing is turned down.
             let bed = voices_bed(app, &j, id)?;
-            let mixed = ffmpeg().mix_split(&j.store.proxy_path(id), &j.store.cache_path(id, original::BACKGROUND_FILE), &bed, &[], &takes, &out, &mut |p| progress(p));
+            // What the split left of a dubbed voice in the music isn't heard either (Jakub, 21 Dec 00:24 and 00:49).
+            let background = j.store.cache_path(id, "background-ducked.part.wav");
+            let stays = |line: &Id| j.plan.originals.iter().any(|o| o.line == *line);
+            if let Err(e) = original::ducked_background(&j.store, id, &j.script, &stays, &background) {
+                let _ = std::fs::remove_file(&bed);
+                return Err(e);
+            }
+            let mixed = ffmpeg().mix_split(&j.store.proxy_path(id), &background, &bed, &[], &takes, &out, &mut |p| progress(p));
             let _ = std::fs::remove_file(&bed);
+            let _ = std::fs::remove_file(&background);
             mixed?;
         } else {
             let gain = if o.mute_original { f32::NEG_INFINITY } else { -o.duck_db.abs() };

@@ -1,7 +1,7 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, DubbedVideo, VideosPort } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, DubbedVideo, VideosPort, OriginalVoice, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -193,6 +193,20 @@ export class FakeProjects implements ProjectsPort {
     return { lengthMs: 1_325_000, pictureUrl: `asset://localhost/preview.jpg` };
   }
   async pictureUrl(id: string) { return `asset://localhost/${id}/picture.jpg`; }
+  /** Each line's original take (DUB-57); `originalsAsked` counts the calls. */
+  voices: Record<string, OriginalVoice[]> = {};
+  originalsAsked = 0;
+  async originals(id: string) { this.originalsAsked++; return this.voices[id] ?? []; }
+  /** The sound without a character's voice (DUB-57): off unless a test sets it. */
+  without?: (id: string, character: string) => Promise<string | null>;
+  remade: Record<string, (() => void)[]> = {};
+  onOriginals(id: string, l: () => void) { (this.remade[id] ??= []).push(l); return () => { this.remade[id] = this.remade[id].filter((x) => x !== l); }; }
+  progressed: Record<string, ((percent: number, step: VoicesStep) => void)[]> = {};
+  onVoicesProgress(id: string, l: (percent: number, step: VoicesStep) => void) { (this.progressed[id] ??= []).push(l); return () => { this.progressed[id] = this.progressed[id].filter((x) => x !== l); }; }
+  /** Making the voices again has got this far, as the desktop's `voices-progress` event says. */
+  voicesAt(id: string, percent: number, step: VoicesStep) { for (const l of this.progressed[id] ?? []) l(percent, step); }
+  /** The takes were made again, as the desktop's `voices` event says. */
+  remake(id: string) { for (const l of this.remade[id] ?? []) l(); }
   /** Loudness the fake video has: 50 per second. */
   loud = new Uint8Array(0);
   async waveform() { return this.loud; }
@@ -204,8 +218,8 @@ export class FakeProjects implements ProjectsPort {
   upgrades: string[] = [];
   /** Set before opening: the project is from an older version. */
   old = false;
-  upgrading: { progress: (p: number) => void; done: () => void } | null = null;
-  upgrade(id: string, progress: (p: number) => void) {
+  upgrading: { progress: (p: number, step?: VoicesStep) => void; done: () => void } | null = null;
+  upgrade(id: string, progress: (p: number, step?: VoicesStep) => void) {
     this.upgrades.push(id);
     if (!this.old) return Promise.resolve();
     return new Promise<void>((done) => { this.upgrading = { progress, done }; });
@@ -259,7 +273,7 @@ export class FakePicker implements PickerPort {
 export class FakeSpeech implements SpeechPort {
   /** Every model file is here. */
   ready = true;
-  bytes = 872_797_100;
+  bytes = 909_855_157;
   /** What is left to download while not ready (all of it unless set). */
   left: number | null = null;
   /** No models here. */
@@ -269,7 +283,7 @@ export class FakeSpeech implements SpeechPort {
   private run: { done: () => void; fail: (e: unknown) => void; progress: Set<(p: SpeechDownload) => void>; now: SpeechDownload; promise: Promise<void> } | null = null;
   /** The files not here while not ready (all five unless set). */
   missing: string[] | null = null;
-  static FILES = ["ggml-large-v3-turbo-q5_0.bin", "sherpa-onnx-pyannote-segmentation-3-0/model.onnx", "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx", "UVR_MDXNET_9482.onnx", "mossformer2_ss_16k.onnx"];
+  static FILES = ["ggml-large-v3-turbo-q5_0.bin", "sherpa-onnx-pyannote-segmentation-3-0/model.onnx", "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx", "UVR-MDX-NET-Voc_FT.onnx", "mossformer2_ss_16k.onnx"];
   async model() { return { ready: this.ready, bytes: this.bytes, left: this.ready ? 0 : this.left ?? this.bytes, missing: this.ready ? [] : this.missing ?? FakeSpeech.FILES }; }
   download(progress: (p: SpeechDownload) => void) {
     if (this.run) { this.run.progress.add(progress); return this.run.promise; }
@@ -297,8 +311,18 @@ export class FakeSpeech implements SpeechPort {
   }
 }
 
+/** What the editor asked to play alone (DUB-57). */
+export class FakeSound implements SoundPort {
+  plays: { clips: { url: string; fromMs: number }[]; atMs: number; volume: number }[] = [];
+  stops = 0;
+  playing = false;
+  play(clips: { url: string; fromMs: number }[], atMs: number, volume: number) { this.plays.push({ clips, atMs, volume }); this.playing = true; }
+  stop() { this.stops++; this.playing = false; }
+  last() { return this.plays[this.plays.length - 1]; }
+}
+
 export function desktop(profile: Profile | null = JAKUB) {
-  const p = { profile: new FakeProfile(profile), host: new FakeHost(), clipboard: new FakeClipboard(), window: new FakeWindow(), relay: new FakeRelay(), projects: new FakeProjects(), picker: new FakePicker(), speech: new FakeSpeech() };
+  const p = { profile: new FakeProfile(profile), host: new FakeHost(), clipboard: new FakeClipboard(), window: new FakeWindow(), relay: new FakeRelay(), projects: new FakeProjects(), picker: new FakePicker(), speech: new FakeSpeech(), sound: new FakeSound() };
   const platform: Platform = { device: "desktop", ...p };
   return { platform, ...p };
 }

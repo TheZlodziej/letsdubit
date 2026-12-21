@@ -46,14 +46,15 @@ pub struct Plan {
 }
 
 /// `who(character id)` names the person who played it. `speech` is where each line is really spoken
-/// (`original::span`); `muted` are the characters left out, takes and original voice both (DUB-56).
+/// (`original::span`); `muted` are the characters whose original voice is left out (DUB-56). A kept take is always in:
+/// muting is only ever about the original voice (Jakub, 20 Dec 23:09: "not sure if im ... muting the voicelines someone
+/// recorded").
 pub fn plan(script: &Script, takes: &Takes, who: &dyn Fn(&Id) -> Option<String>, speech: &Speech, muted: &[Id]) -> Plan {
     let mut kept: Vec<_> = takes
         .takes
         .iter()
         .filter(|t| t.kept)
         .filter_map(|t| script.lines.iter().find(|l| l.id == t.line).map(|l| (t, l)))
-        .filter(|(_, l)| !l.character.as_ref().is_some_and(|c| muted.contains(c)))
         .map(|(t, l)| (t, l, (t.start_ms as i64 + t.offset_ms).max(0) as u64))
         .collect();
     kept.sort_by_key(|k| k.2);
@@ -229,7 +230,8 @@ mod tests {
         let t = Takes { takes: vec![take("1", 0, 3_000, 0, true), take("2", 4_000, 3_500, 0, true)], later: vec![] };
         assert_eq!(plan(&script(), &t, &who, &vec![], &[]).ducks, vec![(900, 2_100), (4_900, 6_600)], "no found speech: the whole line");
         let speech: Speech = vec![(Id::read("1"), 1_200, 1_700), (Id::read("2"), 5_500, 6_000)];
-        assert_eq!(plan(&script(), &t, &who, &speech, &[]).ducks, vec![(1_100, 1_800), (5_400, 6_100)]);
+        // Half-second spans are taken as SPAN_MIN_MS (DUB-57).
+        assert_eq!(plan(&script(), &t, &who, &speech, &[]).ducks, vec![(1_050, 1_850), (5_350, 6_150)]);
         let close: Speech = vec![(Id::read("1"), 0, 2_000), (Id::read("2"), 2_150, 6_000)];
         assert_eq!(plan(&script(), &t, &who, &close, &[]).ducks, vec![(900, 2_100), (4_900, 6_100)], "kept inside the lines");
     }
@@ -269,9 +271,9 @@ mod tests {
         assert_eq!(plan(&s, &t, &who, &far, &[]).shared, vec![], "the lines overlap, what is said doesn't");
     }
 
-    /// Jakub, 20 Dec 14:34: "you should be able to mute only certain voices".
+    /// Jakub, 20 Dec 14:34: "you should be able to mute only certain voices"; 23:09: muting is the original voice only.
     #[test]
-    fn a_muted_character_is_cut_like_a_dubbed_one_and_their_takes_are_left_out() {
+    fn a_muted_character_is_cut_like_a_dubbed_one_and_their_takes_stay() {
         let t = Takes { takes: vec![take("1", 0, 4_000, 0, true)], later: vec![] };
         let p = plan(&two(), &t, &who, &two_speech(), &[Id::read("b")]);
         assert_eq!(p.takes.len(), 1);
@@ -280,7 +282,7 @@ mod tests {
         assert_eq!(p.shared, vec![], "both are cut");
         assert_eq!(p.original_lines, 0, "muted lines don't use the original voice");
         let p = plan(&two(), &t, &who, &two_speech(), &[Id::read("v")]);
-        assert_eq!(p.takes, vec![], "a muted character's recordings are left out too");
+        assert_eq!(p.takes.len(), 1, "a muted character's recordings stay");
         assert_eq!(p.ducks, vec![(900, 3_100)]);
         assert_eq!(p.shared, vec![(2_500, 3_100)]);
     }
