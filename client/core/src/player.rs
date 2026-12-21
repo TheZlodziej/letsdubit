@@ -1,6 +1,7 @@
 //! A player's side of a lobby, as a state machine without any I/O. Runs on
 //! desktop and, compiled to WebAssembly, in the browser.
 
+use crate::id::Id;
 use letsdubit_protocol::{display_code, normalize_code, ClientFrame, Device, ErrorCode, PeerId, Payload, RelayFrame, Route, HOST};
 
 use crate::game::{GameMessage, LineInfo, NameError, Person, Role};
@@ -100,7 +101,7 @@ pub struct PlayerSession<C: Codec + Clone> {
     /// The dubbed video: its file id and pieces in, of how many.
     result: Option<(u64, u32, u32)>,
     /// Lines saved, per character name.
-    saved: BTreeMap<String, BTreeSet<String>>,
+    saved: BTreeMap<String, BTreeSet<Id>>,
     recording: bool,
     cancelled: bool,
     next_file: u64,
@@ -142,13 +143,13 @@ impl<C: Codec + Clone> PlayerSession<C> {
 
     /// Sends a kept take to the host: the announcement, then the pieces (DUB-12). `normalize`: Normalize loudness
     /// (DUB-64).
-    pub fn send_take(&mut self, line: &str, start_ms: u64, wav: Vec<u8>, tries: u32, normalize: bool) -> Vec<Effect> {
+    pub fn send_take(&mut self, line: Id, start_ms: u64, wav: Vec<u8>, tries: u32, normalize: bool) -> Vec<Effect> {
         if self.status != PlayerStatus::Joined {
             return vec![];
         }
         let file_id = self.next_file;
         self.next_file += 1;
-        let msg = GameMessage::Take { line: line.to_string(), start_ms, file_id, tries, normalize };
+        let msg = GameMessage::Take { line, start_ms, file_id, tries, normalize };
         let mut fx = vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Message(self.codec.encode(&msg)).encode() })];
         fx.extend(letsdubit_protocol::chunk::split(file_id, &wav).into_iter().map(|c| Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Chunk(c).encode() })));
         fx
@@ -171,7 +172,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
     fn drop_lost_clips(&mut self) {
         let mine: BTreeSet<String> = self.roles.iter().filter(|r| r.played_by.as_deref() == Some(self.name.as_str())).map(|r| r.name.clone()).collect();
         self.incoming.retain(|_, i| !matches!(i, Incoming::Clip { character, .. } if !mine.contains(character)));
-        let lost: Vec<String> = self.saved.iter().filter(|(c, _)| !mine.contains(*c)).flat_map(|(_, l)| l.iter().cloned()).collect();
+        let lost: Vec<Id> = self.saved.iter().filter(|(c, _)| !mine.contains(*c)).flat_map(|(_, l)| l.iter().cloned()).collect();
         self.saved.retain(|c, _| mine.contains(c));
         if let Some(store) = &self.clip_store {
             for line in lost {

@@ -3,6 +3,7 @@
 
 use letsdubit_protocol::{display_code, ClientFrame, ErrorCode, Payload, RelayFrame, Route, HOST};
 
+use crate::id::Id;
 use crate::game::{Character, GameMessage, LineInfo, NameError, Part, Person, Role};
 use letsdubit_protocol::chunk::split;
 use std::collections::{BTreeMap, BTreeSet};
@@ -87,17 +88,17 @@ pub struct HostSession<C: Codec> {
     cast: Vec<Cast>,
     lines: Vec<LineInfo>,
     /// Line ids sent, per player name.
-    sent: BTreeMap<String, BTreeSet<String>>,
-    failed: BTreeSet<String>,
+    sent: BTreeMap<String, BTreeSet<Id>>,
+    failed: BTreeSet<Id>,
     next_file: u64,
     recording: bool,
     /// The host cancelled the last game (DUB-62).
     cancelled: bool,
     /// Lines with a kept take.
-    kept: BTreeSet<String>,
+    kept: BTreeSet<Id>,
     take_sink: Option<Box<dyn TakeSink + Send>>,
     /// Takes on their way, by sender and file id: the line, its start, the pieces.
-    takes_in: BTreeMap<(u32, u64), (String, u64, bool, Option<Assembler>)>,
+    takes_in: BTreeMap<(u32, u64), (Id, u64, bool, Option<Assembler>)>,
     attempt: usize,
     /// The dubbed video and its subtitles (SRT, VTT), once exported (DUB-14).
     /// The last export, zipped, with its name and subtitles (DUB-14, Jakub 17 Dec 22:14).
@@ -110,9 +111,9 @@ pub struct HostSession<C: Codec> {
     /// The file ids the result went out under, so exporting again can take back what hasn't gone yet.
     result_files: BTreeSet<u64>,
     /// The line each clip sent is of, by file id, to take back what hasn't gone yet (DUB-38).
-    clip_files: BTreeMap<u64, String>,
+    clip_files: BTreeMap<u64, Id>,
     /// Takes recorded for each line this game, for the stats at the end (DUB-36).
-    tries: BTreeMap<String, u32>,
+    tries: BTreeMap<Id, u32>,
     /// How many times each player has joined, by name.
     rounds: BTreeMap<String, u32>,
 }
@@ -183,18 +184,18 @@ impl<C: Codec> HostSession<C> {
         self.take_sink = Some(sink);
     }
 
-    fn takes_of(&self, character: &str) -> u32 {
-        self.lines.iter().filter(|l| l.character == character).map(|l| self.tries.get(&l.id).copied().unwrap_or(0)).sum()
+    fn takes_of(&self, character: &Id) -> u32 {
+        self.lines.iter().filter(|l| l.character == *character).map(|l| self.tries.get(&l.id).copied().unwrap_or(0)).sum()
     }
 
     /// The host recorded a take of their own (DUB-36).
-    pub fn tried(&mut self, line: &str) -> Vec<Effect> {
-        *self.tries.entry(line.to_string()).or_default() += 1;
+    pub fn tried(&mut self, line: Id) -> Vec<Effect> {
+        *self.tries.entry(line).or_default() += 1;
         self.share()
     }
 
-    fn kept_of(&self, character: &str) -> u32 {
-        self.lines.iter().filter(|l| l.character == character && self.kept.contains(&l.id)).count() as u32
+    fn kept_of(&self, character: &Id) -> u32 {
+        self.lines.iter().filter(|l| l.character == *character && self.kept.contains(&l.id)).count() as u32
     }
 
     /// Recording starts for everyone (DUB-12).
@@ -231,14 +232,14 @@ impl<C: Codec> HostSession<C> {
     }
 
     /// The lines that already have a kept take (the host's own, from the project).
-    pub fn set_kept(&mut self, lines: Vec<String>) -> Vec<Effect> {
+    pub fn set_kept(&mut self, lines: Vec<Id>) -> Vec<Effect> {
         self.kept = lines.into_iter().collect();
         self.share()
     }
 
     /// The host kept (or dropped) a take of their own.
-    pub fn kept(&mut self, line: &str, on: bool) -> Vec<Effect> {
-        if on { self.kept.insert(line.to_string()); } else { self.kept.remove(line); }
+    pub fn kept(&mut self, line: Id, on: bool) -> Vec<Effect> {
+        if on { self.kept.insert(line); } else { self.kept.remove(&line); }
         self.share()
     }
 
@@ -268,7 +269,7 @@ impl<C: Codec> HostSession<C> {
     }
 
     fn count(&self, c: &Cast) -> ClipCount {
-        let ids: Vec<&String> = self.lines.iter().filter(|l| l.character == c.character.id).map(|l| &l.id).collect();
+        let ids: Vec<&Id> = self.lines.iter().filter(|l| l.character == c.character.id).map(|l| &l.id).collect();
         let sent = match &c.part {
             Part::Player(n) => self.sent.get(n).map_or(0, |s| ids.iter().filter(|i| s.contains(**i)).count()),
             _ => 0,
@@ -384,7 +385,7 @@ impl<C: Codec> HostSession<C> {
         self.in_flight.remove(&peer);
     }
 
-    pub fn send_clip(&mut self, player: &str, line: &str, lead_ms: u64, bytes: Vec<u8>) -> Vec<Effect> {
+    pub fn send_clip(&mut self, player: &str, line: Id, lead_ms: u64, bytes: Vec<u8>) -> Vec<Effect> {
         let Some(peer) = (if self.status == Status::Open { self.connected_peer(player) } else { None }) else { return vec![] };
         let Some(l) = self.lines.iter().find(|l| l.id == line).cloned() else { return vec![] };
         let Some(c) = self.cast.iter().find(|c| c.character.id == l.character && c.part == Part::Player(player.to_string())) else { return vec![] };
@@ -393,13 +394,13 @@ impl<C: Codec> HostSession<C> {
         self.next_file += 1;
         let msg = GameMessage::Clip { line: l.clone(), character, lead_ms, file_id };
         let announce = Payload::Message(self.codec.encode(&msg)).encode();
-        self.clip_files.insert(file_id, l.id.clone());
+        self.clip_files.insert(file_id, l.id);
         self.sent.entry(player.to_string()).or_default().insert(l.id);
         self.queue(peer, file_id, announce, split(file_id, &bytes))
     }
 
     /// A player lost these lines: they drop the clips (DUB-38), so the host forgets it sent them, in a new round.
-    fn take_back(&mut self, player: &str, lines: &[String]) {
+    fn take_back(&mut self, player: &str, lines: &[Id]) {
         if let Some(s) = self.sent.get_mut(player) {
             s.retain(|l| !lines.contains(l));
         }
@@ -412,7 +413,7 @@ impl<C: Codec> HostSession<C> {
     /// Another project was picked: every character keeps its original voice and nothing of it was sent, though its line and
     /// character ids may be the same as the last one's (DUB-38). Its lines and cast come next.
     pub fn new_project(&mut self) {
-        let lines: Vec<String> = self.lines.iter().map(|l| l.id.clone()).collect();
+        let lines: Vec<Id> = self.lines.iter().map(|l| l.id).collect();
         for name in self.players.iter().map(|p| p.name.clone()).collect::<Vec<_>>() {
             self.take_back(&name, &lines);
         }
@@ -424,26 +425,26 @@ impl<C: Codec> HostSession<C> {
 
     /// The clip of this line could not be made; it is not wanted again until
     /// its character's part is given again (Try again gives the same one).
-    pub fn clip_failed(&mut self, line: &str) {
-        self.failed.insert(line.to_string());
+    pub fn clip_failed(&mut self, line: Id) {
+        self.failed.insert(line);
     }
 
     /// A project was picked: its characters, each keeping the original voice (Jakub, 19 Dec 20:12). A
     /// character already in the cast keeps its part, so sending the same
     /// cast again changes nothing.
     pub fn set_cast(&mut self, characters: Vec<Character>) -> Vec<Effect> {
-        let part = |id: &str| self.cast.iter().find(|c| c.character.id == id).map_or(Part::Original, |c| c.part.clone());
+        let part = |id: &Id| self.cast.iter().find(|c| c.character.id == *id).map_or(Part::Original, |c| c.part.clone());
         self.cast = characters.into_iter().map(|character| Cast { part: part(&character.id), character, clips: ClipCount::default(), kept: 0, takes: 0 }).collect();
         self.share()
     }
 
     /// Gives a character to someone. An unknown character changes nothing.
-    pub fn assign(&mut self, character: &str, part: Part) -> Vec<Effect> {
-        match self.cast.iter_mut().find(|c| c.character.id == character) {
+    pub fn assign(&mut self, character: &Id, part: Part) -> Vec<Effect> {
+        match self.cast.iter_mut().find(|c| c.character.id == *character) {
             Some(c) => {
                 let was = std::mem::replace(&mut c.part, part.clone());
-                let id = c.character.id.clone();
-                let lines: Vec<String> = self.lines.iter().filter(|l| l.character == id).map(|l| l.id.clone()).collect();
+                let id = c.character.id;
+                let lines: Vec<Id> = self.lines.iter().filter(|l| l.character == id).map(|l| l.id).collect();
                 self.failed.retain(|f| !lines.contains(f));
                 if let Part::Player(name) = was
                     && part != Part::Player(name.clone())
@@ -535,7 +536,7 @@ impl<C: Codec> HostSession<C> {
         match self.codec.decode(&bytes) {
             Some(GameMessage::Take { line, start_ms, file_id, tries, normalize }) => {
                 // The player counts every take of the line; the newest count stands (DUB-36).
-                self.tries.insert(line.clone(), tries);
+                self.tries.insert(line, tries);
                 self.takes_in.insert((from, file_id), (line, start_ms, normalize, None));
                 self.share()
             }

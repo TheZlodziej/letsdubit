@@ -1,5 +1,6 @@
 //! Takes: one recording per line, which the host keeps, redoes or leaves for later (DUB-11).
 
+use crate::id::Id;
 use crate::ports::TakeStore;
 use crate::script::Script;
 use std::io;
@@ -9,7 +10,7 @@ pub const OFFSET_MAX_MS: i64 = 2_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Take {
-    pub line: String,
+    pub line: Id,
     /// Where in the video the recording began.
     pub start_ms: u64,
     pub length_ms: u64,
@@ -27,7 +28,7 @@ pub struct Take {
 pub struct Takes {
     pub takes: Vec<Take>,
     /// Lines left for later.
-    pub later: Vec<String>,
+    pub later: Vec<Id>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,7 +45,7 @@ pub enum LineState {
 /// A line of the script with its take, as the Record screen lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LineTake {
-    pub line: String,
+    pub line: Id,
     pub state: LineState,
     pub take: Option<Take>,
 }
@@ -73,7 +74,7 @@ fn view(takes: &Takes, script: &Script) -> Vec<LineTake> {
         .into_iter()
         .map(|l| {
             let take = takes.takes.iter().find(|t| t.line == l.id).cloned();
-            let later = takes.later.iter().any(|x| *x == l.id);
+            let later = takes.later.contains(&l.id);
             let state = match &take {
                 Some(t) if t.line_start_ms != l.start_ms || t.line_end_ms != l.end_ms => LineState::Moved,
                 Some(t) if t.kept => LineState::Kept,
@@ -81,7 +82,7 @@ fn view(takes: &Takes, script: &Script) -> Vec<LineTake> {
                 Some(_) => LineState::Recorded,
                 None => LineState::Todo,
             };
-            LineTake { line: l.id.clone(), state, take }
+            LineTake { line: l.id, state, take }
         })
         .collect()
 }
@@ -89,12 +90,12 @@ fn view(takes: &Takes, script: &Script) -> Vec<LineTake> {
 /// Loads the takes, dropping those (and the flags) of lines that are gone.
 fn load(store: &impl TakeStore, project: &str, script: &Script) -> io::Result<Takes> {
     let mut takes = store.load_takes(project)?;
-    let has = |id: &str| script.lines.iter().any(|l| l.id == id);
-    let gone: Vec<String> = takes.takes.iter().filter(|t| !has(&t.line)).map(|t| t.line.clone()).collect();
+    let has = |id: Id| script.lines.iter().any(|l| l.id == id);
+    let gone: Vec<Id> = takes.takes.iter().filter(|t| !has(t.line)).map(|t| t.line).collect();
     let flags = takes.later.len();
-    takes.later.retain(|id| has(id));
+    takes.later.retain(|id| has(*id));
     if !gone.is_empty() || flags != takes.later.len() {
-        takes.takes.retain(|t| has(&t.line));
+        takes.takes.retain(|t| has(t.line));
         for id in &gone {
             store.remove_take_audio(project, id)?;
         }
@@ -103,7 +104,7 @@ fn load(store: &impl TakeStore, project: &str, script: &Script) -> io::Result<Ta
     Ok(takes)
 }
 
-fn with_take(store: &impl TakeStore, project: &str, script: &Script, line: &str, change: impl FnOnce(&mut Take)) -> Result<Vec<LineTake>, TakeError> {
+fn with_take(store: &impl TakeStore, project: &str, script: &Script, line: Id, change: impl FnOnce(&mut Take)) -> Result<Vec<LineTake>, TakeError> {
     let mut takes = load(store, project, script)?;
     let t = takes.takes.iter_mut().find(|t| t.line == line).ok_or(TakeError::NoTake)?;
     change(t);
@@ -120,18 +121,18 @@ pub fn line_takes(store: &impl TakeStore, project: &str, script: &Script) -> io:
 /// the line's original voice is (`original::loudness`), the take is turned up or down to it (DUB-64); the recording
 /// as it was made is kept too, for Normalize loudness to be turned off again.
 #[allow(clippy::too_many_arguments)]
-pub fn save_take(store: &impl TakeStore, project: &str, script: &Script, line: &str, start_ms: u64, samples: &[f32], rate: u32, level: Option<f32>, normalize: bool) -> Result<Vec<LineTake>, TakeError> {
+pub fn save_take(store: &impl TakeStore, project: &str, script: &Script, line: Id, start_ms: u64, samples: &[f32], rate: u32, level: Option<f32>, normalize: bool) -> Result<Vec<LineTake>, TakeError> {
     let l = script.lines.iter().find(|l| l.id == line).ok_or(TakeError::NoSuchLine)?;
     let mut takes = load(store, project, script)?;
     let raw = crate::wav::encode_mono16(samples, rate);
-    store.write_raw_take_audio(project, line, &raw)?;
+    store.write_raw_take_audio(project, &line, &raw)?;
     let normalized = normalize && level.is_some();
     match level.filter(|_| normalize) {
-        Some(target) => store.write_take_audio(project, line, &crate::wav::encode_mono16(&crate::level::matched(samples, rate, target), rate))?,
-        None => store.write_take_audio(project, line, &raw)?,
+        Some(target) => store.write_take_audio(project, &line, &crate::wav::encode_mono16(&crate::level::matched(samples, rate, target), rate))?,
+        None => store.write_take_audio(project, &line, &raw)?,
     }
     let length_ms = if rate == 0 { 0 } else { samples.len() as u64 * 1000 / rate as u64 };
-    let take = Take { line: line.into(), start_ms, length_ms, offset_ms: 0, kept: false, line_start_ms: l.start_ms, line_end_ms: l.end_ms, normalized };
+    let take = Take { line, start_ms, length_ms, offset_ms: 0, kept: false, line_start_ms: l.start_ms, line_end_ms: l.end_ms, normalized };
     match takes.takes.iter_mut().find(|t| t.line == line) {
         Some(t) => *t = take,
         None => takes.takes.push(take),
@@ -142,44 +143,44 @@ pub fn save_take(store: &impl TakeStore, project: &str, script: &Script, line: &
 
 /// Turns Normalize loudness on or off for the line's take (DUB-64): the take is made again from the recording as it
 /// was made, turned to `level` when on. On with nothing to go by (no `level`) leaves it as recorded.
-pub fn normalize_take(store: &impl TakeStore, project: &str, script: &Script, line: &str, on: bool, level: Option<f32>) -> Result<Vec<LineTake>, TakeError> {
+pub fn normalize_take(store: &impl TakeStore, project: &str, script: &Script, line: Id, on: bool, level: Option<f32>) -> Result<Vec<LineTake>, TakeError> {
     let mut takes = load(store, project, script)?;
     let t = takes.takes.iter_mut().find(|t| t.line == line).ok_or(TakeError::NoTake)?;
-    let (samples, rate) = crate::wav::mono16(&store.read_raw_take_audio(project, line)?)?;
+    let (samples, rate) = crate::wav::mono16(&store.read_raw_take_audio(project, &line)?)?;
     let samples = match level.filter(|_| on) {
         Some(target) => crate::level::matched(&samples, rate, target),
         None => samples,
     };
-    store.write_take_audio(project, line, &crate::wav::encode_mono16(&samples, rate))?;
+    store.write_take_audio(project, &line, &crate::wav::encode_mono16(&samples, rate))?;
     t.normalized = on && level.is_some();
     store.save_takes(project, &takes)?;
     Ok(view(&takes, script))
 }
 
 /// Keeps the line's take and takes its left-for-later flag away.
-pub fn keep_take(store: &impl TakeStore, project: &str, script: &Script, line: &str) -> Result<Vec<LineTake>, TakeError> {
+pub fn keep_take(store: &impl TakeStore, project: &str, script: &Script, line: Id) -> Result<Vec<LineTake>, TakeError> {
     let mut takes = load(store, project, script)?;
     let t = takes.takes.iter_mut().find(|t| t.line == line).ok_or(TakeError::NoTake)?;
     t.kept = true;
-    takes.later.retain(|x| x != line);
+    takes.later.retain(|x| *x != line);
     store.save_takes(project, &takes)?;
     Ok(view(&takes, script))
 }
 
 /// Moves the line's take, at most `OFFSET_MAX_MS` either way.
-pub fn move_take(store: &impl TakeStore, project: &str, script: &Script, line: &str, offset_ms: i64) -> Result<Vec<LineTake>, TakeError> {
+pub fn move_take(store: &impl TakeStore, project: &str, script: &Script, line: Id, offset_ms: i64) -> Result<Vec<LineTake>, TakeError> {
     with_take(store, project, script, line, |t| t.offset_ms = offset_ms.clamp(-OFFSET_MAX_MS, OFFSET_MAX_MS))
 }
 
 /// Flags the line as left for later, or takes the flag away.
-pub fn leave_for_later(store: &impl TakeStore, project: &str, script: &Script, line: &str, on: bool) -> Result<Vec<LineTake>, TakeError> {
+pub fn leave_for_later(store: &impl TakeStore, project: &str, script: &Script, line: Id, on: bool) -> Result<Vec<LineTake>, TakeError> {
     if !script.lines.iter().any(|l| l.id == line) {
         return Err(TakeError::NoSuchLine);
     }
     let mut takes = load(store, project, script)?;
-    takes.later.retain(|x| x != line);
+    takes.later.retain(|x| *x != line);
     if on {
-        takes.later.push(line.into());
+        takes.later.push(line);
     }
     store.save_takes(project, &takes)?;
     Ok(view(&takes, script))

@@ -1,6 +1,7 @@
 //! Messages between the host and players, carried inside the relay's
 //! Send/Deliver frames. Encoded by a `Codec` (JSON on every platform).
 
+use crate::id::Id;
 use letsdubit_protocol::{Device, PeerId};
 
 /// Someone in the lobby other than the host, as everyone sees them.
@@ -18,7 +19,7 @@ pub struct Person {
 /// A character of the project being dubbed, as the host's lobby lists it (DUB-9).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Character {
-    pub id: String,
+    pub id: Id,
     pub name: String,
     pub colour: String,
     pub lines: u32,
@@ -50,9 +51,9 @@ pub struct Role {
 /// A line of the project, as a clip carries it (DUB-10).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LineInfo {
-    pub id: String,
+    pub id: Id,
     /// The character's id.
-    pub character: String,
+    pub character: Id,
     pub start_ms: u64,
     pub end_ms: u64,
     pub text: String,
@@ -81,7 +82,7 @@ pub enum GameMessage {
     /// `start_ms` in the video (DUB-12).
     /// `tries`: takes recorded for the line, this one included (DUB-36).
     /// `normalize`: turned to the loudness of the voice it replaces (DUB-64); an older player's takes are.
-    Take { line: String, start_ms: u64, file_id: u64, tries: u32, normalize: bool },
+    Take { line: Id, start_ms: u64, file_id: u64, tries: u32, normalize: bool },
     /// Host to one player: the host's whole export follows as a zip in pieces
     /// with this file id, named `name`; the subtitles come along to watch it
     /// with (DUB-14, Jakub 17 Dec 22:14).

@@ -2,6 +2,7 @@
 //! implemented in its own folder under `client/adapters/`.
 
 use crate::game::GameMessage;
+use crate::id::Id;
 use crate::profile::Profile;
 use crate::project::Project;
 use letsdubit_protocol::{ClientFrame, RelayFrame};
@@ -64,13 +65,13 @@ pub trait ResultStore {
 pub trait ClipStore {
     fn save(&self, line: &crate::game::LineInfo, lead_ms: u64, bytes: &[u8]) -> io::Result<()>;
     /// Its character went to someone else (DUB-38). A line with no clip is fine.
-    fn remove(&self, line: &str) -> io::Result<()>;
+    fn remove(&self, line: &Id) -> io::Result<()>;
 }
 
 /// Keeps the takes players send the host, as kept takes of the party's project (DUB-12).
 pub trait TakeSink {
     /// `normalize`: the player wants it as loud as the voice it replaces (DUB-64).
-    fn take(&self, line: &str, start_ms: u64, wav: &[u8], normalize: bool) -> io::Result<()>;
+    fn take(&self, line: &Id, start_ms: u64, wav: &[u8], normalize: bool) -> io::Result<()>;
 }
 
 /// Keeps each project's takes: which line has one, and the recordings (DUB-11).
@@ -79,13 +80,13 @@ pub trait TakeStore {
     fn load_takes(&self, project: &str) -> io::Result<crate::take::Takes>;
     fn save_takes(&self, project: &str, takes: &crate::take::Takes) -> io::Result<()>;
     /// Puts a line's recording (16-bit mono WAV) in place of the one it had: the one played and exported.
-    fn write_take_audio(&self, project: &str, line: &str, wav: &[u8]) -> io::Result<()>;
+    fn write_take_audio(&self, project: &str, line: &Id, wav: &[u8]) -> io::Result<()>;
     /// The recording as it was made, before its loudness was matched (DUB-64).
-    fn write_raw_take_audio(&self, project: &str, line: &str, wav: &[u8]) -> io::Result<()>;
+    fn write_raw_take_audio(&self, project: &str, line: &Id, wav: &[u8]) -> io::Result<()>;
     /// The recording as it was made; for a take saved before there was one, the one played.
-    fn read_raw_take_audio(&self, project: &str, line: &str) -> io::Result<Vec<u8>>;
+    fn read_raw_take_audio(&self, project: &str, line: &Id) -> io::Result<Vec<u8>>;
     /// Both recordings of the line.
-    fn remove_take_audio(&self, project: &str, line: &str) -> io::Result<()>;
+    fn remove_take_audio(&self, project: &str, line: &Id) -> io::Result<()>;
 }
 
 /// Keeps projects, one folder each.

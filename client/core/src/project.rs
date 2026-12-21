@@ -1,5 +1,6 @@
 //! Projects: a video the host imported, with its playback copy (the proxy).
 
+use crate::id::Id;
 use crate::clip::{check_parts, move_lines, playback_ms, Clip, ClipError, Span};
 use crate::ports::{Clock, Media, ProjectStore, Random, VideoSource};
 use crate::profile::new_install_id;
@@ -40,7 +41,7 @@ pub struct Project {
     /// first exported from, so importing it again can ask first.
     pub origin: Option<String>,
     /// The characters left out of the dubbed video, by id (DUB-56).
-    pub muted: Vec<String>,
+    pub muted: Vec<Id>,
 }
 
 /// A video link (as `youtube::parse_link` gives it) and the part kept.

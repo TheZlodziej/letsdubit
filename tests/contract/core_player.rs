@@ -3,6 +3,7 @@
 #[path = "support/table_codec.rs"]
 mod table_codec;
 
+use letsdubit_core::id::Id;
 use letsdubit_core::game::{GameMessage, LineInfo, NameError, Person, Role};
 use letsdubit_core::ports::ClipStore;
 use letsdubit_protocol::chunk::split;
@@ -219,20 +220,20 @@ fn the_cast_comes_from_the_host() {
 
 /// DUB-10: clips arrive announced, then in pieces, and are saved.
 #[derive(Clone, Default)]
-struct Saved(std::sync::Arc<std::sync::Mutex<Vec<(String, u64, Vec<u8>)>>>);
+struct Saved(std::sync::Arc<std::sync::Mutex<Vec<(Id, u64, Vec<u8>)>>>);
 impl ClipStore for Saved {
     fn save(&self, line: &LineInfo, lead_ms: u64, bytes: &[u8]) -> std::io::Result<()> {
-        self.0.lock().unwrap().push((line.id.clone(), lead_ms, bytes.to_vec()));
+        self.0.lock().unwrap().push((line.id, lead_ms, bytes.to_vec()));
         Ok(())
     }
-    fn remove(&self, line: &str) -> std::io::Result<()> {
-        self.0.lock().unwrap().retain(|c| c.0 != line);
+    fn remove(&self, line: &Id) -> std::io::Result<()> {
+        self.0.lock().unwrap().retain(|c| c.0 != *line);
         Ok(())
     }
 }
 
 fn clip_frames(codec: &TableCodec, id: &str, file_id: u64, bytes: &[u8]) -> Vec<RelayFrame> {
-    let line = LineInfo { id: id.into(), character: "c1".into(), start_ms: 2000, end_ms: 3000, text: "Hi".into() };
+    let line = LineInfo { id: Id::read(id), character: Id::read("c1"), start_ms: 2000, end_ms: 3000, text: "Hi".into() };
     let mut v = vec![deliver(codec, 0, &GameMessage::Clip { line, character: "Vela".into(), lead_ms: 2000, file_id })];
     for c in split(file_id, bytes).into_iter().rev() {
         v.push(RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() });
@@ -254,7 +255,7 @@ fn a_clip_is_saved_once_all_its_pieces_are_in_and_counted_per_character() {
             assert!(saved.0.lock().unwrap().is_empty());
         }
     }
-    assert_eq!(*saved.0.lock().unwrap(), vec![("1".to_string(), 2000, bytes)]);
+    assert_eq!(*saved.0.lock().unwrap(), vec![(Id::read("1"), 2000, bytes)]);
     assert_eq!(s.view().clips, vec![("Vela".to_string(), 1)]);
 }
 
@@ -289,11 +290,11 @@ fn a_take_goes_to_the_host_in_pieces() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
     let wav = vec![9u8; 300 * 1024];
-    let e = s.send_take("2", 2100, wav.clone(), 1, true);
+    let e = s.send_take(Id::read("2"), 2100, wav.clone(), 1, true);
     let frames: Vec<&ClientFrame> = e.iter().map(|x| match x { Effect::Send(f) => f, _ => panic!("{x:?}") }).collect();
     assert_eq!(frames.len(), 3);
     let Some((Route::Host, GameMessage::Take { line, start_ms, file_id, .. })) = sent_message(&codec, frames[0]) else { panic!() };
-    assert_eq!((line.as_str(), start_ms), ("2", 2100));
+    assert_eq!((line, start_ms), (Id::read("2"), 2100));
     let mut a: Option<letsdubit_protocol::chunk::Assembler> = None;
     for f in &frames[1..] {
         let ClientFrame::Send { to: Route::Host, payload } = f else { panic!() };
@@ -308,7 +309,7 @@ fn a_take_goes_to_the_host_in_pieces() {
 fn no_take_is_sent_before_joining() {
     let codec = TableCodec::default();
     let mut s = session(&codec);
-    assert_eq!(s.send_take("2", 0, vec![1], 1, true), vec![]);
+    assert_eq!(s.send_take(Id::read("2"), 0, vec![1], 1, true), vec![]);
 }
 
 #[test]
@@ -496,7 +497,7 @@ fn every_piece_that_arrives_is_answered() {
 fn a_take_says_how_many_takes_it_took() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
-    let e = s.send_take("2", 2100, vec![9u8; 10], 5, false);
+    let e = s.send_take(Id::read("2"), 2100, vec![9u8; 10], 5, false);
     let Some(Effect::Send(f)) = e.first() else { panic!() };
     let Some((Route::Host, GameMessage::Take { tries, normalize, .. })) = sent_message(&codec, f) else { panic!() };
     // And whether it's turned to the voice's loudness (DUB-64).
