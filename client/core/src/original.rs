@@ -555,6 +555,10 @@ pub fn bed(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(
                 (!stays(other)).then(|| (at(*from).saturating_sub(at(t.from_ms)), at(*to).saturating_sub(at(t.from_ms))))
             })
             .collect();
+        // Unless that's most of the line: then it would be gone from the dub, so it stays as it is (Jakub's Breaking Bad
+        // export, 21 Dec: "That's not how it happened", said inside a long dubbed line, was missing).
+        let len = at(t.to_ms) - at(t.from_ms);
+        let shared = if shared.iter().map(|(a, b)| b.min(&len).saturating_sub(*a)).sum::<usize>() * 2 > len { Vec::new() } else { shared };
         let (take, take_rate) = pcm16(&std::fs::read(&t.file)?)?;
         if take_rate != rate {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "an original take isn't at the sound's rate"));

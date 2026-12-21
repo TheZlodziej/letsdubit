@@ -293,6 +293,29 @@ fn voices_that_cannot_be_told_apart_are_shared_by_the_two_lines() {
     assert!(near(level(&out, 4_000), 0.1), "and is as it was after");
 }
 
+/// Jakub's Breaking Bad export, 21 Dec: a short line that stays, said inside a long dubbed one and not told apart from
+/// it, vanished from the dub. It stays as it is when the overlap is most of it.
+#[test]
+fn a_line_that_stays_inside_a_dubbed_one_is_not_left_out_whole() {
+    let (dir, disk) = split_project("unsure-inside");
+    let c = |id: &str| Character { id: id.into(), name: id.into(), colour: "#A98BFF".into() };
+    let l = |id: &str, ch: &str, s: u64, e: u64| Line { id: id.into(), character: Some(ch.into()), start_ms: s, end_ms: e, text: "x".into() };
+    let s = Script { characters: vec![c("v"), c("b")], lines: vec![l("1", "v", 0, 9_000), l("2", "b", 4_000, 6_000)] };
+    let sp: Speech = vec![("1".into(), 0, 9_000), ("2".into(), 4_000, 6_000)];
+    // Neither voice is like either character: the two lines aren't told apart.
+    struct Alike;
+    impl Speakers for Alike {
+        fn turns(&self, _: &Path, _: Option<u32>, _: Progress) -> io::Result<Vec<Turn>> { unreachable!() }
+        fn print(&self, _: &Path, _: &[(u64, u64)]) -> io::Result<Vec<f32>> { Ok(vec![0.7, 0.7]) }
+    }
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &Alike, "p", &s, &sp, &mut |_| {}).unwrap();
+    assert!(std::fs::read_to_string(dir.join("original").join("unsure.txt")).unwrap().contains("1\t2\t4000\t6000"));
+    let out = dir.join("bed.wav");
+    bed(&disk, "p", &s, &|line| line != "1", &out).unwrap();
+    assert!(near(level(&out, 5_000), 0.05), "line 2 is still there");
+    assert!(near(level(&out, 2_000), 0.0), "line 1 is gone");
+}
+
 #[test]
 fn where_only_the_other_character_is_heard_a_line_gets_nothing() {
     let (_dir, disk) = split_project("neither");
