@@ -54,11 +54,8 @@ export interface ProjectActions {
   exportFile?: (p: Project) => void;
 }
 
-/** Downloading or finding lines: long, so they can be stopped (the copy itself is short). */
-const stoppable = (p: Project) => p.state === "downloading" || p.state === "finding";
-
-/** Making the playback copy or finding lines: it can't be edited, renamed or deleted yet. */
 type Voicing = { percent: number; step: VoicesStep };
+/** Downloading, copying files or finding lines: it can't be edited, renamed or deleted yet, but it can be stopped (DUB-68). */
 const busy = (p: Project) => p.state === "downloading" || p.state === "copying" || p.state === "finding";
 
 export function menuItems(p: Project, a: ProjectActions, stopping = false, making = false): MenuItem[] {
@@ -72,7 +69,7 @@ export function menuItems(p: Project, a: ProjectActions, stopping = false, makin
     { label: "Rename", icon: "rename", onSelect: () => a.rename(p), disabled: copying },
     ...(ready ? [{ label: "Host party", icon: "users" as const, onSelect: () => a.host(p) }] : []),
     ...(p.state === "unfinished" ? [{ label: "Try again", icon: "redo" as const, onSelect: () => a.retry(p) }] : []),
-    ...(stoppable(p) ? [{ label: stopping ? "Stopping…" : "Stop", icon: "close" as const, onSelect: () => a.stop(p), disabled: stopping }] : []),
+    ...(busy(p) ? [{ label: stopping ? "Stopping…" : "Stop", icon: "close" as const, onSelect: () => a.stop(p), disabled: stopping }] : []),
     ...(ready && a.exportFile ? [{ label: "Export project", icon: "upload" as const, onSelect: () => a.exportFile!(p) }] : []),
     { label: "Reveal in File Explorer", icon: "folder", onSelect: () => a.reveal(p) },
     { label: "Delete", icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
@@ -99,7 +96,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   const [working, setWorking] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   useEffect(() => {
-    setStopping((ids) => (ids.some((id) => !rows?.find((r) => r.id === id && stoppable(r))) ? ids.filter((id) => rows?.find((r) => r.id === id && stoppable(r))) : ids));
+    setStopping((ids) => (ids.some((id) => !rows?.find((r) => r.id === id && busy(r))) ? ids.filter((id) => rows?.find((r) => r.id === id && busy(r))) : ids));
   }, [rows]);
 
   // Events heard for each project: a command's answer is older than any event that came first
@@ -315,11 +312,9 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS, voicing = 
             <progress max={100} value={percent} aria-label={work ?? ""} style={{ flex: 1 }} />
           </span>
         )}
-        {stoppable(p) && (
+        {busy(p) && (
           <button type="button" className="tp" aria-label={`Stop ${p.name}`} title={stopping ? "Stopping…" : "Stop"} disabled={stopping} onClick={() => a.stop(p)}><Icon name="close" /></button>
         )}
-        {/* The Stop button's place, kept while the playback copy is made, so the bar doesn't change width (Jakub, 17 Dec 15:09). */}
-        {p.state === "copying" && <span aria-hidden="true" data-slot="stop" style={{ width: 30, flexShrink: 0 }} />}
         {p.state === "unfinished" && (
           <button type="button" className="tp" aria-label={`Try again ${p.name}`} title="Try again" onClick={() => a.retry(p)}><Icon name="redo" /></button>
         )}

@@ -53,7 +53,7 @@ impl ProjectStore for Disk {
         Ok(())
     }
     fn remove(&self, _: &str) -> io::Result<()> { Ok(()) }
-    fn copy_in(&self, _: &str, _: &Path) -> io::Result<PathBuf> { unreachable!() }
+    fn copy_in(&self, _: &str, _: &Path, _: &mut dyn FnMut() -> bool) -> io::Result<PathBuf> { unreachable!() }
     fn proxy_path(&self, _: &str) -> PathBuf { self.dir.join("proxy.mp4") }
     fn cache_path(&self, _: &str, name: &str) -> PathBuf { self.dir.join(name) }
     fn load_script(&self, _: &str) -> io::Result<Script> { Ok(Script::default()) }
@@ -68,7 +68,7 @@ struct Ffmpeg(RefCell<u32>);
 impl Media for Ffmpeg {
     fn available(&self) -> bool { true }
     fn length_ms(&self, _: &Path) -> Option<u64> { None }
-    fn make_proxy(&self, _: &Path, _: &Path, _: &[(u64, u64)], _: &mut dyn FnMut(u8)) -> io::Result<()> { Ok(()) }
+    fn make_proxy(&self, _: &Path, _: &Path, _: &[(u64, u64)], _: &mut dyn FnMut(u8) -> bool) -> io::Result<()> { Ok(()) }
     fn picture(&self, _: &Path, _: u64, _: &Path) -> io::Result<()> { Ok(()) }
     fn waveform(&self, _: &Path, _: u32, _: &Path) -> io::Result<()> { Ok(()) }
     fn speech(&self, video: &Path, out: &Path) -> io::Result<()> {

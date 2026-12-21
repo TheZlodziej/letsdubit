@@ -13,6 +13,7 @@ use letsdubit_project_folder::{move_folders, ProjectFolder};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::sync::atomic::Ordering;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -472,10 +473,12 @@ pub async fn library_move_folder(state: State<'_, AppState>, path: String, progr
     let data = state.data.clone();
     let folders: Vec<PathBuf> = listed(&data).into_iter().map(|v| PathBuf::from(v.folder)).collect();
     let to = PathBuf::from(&path);
-    let moved = tauri::async_runtime::spawn_blocking(move || move_folders(folders, &to, &mut |p| { let _ = progress.send(p); }))
+    let stop = state.move_stop.clone();
+    stop.store(false, Ordering::Relaxed);
+    let moved = tauri::async_runtime::spawn_blocking(move || move_folders(folders, &to, &mut |p| { let _ = progress.send(p); }, &|| !stop.load(Ordering::Relaxed)))
         .await
         .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())?;
+        .map_err(crate::stopped_or)?;
     let mut all = read_videos(&data);
     follow(&mut all, moved.dirs());
     let saved = serde_json::to_vec_pretty(&all).map_err(|e| e.to_string()).and_then(|j| std::fs::write(videos_file(&data), j).map_err(|e| e.to_string()));

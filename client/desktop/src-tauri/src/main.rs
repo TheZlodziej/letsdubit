@@ -68,8 +68,10 @@ struct AppState {
     importing: Arc<Mutex<Vec<String>>>,
     /// Set by Stop; the speech model download that is running ends.
     speech_stop: Arc<AtomicBool>,
-    /// Projects whose download or line finding the host stopped.
+    /// Projects whose download, copy or line finding the host stopped.
     stopping: Arc<Mutex<Vec<String>>>,
+    /// Set by Stop while projects or dubbed videos move to another folder (DUB-68).
+    move_stop: Arc<AtomicBool>,
     /// A model download is running (a second one would write the same files).
     speech_downloading: Arc<AtomicBool>,
     /// The project the lobby's cast is from; its clips are made from its playback copy (DUB-10).
@@ -888,6 +890,7 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
                 last = Some(n);
                 let _ = app.emit("project", ProjectDto::new(&row, Some(bar.percent(PrepStage::Copy, n))));
             }
+            go_on()
         });
         let mut error = None;
         let p = match done {
@@ -928,7 +931,12 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
                     }
                 }
             }
-            Ok(p) => p,
+            Ok(p) => {
+                if p.state == ProjectState::Unfinished {
+                    error = Some("Stopped".into());
+                }
+                p
+            }
             Err(_) => Project { state: ProjectState::Unfinished, ..row.clone() },
         };
         importing.lock().unwrap().retain(|id| *id != row.id);
@@ -1042,7 +1050,8 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
     let p = store.list().map_err(|e| format!("Can't read the project: {e}"))?.into_iter().find(|p| p.id == id).ok_or("That project is gone")?;
     let copying = Project { state: ProjectState::Copying, ..p.clone() };
     state.importing.lock().unwrap().push(id.clone());
-    let importing = state.importing.clone();
+    let (importing, stopping) = (state.importing.clone(), state.stopping.clone());
+    stopping.lock().unwrap().retain(|s| *s != id);
     let models = state.models();
     let parts: Vec<(u64, u64)> = parts.into_iter().map(|[a, b]| (a, b)).collect();
     let row = ProjectDto::new(&copying, Some(0));
@@ -1055,6 +1064,7 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
                 last = Some(n);
                 let _ = app.emit("project", ProjectDto::new(&copying, Some(n)));
             }
+            !stopping.lock().unwrap().contains(&id)
         });
         drop(busy);
         importing.lock().unwrap().retain(|r| *r != id);
@@ -1067,6 +1077,7 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
                 RecutError::Parts(ClipError::TooShort) => "Each part must be at least 1 second long".to_string(),
                 RecutError::VideoMissing => "The project's copy of the video is missing".to_string(),
                 RecutError::Gone => "That project is gone".to_string(),
+                RecutError::Io(e) if e.kind() == std::io::ErrorKind::Interrupted => "Stopped".to_string(),
                 RecutError::Io(e) => format!("Can't cut the video: {e}"),
             })),
         };
@@ -1102,7 +1113,8 @@ fn project_retry(app: AppHandle, state: State<AppState>, id: String) -> Result<P
     Ok(row)
 }
 
-/// Stops a project's download or line finding; it ends up Unfinished, to try again or delete.
+/// Stops a project's download, copy or line finding; it ends up Unfinished, to try again or delete. A stopped cut
+/// leaves the project as it was.
 #[tauri::command]
 fn project_stop(state: State<AppState>, id: String) {
     if state.importing.lock().unwrap().contains(&id) {
@@ -1196,16 +1208,29 @@ async fn projects_move_folder(app: AppHandle, state: State<'_, AppState>, path: 
         return Err("Close the lobby first".into());
     }
     let (from, to) = (state.projects_root.lock().unwrap().clone(), PathBuf::from(&path));
-    let moved = tauri::async_runtime::spawn_blocking(move || move_projects(&from, &to, &mut |p| { let _ = progress.send(p); }))
+    let stop = state.move_stop.clone();
+    stop.store(false, Ordering::Relaxed);
+    let moved = tauri::async_runtime::spawn_blocking(move || move_projects(&from, &to, &mut |p| { let _ = progress.send(p); }, &|| !stop.load(Ordering::Relaxed)))
         .await
         .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())?;
+        .map_err(stopped_or)?;
     if let Err(e) = use_folder(&app, &state, &path) {
         moved.undo();
         return Err(e);
     }
     let done = tauri::async_runtime::spawn_blocking(move || moved.finish()).await.unwrap_or(false);
     Ok(MovedDto { left: !done })
+}
+
+/// Stops moving the projects or the dubbed videos to another folder.
+#[tauri::command]
+fn move_stop(state: State<AppState>) {
+    state.move_stop.store(true, Ordering::Relaxed);
+}
+
+/// The message for work that failed, or that the host stopped (the UI knows "Stopped").
+fn stopped_or(e: std::io::Error) -> String {
+    if e.kind() == std::io::ErrorKind::Interrupted { "Stopped".into() } else { e.to_string() }
 }
 
 #[derive(serde::Serialize)]
@@ -1263,7 +1288,7 @@ async fn speech_model_download(state: State<'_, AppState>, progress: Channel<Mod
     running.store(false, Ordering::SeqCst);
     done
     .map_err(|e| e.to_string())?
-    .map_err(|e| if e.kind() == std::io::ErrorKind::Interrupted { "Stopped".into() } else { e.to_string() })
+    .map_err(stopped_or)
 }
 
 fn step_name(s: Step) -> &'static str {
@@ -1379,6 +1404,7 @@ fn main() {
                 party_cast,
                 importing: Arc::default(),
                 speech_stop: Arc::default(),
+                move_stop: Arc::default(),
                 speech_downloading: Arc::default(),
                 stopping: Arc::default(),
             });
@@ -1431,7 +1457,7 @@ fn main() {
             project_files::host_project_offer, project_files::player_project_save,
             project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_upgrade, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
-            speech_model, speech_model_download, speech_model_remove, speech_stop, project_stop,
+            speech_model, speech_model_download, speech_model_remove, speech_stop, project_stop, move_stop,
             takes_list, takes_clear, take_save, take_keep, take_move, take_later, take_normalize, take_path, take_waveform, host_end_recording, host_cancel_game
         ])
         .build(tauri::generate_context!())
