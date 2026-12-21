@@ -97,6 +97,14 @@ const takes: TakesPort = {
   audioUrl: async (project, line) => `${convertFileSrc(await invoke<string>("take_path", { project, line }))}?t=${Date.now()}`,
 };
 
+/** Moves the projects or the dubbed videos to another folder, until `stop` (DUB-68). */
+const moveTo = (command: string, path: string, onProgress: (percent: number) => void, stop: AbortSignal) => {
+  const progress = new Channel<number>();
+  progress.onmessage = onProgress;
+  stop.addEventListener("abort", () => void invoke("move_stop"), { once: true });
+  return invoke<{ left: boolean }>(command, { path, progress });
+};
+
 const projects: ProjectsPort = {
   list: () => invoke("projects_list"),
   create: (path, name, hints, part) => invoke("project_create", { path, name: name ?? null, characters: hints?.characters ?? null, language: hints?.language ?? null, fromMs: part?.fromMs ?? null, toMs: part?.toMs ?? null, skip: hints?.skip ?? false }),
@@ -157,11 +165,7 @@ const projects: ProjectsPort = {
   },
   folder: () => invoke("projects_folder"),
   setFolder: (path) => invoke("projects_set_folder", { path }),
-  moveFolder(path, onProgress) {
-    const progress = new Channel<number>();
-    progress.onmessage = onProgress;
-    return invoke("projects_move_folder", { path, progress });
-  },
+  moveFolder: (path, onProgress, stop) => moveTo("projects_move_folder", path, onProgress, stop),
 };
 
 const picker: PickerPort = {
@@ -235,11 +239,7 @@ const videos: VideosPort = {
   rename: (folder, name) => invoke("videos_rename", { folder, name }),
   folder: () => invoke("library_folder"),
   setFolder: (path) => invoke("library_set_folder", { path }),
-  moveFolder(path, onProgress) {
-    const progress = new Channel<number>();
-    progress.onmessage = onProgress;
-    return invoke("library_move_folder", { path, progress });
-  },
+  moveFolder: (path, onProgress, stop) => moveTo("library_move_folder", path, onProgress, stop),
 };
 
 const updates: UpdatesPort = {

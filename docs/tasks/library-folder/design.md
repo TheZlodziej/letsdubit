@@ -14,7 +14,8 @@ Settings, Storage, under Projects folder:
 - Move videos: each dubbed video's folder moves into the new one (a rename on the same drive, a copy then delete on another, the same code as moving projects), the Library's list points at the new places, and Export uses the new folder. "Moving videos" shows the percent. Then "Videos moved", or in red "Videos moved, but some old files are still in <old folder>" / "Couldn't move the videos: <why>" with nothing changed.
 - A dubbed video already in the new folder stays. A folder there with the same name as one being moved stops the move before anything moves.
 - Export, Change still picks a folder for that export and remembers it, so Settings shows it next time.
-- Only on desktop (the web app has no Library folder). Not in the setup wizard.
+- Only on desktop (the web app has no Library folder).
+- The setup wizard's Storage step has it too, under Projects folder, with the same Change and the same questions (Jakub, 21 Dec: "missing library folder in wizard"). Settings and the wizard show the same Storage fields from one component, so a folder added to one is in both.
 
 ## Values copy on click
 
@@ -24,6 +25,8 @@ Computer ID, Projects folder and Library folder are text that copies itself on c
 
 Ports: `VideosPort.folder()`, `setFolder(path)`, `moveFolder(path, progress)`, the same shape as `ProjectsPort`'s. Desktop commands `library_folder`, `library_set_folder`, `library_move_folder`. Moving takes any list of folders: `move_folders` in the project-folder adapter, which `move_projects` now uses too.
 
-Tests: `tests/ui/library-folder.test.tsx`; Rust inline in `moving.rs` (any folders) and `export.rs` (the list follows a move).
+Tests: `tests/ui/library-folder.test.tsx`, `tests/ui/setup-wizard.test.tsx` (AC8, AC9: the Storage step); Rust inline in `moving.rs` (any folders) and `export.rs` (the list follows a move).
 
 Gameplay test (desktop): export a project so the Library has one video. Settings, Library folder, Change: the picker opens at the Library folder. Pick another folder, Move videos: the progress shows, then Videos moved; the Library still plays and shows the video, now from the new folder, and Export's folder is the new one. Change again, Leave them: the old video stays listed.
+
+Gameplay test (desktop, wizard): Settings, Run setup again, Next to Storage: Projects folder and Library folder are both there with their current folders. Change the Library folder, Finish: Settings and Export show the new one.

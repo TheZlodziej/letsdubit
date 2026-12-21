@@ -253,10 +253,10 @@ export class FakeProjects implements ProjectsPort {
   async folder() { return this.where; }
   async setFolder(path: string) { this.where = path; return path; }
   /** Moves run until the test calls step/done/fail. */
-  moving: { path: string; step: (p: number) => void; done: (left?: boolean) => void; fail: (e: string) => void } | null = null;
-  moveFolder(path: string, progress: (percent: number) => void) {
+  moving: { path: string; stop: AbortSignal; step: (p: number) => void; done: (left?: boolean) => void; fail: (e: string) => void } | null = null;
+  moveFolder(path: string, progress: (percent: number) => void, stop: AbortSignal) {
     return new Promise<{ left: boolean }>((res, rej) => {
-      this.moving = { path, step: progress, done: (left = false) => { this.where = path; res({ left }); }, fail: rej };
+      this.moving = { path, stop, step: progress, done: (left = false) => { this.where = path; res({ left }); }, fail: rej };
     });
   }
   /** Sends a progress or finished row, as the desktop's events do. */
@@ -631,10 +631,10 @@ export class FakeVideos implements VideosPort {
   async folder() { return this.where; }
   async setFolder(path: string) { this.where = path; return path; }
   /** Moves run until the test calls step/done/fail. */
-  moving: { path: string; step: (p: number) => void; done: (left?: boolean) => void; fail: (e: string) => void } | null = null;
-  moveFolder(path: string, progress: (percent: number) => void) {
+  moving: { path: string; stop: AbortSignal; step: (p: number) => void; done: (left?: boolean) => void; fail: (e: string) => void } | null = null;
+  moveFolder(path: string, progress: (percent: number) => void, stop: AbortSignal) {
     return new Promise<{ left: boolean }>((res, rej) => {
-      this.moving = { path, step: progress, done: (left = false) => { this.where = path; res({ left }); }, fail: rej };
+      this.moving = { path, stop, step: progress, done: (left = false) => { this.where = path; res({ left }); }, fail: rej };
     });
   }
 }

@@ -395,12 +395,17 @@ impl ProjectStore for ProjectFolder {
         }
     }
 
-    fn copy_in(&self, id: &str, source: &Path) -> io::Result<PathBuf> {
+    fn copy_in(&self, id: &str, source: &Path, go_on: &mut dyn FnMut() -> bool) -> io::Result<PathBuf> {
         let ext = source.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_else(|| "video".into());
         let to = self.dir(id).join(format!("original.{ext}"));
         std::fs::create_dir_all(self.dir(id))?;
-        std::fs::copy(source, &to)?;
-        Ok(to)
+        match moving::copy_file(source, &to, go_on, &mut |_| {}) {
+            Ok(()) => Ok(to),
+            Err(e) => {
+                let _ = std::fs::remove_file(&to);
+                Err(e)
+            }
+        }
     }
 
     fn proxy_path(&self, id: &str) -> PathBuf {
@@ -450,6 +455,21 @@ mod tests {
         assert_eq!(select_arg(Path::new("C:/data/projects\\abc")), "/select,\"C:\\data\\projects\\abc\"");
     }
 
+    /// DUB-68: stopping deletes the half-written copy; the picked video stays.
+    #[test]
+    fn a_stopped_copy_leaves_no_file() {
+        let root = scratch("stop-copy");
+        std::fs::create_dir_all(&root).unwrap();
+        let src = root.join("in.mkv");
+        std::fs::write(&src, vec![7; 3_000_000]).unwrap();
+        let mut asked = 0;
+        let e = ProjectFolder::new(&root).copy_in("p1", &src, &mut || { asked += 1; asked < 3 }).unwrap_err();
+        assert_eq!((e.kind(), asked), (io::ErrorKind::Interrupted, 3));
+        assert!(!root.join("p1").join("original.mkv").exists());
+        assert!(src.exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[test]
     fn saves_lists_copies_and_removes() {
         let root = scratch("round");
@@ -458,7 +478,7 @@ mod tests {
         let src = root.join("in.MKV");
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(&src, b"video").unwrap();
-        let video = store.copy_in("p1", &src).unwrap();
+        let video = store.copy_in("p1", &src, &mut || true).unwrap();
         assert_eq!(video, root.join("p1").join("original.mkv"));
         let p = Project { id: "p1".into(), name: "Zoë".into(), source: src, video, length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![] };
         store.save(&p).unwrap();
