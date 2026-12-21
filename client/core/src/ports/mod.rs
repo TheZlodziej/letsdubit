@@ -98,8 +98,9 @@ pub trait ProjectStore {
     fn save(&self, project: &Project) -> io::Result<()>;
     /// Deletes the project and every file in its folder.
     fn remove(&self, id: &str) -> io::Result<()>;
-    /// Copies the picked video into the project's folder; returns where it went.
-    fn copy_in(&self, id: &str, source: &Path) -> io::Result<PathBuf>;
+    /// Copies the picked video into the project's folder; returns where it went. Asks `go_on` as it copies: on false
+    /// it ends with `Interrupted` and leaves no file (DUB-68).
+    fn copy_in(&self, id: &str, source: &Path, go_on: &mut dyn FnMut() -> bool) -> io::Result<PathBuf>;
     fn proxy_path(&self, id: &str) -> PathBuf;
     /// Puts a newly made playback copy (written to `made`) in place of the old one, and drops
     /// what was made from the old one (picture, waveform).
@@ -131,8 +132,8 @@ pub trait Media {
     /// `None` when the file is not a video it can read.
     fn length_ms(&self, video: &Path) -> Option<u64>;
     /// Writes the playback copy of `parts` of the video (ms spans, in order, played one after
-    /// another; the whole video is one part), calling `progress` with 0 to 100.
-    fn make_proxy(&self, video: &Path, out: &Path, parts: &[crate::clip::Span], progress: &mut dyn FnMut(u8)) -> io::Result<()>;
+    /// another; the whole video is one part), calling `progress` with 0 to 100. Stopped or failed, it leaves no file.
+    fn make_proxy(&self, video: &Path, out: &Path, parts: &[crate::clip::Span], progress: Progress) -> io::Result<()>;
     /// Writes one frame, at `at_ms`, as a small JPEG.
     fn picture(&self, video: &Path, at_ms: u64, out: &Path) -> io::Result<()>;
     /// Writes how loud the sound is: one byte (0 to 255) per 1/`per_second` s.

@@ -39,20 +39,21 @@ impl Moved {
 }
 
 /// Moves every project in `from` to `to`; `progress` hears the percent. Other files stay where they are.
-pub fn move_projects(from: &Path, to: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<Moved> {
-    move_with(from, to, &|a, b| fs::rename(a, b), progress)
+/// `go_on` is asked all through a copy: on false it ends with `Interrupted`, and nothing has changed (DUB-68).
+pub fn move_projects(from: &Path, to: &Path, progress: &mut dyn FnMut(u8), go_on: &dyn Fn() -> bool) -> io::Result<Moved> {
+    move_with(from, to, &|a, b| fs::rename(a, b), progress, go_on)
 }
 
 /// Moves each of `folders` into `to`, keeping its name; one already in `to` stays (DUB-59: the dubbed videos).
-pub fn move_folders(folders: Vec<PathBuf>, to: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<Moved> {
-    move_dirs(folders, to, &|a, b| fs::rename(a, b), progress)
+pub fn move_folders(folders: Vec<PathBuf>, to: &Path, progress: &mut dyn FnMut(u8), go_on: &dyn Fn() -> bool) -> io::Result<Moved> {
+    move_dirs(folders, to, &|a, b| fs::rename(a, b), progress, go_on)
 }
 
-fn move_with(from: &Path, to: &Path, rename: &dyn Fn(&Path, &Path) -> io::Result<()>, progress: &mut dyn FnMut(u8)) -> io::Result<Moved> {
-    move_dirs(projects_in(from)?, to, rename, progress)
+fn move_with(from: &Path, to: &Path, rename: &dyn Fn(&Path, &Path) -> io::Result<()>, progress: &mut dyn FnMut(u8), go_on: &dyn Fn() -> bool) -> io::Result<Moved> {
+    move_dirs(projects_in(from)?, to, rename, progress, go_on)
 }
 
-fn move_dirs(folders: Vec<PathBuf>, to: &Path, rename: &dyn Fn(&Path, &Path) -> io::Result<()>, progress: &mut dyn FnMut(u8)) -> io::Result<Moved> {
+fn move_dirs(folders: Vec<PathBuf>, to: &Path, rename: &dyn Fn(&Path, &Path) -> io::Result<()>, progress: &mut dyn FnMut(u8), go_on: &dyn Fn() -> bool) -> io::Result<Moved> {
     if folders.iter().any(|p| to.starts_with(p)) {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "that folder is inside one of the folders being moved"));
     }
@@ -72,7 +73,7 @@ fn move_dirs(folders: Vec<PathBuf>, to: &Path, rename: &dyn Fn(&Path, &Path) -> 
         if rename(old, new).is_err() {
             // Another drive, or a file in use: all back, then copy.
             moved.undo();
-            return copy_all(to, dirs, progress);
+            return copy_all(to, dirs, progress, go_on);
         }
         moved.dirs.push((old.clone(), new.clone()));
     }
@@ -87,7 +88,7 @@ fn projects_in(folder: &Path) -> io::Result<Vec<PathBuf>> {
     }
 }
 
-fn copy_all(to: &Path, dirs: Vec<(PathBuf, PathBuf)>, progress: &mut dyn FnMut(u8)) -> io::Result<Moved> {
+fn copy_all(to: &Path, dirs: Vec<(PathBuf, PathBuf)>, progress: &mut dyn FnMut(u8), go_on: &dyn Fn() -> bool) -> io::Result<Moved> {
     let part = to.join(PART);
     // Left by a move the app was closed in.
     let _ = fs::remove_dir_all(&part);
@@ -104,7 +105,7 @@ fn copy_all(to: &Path, dirs: Vec<(PathBuf, PathBuf)>, progress: &mut dyn FnMut(u
             }
         };
         for (i, (old, _)) in dirs.iter().enumerate() {
-            copy_dir(old, &part.join(i.to_string()), &mut add)?;
+            copy_dir(old, &part.join(i.to_string()), go_on, &mut add)?;
         }
         for (i, (old, new)) in dirs.iter().enumerate() {
             fs::rename(part.join(i.to_string()), new)?;
@@ -132,29 +133,38 @@ fn size(dir: &Path) -> io::Result<u64> {
     Ok(sum)
 }
 
-fn copy_dir(from: &Path, to: &Path, add: &mut dyn FnMut(u64)) -> io::Result<()> {
+fn copy_dir(from: &Path, to: &Path, go_on: &dyn Fn() -> bool, add: &mut dyn FnMut(u64)) -> io::Result<()> {
     fs::create_dir_all(to)?;
-    let mut buf = vec![0; 1 << 20];
     for e in fs::read_dir(from)? {
         let e = e?;
         let target = to.join(e.file_name());
         if e.file_type()?.is_dir() {
-            copy_dir(&e.path(), &target, add)?;
-            continue;
+            copy_dir(&e.path(), &target, go_on, add)?;
+        } else {
+            copy_file(&e.path(), &target, &mut || go_on(), add)?;
         }
-        let (mut read, mut write) = (fs::File::open(e.path())?, fs::File::create(target)?);
-        loop {
-            let n = read.read(&mut buf)?;
-            if n == 0 {
-                break;
-            }
-            write.write_all(&buf[..n])?;
-            add(n as u64);
-        }
-        // On the disk before the original goes.
-        write.sync_all()?;
     }
     Ok(())
+}
+
+/// Copies a file a piece at a time; `add` hears how many bytes. When `go_on` says no it ends with `Interrupted`,
+/// leaving what was written for the caller to delete.
+pub(crate) fn copy_file(from: &Path, to: &Path, go_on: &mut dyn FnMut() -> bool, add: &mut dyn FnMut(u64)) -> io::Result<()> {
+    let mut buf = vec![0; 1 << 20];
+    let (mut read, mut write) = (fs::File::open(from)?, fs::File::create(to)?);
+    loop {
+        if !go_on() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        let n = read.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        write.write_all(&buf[..n])?;
+        add(n as u64);
+    }
+    // On the disk before the original goes.
+    write.sync_all()
 }
 
 #[cfg(test)]
@@ -198,7 +208,7 @@ mod tests {
     #[test]
     fn on_the_same_drive_the_projects_move_and_other_files_stay() {
         let (d, from, to) = scratch("same");
-        let moved = move_projects(&from, &to, &mut |_| {}).unwrap();
+        let moved = move_projects(&from, &to, &mut |_| {}, &|| true).unwrap();
         assert!(all_in(&to));
         assert!(moved.finish());
         assert_eq!(names(&from), vec!["notes.txt"]);
@@ -210,7 +220,7 @@ mod tests {
     fn to_another_drive_they_are_copied_and_the_originals_go_only_at_the_end() {
         let (d, from, to) = scratch("other");
         let mut heard = vec![];
-        let moved = move_with(&from, &to, &other_drive, &mut |p| heard.push(p)).unwrap();
+        let moved = move_with(&from, &to, &other_drive, &mut |p| heard.push(p), &|| true).unwrap();
         assert!(all_in(&from), "still there until finish");
         assert!(all_in(&to));
         assert_eq!(names(&to), vec!["p1", "p2"]);
@@ -226,7 +236,7 @@ mod tests {
     fn undo_puts_them_back() {
         for (name, copy) in [("undo-same", false), ("undo-other", true)] {
             let (d, from, to) = scratch(name);
-            let moved = if copy { move_with(&from, &to, &other_drive, &mut |_| {}) } else { move_projects(&from, &to, &mut |_| {}) }.unwrap();
+            let moved = if copy { move_with(&from, &to, &other_drive, &mut |_| {}, &|| true) } else { move_projects(&from, &to, &mut |_| {}, &|| true) }.unwrap();
             assert!(all_in(&to));
             moved.undo();
             assert!(all_in(&from));
@@ -238,7 +248,7 @@ mod tests {
     #[test]
     fn a_rename_that_fails_half_way_still_moves_everything() {
         let (d, from, to) = scratch("half");
-        let moved = move_with(&from, &to, &|a, b| if a.ends_with("p2") { Err(io::ErrorKind::PermissionDenied.into()) } else { fs::rename(a, b) }, &mut |_| {}).unwrap();
+        let moved = move_with(&from, &to, &|a, b| if a.ends_with("p2") { Err(io::ErrorKind::PermissionDenied.into()) } else { fs::rename(a, b) }, &mut |_| {}, &|| true).unwrap();
         assert!(all_in(&to));
         assert!(moved.finish());
         assert_eq!(names(&from), vec!["notes.txt"]);
@@ -250,8 +260,8 @@ mod tests {
         let (d, from, to) = scratch("refuse");
         fs::create_dir_all(to.join("p2")).unwrap();
         fs::write(to.join("p2").join("letsdubit.json"), b"another").unwrap();
-        assert!(move_projects(&from, &to, &mut |_| {}).is_err());
-        assert!(move_projects(&from, &from.join("p1").join("inside"), &mut |_| {}).is_err());
+        assert!(move_projects(&from, &to, &mut |_| {}, &|| true).is_err());
+        assert!(move_projects(&from, &from.join("p1").join("inside"), &mut |_| {}, &|| true).is_err());
         assert!(all_in(&from));
         assert_eq!(names(&to), vec!["p2"]);
         assert_eq!(fs::read(to.join("p2").join("letsdubit.json")).unwrap(), b"another");
@@ -265,7 +275,7 @@ mod tests {
         fs::create_dir_all(&elsewhere).unwrap();
         fs::write(elsewhere.join("video.mp4"), b"v3").unwrap();
         fs::create_dir_all(to.join("p4")).unwrap();
-        let moved = move_folders(vec![from.join("p1"), elsewhere.clone(), to.join("p4")], &to, &mut |_| {}).unwrap();
+        let moved = move_folders(vec![from.join("p1"), elsewhere.clone(), to.join("p4")], &to, &mut |_| {}, &|| true).unwrap();
         assert_eq!(moved.dirs(), &[(from.join("p1"), to.join("p1")), (elsewhere.clone(), to.join("p3"))]);
         assert!(moved.finish());
         assert_eq!(names(&to), vec!["p1", "p3", "p4"]);
@@ -277,8 +287,20 @@ mod tests {
     #[test]
     fn the_same_folder_again_changes_nothing() {
         let (d, from, _) = scratch("again");
-        assert!(move_projects(&from, &from, &mut |_| {}).unwrap().finish());
+        assert!(move_projects(&from, &from, &mut |_| {}, &|| true).unwrap().finish());
         assert!(all_in(&from));
+        let _ = fs::remove_dir_all(d);
+    }
+
+    /// DUB-68 (Jakub, 21 Dec 19:48: "allow stopping when copying files"): asked within a big file too.
+    #[test]
+    fn stopping_the_copy_leaves_the_originals_and_nothing_else() {
+        let (d, from, to) = scratch("stop");
+        let asked = std::cell::Cell::new(0);
+        let e = move_with(&from, &to, &other_drive, &mut |_| {}, &|| { asked.set(asked.get() + 1); asked.get() < 3 }).unwrap_err();
+        assert_eq!((e.kind(), asked.get()), (io::ErrorKind::Interrupted, 3));
+        assert!(all_in(&from));
+        assert!(names(&to).is_empty());
         let _ = fs::remove_dir_all(d);
     }
 }
