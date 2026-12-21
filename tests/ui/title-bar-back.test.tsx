@@ -118,6 +118,21 @@ describe("The editor's footer back goes (Jakub, 17 Dec 02:02)", () => {
     expect(screen.queryByLabelText("Pilot video")).toBeNull();
   });
 
+  it("no back button in Settings' footer; the title bar's Back goes there (Jakub, 21 Dec: \"we have the navigation buttons\")", async () => {
+    render(<App platform={desktop().platform} />);
+    await h1("Projects");
+    fireEvent.click(screen.getByRole("link", { name: "Library" }));
+    await h1("Library");
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    await h1("Settings");
+    const footer = document.querySelector("footer")!;
+    expect(within(footer).queryByRole("button", { name: "Library" })).toBeNull();
+    expect(within(footer).getAllByRole("button").map((b) => b.textContent)).toEqual(["Save"]);
+    await waitFor(() => expect(back().title).toBe("Back to Library"));
+    fireEvent.click(back());
+    await h1("Library");
+  });
+
   it("with unsaved changes Back asks first; Keep editing stays in the editor", async () => {
     await openEditor();
     fireEvent.click(await screen.findByRole("button", { name: "Add character" }));

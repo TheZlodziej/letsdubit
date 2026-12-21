@@ -151,17 +151,19 @@ describe("Hosting waits for a button (Jakub, 16 Dec)", () => {
 });
 
 describe("Settings: Back (Jakub, 16 Dec)", () => {
+  // The footer's back went on 21 Dec ("we have the navigation buttons"): the title bar's Back does it.
   it("\"settings tab doesnt have a back button\": Back goes where you were", async () => {
     const d = desktop();
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Play" }));
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Play" }));
-    expect(screen.getByRole("link", { name: "Play" }).getAttribute("aria-current")).toBe("page");
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Play" }).getAttribute("aria-current")).toBe("page"));
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     // With unsaved changes, Back asks first like any other way out.
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Kuba" } });
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("alertdialog")).toBeTruthy();
     void d;
   });
