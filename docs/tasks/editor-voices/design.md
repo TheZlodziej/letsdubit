@@ -127,3 +127,10 @@ playing the music twice wasn't the problem. The sound without the character was:
 - The music under the line went down 30 dB, so the line was nearly a silent hole. Record ducks it 12 dB.
 - The original voice now fades down and back over 50 ms at the line's edges instead of in one frame.
 - The slider sits under "Original", as wide as the name column, instead of squeezed beside it.
+
+### Feedback, 21 Dec 02:53
+
+One Tree Hill: "it also totally recognized music as part of the voice". The reclaim step moved the whole background
+into the voices on 6 lines, because the music's low notes made it look nearly as loud as the voice. Reclaim now
+compares 300 Hz to 3.4 kHz only, and moves when the voices are less than 3.5 dB above (Dan -1.9, "Yep." 2.7, One
+Tree Hill's lowest 4.7 dB). Projects split before this are split again, since moved music can't be taken back out.

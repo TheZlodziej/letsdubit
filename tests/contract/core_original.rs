@@ -1,7 +1,7 @@
 //! DUB-56: the original sound split into voices and background, and overlapping voices told apart, with fake tools.
 
 use letsdubit_core::detect::Turn;
-use letsdubit_core::original::{bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE, SPLIT_BY, SPLIT_BY_FILE, is_split};
+use letsdubit_core::original::{bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE, SPLIT_BY_FILE, is_split, split_mark};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
@@ -131,7 +131,7 @@ fn split_project(name: &str) -> (PathBuf, Disk) {
     let flat = vec![0.1; 8_000 * 10];
     std::fs::write(dir.join(VOICES_FILE), encode_pcm16(&[&flat, &flat], 8_000)).unwrap();
     std::fs::write(dir.join(VOICES16_FILE), encode_mono16(&vec![0.1; 16_000 * 10], 16_000)).unwrap();
-    std::fs::write(dir.join(SPLIT_BY_FILE), SPLIT_BY).unwrap();
+    std::fs::write(dir.join(SPLIT_BY_FILE), split_mark()).unwrap();
     (dir.clone(), Disk(dir))
 }
 /// The level of a WAV's first channel at `ms`, at 8 kHz.
@@ -416,41 +416,75 @@ fn preparing_splits_and_makes_the_takes_once_and_again_only_after_an_edit() {
     assert_eq!(models.spans.borrow().len(), 1, "one character speaking twice at once isn't split again");
 }
 
+/// A tone at `hz`, `amp` high, `secs` long at 8 kHz.
+fn sine(hz: f32, amp: f32, secs: usize) -> Vec<f32> {
+    (0..8_000 * secs).map(|i| amp * (2.0 * std::f32::consts::PI * hz * i as f32 / 8_000.0).sin()).collect()
+}
+/// How loud a WAV's first channel is over the 100 ms from `ms`, at 8 kHz.
+fn rms_at(file: &Path, ms: usize) -> f32 {
+    let ch = &pcm16(&std::fs::read(file).unwrap()).unwrap().0[0][ms * 8..(ms + 100) * 8];
+    (ch.iter().map(|x| x * x).sum::<f32>() / ch.len() as f32).sqrt()
+}
+fn write_split(dir: &Path, voices: &[f32], bg: &[f32]) {
+    std::fs::write(dir.join(VOICES_FILE), encode_pcm16(&[voices, voices], 8_000)).unwrap();
+    std::fs::write(dir.join(BACKGROUND_FILE), encode_pcm16(&[bg, bg], 8_000)).unwrap();
+}
+
 // DUB-57, Jakub 20 Dec 21:13: "some voices are completely muted even though line is detected well". The split
 // had put that line's speech in the background.
 #[test]
 fn speech_the_split_put_in_the_background_goes_back_into_the_voices_over_that_line() {
     let (dir, disk) = split_project("reclaim");
-    // The background is quiet, but loud over line 3's speech (8 to 9 s), where the voices are near silent.
-    let mut voices = vec![0.1f32; 8_000 * 10];
-    voices[8_000 * 8..8_000 * 9].iter_mut().for_each(|x| *x = 0.005);
-    let mut bg = vec![0.02f32; 8_000 * 10];
-    bg[8_000 * 8..8_000 * 9].iter_mut().for_each(|x| *x = 0.3);
-    std::fs::write(dir.join(VOICES_FILE), encode_pcm16(&[&voices, &voices], 8_000)).unwrap();
-    std::fs::write(dir.join(BACKGROUND_FILE), encode_pcm16(&[&bg, &bg], 8_000)).unwrap();
+    // A voice at 1 kHz; over line 3's speech (8 to 9 s) the split left it in the background.
+    let mut voices = sine(1_000.0, 0.1, 10);
+    voices[8_000 * 8..8_000 * 9].iter_mut().for_each(|x| *x *= 0.05);
+    let mut bg = sine(1_000.0, 0.02, 10);
+    bg[8_000 * 8..8_000 * 9].iter_mut().for_each(|x| *x *= 15.0);
+    write_split(&dir, &voices, &bg);
     let media = Ffmpeg::default();
     assert!(reclaim(&disk, &media, "p", &script(), &speech()).unwrap());
     assert_eq!(*media.0.borrow(), vec!["16k again".to_string()]);
-    assert!(near(level(&dir.join(VOICES_FILE), 8_500), 0.305), "{}", level(&dir.join(VOICES_FILE), 8_500));
-    assert!(near(level(&dir.join(BACKGROUND_FILE), 8_500), 0.0));
-    // Elsewhere nothing moved, and the two still add up to the sound.
-    assert!(near(level(&dir.join(VOICES_FILE), 1_500), 0.1));
-    assert!(near(level(&dir.join(BACKGROUND_FILE), 1_500), 0.02));
+    assert!(rms_at(&dir.join(VOICES_FILE), 8_400) > 0.2, "{}", rms_at(&dir.join(VOICES_FILE), 8_400));
+    assert!(rms_at(&dir.join(BACKGROUND_FILE), 8_400) < 0.002);
+    // Elsewhere nothing moved.
+    assert!((rms_at(&dir.join(VOICES_FILE), 1_500) - 0.1 / 2f32.sqrt()).abs() < 0.003);
     // Done once: nothing more to move.
     assert!(!reclaim(&disk, &media, "p", &script(), &speech()).unwrap());
 }
 
 /// Jakub, 21 Dec 00:58: "It didnt really mute all of the lines for players". Voc FT split Dan's TV voice in two, the
-/// voices only 2.4 dB above the background: under 6 dB it all goes back into the voices. 8 dB above stays as it is.
+/// voices only 2.4 dB above the background in speech's range: it all goes back into the voices.
 #[test]
 fn a_voice_split_half_into_the_background_goes_back_too() {
     let (dir, disk) = split_project("reclaim-half");
-    let voices = vec![0.1f32; 8_000 * 10];
-    let mut bg = vec![0.04f32; 8_000 * 10];
-    bg[8_000 * 8..8_000 * 9].iter_mut().for_each(|x| *x = 0.075);
-    std::fs::write(dir.join(VOICES_FILE), encode_pcm16(&[&voices, &voices], 8_000)).unwrap();
-    std::fs::write(dir.join(BACKGROUND_FILE), encode_pcm16(&[&bg, &bg], 8_000)).unwrap();
+    let voices = sine(1_000.0, 0.1, 10);
+    let mut bg = sine(1_000.0, 0.01, 10);
+    bg[8_000 * 8..8_000 * 9].copy_from_slice(&sine(1_000.0, 0.075, 1));
+    write_split(&dir, &voices, &bg);
     assert!(reclaim(&disk, &Ffmpeg::default(), "p", &script(), &speech()).unwrap());
-    assert!(near(level(&dir.join(VOICES_FILE), 8_500), 0.175) && near(level(&dir.join(BACKGROUND_FILE), 8_500), 0.0), "line 3: 2.5 dB apart");
-    assert!(near(level(&dir.join(VOICES_FILE), 4_000), 0.1) && near(level(&dir.join(BACKGROUND_FILE), 4_000), 0.04), "line 2: 8 dB apart");
+    assert!(rms_at(&dir.join(BACKGROUND_FILE), 8_400) < 0.002, "line 3: 2.5 dB apart, moved");
+    assert!((rms_at(&dir.join(BACKGROUND_FILE), 4_000) - 0.01 / 2f32.sqrt()).abs() < 0.002, "line 2: 20 dB apart, stays");
+}
+
+/// Jakub, 21 Dec 02:53, One Tree Hill: "it also totally recognized music as part of the voice". Its music was only 4 dB
+/// under the voices, but mostly in its low notes: in speech's range it's far under, and it stays in the background.
+#[test]
+fn music_under_a_line_stays_in_the_background_when_its_loud_in_the_low_notes_only() {
+    let (dir, disk) = split_project("reclaim-music");
+    let voices = sine(1_000.0, 0.1, 10);
+    let bg: Vec<f32> = sine(110.0, 0.063, 10).iter().zip(sine(1_500.0, 0.02, 10)).map(|(a, b)| a + b).collect();
+    write_split(&dir, &voices, &bg);
+    assert!(!reclaim(&disk, &Ffmpeg::default(), "p", &script(), &speech()).unwrap(), "nothing moved");
+    assert!(rms_at(&dir.join(BACKGROUND_FILE), 8_400) > 0.04);
+}
+
+/// The music moved into the voices by the older test can't be told apart from them any more: those projects are
+/// split again (Jakub, 21 Dec 02:53).
+#[test]
+fn voices_made_with_the_older_test_are_split_again() {
+    let (dir, disk) = split_project("older-reclaim");
+    std::fs::write(dir.join(SPLIT_BY_FILE), letsdubit_core::original::SPLIT_BY).unwrap();
+    assert!(!is_split(&disk, "p"));
+    split(&disk, &Ffmpeg::default(), &Models::default(), "p", &mut |_| {}).unwrap();
+    assert!(is_split(&disk, "p"));
 }
