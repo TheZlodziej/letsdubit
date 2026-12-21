@@ -263,12 +263,14 @@ fn find(
     // Laughs and sighs Whisper wrote down become lines of their own (DUB-30).
     let (words, sounds) = detect::split_sounds(&words);
     let said: Vec<(u64, u64)> = words.iter().map(|w| (w.start_ms, w.end_ms)).chain(sounds.iter().map(|s| (s.start_ms, s.end_ms))).collect();
-    // Nobody said how many: voices that sound alike are one person (DUB-57, Jakub 20 Dec 21:13: Saul's two TV
-    // ads were found as two people). When the host did, the turns are grouped into that many (DUB-61).
+    // Voices that sound alike are one person (DUB-57, Jakub 20 Dec 21:13: Saul's two TV ads were found as two
+    // people). When the host said how many there are, the rest are joined into that many (DUB-61).
+    let turns = detect::one_voice_per_person(turns, &mut |spans| voices.print(&wav, spans).ok());
     let turns = match hints.characters {
         Some(n) => detect::group_voices(turns, &said, n as usize, &mut |turns| voices.prints(&wav, turns).unwrap_or_default()),
-        None => detect::one_voice_per_person(turns, &mut |spans| voices.print(&wav, spans).ok()),
+        None => turns,
     };
+    let turns = detect::by_sentence(turns, &words, &mut |turns| voices.prints(&wav, turns).unwrap_or_default());
     if !progress(Step::Group, 0) {
         return Err(DetectError::Stopped);
     }

@@ -13,6 +13,7 @@ use letsdubit_core::work::watched;
 use sherpa_onnx::{OfflineSpeakerDiarization, OfflineSpeakerDiarizationConfig, SpeakerEmbeddingExtractor, SpeakerEmbeddingExtractorConfig};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub struct Diarization {
     segmentation: PathBuf,
@@ -96,10 +97,30 @@ impl Speakers for Diarization {
         print_of(&self.extractor()?, &read_mono16(wav)?, spans)
     }
 
-    // The sound and the model are read once for all the turns.
+    // The sound is read once, and a few threads with a model each share the turns.
     fn prints(&self, wav: &Path, turns: &[Turn]) -> io::Result<Vec<Option<Vec<f32>>>> {
-        let (extractor, sound) = (self.extractor()?, read_mono16(wav)?);
-        Ok(turns.iter().map(|t| print_of(&extractor, &sound, &[(t.start_ms, t.end_ms)]).ok()).collect())
+        let sound = read_mono16(wav)?;
+        let at_once = std::thread::available_parallelism().map_or(1, |n| n.get() / 2).clamp(1, 4).min(turns.len().max(1));
+        let next = AtomicUsize::new(0);
+        let mut made = vec![None; turns.len()];
+        let parts: io::Result<Vec<Vec<_>>> = std::thread::scope(|s| {
+            let work = || -> io::Result<Vec<(usize, Option<Vec<f32>>)>> {
+                let extractor = self.extractor()?;
+                let mut out = Vec::new();
+                while let i = next.fetch_add(1, Ordering::Relaxed)
+                    && let Some(t) = turns.get(i)
+                {
+                    out.push((i, print_of(&extractor, &sound, &[(t.start_ms, t.end_ms)]).ok()));
+                }
+                Ok(out)
+            };
+            let running: Vec<_> = (0..at_once).map(|_| s.spawn(work)).collect();
+            running.into_iter().map(|t| t.join().unwrap_or_else(|_| Err(io::Error::other("can't make a voice print")))).collect()
+        });
+        for (i, p) in parts?.into_iter().flatten() {
+            made[i] = p;
+        }
+        Ok(made)
     }
 }
 
