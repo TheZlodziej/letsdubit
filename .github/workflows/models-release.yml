@@ -57,9 +57,6 @@ jobs:
           - `UVR-MDX-NET-Voc_FT.onnx`: UVR MDX-Net Voc FT, voices vs. music and effects. MIT (Ultimate Vocal Remover). Source: [sherpa-onnx source separation models](https://github.com/k2-fsa/sherpa-onnx/releases/tag/source-separation-models)
           - `mossformer2_ss_16k.onnx`: MossFormer2, separates two overlapping speakers. Apache-2.0, exported to ONNX by us. Source: [ClearerVoice-Studio](https://github.com/modelscope/ClearerVoice-Studio)
 
-          ### Older versions
-          - `UVR_MDXNET_9482.onnx`: the voice split model before DUB-57, replaced by Voc FT. MIT (Ultimate Vocal Remover). Source: [sherpa-onnx source separation models](https://github.com/k2-fsa/sherpa-onnx/releases/tag/source-separation-models)
-
           ONNX conversions via [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0).
           NOTES
           gh release edit models --latest=false --notes-file notes.md
