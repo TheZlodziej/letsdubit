@@ -19,6 +19,11 @@ pub struct Moved {
 }
 
 impl Moved {
+    /// Where each folder was and where it is now (DUB-59: the Library's list follows them).
+    pub fn dirs(&self) -> &[(PathBuf, PathBuf)] {
+        &self.dirs
+    }
+
     /// Deletes the originals of copied projects. False when some couldn't be deleted.
     pub fn finish(self) -> bool {
         // Every one is tried, also after one that failed.
@@ -38,16 +43,27 @@ pub fn move_projects(from: &Path, to: &Path, progress: &mut dyn FnMut(u8)) -> io
     move_with(from, to, &|a, b| fs::rename(a, b), progress)
 }
 
+/// Moves each of `folders` into `to`, keeping its name; one already in `to` stays (DUB-59: the dubbed videos).
+pub fn move_folders(folders: Vec<PathBuf>, to: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<Moved> {
+    move_dirs(folders, to, &|a, b| fs::rename(a, b), progress)
+}
+
 fn move_with(from: &Path, to: &Path, rename: &dyn Fn(&Path, &Path) -> io::Result<()>, progress: &mut dyn FnMut(u8)) -> io::Result<Moved> {
-    let projects = projects_in(from)?;
-    if projects.iter().any(|p| to.starts_with(p)) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "that folder is inside one of your projects"));
+    move_dirs(projects_in(from)?, to, rename, progress)
+}
+
+fn move_dirs(folders: Vec<PathBuf>, to: &Path, rename: &dyn Fn(&Path, &Path) -> io::Result<()>, progress: &mut dyn FnMut(u8)) -> io::Result<Moved> {
+    if folders.iter().any(|p| to.starts_with(p)) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "that folder is inside one of the folders being moved"));
     }
     fs::create_dir_all(to)?;
-    if fs::canonicalize(from).is_ok_and(|f| fs::canonicalize(to).is_ok_and(|t| f == t)) {
+    let here = fs::canonicalize(to)?;
+    let already = |p: &Path| p.parent().and_then(|f| fs::canonicalize(f).ok()).is_some_and(|f| f == here);
+    let dirs: Vec<(PathBuf, PathBuf)> =
+        folders.into_iter().filter(|p| !already(p)).filter_map(|p| p.file_name().map(|n| to.join(n)).map(|n| (p, n))).collect();
+    if dirs.is_empty() {
         return Ok(Moved::default());
     }
-    let dirs: Vec<(PathBuf, PathBuf)> = projects.into_iter().filter_map(|p| p.file_name().map(|n| to.join(n)).map(|n| (p, n))).collect();
     if dirs.iter().any(|(_, new)| new.exists()) {
         return Err(io::Error::new(io::ErrorKind::AlreadyExists, "that folder already has some of them"));
     }
@@ -239,6 +255,22 @@ mod tests {
         assert!(all_in(&from));
         assert_eq!(names(&to), vec!["p2"]);
         assert_eq!(fs::read(to.join("p2").join("letsdubit.json")).unwrap(), b"another");
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn any_folders_from_anywhere_move_and_one_already_there_stays() {
+        let (d, from, to) = scratch("folders");
+        let elsewhere = d.join("elsewhere").join("p3");
+        fs::create_dir_all(&elsewhere).unwrap();
+        fs::write(elsewhere.join("video.mp4"), b"v3").unwrap();
+        fs::create_dir_all(to.join("p4")).unwrap();
+        let moved = move_folders(vec![from.join("p1"), elsewhere.clone(), to.join("p4")], &to, &mut |_| {}).unwrap();
+        assert_eq!(moved.dirs(), &[(from.join("p1"), to.join("p1")), (elsewhere.clone(), to.join("p3"))]);
+        assert!(moved.finish());
+        assert_eq!(names(&to), vec!["p1", "p3", "p4"]);
+        assert_eq!(names(&from), vec!["notes.txt", "p2"]);
+        assert_eq!(fs::read(to.join("p3").join("video.mp4")).unwrap(), b"v3");
         let _ = fs::remove_dir_all(d);
     }
 

@@ -572,6 +572,22 @@ export interface VideosPort {
   remove(folder: string): Promise<void>;
   /** Its name in the list; the folder and files keep theirs. */
   rename(folder: string, name: string): Promise<void>;
+  /** The Library folder, where Export puts dubbed videos; desktop only (DUB-59). */
+  folder?(): Promise<string>;
+  /** Uses another Library folder; the videos already dubbed stay where they are. */
+  setFolder?(path: string): Promise<string>;
+  /** Moves every dubbed video into it and uses it. On a rejection (with a message to show) nothing has changed.
+   *  `left`: they are moved, but some old files couldn't be deleted. */
+  moveFolder?(path: string, progress: (percent: number) => void): Promise<{ left: boolean }>;
+}
+
+/** A folder setting that can take its contents along: Projects folder, Library folder (DUB-59). */
+export interface MovableFolder {
+  folder(): Promise<string>;
+  setFolder(path: string): Promise<string>;
+  moveFolder(path: string, progress: (percent: number) => void): Promise<{ left: boolean }>;
+  /** How many things a move would take along. */
+  count(): Promise<number>;
 }
 
 /** Where to host a party (DUB-22). */

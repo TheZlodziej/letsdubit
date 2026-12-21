@@ -6,7 +6,7 @@ mod clips;
 mod moving;
 mod project_files;
 pub use clips::{ClipFolder, ResultFolder};
-pub use moving::{move_projects, Moved};
+pub use moving::{move_folders, move_projects, Moved};
 
 use letsdubit_core::id::Id;
 use letsdubit_core::original::{BACKGROUND_FILE, SOUND16_FILE, SPEECH_FILE, TAKES_DIR, VOICES16_FILE, VOICES_FILE};

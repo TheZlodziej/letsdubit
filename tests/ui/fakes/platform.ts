@@ -612,6 +612,17 @@ export class FakeVideos implements VideosPort {
   renamed: [string, string][] = [];
   async rename(folder: string, name: string) { this.renamed.push([folder, name]); this.rows = this.rows.map((v) => (v.folder === folder ? { ...v, project: name } : v)); }
   async remove(folder: string) { this.removed.push(folder); this.rows = this.rows.filter((v) => v.folder !== folder); }
+  /** The Library folder (DUB-59). */
+  where = "C:\\Users\\jakub\\Videos\\Let's dub it!";
+  async folder() { return this.where; }
+  async setFolder(path: string) { this.where = path; return path; }
+  /** Moves run until the test calls step/done/fail. */
+  moving: { path: string; step: (p: number) => void; done: (left?: boolean) => void; fail: (e: string) => void } | null = null;
+  moveFolder(path: string, progress: (percent: number) => void) {
+    return new Promise<{ left: boolean }>((res, rej) => {
+      this.moving = { path, step: progress, done: (left = false) => { this.where = path; res({ left }); }, fail: rej };
+    });
+  }
 }
 
 /** The desktop app with everything Play needs (DUB-36): hosting, joining, the local server and a mic. */
