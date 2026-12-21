@@ -284,17 +284,10 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: PathBuf) -> std::io:
         if split {
             // The background whole, each line's original voice that stays, and the takes: nothing is turned down.
             let bed = voices_bed(app, &j, id)?;
-            // What the split left of a dubbed voice in the music goes too (Jakub, 21 Dec 00:24).
-            let background = j.store.cache_path(id, "background-clean.part.wav");
-            let cleaned = {
-                let _busy = voices_busy();
-                let separation = Separation::new(uvr_model(&j.models), speakers_model(&j.models));
-                let stays = |line: &str| j.plan.originals.iter().any(|o| o.line == line);
-                original::clean_background(&j.store, &separation, id, &j.script, &stays, &background, &mut |n| {
-                    let _ = app.emit("export-step", ("clean", n));
-                })
-            };
-            if let Err(e) = cleaned {
+            // What the split left of a dubbed voice in the music isn't heard either (Jakub, 21 Dec 00:24 and 00:49).
+            let background = j.store.cache_path(id, "background-ducked.part.wav");
+            let stays = |line: &str| j.plan.originals.iter().any(|o| o.line == line);
+            if let Err(e) = original::ducked_background(&j.store, id, &j.script, &stays, &background) {
                 let _ = std::fs::remove_file(&bed);
                 return Err(e);
             }

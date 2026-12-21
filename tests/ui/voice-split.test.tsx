@@ -58,9 +58,6 @@ describe("Voice split on Export (DUB-56)", () => {
     await waitFor(() => expect(exporter.progress).toBeTruthy());
     exporter.step!("split", 40);
     expect((await screen.findAllByText("Splitting voices from music 40%")).length).toBeGreaterThan(0);
-    // Jakub, 21 Dec 00:24: what the split left of a dubbed voice in the music is taken out before mixing.
-    exporter.step!("clean", 30);
-    expect((await screen.findAllByText("Taking what is left of the dubbed voices out of the music 30%")).length).toBeGreaterThan(0);
     exporter.progress!(10);
     expect((await screen.findAllByText("Exporting 10%")).length).toBeGreaterThan(0);
   });

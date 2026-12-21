@@ -575,61 +575,86 @@ pub fn bed(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(
     std::fs::write(out, encode_pcm16(&mixed.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))
 }
 
-/// The background of the dubbed video, written to `out`: split once more under each line that goes (dubbed or muted),
-/// with a second of the sound each side to hear by, and what the split finds there of a voice left out. What the
-/// first split missed of the original voice is then gone too, and the music stays (Jakub, 21 Dec 00:24, "what's the
-/// plan for the faint voice?": the second pass). `progress` is per cent of the lines done.
-pub fn clean_background(
-    store: &impl ProjectStore,
-    separator: &impl Separator,
-    id: &str,
-    script: &Script,
-    stays: &dyn Fn(&str) -> bool,
-    out: &Path,
-    progress: &mut dyn FnMut(u8),
-) -> io::Result<()> {
-    let (mut background, rate) = pcm16(&std::fs::read(store.cache_path(id, BACKGROUND_FILE))?)?;
-    let frames = background[0].len();
-    let at = |ms: u64| ((ms * rate as u64 / 1000) as usize).min(frames);
-    let fade = (FADE_MS * rate as u64 / 1000) as usize;
-    let mut gone: Vec<(u64, u64)> = script.lines.iter().filter(|l| !stays(&l.id)).map(|l| (l.start_ms, l.end_ms)).collect();
-    gone.sort();
-    let mut spans: Vec<(u64, u64)> = Vec::new();
-    for (a, b) in gone {
-        match spans.last_mut() {
-            Some(last) if a <= last.1 => last.1 = last.1.max(b),
-            _ => spans.push((a, b)),
+/// How far the voice range of the music is turned down under a dubbed line (Jakub, 21 Dec 00:24: the faint voice
+/// the split leaves in the music; he picked the duck over a second split, 00:49).
+pub const SPEECH_DUCK_DB: f32 = 30.0;
+/// The voice range, in Hz: all of it, the low hum and the s and t sounds too ("I still hear some noise").
+pub const SPEECH_BAND: (f32, f32) = (120.0, 10_000.0);
+/// The duck fades in and out over this long.
+const DUCK_FADE_MS: u64 = 50;
+
+/// A linear-phase band-pass (windowed sinc, Hann), odd length: applied centred it shifts nothing in time, so taking
+/// it away leaves the rest of the sound exactly as it was.
+fn band_pass(rate: u32, taps: usize, band: (f32, f32)) -> Vec<f32> {
+    let half = (taps / 2) as isize;
+    let (lo, hi) = (band.0 / rate as f32, (band.1 / rate as f32).min(0.5));
+    let sinc = |f: f32, n: isize| if n == 0 { 2.0 * f } else { (2.0 * std::f32::consts::PI * f * n as f32).sin() / (std::f32::consts::PI * n as f32) };
+    (-half..=half)
+        .map(|n| {
+            let w = 0.5 - 0.5 * (2.0 * std::f32::consts::PI * (n + half) as f32 / (taps - 1) as f32).cos();
+            (sinc(hi, n) - sinc(lo, n)) * w
+        })
+        .collect()
+}
+
+/// a · b, in eight running sums so it's done eight at a time.
+fn dot8(a: &[f32], b: &[f32]) -> f32 {
+    let mut sums = [0.0f32; 8];
+    let (ca, cb) = (a.chunks_exact(8), b.chunks_exact(8));
+    let tail: f32 = ca.remainder().iter().zip(cb.remainder()).map(|(x, y)| x * y).sum();
+    for (x, y) in ca.zip(cb) {
+        for k in 0..8 {
+            sums[k] += x[k] * y[k];
         }
     }
-    let (part, voice, rest) = (out.with_extension("in.wav"), out.with_extension("voice.wav"), out.with_extension("rest.wav"));
-    for (n, &(from, to)) in spans.iter().enumerate() {
-        progress((n * 100 / spans.len()) as u8);
-        let (wide_from, wide_to) = (at(from.saturating_sub(CONTEXT_MS)), at(to + CONTEXT_MS));
-        let (start, end) = (at(from), at(to));
-        if end <= start {
-            continue;
-        }
-        std::fs::write(&part, encode_pcm16(&background.iter().map(|c| &c[wide_from..wide_to]).collect::<Vec<_>>(), rate))?;
-        let made = separator.voices(&part, &voice, &rest, &mut |_| {}).and_then(|()| pcm16(&std::fs::read(&rest)?));
-        for f in [&part, &voice, &rest] {
-            let _ = std::fs::remove_file(f);
-        }
-        let (cleaned, cleaned_rate) = made?;
-        if cleaned_rate != rate {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "the second split isn't at the sound's rate"));
-        }
-        let len = end - start;
-        for (c, channel) in background.iter_mut().enumerate() {
-            let from = &cleaned[c.min(cleaned.len() - 1)];
+    sums.iter().sum::<f32>() + tail
+}
+
+/// Turns `band` (Hz) of `sound` down `db` over each span (ms), fading over `DUCK_FADE_MS`; the rest is untouched.
+pub fn duck_speech(sound: &mut [Vec<f32>], rate: u32, spans: &[(u64, u64)], band: (f32, f32), db: f32) {
+    let filter = band_pass(rate, 1023, band);
+    let half = filter.len() / 2;
+    let cut = 1.0 - 10f32.powf(-db / 20.0);
+    for channel in sound.iter_mut() {
+        let frames = channel.len();
+        let at = |ms: u64| ((ms * rate as u64 / 1000) as usize).min(frames);
+        let fade = (DUCK_FADE_MS * rate as u64 / 1000) as usize;
+        // Silence each side, so the filter needs no edge checks.
+        let mut source = vec![0.0f32; half];
+        source.extend_from_slice(channel);
+        source.resize(frames + 2 * half, 0.0);
+        for &(from, to) in spans {
+            let (start, end) = (at(from.saturating_sub(DUCK_FADE_MS)), at(to + DUCK_FADE_MS));
+            let len = end.saturating_sub(start);
             for k in 0..len {
-                let Some(&clean) = from.get(start - wide_from + k) else { break };
-                let w = ramp(k, len, fade.min(len / 2));
-                channel[start + k] = channel[start + k] * (1.0 - w) + clean * w;
+                let i = start + k;
+                let band = dot8(&source[i..i + filter.len()], &filter);
+                channel[i] = source[i + half] - band * cut * ramp(k, len, fade.min(len / 2));
             }
         }
     }
-    progress(100);
+}
+
+/// The background of the dubbed video, written to `out`: the voice range turned down under each line that goes
+/// (dubbed or muted), so what the split left there of the original voice isn't heard (`SPEECH_BAND`,
+/// `SPEECH_DUCK_DB`). Elsewhere it's as it was.
+pub fn ducked_background(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(&str) -> bool, out: &Path) -> io::Result<()> {
+    let (mut background, rate) = pcm16(&std::fs::read(store.cache_path(id, BACKGROUND_FILE))?)?;
+    let spans: Vec<(u64, u64)> = script.lines.iter().filter(|l| !stays(&l.id)).map(|l| (l.start_ms, l.end_ms)).collect();
+    duck_speech(&mut background, rate, &merge(spans), SPEECH_BAND, SPEECH_DUCK_DB);
     std::fs::write(out, encode_pcm16(&background.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))
+}
+
+fn merge(mut spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
+    spans.sort();
+    let mut out: Vec<(u64, u64)> = Vec::new();
+    for (a, b) in spans {
+        match out.last_mut() {
+            Some(last) if a <= last.1 => last.1 = last.1.max(b),
+            _ => out.push((a, b)),
+        }
+    }
+    out
 }
 
 /// The sound without one character's voice, written to `out`: the background and every other character's original
@@ -642,7 +667,10 @@ pub fn without(store: &impl ProjectStore, id: &str, script: &Script, character: 
     let made = pcm16(&std::fs::read(&voices)?);
     let _ = std::fs::remove_file(&voices);
     let (mut mixed, rate) = made?;
-    let (background, background_rate) = pcm16(&std::fs::read(store.cache_path(id, BACKGROUND_FILE))?)?;
+    let (mut background, background_rate) = pcm16(&std::fs::read(store.cache_path(id, BACKGROUND_FILE))?)?;
+    // What the split left of their voice in the music isn't heard either.
+    let spans = script.lines.iter().filter(|l| theirs(&l.id)).map(|l| (l.start_ms, l.end_ms)).collect();
+    duck_speech(&mut background, background_rate, &merge(spans), SPEECH_BAND, SPEECH_DUCK_DB);
     if background_rate != rate {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "the background isn't at the voices' rate"));
     }
@@ -658,6 +686,36 @@ pub fn without(store: &impl ProjectStore, id: &str, script: &Script, character: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn tone(hz: f32, rate: u32, secs: f32) -> Vec<f32> {
+        (0..(rate as f32 * secs) as usize).map(|i| 0.5 * (2.0 * std::f32::consts::PI * hz * i as f32 / rate as f32).sin()).collect()
+    }
+    fn rms(x: &[f32]) -> f32 {
+        (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt()
+    }
+
+    /// Jakub, 21 Dec 00:24: the faint voice left in the music. Its speech range goes down 12 dB under a dubbed line;
+    /// a bass and the music elsewhere stay as they are.
+    #[test]
+    fn the_speech_range_of_the_music_goes_down_under_a_dubbed_line_only() {
+        let rate = 8_000;
+        let (mut voice, mut bass) = (vec![tone(1_000.0, rate, 3.0)], vec![tone(80.0, rate, 3.0)]);
+        duck_speech(&mut voice, rate, &[(1_000, 2_000)], (300.0, 3_400.0), 12.0);
+        duck_speech(&mut bass, rate, &[(1_000, 2_000)], (300.0, 3_400.0), 12.0);
+        let middle = |c: &[f32]| rms(&c[1_200 * 8..1_800 * 8]);
+        let ratio = middle(&voice[0]) / rms(&tone(1_000.0, rate, 0.6));
+        assert!((ratio - 0.251).abs() < 0.02, "1 kHz down 12 dB: {ratio}");
+        assert!((middle(&bass[0]) / rms(&tone(80.0, rate, 0.6)) - 1.0).abs() < 0.05, "80 Hz as it was");
+        assert!((rms(&voice[0][..800 * 8]) / rms(&tone(1_000.0, rate, 0.8)) - 1.0).abs() < 0.01, "before the line as it was");
+    }
+
+    #[test]
+    fn a_minute_of_ducking_takes_a_few_seconds_at_most() {
+        let mut sound = vec![tone(1_000.0, 44_100, 60.0), tone(1_000.0, 44_100, 60.0)];
+        let t = std::time::Instant::now();
+        duck_speech(&mut sound, 44_100, &[(0, 60_000)], SPEECH_BAND, SPEECH_DUCK_DB);
+        assert!(t.elapsed().as_secs() < 10, "{:?}", t.elapsed());
+    }
     use crate::script::Character;
 
     fn line(id: &str, ch: &str, s: u64, e: u64) -> Line {
