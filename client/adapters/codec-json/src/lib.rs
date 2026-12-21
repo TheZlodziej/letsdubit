@@ -108,6 +108,12 @@ enum MessageJson {
     Result { file_id: u64, pieces: u32, name: String, srt: String, vtt: String },
     ResultWithdrawn,
     Got,
+    /// DUB-55; an older app ignores these.
+    ProjectOffered { name: String, size: u64 },
+    ProjectWithdrawn,
+    WantProject,
+    #[serde(rename_all = "camelCase")]
+    ProjectFile { file_id: u64, pieces: u32 },
 }
 
 /// A line inside a clip announcement (DUB-10).
@@ -185,6 +191,10 @@ impl Codec for JsonCodec {
             GameMessage::Result { file_id, pieces, name, srt, vtt } => MessageJson::Result { file_id: *file_id, pieces: *pieces, name: name.clone(), srt: srt.clone(), vtt: vtt.clone() },
             GameMessage::ResultWithdrawn => MessageJson::ResultWithdrawn,
             GameMessage::Got => MessageJson::Got,
+            GameMessage::ProjectOffered { name, size } => MessageJson::ProjectOffered { name: name.clone(), size: *size },
+            GameMessage::ProjectWithdrawn => MessageJson::ProjectWithdrawn,
+            GameMessage::WantProject => MessageJson::WantProject,
+            GameMessage::ProjectFile { file_id, pieces } => MessageJson::ProjectFile { file_id: *file_id, pieces: *pieces },
         };
         serde_json::to_vec(&json).expect("game messages always serialize")
     }
@@ -205,6 +215,10 @@ impl Codec for JsonCodec {
             MessageJson::Result { file_id, pieces, name, srt, vtt } => GameMessage::Result { file_id, pieces, name, srt, vtt },
             MessageJson::ResultWithdrawn => GameMessage::ResultWithdrawn,
             MessageJson::Got => GameMessage::Got,
+            MessageJson::ProjectOffered { name, size } => GameMessage::ProjectOffered { name, size },
+            MessageJson::ProjectWithdrawn => GameMessage::ProjectWithdrawn,
+            MessageJson::WantProject => GameMessage::WantProject,
+            MessageJson::ProjectFile { file_id, pieces } => GameMessage::ProjectFile { file_id, pieces },
         })
     }
 }
@@ -285,6 +299,22 @@ mod tests {
         let bytes = JsonCodec.encode(&m);
         assert!(String::from_utf8(bytes.clone()).unwrap().starts_with(r#"{"type":"result","fileId":9,"pieces":3,"name":"Space Pirates 2026-12-17.zip","srt":"1\n"#));
         assert_eq!(JsonCodec.decode(&bytes), Some(m));
+    }
+
+    /// DUB-55: the project offered, taken back, asked for and sent.
+    #[test]
+    fn the_project_messages_round_trip() {
+        let cases = [
+            (GameMessage::ProjectOffered { name: "Space Pirates.dubit".into(), size: 5_000_000_000 }, r#"{"type":"project_offered","name":"Space Pirates.dubit","size":5000000000}"#),
+            (GameMessage::ProjectWithdrawn, r#"{"type":"project_withdrawn"}"#),
+            (GameMessage::WantProject, r#"{"type":"want_project"}"#),
+            (GameMessage::ProjectFile { file_id: 4, pieces: 12 }, r#"{"type":"project_file","fileId":4,"pieces":12}"#),
+        ];
+        for (m, json) in cases {
+            let bytes = JsonCodec.encode(&m);
+            assert_eq!(String::from_utf8(bytes.clone()).unwrap(), json);
+            assert_eq!(JsonCodec.decode(&bytes), Some(m));
+        }
     }
 
     /// DUB-33: a player says a piece arrived.

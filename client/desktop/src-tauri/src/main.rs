@@ -273,13 +273,17 @@ fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>, project: Opti
         .unwrap_or_default();
     let was = std::mem::replace(&mut *state.party_project.lock().unwrap(), project.clone());
     state.host.act(move |s| {
+        // Another project: players can't save the last one any more (DUB-55).
+        let mut fx = Vec::new();
         if was != project {
             s.new_project();
+            fx = s.withdraw_project();
         }
         s.set_lines(lines);
         s.set_kept(kept);
         s.set_project(name);
-        s.set_cast(cast.into_iter().map(Into::into).collect())
+        fx.extend(s.set_cast(cast.into_iter().map(Into::into).collect()));
+        fx
     });
 }
 
@@ -491,6 +495,12 @@ fn player_join(state: State<AppState>, code: String, name: String, relay: String
 async fn player_leave(state: State<'_, AppState>) -> Result<(), String> {
     state.player.leave(Duration::from_secs(2)).await;
     Ok(())
+}
+
+/// Asks the host for the party's project file (DUB-55).
+#[tauri::command]
+fn player_want_project(state: State<AppState>) {
+    state.player.act(|s| s.want_project());
 }
 
 #[tauri::command]
@@ -1392,8 +1402,10 @@ fn main() {
             player_join,
             player_leave,
             player_mic,
+            player_want_project,
             player_in_lobby,
             player_view,
+            project_files::host_project_offer, project_files::player_project_save,
             project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_upgrade, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_model_download, speech_model_remove, speech_stop, project_stop,

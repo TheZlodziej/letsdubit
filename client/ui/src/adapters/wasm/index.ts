@@ -24,6 +24,9 @@ export interface PlayerCore {
   resultVideo(): Uint8Array;
   resultZip(): Uint8Array;
   resultText(kind: "srt" | "vtt" | "name"): string;
+  /** The party's project file, empty until it is all in, and asking the host for it (DUB-55). */
+  projectFile(): Uint8Array;
+  wantProject(): string;
   free(): void;
 }
 
@@ -159,6 +162,19 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
       const url = URL.createObjectURL(new Blob([core.resultZip() as BlobPart], { type: "application/zip" }));
       const a = Object.assign(document.createElement("a"), { href: url, download: name });
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      return name;
+    },
+    async wantProject() {
+      if (core) apply(core.wantProject());
+    },
+    // A browser downloads the project file (DUB-55), as it does the zip.
+    async saveProject() {
+      const name = view.projectFile?.name;
+      const file = core?.projectFile();
+      if (!name || !file?.length) throw new Error("Nothing to save");
+      const url = URL.createObjectURL(new Blob([file as BlobPart], { type: "application/zip" }));
+      Object.assign(document.createElement("a"), { href: url, download: name }).click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
       return name;
     },

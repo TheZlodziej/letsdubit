@@ -49,9 +49,12 @@ interface Props {
   onLobby?: () => void;
   /** The party's cast with its takes, for the stats at the end (DUB-36). */
   cast?: Pick<Role, "name" | "colour" | "playedBy" | "takes">[];
+  /** During a party: players can save the project (DUB-55), and the host's switch for it. */
+  projectOffered?: boolean;
+  offerProject?: (on: boolean) => Promise<void>;
 }
 
-export function ExportScreen({ project, exporter, picker, sharing = false, onLobby, cast }: Props) {
+export function ExportScreen({ project, exporter, picker, sharing = false, onLobby, cast, projectOffered = false, offerProject }: Props) {
   const [info, setInfo] = useState<ExportInfo | null>(null);
   const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: true, voices: true, original: true });
   // One slider: 0 to 40 dB down, and the far right mutes them (Jakub, 18 Dec 03:56).
@@ -73,6 +76,8 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
   const [saved, setSaved] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
+  // Packing the project for the players (DUB-55).
+  const [packing, setPacking] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -86,6 +91,10 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
   const busy = percent !== null;
   const doing = step ? `${STEPS[step.name]} ${step.percent}%` : `Exporting ${percent}%`;
 
+  const offer = async (on: boolean) => {
+    setError(""); setPacking(on);
+    try { await offerProject!(on); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setPacking(false); }
+  };
   const change = async () => {
     const f = await picker?.folder();
     if (f) setFolder(f);
@@ -139,6 +148,15 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
             </div>
           )}
           {info && !info.split && <p className="lbl" style={{ margin: 0, padding: "8px 12px" }}>Download the models in Settings to keep voices that talk over each other apart.</p>}
+          {/* Nothing of the project leaves the host's computer unless they tick it (Jakub, 20 Dec 14:34). */}
+          {offerProject && <>
+            <div className="phd" style={{ marginTop: 12 }}><span>Players</span></div>
+            <label className="export-row">
+              <input type="checkbox" checked={projectOffered || packing} disabled={packing} onChange={(e) => void offer(e.target.checked)} />
+              <span>Players can save the project</span>
+              <span className="mono lbl" style={{ textAlign: "right" }}>{packing ? "Packing…" : ""}</span>
+            </label>
+          </>}
           <div className="phd" style={{ marginTop: 12 }}><span>Destination</span></div>
           <div style={{ display: "flex", gap: 6, padding: "10px 12px" }}>
             <input className="fld mono" aria-label="Export folder" readOnly value={folder} />
@@ -158,6 +176,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
               <Notices items={[
                 saved && <SavedTo saved={saved} show={(p) => exporter.show(p)} />,
                 saved && sent && <span>Sent to the players</span>,
+                offerProject && projectOffered && <span>Players can save the project</span>,
                 info && info.originalLines > 0 && <span className="notice"><span className="dot" style={{ background: "var(--warn)" }} />{info.originalLines} {info.originalLines === 1 ? "line uses" : "lines use"} the original voice</span>,
               ]} />
             </div>}

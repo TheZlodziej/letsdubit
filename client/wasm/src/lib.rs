@@ -61,6 +61,18 @@ impl PlayerClient {
         self.2.zip()
     }
 
+    /// The party's project file, once the host allowed it and all of it came (DUB-55); empty before.
+    #[wasm_bindgen(js_name = projectFile)]
+    pub fn project_file(&self) -> Vec<u8> {
+        self.2.1.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Asks the host for the project file (DUB-55).
+    #[wasm_bindgen(js_name = wantProject)]
+    pub fn want_project(&mut self) -> String {
+        effects(self.0.want_project())
+    }
+
     /// Its subtitles: `kind` is "srt" or "vtt"; "name" is the zip's file name.
     #[wasm_bindgen(js_name = resultText)]
     pub fn result_text(&self, kind: &str) -> String {
@@ -151,11 +163,17 @@ impl PlayerClient {
 
 /// The dubbed video and its subtitles, kept in memory like the clips (DUB-31).
 #[derive(Clone, Default)]
-struct MemoryResult(std::sync::Arc<std::sync::Mutex<Option<letsdubit_core::ports::ResultBundle>>>);
+struct MemoryResult(std::sync::Arc<std::sync::Mutex<Option<letsdubit_core::ports::ResultBundle>>>, std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
 
 impl letsdubit_core::ports::ResultStore for MemoryResult {
     fn save(&self, r: &letsdubit_core::ports::ResultBundle) -> std::io::Result<()> {
         *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(r.clone());
+        Ok(())
+    }
+
+    /// The party's project file (DUB-55); its name is in the view.
+    fn save_project(&self, _name: &str, file: &[u8]) -> std::io::Result<()> {
+        *self.1.lock().unwrap_or_else(|e| e.into_inner()) = file.to_vec();
         Ok(())
     }
 }

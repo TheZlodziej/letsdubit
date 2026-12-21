@@ -42,6 +42,8 @@ pub struct LobbyView {
     pub name: String,
     /// The last new name the relay refused (DUB-36).
     pub rename_error: Option<NameError>,
+    /// Players can save the project (DUB-55).
+    pub project_offered: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,6 +118,10 @@ pub struct HostSession<C: Codec> {
     tries: BTreeMap<Id, u32>,
     /// How many times each player has joined, by name.
     rounds: BTreeMap<String, u32>,
+    /// The project file players may save, with its name, once the host allows it (DUB-55).
+    project_file: Option<std::sync::Arc<(Vec<u8>, String)>>,
+    /// The file ids the project file went out under, to take back what hasn't gone yet.
+    project_files: BTreeSet<u64>,
 }
 
 /// Pieces on their way to one player at most: 8 MB, well under the relay's 64-frame queue.
@@ -123,7 +129,7 @@ const WINDOW: u32 = 32;
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, cancelled: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), result_files: BTreeSet::new(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), rounds: BTreeMap::new() }
+        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, cancelled: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), result_files: BTreeSet::new(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new() }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -147,6 +153,7 @@ impl<C: Codec> HostSession<C> {
             recording: self.recording,
             name: self.host_name.clone(),
             rename_error: self.rename_error,
+            project_offered: self.project_file.is_some(),
         }
     }
 
@@ -208,10 +215,13 @@ impl<C: Codec> HostSession<C> {
         self.recording = true;
         self.cancelled = false;
         self.drop_result();
+        // The next game takes the project back; the host allows it again after it (DUB-55).
+        let mut fx = self.withdraw_project();
         // Every game starts clean (Jakub, 17 Dec 22:24); the app cleared the project's takes too.
         self.kept.clear();
         self.tries.clear();
-        self.share()
+        fx.extend(self.share());
+        fx
     }
 
     /// Recording ends for everyone: the host left Record (DUB-26).
@@ -341,6 +351,57 @@ impl<C: Codec> HostSession<C> {
             q.retain(|(id, ..)| !files.contains(id));
         }
         had
+    }
+
+    /// Players can save the party's project from now on: this project file, named `name` (DUB-55). Everyone there
+    /// is told, and whoever joins later; it goes only to a player who asks for it.
+    pub fn offer_project(&mut self, file: Vec<u8>, name: String) -> Vec<Effect> {
+        let _ = self.withdraw_project();
+        self.project_file = Some(std::sync::Arc::new((file, name)));
+        let peers: Vec<_> = self.players.iter().filter(|p| p.connected).map(|p| p.peer).collect();
+        peers.into_iter().flat_map(|p| self.offer_to(p)).collect()
+    }
+
+    /// Players can't save the project any more; whoever was getting it stops (DUB-55).
+    pub fn withdraw_project(&mut self) -> Vec<Effect> {
+        if self.project_file.take().is_none() {
+            return vec![];
+        }
+        let files = std::mem::take(&mut self.project_files);
+        for q in self.outgoing.values_mut() {
+            q.retain(|(id, ..)| !files.contains(id));
+        }
+        if self.status != Status::Open {
+            return vec![];
+        }
+        let msg = Payload::Message(self.codec.encode(&GameMessage::ProjectWithdrawn)).encode();
+        self.players.iter().filter(|p| p.connected).map(|p| Effect::Send(ClientFrame::Send { to: Route::Peer(p.peer), payload: msg.clone() })).collect()
+    }
+
+    fn offer_to(&self, peer: u32) -> Vec<Effect> {
+        let Some(f) = &self.project_file else { return vec![] };
+        if self.status != Status::Open {
+            return vec![];
+        }
+        let msg = GameMessage::ProjectOffered { name: f.1.clone(), size: f.0.len() as u64 };
+        vec![Effect::Send(ClientFrame::Send { to: Route::Peer(peer), payload: Payload::Message(self.codec.encode(&msg)).encode() })]
+    }
+
+    /// A player asked for the project file: it goes to them alone, if it's offered.
+    fn project_to(&mut self, peer: u32) -> Vec<Effect> {
+        let Some(f) = self.project_file.clone() else { return vec![] };
+        // Asking again starts over: what was still waiting to go of it is dropped.
+        let files = &self.project_files;
+        if let Some(q) = self.outgoing.get_mut(&peer) {
+            q.retain(|(id, ..)| !files.contains(id));
+        }
+        let file_id = self.next_file;
+        self.next_file += 1;
+        self.project_files.insert(file_id);
+        let pieces = split(file_id, &f.0);
+        let msg = GameMessage::ProjectFile { file_id, pieces: pieces.len() as u32 };
+        let announce = Payload::Message(self.codec.encode(&msg)).encode();
+        self.queue(peer, file_id, announce, pieces)
     }
 
     fn result_to(&mut self, peer: u32) -> Vec<Effect> {
@@ -540,6 +601,7 @@ impl<C: Codec> HostSession<C> {
                 self.takes_in.insert((from, file_id), (line, start_ms, normalize, None));
                 self.share()
             }
+            Some(GameMessage::WantProject) => self.project_to(from),
             Some(GameMessage::Got) => {
                 if let Some(n) = self.in_flight.get_mut(&from) {
                     *n = n.saturating_sub(1);
@@ -597,6 +659,7 @@ impl<C: Codec> Session for HostSession<C> {
                 self.players.sort_by_key(|p| p.peer);
                 let mut fx = self.broadcast();
                 fx.extend(self.result_to(peer));
+                fx.extend(self.offer_to(peer));
                 fx
             }
             RelayFrame::PeerAway { peer } => {
