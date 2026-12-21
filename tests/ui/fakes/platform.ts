@@ -556,7 +556,7 @@ export class FakeExport implements ExportPort {
   shown: string[] = [];
   progress: ((p: number) => void) | null = null;
   /** Says which step of the export is running (DUB-56). */
-  step: ((step: "split" | "voices" | "mix", percent: number) => void) | null = null;
+  step: ((step: "split" | "voices" | "clean" | "mix", percent: number) => void) | null = null;
   finish: ((folder: string) => void) | null = null;
   fail: ((e: Error) => void) | null = null;
   async info() { return structuredClone(this.infoOf); }
@@ -564,7 +564,7 @@ export class FakeExport implements ExportPort {
   previewOf: string | null = null;
   previewed: string[] = [];
   async preview(folder: string) { this.previewed.push(folder); return this.previewOf; }
-  run(project: string, options: ExportOptions, onProgress: (p: number) => void, onStep?: (step: "split" | "voices" | "mix", percent: number) => void) {
+  run(project: string, options: ExportOptions, onProgress: (p: number) => void, onStep?: (step: "split" | "voices" | "clean" | "mix", percent: number) => void) {
     this.runs.push({ project, options });
     this.progress = onProgress;
     this.step = onStep ?? null;

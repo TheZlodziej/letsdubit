@@ -19,7 +19,7 @@ type Part = "video" | "subtitles" | "voices" | "original";
 /** The slider goes this far down; one more step mutes. */
 const MAX_DUCK = 40;
 /** What a first export says while it gets the voices ready (DUB-56). */
-const STEPS: Record<Exclude<ExportStep, "mix">, string> = { split: "Splitting voices from music", voices: "Saving each voice" };
+const STEPS: Record<Exclude<ExportStep, "mix">, string> = { split: "Splitting voices from music", voices: "Saving each voice", clean: "Taking what is left of the dubbed voices out of the music" };
 const PARTS: [Part, string][] = [["video", "Dubbed video"], ["subtitles", "Subtitles"], ["voices", "Voice lines"], ["original", "Original video"]];
 
 /** The folder it will make, as a tree. */

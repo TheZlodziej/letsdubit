@@ -406,7 +406,7 @@ export interface ExportInfo {
 }
 
 /** What a long export is doing before it mixes (DUB-56): splitting the sound, then keeping each line's voice. */
-export type ExportStep = "split" | "voices" | "mix";
+export type ExportStep = "split" | "voices" | "clean" | "mix";
 
 export interface ExportOptions {
   /** The last export's folder, which this one replaces (Jakub, 17 Dec 22:14). */

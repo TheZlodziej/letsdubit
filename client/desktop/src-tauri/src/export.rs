@@ -284,8 +284,23 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: PathBuf) -> std::io:
         if split {
             // The background whole, each line's original voice that stays, and the takes: nothing is turned down.
             let bed = voices_bed(app, &j, id)?;
-            let mixed = ffmpeg().mix_split(&j.store.proxy_path(id), &j.store.cache_path(id, original::BACKGROUND_FILE), &bed, &[], &takes, &out, &mut |p| progress(p));
+            // What the split left of a dubbed voice in the music goes too (Jakub, 21 Dec 00:24).
+            let background = j.store.cache_path(id, "background-clean.part.wav");
+            let cleaned = {
+                let _busy = voices_busy();
+                let separation = Separation::new(uvr_model(&j.models), speakers_model(&j.models));
+                let stays = |line: &str| j.plan.originals.iter().any(|o| o.line == line);
+                original::clean_background(&j.store, &separation, id, &j.script, &stays, &background, &mut |n| {
+                    let _ = app.emit("export-step", ("clean", n));
+                })
+            };
+            if let Err(e) = cleaned {
+                let _ = std::fs::remove_file(&bed);
+                return Err(e);
+            }
+            let mixed = ffmpeg().mix_split(&j.store.proxy_path(id), &background, &bed, &[], &takes, &out, &mut |p| progress(p));
             let _ = std::fs::remove_file(&bed);
+            let _ = std::fs::remove_file(&background);
             mixed?;
         } else {
             let gain = if o.mute_original { f32::NEG_INFINITY } else { -o.duck_db.abs() };

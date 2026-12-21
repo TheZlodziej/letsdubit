@@ -1,7 +1,7 @@
 //! DUB-56: the original sound split into voices and background, and overlapping voices told apart, with fake tools.
 
 use letsdubit_core::detect::Turn;
-use letsdubit_core::original::{bed, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE, SPLIT_BY, SPLIT_BY_FILE, is_split};
+use letsdubit_core::original::{bed, clean_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE, SPLIT_BY, SPLIT_BY_FILE, is_split};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
@@ -257,6 +257,35 @@ fn recording_a_character_plays_the_music_and_the_others_without_their_voice() {
     assert!(near(level(&out, 2_750), 0.54), "both at once: the music and b (voice A)");
     assert!(near(level(&out, 8_500), 0.14) && near(level(&out, 6_500), 0.14), "b and what is said in no line stay");
     assert!(!dir.join("without.voices.wav").exists(), "nothing left behind");
+}
+
+/// Jakub, 21 Dec 00:24: "So what's the plan for the faint voice?". The background is split once more under each dubbed
+/// line, and the voice found there goes; elsewhere it's as it was.
+#[test]
+fn the_background_under_a_dubbed_line_is_split_again_and_its_voice_left_out() {
+    let (dir, disk) = split_project("clean");
+    std::fs::write(dir.join(BACKGROUND_FILE), encode_pcm16(&[&vec![0.04; 80_000], &vec![0.04; 80_000]], 8_000)).unwrap();
+    /// A quarter of what it's given is music, the rest a voice.
+    struct Again(RefCell<Vec<usize>>);
+    impl Separator for Again {
+        fn voices(&self, sound: &Path, voices: &Path, background: &Path, _: &mut dyn FnMut(u8)) -> io::Result<()> {
+            let (ch, rate) = pcm16(&std::fs::read(sound)?)?;
+            self.0.borrow_mut().push(ch[0].len());
+            let scaled = |f: f32| ch.iter().map(|c| c.iter().map(|x| x * f).collect::<Vec<_>>()).collect::<Vec<_>>();
+            let (v, b) = (scaled(0.75), scaled(0.25));
+            std::fs::write(voices, encode_pcm16(&v.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))?;
+            std::fs::write(background, encode_pcm16(&b.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))
+        }
+        fn speakers(&self, _: &Path, _: &Path, _: &Path) -> io::Result<()> { unreachable!() }
+    }
+    let again = Again(RefCell::new(vec![]));
+    let out = dir.join("clean.wav");
+    // Line 3 (7 to 10 s) is dubbed.
+    clean_background(&disk, &again, "p", &script(), &|line| line != "3", &out, &mut |_| {}).unwrap();
+    assert_eq!(*again.0.borrow(), vec![8_000 * 4], "line 3 and a second before it; the sound ends at 10 s");
+    assert!(near(level(&out, 8_500), 0.01), "under line 3: only the music the second split found");
+    assert!(near(level(&out, 4_000), 0.04) && near(level(&out, 6_500), 0.04), "elsewhere as it was");
+    assert!(std::fs::read_dir(&dir).unwrap().flatten().all(|e| { let n = e.file_name().to_string_lossy().to_string(); n == "clean.wav" || !n.starts_with("clean.") }), "nothing left behind but the file");
 }
 
 #[test]

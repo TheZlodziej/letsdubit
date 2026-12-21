@@ -575,6 +575,63 @@ pub fn bed(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(
     std::fs::write(out, encode_pcm16(&mixed.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))
 }
 
+/// The background of the dubbed video, written to `out`: split once more under each line that goes (dubbed or muted),
+/// with a second of the sound each side to hear by, and what the split finds there of a voice left out. What the
+/// first split missed of the original voice is then gone too, and the music stays (Jakub, 21 Dec 00:24, "what's the
+/// plan for the faint voice?": the second pass). `progress` is per cent of the lines done.
+pub fn clean_background(
+    store: &impl ProjectStore,
+    separator: &impl Separator,
+    id: &str,
+    script: &Script,
+    stays: &dyn Fn(&str) -> bool,
+    out: &Path,
+    progress: &mut dyn FnMut(u8),
+) -> io::Result<()> {
+    let (mut background, rate) = pcm16(&std::fs::read(store.cache_path(id, BACKGROUND_FILE))?)?;
+    let frames = background[0].len();
+    let at = |ms: u64| ((ms * rate as u64 / 1000) as usize).min(frames);
+    let fade = (FADE_MS * rate as u64 / 1000) as usize;
+    let mut gone: Vec<(u64, u64)> = script.lines.iter().filter(|l| !stays(&l.id)).map(|l| (l.start_ms, l.end_ms)).collect();
+    gone.sort();
+    let mut spans: Vec<(u64, u64)> = Vec::new();
+    for (a, b) in gone {
+        match spans.last_mut() {
+            Some(last) if a <= last.1 => last.1 = last.1.max(b),
+            _ => spans.push((a, b)),
+        }
+    }
+    let (part, voice, rest) = (out.with_extension("in.wav"), out.with_extension("voice.wav"), out.with_extension("rest.wav"));
+    for (n, &(from, to)) in spans.iter().enumerate() {
+        progress((n * 100 / spans.len()) as u8);
+        let (wide_from, wide_to) = (at(from.saturating_sub(CONTEXT_MS)), at(to + CONTEXT_MS));
+        let (start, end) = (at(from), at(to));
+        if end <= start {
+            continue;
+        }
+        std::fs::write(&part, encode_pcm16(&background.iter().map(|c| &c[wide_from..wide_to]).collect::<Vec<_>>(), rate))?;
+        let made = separator.voices(&part, &voice, &rest, &mut |_| {}).and_then(|()| pcm16(&std::fs::read(&rest)?));
+        for f in [&part, &voice, &rest] {
+            let _ = std::fs::remove_file(f);
+        }
+        let (cleaned, cleaned_rate) = made?;
+        if cleaned_rate != rate {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "the second split isn't at the sound's rate"));
+        }
+        let len = end - start;
+        for (c, channel) in background.iter_mut().enumerate() {
+            let from = &cleaned[c.min(cleaned.len() - 1)];
+            for k in 0..len {
+                let Some(&clean) = from.get(start - wide_from + k) else { break };
+                let w = ramp(k, len, fade.min(len / 2));
+                channel[start + k] = channel[start + k] * (1.0 - w) + clean * w;
+            }
+        }
+    }
+    progress(100);
+    std::fs::write(out, encode_pcm16(&background.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))
+}
+
 /// The sound without one character's voice, written to `out`: the background and every other character's original
 /// takes, for dubbing that character (Jakub, 20 Dec 23:11: "I'd like to not hear the original voice lines at all when
 /// I'm recording them"). Their voice goes over each of their lines whole, as in the dubbed video.
