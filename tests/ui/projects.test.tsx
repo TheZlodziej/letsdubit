@@ -698,15 +698,16 @@ describe("Stopping, and a steady progress bar (DUB-29)", () => {
     expect(row("space-pirates-ep4").textContent).not.toContain("Stopping…");
   });
 
-  it("making the playback copy keeps the Stop button's place, so the bar doesn't change width", async () => {
+  // Since 21 Dec 19:48 (DUB-68) Stop itself is there while files are copied, not just its place.
+  it("making the playback copy has the Stop button too, so the bar doesn't change width", async () => {
     const d = await projects();
     await newProject();
     const slots = () => {
       const cell = row("space-pirates-ep4").children[5] as HTMLElement;
-      return [...cell.children].map((c) => c.getAttribute("aria-label")?.split(" ")[0] ?? (c.querySelector("progress") ? "bar" : c.getAttribute("data-slot")));
+      return [...cell.children].map((c) => c.getAttribute("aria-label")?.split(" ")[0] ?? (c.querySelector("progress") ? "bar" : null));
     };
     act(() => void d.projects.update("p1", { state: "copying", step: null, percent: 10, lengthMs: 247_000 }));
-    await waitFor(() => expect(slots()).toEqual(["bar", "stop", "Delete", "More"]));
+    await waitFor(() => expect(slots()).toEqual(["bar", "Stop", "Delete", "More"]));
     act(() => void d.projects.update("p1", { state: "finding", step: "words", percent: 33 }));
     await waitFor(() => expect(slots()).toEqual(["bar", "Stop", "Delete", "More"]));
   });

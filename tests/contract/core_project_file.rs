@@ -30,7 +30,7 @@ impl ProjectStore for Disk {
         self.projects.borrow_mut().remove(id);
         Ok(())
     }
-    fn copy_in(&self, _: &str, _: &Path) -> io::Result<PathBuf> {
+    fn copy_in(&self, _: &str, _: &Path, _: &mut dyn FnMut() -> bool) -> io::Result<PathBuf> {
         unreachable!()
     }
     fn proxy_path(&self, id: &str) -> PathBuf {
