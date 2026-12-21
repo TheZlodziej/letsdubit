@@ -10,7 +10,12 @@ import type { ProjectsPort, VoicesStep } from "../ports";
  * version is brought up to date as it's opened (DUB-56), and when the voices are made again after a Save or a cut
  * (DUB-57). Nothing under it takes clicks or keys (Jakub, 20 Dec 17:49). Shows nothing when there's nothing to do.
  */
-export function ProjectUpdate({ projects, id }: { projects: ProjectsPort | undefined; id: string | null | undefined }) {
+export function ProjectUpdate({ projects, id, pane = false }: {
+  projects: ProjectsPort | undefined; id: string | null | undefined;
+  /** Covers only the screen it's in (its nearest positioned parent), not the whole app: the sidebar and title bar still
+   *  work and keys typed outside it aren't taken, while the work goes on in the background (the editor, DUB-63). */
+  pane?: boolean;
+}) {
   const [now, setNow] = useState<{ percent: number; step?: VoicesStep; upgrade: boolean } | null>(null);
   useEffect(() => {
     if (!projects?.upgrade || !id) return;
@@ -30,15 +35,20 @@ export function ProjectUpdate({ projects, id }: { projects: ProjectsPort | undef
   const covered = now !== null;
   useEffect(() => {
     if (!covered) return;
-    const key = (e: KeyboardEvent) => { e.stopPropagation(); e.preventDefault(); };
+    const key = (e: KeyboardEvent) => {
+      // In a pane, keys typed in the sidebar or title bar go on as usual.
+      const t = e.target instanceof Element ? e.target : null;
+      if (pane && t && t !== document.body && !t.closest("[data-covered]")) return;
+      e.stopPropagation(); e.preventDefault();
+    };
     addEventListener("keydown", key, true);
     return () => removeEventListener("keydown", key, true);
-  }, [covered]);
+  }, [covered, pane]);
   if (!now) return null;
   const title = now.upgrade ? "Updating project" : "Making the voices";
   return (
-    <div className="overlay">
-      <div role="alertdialog" aria-modal="true" aria-labelledby="update-h" aria-describedby="update-p" className="dialog">
+    <div className={pane ? "ed-busy" : "overlay"}>
+      <div role="alertdialog" aria-modal={!pane} aria-labelledby="update-h" aria-describedby="update-p" className="dialog">
         <h2 id="update-h" className="dialog-h">{title}</h2>
         <p id="update-p" className="dialog-p" style={{ marginBottom: 12 }}>{now.step ? stepName(now.step) : "Saving each voice…"}</p>
         <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
