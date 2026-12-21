@@ -34,7 +34,6 @@ const SCHEME: Record<Theme, string> = { system: "light dark", light: "light", da
 /** The lobby's title: its code, or its host's name when there is no code to show (a local party; Jakub, 19 Dec 21:24). */
 const lobbyTitle = (code: string | null, host: string | null) => (code ? `Lobby ${code}` : host ? `${host}’s lobby` : "Lobby");
 
-const PLACE_NAMES: Partial<Record<Place, string>> = { projects: "Projects", videos: "Library", lobby: "Lobby", play: "Play", record: "Dub alone", server: "Local server" };
 
 const isLive = (s: string) => s === "joined" || s === "reconnecting";
 /** "Ola", "Ola and Sam", "Ola, Sam and Tom". */
@@ -119,7 +118,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const saving = useRef<Promise<unknown> | null>(null);
   const leftRecord = useRef(false);
   // Where Settings' Back goes.
-  const [before, setBefore] = useState<Place>("projects");
   // Back between views and the window's history (DUB-25); go is defined below the early return.
   const goRef = useRef<(p: Place) => void>(() => {});
   // The editor is a view of its own, so Back closes it (Jakub, 17 Dec 02:02: its footer back went).
@@ -337,7 +335,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
             refresh={refreshServer} onStop={() => (localOpen ? endParty() : platform.server!.stop().then(refreshServer))} /></main>
         : null;
       break;
-    case "settings": content = <main className="main"><SettingsView onBack={() => go(before)} backTo={before === "lobby" && !party ? "Play" : PLACE_NAMES[before] ?? "Projects"} profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onDirty={onDirty} projects={platform.projects} videos={platform.videos} picker={platform.picker} clipboard={platform.clipboard} speech={platform.speech} onSetup={() => setSetup(true)} /></main>; break;
+    case "settings": content = <main className="main"><SettingsView profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onDirty={onDirty} projects={platform.projects} videos={platform.videos} picker={platform.picker} clipboard={platform.clipboard} speech={platform.speech} onSetup={() => setSetup(true)} /></main>; break;
     default: content = editing && platform.projects
       ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} clipboard={platform.clipboard} sound={platform.sound} onDirty={onDirty} />
       : <main className="main"><ProjectsView projects={platform.projects} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}
@@ -347,7 +345,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
 
   const goNow = (p: Place) => {
     setEditing(null);
-    if (p === "settings" && place !== "settings") setBefore(place);
     setPlace(p === "play" || (p === "server" && !serverOn) || (p === "record" && !recordShows) || (p === "dub" && !dubShows) ? "lobby" : p);
   };
   // What leaving Record ends (DUB-26): your party's recording, the party you play in, or dubbing alone.
