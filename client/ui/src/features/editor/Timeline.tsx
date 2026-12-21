@@ -10,6 +10,7 @@ const LANE = 32;
 const ZOOM = { min: 4, max: 400 };
 const SNAP_PX = 8;
 const WAVE_PER_SECOND = 50;
+const FOLLOW = "letsdubit.editor.follow";
 
 type Drag = { id: string; mode: "move" | "in" | "out"; x: number; y: number; sx: number; sy: number; last: { clientX: number; clientY: number }; line: Line; lane: number; moved: boolean; key: string };
 type Lane = { id: string | null; name: string; colour: string };
@@ -43,6 +44,8 @@ export interface TimelineActions {
   renameCharacter: (c: Character) => void;
   pickColour: (c: Character) => void;
   mergeCharacter: (from: Character, into: Character) => void;
+  /** Merges the ticked characters into the one picked first (DUB-63). */
+  mergeSelectedCharacters?: () => void;
   /** Gives the line to another character, or (null) to a new one (DUB-29). */
   moveTo?: (l: Line, to: Character | null) => void;
   /** Marks a part of the video (playback time) to cut out; `null` puts a marked part back. */
@@ -56,8 +59,12 @@ export interface TimelineActions {
  * move it (up or down to another character), or its edges to change In and Out;
  * right-click for more. Ctrl + wheel zooms.
  */
-export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], waveform, act, cuts = [], voices = [], solo = [], onSolo }: {
+export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], waveform, act, cuts = [], voices = [], solo = [], onSolo, playing = false, tickedCharacters = [] }: {
   script: Script; lengthMs: number; timeMs: number; selected: string | null; waveform: Uint8Array | null; act: TimelineActions;
+  /** The video is playing: the tracks follow the playhead only with Follow playhead on (DUB-63). */
+  playing?: boolean;
+  /** Characters ticked in the list: with two or more, a lane's menu offers Merge selected (N) (DUB-63). */
+  tickedCharacters?: string[];
   /** Lines ticked in the list, shown ticked here too. */
   ticked?: string[];
   /** Parts marked to cut out (playback time); they're made when the project is saved. */
@@ -86,15 +93,20 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
   const [zoom, setZoom] = useState(40);
   const [top, setTop] = useState<string | null>(null);
   const [snapOn, setSnapOn] = useState(true);
+  // Off unless ticked, kept between visits (Jakub, 21 Dec 03:40: "auto scroll on play should be an option").
+  const [follow, setFollowNow] = useState(() => localStorage.getItem(FOLLOW) === "1");
+  const setFollow = (on: boolean) => { setFollowNow(on); localStorage.setItem(FOLLOW, on ? "1" : "0"); };
   const [menu, setMenu] = useState<{ x: number; y: number; label: string; items: MenuItem[] } | null>(null);
   const [view, setView] = useState({ left: 0, width: 800 });
   const drag = useRef<Drag | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const lastTime = useRef(timeMs);
   const anchor = useRef<{ ms: number; px: number } | null>(null);
   const pps = zoom; // pixels per second
   const width = Math.max(1, (lengthMs / 1000) * pps);
   const x = (ms: number) => (ms / 1000) * pps;
-  const msAt = (clientX: number, el: Element) => Math.max(0, Math.min(lengthMs, ((clientX - el.getBoundingClientRect().left) / pps) * 1000));
+  // Whole milliseconds: the desktop app takes nothing else (Jakub, 20 Dec: project_recut refused 228983.35).
+  const msAt = (clientX: number, el: Element) => Math.round(Math.max(0, Math.min(lengthMs, ((clientX - el.getBoundingClientRect().left) / pps) * 1000)));
   const step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find((s) => s * pps >= 70) ?? 600;
   const ticks: number[] = [];
   for (let s = 0; s * 1000 <= lengthMs; s += step) ticks.push(s);
@@ -141,8 +153,12 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
   // scroll so it's a quarter in (DUB-18). Not while dragging, which scrolls by itself.
   useEffect(() => {
     const el = scroller.current;
+    const was = lastTime.current;
+    lastTime.current = timeMs;
     // Nor while scrubbing the ruler, where it made the time leap (B31).
     if (!el || drag.current || scrub.current || !el.clientWidth) return;
+    // While playing, only with Follow playhead on, or when the playhead jumps (a picked line or a seek) (DUB-63).
+    if (playing && !follow && timeMs >= was && timeMs - was < 1000) return;
     const at = LABEL + x(timeMs);
     if (at < el.scrollLeft + LABEL || at > el.scrollLeft + el.clientWidth - 24) {
       el.scrollLeft = Math.max(0, at - LABEL - (el.clientWidth - LABEL) / 4);
@@ -267,7 +283,10 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
       x: at?.x ?? r.left, y: at?.y ?? r.bottom + 4, label: `Actions for ${c.name}`, items: [
         { label: "Rename", icon: "rename", onSelect: () => act.renameCharacter(c) },
         { label: "Change colour", icon: "palette", onSelect: () => act.pickColour(c) },
-        ...(script.characters.length > 1 ? [{
+        // With several ticked, only Merge selected (Jakub, 21 Dec 03:40).
+        ...(tickedCharacters.length >= 2 && act.mergeSelectedCharacters
+          ? [{ label: `Merge selected (${tickedCharacters.length})`, icon: "merge" as const, onSelect: act.mergeSelectedCharacters }]
+          : script.characters.length > 1 ? [{
           label: "Merge into", icon: "merge" as const,
           items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users" as const, swatch: o.colour, onSelect: () => act.mergeCharacter(c, o) })),
         }] : []),
@@ -349,6 +368,9 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
         <span style={{ flex: 1 }} />
         <label className="lbl" style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <input type="checkbox" checked={snapOn} onChange={(e) => setSnapOn(e.target.checked)} />Snap
+        </label>
+        <label className="lbl" style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: 8 }} title="Scroll the timeline with the playhead while the video plays">
+          <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />Follow playhead
         </label>
         <label className="lbl" htmlFor="tl-zoom" style={{ marginLeft: 8 }}>Zoom</label>
         <input id="tl-zoom" type="range" min={ZOOM.min} max={ZOOM.max} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ width: 120 }}

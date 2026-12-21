@@ -91,6 +91,8 @@ export interface HostPort {
   startRecording?(): Promise<void>;
   /** Recording ends for everyone: the host left Record (DUB-26). */
   endRecording?(): Promise<void>;
+  /** The host left the game before its end: recording stops and everyone goes back to the lobby (DUB-62). */
+  cancelGame?(): Promise<void>;
   /** Leaves the party; nobody was in it (DUB-25). */
   leave?(): Promise<void>;
   /** A new name in the party and for the next one (DUB-36). */
@@ -140,6 +142,8 @@ export interface PlayerView {
   clips?: { character: string; count: number }[];
   /** The host started recording (DUB-12). */
   recording?: boolean;
+  /** The host cancelled the last game: back to the lobby, no Result (DUB-62). */
+  cancelled?: boolean;
   /** The dubbed video on its way: pieces in, of how many (DUB-14). */
   result?: { got: number; of: number } | null;
   /** The host's project, "" until one is picked; a new name the server refused (DUB-36). */
@@ -165,7 +169,8 @@ export interface PlayerPort {
   /** The clips the host sent this party (DUB-10). */
   clips?(): Promise<ClipFile[]>;
   /** Sends a kept take to the host; it starts at `startMs` in the video (DUB-12). */
-  sendTake?(line: string, startMs: number, recording: Recording, tries?: number): Promise<void>;
+  /** `normalize` (on unless false): the host turns it to the loudness of the voice it replaces (DUB-64). */
+  sendTake?(line: string, startMs: number, recording: Recording, tries?: number, normalize?: boolean): Promise<void>;
   /** The dubbed video the host sent, once it is all in (DUB-14). */
   result?(): Promise<ResultFiles | null>;
   /** Saves a copy of the zip where the player keeps videos; answers with the file. */
@@ -506,13 +511,18 @@ export interface LineTake {
   startMs: number | null;
   /** How far the host moved the take; positive is later. */
   offsetMs: number;
+  /** Turned up or down to the loudness of the voice it replaces (DUB-64: Normalize loudness). */
+  normalized?: boolean;
 }
 
 /** Takes are kept with the project. Each call answers with every line's take. */
 export interface TakesPort {
   list(project: string): Promise<LineTake[]>;
-  /** A new recording for the line in place of its old one, not kept yet. */
-  save(project: string, line: string, startMs: number, recording: Recording): Promise<LineTake[]>;
+  /** A new recording for the line in place of its old one, not kept yet; `normalize` (on unless false) turns it to
+   *  the loudness of the voice it replaces (DUB-64). */
+  save(project: string, line: string, startMs: number, recording: Recording, normalize?: boolean): Promise<LineTake[]>;
+  /** Normalize loudness on or off for the line's take (DUB-64). */
+  normalize?(project: string, line: string, on: boolean): Promise<LineTake[]>;
   keep(project: string, line: string): Promise<LineTake[]>;
   move(project: string, line: string, offsetMs: number): Promise<LineTake[]>;
   later(project: string, line: string, on: boolean): Promise<LineTake[]>;

@@ -29,13 +29,15 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isConte
 /** Sizes of the editor's areas, kept between visits. */
 const SIZES = "letsdubit.editor.sizes";
 const VOLUME = "letsdubit.editor.volume";
-type Sizes = { w: number; ch: number; tl: number };
+type Sizes = { w: number; ch: number; tl: number; vid: number };
 /** The video pane is never narrower than its controls need (462 px measured, 16 Dec: some went missing at 400). */
 export const SIDE_MIN = 480;
-const LIMITS = { w: [320, 900], ch: [96, 600], tl: [140, 560] } as const;
+const LIMITS = { w: [320, 900], ch: [96, 600], tl: [140, 560], vid: [120, 900] } as const;
+/** The selected line's form always keeps this much under the video (DUB-63). */
+const FORM_MIN = 140;
 function loadSizes(): Sizes {
   // The characters table shows three rows (B32).
-  const d = { w: 520, ch: 232, tl: 240 };
+  const d = { w: 520, ch: 232, tl: 240, vid: 300 };
   try { return { ...d, ...JSON.parse(localStorage.getItem(SIZES) ?? "{}") }; } catch { return d; }
 }
 
@@ -284,7 +286,9 @@ export function EditorScreen({ project, projects, clipboard, sound, onDirty }: {
     x, y, label: `Actions for ${c.name}`, items: [
       { label: "Rename", icon: "rename", onSelect: () => { setSelChar(c.id); setRenaming(c.id); } },
       { label: "Change colour", icon: "palette", onSelect: () => pickColour(c) },
-      ...(script.characters.length > 1 ? [{
+      // With several ticked, only Merge selected (Jakub, 21 Dec 03:40).
+      ...(tickedChars.length >= 2 ? [{ label: `Merge selected (${tickedChars.length})`, icon: "merge" as const, onSelect: mergeTickedChars }]
+        : script.characters.length > 1 ? [{
           label: "Merge into", icon: "merge" as const,
           items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users" as const, swatch: o.colour, onSelect: () => mergeChar(c, o) })),
         }] : []),
@@ -501,6 +505,8 @@ export function EditorScreen({ project, projects, clipboard, sound, onDirty }: {
     if (!saved) return;
     // Said before the "can't be undone" question, not after it (B8).
     if (cuts.length && !partsWithout(live.clip?.parts ?? [[0, lengthMs]], cuts).length) return setError("That would delete the whole video. Keep at least 1 second.");
+    // The video stops while it saves (Jakub, 21 Dec 03:40: "when saving with ctrl+s, pause the video").
+    player.current?.pause();
     if (cuts.length && !cutOk) return setAskCut(true);
     setAskCut(false);
     setSaving(true);
@@ -552,8 +558,8 @@ export function EditorScreen({ project, projects, clipboard, sound, onDirty }: {
   const ch = who(selChar);
 
   return (
-    <main className="main editor">
-      <ProjectUpdate projects={projects} id={project.id} />
+    <main className="main editor" data-covered>
+      <ProjectUpdate projects={projects} id={project.id} pane />
       {/* Saved sizes give way in a small window, so the video and the lines list keep room (DUB-18). */}
       <div className="editor-body" style={{
         // The video keeps its 480 px (16 Dec); the lines give way in the smallest window (960 wide), so nothing runs off the right (B22).
@@ -564,10 +570,10 @@ export function EditorScreen({ project, projects, clipboard, sound, onDirty }: {
             <div className="ed-tools">
               <span style={{ flex: 1 }} />
               <button type="button" className="tb" disabled={tickedChars.length < 2 && (!ch || script.characters.length < 2)}
-                aria-label={tickedChars.length >= 2 ? `Merge ${tickedChars.length} characters` : "Merge character"} aria-haspopup={tickedChars.length >= 2 ? undefined : "menu"}
+                aria-label={tickedChars.length >= 2 ? `Merge selected (${tickedChars.length})` : "Merge character"} aria-haspopup={tickedChars.length >= 2 ? undefined : "menu"}
                 title={tickedChars.length >= 2 ? "Merge the ticked characters into the one picked first" : "Give the character's lines to another one and remove it (tick characters to merge several)"}
                 onClick={(e) => { if (tickedChars.length >= 2) return mergeTickedChars(); if (!ch) return; const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4, label: `Merge ${ch.name} into`, items: script.characters.filter((o) => o.id !== ch.id).map((o) => ({ label: `Merge into ${o.name}`, icon: "merge" as const, onSelect: () => mergeChar(ch, o) })) }); }}>
-                <Icon name="merge" />{tickedChars.length >= 2 ? `Merge ${tickedChars.length}` : "Merge"}
+                <Icon name="merge" />{tickedChars.length >= 2 ? `Merge selected (${tickedChars.length})` : "Merge"}
               </button>
               <button type="button" className="tb" onClick={onAddCharacter} disabled={tickedChars.length >= 2} aria-label="Add character"><Icon name="plus" />Add</button>
               <button type="button" className="tb" disabled={!ch && tickedChars.length < 2} aria-label={tickedChars.length >= 2 ? `Remove ${tickedChars.length} characters` : "Remove character"}
@@ -674,6 +680,8 @@ export function EditorScreen({ project, projects, clipboard, sound, onDirty }: {
         </section>
         <Splitter label="Resize lines panel" axis="x" value={sizes.w} min={LIMITS.w[0]} max={LIMITS.w[1]} onChange={size("w")} />
         <div className="editor-side">
+          {/* The video and its play bar, sized by the bar under them (Jakub, 21 Dec 03:40). */}
+          <div className="stage-box" style={{ height: `min(${sizes.vid}px, 100% - ${FORM_MIN + 3}px)` }}>
           <div className="stage">
             {video
               ? <video ref={player} src={video} preload="auto" aria-label={`${project.name} video`} onClick={togglePlay}
@@ -702,6 +710,8 @@ export function EditorScreen({ project, projects, clipboard, sound, onDirty }: {
             <input type="range" aria-label="Volume" min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => setVolume(Number(e.target.value))} style={{ flex: "0 1 96px", minWidth: 40 }} />
             <span className="mono" data-volume style={{ width: 36, textAlign: "right", color: "#C9CED6" }}>{muted ? 0 : Math.round(volume * 100)}%</span>
           </div>
+          </div>
+          <Splitter label="Resize video" axis="y" value={sizes.vid} min={LIMITS.vid[0]} max={LIMITS.vid[1]} onChange={size("vid")} />
           <div className="ed-side-body">
             {line ? (
               <LineForm key={line.id} line={line} script={script} time={time} lengthMs={lengthMs} onChange={edit} />
@@ -717,7 +727,7 @@ export function EditorScreen({ project, projects, clipboard, sound, onDirty }: {
       <Splitter label="Resize timeline" axis="y" sign={-1} value={sizes.tl} min={LIMITS.tl[0]} max={LIMITS.tl[1]} onChange={size("tl")} />
       <div style={{ height: `min(${sizes.tl}px, 30vh)`, flexShrink: 0, display: "flex", minHeight: 0 }}>
         <Timeline script={script} lengthMs={lengthMs} timeMs={time} selected={selLine} ticked={ticked} waveform={wave} cuts={cuts}
-          voices={voices} solo={solo} onSolo={sound && projects.originals ? { toggle: toggleSolo, can: voices.length > 0 } : undefined}
+          voices={voices} solo={solo} playing={playing} tickedCharacters={tickedChars} onSolo={sound && projects.originals ? { toggle: toggleSolo, can: voices.length > 0 } : undefined}
           act={{
           cutOut: (span) => {
             markCuts(joined([...cutsRef.current, span]));
@@ -730,6 +740,7 @@ export function EditorScreen({ project, projects, clipboard, sound, onDirty }: {
           renameCharacter: (c) => { setSelChar(c.id); setRenaming(c.id); },
           pickColour,
           mergeCharacter: (from, into) => { edit(mergeCharacters(script, from.id, into.id)); setSelChar(into.id); },
+          mergeSelectedCharacters: mergeTickedChars,
           moveTo,
         }} />
       </div>

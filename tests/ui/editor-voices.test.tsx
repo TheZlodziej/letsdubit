@@ -178,7 +178,7 @@ describe("While the voices are made, the screen is covered with the percent and 
     expect(screen.queryByRole("alertdialog")).toBeNull();
     act(() => d.projects.voicesAt("p", 30, "split"));
     const box = screen.getByRole("alertdialog", { name: "Making the voices" });
-    expect(box.parentElement!.className).toBe("overlay");
+    expect(box.parentElement!.className).toBe("ed-busy");
     expect(box.querySelector(".spin-dot")).toBeNull();
     expect(box.querySelector("[data-percent]")!.className).toBe("mono lbl");
     expect(box.querySelector("[data-percent]")!.nextElementSibling!.tagName).toBe("PROGRESS");

@@ -86,12 +86,14 @@ impl PlayerClient {
         samples: Vec<f32>,
         rate: u32,
         tries: u32,
+        normalize: bool,
     ) -> String {
         effects(self.0.send_take(
             Id::read(&line),
             start_ms,
             letsdubit_core::wav::encode_mono16(&samples, rate),
             tries,
+            normalize,
         ))
     }
 

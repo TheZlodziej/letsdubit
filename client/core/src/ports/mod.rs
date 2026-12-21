@@ -70,7 +70,8 @@ pub trait ClipStore {
 
 /// Keeps the takes players send the host, as kept takes of the party's project (DUB-12).
 pub trait TakeSink {
-    fn take(&self, line: &Id, start_ms: u64, wav: &[u8]) -> io::Result<()>;
+    /// `normalize`: the player wants it as loud as the voice it replaces (DUB-64).
+    fn take(&self, line: &Id, start_ms: u64, wav: &[u8], normalize: bool) -> io::Result<()>;
 }
 
 /// Keeps each project's takes: which line has one, and the recordings (DUB-11).
@@ -78,8 +79,13 @@ pub trait TakeStore {
     /// No takes saved yet is an empty `Takes`.
     fn load_takes(&self, project: &str) -> io::Result<crate::take::Takes>;
     fn save_takes(&self, project: &str, takes: &crate::take::Takes) -> io::Result<()>;
-    /// Puts a line's recording (16-bit mono WAV) in place of the one it had.
+    /// Puts a line's recording (16-bit mono WAV) in place of the one it had: the one played and exported.
     fn write_take_audio(&self, project: &str, line: &Id, wav: &[u8]) -> io::Result<()>;
+    /// The recording as it was made, before its loudness was matched (DUB-64).
+    fn write_raw_take_audio(&self, project: &str, line: &Id, wav: &[u8]) -> io::Result<()>;
+    /// The recording as it was made; for a take saved before there was one, the one played.
+    fn read_raw_take_audio(&self, project: &str, line: &Id) -> io::Result<Vec<u8>>;
+    /// Both recordings of the line.
     fn remove_take_audio(&self, project: &str, line: &Id) -> io::Result<()>;
 }
 
@@ -184,11 +190,14 @@ pub trait SpeechToText {
 
 /// Tells the voices apart (speaker diarization).
 pub trait Speakers {
-    /// `count` is how many voices there are, when the host knows.
-    fn turns(&self, wav: &Path, count: Option<u32>, progress: Progress) -> io::Result<Vec<crate::detect::Turn>>;
+    fn turns(&self, wav: &Path, progress: Progress) -> io::Result<Vec<crate::detect::Turn>>;
     /// One voice print for what is said in `spans` (ms) of a 16 kHz mono WAV (DUB-56).
     fn print(&self, _wav: &Path, _spans: &[(u64, u64)]) -> io::Result<Vec<f32>> {
         Err(io::Error::other("can't make voice prints"))
+    }
+    /// One voice print for each turn; `None` where one can't be made (DUB-61).
+    fn prints(&self, wav: &Path, turns: &[crate::detect::Turn]) -> io::Result<Vec<Option<Vec<f32>>>> {
+        Ok(turns.iter().map(|t| self.print(wav, &[(t.start_ms, t.end_ms)]).ok()).collect())
     }
 }
 

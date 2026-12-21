@@ -91,6 +91,43 @@ pub fn read_mono16(path: &std::path::Path) -> io::Result<(Vec<f32>, u32)> {
     mono16(&std::fs::read(path)?)
 }
 
+/// The part of a 16-bit mono WAV file from `from_ms` to `to_ms`, read without reading the rest (DUB-64: one line's
+/// sound out of the whole video's).
+pub fn read_mono16_span(path: &std::path::Path, from_ms: u64, to_ms: u64) -> io::Result<(Vec<f32>, u32)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(path)?;
+    let mut head = [0u8; 12];
+    f.read_exact(&mut head)?;
+    if &head[0..4] != b"RIFF" || &head[8..12] != b"WAVE" {
+        return Err(bad("no RIFF header"));
+    }
+    let mut rate = None;
+    loop {
+        let mut chunk = [0u8; 8];
+        f.read_exact(&mut chunk).map_err(|_| bad("no data"))?;
+        let len = u32_at(&chunk, 4) as u64;
+        if &chunk[0..4] == b"fmt " {
+            let mut body = vec![0u8; len.min(64) as usize];
+            f.read_exact(&mut body)?;
+            if body.len() < 16 || u16_at(&body, 0) != 1 || u16_at(&body, 2) != 1 || u16_at(&body, 14) != 16 {
+                return Err(bad("not PCM, mono, 16-bit"));
+            }
+            rate = Some(u32_at(&body, 4));
+            f.seek(SeekFrom::Current((len - body.len() as u64 + (len & 1)) as i64))?;
+        } else if &chunk[0..4] == b"data" {
+            let rate = rate.ok_or_else(|| bad("data before fmt"))?;
+            let at = |ms: u64| (ms * rate as u64 / 1000 * 2).min(len);
+            let (from, to) = (at(from_ms), at(to_ms));
+            f.seek(SeekFrom::Current(from as i64))?;
+            let mut bytes = Vec::new();
+            f.take(to.saturating_sub(from)).read_to_end(&mut bytes)?;
+            return Ok((bytes.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0).collect(), rate));
+        } else {
+            f.seek(SeekFrom::Current((len + (len & 1)) as i64))?;
+        }
+    }
+}
+
 /// Loudness, `per_second` bytes a second: the loudest sample of each step, 0 to 255 (DUB-26: your take's waveform).
 pub fn peaks(samples: &[f32], rate: u32, per_second: u32) -> Vec<u8> {
     let step = rate as f64 / per_second.max(1) as f64;
@@ -117,6 +154,19 @@ mod tests {
             assert!(want.iter().zip(got).all(|(a, b)| (a - b).abs() < 0.001), "{got:?}");
         }
         assert!(mono16(&encode_pcm16(&[&l, &r], 44_100)).is_err(), "two channels aren't mono");
+    }
+
+    #[test]
+    fn a_span_of_a_file_is_read_alone() {
+        let samples: Vec<f32> = (0..1000).map(|i| i as f32 / 2000.0).collect();
+        let path = std::env::temp_dir().join(format!("letsdubit-wav-span-{}.wav", std::process::id()));
+        std::fs::write(&path, encode_mono16(&samples, 1000)).unwrap();
+        let (got, rate) = read_mono16_span(&path, 100, 300).unwrap();
+        assert_eq!(rate, 1000);
+        assert_eq!(got.len(), 200);
+        assert!(got.iter().zip(&samples[100..300]).all(|(a, b)| (a - b).abs() < 0.001));
+        assert_eq!(read_mono16_span(&path, 900, 5000).unwrap().0.len(), 100, "past the end stops at the end");
+        std::fs::remove_file(path).unwrap();
     }
 
     fn wav(channels: u16, bits: u16, samples: &[i16]) -> Vec<u8> {

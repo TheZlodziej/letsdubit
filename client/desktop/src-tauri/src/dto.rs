@@ -164,6 +164,7 @@ pub struct LineTakeDto {
     state: &'static str,
     start_ms: Option<u64>,
     offset_ms: i64,
+    normalized: bool,
 }
 
 impl From<&letsdubit_core::take::LineTake> for LineTakeDto {
@@ -174,6 +175,7 @@ impl From<&letsdubit_core::take::LineTake> for LineTakeDto {
             state: match t.state { Todo => "todo", Recorded => "recorded", Kept => "kept", Later => "later", Moved => "moved" },
             start_ms: t.take.as_ref().map(|t| t.start_ms),
             offset_ms: t.take.as_ref().map_or(0, |t| t.offset_ms),
+            normalized: t.take.as_ref().is_some_and(|t| t.normalized),
         }
     }
 }

@@ -2,7 +2,7 @@
 
 use letsdubit_core::id::Id;
 use letsdubit_core::detect::Turn;
-use letsdubit_core::original::{bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE, SPLIT_BY_FILE, is_split, split_mark};
+use letsdubit_core::original::{loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE, SPLIT_BY_FILE, is_split, split_mark};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
@@ -98,7 +98,7 @@ struct Prints {
     b: Vec<f32>,
 }
 impl Speakers for Prints {
-    fn turns(&self, _: &Path, _: Option<u32>, _: Progress) -> io::Result<Vec<Turn>> { unreachable!() }
+    fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> { unreachable!() }
     fn print(&self, wav: &Path, spans: &[(u64, u64)]) -> io::Result<Vec<f32>> {
         if wav.ends_with(VOICES16_FILE) {
             // Each from where only they speak.
@@ -209,6 +209,26 @@ fn older_original_takes_point_at_the_uuids_their_ids_read_as() {
     assert!(takes_made(&disk, "p", &s, &sp), "nothing to make again");
     std::fs::write(&index, "1\t1000\t3000\t\n").unwrap();
     assert_eq!(takes(&disk, "p")[0].character, None, "a line nobody says");
+}
+
+/// DUB-64, Jakub, 21 Dec: "make the recording loudness match the original audio loudness". A line's original voice
+/// is as loud as its own take once the voices are split, and as the video's sound where it's spoken before that.
+#[test]
+fn a_lines_original_voice_is_as_loud_as_its_own_take_or_else_the_sound_where_its_spoken() {
+    let (dir, disk) = split_project("loudness");
+    let (s, sp) = (script(), speech());
+    assert_eq!(loudness(&disk, "p", &s, Id::read("3")), None, "nothing to go by");
+    // The sound the lines were found in: quiet, but line 3's speech (8 to 9 s) is loud.
+    let sound: Vec<f32> = (0..16_000 * 10).map(|i| if (16_000 * 8..16_000 * 9).contains(&i) { 0.4 } else { 0.05 }).collect();
+    std::fs::write(dir.join(SOUND16_FILE), encode_mono16(&sound, 16_000)).unwrap();
+    std::fs::write(dir.join(SPEECH_FILE), to_text(&sp)).unwrap();
+    let near_to = |got: Option<f32>, want: f32| got.is_some_and(|g| (g - want).abs() < 0.002);
+    assert!(near_to(loudness(&disk, "p", &s, Id::read("3")), 0.4), "{:?}", loudness(&disk, "p", &s, Id::read("3")));
+    assert!(near_to(loudness(&disk, "p", &s, Id::read("1")), 0.05));
+    assert_eq!(loudness(&disk, "p", &s, Id::read("gone")), None);
+    // Split: each line's own voice is 0.1.
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    assert!(near_to(loudness(&disk, "p", &s, Id::read("3")), 0.1), "{:?}", loudness(&disk, "p", &s, Id::read("3")));
 }
 
 #[test]
@@ -370,7 +390,7 @@ fn a_line_that_stays_inside_a_dubbed_one_is_not_left_out_whole() {
     // Neither voice is like either character: the two lines aren't told apart.
     struct Alike;
     impl Speakers for Alike {
-        fn turns(&self, _: &Path, _: Option<u32>, _: Progress) -> io::Result<Vec<Turn>> { unreachable!() }
+        fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> { unreachable!() }
         fn print(&self, _: &Path, _: &[(u64, u64)]) -> io::Result<Vec<f32>> { Ok(vec![0.7, 0.7]) }
     }
     make_takes(&disk, &Ffmpeg::default(), &Models::default(), &Alike, "p", &s, &sp, &mut |_| {}).unwrap();
@@ -391,6 +411,22 @@ fn where_only_the_other_character_is_heard_a_line_gets_nothing() {
     let all = takes(&disk, "p");
     assert!(near(level(&all[0].file, 1_750), 0.0), "v: nothing");
     assert!(near(level(&all[1].file, 250), 0.5), "b: the voice heard");
+}
+
+/// Jakub, 21 Dec 15:35, Riverdale: "you can hear the other guy's voice too". Two lines overlapped while the two took
+/// turns: one voice was heard, both characters sounded like it, and each line got half of it. It goes whole to the one
+/// it sounds more like.
+#[test]
+fn one_voice_heard_where_two_lines_overlap_goes_whole_to_who_it_sounds_more_like() {
+    let (dir, disk) = split_project("one-voice");
+    let (s, sp) = (script(), speech());
+    let models = Models { b_quiet: true, ..Models::default() };
+    // Voice A ([1, 0]) is like both, more like v (0.8) than b (0.6).
+    make_takes(&disk, &Ffmpeg::default(), &models, &Prints { v: vec![0.8, 0.6], b: vec![0.6, 0.8] }, "p", &s, &sp, &mut |_| {}).unwrap();
+    let all = takes(&disk, "p");
+    assert!(near(level(&all[0].file, 1_750), 0.1), "v: the voice whole, {}", level(&all[0].file, 1_750));
+    assert!(near(level(&all[1].file, 250), 0.0), "b: nothing, {}", level(&all[1].file, 250));
+    assert_eq!(std::fs::read_to_string(dir.join("original").join("unsure.txt")).unwrap(), "", "decided, not unsure");
 }
 
 // Jakub, 20 Dec 17:36: "Can we not split them on project creation so you can edit/combine them too?"

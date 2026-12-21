@@ -14,6 +14,8 @@ pub type Speech = Vec<(Id, u64, u64)>;
 
 /// Made files, next to the playback copy; dropped when the video is cut.
 pub const SPEECH_FILE: &str = "speech.txt";
+/// The video's whole sound at 16 kHz mono, made to find the lines.
+pub const SOUND16_FILE: &str = "speech.wav";
 pub const VOICES_FILE: &str = "voices.wav";
 pub const BACKGROUND_FILE: &str = "background.wav";
 /// The folder of the original takes (DUB-56): each line's own voice, kept with the project.
@@ -100,6 +102,8 @@ pub const RECLAIM: f32 = 1.5;
 pub const RECLAIM_BAND: (f32, f32) = (300.0, 3_400.0);
 /// What `RECLAIMED_FILE` says: takes made with another test are made again.
 pub const RECLAIMED_BY: &str = "speech 3.5 dB";
+/// What `RECLAIMED_FILE` says once the takes are made: takes made before one lone voice went to one line are made again.
+const TAKES_BY: &str = "speech 3.5 dB, one voice to one line";
 
 /// Moves the background back into the voices over each line where the voices are much quieter than it
 /// ([`RECLAIM`]), with `FADE_MS` fades, so the line's take holds what was said (Jakub, 20 Dec 21:13: "some voices
@@ -327,13 +331,30 @@ pub fn takes(store: &impl ProjectStore, id: &str) -> Vec<OriginalTake> {
         .collect()
 }
 
+/// How loud the original voice of a line is (`level::speech`), for its takes to match (DUB-64): its original take
+/// when the voices are split, else the video's sound where the line is spoken. None when there's neither, or it's silent.
+pub fn loudness(store: &impl ProjectStore, id: &str, script: &Script, line: Id) -> Option<f32> {
+    let l = script.lines.iter().find(|l| l.id == line)?;
+    if let Some(t) = takes(store, id).into_iter().find(|t| t.line == line)
+        && let Ok((channels, rate)) = std::fs::read(&t.file).and_then(|b| pcm16(&b))
+    {
+        let frames = channels.iter().map(|c| c.len()).min().unwrap_or(0);
+        let n = channels.len().max(1) as f32;
+        let mixed: Vec<f32> = (0..frames).map(|i| channels.iter().map(|c| c[i]).sum::<f32>() / n).collect();
+        return crate::level::speech(&mixed, rate);
+    }
+    let (from, to) = span(l, &load(store, id));
+    let (sound, rate) = crate::wav::read_mono16_span(&store.cache_path(id, SOUND16_FILE), from, to).ok()?;
+    crate::level::speech(&sound, rate)
+}
+
 /// Whether every line has its original take, made for the speech and character it has now.
 pub fn takes_made(store: &impl ProjectStore, id: &str, script: &Script, speech: &Speech) -> bool {
     let have = takes(store, id);
     have.iter().map(|t| (t.line, t.from_ms, t.to_ms, t.character)).collect::<Vec<_>>() == wanted(script, speech)
         && have.iter().all(|t| t.file.is_file())
         // Takes made before speech in the background was moved back (DUB-57) are made again.
-        && std::fs::read_to_string(store.cache_path(id, TAKES_DIR).join(RECLAIMED_FILE)).is_ok_and(|by| by == RECLAIMED_BY)
+        && std::fs::read_to_string(store.cache_path(id, TAKES_DIR).join(RECLAIMED_FILE)).is_ok_and(|by| by == TAKES_BY)
         // And before the overlaps not told apart were listed.
         && store.cache_path(id, TAKES_DIR).join(UNSURE_FILE).is_file()
 }
@@ -419,7 +440,7 @@ pub fn make_takes(
     std::fs::create_dir_all(&dir)?;
     let _ = std::fs::remove_file(dir.join(INDEX_FILE));
     let moved = reclaim(store, media, id, script, speech)?;
-    std::fs::write(dir.join(RECLAIMED_FILE), RECLAIMED_BY)?;
+    std::fs::write(dir.join(RECLAIMED_FILE), TAKES_BY)?;
     if moved {
         // The voices changed under the old splits of overlaps: they're made again.
         for e in std::fs::read_dir(&dir)?.flatten() {
@@ -496,6 +517,22 @@ pub fn make_takes(
                 let pb = if lb > 0.0 && lb >= la * QUIET { speakers.print(&b, &whole(&sb)).unwrap_or_default() } else { Vec::new() };
                 let picked = |keep: &Option<Vec<f32>>| keep.as_ref().map(|k| pick(k, &Voice { loud: la, print: &pa }, &Voice { loud: lb, print: &pb }));
                 parts = share(picked(&print_first), picked(&print_second));
+                // One voice heard, and both lines' characters sound like it: they took turns over the overlap rather
+                // than talking at once. It goes whole to the one it sounds more like, not half to each (Jakub, 21 Dec
+                // 15:35, Riverdale: "you can hear the other guy's voice too").
+                if parts == (Part::Half, Part::Half) {
+                    if let (Some(first), Some(second)) = (&print_first, &print_second) {
+                        let lone = if lb < la * QUIET { Some(&pa) } else if la < lb * QUIET { Some(&pb) } else { None };
+                        if let Some(voice) = lone.filter(|v| !v.is_empty()) {
+                            let more = alike(first, voice) - alike(second, voice);
+                            if more >= PICK_MARGIN {
+                                parts = (Part::Both, Part::Nothing);
+                            } else if more <= -PICK_MARGIN {
+                                parts = (Part::Nothing, Part::Both);
+                            }
+                        }
+                    }
+                }
                 if matches!(parts.0, Part::A | Part::B) {
                     // At the sound's own rate, to go into the takes.
                     let mut both = [Vec::new(), Vec::new()];
@@ -514,7 +551,7 @@ pub fn make_takes(
                 }
             }
         }
-        if split.is_none() {
+        if split.is_none() && parts == (Part::Half, Part::Half) {
             unsure.push_str(&format!("{}\t{}\t{from}\t{to}\n", want[i].0, want[j].0));
         }
         let (start, len) = (at(from), at(to) - at(from));

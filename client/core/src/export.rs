@@ -209,7 +209,7 @@ mod tests {
         }
     }
     fn take(line: &str, start: u64, len: u64, offset: i64, kept: bool) -> Take {
-        Take { line: Id::read(line), start_ms: start, length_ms: len, offset_ms: offset, kept, line_start_ms: 0, line_end_ms: 0 }
+        Take { line: Id::read(line), start_ms: start, length_ms: len, offset_ms: offset, kept, line_start_ms: 0, line_end_ms: 0, normalized: false }
     }
     fn who(id: &Id) -> Option<String> {
         (*id == Id::read("v")).then(|| "Ola".to_string())
