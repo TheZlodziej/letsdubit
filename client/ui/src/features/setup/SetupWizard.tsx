@@ -1,10 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import type { PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort, Theme, WindowPort } from "../../ports";
+import type { PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort, Theme, VideosPort, WindowPort } from "../../ports";
 import { TitleBar } from "../../components/TitleBar";
 import { Notices, errorItems } from "../../components/Notices";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { checkName, nameMessage } from "../profile/rules";
-import { FolderField, ThemeField } from "../settings/fields";
+import { StorageFields, ThemeField } from "../settings/fields";
 import { MicField } from "../player/MicPanel";
 import { SpeechModel } from "../speech/SpeechModel";
 import type { Mic } from "../player";
@@ -17,7 +17,7 @@ type Step = { title: string; body: ReactNode };
  * H0 Setup (DUB-21): one Settings group a page, in Settings order, so nothing in
  * Settings is left out. First launch has no Cancel; Run setup again does.
  */
-export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, projects, picker, speech, window }: {
+export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, projects, videos, picker, speech, window }: {
   /** The current profile when run again; null on first launch. */
   profile: Profile | null;
   save: (d: ProfileDraft) => Promise<void>;
@@ -25,7 +25,7 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, pro
   onCancel?: () => void;
   /** Shows a theme while it is picked. */
   onTheme: (t: Theme) => void;
-  mic?: Mic; projects?: ProjectsPort; picker?: PickerPort; speech?: SpeechPort; window?: WindowPort;
+  mic?: Mic; projects?: ProjectsPort; videos?: VideosPort; picker?: PickerPort; speech?: SpeechPort; window?: WindowPort;
 }) {
   const [at, setAt] = useState(0);
   const [name, setName] = useState(profile?.name ?? "");
@@ -54,7 +54,7 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, pro
     },
     ...(mic ? [{ title: "Audio", body: <MicField mic={mic} /> }] : []),
     { title: "Appearance", body: <ThemeField theme={theme} onTheme={pick} /> },
-    ...(projects ? [{ title: "Storage", body: <FolderField projects={projects} picker={picker} note={note} /> }] : []),
+    ...(projects ? [{ title: "Storage", body: <StorageFields projects={projects} videos={videos} picker={picker} note={note} /> }] : []),
     ...(speech ? [{ title: "Models", body: <SpeechModel speech={speech} list explain onError={setModelErr} /> }] : []),
   ];
   const last = at === steps.length - 1;

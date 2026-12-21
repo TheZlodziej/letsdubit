@@ -47,7 +47,7 @@ const LIBRARY: FolderWords = {
 type Note = (text: string, problem?: boolean) => void;
 
 /** Projects folder with Change, which can take the projects along (Jakub, 19 Dec); reports what happened through `note`. */
-export function FolderField({ projects, picker, clipboard, note }: { projects: ProjectsPort; picker?: PickerPort; clipboard?: ClipboardPort; note: Note }) {
+function FolderField({ projects, picker, clipboard, note }: { projects: ProjectsPort; picker?: PickerPort; clipboard?: ClipboardPort; note: Note }) {
   const store = useMemo<MovableFolder>(() => ({
     folder: () => projects.folder(), setFolder: (p) => projects.setFolder(p), moveFolder: (p, f) => projects.moveFolder(p, f),
     count: async () => (await projects.list()).length,
@@ -56,12 +56,24 @@ export function FolderField({ projects, picker, clipboard, note }: { projects: P
 }
 
 /** Library folder with Change, which can take the dubbed videos along (DUB-59). Desktop only. */
-export function LibraryFolderField({ videos, picker, clipboard, note }: { videos: Required<VideosPort>; picker?: PickerPort; clipboard?: ClipboardPort; note: Note }) {
+function LibraryFolderField({ videos, picker, clipboard, note }: { videos: Required<VideosPort>; picker?: PickerPort; clipboard?: ClipboardPort; note: Note }) {
   const store = useMemo<MovableFolder>(() => ({
     folder: () => videos.folder(), setFolder: (p) => videos.setFolder(p), moveFolder: (p, f) => videos.moveFolder(p, f),
     count: async () => (await videos.list()).length,
   }), [videos]);
   return <MovableFolderField store={store} words={LIBRARY} picker={picker} clipboard={clipboard} note={note} />;
+}
+
+/** Everything in Storage, for Settings and the setup wizard: Projects folder, and Library folder where there is one (desktop). */
+export function StorageFields({ projects, videos, picker, clipboard, note }: { projects: ProjectsPort; videos?: VideosPort; picker?: PickerPort; clipboard?: ClipboardPort; note: Note }) {
+  return (
+    <>
+      <FolderField projects={projects} picker={picker} clipboard={clipboard} note={note} />
+      {videos?.folder && videos.setFolder && videos.moveFolder && (
+        <LibraryFolderField videos={videos as Required<VideosPort>} picker={picker} clipboard={clipboard} note={note} />
+      )}
+    </>
+  );
 }
 
 function MovableFolderField({ store, words: w, picker, clipboard, note }: { store: MovableFolder; words: FolderWords; picker?: PickerPort; clipboard?: ClipboardPort; note: Note }) {
