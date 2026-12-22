@@ -78,8 +78,8 @@ export function VideosView({ videos, watch, onWatched }: {
           {shown.map((v) => (
             <div key={`${v.folder}-${v.dubbedMs}`} role="row" className="tr" style={{ gridTemplateColumns: COLS, columnGap: 16 }} data-open={!!v.video || undefined}
               onContextMenu={(e) => { e.preventDefault(); setMenu({ v, x: e.clientX, y: e.clientY }); }}
-              // A click anywhere but the buttons plays it (Jakub, 22 Dec 06:26).
-              onClick={(e) => { if (v.video && !(e.target as HTMLElement).closest("button")) setWatching(v); }}>
+              // A double-click anywhere but the buttons plays it, as in Projects (Jakub, 22 Dec 19:43).
+              onDoubleClick={(e) => { if (v.video && !(e.target as HTMLElement).closest("button")) setWatching(v); }}>
               <span role="cell" className="cell-name">
                 <Picture url={v.pictureUrl ?? null} />
                 <span className="b cut" data-name title={v.project}>{v.project}</span>

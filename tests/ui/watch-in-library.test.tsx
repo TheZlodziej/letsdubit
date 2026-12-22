@@ -45,24 +45,28 @@ describe("Watch videos in Library (DUB-80)", () => {
     expect(player()).toBeTruthy();
   });
 
-  // Jakub, 22 Dec 06:26: "by default clicking on the row (except for the buttons) should also open the preview".
-  it("a click anywhere on the row opens it, but not on its buttons", async () => {
+  // Jakub, 22 Dec 19:43: "in library, double click should open a preview not just click" (DUB-82).
+  it("a double-click anywhere on the row opens it, but not a click, nor a double-click on its buttons", async () => {
     const { pilot } = await open();
     expect(pilot.hasAttribute("data-open")).toBe(true);
     expect(css).toMatch(/\.tr\[data-open\]\{cursor:pointer\}/);
     for (const name of ["More for Pilot", "Delete Pilot"]) {
       await act(async () => { fireEvent.click(within(pilot).getByRole("button", { name })); });
       expect(dialog()).toBeNull();
+      await act(async () => { fireEvent.doubleClick(within(pilot).getByRole("button", { name })); });
+      expect(dialog()).toBeNull();
       fireEvent.keyDown(window, { key: "Escape" });
     }
     await act(async () => { fireEvent.click(within(pilot).getByText("Pilot")); });
+    expect(dialog()).toBeNull();
+    await act(async () => { fireEvent.doubleClick(within(pilot).getByText("Pilot")); });
     expect(player()).toBeTruthy();
   });
 
-  // The row opens on the first click, so a double-click's second one lands on the player, which would pause it.
-  it("a double-click on the row still plays it; later clicks on the player work", async () => {
+  // Play opens it on the first click, so a double-click's second one lands on the player, which would pause it.
+  it("a double-click on Play still plays it; later clicks on the player work", async () => {
     const { pilot } = await open();
-    await act(async () => { fireEvent.click(pilot, { detail: 1 }); });
+    await play(pilot);
     expect(fireEvent.click(player(), { detail: 2 })).toBe(false);
     expect(fireEvent.click(player(), { detail: 1 })).toBe(true);
     expect(fireEvent.click(player(), { detail: 2 })).toBe(true);
@@ -95,7 +99,7 @@ describe("Watch videos in Library (DUB-80)", () => {
     fireEvent.contextMenu(muffin);
     expect(screen.queryByRole("menuitem", { name: "Play" })).toBeNull();
     expect(muffin.hasAttribute("data-open")).toBe(false);
-    await act(async () => { fireEvent.click(muffin); });
+    await act(async () => { fireEvent.doubleClick(muffin); });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -118,7 +122,7 @@ describe("Watch videos in Library (DUB-80)", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     // Other is searched away, so Pilot two is the last.
     fireEvent.change(screen.getByRole("searchbox", { name: "Search library" }), { target: { value: "pilot" } });
-    await act(async () => { fireEvent.click(shownRows()[1]); });
+    await act(async () => { fireEvent.doubleClick(shownRows()[1]); });
     expect(on()[0]).toBe("Pilot two");
     expect(go("Next video").disabled).toBe(true);
   });
