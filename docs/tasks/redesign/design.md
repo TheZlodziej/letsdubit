@@ -54,7 +54,8 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
   Every other colour is worked out from those four (`theme()` in the canvas's source), and links and quiet text get
   lighter or darker until they have a contrast of 4.5. Status colours stay green, amber and red, and characters keep
   theirs. What each colour changes is on the canvas, with five example themes.
-- Settings has sections on the left: Profile, Audio, Appearance, Storage, Models, Setup.
+- Settings has sections on the left: Profile, Audio, Appearance, Storage, Models. Below them, after a line,
+  is Run setup again, which opens the setup wizard straight away and has no screen of its own (Jakub, 22 Dec).
   The open section fills the rest of the width (Jakub, 22 Dec: "I don't like how the settings are not full width").
 - The microphone's level, Test mic and Hear myself sit under the Microphone picker as one setting, laid out as in the
   lobby and the setup wizard. They only help you test it, so they have no rows of their own (Jakub, 22 Dec).
