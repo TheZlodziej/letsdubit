@@ -45,6 +45,10 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
   8 in a pop-up (12 minus 4), 8 for a row in the list (12 minus 4) and 4 for the square in that row (Jakub, 22 Dec: "the icons are either too small or they
   are missing some background").
   Nothing pops up for what the open screen already shows. The Status notifications artboards have them all.
+- **Status bar.** Each message has its own frame: 36 high like the buttons, corners 8, 8 apart, problems first. When they
+  don't fit, only the messages scroll (arrows at both ends, mouse wheel, dragging); the buttons stay put, and so do the
+  time and microphone level in Record. This replaces the pipes between messages (Jakub, 22 Dec: "put into a frame or
+  something to separate them", "always keep the navigation buttons"). See the Status bar artboards.
 - **Colours.** Settings, Appearance: Light and Dark are the two defaults, System follows the computer. Each has an accent,
   background, panels and text of your choice, each with Use default. Text on the accent turns dark or light by itself.
   Every other colour is worked out from those four (`theme()` in the canvas's source), and links and quiet text get
