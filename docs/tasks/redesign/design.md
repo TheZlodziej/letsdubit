@@ -12,9 +12,12 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
   buttons, 12 labels. 32 is only for the lobby code; the countdown before a take is bigger still.
 - Corners: 4 swatches and timeline lines, 8 buttons and fields, 12 cards, dialogs and menus. Something
   right inside a rounded box has the box's radius minus its padding, never under 4 (Jakub, 22 Dec: "it should be
-  outer_radius-padding to make it look clean"): 8 for a menu's items in its corners (12 minus 3 padding and
-  1 border), 5 for a field's buttons (8 minus 2 and 1), 4 for buttons in the corner of a card, dialog, player bar or notification. It holds for every
+  outer_radius-padding to make it look clean"): 8 for a menu's items in its corners (12 minus 4
+  padding), 4 for a field's buttons and tabs (8 minus 4), 4 for buttons in the corner of a card, dialog, player bar or notification. It holds for every
   button, icon square, row and inner box ("this rule has to apply to everything"); one further from the edge than the box's radius keeps 8.
+- Tight gaps are 4 on every side: between a menu's or list's row and the box, a row and the divider, a field and its
+  buttons, tabs and their frame, a pop-up and its icon square (Jakub, 22 Dec: "It should have equal gap with the outer
+  box"). The gap is measured from the inside of the border, so a menu's border is an outline and its padding is 4.
 - Uneven padding: each corner takes the padding of its own side, top left the top's, top right the right's, bottom right
   the bottom's, bottom left the left's (Jakub, 22 Dec, with this CSS: `calc(var(--radius) - 8px) calc(var(--radius) - 16px)
   calc(var(--radius) - 12px) calc(var(--radius) - 24px)` for `padding: 8px 16px 12px 24px`), never under 4. Buttons in
