@@ -1,4 +1,5 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
+import { afterEach } from "vitest";
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
   ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, Saved, DubbedVideo, VideosPort, OriginalVoice, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
@@ -286,6 +287,10 @@ export class FakePicker implements PickerPort {
 }
 
 /** Downloads run until the test calls step/finish/fail (or the app calls stop). */
+/** Answers still on their way when a test ends never come. */
+const answers = new Set<ReturnType<typeof setTimeout>>();
+afterEach(() => { answers.forEach(clearTimeout); answers.clear(); });
+
 export class FakeSpeech implements SpeechPort {
   /** Every model file is here. */
   ready = true;
@@ -300,7 +305,12 @@ export class FakeSpeech implements SpeechPort {
   /** The files not here while not ready (all five unless set). */
   missing: string[] | null = null;
   static FILES = ["ggml-large-v3-turbo-q5_0.bin", "sherpa-onnx-pyannote-segmentation-3-0/model.onnx", "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx", "UVR-MDX-NET-Voc_FT.onnx", "mossformer2_ss_16k.onnx"];
-  async model() { return { ready: this.ready, bytes: this.bytes, left: this.ready ? 0 : this.left ?? this.bytes, missing: this.ready ? [] : this.missing ?? FakeSpeech.FILES }; }
+  /** Answers a little later, as the desktop does, so a test that doesn't wait for it fails every time and not only on
+   *  a slow computer. */
+  async model() {
+    await new Promise((r) => answers.add(setTimeout(r, 40)));
+    return { ready: this.ready, bytes: this.bytes, left: this.ready ? 0 : this.left ?? this.bytes, missing: this.ready ? [] : this.missing ?? FakeSpeech.FILES };
+  }
   download(progress: (p: SpeechDownload) => void) {
     if (this.run) { this.run.progress.add(progress); return this.run.promise; }
     this.downloads++;

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { Project } from "../../client/ui/src/ports";
 import { desktop } from "./fakes/platform";
+import { create } from "./fakes/create";
 import { afterCuts, partsWithout } from "../../client/ui/src/features/editor/cuts";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -27,7 +28,7 @@ describe("Keep only parts of the video (DUB-17)", () => {
     await waitFor(() => expect((within(dialog).getByRole("button", { name: "Replace" }) as HTMLButtonElement).disabled).toBe(false));
     typeTime(within(dialog).getByLabelText("From"), "130");
     typeTime(within(dialog).getByLabelText("To"), "1000");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+    await create(dialog);
     await waitFor(() => expect(d.projects.parts).toEqual([{ fromMs: 90_000, toMs: 600_000 }]));
   });
 
@@ -38,7 +39,7 @@ describe("Keep only parts of the video (DUB-17)", () => {
     const dialog = screen.getByRole("dialog", { name: "New project" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
     await within(dialog).findByRole("button", { name: "Replace" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+    await create(dialog);
     await waitFor(() => expect(d.projects.parts).toEqual([undefined]));
   });
 
