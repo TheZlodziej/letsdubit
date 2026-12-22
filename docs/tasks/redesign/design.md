@@ -15,6 +15,10 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
 - Icons: our own set, 24 grid, 1.75 line. One icon has one meaning everywhere; the Icons artboard lists them.
 - Dialogs: an icon for the type, title, Close, text, then the buttons with the main one last. Red means it deletes or
   ends something. Widths 400, 560 and 720.
+- A field's buttons are inside it, at its right end (Jakub, 22 Dec: "I'd like the inputs to have the copy, clear (etc.)
+  buttons integrated"): Paste, Clear while there's text to clear in a field you type in, Use default, Copy on what you can only read,
+  Regenerate, Change on folders, −0.5 and +0.5 around a time. After Copy the icon is a tick for a moment. The Inputs
+  artboards have every input and its states.
 - Labels stay as the app has them.
 
 ## New
@@ -25,6 +29,8 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
 - **Colours.** Settings, Appearance: Light and Dark are the two defaults, System follows the computer. Each has an accent,
   background, panels and text of your choice, each with Use default. Text on the accent turns dark or light by itself.
 - Settings has sections on the left: Profile, Audio, Appearance, Storage, Models, Setup.
+
+- The browser link in the lobby and both addresses on Local server are fields with Copy, in place of the Copy buttons.
 
 ## Same place, other words
 
