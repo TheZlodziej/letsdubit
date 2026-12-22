@@ -12,7 +12,7 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
   buttons, 12 labels. 32 is only for the lobby code; the countdown before a take is bigger still.
 - Corners: 4 swatches and timeline lines, 8 buttons and fields, 12 cards, dialogs and menus. Something
   right inside a rounded box has the box's radius minus its padding, never under 4 (Jakub, 22 Dec: "it should be
-  outer_radius-padding to make it look clean"): 6 for a menu's items (12 minus 5 padding and
+  outer_radius-padding to make it look clean"): 8 for a menu's items (12 minus 3 padding and
   1 border), 5 for a field's buttons (8 minus 2 and 1), 4 for buttons in the corner of a card, dialog, player bar or notification. It holds for every
   button, icon square, row and inner box ("this rule has to apply to everything"); one further from the edge than the box's radius keeps 8.
 - Progress bars: 4 high in the status bar, 6 in lists and cards, 8 in dialogs. Accent while running, green when
@@ -45,6 +45,8 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
   8 in a pop-up (12 minus 4), 8 for a row in the list (12 minus 4) and 4 for the square in that row (Jakub, 22 Dec: "the icons are either too small or they
   are missing some background").
   Nothing pops up for what the open screen already shows. The Status notifications artboards have them all.
+- **Hovered options.** In menus and open lists the hovered option gets the grey button colour, a red one (Delete,
+  Disconnect, Remove line) a red tint, and the picked one keeps the accent tint and a tick at the end.
 - **Status bar.** Each message has its own frame: 36 high like the buttons, corners 8, 8 apart, problems first. When they
   don't fit, only the messages scroll (arrows at both ends, mouse wheel, dragging); the buttons stay put, and so do the
   time and microphone level in Record. This replaces the pipes between messages (Jakub, 22 Dec: "put into a frame or
