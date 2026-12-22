@@ -56,12 +56,16 @@ describe("Watch videos in Library (DUB-80)", () => {
     fireEvent.click(within(dialog()!).getByRole("button", { name: "Close video" }));
     expect(dialog()).toBeNull();
     await play(pilot);
+    let left = 0;
     Object.defineProperty(document, "fullscreenElement", { value: player(), configurable: true });
+    Object.defineProperty(document, "exitFullscreen", { value: async () => { left += 1; }, configurable: true });
     try {
       fireEvent.keyDown(window, { key: "Escape" });
       expect(dialog()).toBeTruthy();
+      expect(left).toBe(1);
     } finally {
       delete (document as { fullscreenElement?: unknown }).fullscreenElement;
+      delete (document as { exitFullscreen?: unknown }).exitFullscreen;
     }
     fireEvent.keyDown(window, { key: "Escape" });
     expect(dialog()).toBeNull();
@@ -90,7 +94,7 @@ describe("Watch videos in Library (DUB-80)", () => {
 
   it("the whole player fits the window, whatever the video's shape", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.watch\{[^}]*width:min\([^}]*100vw[^}]*100vh/);
+    expect(css).toMatch(/\.watch\{[^}]*width:min\([^}]*100vw[^}]*\(100vh - 160px\)/);
     expect(css).toMatch(/\.watch-stage\{[^}]*aspect-ratio:16\/9/);
   });
 });
