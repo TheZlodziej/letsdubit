@@ -363,16 +363,26 @@ progress{accent-color:var(--primary);height:6px}
 .path-link{padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .path-link:hover{color:var(--text)}
 @media (max-width:900px){.export-grid{grid-template-columns:minmax(0,1fr)}}
-/* Watch the result (DUB-14, canvas P5) */
-.result-video{width:100%;max-height:100%;background:#000}
-/* Watch in Library (DUB-80): as wide as the window's height lets the whole player show; other shapes get black bars. */
-.watch{width:min(1100px,calc(100vw - 64px),calc((100vh - 160px)*16/9));padding:0;overflow:hidden}
+/* The dubbed video with the app's bar (DUB-80, canvas P5): Library, Export, Result. */
+.player{flex:1;align-self:stretch;min-width:0;min-height:0;width:100%;display:flex;flex-direction:column;background:#000;color:#C9CED6}
+.player>.stage{flex:1 1 0}
+.player>.stage-bar{gap:4px;flex-shrink:0}
+/* It has the focus from the start, for the keys; no ring over the picture. */
+.player video:focus-visible{outline:0}
+.player-now{color:#FFFFFF;margin-left:4px}
+.player-seek{flex:1;min-width:40px;margin:0 4px}
+@media (max-width:900px){.player:not([data-full]){flex:none}.player:not([data-full])>.stage{flex:none;aspect-ratio:16/9}}
+/* A phone's own keys set the volume: Seek gets that room, Mute stays. */
+@media (max-width:600px){.player [aria-label=Volume],.player [data-volume]{display:none}}
+/* In full screen the bar lies over the picture and goes while the mouse rests. */
+.player[data-full]>.stage-bar{position:absolute;inset:auto 0 0;transition:opacity .2s}
+.player[data-idle]{cursor:none}.player[data-idle] video{cursor:none}
+.player[data-idle]>.stage-bar:not(:has(:focus-visible)){opacity:0}
+/* Watch in Library: as wide as the window's height lets the whole player show; other shapes get black bars. */
+.watch{width:min(1100px,calc(100vw - 64px),calc((100vh - 200px)*16/9));padding:0;overflow:hidden}
 .watch-h{display:flex;align-items:center;gap:8px;height:44px;padding:0 8px 0 16px}
 .watch-h>h2{flex:1;min-width:0}
-.watch-stage{aspect-ratio:16/9;display:grid;place-items:center;background:#000;color:#C9CED6}
-.watch-stage>video{display:block;width:100%;height:100%;min-height:0}
-/* It has the focus from the start, for Space; its controls show that, without a ring over the picture. */
-.watch-stage>video:focus-visible{outline:0}
+.watch .player:not([data-full])>.stage{flex:none;aspect-ratio:16/9}
 .result-dl{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;min-height:52px;padding:6px 12px;border-bottom:1px solid var(--line-soft);color:var(--text-2)}
 .result-dl>span{display:flex;flex-direction:column;gap:2px;min-width:0}
 .result-cast{list-style:none;margin:0;padding:0}

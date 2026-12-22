@@ -3,6 +3,8 @@ import { useNote } from "../../components/useNote";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { MakingVoices } from "../../components/MakingVoices";
 import { ModelsNeeded } from "../speech/ModelsNeeded";
+import { useVolume } from "../../components/useVolume";
+import { VolumeControl } from "../../components/VolumeControl";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { afterCuts, effectiveCuts, joined, partsWithout, shifted } from "../editor/cuts";
@@ -31,7 +33,6 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isConte
 
 /** Sizes of the editor's areas, kept between visits. */
 const SIZES = "letsdubit.editor.sizes";
-const VOLUME = "letsdubit.editor.volume";
 type Sizes = { w: number; ch: number; tl: number; vid: number };
 /** The video pane is never narrower than its controls need (462 px measured, 16 Dec: some went missing at 400). */
 const SIDE_MIN = 480;
@@ -112,9 +113,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   const [playhead] = useState(createPlayhead);
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(false);
-  const [volume, setVolumeNow] = useState(() => { const v = Number(localStorage.getItem(VOLUME) ?? 1); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; });
-  const [muted, setMuted] = useState(false);
-  const setVolume = (v: number) => { setVolumeNow(v); setMuted(false); localStorage.setItem(VOLUME, String(v)); };
+  const level = useVolume();
+  const { volume, muted } = level;
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [sizes, setSizes] = useState<Sizes>(loadSizes);
@@ -701,10 +701,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
             <TimeNow playhead={playhead} />
             <span className="mono" style={{ color: "#7D8592" }}>&nbsp;/ {length(live.lengthMs)}</span>
             <span style={{ flex: 1 }} />
-            <button type="button" className="tp" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} aria-pressed={muted} onClick={() => setMuted((m) => !m)}
-              style={{ color: muted ? "#FF8A93" : undefined }}><Icon name={muted ? "mute" : "volume"} /></button>
-            <input type="range" aria-label="Volume" min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => setVolume(Number(e.target.value))} style={{ flex: "0 1 96px", minWidth: 40 }} />
-            <span className="mono" data-volume style={{ width: 36, textAlign: "right", color: "#C9CED6" }}>{muted ? 0 : Math.round(volume * 100)}%</span>
+            <VolumeControl {...level} />
           </div>
           </div>
           <Splitter label="Resize video" axis="y" value={sizes.vid} min={LIMITS.vid[0]} max={LIMITS.vid[1]} onChange={size("vid")} />

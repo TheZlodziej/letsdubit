@@ -1,6 +1,7 @@
 // P5 Watch the result (DUB-14): the dubbed video, downloads, and who played whom.
 import { Icon } from "../../components/Icon";
 import { Notices, SavedTo } from "../../components/Notices";
+import { VideoPlayer } from "../../components/VideoPlayer";
 import { CastTakes } from "../../components/CastTakes";
 import { SavedDialog } from "../../components/SavedDialog";
 import { useEffect, useState } from "react";
@@ -60,9 +61,7 @@ export function ResultScreen({ view, player, onLobby }: Props) {
       <div className="export-grid">
         <main className="main" style={{ padding: 0, background: "#000", justifyContent: "center", alignItems: "center" }}>
           {files?.video
-            ? <video className="result-video" src={files.video} controls autoPlay={false} aria-label="Dubbed video">
-                <track kind="subtitles" src={files.subtitles} srcLang="en" label="Subtitles" default />
-              </video>
+            ? <VideoPlayer src={files.video} subtitles={files.subtitles} />
             : files ? null
             : <p className="lbl" style={{ color: "#C9CED6" }}>{got && got.of > 0 ? `Getting the dubbed video ${Math.floor((got.got * 100) / got.of)}%` : "Waiting for the host to export"}</p>}
         </main>

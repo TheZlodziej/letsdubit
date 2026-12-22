@@ -25,11 +25,12 @@ const dialog = () => screen.queryByRole("dialog", { name: "Pilot" });
 const player = () => within(dialog()!).getByLabelText("Dubbed video") as HTMLVideoElement;
 
 describe("Watch videos in Library (DUB-80)", () => {
-  it("Play opens the video over Library, with controls, and starts it", async () => {
+  it("Play opens the video over Library, with the app's own bar, and starts it", async () => {
     const { pilot } = await open();
     await play(pilot);
     expect(player().getAttribute("src")).toBe("asset://pilot.mp4");
-    expect(player().controls).toBe(true);
+    expect(player().controls).toBe(false);
+    expect(within(dialog()!).getByRole("slider", { name: "Seek" })).toBeTruthy();
     expect(player().autoplay).toBe(true);
     expect(document.activeElement).toBe(player());
   });
@@ -132,7 +133,7 @@ describe("Watch videos in Library (DUB-80)", () => {
 
   it("the whole player fits the window, whatever the video's shape", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.watch\{[^}]*width:min\([^}]*100vw[^}]*\(100vh - 160px\)/);
-    expect(css).toMatch(/\.watch-stage\{[^}]*aspect-ratio:16\/9/);
+    expect(css).toMatch(/\.watch\{[^}]*width:min\([^}]*100vw[^}]*\(100vh - 200px\)/);
+    expect(css).toMatch(/\.watch \.player[^{]*>\.stage\{[^}]*aspect-ratio:16\/9/);
   });
 });

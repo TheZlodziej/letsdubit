@@ -96,8 +96,7 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
       )}
       {menu && <Menu label={`${menu.v.project} actions`} at={menu} items={items(menu.v)} onClose={() => setMenu(null)} />}
       {watching && videos && (
-        <WatchDialog key={watching.folder} name={watching.project} url={() => videos.url(watching.folder)}
-          onPrevious={goTo(playable[at - 1])} onNext={goTo(playable[at + 1])} onClose={() => setWatching(null)} />
+        <WatchDialog video={watching} videos={videos} previous={goTo(playable[at - 1])} next={goTo(playable[at + 1])} onClose={() => setWatching(null)} />
       )}
       {renaming && videos && (
         <NameDialog title={`Rename ${renaming.project}`} label="Name" value={renaming.project} yes="Rename" onClose={() => setRenaming(null)}
