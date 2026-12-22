@@ -604,11 +604,16 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
             <label className="check rec-normalize" title="Turn the take up or down to the loudness of the original voice it replaces">
               <input type="checkbox" checked={normalizeOn} disabled={busy} onChange={(e) => normalize(e.target.checked)} />Normalize loudness
             </label>
-            <span className="grow" />
-            {devices.length > 0 && (
-              <Select label="Microphone" className="rec-mic" value={device ?? ""} placeholder="Default microphone" disabled={busy}
-                onChange={(v) => { setDevice(v); onMic?.(v); }} options={devices.map((d) => ({ value: d.id, label: d.label || "Microphone" }))} />
-            )}
+            {/* The microphone and how loud it hears you, side by side (Jakub, 22 Dec: "Microphone input in wrong place"). */}
+            <div className="rec-in">
+              <span className="meter rec-meter" role="img" aria-label="Microphone level">
+                {Array.from({ length: 10 }, (_, k) => <span key={k} className={k < Math.round(level * 10) ? "on" : undefined} />)}
+              </span>
+              {devices.length > 0 && (
+                <Select label="Microphone" className="rec-mic" value={device ?? ""} placeholder="Default microphone" disabled={busy}
+                  onChange={(v) => { setDevice(v); onMic?.(v); }} options={devices.map((d) => ({ value: d.id, label: d.label || "Microphone" }))} />
+              )}
+            </div>
           </div>
           </div>
         </main>
@@ -630,12 +635,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
         </nav>
       </div>
       <StatusBar
-        lead={<>
-          <span className="mono rec-now">{clock(Math.max(0, now))}</span>
-          <span className="meter rec-meter" role="img" aria-label="Microphone level">
-            {Array.from({ length: 10 }, (_, k) => <span key={k} className={k < Math.round(level * 10) ? "on" : undefined} />)}
-          </span>
-        </>}
+        lead={<span className="mono rec-now">{clock(Math.max(0, now))}</span>}
         messages={[
           (micState === "blocked" || micState === "missing") && message("err",
             micState === "blocked" ? "The microphone is blocked, so you can't record." : "No microphone found, so you can't record.",
@@ -646,12 +646,12 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
           ? <button type="button" className={busy ? "btn del" : "btn"} onClick={stop}><Icon name="stop" />Stop<span className="kbd">Esc</span></button>
           : <>
               {canFinishEarly && <button type="button" className="btn" onClick={() => setAskEarly(true)} disabled={phase !== "ready"}>Finish early<span className="kbd">Esc</span></button>}
-              <button type="button" className="btn" aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
-                <Icon name="later" />Leave for later<span className="kbd">L</span></button>
-              <button type="button" className="btn" onClick={record} disabled={!canRecord || phase !== "ready"}>
-                <Icon name={hasTake ? "retry" : "record"} />{hasTake ? "Retake" : "Record"}<span className="kbd">R</span></button>
-              <button type="button" className="btn" onClick={preview} disabled={!line || src == null || phase !== "ready"}>
-                <Icon name="play" />Preview<span className="kbd">Space</span></button>
+              <button type="button" className="btn" title="Leave for later" aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
+                <Icon name="later" /><span className="btn-t">Leave for later</span><span className="kbd">L</span></button>
+              <button type="button" className="btn" title={hasTake ? "Retake" : "Record"} onClick={record} disabled={!canRecord || phase !== "ready"}>
+                <Icon name={hasTake ? "retry" : "record"} /><span className="btn-t">{hasTake ? "Retake" : "Record"}</span><span className="kbd">R</span></button>
+              <button type="button" className="btn" title="Preview" onClick={preview} disabled={!line || src == null || phase !== "ready"}>
+                <Icon name="play" /><span className="btn-t">Preview</span><span className="kbd">Space</span></button>
               {finishing
                 ? <button type="button" className="btn pri" style={tint} onClick={() => void finishEarly()} disabled={(!allTaken && !hasTake) || phase !== "ready"}>
                     Finish<span className="kbd">Enter</span></button>

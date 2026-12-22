@@ -25,7 +25,7 @@ export function ProgressTable({ rows }: { rows: ProgressRow[] }) {
     <main className="main">
       <div className="head"><h1 className="h1">Progress</h1></div>
       <div className="scroll">
-        <div role="table" aria-label="Progress" className="card table">
+        <div role="table" aria-label="Progress" className="card table progress-table">
           <div role="row" className="th" style={COLS}>
             <span role="columnheader" className="c-mid">Colour</span><span role="columnheader">Character</span><span role="columnheader">Player</span>
             <span role="columnheader">Kept</span><span role="columnheader" className="c-mid">Status</span>

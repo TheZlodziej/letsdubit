@@ -73,6 +73,69 @@ describe("Space around cards", () => {
   });
 });
 
+// Jakub, 22 Dec 18:32 and 18:33, on Record in a 573 px wide browser window: "non responsive on scroll (maybe hide labels
+// for buttons)", "Microphone input in wrong place", "there should be a little bit of spacing between logo and arrows",
+// "no clear separation (at least a gray line) between list, list elements and the your take bottom part".
+describe("Record and narrow windows", () => {
+  /** What the stylesheet adds in windows up to `width` px. */
+  const upTo = (width: number) => {
+    const all: string[] = [];
+    for (const m of css.matchAll(new RegExp(`@media \\(max-width:${width}px\\)\\{`, "g"))) {
+      let depth = 1, i = m.index + m[0].length;
+      const from = i;
+      for (; depth; i++) depth += css[i] === "{" ? 1 : css[i] === "}" ? -1 : 0;
+      all.push(css.slice(from, i - 1));
+    }
+    return all.join("\n");
+  };
+  const record = readFileSync(resolve(src, "features/record/RecordScreen.tsx"), "utf8");
+
+  it("the lines go under the video and the screen scrolls, instead of being cut off", () => {
+    const narrow = upTo(760);
+    expect(narrow).toContain(".rec-body{flex-direction:column;overflow-y:auto}");
+    expect(narrow).toMatch(/\.rec-lines\{[^}]*width:auto !important/);
+    expect(narrow).toMatch(/\.rec \.footer\{flex-wrap:wrap;height:auto/);
+    expect(value(".rec-slip", "flex-wrap")).toBe("wrap");
+  });
+
+  it("the buttons keep only their icons there, with the words still read out and on hover", () => {
+    const hidden = upTo(760).match(/\.btn-t\{([^}]*)\}/)?.[1];
+    expect(hidden).toContain("clip-path:inset(50%)");
+    expect(hidden).not.toContain("display:none");
+    for (const name of ["Leave for later", "Preview"]) {
+      expect(record).toContain(`title="${name}"`);
+      expect(record).toContain(`<span className="btn-t">${name}</span>`);
+    }
+    expect(record).toContain('title={hasTake ? "Retake" : "Record"}');
+  });
+
+  it("the microphone and its level are side by side", () => {
+    const box = record.slice(record.indexOf('className="rec-in"'));
+    expect(box.slice(0, box.indexOf("</div>"))).toMatch(/aria-label="Microphone level"[\s\S]*label="Microphone"/);
+    expect(record.match(/aria-label="Microphone level"/g)).toHaveLength(1);
+  });
+
+  it("a line between the video and the list, above the list and between its rows", () => {
+    // The divider had no width in a row, so it never showed.
+    expect(value(".splitter", "width")).toBe("1px");
+    expect(value(".splitter", "background")).toBe("var(--line)");
+    expect(value(".splitter.h", "width")).toBe("auto");
+    expect(value(".rec-rows", "border-top")).toBe("1px solid var(--line)");
+    expect(value(".rec-ln+.rec-ln::before", "height")).toBe("1px");
+    expect(value(".rec-ln+.rec-ln::before", "background")).toBe("var(--line)");
+  });
+
+  it("the logo keeps a distance from the arrows, and the title stays in the middle", () => {
+    expect(value(".titlebar-brand", "margin-right")).toBe("16px");
+    expect(css).toContain(".titlebar[data-web]>:is(.titlebar-back,.titlebar-controls){width:260px}");
+  });
+
+  it("Result keeps its video, and Progress its names", () => {
+    expect(upTo(900)).toContain(".panes>.export-stage{min-height:240px}");
+    expect(upTo(560)).toMatch(/\.progress-table>:is\(\.th,\.tr\)\{grid-template-columns:[^}]*!important/);
+  });
+});
+
 // "I'd like the inputs to have the copy, clear (etc.) buttons integrated".
 describe("Fields", () => {
   it("Clear is inside the field, only with text in it, and keeps the cursor there", () => {
