@@ -8,6 +8,9 @@ export function WatchDialog({ name, url, onClose }: { name: string; url: () => P
   const [problem, setProblem] = useState("");
   const player = useRef<HTMLVideoElement>(null);
   const close = useRef<HTMLButtonElement>(null);
+  // The second click of a double-click on the row lands here: it mustn't pause the video.
+  const clicked = useRef(false);
+  const onClick = (e: React.MouseEvent) => { if (e.detail > 1 && !clicked.current) e.preventDefault(); clicked.current = true; };
   // Escape in full screen only leaves full screen.
   useEscape(() => { if (document.fullscreenElement) void document.exitFullscreen(); else onClose(); });
   useEffect(() => {
@@ -32,7 +35,7 @@ export function WatchDialog({ name, url, onClose }: { name: string; url: () => P
         </div>
         <div className="watch-stage">
           {problem ? <p role="alert">{problem}</p>
-            : src && <video ref={player} src={src} controls autoPlay tabIndex={0} aria-label="Dubbed video" onError={() => setProblem("Can't play this video.")} />}
+            : src && <video ref={player} src={src} controls autoPlay tabIndex={0} aria-label="Dubbed video" onClick={onClick} onError={() => setProblem("Can't play this video.")} />}
         </div>
       </div>
     </div>

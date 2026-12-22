@@ -68,9 +68,10 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
       {rows && rows.length > 0 && (
         <div role="table" aria-label="Library" className="tbl">
           {shown.map((v) => (
-            <div key={`${v.folder}-${v.dubbedMs}`} role="row" className="tr" style={{ gridTemplateColumns: COLS }}
+            <div key={`${v.folder}-${v.dubbedMs}`} role="row" className="tr" style={{ gridTemplateColumns: COLS, cursor: v.video ? "pointer" : undefined }}
               onContextMenu={(e) => { e.preventDefault(); setMenu({ v, x: e.clientX, y: e.clientY }); }}
-              onDoubleClick={(e) => { if (v.video && !(e.target as HTMLElement).closest("button")) setWatching(v); }}>
+              // A click anywhere but the buttons plays it (Jakub, 22 Dec 06:26).
+              onClick={(e) => { if (v.video && !(e.target as HTMLElement).closest("button")) setWatching(v); }}>
               <span role="cell" style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                 <Picture url={v.pictureUrl ?? null} />
                 <span className="ed-cut" data-name title={v.project} style={{ fontWeight: 500 }}>{v.project}</span>

@@ -34,20 +34,33 @@ describe("Watch videos in Library (DUB-80)", () => {
     expect(document.activeElement).toBe(player());
   });
 
-  it("Play in the menu and a double-click on the row open it too", async () => {
+  it("Play in the menu opens it too", async () => {
     const { pilot } = await open();
     fireEvent.contextMenu(pilot);
     await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: "Play" })); });
     expect(player()).toBeTruthy();
-    fireEvent.keyDown(window, { key: "Escape" });
-    await act(async () => { fireEvent.doubleClick(pilot); });
+  });
+
+  // Jakub, 22 Dec 06:26: "by default clicking on the row (except for the buttons) should also open the preview".
+  it("a click anywhere on the row opens it, but not on its buttons", async () => {
+    const { pilot } = await open();
+    expect(pilot.style.cursor).toBe("pointer");
+    for (const name of ["More for Pilot", "Delete Pilot"]) {
+      await act(async () => { fireEvent.click(within(pilot).getByRole("button", { name })); });
+      expect(dialog()).toBeNull();
+      fireEvent.keyDown(window, { key: "Escape" });
+    }
+    await act(async () => { fireEvent.click(within(pilot).getByText("Pilot")); });
     expect(player()).toBeTruthy();
   });
 
-  it("a double-click on a row's button doesn't play it", async () => {
+  // The row opens on the first click, so a double-click's second one lands on the player, which would pause it.
+  it("a double-click on the row still plays it; later clicks on the player work", async () => {
     const { pilot } = await open();
-    await act(async () => { fireEvent.doubleClick(within(pilot).getByRole("button", { name: "More for Pilot" })); });
-    expect(dialog()).toBeNull();
+    await act(async () => { fireEvent.click(pilot, { detail: 1 }); });
+    expect(fireEvent.click(player(), { detail: 2 })).toBe(false);
+    expect(fireEvent.click(player(), { detail: 1 })).toBe(true);
+    expect(fireEvent.click(player(), { detail: 2 })).toBe(true);
   });
 
   it("Close video and Escape close it; Escape in full screen only leaves full screen", async () => {
@@ -76,7 +89,8 @@ describe("Watch videos in Library (DUB-80)", () => {
     expect(within(muffin).queryByRole("button", { name: /^Play/ })).toBeNull();
     fireEvent.contextMenu(muffin);
     expect(screen.queryByRole("menuitem", { name: "Play" })).toBeNull();
-    await act(async () => { fireEvent.doubleClick(muffin); });
+    expect(muffin.style.cursor).toBe("");
+    await act(async () => { fireEvent.click(muffin); });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

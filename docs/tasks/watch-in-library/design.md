@@ -5,7 +5,8 @@ Jakub, 22 Dec: "Allow video watching in library".
 Library lists the dubbed videos, but watching one meant Reveal in File Explorer and another player.
 
 - Each row that has a video gets **Play** (the canvas's button on Dubbed videos, H1), as an icon like the others in the row.
-  Play is in the row's menu too, after Rename, and double-clicking the row plays it, as double-clicking a project edits it.
+  Play is in the row's menu too, after Rename, and a click anywhere on the row but
+  its buttons plays it (Jakub, 22 Dec 06:26: "clicking on the row (except for the buttons) should also open the preview").
 - It opens over Library in a dialog titled with the video's name, and starts at once. The player has the system's own
   controls (pause, seek, volume, full screen), as on Export and Result. Close video (the ✕) or Escape closes it; Escape in
   full screen only leaves full screen.
@@ -25,7 +26,7 @@ command Export's preview already uses (`export_preview`), which lets the window 
 ## Gameplay test (desktop)
 
 1. Library, Play on a video: it opens and plays with sound. Pause, seek, change the volume, go full screen and back.
-2. Escape closes it and the sound stops. Double-click the row, and Play from ⋯: the same.
+2. Escape closes it and the sound stops. Click the row, and Play from ⋯: the same. Double-click the row: it still plays.
 3. As a player, Download the result, then Play it in Library.
 4. Delete a video's .mp4 in File Explorer, keep its folder, press Play: it says it can't find it.
 5. Close the player, then Delete the video in Library: it goes.
