@@ -299,7 +299,7 @@ describe("AC6, AC8, AC9: the host's lobby", () => {
     expect(close.querySelector("[data-icon=leave]")).toBeTruthy();
     // "the close button should be centered with lobby code/address" (Jakub, 19 Dec 21:51): it shares their row.
     const row = close.parentElement!;
-    expect(row.className).toBe("row");
+    expect(row.classList.contains("party-row")).toBe(true);
     expect(row.querySelector(choice === "online" ? ".party-code" : ".party-address")).toBeTruthy();
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\n\.row\{[^}]*align-items:center/);

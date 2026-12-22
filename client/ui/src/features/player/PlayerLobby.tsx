@@ -71,14 +71,16 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
         <aside className="card lobby-side" aria-label="Party" data-over={over || undefined}>
           <div className="phd"><h2>Party</h2>{view.code && <ConnectionStatus connection={connectionOf(view)} />}</div>
           <div className="party-me">
-            <div className="row">
-              <div className="grow">
-                <div className="lbl">{view.hostName ? `${view.hostName}’s party` : "Party"}</div>
-                {view.code
-                  ? <div className="party-code">{view.code}</div>
-                  : <div className="party-address">{address}</div>}
+            <div>
+              <div className="lbl">{view.hostName ? `${view.hostName}’s party` : "Party"}</div>
+              <div className="row party-row">
+                <span className="grow">
+                  {view.code
+                    ? <span className="party-code">{view.code}</span>
+                    : <span className="party-address">{address}</span>}
+                </span>
+                {onLeave && !over && <button type="button" className="btn sq" aria-label="Leave party" title="Leave party" onClick={onLeave}><Icon name="leave" /></button>}
               </div>
-              {onLeave && !over && <button type="button" className="btn sq" aria-label="Leave party" title="Leave party" onClick={onLeave}><Icon name="leave" /></button>}
             </div>
             {!over && <>
               <NameField name={view.name} onRename={onRename} error={view.renameError} onError={setNameMsg} />

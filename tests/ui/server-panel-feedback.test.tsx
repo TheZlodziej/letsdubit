@@ -32,12 +32,15 @@ describe("Lobby, second round (DUB-25)", () => {
     expect(btn("Start recording").querySelector("[data-icon=mic]")).toBeNull();
   });
 
-  // DUB-36 dropped New code; the lobby's top block follows the canvas: the code with its Copy on the left, the way out on the right.
-  it("the code sits at the top with Copy beside it", async () => {
+  // DUB-36 dropped New code; the lobby's top block follows the canvas: the code on the left, Copy and the way out on the right.
+  // Jakub, 22 Dec 18:54: "the leave button should be on the same line height as the code. The copy code should sit next to it".
+  it("Copy and Close lobby sit side by side in the code's row, under its label", async () => {
     const d = hostingDesktop(JAKUB, "online");
     await openHost(d);
     act(() => d.host.emit(OPEN));
-    expect(btn("Copy code").previousElementSibling!.classList.contains("party-code")).toBe(true);
+    const row = btn("KXR-428, click to copy").closest(".party-row")!;
+    expect([...row.querySelectorAll(":scope>button")]).toEqual([btn("Copy code"), btn("Close lobby")]);
+    expect(within(row as HTMLElement).queryByText("Lobby code")).toBeNull();
     expect(screen.queryByRole("button", { name: "New code" })).toBeNull();
     expect(within(panel()).getByRole("button", { name: "KXR-428, click to copy" }).classList.contains("party-code")).toBe(true);
   });

@@ -149,21 +149,22 @@ function TopBlock({ view, mode, server, clipboard, onClose, onCopied }: Props & 
   const link = local ? (server?.web ? webAppLink(server) : null) : view.joinLink;
   return (
     <>
-      <div className="row">
-        <div className="grow">
-          <div className="lbl">{local ? "Server address" : "Lobby code"}</div>
-          <div className="row tight">
+      {/* Copy and the way out side by side, level with the code (Jakub, 22 Dec 18:54). */}
+      <div>
+        <div className="lbl">{local ? "Server address" : "Lobby code"}</div>
+        <div className="row party-row">
+          <span className="grow">
             {local
               ? <button type="button" className="party-address" aria-label={`${address}, click to copy`} title="Click to copy" onClick={() => copy(address, "Address copied")}>{address.replace(/^\w+:\/\//, "")}</button>
               : view.code
                 ? <button type="button" id="code" className="party-code" aria-label={`${view.code}, click to copy`} title="Click to copy" onClick={() => copy(view.code!, "Code copied")}>{view.code}</button>
                 : <span className="party-wait">Getting a code…</span>}
-            {local
-              ? <CopyButton className="tp" label="address" text={address} clipboard={clipboard} note={onCopied} said="Address copied" />
-              : view.code && <CopyButton className="tp" label="code" text={view.code} clipboard={clipboard} note={onCopied} said="Code copied" />}
-          </div>
+          </span>
+          {local
+            ? <CopyButton className="btn sq" label="address" text={address} clipboard={clipboard} note={onCopied} said="Address copied" />
+            : view.code && <CopyButton className="btn sq" label="code" text={view.code} clipboard={clipboard} note={onCopied} said="Code copied" />}
+          <button type="button" className="btn sq" aria-label="Close lobby" title="Close lobby" onClick={onClose}><Icon name="leave" /></button>
         </div>
-        <button type="button" className="btn sq" aria-label="Close lobby" title="Close lobby" onClick={onClose}><Icon name="leave" /></button>
       </div>
       {link && (
         <div title="A link for players joining from a browser">
