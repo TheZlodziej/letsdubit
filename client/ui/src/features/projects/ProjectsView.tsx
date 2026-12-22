@@ -199,10 +199,13 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
       <Glow />
       <div className="head">
         <h1 className="h1">Projects</h1>
+      </div>
+      {/* The buttons level with Search (Jakub, 22 Dec 20:18). */}
+      <div className="under-head">
+        <SearchField label="Search projects" value={query} onChange={setQuery} disabled={!rows?.length} />
         {importFile && <button type="button" className="btn" disabled={!!working} onClick={importFile}><Icon name="import" />Import project</button>}
         <button type="button" className="btn pri" disabled={!projects || !picker} onClick={() => setAdding(true)}><Icon name="plus" />New project</button>
       </div>
-      <div className="under-head"><SearchField label="Search projects" value={query} onChange={setQuery} disabled={!rows?.length} /></div>
       <div className="scroll">
         <div className="card table">
           <div className="th" style={grid}>

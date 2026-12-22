@@ -172,6 +172,15 @@ describe("Dialog titles", () => {
   });
 });
 
+// Jakub, 22 Dec 20:18: "this buttons should be on the same level as the search input".
+it("Import project and New project share a row with Search", () => {
+  const view = readFileSync(resolve(src, "features/projects/ProjectsView.tsx"), "utf8");
+  const row = view.slice(view.indexOf('className="under-head"'), view.indexOf('className="scroll"'));
+  for (const part of ["<SearchField", "Import project", "New project"]) expect(row).toContain(part);
+  expect(value(".under-head", "display")).toBe("flex");
+  expect(value(".under-head>.search", "margin-right")).toBe("auto");
+});
+
 // Jakub, 22 Dec 19:13: "projects list does not have hover effect like library does".
 // 19:21: "cursor pointer missing": the hand, on every row that opens.
 it("a row of Projects lights up under the mouse as one of Library does, with the hand cursor", () => {
