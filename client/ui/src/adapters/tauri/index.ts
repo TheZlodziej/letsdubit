@@ -75,7 +75,8 @@ const player: PlayerPort = {
 
 const takes: TakesPort = {
   list: (project) => invoke("takes_list", { project }),
-  clear: (project) => invoke("takes_clear", { project }),
+  start: (project) => invoke("game_start", { project }),
+  end: () => invoke("game_end"),
   save: (project, line, startMs, rec, normalize = true) => {
     const s = rec.samples;
     const body = new Uint8Array(s.buffer.slice(s.byteOffset, s.byteOffset + s.byteLength));

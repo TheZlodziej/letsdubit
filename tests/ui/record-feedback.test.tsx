@@ -266,7 +266,7 @@ describe("Leaving Record (DUB-26)", () => {
     await dubAlone();
     fireEvent.click(button("Back"));
     const ask = screen.getByRole("alertdialog", { name: "Stop dubbing?" });
-    expect(ask.textContent).toContain("A take you're recording is lost. Kept takes stay in the project.");
+    expect(ask.textContent).toContain("The takes so far are lost.");
     fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
     expect(items()).toHaveLength(3);
     fireEvent.click(button("Back"));

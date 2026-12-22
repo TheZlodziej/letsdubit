@@ -71,25 +71,25 @@ pub trait ClipStore {
     fn remove(&self, line: &Id) -> io::Result<()>;
 }
 
-/// Keeps the takes players send the host, as kept takes of the party's project (DUB-12).
+/// Keeps the takes players send the host, as kept takes of the party's game (DUB-12).
 pub trait TakeSink {
     /// `normalize`: the player wants it as loud as the voice it replaces (DUB-64).
     fn take(&self, line: &Id, start_ms: u64, wav: &[u8], normalize: bool) -> io::Result<()>;
 }
 
-/// Keeps each project's takes: which line has one, and the recordings (DUB-11).
+/// Keeps one game's takes: which line has one, and the recordings (DUB-11). They go when the game ends (DUB-79).
 pub trait TakeStore {
     /// No takes saved yet is an empty `Takes`.
-    fn load_takes(&self, project: &str) -> io::Result<crate::take::Takes>;
-    fn save_takes(&self, project: &str, takes: &crate::take::Takes) -> io::Result<()>;
+    fn load_takes(&self) -> io::Result<crate::take::Takes>;
+    fn save_takes(&self, takes: &crate::take::Takes) -> io::Result<()>;
     /// Puts a line's recording (16-bit mono WAV) in place of the one it had: the one played and exported.
-    fn write_take_audio(&self, project: &str, line: &Id, wav: &[u8]) -> io::Result<()>;
+    fn write_take_audio(&self, line: &Id, wav: &[u8]) -> io::Result<()>;
     /// The recording as it was made, before its loudness was matched (DUB-64).
-    fn write_raw_take_audio(&self, project: &str, line: &Id, wav: &[u8]) -> io::Result<()>;
+    fn write_raw_take_audio(&self, line: &Id, wav: &[u8]) -> io::Result<()>;
     /// The recording as it was made.
-    fn read_raw_take_audio(&self, project: &str, line: &Id) -> io::Result<Vec<u8>>;
+    fn read_raw_take_audio(&self, line: &Id) -> io::Result<Vec<u8>>;
     /// Both recordings of the line.
-    fn remove_take_audio(&self, project: &str, line: &Id) -> io::Result<()>;
+    fn remove_take_audio(&self, line: &Id) -> io::Result<()>;
 }
 
 /// Keeps projects, one folder each.

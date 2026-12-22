@@ -47,6 +47,8 @@ interface Props {
   sharing?: boolean;
   /** Back to the lobby; asks first if nothing is exported yet (Jakub, 17 Dec 22:50). */
   onLobby?: () => void;
+  /** Back to lobby ends the game, and its takes go (DUB-79). */
+  endsGame?: boolean;
   /** The party's cast with its takes, for the stats at the end (DUB-36). */
   cast?: Pick<Role, "name" | "colour" | "playedBy" | "takes">[];
   /** During a party: players can save the project (DUB-55), and the host's switch for it. */
@@ -54,7 +56,7 @@ interface Props {
   offerProject?: (on: boolean) => Promise<void>;
 }
 
-export function ExportScreen({ project, exporter, picker, sharing = false, onLobby, cast, projectOffered = false, offerProject }: Props) {
+export function ExportScreen({ project, exporter, picker, sharing = false, onLobby, endsGame = false, cast, projectOffered = false, offerProject }: Props) {
   const [info, setInfo] = useState<ExportInfo | null>(null);
   const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: true, voices: true, original: true });
   // One slider: 0 to 40 dB down, and the far right mutes them (Jakub, 18 Dec 03:56).
@@ -187,7 +189,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
       </footer>
       {leaving && onLobby && (
         <ConfirmDialog title="Back to the lobby?" yes="Back to lobby" no="Cancel" onNo={() => setLeaving(false)} onYes={() => { setLeaving(false); onLobby(); }}>
-          This game isn't exported yet.
+          This game isn't exported yet.{endsGame && " Its takes are lost."}
         </ConfirmDialog>
       )}
       {asking && last && (
