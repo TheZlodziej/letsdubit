@@ -40,6 +40,8 @@ describe("host lobby", () => {
   it("lets the host remove a player", async () => {
     const d = await hosting();
     fireEvent.click(screen.getByRole("button", { name: "Remove Ola" }));
+    // Asks first (DUB-85).
+    fireEvent.click(screen.getByRole("button", { name: "Remove player" }));
     expect(d.host.removed).toEqual([1]);
     expect(screen.queryByRole("button", { name: /Remove Jakub/ })).toBeNull();
   });
