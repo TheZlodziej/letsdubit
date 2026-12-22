@@ -59,6 +59,8 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
   The open section fills the rest of the width (Jakub, 22 Dec: "I don't like how the settings are not full width").
 - The microphone's level, Test mic and Hear myself sit under the Microphone picker as one setting, laid out as in the
   lobby and the setup wizard. They only help you test it, so they have no rows of their own (Jakub, 22 Dec).
+- The list of models has no "Speech processing models" label above it, in Settings and in the setup wizard: the section
+  is already called Models (Jakub, 22 Dec: "this could disappear"). Screen readers still get the name.
 - **Search in Settings**, above the sections ("very important thing to have in this kind of setup"). It finds sections and
   settings by name, shows them right there grouped by section and ready to change, marks the matching letters and dims
   sections without a match. Clear brings the open section back.
