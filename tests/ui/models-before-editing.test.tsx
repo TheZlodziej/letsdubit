@@ -24,7 +24,7 @@ describe("The editor needs every model first", () => {
     const d = await edit([FakeSpeech.FILES[4]]);
     const box = await screen.findByRole("alertdialog", { name: "Download the models" });
     expect(box.parentElement!.className).toBe("ed-busy");
-    expect(within(box).getByText(/232 MB/)).toBeTruthy();
+    expect(await within(box).findByText(/232 MB/)).toBeTruthy();
     expect(within(box).getByRole("button", { name: "Download models" })).toBeTruthy();
     // The voices aren't made without the models.
     expect(d.projects.madeVoices).toEqual([]);

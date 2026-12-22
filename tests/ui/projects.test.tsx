@@ -7,6 +7,7 @@ import { App } from "../../client/ui/src/App";
 import { dateTime, length } from "../../client/ui/src/features/projects/format";
 import { desktop, FakeMic, FakeSpeech, FakeTakes } from "./fakes/platform";
 import type { Project } from "../../client/ui/src/ports";
+import { create } from "./fakes/create";
 import { choose, optionsOf } from "./fakes/select";
 import { card } from "./fakes/play";
 import { order } from "./fakes/menu";
@@ -29,7 +30,7 @@ async function newProject(name?: string) {
   if (name !== undefined) fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: name } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
   await within(dialog).findByRole("button", { name: "Replace" }).catch(() => undefined);
-  fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+  await create(dialog);
 }
 
 describe("Projects tab (DUB-6)", () => {
@@ -341,7 +342,7 @@ describe("Projects feedback, round 2 (Jakub, 14 Dec)", () => {
     expect(document.activeElement).toBe(name);
     fireEvent.click(video);
     await within(dialog).findByText("space-pirates-ep4.mkv");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+    await create(dialog);
     expect(await screen.findByText("space-pirates-ep4", { selector: "[data-name]" })).toBeTruthy();
     expect(d.projects.names).toEqual([undefined]);
   });
@@ -362,7 +363,7 @@ describe("Projects feedback, round 2 (Jakub, 14 Dec)", () => {
     expect(await within(dialog).findByText("Pilot.MOV")).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Pilot, take 2" } });
     await waitFor(() => expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+    await create(dialog);
     await waitFor(() => expect(d.projects.created).toEqual(["D:\\Films\\Pilot.MOV"]));
     expect(d.projects.names).toEqual(["Pilot, take 2"]);
   });

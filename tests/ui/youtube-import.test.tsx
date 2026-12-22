@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { partOf } from "../../client/ui/src/features/projects/NewProjectDialog";
 import { desktop } from "./fakes/platform";
+import { create } from "./fakes/create";
 import { choose, optionsOf } from "./fakes/select";
 
 const LINK = "https://youtu.be/dQw4w9WgXcQ";
@@ -19,7 +20,7 @@ async function linkDialog() {
   fireEvent.click(within(dialog).getByRole("radio", { name: "YouTube" }));
   return { d, dialog };
 }
-const create = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement;
+const createButton = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement;
 
 function typeTime(field: HTMLElement, text: string) {
   fireEvent.change(field, { target: { value: text } });
@@ -29,7 +30,7 @@ function typeTime(field: HTMLElement, text: string) {
 describe("New project from a YouTube link (DUB-16)", () => {
   it("a pasted link is looked up and shows the video's picture, length and title; Name defaults to the title", async () => {
     const { d, dialog } = await linkDialog();
-    expect(create(dialog).disabled).toBe(true);
+    expect(createButton(dialog).disabled).toBe(true);
     fireEvent.paste(within(dialog).getByLabelText("YouTube link"), { clipboardData: { getData: () => LINK } });
     await within(dialog).findByText("Space Pirates trailer");
     expect(d.projects.looked).toEqual([LINK]);
@@ -38,7 +39,7 @@ describe("New project from a YouTube link (DUB-16)", () => {
     expect(within(box).getByText("3:32")).toBeTruthy();
     expect((within(dialog).getByLabelText("Name") as HTMLInputElement).placeholder).toBe("Space Pirates trailer");
     expect((within(dialog).getByLabelText("To") as HTMLInputElement).placeholder).toBe("3:32");
-    fireEvent.click(create(dialog));
+    await create(dialog);
     await waitFor(() => expect(d.projects.linked).toEqual([{
       part: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", lengthMs: 212_000, fromMs: null, toMs: null, maxHeight: 1080 },
       name: "Space Pirates trailer", hints: { characters: null, language: null },
@@ -56,7 +57,7 @@ describe("New project from a YouTube link (DUB-16)", () => {
     expect((within(dialog).getByLabelText("To") as HTMLInputElement).value).toBe("1:01");
     typeTime(within(dialog).getByLabelText("To"), "130");
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Trailer, middle" } });
-    fireEvent.click(create(dialog));
+    await create(dialog);
     await waitFor(() => expect(d.projects.linked[0]?.part).toEqual({ url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", lengthMs: 212_000, fromMs: 60_000, toMs: 90_000, maxHeight: 1080 }));
     expect(d.projects.linked[0].name).toBe("Trailer, middle");
   });
@@ -69,14 +70,14 @@ describe("New project from a YouTube link (DUB-16)", () => {
     fireEvent.change(within(dialog).getByLabelText("YouTube link"), { target: { value: "https://youtu.be/private0000" } });
     fireEvent.keyDown(within(dialog).getByLabelText("YouTube link"), { key: "Enter" });
     expect((await within(dialog).findByRole("alert")).textContent).toBe("Can't open that video: Video unavailable");
-    expect(create(dialog).disabled).toBe(true);
+    expect(createButton(dialog).disabled).toBe(true);
   });
 
   it("the row says it's downloading, with progress, and can't be edited or deleted until it's done", async () => {
     const { d, dialog } = await linkDialog();
     fireEvent.paste(within(dialog).getByLabelText("YouTube link"), { clipboardData: { getData: () => LINK } });
     await within(dialog).findByText("Space Pirates trailer");
-    fireEvent.click(create(dialog));
+    await create(dialog);
     const name = await screen.findByText("Space Pirates trailer", { selector: "[data-name]" });
     act(() => void d.projects.update("p1", { percent: 37 }));
     const r = name.closest(".tr") as HTMLElement;
@@ -179,7 +180,7 @@ describe("From and To (Jakub, 15 Dec afternoon)", () => {
     typeTime(from, "5959");
     expect(from.value).toBe("3:31"); // 1 s before To
     expect(within(dialog).queryByRole("alert")).toBeNull();
-    expect(create(dialog).disabled).toBe(false);
+    await waitFor(() => expect(createButton(dialog).disabled).toBe(false));
   });
 });
 
@@ -192,7 +193,7 @@ describe("Quality (Jakub, 16 Dec)", () => {
     expect(optionsOf(q)).toEqual(["2160p (big download)", "1080p", "720p", "480p", "360p"]);
     expect(q.value).toBe("1080");
     await choose(q, "480");
-    fireEvent.click(create(dialog));
+    await create(dialog);
     await waitFor(() => expect(d.projects.linked).toHaveLength(1));
     expect(d.projects.linked[0].part.maxHeight).toBe(480);
   });
