@@ -456,7 +456,7 @@ fn take_frames(codec: &TableCodec, from: u32, line: &str, file_id: u64, wav: &[u
 
 fn take_frames_normalized(codec: &TableCodec, from: u32, line: &str, file_id: u64, wav: &[u8], normalize: bool) -> Vec<RelayFrame> {
     let mut v = vec![deliver(codec, from, &GameMessage::Take { line: named(line), start_ms: 2100, file_id, tries: 1, normalize })];
-    for c in letsdubit_protocol::chunk::split(file_id, wav) {
+    for c in letsdubit_protocol::chunk::split(file_id, wav.to_vec()) {
         v.push(RelayFrame::Deliver { from, payload: Payload::Chunk(c).encode() });
     }
     v

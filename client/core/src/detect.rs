@@ -175,12 +175,7 @@ pub fn one_voice_per_person(mut turns: Vec<Turn>, print: &mut dyn FnMut(&[(u64, 
             let mut spans: Vec<(u64, u64)> = sorted.iter().filter(|t| t.speaker == v).map(|t| (t.start_ms, t.end_ms)).collect();
             // The longest turns first: they make the steadiest print.
             spans.sort_by_key(|s| std::cmp::Reverse(s.1 - s.0));
-            let mut left = MERGE_PRINT_MS;
-            spans.retain_mut(|s| {
-                s.1 = s.1.min(s.0 + left);
-                left -= s.1 - s.0;
-                s.1 > s.0
-            });
+            crate::clip::first_ms(&mut spans, MERGE_PRINT_MS);
             spans.sort();
             (v, if spans.is_empty() { None } else { print(&spans) })
         })

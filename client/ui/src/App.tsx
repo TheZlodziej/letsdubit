@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { andList } from "./components/andList";
 import "./tokens/tokens.css";
 import "./components/app.css";
 import type { CastCharacter, CastPart, Hosting, LobbyView, Platform, Profile, ProfileDraft, Project, ProjectsPort, Script, Theme, UpdateOffer } from "./ports";
@@ -37,7 +38,6 @@ const lobbyTitle = (code: string | null, host: string | null) => (code ? `Lobby 
 
 const isLive = (s: string) => s === "joined" || s === "reconnecting";
 /** "Ola", "Ola and Sam", "Ola, Sam and Tom". */
-const andList = (n: string[]) => (n.length < 2 ? n.join("") : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`);
 const inSession = (s: string | undefined) => s === "connecting" || s === "open" || s === "joined" || s === "reconnecting";
 
 /** Desktop app: first launch, then Home, hosting and joining. */

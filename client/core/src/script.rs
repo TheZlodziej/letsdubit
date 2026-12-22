@@ -138,7 +138,7 @@ pub enum SaveScriptError {
 
 /// Checks and saves the script, and marks the project edited.
 pub fn save_script(store: &impl ProjectStore, clock: &impl Clock, id: &str, script: &Script) -> Result<Script, SaveScriptError> {
-    let mut p = store.list().map_err(SaveScriptError::Io)?.into_iter().find(|p| p.id == id).ok_or(SaveScriptError::Gone)?;
+    let mut p = store.get(id).map_err(SaveScriptError::Io)?.ok_or(SaveScriptError::Gone)?;
     let length = match (p.state, p.length_ms) {
         (ProjectState::Ready, Some(l)) => l,
         _ => return Err(SaveScriptError::NotReady),

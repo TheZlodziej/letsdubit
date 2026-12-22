@@ -37,15 +37,12 @@ pub fn watched<T: Send + 'static>(work: impl FnOnce(Watch) -> io::Result<T> + Se
     std::thread::spawn(move || {
         let _ = tx.send(work(w));
     });
-    let mut last = None;
+    let mut new = news();
     loop {
         let n = watch.percent.load(Ordering::Relaxed);
-        if last != Some(n) {
-            last = Some(n);
-            if !progress(n) {
-                watch.stop.store(true, Ordering::Relaxed);
-                return Err(io::ErrorKind::Interrupted.into());
-            }
+        if new(n) && !progress(n) {
+            watch.stop.store(true, Ordering::Relaxed);
+            return Err(io::ErrorKind::Interrupted.into());
         }
         match rx.recv_timeout(Duration::from_millis(100)) {
             Ok(done) => return done,
@@ -55,9 +52,21 @@ pub fn watched<T: Send + 'static>(work: impl FnOnce(Watch) -> io::Result<T> + Se
     }
 }
 
+/// True for each value that isn't the one before it, so the same progress is told once.
+pub fn news<T: PartialEq + Copy>() -> impl FnMut(T) -> bool {
+    let mut last = None;
+    move |now| last.replace(now) != Some(now)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_same_progress_is_told_once() {
+        let mut new = news();
+        assert_eq!([1, 1, 2, 2, 1].map(&mut new), [true, false, true, false, true]);
+    }
 
     #[test]
     fn passes_progress_and_the_answer() {

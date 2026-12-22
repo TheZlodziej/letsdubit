@@ -110,7 +110,7 @@ pub async fn host_project_offer(state: State<'_, AppState>, on: bool) -> Result<
     let id = state.party_project.lock().unwrap().clone().ok_or("Pick a project first")?;
     let (store, tmp) = (state.store(), state.data.join("party-project.dubit"));
     let (file, name) = tauri::async_runtime::spawn_blocking(move || {
-        let name = store.list().map_err(ProjectFileError::Io)?.into_iter().find(|p| p.id == id).map(|p| file_name(&p.name)).ok_or(ProjectFileError::Gone)?;
+        let name = store.get(&id).map_err(ProjectFileError::Io)?.map(|p| file_name(&p.name)).ok_or(ProjectFileError::Gone)?;
         export_project(&store, &store, &id, &tmp)?;
         let file = std::fs::read(&tmp).map_err(ProjectFileError::Io);
         let _ = std::fs::remove_file(&tmp);

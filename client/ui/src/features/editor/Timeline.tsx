@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
+import { usePlayhead, type Playhead } from "../../components/playhead";
 import { Menu, type MenuItem } from "../../components/Menu";
 import type { Character, Line, OriginalVoice, Script } from "../../ports";
 import { clock, moveLine, setIn, setOut, snap, updateLine } from "./script";
@@ -24,6 +25,16 @@ export function moveToItem(script: Script, l: Line, moveTo: (l: Line, to: Charac
       ...script.characters.filter((c) => c.id !== l.character).map((c) => ({ label: c.name, icon: "users" as const, swatch: c.colour, onSelect: () => moveTo(l, c) })),
     ],
   };
+}
+
+/** A character's merge: with several ticked, only Merge selected (Jakub, 21 Dec 03:40), else into each other one. */
+export function mergeItem(script: Script, c: Character, ticked: number, selected: (() => void) | undefined, into: (from: Character, into: Character) => void): MenuItem[] {
+  if (ticked >= 2 && selected) return [{ label: `Merge selected (${ticked})`, icon: "merge", onSelect: selected }];
+  if (script.characters.length < 2) return [];
+  return [{
+    label: "Merge into", icon: "merge",
+    items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users", swatch: o.colour, onSelect: () => into(c, o) })),
+  }];
 }
 
 interface TimelineActions {
@@ -59,8 +70,8 @@ interface TimelineActions {
  * move it (up or down to another character), or its edges to change In and Out;
  * right-click for more. Ctrl + wheel zooms.
  */
-export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], waveform, act, cuts = [], voices = [], solo = [], onSolo, playing = false, tickedCharacters = [] }: {
-  script: Script; lengthMs: number; timeMs: number; selected: string | null; waveform: Uint8Array | null; act: TimelineActions;
+export function Timeline({ script, lengthMs, playhead, selected, ticked = [], waveform, act, cuts = [], voices = [], solo = [], onSolo, playing = false, tickedCharacters = [] }: {
+  script: Script; lengthMs: number; playhead: Playhead; selected: string | null; waveform: Uint8Array | null; act: TimelineActions;
   /** The video is playing: the tracks follow the playhead only with Follow playhead on (DUB-63). */
   playing?: boolean;
   /** Characters ticked in the list: with two or more, a lane's menu offers Merge selected (N) (DUB-63). */
@@ -100,7 +111,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
   const [view, setView] = useState({ left: 0, width: 800 });
   const drag = useRef<Drag | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const lastTime = useRef(timeMs);
+  const lastTime = useRef(playhead.ms);
   const anchor = useRef<{ ms: number; px: number } | null>(null);
   const pps = zoom; // pixels per second
   const width = Math.max(1, (lengthMs / 1000) * pps);
@@ -151,9 +162,9 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
 
   // The playhead stays in view: when it leaves (playing, or a picked line far away), the tracks
   // scroll so it's a quarter in (DUB-18). Not while dragging, which scrolls by itself.
-  useEffect(() => {
+  const keepInView = () => {
     const el = scroller.current;
-    const was = lastTime.current;
+    const was = lastTime.current, timeMs = playhead.ms;
     lastTime.current = timeMs;
     // Nor while scrubbing the ruler, where it made the time leap (B31).
     if (!el || drag.current || scrub.current || !el.clientWidth) return;
@@ -164,8 +175,11 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
       el.scrollLeft = Math.max(0, at - LABEL - (el.clientWidth - LABEL) / 4);
       setView({ left: el.scrollLeft, width: el.clientWidth });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeMs, zoom]);
+  };
+  const keepRef = useRef(keepInView);
+  keepRef.current = keepInView;
+  useEffect(() => keepRef.current(), [zoom]);
+  useEffect(() => playhead.subscribe(() => keepRef.current()), [playhead]);
 
   // The picked line's track stays in view too (Jakub, 19 Dec), clear of the ruler, which stays on top.
   const line = script.lines.find((l) => l.id === selected);
@@ -220,7 +234,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
     const dms = (dx / pps) * 1000;
     const within = (SNAP_PX / pps) * 1000;
     act.change((s) => {
-      const sn = (ms: number) => (snapOn ? snap(s, ms, d.id, timeMs, within) : ms);
+      const sn = (ms: number) => (snapOn ? snap(s, ms, d.id, playhead.ms, within) : ms);
       if (d.mode === "in") return setIn(s, d.id, sn(d.line.startMs + dms));
       if (d.mode === "out") return setOut(s, d.id, sn(d.line.endMs + dms), lengthMs);
       // Moving: snap whichever end is nearer something, then change track by how far it went up or down.
@@ -251,7 +265,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
     e.preventDefault();
     e.stopPropagation();
     act.select(l, true);
-    const inside = timeMs - l.startMs >= 200 && l.endMs - timeMs >= 200;
+    const inside = playhead.ms - l.startMs >= 200 && l.endMs - playhead.ms >= 200;
     const i = script.lines.findIndex((x) => x.id === l.id);
     setMenu({
       x: e.clientX, y: e.clientY, label: "Line actions", items: [
@@ -283,13 +297,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
       x: at?.x ?? r.left, y: at?.y ?? r.bottom + 4, label: `Actions for ${c.name}`, items: [
         { label: "Rename", icon: "rename", onSelect: () => act.renameCharacter(c) },
         { label: "Change colour", icon: "palette", onSelect: () => act.pickColour(c) },
-        // With several ticked, only Merge selected (Jakub, 21 Dec 03:40).
-        ...(tickedCharacters.length >= 2 && act.mergeSelectedCharacters
-          ? [{ label: `Merge selected (${tickedCharacters.length})`, icon: "merge" as const, onSelect: act.mergeSelectedCharacters }]
-          : script.characters.length > 1 ? [{
-          label: "Merge into", icon: "merge" as const,
-          items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users" as const, swatch: o.colour, onSelect: () => act.mergeCharacter(c, o) })),
-        }] : []),
+        ...mergeItem(script, c, tickedCharacters.length, act.mergeSelectedCharacters, act.mergeCharacter),
       ],
     });
   };
@@ -464,12 +472,17 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
               title={`${clock(a)} to ${clock(b)} will be deleted. Click it on the Original track to undo that.`} />
           ))}
           {range && <span className="tl-range" data-range style={{ left: LABEL + x(range[0]), width: Math.max(2, x(range[1] - range[0])) }} />}
-          <span aria-hidden="true" data-playhead className="tl-head" style={{ left: LABEL + x(timeMs) }} />
+          <Head playhead={playhead} pps={pps} />
         </div>
       </div>
       {menu && <Menu label={menu.label} at={menu} items={menu.items} onClose={() => setMenu(null)} />}
     </section>
   );
+}
+
+function Head({ playhead, pps }: { playhead: Playhead; pps: number }) {
+  const left = usePlayhead(playhead, (ms) => LABEL + (ms / 1000) * pps);
+  return <span aria-hidden="true" data-playhead className="tl-head" style={{ left }} />;
 }
 
 const BAR = 3, STEP = 4, TRACK = 28;

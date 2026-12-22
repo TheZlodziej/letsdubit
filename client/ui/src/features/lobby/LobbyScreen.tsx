@@ -4,7 +4,7 @@ import type { CastCharacter, ClipboardPort, ClipCount, LobbyView, NameError, Cas
 import { Icon } from "../../components/Icon";
 import { MakingVoices } from "../../components/MakingVoices";
 import { Notices, errorItems } from "../../components/Notices";
-import { ConnectionStatus, hostConnection } from "../../components/ConnectionStatus";
+import { ConnectionStatus, connectionOf } from "../../components/ConnectionStatus";
 import { sharedUrl, webAppLink, webAppUrl } from "../local-server/address";
 import { Select } from "../../components/Select";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -255,7 +255,7 @@ export function LobbyScreen(props: Props) {
           <div className="phd">
             <span>Party</span>
             {/* Only through a relay (Jakub, 17 Dec 21:26). */}
-            {mode === "online" && <ConnectionStatus connection={hostConnection(view)} />}
+            {mode === "online" && <ConnectionStatus connection={connectionOf(view)} />}
           </div>
           <TopBlock {...props} onCopied={setCopied} />
           <div className="party-me">
