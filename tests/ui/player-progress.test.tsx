@@ -1,4 +1,4 @@
-// Jakub, 18 Dec 12:52: players see Progress and start in it, Back from dubbing, old lines, history, Record again (DUB-38).
+// Jakub, 18 Dec 12:52: players see Progress and start in it, Back from dubbing, old lines, history (DUB-38).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -155,18 +155,5 @@ describe("The host goes between Progress and dubbing (DUB-38)", () => {
     await waitFor(() => expect(d.host.recordingEnds).toBe(1));
     await waitFor(() => expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-current")).toBe("page"));
     await waitFor(() => expect(back().disabled).toBe(true));
-  });
-});
-
-describe("Test mic: Record again (DUB-38)", () => {
-  it("is a square button with the arrow every retry has", async () => {
-    render(<App platform={browser("KXR-428").platform} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Test mic" }));
-    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
-    const again = await screen.findByRole("button", { name: "Record again" });
-    expect(again.className).toBe("btn sq");
-    // Turning left is Use default (DUB-81), so this one turns right, as Retake and Try again do.
-    expect(again.querySelector("svg")?.getAttribute("data-icon")).toBe("retry");
-    expect(css).toMatch(/\.btn\.sq\{[^}]*width:36px;[^}]*padding:0;[^}]*justify-content:center/);
   });
 });

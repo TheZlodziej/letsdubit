@@ -34,8 +34,10 @@ export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
         if (live) setDevices(list);
       }
     });
-    return () => { live = false; port.close(); };
+    return () => { live = false; };
   }, [port, device, asked]);
+  // Closed only when it's done with: another mic takes the open one's place, so Hear myself goes on (Jakub, 22 Dec).
+  useEffect(() => () => port?.close(), [port]);
 
   const choose = (id: string) => {
     choice?.save(id);
