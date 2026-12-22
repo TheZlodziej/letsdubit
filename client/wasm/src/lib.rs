@@ -316,8 +316,8 @@ mod tests {
     fn joining_returns_effects_as_json() {
         let mut c = PlayerClient::new("ws://r".into(), "KXR-428".into(), "Ola".into());
         assert_eq!(c.join(), r#"[{"connect":"ws://r"}]"#);
-        assert!(c.connected().starts_with(r#"[{"send":[1,3,"#));
-        assert_eq!(c.frame(&[0xff]), "[]");
+        assert!(c.connected().starts_with(format!(r#"[{{"send":[{},3,"#, letsdubit_protocol::VERSION).as_str()));
+        assert_eq!(c.frame(&[letsdubit_protocol::VERSION, 0xff]), "[]");
         assert!(c.view().contains(r#""status":"connecting""#));
         assert_eq!(c.connection_lost(), "[]");
         assert!(c.view().contains(r#""status":"unreachable""#));
