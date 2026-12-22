@@ -194,7 +194,8 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .tr{display:grid;column-gap:24px;align-items:center;min-height:56px;padding:0 12px;border-bottom:1px solid var(--line)}
 .tr:last-child{border-bottom:0}
 .tr[data-open]{cursor:pointer}
-.tr[data-open]:hover{background:color-mix(in srgb,var(--raised) 50%,transparent)}
+/* Rows you can open or right-click; a list you only read has none (Jakub, 22 Dec 19:13). */
+.tr:is([data-open],[data-project]):hover{background:color-mix(in srgb,var(--raised) 50%,transparent)}
 /* Table columns (Jakub, 17 Dec 23:54): numbers right, text left, times, statuses and icons in the middle. */
 .c-num{text-align:right;justify-self:end;justify-content:flex-end}
 .c-mid{text-align:center;justify-self:center;justify-content:center}

@@ -157,6 +157,13 @@ describe("Dialog titles", () => {
   });
 });
 
+// Jakub, 22 Dec 19:13: "projects list does not have hover effect like library does".
+it("a row of Projects lights up under the mouse as one of Library does", () => {
+  expect(css).toMatch(/\.tr:is\(\[data-open\],\[data-project\]\):hover\{background:/);
+  expect(readFileSync(resolve(src, "features/projects/ProjectsView.tsx"), "utf8")).toContain('className="tr" style={grid} data-project={p.id}');
+  expect(readFileSync(resolve(src, "features/home/LibraryViews.tsx"), "utf8")).toContain("data-open={!!v.video || undefined}");
+});
+
 // "I'd like the inputs to have the copy, clear (etc.) buttons integrated".
 describe("Fields", () => {
   it("Clear is inside the field, only with text in it, and keeps the cursor there", () => {
