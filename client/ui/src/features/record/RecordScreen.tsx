@@ -647,7 +647,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
         {busy || phase === "preview"
           ? <button type="button" className={busy ? "btn del" : "btn"} onClick={stop}><Icon name="stop" />Stop<span className="kbd">Esc</span></button>
           : <>
-              {canFinishEarly && <button type="button" className="btn" onClick={() => setAskEarly(true)} disabled={phase !== "ready"}>Finish early<span className="kbd">Esc</span></button>}
+              {canFinishEarly && <button type="button" className="btn" title="Finish early" onClick={() => setAskEarly(true)} disabled={phase !== "ready"}><Icon name="finish" /><span className="btn-t">Finish early</span><span className="kbd">Esc</span></button>}
               <button type="button" className="btn" title="Leave for later" aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
                 <Icon name="later" /><span className="btn-t">Leave for later</span><span className="kbd">L</span></button>
               <button type="button" className="btn" title={hasTake ? "Retake" : "Record"} onClick={record} disabled={!canRecord || phase !== "ready"}>
@@ -656,9 +656,9 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
                 <Icon name="play" /><span className="btn-t">Preview</span><span className="kbd">Space</span></button>
               {finishing
                 ? <button type="button" className="btn pri" style={tint} onClick={() => void finishEarly()} disabled={(!allTaken && !hasTake) || phase !== "ready"}>
-                    Finish<span className="kbd">Enter</span></button>
+                    <Icon name="finish" />Finish<span className="kbd">Enter</span></button>
                 : <button type="button" className="btn pri" style={tint} onClick={() => void keepAndGo()} disabled={!hasTake || phase !== "ready"}>
-                    {last ? "Finish" : <><Icon name="next-line" />Next line</>}<span className="kbd">Enter</span></button>}
+                    {last ? <><Icon name="finish" />Finish</> : <><Icon name="next-line" />Next line</>}<span className="kbd">Enter</span></button>}
             </>}
       </StatusBar>
       {askEarly && (

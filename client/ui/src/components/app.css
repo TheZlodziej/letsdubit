@@ -548,10 +548,18 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .rec-now{width:60px}
 .rec-meter{width:84px;height:10px;flex-shrink:0}
 .btn[data-flagged]{color:var(--warn);border-color:var(--warn)}
-@media (max-width:1440px){.rec .footer{padding:0 12px}.rec .footer>.btn{padding:0 10px}.rec .footer>.btn>.kbd{display:none}}
-/* No room for the words beside the microphone: the buttons keep their icons. */
-@media (max-width:1240px){.btn-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rec-slip>.vline{display:none}}
-/* A narrow window (Jakub, 22 Dec): your lines go under the video, the buttons keep only their icons, and a message gets a row of its own. */
+/* The shortcuts are the last to go (Jakub, 22 Dec 20:09): first the microphone narrows, then the words go and the icons stay. */
+@media (max-width:1440px){.rec .footer{gap:6px;padding:0 12px}.rec .footer>.btn{gap:6px;padding:0 8px}.rec-now{width:52px}.rec-meter{width:48px}.rec-in{gap:8px}
+  /* A message needs the words' room. */
+  .rec .footer:has(.message) .btn-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@media (max-width:1240px){.btn-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rec-slip>.vline{display:none}
+  /* A message gets a row of its own. */
+  .rec .footer:has(.message){flex-wrap:wrap;height:auto;padding:11px 12px}
+  .rec .footer:has(.message)>:is(.tp,.vline){display:none}
+  .rec .footer:has(.message)>.rec-in{margin-right:auto}
+  .rec .footer:has(.message) .rec-mic{width:140px}
+  .rec .footer-status:has(.message){order:-1;flex-basis:100%}}
+/* A narrow window (Jakub, 22 Dec): your lines go under the video, the buttons keep only their icons. */
 @media (max-width:760px){
   .rec-body{flex-direction:column;overflow-y:auto}
   .rec-body>.splitter,.rec-main>.splitter{display:none}
@@ -563,11 +571,10 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
   .rec-meter{flex:1}
   .rec-mic{flex:1 1 176px}
   .rec .footer{flex-wrap:wrap;height:auto;padding:11px 12px}
-  .rec .footer>.tp,.rec .footer>.vline{display:none}
-  .rec .footer-status:has(.message){order:-1;flex-basis:100%}
-  .rec .footer-status:not(:has(.message)){flex:none;margin-left:-8px}
+  .rec .footer-status:not(:has(.message)){flex:none;margin-left:-6px}
   .rec .footer>.btn.pri{flex:1}
 }
+@media (max-width:480px){.rec .footer>.btn>.kbd{display:none}}
 /* The microphone: the device, its level, then the test. */
 .mic{display:flex;flex-direction:column;gap:10px}
 .mic-test{display:flex;align-items:center;gap:8px}

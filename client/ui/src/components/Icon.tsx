@@ -91,6 +91,8 @@ const paths = {
   /** Leave for later. */
   later: (<><path d="M6 21V4" strokeWidth={2.25} /><path d="M6 4h11.5a.5.5 0 0 1 .4.8L15.5 8.5l2.4 3.7a.5.5 0 0 1-.4.8H6z" fill="currentColor" strokeWidth={1.5} /></>),
   "next-line": <path d="M4 12h15M13 6l6 6-6 6" />,
+  /** Finish and Finish early: an arrow to the end. */
+  finish: <path d="M4 12h11.5M10.5 7l5 5-5 5M20 5v14" />,
   light: (<><circle cx={12} cy={12} r={4} /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></>),
   dark: <path d="M20 14.2A8.5 8.5 0 1 1 9.8 4a6.8 6.8 0 0 0 10.2 10.2z" />,
   system: (<><circle cx={12} cy={12} r={8.5} /><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" /></>),

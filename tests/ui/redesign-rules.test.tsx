@@ -102,11 +102,26 @@ describe("Record and narrow windows", () => {
     const hidden = upTo(1240).match(/\.btn-t\{([^}]*)\}/)?.[1];
     expect(hidden).toContain("clip-path:inset(50%)");
     expect(hidden).not.toContain("display:none");
-    for (const name of ["Leave for later", "Preview"]) {
+    for (const name of ["Finish early", "Leave for later", "Preview"]) {
       expect(record).toContain(`title="${name}"`);
       expect(record).toContain(`<span className="btn-t">${name}</span>`);
     }
     expect(record).toContain('title={hasTake ? "Retake" : "Record"}');
+  });
+
+  // 22 Dec 20:09: "finish early no icon. No shortcuts for buttons in dubbing screen when recording solo". The hints were
+  // hidden up to 1440 px, and the app opens at 1280.
+  it("the shortcuts stay on the buttons in every window but a phone's, and every button has an icon", () => {
+    for (const width of [1440, 1240, 760]) expect([width, /\.kbd[^{]*\{[^}]*display:none/.test(upTo(width))]).toEqual([width, false]);
+    expect(upTo(480)).toMatch(/\.kbd\{display:none\}/);
+    // With a message too, Next line stays in the smallest window: the words go, then it gets its own row.
+    expect(upTo(1440)).toMatch(/\.footer:has\(\.message\) \.btn-t\{[^}]*clip-path/);
+    expect(upTo(1240)).toContain(".rec .footer:has(.message){flex-wrap:wrap;height:auto");
+    expect(upTo(1240)).toContain(".rec .footer-status:has(.message){order:-1;flex-basis:100%}");
+    const bar = record.slice(record.indexOf("<StatusBar"), record.indexOf("</StatusBar>"));
+    const buttons = [...bar.matchAll(/<button type="button" className=(?:"btn|\{busy)[\s\S]*?<\/button>/g)].map((m) => m[0]);
+    expect(buttons).toHaveLength(7);
+    for (const b of buttons) { expect(b).toContain("<Icon name="); expect(b).toContain('className="kbd"'); }
   });
 
   it("the microphone and its level are side by side in the bottom bar, after the time", () => {
