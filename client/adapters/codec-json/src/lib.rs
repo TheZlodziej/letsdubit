@@ -133,9 +133,10 @@ impl From<&LineInfo> for LineJson {
     }
 }
 
-impl From<LineJson> for LineInfo {
-    fn from(l: LineJson) -> Self {
-        Self { id: Id::read(&l.id), character: Id::read(&l.character), start_ms: l.start_ms, end_ms: l.end_ms, text: l.text }
+impl LineJson {
+    /// None when an id isn't one.
+    fn info(self) -> Option<LineInfo> {
+        Some(LineInfo { id: Id::parse(&self.id)?, character: Id::parse(&self.character)?, start_ms: self.start_ms, end_ms: self.end_ms, text: self.text })
     }
 }
 
@@ -210,8 +211,8 @@ impl Codec for JsonCodec {
                 cancelled,
             },
             MessageJson::PlayerStatus { mic_ready, in_lobby } => GameMessage::PlayerStatus { mic_ready, in_lobby },
-            MessageJson::Clip { line, character, lead_ms, file_id } => GameMessage::Clip { line: line.into(), character, lead_ms, file_id },
-            MessageJson::Take { line, start_ms, file_id, tries, normalize } => GameMessage::Take { line: Id::read(&line), start_ms, file_id, tries, normalize },
+            MessageJson::Clip { line, character, lead_ms, file_id } => GameMessage::Clip { line: line.info()?, character, lead_ms, file_id },
+            MessageJson::Take { line, start_ms, file_id, tries, normalize } => GameMessage::Take { line: Id::parse(&line)?, start_ms, file_id, tries, normalize },
             MessageJson::Result { file_id, pieces, name, srt, vtt } => GameMessage::Result { file_id, pieces, name, srt, vtt },
             MessageJson::ResultWithdrawn => GameMessage::ResultWithdrawn,
             MessageJson::Got => GameMessage::Got,
@@ -282,7 +283,7 @@ mod tests {
     /// DUB-10: a clip's announcement.
     #[test]
     fn a_clip_announcement_round_trips() {
-        let line = LineInfo { id: Id::read(LINE), character: Id::read(CHARACTER), start_ms: 2000, end_ms: 3000, text: "Hi".into() };
+        let line = LineInfo { id: Id::parse(LINE).unwrap(), character: Id::parse(CHARACTER).unwrap(), start_ms: 2000, end_ms: 3000, text: "Hi".into() };
         let m = GameMessage::Clip { line, character: "Vela".into(), lead_ms: 2000, file_id: 9 };
         let bytes = JsonCodec.encode(&m);
         assert_eq!(
@@ -337,13 +338,13 @@ mod tests {
     #[test]
     fn a_take_without_tries_reads_as_one_normalized() {
         let bytes = br#"{"type":"take","line":"3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c","startMs":2100,"fileId":4}"#;
-        assert_eq!(JsonCodec.decode(bytes), Some(GameMessage::Take { line: Id::read(LINE), start_ms: 2100, file_id: 4, tries: 1, normalize: true }));
+        assert_eq!(JsonCodec.decode(bytes), Some(GameMessage::Take { line: Id::parse(LINE).unwrap(), start_ms: 2100, file_id: 4, tries: 1, normalize: true }));
     }
 
     /// DUB-12: a take's announcement, and recording and kept in the lobby.
     #[test]
     fn a_take_and_progress_round_trip() {
-        let m = GameMessage::Take { line: Id::read(LINE), start_ms: 2100, file_id: 4, tries: 3, normalize: false };
+        let m = GameMessage::Take { line: Id::parse(LINE).unwrap(), start_ms: 2100, file_id: 4, tries: 3, normalize: false };
         let bytes = JsonCodec.encode(&m);
         assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"take","line":"3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c","startMs":2100,"fileId":4,"tries":3,"normalize":false}"#);
         assert_eq!(JsonCodec.decode(&bytes), Some(m));

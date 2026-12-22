@@ -10,27 +10,26 @@ import { desktop } from "./fakes/platform";
 
 const row = (state: Project["state"], more: Partial<Project> = {}): Project => ({ id: "p", name: "Pilot", lengthMs: 20_000, editedMs: Date.now(), state, percent: null, ...more });
 
-async function openEditor(old: boolean) {
+async function openEditor(voiceless: boolean) {
   const d = desktop();
   d.projects.rows = [row("ready")];
-  d.projects.old = old;
+  d.projects.voiceless = voiceless;
   render(<App platform={d.platform} />);
   const name = await screen.findByText("Pilot", { selector: "[data-name]" });
   fireEvent.click(within(name.closest(".tr") as HTMLElement).getByRole("button", { name: "Edit Pilot" }));
   await screen.findByLabelText("Pilot video");
-  await waitFor(() => expect(d.projects.upgrades).toEqual(["p"]));
+  await waitFor(() => expect(d.projects.madeVoices).toEqual(["p"]));
   return d;
 }
 
-describe("An older project is updated when it's opened", () => {
+describe("A project without its voices gets them when it's opened", () => {
   it("covers the screen, says what it's doing, and takes no keys or buttons until it's done", async () => {
     const d = await openEditor(true);
     // Nothing yet: it only shows once there is something to do.
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    act(() => d.projects.upgrading!.progress(40));
-    const box = screen.getByRole("alertdialog", { name: "Updating project" });
-    expect(within(box).getByText(/Updating the project files to the latest version/)).toBeTruthy();
-    expect((within(box).getByRole("progressbar", { name: "Updating project" }) as HTMLProgressElement).value).toBe(40);
+    act(() => d.projects.making!.progress(40));
+    const box = screen.getByRole("alertdialog", { name: "Making the voices" });
+    expect((within(box).getByRole("progressbar", { name: "Making the voices" }) as HTMLProgressElement).value).toBe(40);
     expect(within(box).getByText("40%")).toBeTruthy();
     expect(within(box).queryByRole("button")).toBeNull();
     expect(box.parentElement!.className).toBe("ed-busy");
@@ -43,14 +42,14 @@ describe("An older project is updated when it's opened", () => {
     expect(reached).toBe(false);
     expect(key.defaultPrevented).toBe(true);
 
-    await act(async () => d.projects.upgrading!.done());
+    await act(async () => d.projects.making!.done());
     expect(screen.queryByRole("alertdialog")).toBeNull();
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "F13", bubbles: true }));
     expect(reached).toBe(true);
     removeEventListener("keydown", under);
   });
 
-  it("shows nothing for a project that is up to date", async () => {
+  it("shows nothing for a project that has them", async () => {
     await openEditor(false);
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });

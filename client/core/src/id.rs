@@ -12,7 +12,10 @@ impl Id {
     pub fn new(random: &mut impl Random) -> Self {
         let mut b = [0u8; 16];
         random.fill(&mut b);
-        Self::versioned(b, 4)
+        // Version 4, and the variant every UUID has.
+        b[6] = (b[6] & 0x0f) | 0x40;
+        b[8] = (b[8] & 0x3f) | 0x80;
+        Self(b)
     }
 
     /// A UUID written as 32 hex digits in groups of 8-4-4-4-12, either case.
@@ -30,25 +33,6 @@ impl Id {
             *byte = u8::from_str_radix(hex.get(i * 2..i * 2 + 2)?, 16).ok()?;
         }
         Some(Self(b))
-    }
-
-    /// An id as a file or message has it: a UUID, or an older id (`v1`, `l1`, anything else) as the same fixed
-    /// (version 8) UUID every time, so every file that names it agrees.
-    pub fn read(text: &str) -> Self {
-        Self::parse(text).unwrap_or_else(|| {
-            // 128-bit FNV-1a: the same everywhere and in every version, unlike std's hasher.
-            let mut h: u128 = 0x6c62272e07bb014262b821756295c58d;
-            for byte in text.bytes() {
-                h = (h ^ byte as u128).wrapping_mul(0x0000000001000000000000000000013b);
-            }
-            Self::versioned(h.to_be_bytes(), 8)
-        })
-    }
-
-    fn versioned(mut b: [u8; 16], version: u8) -> Self {
-        b[6] = (b[6] & 0x0f) | (version << 4);
-        b[8] = (b[8] & 0x3f) | 0x80;
-        Self(b)
     }
 }
 
@@ -70,6 +54,11 @@ impl fmt::Debug for Id {
         fmt::Display::fmt(self, f)
     }
 }
+
+/// Ids for the tests.
+#[cfg(test)]
+#[path = "../../../tests/contract/support/ids.rs"]
+pub mod ids;
 
 #[cfg(test)]
 mod tests {
@@ -107,27 +96,13 @@ mod tests {
     fn a_uuid_reads_back_as_the_same_text_in_lowercase() {
         let text = "3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c";
         assert_eq!(Id::parse(text).map(|i| i.to_string()).as_deref(), Some(text));
-        assert_eq!(Id::read(&text.to_uppercase()).to_string(), text);
-        assert_eq!(Id::read(text), Id::parse(text).unwrap());
+        assert_eq!(Id::parse(&text.to_uppercase()), Id::parse(text));
     }
 
     #[test]
     fn what_is_not_a_uuid_does_not_parse() {
         for bad in ["", "v1", "l12", "3f2b8c1e9a4d4e7fb2c61d0e5a9f8b7c", "3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7", "3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7g", "3f2b8c1e-9a4d-4e7f-b2c61-d0e5a9f8b7c"] {
             assert_eq!(Id::parse(bad), None, "{bad}");
-        }
-    }
-
-    #[test]
-    fn an_older_id_reads_as_the_same_uuid_every_time() {
-        let v1 = Id::read("v1");
-        assert_eq!(Id::read("v1"), v1);
-        assert_eq!(Id::parse(&v1.to_string()), Some(v1));
-        assert_eq!(&v1.to_string()[14..15], "8", "version 8: made, not random");
-        let others = ["v2", "l1", "l2", "lkq3x-9f2a", ""].map(Id::read);
-        for (i, a) in others.iter().enumerate() {
-            assert_ne!(*a, v1);
-            assert!(others[i + 1..].iter().all(|b| b != a));
         }
     }
 }

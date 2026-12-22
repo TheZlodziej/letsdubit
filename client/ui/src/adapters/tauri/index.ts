@@ -10,15 +10,10 @@ import { PROJECT_FILE_EXTENSION, VIDEO_EXTENSIONS } from "../../ports";
 import { webAudioSound } from "../webaudio";
 import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice, browserJoinServer } from "../browser";
 
-/** The Rust side may be older than this UI: fill in fields it does not send. */
-function withWeb(p: Profile | null): Profile | null {
-  return p && { ...p, webUrl: p.webUrl ?? "" };
-}
-
 const profile: ProfilePort = {
-  load: async () => withWeb(await invoke<Profile | null>("profile_load")),
-  save: async (draft) => withWeb(await invoke<Profile>("profile_save", { draft }))!,
-  newComputerId: async () => withWeb(await invoke<Profile>("profile_new_id"))!,
+  load: () => invoke<Profile | null>("profile_load"),
+  save: (draft) => invoke<Profile>("profile_save", { draft }),
+  newComputerId: () => invoke<Profile>("profile_new_id"),
 };
 
 const server: LocalServerPort = {
@@ -154,10 +149,10 @@ const projects: ProjectsPort = {
   },
   script: (id) => invoke("project_script", { id }),
   saveScript: (id, script) => invoke("project_script_save", { id, script }),
-  upgrade: (id, onProgress) => {
+  makeVoices: (id, onProgress) => {
     const progress = new Channel<[number, VoicesStep]>();
     progress.onmessage = ([percent, step]) => onProgress(percent, step);
-    return invoke("project_upgrade", { id, progress });
+    return invoke("project_make_voices", { id, progress });
   },
   subscribe(listener) {
     const unlisten = listen<Project>("project", (e) => listener(e.payload));

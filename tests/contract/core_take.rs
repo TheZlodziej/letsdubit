@@ -1,5 +1,8 @@
 //! DUB-11: takes for each line, kept, redone, moved or left for later, with a fake disk.
 
+#[path = "support/ids.rs"]
+mod ids;
+use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::ports::TakeStore;
 use letsdubit_core::script::{Line, Script};
@@ -44,7 +47,7 @@ impl TakeStore for Disk {
 
 /// The test's lines are a, b and c.
 fn id(name: &str) -> Id {
-    Id::read(name)
+    named(name)
 }
 
 fn line(name: &str, start_ms: u64, end_ms: u64) -> Line {

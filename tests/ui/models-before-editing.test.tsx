@@ -26,8 +26,8 @@ describe("The editor needs every model first", () => {
     expect(box.parentElement!.className).toBe("ed-busy");
     expect(within(box).getByText(/232 MB/)).toBeTruthy();
     expect(within(box).getByRole("button", { name: "Download models" })).toBeTruthy();
-    // The project isn't brought up to date without the models.
-    expect(d.projects.upgrades).toEqual([]);
+    // The voices aren't made without the models.
+    expect(d.projects.madeVoices).toEqual([]);
     let reached = false;
     const under = () => { reached = true; };
     addEventListener("keydown", under);
@@ -37,7 +37,7 @@ describe("The editor needs every model first", () => {
     removeEventListener("keydown", under);
   });
 
-  it("Download shows its progress, and once they're here the editor opens and the project is brought up to date", async () => {
+  it("Download shows its progress, and once they're here the editor opens and the voices are made", async () => {
     const d = await edit([FakeSpeech.FILES[4]]);
     fireEvent.click(await screen.findByRole("button", { name: "Download models" }));
     expect(d.speech.downloads).toBe(1);
@@ -47,7 +47,7 @@ describe("The editor needs every model first", () => {
     expect(within(box).getByRole("button", { name: "Stop the download" })).toBeTruthy();
     await act(async () => d.speech.finish());
     await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "Download the models" })).toBeNull());
-    await waitFor(() => expect(d.projects.upgrades).toEqual(["p"]));
+    await waitFor(() => expect(d.projects.madeVoices).toEqual(["p"]));
   });
 
   it("a failed download keeps the cover, says why in red and offers Download again", async () => {
@@ -58,12 +58,12 @@ describe("The editor needs every model first", () => {
     expect(within(box).getByRole("alert").textContent).toMatch(/No connection/);
     expect(within(box).getByRole("alert").className).toBe("err");
     expect(within(box).getByRole("button", { name: "Download models" })).toBeTruthy();
-    expect(d.projects.upgrades).toEqual([]);
+    expect(d.projects.madeVoices).toEqual([]);
   });
 
   it("with every model here the editor opens at once", async () => {
     const d = await edit(null);
     expect(screen.queryByRole("alertdialog", { name: "Download the models" })).toBeNull();
-    await waitFor(() => expect(d.projects.upgrades).toEqual(["p"]));
+    await waitFor(() => expect(d.projects.madeVoices).toEqual(["p"]));
   });
 });

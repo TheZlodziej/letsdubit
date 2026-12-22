@@ -2,7 +2,7 @@ import { DeviceIcon } from "../../components/DeviceIcon";
 import { useEffect, useState } from "react";
 import type { CastCharacter, ClipboardPort, ClipCount, LobbyView, NameError, CastPart as Part, Project, ProjectsPort, Script, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
-import { ProjectUpdate } from "../../components/ProjectUpdate";
+import { MakingVoices } from "../../components/MakingVoices";
 import { Notices, errorItems } from "../../components/Notices";
 import { ConnectionStatus, hostConnection } from "../../components/ConnectionStatus";
 import { sharedUrl, webAppLink, webAppUrl } from "../local-server/address";
@@ -220,7 +220,7 @@ export function LobbyScreen(props: Props) {
   useEffect(() => setCopied(""), [view.code]);
   return (
     <>
-      <ProjectUpdate projects={props.projects} id={picked?.id} />
+      <MakingVoices projects={props.projects} id={picked?.id} />
       <div className="lobby">
         <main className="lobby-main">
           <div className="phd"><span>Cast</span></div>

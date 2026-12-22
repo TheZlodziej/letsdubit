@@ -100,8 +100,9 @@ impl PlayerClient {
         tries: u32,
         normalize: bool,
     ) -> String {
+        let Some(line) = Id::parse(&line) else { return effects(vec![]) };
         effects(self.0.send_take(
-            Id::read(&line),
+            line,
             start_ms,
             letsdubit_core::wav::encode_mono16(&samples, rate),
             tries,

@@ -371,8 +371,7 @@ pub struct Video {
     voices: Vec<String>,
     length_ms: u64,
     dubbed_ms: u64,
-    /// A picture of it (`keep_picture`); none for videos saved before 17 Dec.
-    #[serde(default)]
+    /// A picture of it (`keep_picture`), when one could be made.
     picture: Option<String>,
 }
 
@@ -524,7 +523,7 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     if !(options.video || options.subtitles || options.voices || options.original) {
         return Err("Include something first".into());
     }
-    let muted: Vec<Id> = options.muted.iter().map(|c| Id::read(c)).collect();
+    let muted: Vec<Id> = options.muted.iter().map(|c| crate::dto::id_from(c)).collect::<Result<_, _>>()?;
     let mut j = job(&state, &project, Some(&muted))?;
     // The muted characters are remembered with the project (DUB-56).
     if j.project.muted != muted {
@@ -881,17 +880,6 @@ mod tests {
         assert_eq!(all[0].folder, new.display().to_string());
         assert_eq!(all[0].video.as_deref(), Some(new.join("Pilot.mp4").display().to_string().as_str()));
         assert_eq!(all[1].folder, "C:/V/Stays");
-    }
-
-    #[test]
-    fn videos_saved_before_pictures_still_list() {
-        let data = std::env::temp_dir().join(format!("letsdubit-old-videos-{}", now_ms()));
-        let folder = data.join("a");
-        std::fs::create_dir_all(&folder).unwrap();
-        let old = format!(r#"[{{"folder":{:?},"video":null,"project":"Pilot","voices":[],"lengthMs":1000,"dubbedMs":5}}]"#, folder.display().to_string());
-        std::fs::write(data.join("videos.json"), old).unwrap();
-        let v = listed(&data);
-        assert_eq!((v.len(), v[0].picture.as_deref()), (1, None));
     }
 
     #[test]

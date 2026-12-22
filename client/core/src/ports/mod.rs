@@ -86,7 +86,7 @@ pub trait TakeStore {
     fn write_take_audio(&self, project: &str, line: &Id, wav: &[u8]) -> io::Result<()>;
     /// The recording as it was made, before its loudness was matched (DUB-64).
     fn write_raw_take_audio(&self, project: &str, line: &Id, wav: &[u8]) -> io::Result<()>;
-    /// The recording as it was made; for a take saved before there was one, the one played.
+    /// The recording as it was made.
     fn read_raw_take_audio(&self, project: &str, line: &Id) -> io::Result<Vec<u8>>;
     /// Both recordings of the line.
     fn remove_take_audio(&self, project: &str, line: &Id) -> io::Result<()>;

@@ -230,15 +230,15 @@ export class FakeProjects implements ProjectsPort {
   /** Saved scripts, in order. */
   saved: Script[] = [];
   failSave: string | null = null;
-  /** upgrade() calls, in order; `upgrading` holds the one that runs until `upgraded()`. */
-  upgrades: string[] = [];
-  /** Set before opening: the project is from an older version. */
-  old = false;
-  upgrading: { progress: (p: number, step?: VoicesStep) => void; done: () => void } | null = null;
-  upgrade(id: string, progress: (p: number, step?: VoicesStep) => void) {
-    this.upgrades.push(id);
-    if (!this.old) return Promise.resolve();
-    return new Promise<void>((done) => { this.upgrading = { progress, done }; });
+  /** makeVoices() calls, in order; `making` holds the one that runs. */
+  madeVoices: string[] = [];
+  /** Set before opening: the project has no voices. */
+  voiceless = false;
+  making: { progress: (p: number, step?: VoicesStep) => void; done: () => void } | null = null;
+  makeVoices(id: string, progress: (p: number, step?: VoicesStep) => void) {
+    this.madeVoices.push(id);
+    if (!this.voiceless) return Promise.resolve();
+    return new Promise<void>((done) => { this.making = { progress, done }; });
   }
   async script(id: string) { return structuredClone(this.scripts[id] ?? { characters: [], lines: [] }); }
   async saveScript(id: string, s: Script) {
