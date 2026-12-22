@@ -46,6 +46,10 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
   lighter or darker until they have a contrast of 4.5. Status colours stay green, amber and red, and characters keep
   theirs. What each colour changes is on the canvas, with five example themes.
 - Settings has sections on the left: Profile, Audio, Appearance, Storage, Models, Setup.
+  The open section fills the rest of the width (Jakub, 22 Dec: "I don't like how the settings are not full width").
+- **Search in Settings**, above the sections ("very important thing to have in this kind of setup"). It finds sections and
+  settings by name, shows them right there grouped by section and ready to change, marks the matching letters and dims
+  sections without a match. Clear brings the open section back.
 
 - The browser link in the lobby and both addresses on Local server are fields with Copy, in place of the Copy buttons.
 
