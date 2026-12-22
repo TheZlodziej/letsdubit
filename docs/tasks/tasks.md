@@ -85,5 +85,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-79 | Each game's takes are in a temp folder of its own, named with the game's UUID, and go when the game ends | G2 (tests pass) | feat/DUB-79-game-folders | [game-folders/](game-folders/) |
 | DUB-80 | Watch dubbed videos in Library: a click on a row plays it, with Previous and Next video; one player with the app's own bar there, in Export and in Result | CI | feat/DUB-80-watch-in-library | [watch-in-library/](watch-in-library/) |
 | DUB-81 | Redesign of the whole app: one set of colours, type, corners and icons, notifications in the top bar, own colours in Settings | CI | feat/DUB-81-redesign | [redesign/](redesign/) |
+| DUB-84 | Timeline: clear ends on every line, and picking a part of the video on every track | CI | feat/DUB-84-timeline-edges-selection | [timeline-edges-selection/](timeline-edges-selection/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
