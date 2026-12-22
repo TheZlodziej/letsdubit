@@ -14,7 +14,7 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
   right inside a rounded box has the box's radius minus its padding, never under 4 (Jakub, 22 Dec: "it should be
   outer_radius-padding to make it look clean"): 6 for a menu's items (12 minus 5 padding and
   1 border), 5 for a field's buttons (8 minus 2 and 1), 4 for buttons in the corner of a card, dialog, player bar or notification. It holds for every
-  button and inner box; one further from the edge than the box's radius keeps 8.
+  button, icon square, row and inner box ("this rule has to apply to everything"); one further from the edge than the box's radius keeps 8.
 - Progress bars: 4 high in the status bar, 6 in lists and cards, 8 in dialogs. Accent while running, green when
   done, amber when stopped, red when failed. A moving piece when there is no percentage yet. The microphone level
   has steps, so it doesn't look like progress.
@@ -40,7 +40,8 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
   Errors, Warnings and Info, Mark all as read and Clear all. Each one has a button to its screen. A new one also shows
   in the corner: good news and info for 5 seconds, warnings and errors until they're fixed or closed. A connection has
   one notification that changes: Connection lost turns into Connected again, Sam lost connection into Sam is back.
-  Its icon is 22 on a 40 square tinted with the status's colour (Jakub, 22 Dec: "the icons are either too small or they
+  Its icon is 22 on a 48 square (40 in the bell's list) tinted with the status's colour, with corners from the rule above:
+  8 in a pop-up (12 minus 4), 8 for a row in the list (12 minus 4) and 4 for the square in that row (Jakub, 22 Dec: "the icons are either too small or they
   are missing some background").
   Nothing pops up for what the open screen already shows. The Status notifications artboards have them all.
 - **Colours.** Settings, Appearance: Light and Dark are the two defaults, System follows the computer. Each has an accent,
