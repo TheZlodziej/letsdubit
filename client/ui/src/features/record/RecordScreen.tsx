@@ -3,7 +3,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { Character, Line, LineTake, MicDevice, MicPort, MicState, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { MakingVoices } from "../../components/MakingVoices";
-import { Notices, errorItems } from "../../components/Notices";
+import { Slider } from "../../components/Slider";
+import { Status, type StatusName } from "../../components/Status";
+import { StatusBar, errors, message } from "../../components/StatusBar";
+import { textOn } from "../../theme/theme";
 import { Splitter } from "../editor/Splitter";
 import { clock } from "../editor/script";
 import { byCharacter, countdown, cue, firstLine, nextLine } from "./cue";
@@ -45,18 +48,10 @@ const STATUS: Record<TakeState, string> = {
   moved: "Times changed, record again",
 };
 
-function StatusIcon({ state }: { state: TakeState }) {
-  return (
-    <span role="img" aria-label={STATUS[state]} title={STATUS[state]} className="rec-state" data-state={state}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" strokeWidth="2.4" strokeLinecap="square" strokeLinejoin="miter" aria-hidden="true">
-        {state === "kept" && <path d="M4.5 12.5l5 5 10-11" stroke="var(--ok)" />}
-        {state === "todo" && <circle cx="12" cy="12" r="7" stroke="var(--primary)" />}
-        {state === "recorded" && <><circle cx="12" cy="12" r="7" stroke="var(--primary)" /><circle cx="12" cy="12" r="3" fill="var(--primary)" stroke="none" /></>}
-        {state === "later" && <><path d="M6 21V4" stroke="var(--rec)" strokeWidth="2" /><path d="M6 4h12l-3 4.5 3 4.5H6z" fill="var(--rec)" stroke="var(--rec)" strokeWidth="2" /></>}
-        {state === "moved" && <><circle cx="12" cy="12" r="7" stroke="var(--warn)" /><path d="M12 8v4.5M12 15.5v.5" stroke="var(--warn)" /></>}
-      </svg>
-    </span>
-  );
+const TAKE: Record<TakeState, StatusName> = { todo: "todo", recorded: "recorded", kept: "kept", later: "later", moved: "moved" };
+
+function TakeStatus({ state }: { state: TakeState }) {
+  return <span className="rec-state" data-state={state}><Status is={TAKE[state]} text={STATUS[state]} iconOnly /></span>;
 }
 
 /** Bars across the cue, for Original and Your take alike (Jakub, 17 Dec 03:51: "more like original but more dense"). */
@@ -79,7 +74,7 @@ function* fifty(w: Uint8Array, at: number, upTo = w.length): Generator<[number, 
 
 const barHeight = (v: number) => `${2 + Math.min(1, v) * 30}px`;
 
-const offsetText = (ms: number) => `${ms < 0 ? "−" : "+"}${Math.abs(ms / 1000).toFixed(2)} s`;
+const offsetText = (ms: number) => `${ms < 0 ? "−" : ms > 0 ? "+" : ""}${Math.abs(ms / 1000).toFixed(2)} s`;
 
 export function RecordScreen({ project, projects, takes, mic, deviceId = null, onMic, clips, onDone, onSettings, party = false }: RecordScreenProps) {
   // Changing the mic while dubbing (Jakub, 17 Dec 23:54).
@@ -448,11 +443,13 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if ((e.target as HTMLElement).closest?.("input, textarea, select, [role=separator], [role=slider], [role=combobox], [role=listbox], [role=alertdialog]")) return;
+    if ((e.target as HTMLElement).closest?.("input, textarea, select, [role=separator], [role=slider], [role=combobox], [role=listbox], [role=alertdialog], [role=dialog]")) return;
     const busy = phaseRef.current === "count" || phaseRef.current === "rec";
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (k === "Escape" && (busy || phaseRef.current === "preview")) stop();
     else if (busy) return;
+    // Asks first, so a stray press loses nothing (Jakub, 22 Dec: "add a shortcut to that (escape or something)").
+    else if (k === "Escape" && canFinishEarly && phaseRef.current === "ready") setAskEarly(true);
     else if (k === "ArrowDown" || k === "ArrowUp") {
       const ids = shown.map((l) => l.id);
       const i = ids.indexOf(picked ?? "");
@@ -490,6 +487,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // Nothing else needs a take (the rest are kept, recorded or left for later): Next line becomes Finish (Jakub, 18 Dec 03:56).
   const noneLeft = picked != null && all.every((t) => t.line === picked || t.state === "kept" || t.state === "recorded" || t.state === "later");
   const finishing = allTaken || noneLeft;
+  const canFinishEarly = untaken > 0 && !party;
   async function finishEarly() {
     setAskEarly(false);
     try {
@@ -512,12 +510,12 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
       return (
         <button key={l.id} type="button" className="rec-ln" aria-current={l.id === picked ? "step" : undefined} onClick={() => pickRef.current(l.id)}
           // Each row in its own character's colour, its status dot too (Jakub, 17 Dec 01:14).
-          style={ch ? { "--who": ch.colour, "--primary": ch.colour, "--primary-tint": `color-mix(in oklab, ${ch.colour} 18%, transparent)` } as React.CSSProperties : undefined}>
+          style={{ "--who": ch?.colour ?? "var(--muted)" } as React.CSSProperties}>
           <span className="rec-ln-top">
-            <span className="mono" style={{ fontSize: 12, color: "var(--muted)" }}>{clock(l.startMs)}</span>
-            {ch && <span className="rec-ln-who">{ch.name}</span>}
+            <span className="lbl mono">{clock(l.startMs)}</span>
+            <span className="rec-ln-who who">{ch?.name}</span>
+            <TakeStatus state={states.get(l.id) ?? "todo"} />
           </span>
-          <StatusIcon state={states.get(l.id) ?? "todo"} />
           <span className="rec-ln-text">{l.text}</span>
         </button>
       );
@@ -526,8 +524,9 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const count = phase === "count" && c ? countdown(c, now) : null;
   const offset = picked ? offsetOf(picked) : 0;
   const last = picked != null && nextLine(byCharacter(all, lines ?? [], chars).map((t) => (t.line === picked ? { ...t, state: "kept" as const } : t)), picked) === null;
-  // The character you record colours the screen (DUB-26).
-  const tint = who ? { "--primary": who.colour, "--primary-tint": `color-mix(in oklab, ${who.colour} 18%, transparent)` } as React.CSSProperties : undefined;
+  // The character you record is the accent here: the sliders, the take, the picked line, the main button (DUB-26). The rest
+  // stays as on other screens (Jakub, 22 Dec: "It should be used as accent color").
+  const tint = who ? { "--who": who.colour, "--accent": who.colour, "--link": who.colour, "--on-accent": textOn(who.colour) } as React.CSSProperties : undefined;
   const takeLen = mine?.startMs != null && c ? Math.max(1, c.stopMs - mine.startMs) : 1;
 
   // The tracks show the cue: pre-roll, the line and the tail.
@@ -542,9 +541,9 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const edges = !clips && !!line && !!c && !busy;
 
   return (
-    <div className="rec" style={tint}>
+    <div className="rec">
       <MakingVoices projects={projects} id={project.id} />
-      <div className="rec-body">
+      <div className="rec-body" style={tint}>
         <main className="rec-main">
           <div className="stage rec-stage">
             {src && <video ref={player} src={src} preload="auto" aria-label={`${project.name} video`}
@@ -555,7 +554,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
             {who && <span className="rec-who"><span aria-hidden="true" className="rec-who-dot" />{who.name}</span>}
             {line && <span className="stage-subs"><span className="stage-sub">{line.text}</span></span>}
           </div>
-          <Splitter label="Resize video" axis="y" sign={-1} value={tracksH} min={178} max={400} onChange={setTracksH} />
+          <Splitter label="Resize video" axis="y" sign={-1} value={tracksH} min={184} max={400} onChange={setTracksH} />
           <div className="rec-under" style={{ height: tracksH }}>
           {takeUrl && <audio ref={takeEl} data-take src={takeUrl} preload="auto" />}
           {others && <audio ref={othersEl} data-others src={others} preload="auto" />}
@@ -573,43 +572,50 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
               })}
             </div></div>
             <div className="rec-trk" data-track="original"><span className="nm">Original
-              <input type="range" className="rec-level" aria-label="Original voice during your line" min={0} max={1} step={0.05} value={down}
+              <Slider className="rec-level" aria-label="Original voice during your line" min={0} max={1} step={0.05} value={down}
                 title="Original voice during your line: left plays it, right mutes it"
                 aria-valuetext={down === 0 ? "As it is" : down === 1 ? "Muted" : `Turned down ${Math.round(down * 100)}%`}
                 onChange={(e) => setDown(Number(e.target.value))} />
             </span><div className="ar rec-wave" onPointerDown={jump}>
               {wave.map((b, i) => <span key={i} style={{ height: barHeight(b), opacity: busy && phase === "rec" ? 0.35 : 0.9 }} />)}
             </div></div>
-            <div className="rec-trk" data-track="take"><span className="nm" style={{ color: "var(--primary)" }}>Your take</span><div className="ar" onPointerDown={jump}>
+            <div className="rec-trk" data-track="take"><span className="nm who" data-take-name>Your take</span><div className="ar" onPointerDown={jump}>
               {c && (phase === "rec" || takeFrom != null)
                 ? <span className="rec-wave rec-wave-take" data-live={phase === "rec" || undefined}>
                     {takeBars.map((b, i) => <span key={i} style={{ height: barHeight(b) }} />)}
                   </span>
                 : <span className="rec-none">Not recorded</span>}
             </div></div>
-            {c && <span aria-hidden="true" className="rec-line-start" style={{ left: `calc(112px + (100% - 112px) * ${(c.recordMs - c.fromMs) / span})` }} />}
-            {c && now >= c.fromMs && now <= c.stopMs + 500 && <span aria-hidden="true" className="rec-head" style={{ left: `calc(112px + (100% - 112px) * ${Math.min(1, (now - c.fromMs) / span)})` }} />}
+            {c && <span aria-hidden="true" className="rec-line-start" style={{ left: `calc(132px + (100% - 132px) * ${(c.recordMs - c.fromMs) / span})` }} />}
+            {c && now >= c.fromMs && now <= c.stopMs + 500 && <span aria-hidden="true" className="rec-head" style={{ left: `calc(132px + (100% - 132px) * ${Math.min(1, (now - c.fromMs) / span)})` }} />}
           </section>
           {/* Take start shows before the first take too, off until there is one (DUB-26). */}
           <div className="rec-slip">
-          <div role="group" aria-label="Take start" className="rec-slip-group">
-            <span className="lbl" style={{ width: 100 }}>Take start</span>
-            <button type="button" className="btn" disabled={!hasTake || busy} aria-label="Move take 0.1 seconds earlier" onClick={() => move(offset - STEP_MS)}><Icon name="back" size={14} /><span className="kbd">,</span></button>
-            <output className="mono" data-moved={offset !== 0 || undefined}>{offsetText(offset)}</output>
-            <button type="button" className="btn" disabled={!hasTake || busy} aria-label="Move take 0.1 seconds later" onClick={() => move(offset + STEP_MS)}><span className="kbd">.</span><Icon name="right" size={14} /></button>
+            <span id="take-start">Take start</span>
+            <div role="group" aria-labelledby="take-start" className="fld fld-mask mono rec-slip-group">
+              <button type="button" className="fld-btn" disabled={!hasTake || busy} aria-label="Move take 0.1 seconds earlier" onClick={() => move(offset - STEP_MS)}><Icon name="back" /><span className="kbd">,</span></button>
+              <span className="fld-sep" />
+              <output data-moved={offset !== 0 || undefined}>{offsetText(offset)}</output>
+              <span className="fld-sep" />
+              <button type="button" className="fld-btn" disabled={!hasTake || busy} aria-label="Move take 0.1 seconds later" onClick={() => move(offset + STEP_MS)}><span className="kbd">.</span><Icon name="forward" /></button>
+            </div>
             <button type="button" className="tb" disabled={!hasTake || busy} onClick={() => move(0)}>Reset</button>
-          </div>
-          <span aria-hidden="true" className="rec-slip-split" />
-          <label className="lbl rec-normalize" title="Turn the take up or down to the loudness of the original voice it replaces">
-            <input type="checkbox" checked={normalizeOn} disabled={busy} onChange={(e) => normalize(e.target.checked)} />Normalize loudness
-          </label>
+            <span className="vline" aria-hidden="true" />
+            <label className="check rec-normalize" title="Turn the take up or down to the loudness of the original voice it replaces">
+              <input type="checkbox" checked={normalizeOn} disabled={busy} onChange={(e) => normalize(e.target.checked)} />Normalize loudness
+            </label>
+            <span className="grow" />
+            {devices.length > 0 && (
+              <Select label="Microphone" className="rec-mic" value={device ?? ""} placeholder="Default microphone" disabled={busy}
+                onChange={(v) => { setDevice(v); onMic?.(v); }} options={devices.map((d) => ({ value: d.id, label: d.label || "Microphone" }))} />
+            )}
           </div>
           </div>
         </main>
         <Splitter label="Resize line list" axis="x" sign={-1} value={listW} min={220} max={560} onChange={setListW} />
         <nav aria-label="Your lines" className="rec-lines" style={{ width: listW }}>
           <div className="rec-lines-h">
-            <span style={{ fontWeight: 500 }}>Your lines</span><span className="lbl">{untaken} left</span>
+            <h2 className="h2">Your lines</h2><span className="lbl">{untaken} left</span>
           </div>
           {chars.length > 1 && (
             <div className="rec-filter"><span className="lbl" aria-hidden="true">Character</span>
@@ -623,44 +629,38 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
           </div>
         </nav>
       </div>
-      <footer className="footer">
-        <div role="status" className="footer-status">
-          <span className="mono" style={{ fontSize: 14 }}>{clock(Math.max(0, now))}</span>
-          <span className="meter" aria-label="Microphone level" style={{ width: 96 }}>
+      <StatusBar
+        lead={<>
+          <span className="mono rec-now">{clock(Math.max(0, now))}</span>
+          <span className="meter rec-meter" role="img" aria-label="Microphone level">
             {Array.from({ length: 10 }, (_, k) => <span key={k} className={k < Math.round(level * 10) ? "on" : undefined} />)}
           </span>
-          {devices.length > 0 && (
-            <span style={{ width: 200 }}>
-              <Select label="Microphone" value={device ?? ""} placeholder="Default microphone" disabled={busy}
-                onChange={(v) => { setDevice(v); onMic?.(v); }} options={devices.map((d) => ({ value: d.id, label: d.label || "Microphone" }))} />
-            </span>
-          )}
-          <Notices items={[
-            (micState === "blocked" || micState === "missing")
-              && <><span className="footer-error">{micState === "blocked" ? "The microphone is blocked, so you can't record." : "No microphone found, so you can't record."}</span>
-                <button type="button" className="tb" onClick={onSettings}>Settings</button></>,
-            ...errorItems(note),
-          ]} />
-        </div>
+        </>}
+        messages={[
+          (micState === "blocked" || micState === "missing") && message("err",
+            micState === "blocked" ? "The microphone is blocked, so you can't record." : "No microphone found, so you can't record.",
+            <button type="button" className="tb" onClick={onSettings}><Icon name="settings" />Settings</button>),
+          ...errors(note),
+        ]}>
         {busy || phase === "preview"
-          ? <button type="button" className="btn rec-stop" onClick={stop}><span aria-hidden="true" className="rec-stop-dot" />Stop<span className="kbd">Esc</span></button>
+          ? <button type="button" className={busy ? "btn del" : "btn"} onClick={stop}><Icon name="stop" />Stop<span className="kbd">Esc</span></button>
           : <>
-              {untaken > 0 && !party && <button type="button" className="btn" onClick={() => setAskEarly(true)} disabled={phase !== "ready"}>Finish early</button>}
+              {canFinishEarly && <button type="button" className="btn" onClick={() => setAskEarly(true)} disabled={phase !== "ready"}>Finish early<span className="kbd">Esc</span></button>}
               <button type="button" className="btn" aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
-                <Icon name="flag" size={14} />Leave for later<span className="kbd">L</span></button>
+                <Icon name="later" />Leave for later<span className="kbd">L</span></button>
               <button type="button" className="btn" onClick={record} disabled={!canRecord || phase !== "ready"}>
-                {hasTake ? <Icon name="redo" size={14} /> : <span aria-hidden="true" className="rec-dot" />}{hasTake ? "Retake" : "Record"}<span className="kbd">R</span></button>
+                <Icon name={hasTake ? "retry" : "record"} />{hasTake ? "Retake" : "Record"}<span className="kbd">R</span></button>
               <button type="button" className="btn" onClick={preview} disabled={!line || src == null || phase !== "ready"}>
-                <Icon name="play" size={14} />Preview<span className="kbd">Space</span></button>
+                <Icon name="play" />Preview<span className="kbd">Space</span></button>
               {finishing
-                ? <button type="button" className="btn pri" onClick={() => void finishEarly()} disabled={(!allTaken && !hasTake) || phase !== "ready"}>
+                ? <button type="button" className="btn pri" style={tint} onClick={() => void finishEarly()} disabled={(!allTaken && !hasTake) || phase !== "ready"}>
                     Finish<span className="kbd">Enter</span></button>
-                : <button type="button" className="btn pri" onClick={() => void keepAndGo()} disabled={!hasTake || phase !== "ready"}>
-                    {last ? "Finish" : "Next line"}<span className="kbd">Enter</span></button>}
+                : <button type="button" className="btn pri" style={tint} onClick={() => void keepAndGo()} disabled={!hasTake || phase !== "ready"}>
+                    {last ? "Finish" : <><Icon name="next-line" />Next line</>}<span className="kbd">Enter</span></button>}
             </>}
-      </footer>
+      </StatusBar>
       {askEarly && (
-        <ConfirmDialog title="Finish early?" yes="Finish" no="Keep recording" onYes={() => void finishEarly()} onNo={() => setAskEarly(false)}>
+        <ConfirmDialog kind="ask" title="Finish early?" yes="Finish" no="Keep recording" onYes={() => void finishEarly()} onNo={() => setAskEarly(false)}>
           {untaken === 1 ? "1 line has no take. It keeps the original voice." : `${untaken} lines have no take. They keep the original voice.`}
         </ConfirmDialog>
       )}

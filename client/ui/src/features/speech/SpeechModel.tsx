@@ -1,5 +1,8 @@
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Marked } from "../../components/SettingRow";
+import { Status } from "../../components/Status";
+import { useNotify } from "../notifications/NotifyContext";
 import { Icon } from "../../components/Icon";
 import type { SpeechModelState, SpeechPort } from "../../ports";
 
@@ -16,8 +19,6 @@ export const MODELS: [name: string, about: string, bytes: number, path: string][
   ["CAM++", "Tells whose voice it is, so lines go to the right character.", 29_596_979, "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"],
   ["Pyannote Segmentation 3.0", "Finds where each person speaks.", 6_958_444, "sherpa-onnx-pyannote-segmentation-3-0/model.onnx"],
 ];
-/** What the pill on a model says (Jakub, 20 Dec 18:36: "show which one is ready"). */
-const STATE = { ready: "Ready", downloading: "Downloading", none: "Not downloaded" } as const;
 
 /**
  * The models a project is made with: lines recognition and voice split, downloaded and removed together. In New
@@ -32,14 +33,21 @@ export function SpeechModel({ speech, onReady, list, explain, onError }: { speec
   useEffect(() => { onError?.(error); return () => onError?.(""); }, [error, onError]);
   const [removing, setRemoving] = useState(false);
   const reload = async () => setState(await speech.model());
+  // A download goes on when you open another screen: a notification says how it ended.
+  const notify = useNotify();
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   const download = async () => {
     setError("");
     try {
       if (!speech.running()) setRun({ percent: 0, files: {} });
       await speech.download(setRun);
       onReady?.();
+      notify({ kind: "ok", title: "Models downloaded", key: "models", to: "settings" }, here.current);
     } catch (e) {
-      if (String(e) !== "Stopped") setError(`The download stopped: ${String(e)}. Press Download to try again.`);
+      if (String(e) === "Stopped") return;
+      setError(`The download stopped: ${String(e)}. Press Download to try again.`);
+      notify({ kind: "err", title: "The download stopped", text: "Press Download to try again.", key: "models", to: "settings" }, here.current);
     } finally {
       setRun(null);
       try { await reload(); } catch { /* keep what's shown */ }
@@ -59,7 +67,7 @@ export function SpeechModel({ speech, onReady, list, explain, onError }: { speec
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [speech]);
 
-  // The files download at the same time and each pill shows its own percent, then Ready once its file is here
+  // The files download at the same time and each status shows its own percent, then Ready once its file is here
   // (Jakub, 20 Dec 20:15: "I thought it would update it live (either percentage of each or update to ready once it
   // downloads"; 20:19: "why arent they downloading asynchronously???"): what's here is asked again when a file is done.
   const landed = run ? Object.values(run.files).filter((p) => p === 100).length : 0;
@@ -69,59 +77,55 @@ export function SpeechModel({ speech, onReady, list, explain, onError }: { speec
   }, [landed]);
 
   const progress = (
-    <span style={{ display: "flex", alignItems: "center", gap: 8, flex: 1 }}>
-      <span className="mono lbl" data-percent style={{ width: 40 }}>{run?.percent}%</span>
-      <progress max={100} value={run?.percent ?? 0} aria-label="Downloading the models" style={{ flex: 1 }} />
-      <button type="button" className="tp" aria-label="Stop the download" title="Stop" onClick={() => speech.stop()}><Icon name="close" /></button>
-    </span>
+    <>
+      <span className="mono lbl" data-percent>{run?.percent}%</span>
+      <progress max={100} value={run?.percent ?? 0} aria-label="Downloading the models" />
+    </>
   );
+  const stop = <button type="button" className="tp" aria-label="Stop the download" title="Stop" onClick={() => speech.stop()}><Icon name="stop" /></button>;
 
   return (
-    <div data-speech-model style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <span className="ilb" style={{ margin: 0 }}>Speech processing models</span>
+    <div data-speech-model className="col speech">
       {!state ? <span className="lbl">{error ? "" : "Checking…"}</span> : list ? (
         <>
-          <div className="models">
+          <div role="group" aria-label="Speech processing models" className="models">
             {MODELS.map(([name, about, bytes, path]) => {
-              const at = !state.missing.includes(path) || run?.files[path] === 100 ? "ready" : run ? "downloading" : "none";
+              const at = !state.missing.includes(path) || run?.files[path] === 100 ? "ready" : run ? "downloading" : "missing";
               return (
                 <div key={name} className="model" data-file={name}>
-                  <span className="model-text" style={{ flex: 1 }}>
-                    <span className="model-name">{name}<span className="lbl mono">{mb(bytes)}</span></span>
-                    <span className="lbl">{about}</span>
-                  </span>
-                  <span className="pill" data-state={at}>{at === "downloading" && run ? `${run.files[path] ?? 0}%` : STATE[at]}</span>
+                  <div className="col grow">
+                    <span className="row"><span className="b"><Marked text={name} /></span><span className="count">{mb(bytes)}</span></span>
+                    <span className="model-about">{about}</span>
+                  </div>
+                  <Status is={at} text={at === "downloading" && run ? `Downloading ${run.files[path] ?? 0}%` : undefined} />
                 </div>
               );
             })}
-            <div className="model" data-model="models" data-busy={run ? true : undefined}>
-              <span className="model-text" style={{ flex: 1 }}>
-                <span className="model-name">{run ? "Downloading models" : state.ready ? "All models are ready" : state.left < state.bytes ? "Some models are missing" : "No models yet"}</span>
-              </span>
-              <span className="lbl mono">{mb(state.ready || run ? state.bytes : state.left)}</span>
-              <span className="model-act">
-                {run ? progress
-                  : state.ready
-                    ? <button type="button" className="btn" aria-label="Remove models" onClick={() => setRemoving(true)}><Icon name="trash" />Remove</button>
-                    : <button type="button" className="btn pri" aria-label="Download models" onClick={() => void download()}>Download</button>}
-              </span>
+            <div className="model tight" data-model="models" data-busy={run ? true : undefined}>
+              <span className={run ? "b" : "b grow"}>{run ? "Downloading models" : state.ready ? "All models are ready" : state.left < state.bytes ? "Some models are missing" : "No models yet"}</span>
+              {run && progress}
+              <span className="count">{mb(state.ready || run ? state.bytes : state.left)}</span>
+              {run ? stop
+                : state.ready
+                  ? <button type="button" className="btn" aria-label="Remove models" onClick={() => setRemoving(true)}><Icon name="trash" />Remove</button>
+                  : <button type="button" className="btn pri" aria-label="Download models" onClick={() => void download()}><Icon name="download" />Download</button>}
             </div>
           </div>
-          {explain && <span className="lbl" data-explain>Required to create your own projects. You don't need them to join a game.</span>}
+          {explain && <p className="lbl" data-explain>Required to create your own projects. You don't need them to join a game.</p>}
         </>
       ) : state.ready ? (
         <span className="lbl">Models downloaded ({mb(state.bytes)})</span>
       ) : !run ? (
         <>
           <span className="lbl">Finding the lines and splitting the voices needs the models ({mb(state.left)}).</span>
-          <span style={{ display: "flex", justifyContent: "flex-end" }}>
-            <button type="button" className="btn pri" aria-label="Download models" onClick={() => void download()}>Download</button>
+          <span className="row" style={{ justifyContent: "flex-end" }}>
+            <button type="button" className="btn pri" aria-label="Download models" onClick={() => void download()}><Icon name="download" />Download</button>
           </span>
         </>
-      ) : <span style={{ display: "flex" }}>{progress}</span>}
+      ) : <span className="row">{progress}{stop}</span>}
       {error && !onError && <span role="alert" className="err" style={{ margin: 0 }}>{error}</span>}
       {removing && state && (
-        <ConfirmDialog title="Remove the models?" yes="Remove models" no="Cancel"
+        <ConfirmDialog kind="delete" title="Remove the models?" yes="Remove models" no="Cancel"
           onYes={() => { setRemoving(false); void remove(); }} onNo={() => setRemoving(false)}>
           {`It frees ${mb(state.bytes)}. New projects can't be made until you download them again.`}
         </ConfirmDialog>

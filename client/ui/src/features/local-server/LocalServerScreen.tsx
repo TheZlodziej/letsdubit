@@ -3,7 +3,12 @@ import type { ClipboardPort, LocalServerPort, LogLine, ServerPerson, ServerStatu
 import { Icon } from "../../components/Icon";
 import { Menu } from "../../components/Menu";
 import { DeviceIcon } from "../../components/DeviceIcon";
-import { Notices, errorItems } from "../../components/Notices";
+import { CopyValue } from "../../components/CopyValue";
+import { SearchField } from "../../components/Field";
+import { Status } from "../../components/Status";
+import { StatusBar, errors, message } from "../../components/StatusBar";
+import { Switch } from "../../components/Switch";
+import { peopleList } from "../../components/peopleList";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { Splitter } from "../editor/Splitter";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -37,8 +42,8 @@ function since(ms: number, now: number) {
 
 const personName = (p: ServerPerson) => (p.role === "connecting" ? "Connecting…" : p.role === "host" ? `${p.name} (host)` : p.name);
 
-// The dot and the ⋮ in columns of their own, so every dot lines up (Jakub, 17 Dec 21:09).
-const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 96px 16px 30px" };
+// The status and the ⋮ in columns of their own, so every status lines up (Jakub, 17 Dec 21:09).
+const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 100px 16px 28px" };
 
 /** H7 Local server (DUB-22, redesigned in DUB-25), there while the server runs (DUB-50): the log fills the main pane; status, address, Stop and who is connected on the right. */
 export function LocalServerScreen({ server, clipboard, status, refresh, onStop }: {
@@ -68,6 +73,7 @@ export function LocalServerScreen({ server, clipboard, status, refresh, onStop }
   const [note, setNote, noteBad] = useNote();
   const [lines, setLines] = useState<LogLine[]>([]);
   const [now, setNow] = useState(Date.now());
+  const said = (text: string, problem?: boolean) => setNote(text, problem ? PROBLEM_MS : undefined);
 
   useEffect(() => {
     const load = () => { server.logs().then(setLines, () => {}); setNow(Date.now()); };
@@ -87,7 +93,7 @@ export function LocalServerScreen({ server, clipboard, status, refresh, onStop }
   }
 
   const copy = async (text: string, said: string) => {
-    try { await clipboard.write(text); setNote(said); } catch { setNote("Couldn't copy", PROBLEM_MS); }
+    try { await clipboard.write(text); setNote(said); } catch { setNote("Couldn't copy. Select it and copy it yourself.", PROBLEM_MS); }
   };
 
   const people = status.people;
@@ -98,96 +104,78 @@ export function LocalServerScreen({ server, clipboard, status, refresh, onStop }
   const webAddress = webAppUrl(status);
   return (
     <div className="form-page">
-      <h1 id="srv-title" className="phd">Local server</h1>
-      <div className="srv-grid">
-        <section aria-labelledby="srv-log" className="srv-main">
-          <div className="phd">
-            <h2 id="srv-log" className="srv-h">Log</h2>
-            <span style={{ display: "flex", gap: 6 }}>
-              <button type="button" className="btn" onClick={() => void copy(logText(lines), "Logs copied")}><Icon name="copy" size={14} />Copy logs</button>
-              <button type="button" className="btn" onClick={() => void server.clearLogs().then(() => setLines([]))}><Icon name="trash" size={14} />Clear</button>
-            </span>
+      <div className="head"><h1 id="srv-title" className="h1">Local server</h1></div>
+      <div className="panes srv">
+        <section aria-labelledby="srv-log" className="card srv-main">
+          <div className="phd srv-log-h">
+            <h2 id="srv-log">Log</h2>
+            <button type="button" className="btn" onClick={() => void copy(logText(lines), "Logs copied")}><Icon name="copy" />Copy logs</button>
+            <button type="button" className="btn" onClick={() => void server.clearLogs().then(() => setLines([]))}><Icon name="trash" />Clear</button>
           </div>
           <div ref={logRef} role="log" aria-label="Server log" className="srv-log mono" onScroll={onLogScroll}>
             {lines.filter((l) => l.text.toLowerCase().includes(find.trim().toLowerCase()))
-              .map((l, i) => <div key={i}><span className="lbl">{clock(l.at)}</span> {l.text}</div>)}
+              .map((l, i) => <div key={i}><span className="srv-at">{clock(l.at)}</span> {l.text}</div>)}
           </div>
           <div className="srv-log-bar">
-            <span className="srv-log-find">
-              <span style={{ position: "absolute", left: 8, top: 7, color: "var(--muted)" }}><Icon name="search" /></span>
-              <input className="fld" type="search" aria-label="Search the log" placeholder="Search" value={find}
-                onChange={(e) => setFind(e.target.value)} style={{ paddingLeft: 30 }} />
-            </span>
-            <label className="srv-auto">
-              Auto-scroll
-              <button type="button" role="switch" aria-checked={auto} aria-label="Auto-scroll" className="switch" onClick={toggleAuto}><span /></button>
-            </label>
+            <SearchField label="Search the log" value={find} onChange={setFind} />
+            <Switch label="Auto-scroll" on={auto} onChange={toggleAuto} />
           </div>
         </section>
-        <Splitter label="Resize server panel" axis="x" sign={-1} value={sideW} min={280} max={700} onChange={setSideW} />
-        <aside className="srv-side" aria-label="Server" style={{ width: sideW }}>
+        <Splitter label="Resize server panel" axis="x" sign={-1} value={sideW} min={320} max={700} onChange={setSideW} />
+        <aside className="card srv-side" aria-label="Server" style={{ width: sideW }}>
           <div className="srv-top">
-            <span role="status" className="srv-state" data-running>
-              <span className="srv-icon" style={{ color: "var(--ok)" }}><Icon name="running" size={16} /></span>
-              Running
-            </span>
+            <div className="srv-state">
+              <h2 className="h2">Server</h2>
+              <Status is="running" live />
+              <button type="button" className="btn danger" disabled={busy} onClick={() => (others.length ? setAsking(true) : void stop())}><Icon name="stop" />Stop</button>
+            </div>
             <div>
-              <label className="ilb" htmlFor="srv-port">Server address</label>
-              {/* One field for the websocket and the website: same host and port (Jakub, 17 Dec 20:23). */}
-              <span className="fld fld-mask mono" data-disabled>
-                  <span className="fld-pre">{status.here}:</span>
-                  <input id="srv-port" aria-label="Port" value={status.port} disabled readOnly />
-              </span>
+              <span className="ilb">Websocket address</span>
+              <CopyValue label="Websocket address" copyLabel="websocket address" text={address} clipboard={clipboard} note={said} said="Address copied" />
             </div>
-            <div className="srv-copies">
-              <button type="button" className="btn" onClick={() => void copy(address, "Address copied")}><Icon name="copy" size={14} />Copy websocket address</button>
-              <button type="button" className="btn" disabled={!status.web} onClick={() => void copy(webAddress, "Address copied")}><Icon name="copy" size={14} />Copy website address</button>
-            </div>
-            <button type="button" className="btn danger srv-go" disabled={busy} onClick={() => (others.length ? setAsking(true) : void stop())}>
-              <Icon name="close" size={14} />Stop</button>
+            {status.web && (
+              <div>
+                <span className="ilb">Website address</span>
+                <CopyValue label="Website address" copyLabel="website address" text={webAddress} clipboard={clipboard} note={said} said="Address copied" />
+              </div>
+            )}
           </div>
-          <div className="phd"><span>Connected</span><span className="count mono">{people.length}</span></div>
+          <div className="phd people-h"><h2>Connected</h2><span className="count">{people.length}</span></div>
           <div role="table" aria-label="Connected">
             <div role="row" className="th" style={PEOPLE_COLS}>
-              <span role="columnheader">Name</span><span role="columnheader" className="c-mid">Connected for</span><span role="columnheader" className="c-mid" /><span role="columnheader" />
+              <span role="columnheader">Name</span><span role="columnheader" className="c-mid">Connected for</span><span role="columnheader" /><span role="columnheader" />
             </div>
             {people.map((p) => (
-              <div key={p.id} role="row" className="person srv-person" style={PEOPLE_COLS}>
-                <span role="cell" className="srv-name">
-                <DeviceIcon device={p.device} />
-                <span className="srv-who">
-                  <span style={{ fontWeight: 500, color: "var(--text)" }}>{personName(p)}</span>
-                  <span className="lbl mono">{p.address}</span>
+              <div key={p.id} role="row" className="tr" style={PEOPLE_COLS}>
+                <span role="cell" className="cell-name">
+                  <DeviceIcon device={p.device} />
+                  <span className="col">
+                    <span className="b cut">{personName(p)}</span>
+                    <span className="count">{p.address}</span>
+                  </span>
                 </span>
-                </span>
-                <span role="cell" className="lbl mono c-mid">{since(p.since, now)}</span>
-                <span role="cell" className="srv-end c-mid">
-                  <span className="person-dot" title={p.role === "connecting" ? "Connecting" : "Connected"}
-                    style={p.role === "connecting" ? { background: "var(--warn)" } : { background: "var(--ok)" }} />
-                </span>
-                <span role="cell" className="srv-end">
+                <span role="cell" className="mono c-mid">{since(p.since, now)}</span>
+                <span role="cell" className="row"><Status is={p.role === "connecting" ? "connecting" : "connected"} iconOnly /></span>
+                <span role="cell" className="row">
                   {/* The host is you: disconnecting would end your own party. */}
                   {p.role !== "host" && <button type="button" className="tp" aria-label={`More for ${p.name || p.address}`} title="More"
-                    style={{ width: 26, height: 26 }} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ id: p.id, x: r.right - 200, y: r.bottom + 4 }); }}>
-                    <Icon name="more" size={14} /></button>}
+                    onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ id: p.id, x: r.right - 210, y: r.bottom + 4 }); }}>
+                    <Icon name="more" /></button>}
                 </span>
               </div>
             ))}
           </div>
           {menu && <Menu label="Person" at={menu} onClose={() => setMenu(null)}
-            items={[{ label: "Disconnect", icon: "close", danger: true, onSelect: () => void server.disconnect(menu.id).then(refresh) }]} />}
+            items={[{ label: "Disconnect", icon: "person-remove", danger: true, onSelect: () => void server.disconnect(menu.id).then(refresh) }]} />}
         </aside>
       </div>
       {asking && others.length > 0 && (
-        <ConfirmDialog title="Stop the server?" yes="Stop the server" no="Cancel"
+        <ConfirmDialog kind="warn" title="Stop the server?" yes="Stop the server" no="Cancel"
           onYes={() => { setAsking(false); void stop(); }} onNo={() => setAsking(false)}>
-          <p style={{ margin: 0 }}>These people will be disconnected:</p>
-          <ul className="dialog-list">{others.map((n) => <li key={n}>{n}</li>)}</ul>
+          These people will be disconnected: {peopleList(others)}
         </ConfirmDialog>
       )}
-      <footer className="footer">
-        <div role="status" className="footer-status"><Notices items={[...errorItems(noteBad ? note : ""), !noteBad && note]} /></div>
-      </footer>
+      <StatusBar messages={[...errors(noteBad ? note : ""), !noteBad && message("ok", note)]} />
     </div>
   );
 }

@@ -1,5 +1,5 @@
-/* Design tokens from the Let's dub it! design canvas, Brand artboard.
-   Change values here only when the sheet changes. */
+/* Design tokens from the redesign canvas (DUB-81), Colours artboard. Change values here only when the sheet changes.
+   theme/theme.ts knows the same colours, to work out the rest from the ones picked in Settings. */
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 
@@ -9,40 +9,33 @@
   --font-sans: "Geist Variable", Geist, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
 
-  --bg: light-dark(#F4F5F7, #141518);
-  --surface: light-dark(#FFFFFF, #1C1D21);
-  --sunken: light-dark(#ECEEF1, #17181B);
-  --raised: light-dark(#F9FAFB, #232429);
-  --line: light-dark(#DDE0E5, #2F3137);
-  --line-soft: light-dark(#EBEDF0, #26282D);
-  --line-strong: light-dark(#C3C8D0, #454850);
-  --line-dim: light-dark(#9AA1AC, #5F636C);
-  --text: light-dark(#16181D, #ECEDEF);
-  --text-2: light-dark(#2F333A, #D2D5DA);
-  --muted: light-dark(#5C6370, #A2A8B3);
-  --primary: light-dark(#1F6FEB, #5B9BFF);
-  --on-primary: light-dark(#FFFFFF, #ECEDEF); /* the theme's light text in dark mode (Jakub, 17 Dec 03:51) */
-  --primary-tint: light-dark(#E6EFFD, #1B2A44);
-  --focus: light-dark(#1F6FEB, #8AB8FF);
-  --link-hover: light-dark(#1554B8, #8AB8FF);
-  --warn: light-dark(#8A5300, #FFC861);
-  --warn-bg: light-dark(#FFF4E0, #2E2310);
-  --warn-line: light-dark(#EFCB86, #6B5320);
-  --ok: light-dark(#0E8A5F, #4ADE9B);
-  --on-ok: light-dark(#FFFFFF, #0B2A1C);
-  --ok-bg: light-dark(#DDF4EA, #173A2A);
-  --ok-line: light-dark(#9ED7BC, #2F6B4E);
-  --rec: light-dark(#E5303F, #FF5A66);
-  --rec-text: light-dark(#C21F2E, #FF8A93);
-  --rec-bg: light-dark(#FDE8EA, #3A1820);
-  --rec-line: light-dark(#F2B3BA, #6A2A33);
-  --ink-violet: light-dark(#7C4DDB, #A98BFF);
-  --ink-pink: light-dark(#D63384, #F57BBE);
-  --ink-teal: light-dark(#0F9D8A, #4FD6BE);
-  --ink-orange: light-dark(#D9661A, #FFA36B);
-  --ink-grey: light-dark(#7D8592, #9AA1AC);
-  --thumb-1: light-dark(#D5D9E0, #2F3137);
-  --thumb-2: light-dark(#E1DDD8, #35322F);
+  --bg: light-dark(#F5F6FB, #0F1118);
+  --side: light-dark(#FFFFFF, #12141D);
+  --card: light-dark(#FFFFFF, #171A25);
+  --raised: light-dark(#ECEEF6, #212535);
+  --field: light-dark(#FFFFFF, #0B0D13);
+  --line: light-dark(#DFE2ED, #272B3B);
+  --strong: light-dark(#B9BFD2, #3D435A);
+  --text: light-dark(#14161F, #F2F4FA);
+  --text2: light-dark(#343949, #C5CAD9);
+  --muted: light-dark(#5B6278, #979EB4);
+  --accent: light-dark(#5454E0, #5B5BEA);
+  --on-accent: light-dark(#FFFFFF, #FFFFFF);
+  --link: light-dark(#4747D1, #9A9EFF);
+  --tint: light-dark(#E3E4FD, #262A5C);
+  --ok: light-dark(#0A7A54, #4AD6A0);
+  --ok-bg: light-dark(#DDF5EA, #14322A);
+  --warn: light-dark(#855700, #F5C451);
+  --warn-bg: light-dark(#FFF2D6, #352B14);
+  --err: light-dark(#BF2436, #FF7D88);
+  --err-bg: light-dark(#FDE7EA, #3D1B24);
+  --err-fill: light-dark(#C92B3E, #D12F42);
+  --violet: light-dark(#7044D6, #A98BFF);
+  --pink: light-dark(#BF2675, #F57BBE);
+  --teal: light-dark(#0B7A6B, #4FD6BE);
+  --orange: light-dark(#B34D0E, #FFA36B);
+  --grey: light-dark(#5B6278, #979EB4);
+  --shadow: 0 16px 40px light-dark(rgba(30, 34, 60, .18), rgba(0, 0, 0, .5));
 }
 
 body {
@@ -52,6 +45,6 @@ body {
 }
 
 :focus-visible {
-  outline: 3px solid var(--focus);
+  outline: 2px solid var(--link);
   outline-offset: 2px;
 }

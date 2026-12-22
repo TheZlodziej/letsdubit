@@ -1,5 +1,6 @@
 // H5 Session (DUB-12): everyone's progress while recording; the host records their own characters from here.
 import type { LobbyView, Script } from "../../ports";
+import { StatusBar } from "../../components/StatusBar";
 import { Icon } from "../../components/Icon";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useState } from "react";
@@ -36,14 +37,13 @@ export function SessionScreen({ view, script, hostName, onRecord, onEnd }: Props
   return (
     <>
       <ProgressTable rows={rows} />
-      <footer className="footer">
-        <div role="status" className="footer-status"><ProgressKept rows={rows} /></div>
+      <StatusBar lead={<ProgressKept rows={rows} />}>
         {/* One button for all the host's characters (Jakub, 18 Dec 01:01). */}
-        {script?.characters.some((c) => partOf(c.id).kind === "host") && <button type="button" className="btn" onClick={onRecord}><Icon name="mic" size={14} />Record your lines</button>}
+        {script?.characters.some((c) => partOf(c.id).kind === "host") && <button type="button" className="btn" onClick={onRecord}><Icon name="mic" />Record your lines</button>}
         <button type="button" className="btn pri" disabled={!onEnd} onClick={end}>End recording</button>
-      </footer>
+      </StatusBar>
       {asking && (
-        <ConfirmDialog title="End recording?" yes="End recording" no="Keep recording" onYes={() => { setAsking(false); onEnd?.(); }} onNo={() => setAsking(false)}>
+        <ConfirmDialog kind="ask" title="End recording?" yes="End recording" no="Keep recording" onYes={() => { setAsking(false); onEnd?.(); }} onNo={() => setAsking(false)}>
           {left === 1 ? "1 line has no take yet. It keeps the original voice." : `${left} lines have no take yet. They keep the original voice.`}
         </ConfirmDialog>
       )}

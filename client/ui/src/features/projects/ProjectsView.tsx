@@ -3,7 +3,11 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { NameDialog } from "../../components/NameDialog";
-import { Notices, SavedTo, errorItems } from "../../components/Notices";
+import { Empty } from "../../components/Empty";
+import { SearchField } from "../../components/Field";
+import { Glow } from "../../components/Glow";
+import { Status } from "../../components/Status";
+import { SavedTo, StatusBar, message } from "../../components/StatusBar";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { ClipboardPort, PickerPort, Project, ProjectsPort, SpeechPort, VoicesStep } from "../../ports";
 import { stepName } from "../speech/steps";
@@ -15,7 +19,7 @@ import { NewProjectDialog } from "./NewProjectDialog";
 const NAME_WIDTH = "letsdubit.projects.nameWidth";
 const NAME_MIN = 160, NAME_MAX = 900;
 const savedName = () => { const n = Number(localStorage.getItem(NAME_WIDTH)); return n >= NAME_MIN && n <= NAME_MAX ? n : null; };
-export const cols = (name: number | null) => ({ gridTemplateColumns: `${name ? `minmax(160px, ${name}px)` : "minmax(160px, 2.4fr)"} 80px 48px 64px 72px 128px ${name ? "minmax(102px, 1fr)" : "102px"}`, columnGap: 12 });
+export const cols = (name: number | null) => ({ gridTemplateColumns: `${name ? `minmax(160px, ${name}px)` : "minmax(160px, 1fr)"} 76px 44px 60px 68px 136px ${name ? "minmax(92px, 1fr)" : "92px"}`, columnGap: 16 });
 export const COLS = cols(null);
 // Size and the full date (DUB-51) fit the 960 px window: the fixed columns are as narrow as what they hold.
 // Numbers sit right, words left, the length in the middle (Jakub, 17 Dec 15:11).
@@ -68,9 +72,9 @@ function menuItems(p: Project, a: ProjectActions, stopping = false, making = fal
     ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p) }] : []),
     { label: "Rename", icon: "rename", onSelect: () => a.rename(p), disabled: copying },
     ...(ready ? [{ label: "Host party", icon: "users" as const, onSelect: () => a.host(p) }] : []),
-    ...(p.state === "unfinished" ? [{ label: "Try again", icon: "redo" as const, onSelect: () => a.retry(p) }] : []),
-    ...(busy(p) ? [{ label: stopping ? "Stopping…" : "Stop", icon: "close" as const, onSelect: () => a.stop(p), disabled: stopping }] : []),
-    ...(ready && a.exportFile ? [{ label: "Export project", icon: "upload" as const, onSelect: () => a.exportFile!(p) }] : []),
+    ...(p.state === "unfinished" ? [{ label: "Try again", icon: "retry" as const, onSelect: () => a.retry(p) }] : []),
+    ...(busy(p) ? [{ label: stopping ? "Stopping…" : "Stop", icon: "stop" as const, onSelect: () => a.stop(p), disabled: stopping }] : []),
+    ...(ready && a.exportFile ? [{ label: "Export project", icon: "export" as const, onSelect: () => a.exportFile!(p) }] : []),
     { label: "Reveal in File Explorer", icon: "folder", onSelect: () => a.reveal(p) },
     { label: "Delete", icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
   ];
@@ -192,40 +196,30 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
     .sort((a, b) => b.editedMs - a.editedMs);
   return (
     <>
-      <h1 className="phd">Projects</h1>
-      <div className="toolbar">
-        <div style={{ position: "relative", width: 260 }}>
-          <span style={{ position: "absolute", left: 8, top: 7, color: "var(--muted)" }}><Icon name="search" /></span>
-          <input className="fld" type="search" aria-label="Search projects" placeholder="Search" style={{ paddingLeft: 30 }}
-            value={query} onChange={(e) => setQuery(e.target.value)} disabled={!rows?.length} />
-        </div>
-        <span style={{ flex: 1 }} />
-        {importFile && <button type="button" className="btn" disabled={!!working} onClick={importFile}><Icon name="download" />Import project</button>}
+      <Glow />
+      <div className="head">
+        <h1 className="h1">Projects</h1>
+        {importFile && <button type="button" className="btn" disabled={!!working} onClick={importFile}><Icon name="import" />Import project</button>}
         <button type="button" className="btn pri" disabled={!projects || !picker} onClick={() => setAdding(true)}><Icon name="plus" />New project</button>
       </div>
-      <div className="th" style={grid}>
-        <span style={{ position: "relative" }}>Name<NameResize value={nameWidth} onChange={setNameWidth} /></span>
-        <span className="c-num">Characters</span><span className="c-num">Lines</span><span className="c-mid">Length</span><span className="c-num">Size</span><span className="c-mid">Edited</span><span />
-      </div>
-      <div style={{ flex: 1, overflow: "auto" }}>
-        {rows !== null && rows.length === 0 && (
-          <div className="empty">
-            <strong>No projects yet</strong>
-            <span>A project is one video your party dubs together. Press New project to start one.</span>
+      <div className="under-head"><SearchField label="Search projects" value={query} onChange={setQuery} disabled={!rows?.length} /></div>
+      <div className="scroll">
+        <div className="card table">
+          <div className="th" style={grid}>
+            <span style={{ position: "relative" }}>Name<NameResize value={nameWidth} onChange={setNameWidth} /></span>
+            <span className="c-num">Characters</span><span className="c-num">Lines</span><span className="c-mid">Length</span><span className="c-num">Size</span><span className="c-mid">Edited</span><span />
           </div>
-        )}
+          {rows !== null && rows.length === 0 && (
+            <Empty icon="projects" title="No projects yet">A project is one video your party dubs together. Press New project to start one.</Empty>
+          )}
         {shown.map((p) => (
           <Row key={p.id} p={p} a={actions} projects={projects} stopping={stopping.includes(p.id)} grid={grid} voicing={voicing[p.id] ?? null}
             onMenu={(x, y) => setMenu({ p, x, y })} />
         ))}
+        </div>
       </div>
-      {(status || working || saved) && (
-        <footer className="footer">
-          <div role="status" className="footer-status">
-            <Notices items={working ? [working] : [saved && <SavedTo saved={saved} show={projects?.showFile && ((f) => projects.showFile!(f))} />, ...(statusBad ? errorItems(status) : [status])]} />
-          </div>
-        </footer>
-      )}
+      <StatusBar messages={working ? [message("work", working)]
+        : [saved !== null && message("ok", <SavedTo saved={saved} show={projects?.showFile && ((f) => projects.showFile!(f))} />), message(statusBad ? "err" : "ok", status)]} />
       {menu && <Menu label={`${menu.p.name} actions`} at={menu} items={menuItems(menu.p, actions, stopping.includes(menu.p.id), menu.p.state === "ready" && !!voicing[menu.p.id])} onClose={() => setMenu(null)} />}
       {adding && picker && projects && (
         <NewProjectDialog picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined}
@@ -238,13 +232,13 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
           save={async (name) => { put(await projects.rename(renaming.id, name)); }} />
       )}
       {asking[0] && (
-        <ConfirmDialog title={`${asking[0].name} is already in Projects`} yes="Import again" no="Cancel"
+        <ConfirmDialog kind="ask" title={`${asking[0].name} is already in Projects`} yes="Import again" no="Cancel"
           onYes={() => answerAsking(true)} onNo={() => answerAsking(false)}>
           Importing it again adds another copy. The one in Projects stays as it is.
         </ConfirmDialog>
       )}
       {removing && (
-        <ConfirmDialog title={`Delete ${removing.name}?`} yes="Delete project" no="Cancel"
+        <ConfirmDialog kind="delete" title={`Delete ${removing.name}?`} yes="Delete project" no="Cancel"
           onYes={() => void remove(removing)} onNo={() => setRemoving(null)}>
           This deletes the project's folder with its copy of the video. The video you picked stays where it is.
         </ConfirmDialog>
@@ -267,7 +261,7 @@ function Thumb({ p, projects }: { p: Project; projects?: ProjectsPort }) {
   return (
     <span className="thumb-box" data-loading={busy(p) || undefined}>
       {src ? <img className="thumb" src={src} alt="" onError={() => setSrc(null)} /> : <span className="thumb" />}
-      {busy(p) && <span className="thumb-spin" aria-hidden />}
+      {busy(p) && <span className="thumb-spin"><Icon name="working" /></span>}
     </span>
   );
 }
@@ -278,45 +272,44 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS, voicing = 
   const making = p.state === "ready" && voicing !== null;
   const work = stopping ? "Stopping…" : p.state === "downloading" ? "Downloading from YouTube…" : p.state === "copying" ? "Copying files…" : p.state === "finding" ? stepName(p.step)
     : making ? stepName(voicing.step) : null;
-  const note = work ? [work, "var(--muted)"]
-    : p.state === "unreadable" ? ["Can't read this video", "var(--rec-text)"]
-    : p.state === "ready" && p.error ? [p.error, "var(--rec-text)"]
-    : p.state === "unfinished" ? [p.error || "Unfinished: try again", "var(--warn)"] : null;
+  const bad = p.state === "unreadable" ? { is: "failed" as const, text: "Can't read this video" }
+    : p.state === "ready" && p.error ? { is: "failed" as const, text: p.error }
+    : p.state === "unfinished" ? { is: "unfinished" as const, text: p.error || undefined } : null;
   const copying = busy(p) || making;
   const percent = making ? voicing.percent : p.percent ?? 0;
   return (
     <div className="tr" style={grid} data-project={p.id}
       onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
       onDoubleClick={(e) => { if (p.state === "ready" && !(e.target as HTMLElement).closest("button")) a.edit(p); }}>
-      <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+      <span className="cell-name">
         <Thumb p={p} projects={projects} />
-        <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-          <span data-name title={p.name} style={{ fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</span>
-          {note && <span style={{ fontSize: 12, color: note[1] }}>{note[0]}</span>}
+        <span className="col">
+          <span data-name className="b cut" title={p.name}>{p.name}</span>
+          {work ? <span className="lbl cut">{work}</span> : bad && <Status small {...bad} />}
         </span>
       </span>
-      <span className="mono c-num" data-count="characters" style={{ color: "var(--text-2)" }}>{p.characters ?? ""}</span>
-      <span className="mono c-num" data-count="lines" style={{ color: "var(--text-2)" }}>{p.lines ?? ""}</span>
-      <span className="mono c-mid" style={{ color: "var(--text-2)" }}>{length(p.lengthMs)}</span>
-      <span className="mono c-num" data-size style={{ color: "var(--text-2)" }}>{size(p.sizeBytes)}</span>
+      <span className="mono c-num" data-count="characters">{p.characters ?? ""}</span>
+      <span className="mono c-num" data-count="lines">{p.lines ?? ""}</span>
+      <span className="mono c-mid">{length(p.lengthMs)}</span>
+      <span className="mono c-num" data-size>{size(p.sizeBytes)}</span>
       {/* The same colour as the other columns (Jakub, 21 Dec 03:40). */}
-      {!copying && <span className="c-mid" data-edited style={{ color: "var(--text-2)" }}>{dateTime(p.editedMs)}</span>}
+      {!copying && <span className="c-mid" data-edited>{dateTime(p.editedMs)}</span>}
       {/* While it's worked on, the progress takes the Edited column too, so the buttons keep their size (Jakub, 17 Dec 14:57). */}
-      <span style={{ display: "flex", gap: 6, justifyContent: "flex-end", alignItems: "center", gridColumn: copying ? "6 / 8" : undefined }}>
+      <span className="cell-act tight" style={{ gridColumn: copying ? "6 / 8" : undefined }}>
         {p.state === "ready" && (
           <button type="button" className="tp" aria-label={`Edit ${p.name}`} title="Edit" onClick={() => a.edit(p)}><Icon name="edit" /></button>
         )}
         {copying && (
-          <span style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0, color: "var(--primary)" }}>
-            <span className="mono" data-percent style={{ width: 36 }}>{percent}%</span>
-            <progress max={100} value={percent} aria-label={work ?? ""} style={{ flex: 1 }} />
+          <span className="cell-busy">
+            <span className="mono" data-percent>{percent}%</span>
+            <progress max={100} value={percent} aria-label={work ?? ""} />
           </span>
         )}
         {busy(p) && (
-          <button type="button" className="tp" aria-label={`Stop ${p.name}`} title={stopping ? "Stopping…" : "Stop"} disabled={stopping} onClick={() => a.stop(p)}><Icon name="close" /></button>
+          <button type="button" className="tp" aria-label={`Stop ${p.name}`} title={stopping ? "Stopping…" : "Stop"} disabled={stopping} onClick={() => a.stop(p)}><Icon name="stop" /></button>
         )}
         {p.state === "unfinished" && (
-          <button type="button" className="tp" aria-label={`Try again ${p.name}`} title="Try again" onClick={() => a.retry(p)}><Icon name="redo" /></button>
+          <button type="button" className="tp" aria-label={`Try again ${p.name}`} title="Try again" onClick={() => a.retry(p)}><Icon name="retry" /></button>
         )}
         <button type="button" className="tp" aria-label={`Delete ${p.name}`} title={making ? "Delete it once its voices are made" : copying ? "Delete it once its lines are found" : "Delete"}
           disabled={copying} onClick={() => a.remove(p)}><Icon name="trash" /></button>

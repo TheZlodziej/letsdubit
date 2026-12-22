@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Slider } from "../../components/Slider";
 import { Icon } from "../../components/Icon";
 import { usePlayhead, type Playhead } from "../../components/playhead";
 import { Menu, type MenuItem } from "../../components/Menu";
 import type { Character, Line, OriginalVoice, Script } from "../../ports";
 import { clock, moveLine, setIn, setOut, snap, updateLine } from "./script";
 
-const LABEL = 140;
+const LABEL = 180;
 const PAD = 12;
 const LANE = 32;
 const ZOOM = { min: 4, max: 400 };
@@ -127,7 +128,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   const tracks = useMemo(() => voiceTracks(voices, script.lines, lengthMs), [voices, script.lines, lengthMs]);
   const lanes: Lane[] = [
     ...script.characters.map((c) => ({ id: c.id, name: c.name, colour: c.colour })),
-    { id: null, name: "Unassigned", colour: "var(--ink-grey)" },
+    { id: null, name: "Unassigned", colour: "var(--grey)" },
   ];
 
   // Ctrl + wheel zooms around the pointer (a native listener, so the page doesn't zoom instead).
@@ -254,7 +255,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   const cutItems = (ms: number): MenuItem[] => {
     if (!act.cutOut) return [];
     const items: MenuItem[] = [];
-    if (range && range[0] <= ms && ms <= range[1]) items.push({ label: `Delete ${clock(range[0])} to ${clock(range[1])}`, icon: "delete-middle", onSelect: () => cutRange() });
+    if (range && range[0] <= ms && ms <= range[1]) items.push({ label: `Delete ${clock(range[0])} to ${clock(range[1])}`, icon: "delete-part", onSelect: () => cutRange() });
     const inCut = cuts.findIndex(([a, b]) => a <= ms && ms <= b);
     if (inCut >= 0) items.push({ label: "Undo delete", icon: "undo", onSelect: () => act.keepPart?.(inCut) });
     return items;
@@ -286,7 +287,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
       x: e.clientX, y: e.clientY, label: "Timeline actions", items: [
         ...cutItems(ms),
         { label: `Add line here${lane.id ? ` for ${lane.name}` : ""}`, icon: "plus", onSelect: () => act.addAt(lane.id, ms), disabled: lengthMs < 200 },
-        ...(movable(ms) ? [{ label: "Move playhead here", icon: "pin" as const, onSelect: () => act.seek(ms) }] : []),
+        ...(movable(ms) ? [{ label: "Move playhead here", icon: "playhead" as const, onSelect: () => act.seek(ms) }] : []),
       ],
     });
   };
@@ -296,7 +297,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     setMenu({
       x: at?.x ?? r.left, y: at?.y ?? r.bottom + 4, label: `Actions for ${c.name}`, items: [
         { label: "Rename", icon: "rename", onSelect: () => act.renameCharacter(c) },
-        { label: "Change colour", icon: "palette", onSelect: () => act.pickColour(c) },
+        { label: "Change colour", icon: "colour", onSelect: () => act.pickColour(c) },
         ...mergeItem(script, c, tickedCharacters.length, act.mergeSelectedCharacters, act.mergeCharacter),
       ],
     });
@@ -333,7 +334,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     setMenu({
       x: e.clientX, y: e.clientY, label: "Timeline actions", items: [
         ...cutItems(ms),
-        ...(movable(ms) ? [{ label: "Move playhead here", icon: "pin" as const, onSelect: () => act.seek(ms) }] : []),
+        ...(movable(ms) ? [{ label: "Move playhead here", icon: "playhead" as const, onSelect: () => act.seek(ms) }] : []),
       ],
     });
   };
@@ -345,11 +346,11 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     const inCut = cuts.findIndex(([a, b]) => a <= ms && ms <= b);
     const items: MenuItem[] = [];
     if (inCut >= 0) items.push({ label: "Undo delete", icon: "undo", onSelect: () => act.keepPart?.(inCut) });
-    if (range) items.push({ label: `Delete ${clock(range[0])} to ${clock(range[1])}`, icon: "delete-middle", onSelect: cutRange });
+    if (range) items.push({ label: `Delete ${clock(range[0])} to ${clock(range[1])}`, icon: "delete-part", onSelect: cutRange });
     items.push(
       { label: "Delete from the start to here", icon: "delete-start", onSelect: () => act.cutOut?.([0, ms]), disabled: ms < 1000 },
       { label: "Delete from here to the end", icon: "delete-end", onSelect: () => act.cutOut?.([ms, lengthMs]), disabled: lengthMs - ms < 1000 },
-      ...(movable(ms) ? [{ label: "Move playhead here", icon: "pin" as const, onSelect: () => act.seek(ms) }] : []),
+      ...(movable(ms) ? [{ label: "Move playhead here", icon: "playhead" as const, onSelect: () => act.seek(ms) }] : []),
     );
     setMenu({ x: e.clientX, y: e.clientY, label: "Video", items });
   };
@@ -360,28 +361,28 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   return (
     <section aria-label="Timeline" className="timeline">
       <div className="tl-bar">
-        <span style={{ fontWeight: 500 }}>Timeline</span>
+        <h2 className="h2">Timeline</h2>
         {act.cutOut && pickedCut !== null && cuts[pickedCut] && (
-          <button type="button" className="tb" onClick={bringBack} style={{ marginLeft: 12 }} title="Don't cut this part out (Delete)"
+          <button type="button" className="tb" onClick={bringBack} title="Don't cut this part out (Delete)"
             aria-label={`Undo delete ${clock(cuts[pickedCut][0])}–${clock(cuts[pickedCut][1])}`}>
             <Icon name="undo" />{`Undo delete ${clock(cuts[pickedCut][0])}–${clock(cuts[pickedCut][1])}`}
           </button>
         )}
         {act.cutOut && pickedCut === null && (
-          <button type="button" className="tb" disabled={!range} onClick={cutRange} style={{ marginLeft: 12 }}
+          <button type="button" className="tb" disabled={!range} onClick={cutRange}
             title={range ? "Mark this part to delete from the video when you save (Delete key)" : "Drag across the Original track to pick a part of the video"}>
-            <Icon name="delete-middle" />{range ? `Delete ${clock(range[0])}–${clock(range[1])}` : "Delete"}
+            <Icon name="delete-part" />{range ? `Delete ${clock(range[0])}–${clock(range[1])}` : "Delete"}
           </button>
         )}
-        <span style={{ flex: 1 }} />
-        <label className="lbl" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <span className="grow" />
+        <label className="check">
           <input type="checkbox" checked={snapOn} onChange={(e) => setSnapOn(e.target.checked)} />Snap
         </label>
-        <label className="lbl" style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: 8 }} title="Scroll the timeline with the playhead while the video plays">
+        <label className="check" title="Scroll the timeline with the playhead while the video plays">
           <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />Follow playhead
         </label>
-        <label className="lbl" htmlFor="tl-zoom" style={{ marginLeft: 8 }}>Zoom</label>
-        <input id="tl-zoom" type="range" min={ZOOM.min} max={ZOOM.max} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ width: 120 }}
+        <label htmlFor="tl-zoom">Zoom</label>
+        <Slider id="tl-zoom" min={ZOOM.min} max={ZOOM.max} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ width: 120, marginLeft: -8 }}
           title="Zoom (Ctrl + wheel on the timeline)" />
       </div>
       <div className="tl-scroll" ref={scroller} tabIndex={0} aria-label="Timeline tracks" onScroll={(e) => { setView({ left: e.currentTarget.scrollLeft, width: e.currentTarget.clientWidth }); if (drag.current) moveRef.current(drag.current.last); }}>
@@ -400,7 +401,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
             </div>
           </div>
           <div className="tl-lane" data-lane="Original">
-            <span className="tl-label" style={{ color: "var(--muted)", fontWeight: 400 }}>Original</span>
+            <span className="tl-label" style={{ color: "var(--muted)" }}>Original</span>
             <div data-original style={{ position: "relative", width, cursor: act.cutOut ? "text" : undefined, touchAction: "none" }}
               title={act.cutOut ? "Drag to pick a part of the video to delete" : undefined}
               onPointerDown={(e) => {
@@ -429,23 +430,23 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
             const c = script.characters.find((x) => x.id === lane.id);
             return (
               <div key={lane.id ?? "none"} className="tl-lane" data-lane={lane.name} data-lane-at={li}>
-                <span className="tl-label" style={{ boxShadow: `inset 3px 0 0 ${lane.colour}`, color: lane.colour }}
+                <span className="tl-label who" style={{ ["--who" as string]: lane.colour }}
                   onContextMenu={c ? (e) => { e.preventDefault(); characterMenu(e, c, { x: e.clientX, y: e.clientY }); } : undefined}>
-                  <span className="ed-cut" style={{ flex: 1, paddingRight: 0 }}>{lane.name}</span>
+                  {c && <span aria-hidden="true" className="menu-swatch" style={{ background: lane.colour }} />}<span className="b cut grow">{lane.name}</span>
                   {c && onSolo && (
-                    <button type="button" className="tb tl-hear" aria-pressed={solo.includes(c.id)} disabled={!onSolo.can}
+                    <button type="button" className="tp tl-hear" aria-pressed={solo.includes(c.id)} disabled={!onSolo.can}
                       aria-label={`Solo ${c.name}`} title={onSolo.can ? `Solo ${c.name}: hear only the soloed characters` : "Download the voice split files in Settings to solo a character"}
                       onClick={() => onSolo.toggle(c)}>
-                      <Icon name="headphones" />
+                      <Icon name="solo" />
                     </button>
                   )}
                   {c && (
-                    <button type="button" className="tb tl-more" aria-haspopup="menu" aria-label={`Actions for ${c.name}`} onClick={(e) => characterMenu(e, c)}>
+                    <button type="button" className="tp tl-more" aria-haspopup="menu" aria-label={`Actions for ${c.name}`} onClick={(e) => characterMenu(e, c)}>
                       <Icon name="more" />
                     </button>
                   )}
                 </span>
-                <div data-track style={{ position: "relative", width, height: 24 }}
+                <div data-track style={{ position: "relative", width, height: 26 }}
                   onClick={(e) => seekOutside(msAt(e.clientX, e.currentTarget))}
                   onDoubleClick={(e) => act.addAt(lane.id, msAt(e.clientX, e.currentTarget))}
                   onContextMenu={(e) => laneMenu(e, lane)}>

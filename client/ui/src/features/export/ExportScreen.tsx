@@ -1,9 +1,13 @@
 // H6 Export (DUB-13): what to include, how loud the original voices stay, where it goes.
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { Notices, SavedTo } from "../../components/Notices";
+import { Field, FieldButton } from "../../components/Field";
+import { Icon } from "../../components/Icon";
+import { Slider } from "../../components/Slider";
+import { SavedTo, StatusBar, errors, message } from "../../components/StatusBar";
+import { useNotify } from "../notifications/NotifyContext";
 import { VideoPlayer } from "../../components/VideoPlayer";
 import { CastTakes } from "../../components/CastTakes";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ExportInfo, ExportPort, ExportStep, PickerPort, Role } from "../../ports";
 
 /** "812 MB", "28 KB", "1.2 GB" (1024-based, like the file manager). */
@@ -55,9 +59,11 @@ interface Props {
   /** During a party: players can save the project (DUB-55), and the host's switch for it. */
   projectOffered?: boolean;
   offerProject?: (on: boolean) => Promise<void>;
+  /** Watches an export in Library, from its notification. */
+  onWatch?: (folder: string) => void;
 }
 
-export function ExportScreen({ project, exporter, picker, sharing = false, onLobby, endsGame = false, cast, projectOffered = false, offerProject }: Props) {
+export function ExportScreen({ project, exporter, picker, sharing = false, onLobby, endsGame = false, cast, projectOffered = false, offerProject, onWatch }: Props) {
   const [info, setInfo] = useState<ExportInfo | null>(null);
   const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: true, voices: true, original: true });
   // One slider: 0 to 40 dB down, and the far right mutes them (Jakub, 18 Dec 03:56).
@@ -102,6 +108,10 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
     const f = await picker?.folder("Export folder", folder);
     if (f) setFolder(f);
   };
+  // An export goes on when you open another screen: a notification says how it ended.
+  const notify = useNotify();
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   const go = async (replace?: string) => {
     setError(""); setSaved(null); setSent(false); setPreview(null); setPercent(0); setStep(null);
     try {
@@ -110,11 +120,14 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
       setSaved(made);
       setSavedIn(folder);
       setSent(sharing);
+      notify({ kind: "ok", title: "Exported", text: info?.project, key: `export ${project}`, action: onWatch && on.video ? { label: "Play", run: () => onWatch(made) } : undefined }, here.current);
       // A new address each export, or the webview plays what it kept of the last one (Jakub, 17 Dec 23:54).
       const url = on.video ? (await exporter.preview?.(made)) ?? null : null;
       setPreview(url && `${url}${url.includes("?") ? "&" : "?"}v=${Date.now()}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const why = e instanceof Error ? e.message : String(e);
+      setError(why);
+      notify({ kind: "err", title: "Couldn’t export", text: why, key: `export ${project}`, to: "result" }, here.current);
     } finally {
       setPercent(null);
       setStep(null);
@@ -124,77 +137,78 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
   return (
     <>
       {/* The dubbed video on the left, the settings and the files on the right (Jakub, 17 Dec 22:14). */}
-      <div className="export-grid">
-        <main className="main export-stage">
-          {preview
-            ? <VideoPlayer src={preview} />
-            : <p className="lbl" style={{ color: "#C9CED6" }}>{busy ? doing : "Not exported yet"}</p>}
+      <div className="panes">
+        <main className="card export-stage" aria-label="Dubbed video">
+          {preview ? <VideoPlayer src={preview} /> : <p>{busy ? doing : "Not exported yet"}</p>}
         </main>
-        <aside className="export-side">
-          <div className="phd"><span>Include</span></div>
-          {PARTS.map(([k, name]) => (
-            <label key={k} className="export-row">
-              <input type="checkbox" checked={on[k]} disabled={busy} onChange={(e) => setOn({ ...on, [k]: e.target.checked })} />
-              <span>{name}</span>
-              <span className="mono lbl" style={{ textAlign: "right" }}>{info ? size(info.sizes[k]) : ""}</span>
-            </label>
-          ))}
+        <aside className="card export-side" aria-label="Export">
+          <section className="part">
+            <h2 className="h2">Include</h2>
+            {PARTS.map(([k, name]) => (
+              <label key={k} className="part-row">
+                <input type="checkbox" checked={on[k]} disabled={busy} onChange={(e) => setOn({ ...on, [k]: e.target.checked })} />
+                <span className="grow">{name}</span>
+                <span className="count">{info ? size(info.sizes[k]) : ""}</span>
+              </label>
+            ))}
+          </section>
           {/* Mix is only the level slider: once the voices are split there's nothing to set, and no Mute per character
-              (Jakub, 20 Dec 23:11: "just remvoe this"; 21 Dec 00:04: "I asked you to remove this"). */}
-          {info && !info.split && <div className="phd" style={{ marginTop: 12 }}><span>Mix</span></div>}
-          {/* Once the voices are split from the music nothing is turned down under the takes (DUB-56). */}
+              (Jakub, 20 Dec 23:11: "just remvoe this"; 21 Dec 00:04: "I asked you to remove this"). Once the voices are
+              split from the music nothing is turned down under the takes (DUB-56). */}
           {info && !info.split && (
-            <div className="export-mix">
-              <label htmlFor="duck">Original voices</label>
-              <input id="duck" type="range" min={0} max={MAX_DUCK + 1} value={duck} disabled={busy} onChange={(e) => setDuck(Number(e.target.value))} />
-              <span className="mono lbl" style={{ textAlign: "right" }}>{mute ? "Muted" : duck === 0 ? "0 dB" : `−${duck} dB`}</span>
-            </div>
+            <section className="part">
+              <h2 className="h2">Mix</h2>
+              <div className="part-row">
+                <label htmlFor="duck">Original voices</label>
+                <Slider id="duck" max={MAX_DUCK + 1} value={duck} disabled={busy} onChange={(e) => setDuck(Number(e.target.value))} />
+                <span className="count duck">{mute ? "Muted" : duck === 0 ? "0 dB" : `−${duck} dB`}</span>
+              </div>
+              <p className="lbl">Download the models in Settings to keep voices that talk over each other apart.</p>
+            </section>
           )}
-          {info && !info.split && <p className="lbl" style={{ margin: 0, padding: "8px 12px" }}>Download the models in Settings to keep voices that talk over each other apart.</p>}
           {/* Nothing of the project leaves the host's computer unless they tick it (Jakub, 20 Dec 14:34). */}
-          {offerProject && <>
-            <div className="phd" style={{ marginTop: 12 }}><span>Players</span></div>
-            <label className="export-row">
-              <input type="checkbox" checked={projectOffered || packing} disabled={packing} onChange={(e) => void offer(e.target.checked)} />
-              <span>Players can save the project</span>
-              <span className="mono lbl" style={{ textAlign: "right" }}>{packing ? "Packing…" : ""}</span>
-            </label>
-          </>}
-          <div className="phd" style={{ marginTop: 12 }}><span>Destination</span></div>
-          <div style={{ display: "flex", gap: 6, padding: "10px 12px" }}>
-            <input className="fld mono" aria-label="Export folder" readOnly value={folder} />
-            {picker && <button type="button" className="btn" disabled={busy} onClick={() => void change()}>Change</button>}
-          </div>
-          <div className="phd" style={{ marginTop: 12 }}><span>Files</span><span className="lbl mono files-total" style={{ fontWeight: 400 }}>{size(total)}</span></div>
+          {offerProject && (
+            <section className="part">
+              <h2 className="h2">Players</h2>
+              <label className="part-row">
+                <input type="checkbox" checked={projectOffered || packing} disabled={packing} onChange={(e) => void offer(e.target.checked)} />
+                <span className="grow">Players can save the project</span>
+                <span className="count">{packing ? "Packing…" : ""}</span>
+              </label>
+            </section>
+          )}
+          <section className="part">
+            <h2 className="h2">Destination</h2>
+            <Field mono lead="folder" aria-label="Export folder" readOnly value={folder} title={folder}
+              actions={picker && <FieldButton label="Change the export folder" text="Change" disabled={busy} onClick={() => void change()} />} />
+          </section>
+          {cast && cast.length > 0 && <CastTakes roles={cast} />}
           {/* Files takes the room the rest leaves and is the only part that scrolls, so ticking boxes doesn't move the panel
               (Jakub, 18 Dec 03:56) and the panel never scrolls (21 Dec 00:18). */}
-          <pre aria-label="Files">{info ? tree(info, on) : ""}</pre>
-          {cast && cast.length > 0 && <CastTakes roles={cast} />}
+          <section className="part part-files">
+            <div className="row"><h2 className="h2 grow">Files</h2><span className="count files-total">{size(total)}</span></div>
+            <pre aria-label="Files">{info ? tree(info, on) : ""}</pre>
+          </section>
         </aside>
       </div>
-      <footer className="footer">
-        {error
-          ? <div role="alert" className="footer-status err">{error}</div>
-          : <div role="status" className="footer-status">
-              <Notices items={[
-                saved && <SavedTo saved={saved} show={(p) => exporter.show(p)} />,
-                saved && sent && <span>Sent to the players</span>,
-                offerProject && projectOffered && <span>Players can save the project</span>,
-                info && info.originalLines > 0 && <span className="notice"><span className="dot" style={{ background: "var(--warn)" }} />{info.originalLines} {info.originalLines === 1 ? "line uses" : "lines use"} the original voice</span>,
-              ]} />
-            </div>}
-        {onLobby && <button type="button" className="btn" disabled={busy} onClick={() => (saved ? onLobby() : setLeaving(true))}>Back to lobby</button>}
+      <StatusBar messages={error ? errors(error) : [
+        saved !== null && message("ok", <SavedTo saved={saved} show={(p) => exporter.show(p)} />),
+        saved !== null && sent && message("ok", "Sent to the players"),
+        offerProject && projectOffered && message("info", "Players can save the project"),
+        info && info.originalLines > 0 && message("warn", `${info.originalLines} ${info.originalLines === 1 ? "line uses" : "lines use"} the original voice`),
+      ]}>
+        {onLobby && <button type="button" className="btn" disabled={busy} onClick={() => (saved ? onLobby() : setLeaving(true))}><Icon name="back" />Back to lobby</button>}
         <button type="button" className="btn pri" disabled={none || busy || !info} title={none ? "Include something first" : undefined} onClick={() => (last ? setAsking(true) : void go())}>
-          {busy ? doing : "Export"}
+          {busy ? doing : <><Icon name="export" />Export</>}
         </button>
-      </footer>
+      </StatusBar>
       {leaving && onLobby && (
-        <ConfirmDialog title="Back to the lobby?" yes="Back to lobby" no="Cancel" onNo={() => setLeaving(false)} onYes={() => { setLeaving(false); onLobby(); }}>
+        <ConfirmDialog kind={endsGame ? "warn" : "ask"} title="Back to the lobby?" yes="Back to lobby" no="Cancel" onNo={() => setLeaving(false)} onYes={() => { setLeaving(false); onLobby(); }}>
           This game isn't exported yet.{endsGame && " Its takes are lost."}
         </ConfirmDialog>
       )}
       {asking && last && (
-        <ConfirmDialog title="Export again?" yes="Export again" no="Cancel" onNo={() => setAsking(false)}
+        <ConfirmDialog kind="ask" title="Export again?" yes="Export again" no="Cancel" onNo={() => setAsking(false)}
           onYes={() => { setAsking(false); void go(last); }}>
           This replaces the previous export.
         </ConfirmDialog>

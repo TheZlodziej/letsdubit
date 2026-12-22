@@ -17,9 +17,9 @@
 }
 
 .wordmark-bubble {
-  fill: var(--primary);
+  fill: var(--accent);
 }
 
 .wordmark-bars {
-  fill: var(--on-primary);
+  fill: var(--on-accent);
 }

@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
+import { Dialog, DialogProgress } from "./Dialog";
 import { stepName } from "../features/speech/steps";
 import type { ProjectsPort, VoicesStep } from "../ports";
 
 /**
  * Covers the screen while the project's voices are made (Jakub, 20 Dec 22:36: "whole screen grayed out ... with %
- * progress and description of whats happening"). No spinner, and laid out like the other dialogs with the percent beside
- * the bar, as in Moving projects (Jakub, 21 Dec 01:05: "We dont need the spinner if it has percentage. remove that and
- * make it more consistent with the rest of the ui"): when a project is opened without them, and when they are made
+ * progress and description of whats happening"). The percent is beside the
+ * bar, as in every progress dialog (Jakub, 21 Dec 01:05): when a project is opened without them, and when they are made
  * again after a Save or a cut (DUB-57). Nothing under it takes clicks or keys (Jakub, 20 Dec 17:49). Shows nothing when there's nothing to do.
  */
 export function MakingVoices({ projects, id, pane = false }: {
@@ -45,15 +45,8 @@ export function MakingVoices({ projects, id, pane = false }: {
   }, [covered, pane]);
   if (!now) return null;
   return (
-    <div className={pane ? "ed-busy" : "overlay"}>
-      <div role="alertdialog" aria-modal={!pane} aria-labelledby="voices-h" aria-describedby="voices-p" className="dialog">
-        <h2 id="voices-h" className="dialog-h">Making the voices</h2>
-        <p id="voices-p" className="dialog-p" style={{ marginBottom: 12 }}>{now.step ? stepName(now.step) : "Saving each voice…"}</p>
-        <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span className="mono lbl" data-percent style={{ width: 40 }}>{now.percent}%</span>
-          <progress max={100} value={now.percent} aria-label="Making the voices" style={{ flex: 1 }} />
-        </span>
-      </div>
-    </div>
+    <Dialog kind="working" role="alertdialog" title="Making the voices" pane={pane} extra={<DialogProgress percent={now.percent} label="Making the voices" />}>
+      {now.step ? stepName(now.step) : "Saving each voice…"}
+    </Dialog>
   );
 }

@@ -4,8 +4,8 @@ import { Icon } from "./Icon";
 export function DeviceIcon({ device }: { device: "desktop" | "browser" | string }) {
   const label = device.toLowerCase() === "browser" ? "Browser" : "Desktop";
   return (
-    <span className="srv-device" role="img" aria-label={label} title={label}>
-      <Icon name={label === "Browser" ? "browser" : "desktop"} size={18} />
+    <span className="device" role="img" aria-label={label} title={label}>
+      <Icon name={label === "Browser" ? "browser" : "desktop"} />
     </span>
   );
 }

@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import type { PageAddress, PlayerView } from "../../ports";
-import { Icon } from "../../components/Icon";
-import { Notices, errorItems } from "../../components/Notices";
+import { Field, FieldButton } from "../../components/Field";
+import { Glow } from "../../components/Glow";
+import { StatusBar, errors, message } from "../../components/StatusBar";
 import { checkName, checkRelay, nameMessage, partyMessage } from "../profile/rules";
 import type { Mic } from "../player";
 import { UseDefault } from "../../components/UseDefault";
@@ -9,8 +10,6 @@ import { WhereSwitch, type Where } from "../../components/WhereSwitch";
 import { DEFAULT_PORT, browserUrl, hostError, isIp, portError, splitAddress } from "../local-server/address";
 import { MicField } from "../player/MicPanel";
 import { formatCode } from "./code";
-import art from "../../components/split-art.svg?raw";
-import "../../components/SplitForm.css";
 
 interface Props {
   code: string;
@@ -80,34 +79,29 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, lo
     } catch { /* not allowed: the player can type it */ }
   }
 
-  // The setup wizard's look, form and picture (DUB-35).
-  const fields = (
-      <div className="split-fields">
-        <h1 id="join-h" className="split-title">Join a party</h1>
+  return (
+    <main className="main">
+      <Glow />
+      <div className="join">
+      <form className="card join-card" aria-labelledby="join-h" onSubmit={submit}>
+        <h1 id="join-h" className="h1">Join a party</h1>
         {!field && <WhereSwitch label="Where to join" value={where} onChange={(w) => { setWhere(w); setTried(null); }} />}
         {typed && <div>
           <label className="ilb" htmlFor="join-host">Server address</label>
-          <span className="host-field">
-            <span className="fld fld-mask mono" aria-invalid={(!!addressErr && !isUsual) || undefined}>
+          <span className="fld fld-mask mono" aria-invalid={(!!addressErr && !isUsual) || undefined}>
               <input id="join-host" className="fld-host" style={{ width: `${Math.max(address.host.length, 1)}ch` }} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={address.host}
                 onChange={(e) => setAddress(splitAddress(e.target.value) ?? { ...address, host: e.target.value })} />
               <span className="fld-pre">:</span>
               <input aria-label="Port" inputMode="numeric" autoComplete="off" value={address.port}
                 onChange={(e) => setAddress({ ...address, port: e.target.value })} />
-            </span>
-            <UseDefault disabled={isUsual} onClick={() => setAddress(usual)} />
+              <UseDefault disabled={isUsual} onClick={() => setAddress(usual)} />
           </span>
         </div>}
         {needCode && <div>
           <label className="ilb" htmlFor="code">Lobby code</label>
-          <span style={{ display: "flex", gap: 6 }}>
-            <input id="code" className="fld mono" placeholder="KXR-428" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
-              enterKeyHint="next" required value={code} onChange={(e) => setCode(e.target.value)}
-              onBlur={() => formatted && setCode(formatted)}
-              aria-invalid={!!codeMsg || undefined}
-              style={{ letterSpacing: "0.08em", flex: 1, minWidth: 0 }} />
-            <button type="button" className="btn" onClick={paste}><Icon name="paste" size={14} />Paste</button>
-          </span>
+          <Field id="code" mono placeholder="KXR-428" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
+            enterKeyHint="next" required value={code} onChange={(e) => setCode(e.target.value)} onBlur={() => formatted && setCode(formatted)}
+            aria-invalid={!!codeMsg || undefined} onClear={() => setCode("")} actions={<FieldButton icon="paste" label="Paste code" onClick={paste} />} />
         </div>}
         <div>
           <label className="ilb" htmlFor="name">Name</label>
@@ -116,19 +110,10 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, lo
             aria-invalid={!!nameMsg || undefined} />
         </div>
         <MicField mic={mic} />
+        <button type="submit" className="btn pri" disabled={!ok}>Join party</button>
+      </form>
       </div>
-  );
-  const footer = (
-    <footer className="footer split-footer">
-      <div role="status" className="footer-status"><Notices items={joining ? ["Joining…"] : errorItems(addressMsg, serverMsg, codeMsg, nameMsg)} /></div>
-      <button type="submit" className="btn pri" disabled={!ok}>Join party</button>
-    </footer>
-  );
-  return (
-    <form className="split" aria-labelledby="join-h" onSubmit={submit}>
-      <div className="split-left">{fields}</div>
-      <div className="split-art" aria-hidden="true" dangerouslySetInnerHTML={{ __html: art }} />
-      {footer}
-    </form>
+      <StatusBar messages={joining ? [message("work", "Joining…")] : errors(addressMsg, serverMsg, codeMsg, nameMsg)} />
+    </main>
   );
 }

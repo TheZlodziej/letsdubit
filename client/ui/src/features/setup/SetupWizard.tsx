@@ -1,15 +1,16 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import type { PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort, Theme, VideosPort, WindowPort } from "../../ports";
+import type { ClipboardPort, PickerPort, Profile, ProfileDraft, ProjectsPort, SpeechPort, Theme, VideosPort, WindowPort } from "../../ports";
 import { TitleBar } from "../../components/TitleBar";
-import { Notices, errorItems } from "../../components/Notices";
+import { Field } from "../../components/Field";
+import { Glow } from "../../components/Glow";
+import { Icon } from "../../components/Icon";
+import { StatusBar, errors, message } from "../../components/StatusBar";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { checkName, nameMessage } from "../profile/rules";
 import { StorageFields, ThemeField } from "../settings/fields";
 import { MicField } from "../player/MicPanel";
 import { SpeechModel } from "../speech/SpeechModel";
 import type { Mic } from "../player";
-import art from "../../components/split-art.svg?raw";
-import "../../components/SplitForm.css";
 
 type Step = { title: string; body: ReactNode };
 
@@ -17,7 +18,7 @@ type Step = { title: string; body: ReactNode };
  * H0 Setup (DUB-21): one Settings group a page, in Settings order, so nothing in
  * Settings is left out. First launch has no Cancel; Run setup again does.
  */
-export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, projects, videos, picker, speech, window }: {
+export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, projects, videos, picker, clipboard, speech, window }: {
   /** The current profile when run again; null on first launch. */
   profile: Profile | null;
   save: (d: ProfileDraft) => Promise<void>;
@@ -25,7 +26,7 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, pro
   onCancel?: () => void;
   /** Shows a theme while it is picked. */
   onTheme: (t: Theme) => void;
-  mic?: Mic; projects?: ProjectsPort; videos?: VideosPort; picker?: PickerPort; speech?: SpeechPort; window?: WindowPort;
+  mic?: Mic; projects?: ProjectsPort; videos?: VideosPort; picker?: PickerPort; clipboard?: ClipboardPort; speech?: SpeechPort; window?: WindowPort;
 }) {
   const [at, setAt] = useState(0);
   const [name, setName] = useState(profile?.name ?? "");
@@ -46,15 +47,15 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, pro
       body: (
         <div>
           <label className="ilb" htmlFor="nm">Name</label>
-          <input id="nm" className="fld nm" name="nickname" autoComplete="nickname" maxLength={24} value={name} autoFocus
+          <Field id="nm" name="nickname" autoComplete="nickname" maxLength={24} value={name} autoFocus
             aria-invalid={(touched && !!nameErr) || undefined}
-            onChange={(e) => { setName(e.target.value); setTouched(true); }} style={{ height: 36, fontSize: 14 }} />
+            onChange={(e) => { setName(e.target.value); setTouched(true); }} onClear={() => { setName(""); setTouched(true); }} />
         </div>
       ),
     },
     ...(mic ? [{ title: "Audio", body: <MicField mic={mic} /> }] : []),
-    { title: "Appearance", body: <ThemeField theme={theme} onTheme={pick} /> },
-    ...(projects ? [{ title: "Storage", body: <StorageFields projects={projects} videos={videos} picker={picker} note={note} /> }] : []),
+    { title: "Appearance", body: <ThemeField theme={theme} onTheme={pick} colours={profile?.colours} /> },
+    ...(projects ? [{ title: "Storage", body: <StorageFields projects={projects} videos={videos} picker={picker} clipboard={clipboard} note={note} /> }] : []),
     ...(speech ? [{ title: "Models", body: <SpeechModel speech={speech} list explain onError={setModelErr} /> }] : []),
   ];
   const last = at === steps.length - 1;
@@ -64,7 +65,7 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, pro
     if (nameErr || saving) return;
     setSaving(true);
     try {
-      await save({ name: name.trim(), relayUrl: profile?.relayUrl ?? "", webUrl: profile?.webUrl ?? "", theme });
+      await save({ name: name.trim(), relayUrl: profile?.relayUrl ?? "", webUrl: profile?.webUrl ?? "", theme, colours: profile?.colours ?? { light: {}, dark: {} } });
       onDone();
     } catch (err) {
       note(`Couldn't save: ${String(err)}`, true);
@@ -81,33 +82,36 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, pro
 
   return (
     <div className="app">
-      <TitleBar title="Setup" window={window} />
-      <form className="split" aria-labelledby="h0-h" onSubmit={submit}>
-        <div className="split-left">
-          <div className="split-fields">
-            <div className="wiz-top">
-              <h1 id="h0-h" className="split-title">Set up Let's dub it!</h1>
-              {onCancel && <button type="button" className="btn" onClick={onCancel}>Cancel</button>}
+      <div className="column">
+        <TitleBar title="Setup" window={window} brand />
+        <div className="setup">
+          <Glow />
+          <form className="card setup-card" aria-labelledby="h0-h" onSubmit={submit}>
+            <div className="setup-body">
+              <div className="row">
+                <h1 id="h0-h" className="h1 grow">Set up Let’s dub it!</h1>
+                {onCancel && <button type="button" className="btn" onClick={onCancel}>Cancel</button>}
+              </div>
+              <ol className="setup-steps" aria-label="Setup steps">
+                {steps.map((s, i) => (
+                  <li key={s.title} aria-current={i === at ? "step" : undefined} data-done={i < at || undefined}>
+                    <span className="setup-n" aria-hidden="true">{i < at ? <Icon name="check" size={14} /> : i + 1}</span><span>{s.title}</span>
+                  </li>
+                ))}
+              </ol>
+              <h2 className="h2">{step.title}</h2>
+              <div className="setup-step">{step.body}</div>
             </div>
-            <ol className="wiz-steps" aria-label="Setup steps">
-              {steps.map((s, i) => (
-                <li key={s.title} aria-current={i === at ? "step" : undefined} data-done={i < at || undefined}><span>{s.title}</span></li>
-              ))}
-            </ol>
-            <h2 className="wiz-h">{step.title}</h2>
-            {step.body}
-          </div>
+            <StatusBar lead={at > 0 && <button type="button" className="btn" onClick={() => setAt(at - 1)}>Back</button>}
+              messages={[...errors(touched && nameErr ? nameMessage[nameErr] : "", statusBad ? status : "", modelErr), !statusBad && message("ok", status)]}>
+              {(at > 0 || profile) && !last && <button type="button" className="tb" onClick={() => setAt(at + 1)}>Skip</button>}
+              {last
+                ? <button type="submit" className="btn pri" disabled={!!nameErr || saving}>Finish</button>
+                : <button type="submit" className="btn pri" disabled={!!nameErr}>Next</button>}
+            </StatusBar>
+          </form>
         </div>
-        <div className="split-art" aria-hidden="true" dangerouslySetInnerHTML={{ __html: art }} />
-        <footer className="footer split-footer">
-          {at > 0 && <button type="button" className="btn" onClick={() => setAt(at - 1)}>Back</button>}
-          <div role="status" className="footer-status"><Notices items={[...errorItems(touched && nameErr ? nameMessage[nameErr] : "", statusBad ? status : "", modelErr), !statusBad && status]} /></div>
-          {(at > 0 || profile) && !last && <button type="button" className="tb" onClick={() => setAt(at + 1)}>Skip</button>}
-          {last
-            ? <button type="submit" className="btn pri" disabled={!!nameErr || saving}>Finish</button>
-            : <button type="submit" className="btn pri" disabled={!!nameErr}>Next</button>}
-        </footer>
-      </form>
+      </div>
     </div>
   );
 }

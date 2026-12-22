@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { SpeechPort } from "../../ports";
+import { Dialog } from "../../components/Dialog";
 import { SpeechModel } from "./SpeechModel";
 
 /**
@@ -35,12 +36,10 @@ export function ModelsNeeded({ speech, children }: { speech?: SpeechPort; childr
   if (ready) return <>{children}</>;
   if (!speech || ready === null) return null;
   return (
-    <div className="ed-busy">
-      <div ref={box} role="alertdialog" aria-modal={false} aria-labelledby="models-needed-h" aria-describedby="models-needed-p" className="dialog">
-        <h2 id="models-needed-h" className="dialog-h">Download the models</h2>
-        <p id="models-needed-p" className="dialog-p" style={{ marginBottom: 12 }}>Editing needs every speech processing model, and some are missing.</p>
-        <SpeechModel speech={speech} onReady={() => setReady(true)} />
-      </div>
+    <div ref={box}>
+      <Dialog kind={{ icon: "download" }} role="alertdialog" title="Download the models" pane extra={<SpeechModel speech={speech} onReady={() => setReady(true)} />}>
+        Editing needs every speech processing model, and some are missing.
+      </Dialog>
     </div>
   );
 }

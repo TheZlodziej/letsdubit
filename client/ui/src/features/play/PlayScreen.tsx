@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { ClipboardPort, LobbyView, PlayerView, Profile } from "../../ports";
 import { Icon } from "../../components/Icon";
-import { Notices, errorItems } from "../../components/Notices";
+import { Field, FieldButton } from "../../components/Field";
+import { Glow } from "../../components/Glow";
+import { StatusBar, errors } from "../../components/StatusBar";
 import { UseDefault } from "../../components/UseDefault";
 import { WhereSwitch, type Where } from "../../components/WhereSwitch";
 export type { Where };
@@ -53,7 +55,8 @@ export function PlayScreen(props: Props) {
   const [joinErrors, setJoinErrors] = useState("");
   return (
     <main className="main" aria-labelledby="play-h">
-      <div className="phd"><h1 id="play-h" style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>Play</h1></div>
+      <Glow />
+      <div className="head"><h1 id="play-h" className="h1">Play</h1></div>
       <div className="play-main">
         <div className="play-cards">
           <HostCard {...props} onError={setHostErrors} />
@@ -61,18 +64,17 @@ export function PlayScreen(props: Props) {
           {props.onSolo && (
             <section className="play-card" aria-label="Singleplayer">
               <div className="play-card-head">
-                <span className="play-card-icon"><Icon name="person" size={22} /></span>
-                <h2>Singleplayer</h2>
+                <Icon name="person" size={28} />
+                <h2 className="h2">Singleplayer</h2>
                 <p>Voice every character yourself.</p>
               </div>
+              <div className="play-card-art" aria-hidden="true"><Icon name="projects" size={96} /></div>
               <button type="button" className="btn pri play-card-go" onClick={props.onSolo}>Start singleplayer</button>
             </section>
           )}
         </div>
       </div>
-      <footer className="footer">
-        <div role="status" className="footer-status"><Notices items={errorItems(...`${hostErrors}\n${joinErrors}`.split("\n"))} /></div>
-      </footer>
+      <StatusBar messages={errors(...`${hostErrors}\n${joinErrors}`.split("\n"))} />
     </main>
   );
 }
@@ -134,8 +136,8 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
   return (
     <form className="play-card" aria-label="Host a party" onSubmit={submit}>
       <div className="play-card-head">
-        <span className="play-card-icon"><Icon name="users" size={22} /></span>
-        <h2>Host a party</h2>
+        <Icon name="users" size={28} />
+        <h2 className="h2">Host a party</h2>
         <p>{where === "online" ? "Get a code for your friends." : "Share your server address with your friends."}</p>
       </div>
       <WhereSwitch label="Where to host" value={where} onChange={onHostWhere} />
@@ -143,20 +145,16 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
         <>
           <div>
             <label className="ilb" htmlFor="host-relay">Server</label>
-            <span className="host-field">
-              <input id="host-relay" className="fld mono" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={relay}
-                placeholder="wss://dub.example.net/relay" aria-invalid={!!relayErr || hostView?.status === "unreachable" || undefined}
-                onChange={(e) => setRelay(e.target.value)} />
-              <UseDefault disabled={!fallback || relay.trim() === fallback} onClick={() => setRelay(fallback)} />
-            </span>
+            <Field id="host-relay" mono autoCorrect="off" autoCapitalize="none" spellCheck={false} value={relay}
+              placeholder="wss://dub.example.net/relay" aria-invalid={!!relayErr || hostView?.status === "unreachable" || undefined}
+              onChange={(e) => setRelay(e.target.value)}
+              actions={<UseDefault disabled={!fallback || relay.trim() === fallback} onClick={() => setRelay(fallback)} />} />
           </div>
           <div>
             <label className="ilb" htmlFor="host-base">Browser link base</label>
-            <span className="host-field">
-              <input id="host-base" className="fld mono" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={web}
-                placeholder="https://dub.example.net" aria-invalid={!!webErr || undefined} onChange={(e) => setWeb(e.target.value)} />
-              <UseDefault disabled={webDefault === null || web.trim() === webDefault} onClick={() => setWeb(webDefault ?? "")} />
-            </span>
+            <Field id="host-base" mono autoCorrect="off" autoCapitalize="none" spellCheck={false} value={web}
+              placeholder="https://dub.example.net" aria-invalid={!!webErr || undefined} onChange={(e) => setWeb(e.target.value)}
+              actions={<UseDefault disabled={webDefault === null || web.trim() === webDefault} onClick={() => setWeb(webDefault ?? "")} />} />
           </div>
         </>
       )}
@@ -228,38 +226,32 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
   const serverField = (id: string, label: string, value: string, set: (v: string) => void, extra: ReactNode, placeholder: string) => (
     <div>
       <label className="ilb" htmlFor={id}>{label}</label>
-      <span className="host-field">
-        <input id={id} className="fld mono" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} placeholder={placeholder}
-          value={value} onChange={(e) => set(e.target.value)} aria-invalid={!!serverMsg || !!addressMsg || undefined} />
-        {extra}
-      </span>
+      <Field id={id} mono autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} placeholder={placeholder}
+        value={value} onChange={(e) => set(e.target.value)} aria-invalid={!!serverMsg || !!addressMsg || undefined} actions={extra} />
     </div>
   );
 
   return (
     <form className="play-card" aria-label="Join a party" onSubmit={submit} noValidate>
       <div className="play-card-head">
-        <span className="play-card-icon"><Icon name="join" size={22} /></span>
-        <h2>Join a party</h2>
+        <Icon name="join" size={28} />
+        <h2 className="h2">Join a party</h2>
         <p>{where === "online" ? "Enter the code from the host." : "Enter the host’s server address."}</p>
       </div>
       <WhereSwitch label="Where to join" value={where} onChange={(w) => { setWhere(w); setTried(null); }} />
       {where === "online"
         ? serverField("join-relay", "Server", server, setServer, <>
             <UseDefault disabled={!online || server.trim() === online} onClick={() => setServer(online ?? "")} />
-            <button type="button" className="btn" aria-label="Paste server" onClick={() => paste(setServer, false)}><Icon name="paste" size={14} />Paste</button>
+            <FieldButton icon="paste" label="Paste server" onClick={() => paste(setServer, false)} />
           </>, "wss://dub.example.net/relay")
         : serverField("join-address", "Server address", address, setAddress,
-            <button type="button" className="btn" onClick={() => paste(setAddress, false)}><Icon name="paste" size={14} />Paste</button>, "https://192.168.0.12:6767")}
+            <FieldButton icon="paste" label="Paste address" onClick={() => paste(setAddress, false)} />, "https://192.168.0.12:6767")}
       {where === "online" && (
         <div>
           <label className="ilb" htmlFor="join-code">Lobby code</label>
-          <span className="host-field">
-            <input id="join-code" className="fld mono" placeholder="KXR-428" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
-              value={code} onChange={(e) => setCode(e.target.value)} onBlur={() => formatted && setCode(formatted)}
-              aria-invalid={!!codeMsg || undefined} style={{ letterSpacing: "0.08em" }} />
-            <button type="button" className="btn" onClick={() => paste(setCode, true)}><Icon name="paste" size={14} />Paste</button>
-          </span>
+          <Field id="join-code" mono placeholder="KXR-428" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
+            value={code} onChange={(e) => setCode(e.target.value)} onBlur={() => formatted && setCode(formatted)} aria-invalid={!!codeMsg || undefined}
+            onClear={() => setCode("")} actions={<FieldButton icon="paste" label="Paste code" onClick={() => paste(setCode, true)} />} />
         </div>
       )}
       <div>
@@ -267,8 +259,6 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
         <input id="join-name" className="fld" autoComplete="nickname" maxLength={24} value={name} onChange={(e) => setName(e.target.value)}
           aria-invalid={!!nameMsg || undefined} />
       </div>
-      {/* The code's row, empty, so the cards keep their height (Jakub, 19 Dec 21:08). */}
-      {where === "local" && <div className="play-card-space" aria-hidden="true"><span className="ilb">&nbsp;</span><div className="fld" /></div>}
       <button type="submit" className="btn pri play-card-go" disabled={!ok}>{joining ? "Joining…" : "Join party"}</button>
     </form>
   );

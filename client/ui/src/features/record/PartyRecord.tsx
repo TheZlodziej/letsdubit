@@ -1,4 +1,5 @@
 // P3 Record for a player in a party (DUB-12): their lines, each from its clip; kept takes go to the host.
+import { Empty } from "../../components/Empty";
 import { useEffect, useMemo, useState } from "react";
 import type { Character, ClipFile, MicPort, PlayerPort, Project, ProjectsPort, Role } from "../../ports";
 import { RecordScreen } from "./RecordScreen";
@@ -41,7 +42,7 @@ export function PartyRecord({ player, roles, takes, code, mic, deviceId, onMic, 
   }, [clips, code, takes, named]);
   if (!parts) return null;
   if (clips!.length === 0) {
-    return <main className="main"><div className="empty"><span>No clips yet. They arrive once the host gives you a part.</span></div></main>;
+    return <main className="main"><Empty>No clips yet. They arrive once the host gives you a part.</Empty></main>;
   }
   return <RecordScreen party project={parts.project} projects={parts.projects} takes={takes} mic={mic} deviceId={deviceId}
     clips={parts.clip} onMic={onMic} onDone={onDone} onSettings={onSettings} />;

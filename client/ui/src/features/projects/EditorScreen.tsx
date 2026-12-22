@@ -1,6 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useNote } from "../../components/useNote";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { Dialog, DialogProgress } from "../../components/Dialog";
+import { Empty } from "../../components/Empty";
+import { FieldButton, SearchField } from "../../components/Field";
+import { StatusBar, errors, message } from "../../components/StatusBar";
+import { TickAll } from "../../components/Tick";
 import { MakingVoices } from "../../components/MakingVoices";
 import { ModelsNeeded } from "../speech/ModelsNeeded";
 import { useVolume } from "../../components/useVolume";
@@ -38,10 +43,10 @@ type Sizes = { w: number; ch: number; tl: number; vid: number };
 const SIDE_MIN = 480;
 const LIMITS = { w: [320, 900], ch: [96, 600], tl: [140, 560], vid: [120, 900] } as const;
 /** The selected line's form always keeps this much under the video (DUB-63). */
-const FORM_MIN = 140;
+const FORM_MIN = 190;
 function loadSizes(): Sizes {
   // The characters table shows three rows (B32).
-  const d = { w: 520, ch: 232, tl: 240, vid: 300 };
+  const d = { w: 560, ch: 184, tl: 240, vid: 300 };
   try { return { ...d, ...JSON.parse(localStorage.getItem(SIZES) ?? "{}") }; } catch { return d; }
 }
 
@@ -49,8 +54,8 @@ function loadSizes(): Sizes {
  * The line editor (canvas: Line editor): characters, lines, the video, the
  * selected line and the timeline. Edits are a draft until Save.
  */
-const LINE_COLS = "24px 32px 88px 100px minmax(0, 1fr)";
-const CHAR_COLS = "24px 32px 64px minmax(0, 1fr)";
+const LINE_COLS = "18px 28px 72px 96px minmax(0, 1fr)";
+const CHAR_COLS = "18px 28px 48px minmax(0, 1fr)";
 
 export function EditorScreen({ project, projects, clipboard, sound, speech, onDirty }: {
   project: Project; projects: ProjectsPort; clipboard?: ClipboardPort; sound?: SoundPort;
@@ -290,7 +295,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   const charMenu = (x: number, y: number, c: Character) => setMenu({
     x, y, label: `Actions for ${c.name}`, items: [
       { label: "Rename", icon: "rename", onSelect: () => { setSelChar(c.id); setRenaming(c.id); } },
-      { label: "Change colour", icon: "palette", onSelect: () => pickColour(c) },
+      { label: "Change colour", icon: "colour", onSelect: () => pickColour(c) },
       ...mergeItem(script, c, tickedChars.length, mergeTickedChars, mergeChar),
       { label: "Remove", icon: "trash", danger: true, onSelect: () => onRemoveCharacter(c.id) },
     ],
@@ -545,7 +550,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
         return (
           <div key={l.id} className="hit" data-hit={kind}>
             <span className="mono hit-n">{lines.indexOf(l) + 1}</span>
-            <span className="hit-who"><CharTag name={c?.name ?? "Unassigned"} colour={c?.colour ?? "var(--ink-grey)"} role={c ? undefined : "unassigned"} /></span>
+            <span className="hit-who"><CharTag name={c?.name ?? "Unassigned"} colour={c?.colour ?? "var(--grey)"} role={c ? undefined : "unassigned"} /></span>
             <span className="hit-text">{l.text || "No text"}</span>
             {to && <span className="mono hit-to" title="Its times in the saved video">{clock(shifted(to[0], taken))}–{clock(shifted(to[1], taken))}</span>}
           </div>
@@ -564,12 +569,12 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       {/* Saved sizes give way in a small window, so the video and the lines list keep room (DUB-18). */}
       <div className="editor-body" style={{
         // The video keeps its 480 px (16 Dec); the lines give way in the smallest window (960 wide), so nothing runs off the right (B22).
-        gridTemplateColumns: `minmax(min(300px, 100% - ${SIDE_MIN + 3}px), ${sizes.w}px) 3px minmax(${SIDE_MIN}px, 1fr)` }}>
+        gridTemplateColumns: `minmax(min(300px, 100% - ${SIDE_MIN + 1}px), ${sizes.w}px) 1px minmax(${SIDE_MIN}px, 1fr)` }}>
         <section aria-label="Characters and lines" className="editor-lines">
           <div style={{ height: `min(${sizes.ch}px, 45%)`, flexShrink: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
-            <div className="phd"><span>Characters</span><span className="count mono">{script.characters.length}</span></div>
             <div className="ed-tools">
-              <span style={{ flex: 1 }} />
+              <h2 className="h2">Characters</h2><span className="count">{script.characters.length}</span>
+              <span className="grow" />
               <button type="button" className="tb" disabled={tickedChars.length < 2 && (!ch || script.characters.length < 2)}
                 aria-label={tickedChars.length >= 2 ? `Merge selected (${tickedChars.length})` : "Merge character"} aria-haspopup={tickedChars.length >= 2 ? undefined : "menu"}
                 title={tickedChars.length >= 2 ? "Merge the ticked characters into the one picked first" : "Give the character's lines to another one and remove it (tick characters to merge several)"}
@@ -581,8 +586,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
                 onClick={removeChars}><Icon name="trash" />{tickedChars.length >= 2 ? `Remove ${tickedChars.length}` : "Remove"}</button>
             </div>
             <div className="th" style={{ gridTemplateColumns: CHAR_COLS }}>
-              <label className="tick-cell"><input type="checkbox" className="tick" aria-label="Tick all characters" checked={script.characters.length > 0 && tickedChars.length === script.characters.length}
-                onChange={(e) => setTickedChars(e.target.checked ? script.characters.map((c) => c.id) : [])} /></label>
+              <label className="tick-cell"><TickAll label="Tick all characters" all={script.characters.length > 0 && tickedChars.length === script.characters.length} some={tickedChars.length > 0}
+                onChange={(on) => setTickedChars(on ? script.characters.map((c) => c.id) : [])} /></label>
               <span className="c-num">#</span><span className="c-mid">Colour</span><span>Name</span>
             </div>
             <div role="listbox" aria-label="Characters" className="ed-chars">
@@ -590,7 +595,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
                 <div key={c.id} role="option" aria-selected={c.id === selChar} data-ticked={tickedChars.includes(c.id) || undefined} className="ed-row" style={{ gridTemplateColumns: CHAR_COLS }}
                   onClick={(e) => { area.current = "chars"; if (e.ctrlKey || e.metaKey) tickChar(c); else if (e.shiftKey) tickCharsTo(c); else setSelChar(c.id); }}
                   onContextMenu={(e) => { e.preventDefault(); setSelChar(c.id); charMenu(e.clientX, e.clientY, c); }}>
-                  <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" className="tick" aria-label={`Tick ${c.name}`} checked={tickedChars.includes(c.id)}
+                  <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Tick ${c.name}`} checked={tickedChars.includes(c.id)}
                     onChange={() => toggleChar(c)} /></label>
                   <span className="mono c-num" style={{ color: "var(--muted)" }}>{i + 1}</span>
                   <input type="color" id={`colour-${c.id}`} className="swatch c-mid" aria-label={`Colour of ${c.name}`} title="Change colour" value={c.colour.toLowerCase()}
@@ -605,30 +610,21 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
                         edit(renameCharacter(script, c.id, name));
                       }} />
                     : (
-                      <button type="button" className="ed-name" title="Rename" aria-label={`Rename ${c.name}`} style={{ color: c.colour }}
+                      <button type="button" className="ed-name who" title="Rename" aria-label={`Rename ${c.name}`} style={{ "--who": c.colour } as CSSProperties}
                         onClick={(e) => { e.stopPropagation(); setSelChar(c.id); setRenaming(c.id); }}>
                         {c.name}
                       </button>
                     )}
                 </div>
               ))}
-              {script.characters.length === 0 && (
-                <div className="empty">
-                  <strong>No characters yet</strong>
-                  <span>Press Add to make one.</span>
-                </div>
-              )}
+              {script.characters.length === 0 && <Empty title="No characters yet">Press Add to make one.</Empty>}
             </div>
           </div>
           <Splitter label="Resize characters table" axis="y" value={sizes.ch} min={LIMITS.ch[0]} max={LIMITS.ch[1]} onChange={size("ch")} />
-          <div className="phd"><span>Lines</span><span className="count mono">{lines.length}</span></div>
           <div className="ed-tools">
-            {/* Wraps under the buttons in a small window instead of shrinking to its icon (B17). */}
-            <div className="ed-search">
-              <span style={{ position: "absolute", left: 8, top: 7, color: "var(--muted)" }}><Icon name="search" /></span>
-              <input className="fld" type="search" aria-label="Search lines" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} style={{ paddingLeft: 30 }} />
-            </div>
-            <span style={{ flex: 1 }} />
+            <h2 className="h2">Lines</h2><span className="count">{lines.length}</span>
+            {/* The buttons wrap under it in a small window instead of squeezing it (B17). */}
+            <div className="ed-search"><SearchField label="Search lines" value={search} onChange={setSearch} width="100%" /></div>
             <button type="button" className="tb" disabled={!canSplit || ticked.length >= 2} onClick={() => split()} title="Split the line at the playhead"><Icon name="split" />Split</button>
             <button type="button" className="tb" disabled={ticked.length < 2 && (!line || at >= lines.length - 1)} onClick={() => mergeNext()}
               title={ticked.length >= 2 ? "Merge the ticked lines into one" : "Merge the line with the next one (tick lines to merge several)"}><Icon name="merge" />{ticked.length >= 2 ? `Merge ${ticked.length}` : "Merge"}</button>
@@ -638,8 +634,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
           </div>
           <div className="th" style={{ gridTemplateColumns: LINE_COLS }}>
             {/* Only the lines the search shows (DUB-18: Remove took hidden ones too). */}
-            <label className="tick-cell"><input type="checkbox" className="tick" aria-label="Tick all lines" checked={shown.length > 0 && shown.every(({ l }) => ticked.includes(l.id))}
-              onChange={(e) => setTicked(e.target.checked ? shown.map(({ l }) => l.id) : [])} /></label>
+            <label className="tick-cell"><TickAll label="Tick all lines" all={shown.length > 0 && shown.every(({ l }) => ticked.includes(l.id))} some={ticked.length > 0}
+              onChange={(on) => setTicked(on ? shown.map(({ l }) => l.id) : [])} /></label>
             <span className="c-num">#</span><span className="c-mid">In</span><span>Character</span><span>Text</span>
           </div>
           <div role="listbox" aria-label="Lines" className="ed-lines">
@@ -662,45 +658,39 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
                       ? { label: "Remove selected", icon: "trash" as const, onSelect: () => setAskLines(true), danger: true }
                       : { label: "Remove line", icon: "trash" as const, onSelect: () => remove(l), danger: true },
                   ] }); }}>
-                  <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" className="tick" aria-label={`Tick line ${n}`} checked={ticked.includes(l.id)}
+                  <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Tick line ${n}`} checked={ticked.includes(l.id)}
                     onChange={() => toggle(l)} /></label>
                   <span className="mono c-num" style={{ color: "var(--muted)" }}>{n}</span>
-                  <span className="mono ed-in c-mid" style={{ color: fate ? undefined : "var(--text-2)" }}>{clock(fate ? fate[0] : l.startMs)}</span>
-                  <span className="ed-cut" style={{ color: c?.colour ?? "var(--muted)", fontWeight: 500 }}>{c?.name ?? "Unassigned"}</span>
-                  <span className="ed-cut" style={{ color: l.text ? undefined : "var(--muted)" }}>{l.text || "No text"}</span>
+                  <span className="mono ed-in c-mid" style={{ color: fate ? undefined : "var(--text2)" }}>{clock(fate ? fate[0] : l.startMs)}</span>
+                  <span className="cut b who" style={{ "--who": c?.colour ?? "var(--muted)" } as CSSProperties}>{c?.name ?? "Unassigned"}</span>
+                  <span className="cut" style={{ color: l.text ? undefined : "var(--muted)" }}>{l.text || "No text"}</span>
                 </div>
               );
             })}
-            {lines.length === 0 && (
-              <div className="empty">
-                <strong>No lines yet</strong>
-                <span>Move the playhead to where someone speaks and press Add, or double-click the timeline.</span>
-              </div>
-            )}
+            {lines.length === 0 && <Empty title="No lines yet">Move the playhead to where someone speaks and press Add, or double-click the timeline.</Empty>}
           </div>
         </section>
         <Splitter label="Resize lines panel" axis="x" value={sizes.w} min={LIMITS.w[0]} max={LIMITS.w[1]} onChange={size("w")} />
         <div className="editor-side">
           {/* The video and its play bar, sized by the bar under them (Jakub, 21 Dec 03:40). */}
-          <div className="stage-box" style={{ height: `min(${sizes.vid}px, 100% - ${FORM_MIN + 3}px)` }}>
+          <div className="stage-box" style={{ height: `min(${sizes.vid}px, 100% - ${FORM_MIN + 1}px)` }}>
           <div className="stage">
             {video
               ? <video ref={player} src={video} preload="auto" aria-label={`${project.name} video`} onClick={togglePlay}
                 onContextMenu={(e) => e.preventDefault()}
                 onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onSeeked={() => setSeeks((n) => n + 1)}
                 onTimeUpdate={(e) => playhead.move(e.currentTarget.currentTime * 1000)} />
-              : <span style={{ color: "#C9CED6", padding: 24 }}>{videoError || "Loading the video…"}</span>}
+              : <span>{videoError || "Loading the video…"}</span>}
             <Subtitles lines={lines} picked={selLine} playhead={playhead} />
           </div>
           <div className="stage-bar">
             <button type="button" className="tp" aria-label="Previous line" title="Previous line" disabled={at <= 0} onClick={() => step(-1)}><Icon name="prev" /></button>
-            <button type="button" className="tp" aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause (Space)" : "Play (Space)"} onClick={togglePlay} style={{ color: "#FFFFFF" }}><Icon name={playing ? "pause" : "play"} /></button>
+            <button type="button" className="tp" aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause (Space)" : "Play (Space)"} onClick={togglePlay}><Icon name={playing ? "pause" : "play"} /></button>
             <button type="button" className="tp" aria-label="Next line" title="Next line" disabled={at >= lines.length - 1} onClick={() => step(1)}><Icon name="next" /></button>
-            <button type="button" className="tp" aria-label="Loop line" title="Loop the selected line" aria-pressed={loop}
-              style={{ color: loop ? "#8AB8FF" : undefined }} onClick={() => setLoop((x) => !x)}><Icon name="loop" /></button>
+            <button type="button" className="tp" aria-label="Loop line" title="Loop the selected line" aria-pressed={loop} onClick={() => setLoop((x) => !x)}><Icon name="loop" /></button>
             <TimeNow playhead={playhead} />
-            <span className="mono" style={{ color: "#7D8592" }}>&nbsp;/ {length(live.lengthMs)}</span>
-            <span style={{ flex: 1 }} />
+            <span className="mono player-long">/ {length(live.lengthMs)}</span>
+            <span className="grow" />
             <VolumeControl {...level} />
           </div>
           </div>
@@ -709,10 +699,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
             {line ? (
               <LineForm key={line.id} line={line} script={script} playhead={playhead} lengthMs={lengthMs} onChange={edit} />
             ) : (
-              <div className="empty">
-                <strong>No line picked</strong>
-                <span>Pick a line in the list or on the timeline, or press Add under Lines.</span>
-              </div>
+              <Empty title="No line picked">Pick a line in the list or on the timeline, or press Add under Lines.</Empty>
             )}
           </div>
         </div>
@@ -737,17 +724,15 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
           moveTo,
         }} />
       </div>
-      <footer className="footer">
-        <div className="footer-status">
-          {error
-            ? <span role="alert" className="err" style={{ margin: 0 }}>{error}</span>
-            : <span role="status">{status}{status && unsaved && " · "}{unsaved && <span style={{ color: "var(--warn)" }}>Not saved{saveTo && <span data-save-to>{`. ${saveTo}`}</span>}</span>}</span>}
-        </div>
+      <StatusBar messages={error ? errors(error) : [
+        message(status.startsWith("Saved") ? "ok" : "info", status),
+        unsaved && message("warn", <>Not saved{saveTo && <span data-save-to>{`. ${saveTo}`}</span>}</>),
+      ]}>
         <button type="button" className="btn" disabled={!unsaved || saving || recutting} onClick={discard}>Discard</button>
         <button type="button" className="btn pri" disabled={!unsaved || saving || recutting} title={`Save (${shortcut("S")})`} onClick={() => void save()}>Save</button>
-      </footer>
+      </StatusBar>
       {askCut && (
-        <ConfirmDialog title={cuts.length === 1 ? "Delete this part of the video?" : `Delete ${cuts.length} parts of the video?`} yes="Delete and save" no="Cancel"
+        <ConfirmDialog kind="delete" title={cuts.length === 1 ? "Delete this part of the video?" : `Delete ${cuts.length} parts of the video?`} yes="Delete and save" no="Cancel"
           wide={gone.length + shortened.length > 0} onYes={() => void save(true)} onNo={() => setAskCut(false)}>
           {gone.length + shortened.length === 0
             ? "This can't be undone."
@@ -756,32 +741,23 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
         </ConfirmDialog>
       )}
       {askLines && ticked.length >= 2 && (
-        <ConfirmDialog title={`Remove ${ticked.length} lines?`} yes="Remove lines" no="Cancel" onYes={removeTicked} onNo={() => setAskLines(false)}>
+        <ConfirmDialog kind="delete" title={`Remove ${ticked.length} lines?`} yes="Remove lines" no="Cancel" onYes={removeTicked} onNo={() => setAskLines(false)}>
           {`You're about to remove ${ticked.length} lines.`}
         </ConfirmDialog>
       )}
       {askingMany && (
-        <ConfirmDialog title={`Remove ${askingMany.length} characters?`} yes="Remove characters" no="Cancel"
+        <ConfirmDialog kind="delete" title={`Remove ${askingMany.length} characters?`} yes="Remove characters" no="Cancel"
           onYes={() => removeTickedChars(askingMany)} onNo={() => setAskingMany(null)}>
           <span className="dialog-tags">{askingMany.map((id) => script.characters.find((c) => c.id === id)).filter((c) => !!c).map((c) => <CharTag key={c.id} name={c.name} colour={c.colour} />)}</span>
           Their lines become <RoleTag /> until you pick someone else.
         </ConfirmDialog>
       )}
       {recutting && (
-        <div className="ed-busy">
-          {/* The same look as the voices cover and Moving projects (Jakub, 21 Dec 01:05). */}
-          <div role="dialog" aria-modal="true" aria-labelledby="recut-h" className="dialog">
-            <h2 id="recut-h" className="dialog-h">Making the video without the cut parts</h2>
-            <span style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
-              <span className="mono lbl" data-percent style={{ width: 40 }}>{live.percent ?? 0}%</span>
-              <progress max={100} value={live.percent ?? 0} aria-label="Making the video without the cut parts" style={{ flex: 1 }} />
-            </span>
-          </div>
-        </div>
+        <Dialog kind="working" title="Making the video without the cut parts" pane extra={<DialogProgress percent={live.percent ?? 0} label="Making the video without the cut parts" />} />
       )}
       {menu && <Menu label={menu.label} at={menu} items={menu.items} onClose={() => setMenu(null)} />}
       {asked && (
-        <ConfirmDialog title={`Remove ${asked.name}?`} yes="Remove character" no="Cancel"
+        <ConfirmDialog kind="delete" title={`Remove ${asked.name}?`} yes="Remove character" no="Cancel"
           onYes={() => { edit(removeCharacter(script, asked.id)); setSelChar(null); setAsking(null); }} onNo={() => setAsking(null)}>
           <CharTag name={asked.name} colour={asked.colour} /> says {script.lines.filter((l) => l.character === asked.id).length} lines. They become <RoleTag /> until you pick someone else.
         </ConfirmDialog>
@@ -794,7 +770,7 @@ function CharacterName({ character, onDone }: { character: { name: string }; onD
   const [v, setV] = useState(character.name);
   return (
     <span style={{ display: "flex", gap: 4, alignItems: "center" }} onClick={(e) => e.stopPropagation()}>
-      <input className="fld" aria-label="Character name" autoFocus value={v} maxLength={40} style={{ height: 24, borderColor: "var(--primary)", maxWidth: 220 }}
+      <input className="fld" aria-label="Character name" autoFocus value={v} maxLength={40} style={{ height: 28, maxWidth: 220 }}
         onFocus={(e) => e.currentTarget.select()} onChange={(e) => setV(e.target.value)} onBlur={() => onDone(v)}
         onKeyDown={(e) => { if (e.key === "Enter") onDone(v); else if (e.key === "Escape") { e.stopPropagation(); onDone(null); } }} />
     </span>
@@ -813,7 +789,7 @@ function Subtitles({ lines, picked, playhead }: { lines: Line[]; picked: string 
 }
 
 function TimeNow({ playhead }: { playhead: Playhead }) {
-  return <span className="mono" data-time style={{ marginLeft: 8, color: "#FFFFFF" }}>{usePlayhead(playhead, clock)}</span>;
+  return <span className="mono" data-time style={{ marginLeft: 8 }}>{usePlayhead(playhead, clock)}</span>;
 }
 
 /** The selected line: character, text, In, Out. Times are typed (Enter or leaving the field), nudged by 0.5 s or with ↑ ↓ by 0.1 s, or set to the playhead. */
@@ -822,7 +798,7 @@ function LineForm({ line, script, playhead, lengthMs, onChange }: {
 }) {
   const who = script.characters.find((c) => c.id === line.character);
   return (
-    <section aria-label="Selected line" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+    <section aria-label="Selected line" className="ed-form">
       <div>
         <label className="ilb" htmlFor="ln-who">Character</label>
         {/* Our own list, so the name stays plain text with its colour in a square, in the list too (Jakub, 17 Dec 03:42). */}
@@ -833,10 +809,9 @@ function LineForm({ line, script, playhead, lengthMs, onChange }: {
       <div>
         <label className="ilb" htmlFor="ln-text">Text</label>
         <textarea id="ln-text" className="fld" rows={2} maxLength={TEXT_MAX} value={line.text} placeholder="What they say"
-          style={{ height: "auto", padding: "8px 10px", fontSize: 15, lineHeight: 1.4, resize: "vertical" }}
           onChange={(e) => onChange(updateLine(script, line.id, { text: e.target.value }), `text:${line.id}`)} />
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 14, maxWidth: 640 }}>
+      <div className="ed-times">
         <TimeField id="ln-in" label="In" ms={line.startMs} onSet={(ms) => onChange(setIn(script, line.id, ms))} playhead={playhead} />
         <TimeField id="ln-out" label="Out" ms={line.endMs} onSet={(ms) => onChange(setOut(script, line.id, ms, lengthMs))} playhead={playhead} />
       </div>
@@ -859,20 +834,20 @@ function TimeField({ id, label, ms, playhead, onSet }: { id: string; label: stri
   return (
     <div>
       <label className="ilb" htmlFor={id}>{label}</label>
-      <div style={{ display: "flex", gap: 4 }}>
-        <button type="button" className="btn mono nudge" aria-label={`${label} −0.5 s`} title={`Move ${label} earlier by 0.5 s`}
-          onClick={() => onSet(Math.max(0, ms - 500))}>−0.5</button>
-        <input id={id} className="fld mono" value={text} aria-invalid={bad || undefined} aria-describedby={bad ? `${id}-e` : undefined}
+      <span className="fld fld-mask mono ed-time" aria-invalid={bad || undefined}>
+        <button type="button" className="fld-btn mono" aria-label={`${label} −0.5 s`} title={`Move ${label} earlier by 0.5 s`} onClick={() => onSet(Math.max(0, ms - 500))}>−0.5</button>
+        <span className="fld-sep" />
+        <input id={id} value={text} aria-invalid={bad || undefined} aria-describedby={bad ? `${id}-e` : undefined}
           onChange={(e) => { setText(e.target.value); setBad(false); }} onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === "Enter") commit();
             else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); onSet(ms + (e.key === "ArrowUp" ? 100 : -100)); }
           }} />
-        <button type="button" className="btn mono nudge" aria-label={`${label} +0.5 s`} title={`Move ${label} later by 0.5 s`}
-          onClick={() => onSet(ms + 500)}>+0.5</button>
-        <button type="button" className="btn" style={{ width: 30, padding: 0, justifyContent: "center", flexShrink: 0 }}
-          aria-label={`Set ${label} to playhead`} title={`Set ${label} to playhead (${label[0]})`} onClick={() => onSet(playhead.ms)}><Icon name="pin" /></button>
-      </div>
+        <span className="fld-sep" />
+        <button type="button" className="fld-btn mono" aria-label={`${label} +0.5 s`} title={`Move ${label} later by 0.5 s`} onClick={() => onSet(ms + 500)}>+0.5</button>
+        <span className="fld-sep" />
+        <FieldButton icon="playhead" label={`Set ${label} to playhead`} title={`Set ${label} to playhead (${label[0]})`} onClick={() => onSet(playhead.ms)} />
+      </span>
       {bad && <span id={`${id}-e`} className="err">Type a time like 1:23.4</span>}
     </div>
   );

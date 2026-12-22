@@ -4,12 +4,17 @@
 export type Theme = "system" | "light" | "dark";
 export type Device = "desktop" | "browser";
 
+/** The colours changed in Settings for one theme, as #RRGGBB; one left out stays the default's (DUB-81). */
+export interface Colours { accent?: string; background?: string; panels?: string; text?: string }
+export interface ThemeColours { light: Colours; dark: Colours }
+
 export interface Profile {
   name: string;
   relayUrl: string;
   /** Where browser players open the join page; "" = the relay's server when it ends in /relay. */
   webUrl: string;
   theme: Theme;
+  colours: ThemeColours;
   /** Made on first launch, e.g. "dp-7f3a-91c2-e04b". */
   installId: string;
 }
@@ -19,6 +24,7 @@ export interface ProfileDraft {
   relayUrl: string;
   webUrl: string;
   theme: Theme;
+  colours: ThemeColours;
 }
 
 export interface ProfilePort {
