@@ -1,0 +1,37 @@
+# DUB-81: Redesign of the whole app
+
+Jakub, 22 Dec: "branch of dev to redesign whole app. [...] It must be clean but contain the same options as now. We
+should start with new another design sheet and put all the screens there."
+
+Canvas: https://claude.ai/artifact/3MHxUpQMEGN2LZyW3L66qd . It replaces the old one for this task once Jakub approves it.
+Its first page has the colours, type, corners, spacing, icons and parts. Its second page has every screen.
+
+## Rules every screen follows
+
+- Type: Geist, Geist Mono for codes, times and numbers. 22 screen title, 16 panel and dialog title, 14 text and
+  buttons, 12 labels. 32 is only for the lobby code; the countdown before a take is bigger still.
+- Corners: 4 swatches and timeline lines, 8 buttons and fields, 12 cards, dialogs and menus.
+- Spacing: 4, 8, 12, 16, 20, 24, 32. Buttons and fields are 36 high, toolbar buttons 28.
+- Icons: our own set, 24 grid, 1.75 line. One icon has one meaning everywhere; the Icons artboard lists them.
+- Dialogs: an icon for the type, title, Close, text, then the buttons with the main one last. Red means it deletes or
+  ends something. Widths 400, 560 and 720.
+- Labels stay as the app has them.
+
+## New
+
+- **Notifications.** A bell in the top bar of every screen, with a dot when something is new. It opens a list with All,
+  Errors, Warnings and Info, Mark all as read and Clear all. Each one has a button to its screen. A new one also shows
+  for a moment in the corner.
+- **Colours.** Settings, Appearance: Light and Dark are the two defaults, System follows the computer. Each has an accent,
+  background, panels and text of your choice, each with Use default. Text on the accent turns dark or light by itself.
+- Settings has sections on the left: Profile, Audio, Appearance, Storage, Models, Setup.
+
+## Same place, other words
+
+Not drawn one by one, they take the place of a text that is: "Joining…" on Join party; the steps "Reading the sound…",
+"Detecting characters…" and "Assigning lines to characters…" in a project's row; "No project picked" and "Code copied" in the lobby's
+status bar; "The host removed you from the party."; "Saved to Library"; "Muted" at the end of the Mix slider.
+
+## Next
+
+Jakub's review of the canvas, then core.md (G1).
