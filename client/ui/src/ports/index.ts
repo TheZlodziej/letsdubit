@@ -375,9 +375,9 @@ export interface ProjectsPort {
   onOriginals?(id: string, listener: () => void): () => void;
   /** How far making them again has got, while it runs (Jakub, 20 Dec 22:36: "some progress when the voices are being done"). */
   onVoicesProgress?(id: string, listener: (percent: number, step: VoicesStep) => void): () => void;
-  /** Brings a project made by an older version up to date (DUB-56: splits its voices and saves each one in it).
-   *  `progress` is only called when there is something to do; resolves at once otherwise. */
-  upgrade?(id: string, progress: (percent: number, step?: VoicesStep) => void): Promise<void>;
+  /** Makes the project's voices when it doesn't have them (the app closed while they were made): splits them from the
+   *  music and saves each one in it. `progress` only hears of it when there is something to do. */
+  makeVoices?(id: string, progress: (percent: number, step?: VoicesStep) => void): Promise<void>;
   /** Progress and finished rows. */
   subscribe(listener: (p: Project) => void): () => void;
   folder(): Promise<string>;

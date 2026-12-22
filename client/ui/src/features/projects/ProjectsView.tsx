@@ -174,7 +174,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
     setStatus(`Deleted ${p.name}`);
   });
 
-  // The voices made again after a Save in the editor, or as an older project is updated, go on in the background:
+  // The voices made again after a Save in the editor, or for a project opened without them, go on in the background:
   // each row shows how far (Jakub, 21 Dec 03:40: "Add loading state in the projects list").
   const [voicing, setVoicing] = useState<Record<string, Voicing>>({});
   const ids = (rows ?? []).map((r) => r.id).join("\n");

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNote } from "../../components/useNote";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { ProjectUpdate } from "../../components/ProjectUpdate";
+import { MakingVoices } from "../../components/MakingVoices";
 import { ModelsNeeded } from "../speech/ModelsNeeded";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
@@ -562,8 +562,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
 
   return (
     <main className="main editor" data-covered>
-      {/* Brought up to date only once every model is here: without them it quietly did nothing (DUB-67). */}
-      <ModelsNeeded speech={speech}><ProjectUpdate projects={projects} id={project.id} pane /></ModelsNeeded>
+      {/* The voices are made only once every model is here: without them it quietly did nothing (DUB-67). */}
+      <ModelsNeeded speech={speech}><MakingVoices projects={projects} id={project.id} pane /></ModelsNeeded>
       {/* Saved sizes give way in a small window, so the video and the lines list keep room (DUB-18). */}
       <div className="editor-body" style={{
         // The video keeps its 480 px (16 Dec); the lines give way in the smallest window (960 wide), so nothing runs off the right (B22).

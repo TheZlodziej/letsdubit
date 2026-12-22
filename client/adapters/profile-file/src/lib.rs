@@ -21,8 +21,6 @@ impl ProfileFile {
 struct Stored {
     name: String,
     relay_url: String,
-    /// Older files have none.
-    #[serde(default)]
     web_url: String,
     theme: String,
     install_id: String,

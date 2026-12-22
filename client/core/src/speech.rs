@@ -159,17 +159,10 @@ fn remove_file(dir: &Path, f: &ModelFile) -> io::Result<()> {
     }
 }
 
-/// What a version that offered smaller models and your own model file left behind (before 20 Dec).
-const OLD: [&str; 3] = ["ggml-small-q5_1.bin", "ggml-base-q5_1.bin", "chosen.txt"];
-
 /// Removes the model files (with a stopped download of them), so they can be downloaded again. Other files in
 /// `dir` stay.
 pub fn remove_model(dir: &Path) -> io::Result<()> {
-    files().try_for_each(|f| remove_file(dir, &f))?;
-    for old in OLD {
-        let _ = std::fs::remove_file(dir.join(old));
-    }
-    Ok(())
+    files().try_for_each(|f| remove_file(dir, &f))
 }
 
 /// What the host tells Find lines.
@@ -326,7 +319,7 @@ mod model_tests {
         for f in MODEL.into_iter().chain(SPLIT) {
             put(&dir, &f);
         }
-        for part in ["ggml-large-v3-turbo-q5_0.bin.part", "mossformer2_ss_16k.onnx.part", "keep.txt", "ggml-small-q5_1.bin", "chosen.txt"] {
+        for part in ["ggml-large-v3-turbo-q5_0.bin.part", "mossformer2_ss_16k.onnx.part", "keep.txt"] {
             std::fs::write(dir.join(part), b"x").unwrap();
         }
         assert!(missing(&dir).is_empty() && ready(&dir));
@@ -335,8 +328,6 @@ mod model_tests {
         assert!(MODEL.iter().chain(&SPLIT).all(|f| !dir.join(f.path).exists()));
         assert!(!dir.join("sherpa-onnx-pyannote-segmentation-3-0").exists());
         assert!(!dir.join("ggml-large-v3-turbo-q5_0.bin.part").exists() && !dir.join("mossformer2_ss_16k.onnx.part").exists());
-        // What the smaller models left behind goes too; anything else stays.
-        assert!(!dir.join("ggml-small-q5_1.bin").exists() && !dir.join("chosen.txt").exists());
         assert!(dir.join("keep.txt").exists());
         remove_model(&dir).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
@@ -356,11 +347,6 @@ mod model_tests {
             "sherpa-onnx-pyannote-segmentation-3-0/model.onnx",
         ]);
         assert_eq!(model_bytes(), 574_041_195 + 6_958_444 + 29_596_979 + 66_762_795 + 232_495_744);
-        // A smaller model from an older version doesn't count.
-        std::fs::write(dir.join("ggml-small-q5_1.bin"), b"x").unwrap();
-        std::fs::write(dir.join("chosen.txt"), "small").unwrap();
-        assert!(!ready(&dir));
-        assert_eq!(missing(&dir).len(), 5);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

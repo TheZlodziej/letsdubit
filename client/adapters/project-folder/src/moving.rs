@@ -1,7 +1,7 @@
 //! Moving the projects to another folder (Jakub, 19 Dec 22:13): a rename on the same drive, a copy to another one.
 //! The originals stay until `finish`, so a failure or a crash never loses a project.
 
-use crate::{FILE, OLD_FILE};
+use crate::FILE;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -82,7 +82,7 @@ fn move_dirs(folders: Vec<PathBuf>, to: &Path, rename: &dyn Fn(&Path, &Path) -> 
 
 fn projects_in(folder: &Path) -> io::Result<Vec<PathBuf>> {
     match fs::read_dir(folder) {
-        Ok(e) => Ok(e.flatten().map(|e| e.path()).filter(|p| p.join(FILE).is_file() || p.join(OLD_FILE).is_file()).collect()),
+        Ok(e) => Ok(e.flatten().map(|e| e.path()).filter(|p| p.join(FILE).is_file()).collect()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(vec![]),
         Err(e) => Err(e),
     }

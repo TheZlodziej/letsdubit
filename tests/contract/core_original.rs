@@ -1,8 +1,11 @@
 //! DUB-56: the original sound split into voices and background, and overlapping voices told apart, with fake tools.
 
+#[path = "support/ids.rs"]
+mod ids;
+use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::detect::Turn;
-use letsdubit_core::original::{loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE, SPLIT_BY_FILE, is_split, split_mark};
+use letsdubit_core::original::{loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
@@ -119,12 +122,12 @@ fn told_apart() -> Prints {
 
 /// v speaks 1 to 3 s, b 2.5 to 5 s and 8 to 9 s: both at once from 2.5 to 3 s.
 fn script() -> Script {
-    let c = |id: &str| Character { id: Id::read(id), name: id.into(), colour: "#A98BFF".into() };
-    let l = |id: &str, ch: &str, s: u64, e: u64| Line { id: Id::read(id), character: Some(Id::read(ch)), start_ms: s, end_ms: e, text: "x".into() };
+    let c = |id: &str| Character { id: named(id), name: id.into(), colour: "#A98BFF".into() };
+    let l = |id: &str, ch: &str, s: u64, e: u64| Line { id: named(id), character: Some(named(ch)), start_ms: s, end_ms: e, text: "x".into() };
     Script { characters: vec![c("v"), c("b")], lines: vec![l("1", "v", 0, 4_000), l("2", "b", 1_500, 6_000), l("3", "b", 7_000, 10_000)] }
 }
 fn speech() -> Speech {
-    vec![(Id::read("1"), 1_000, 3_000), (Id::read("2"), 2_500, 5_000), (Id::read("3"), 8_000, 9_000)]
+    vec![(named("1"), 1_000, 3_000), (named("2"), 2_500, 5_000), (named("3"), 8_000, 9_000)]
 }
 /// A project whose sound is split already: 10 s of voices at 0.1 (8 kHz stereo, and 16 kHz mono).
 fn split_project(name: &str) -> (PathBuf, Disk) {
@@ -132,7 +135,7 @@ fn split_project(name: &str) -> (PathBuf, Disk) {
     let flat = vec![0.1; 8_000 * 10];
     std::fs::write(dir.join(VOICES_FILE), encode_pcm16(&[&flat, &flat], 8_000)).unwrap();
     std::fs::write(dir.join(VOICES16_FILE), encode_mono16(&vec![0.1; 16_000 * 10], 16_000)).unwrap();
-    std::fs::write(dir.join(SPLIT_BY_FILE), split_mark()).unwrap();
+    std::fs::write(dir.join(BACKGROUND_FILE), encode_pcm16(&[&vec![0.0; 8_000 * 10], &vec![0.0; 8_000 * 10]], 8_000)).unwrap();
     (dir.clone(), Disk(dir))
 }
 /// The level of a WAV's first channel at `ms`, at 8 kHz.
@@ -153,25 +156,9 @@ fn the_sound_is_split_into_voices_and_background_once() {
         assert!(dir.join(f).exists(), "{f}");
     }
     assert!(seen.contains(&50) && seen.last() == Some(&100));
-    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 4, "the whole sound isn't kept; the model it was split by is");
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3, "the whole sound isn't kept");
     split(&disk, &ffmpeg, &models, "p", &mut |_| {}).unwrap();
     assert_eq!((*models.voices.borrow(), ffmpeg.0.borrow().clone()), (1, vec!["sound".to_string(), "16k".to_string()]));
-}
-
-/// Jakub, 21 Dec 00:19: "The quality of the cutout is still unaaceptable": projects split by the first model, which
-/// left voice in the music, are split again by the better one, and their takes made again from it.
-#[test]
-fn a_sound_split_by_an_older_model_is_split_again_and_its_takes_dropped() {
-    let (dir, disk) = split_project("older");
-    let (ffmpeg, models) = (Ffmpeg::default(), Models::default());
-    std::fs::write(dir.join(SPLIT_BY_FILE), "UVR_MDXNET_9482").unwrap();
-    std::fs::create_dir_all(dir.join("original")).unwrap();
-    std::fs::write(dir.join("original").join("index.txt"), "1\t0\t1\tv\n").unwrap();
-    assert!(!is_split(&disk, "p"));
-    split(&disk, &ffmpeg, &models, "p", &mut |_| {}).unwrap();
-    assert_eq!(*models.voices.borrow(), 1, "split again");
-    assert!(is_split(&disk, "p"));
-    assert!(!dir.join("original").exists(), "the takes from the old split are gone");
 }
 
 /// Jakub, 20 Dec 16:15: "i'd rather all the voices are stored separately and It would be better if it was stored in
@@ -184,7 +171,7 @@ fn every_line_gets_its_own_voice_as_a_take_kept_in_the_project() {
     make_takes(&disk, &Ffmpeg::default(), &models, &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
     assert!(takes_made(&disk, "p", &s, &sp));
     let all = takes(&disk, "p");
-    assert_eq!(all.iter().map(|t| (t.line, t.from_ms, t.to_ms, t.character)).collect::<Vec<_>>(), [("1", 1_000, 3_000, "v"), ("2", 2_500, 5_000, "b"), ("3", 8_000, 9_000, "b")].map(|(l, a, b, c)| (Id::read(l), a, b, Some(Id::read(c)))));
+    assert_eq!(all.iter().map(|t| (t.line, t.from_ms, t.to_ms, t.character)).collect::<Vec<_>>(), [("1", 1_000, 3_000, "v"), ("2", 2_500, 5_000, "b"), ("3", 8_000, 9_000, "b")].map(|(l, a, b, c)| (named(l), a, b, Some(named(c)))));
     assert!(all.iter().all(|t| t.file.starts_with(dir.join("original")) && t.file.is_file()));
     let (first, rate) = pcm16(&std::fs::read(&all[0].file).unwrap()).unwrap();
     assert_eq!((first.len(), first[0].len(), rate), (2, 16_000, 8_000), "as the voices are: stereo, 2 s long");
@@ -195,40 +182,24 @@ fn every_line_gets_its_own_voice_as_a_take_kept_in_the_project() {
     assert_eq!(*models.spans.borrow(), vec![16 * 2_500], "the half second both speak, and a second each side, is split");
 }
 
-/// AC5 (DUB-60): original takes made before DUB-60 name their line and character by the older ids, and the script
-/// that now reads those as UUIDs still has them all.
-#[test]
-fn older_original_takes_point_at_the_uuids_their_ids_read_as() {
-    let (dir, disk) = split_project("older-ids");
-    let (s, sp, models) = (script(), speech(), Models::default());
-    make_takes(&disk, &Ffmpeg::default(), &models, &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
-    let index = dir.join("original").join("index.txt");
-    std::fs::write(&index, "1\t1000\t3000\tv\n2\t2500\t5000\tb\n3\t8000\t9000\tb\n").unwrap();
-    let all = takes(&disk, "p");
-    assert_eq!(all.iter().map(|t| (t.line, t.character)).collect::<Vec<_>>(), s.lines.iter().map(|l| (l.id, l.character)).collect::<Vec<_>>());
-    assert!(takes_made(&disk, "p", &s, &sp), "nothing to make again");
-    std::fs::write(&index, "1\t1000\t3000\t\n").unwrap();
-    assert_eq!(takes(&disk, "p")[0].character, None, "a line nobody says");
-}
-
 /// DUB-64, Jakub, 21 Dec: "make the recording loudness match the original audio loudness". A line's original voice
 /// is as loud as its own take once the voices are split, and as the video's sound where it's spoken before that.
 #[test]
 fn a_lines_original_voice_is_as_loud_as_its_own_take_or_else_the_sound_where_its_spoken() {
     let (dir, disk) = split_project("loudness");
     let (s, sp) = (script(), speech());
-    assert_eq!(loudness(&disk, "p", &s, Id::read("3")), None, "nothing to go by");
+    assert_eq!(loudness(&disk, "p", &s, named("3")), None, "nothing to go by");
     // The sound the lines were found in: quiet, but line 3's speech (8 to 9 s) is loud.
     let sound: Vec<f32> = (0..16_000 * 10).map(|i| if (16_000 * 8..16_000 * 9).contains(&i) { 0.4 } else { 0.05 }).collect();
     std::fs::write(dir.join(SOUND16_FILE), encode_mono16(&sound, 16_000)).unwrap();
     std::fs::write(dir.join(SPEECH_FILE), to_text(&sp)).unwrap();
     let near_to = |got: Option<f32>, want: f32| got.is_some_and(|g| (g - want).abs() < 0.002);
-    assert!(near_to(loudness(&disk, "p", &s, Id::read("3")), 0.4), "{:?}", loudness(&disk, "p", &s, Id::read("3")));
-    assert!(near_to(loudness(&disk, "p", &s, Id::read("1")), 0.05));
-    assert_eq!(loudness(&disk, "p", &s, Id::read("gone")), None);
+    assert!(near_to(loudness(&disk, "p", &s, named("3")), 0.4), "{:?}", loudness(&disk, "p", &s, named("3")));
+    assert!(near_to(loudness(&disk, "p", &s, named("1")), 0.05));
+    assert_eq!(loudness(&disk, "p", &s, named("gone")), None);
     // Split: each line's own voice is 0.1.
     make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
-    assert!(near_to(loudness(&disk, "p", &s, Id::read("3")), 0.1), "{:?}", loudness(&disk, "p", &s, Id::read("3")));
+    assert!(near_to(loudness(&disk, "p", &s, named("3")), 0.1), "{:?}", loudness(&disk, "p", &s, named("3")));
 }
 
 #[test]
@@ -236,9 +207,9 @@ fn takes_are_made_again_when_a_line_changes_without_splitting_the_same_overlap_t
     let (_dir, disk) = split_project("again");
     let (mut s, sp, models) = (script(), speech(), Models::default());
     make_takes(&disk, &Ffmpeg::default(), &models, &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
-    s.lines[2].character = Some(Id::read("v"));
+    s.lines[2].character = Some(named("v"));
     assert!(!takes_made(&disk, "p", &s, &sp), "another character says line 3 now");
-    s.lines[2].character = Some(Id::read("b"));
+    s.lines[2].character = Some(named("b"));
     s.lines[2].end_ms = 8_500;
     assert!(!takes_made(&disk, "p", &s, &sp), "line 3 ends sooner");
     make_takes(&disk, &Ffmpeg::default(), &models, &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
@@ -256,7 +227,7 @@ fn the_dubbed_video_has_the_takes_that_stay_and_none_of_the_dubbed_characters_vo
     make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
     let out = dir.join("bed.wav");
     // v is dubbed: lines 2 and 3 (b) stay.
-    bed(&disk, "p", &s, &|line| *line != Id::read("1"), &out).unwrap();
+    bed(&disk, "p", &s, &|line| *line != named("1"), &out).unwrap();
     let (channels, rate) = pcm16(&std::fs::read(&out).unwrap()).unwrap();
     assert_eq!((channels.len(), channels[0].len(), rate), (2, 80_000, 8_000));
     assert!(near(level(&out, 1_750), 0.0), "v alone: gone");
@@ -274,7 +245,7 @@ fn nothing_of_a_dubbed_line_is_heard_even_outside_its_found_speech() {
     make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
     let out = dir.join("bed.wav");
     // Line 1 is 0 to 4 s, its speech 1 to 3 s; line 3 is 7 to 10 s, its speech 8 to 9 s.
-    bed(&disk, "p", &s, &|line| *line == Id::read("2"), &out).unwrap();
+    bed(&disk, "p", &s, &|line| *line == named("2"), &out).unwrap();
     assert!(near(level(&out, 500), 0.0), "before line 1's speech, in the line");
     assert!(near(level(&out, 7_500), 0.0) && near(level(&out, 9_500), 0.0), "around line 3's speech, in the line");
     assert!(near(level(&out, 4_500), 0.1), "line 2 stays");
@@ -289,7 +260,7 @@ fn recording_a_character_plays_the_music_and_the_others_without_their_voice() {
     let (s, sp) = (script(), speech());
     make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
     let out = dir.join("without.wav");
-    without(&disk, "p", &s, &Id::read("v"), &out).unwrap();
+    without(&disk, "p", &s, &named("v"), &out).unwrap();
     assert!(near(level(&out, 500), 0.04) && near(level(&out, 1_750), 0.04), "v's line: only the music");
     assert!(near(level(&out, 2_750), 0.54), "both at once: the music and b (voice A)");
     assert!(near(level(&out, 8_500), 0.14) && near(level(&out, 6_500), 0.14), "b and what is said in no line stay");
@@ -305,7 +276,7 @@ fn the_voice_range_of_the_background_goes_down_under_a_dubbed_line() {
     std::fs::write(dir.join(BACKGROUND_FILE), encode_pcm16(&[&hum, &hum], 8_000)).unwrap();
     let out = dir.join("ducked.wav");
     // Line 3 (7 to 10 s) is dubbed.
-    ducked_background(&disk, "p", &script(), &|line| *line != Id::read("3"), &out).unwrap();
+    ducked_background(&disk, "p", &script(), &|line| *line != named("3"), &out).unwrap();
     let (ch, _) = pcm16(&std::fs::read(&out).unwrap()).unwrap();
     let rms = |a: usize, b: usize| (ch[0][a * 8..b * 8].iter().map(|x| x * x).sum::<f32>() / ((b - a) * 8) as f32).sqrt();
     assert!(rms(8_000, 9_500) < 0.1 / 2f32.sqrt() / 20.0, "under line 3: down more than 26 dB, {}", rms(8_000, 9_500));
@@ -340,7 +311,7 @@ fn voices_that_cannot_be_told_apart_are_shared_by_the_two_lines() {
     let out = dir.join("bed.wav");
     bed(&disk, "p", &s, &|_| true, &out).unwrap();
     assert!(near(level(&out, 2_750), 0.1), "together they're what was there");
-    bed(&disk, "p", &s, &|line| *line != Id::read("1"), &out).unwrap();
+    bed(&disk, "p", &s, &|line| *line != named("1"), &out).unwrap();
     // Jakub, 21 Dec 00:19: "You can clearly hear the original still": the half that stayed had the dubbed voice in it.
     assert!(near(level(&out, 2_750), 0.0), "one dubbed: the other's take is left out where it has the dubbed voice too");
     assert!(near(level(&out, 4_000), 0.1), "and is as it was after");
@@ -355,7 +326,7 @@ fn recording_a_character_keeps_the_others_where_they_were_not_told_apart() {
     let (s, sp) = (script(), speech());
     make_takes(&disk, &Ffmpeg::default(), &Models::default(), &Prints { v: vec![0.7, 0.7], b: vec![0.7, 0.7] }, "p", &s, &sp, &mut |_| {}).unwrap();
     let out = dir.join("without.wav");
-    without(&disk, "p", &s, &Id::read("v"), &out).unwrap();
+    without(&disk, "p", &s, &named("v"), &out).unwrap();
     assert!(near(level(&out, 2_750), 0.05), "b's half of the overlap is there");
     assert!(near(level(&out, 1_750), 0.0), "v alone: gone");
 }
@@ -370,7 +341,7 @@ fn recording_a_character_turns_the_music_under_their_line_down_a_little() {
     make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
     let out = dir.join("without.wav");
     // b's line 3 (7 to 10 s), where only the music is.
-    without(&disk, "p", &s, &Id::read("b"), &out).unwrap();
+    without(&disk, "p", &s, &named("b"), &out).unwrap();
     let (ch, _) = pcm16(&std::fs::read(&out).unwrap()).unwrap();
     let rms = |a: usize, b: usize| (ch[0][a * 8..b * 8].iter().map(|x| x * x).sum::<f32>() / ((b - a) * 8) as f32).sqrt();
     let db = 20.0 * (rms(8_000, 9_500) / (0.1 / 2f32.sqrt())).log10();
@@ -383,10 +354,10 @@ fn recording_a_character_turns_the_music_under_their_line_down_a_little() {
 #[test]
 fn a_line_that_stays_inside_a_dubbed_one_is_not_left_out_whole() {
     let (dir, disk) = split_project("unsure-inside");
-    let c = |id: &str| Character { id: Id::read(id), name: id.into(), colour: "#A98BFF".into() };
-    let l = |id: &str, ch: &str, s: u64, e: u64| Line { id: Id::read(id), character: Some(Id::read(ch)), start_ms: s, end_ms: e, text: "x".into() };
+    let c = |id: &str| Character { id: named(id), name: id.into(), colour: "#A98BFF".into() };
+    let l = |id: &str, ch: &str, s: u64, e: u64| Line { id: named(id), character: Some(named(ch)), start_ms: s, end_ms: e, text: "x".into() };
     let s = Script { characters: vec![c("v"), c("b")], lines: vec![l("1", "v", 0, 9_000), l("2", "b", 4_000, 6_000)] };
-    let sp: Speech = vec![(Id::read("1"), 0, 9_000), (Id::read("2"), 4_000, 6_000)];
+    let sp: Speech = vec![(named("1"), 0, 9_000), (named("2"), 4_000, 6_000)];
     // Neither voice is like either character: the two lines aren't told apart.
     struct Alike;
     impl Speakers for Alike {
@@ -394,9 +365,9 @@ fn a_line_that_stays_inside_a_dubbed_one_is_not_left_out_whole() {
         fn print(&self, _: &Path, _: &[(u64, u64)]) -> io::Result<Vec<f32>> { Ok(vec![0.7, 0.7]) }
     }
     make_takes(&disk, &Ffmpeg::default(), &Models::default(), &Alike, "p", &s, &sp, &mut |_| {}).unwrap();
-    assert!(std::fs::read_to_string(dir.join("original").join("unsure.txt")).unwrap().contains(&format!("{}\t{}\t4000\t6000", Id::read("1"), Id::read("2"))));
+    assert!(std::fs::read_to_string(dir.join("original").join("unsure.txt")).unwrap().contains(&format!("{}\t{}\t4000\t6000", named("1"), named("2"))));
     let out = dir.join("bed.wav");
-    bed(&disk, "p", &s, &|line| *line != Id::read("1"), &out).unwrap();
+    bed(&disk, "p", &s, &|line| *line != named("1"), &out).unwrap();
     assert!(near(level(&out, 5_000), 0.05), "line 2 is still there");
     assert!(near(level(&out, 2_000), 0.0), "line 1 is gone");
 }
@@ -461,11 +432,11 @@ fn preparing_splits_and_makes_the_takes_once_and_again_only_after_an_edit() {
     let mut merged = script();
     merged.characters.truncate(1);
     for l in &mut merged.lines {
-        l.character = Some(Id::read("v"));
+        l.character = Some(named("v"));
     }
     assert!(!takes_made(&store, "p", &merged, &speech()));
     prepare(&store, &Ffmpeg::default(), &models, &told_apart(), "p", &merged, &speech(), &mut |_, _| {}).unwrap();
-    assert!(takes(&store, "p").iter().all(|t| t.character == Some(Id::read("v"))));
+    assert!(takes(&store, "p").iter().all(|t| t.character == Some(named("v"))));
     assert_eq!(models.spans.borrow().len(), 1, "one character speaking twice at once isn't split again");
 }
 
@@ -531,13 +502,3 @@ fn music_under_a_line_stays_in_the_background_when_its_loud_in_the_low_notes_onl
     assert!(rms_at(&dir.join(BACKGROUND_FILE), 8_400) > 0.04);
 }
 
-/// The music moved into the voices by the older test can't be told apart from them any more: those projects are
-/// split again (Jakub, 21 Dec 02:53).
-#[test]
-fn voices_made_with_the_older_test_are_split_again() {
-    let (dir, disk) = split_project("older-reclaim");
-    std::fs::write(dir.join(SPLIT_BY_FILE), letsdubit_core::original::SPLIT_BY).unwrap();
-    assert!(!is_split(&disk, "p"));
-    split(&disk, &Ffmpeg::default(), &Models::default(), "p", &mut |_| {}).unwrap();
-    assert!(is_split(&disk, "p"));
-}

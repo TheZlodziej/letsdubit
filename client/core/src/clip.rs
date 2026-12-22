@@ -135,12 +135,12 @@ pub fn move_lines(script: &Script, old: &[Span], new: &[Span]) -> Script {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::id::ids::named;
     use crate::script::Line;
 
-    use crate::id::Id;
 
     fn line(id: &str, a: u64, b: u64) -> Line {
-        Line { id: Id::read(id), character: None, start_ms: a, end_ms: b, text: id.into() }
+        Line { id: named(id), character: None, start_ms: a, end_ms: b, text: id.into() }
     }
 
     #[test]

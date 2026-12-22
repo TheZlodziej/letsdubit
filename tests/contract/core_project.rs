@@ -1,5 +1,8 @@
 //! DUB-6: importing a video into a project, with fake disk and video tools.
 
+#[path = "support/ids.rs"]
+mod ids;
+use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::ports::{Clock, LinkInfo, Media, Progress, ProjectStore, Random, VideoSource};
 use letsdubit_core::clip::Clip;
@@ -267,12 +270,12 @@ fn a_script_is_checked_saved_and_marks_the_project_edited() {
     let disk = Disk::default();
     let p = Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), length_ms: Some(20_000), edited_ms: 1, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![] };
     disk.save(&p).unwrap();
-    let cap = Character { id: Id::read("c1"), name: "Captain".into(), colour: "#4F8EF7".into() };
-    let at = |id: &str, a, b| Line { id: Id::read(id), character: Some(Id::read("c1")), start_ms: a, end_ms: b, text: "Ahoy".into() };
+    let cap = Character { id: named("c1"), name: "Captain".into(), colour: "#4F8EF7".into() };
+    let at = |id: &str, a, b| Line { id: named(id), character: Some(named("c1")), start_ms: a, end_ms: b, text: "Ahoy".into() };
     let script = Script { characters: vec![cap], lines: vec![at("2", 5000, 6000), at("1", 1000, 2000)] };
 
     let saved = save_script(&disk, &At(99), "p", &script).unwrap();
-    assert_eq!(saved.lines[0].id, Id::read("1"));
+    assert_eq!(saved.lines[0].id, named("1"));
     assert_eq!(disk.load_script("p").unwrap(), saved);
     assert_eq!(disk.list().unwrap()[0].edited_ms, 99);
 
@@ -372,7 +375,7 @@ fn recut_makes_a_new_copy_of_the_parts_and_moves_the_lines() {
     let (disk, media) = (Disk::default(), ffmpeg());
     let p = start_import(&disk, &media, &At(1), &mut Same(1), Path::new("a.mp4"), None).unwrap();
     let p = finish_import(&disk, &media, &At(2), p, &mut |_| true).unwrap();
-    let l = |id: &str, a: u64, b: u64| Line { id: Id::read(id), character: None, start_ms: a, end_ms: b, text: id.into() };
+    let l = |id: &str, a: u64, b: u64| Line { id: named(id), character: None, start_ms: a, end_ms: b, text: id.into() };
     disk.save_script(&p.id, &Script { characters: vec![], lines: vec![l("a", 2_000, 4_000), l("b", 12_000, 18_000), l("c", 30_000, 32_000)] }).unwrap();
     let mut seen = vec![];
     let cut = recut(&disk, &media, &At(9), &p.id, &[(15_000, 40_000), (0, 5_000)], &mut |n| { seen.push(n); true }).unwrap();
@@ -381,7 +384,7 @@ fn recut_makes_a_new_copy_of_the_parts_and_moves_the_lines() {
     assert_eq!(*disk.swapped.borrow(), vec![p.id.clone()]);
     assert_eq!((cut.length_ms, cut.edited_ms), (Some(30_000), 9));
     let lines: Vec<_> = disk.load_script(&p.id).unwrap().lines.into_iter().map(|l| (l.id, l.start_ms, l.end_ms)).collect();
-    assert_eq!(lines, vec![(Id::read("a"), 2_000, 4_000), (Id::read("b"), 5_000, 8_000), (Id::read("c"), 20_000, 22_000)]);
+    assert_eq!(lines, vec![(named("a"), 2_000, 4_000), (named("b"), 5_000, 8_000), (named("c"), 20_000, 22_000)]);
     // Back to the whole video: no clip.
     let back = recut(&disk, &media, &At(10), &p.id, &[(0, 1_300_000)], &mut |_| true).unwrap();
     assert_eq!((back.clip, back.length_ms), (None, Some(1_300_000)));

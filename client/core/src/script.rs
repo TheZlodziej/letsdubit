@@ -163,12 +163,13 @@ pub fn save_script(store: &impl ProjectStore, clock: &impl Clock, id: &str, scri
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::id::ids::named;
 
     fn ch(id: &str, name: &str) -> Character {
-        Character { id: Id::read(id), name: name.into(), colour: "#4f8ef7".into() }
+        Character { id: named(id), name: name.into(), colour: "#4f8ef7".into() }
     }
     fn line(id: &str, who: Option<&str>, a: u64, b: u64) -> Line {
-        Line { id: Id::read(id), character: who.map(Id::read), start_ms: a, end_ms: b, text: " Hi ".into() }
+        Line { id: named(id), character: who.map(named), start_ms: a, end_ms: b, text: " Hi ".into() }
     }
 
     #[test]
@@ -177,7 +178,7 @@ mod tests {
         let out = check_script(&s, 10_000).unwrap();
         assert_eq!(out.characters[0].name, "Captain");
         assert_eq!(out.characters[0].colour, "#4F8EF7");
-        assert_eq!(out.lines.iter().map(|l| l.id).collect::<Vec<_>>(), ["1", "2"].map(Id::read));
+        assert_eq!(out.lines.iter().map(|l| l.id).collect::<Vec<_>>(), ["1", "2"].map(named));
         assert_eq!(out.lines[0].text, "Hi");
     }
 
@@ -204,11 +205,11 @@ mod tests {
     #[test]
     fn add_character_picks_a_free_name_and_colour() {
         let mut s = Script::default();
-        let a = next_character(&s, Id::read("a"));
+        let a = next_character(&s, named("a"));
         assert_eq!((a.name.as_str(), a.colour.as_str()), ("Character 1", PALETTE[0]));
         s.characters.push(a);
-        s.characters.push(Character { id: Id::read("b"), name: "character 3".into(), colour: PALETTE[2].to_lowercase() });
-        let c = next_character(&s, Id::read("c"));
+        s.characters.push(Character { id: named("b"), name: "character 3".into(), colour: PALETTE[2].to_lowercase() });
+        let c = next_character(&s, named("c"));
         assert_eq!((c.name.as_str(), c.colour.as_str()), ("Character 2", PALETTE[1]));
     }
 }

@@ -1,6 +1,5 @@
 //! DUB-23 (Jakub, 16 Dec: "it's Let's dub it! not DubParty"; "rename everything
-//! to let's dub it"): the old name is gone, except where saved data is carried
-//! over. Such a line names an `OLD_` constant.
+//! to let's dub it"): the old name is gone.
 
 use std::path::Path;
 use std::process::Command;
@@ -30,7 +29,7 @@ fn nothing_is_called_dubparty_any_more() {
         // Binary files (videos, the wasm, sidecars) are skipped.
         let Ok(text) = std::fs::read_to_string(root().join(file)) else { continue };
         for (n, line) in text.lines().enumerate() {
-            if line.to_lowercase().contains("dubparty") && !line.contains("OLD_") {
+            if line.to_lowercase().contains("dubparty") {
                 found.push(format!("{file}:{}: {}", n + 1, line.trim()));
             }
         }

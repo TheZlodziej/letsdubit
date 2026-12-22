@@ -1,7 +1,7 @@
 // Jakub: "are you actually testing the code?" Settings opened to nothing in the
 // real app while every UI test passed. This starts the real desktop exe (built
 // from this checkout, UI from the dev server as `pnpm dev:desktop` does), with
-// a profile saved by an older version, and opens every tab.
+// a saved profile, and opens every tab.
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -64,11 +64,11 @@ describe.runIf(windows)("the real desktop app opens every tab", () => {
       children.push(vite);
       await until(async () => ((await up(UI)) ? true : undefined), "the dev server");
     }
-    // Saved by an older version: no browser link base.
+    // A profile, so it doesn't open the setup wizard.
     const data = join(scratch, "data");
     run("cmd", ["/c", "mkdir", data]);
     writeFileSync(join(data, "profile.json"), JSON.stringify({
-      name: "Jakub", relayUrl: "ws://127.0.0.1:1", theme: "dark", installId: "dp-7f3a-91c2-e04b" }));
+      name: "Jakub", relayUrl: "ws://127.0.0.1:1", webUrl: "", theme: "dark", installId: "dp-7f3a-91c2-e04b" }));
     children.push(spawn(join(target, "debug", "letsdubit-desktop.exe"), [], { env: {
       ...process.env,
       LETSDUBIT_DATA_DIR: data,
