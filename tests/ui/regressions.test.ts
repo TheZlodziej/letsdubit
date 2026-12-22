@@ -297,11 +297,10 @@ describe("Copy browser link's base is a setting, filled in from the build (DUB-1
   });
 });
 
-describe("Settings opens even when the saved profile has no browser link base (DUB-15)", () => {
-  it("treats a missing link base as empty instead of crashing", async () => {
+describe("Settings opens when the saved profile's browser link base is empty (DUB-15)", () => {
+  it("shows it empty and has nothing to save", async () => {
     const d = desktop();
-    const { webUrl: _, ...old } = JAKUB;
-    d.profile.current = old as typeof JAKUB;
+    d.profile.current = { ...JAKUB, webUrl: "" };
     render(createElement(App, { platform: d.platform }));
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });

@@ -369,11 +369,11 @@ fn player_send_take(state: State<AppState>, request: tauri::ipc::Request) -> Res
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Couldn't send the take: no sound".into()) };
     let samples: Vec<f32> = bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
     let wav = letsdubit_core::wav::encode_mono16(&samples, rate);
-    // How many takes the line took (DUB-36); an older page sends none.
-    let tries: u32 = header("tries").ok().and_then(|t| t.parse().ok()).unwrap_or(1);
+    // How many takes the line took (DUB-36).
+    let tries: u32 = header("tries")?.parse().map_err(|_| "Couldn't send the take: bad tries".to_string())?;
     let line = id_from(&line)?;
-    // Normalize loudness (DUB-64); on unless the page says off.
-    let normalize = header("normalize").map_or(true, |n| n != "false");
+    // Normalize loudness (DUB-64).
+    let normalize: bool = header("normalize")?.parse().map_err(|_| "Couldn't send the take: bad normalize".to_string())?;
     state.player.act(move |s| s.send_take(line, start_ms, wav, tries, normalize));
     Ok(())
 }
@@ -774,9 +774,8 @@ fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResul
     if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
         state.host.act(move |s| s.tried(line));
     }
-    // As loud as the voice it replaces (DUB-64).
-    // Normalize loudness (DUB-64); on unless the page says off.
-    let normalize = header("normalize").map_or(true, |n| n != "false");
+    // As loud as the voice it replaces, with Normalize loudness on (DUB-64).
+    let normalize: bool = header("normalize")?.parse().map_err(|_| "Couldn't save the take: bad normalize".to_string())?;
     takes_answer(script_of(&store, &project).and_then(|s| {
         let level = letsdubit_core::original::loudness(&store, &project, &s, line);
         save_take(&store, &project, &s, line, start_ms, &samples, rate, level, normalize)

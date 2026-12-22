@@ -1,8 +1,8 @@
 //! `Codec` as JSON, and the JSON shapes of the views the UI gets. The shapes
 //! live here, so core types stay free of serde.
 //!
-//! `{"type":"lobby_state","hostName":"Jakub","players":[{"peer":1,"name":"Ola","device":"browser","connected":true,"micReady":false}]}`
-//! `{"type":"player_status","micReady":true}`
+//! `{"type":"lobby_state","hostName":"Jakub","project":"","players":[{"peer":1,"name":"Ola","device":"browser","connected":true,"micReady":false,"inLobby":true}],"roles":[],"recording":false,"cancelled":false}`
+//! `{"type":"player_status","micReady":true,"inLobby":true}`
 
 use letsdubit_core::id::Id;
 use letsdubit_core::game::{GameMessage, LineInfo, Person, Role};
@@ -20,25 +20,8 @@ pub struct PersonJson {
     pub device: DeviceJson,
     pub connected: bool,
     pub mic_ready: bool,
-    /// Left out while true, as apps from before DUB-49 do.
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    /// Back in the lobby since the last game (DUB-49).
     pub in_lobby: bool,
-}
-
-fn yes() -> bool {
-    true
-}
-
-fn is_yes(b: &bool) -> bool {
-    *b
-}
-
-fn one() -> u32 {
-    1
-}
-
-fn is_zero(n: &u32) -> bool {
-    *n == 0
 }
 
 /// A character and who plays it (DUB-9).
@@ -49,9 +32,7 @@ pub struct RoleJson {
     pub colour: String,
     pub lines: u32,
     pub played_by: Option<String>,
-    #[serde(default, skip_serializing_if = "is_zero")]
     pub kept: u32,
-    #[serde(default, skip_serializing_if = "is_zero")]
     pub takes: u32,
 }
 
@@ -80,35 +61,25 @@ enum MessageJson {
     #[serde(rename_all = "camelCase")]
     LobbyState {
         host_name: String,
-        /// DUB-36; absent before a project is picked and in older messages.
-        #[serde(default, skip_serializing_if = "String::is_empty")]
+        /// Empty before a project is picked (DUB-36).
         project: String,
         players: Vec<PersonJson>,
-        /// DUB-9; absent in messages from before it.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         roles: Vec<RoleJson>,
-        /// DUB-12; absent in older messages.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         recording: bool,
-        /// DUB-62; absent while false, so older apps read the message as before.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        /// The host cancelled the last game (DUB-62).
         cancelled: bool,
     },
     #[serde(rename_all = "camelCase")]
-    PlayerStatus { mic_ready: bool, #[serde(default = "yes", skip_serializing_if = "is_yes")] in_lobby: bool },
+    PlayerStatus { mic_ready: bool, in_lobby: bool },
     #[serde(rename_all = "camelCase")]
     Clip { line: LineJson, character: String, lead_ms: u64, file_id: u64 },
     #[serde(rename_all = "camelCase")]
-    Take { line: String, start_ms: u64, file_id: u64, #[serde(default = "one")] tries: u32,
-        /// Takes from players before DUB-64 say nothing: the host normalized them then.
-        #[serde(default = "yes")]
-        normalize: bool,
-    },
+    Take { line: String, start_ms: u64, file_id: u64, tries: u32, normalize: bool },
     #[serde(rename_all = "camelCase")]
     Result { file_id: u64, pieces: u32, name: String, srt: String, vtt: String },
     ResultWithdrawn,
     Got,
-    /// DUB-55; an older app ignores these.
+    /// DUB-55.
     ProjectOffered { name: String, size: u64 },
     ProjectWithdrawn,
     WantProject,
@@ -241,15 +212,15 @@ mod tests {
         let bytes = JsonCodec.encode(&state);
         assert_eq!(
             String::from_utf8(bytes.clone()).unwrap(),
-            r#"{"type":"lobby_state","hostName":"Jakub","players":[{"peer":1,"name":"Ola","device":"browser","connected":true,"micReady":false}]}"#
+            r#"{"type":"lobby_state","hostName":"Jakub","project":"","players":[{"peer":1,"name":"Ola","device":"browser","connected":true,"micReady":false,"inLobby":true}],"roles":[],"recording":false,"cancelled":false}"#
         );
         assert_eq!(JsonCodec.decode(&bytes), Some(state));
         for in_lobby in [true, false] {
             let status = GameMessage::PlayerStatus { mic_ready: true, in_lobby };
             assert_eq!(JsonCodec.decode(&JsonCodec.encode(&status)), Some(status));
         }
-        // An app from before DUB-49 doesn't say: it counts as in the lobby.
-        assert_eq!(JsonCodec.decode(br#"{"type":"player_status","micReady":true}"#), Some(GameMessage::PlayerStatus { mic_ready: true, in_lobby: true }));
+        // A message says everything: with a field missing it isn't one.
+        assert_eq!(JsonCodec.decode(br#"{"type":"player_status","micReady":true}"#), None);
     }
 
     #[test]
@@ -258,9 +229,9 @@ mod tests {
         assert_eq!(JsonCodec.decode(b"\x00\x01"), None);
     }
 
-    /// DUB-9: the cast travels with the lobby; a message from before has none.
+    /// DUB-9: the cast travels with the lobby.
     #[test]
-    fn lobby_state_carries_the_cast_and_reads_old_messages() {
+    fn lobby_state_carries_the_cast() {
         let state = GameMessage::LobbyState {
             host_name: "Jakub".into(),
             project: String::new(),
@@ -270,10 +241,8 @@ mod tests {
             cancelled: false,
         };
         let bytes = JsonCodec.encode(&state);
-        assert!(String::from_utf8(bytes.clone()).unwrap().contains(r##""roles":[{"name":"Vela","colour":"#A98BFF","lines":31,"playedBy":"Ola"}]"##));
+        assert!(String::from_utf8(bytes.clone()).unwrap().contains(r##""roles":[{"name":"Vela","colour":"#A98BFF","lines":31,"playedBy":"Ola","kept":0,"takes":0}]"##));
         assert_eq!(JsonCodec.decode(&bytes), Some(state));
-        let old = JsonCodec.decode(br#"{"type":"lobby_state","hostName":"Jakub","players":[]}"#);
-        assert_eq!(old, Some(GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: false, cancelled: false }));
     }
 
     /// Ids go as UUID text (DUB-60).
@@ -334,13 +303,6 @@ mod tests {
         assert_eq!(JsonCodec.decode(&bytes), Some(GameMessage::ResultWithdrawn));
     }
 
-    /// DUB-36: a take from an older app, without its count, still reads.
-    #[test]
-    fn a_take_without_tries_reads_as_one_normalized() {
-        let bytes = br#"{"type":"take","line":"3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c","startMs":2100,"fileId":4}"#;
-        assert_eq!(JsonCodec.decode(bytes), Some(GameMessage::Take { line: Id::parse(LINE).unwrap(), start_ms: 2100, file_id: 4, tries: 1, normalize: true }));
-    }
-
     /// DUB-12: a take's announcement, and recording and kept in the lobby.
     #[test]
     fn a_take_and_progress_round_trip() {
@@ -357,20 +319,20 @@ mod tests {
             cancelled: false,
         };
         let bytes = JsonCodec.encode(&state);
-        assert!(String::from_utf8(bytes.clone()).unwrap().contains(r#""kept":12,"takes":20}],"recording":true}"#));
+        assert!(String::from_utf8(bytes.clone()).unwrap().contains(r#""kept":12,"takes":20}],"recording":true,"cancelled":false}"#));
         assert_eq!(JsonCodec.decode(&bytes), Some(state));
     }
 
-    /// DUB-62: a cancelled game says so; while it isn't, the message is as before.
+    /// DUB-62: a cancelled game says so.
     #[test]
     fn lobby_state_says_a_game_was_cancelled() {
         let state = GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording: false, cancelled: true };
         let bytes = JsonCodec.encode(&state);
-        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"lobby_state","hostName":"Jakub","players":[],"cancelled":true}"#);
+        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"lobby_state","hostName":"Jakub","project":"","players":[],"roles":[],"recording":false,"cancelled":true}"#);
         assert_eq!(JsonCodec.decode(&bytes), Some(state));
     }
 
-    /// DUB-36: players see the host's project by name; older messages have none.
+    /// DUB-36: players see the host's project by name.
     #[test]
     fn lobby_state_carries_the_project_name() {
         let state = GameMessage::LobbyState { host_name: "Ola".into(), project: "Night bus - pilot scene".into(), players: vec![], roles: vec![], recording: false, cancelled: false };

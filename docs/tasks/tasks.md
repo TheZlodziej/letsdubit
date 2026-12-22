@@ -75,5 +75,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-69 | The Mac app can use the microphone: it says why it wants it, and is signed for it | G2 (tests pass) | fix/DUB-69-macos-microphone | [macos-microphone/](macos-microphone/) |
 | DUB-70 | 1.0.0 prerelease: only the newest features, without unused code or support for older versions | Implementing | chore/DUB-70-1.0.0-prerelease | [prerelease-1.0.0/](prerelease-1.0.0/) |
 | DUB-71 | Stop reading data from versions before 1.0.0: the old app name, ids that aren't UUIDs, older voice splits, "Updating project" | CI | chore/DUB-71-drop-old-data | [drop-old-data/](drop-old-data/) |
+| DUB-72 | Party messages and page calls always say everything: nothing is filled in for older versions | CI | chore/DUB-72-drop-old-messages | [drop-old-messages/](drop-old-messages/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

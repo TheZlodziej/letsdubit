@@ -20,7 +20,6 @@ pub struct ProfileDto {
 pub struct DraftDto {
     pub name: String,
     pub relay_url: String,
-    #[serde(default)]
     pub web_url: String,
     pub theme: String,
 }
