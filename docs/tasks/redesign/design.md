@@ -12,7 +12,12 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
   buttons, 12 labels. 32 is only for the lobby code; the countdown before a take is bigger still.
 - Corners: 4 swatches and timeline lines, 8 buttons and fields, 12 cards, dialogs and menus. Something
   right inside a rounded box has the box's radius minus its padding, never under 4 (Jakub, 22 Dec: "it should be
-  outer_radius-padding to make it look clean"): 6 for a menu's items, 5 for a field's buttons.
+  outer_radius-padding to make it look clean"): 6 for a menu's items (12 minus 5 padding and
+  1 border), 5 for a field's buttons (8 minus 2 and 1), 4 for buttons in the corner of a card, dialog, player bar or notification. It holds for every
+  button and inner box; one further from the edge than the box's radius keeps 8.
+- Progress bars: 4 high in the status bar, 6 in lists and cards, 8 in dialogs. Accent while running, green when
+  done, amber when stopped, red when failed. A moving piece when there is no percentage yet. The microphone level
+  has steps, so it doesn't look like progress.
 - Spacing: 4, 8, 12, 16, 20, 24, 32. Buttons and fields are 36 high, toolbar buttons 28.
 - Icons: our own set, 24 grid, 1.75 line. One icon has one meaning everywhere; the Icons artboard lists them.
 - Dialogs: an icon for the type, title, Close, text, then the buttons with the main one last. Red means it deletes or
