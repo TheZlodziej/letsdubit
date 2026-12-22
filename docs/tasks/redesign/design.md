@@ -19,6 +19,7 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
   the bottom's, bottom left the left's (Jakub, 22 Dec, with this CSS: `calc(var(--radius) - 8px) calc(var(--radius) - 16px)
   calc(var(--radius) - 12px) calc(var(--radius) - 24px)` for `padding: 8px 16px 12px 24px`), never under 4. Buttons in
   list rows, bars and pop-ups with uneven padding (12 and 16, 16 and 24) come out at 4.
+  In boxes with 24 padding (dialogs, Play's cards, Settings) buttons and fields keep 8 (Jakub picked it, 22 Dec).
 - Progress bars: 4 high in the status bar, 6 in lists and cards, 8 in dialogs. Accent while running, green when
   done, amber when stopped, red when failed. A moving piece when there is no percentage yet. The microphone level
   has steps, so it doesn't look like progress.
