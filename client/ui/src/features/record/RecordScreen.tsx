@@ -475,7 +475,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   }, []);
 
   // The list: every line, or one character's (DUB-26).
-  const shown = (lines ?? []).filter((l) => !only || l.character === only);
+  const shown = useMemo(() => (lines ?? []).filter((l) => !only || l.character === only), [lines, only]);
   const filter = (id: string) => {
     setOnly(id);
     if (!id || lines?.find((l) => l.id === picked)?.character === id) return;
@@ -502,6 +502,27 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const charOf = (l: Line | null) => (l ? chars.find((x) => x.id === l.character) ?? null : null);
   const who = charOf(line);
   const busy = phase === "count" || phase === "rec";
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  // Kept between draws: the screen is drawn every frame while the video plays, and these don't change then.
+  const rows = useMemo(() => {
+    const states = new Map(all.map((t) => [t.line, t.state]));
+    return shown.map((l) => {
+      const ch = chars.find((x) => x.id === l.character);
+      return (
+        <button key={l.id} type="button" className="rec-ln" aria-current={l.id === picked ? "step" : undefined} onClick={() => pickRef.current(l.id)}
+          // Each row in its own character's colour, its status dot too (Jakub, 17 Dec 01:14).
+          style={ch ? { "--who": ch.colour, "--primary": ch.colour, "--primary-tint": `color-mix(in oklab, ${ch.colour} 18%, transparent)` } as React.CSSProperties : undefined}>
+          <span className="rec-ln-top">
+            <span className="mono" style={{ fontSize: 12, color: "var(--muted)" }}>{clock(l.startMs)}</span>
+            {ch && <span className="rec-ln-who">{ch.name}</span>}
+          </span>
+          <StatusIcon state={states.get(l.id) ?? "todo"} />
+          <span className="rec-ln-text">{l.text}</span>
+        </button>
+      );
+    });
+  }, [shown, all, chars, picked]);
   const count = phase === "count" && c ? countdown(c, now) : null;
   const offset = picked ? offsetOf(picked) : 0;
   const last = picked != null && nextLine(byCharacter(all, lines ?? [], chars).map((t) => (t.line === picked ? { ...t, state: "kept" as const } : t)), picked) === null;
@@ -598,22 +619,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
           )}
           {/* Only the lines scroll; the header and filter stay put (DUB-29). */}
           <div className="rec-rows" ref={rowsBox}>
-          {shown.map((l) => {
-            const t = all.find((x) => x.line === l.id);
-            const ch = charOf(l);
-            return (
-              <button key={l.id} type="button" className="rec-ln" aria-current={l.id === picked ? "step" : undefined} onClick={() => pick(l.id)}
-                // Each row in its own character's colour, its status dot too (Jakub, 17 Dec 01:14).
-                style={ch ? { "--who": ch.colour, "--primary": ch.colour, "--primary-tint": `color-mix(in oklab, ${ch.colour} 18%, transparent)` } as React.CSSProperties : undefined}>
-                <span className="rec-ln-top">
-                  <span className="mono" style={{ fontSize: 12, color: "var(--muted)" }}>{clock(l.startMs)}</span>
-                  {ch && <span className="rec-ln-who">{ch.name}</span>}
-                </span>
-                <StatusIcon state={t?.state ?? "todo"} />
-                <span className="rec-ln-text">{l.text}</span>
-              </button>
-            );
-          })}
+          {rows}
           </div>
         </nav>
       </div>
