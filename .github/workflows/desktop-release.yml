@@ -25,7 +25,7 @@ env:
   # The server each branch deploys to (DUB-33): play.letsdubit.pl for main, dev.letsdubit.pl for dev.
   SERVER: ${{ (github.event.workflow_run.head_branch || github.ref_name) == 'main' && 'play.letsdubit.pl' || 'dev.letsdubit.pl' }}
   # Goes up every run, on main and dev alike, so the updater always sees the new build as newer (DUB-37).
-  VERSION: 0.1.${{ github.run_number }}
+  VERSION: 1.0.${{ github.run_number }}
 
 # Queued, not cancelled: a newer push to the same branch waits and then publishes last.
 concurrency:

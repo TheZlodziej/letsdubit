@@ -84,7 +84,7 @@ The app checks its own release when it starts (a `main` build asks `desktop-late
 | Linux `.AppImage` | the new AppImage, replacing the file |
 | Linux `.deb` | the new `.deb` (asks for your password, `pkexec dpkg -i`) |
 
-Each run of Desktop release numbers its builds `0.1.<run number>`, and the release also holds `latest.json` (the version, and each platform's file and signature). Builds from before in-app updates (0.1.0) need one more download by hand. Builds made without the key (local builds, `pnpm dev:desktop`) never ask.
+Each run of Desktop release numbers its builds `1.0.<run number>`, and the release also holds `latest.json` (the version, and each platform's file and signature). Builds from before in-app updates (0.1.0) need one more download by hand. Builds made without the key (local builds, `pnpm dev:desktop`) never ask.
 
 Setting up the updater key (once; it's free and separate from OS code signing):
 
