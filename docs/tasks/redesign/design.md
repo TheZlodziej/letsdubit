@@ -19,7 +19,8 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
   done, amber when stopped, red when failed. A moving piece when there is no percentage yet. The microphone level
   has steps, so it doesn't look like progress.
 - Statuses (Jakub, 22 Dec: "this should also be standardized"): an icon and a word in one colour, or the icon alone with
-  the word on hover where there's no room. No dots or pills. Green is good, accent is under way, amber needs you, red
+  the word on hover where there's no room. No dots or pills, except the green dot
+  on the Local server icon in the sidebar while it runs (Jakub, 22 Dec: "I wanted the online dot to be near the icon"). Green is good, accent is under way, amber needs you, red
   failed, grey is off or not yet. The same status looks the same in a list, the status bar and a notification. The
   Statuses artboards list them all. A player who dropped out is "Disconnected" on Progress too, in place of "Away".
 - Spacing: 4, 8, 12, 16, 20, 24, 32. Buttons and fields are 36 high, toolbar buttons 28.
