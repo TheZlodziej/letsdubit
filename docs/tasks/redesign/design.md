@@ -39,6 +39,8 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
   Errors, Warnings and Info, Mark all as read and Clear all. Each one has a button to its screen. A new one also shows
   in the corner: good news and info for 5 seconds, warnings and errors until they're fixed or closed. A connection has
   one notification that changes: Connection lost turns into Connected again, Sam lost connection into Sam is back.
+  Its icon is 22 on a 40 square tinted with the status's colour (Jakub, 22 Dec: "the icons are either too small or they
+  are missing some background").
   Nothing pops up for what the open screen already shows. The Status notifications artboards have them all.
 - **Colours.** Settings, Appearance: Light and Dark are the two defaults, System follows the computer. Each has an accent,
   background, panels and text of your choice, each with Use default. Text on the accent turns dark or light by itself.
