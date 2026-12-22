@@ -1,7 +1,7 @@
 //! Project files (DUB-52): a project's folder packed into one zip and back, a file at a time.
 
-use crate::{ProjectFolder, Stored, FILE};
-use letsdubit_core::ports::ProjectFiles;
+use crate::{ProjectFolder, Stored, FILE, PROJECT};
+use letsdubit_core::ports::{ProjectFiles, ProjectStore, TakeStore};
 use letsdubit_core::project::Project;
 use letsdubit_core::zip::{read_each, read_first, ZipWriter};
 use std::io;
@@ -39,16 +39,20 @@ impl ProjectFolder {
             io::copy(data, &mut io::BufWriter::new(std::fs::File::create(to)?))?;
             Ok(())
         })?;
-        let text = std::fs::read_to_string(part.join(FILE)).map_err(|_| not_a_project("no letsdubit.json"))?;
-        let mut s: Stored = serde_json::from_str(&text).map_err(|_| not_a_project("letsdubit.json can't be read"))?;
+        let text = std::fs::read(part.join(FILE)).map_err(|_| not_a_project("no letsdubit.json"))?;
+        let mut s: Stored = PROJECT.read(&text)?;
         // A project's video sits in its folder; anything else isn't one the app exported.
         if s.video.is_absolute() || s.video.components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
             return Err(not_a_project("the video isn't in the project"));
         }
+        // One whose script or takes can't be read couldn't be opened once it's in.
+        let folder = part.file_name().unwrap_or_default().to_string_lossy();
+        self.load_script(&folder)?;
+        self.load_takes(&folder)?;
         // It remembers the project it was first exported from, so importing it again asks first.
         s.origin = Some(s.origin.take().unwrap_or(std::mem::take(&mut s.id)));
         s.id = id.into();
-        std::fs::write(part.join(FILE), serde_json::to_string_pretty(&s).map_err(io::Error::other)?)?;
+        std::fs::write(part.join(FILE), PROJECT.write(&s)?)?;
         Ok(s.into_project(&self.folder_of(id)))
     }
 }
@@ -82,7 +86,7 @@ impl ProjectFiles for ProjectFolder {
         if name != FILE {
             return Err(not_a_project("letsdubit.json isn't first"));
         }
-        let s: Stored = serde_json::from_slice(&json).map_err(|_| not_a_project("letsdubit.json can't be read"))?;
+        let s: Stored = PROJECT.read(&json)?;
         Ok(s.into_project(Path::new("")))
     }
 
@@ -107,7 +111,6 @@ mod tests {
     use letsdubit_core::project::ProjectState;
     use letsdubit_core::project_file::packed;
     use letsdubit_core::take::{Take, Takes};
-    use letsdubit_core::ports::{ProjectStore, TakeStore};
 
     fn scratch(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("letsdubit-pf-files-{name}-{}", std::process::id()));
@@ -170,6 +173,23 @@ mod tests {
         std::fs::write(&no_json, letsdubit_core::zip::zip(&[("a.txt".into(), b"x".to_vec())])).unwrap();
         assert_eq!(store.unpack(&no_json, "p9").unwrap_err().kind(), io::ErrorKind::InvalidData);
         assert_eq!(std::fs::read_dir(root.join("projects")).unwrap().count(), 0, "nothing is left behind");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// DUB-74: the app says to update instead of adding a project it can't open.
+    #[test]
+    fn a_project_file_from_a_newer_app_is_refused_and_leaves_nothing_behind() {
+        let root = scratch("newer");
+        let store = ProjectFolder::new(root.join("projects"));
+        a_project(&store, "p1");
+        for f in ["takes.json", "script.json", FILE] {
+            std::fs::write(store.folder_of("p1").join(f), r#"{"version":99}"#).unwrap();
+            let file = root.join("newer.dubit");
+            store.pack("p1", &file, &packed).unwrap();
+            assert_eq!(store.unpack(&file, "p2").unwrap_err().kind(), io::ErrorKind::Unsupported, "{f}");
+            assert!(!store.folder_of("p2").exists());
+        }
+        assert_eq!(store.peek(&root.join("newer.dubit")).unwrap_err().kind(), io::ErrorKind::Unsupported);
         let _ = std::fs::remove_dir_all(root);
     }
 

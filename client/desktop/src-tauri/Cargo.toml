@@ -24,6 +24,7 @@ arboard = { version = "3", default-features = false }
 letsdubit-yt-dlp = { path = "../../adapters/yt-dlp" }
 letsdubit-whisper = { path = "../../adapters/whisper" }
 letsdubit-system-clock = { path = "../../adapters/system-clock" }
+letsdubit-versioned-json = { path = "../../adapters/versioned-json" }
 letsdubit-relay-ws = { path = "../../adapters/relay-ws" }
 letsdubit-runtime = { path = "../../runtime" }
 # The local server (DUB-22) is the relay, run inside the app.

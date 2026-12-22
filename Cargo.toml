@@ -10,6 +10,7 @@ members = [
     "client/adapters/relay-ws",
     "client/adapters/sherpa",
     "client/adapters/system-clock",
+    "client/adapters/versioned-json",
     "client/adapters/whisper",
     "client/adapters/yt-dlp",
     "client/core",

@@ -43,6 +43,8 @@ const inSession = (s: string | undefined) => s === "connecting" || s === "open" 
 /** Desktop app: first launch, then Home, hosting and joining. */
 function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform, "profile">> }) {
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
+  // Settings from a newer version of the app (DUB-74): nothing opens, so nothing is saved over them.
+  const [loadError, setLoadError] = useState("");
   const [place, setPlace] = useState<Place>("projects");
   const [lobby, setLobby] = useState<LobbyView | null>(null);
   const player = usePlayer(platform.player);
@@ -128,7 +130,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     if (p) { leftRecord.current = false; setPlace("projects"); setEditing(p); } else if (!v.startsWith("edit:")) goRef.current(v as Place);
   });
   const onDirty = useCallback((d: boolean) => setUnsaved(d), []);
-  useEffect(() => { platform.profile.load().then(setProfile); }, [platform]);
+  useEffect(() => { platform.profile.load().then(setProfile, (e) => setLoadError(String(e))); }, [platform]);
   useEffect(() => platform.host?.subscribe(setLobby), [platform]);
   useEffect(() => {
     if (profile) document.documentElement.style.colorScheme = SCHEME[profile.theme];
@@ -194,6 +196,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // The host ended a game: recording is over for everyone, and Result exports it (Jakub, 17 Dec 21:26).
   const [ended, setEnded] = useState(false);
   const [closing, setClosing] = useState<{ to: Hosting | null; who: string } | null>(null);
+  if (loadError) return <><TitleBar window={platform.window} /><p role="alert" className="empty">Your settings can’t be read. {loadError}</p></>;
   if (profile === undefined) return null;
   if (profile === null || setup) {
     const showTheme = (t: Theme) => { document.documentElement.style.colorScheme = SCHEME[t]; };

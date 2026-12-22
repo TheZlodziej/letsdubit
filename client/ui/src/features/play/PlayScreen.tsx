@@ -111,6 +111,7 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
   // Why the last try failed, shown until you host again.
   const failed = hostView?.status === "unreachable" ? partyMessage.unreachable
     : hostView?.status === "taken" ? "This server already has a party."
+    : hostView?.status === "outdated" ? "This server runs another version of Let's dub it! Update the app."
     : hostView?.status === "closed" ? "The lobby closed. Host a new party."
     : "";
   const error = where === "local" ? lines(portErr ?? "", problem || failed) : lines(relayErr ? relayMessage[relayErr] : failed, webErr ? webMessage[webErr] : "");

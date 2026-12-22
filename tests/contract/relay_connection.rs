@@ -36,7 +36,7 @@ async fn answers_ping_with_pong() {
 
 #[tokio::test]
 async fn answers_garbage_with_an_error_and_keeps_serving() {
-    let sent = run(vec![Incoming::Text("hello?".into()), Incoming::Binary(vec![1, 2, 3]), Incoming::Text("ping".into())], 2).await;
+    let sent = run(vec![Incoming::Text("hello?".into()), Incoming::Binary(vec![letsdubit_protocol::VERSION, 200, 3]), Incoming::Text("ping".into())], 2).await;
     assert_eq!(sent.len(), 2, "{sent:?}");
     assert!(sent.contains(&Outgoing::Text("pong".into())));
     assert!(sent.iter().any(|o| matches!(o, Outgoing::Binary(_)) && relay_frame(o) == RelayFrame::Error(ErrorCode::Malformed)));

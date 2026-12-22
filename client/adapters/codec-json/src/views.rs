@@ -121,6 +121,7 @@ impl From<&LobbyView> for LobbyJson {
             Status::Unreachable => "unreachable",
             Status::Closed => "closed",
             Status::Taken => "taken",
+            Status::Outdated => "outdated",
         };
         Self {
             status, code: v.code.clone(), join_link: v.join_link.clone(), players: v.players.iter().map(Into::into).collect(),
