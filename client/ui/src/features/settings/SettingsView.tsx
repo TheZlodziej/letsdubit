@@ -48,7 +48,7 @@ export function SettingsView({ profile, save, newId, mic, onDirty, projects, vid
     onDirty(false); // Save was pressed: leaving now, mid-save, should not ask
     try {
       // The relay address lives in Host a party now (DUB-22): keep what the profile has.
-      const draft = { name: name.trim(), relayUrl: profile.relayUrl, webUrl: profile.webUrl ?? "", theme };
+      const draft = { name: name.trim(), relayUrl: profile.relayUrl, webUrl: profile.webUrl, theme };
       await save(draft);
       setKept({ name: draft.name, theme });
       setName(draft.name);

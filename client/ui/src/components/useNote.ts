@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /** How long a status bar message stays: a note, then a problem (read longer). */
-export const NOTE_MS = 4000;
+const NOTE_MS = 4000;
 export const PROBLEM_MS = 10000;
 
 /**

@@ -6,7 +6,7 @@ export const PRE_ROLL_MS = 3000;
 /** Recording goes on this long after the line, for a late finish. */
 export const TAIL_MS = 1000;
 
-export interface Cue { fromMs: number; recordMs: number; stopMs: number }
+interface Cue { fromMs: number; recordMs: number; stopMs: number }
 
 export function cue(line: { startMs: number; endMs: number }): Cue {
   return { fromMs: Math.max(0, line.startMs - PRE_ROLL_MS), recordMs: line.startMs, stopMs: line.endMs + TAIL_MS };

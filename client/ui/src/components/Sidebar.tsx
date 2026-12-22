@@ -20,7 +20,7 @@ interface Props {
 }
 
 /** Below this the page needs the room more than the sidebar's labels (matches app.css). */
-export const NARROW = "(max-width: 720px)";
+const NARROW = "(max-width: 720px)";
 
 function Item({ place, label, icon, current, go, open, disabled = false, off, tag }:
   { place: Place; label: string; icon: IconName; current: Place; go: (p: Place) => void; open: boolean; disabled?: boolean; off?: Partial<Record<Place, string>>;

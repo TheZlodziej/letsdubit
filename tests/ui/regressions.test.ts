@@ -297,17 +297,26 @@ describe("Copy browser link's base is a setting, filled in from the build (DUB-1
   });
 });
 
-describe("Settings opens even when the saved profile has no browser link base (DUB-15)", () => {
-  it("treats a missing link base as empty instead of crashing", async () => {
+describe("Settings opens when the saved profile's browser link base is empty (DUB-15)", () => {
+  it("shows it empty and has nothing to save", async () => {
     const d = desktop();
-    const { webUrl: _, ...old } = JAKUB;
-    d.profile.current = old as typeof JAKUB;
+    d.profile.current = { ...JAKUB, webUrl: "" };
     render(createElement(App, { platform: d.platform }));
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("link", { name: "Play" }));
     expect((await screen.findByLabelText("Browser link base") as HTMLInputElement).value).toBe("");
+  });
+});
+
+describe("settings from a newer version of the app (DUB-74)", () => {
+  it("says so instead of running the setup, which would save over them", async () => {
+    const d = desktop();
+    d.profile.load = () => Promise.reject("Made by a newer version of Let’s dub it! Update the app to open it.");
+    render(createElement(App, { platform: d.platform }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Made by a newer version of Let’s dub it!");
+    expect(screen.queryByLabelText("Name")).toBeNull();
   });
 });
 

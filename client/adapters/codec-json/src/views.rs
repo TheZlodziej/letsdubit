@@ -47,9 +47,10 @@ pub struct CharacterJson {
     pub lines: u32,
 }
 
-impl From<CharacterJson> for Character {
-    fn from(c: CharacterJson) -> Self {
-        Self { id: Id::read(&c.id), name: c.name, colour: c.colour, lines: c.lines }
+impl CharacterJson {
+    /// None when its id isn't one.
+    pub fn character(self) -> Option<Character> {
+        Some(Character { id: Id::parse(&self.id)?, name: self.name, colour: self.colour, lines: self.lines })
     }
 }
 
@@ -120,6 +121,7 @@ impl From<&LobbyView> for LobbyJson {
             Status::Unreachable => "unreachable",
             Status::Closed => "closed",
             Status::Taken => "taken",
+            Status::Outdated => "outdated",
         };
         Self {
             status, code: v.code.clone(), join_link: v.join_link.clone(), players: v.players.iter().map(Into::into).collect(),

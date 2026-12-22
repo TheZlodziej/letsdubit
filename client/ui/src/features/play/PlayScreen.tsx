@@ -82,7 +82,7 @@ type Says = { onError: (text: string) => void };
 
 function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaultWeb, here, port, onPort, onHostLocal, hostView, onHost, onRelay, onError }: Props & Says) {
   const [relay, setRelay] = useState(profile.relayUrl);
-  const [web, setWeb] = useState(profile.webUrl ?? "");
+  const [web, setWeb] = useState(profile.webUrl);
   const [fallback, setFallback] = useState("");
   useEffect(() => {
     let live = true;
@@ -100,7 +100,7 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
     defaultWeb?.().then((d) => live && setWebDefault(d.trim()), () => {});
     return () => { live = false; };
   }, [defaultWeb]);
-  useEffect(() => setWeb(profile.webUrl ?? ""), [profile.webUrl]);
+  useEffect(() => setWeb(profile.webUrl), [profile.webUrl]);
   const relayErr = relay.trim() === "" ? null : checkRelay(relay);
   const webErr = checkWeb(web);
   const portErr = portError(port);
@@ -111,6 +111,7 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
   // Why the last try failed, shown until you host again.
   const failed = hostView?.status === "unreachable" ? partyMessage.unreachable
     : hostView?.status === "taken" ? "This server already has a party."
+    : hostView?.status === "outdated" ? "This server runs another version of Let's dub it! Update the app."
     : hostView?.status === "closed" ? "The lobby closed. Host a new party."
     : "";
   const error = where === "local" ? lines(portErr ?? "", problem || failed) : lines(relayErr ? relayMessage[relayErr] : failed, webErr ? webMessage[webErr] : "");
@@ -126,7 +127,7 @@ function HostCard({ profile, hostWhere: where, onHostWhere, defaultRelay, defaul
       return;
     }
     const r = relay.trim(), w = web.trim().replace(/\/+$/, "");
-    if (r !== profile.relayUrl || w !== (profile.webUrl ?? "")) onRelay(r, w);
+    if (r !== profile.relayUrl || w !== profile.webUrl) onRelay(r, w);
     onHost(r);
   }
 

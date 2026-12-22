@@ -1,8 +1,11 @@
 //! DUB-5 AC1-AC5: the player's side of a lobby, without any network.
 
+#[path = "support/ids.rs"]
+mod ids;
 #[path = "support/table_codec.rs"]
 mod table_codec;
 
+use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::game::{GameMessage, LineInfo, NameError, Person, Role};
 use letsdubit_core::ports::ClipStore;
@@ -140,25 +143,10 @@ fn the_party_can_end_or_the_player_be_removed() {
 fn people_come_from_the_host() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
-    let people = vec![Person { peer: 3, name: "Ola".into(), device: Device::Browser, connected: true, mic_ready: true, in_lobby: true }];
+    let people = vec![Person { peer: 3, name: "Ola".into(), device: Device::Browser, connected: true, in_lobby: true }];
     s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: people.clone(), roles: vec![], recording: false, cancelled: false }));
     assert_eq!(s.view().host_name.as_deref(), Some("Jakub"));
     assert_eq!(s.view().people, people);
-}
-
-#[test]
-fn mic_status_goes_to_the_host_now_and_after_every_rejoin() {
-    let codec = TableCodec::default();
-    let mut s = session(&codec);
-    assert_eq!(s.set_mic_ready(true), vec![], "not joined yet: remembered only");
-    assert!(s.mic_ready());
-    s.join();
-    s.connected();
-    let fx = s.frame(RelayFrame::Joined { peer: 3, rejoined: false });
-    let [Effect::Send(f)] = &fx[..] else { panic!("{fx:?}") };
-    assert_eq!(sent_message(&codec, f), Some((Route::Host, GameMessage::PlayerStatus { mic_ready: true, in_lobby: true })));
-    let fx = s.frame(RelayFrame::HostBack);
-    assert_eq!(fx.len(), 1, "the host may have missed it while away");
 }
 
 /// DUB-49: the host hears who is still on Progress, Record or Result.
@@ -170,7 +158,7 @@ fn being_out_of_the_lobby_goes_to_the_host_now_and_after_every_rejoin() {
         let [Effect::Send(f)] = &fx[..] else { panic!("{fx:?}") };
         sent_message(&codec, f)
     };
-    let says = |in_lobby| Some((Route::Host, GameMessage::PlayerStatus { mic_ready: false, in_lobby }));
+    let says = |in_lobby| Some((Route::Host, GameMessage::PlayerStatus { in_lobby }));
     assert_eq!(s.set_in_lobby(true), vec![], "nothing new");
     assert_eq!(status(s.set_in_lobby(false)), says(false));
     assert_eq!(status(s.frame(RelayFrame::HostBack)), says(false));
@@ -193,19 +181,10 @@ fn leaving_tells_the_relay() {
     assert_eq!(s.view().status, PlayerStatus::Idle);
 }
 
-/// DUB-5: the desktop host showed a player as Connected, not Mic ready, because
-/// starting a new join forgot the mic status.
 #[test]
-fn starting_a_new_join_keeps_the_mic_status() {
-    let codec = TableCodec::default();
-    let mut s = PlayerSession::new(String::new(), String::new(), String::new(), Device::Desktop, codec.clone());
-    s.set_mic_ready(true);
-    assert_eq!(s.start(RELAY.into(), "KXR-428".into(), "Marek".into()), vec![Effect::Connect(RELAY.into())]);
-    s.connected();
-    let fx = s.frame(RelayFrame::Joined { peer: 4, rejoined: false });
-    let [Effect::Send(f)] = &fx[..] else { panic!("{fx:?}") };
-    assert_eq!(sent_message(&codec, f), Some((Route::Host, GameMessage::PlayerStatus { mic_ready: true, in_lobby: true })));
-    assert_eq!(s.start(RELAY.into(), "KXR-428".into(), "Other".into()), vec![], "already in a party");
+fn a_new_join_does_nothing_while_in_a_party() {
+    let mut s = joined(&TableCodec::default());
+    assert_eq!(s.start(RELAY.into(), "KXR-428".into(), "Other".into()), vec![]);
 }
 
 /// DUB-9: the player hears who plays what.
@@ -233,7 +212,7 @@ impl ClipStore for Saved {
 }
 
 fn clip_frames(codec: &TableCodec, id: &str, file_id: u64, bytes: &[u8]) -> Vec<RelayFrame> {
-    let line = LineInfo { id: Id::read(id), character: Id::read("c1"), start_ms: 2000, end_ms: 3000, text: "Hi".into() };
+    let line = LineInfo { id: named(id), character: named("c1"), start_ms: 2000, end_ms: 3000, text: "Hi".into() };
     let mut v = vec![deliver(codec, 0, &GameMessage::Clip { line, character: "Vela".into(), lead_ms: 2000, file_id })];
     for c in split(file_id, bytes).into_iter().rev() {
         v.push(RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() });
@@ -255,7 +234,7 @@ fn a_clip_is_saved_once_all_its_pieces_are_in_and_counted_per_character() {
             assert!(saved.0.lock().unwrap().is_empty());
         }
     }
-    assert_eq!(*saved.0.lock().unwrap(), vec![(Id::read("1"), 2000, bytes)]);
+    assert_eq!(*saved.0.lock().unwrap(), vec![(named("1"), 2000, bytes)]);
     assert_eq!(s.view().clips, vec![("Vela".to_string(), 1)]);
 }
 
@@ -314,11 +293,11 @@ fn a_take_goes_to_the_host_in_pieces() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
     let wav = vec![9u8; 300 * 1024];
-    let e = s.send_take(Id::read("2"), 2100, wav.clone(), 1, true);
+    let e = s.send_take(named("2"), 2100, wav.clone(), 1, true);
     let frames: Vec<&ClientFrame> = e.iter().map(|x| match x { Effect::Send(f) => f, _ => panic!("{x:?}") }).collect();
     assert_eq!(frames.len(), 3);
     let Some((Route::Host, GameMessage::Take { line, start_ms, file_id, .. })) = sent_message(&codec, frames[0]) else { panic!() };
-    assert_eq!((line, start_ms), (Id::read("2"), 2100));
+    assert_eq!((line, start_ms), (named("2"), 2100));
     let mut a: Option<letsdubit_protocol::chunk::Assembler> = None;
     for f in &frames[1..] {
         let ClientFrame::Send { to: Route::Host, payload } = f else { panic!() };
@@ -333,7 +312,7 @@ fn a_take_goes_to_the_host_in_pieces() {
 fn no_take_is_sent_before_joining() {
     let codec = TableCodec::default();
     let mut s = session(&codec);
-    assert_eq!(s.send_take(Id::read("2"), 0, vec![1], 1, true), vec![]);
+    assert_eq!(s.send_take(named("2"), 0, vec![1], 1, true), vec![]);
 }
 
 #[test]
@@ -524,7 +503,7 @@ fn every_piece_that_arrives_is_answered() {
 fn a_take_says_how_many_takes_it_took() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
-    let e = s.send_take(Id::read("2"), 2100, vec![9u8; 10], 5, false);
+    let e = s.send_take(named("2"), 2100, vec![9u8; 10], 5, false);
     let Some(Effect::Send(f)) = e.first() else { panic!() };
     let Some((Route::Host, GameMessage::Take { tries, normalize, .. })) = sent_message(&codec, f) else { panic!() };
     // And whether it's turned to the voice's loudness (DUB-64).

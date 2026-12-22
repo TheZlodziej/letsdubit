@@ -6,8 +6,8 @@ import { choose, optionsOf } from "./fakes/select";
 import { hostParty } from "./fakes/play";
 
 const PLAYERS = [
-  { peer: 1, name: "Ola", device: "browser" as const, connected: true, micReady: true },
-  { peer: 2, name: "Marek", device: "desktop" as const, connected: false, micReady: false },
+  { peer: 1, name: "Ola", device: "browser" as const, connected: true },
+  { peer: 2, name: "Marek", device: "desktop" as const, connected: false },
 ];
 
 async function hosting() {

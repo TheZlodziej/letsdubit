@@ -81,7 +81,7 @@ impl FrameReceiver for WsReceiver {
             match next {
                 Ok(Message::Binary(b)) => match RelayFrame::decode(&b) {
                     Ok(f) => return Some(f),
-                    Err(_) => continue, // not for this protocol version: skip it
+                    Err(_) => continue, // not a frame: skip it
                 },
                 Ok(Message::Close(_)) | Err(_) => return None,
                 Ok(_) => continue, // "pong" and other keepalive traffic

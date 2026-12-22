@@ -43,6 +43,8 @@ const inSession = (s: string | undefined) => s === "connecting" || s === "open" 
 /** Desktop app: first launch, then Home, hosting and joining. */
 function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform, "profile">> }) {
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
+  // Settings from a newer version of the app (DUB-74): nothing opens, so nothing is saved over them.
+  const [loadError, setLoadError] = useState("");
   const [place, setPlace] = useState<Place>("projects");
   const [lobby, setLobby] = useState<LobbyView | null>(null);
   const player = usePlayer(platform.player);
@@ -61,7 +63,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // The mic is open in a lobby, yours or one you joined (DUB-36: Microphone sits in every lobby).
   const hostingNow = inSession(lobby?.status);
   const micOn = place === "settings" || (place === "lobby" && (playing || solo || hostingNow)) || setup || profile === null;
-  const mic = useMic(micOn ? platform.mic : undefined, (r) => platform.player?.setMicReady(r), platform.micChoice);
+  const mic = useMic(micOn ? platform.mic : undefined, platform.micChoice);
 
   // Where to host (DUB-22); remembered on this computer. Singleplayer has its own card now (DUB-36).
   const [hostMode, setHostMode] = useState<Where>(() => (platform.hosting?.load() === "local" ? "local" : "online"));
@@ -128,7 +130,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     if (p) { leftRecord.current = false; setPlace("projects"); setEditing(p); } else if (!v.startsWith("edit:")) goRef.current(v as Place);
   });
   const onDirty = useCallback((d: boolean) => setUnsaved(d), []);
-  useEffect(() => { platform.profile.load().then(setProfile); }, [platform]);
+  useEffect(() => { platform.profile.load().then(setProfile, (e) => setLoadError(String(e))); }, [platform]);
   useEffect(() => platform.host?.subscribe(setLobby), [platform]);
   useEffect(() => {
     if (profile) document.documentElement.style.colorScheme = SCHEME[profile.theme];
@@ -194,6 +196,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // The host ended a game: recording is over for everyone, and Result exports it (Jakub, 17 Dec 21:26).
   const [ended, setEnded] = useState(false);
   const [closing, setClosing] = useState<{ to: Hosting | null; who: string } | null>(null);
+  if (loadError) return <><TitleBar window={platform.window} /><p role="alert" className="empty">Your settings can’t be read. {loadError}</p></>;
   if (profile === undefined) return null;
   if (profile === null || setup) {
     const showTheme = (t: Theme) => { document.documentElement.style.colorScheme = SCHEME[t]; };
@@ -470,7 +473,7 @@ function useForgetOnceGone(seen: boolean, there: boolean, forget: () => void) {
 function BrowserApp({ platform }: { platform: Platform }) {
   const { player: port, names } = platform;
   const view = usePlayer(port);
-  const mic = useMic(platform.mic, (r) => port?.setMicReady(r), platform.micChoice);
+  const mic = useMic(platform.mic, platform.micChoice);
   const [screen, setScreen] = useState<"join" | "lobby" | "record" | "dub" | "result">("join");
   // Coming back after a short drop stays where you were (DUB-38).
   useEffect(() => { if (view.status === "joined") setScreen((s) => (s === "join" ? "lobby" : s)); }, [view.status]);

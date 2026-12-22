@@ -12,7 +12,7 @@ const SCRIPT = {
   lines: [{ id: "a", character: "v", startMs: 1_000, endMs: 2_000, text: "Hold" }, { id: "c", character: "b", startMs: 3_000, endMs: 4_000, text: "Go" }, { id: "d", character: "r", startMs: 5_000, endMs: 6_000, text: "No" }],
 };
 const CLIPS = { sent: 0, failed: 0, total: 1 };
-const OLA = { peer: 1, name: "Ola", device: "browser" as const, connected: true, micReady: true };
+const OLA = { peer: 1, name: "Ola", device: "browser" as const, connected: true };
 const mic = { state: "allowed", devices: [], device: null, level: 0, pick: () => {}, retry: () => {} } as unknown as Mic;
 
 describe("One Record button for all your characters (DUB-35)", () => {

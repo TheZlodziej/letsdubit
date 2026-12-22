@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNote } from "../../components/useNote";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { ProjectUpdate } from "../../components/ProjectUpdate";
+import { MakingVoices } from "../../components/MakingVoices";
 import { ModelsNeeded } from "../speech/ModelsNeeded";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
@@ -32,7 +32,7 @@ const SIZES = "letsdubit.editor.sizes";
 const VOLUME = "letsdubit.editor.volume";
 type Sizes = { w: number; ch: number; tl: number; vid: number };
 /** The video pane is never narrower than its controls need (462 px measured, 16 Dec: some went missing at 400). */
-export const SIDE_MIN = 480;
+const SIDE_MIN = 480;
 const LIMITS = { w: [320, 900], ch: [96, 600], tl: [140, 560], vid: [120, 900] } as const;
 /** The selected line's form always keeps this much under the video (DUB-63). */
 const FORM_MIN = 140;
@@ -562,8 +562,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
 
   return (
     <main className="main editor" data-covered>
-      {/* Brought up to date only once every model is here: without them it quietly did nothing (DUB-67). */}
-      <ModelsNeeded speech={speech}><ProjectUpdate projects={projects} id={project.id} pane /></ModelsNeeded>
+      {/* The voices are made only once every model is here: without them it quietly did nothing (DUB-67). */}
+      <ModelsNeeded speech={speech}><MakingVoices projects={projects} id={project.id} pane /></ModelsNeeded>
       {/* Saved sizes give way in a small window, so the video and the lines list keep room (DUB-18). */}
       <div className="editor-body" style={{
         // The video keeps its 480 px (16 Dec); the lines give way in the smallest window (960 wide), so nothing runs off the right (B22).

@@ -2239,6 +2239,7 @@ dependencies = [
  "letsdubit-runtime",
  "letsdubit-sherpa",
  "letsdubit-system-clock",
+ "letsdubit-versioned-json",
  "letsdubit-whisper",
  "letsdubit-yt-dlp",
  "serde",
@@ -2278,8 +2279,8 @@ name = "letsdubit-profile-file"
 version = "0.1.0"
 dependencies = [
  "letsdubit-core",
+ "letsdubit-versioned-json",
  "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -2287,6 +2288,7 @@ name = "letsdubit-project-folder"
 version = "0.1.0"
 dependencies = [
  "letsdubit-core",
+ "letsdubit-versioned-json",
  "serde",
  "serde_json",
 ]
@@ -2348,6 +2350,14 @@ name = "letsdubit-system-clock"
 version = "0.1.0"
 dependencies = [
  "letsdubit-core",
+]
+
+[[package]]
+name = "letsdubit-versioned-json"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

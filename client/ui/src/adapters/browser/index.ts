@@ -139,7 +139,7 @@ export function browserMic(): MicPort {
 }
 
 /** The last name, in this browser's local storage. */
-export function browserNames(key = "letsdubit.name"): NameStore {
+function browserNames(key = "letsdubit.name"): NameStore {
   return {
     load: () => { try { return localStorage.getItem(key) ?? ""; } catch { return ""; } },
     save: (name) => { try { localStorage.setItem(key, name); } catch { /* private mode: forget it */ } },
@@ -203,22 +203,6 @@ export function browserPlatform(player?: PlayerPort, relayUrl?: string): Platfor
     relay: browserRelayWatch(),
     relayUrl,
   };
-}
-
-const OLD_PREFIX = "dubparty.";
-
-/** DUB-23: settings this browser kept under the app's old name move to the new
- *  one; a value already under the new name wins. Composition roots call it at start. */
-export function carryOverKeys(): void {
-  try {
-    const old = Object.keys(localStorage).filter((k) => k.startsWith(OLD_PREFIX));
-    for (const key of old) {
-      const now = "letsdubit." + key.slice(OLD_PREFIX.length);
-      const value = localStorage.getItem(key);
-      if (localStorage.getItem(now) === null && value !== null) localStorage.setItem(now, value);
-      localStorage.removeItem(key);
-    }
-  } catch { /* private mode: nothing kept anyway */ }
 }
 
 /** The party server named in a link: ?server=ws://192.168.1.20:6767 (DUB-31). Only ws:// and wss://.

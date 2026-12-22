@@ -10,7 +10,7 @@ import { hostParty } from "./fakes/play";
 
 afterEach(cleanup);
 
-const person = (peer: number, name: string, more = {}) => ({ peer, name, device: "browser" as const, connected: true, micReady: true, ...more });
+const person = (peer: number, name: string, more = {}) => ({ peer, name, device: "browser" as const, connected: true, ...more });
 
 async function hostInGame() {
   const d = hostingDesktop(JAKUB, "online");

@@ -126,7 +126,7 @@ mod tests {
     const CHARACTER: &str = "00010203-0405-4607-8809-0a0b0c0d0e0f";
 
     fn line() -> LineInfo {
-        LineInfo { id: Id::read(LINE), character: Id::read(CHARACTER), start_ms: 2000, end_ms: 3000, text: "Hi".into() }
+        LineInfo { id: Id::parse(LINE).unwrap(), character: Id::parse(CHARACTER).unwrap(), start_ms: 2000, end_ms: 3000, text: "Hi".into() }
     }
 
     #[test]

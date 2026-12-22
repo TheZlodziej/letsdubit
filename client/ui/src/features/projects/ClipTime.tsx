@@ -6,7 +6,7 @@
 import { useLayoutEffect, useState } from "react";
 
 /** Digits typed so far, shown as m:ss or h:mm:ss. */
-export function timerText(digits: string): string {
+function timerText(digits: string): string {
   if (!digits) return "";
   const d = digits.padStart(3, "0");
   const s = d.slice(-2), rest = d.slice(0, -2);
@@ -15,13 +15,13 @@ export function timerText(digits: string): string {
 }
 
 /** The digits as a time (60 s and over carry on: 1:90 is 2:30). */
-export function timerMs(digits: string): number {
+function timerMs(digits: string): number {
   const d = digits.padStart(6, "0");
   return ((Number(d.slice(0, -4)) * 60 + Number(d.slice(-4, -2))) * 60 + Number(d.slice(-2))) * 1000;
 }
 
 /** A time as the digits that show it (whole seconds). */
-export function msDigits(ms: number): string {
+function msDigits(ms: number): string {
   const t = Math.floor(ms / 1000);
   const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60;
   const text = h ? `${h}${String(m).padStart(2, "0")}${String(s).padStart(2, "0")}` : `${m}${String(s).padStart(2, "0")}`;

@@ -15,13 +15,16 @@ use letsdubit_core::take::{Take, Takes};
 use letsdubit_core::clip::Clip;
 use letsdubit_core::project::{Link, Project, ProjectState};
 use letsdubit_core::script::{Character, Line, Script};
+use letsdubit_versioned_json::Versions;
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
 
 const FILE: &str = "letsdubit.json";
-/// The same file, from before the app was renamed (DUB-23).
-const OLD_FILE: &str = "dubparty.json";
+
+const PROJECT: Versions = Versions(&[]);
+const SCRIPT: Versions = Versions(&[]);
+const TAKES: Versions = Versions(&[]);
 
 pub struct ProjectFolder {
     root: PathBuf,
@@ -88,7 +91,6 @@ pub fn reveal(path: &Path) -> io::Result<()> {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Stored {
-    version: u32,
     id: String,
     name: String,
     source: PathBuf,
@@ -117,7 +119,7 @@ impl Stored {
         let video = if self.video.as_os_str().is_empty() { PathBuf::new() } else { dir.join(&self.video) };
         Project { id: self.id, name: self.name, source: self.source, video, length_ms: self.length_ms, edited_ms: self.edited_ms, state: state_from(&self.state),
             link: self.link.map(|l| Link { url: l.url, from_ms: l.from_ms, to_ms: l.to_ms, max_height: l.max_height }),
-            clip: self.clip.map(|c| Clip { source_ms: c.source_ms, parts: c.parts.into_iter().map(|[a, b]| (a, b)).collect() }), origin: self.origin, muted: self.muted.iter().map(|c| Id::read(c)).collect() }
+            clip: self.clip.map(|c| Clip { source_ms: c.source_ms, parts: c.parts.into_iter().map(|[a, b]| (a, b)).collect() }), origin: self.origin, muted: self.muted.iter().filter_map(|c| Id::parse(c)).collect() }
     }
 }
 
@@ -144,7 +146,6 @@ struct StoredLink {
 #[derive(Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 struct StoredScript {
-    version: u32,
     characters: Vec<StoredCharacter>,
     lines: Vec<StoredLine>,
 }
@@ -191,7 +192,6 @@ fn state_from(s: &str) -> ProjectState {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StoredTakes {
-    version: u32,
     takes: Vec<StoredTake>,
     later: Vec<String>,
 }
@@ -206,8 +206,6 @@ struct StoredTake {
     kept: bool,
     line_start_ms: u64,
     line_end_ms: u64,
-    /// Takes saved before DUB-64 have none: they're as recorded.
-    #[serde(default)]
     normalized: bool,
 }
 
@@ -217,6 +215,11 @@ fn write_whole(to: &Path, bytes: &[u8]) -> io::Result<()> {
     let tmp = to.with_extension("wav.tmp");
     std::fs::write(&tmp, bytes)?;
     std::fs::rename(tmp, to)
+}
+
+/// The id of a character or line in a project's files.
+fn read_id(text: &str) -> io::Result<Id> {
+    Id::parse(text).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, format!("{text:?} isn't an id")))
 }
 
 /// Never let an id walk out of its folder.
@@ -246,38 +249,22 @@ impl TakeStore for ProjectFolder {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Takes::default()),
             Err(e) => return Err(e),
         };
-        let s: StoredTakes = serde_json::from_str(&text).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-        let takes = Takes {
-            takes: s.takes.iter().map(|t| Take { line: Id::read(&t.line), start_ms: t.start_ms, length_ms: t.length_ms, offset_ms: t.offset_ms, kept: t.kept, line_start_ms: t.line_start_ms, line_end_ms: t.line_end_ms, normalized: t.normalized }).collect(),
-            later: s.later.iter().map(|l| Id::read(l)).collect(),
-        };
-        // Takes recorded before DUB-60 are named after an older line id: they move to the line's UUID, once.
-        let old: Vec<&str> = s.takes.iter().map(|t| t.line.as_str()).chain(s.later.iter().map(String::as_str)).filter(|l| Id::parse(l).is_none()).collect();
-        if !old.is_empty() {
-            let takes_dir = self.dir(project).join("takes");
-            for line in old.iter().filter_map(|l| safe(l).ok()) {
-                let new = Id::read(line);
-                for (from, to) in [(takes_dir.join(format!("{line}.wav")), self.take_path(project, &new)?), (takes_dir.join("raw").join(format!("{line}.wav")), self.raw_take_path(project, &new)?)] {
-                    if from.is_file() {
-                        std::fs::rename(from, to)?;
-                    }
-                }
-            }
-            self.save_takes(project, &takes)?;
-        }
-        Ok(takes)
+        let s: StoredTakes = TAKES.read(text.as_bytes())?;
+        Ok(Takes {
+            takes: s.takes.iter().map(|t| Ok(Take { line: read_id(&t.line)?, start_ms: t.start_ms, length_ms: t.length_ms, offset_ms: t.offset_ms, kept: t.kept, line_start_ms: t.line_start_ms, line_end_ms: t.line_end_ms, normalized: t.normalized })).collect::<io::Result<_>>()?,
+            later: s.later.iter().map(|l| read_id(l)).collect::<io::Result<_>>()?,
+        })
     }
 
     fn save_takes(&self, project: &str, takes: &Takes) -> io::Result<()> {
         let s = StoredTakes {
-            version: 1,
             takes: takes.takes.iter().map(|t| StoredTake { line: t.line.to_string(), start_ms: t.start_ms, length_ms: t.length_ms, offset_ms: t.offset_ms, kept: t.kept, line_start_ms: t.line_start_ms, line_end_ms: t.line_end_ms, normalized: t.normalized }).collect(),
             later: takes.later.iter().map(Id::to_string).collect(),
         };
         let dir = self.dir(safe(project)?);
         std::fs::create_dir_all(&dir)?;
         let tmp = dir.join("takes.json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(&s).map_err(io::Error::other)?)?;
+        std::fs::write(&tmp, TAKES.write(&s)?)?;
         std::fs::rename(tmp, dir.join("takes.json"))
     }
 
@@ -290,10 +277,7 @@ impl TakeStore for ProjectFolder {
     }
 
     fn read_raw_take_audio(&self, project: &str, line: &Id) -> io::Result<Vec<u8>> {
-        match std::fs::read(self.raw_take_path(project, line)?) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => std::fs::read(self.take_path(project, line)?),
-            r => r,
-        }
+        std::fs::read(self.raw_take_path(project, line)?)
     }
 
     fn remove_take_audio(&self, project: &str, line: &Id) -> io::Result<()> {
@@ -314,16 +298,15 @@ impl ProjectStore for ProjectFolder {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Script::default()),
             Err(e) => return Err(e),
         };
-        let s: StoredScript = serde_json::from_str(&text).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let s: StoredScript = SCRIPT.read(text.as_bytes())?;
         Ok(Script {
-            characters: s.characters.into_iter().map(|c| Character { id: Id::read(&c.id), name: c.name, colour: c.colour }).collect(),
-            lines: s.lines.into_iter().map(|l| Line { id: Id::read(&l.id), character: l.character.as_deref().map(Id::read), start_ms: l.start_ms, end_ms: l.end_ms, text: l.text }).collect(),
+            characters: s.characters.into_iter().map(|c| Ok(Character { id: read_id(&c.id)?, name: c.name, colour: c.colour })).collect::<io::Result<_>>()?,
+            lines: s.lines.into_iter().map(|l| Ok(Line { id: read_id(&l.id)?, character: l.character.as_deref().map(read_id).transpose()?, start_ms: l.start_ms, end_ms: l.end_ms, text: l.text })).collect::<io::Result<_>>()?,
         })
     }
 
     fn save_script(&self, id: &str, script: &Script) -> io::Result<()> {
         let s = StoredScript {
-            version: 1,
             characters: script.characters.iter().map(|c| StoredCharacter { id: c.id.to_string(), name: c.name.clone(), colour: c.colour.clone() }).collect(),
             lines: script.lines.iter().map(|l| StoredLine { id: l.id.to_string(), character: l.character.map(|c| c.to_string()), start_ms: l.start_ms, end_ms: l.end_ms, text: l.text.clone() }).collect(),
         };
@@ -331,7 +314,7 @@ impl ProjectStore for ProjectFolder {
         std::fs::create_dir_all(&dir)?;
         // Write beside it and rename, so a crash never leaves half a script.
         let tmp = dir.join("script.json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(&s).map_err(io::Error::other)?)?;
+        std::fs::write(&tmp, SCRIPT.write(&s)?)?;
         std::fs::rename(tmp, dir.join("script.json"))
     }
 
@@ -347,13 +330,9 @@ impl ProjectStore for ProjectFolder {
                 continue;
             }
             let dir = entry.path();
-            // Saved before the rename (DUB-23): give the old file the new name.
-            if !dir.join(FILE).exists() && dir.join(OLD_FILE).is_file() {
-                let _ = std::fs::rename(dir.join(OLD_FILE), dir.join(FILE));
-            }
             // Folders without a readable letsdubit.json are not projects.
             let Ok(text) = std::fs::read_to_string(dir.join(FILE)) else { continue };
-            let Ok(s) = serde_json::from_str::<Stored>(&text) else { continue };
+            let Ok(s) = PROJECT.read::<Stored>(text.as_bytes()) else { continue };
             out.push(s.into_project(&dir));
         }
         Ok(out)
@@ -364,7 +343,6 @@ impl ProjectStore for ProjectFolder {
         std::fs::create_dir_all(&dir)?;
         let video = p.video.strip_prefix(&dir).map(Path::to_path_buf).unwrap_or_else(|_| p.video.clone());
         let s = Stored {
-            version: 1,
             id: p.id.clone(),
             name: p.name.clone(),
             source: p.source.clone(),
@@ -377,7 +355,7 @@ impl ProjectStore for ProjectFolder {
             origin: p.origin.clone(),
             muted: p.muted.iter().map(Id::to_string).collect(),
         };
-        let text = serde_json::to_string_pretty(&s).map_err(io::Error::other)?;
+        let text = PROJECT.write(&s)?;
         // Write then rename, so a crash never leaves half a file.
         let tmp = dir.join("letsdubit.json.tmp");
         std::fs::write(&tmp, text)?;
@@ -431,6 +409,11 @@ impl ProjectStore for ProjectFolder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A UUID ending in `n`.
+    fn id(n: &str) -> Id {
+        Id::parse(&format!("3f2b8c1e-9a4d-4e7f-b2c6-{n:0>12}")).unwrap()
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("letsdubit-pf-{name}-{}", std::process::id()));
@@ -492,20 +475,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
-    /// DUB-23: projects saved before the rename keep opening.
-    #[test]
-    fn a_project_saved_under_the_old_name_is_listed_and_its_file_renamed() {
-        let root = scratch("old");
-        let store = ProjectFolder::new(&root);
-        let p = Project { id: "p3".into(), name: "Old".into(), source: PathBuf::new(), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![] };
-        store.save(&p).unwrap();
-        std::fs::rename(root.join("p3").join(FILE), root.join("p3").join(OLD_FILE)).unwrap();
-        assert_eq!(store.list().unwrap(), vec![p]);
-        assert!(root.join("p3").join(FILE).exists());
-        assert!(!root.join("p3").join(OLD_FILE).exists());
-        let _ = std::fs::remove_dir_all(root);
-    }
-
     #[test]
     fn a_linked_project_keeps_its_link_and_part() {
         let root = scratch("link");
@@ -523,7 +492,7 @@ mod tests {
     fn muted_characters_are_kept_with_the_project() {
         let root = scratch("muted");
         let store = ProjectFolder::new(&root);
-        let mut p = Project { id: "p4".into(), name: "Quiet".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: Some(30_000), edited_ms: 1, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![Id::read("v2")] };
+        let mut p = Project { id: "p4".into(), name: "Quiet".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: Some(30_000), edited_ms: 1, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![id("2")] };
         store.save(&p).unwrap();
         assert_eq!(store.list().unwrap(), vec![p.clone()]);
         p.muted.clear();
@@ -572,8 +541,8 @@ mod tests {
         let store = ProjectFolder::new(&root);
         assert_eq!(store.load_script("p1").unwrap(), Script::default(), "no script.json is an empty script");
         let s = Script {
-            characters: vec![Character { id: Id::read("c"), name: "Zoë".into(), colour: "#4F8EF7".into() }],
-            lines: vec![Line { id: Id::read("l"), character: Some(Id::read("c")), start_ms: 1, end_ms: 900, text: "Ahoy".into() }, Line { id: Id::read("m"), character: None, start_ms: 2, end_ms: 800, text: String::new() }],
+            characters: vec![Character { id: id("3"), name: "Zoë".into(), colour: "#4F8EF7".into() }],
+            lines: vec![Line { id: id("1"), character: Some(id("3")), start_ms: 1, end_ms: 900, text: "Ahoy".into() }, Line { id: id("2"), character: None, start_ms: 2, end_ms: 800, text: String::new() }],
         };
         store.save_script("p1", &s).unwrap();
         assert_eq!(store.load_script("p1").unwrap(), s);
@@ -588,10 +557,10 @@ mod tests {
         let root = scratch("takes");
         let store = ProjectFolder::new(&root);
         assert_eq!(store.load_takes("p1").unwrap(), Takes::default(), "no takes.json is no takes");
-        let l = Id::read("l");
+        let l = id("1");
         let t = Takes {
             takes: vec![Take { line: l, start_ms: 10_000, length_ms: 3_000, offset_ms: -100, kept: true, line_start_ms: 10_000, line_end_ms: 12_000, normalized: true }],
-            later: vec![Id::read("m")],
+            later: vec![id("2")],
         };
         store.save_takes("p1", &t).unwrap();
         assert_eq!(store.load_takes("p1").unwrap(), t);
@@ -607,30 +576,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
-    /// AC3, AC4 (DUB-60): a project from before DUB-60 names its characters `v1`, `v2` and its lines `l1`, `l2`.
+    /// Ids are UUIDs: a project with others is left as it is, never read as something else and saved over.
     #[test]
-    fn an_older_projects_ids_read_as_uuids_and_its_takes_follow_them() {
-        let root = scratch("older");
+    fn ids_that_arent_uuids_cant_be_read_and_the_files_stay() {
+        let root = scratch("not-uuids");
         let dir = root.join("p5");
-        std::fs::create_dir_all(dir.join("takes")).unwrap();
-        std::fs::write(dir.join("letsdubit.json"), r#"{"version":1,"id":"p5","name":"Old","source":"a.mp4","video":"","lengthMs":30000,"editedMs":1,"state":"ready","muted":["v2"]}"#).unwrap();
-        std::fs::write(dir.join("script.json"), r##"{"version":1,"characters":[{"id":"v1","name":"Person 1","colour":"#9270ED"},{"id":"v2","name":"Person 2","colour":"#E6579F"}],"lines":[{"id":"l1","character":"v1","startMs":0,"endMs":1000,"text":"Hi"},{"id":"l2","character":"v2","startMs":2000,"endMs":3000,"text":"Yo"}]}"##).unwrap();
-        std::fs::write(dir.join("takes.json"), r#"{"version":1,"takes":[{"line":"l1","startMs":0,"lengthMs":900,"offsetMs":0,"kept":true,"lineStartMs":0,"lineEndMs":1000}],"later":["l2"]}"#).unwrap();
-        std::fs::write(dir.join("takes").join("l1.wav"), b"RIFF").unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        let (script, takes) = (
+            r##"{"version":1,"characters":[{"id":"v1","name":"Person 1","colour":"#9270ED"}],"lines":[]}"##,
+            r#"{"version":1,"takes":[],"later":["l2"]}"#,
+        );
+        std::fs::write(dir.join("script.json"), script).unwrap();
+        std::fs::write(dir.join("takes.json"), takes).unwrap();
         let store = ProjectFolder::new(&root);
-
-        let s = store.load_script("p5").unwrap();
-        let uuid = |id: Id| Id::parse(&id.to_string()) == Some(id) && !["v1", "v2", "l1", "l2"].contains(&id.to_string().as_str());
-        assert!(s.characters.iter().map(|c| c.id).chain(s.lines.iter().map(|l| l.id)).all(uuid));
-        assert_eq!(s.lines.iter().map(|l| l.character).collect::<Vec<_>>(), [Some(s.characters[0].id), Some(s.characters[1].id)], "each line keeps its character");
-        assert_eq!(store.load_script("p5").unwrap(), s, "the same UUIDs every time");
-        assert_eq!(store.list().unwrap()[0].muted, vec![s.characters[1].id], "Mute keeps Person 2");
-
-        let t = store.load_takes("p5").unwrap();
-        assert_eq!((t.takes[0].line, t.later.clone()), (s.lines[0].id, vec![s.lines[1].id]));
-        assert_eq!(std::fs::read(store.take_path("p5", &s.lines[0].id).unwrap()).unwrap(), b"RIFF", "the recording moved to the line's UUID");
-        assert!(!dir.join("takes").join("l1.wav").exists());
-        assert_eq!(store.load_takes("p5").unwrap(), t, "read again, nothing changes");
+        assert_eq!(store.load_script("p5").unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(store.load_takes("p5").unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(std::fs::read_to_string(dir.join("script.json")).unwrap(), script);
+        assert_eq!(std::fs::read_to_string(dir.join("takes.json")).unwrap(), takes);
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -639,15 +601,33 @@ mod tests {
     fn keeps_each_recording_as_it_was_made_too() {
         let root = scratch("raw-takes");
         let store = ProjectFolder::new(&root);
-        let l = Id::read("l");
-        store.write_take_audio("p1", &l, b"RIFF-old").unwrap();
-        assert_eq!(store.read_raw_take_audio("p1", &l).unwrap(), b"RIFF-old", "a take from before has only the one played");
+        let l = id("1");
         store.write_raw_take_audio("p1", &l, b"RIFF-raw").unwrap();
         store.write_take_audio("p1", &l, b"RIFF-loud").unwrap();
         assert_eq!(store.read_raw_take_audio("p1", &l).unwrap(), b"RIFF-raw");
         assert_eq!(std::fs::read(root.join("p1").join("takes").join(format!("{l}.wav"))).unwrap(), b"RIFF-loud");
         store.remove_take_audio("p1", &l).unwrap();
         assert!(store.read_raw_take_audio("p1", &l).is_err(), "both go");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// DUB-74: a file from a newer app is left for that app.
+    #[test]
+    fn files_from_a_newer_app_arent_read_and_stay() {
+        let root = scratch("newer");
+        let dir = root.join("p1");
+        std::fs::create_dir_all(&dir).unwrap();
+        let newer = r#"{"version":99,"characters":[],"lines":[],"takes":[],"later":[]}"#;
+        for f in ["letsdubit.json", "script.json", "takes.json"] {
+            std::fs::write(dir.join(f), newer).unwrap();
+        }
+        let store = ProjectFolder::new(&root);
+        assert!(store.list().unwrap().is_empty());
+        assert_eq!(store.load_script("p1").unwrap_err().kind(), io::ErrorKind::Unsupported);
+        assert_eq!(store.load_takes("p1").unwrap_err().kind(), io::ErrorKind::Unsupported);
+        for f in ["letsdubit.json", "script.json", "takes.json"] {
+            assert_eq!(std::fs::read_to_string(dir.join(f)).unwrap(), newer);
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 

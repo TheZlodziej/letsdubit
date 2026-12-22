@@ -14,7 +14,7 @@ export function Meter({ level, label, height = 6 }: { level: number; label: stri
   );
 }
 
-export const MIC_HELP: Record<Exclude<Mic["state"], "allowed">, string> = {
+const MIC_HELP: Record<Exclude<Mic["state"], "allowed">, string> = {
   asking: "Asking for your microphone…",
   blocked: "Let's dub it! needs your microphone to record your lines.",
   missing: "No microphone found. Plug one in, then try again.",

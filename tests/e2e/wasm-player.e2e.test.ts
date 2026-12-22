@@ -71,17 +71,16 @@ afterAll(() => {
 });
 
 describe("browser player (WebAssembly) against a real relay", () => {
-  it("joins, is seen by the host with a working mic, and learns when the party ends", async () => {
+  it("joins, is seen by the host, and learns when the party ends", async () => {
     const host = start("letsdubit-bot", ["host", RELAY, "Jakub"]);
     const [, code] = await host.wait(/code (\w{3}-\d{3})/);
 
     const ola = wasmPlayer(make, RELAY);
-    ola.setMicReady(true);
     await ola.join(code, "Ola");
-    const v = await until(ola, (v) => v.status === "joined" && v.people.some((p) => p.name === "Ola" && p.micReady));
+    const v = await until(ola, (v) => v.status === "joined" && v.people.some((p) => p.name === "Ola"));
     expect(v.hostName).toBe("Jakub");
     expect(v.people.find((p) => p.peer === v.me)?.device).toBe("browser");
-    await host.wait(/people Ola:browser:connected:mic/);
+    await host.wait(/people Ola:browser:connected/);
 
     const copy = wasmPlayer(make, RELAY);
     await copy.join(code.toLowerCase(), "OLA");

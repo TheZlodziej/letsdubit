@@ -14,8 +14,8 @@ import { card, openPlay, startSolo, openServerTab } from "./fakes/play";
 const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
 const rule = (sel: string) => css.split("}").find((r) => r.split("{")[0].split(",").map((x) => x.trim()).includes(sel)) ?? "";
 const OPEN = { status: "open" as const, code: "KXR-428", joinLink: null, players: [] };
-const OLA = { peer: 2, name: "Ola", device: "browser" as const, connected: true, micReady: true };
-const SAM = { peer: 3, name: "Sam", device: "desktop" as const, connected: true, micReady: true };
+const OLA = { peer: 2, name: "Ola", device: "browser" as const, connected: true };
+const SAM = { peer: 3, name: "Sam", device: "desktop" as const, connected: true };
 const btn = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
 
 async function openHost(d: ReturnType<typeof hostingDesktop>) {

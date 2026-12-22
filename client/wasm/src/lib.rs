@@ -100,8 +100,9 @@ impl PlayerClient {
         tries: u32,
         normalize: bool,
     ) -> String {
+        let Some(line) = Id::parse(&line) else { return effects(vec![]) };
         effects(self.0.send_take(
-            Id::read(&line),
+            line,
             start_ms,
             letsdubit_core::wav::encode_mono16(&samples, rate),
             tries,
@@ -142,11 +143,6 @@ impl PlayerClient {
     /// A new name in the party (DUB-36).
     pub fn rename(&mut self, name: &str) -> String {
         effects(self.0.rename(name))
-    }
-
-    #[wasm_bindgen(js_name = setMicReady)]
-    pub fn set_mic_ready(&mut self, ready: bool) -> String {
-        effects(self.0.set_mic_ready(ready))
     }
 
     /// Back in the lobby, or out of it for a game (DUB-49).
@@ -320,8 +316,8 @@ mod tests {
     fn joining_returns_effects_as_json() {
         let mut c = PlayerClient::new("ws://r".into(), "KXR-428".into(), "Ola".into());
         assert_eq!(c.join(), r#"[{"connect":"ws://r"}]"#);
-        assert!(c.connected().starts_with(r#"[{"send":[1,3,"#));
-        assert_eq!(c.frame(&[0xff]), "[]");
+        assert!(c.connected().starts_with(format!(r#"[{{"send":[{},3,"#, letsdubit_protocol::VERSION).as_str()));
+        assert_eq!(c.frame(&[letsdubit_protocol::VERSION, 0xff]), "[]");
         assert!(c.view().contains(r#""status":"connecting""#));
         assert_eq!(c.connection_lost(), "[]");
         assert!(c.view().contains(r#""status":"unreachable""#));
