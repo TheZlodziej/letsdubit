@@ -3,7 +3,7 @@
 Jakub, 22 Dec: "branch of dev to redesign whole app. [...] It must be clean but contain the same options as now. We
 should start with new another design sheet and put all the screens there."
 
-Canvas: https://claude.ai/artifact/3MHxUpQMEGN2LZyW3L66qd . It replaces the old one for this task once Jakub approves it.
+Canvas: https://claude.ai/artifact/3MHxUpQMEGN2LZyW3L66qd . It replaces the old one.
 Its first page has the colours, type, corners, spacing, icons and parts. Its second page has every screen.
 
 ## Rules every screen follows
@@ -24,9 +24,9 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
   list rows, bars and pop-ups with uneven padding (12 and 16, 16 and 24) come out at 4. It holds on every screen
   ("Apply the unequal padding rule everywhere").
   Only a corner that sits in the box's own corner is rounded by the rule. The others get 4 (Jakub, 22 Dec, on a hovered
-  Delete at the end of a menu: "This button does not follow the pading rule"). So a menu's first option is 8 8 4 4, its last 4 4 8 8,
-  the ones between 4; the first and last button in a field or a row of tabs has 5 on its outer side; the icon square
-  in a pop-up is 8 4 4 8; rows in the bell's list are 4.
+  Delete at the end of a menu: "This button does not follow the pading rule"). So a menu's first option is 7 7 4 4, its last
+  4 4 7 7, the ones between 4; a field's buttons and tabs are 4 all round; the icon square in a pop-up is 7 4 4 7; rows in
+  the bell's list are 4.
   In boxes with the same 20 to 28 padding on both sides of the corner (dialogs, Play's cards, Settings) buttons and fields keep 8 (Jakub picked it, 22 Dec).
 - Progress bars: 4 high in the status bar, 6 in lists and cards, 8 in dialogs. Accent while running, green when
   done, amber when stopped, red when failed. A moving piece when there is no percentage yet. The microphone level
@@ -55,7 +55,7 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
   in the corner: good news and info for 5 seconds, warnings and errors until they're fixed or closed. A connection has
   one notification that changes: Connection lost turns into Connected again, Sam lost connection into Sam is back.
   Its icon is 22 on a 48 square (40 in the bell's list) tinted with the status's colour, with corners from the rule above:
-  8 on the pop-up's side (12 minus 4) and 4 for the rest, 4 for rows in the list and the square in them (Jakub, 22 Dec: "the icons are either too small or they
+  7 on the pop-up's side (12 minus 1 and 4) and 4 for the rest, 4 for rows in the list and the square in them (Jakub, 22 Dec: "the icons are either too small or they
   are missing some background").
   Nothing pops up for what the open screen already shows. The Status notifications artboards have them all.
 - **Hovered options.** In menus and open lists the hovered option gets the grey button colour, a red one (Delete,
@@ -98,4 +98,5 @@ status bar; "The host removed you from the party."; "Saved to Library"; "Muted" 
 
 ## Next
 
-Jakub's review of the canvas, then core.md (G1).
+Jakub approved the canvas on 22 Dec at 16:23: "i think the design looks nice. you can start implementing". What is built and
+in which order: [core.md](core.md), [plan.md](plan.md).
