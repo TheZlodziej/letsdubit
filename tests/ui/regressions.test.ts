@@ -310,6 +310,16 @@ describe("Settings opens when the saved profile's browser link base is empty (DU
   });
 });
 
+describe("settings from a newer version of the app (DUB-74)", () => {
+  it("says so instead of running the setup, which would save over them", async () => {
+    const d = desktop();
+    d.profile.load = () => Promise.reject("Made by a newer version of Let’s dub it! Update the app to open it.");
+    render(createElement(App, { platform: d.platform }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Made by a newer version of Let’s dub it!");
+    expect(screen.queryByLabelText("Name")).toBeNull();
+  });
+});
+
 describe("Leaving Settings right after Save does not ask (DUB-15)", () => {
   it("leaves without asking once the changes are saved", async () => {
     const d = desktop();

@@ -72,6 +72,16 @@ fn another_version_is_reported() {
     assert_eq!(ClientFrame::decode(&bytes), Err(DecodeError::Version(VERSION + 1)));
 }
 
+/// DUB-74: whatever a relay of another version answers, older or newer, says the versions differ.
+#[test]
+fn a_relay_of_another_version_reads_as_a_version_mismatch() {
+    for version in [VERSION - 1, VERSION + 1] {
+        for bytes in [vec![version, 11, 1], vec![version, 200, 7, 7]] {
+            assert_eq!(RelayFrame::decode(&bytes), Ok(RelayFrame::Error(ErrorCode::VersionMismatch)));
+        }
+    }
+}
+
 #[test]
 fn truncated_frames_are_errors() {
     for f in client_frames() {

@@ -70,6 +70,14 @@ describe("Local multiplayer (DUB-31)", () => {
     await pressHost(d.host);
     expect(d.host.started).toEqual(["ws://127.0.0.1:7777", "ws://127.0.0.1:6767"]);
   });
+
+  it("a server of another version says so on the Host card (DUB-74)", async () => {
+    const d = hostingDesktop(JAKUB, "local");
+    await hostLocal(d);
+    act(() => d.host.emit({ status: "outdated", code: null, joinLink: null, players: [] }));
+    expect(await screen.findByText("This server runs another version of Let's dub it! Update the app.")).toBeTruthy();
+  });
+
   it("joining on the desktop: Local asks for the server only and joins without a code", async () => {
     const d = desktopJoiner({ saved: "ws://192.168.1.20:7777" });
     render(<App platform={d.platform} />);

@@ -633,7 +633,7 @@ mod tests {
     fn bad_bytes_get_an_error_back() {
         let mut h = hub();
         let now = Instant::now();
-        assert_eq!(h.on_frame(1, &[1, 99], now), vec![Out::Send(1, RelayFrame::Error(ErrorCode::Malformed))]);
+        assert_eq!(h.on_frame(1, &[letsdubit_protocol::VERSION, 99], now), vec![Out::Send(1, RelayFrame::Error(ErrorCode::Malformed))]);
     }
 
     #[test]

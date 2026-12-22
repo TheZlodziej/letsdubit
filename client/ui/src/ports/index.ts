@@ -30,7 +30,7 @@ export interface ProfilePort {
   newComputerId(): Promise<Profile>;
 }
 
-type LobbyStatus = "idle" | "connecting" | "open" | "reconnecting" | "unreachable" | "closed" | "taken";
+type LobbyStatus = "idle" | "connecting" | "open" | "reconnecting" | "unreachable" | "closed" | "taken" | "outdated";
 
 /** Someone in a lobby other than the host. */
 export interface Player {

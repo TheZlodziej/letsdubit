@@ -15,11 +15,16 @@ use letsdubit_core::take::{Take, Takes};
 use letsdubit_core::clip::Clip;
 use letsdubit_core::project::{Link, Project, ProjectState};
 use letsdubit_core::script::{Character, Line, Script};
+use letsdubit_versioned_json::Versions;
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
 
 const FILE: &str = "letsdubit.json";
+
+const PROJECT: Versions = Versions(&[]);
+const SCRIPT: Versions = Versions(&[]);
+const TAKES: Versions = Versions(&[]);
 
 pub struct ProjectFolder {
     root: PathBuf,
@@ -86,7 +91,6 @@ pub fn reveal(path: &Path) -> io::Result<()> {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Stored {
-    version: u32,
     id: String,
     name: String,
     source: PathBuf,
@@ -142,7 +146,6 @@ struct StoredLink {
 #[derive(Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 struct StoredScript {
-    version: u32,
     characters: Vec<StoredCharacter>,
     lines: Vec<StoredLine>,
 }
@@ -189,7 +192,6 @@ fn state_from(s: &str) -> ProjectState {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StoredTakes {
-    version: u32,
     takes: Vec<StoredTake>,
     later: Vec<String>,
 }
@@ -247,7 +249,7 @@ impl TakeStore for ProjectFolder {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Takes::default()),
             Err(e) => return Err(e),
         };
-        let s: StoredTakes = serde_json::from_str(&text).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let s: StoredTakes = TAKES.read(text.as_bytes())?;
         Ok(Takes {
             takes: s.takes.iter().map(|t| Ok(Take { line: read_id(&t.line)?, start_ms: t.start_ms, length_ms: t.length_ms, offset_ms: t.offset_ms, kept: t.kept, line_start_ms: t.line_start_ms, line_end_ms: t.line_end_ms, normalized: t.normalized })).collect::<io::Result<_>>()?,
             later: s.later.iter().map(|l| read_id(l)).collect::<io::Result<_>>()?,
@@ -256,14 +258,13 @@ impl TakeStore for ProjectFolder {
 
     fn save_takes(&self, project: &str, takes: &Takes) -> io::Result<()> {
         let s = StoredTakes {
-            version: 1,
             takes: takes.takes.iter().map(|t| StoredTake { line: t.line.to_string(), start_ms: t.start_ms, length_ms: t.length_ms, offset_ms: t.offset_ms, kept: t.kept, line_start_ms: t.line_start_ms, line_end_ms: t.line_end_ms, normalized: t.normalized }).collect(),
             later: takes.later.iter().map(Id::to_string).collect(),
         };
         let dir = self.dir(safe(project)?);
         std::fs::create_dir_all(&dir)?;
         let tmp = dir.join("takes.json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(&s).map_err(io::Error::other)?)?;
+        std::fs::write(&tmp, TAKES.write(&s)?)?;
         std::fs::rename(tmp, dir.join("takes.json"))
     }
 
@@ -297,7 +298,7 @@ impl ProjectStore for ProjectFolder {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Script::default()),
             Err(e) => return Err(e),
         };
-        let s: StoredScript = serde_json::from_str(&text).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let s: StoredScript = SCRIPT.read(text.as_bytes())?;
         Ok(Script {
             characters: s.characters.into_iter().map(|c| Ok(Character { id: read_id(&c.id)?, name: c.name, colour: c.colour })).collect::<io::Result<_>>()?,
             lines: s.lines.into_iter().map(|l| Ok(Line { id: read_id(&l.id)?, character: l.character.as_deref().map(read_id).transpose()?, start_ms: l.start_ms, end_ms: l.end_ms, text: l.text })).collect::<io::Result<_>>()?,
@@ -306,7 +307,6 @@ impl ProjectStore for ProjectFolder {
 
     fn save_script(&self, id: &str, script: &Script) -> io::Result<()> {
         let s = StoredScript {
-            version: 1,
             characters: script.characters.iter().map(|c| StoredCharacter { id: c.id.to_string(), name: c.name.clone(), colour: c.colour.clone() }).collect(),
             lines: script.lines.iter().map(|l| StoredLine { id: l.id.to_string(), character: l.character.map(|c| c.to_string()), start_ms: l.start_ms, end_ms: l.end_ms, text: l.text.clone() }).collect(),
         };
@@ -314,7 +314,7 @@ impl ProjectStore for ProjectFolder {
         std::fs::create_dir_all(&dir)?;
         // Write beside it and rename, so a crash never leaves half a script.
         let tmp = dir.join("script.json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(&s).map_err(io::Error::other)?)?;
+        std::fs::write(&tmp, SCRIPT.write(&s)?)?;
         std::fs::rename(tmp, dir.join("script.json"))
     }
 
@@ -332,7 +332,7 @@ impl ProjectStore for ProjectFolder {
             let dir = entry.path();
             // Folders without a readable letsdubit.json are not projects.
             let Ok(text) = std::fs::read_to_string(dir.join(FILE)) else { continue };
-            let Ok(s) = serde_json::from_str::<Stored>(&text) else { continue };
+            let Ok(s) = PROJECT.read::<Stored>(text.as_bytes()) else { continue };
             out.push(s.into_project(&dir));
         }
         Ok(out)
@@ -343,7 +343,6 @@ impl ProjectStore for ProjectFolder {
         std::fs::create_dir_all(&dir)?;
         let video = p.video.strip_prefix(&dir).map(Path::to_path_buf).unwrap_or_else(|_| p.video.clone());
         let s = Stored {
-            version: 1,
             id: p.id.clone(),
             name: p.name.clone(),
             source: p.source.clone(),
@@ -356,7 +355,7 @@ impl ProjectStore for ProjectFolder {
             origin: p.origin.clone(),
             muted: p.muted.iter().map(Id::to_string).collect(),
         };
-        let text = serde_json::to_string_pretty(&s).map_err(io::Error::other)?;
+        let text = PROJECT.write(&s)?;
         // Write then rename, so a crash never leaves half a file.
         let tmp = dir.join("letsdubit.json.tmp");
         std::fs::write(&tmp, text)?;
@@ -609,6 +608,26 @@ mod tests {
         assert_eq!(std::fs::read(root.join("p1").join("takes").join(format!("{l}.wav"))).unwrap(), b"RIFF-loud");
         store.remove_take_audio("p1", &l).unwrap();
         assert!(store.read_raw_take_audio("p1", &l).is_err(), "both go");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// DUB-74: a file from a newer app is left for that app.
+    #[test]
+    fn files_from_a_newer_app_arent_read_and_stay() {
+        let root = scratch("newer");
+        let dir = root.join("p1");
+        std::fs::create_dir_all(&dir).unwrap();
+        let newer = r#"{"version":99,"characters":[],"lines":[],"takes":[],"later":[]}"#;
+        for f in ["letsdubit.json", "script.json", "takes.json"] {
+            std::fs::write(dir.join(f), newer).unwrap();
+        }
+        let store = ProjectFolder::new(&root);
+        assert!(store.list().unwrap().is_empty());
+        assert_eq!(store.load_script("p1").unwrap_err().kind(), io::ErrorKind::Unsupported);
+        assert_eq!(store.load_takes("p1").unwrap_err().kind(), io::ErrorKind::Unsupported);
+        for f in ["letsdubit.json", "script.json", "takes.json"] {
+            assert_eq!(std::fs::read_to_string(dir.join(f)).unwrap(), newer);
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 

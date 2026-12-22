@@ -2,8 +2,9 @@
 
 use crate::wire::{Reader, Writer};
 
-/// Bumped whenever the frame layout changes.
-pub const VERSION: u8 = 1;
+/// The version of everything apps send each other. Raise it whenever a frame or a party message (`codec-json`)
+/// changes: apps of different versions then say so instead of misreading each other (DUB-74).
+pub const VERSION: u8 = 2;
 /// Largest frame accepted: one 256 KB file piece plus headers.
 pub const MAX_FRAME: usize = crate::chunk::CHUNK_SIZE + 4096;
 
@@ -224,7 +225,11 @@ impl RelayFrame {
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
-        let (kind, mut r) = open(bytes)?;
+        let (kind, mut r) = match open(bytes) {
+            // A relay of another version only ever answers that the versions differ.
+            Err(DecodeError::Version(_)) => return Ok(Self::Error(ErrorCode::VersionMismatch)),
+            opened => opened?,
+        };
         let frame = match kind {
             1 => Self::LobbyCreated { code: r.str()?, host_token: r.str()? },
             2 => {
