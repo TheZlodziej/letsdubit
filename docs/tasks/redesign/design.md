@@ -18,6 +18,10 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
 - Progress bars: 4 high in the status bar, 6 in lists and cards, 8 in dialogs. Accent while running, green when
   done, amber when stopped, red when failed. A moving piece when there is no percentage yet. The microphone level
   has steps, so it doesn't look like progress.
+- Statuses (Jakub, 22 Dec: "this should also be standardized"): an icon and a word in one colour, or the icon alone with
+  the word on hover where there's no room. No dots or pills. Green is good, accent is under way, amber needs you, red
+  failed, grey is off or not yet. The same status looks the same in a list, the status bar and a notification. The
+  Statuses artboards list them all. A player who dropped out is "Disconnected" on Progress too, in place of "Away".
 - Spacing: 4, 8, 12, 16, 20, 24, 32. Buttons and fields are 36 high, toolbar buttons 28.
 - Icons: our own set, 24 grid, 1.75 line. One icon has one meaning everywhere; the Icons artboard lists them.
 - Dialogs: an icon for the type, title, Close, text, then the buttons with the main one last. Red means it deletes or
@@ -32,9 +36,14 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
 
 - **Notifications.** A bell in the top bar of every screen, with a dot when something is new. It opens a list with All,
   Errors, Warnings and Info, Mark all as read and Clear all. Each one has a button to its screen. A new one also shows
-  for a moment in the corner.
+  in the corner: good news and info for 5 seconds, warnings and errors until they're fixed or closed. A connection has
+  one notification that changes: Connection lost turns into Connected again, Sam lost connection into Sam is back.
+  Nothing pops up for what the open screen already shows. The Status notifications artboards have them all.
 - **Colours.** Settings, Appearance: Light and Dark are the two defaults, System follows the computer. Each has an accent,
   background, panels and text of your choice, each with Use default. Text on the accent turns dark or light by itself.
+  Every other colour is worked out from those four (`theme()` in the canvas's source), and links and quiet text get
+  lighter or darker until they have a contrast of 4.5. Status colours stay green, amber and red, and characters keep
+  theirs. What each colour changes is on the canvas, with five example themes.
 - Settings has sections on the left: Profile, Audio, Appearance, Storage, Models, Setup.
 
 - The browser link in the lobby and both addresses on Local server are fields with Copy, in place of the Copy buttons.
