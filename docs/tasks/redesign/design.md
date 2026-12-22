@@ -10,7 +10,9 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
 
 - Type: Geist, Geist Mono for codes, times and numbers. 22 screen title, 16 panel and dialog title, 14 text and
   buttons, 12 labels. 32 is only for the lobby code; the countdown before a take is bigger still.
-- Corners: 4 swatches and timeline lines, 8 buttons and fields, 12 cards, dialogs and menus.
+- Corners: 4 swatches and timeline lines, 8 buttons and fields, 12 cards, dialogs and menus. Something
+  right inside a rounded box has the box's radius minus its padding, never under 4 (Jakub, 22 Dec: "it should be
+  outer_radius-padding to make it look clean"): 6 for a menu's items, 5 for a field's buttons.
 - Spacing: 4, 8, 12, 16, 20, 24, 32. Buttons and fields are 36 high, toolbar buttons 28.
 - Icons: our own set, 24 grid, 1.75 line. One icon has one meaning everywhere; the Icons artboard lists them.
 - Dialogs: an icon for the type, title, Close, text, then the buttons with the main one last. Red means it deletes or
