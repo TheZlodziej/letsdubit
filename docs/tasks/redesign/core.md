@@ -13,7 +13,8 @@ then it pops up in the corner and stays in the bell's list with a button to its 
 AC4 Given a connection that drops and comes back, then the same notification changes; there is no second one.
 AC5 Given Settings, Appearance, when you change a theme's accent, background, panels or text and press Save, then the whole app
 uses it, it's still there after a restart, and Use default puts it back. The other theme keeps its own.
-AC6 Given any colours you pick, then text, links and statuses stay readable (contrast of 4.5 or more against what they're on).
+AC6 Given any colours you pick, then text, links and statuses stay readable (contrast of 4.5 or more against what they're on). Text that can't be read moves towards white or black,
+and a background too far from the panels moves towards them.
 AC7 Given Settings, when you search, then only settings whose name or section matches show, ready to change.
 AC8 Given more status messages than fit, then only the messages scroll and the buttons stay.
 AC9 Given Record with nothing recording or playing, when you press Esc, then "Finish early?" opens (alone or as host).
