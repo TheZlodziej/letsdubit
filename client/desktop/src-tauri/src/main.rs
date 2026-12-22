@@ -229,13 +229,6 @@ async fn host_leave(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 
-/// New code (DUB-25): leaves the lobby, then hosts it again on the same server.
-#[tauri::command]
-async fn host_new_code(state: State<'_, AppState>, relay: String) -> Result<(), String> {
-    state.host.leave(Duration::from_secs(2)).await;
-    host_start(state, relay)
-}
-
 /// A new name for the host: in the party, and for the next one (DUB-36).
 #[tauri::command]
 fn host_rename(state: State<AppState>, name: String) {
@@ -505,11 +498,6 @@ async fn player_leave(state: State<'_, AppState>) -> Result<(), String> {
 #[tauri::command]
 fn player_want_project(state: State<AppState>) {
     state.player.act(|s| s.want_project());
-}
-
-#[tauri::command]
-fn player_mic(state: State<AppState>, ready: bool) {
-    state.player.act(move |s| s.set_mic_ready(ready));
 }
 
 #[tauri::command]
@@ -1406,7 +1394,6 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             profile_load, profile_save, profile_new_id,
             host_start,
-            host_new_code,
             host_leave,
             host_view,
             local_server::server_status, local_server::server_start, local_server::server_stop,
@@ -1436,7 +1423,6 @@ fn main() {
             host_assign,
             player_join,
             player_leave,
-            player_mic,
             player_want_project,
             player_in_lobby,
             player_view,

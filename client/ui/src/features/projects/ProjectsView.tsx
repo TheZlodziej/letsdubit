@@ -42,7 +42,7 @@ function NameResize({ value, onChange }: { value: number | null; onChange: (v: n
 }
 
 /** What each project offers, for its row, its ⋯ button and right-click. */
-export interface ProjectActions {
+interface ProjectActions {
   edit: (p: Project) => void;
   host: (p: Project) => void;
   rename: (p: Project) => void;
@@ -58,7 +58,7 @@ type Voicing = { percent: number; step: VoicesStep };
 /** Downloading, copying files or finding lines: it can't be edited, renamed or deleted yet, but it can be stopped (DUB-68). */
 const busy = (p: Project) => p.state === "downloading" || p.state === "copying" || p.state === "finding";
 
-export function menuItems(p: Project, a: ProjectActions, stopping = false, making = false): MenuItem[] {
+function menuItems(p: Project, a: ProjectActions, stopping = false, making = false): MenuItem[] {
   const ready = p.state === "ready";
   // Nor deleted while its voices are made (DUB-63).
   const copying = busy(p) || making;

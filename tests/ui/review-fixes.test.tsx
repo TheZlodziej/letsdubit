@@ -58,7 +58,7 @@ describe("Line editor: a failed cut (DUB-18 review)", () => {
 });
 
 describe("Desktop: one party at a time (DUB-18 review)", () => {
-  const JOINED = { status: "joined" as const, code: "KXR-428", me: 1, hostName: "Marek", people: [{ peer: 1, name: "Jakub", device: "desktop" as const, connected: true, micReady: true }] };
+  const JOINED = { status: "joined" as const, code: "KXR-428", me: 1, hostName: "Marek", people: [{ peer: 1, name: "Jakub", device: "desktop" as const, connected: true }] };
   const OPEN = { status: "open" as const, code: "PSG-426", joinLink: "http://localhost:8080/j/PSG-426", players: [] };
 
   it("#6 after a party you joined ends, hosting shows your own lobby", async () => {
@@ -334,7 +334,7 @@ describe("Line editor: while the new video is made (DUB-18 review)", () => {
 });
 
 describe("Desktop: one party at a time, part 2 (DUB-18 review)", () => {
-  const JOINED = { status: "joined" as const, code: "KXR-428", me: 1, hostName: "Marek", people: [{ peer: 1, name: "Jakub", device: "desktop" as const, connected: true, micReady: true }] };
+  const JOINED = { status: "joined" as const, code: "KXR-428", me: 1, hostName: "Marek", people: [{ peer: 1, name: "Jakub", device: "desktop" as const, connected: true }] };
   const OPEN = { status: "open" as const, code: "PSG-426", joinLink: "http://localhost:8080/j/PSG-426", players: [] };
 
   // DUB-36: one Play item; Play shows the party you're in, so there is no Host or Join card to reach.

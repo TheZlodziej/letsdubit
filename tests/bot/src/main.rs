@@ -1,8 +1,8 @@
 //! Headless Let's dub it! client for tests. Prints one line per change and runs
 //! until stdin closes or Ctrl+C, then leaves.
 //!
-//!   bot host <relay> <name>                → "code KXR-428", "people Ola:browser:connected:mic …"
-//!   bot join <relay> <code> <name> [--mic] → "status joined", "people …"
+//!   bot host <relay> <name>                → "code KXR-428", "people Ola:browser:connected …"
+//!   bot join <relay> <code> <name> → "status joined", "people …"
 
 use letsdubit_codec_json::JsonCodec;
 use letsdubit_core::game::Person;
@@ -23,7 +23,7 @@ fn people(list: &[Person]) -> String {
         .map(|p| {
             let device = if p.device == Device::Browser { "browser" } else { "desktop" };
             let conn = if p.connected { "connected" } else { "away" };
-            format!("{}:{device}:{conn}{}", p.name, if p.mic_ready { ":mic" } else { "" })
+            format!("{}:{device}:{conn}", p.name)
         })
         .collect();
     format!("people {}", p.join(" "))
@@ -76,23 +76,18 @@ async fn main() {
             h.act(|s| s.host());
             until_stopped(h).await;
         }
-        ["join", relay, code, name, ref rest @ ..] => {
-            let mic = rest.contains(&"--mic");
+        ["join", relay, code, name] => {
             let s = PlayerSession::new(relay.into(), code.into(), name.into(), Device::Desktop, JsonCodec);
             let (h, cmds) = channel();
             tokio::spawn(run(WsConnector, s, cmds, move |s: &PlayerSession<JsonCodec>| {
                 let v = s.view();
                 print(vec![format!("status {:?}", v.status).to_lowercase(), people(&v.people)]);
             }));
-            h.act(move |s| {
-                let mut fx = s.set_mic_ready(mic);
-                fx.extend(s.join());
-                fx
-            });
+            h.act(|s| s.join());
             until_stopped(h).await;
         }
         _ => {
-            eprintln!("usage: bot host <relay> <name> | bot join <relay> <code> <name> [--mic]");
+            eprintln!("usage: bot host <relay> <name> | bot join <relay> <code> <name>");
             std::process::exit(2);
         }
     }

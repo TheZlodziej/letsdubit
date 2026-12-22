@@ -1,8 +1,8 @@
 //! `Codec` as JSON, and the JSON shapes of the views the UI gets. The shapes
 //! live here, so core types stay free of serde.
 //!
-//! `{"type":"lobby_state","hostName":"Jakub","project":"","players":[{"peer":1,"name":"Ola","device":"browser","connected":true,"micReady":false,"inLobby":true}],"roles":[],"recording":false,"cancelled":false}`
-//! `{"type":"player_status","micReady":true,"inLobby":true}`
+//! `{"type":"lobby_state","hostName":"Jakub","project":"","players":[{"peer":1,"name":"Ola","device":"browser","connected":true,"inLobby":true}],"roles":[],"recording":false,"cancelled":false}`
+//! `{"type":"player_status","inLobby":true}`
 
 use letsdubit_core::id::Id;
 use letsdubit_core::game::{GameMessage, LineInfo, Person, Role};
@@ -19,7 +19,6 @@ pub struct PersonJson {
     pub name: String,
     pub device: DeviceJson,
     pub connected: bool,
-    pub mic_ready: bool,
     /// Back in the lobby since the last game (DUB-49).
     pub in_lobby: bool,
 }
@@ -70,7 +69,7 @@ enum MessageJson {
         cancelled: bool,
     },
     #[serde(rename_all = "camelCase")]
-    PlayerStatus { mic_ready: bool, in_lobby: bool },
+    PlayerStatus { in_lobby: bool },
     #[serde(rename_all = "camelCase")]
     Clip { line: LineJson, character: String, lead_ms: u64, file_id: u64 },
     #[serde(rename_all = "camelCase")]
@@ -131,13 +130,13 @@ impl From<DeviceJson> for Device {
 
 impl From<&Person> for PersonJson {
     fn from(p: &Person) -> Self {
-        Self { peer: p.peer, name: p.name.clone(), device: p.device.into(), connected: p.connected, mic_ready: p.mic_ready, in_lobby: p.in_lobby }
+        Self { peer: p.peer, name: p.name.clone(), device: p.device.into(), connected: p.connected, in_lobby: p.in_lobby }
     }
 }
 
 impl From<PersonJson> for Person {
     fn from(p: PersonJson) -> Self {
-        Self { peer: p.peer, name: p.name, device: p.device.into(), connected: p.connected, mic_ready: p.mic_ready, in_lobby: p.in_lobby }
+        Self { peer: p.peer, name: p.name, device: p.device.into(), connected: p.connected, in_lobby: p.in_lobby }
     }
 }
 
@@ -155,7 +154,7 @@ impl Codec for JsonCodec {
                 recording: *recording,
                 cancelled: *cancelled,
             },
-            GameMessage::PlayerStatus { mic_ready, in_lobby } => MessageJson::PlayerStatus { mic_ready: *mic_ready, in_lobby: *in_lobby },
+            GameMessage::PlayerStatus { in_lobby } => MessageJson::PlayerStatus { in_lobby: *in_lobby },
             GameMessage::Clip { line, character, lead_ms, file_id } => {
                 MessageJson::Clip { line: line.into(), character: character.clone(), lead_ms: *lead_ms, file_id: *file_id }
             }
@@ -181,7 +180,7 @@ impl Codec for JsonCodec {
                 recording,
                 cancelled,
             },
-            MessageJson::PlayerStatus { mic_ready, in_lobby } => GameMessage::PlayerStatus { mic_ready, in_lobby },
+            MessageJson::PlayerStatus { in_lobby } => GameMessage::PlayerStatus { in_lobby },
             MessageJson::Clip { line, character, lead_ms, file_id } => GameMessage::Clip { line: line.info()?, character, lead_ms, file_id },
             MessageJson::Take { line, start_ms, file_id, tries, normalize } => GameMessage::Take { line: Id::parse(&line)?, start_ms, file_id, tries, normalize },
             MessageJson::Result { file_id, pieces, name, srt, vtt } => GameMessage::Result { file_id, pieces, name, srt, vtt },
@@ -207,20 +206,20 @@ mod tests {
             roles: vec![],
             recording: false,
             cancelled: false,
-            players: vec![Person { peer: 1, name: "Ola".into(), device: Device::Browser, connected: true, mic_ready: false, in_lobby: true }],
+            players: vec![Person { peer: 1, name: "Ola".into(), device: Device::Browser, connected: true, in_lobby: true }],
         };
         let bytes = JsonCodec.encode(&state);
         assert_eq!(
             String::from_utf8(bytes.clone()).unwrap(),
-            r#"{"type":"lobby_state","hostName":"Jakub","project":"","players":[{"peer":1,"name":"Ola","device":"browser","connected":true,"micReady":false,"inLobby":true}],"roles":[],"recording":false,"cancelled":false}"#
+            r#"{"type":"lobby_state","hostName":"Jakub","project":"","players":[{"peer":1,"name":"Ola","device":"browser","connected":true,"inLobby":true}],"roles":[],"recording":false,"cancelled":false}"#
         );
         assert_eq!(JsonCodec.decode(&bytes), Some(state));
         for in_lobby in [true, false] {
-            let status = GameMessage::PlayerStatus { mic_ready: true, in_lobby };
+            let status = GameMessage::PlayerStatus { in_lobby };
             assert_eq!(JsonCodec.decode(&JsonCodec.encode(&status)), Some(status));
         }
         // A message says everything: with a field missing it isn't one.
-        assert_eq!(JsonCodec.decode(br#"{"type":"player_status","micReady":true}"#), None);
+        assert_eq!(JsonCodec.decode(br#"{"type":"player_status"}"#), None);
     }
 
     #[test]

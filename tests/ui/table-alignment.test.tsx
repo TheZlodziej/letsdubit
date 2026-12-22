@@ -91,9 +91,8 @@ describe("Table columns line up by what they hold (DUB-33)", () => {
   });
 });
 
-// Found playing online, 18 Dec: with no gap a right-aligned "Lines" ran into "Played by" ("LinesPlayed by"),
-// and the lobby's code buttons cut off "New code" in a narrow side panel.
-describe("Table columns and code buttons keep their space (DUB-34)", () => {
+// Found playing online, 18 Dec: with no gap a right-aligned "Lines" ran into "Played by" ("LinesPlayed by").
+describe("Table columns keep their space (DUB-34)", () => {
   it("header and rows leave a gap between columns", () => {
     expect(css).toMatch(/\.th\{[^}]*column-gap:\s*\d+px/);
     expect(css).toMatch(/\.tr\{[^}]*column-gap:\s*\d+px/);
@@ -102,9 +101,5 @@ describe("Table columns and code buttons keep their space (DUB-34)", () => {
   // Found in the player's lobby, 18 Dec: its cast rows are .person rows, and read "3You".
   it("lobby rows (cast and people) leave a gap between columns too", () => {
     expect(css).toMatch(/\.person\{[^}]*column-gap:\s*\d+px/);
-  });
-
-  it("the code buttons wrap instead of running out of the panel", () => {
-    expect(css).toMatch(/\.code-actions\{[^}]*flex-wrap:\s*wrap/);
   });
 });

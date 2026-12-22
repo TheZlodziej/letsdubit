@@ -11,7 +11,6 @@ pub struct Person {
     pub name: String,
     pub device: Device,
     pub connected: bool,
-    pub mic_ready: bool,
     /// In the lobby, not on Progress, Record or Result (DUB-49).
     pub in_lobby: bool,
 }
@@ -74,7 +73,7 @@ pub enum GameMessage {
     /// `cancelled`: the host cancelled the last game; players go back to the lobby, not to Result (DUB-62).
     LobbyState { host_name: String, project: String, players: Vec<Person>, roles: Vec<Role>, recording: bool, cancelled: bool },
     /// Player to host.
-    PlayerStatus { mic_ready: bool, in_lobby: bool },
+    PlayerStatus { in_lobby: bool },
     /// Host to one player: the clip of a line follows as pieces with this
     /// file id; the line starts `lead_ms` into it (DUB-10).
     Clip { line: LineInfo, character: String, lead_ms: u64, file_id: u64 },

@@ -13,7 +13,7 @@ import { MicField } from "../player/MicPanel";
 import type { Mic } from "../player";
 
 /** Where the lobby is (DUB-36): a party online or on the local server, or Singleplayer. */
-export type LobbyMode = "online" | "local" | "solo";
+type LobbyMode = "online" | "local" | "solo";
 
 interface Props {
   view: LobbyView;

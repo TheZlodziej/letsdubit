@@ -28,7 +28,6 @@ const server: LocalServerPort = {
 const host: HostPort = {
   start: (relay) => invoke("host_start", { relay }),
   remove: (peer) => invoke("host_remove", { peer }),
-  newCode: (relay) => invoke("host_new_code", { relay }),
   leave: () => invoke("host_leave"),
   rename: (name) => invoke("host_rename", { name }),
   setCast: (cast, project) => invoke("host_set_cast", { cast, project: project ?? null }),
@@ -49,7 +48,6 @@ const player: PlayerPort = {
   join: (code, name, server) => invoke("player_join", { code, name, relay: server ?? "" }),
   leave: () => invoke("player_leave"),
   rename: (name) => invoke("player_rename", { name }),
-  setMicReady: (ready) => void invoke("player_mic", { ready }),
   setInLobby: (here) => void invoke("player_in_lobby", { here }),
   clips: async () => (await invoke<ClipFile[]>("player_clips")).map((c) => ({ ...c, url: convertFileSrc(c.url) })),
   async result() {

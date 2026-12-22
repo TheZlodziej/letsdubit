@@ -18,7 +18,7 @@ const SCRIPT = {
     { id: "3", character: "b", startMs: 4000, endMs: 5000, text: "No" },
   ],
 };
-const OLA = { peer: 1, name: "Ola", device: "desktop" as const, connected: true, micReady: true };
+const OLA = { peer: 1, name: "Ola", device: "desktop" as const, connected: true };
 const ALL = { sent: 2, failed: 0, total: 2 };
 
 async function lobby(more: Partial<Platform> = {}) {

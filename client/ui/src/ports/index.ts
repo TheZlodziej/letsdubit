@@ -30,7 +30,7 @@ export interface ProfilePort {
   newComputerId(): Promise<Profile>;
 }
 
-export type LobbyStatus = "idle" | "connecting" | "open" | "reconnecting" | "unreachable" | "closed" | "taken";
+type LobbyStatus = "idle" | "connecting" | "open" | "reconnecting" | "unreachable" | "closed" | "taken";
 
 /** Someone in a lobby other than the host. */
 export interface Player {
@@ -38,7 +38,6 @@ export interface Player {
   name: string;
   device: Device;
   connected: boolean;
-  micReady: boolean;
   /** False while on Progress, Record or Result (DUB-49); left out while in the lobby. */
   inLobby?: boolean;
 }
@@ -100,8 +99,6 @@ export interface HostPort {
   leave?(): Promise<void>;
   /** A new name in the party and for the next one (DUB-36). */
   rename?(name: string): Promise<void>;
-  /** Leaves the party and hosts it again on this server, with a new code (DUB-25). */
-  newCode?(relayUrl: string): Promise<void>;
   /** Players can (or can't) save the party's project; allowing it packs the project first (DUB-55). */
   offerProject?(on: boolean): Promise<void>;
   /** Calls back now and on every change; returns an unsubscribe function. */
@@ -169,8 +166,6 @@ export interface PlayerPort {
   leave(): Promise<void>;
   /** A new name in the party (DUB-36). */
   rename?(name: string): Promise<void>;
-  /** Tells the host whether this player's mic works. */
-  setMicReady(ready: boolean): void;
   /** Tells the host whether this player is in the lobby, or still in a game (DUB-49). */
   setInLobby?(here: boolean): void;
   /** The clips the host sent this party (DUB-10). */
@@ -636,10 +631,6 @@ export interface ServerStatus {
   port: number;
   /** This computer's address players type, before the port (DUB-25), e.g. 192.168.1.20 or [fd00::20]. */
   here?: string;
-  /** Listening on IPv4 only: this computer has no IPv6. */
-  ipv6Off: boolean;
-  /** ws:// addresses players can type. */
-  addresses: string[];
   /** Also serving the web app, over https on the same port (DUB-31). */
   web?: boolean;
   people: ServerPerson[];

@@ -47,21 +47,17 @@ async fn until<T: Clone + std::fmt::Debug>(rx: &mut watch::Receiver<T>, ok: impl
 }
 
 #[tokio::test]
-async fn players_join_see_each_other_and_the_host_sees_their_mic() {
+async fn players_join_and_see_each_other() {
     let url = relay().await;
     let (_h, mut hv) = host(&url);
     let code = until(&mut hv, |v| v.status == Status::Open).await.code.unwrap();
 
-    let (ola, mut ov) = player(&url, &code, "Ola");
+    let (_ola, mut ov) = player(&url, &code, "Ola");
     until(&mut ov, |v| v.status == PlayerStatus::Joined).await;
     let (_marek, mut mv) = player(&url, &code.to_lowercase().replace('-', ""), "Marek");
     let seen = until(&mut mv, |v| v.people.len() == 2).await;
     assert_eq!(seen.host_name.as_deref(), Some("Jakub"));
     assert_eq!(seen.people.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Ola", "Marek"]);
-
-    ola.act(|s| s.set_mic_ready(true));
-    until(&mut hv, |v| v.players.iter().any(|p| p.name == "Ola" && p.mic_ready)).await;
-    until(&mut mv, |v| v.people.iter().any(|p| p.name == "Ola" && p.mic_ready)).await;
 }
 
 #[tokio::test]

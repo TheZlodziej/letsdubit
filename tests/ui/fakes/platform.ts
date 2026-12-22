@@ -43,8 +43,6 @@ export class FakeHost implements HostPort {
   renames: string[] = [];
   async rename(name: string) { this.renames.push(name); }
   /** New code: the lobby left and hosted again on this server (DUB-25). */
-  newCodes: string[] = [];
-  async newCode(relayUrl: string) { this.newCodes.push(relayUrl); }
   recordingStarts = 0;
   async startRecording() { this.recordingStarts++; this.emit({ recording: true }); }
   /** Recording ended for everyone (DUB-26). */
@@ -353,7 +351,6 @@ export const PLAYER_IDLE: PlayerView = {
 export class FakePlayer implements PlayerPort {
   joins: { code: string; name: string; server?: string }[] = [];
   leaves = 0;
-  mic: boolean[] = [];
   private listeners = new Set<(v: PlayerView) => void>();
   view: PlayerView = PLAYER_IDLE;
   async join(code: string, name: string, server?: string) { this.joins.push({ code, name, server }); this.emit({ status: "connecting", code, name }); }
@@ -392,7 +389,6 @@ export class FakePlayer implements PlayerPort {
   /** Names asked for in the lobby (DUB-36). */
   renames: string[] = [];
   async rename(name: string) { this.renames.push(name); }
-  setMicReady(ready: boolean) { this.mic.push(ready); }
   /** What the host was told (DUB-49): in the lobby, or on Progress, Record or Result. */
   inLobby: boolean[] = [];
   setInLobby(here: boolean) { this.inLobby.push(here); }
@@ -538,7 +534,7 @@ export class FakeHostingChoice implements HostingChoice {
 
 /** The local server on this computer (DUB-22). */
 export class FakeLocalServer implements LocalServerPort {
-  state: ServerStatus = { running: false, port: 6767, here: "192.168.1.20", ipv6Off: false, addresses: [], people: [] };
+  state: ServerStatus = { running: false, port: 6767, here: "192.168.1.20", people: [] };
   started: number[] = [];
   stops = 0;
   disconnected: number[] = [];
@@ -554,11 +550,10 @@ export class FakeLocalServer implements LocalServerPort {
     this.started.push(port);
     this.webs.push(web);
     if (this.failStart) { const e = this.failStart; this.failStart = null; throw e; }
-    const addresses = [`ws://192.168.1.20:${port}`, `ws://[fd00::20]:${port}`];
-    this.state = { ...this.state, running: true, port, addresses, web };
+    this.state = { ...this.state, running: true, port, web };
     return this.state;
   }
-  async stop() { this.stops++; this.state = { ...this.state, running: false, addresses: [], people: [] }; }
+  async stop() { this.stops++; this.state = { ...this.state, running: false, people: [] }; }
   async disconnect(id: number) { this.disconnected.push(id); this.state = { ...this.state, people: this.state.people.filter((p) => p.id !== id) }; }
   async logs() { return this.lines; }
   async clearLogs() { this.lines = []; }

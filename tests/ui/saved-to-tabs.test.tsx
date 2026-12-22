@@ -31,7 +31,7 @@ describe("A player's downloads say which tab has them (DUB-66)", () => {
     const dialog = await screen.findByRole("dialog", { name: "Saved to Library" });
     expect(dialog.textContent).toContain("You’ll find Space Pirates in Library.");
     expect(p.savedResult).toEqual(["zip"]);
-    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "OK" }));
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "OK" })));
     fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });

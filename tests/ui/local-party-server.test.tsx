@@ -7,7 +7,7 @@ import { App } from "../../client/ui/src/App";
 import { hostingDesktop, JAKUB } from "./fakes/platform";
 import { card, hostParty, openPlay, openServerTab } from "./fakes/play";
 
-const OLA = { peer: 2, name: "Ola", device: "browser" as const, connected: true, micReady: true };
+const OLA = { peer: 2, name: "Ola", device: "browser" as const, connected: true };
 const tab = () => screen.queryByRole("link", { name: "Local server" });
 const host = () => card("Host a party");
 const go = () => host().getByRole("button", { name: "Host party" }) as HTMLButtonElement;

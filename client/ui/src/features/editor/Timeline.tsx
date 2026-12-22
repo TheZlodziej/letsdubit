@@ -4,7 +4,7 @@ import { Menu, type MenuItem } from "../../components/Menu";
 import type { Character, Line, OriginalVoice, Script } from "../../ports";
 import { clock, moveLine, setIn, setOut, snap, updateLine } from "./script";
 
-export const LABEL = 140;
+const LABEL = 140;
 const PAD = 12;
 const LANE = 32;
 const ZOOM = { min: 4, max: 400 };
@@ -26,7 +26,7 @@ export function moveToItem(script: Script, l: Line, moveTo: (l: Line, to: Charac
   };
 }
 
-export interface TimelineActions {
+interface TimelineActions {
   seek: (ms: number) => void;
   /** Picks a line; `stay` keeps the playhead where it is (a right-click, B25). */
   select: (l: Line, stay?: boolean) => void;

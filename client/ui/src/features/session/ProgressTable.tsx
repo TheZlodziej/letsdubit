@@ -1,5 +1,5 @@
 // Everyone's progress while recording: the same table for the host and the players (DUB-12, DUB-38).
-export interface ProgressRow {
+interface ProgressRow {
   name: string;
   colour: string;
   /** "Ola", "Ola (you)" or "Original voice". */

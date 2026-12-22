@@ -16,7 +16,7 @@ const SCRIPT = {
     { id: "3", character: "b", startMs: 4000, endMs: 5000, text: "No" },
   ],
 };
-const OLA = { peer: 1, name: "Ola", device: "browser" as const, connected: true, micReady: true };
+const OLA = { peer: 1, name: "Ola", device: "browser" as const, connected: true };
 const row = (name: string) => document.querySelector(`[data-character="${name}"]`) as HTMLElement;
 
 describe("Clips sent (DUB-10)", () => {

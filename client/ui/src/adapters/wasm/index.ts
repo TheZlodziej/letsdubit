@@ -5,7 +5,7 @@
 import type { ClipFile, PlayerPort, PlayerView, ResultFiles } from "../../ports";
 
 /** The wasm `PlayerClient`: every call returns effects as JSON. */
-export interface PlayerCore {
+interface PlayerCore {
   join(): string;
   connected(): string;
   frame(bytes: Uint8Array): string;
@@ -13,7 +13,6 @@ export interface PlayerCore {
   retryDue(): string;
   leave(): string;
   rename(name: string): string;
-  setMicReady(ready: boolean): string;
   setInLobby(here: boolean): string;
   view(): string;
   /** The clips the host sent, as JSON; clipBytes(i) is the i-th one's video (DUB-31). */
@@ -45,7 +44,6 @@ const IDLE: PlayerView = {
 export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
   let core: PlayerCore | null = null;
   let ws: WebSocket | null = null;
-  let micReady = false;
   let view = IDLE;
   let clipUrls: string[] = [];
   let resultUrls: string[] = [];
@@ -122,7 +120,6 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
       clipUrls = [];
       resultUrls = [];
       core = make(server || relayUrl, code, name);
-      core.setMicReady(micReady);
       apply(core.join());
     },
     async leave() {
@@ -131,10 +128,6 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
     },
     async rename(name) {
       if (core) apply(core.rename(name));
-    },
-    setMicReady(ready) {
-      micReady = ready;
-      if (core) apply(core.setMicReady(ready));
     },
     setInLobby(here) {
       if (core) apply(core.setInLobby(here));

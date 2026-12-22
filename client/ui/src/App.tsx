@@ -61,7 +61,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // The mic is open in a lobby, yours or one you joined (DUB-36: Microphone sits in every lobby).
   const hostingNow = inSession(lobby?.status);
   const micOn = place === "settings" || (place === "lobby" && (playing || solo || hostingNow)) || setup || profile === null;
-  const mic = useMic(micOn ? platform.mic : undefined, (r) => platform.player?.setMicReady(r), platform.micChoice);
+  const mic = useMic(micOn ? platform.mic : undefined, platform.micChoice);
 
   // Where to host (DUB-22); remembered on this computer. Singleplayer has its own card now (DUB-36).
   const [hostMode, setHostMode] = useState<Where>(() => (platform.hosting?.load() === "local" ? "local" : "online"));
@@ -470,7 +470,7 @@ function useForgetOnceGone(seen: boolean, there: boolean, forget: () => void) {
 function BrowserApp({ platform }: { platform: Platform }) {
   const { player: port, names } = platform;
   const view = usePlayer(port);
-  const mic = useMic(platform.mic, (r) => port?.setMicReady(r), platform.micChoice);
+  const mic = useMic(platform.mic, platform.micChoice);
   const [screen, setScreen] = useState<"join" | "lobby" | "record" | "dub" | "result">("join");
   // Coming back after a short drop stays where you were (DUB-38).
   useEffect(() => { if (view.status === "joined") setScreen((s) => (s === "join" ? "lobby" : s)); }, [view.status]);

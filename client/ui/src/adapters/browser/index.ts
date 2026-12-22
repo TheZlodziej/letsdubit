@@ -139,7 +139,7 @@ export function browserMic(): MicPort {
 }
 
 /** The last name, in this browser's local storage. */
-export function browserNames(key = "letsdubit.name"): NameStore {
+function browserNames(key = "letsdubit.name"): NameStore {
   return {
     load: () => { try { return localStorage.getItem(key) ?? ""; } catch { return ""; } },
     save: (name) => { try { localStorage.setItem(key, name); } catch { /* private mode: forget it */ } },

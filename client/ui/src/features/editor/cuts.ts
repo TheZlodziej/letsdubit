@@ -1,7 +1,7 @@
 // Cutting parts out of the video from the timeline (DUB-17). The timeline shows
 // playback time; the project keeps parts in the whole video's time.
 
-export type Span = [number, number];
+type Span = [number, number];
 const MIN = 1000;
 
 /** Spans in order, overlapping ones joined. */

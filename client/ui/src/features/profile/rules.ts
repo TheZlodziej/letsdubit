@@ -2,8 +2,8 @@
 // tests/fixtures/profile-cases.json). The UI checks as you type; core checks on save.
 
 export type NameError = "empty" | "too_long" | "bad_character";
-export type RelayError = "empty" | "scheme" | "no_host" | "ipv6_brackets";
-export type WebError = "scheme" | "no_host";
+type RelayError = "empty" | "scheme" | "no_host" | "ipv6_brackets";
+type WebError = "scheme" | "no_host";
 
 const MAX_NAME_CHARS = 24;
 
