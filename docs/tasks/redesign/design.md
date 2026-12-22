@@ -15,6 +15,10 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
   outer_radius-padding to make it look clean"): 8 for a menu's items (12 minus 3 padding and
   1 border), 5 for a field's buttons (8 minus 2 and 1), 4 for buttons in the corner of a card, dialog, player bar or notification. It holds for every
   button, icon square, row and inner box ("this rule has to apply to everything"); one further from the edge than the box's radius keeps 8.
+- Uneven padding: each corner takes the padding of its own side, top left the top's, top right the right's, bottom right
+  the bottom's, bottom left the left's (Jakub, 22 Dec, with this CSS: `calc(var(--radius) - 8px) calc(var(--radius) - 16px)
+  calc(var(--radius) - 12px) calc(var(--radius) - 24px)` for `padding: 8px 16px 12px 24px`), never under 4. Buttons in
+  list rows, bars and pop-ups with uneven padding (12 and 16, 16 and 24) come out at 4.
 - Progress bars: 4 high in the status bar, 6 in lists and cards, 8 in dialogs. Accent while running, green when
   done, amber when stopped, red when failed. A moving piece when there is no percentage yet. The microphone level
   has steps, so it doesn't look like progress.
