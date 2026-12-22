@@ -208,6 +208,9 @@ const speech: SpeechPort = {
   stop() { void invoke("speech_stop"); },
 };
 
+/** The dubbed video in an export folder, as a URL to play. */
+const dubbedUrl = async (folder: string) => { const p = await invoke<string | null>("export_preview", { folder }); return p ? convertFileSrc(p) : null; };
+
 const exporter: ExportPort = {
   // The user's clock, for the time in the export's name (Jakub, 17 Dec 23:54).
   info: (project) => invoke<ExportInfo>("export_info", { project, offsetMin: -new Date().getTimezoneOffset() }),
@@ -222,13 +225,14 @@ const exporter: ExportPort = {
     }
   },
   show: (path) => void invoke("export_show", { path }),
-  preview: async (folder) => { const p = await invoke<string | null>("export_preview", { folder }); return p ? convertFileSrc(p) : null; },
+  preview: dubbedUrl,
 };
 
 const videos: VideosPort = {
   list: async () => (await invoke<(DubbedVideo & { picture?: string | null })[]>("videos_list"))
     .map(({ picture, ...v }) => ({ ...v, pictureUrl: picture ? convertFileSrc(picture) : null })),
   show: (path) => void invoke("export_show", { path }),
+  url: dubbedUrl,
   remove: (folder) => invoke("videos_remove", { folder }),
   rename: (folder, name) => invoke("videos_rename", { folder, name }),
   folder: () => invoke("library_folder"),

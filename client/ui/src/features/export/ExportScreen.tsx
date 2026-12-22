@@ -1,6 +1,7 @@
 // H6 Export (DUB-13): what to include, how loud the original voices stay, where it goes.
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Notices, SavedTo } from "../../components/Notices";
+import { VideoPlayer } from "../../components/VideoPlayer";
 import { CastTakes } from "../../components/CastTakes";
 import { useEffect, useState } from "react";
 import type { ExportInfo, ExportPort, ExportStep, PickerPort, Role } from "../../ports";
@@ -126,7 +127,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
       <div className="export-grid">
         <main className="main export-stage">
           {preview
-            ? <video className="result-video" src={preview} controls aria-label="Dubbed video" />
+            ? <VideoPlayer src={preview} />
             : <p className="lbl" style={{ color: "#C9CED6" }}>{busy ? doing : "Not exported yet"}</p>}
         </main>
         <aside className="export-side">

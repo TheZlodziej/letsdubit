@@ -1,0 +1,139 @@
+// DUB-80, Jakub, 22 Dec: "Allow video watching in library".
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { App } from "../../client/ui/src/App";
+import type { DubbedVideo } from "../../client/ui/src/ports";
+import { desktop, FakeVideos } from "./fakes/platform";
+
+afterEach(cleanup);
+const PILOT: DubbedVideo = { folder: "C:\\V\\Pilot", video: "C:\\V\\Pilot\\Pilot (dubbed).mp4", project: "Pilot", voices: [], lengthMs: 1000, dubbedMs: 2 };
+const VOICES_ONLY: DubbedVideo = { folder: "C:\\V\\Muffin", video: null, project: "Muffin", voices: [], lengthMs: 1000, dubbedMs: 1 };
+
+async function open(rows = [PILOT, VOICES_ONLY]) {
+  const videos = new FakeVideos();
+  videos.rows = rows;
+  videos.urls = { [PILOT.folder]: "asset://pilot.mp4" };
+  render(<App platform={{ ...desktop().platform, videos }} />);
+  fireEvent.click(await screen.findByRole("link", { name: "Library" }));
+  const [pilot, muffin] = await screen.findAllByRole("row");
+  return { videos, pilot, muffin };
+}
+const play = async (row: HTMLElement) => act(async () => { fireEvent.click(within(row).getByRole("button", { name: "Play Pilot" })); });
+const dialog = () => screen.queryByRole("dialog", { name: "Pilot" });
+const player = () => within(dialog()!).getByLabelText("Dubbed video") as HTMLVideoElement;
+
+describe("Watch videos in Library (DUB-80)", () => {
+  it("Play opens the video over Library, with the app's own bar, and starts it", async () => {
+    const { pilot } = await open();
+    await play(pilot);
+    expect(player().getAttribute("src")).toBe("asset://pilot.mp4");
+    expect(player().controls).toBe(false);
+    expect(within(dialog()!).getByRole("slider", { name: "Seek" })).toBeTruthy();
+    expect(player().autoplay).toBe(true);
+    expect(document.activeElement).toBe(player());
+  });
+
+  it("Play in the menu opens it too", async () => {
+    const { pilot } = await open();
+    fireEvent.contextMenu(pilot);
+    await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: "Play" })); });
+    expect(player()).toBeTruthy();
+  });
+
+  // Jakub, 22 Dec 06:26: "by default clicking on the row (except for the buttons) should also open the preview".
+  it("a click anywhere on the row opens it, but not on its buttons", async () => {
+    const { pilot } = await open();
+    expect(pilot.style.cursor).toBe("pointer");
+    for (const name of ["More for Pilot", "Delete Pilot"]) {
+      await act(async () => { fireEvent.click(within(pilot).getByRole("button", { name })); });
+      expect(dialog()).toBeNull();
+      fireEvent.keyDown(window, { key: "Escape" });
+    }
+    await act(async () => { fireEvent.click(within(pilot).getByText("Pilot")); });
+    expect(player()).toBeTruthy();
+  });
+
+  // The row opens on the first click, so a double-click's second one lands on the player, which would pause it.
+  it("a double-click on the row still plays it; later clicks on the player work", async () => {
+    const { pilot } = await open();
+    await act(async () => { fireEvent.click(pilot, { detail: 1 }); });
+    expect(fireEvent.click(player(), { detail: 2 })).toBe(false);
+    expect(fireEvent.click(player(), { detail: 1 })).toBe(true);
+    expect(fireEvent.click(player(), { detail: 2 })).toBe(true);
+  });
+
+  it("Close video and Escape close it; Escape in full screen only leaves full screen", async () => {
+    const { pilot } = await open();
+    await play(pilot);
+    fireEvent.click(within(dialog()!).getByRole("button", { name: "Close video" }));
+    expect(dialog()).toBeNull();
+    await play(pilot);
+    let left = 0;
+    Object.defineProperty(document, "fullscreenElement", { value: player(), configurable: true });
+    Object.defineProperty(document, "exitFullscreen", { value: async () => { left += 1; }, configurable: true });
+    try {
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(dialog()).toBeTruthy();
+      expect(left).toBe(1);
+    } finally {
+      delete (document as { fullscreenElement?: unknown }).fullscreenElement;
+      delete (document as { exitFullscreen?: unknown }).exitFullscreen;
+    }
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(dialog()).toBeNull();
+  });
+
+  it("an export without the video has no Play", async () => {
+    const { muffin } = await open();
+    expect(within(muffin).queryByRole("button", { name: /^Play/ })).toBeNull();
+    fireEvent.contextMenu(muffin);
+    expect(screen.queryByRole("menuitem", { name: "Play" })).toBeNull();
+    expect(muffin.style.cursor).toBe("");
+    await act(async () => { fireEvent.click(muffin); });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  // Jakub, 22 Dec 06:27: "You should be able to go to the next video from the list too".
+  it("Next video and Previous video go through the list as it's shown, past exports without a video", async () => {
+    const { videos } = await open([PILOT, VOICES_ONLY, { ...PILOT, folder: "C:\\V\\Two", project: "Pilot two" }, { ...PILOT, folder: "C:\\V\\Other", project: "Other" }]);
+    videos.urls = { ...videos.urls, "C:\\V\\Two": "asset://two.mp4", "C:\\V\\Other": "asset://other.mp4" };
+    await play(screen.getAllByRole("row")[0]);
+    const go = (name: string) => within(screen.getByRole("dialog")).getByRole("button", { name }) as HTMLButtonElement;
+    const on = () => [screen.getByRole("dialog").querySelector("h2")!.textContent, screen.getByLabelText("Dubbed video").getAttribute("src")];
+    expect(go("Previous video").disabled).toBe(true);
+    await act(async () => { fireEvent.click(go("Next video")); });
+    expect(on()).toEqual(["Pilot two", "asset://two.mp4"]);
+    expect(document.activeElement).toBe(screen.getByLabelText("Dubbed video"));
+    await act(async () => { fireEvent.click(go("Next video")); });
+    expect(on()).toEqual(["Other", "asset://other.mp4"]);
+    expect(go("Next video").disabled).toBe(true);
+    await act(async () => { fireEvent.click(go("Previous video")); });
+    expect(on()).toEqual(["Pilot two", "asset://two.mp4"]);
+    fireEvent.keyDown(window, { key: "Escape" });
+    // Other is searched away, so Pilot two is the last.
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search library" }), { target: { value: "pilot" } });
+    await act(async () => { fireEvent.click(screen.getAllByRole("row")[1]); });
+    expect(on()[0]).toBe("Pilot two");
+    expect(go("Next video").disabled).toBe(true);
+  });
+
+  it("says when the file is gone, or can't be played", async () => {
+    const { videos, pilot } = await open();
+    videos.urls = {};
+    await play(pilot);
+    expect(within(dialog()!).getByRole("alert").textContent).toBe("Can't find the video. It may have been moved or deleted.");
+    fireEvent.keyDown(window, { key: "Escape" });
+    videos.urls = { [PILOT.folder]: "asset://pilot.mp4" };
+    await play(pilot);
+    fireEvent.error(player());
+    expect(within(dialog()!).getByRole("alert").textContent).toBe("Can't play this video.");
+  });
+
+  it("the whole player fits the window, whatever the video's shape", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.watch\{[^}]*width:min\([^}]*100vw[^}]*\(100vh - 200px\)/);
+    expect(css).toMatch(/\.watch \.player[^{]*>\.stage\{[^}]*aspect-ratio:16\/9/);
+  });
+});

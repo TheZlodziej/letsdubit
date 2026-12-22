@@ -1,0 +1,43 @@
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { Icon } from "../../components/Icon";
+import { useEscape } from "../../components/useEscape";
+import { VideoPlayer } from "../../components/VideoPlayer";
+import type { DubbedVideo, VideosPort } from "../../ports";
+
+/** Plays a dubbed video over Library (DUB-80). `previous` and `next` are missing at the list's ends. */
+export function WatchDialog({ video, videos, previous, next, onClose }: {
+  video: DubbedVideo; videos: VideosPort; previous?: () => void; next?: () => void; onClose: () => void;
+}) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [problem, setProblem] = useState("");
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => close.current?.focus(), []);
+  // Escape in full screen only leaves full screen.
+  useEscape(() => { if (document.fullscreenElement) void document.exitFullscreen(); else onClose(); });
+  // The last video stays until the next one's address is here, so the player and its full screen stay too.
+  useEffect(() => {
+    let live = true;
+    const show = (url: string | null, wrong: string) => { if (live) { setSrc(url); setProblem(wrong); } };
+    videos.url(video.folder).then(
+      (u) => show(u, u ? "" : "Can't find the video. It may have been moved or deleted."),
+      () => show(null, "Can't play this video."),
+    );
+    return () => { live = false; };
+  }, [videos, video.folder]);
+  // The row opens on the first click, so a double-click's second one lands somewhere in here: it does nothing.
+  const fresh = useRef(false);
+  const late = (e: MouseEvent) => {
+    if (e.detail > 1 && !fresh.current) { e.preventDefault(); e.stopPropagation(); } else fresh.current = true;
+  };
+  return (
+    <div className="overlay" onMouseDownCapture={late} onClickCapture={late}>
+      <div role="dialog" aria-modal="true" aria-labelledby="watch-h" className="dialog watch">
+        <div className="watch-h">
+          <h2 id="watch-h" className="dialog-h ed-cut" title={video.project}>{video.project}</h2>
+          <button ref={close} type="button" className="tp" aria-label="Close video" title="Close video" onClick={onClose}><Icon name="close" /></button>
+        </div>
+        <VideoPlayer src={src} problem={problem} autoPlay list={{ previous, next }} />
+      </div>
+    </div>
+  );
+}
