@@ -8,6 +8,7 @@ import { Menu, type MenuItem } from "../../components/Menu";
 import { afterCuts, effectiveCuts, joined, partsWithout, shifted } from "../editor/cuts";
 import type { Character, ClipboardPort, Line, OriginalVoice, Project, ProjectsPort, Script, SoundPort, SpeechPort } from "../../ports";
 import { andList } from "../../components/andList";
+import { createPlayhead, usePlayhead, type Playhead } from "../../components/playhead";
 import { modKey, redoKey, shortcut } from "../../components/keys";
 import { Splitter } from "../editor/Splitter";
 import { mergeItem, moveToItem, Timeline } from "../editor/Timeline";
@@ -108,7 +109,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   const [renaming, setRenaming] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [time, setTime] = useState(0);
+  const [playhead] = useState(createPlayhead);
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(false);
   const [volume, setVolumeNow] = useState(() => { const v = Number(localStorage.getItem(VOLUME) ?? 1); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; });
@@ -189,20 +190,20 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
             if (cut[1] >= v.duration * 1000 - 50) { v.pause(); v.currentTime = cut[0] / 1000; } else v.currentTime = cut[1] / 1000;
           } else if (sp && ms >= sp.to) { v.pause(); span.current = null; }
         }
-        setTime(v.currentTime * 1000);
+        playhead.move(v.currentTime * 1000);
       }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [playing]);
+  }, [playing, playhead]);
 
   const seek = useCallback((ms: number) => {
     const t = Math.max(0, Math.min(lengthMs, ms));
-    setTime(t);
+    playhead.move(t);
     span.current = null;
     if (player.current) player.current.currentTime = t / 1000;
-  }, [lengthMs]);
+  }, [lengthMs, playhead]);
   const togglePlay = useCallback(() => {
     const v = player.current;
     if (!v) return;
@@ -364,7 +365,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     seek(made[1].startMs);
   };
   const split = (l: Line | null = line) => {
-    const made = l && splitLine(script, l.id, time);
+    const made = l && splitLine(script, l.id, playhead.ms);
     if (made) { edit(made[0]); setSelLine(made[1].id); }
   };
   // A merge that makes a line too long to save is refused, saying why (B16).
@@ -425,7 +426,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     setStatus(n === 1 ? "Cut 1 line" : `Cut ${n} lines`);
   };
   const paste = () => {
-    const made = pasteLines(script, copied, time, lengthMs);
+    const made = pasteLines(script, copied, playhead.ms, lengthMs);
     if (!made) return setStatus(copied.length ? "" : "Nothing to paste");
     edit(made[0]);
     setSelLine(made[1][0].id);
@@ -437,7 +438,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     if (!input) return;
     try { input.showPicker(); } catch { input.click(); }
   };
-  const canSplit = !!line && time - line.startMs >= 200 && line.endMs - time >= 200;
+  const canSplit = usePlayhead(playhead, (ms) => !!line && ms - line.startMs >= 200 && line.endMs - ms >= 200);
 
   // Space plays, I and O set In and Out of the selected line.
   useEffect(() => {
@@ -481,8 +482,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       } else if (e.key === "Escape") { setTicked([]); setTickedChars([]); }
       else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); step(e.key === "ArrowUp" ? -1 : 1); }
       else if (e.key === " ") { e.preventDefault(); togglePlay(); }
-      else if (line && (e.key === "i" || e.key === "I")) change((s) => setIn(s, line.id, time));
-      else if (line && (e.key === "o" || e.key === "O")) change((s) => setOut(s, line.id, time, lengthMs));
+      else if (line && (e.key === "i" || e.key === "I")) change((s) => setIn(s, line.id, playhead.ms));
+      else if (line && (e.key === "o" || e.key === "O")) change((s) => setOut(s, line.id, playhead.ms, lengthMs));
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
@@ -631,7 +632,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
             <button type="button" className="tb" disabled={!canSplit || ticked.length >= 2} onClick={() => split()} title="Split the line at the playhead"><Icon name="split" />Split</button>
             <button type="button" className="tb" disabled={ticked.length < 2 && (!line || at >= lines.length - 1)} onClick={() => mergeNext()}
               title={ticked.length >= 2 ? "Merge the ticked lines into one" : "Merge the line with the next one (tick lines to merge several)"}><Icon name="merge" />{ticked.length >= 2 ? `Merge ${ticked.length}` : "Merge"}</button>
-            <button type="button" className="tb" onClick={() => addAt(selChar ?? line?.character ?? null, time)} disabled={lengthMs < 200 || ticked.length >= 2} aria-label="Add line"><Icon name="plus" />Add</button>
+            <button type="button" className="tb" onClick={() => addAt(selChar ?? line?.character ?? null, playhead.ms)} disabled={lengthMs < 200 || ticked.length >= 2} aria-label="Add line"><Icon name="plus" />Add</button>
             <button type="button" className="tb" disabled={!line && ticked.length < 2} aria-label={ticked.length >= 2 ? `Remove ${ticked.length} lines` : "Remove line"}
               title={ticked.length >= 2 ? `Remove ${ticked.length} lines (Delete)` : "Remove line (Delete)"} onClick={() => remove()}><Icon name="trash" />{ticked.length >= 2 ? `Remove ${ticked.length}` : "Remove"}</button>
           </div>
@@ -687,14 +688,9 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
               ? <video ref={player} src={video} preload="auto" aria-label={`${project.name} video`} onClick={togglePlay}
                 onContextMenu={(e) => e.preventDefault()}
                 onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onSeeked={() => setSeeks((n) => n + 1)}
-                onTimeUpdate={(e) => setTime(e.currentTarget.currentTime * 1000)} />
+                onTimeUpdate={(e) => playhead.move(e.currentTarget.currentTime * 1000)} />
               : <span style={{ color: "#C9CED6", padding: 24 }}>{videoError || "Loading the video…"}</span>}
-            {/* What would show at this moment; the picked line, when it's one of them, stands out. */}
-            <span className="stage-subs">
-              {lines.filter((l) => l.text && l.startMs <= time && time < l.endMs).map((l) => (
-                <span key={l.id} className="stage-sub" data-picked={l.id === selLine || undefined}>{l.text}</span>
-              ))}
-            </span>
+            <Subtitles lines={lines} picked={selLine} playhead={playhead} />
           </div>
           <div className="stage-bar">
             <button type="button" className="tp" aria-label="Previous line" title="Previous line" disabled={at <= 0} onClick={() => step(-1)}><Icon name="prev" /></button>
@@ -702,7 +698,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
             <button type="button" className="tp" aria-label="Next line" title="Next line" disabled={at >= lines.length - 1} onClick={() => step(1)}><Icon name="next" /></button>
             <button type="button" className="tp" aria-label="Loop line" title="Loop the selected line" aria-pressed={loop}
               style={{ color: loop ? "#8AB8FF" : undefined }} onClick={() => setLoop((x) => !x)}><Icon name="loop" /></button>
-            <span className="mono" data-time style={{ marginLeft: 8, color: "#FFFFFF" }}>{clock(time)}</span>
+            <TimeNow playhead={playhead} />
             <span className="mono" style={{ color: "#7D8592" }}>&nbsp;/ {length(live.lengthMs)}</span>
             <span style={{ flex: 1 }} />
             <button type="button" className="tp" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} aria-pressed={muted} onClick={() => setMuted((m) => !m)}
@@ -714,7 +710,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
           <Splitter label="Resize video" axis="y" value={sizes.vid} min={LIMITS.vid[0]} max={LIMITS.vid[1]} onChange={size("vid")} />
           <div className="ed-side-body">
             {line ? (
-              <LineForm key={line.id} line={line} script={script} time={time} lengthMs={lengthMs} onChange={edit} />
+              <LineForm key={line.id} line={line} script={script} playhead={playhead} lengthMs={lengthMs} onChange={edit} />
             ) : (
               <div className="empty">
                 <strong>No line picked</strong>
@@ -726,7 +722,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       </div>
       <Splitter label="Resize timeline" axis="y" sign={-1} value={sizes.tl} min={LIMITS.tl[0]} max={LIMITS.tl[1]} onChange={size("tl")} />
       <div style={{ height: `min(${sizes.tl}px, 30vh)`, flexShrink: 0, display: "flex", minHeight: 0 }}>
-        <Timeline script={script} lengthMs={lengthMs} timeMs={time} selected={selLine} ticked={ticked} waveform={wave} cuts={cuts}
+        <Timeline script={script} lengthMs={lengthMs} playhead={playhead} selected={selLine} ticked={ticked} waveform={wave} cuts={cuts}
           voices={voices} solo={solo} playing={playing} tickedCharacters={tickedChars} onSolo={sound && projects.originals ? { toggle: toggleSolo, can: voices.length > 0 } : undefined}
           act={{
           cutOut: (span) => {
@@ -808,9 +804,24 @@ function CharacterName({ character, onDone }: { character: { name: string }; onD
   );
 }
 
+/** What would show at this moment; the picked line, when it's one of them, stands out. */
+function Subtitles({ lines, picked, playhead }: { lines: Line[]; picked: string | null; playhead: Playhead }) {
+  const at = (ms: number) => lines.filter((l) => l.startMs <= ms && ms < l.endMs && l.text);
+  usePlayhead(playhead, (ms) => at(ms).map((l) => l.id).join());
+  return (
+    <span className="stage-subs">
+      {at(playhead.ms).map((l) => <span key={l.id} className="stage-sub" data-picked={l.id === picked || undefined}>{l.text}</span>)}
+    </span>
+  );
+}
+
+function TimeNow({ playhead }: { playhead: Playhead }) {
+  return <span className="mono" data-time style={{ marginLeft: 8, color: "#FFFFFF" }}>{usePlayhead(playhead, clock)}</span>;
+}
+
 /** The selected line: character, text, In, Out. Times are typed (Enter or leaving the field), nudged by 0.5 s or with ↑ ↓ by 0.1 s, or set to the playhead. */
-function LineForm({ line, script, time, lengthMs, onChange }: {
-  line: Line; script: Script; time: number; lengthMs: number; onChange: (s: Script, key?: string) => void;
+function LineForm({ line, script, playhead, lengthMs, onChange }: {
+  line: Line; script: Script; playhead: Playhead; lengthMs: number; onChange: (s: Script, key?: string) => void;
 }) {
   const who = script.characters.find((c) => c.id === line.character);
   return (
@@ -829,14 +840,14 @@ function LineForm({ line, script, time, lengthMs, onChange }: {
           onChange={(e) => onChange(updateLine(script, line.id, { text: e.target.value }), `text:${line.id}`)} />
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 14, maxWidth: 640 }}>
-        <TimeField id="ln-in" label="In" ms={line.startMs} onSet={(ms) => onChange(setIn(script, line.id, ms))} playhead={time} />
-        <TimeField id="ln-out" label="Out" ms={line.endMs} onSet={(ms) => onChange(setOut(script, line.id, ms, lengthMs))} playhead={time} />
+        <TimeField id="ln-in" label="In" ms={line.startMs} onSet={(ms) => onChange(setIn(script, line.id, ms))} playhead={playhead} />
+        <TimeField id="ln-out" label="Out" ms={line.endMs} onSet={(ms) => onChange(setOut(script, line.id, ms, lengthMs))} playhead={playhead} />
       </div>
     </section>
   );
 }
 
-function TimeField({ id, label, ms, playhead, onSet }: { id: string; label: string; ms: number; playhead: number; onSet: (ms: number) => void }) {
+function TimeField({ id, label, ms, playhead, onSet }: { id: string; label: string; ms: number; playhead: Playhead; onSet: (ms: number) => void }) {
   const [text, setText] = useState(clock(ms));
   const [bad, setBad] = useState(false);
   useEffect(() => { setText(clock(ms)); setBad(false); }, [ms]);
@@ -863,7 +874,7 @@ function TimeField({ id, label, ms, playhead, onSet }: { id: string; label: stri
         <button type="button" className="btn mono nudge" aria-label={`${label} +0.5 s`} title={`Move ${label} later by 0.5 s`}
           onClick={() => onSet(ms + 500)}>+0.5</button>
         <button type="button" className="btn" style={{ width: 30, padding: 0, justifyContent: "center", flexShrink: 0 }}
-          aria-label={`Set ${label} to playhead`} title={`Set ${label} to playhead (${label[0]})`} onClick={() => onSet(playhead)}><Icon name="pin" /></button>
+          aria-label={`Set ${label} to playhead`} title={`Set ${label} to playhead (${label[0]})`} onClick={() => onSet(playhead.ms)}><Icon name="pin" /></button>
       </div>
       {bad && <span id={`${id}-e`} className="err">Type a time like 1:23.4</span>}
     </div>
