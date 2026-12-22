@@ -2262,7 +2262,9 @@ dependencies = [
 name = "letsdubit-http-download"
 version = "0.1.0"
 dependencies = [
+ "bzip2 0.6.1",
  "letsdubit-core",
+ "tar",
  "ureq",
 ]
 
