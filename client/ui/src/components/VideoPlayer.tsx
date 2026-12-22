@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { length } from "../features/projects/format";
 import { Icon } from "./Icon";
+import { Slider } from "./Slider";
 import { useVolume } from "./useVolume";
 import { VolumeControl } from "./VolumeControl";
 
@@ -95,15 +96,15 @@ export function VideoPlayer({ src, problem = "", subtitles, autoPlay = false, li
           </video>
         )}
       </div>
-      <div className="stage-bar">
+      <div className="stage-bar tight">
         {list && <button type="button" className="tp" aria-label="Previous video" title="Previous video" disabled={!list.previous} onClick={list.previous}><Icon name="prev" /></button>}
-        <button type="button" className="tp" aria-label={say} title={`${say} (Space)`} disabled={!on} onClick={toggle} style={{ color: "#FFFFFF" }}><Icon name={playing ? "pause" : "play"} /></button>
+        <button type="button" className="tp" aria-label={say} title={`${say} (Space)`} disabled={!on} onClick={toggle}><Icon name={playing ? "pause" : "play"} /></button>
         {list && <button type="button" className="tp" aria-label="Next video" title="Next video" disabled={!list.next} onClick={list.next}><Icon name="next" /></button>}
         <span className="mono player-now">{length(Math.floor(at) * 1000)}</span>
-        <input type="range" aria-label="Seek" className="player-seek" min={0} max={long || 1} step="any" value={Math.min(at, long || 1)} disabled={!on}
+        <Slider aria-label="Seek" className="player-seek" max={long || 1} step="any" value={Math.min(at, long || 1)} disabled={!on}
           aria-valuetext={`${length(Math.floor(at) * 1000)} of ${length(long * 1000)}`} onChange={(e) => seek(Number(e.target.value))} />
-        <span className="mono" style={{ color: "#7D8592" }}>{length(long * 1000)}</span>
-        {subtitles && <button type="button" className="tp" aria-label="Subtitles" title="Subtitles" aria-pressed={captions} style={{ color: captions ? "#8AB8FF" : undefined }}
+        <span className="mono player-long">{length(long * 1000)}</span>
+        {subtitles && <button type="button" className="tp" aria-label="Subtitles" title="Subtitles" aria-pressed={captions}
           onClick={() => setCaptions((c) => !c)}><Icon name="subtitles" /></button>}
         <VolumeControl {...sound} />
         {canFull && <button type="button" className="tp" aria-label={fullName} title={`${fullName} (F)`} disabled={!on && !full} onClick={toggleFull}><Icon name={full ? "exit-full" : "full"} /></button>}

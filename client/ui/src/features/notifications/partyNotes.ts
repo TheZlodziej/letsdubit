@@ -1,0 +1,62 @@
+import type { LobbyView, Player, PlayerView } from "../../ports";
+import type { NewNote } from "./notes";
+
+const place = (code: string | null) => (code ? `Lobby ${code}` : undefined);
+const CONNECTION = "connection";
+
+function peopleNotes(before: Player[], after: Player[], text: string | undefined, me: number | null = null): NewNote[] {
+  const was = new Map(before.map((p) => [p.peer, p]));
+  const out: NewNote[] = [];
+  for (const p of after) {
+    const old = was.get(p.peer);
+    was.delete(p.peer);
+    if (p.peer === me) continue;
+    const key = `person ${p.peer}`;
+    if (!old) out.push({ kind: "info", title: `${p.name} joined`, text, key });
+    else if (old.connected && !p.connected) out.push({ kind: "lost", title: `${p.name} lost connection`, text, key });
+    else if (!old.connected && p.connected) out.push({ kind: "on", title: `${p.name} is back`, text, key });
+  }
+  for (const p of was.values()) if (p.peer !== me) out.push({ kind: "info", title: `${p.name} left`, text, key: `person ${p.peer}` });
+  return out;
+}
+
+function connectionNotes(before: string, after: string, live: string, text: string | undefined): NewNote[] {
+  if (before === live && after === "reconnecting") return [{ kind: "back", title: "Connection lost", text: "Reconnecting…", key: CONNECTION }];
+  if (before === "reconnecting" && after === live) return [{ kind: "on", title: "Connected again", text, key: CONNECTION }];
+  return [];
+}
+
+const failed = (v: LobbyView) => (v.cast ?? []).reduce((n, c) => n + (c.clips?.failed ?? 0), 0);
+
+/** What changed in the party you host, as notifications. */
+export function hostNotes(before: LobbyView | null, after: LobbyView): NewNote[] {
+  if (!before || (before.status !== "open" && before.status !== "reconnecting")) return [];
+  const text = place(after.code ?? before.code);
+  if (after.status === "closed" || after.status === "unreachable") return [{ kind: "err", title: "The party ended", text: "The connection to the server was lost.", key: CONNECTION }];
+  if (after.status !== "open" && after.status !== "reconnecting") return [];
+  const now = failed(after);
+  return [
+    ...connectionNotes(before.status, after.status, "open", text),
+    ...peopleNotes(before.players, after.players, text),
+    ...(now > failed(before) ? [{ kind: "err" as const, title: now === 1 ? "1 clip failed" : `${now} clips failed`, text, key: "clips" }] : []),
+  ];
+}
+
+/** What changed in the party you play in. */
+export function playerNotes(before: PlayerView | null, after: PlayerView): NewNote[] {
+  if (!before || (before.status !== "joined" && before.status !== "reconnecting")) return [];
+  const text = place(after.code || before.code);
+  if (after.status === "ended") {
+    return after.ended === "kicked"
+      ? [{ kind: "err", title: "The host removed you from the party", text, key: CONNECTION }]
+      : [{ kind: "info", title: "The party ended", text, key: CONNECTION }];
+  }
+  if (after.status !== "joined" && after.status !== "reconnecting") return [];
+  const host = after.hostName ?? "The host";
+  const out = [...connectionNotes(before.status, after.status, "joined", text), ...peopleNotes(before.people, after.people, text, after.me)];
+  if (!before.hostAway && after.hostAway) out.push({ kind: "lost", title: `${host} lost connection`, text, key: "host" });
+  if (before.hostAway && !after.hostAway) out.push({ kind: "on", title: `${host} is back`, text, key: "host" });
+  if (!before.recording && after.recording) out.push({ kind: "info", title: `${host} started recording`, text, key: "game" });
+  if (!before.cancelled && after.cancelled) out.push({ kind: "info", title: `${host} cancelled the game`, text, key: "game" });
+  return out;
+}

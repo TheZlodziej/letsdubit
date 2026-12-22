@@ -99,7 +99,7 @@ describe("Line editor (DUB-8)", () => {
     const label = () => document.querySelector('[data-lane="Vela"] .tl-label') as HTMLElement;
     expect(label().textContent).toBe("Vela");
     fireEvent.change(screen.getByLabelText("Colour of Vela"), { target: { value: "#e6579f" } });
-    expect(label().style.color).toBe("rgb(230, 87, 159)");
+    expect(label().style.getPropertyValue("--who")).toBe("#E6579F");
     expect(screen.getByText("Not saved")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(d.projects.saved).toHaveLength(1));
@@ -161,7 +161,7 @@ describe("Line editor (DUB-8)", () => {
     // "highlight unassigned ... so people know that unassigned is a role" (Jakub, 17 Dec 12:33).
     const tag = ask.querySelector(".role-tag[data-role=unassigned]") as HTMLElement;
     expect(tag.textContent).toBe("Unassigned");
-    expect((tag.querySelector(".menu-swatch") as HTMLElement).style.background).toBe("var(--ink-grey)");
+    expect((tag.querySelector(".menu-swatch") as HTMLElement).style.background).toBe("var(--grey)");
     // "apply this rule to any popup/confirm dialog that mentions a character" (Jakub, 17 Dec 12:40).
     const vela = [...ask.querySelectorAll(".role-tag:not([data-role])")] as HTMLElement[];
     expect(vela.map((t) => t.textContent)).toEqual(["Vela"]);
@@ -184,7 +184,7 @@ describe("Line editor (DUB-8)", () => {
     const block = blocks("Vela")[0];
     expect([block.style.left, block.style.width]).toEqual(["40px", "80px"]);
     seekTo(5000);
-    expect((tl.querySelector("[data-playhead]") as HTMLElement).style.left).toBe(`${140 + 200}px`);
+    expect((tl.querySelector("[data-playhead]") as HTMLElement).style.left).toBe(`${180 + 200}px`);
     fireEvent.change(within(tl).getByLabelText("Zoom"), { target: { value: "80" } });
     expect(block.style.width).toBe("160px");
   });
@@ -267,10 +267,10 @@ describe("Line editor (DUB-8)", () => {
     expect(row.querySelector('[data-count="lines"]')?.textContent).toBe("4");
   });
 
-  it("timeline blocks take the character's colour; the picked one is filled (stylesheet rule)", () => {
+  it("timeline blocks take the character's colour; the picked one is fuller, with an outline (stylesheet rule)", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\.tl-block\{[^}]*border:1px solid var\(--c\)/);
-    expect(css).toMatch(/\.tl-block\[aria-pressed="true"\]\{[^}]*background:var\(--c\)/);
+    expect(css).toMatch(/\.tl-block\[aria-pressed="true"\],\.tl-block\[data-ticked\]\{background:color-mix\(in srgb,var\(--c\) 42%[^}]*outline:2px solid var\(--accent\)/);
   });
 });
 
@@ -320,16 +320,16 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     fireEvent.pointerDown(bar, { clientX: 500, pointerId: 1 });
     fireEvent.pointerMove(bar, { buttons: 1, clientX: 600, pointerId: 1 });
     fireEvent.pointerUp(bar, { clientX: 600, pointerId: 1 });
-    expect(bar.getAttribute("aria-valuenow")).toBe("620");
-    expect((document.querySelector(".editor-body") as HTMLElement).style.gridTemplateColumns).toBe("minmax(min(300px, 100% - 483px), 620px) 3px minmax(480px, 1fr)");
+    expect(bar.getAttribute("aria-valuenow")).toBe("660");
+    expect((document.querySelector(".editor-body") as HTMLElement).style.gridTemplateColumns).toBe("minmax(min(300px, 100% - 481px), 660px) 1px minmax(480px, 1fr)");
     const timeline = screen.getByRole("separator", { name: "Resize timeline" });
     fireEvent.keyDown(timeline, { key: "ArrowUp" });
     expect(timeline.getAttribute("aria-valuenow")).toBe("256");
     const table = screen.getByRole("separator", { name: "Resize characters table" });
     fireEvent.keyDown(table, { key: "ArrowUp" });
-    // 232 by default since B32 (three rows show), so 216 after one step.
-    expect(table.getAttribute("aria-valuenow")).toBe("216");
-    expect(JSON.parse(localStorage.getItem("letsdubit.editor.sizes")!)).toEqual({ w: 620, ch: 216, tl: 256, vid: 300 });
+    // 184 by default since B32 (three rows show), so 168 after one step.
+    expect(table.getAttribute("aria-valuenow")).toBe("168");
+    expect(JSON.parse(localStorage.getItem("letsdubit.editor.sizes")!)).toEqual({ w: 660, ch: 168, tl: 256, vid: 300 });
     localStorage.removeItem("letsdubit.editor.sizes");
   });
 
@@ -460,7 +460,7 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
 
   it("splitters keep their own class: no other stylesheet rule uses theirs (a clash left an empty gap in the editor)", () => {
     const dir = resolve(__dirname, "../../client/ui/src");
-    const sheets = ["components/app.css", "components/SplitForm.css"].map((f) => readFileSync(resolve(dir, f), "utf8")).join("\n");
+    const sheets = readFileSync(resolve(dir, "components/app.css"), "utf8");
     const cls = readFileSync(resolve(dir, "features/editor/Splitter.tsx"), "utf8").match(/className=\{`([\w-]+)/)![1];
     const rules = sheets.match(new RegExp(`(^|[},\\s])\\.${cls}(?![\\w-])[^{]*\\{[^}]*\\}`, "gm")) ?? [];
     expect(rules.length).toBeGreaterThan(0);
@@ -540,7 +540,7 @@ describe("Line editor feedback, round 5 (Jakub, 15 Dec)", () => {
     for (const label of ["In", "Out"]) {
       const row = (screen.getByLabelText(label) as HTMLElement).parentElement!;
       const order = [...row.children].map((e) => e.getAttribute("aria-label") ?? e.tagName);
-      expect(order.slice(0, 3)).toEqual([`${label} −0.5 s`, "INPUT", `${label} +0.5 s`]);
+      expect(order.filter((e) => e !== "SPAN").slice(0, 3)).toEqual([`${label} −0.5 s`, "INPUT", `${label} +0.5 s`]);
     }
   });
 
@@ -562,7 +562,8 @@ describe("Line editor feedback, round 5 (Jakub, 15 Dec)", () => {
     expect(pick.style.color).toBe("");
     expect((pick.querySelector(".menu-swatch") as HTMLElement).style.background).toBe("rgb(146, 112, 237)");
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.who-pick\{[^}]*width:100%/);
+    expect(pick.className).toContain("fld");
+    expect(css).toMatch(/\n\.fld\{[^}]*width:100%/);
   });
 
   it("\"ctrl-z should work to undo\": each change undoes in turn, a burst of typing is one step, Ctrl+Y redoes", async () => {
@@ -644,7 +645,7 @@ describe("Line editor feedback, round 5 (Jakub, 15 Dec)", () => {
 describe("Feedback, 15 Dec afternoon (Jakub)", () => {
   it("\"no Undo (ctrl+z) notification\": undo and redo say so in the status bar, and it goes away by itself", async () => {
     await openEditor(SCRIPT);
-    const bar = () => document.querySelector(".footer-status [role=status]")!;
+    const bar = () => document.querySelector(".footer-status")!;
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
     expect(bar().textContent).toBe("Nothing to undo");
     fireEvent.click(lines()[0]);
@@ -652,7 +653,7 @@ describe("Feedback, 15 Dec afternoon (Jakub)", () => {
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
     expect(bar().textContent).toBe("Undone (Ctrl+Y to redo)");
     fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
-    expect(bar().textContent).toBe("Redone · Not saved");
+    expect(bar().textContent).toBe("Not savedRedone");
     await waitFor(() => expect(bar().textContent).toBe("Not saved"), { timeout: 5000 });
   }, 10000);
 
@@ -810,7 +811,7 @@ describe("Feedback, 16 Dec", () => {
     await openEditor();
     expect((document.querySelector(".editor-body") as HTMLElement).style.gridTemplateColumns).toMatch(/minmax\(480px, 1fr\)$/);
     const vol = screen.getByRole("slider", { name: "Volume" }) as HTMLElement;
-    expect([vol.style.flex, vol.style.minWidth]).toEqual(["0 1 96px", "40px"]);
+    expect([vol.style.flex, vol.style.minWidth]).toEqual(["0 1 88px", "40px"]);
   });
 
   it("\"rename cannot have the same icon as edit\"", async () => {
@@ -993,8 +994,7 @@ describe("The tick column is easy to hit (DUB-29)", () => {
   });
 
   it("the cell fills the row's height and its left padding", () => {
-    expect(css).toMatch(/\.tick-cell\{[^}]*align-self:stretch[^}]*margin-left:-12px[^}]*padding-left:12px/);
-    expect(css).toMatch(/\.th>\.tick-cell\{[^}]*margin:-8px 0 -8px -12px[^}]*padding:8px 0 8px 12px/);
+    expect(css).toMatch(/\.tick-cell\{[^}]*align-self:stretch[^}]*margin-left:-16px[^}]*padding-left:16px/);
   });
 });
 

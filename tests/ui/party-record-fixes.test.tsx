@@ -40,8 +40,8 @@ describe.each(["browser", "desktop"])("A player's Record, %s: each character's c
       clips: [{ character: "Vela", count: 1 }, { character: "Rook", count: 1 }], recording: true }));
     fireEvent.click(await screen.findByRole("button", { name: "Record your lines" }));
     await within(await screen.findByRole("navigation", { name: "Your lines" })).findByRole("button", { name: /Hold the course/ });
-    await waitFor(() => expect(items()[0].style.getPropertyValue("--primary")).toBe("#A98BFF"));
-    expect(items()[1].style.getPropertyValue("--primary")).toBe("#F59E0B");
+    await waitFor(() => expect(items()[0].style.getPropertyValue("--who")).toBe("#A98BFF"));
+    expect(items()[1].style.getPropertyValue("--who")).toBe("#F59E0B");
     expect(items()[1].textContent).toContain("Rook");
     expect(optionsOf(screen.getByLabelText("Character"))).toEqual(["All characters", "Vela", "Rook"]);
   });

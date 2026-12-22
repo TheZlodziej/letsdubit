@@ -2,21 +2,31 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { CopyValue } from "../../components/CopyValue";
-import type { ClipboardPort, MovableFolder, PickerPort, ProjectsPort, Theme, VideosPort } from "../../ports";
+import { Dialog, DialogProgress } from "../../components/Dialog";
+import { FieldButton } from "../../components/Field";
+import { Icon } from "../../components/Icon";
+import { Marked, SettingRow, useLeftOut } from "../../components/SettingRow";
+import type { ClipboardPort, MovableFolder, PickerPort, ProjectsPort, Theme, ThemeColours, VideosPort } from "../../ports";
+import { ThemePreview } from "./ThemePreview";
 
-const THEMES: [Theme, string][] = [["system", "System"], ["light", "Light"], ["dark", "Dark"]];
+export const THEMES: [Theme, string][] = [["system", "System"], ["light", "Light"], ["dark", "Dark"]];
+const NO_COLOURS: ThemeColours = { light: {}, dark: {} };
 
-/** Theme: System, Light or Dark. */
-export function ThemeField({ theme, onTheme }: { theme: Theme; onTheme: (t: Theme) => void }) {
+/** Theme: System, Light or Dark, each with a small picture of the app. */
+export function ThemeField({ theme, onTheme, colours = NO_COLOURS }: { theme: Theme; onTheme: (t: Theme) => void; colours?: ThemeColours }) {
+  const out = useLeftOut("Theme", ...THEMES.map(([, n]) => n));
   return (
-    <div>
-      <span className="ilb" id="s-theme">Theme</span>
-      <span role="radiogroup" aria-labelledby="s-theme" className="seg">
+    <section className="set-part" hidden={out}>
+      <h3 className="h2" id="s-theme"><Marked text="Theme" /></h3>
+      <div role="radiogroup" aria-labelledby="s-theme" className="themes">
         {THEMES.map(([id, label]) => (
-          <button key={id} type="button" role="radio" aria-checked={id === theme} onClick={() => onTheme(id)}>{label}</button>
+          <button key={id} type="button" role="radio" aria-checked={id === theme} onClick={() => onTheme(id)}>
+            <ThemePreview theme={id} colours={colours} />
+            <span className="row"><Icon name={id} /><Marked text={label} /></span>
+          </button>
         ))}
-      </span>
-    </div>
+      </div>
+    </section>
   );
 }
 
@@ -130,36 +140,23 @@ function MovableFolderField({ store, words: w, picker, clipboard, note }: { stor
     }
   }
 
-  const headId = `moving-${w.label.split(" ")[0].toLowerCase()}`;
   return (
-    <div>
-      <span className="ilb">{w.label}</span>
-      <span className="set-value">
-        <CopyValue label={w.label} text={folder} clipboard={clipboard} note={note} />
-        {picker && <button type="button" className="btn" onClick={() => void change()}>Change</button>}
-      </span>
+    <SettingRow name={w.label}>
+      <CopyValue label={w.label} lead="folder" text={folder} clipboard={clipboard} note={note}>
+        {picker && <FieldButton label={`Change ${w.label}`} text="Change" onClick={() => void change()} />}
+      </CopyValue>
       {ask && (
-        <ConfirmDialog title={w.ask} yes="Leave them" no={w.move}
+        <ConfirmDialog kind="ask" title={w.ask} yes="Leave them" no={w.move}
           onYes={() => void use(ask.to)} onNo={() => void move(ask.to)} onCancel={() => setAsk(null)}>
           {`${w.count(ask.count)} in ${folder}.`}
         </ConfirmDialog>
       )}
       {percent !== null && (
-        <div className="overlay">
-          <div role="dialog" aria-modal="true" aria-labelledby={headId} className="dialog">
-            <h2 id={headId} className="dialog-h">{w.moving}</h2>
-            <span style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
-              <span className="mono lbl" style={{ width: 40 }}>{percent}%</span>
-              <progress max={100} value={percent} aria-label={w.moving} style={{ flex: 1 }} />
-            </span>
-            <div className="dialog-actions" style={{ marginTop: 20 }}>
-              {/* At 100% everything is copied and the old files are being deleted. */}
-              <button type="button" className="btn" disabled={stopping || percent === 100}
-                onClick={() => { setStopping(true); stop.current?.abort(); }}>{stopping ? "Stopping…" : "Stop"}</button>
-            </div>
-          </div>
-        </div>
+        <Dialog kind="working" title={w.moving} extra={<DialogProgress percent={percent} label={w.moving} />}
+          // At 100% everything is copied and the old files are being deleted.
+          actions={<button type="button" className="btn" disabled={stopping || percent === 100}
+            onClick={() => { setStopping(true); stop.current?.abort(); }}><Icon name="stop" />{stopping ? "Stopping…" : "Stop"}</button>} />
       )}
-    </div>
+    </SettingRow>
   );
 }

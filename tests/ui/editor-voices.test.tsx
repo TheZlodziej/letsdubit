@@ -182,8 +182,8 @@ describe("While the voices are made, the screen is covered with the percent and 
     const box = screen.getByRole("alertdialog", { name: "Making the voices" });
     expect(box.parentElement!.className).toBe("ed-busy");
     expect(box.querySelector(".spin-dot")).toBeNull();
-    expect(box.querySelector("[data-percent]")!.className).toBe("mono lbl");
-    expect(box.querySelector("[data-percent]")!.nextElementSibling!.tagName).toBe("PROGRESS");
+    expect(box.querySelector("[data-percent]")!.className).toBe("mono");
+    expect(box.querySelector("[data-percent]")!.previousElementSibling!.tagName).toBe("PROGRESS");
     expect(box.getAttribute("style")).toBeNull();
     expect(within(box).getByText("30%")).toBeTruthy();
     expect(within(box).getByText("Splitting voices from music…")).toBeTruthy();
@@ -210,8 +210,8 @@ describe("While the voices are made, the screen is covered with the percent and 
     act(() => d.projects.making!.progress(12, "split"));
     const box = screen.getByRole("alertdialog", { name: "Making the voices" });
     expect(box.querySelector(".spin-dot")).toBeNull();
-    expect(box.querySelector("[data-percent]")!.className).toBe("mono lbl");
-    expect(box.querySelector("[data-percent]")!.nextElementSibling!.tagName).toBe("PROGRESS");
+    expect(box.querySelector("[data-percent]")!.className).toBe("mono");
+    expect(box.querySelector("[data-percent]")!.previousElementSibling!.tagName).toBe("PROGRESS");
     expect(box.getAttribute("style")).toBeNull();
     expect(within(box).getByText("12%")).toBeTruthy();
     expect(within(box).getByText("Splitting voices from music…")).toBeTruthy();

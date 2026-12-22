@@ -1,5 +1,5 @@
 import { useState, type MouseEvent } from "react";
-import { Icon, type IconName } from "./Icon";
+import { Icon, LogoMark, type IconName } from "./Icon";
 
 /** In a party "record" is Progress and "dub" is recording your own lines (DUB-38). */
 export type Place = "play" | "projects" | "videos" | "server" | "settings" | "lobby" | "record" | "dub" | "result";
@@ -32,7 +32,7 @@ function Item({ place, label, icon, current, go, open, disabled = false, off, ta
   return (
     <a className="sbi" href={`#${place}`} aria-current={place === (current === "dub" ? "record" : current) ? "page" : undefined}
       aria-label={label} title={why ?? label} aria-disabled={no || undefined} onClick={click}>
-      <span className="sb-icon"><Icon name={icon} />{tag && <span className="sb-icon-dot" title={tag} aria-hidden="true" />}</span>
+      <span className="sb-icon"><Icon name={icon} size={18} />{tag && <span className="sb-icon-dot" title={tag} aria-hidden="true" />}</span>
       <span hidden={!open}>{label}</span>
     </a>
   );
@@ -44,26 +44,31 @@ export function Sidebar({ current, go, party, server = false, off, recording = f
   const [open, setOpen] = useState(() => typeof window === "undefined" || !window.matchMedia?.(NARROW).matches);
   const common = { current, go, open, off };
   const toggle = open ? "Collapse sidebar" : "Expand sidebar";
+  const fold = (
+    <button type="button" className="tp" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={toggle} title={toggle}><Icon name="sidebar" /></button>
+  );
   return (
-    <nav aria-label="App" className="sidebar" style={{ width: open ? 200 : 52 }}>
-      <button type="button" className="sbi" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={toggle} title={toggle}
-        style={{ color: "var(--muted)" }}>
-        <Icon name="sidebar" /><span hidden={!open}>Collapse</span>
-      </button>
+    <nav aria-label="App" className="sidebar" data-rail={!open || undefined}>
+      {/* The logo does nothing: only Back goes back (Jakub, 17 Dec 02:02). */}
+      <div data-tauri-drag-region className="brand">
+        <LogoMark /><span data-tauri-drag-region className="h2" hidden={!open}>Let&apos;s dub it!</span>
+        {open && fold}
+      </div>
+      {!open && fold}
       {/* Play first, no Library heading (DUB-36, Jakub 19 Dec). */}
-      <Item place="play" label="Play" icon="users" {...common} />
+      <Item place="play" label="Play" icon="play-tab" {...common} />
       <Item place="projects" label="Projects" icon="projects" {...common} />
-      <Item place="videos" label="Library" icon="videos" {...common} />
+      <Item place="videos" label="Library" icon="library" {...common} />
       {party !== null && (
         <>
           {/* A local party has no code (DUB-31). */}
-          <div className="sbh"><span hidden={!open}>{party ? `Party ${party}` : "Party"}</span></div>
-          <Item place="lobby" label="Lobby" icon="lobby" {...common} />
+          {open && <div className="sbh">{party ? `Party ${party}` : "Party"}</div>}
+          <Item place="lobby" label="Lobby" icon="users" {...common} />
           <Item place="record" label="Record" icon="mic" disabled={!recording} {...common} />
           <Item place="result" label="Result" icon="result" disabled={!result} {...common} />
         </>
       )}
-      <span style={{ flex: 1 }} />
+      <span className="grow" />
       {/* Next to Settings (Jakub, 17 Dec 16:13). */}
       {server && <Item place="server" label="Local server" icon="server" {...common} tag="Running" />}
       <Item place="settings" label="Settings" icon="settings" {...common} />

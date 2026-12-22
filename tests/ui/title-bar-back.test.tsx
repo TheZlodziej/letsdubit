@@ -27,9 +27,9 @@ describe("Title bar Back (DUB-28)", () => {
     await h1("Settings");
     expect(back().className).toBe("wc");
     expect(back().getAttribute("style")).toBeNull();
-    expect(css).toMatch(/\.wc\{[^}]*width:44px;height:36px[^}]*border-radius:0/);
+    expect(css).toMatch(/\.wc\{[^}]*width:44px;height:44px[^}]*border-radius:0/);
     // In the zero-width slot it shrank to 26 px in my copy: it mustn't shrink.
-    expect(css).toMatch(/\.titlebar-back \.wc\{[^}]*flex-shrink:0/);
+    expect(css).toMatch(/\.titlebar-back \.wc,\.titlebar-controls \.wc\{flex-shrink:0\}/);
   });
 
   it("the logo does nothing when clicked: only the arrow goes back (Jakub, 17 Dec 02:02)", async () => {
@@ -38,18 +38,18 @@ describe("Title bar Back (DUB-28)", () => {
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     await h1("Settings");
     expect(screen.queryByRole("link", { name: "Home" })).toBeNull();
-    const logo = document.querySelector(".titlebar-home")!;
-    expect(logo.tagName).toBe("SPAN");
+    const logo = document.querySelector(".brand")!;
+    expect(logo.closest("a, button")).toBeNull();
     fireEvent.click(logo);
     expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
   });
 
   it("the arrows have their own room, so the title's drag area never lies under them (Jakub, 17 Dec 02:24)", () => {
     // In my copy, pressing the middle of Back landed on the title (a window drag area) overlapping it.
-    expect(css).toMatch(/\.titlebar-back\{[^}]*width:88px/);
+    expect(css).toMatch(/\.titlebar-back\{[^}]*width:220px/);
     expect(css).not.toMatch(/\.titlebar-back\{[^}]*overflow:visible/);
     // The title stays centred in the window.
-    expect(css).toMatch(/\.titlebar-title\{[^}]*margin-right:88px/);
+    expect(css).toMatch(/\.titlebar-controls\{[^}]*width:220px/);
   });
 
   it("hovering shows where it goes, in the bar and as its tooltip", async () => {

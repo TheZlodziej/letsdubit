@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { DubbedVideo } from "../../client/ui/src/ports";
 import { desktop, FakeVideos, JAKUB } from "./fakes/platform";
+import { openSettings } from "./fakes/settings";
 
 afterEach(cleanup);
 
@@ -49,12 +50,11 @@ describe.each([
     videos.rows = [VIDEO];
     d.projects.rows = [{ id: "a", name: "Pilot", lengthMs: 1000, editedMs: 1, state: "ready", percent: null }];
     render(<App platform={{ ...d.platform, videos }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    await openSettings("Storage");
     const store = label === "Projects folder" ? d.projects : videos;
     const was = store.where;
     await screen.findByText(was);
-    const field = screen.getByText(label, { selector: ".ilb" }).parentElement!;
-    fireEvent.click(within(field).getByRole("button", { name: "Change" }));
+    fireEvent.click(screen.getByRole("button", { name: `Change ${label}` }));
     fireEvent.click(await screen.findByRole("button", { name: move }));
     const dialog = await screen.findByRole("dialog", { name: moving });
     return { store, was, dialog };
@@ -80,8 +80,7 @@ describe.each([
     act(() => store.moving!.step(100));
     expect((within(dialog).getByRole("button", { name: "Stop" }) as HTMLButtonElement).disabled).toBe(true);
     await act(async () => store.moving!.fail("The disk is full"));
-    const field = screen.getByText(label, { selector: ".ilb" }).parentElement!;
-    fireEvent.click(within(field).getByRole("button", { name: "Change" }));
+    fireEvent.click(screen.getByRole("button", { name: `Change ${label}` }));
     fireEvent.click(await screen.findByRole("button", { name: move }));
     const again = await screen.findByRole("dialog", { name: moving });
     expect((within(again).getByRole("button", { name: "Stop" }) as HTMLButtonElement).disabled).toBe(false);

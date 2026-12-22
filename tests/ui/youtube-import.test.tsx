@@ -34,7 +34,7 @@ describe("New project from a YouTube link (DUB-16)", () => {
     fireEvent.paste(within(dialog).getByLabelText("YouTube link"), { clipboardData: { getData: () => LINK } });
     await within(dialog).findByText("Space Pirates trailer");
     expect(d.projects.looked).toEqual([LINK]);
-    const box = dialog.querySelector(".drop.picked") as HTMLElement;
+    const box = dialog.querySelector(".picked") as HTMLElement;
     expect(box.querySelector("img")?.getAttribute("src")).toBe("https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg");
     expect(within(box).getByText("3:32")).toBeTruthy();
     expect((within(dialog).getByLabelText("Name") as HTMLInputElement).placeholder).toBe("Space Pirates trailer");
@@ -102,24 +102,21 @@ describe("YouTube import feedback (Jakub, 15 Dec)", () => {
     const { dialog } = await linkDialog();
     expect(within(dialog).getAllByRole("radio").map((r) => r.textContent)).toEqual(["File", "YouTube"]);
     const box = dialog.querySelector(".yt-box") as HTMLElement;
-    const icon = box.querySelector(".yt-mark svg")!;
-    expect(icon.innerHTML).toContain('rx="4"');
-    expect(icon.innerHTML).not.toContain("M10 14a4 4");
-    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    // Red at first; Jakub, 16 Dec: "The icon could also be gray".
-    expect(css).toMatch(/\.yt-mark\{[^}]*color:var\(--muted\)/);
+    const icon = box.querySelector(":scope > svg")!;
+    expect(icon.getAttribute("data-icon")).toBe("youtube");
   });
 });
 
 describe("YouTube panel, round 2 (Jakub, 15 Dec)", () => {
   const css = () => readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
 
-  it("\"The dotted area suggests that you want me to drop a video\": the YouTube panel is not a drop zone", async () => {
+  it("\"The dotted area suggests that you want me to drop a video\": the YouTube panel has no dotted border and takes no drop", async () => {
     const { dialog } = await linkDialog();
-    expect(dialog.querySelector(".drop")).toBeNull();
+    const box = dialog.querySelector(".yt-box")!;
+    fireEvent.dragOver(box);
+    expect(box.hasAttribute("data-over")).toBe(false);
     const rule = css().match(/\.yt-box\{([^}]*)\}/)![1];
-    expect(rule).not.toMatch(/dashed/);
-    expect(rule).toMatch(/height:140px/);
+    expect(rule).toMatch(/border:1px solid var\(--line\)/);
   });
 
   it("\"press Paste\": the button takes the link from the clipboard and looks it up", async () => {
@@ -222,11 +219,13 @@ describe("YouTube panel, round 4 (Jakub, 16 Dec)", () => {
 
   it("\"for youtube input use the same style as the file except make the border not dashed\"", async () => {
     const yt = rule(".yt-box"), drop = rule(".drop");
-    expect(yt).toBe(drop.replace("1px dashed", "1px solid"));
+    expect(drop).toMatch(/1px dashed/);
+    expect(yt).toBe("border:1px solid var(--line)");
     const { dialog } = await linkDialog();
     const box = dialog.querySelector(".yt-box") as HTMLElement;
     // Icon, then the words, then the link field: as the file area has icon, words, button.
-    expect([...box.children].map((c) => c.className || c.tagName)).toEqual(["yt-mark", "SPAN", "yt-row"]);
+    expect(box.className).toBe("drop yt-box");
+    expect([...box.children].map((c) => c.tagName)).toEqual(["svg", "SPAN", "SPAN"]);
   });
 
   it("\"change link\" should be \"Change video\"", async () => {

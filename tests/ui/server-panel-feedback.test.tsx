@@ -29,19 +29,19 @@ async function openServerTab(d: ReturnType<typeof hostingDesktop>) {
 describe("Lobby, second round (DUB-25)", () => {
   it("Start recording has no microphone icon", async () => {
     await openHost(hostingDesktop(JAKUB, "alone"));
-    expect(btn("Start recording").querySelector("svg")).toBeNull();
+    expect(btn("Start recording").querySelector("[data-icon=mic]")).toBeNull();
   });
 
-  // DUB-36 dropped New code; the lobby's top block follows the canvas: code on the left, the buttons share the width.
-  it("the code sits at the top and the buttons share the full width", async () => {
+  // DUB-36 dropped New code; the lobby's top block follows the canvas: the code on the left, Copy and the way out on the right.
+  // Jakub, 22 Dec 18:54: "the leave button should be on the same line height as the code. The copy code should sit next to it".
+  it("Copy and Close lobby sit side by side in the code's row, under its label", async () => {
     const d = hostingDesktop(JAKUB, "online");
     await openHost(d);
     act(() => d.host.emit(OPEN));
-    const row = btn("Copy lobby code").parentElement!;
-    expect(row.classList.contains("party-actions")).toBe(true);
+    const row = btn("KXR-428, click to copy").closest(".party-row")!;
+    expect([...row.querySelectorAll(":scope>button")]).toEqual([btn("Copy code"), btn("Close lobby")]);
+    expect(within(row as HTMLElement).queryByText("Lobby code")).toBeNull();
     expect(screen.queryByRole("button", { name: "New code" })).toBeNull();
-    expect(rule(".party-actions")).toContain("display:grid");
-    expect(rule(".party-actions .btn")).toContain("justify-content:center");
     expect(within(panel()).getByRole("button", { name: "KXR-428, click to copy" }).classList.contains("party-code")).toBe(true);
   });
 });
@@ -64,23 +64,21 @@ describe("Local server tab, second round (DUB-25)", () => {
   });
 
   // Simpler icons (Jakub, 16 Dec 23:56): a circle with one mark, two shapes at most.
-  it("the status has its own simple icon", async () => {
+  it("the status has its own solid icon", async () => {
     await openServerTab(hostingDesktop());
-    const on = within(await screen.findByRole("complementary", { name: "Server" })).getByRole("status").querySelector('[data-icon="running"]')!;
-    expect(on).toBeTruthy();
-    expect(on.children.length).toBeLessThanOrEqual(2);
+    const on = within(await screen.findByRole("complementary", { name: "Server" })).getByRole("status").querySelector('[data-icon="connected"]')!;
+    // Solid shapes (Jakub, 22 Dec, the first of three sets): no thin lines.
+    expect([...on.children].every((g) => g.getAttribute("fill") === "currentColor" && g.getAttribute("stroke") === "none")).toBe(true);
   });
 
-  it("Stop is a plain danger button: full width, the usual height", async () => {
+  it("Stop is a plain danger button of the usual height, beside the status", async () => {
     const d = hostingDesktop();
     await d.server.start(7777);
     await openServerTab(d);
     const stop = await within(await screen.findByRole("complementary", { name: "Server" })).findByRole("button", { name: "Stop" });
-    expect(stop.className).toBe("btn danger srv-go");
-    expect(rule(".btn.danger")).toContain("color:var(--rec-text)");
+    expect(stop.className).toBe("btn danger");
+    expect(rule(".btn.danger")).toContain("color:var(--err)");
     expect(rule(".btn.danger")).not.toContain("height");
-    expect(rule(".srv-top .srv-go")).toContain("width:100%");
-    expect(rule(".srv-top .srv-go")).not.toContain("height");
     expect(css).not.toContain(".btn-stop");
   });
 
@@ -115,7 +113,9 @@ describe("Local server tab, third round (DUB-25)", () => {
     fireEvent.click(stop);
     const ask = screen.getByRole("alertdialog", { name: "Stop the server?" });
     expect(ask.textContent).toContain("These people will be disconnected:");
-    expect(within(ask).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Ola", "Sam"]);
+    // In the sentence, not a list (Jakub, 22 Dec: "no need for new line neither").
+    expect(ask.textContent).toContain("These people will be disconnected: Ola, Sam");
+    expect(within(ask).queryByRole("listitem")).toBeNull();
     fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
     expect(d.server.stops).toBe(0);
     fireEvent.click(stop);
@@ -134,13 +134,12 @@ describe("Local server tab, third round (DUB-25)", () => {
     await waitFor(() => expect(d.server.stops).toBe(1));
   });
 
-  it("the address and Stop are in the right pane; there is no Start (DUB-50)", async () => {
+  it("the addresses and Stop are in the right pane; there is no Start (DUB-50)", async () => {
     await openServerTab(hostingDesktop());
     const side = await screen.findByRole("complementary", { name: "Server" });
-    expect(within(side).getByLabelText("Port")).toBeTruthy();
-    expect(within(side).getByRole("button", { name: "Stop" }).classList.contains("srv-go")).toBe(true);
+    expect(within(side).getByRole("group", { name: "Websocket address" })).toBeTruthy();
+    expect(within(side).getByRole("button", { name: "Stop" })).toBeTruthy();
     expect(within(side).queryByRole("button", { name: "Start" })).toBeNull();
-    expect(rule(".srv-top .srv-go")).toContain("width:100%");
   });
 
   it("the log is the whole main pane", async () => {
@@ -193,7 +192,7 @@ describe("Party code (DUB-25)", () => {
     fireEvent.click(code);
     await waitFor(() => expect(d.clipboard.text).toBe("KXR-428"));
     expect(await screen.findByText("Code copied")).toBeTruthy();
-    expect(rule(".party-code")).toContain("cursor:pointer");
+    expect(rule("button.party-code")).toContain("cursor:pointer");
   });
 });
 
@@ -210,18 +209,16 @@ describe("Local server tab, fourth round (DUB-25)", () => {
     expect(within(list).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Name", "Connected for", "", ""]);
   });
 
-  it("the port sits behind this computer's address, with Copy next to it", async () => {
+  it("the address is this computer's with the port, with Copy in its field", async () => {
     const d = await running(hostingDesktop(), 7790);
     await openServerTab(d);
     const side = await screen.findByRole("complementary", { name: "Server" });
-    const port = within(side).getByLabelText("Port") as HTMLInputElement;
-    expect(port.value).toBe("7790");
-    const field = port.closest(".fld-mask")!;
-    // One field for both addresses, no ws:// (Jakub, 17 Dec 20:23); the two Copy buttons sit under it.
-    expect(field.textContent).toBe("192.168.1.20:");
+    const field = within(side).getByRole("group", { name: "Websocket address" });
+    expect(field.textContent).toBe("ws://192.168.1.20:7790");
     const copy = within(side).getByRole("button", { name: "Copy websocket address" }) as HTMLButtonElement;
-    expect(copy.closest(".srv-copies")).toBeTruthy();
-    expect(port.disabled).toBe(true);
+    expect(field.contains(copy)).toBe(true);
+    // It can't be edited while the server runs, and the tab is there only then.
+    expect(within(field).queryByRole("textbox")).toBeNull();
     expect(copy.disabled).toBe(false);
     fireEvent.click(copy);
     await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7790"));
@@ -241,11 +238,10 @@ describe("Local server tab, fourth round (DUB-25)", () => {
 
 // Jakub (17 Dec 00:47): "Port label should be changed into something else like Server address".
 describe("Server address label (DUB-25)", () => {
-  it("the field is labelled Server address, not Port", async () => {
+  it("the fields are named for their address, not Port", async () => {
     await openServerTab(hostingDesktop());
     const side = await screen.findByRole("complementary", { name: "Server" });
-    const label = side.querySelector('label[for="srv-port"]')!;
-    expect(label.textContent).toBe("Server address");
-    expect(within(side).queryByText("Port", { selector: "label" })).toBeNull();
+    expect([...side.querySelectorAll(".ilb")].map((l) => l.textContent)).toEqual(["Websocket address", "Website address"]);
+    expect(within(side).queryByText("Port")).toBeNull();
   });
 });

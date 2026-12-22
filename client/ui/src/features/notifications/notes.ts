@@ -1,0 +1,55 @@
+import type { MessageKind } from "../../components/StatusBar";
+
+export interface NewNote {
+  kind: MessageKind;
+  title: string;
+  text?: string;
+  /** One that replaces the last one with the same key: a connection that drops and comes back is one note, not two. */
+  key?: string;
+  /** Its button: the screen it's about, or what to do. */
+  action?: { label: string; run: () => void };
+}
+export interface Note extends NewNote { id: number; at: number; read: boolean; /** Not in the corner any more. */ quiet: boolean }
+
+export interface Notes {
+  /** `seen`: its screen is open, so it goes in the list as read and nothing pops up. */
+  add(note: NewNote, seen?: boolean): void;
+  read(id: number): void;
+  readAll(): void;
+  /** Takes one, or all, out of the corner; they stay in the list. */
+  hide(id?: number): void;
+  clear(): void;
+  list(): readonly Note[];
+  subscribe(listener: () => void): () => void;
+}
+
+/** The oldest go once there are more than this. */
+const MOST = 100;
+
+/** Everything that happened since the app opened, newest first. Nothing is saved. */
+export function createNotes(now: () => number = Date.now): Notes {
+  let notes: readonly Note[] = [];
+  let next = 1;
+  const listeners = new Set<() => void>();
+  const set = (to: readonly Note[]) => { notes = to; listeners.forEach((l) => l()); };
+  return {
+    add: (note, seen = false) => set([{ ...note, id: next++, at: now(), read: seen, quiet: seen }, ...notes.filter((n) => !note.key || n.key !== note.key)].slice(0, MOST)),
+    read: (id) => set(notes.map((n) => (n.id === id ? { ...n, read: true } : n))),
+    readAll: () => set(notes.map((n) => ({ ...n, read: true }))),
+    hide: (id) => set(notes.map((n) => (id === undefined || n.id === id ? { ...n, quiet: true } : n))),
+    clear: () => set([]),
+    list: () => notes,
+    subscribe: (l) => { listeners.add(l); return () => void listeners.delete(l); },
+  };
+}
+
+export type Filter = "all" | "errors" | "warnings" | "info";
+const WARNINGS: MessageKind[] = ["warn", "lost", "back"];
+export const matches = (n: Note, f: Filter) =>
+  f === "all" || (f === "errors" ? n.kind === "err" : f === "warnings" ? WARNINGS.includes(n.kind) : n.kind !== "err" && !WARNINGS.includes(n.kind));
+
+/** "Just now", "5 min ago", "2 h ago". */
+export function ago(at: number, now: number): string {
+  const min = Math.floor((now - at) / 60_000);
+  return min < 1 ? "Just now" : min < 60 ? `${min} min ago` : `${Math.floor(min / 60)} h ago`;
+}

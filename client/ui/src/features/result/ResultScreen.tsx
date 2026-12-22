@@ -1,6 +1,6 @@
 // P5 Watch the result (DUB-14): the dubbed video, downloads, and who played whom.
 import { Icon } from "../../components/Icon";
-import { Notices, SavedTo } from "../../components/Notices";
+import { SavedTo, StatusBar, errors, message } from "../../components/StatusBar";
 import { VideoPlayer } from "../../components/VideoPlayer";
 import { CastTakes } from "../../components/CastTakes";
 import { SavedDialog } from "../../components/SavedDialog";
@@ -58,46 +58,42 @@ export function ResultScreen({ view, player, onLobby }: Props) {
 
   return (
     <>
-      <div className="export-grid">
-        <main className="main" style={{ padding: 0, background: "#000", justifyContent: "center", alignItems: "center" }}>
+      <div className="panes">
+        <main className="card export-stage" aria-label="Dubbed video">
           {files?.video
             ? <VideoPlayer src={files.video} subtitles={files.subtitles} />
             : files ? null
-            : <p className="lbl" style={{ color: "#C9CED6" }}>{got && got.of > 0 ? `Getting the dubbed video ${Math.floor((got.got * 100) / got.of)}%` : "Waiting for the host to export"}</p>}
+            : <p>{got && got.of > 0 ? `Getting the dubbed video ${Math.floor((got.got * 100) / got.of)}%` : "Waiting for the host to export"}</p>}
         </main>
-        <aside className="export-files">
-          <div className="phd"><span>Download</span></div>
+        <aside className="card export-side" aria-label="Download">
+          <section className="part">
+          <h2 className="h2">Download</h2>
           {/* The host's whole export, zipped (Jakub, 17 Dec 22:14), with a real button (21:26). */}
           {files && (
             <div className="result-dl">
-              <span><span style={{ fontWeight: 500, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={files.zip.name}>{files.zip.name}</span>
+              <span className="col"><span className="b cut" title={files.zip.name}>{files.zip.name}</span>
                 <span className="lbl mono">ZIP, {size(files.zip.size)}</span></span>
               <button type="button" className="btn" aria-label={`Download ${files.zip.name}`} disabled={!player.saveResult} onClick={() => void save(() => player.saveResult!())}>
-                <Icon name="download" size={14} />Download</button>
+                <Icon name="download" />Download</button>
             </div>
           )}
           {offer && player.wantProject && player.saveProject && (
             <div className="result-dl">
-              <span><span style={{ fontWeight: 500, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={offer.name}>{offer.name}</span>
+              <span className="col"><span className="b cut" title={offer.name}>{offer.name}</span>
                 <span className="lbl mono">Project file, {size(offer.size)}</span></span>
               <button type="button" className="btn" aria-label={`Download ${offer.name}`} disabled={!!getting} onClick={getProject}>
-                <Icon name="download" size={14} />{getting ? `Getting ${getting.of ? Math.floor((getting.got * 100) / getting.of) : 0}%` : "Download"}</button>
+                <Icon name="download" />{getting ? `Getting ${getting.of ? Math.floor((getting.got * 100) / getting.of) : 0}%` : "Download"}</button>
             </div>
           )}
+          </section>
           <CastTakes roles={view.roles ?? []} />
         </aside>
       </div>
-      <footer className="footer">
-        {error
-          ? <div role="alert" className="footer-status err">{error}</div>
-          : <div role="status" className="footer-status">
-              <Notices items={[
-                saved ? <SavedTo saved={saved.path} show={player.showFile && ((p) => player.showFile!(p))} />
-                  : whole && <span className="notice"><span className="dot" style={{ background: "var(--ok)" }} />Finished</span>,
-              ]} />
-            </div>}
-        <button type="button" className="btn" onClick={onLobby}>Back to lobby</button>
-      </footer>
+      <StatusBar messages={error ? errors(error) : [
+        saved ? message("ok", <SavedTo saved={saved.path} show={player.showFile && ((p) => player.showFile!(p))} />) : whole && message("ok", "Finished"),
+      ]}>
+        <button type="button" className="btn" onClick={onLobby}><Icon name="back" />Back to lobby</button>
+      </StatusBar>
       {told && <SavedDialog saved={told} onClose={() => setTold(null)} />}
     </>
   );

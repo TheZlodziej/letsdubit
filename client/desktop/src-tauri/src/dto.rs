@@ -1,9 +1,42 @@
 //! What crosses the Tauri bridge besides the views (those come from codec-json).
 
 use letsdubit_core::id::Id;
-use letsdubit_core::profile::{Profile, Theme};
+use letsdubit_core::profile::{Colours, Profile, Theme, ThemeColours};
 use letsdubit_core::script::{Character, Line, Script};
 use serde::{Deserialize, Serialize};
+
+/// One theme's own colours (DUB-81); one left out is the theme's.
+#[derive(Serialize, Deserialize)]
+pub struct ColoursDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    accent: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    background: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    panels: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct ThemeColoursDto {
+    light: ColoursDto,
+    dark: ColoursDto,
+}
+
+impl From<ThemeColours> for ThemeColoursDto {
+    fn from(t: ThemeColours) -> Self {
+        let one = |c: Colours| ColoursDto { accent: c.accent, background: c.background, panels: c.panels, text: c.text };
+        Self { light: one(t.light), dark: one(t.dark) }
+    }
+}
+
+impl From<ThemeColoursDto> for ThemeColours {
+    fn from(t: ThemeColoursDto) -> Self {
+        let one = |c: ColoursDto| Colours { accent: c.accent, background: c.background, panels: c.panels, text: c.text };
+        Self { light: one(t.light), dark: one(t.dark) }
+    }
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -12,6 +45,7 @@ pub struct ProfileDto {
     relay_url: String,
     web_url: String,
     theme: &'static str,
+    colours: ThemeColoursDto,
     install_id: String,
 }
 
@@ -22,6 +56,7 @@ pub struct DraftDto {
     pub relay_url: String,
     pub web_url: String,
     pub theme: String,
+    pub colours: ThemeColoursDto,
 }
 
 pub fn theme_from(s: &str) -> Theme {
@@ -39,7 +74,7 @@ impl From<Profile> for ProfileDto {
             Theme::Light => "light",
             Theme::Dark => "dark",
         };
-        Self { name: p.name, relay_url: p.relay_url, web_url: p.web_url, theme, install_id: p.install_id }
+        Self { name: p.name, relay_url: p.relay_url, web_url: p.web_url, theme, colours: p.colours.into(), install_id: p.install_id }
     }
 }
 

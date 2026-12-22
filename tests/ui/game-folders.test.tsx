@@ -11,7 +11,7 @@ afterEach(cleanup);
 
 const PROJECT = { id: "a", name: "Space Pirates", lengthMs: 600_000, editedMs: Date.now(), state: "ready" as const, percent: null };
 const SCRIPT = { characters: [{ id: "v", name: "Vela", colour: "#A98BFF" }], lines: [{ id: "1", character: "v", startMs: 1_000, endMs: 2_000, text: "Hi" }] };
-const button = (name: string) => screen.getByRole("button", { name });
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const link = (name: string) => screen.getByRole("link", { name });
 const confirm = (title: string, yes: string) => fireEvent.click(within(screen.getByRole("alertdialog", { name: title })).getByRole("button", { name: yes }));
 const start = async () => {
@@ -29,8 +29,8 @@ async function soloResult() {
   await startSolo();
   await choose(() => screen.getByLabelText("Project"), "a");
   await start();
-  await waitFor(() => expect((button("Finish early") as HTMLButtonElement).disabled).toBe(false));
-  fireEvent.click(button("Finish early"));
+  await waitFor(() => expect((button(/^Finish early/) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(button(/^Finish early/));
   confirm("Finish early?", "Finish");
   await screen.findByRole("button", { name: "Back to lobby" });
   return { ...d, takes, exporter };
@@ -95,7 +95,7 @@ describe("A game's takes", () => {
     await startSolo();
     await choose(() => screen.getByLabelText("Project"), "a");
     await start();
-    await screen.findByRole("button", { name: "Finish early" });
+    await screen.findByRole("button", { name: /^Finish early/ });
     fireEvent.click(link("Projects"));
     expect(screen.getByRole("alertdialog").textContent).toContain("The takes so far are lost.");
     confirm("Stop dubbing?", "Stop dubbing");

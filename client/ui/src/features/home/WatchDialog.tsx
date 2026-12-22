@@ -32,8 +32,9 @@ export function WatchDialog({ video, videos, previous, next, onClose }: {
   return (
     <div className="overlay" onMouseDownCapture={late} onClickCapture={late}>
       <div role="dialog" aria-modal="true" aria-labelledby="watch-h" className="dialog watch">
-        <div className="watch-h">
-          <h2 id="watch-h" className="dialog-h ed-cut" title={video.project}>{video.project}</h2>
+        <div className="watch-h tight">
+          <Icon name="library" size={20} />
+          <h2 id="watch-h" className="dialog-h cut" title={video.project}>{video.project}</h2>
           <button ref={close} type="button" className="tp" aria-label="Close video" title="Close video" onClick={onClose}><Icon name="close" /></button>
         </div>
         <VideoPlayer src={src} problem={problem} autoPlay list={{ previous, next }} />

@@ -1,13 +1,17 @@
 //! Keeps the profile as `profile.json` in a folder (the app data folder on desktop).
 
 use letsdubit_core::ports::ProfileStore;
-use letsdubit_core::profile::{Profile, Theme};
+use letsdubit_core::profile::{Colours, Profile, Theme, ThemeColours};
 use letsdubit_versioned_json::Versions;
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::PathBuf;
 
-const PROFILE: Versions = Versions(&[]);
+/// Version 2 added the colours (DUB-81).
+const PROFILE: Versions = Versions(&[|mut profile| {
+    profile["colours"] = serde_json::json!({ "light": {}, "dark": {} });
+    profile
+}]);
 
 pub struct ProfileFile {
     path: PathBuf,
@@ -26,7 +30,39 @@ struct Stored {
     relay_url: String,
     web_url: String,
     theme: String,
+    colours: StoredThemes,
     install_id: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredThemes {
+    light: StoredColours,
+    dark: StoredColours,
+}
+
+/// Only the changed ones are written.
+#[derive(Serialize, Deserialize)]
+struct StoredColours {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    accent: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    background: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    panels: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
+}
+
+impl From<Colours> for StoredColours {
+    fn from(c: Colours) -> Self {
+        Self { accent: c.accent, background: c.background, panels: c.panels, text: c.text }
+    }
+}
+
+impl From<StoredColours> for Colours {
+    fn from(c: StoredColours) -> Self {
+        Self { accent: c.accent, background: c.background, panels: c.panels, text: c.text }
+    }
 }
 
 fn theme_name(t: Theme) -> &'static str {
@@ -55,11 +91,19 @@ impl ProfileStore for ProfileFile {
             // One from a newer app is never saved over: only that app reads it.
             Err(e) => return Err(e),
         };
-        Ok(Profile::new(&s.name, &s.relay_url, &s.web_url, theme_from(&s.theme), s.install_id).ok())
+        let colours = ThemeColours { light: s.colours.light.into(), dark: s.colours.dark.into() };
+        Ok(Profile::new(&s.name, &s.relay_url, &s.web_url, theme_from(&s.theme), s.install_id).ok().map(|p| p.with_colours(colours)))
     }
 
     fn save(&self, p: &Profile) -> io::Result<()> {
-        let s = Stored { name: p.name.clone(), relay_url: p.relay_url.clone(), web_url: p.web_url.clone(), theme: theme_name(p.theme).into(), install_id: p.install_id.clone() };
+        let s = Stored {
+            name: p.name.clone(),
+            relay_url: p.relay_url.clone(),
+            web_url: p.web_url.clone(),
+            theme: theme_name(p.theme).into(),
+            colours: StoredThemes { light: p.colours.light.clone().into(), dark: p.colours.dark.clone().into() },
+            install_id: p.install_id.clone(),
+        };
         PROFILE.save(&self.path, &s)
     }
 }
@@ -83,7 +127,8 @@ mod tests {
     fn saves_and_loads_a_profile() {
         let dir = temp_dir("roundtrip");
         let store = ProfileFile::in_folder(&dir);
-        let p = Profile::new("Zoë", "wss://dub.example.net/relay", "http://localhost:8080", Theme::Light, "dp-0000-1111-2222".into()).unwrap();
+        let p = Profile::new("Zoë", "wss://dub.example.net/relay", "http://localhost:8080", Theme::Light, "dp-0000-1111-2222".into()).unwrap()
+            .with_colours(ThemeColours { dark: Colours { accent: Some("#F08A32".into()), ..Default::default() }, ..Default::default() });
         store.save(&p).unwrap();
         assert_eq!(store.load().unwrap(), Some(p));
         std::fs::remove_dir_all(dir).unwrap();
@@ -96,7 +141,8 @@ mod tests {
         let file = |version: &str| format!(r#"{{{version}"name":"Zoë","relayUrl":"","webUrl":"","theme":"dark","installId":"dp-1"}}"#);
         let store = ProfileFile::in_folder(&dir);
         std::fs::write(dir.join("profile.json"), file("")).unwrap();
-        assert_eq!(store.load().unwrap().unwrap().name, "Zoë");
+        let old = store.load().unwrap().unwrap();
+        assert_eq!((old.name.as_str(), old.colours), ("Zoë", ThemeColours::default()));
         std::fs::write(dir.join("profile.json"), file("\"version\":99,")).unwrap();
         assert_eq!(store.load().unwrap_err().kind(), io::ErrorKind::Unsupported);
         std::fs::remove_dir_all(dir).unwrap();

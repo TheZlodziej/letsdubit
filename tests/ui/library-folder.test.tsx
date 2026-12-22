@@ -3,13 +3,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { desktop, FakeVideos } from "./fakes/platform";
+import { openSettings } from "./fakes/settings";
 import type { DubbedVideo } from "../../client/ui/src/ports";
 
 afterEach(cleanup);
 const btn = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
 const VIDEO: DubbedVideo = { folder: "C:\\V\\Pilot", video: null, project: "Pilot", voices: [], lengthMs: 1000, dubbedMs: 1 };
 /** The Library folder's own Change. */
-const change = () => fireEvent.click(within(screen.getByText("Library folder").parentElement!).getByRole("button", { name: "Change" }));
+const change = () => fireEvent.click(btn("Change Library folder"));
 
 async function open(rows: DubbedVideo[] = [VIDEO]) {
   const d = desktop();
@@ -17,7 +18,7 @@ async function open(rows: DubbedVideo[] = [VIDEO]) {
   videos.rows = rows;
   d.picker.nextFolder = "E:\\Dubs";
   render(<App platform={{ ...d.platform, videos }} />);
-  fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+  await openSettings("Storage");
   await screen.findByText(videos.where);
   return { d, videos, was: videos.where };
 }
@@ -67,7 +68,7 @@ describe("Library folder in Settings (DUB-59)", () => {
 
   it("Projects folder keeps its own words", async () => {
     const { d } = await open();
-    fireEvent.click(within(screen.getByText("Projects folder").parentElement!).getByRole("button", { name: "Change" }));
+    fireEvent.click(btn("Change Projects folder"));
     await waitFor(() => expect(d.picker.folderAsks).toEqual([{ title: "Projects folder", start: d.projects.where }]));
   });
 });

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { useEscape } from "../../components/useEscape";
+import { Dialog } from "../../components/Dialog";
+import { Field, FieldButton } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { VIDEO_EXTENSIONS, type FindHints, type LinkPart, type LinkPreview, type Part, type PickerPort, type SpeechPort, type VideoPreview } from "../../ports";
 import { fitName, length } from "./format";
@@ -62,7 +63,8 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
   const nameField = useRef<HTMLInputElement>(null);
 
   useEffect(() => nameField.current?.focus(), []);
-  useEscape(() => { if (!pickingNow.current) onClose(); });
+  // Escape does nothing while the system picker is open.
+  const close = () => { if (!pickingNow.current) onClose(); };
 
   // Only a video the app can read is taken: a file it can't read keeps the one before.
   const asked = useRef("");
@@ -158,118 +160,105 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
   };
   const ready = source === "link" ? !!linked && typeof part === "object" : !!video && !checking && typeof part !== "string";
 
+  const picked = source === "link" ? linked && { picture: linked.pictureUrl, ms: linked.lengthMs, title: linked.title, hint: linked.url } : video && look && { picture: look.pictureUrl, ms: look.lengthMs, title: fileName(video), hint: video };
+  const pickButton = (text: string) => <button type="button" className="btn" disabled={picking || checking} onClick={() => void pick()}><Icon name="folder" />{text}</button>;
+
   return (
-    <div className="overlay">
-      <form role="dialog" aria-modal="true" aria-labelledby="new-h" className="dialog" style={{ width: "min(460px, calc(100vw - 32px))" }}
-        onSubmit={(e) => void submit(e)}>
-        <h2 id="new-h" className="dialog-h">New project</h2>
-        <div className="dialog-f">
-          <label className="ilb" htmlFor="new-n">Name</label>
-          <input id="new-n" ref={nameField} className="fld" value={name} maxLength={80}
-            placeholder={source === "link" ? (linked ? fitName(linked.title) : "") || "The video's name" : video ? fileName(video).replace(/\.[^.]*$/, "") : "The video's name"}
-            onChange={(e) => { setName(e.target.value); setError(""); }} />
-        </div>
-        <div className="dialog-f" style={{ marginTop: 0 }}>
-          <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <span className="ilb" id="new-v">Video</span>
+    <Dialog kind={{ icon: "plus" }} title="New project" size={picked ? "large" : "wide"} onClose={close} onSubmit={(e) => void submit(e)}
+      extra={<>
+        <div className="new" data-picked={!!picked || undefined}>
+          <div className="new-name">
+            <label className="ilb" htmlFor="new-n">Name</label>
+            <Field id="new-n" inputRef={nameField} value={name} maxLength={80}
+              placeholder={source === "link" ? (linked ? fitName(linked.title) : "") || "The video's name" : video ? fileName(video).replace(/\.[^.]*$/, "") : "The video's name"}
+              onChange={(e) => { setName(e.target.value); setError(""); }} onClear={() => setName("")} />
+          </div>
+          <div className="new-from">
+            <span className="b" id="new-v">Video</span>
             {lookLink && (
-              <span role="radiogroup" aria-label="Where the video comes from" className="seg" style={{ marginBottom: 6 }}>
+              <span role="radiogroup" aria-label="Where the video comes from" className="seg">
                 {([["file", "File"], ["link", "YouTube"]] as const).map(([id, label]) => (
                   <button key={id} type="button" role="radio" aria-checked={source === id} onClick={() => { setSource(id); setError(""); }}>{label}</button>
                 ))}
               </span>
             )}
-          </span>
-          {source === "link" ? (linked ? (
-            <div className="drop picked" aria-labelledby="new-v">
+          </div>
+          {picked ? (
+            <div className="picked" data-over={(source === "file" && over) || undefined} role="group" aria-labelledby="new-v">
               <span className="picked-pic">
-                {linked.pictureUrl ? <img src={linked.pictureUrl} alt="" /> : <Icon name="video" size={20} />}
-                <span className="picked-len mono">{length(linked.lengthMs)}</span>
+                {picked.picture ? <img src={picked.picture} alt="" /> : <Icon name="video" size={36} />}
+                <span className="picked-len mono">{length(picked.ms)}</span>
               </span>
-              <span className="picked-info">
-                <span data-video title={linked.url}>{linked.title}</span>
-                <button type="button" className="btn" onClick={() => { setLinked(null); setError(""); }}>Change video</button>
-              </span>
+              <span data-video className="lbl cut" title={picked.hint}>{picked.title}</span>
+              {source === "link"
+                ? <button type="button" className="btn" onClick={() => { setLinked(null); setError(""); }}><Icon name="youtube" />Change video</button>
+                : pickButton("Replace")}
+            </div>
+          ) : source === "link" ? (
+            <div className="drop yt-box" role="group" aria-labelledby="new-v" aria-busy={looking || undefined}>
+              <Icon name="youtube" size={36} />
+              <span className="b">{looking ? "Looking it up…" : "Paste a YouTube link"}</span>
+              <Field lead="link" aria-label="YouTube link" placeholder="youtube.com/watch?v=…" value={linkText} disabled={looking}
+                onChange={(e) => { setLinkText(e.target.value); setError(""); }} onClear={() => setLinkText("")}
+                onPaste={(e) => { const t = e.clipboardData.getData("text"); if (t) { e.preventDefault(); setLinkText(t); void lookUp(t); } }}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void lookUp(); } }}
+                actions={readClipboard && <FieldButton icon="paste" label="Paste" text="Paste" disabled={looking} onClick={() => void pasteButton()} />} />
             </div>
           ) : (
-            <div className="yt-box" aria-labelledby="new-v" aria-busy={looking || undefined}>
-              <span className="yt-mark"><Icon name="youtube" size={20} /></span>
-              <span>{looking ? "Looking it up…" : "Paste a YouTube link"}</span>
-              <span className="yt-row">
-                <input className="fld" aria-label="YouTube link" placeholder="youtube.com/watch?v=…" value={linkText} disabled={looking}
-                  onChange={(e) => { setLinkText(e.target.value); setError(""); }}
-                  onPaste={(e) => { const t = e.clipboardData.getData("text"); if (t) { e.preventDefault(); setLinkText(t); void lookUp(t); } }}
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void lookUp(); } }} />
-                {readClipboard && <button type="button" className="btn pri" disabled={looking} onClick={() => void pasteButton()}>Paste</button>}
-              </span>
-            </div>
-          )) : video && look ? (
-            <div className="drop picked" data-over={over || undefined} aria-labelledby="new-v">
-              <span className="picked-pic">
-                {look.pictureUrl ? <img src={look.pictureUrl} alt="" /> : <Icon name="video" size={20} />}
-                <span className="picked-len mono">{length(look.lengthMs)}</span>
-              </span>
-              <span className="picked-info">
-                <span data-video title={video}>{fileName(video)}</span>
-                <button type="button" className="btn" disabled={picking || checking} onClick={() => void pick()}>Replace</button>
-              </span>
-            </div>
-          ) : (
-            <div className="drop" data-over={over || undefined} aria-labelledby="new-v">
-              <Icon name="video" size={20} />
+            <div className="drop" data-over={over || undefined} role="group" aria-labelledby="new-v">
+              <Icon name="video" size={36} />
               {video
-                ? <span data-video title={video} style={{ minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text)", fontWeight: 500 }}>{fileName(video)}</span>
-                : <span>{checking ? "Checking the video…" : "Drop a video here"}</span>}
-              <button type="button" className="btn" disabled={picking || checking} onClick={() => void pick()}>{video ? "Replace" : "Select from files"}</button>
+                ? <span data-video className="b cut" title={video} style={{ maxWidth: "100%" }}>{fileName(video)}</span>
+                : <span className="b">{checking ? "Checking the video…" : "Drop a video here"}</span>}
+              {pickButton(video ? "Replace" : "Select from files")}
             </div>
           )}
-        </div>
-        {partLength && (
-          <div style={{ display: "flex", gap: 12 }}>
-            <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
-              <label className="ilb" htmlFor="new-from">From</label>
-              <ClipTime id="new-from" value={from} onChange={setFrom} empty={0}
-                min={0} max={Math.max(0, (to ?? partLength) - 1000)} />
+          {partLength && (
+            <div className="new-part">
+              <div className="grow">
+                <label className="ilb" htmlFor="new-from">From</label>
+                <ClipTime id="new-from" value={from} onChange={setFrom} empty={0}
+                  min={0} max={Math.max(0, (to ?? partLength) - 1000)} />
+              </div>
+              <div className="grow">
+                <label className="ilb" htmlFor="new-to">To</label>
+                <ClipTime id="new-to" value={to} onChange={setTo} empty={partLength}
+                  min={Math.min(partLength, (from ?? 0) + 1000)} max={partLength} />
+              </div>
+              {typeof part === "string" && (from !== null || to !== null) && <span role="alert" className="err">{part}</span>}
             </div>
-            <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
-              <label className="ilb" htmlFor="new-to">To</label>
-              <ClipTime id="new-to" value={to} onChange={setTo} empty={partLength}
-                min={Math.min(partLength, (from ?? 0) + 1000)} max={partLength} />
+          )}
+          {source === "link" && linked && (linked.heights?.length ?? 0) > 0 && (
+            <div className="new-quality">
+              <label className="ilb" htmlFor="new-quality">Quality</label>
+              <Select id="new-quality" value={String(quality ?? "")} onChange={(v) => setQuality(Number(v))}
+                options={linked.heights!.map((h) => ({ value: String(h), label: `${h}p${h > 1080 ? " (big download)" : ""}` }))} />
             </div>
+          )}
+          <div className="new-lines">
+            <label className="check">
+              <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
+              Find the characters and lines automatically
+            </label>
+            {auto && <div className="row" style={{ gap: 12 }}>
+              <div className="grow">
+                <label className="ilb" htmlFor="new-chars">Characters</label>
+                <Select id="new-chars" value={characters} onChange={setCharacters}
+                  options={[{ value: "", label: "Detect automatically" }, ...[2, 3, 4, 5, 6, 7, 8].map((n) => ({ value: String(n), label: `Exactly ${n}` }))]} />
+              </div>
+              <div className="grow">
+                <label className="ilb" htmlFor="new-lang">Spoken language</label>
+                <Select id="new-lang" value={language} onChange={setLanguage} options={LANGUAGES.map(([v, l]) => ({ value: v, label: l }))} />
+              </div>
+            </div>}
+            {auto && speech && model === false && <SpeechModel speech={speech} onReady={() => setModel(true)} />}
           </div>
-        )}
-        {source === "link" && linked && (linked.heights?.length ?? 0) > 0 && (
-          <div className="dialog-f" style={{ marginTop: 0 }}>
-            <label className="ilb" htmlFor="new-quality">Quality</label>
-            <Select id="new-quality" value={String(quality ?? "")} onChange={(v) => setQuality(Number(v))}
-              options={linked.heights!.map((h) => ({ value: String(h), label: `${h}p${h > 1080 ? " (big download)" : ""}` }))} />
-          </div>
-        )}
-        {typeof part === "string" && (from !== null || to !== null) && <span role="alert" className="err" style={{ margin: "-8px 0 16px" }}>{part}</span>}
-        <label className="check" style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-          <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
-          Find the characters and lines automatically
-        </label>
-        {auto && <div style={{ display: "flex", gap: 12 }}>
-          <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
-            <label className="ilb" htmlFor="new-chars">Characters</label>
-            <Select id="new-chars" value={characters} onChange={setCharacters}
-              options={[{ value: "", label: "Detect automatically" }, ...[2, 3, 4, 5, 6, 7, 8].map((n) => ({ value: String(n), label: `Exactly ${n}` }))]} />
-          </div>
-          <div className="dialog-f" style={{ flex: 1, marginTop: 0 }}>
-            <label className="ilb" htmlFor="new-lang">Spoken language</label>
-            <Select id="new-lang" value={language} onChange={setLanguage} options={LANGUAGES.map(([v, l]) => ({ value: v, label: l }))} />
-          </div>
-        </div>}
-        {auto && speech && model === false && (
-          <div className="dialog-f" style={{ marginTop: 0 }}><SpeechModel speech={speech} onReady={() => setModel(true)} /></div>
-        )}
-        {error && <span role="alert" className="err" style={{ margin: "-8px 0 16px" }}>{error}</span>}
-        <div className="dialog-actions">
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn pri" disabled={!ready || busy || (auto && !model)}>Create project</button>
         </div>
-      </form>
-    </div>
+        {error && <span role="alert" className="err">{error}</span>}
+      </>}
+      actions={<>
+        <button type="button" className="btn" onClick={onClose}>Cancel</button>
+        <button type="submit" className="btn pri" disabled={!ready || busy || (auto && !model)}>Create project</button>
+      </>} />
   );
 }

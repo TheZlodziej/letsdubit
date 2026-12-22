@@ -123,8 +123,8 @@ describe("Record's slider turns down only your character's voice once the voices
   // name, as wide as the column.
   it("sits under the track's name, as wide as the column", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.rec-trk>\.nm:has\(\.rec-level\)\{flex-direction:column;align-items:stretch;/);
-    expect(css).toMatch(/\.rec-level\{width:100%;min-width:0;/);
-    expect(css).not.toMatch(/\.rec-level\{[^}]*width:44px/);
+    expect(css).toMatch(/\.rec-trk>\.nm\{[^}]*flex-direction:column/);
+    expect(css).toMatch(/input\[type=range\]\{[^}]*width:100%;min-width:0/);
+    expect(css).not.toMatch(/\.rec-level\{[^}]*width/);
   });
 });

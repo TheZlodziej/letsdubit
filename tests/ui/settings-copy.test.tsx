@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { desktop, FakeVideos, JAKUB } from "./fakes/platform";
+import { openSection, openSettings } from "./fakes/settings";
 
 afterEach(cleanup);
 const bar = () => document.querySelector(".footer-status")?.textContent;
@@ -15,8 +16,7 @@ async function open() {
   const d = desktop();
   const videos = new FakeVideos();
   render(<App platform={{ ...d.platform, videos }} />);
-  fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-  await screen.findByText(videos.where);
+  await openSettings("Profile");
   return { d, videos };
 }
 
@@ -28,11 +28,14 @@ describe("Settings: values copy on click (DUB-59)", () => {
       ["Copy Projects folder", d.projects.where, "Projects folder copied"],
       ["Copy Library folder", videos.where, "Library folder copied"],
     ]) {
-      const b = screen.getByRole("button", { name });
-      expect(b.textContent).toBe(text);
-      fireEvent.click(b);
-      await waitFor(() => expect(d.clipboard.text).toBe(text));
-      await waitFor(() => expect(bar()).toBe(said));
+      if (name !== "Copy Computer ID") await openSection("Storage");
+      // The value itself, then its Copy button (Jakub, 22 Dec: "copy … buttons integrated").
+      for (const what of [await screen.findByText(text), screen.getByRole("button", { name })]) {
+        d.clipboard.text = "";
+        fireEvent.click(what);
+        await waitFor(() => expect(d.clipboard.text).toBe(text));
+        await waitFor(() => expect(bar()).toBe(said));
+      }
     }
   });
 
@@ -43,8 +46,7 @@ describe("Settings: values copy on click (DUB-59)", () => {
     await waitFor(() => expect(red()).toBe("Couldn't copy. Select it and copy it yourself."));
   });
 
-  it("looks like text, with the copy pointer", () => {
-    expect(css).toMatch(/\.copy-value\{[^}]*cursor:copy/);
-    expect(css).toMatch(/\.copy-value\{[^}]*background:none/);
+  it("the value has the copy pointer", () => {
+    expect(css).toMatch(/\.fld-value\[data-copies\]\{cursor:copy\}/);
   });
 });

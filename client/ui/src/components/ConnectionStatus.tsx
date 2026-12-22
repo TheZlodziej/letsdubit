@@ -1,29 +1,17 @@
 import type { LobbyView, PlayerView } from "../ports";
+import { Status, type StatusName } from "./Status";
 
-interface Connection {
-  label: string;
-  /** CSS colour of the status dot. */
-  dot: string;
-}
-
-const OFFLINE: Connection = { label: "Offline", dot: "var(--muted)" };
-
-export function connectionOf(v: LobbyView | PlayerView | null): Connection {
+export function connectionOf(v: LobbyView | PlayerView | null): StatusName {
   switch (v?.status) {
     case "open":
-    case "joined": return { label: "Connected", dot: "var(--ok)" };
-    case "connecting": return { label: "Connecting", dot: "var(--warn)" };
-    case "reconnecting": return { label: "Reconnecting", dot: "var(--warn)" };
-    default: return OFFLINE;
+    case "joined": return "connected";
+    case "connecting": return "connecting";
+    case "reconnecting": return "reconnecting";
+    default: return "offline";
   }
 }
 
 /** The party's connection, in the lobby panel's header (DUB-22: not in the sidebar any more). */
-export function ConnectionStatus({ connection }: { connection: Connection }) {
-  return (
-    <span role="status" aria-label={connection.label} className="conn">
-      <span className="sb-dot" style={{ background: connection.dot }} />
-      <span>{connection.label}</span>
-    </span>
-  );
+export function ConnectionStatus({ connection }: { connection: StatusName }) {
+  return <Status is={connection} live />;
 }

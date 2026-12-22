@@ -108,8 +108,8 @@ describe("Cutting on the timeline (Jakub, 15 Dec evening)", () => {
 
   it("the stylesheet marks cut parts in red and the picked part in blue", () => {
     const css = (globalThis as { __css?: string }).__css ?? require("node:fs").readFileSync(require("node:path").resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.tl-cut\{[^}]*var\(--rec\)/);
-    expect(css).toMatch(/\.tl-range\{[^}]*var\(--primary\)/);
+    expect(css).toMatch(/\.tl-cut\{[^}]*var\(--err\)/);
+    expect(css).toMatch(/\.tl-range\{[^}]*var\(--accent\)/);
   });
 });
 
@@ -142,7 +142,7 @@ describe("Cutting, round 2 (Jakub, 15 Dec evening)", () => {
     const d = await editor(pilot, SCRIPT);
     drag(10, 20);
     expect(screen.queryByRole("button", { name: /^Apply/ })).toBeNull();
-    expect(document.querySelector(".footer-status [role=status]")!.textContent).toContain("Not saved");
+    expect(document.querySelector(".footer-status")!.textContent).toContain("Not saved");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     const ask = screen.getByRole("alertdialog", { name: "Delete this part of the video?" });
     expect(ask.textContent).toContain("This can't be undone.");
@@ -157,7 +157,7 @@ describe("Cutting, round 2 (Jakub, 15 Dec evening)", () => {
     const busy = screen.getByRole("dialog", { name: "Making the video without the cut parts" });
     expect(busy.className).toBe("dialog");
     expect(busy.querySelector(".spin-dot")).toBeNull();
-    expect(busy.querySelector("[data-percent]")!.className).toBe("mono lbl");
+    expect(busy.querySelector("[data-percent]")!.className).toBe("mono");
     expect(within(busy).getByRole("progressbar", { name: "Making the video without the cut parts" })).toBeTruthy();
     d.projects.scripts.p = { ...SCRIPT, lines: [{ ...SCRIPT.lines[1], startMs: 10_000, endMs: 15_000 }, { ...SCRIPT.lines[2], startMs: 20_000, endMs: 22_000 }] };
     act(() => { d.projects.update("p", { state: "ready", percent: null, lengthMs: 50_000 }); });
@@ -189,7 +189,7 @@ describe("Cutting, round 2 (Jakub, 15 Dec evening)", () => {
 
   it("the stylesheet shows lines in a cut part in red and a shortened line's In in amber", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.ed-row\[data-cut=gone\]\{[^}]*var\(--rec-bg\)[^}]*line-through/);
+    expect(css).toMatch(/\.ed-row\[data-cut=gone\]\{[^}]*var\(--err-bg\)[^}]*line-through/);
     expect(css).toMatch(/\.ed-row\[data-cut=short\] \.ed-in\{[^}]*var\(--warn\)/);
   });
 
@@ -230,7 +230,7 @@ describe("Bringing a cut back (Jakub, 15 Dec night)", () => {
 
   it("the stylesheet makes a picked cut stand out", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.tl-cut\[data-picked\]\{[^}]*var\(--rec\)/);
+    expect(css).toMatch(/\.tl-cut\[data-picked\]\{[^}]*2px var\(--err\)/);
   });
 });
 
@@ -261,8 +261,8 @@ describe("Undo delete, and clicks on a removed part (Jakub, 16 Dec)", () => {
     // The menu inside it: Undo delete, with the undo icon.
     fireEvent.contextMenu(o, { clientX: 15 * 40 });
     const item = screen.getByRole("menuitem", { name: "Undo delete" });
-    expect(item.querySelector("svg")!.innerHTML).toContain("M5 4v5h5");
-    expect(within(tl).getByRole("button", { name: "Undo delete 0:10.0–0:20.0" }).querySelector("svg")!.innerHTML).toContain("M5 4v5h5");
+    expect(item.querySelector("svg")!.getAttribute("data-icon")).toBe("undo");
+    expect(within(tl).getByRole("button", { name: "Undo delete 0:10.0–0:20.0" }).querySelector("svg")!.getAttribute("data-icon")).toBe("undo");
   });
 });
 

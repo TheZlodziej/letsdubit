@@ -6,14 +6,17 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { desktop, FakeMic, FakeVideos, JAKUB } from "./fakes/platform";
+import { openSettings } from "./fakes/settings";
 
 const full = (profile = null as typeof JAKUB | null) => {
   const d = desktop(profile);
   return { d, platform: { ...d.platform, mic: new FakeMic() } };
 };
-const steps = () => within(screen.getByRole("list", { name: "Setup steps" })).getAllByRole("listitem").map((li) => li.textContent);
+const steps = () => within(screen.getByRole("list", { name: "Setup steps" })).getAllByRole("listitem").map((li) => li.lastChild!.textContent);
 const btn = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
 const step = async (title: string) => screen.findByRole("heading", { level: 2, name: title });
+/** Settings' sections, by name. */
+const sections = async () => within(await screen.findByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((b) => b.textContent);
 /** From the first step to Storage. */
 async function toStorage() {
   fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Jakub" } });
@@ -24,11 +27,11 @@ async function toStorage() {
 describe("Setup wizard (DUB-21)", () => {
   it("AC1: opens on first launch with the Settings steps in order; Profile has no Skip", async () => {
     render(<App platform={full().platform} />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Set up Let's dub it!" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Set up Let’s dub it!" })).toBeTruthy();
     expect(steps()).toEqual(["Profile", "Audio", "Appearance", "Storage", "Models"]);
     await step("Profile");
     expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
-    expect(screen.getByRole("listitem", { current: "step" }).textContent).toBe("Profile");
+    expect(screen.getByRole("listitem", { current: "step" }).lastChild!.textContent).toBe("Profile");
   });
 
   it("AC2: keeps Next off and says why while the name is wrong", async () => {
@@ -64,7 +67,7 @@ describe("Setup wizard (DUB-21)", () => {
     expect(screen.queryByLabelText("Relay server")).toBeNull();
     fireEvent.click(btn("Finish"));
     await screen.findByRole("heading", { name: "Projects" });
-    expect(d.profile.saved).toEqual([{ name: "Jakub", relayUrl: "", webUrl: "", theme: "dark" }]);
+    expect(d.profile.saved).toEqual([{ name: "Jakub", relayUrl: "", webUrl: "", theme: "dark", colours: { light: {}, dark: {} } }]);
   });
 
   it("AC4: Lines recognition offers the models to download; the download goes on after Finish", async () => {
@@ -94,12 +97,11 @@ describe("Setup wizard (DUB-21)", () => {
     expect(d.speech.stopped).toBe(0);
   });
 
-  it("AC5: Settings ends with Setup; Run setup again opens the wizard filled in; Cancel changes nothing", async () => {
+  it("AC5: Settings' sections end with it; Run setup again opens the wizard filled in; Cancel changes nothing", async () => {
     const { d, platform } = full(JAKUB);
     render(<App platform={platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    const groups = (await screen.findAllByRole("heading", { level: 2 })).map((h) => h.textContent);
-    expect(groups.at(-1)).toBe("Setup");
+    expect((await sections()).at(-1)).toBe("Run setup again");
     fireEvent.click(btn("Run setup again"));
     expect(((await screen.findByLabelText("Name")) as HTMLInputElement).value).toBe("Jakub");
     expect(screen.getByRole("button", { name: "Skip" })).toBeTruthy();
@@ -111,17 +113,17 @@ describe("Setup wizard (DUB-21)", () => {
     for (let i = 0; i < 4; i++) fireEvent.click(btn("Next"));
     fireEvent.click(btn("Finish"));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
-    expect(d.profile.saved).toEqual([{ name: "Kuba", relayUrl: JAKUB.relayUrl, webUrl: JAKUB.webUrl, theme: JAKUB.theme }]);
+    expect(d.profile.saved).toEqual([{ name: "Kuba", relayUrl: JAKUB.relayUrl, webUrl: JAKUB.webUrl, theme: JAKUB.theme, colours: JAKUB.colours }]);
   });
 
   it("AC6: every Settings group has a wizard step, in the same order", async () => {
     const { platform } = full(JAKUB);
     const { unmount } = render(<App platform={platform} />);
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    const groups = (await screen.findAllByRole("heading", { level: 2 })).map((h) => h.textContent).filter((t) => t !== "Setup" && t !== "Connection");
+    const groups = (await sections()).filter((t) => t !== "Run setup again");
     unmount();
     render(<App platform={full().platform} />);
-    await screen.findByRole("heading", { level: 1, name: "Set up Let's dub it!" });
+    await screen.findByRole("heading", { level: 1, name: "Set up Let’s dub it!" });
     expect(steps()).toEqual(groups);
   });
 
@@ -137,14 +139,13 @@ describe("Setup wizard (DUB-21)", () => {
 
   // Jakub, 21 Dec 19:48: "missing library folder in wizard". AC6 only compares the groups, so it missed a field.
   it("AC8: the Storage step has the same fields as Settings' Storage, Library folder included", async () => {
-    const labels = (root: Element) => [...root.querySelectorAll(".ilb")].map((l) => l.textContent);
+    const labels = (root: Element) => [...root.querySelectorAll(".set-name")].map((l) => l.textContent);
     const { unmount } = render(<App platform={{ ...full(JAKUB).platform, videos: new FakeVideos() }} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    const inSettings = labels(await screen.findByRole("region", { name: "Storage" }));
+    const inSettings = labels(await openSettings("Storage"));
     unmount();
     render(<App platform={{ ...full().platform, videos: new FakeVideos() }} />);
     await toStorage();
-    expect(labels(document.querySelector(".split-fields")!)).toEqual(inSettings);
+    expect(labels(document.querySelector(".setup-step")!)).toEqual(inSettings);
     expect(inSettings).toEqual(["Projects folder", "Library folder"]);
   });
 
@@ -156,7 +157,7 @@ describe("Setup wizard (DUB-21)", () => {
     render(<App platform={{ ...platform, videos }} />);
     await toStorage();
     await screen.findByText(was);
-    fireEvent.click(within(screen.getByText("Library folder").parentElement!).getByRole("button", { name: "Change" }));
+    fireEvent.click(btn("Change Library folder"));
     expect(await screen.findByText("E:\\Dubs")).toBeTruthy();
     expect(screen.getByText("Library folder changed")).toBeTruthy();
     expect(d.picker.folderAsks).toEqual([{ title: "Library folder", start: was }]);
