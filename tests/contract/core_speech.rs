@@ -193,7 +193,8 @@ fn it_needs_the_model_and_the_playback_copy_and_a_stop_leaves_the_project_unfini
 /// apart into as many as there seem to be, then joined by their prints into as many as the host said.
 #[test]
 fn the_number_of_characters_the_host_gives_groups_the_voices_by_their_prints() {
-    struct Three;
+    #[derive(Default)]
+    struct Three(std::cell::RefCell<Vec<u64>>);
     impl SpeechToText for Three {
         fn words(&self, _: &Path, _: Option<&str>, _: Progress) -> io::Result<Vec<Word>> {
             Ok([(1000, "One."), (3000, "Two."), (5000, "Three.")].map(|(at, text)| Word { start_ms: at, end_ms: at + 900, text: text.into() }).into())
@@ -205,7 +206,20 @@ fn the_number_of_characters_the_host_gives_groups_the_voices_by_their_prints() {
         }
         // The third sounds more like the first than the second, but not enough to be joined without being told.
         fn print(&self, _: &Path, spans: &[(u64, u64)]) -> io::Result<Vec<f32>> {
-            Ok(match spans[0].0 { 0 => vec![0.0, 0.0, 1.0], 1000 => vec![1.0, 0.0, 0.0], 3000 => vec![0.0, 1.0, 0.0], _ => vec![0.4, 0.1, 0.9] })
+            Ok(self.of(spans[0].0))
+        }
+        // A turn's print is slow to make, so it's made once however many steps go by it (DUB-77).
+        fn prints(&self, _: &Path, turns: &[Turn]) -> io::Result<Vec<Option<Vec<f32>>>> {
+            for t in turns {
+                assert!(!self.0.borrow().contains(&t.start_ms), "a second print of the turn at {}", t.start_ms);
+                self.0.borrow_mut().push(t.start_ms);
+            }
+            Ok(turns.iter().map(|t| Some(self.of(t.start_ms))).collect())
+        }
+    }
+    impl Three {
+        fn of(&self, at: u64) -> Vec<f32> {
+            match at { 0 => vec![0.0, 0.0, 1.0], 1000 => vec![1.0, 0.0, 0.0], 3000 => vec![0.0, 1.0, 0.0], _ => vec![0.4, 0.1, 0.9] }
         }
     }
     let said_by = |characters: Option<u32>| {
@@ -214,7 +228,7 @@ fn the_number_of_characters_the_host_gives_groups_the_voices_by_their_prints() {
         with_model(&models);
         let disk = Disk::new(&dir);
         let hints = Hints { characters, ..Hints::default() };
-        find_and_save(&disk, &Ffmpeg::default(), &Three, &Three, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
+        find_and_save(&disk, &Ffmpeg::default(), &Three::default(), &Three::default(), &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
         let s = disk.script.borrow().clone().unwrap();
         let who = |l: &Line| format!("v{}", 1 + s.characters.iter().position(|c| Some(c.id) == l.character).unwrap());
         (s.characters.len(), s.lines.iter().map(|l| (who(l), l.text.clone())).collect::<Vec<_>>())

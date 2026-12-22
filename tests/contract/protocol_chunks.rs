@@ -19,7 +19,7 @@ fn rebuild(chunks: Vec<Chunk>) -> Result<Vec<u8>, AssembleError> {
 fn any_size_round_trips_in_any_order() {
     for len in [0, 1, CHUNK_SIZE - 1, CHUNK_SIZE, CHUNK_SIZE + 1, 3 * CHUNK_SIZE, 1_000_003] {
         let data = file(len);
-        let mut chunks = split(42, &data);
+        let mut chunks = split(42, data.clone());
         assert!(chunks.iter().all(|c| c.data.len() <= CHUNK_SIZE), "len {len}");
         assert_eq!(chunks.len(), len.div_ceil(CHUNK_SIZE).max(1), "len {len}");
         chunks.reverse();
@@ -30,7 +30,7 @@ fn any_size_round_trips_in_any_order() {
 #[test]
 fn every_chunk_carries_the_file_details() {
     let data = file(2 * CHUNK_SIZE + 5);
-    let chunks = split(7, &data);
+    let chunks = split(7, data.clone());
     for (i, c) in chunks.iter().enumerate() {
         assert_eq!((c.file_id, c.index, c.count, c.total_size), (7, i as u32, 3, data.len() as u64));
         assert_eq!(c.sha256, sha256(&data));
@@ -38,34 +38,34 @@ fn every_chunk_carries_the_file_details() {
 }
 
 #[test]
-fn missing_pieces_are_listed() {
-    let chunks = split(1, &file(5 * CHUNK_SIZE));
+fn missing_pieces_are_counted() {
+    let chunks = split(1, file(5 * CHUNK_SIZE));
     let mut asm = Assembler::new(&chunks[0]);
     for c in chunks.into_iter().filter(|c| c.index != 1 && c.index != 3) {
         asm.add(c).unwrap();
     }
-    assert_eq!(asm.missing(), vec![1, 3]);
+    assert_eq!((asm.have(), asm.complete()), ((3, 5), false));
     assert_eq!(asm.finish(), Err(AssembleError::Incomplete));
 }
 
 #[test]
 fn changed_data_fails_the_checksum() {
-    let mut chunks = split(1, &file(CHUNK_SIZE + 10));
+    let mut chunks = split(1, file(CHUNK_SIZE + 10));
     chunks[1].data[3] ^= 0xFF;
     assert_eq!(rebuild(chunks), Err(AssembleError::Checksum));
 }
 
 #[test]
 fn a_chunk_from_another_file_is_refused() {
-    let a = split(1, &file(10));
-    let b = split(2, &file(10));
+    let a = split(1, file(10));
+    let b = split(2, file(10));
     let mut asm = Assembler::new(&a[0]);
     assert_eq!(asm.add(b[0].clone()), Err(AssembleError::WrongFile));
 }
 
 #[test]
 fn a_duplicate_chunk_is_harmless() {
-    let chunks = split(1, &file(CHUNK_SIZE + 1));
+    let chunks = split(1, file(CHUNK_SIZE + 1));
     let mut asm = Assembler::new(&chunks[0]);
     asm.add(chunks[0].clone()).unwrap();
     asm.add(chunks[0].clone()).unwrap();
@@ -75,7 +75,7 @@ fn a_duplicate_chunk_is_harmless() {
 
 #[test]
 fn chunk_payloads_round_trip() {
-    for c in split(9, &file(CHUNK_SIZE + 3)) {
+    for c in split(9, file(CHUNK_SIZE + 3)) {
         let p = Payload::Chunk(c);
         assert_eq!(Payload::decode(&p.encode()), Ok(p.clone()));
     }
@@ -86,14 +86,14 @@ fn chunk_payloads_round_trip() {
 #[test]
 fn a_chunk_payload_fits_in_one_frame() {
     use letsdubit_protocol::{ClientFrame, Route};
-    let c = split(9, &file(CHUNK_SIZE)).remove(0);
+    let c = split(9, file(CHUNK_SIZE)).remove(0);
     let frame = ClientFrame::Send { to: Route::AllPlayers, payload: Payload::Chunk(c).encode() };
     assert!(ClientFrame::decode(&frame.encode()).is_ok());
 }
 
 #[test]
 fn a_piece_with_an_inconsistent_count_is_refused() {
-    let mut c = split(1, &file(10)).remove(0);
+    let mut c = split(1, file(10)).remove(0);
     c.count = u32::MAX;
     let mut asm = Assembler::new(&c);
     assert_eq!(asm.add(c), Err(AssembleError::BadPiece));

@@ -4,6 +4,7 @@
 use crate::ort::Session;
 use letsdubit_core::ports::Separator;
 use letsdubit_core::wav::{encode_mono16, read_mono16, read_pcm16, write_pcm16};
+use std::cell::OnceCell;
 use std::ffi::{c_char, c_void, CString};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -59,12 +60,14 @@ const RATE: u32 = 16_000;
 pub struct Separation {
     uvr: PathBuf,
     speakers: PathBuf,
+    /// The two-speaker model (232 MB), loaded for the first overlap and kept for the rest.
+    loaded: OnceCell<Session>,
 }
 
 impl Separation {
     /// `uvr` is a UVR MDX-Net model; `speakers` is `mossformer2_ss_16k.onnx` (tools/export-mossformer2.py).
     pub fn new(uvr: impl Into<PathBuf>, speakers: impl Into<PathBuf>) -> Self {
-        Self { uvr: uvr.into(), speakers: speakers.into() }
+        Self { uvr: uvr.into(), speakers: speakers.into(), loaded: OnceCell::new() }
     }
 }
 
@@ -171,7 +174,13 @@ impl Separator for Separation {
         if rate != RATE {
             return Err(io::Error::new(io::ErrorKind::InvalidData, format!("the sound is {rate} Hz, not {RATE}")));
         }
-        let session = Session::load(&self.speakers, "mix", "speakers", threads())?;
+        let session = match self.loaded.get() {
+            Some(s) => s,
+            None => {
+                let s = Session::load(&self.speakers, "mix", "speakers", threads())?;
+                self.loaded.get_or_init(|| s)
+            }
+        };
         let [first, second] = join(&mix, |window| session.run(window, &[1, WINDOW as i64], 2 * WINDOW))?;
         std::fs::write(a, encode_mono16(&first, RATE))?;
         std::fs::write(b, encode_mono16(&second, RATE))

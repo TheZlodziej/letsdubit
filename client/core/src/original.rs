@@ -2,6 +2,7 @@
 //! project, and which of two voices split out of an overlap is whose. The model work is `ports::Separator`.
 
 use crate::clip::{first_ms, joined};
+use crate::fir::{band_pass, Fir};
 use crate::id::Id;
 use crate::ports::{Media, ProjectStore, Separator, Speakers};
 use crate::script::{Line, Script};
@@ -114,7 +115,7 @@ pub fn reclaim(store: &impl ProjectStore, media: &impl Media, id: &str, script: 
     let at = |ms: u64| ((ms * rate as u64 / 1000) as usize).min(frames);
     let fade = (FADE_MS * rate as u64 / 1000) as usize;
     let mut moved = false;
-    let filter = band_pass(rate, 255, RECLAIM_BAND);
+    let filter = Fir::new(&band_pass(rate, 255, RECLAIM_BAND));
     for l in &script.lines {
         let (a, b) = span(l, speech);
         let (a, b) = (at(a), at(b));
@@ -257,20 +258,8 @@ pub struct OriginalTake {
 }
 
 /// How loud `from..to` of the sound is in `filter`'s range, its channels taken together.
-fn speech_loud(sound: &[Vec<f32>], from: usize, to: usize, filter: &[f32]) -> f32 {
-    let half = filter.len() / 2;
-    let mut sum = 0.0f32;
-    let mut n = 0usize;
-    for channel in sound {
-        for k in from..to {
-            let (lo, hi) = (k.saturating_sub(half), (k + half + 1).min(channel.len()));
-            let f = &filter[half + lo - k..half + hi - k];
-            let y = dot8(&channel[lo..hi], f);
-            sum += y * y;
-            n += 1;
-        }
-    }
-    if n == 0 { 0.0 } else { (sum / n as f32).sqrt() }
+fn speech_loud(sound: &[Vec<f32>], from: usize, to: usize, filter: &Fir) -> f32 {
+    loud(&sound.iter().flat_map(|channel| filter.run(channel, from, to)).collect::<Vec<_>>())
 }
 
 fn loud(samples: &[f32]) -> f32 {
@@ -627,53 +616,22 @@ pub const SPEECH_BAND: (f32, f32) = (120.0, 10_000.0);
 /// The duck fades in and out over this long.
 const DUCK_FADE_MS: u64 = 50;
 
-/// A linear-phase band-pass (windowed sinc, Hann), odd length: applied centred it shifts nothing in time, so taking
-/// it away leaves the rest of the sound exactly as it was.
-fn band_pass(rate: u32, taps: usize, band: (f32, f32)) -> Vec<f32> {
-    let half = (taps / 2) as isize;
-    let (lo, hi) = (band.0 / rate as f32, (band.1 / rate as f32).min(0.5));
-    let sinc = |f: f32, n: isize| if n == 0 { 2.0 * f } else { (2.0 * std::f32::consts::PI * f * n as f32).sin() / (std::f32::consts::PI * n as f32) };
-    (-half..=half)
-        .map(|n| {
-            let w = 0.5 - 0.5 * (2.0 * std::f32::consts::PI * (n + half) as f32 / (taps - 1) as f32).cos();
-            (sinc(hi, n) - sinc(lo, n)) * w
-        })
-        .collect()
-}
-
-/// a · b, in eight running sums so it's done eight at a time.
-fn dot8(a: &[f32], b: &[f32]) -> f32 {
-    let mut sums = [0.0f32; 8];
-    let (ca, cb) = (a.chunks_exact(8), b.chunks_exact(8));
-    let tail: f32 = ca.remainder().iter().zip(cb.remainder()).map(|(x, y)| x * y).sum();
-    for (x, y) in ca.zip(cb) {
-        for k in 0..8 {
-            sums[k] += x[k] * y[k];
-        }
-    }
-    sums.iter().sum::<f32>() + tail
-}
-
 /// Turns `band` (Hz) of `sound` down `db` over each span (ms), fading over `DUCK_FADE_MS`; the rest is untouched.
 pub fn duck_speech(sound: &mut [Vec<f32>], rate: u32, spans: &[(u64, u64)], band: (f32, f32), db: f32) {
-    let filter = band_pass(rate, 1023, band);
-    let half = filter.len() / 2;
+    let filter = Fir::new(&band_pass(rate, 1023, band));
     let cut = 1.0 - 10f32.powf(-db / 20.0);
+    // Fades that would meet become one span, so nothing is turned down twice or jumps between them.
+    let spans = joined(spans.iter().map(|&(from, to)| (from.saturating_sub(DUCK_FADE_MS), to + DUCK_FADE_MS)).collect());
     for channel in sound.iter_mut() {
         let frames = channel.len();
         let at = |ms: u64| ((ms * rate as u64 / 1000) as usize).min(frames);
         let fade = (DUCK_FADE_MS * rate as u64 / 1000) as usize;
-        // Silence each side, so the filter needs no edge checks.
-        let mut source = vec![0.0f32; half];
-        source.extend_from_slice(channel);
-        source.resize(frames + 2 * half, 0.0);
-        for &(from, to) in spans {
-            let (start, end) = (at(from.saturating_sub(DUCK_FADE_MS)), at(to + DUCK_FADE_MS));
-            let len = end.saturating_sub(start);
-            for k in 0..len {
-                let i = start + k;
-                let band = dot8(&source[i..i + filter.len()], &filter);
-                channel[i] = source[i + half] - band * cut * ramp(k, len, fade.min(len / 2));
+        for &(from, to) in &spans {
+            let start = at(from);
+            let bands = filter.run(channel, start, at(to));
+            let len = bands.len();
+            for (k, band) in bands.into_iter().enumerate() {
+                channel[start + k] -= band * cut * ramp(k, len, fade.min(len / 2));
             }
         }
     }
@@ -685,7 +643,7 @@ pub fn duck_speech(sound: &mut [Vec<f32>], rate: u32, spans: &[(u64, u64)], band
 pub fn ducked_background(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(&Id) -> bool, out: &Path) -> io::Result<()> {
     let (mut background, rate) = read_pcm16(&store.cache_path(id, BACKGROUND_FILE))?;
     let spans: Vec<(u64, u64)> = script.lines.iter().filter(|l| !stays(&l.id)).map(|l| (l.start_ms, l.end_ms)).collect();
-    duck_speech(&mut background, rate, &joined(spans), SPEECH_BAND, SPEECH_DUCK_DB);
+    duck_speech(&mut background, rate, &spans, SPEECH_BAND, SPEECH_DUCK_DB);
     write_pcm16(out, &background, rate)
 }
 
@@ -703,8 +661,8 @@ pub fn without(store: &impl ProjectStore, id: &str, script: &Script, character: 
     let (mut mixed, rate) = made?;
     let (mut background, background_rate) = read_pcm16(&store.cache_path(id, BACKGROUND_FILE))?;
     // What the split left of their voice in the music isn't heard either.
-    let spans = script.lines.iter().filter(|l| theirs(&l.id)).map(|l| (l.start_ms, l.end_ms)).collect();
-    duck_speech(&mut background, background_rate, &joined(spans), SPEECH_BAND, RECORD_DUCK_DB);
+    let spans = script.lines.iter().filter(|l| theirs(&l.id)).map(|l| (l.start_ms, l.end_ms)).collect::<Vec<_>>();
+    duck_speech(&mut background, background_rate, &spans, SPEECH_BAND, RECORD_DUCK_DB);
     if background_rate != rate {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "the background isn't at the voices' rate"));
     }

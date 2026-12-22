@@ -184,7 +184,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
         self.next_file += 1;
         let msg = GameMessage::Take { line, start_ms, file_id, tries, normalize };
         let mut fx = vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Message(self.codec.encode(&msg)).encode() })];
-        fx.extend(letsdubit_protocol::chunk::split(file_id, &wav).into_iter().map(|c| Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Chunk(c).encode() })));
+        fx.extend(letsdubit_protocol::chunk::split(file_id, wav).into_iter().map(|c| Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Chunk(c).encode() })));
         fx
     }
 
@@ -221,15 +221,14 @@ impl<C: Codec + Clone> PlayerSession<C> {
         if a.add(c).is_err() {
             return;
         }
-        let missing = a.missing();
-        let (count, missing) = (missing.len() as u32 + a.have(), missing.len() as u32);
+        let (have, count) = a.have();
         if let Some(r) = self.result.as_mut().filter(|r| r.0 == id) {
-            *r = (id, count - missing, count);
+            *r = (id, have, count);
         }
         if let Some((o, _)) = self.offer.as_mut().filter(|(_, f)| *f == Some(id)) {
-            o.getting = Some((count - missing, count));
+            o.getting = Some((have, count));
         }
-        if missing > 0 {
+        if have < count {
             return;
         }
         match self.incoming.remove(&id).expect("just found") {
