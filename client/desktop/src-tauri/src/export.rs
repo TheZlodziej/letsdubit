@@ -65,14 +65,11 @@ pub struct Options {
     original: bool,
     duck_db: f32,
     /// Silent under the takes (Jakub, 17 Dec 12:58).
-    #[serde(default)]
     mute_original: bool,
     /// The characters left out of the dubbed video, by id (DUB-56).
-    #[serde(default)]
     muted: Vec<String>,
     folder: String,
     /// The last export's folder, which this one replaces (Jakub, 17 Dec 22:14).
-    #[serde(default)]
     replace: Option<String>,
 }
 
