@@ -67,6 +67,8 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
 
 - The browser link in the lobby and both addresses on Local server are fields with Copy, in place of the Copy buttons.
 
+- Questions that list people put them on one line with commas. With more than three, it shows the first three and counts
+  the rest: "Ola, Sam, Marek, … (2 more)" (Jakub, 22 Dec). Names inside a sentence follow the same limit.
 - **Esc for Finish early** on Record (Jakub, 22 Dec: "Probably should add a shortcut to that (escape or something)"). It
   opens the "Finish early?" question. While a take records or plays, Esc still only stops it.
 - Record's panels keep the regular background. The character's colour is only an accent: the current line, the subtitle,
