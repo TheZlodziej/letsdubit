@@ -10,6 +10,7 @@ import { textOn } from "../../theme/theme";
 import { Splitter } from "../editor/Splitter";
 import { clock } from "../editor/script";
 import { byCharacter, countdown, cue, firstLine, nextLine } from "./cue";
+import { drawn } from "./peaks";
 import { Select } from "../../components/Select";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 
@@ -72,7 +73,7 @@ function* fifty(w: Uint8Array, at: number, upTo = w.length): Generator<[number, 
   for (let k = 0; k < Math.min(upTo, w.length); k++) yield [at + k * 20, w[k] / 255];
 }
 
-const barHeight = (v: number) => `${2 + Math.min(1, v) * 30}px`;
+const barHeight = (v: number) => `${2 + drawn(v) * 30}px`;
 
 const offsetText = (ms: number) => `${ms < 0 ? "−" : ms > 0 ? "+" : ""}${Math.abs(ms / 1000).toFixed(2)} s`;
 
@@ -89,6 +90,9 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const [tracksH, setTracksH] = useState(178);
   const [listW, setListW] = useState(300);
   const [takeWave, setTakeWave] = useState<Uint8Array | null>(null);
+  // Counts the takes saved here: a retake can start at the very same time as the take before it (always, for a line at
+  // the video's start), so nothing else tells the two apart (Jakub, 22 Dec: "it only updates it when I change the screen").
+  const [saves, setSaves] = useState(0);
   // A player's Original: the loudness of the line's clip, from where the clip starts (Jakub, 17 Dec 23:54).
   const [clipLoud, setClipLoud] = useState<{ line: string; at: number; w: Uint8Array } | null>(null);
   const [stored, setAll] = useState<LineTake[]>([]);
@@ -207,7 +211,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     let live = true;
     takes.audioUrl(project.id, picked).then((u) => live && setTakeUrl(u), () => {});
     return () => { live = false; };
-  }, [project.id, takes, picked, mine?.startMs, mine?.state, mine?.normalized]);
+  }, [project.id, takes, picked, mine?.startMs, mine?.state, mine?.normalized, saves]);
   // Its loudness, for the take's waveform (DUB-26).
   useEffect(() => {
     setTakeWave(null);
@@ -215,7 +219,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     let live = true;
     takes.waveform(project.id, picked).then((w) => live && setTakeWave(w), () => {});
     return () => { live = false; };
-  }, [project.id, takes, picked, mine?.startMs, mine?.state, mine?.normalized]);
+  }, [project.id, takes, picked, mine?.startMs, mine?.state, mine?.normalized, saves]);
 
   const base = useRef(0);
   const seek = (ms: number) => { const v = player.current; if (v) v.currentTime = Math.max(0, (ms - base.current) / 1000); setNow(ms); };
@@ -257,6 +261,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
       const t = await takes.save(project.id, picked, recStart.current, rec, normalizeNext);
       delete offsets.current[picked];
       setAll(t);
+      setSaves((n) => n + 1);
     } catch (e) {
       setNote(String(e instanceof Error ? e.message : e));
     }
@@ -309,7 +314,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
         void a.play();
         takePlaying.current = true;
       }
-      under(mine?.startMs != null && t >= c.recordMs && t < c.stopMs);
+      // Before the first take too (Jakub, 22 Dec: "original voice mute slider does not work before first take").
+      under(t >= c.recordMs && t < c.stopMs);
       if (t >= c.stopMs + 500 || v.ended) { halt(); go("ready"); return; }
     }
     frame.current = requestAnimationFrame(loop);
