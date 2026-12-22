@@ -3,8 +3,14 @@ import { useEffect, useState } from "react";
 import type { CastCharacter, ClipboardPort, ClipCount, LobbyView, NameError, CastPart as Part, Project, ProjectsPort, Script, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { MakingVoices } from "../../components/MakingVoices";
-import { Notices, errorItems } from "../../components/Notices";
+import { StatusBar, errors, message } from "../../components/StatusBar";
+import { Status } from "../../components/Status";
 import { ConnectionStatus, connectionOf } from "../../components/ConnectionStatus";
+import { ColourSquare } from "../../components/Colour";
+import { CopyValue } from "../../components/CopyValue";
+import { Empty } from "../../components/Empty";
+import { CopyButton } from "../../components/Field";
+import { andPeople } from "../../components/peopleList";
 import { sharedUrl, webAppLink, webAppUrl } from "../local-server/address";
 import { Select } from "../../components/Select";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -74,100 +80,99 @@ function useCast(projects: ProjectsPort | undefined, id: string | null): Script 
   return script;
 }
 
-/** "Ola", "Ola and Sam", "Ola, Sam and Marek". */
-const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]);
-
-// A grey device icon by the name, then the dot (Jakub, 17 Dec 20:24: like the Server panel's Connected list).
-const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) auto 8px" };
-const HOST_PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) auto 16px 30px" };
-const CAST_COLS = { gridTemplateColumns: "36px 56px minmax(0, 1.4fr) 60px minmax(0, 1.6fr) minmax(0, 1.2fr)" };
+// A grey device icon by the name, then the status (Jakub, 17 Dec 20:24: like the Server panel's Connected list).
+const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) auto 16px" };
+const OVER_PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) auto" };
+const HOST_PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) auto 16px 28px" };
+const CAST_COLS = { gridTemplateColumns: "24px 48px minmax(0, 1.2fr) 48px minmax(0, 1.6fr) 96px" };
 
 /** Someone in the People list (DUB-36: the host is marked Host). Only a list where people can be removed has room for the
- * cross; elsewhere the dot is at the right edge (Jakub, 19 Dec 22:11). */
+ * cross; elsewhere the status is at the right edge (Jakub, 19 Dec 22:11). */
 export function PersonRow({ name, device, connected, host, removable, onRemove }:
-  { name: string; device: string; connected: boolean; host?: boolean; removable?: boolean; onRemove?: () => void }) {
+  { name: string; device: string;
+    /** Not given once the party ended: there is no connection to show. */
+    connected?: boolean; host?: boolean; removable?: boolean; onRemove?: () => void }) {
   return (
-    <div className="person" style={removable ? HOST_PEOPLE_COLS : PEOPLE_COLS}>
+    <div className="person" style={removable ? HOST_PEOPLE_COLS : connected === undefined ? OVER_PEOPLE_COLS : PEOPLE_COLS}>
       <span className="srv-name">
         <DeviceIcon device={device} />
-        <span style={{ fontWeight: 500, color: connected ? "var(--text)" : "var(--muted)" }}>{name}</span>
+        <span className="b cut" style={connected ? undefined : { color: "var(--muted)" }}>{name}</span>
       </span>
       <span className="lbl">{host ? "Host" : ""}</span>
-      <span className="person-dot c-mid" style={connected ? { background: "var(--ok)" } : { border: "1.5px solid var(--muted)" }}
-        title={connected ? "Connected" : "Disconnected"} />
+      {connected !== undefined && <Status is={connected ? "connected" : "disconnected"} iconOnly />}
       {removable && (onRemove
         ? <button type="button" className="tp" aria-label={`Remove ${name}`} title={`Remove ${name} from the party`}
-            onClick={onRemove} style={{ width: 26, height: 26 }}><Icon name="close" size={14} /></button>
+            onClick={onRemove}><Icon name="person-remove" /></button>
         : <span />)}
     </div>
   );
 }
 
-/** Clips sent to a character's player (DUB-10): how far, a check mark, or a cross with Try again (Jakub, 19 Dec 21:15). */
+/** Clips sent to a character's player (DUB-10): how far, a check mark, or an error with Try again (Jakub, 19 Dec 21:15). */
 function ClipsSent({ name, clips, onRetry }: { name: string; clips: ClipCount; onRetry: () => void }) {
   const { sent, failed, total } = clips;
   if (failed) {
     return (
       <>
-        <span role="img" aria-label={failed === 1 ? "1 clip failed" : `${failed} clips failed`} title={failed === 1 ? "1 clip failed" : `${failed} clips failed`} style={{ color: "var(--rec-text)" }}><Icon name="close" size={14} /></span>
-        <button type="button" className="tp" aria-label={`Try again ${name}`} title="Try again" onClick={onRetry} style={{ width: 26, height: 26 }}><Icon name="redo" size={14} /></button>
+        <Status is="failed" text={failed === 1 ? "1 clip failed" : `${failed} clips failed`} iconOnly />
+        <button type="button" className="tp" aria-label={`Try again ${name}`} title="Try again" onClick={onRetry}><Icon name="retry" /></button>
       </>
     );
   }
-  if (sent >= total) return <span role="img" aria-label="All clips sent" title="All clips sent" style={{ color: "var(--ok)" }}><Icon name="check" size={14} /></span>;
-  return <span className="mono" title={`${sent} of ${total} clips sent`}>{Math.floor((sent * 100) / total)}%</span>;
+  if (sent >= total) return <Status is="sent" iconOnly />;
+  return <span className="mono" title={`${sent} of ${total} clips sent`}><Status is="sending" text={`${Math.floor((sent * 100) / total)}%`} /></span>;
 }
 
 /** The top of the Party panel (DUB-36): the code or the address, how to share it, and the way out. */
-function TopBlock({ view, mode, server, clipboard, onClose, onCopied }: Props & { onCopied: (said: string) => void }) {
+function TopBlock({ view, mode, server, clipboard, onClose, onCopied }: Props & { onCopied: (said: string, problem?: boolean) => void }) {
   const copy = async (text: string, said: string) => {
     try {
       await clipboard.write(text);
       onCopied(said);
     } catch {
-      onCopied("Couldn't copy. Select it and copy it yourself.");
+      onCopied("Couldn't copy. Select it and copy it yourself.", true);
     }
   };
   if (mode === "solo") {
     return (
-      <div className="party-top">
-        <div className="party-top-row">
-          <span style={{ fontWeight: 500 }}>Singleplayer</span>
-          <button type="button" className="btn" onClick={onClose}>Change mode</button>
-        </div>
+      <div className="row">
+        <Icon name="person" size={20} /><span className="b grow">Singleplayer</span>
+        <button type="button" className="btn" onClick={onClose}>Change mode</button>
       </div>
     );
   }
   // The web app's address opens in a browser and joins from the app; without the web app, the server's own.
   const address = !server ? "" : server.web ? webAppUrl(server) : sharedUrl(server);
   const local = mode === "local";
+  // With the web app on, browser players open it on this party: /j/local (DUB-31, DUB-37); online only when the app knows
+  // the web client's address (DUB-15).
+  const link = local ? (server?.web ? webAppLink(server) : null) : view.joinLink;
   return (
-    <div className="party-top">
+    <>
+      {/* Copy and the way out side by side, level with the code (Jakub, 22 Dec 18:54). */}
       <div>
         <div className="lbl">{local ? "Server address" : "Lobby code"}</div>
-        <div className="party-top-row">
+        <div className="row party-row">
+          <span className="grow">
+            {local
+              ? <button type="button" className="party-address" aria-label={`${address}, click to copy`} title="Click to copy" onClick={() => copy(address, "Address copied")}>{address.replace(/^\w+:\/\//, "")}</button>
+              : view.code
+                ? <button type="button" id="code" className="party-code" aria-label={`${view.code}, click to copy`} title="Click to copy" onClick={() => copy(view.code!, "Code copied")}>{view.code}</button>
+                : <span className="party-wait">Getting a code…</span>}
+          </span>
           {local
-            ? <button type="button" className="party-address" aria-label={`${address}, click to copy`} title="Click to copy" onClick={() => copy(address, "Address copied")}>{address}</button>
-            : view.code
-              ? <button type="button" id="code" className="party-code" aria-label={`${view.code}, click to copy`} title="Click to copy" onClick={() => copy(view.code!, "Code copied")}>{view.code}</button>
-              : <div className="lbl" style={{ lineHeight: "36px" }}>Getting a code…</div>}
-          <button type="button" className="tp" aria-label="Close lobby" title="Close lobby" onClick={onClose}><Icon name="close" size={16} /></button>
+            ? <CopyButton className="btn sq" label="address" text={address} clipboard={clipboard} note={onCopied} said="Address copied" />
+            : view.code && <CopyButton className="btn sq" label="code" text={view.code} clipboard={clipboard} note={onCopied} said="Code copied" />}
+          <button type="button" className="btn sq" aria-label="Close lobby" title="Close lobby" onClick={onClose}><Icon name="leave" /></button>
         </div>
       </div>
-      <div className="party-actions">
-        {local
-          ? <>
-              <button type="button" className="btn" onClick={() => copy(address, "Address copied")}><Icon name="copy" size={14} />Copy address</button>
-              {/* With the web app on, browser players open it on this party: /j/local (DUB-31, DUB-37). */}
-              {server?.web && <button type="button" className="btn" title="A link for players joining from a browser" onClick={() => copy(webAppLink(server), "Link copied")}><Icon name="link" size={14} />Copy browser link</button>}
-            </>
-          : <>
-              <button type="button" className="btn" aria-label="Copy lobby code" disabled={!view.code} onClick={() => copy(view.code!, "Code copied")}><Icon name="copy" size={14} />Copy code</button>
-              {/* Only when the app knows the web client's address (DUB-15). */}
-              {view.joinLink && <button type="button" className="btn" title="A link for players joining from a browser" onClick={() => copy(view.joinLink!, "Link copied")}><Icon name="link" size={14} />Copy browser link</button>}
-            </>}
-      </div>
-    </div>
+      {link && (
+        <div title="A link for players joining from a browser">
+          <span className="ilb">Browser link</span>
+          <CopyValue label="Browser link" copyLabel="browser link" text={link} clipboard={clipboard} note={onCopied} said="Link copied" />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -197,20 +202,21 @@ export function LobbyScreen(props: Props) {
   const clipsIn = !!cast && cast.characters.every((c) => { const x = view.cast?.find((y) => y.id === c.id); return x?.part.kind !== "player" || !x.clips || x.clips.sent >= x.clips.total; });
   // The next game waits for players still in the last one (DUB-49).
   const away = view.players.filter((p) => p.connected && p.inLobby === false).map((p) => p.name);
-  const waiting = !solo && away.length ? `Waiting for ${listed(away)} to go back to the lobby` : "";
+  const waiting = !solo && away.length ? `Waiting for ${andPeople(away)} to go back to the lobby` : "";
   const why = !picked ? "Pick a project first" : !cast ? "" : !cast.lines.length ? "Find or add lines first"
     : solo ? undefined : !clipsIn ? "Waiting for clips to reach the players" : waiting || undefined;
   // Players with no character (Jakub, 19 Dec 20:12); you too when nobody plays anyone.
   const parts = cast?.characters.map((c) => partOf(c.id)) ?? [];
   const idle = view.players.map((p) => p.name).filter((n) => !parts.some((p) => p.kind === "player" && p.name === n));
   if (parts.every((p) => p.kind === "original")) idle.unshift("You");
-  const idleText = `${listed(idle)} ${idle.length > 1 || idle[0] === "You" ? "have" : "has"} no character`;
-  const missing = !picked ? "✕ No project picked" : !cast ? "" : !cast.characters.length ? "✕ No characters" : !cast.lines.length ? "✕ No lines" : "";
+  const idleText = `${andPeople(idle)} ${idle.length > 1 || idle[0] === "You" ? "have" : "has"} no character`;
+  const missing = !picked ? "No project picked" : !cast ? "" : !cast.characters.length ? "No characters" : !cast.lines.length ? "No lines" : "";
   const [asking, setAsking] = useState(false);
   const startOk = why === undefined && (solo ? !!props.onDubAlone : !!props.onStartRecording);
   // "Code copied" and the like go in the status bar for a few seconds.
   const [copied, setCopied] = useState("");
-  const copyFailed = copied.startsWith("Couldn't");
+  const [copyFailed, setCopyFailed] = useState(false);
+  const said = (text: string, problem = false) => { setCopied(text); setCopyFailed(problem); };
   const [nameMsg, setNameMsg] = useState("");
   useEffect(() => {
     if (!copied) return;
@@ -221,74 +227,67 @@ export function LobbyScreen(props: Props) {
   return (
     <>
       <MakingVoices projects={props.projects} id={picked?.id} />
-      <div className="lobby">
-        <main className="lobby-main">
-          <div className="phd"><span>Cast</span></div>
-          <div className="toolbar">
-            <label className="lbl" htmlFor="proj" style={{ paddingLeft: 4 }}>Project</label>
+      <div className="panes">
+        <main className="card lobby-main" aria-label="Cast">
+          <div className="cast-top tight">
+            <h2 className="h2 grow">Cast</h2>
+            <label htmlFor="proj">Project</label>
             {ready && ready.length > 0
-              ? <Select id="proj" style={{ width: 260 }} value={picked?.id ?? ""} placeholder="Pick a project" onChange={(v) => onProject?.(v)}
+              ? <Select id="proj" style={{ width: 320 }} value={picked?.id ?? ""} placeholder="Pick a project" onChange={(v) => onProject?.(v)}
                   options={ready.map((p) => ({ value: p.id, label: p.name }))} />
-              : <Select id="proj" style={{ width: 260 }} value="" placeholder="No projects yet" options={[]} onChange={() => {}} disabled />}
+              : <Select id="proj" style={{ width: 320 }} value="" placeholder="No projects yet" options={[]} onChange={() => {}} disabled />}
           </div>
           <div className="th" style={CAST_COLS}><span className="c-num">#</span><span className="c-mid">Colour</span><span>Character</span><span className="c-num">Lines</span><span>Played by</span><span className="c-mid">{solo ? "" : "Clips sent"}</span></div>
           {!picked
-            ? <div className="empty"><span>Pick a project to see its characters here.</span></div>
+            ? <Empty>Pick a project to see its characters here.</Empty>
             : cast && cast.characters.length === 0
-              ? <div className="empty"><span>{picked.name} has no characters. Add them in the line editor (Projects, then Edit).</span></div>
+              ? <Empty>{picked.name} has no characters. Add them in the line editor (Projects, then Edit).</Empty>
               : cast?.characters.map((c, i) => (
-                  <div key={c.id} className="person" style={CAST_COLS} data-character={c.name}>
+                  <div key={c.id} className="tr" style={CAST_COLS} data-character={c.name}>
                     <span className="lbl mono c-num">{i + 1}</span>
-                    <span className="c-mid" style={{ width: 14, height: 14, background: c.colour }} aria-label={`Colour ${c.colour}`} />
-                    <span style={{ fontWeight: 500, color: "var(--text)" }}>{c.name}</span>
+                    <span className="c-mid"><ColourSquare colour={c.colour} /></span>
+                    <span className="b cut">{c.name}</span>
                     <span className="mono c-num">{cast.lines.filter((l) => l.character === c.id).length}</span>
                     {choosing
                       ? <Select label={`${c.name} played by`} value={partValue(partOf(c.id))} onChange={(v) => props.onAssign!(c.id, valuePart(v))}
                           options={[{ value: "host", label: `${name} (you)` },
                             ...view.players.map((p) => ({ value: `player:${p.name}`, label: p.name })), { value: "original", label: "Keep original voice" }]} />
-                      : <span className="lbl">{solo ? "You" : "Original voice"}</span>}
-                    <span className="lbl c-mid clips-sent">{clipsSent(c.id, c.name)}</span>
+                      : <span>{solo ? "You" : "Original voice"}</span>}
+                    <span className="c-mid clips-sent tight">{clipsSent(c.id, c.name)}</span>
                   </div>
                 ))}
         </main>
-        <aside className="lobby-side" aria-label="Party">
+        <aside className="card lobby-side" aria-label="Party">
           <div className="phd">
-            <span>Party</span>
+            <h2>Party</h2>
             {/* Only through a relay (Jakub, 17 Dec 21:26). */}
             {mode === "online" && <ConnectionStatus connection={connectionOf(view)} />}
           </div>
-          <TopBlock {...props} onCopied={setCopied} />
           <div className="party-me">
+            <TopBlock {...props} onCopied={said} />
             <NameField name={name} onRename={props.onRename} error={props.nameError} onError={setNameMsg} />
             {props.mic && <MicField mic={props.mic} />}
           </div>
-          <div className="phd"><span>People</span><span className="count mono">{view.players.length + 1}</span></div>
+          <div className="phd people-h"><h2>People</h2><span className="count">{view.players.length + 1}</span></div>
           <PersonRow name={`${name} (you)`} device="Desktop" connected host={!solo} removable={!solo} />
           {view.players.map((p) => (
             <PersonRow key={p.peer} name={p.name} device={p.device === "browser" ? "Browser" : "Desktop"} connected={p.connected} removable onRemove={() => onRemove(p.peer)} />
           ))}
         </aside>
       </div>
-      <footer className="footer">
-        <div role="status" className="footer-status">
-          <Notices items={[
-            ...errorItems(nameMsg, copyFailed ? copied : ""),
-            copied && !copyFailed
-              ? <span style={{ fontSize: 12, color: "var(--ok)" }}>{copied}</span>
-              : view.status === "reconnecting"
-                ? <span style={{ fontSize: 12, color: "var(--warn)" }}>Connection lost. Reconnecting…</span>
-                : (missing || parts.length > 0 && choosing) && <span style={{ fontSize: 12, color: "var(--muted)" }}>{missing}
-                    {choosing && parts.length > 0 && (idle.length
-                      ? <><span aria-hidden="true">✕ </span><span>{idleText}</span></>
-                      : <><span aria-hidden="true" style={{ color: "var(--ok)" }}>✓ </span><span>Everyone has a part</span></>)}</span>,
-            waiting && view.status !== "reconnecting" && <span style={{ fontSize: 12, color: "var(--muted)" }}>{waiting}</span>,
-          ]} />
-        </div>
+      <StatusBar messages={[
+        ...errors(nameMsg, copyFailed ? copied : ""),
+        view.status === "reconnecting" && message("back", "Connection lost. Reconnecting…"),
+        message("warn", missing),
+        choosing && parts.length > 0 && (idle.length ? message("warn", idleText) : message("ok", "Everyone has a part")),
+        view.status !== "reconnecting" && message("work", waiting),
+        !copyFailed && message("ok", copied),
+      ]}>
         <button type="button" className="btn pri" disabled={!startOk} title={why}
-          onClick={() => { if (!picked) return; if (solo) props.onDubAlone?.(picked); else if (idle.length) setAsking(true); else props.onStartRecording?.(); }}>Start recording</button>
-      </footer>
+          onClick={() => { if (!picked) return; if (solo) props.onDubAlone?.(picked); else if (idle.length) setAsking(true); else props.onStartRecording?.(); }}><Icon name="record" />Start recording</button>
+      </StatusBar>
       {asking && (
-        <ConfirmDialog title="Start recording?" yes="Start recording" no="Cancel" onNo={() => setAsking(false)} onYes={() => { setAsking(false); props.onStartRecording?.(); }}>
+        <ConfirmDialog kind="ask" title="Start recording?" yes="Start recording" no="Cancel" onNo={() => setAsking(false)} onYes={() => { setAsking(false); props.onStartRecording?.(); }}>
           {idleText}. Are you sure you want to start?
         </ConfirmDialog>
       )}

@@ -1,7 +1,9 @@
 import { useState } from "react";
 import type { PlayerView } from "../../ports";
 import { Icon } from "../../components/Icon";
-import { Notices, errorItems } from "../../components/Notices";
+import { ColourSquare } from "../../components/Colour";
+import { Empty } from "../../components/Empty";
+import { StatusBar, errors, message } from "../../components/StatusBar";
 import { ConnectionStatus, connectionOf } from "../../components/ConnectionStatus";
 import { MicField } from "./MicPanel";
 import { NameField } from "../play/NameField";
@@ -9,7 +11,7 @@ import { PersonRow } from "../lobby/LobbyScreen";
 import type { Mic } from "./useMic";
 import { RecordYourLines } from "./RecordYourLines";
 
-const CAST_COLS = { gridTemplateColumns: "36px 56px minmax(0, 1.4fr) 60px minmax(0, 1.4fr) 90px" };
+const CAST_COLS = { gridTemplateColumns: "24px 48px minmax(0, 1.4fr) 48px minmax(0, 1.4fr) 72px" };
 
 /** A connection problem, shown in the footer's status area instead of "Waiting for …". */
 export function problem(view: PlayerView): string | null {
@@ -31,14 +33,8 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
   onRecord?: () => void;
 }) {
   const [nameMsg, setNameMsg] = useState("");
-  if (view.status === "ended") {
-    return (
-      <main className="ended">
-        <strong role="alert">{view.ended === "kicked" ? "The host removed you from the party." : "The party ended."}</strong>
-        <button type="button" className="btn pri" onClick={onAgain}><Icon name="join" />Join another party</button>
-      </main>
-    );
-  }
+  // The lobby stays as it was, without what no longer works, and the status bar says why (Jakub, 22 Dec 18:37).
+  const over = view.status === "ended";
   const host = view.hostName ?? "the host";
   // Who plays what (DUB-9), and the clips each of my characters has (DUB-10).
   const roles = view.roles ?? [];
@@ -46,73 +42,71 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
   const others = view.people.filter((p) => p.peer !== view.me);
   return (
     <>
-      <div className="lobby">
-        <main className="lobby-main">
-          <div className="phd"><span>Cast</span></div>
-          <div className="toolbar">
-            <span className="lbl" style={{ paddingLeft: 4 }}>Project</span>
-            <span style={{ fontWeight: 500, color: "var(--text)" }}>{view.project || "Not picked yet"}</span>
+      <div className="panes">
+        <main className="card lobby-main" aria-label="Cast">
+          <div className="cast-top">
+            <h2 className="h2 grow">Cast</h2>
+            <span>Project</span>
+            <span className="b cut">{view.project || "Not picked yet"}</span>
           </div>
           <div className="th" style={CAST_COLS}><span className="c-num">#</span><span className="c-mid">Colour</span><span>Character</span><span className="c-num">Lines</span><span>Played by</span><span className="c-num">{view.recording ? "Kept" : "Clips"}</span></div>
           {roles.length === 0
-            ? <div className="empty"><span>The cast shows up here once {host} picks a project.</span></div>
+            ? <Empty>{over ? "No project was picked." : `The cast shows up here once ${host} picks a project.`}</Empty>
             : roles.map((r, i) => {
                 const mine = r.playedBy === view.name;
                 return (
-                  <div key={r.name + i} className="person" style={CAST_COLS} data-character={r.name}>
+                  <div key={r.name + i} className="tr" style={CAST_COLS} data-character={r.name}>
                     <span className="lbl mono c-num">{i + 1}</span>
-                    <span className="c-mid" style={{ width: 14, height: 14, background: r.colour }} aria-label={`Colour ${r.colour}`} />
-                    <span style={{ fontWeight: 500, color: "var(--text)" }}>{r.name}</span>
+                    <span className="c-mid"><ColourSquare colour={r.colour} /></span>
+                    <span className="b cut">{r.name}</span>
                     <span className="mono c-num">{r.lines}</span>
-                    <span className="lbl">{mine ? "You" : r.playedBy ?? "Original voice"}</span>
-                    <span className="lbl mono c-num" aria-label={!view.recording && mine ? `${r.name} clips downloaded` : undefined}>
+                    <span className="cut">{mine ? "You" : r.playedBy ?? "Original voice"}</span>
+                    <span className="mono c-num" aria-label={!view.recording && mine ? `${r.name} clips downloaded` : undefined}>
                       {view.recording ? (r.playedBy ? `${Math.min(r.kept ?? 0, r.lines)} / ${r.lines}` : "") : mine ? `${have(r.name, r.lines)} / ${r.lines}` : ""}
                     </span>
                   </div>
                 );
               })}
         </main>
-        <aside className="lobby-side" aria-label="Party">
-          <div className="phd"><span>Party</span>{view.code && <ConnectionStatus connection={connectionOf(view)} />}</div>
-          <div className="party-top">
+        <aside className="card lobby-side" aria-label="Party" data-over={over || undefined}>
+          <div className="phd"><h2>Party</h2>{view.code && <ConnectionStatus connection={connectionOf(view)} />}</div>
+          <div className="party-me">
             <div>
               <div className="lbl">{view.hostName ? `${view.hostName}’s party` : "Party"}</div>
-              <div className="party-top-row">
-                {view.code
-                  ? <div className="party-code">{view.code}</div>
-                  : <div className="party-address">{address}</div>}
-                {onLeave && <button type="button" className="tp" aria-label="Leave party" title="Leave party" onClick={onLeave}><Icon name="close" size={16} /></button>}
+              <div className="row party-row">
+                <span className="grow">
+                  {view.code
+                    ? <span className="party-code">{view.code}</span>
+                    : <span className="party-address">{address}</span>}
+                </span>
+                {onLeave && !over && <button type="button" className="btn sq" aria-label="Leave party" title="Leave party" onClick={onLeave}><Icon name="leave" /></button>}
               </div>
             </div>
+            {!over && <>
+              <NameField name={view.name} onRename={onRename} error={view.renameError} onError={setNameMsg} />
+              <MicField mic={mic} />
+            </>}
           </div>
-          <div className="party-me">
-            <NameField name={view.name} onRename={onRename} error={view.renameError} onError={setNameMsg} />
-            <MicField mic={mic} />
-          </div>
-          <div className="phd"><span>People</span><span className="count mono">{view.people.length + 1}</span></div>
-          <PersonRow name={host === "the host" ? "Host" : host} device="Desktop" connected={!view.hostAway} host />
+          <div className="phd people-h"><h2>People</h2><span className="count">{view.people.length + 1}</span></div>
+          <PersonRow name={host === "the host" ? "Host" : host} device="Desktop" connected={over ? undefined : !view.hostAway} host />
           {view.people.filter((p) => p.peer === view.me).map((p) => (
-            <PersonRow key={p.peer} name={`${p.name} (you)`} device={p.device === "browser" ? "Browser" : "Desktop"} connected={p.connected} />
+            <PersonRow key={p.peer} name={`${p.name} (you)`} device={p.device === "browser" ? "Browser" : "Desktop"} connected={over ? undefined : p.connected} />
           ))}
           {others.map((p) => (
-            <PersonRow key={p.peer} name={p.name} device={p.device === "browser" ? "Browser" : "Desktop"} connected={p.connected} />
+            <PersonRow key={p.peer} name={p.name} device={p.device === "browser" ? "Browser" : "Desktop"} connected={over ? undefined : p.connected} />
           ))}
         </aside>
       </div>
-      <footer className="footer">
-        <div role="status" className="footer-status">
-          <Notices items={[...errorItems(nameMsg), problem(view)
-            ? <><span className="banner-dot" /><span>{problem(view)}</span></>
-            : <>
-          <svg className="spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" strokeWidth="2.4" aria-hidden="true">
-            <circle cx="12" cy="12" r="7" opacity=".3" /><path d="M12 5a7 7 0 0 1 7 7" />
-          </svg>
-          <span>{view.recording ? "Recording" : `Waiting for ${host} to start`}</span>
-            </>]} />
-        </div>
+      <StatusBar messages={[
+        ...errors(over ? "" : nameMsg),
+        over ? message(view.ended === "kicked" ? "err" : "info", view.ended === "kicked" ? "The host removed you from the party." : "The party ended.")
+          : problem(view) ? message(view.status === "reconnecting" ? "back" : "lost", problem(view))
+          : message("work", view.recording ? "Recording" : `Waiting for ${host} to start`),
+      ]}>
         {/* Back to Record, one button for all my characters (Jakub, 18 Dec 01:01). */}
-        {view.recording && onRecord && <RecordYourLines view={view} onRecord={onRecord} />}
-      </footer>
+        {over && <button type="button" className="btn pri" onClick={onAgain}><Icon name="join" />Join another party</button>}
+        {!over && view.recording && onRecord && <RecordYourLines view={view} onRecord={onRecord} />}
+      </StatusBar>
     </>
   );
 }

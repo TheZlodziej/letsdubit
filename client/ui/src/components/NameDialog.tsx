@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { useEscape } from "./useEscape";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Dialog } from "./Dialog";
+import { Field } from "./Field";
 
 /** Asks for a name. `save` rejects with a message to show (for example "Type a name"). */
 export function NameDialog({ title, label, value, yes, save, onClose }: {
@@ -10,27 +11,24 @@ export function NameDialog({ title, label, value, yes, save, onClose }: {
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => field.current?.select(), []);
-  useEscape(onClose);
-  const submit = async (e: React.FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try { await save(name); onClose(); } catch (err) { setError(String(err)); } finally { setBusy(false); }
   };
+  const type = (v: string) => { setName(v); setError(""); };
   return (
-    <div className="overlay">
-      <form role="dialog" aria-modal="true" aria-labelledby="name-h" className="dialog" onSubmit={(e) => void submit(e)}>
-        <h2 id="name-h" className="dialog-h">{title}</h2>
+    <Dialog kind={{ icon: "rename" }} title={title} onClose={onClose} onSubmit={(e) => void submit(e)}
+      extra={
         <div className="dialog-f">
           <label className="ilb" htmlFor="name-f">{label}</label>
-          <input id="name-f" ref={field} className="fld" value={name} maxLength={80} aria-invalid={error ? true : undefined}
-            aria-describedby={error ? "name-e" : undefined} onChange={(e) => { setName(e.target.value); setError(""); }} />
+          <Field id="name-f" inputRef={field} value={name} maxLength={80} aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "name-e" : undefined} onChange={(e) => type(e.target.value)} onClear={() => type("")} />
           {error && <span id="name-e" className="err">{error}</span>}
-        </div>
-        <div className="dialog-actions">
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn pri" disabled={busy || !name.trim()}>{yes}</button>
-        </div>
-      </form>
-    </div>
+        </div>}
+      actions={<>
+        <button type="button" className="btn" onClick={onClose}>Cancel</button>
+        <button type="submit" className="btn pri" disabled={busy || !name.trim()}>{yes}</button>
+      </>} />
   );
 }

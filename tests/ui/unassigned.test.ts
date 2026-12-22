@@ -21,13 +21,10 @@ describe("A line with no character is called Unassigned everywhere (DUB-29)", ()
     expect(editor.match(/become <RoleTag \/>/g)?.length).toBe(2);
     expect(css).toMatch(/\.role-tag\{[^}]*display:inline-flex/);
     // "maybe add like a darker background too? right now its not matching the text (because its little bigger than
-    // the rest of the text)" (Jakub, 17 Dec 12:35): a chip on a darker background, in the text's own size and weight.
+    // the rest of the text)" (Jakub, 17 Dec 12:35): since DUB-81 only the square and the name, on the text's own line and size.
     const rule = css.match(/\.role-tag\{[^}]*\}/)?.[0] ?? "";
-    expect(rule).toMatch(/background:var\(--bg\)/);
-    expect(rule).toMatch(/line-height:1\b/);
-    expect(rule).not.toMatch(/font-weight/);
-    expect(css).toMatch(/\.role-tag>\.menu-swatch\{[^}]*width:8px;height:8px/);
-    // In the line lists the chip isn't bold either (seen in my copy, 17 Dec 12:44).
-    expect(css).toMatch(/\.hit-who>\.role-tag\{[^}]*font-weight:400/);
+    expect(rule).not.toMatch(/font-size|line-height|padding|border/);
+    expect(rule).toMatch(/vertical-align:bottom/);
+    expect(css).toMatch(/\.role-tag>\.menu-swatch\{[^}]*width:10px;height:10px/);
   });
 });

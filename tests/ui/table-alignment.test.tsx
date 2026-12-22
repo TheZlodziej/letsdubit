@@ -14,8 +14,9 @@ const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.
 
 // What each column holds, by its header. Columns with no header (buttons) aren't checked.
 const KIND: Record<string, "num" | "text" | "mid"> = {
-  "#": "num", Characters: "num", Size: "num", Lines: "num", Kept: "num",
-  Name: "text", Cast: "text", Character: "text", Player: "text", "Played by": "text", Text: "text",
+  "#": "num", Characters: "num", Size: "num", Lines: "num",
+  // Kept has a bar before its number (DUB-81), so it starts at the left.
+  Name: "text", Kept: "text", Cast: "text", Character: "text", Player: "text", "Played by": "text", Text: "text",
   Length: "mid", Edited: "mid", Saved: "mid", In: "mid", Colour: "mid", Status: "mid", "Clips sent": "mid", "Connected for": "mid",
 };
 const kind = (el: Element) => (el.classList.contains("c-num") ? "num" : el.classList.contains("c-mid") ? "mid" : "text");
@@ -25,7 +26,7 @@ function check(th: Element, rows: Element[]) {
   const heads = [...th.children];
   heads.forEach((h, j) => {
     const name = h.textContent?.trim() ?? "";
-    if (!name) return;
+    if (!name || h.querySelector(".sr")) return;
     expect(KIND[name], `a kind for column "${name}"`).toBeDefined();
     expect(kind(h), `header "${name}"`).toBe(KIND[name]);
     for (const r of rows) expect(kind(r.children[j]), `"${name}" cell`).toBe(KIND[name]);

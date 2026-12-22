@@ -141,7 +141,7 @@ describe("6 and 7. Record: Finish, and no Finish early in a party", () => {
 
   it("a party's Record has no Finish early", async () => {
     await open((t) => t.seed("p", "a", "kept", 1_200), true);
-    expect(screen.queryByRole("button", { name: "Finish early" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Finish early/ })).toBeNull();
   });
 
   it("leaving a party's Record keeps takes recorded but not kept", async () => {
@@ -174,12 +174,11 @@ describe("9 and 10. Export settings", () => {
     expect(files.style.minHeight).toBe("");
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     // The panel scrolls only when even the minimums below don't fit (a very short window): Files and Cast take the room.
-    expect(css).toMatch(/\.export-side\{overflow-y:auto\}/);
+    expect(css).toMatch(/\.export-side>\.part-files\{flex:1 1 0;min-height:104px\}/);
     expect(css).toMatch(/\.export-side>\*\{flex:none\}/);
     // Jakub, 21 Dec 00:56: "They should have minimum height also cast can also have scrollbar".
-    expect(css).toMatch(/\.export-side>pre\{flex:1 1 0;min-height:8lh\}/);
-    expect(css).toMatch(/\.export-side>\.result-cast\{flex:1 1 0;min-height:120px;overflow:auto\}/);
-    expect(css).toMatch(/\.export-side pre\{[^}]*overflow:auto/);
+    expect(css).toMatch(/\.cast\{[^}]*max-height:150px;overflow-y:auto/);
+    expect(css).toMatch(/\.part-files>pre\{flex:1;min-height:0;[^}]*overflow:auto/);
   });
 
   it("one slider: 0 to 40 dB, then Muted at the far right; no Mute box; 0 dB has no minus", async () => {

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { dateTime, size } from "../../client/ui/src/features/projects/format";
 import { FakeVideos, desktop } from "./fakes/platform";
+import { findRows } from "./fakes/rows";
 
 const AT = new Date(2026, 11, 17, 15, 7).getTime();
 const heads = () => [...document.querySelector(".th")!.children].map((h) => h.textContent?.trim());
@@ -25,7 +26,7 @@ describe("Projects and Dubbed videos show dates the same way (DUB-51)", () => {
     videos.rows = [{ folder: "C:\\V\\Pilot", video: null, project: "Pilot", voices: [], lengthMs: 1000, dubbedMs: AT }];
     render(<App platform={{ ...d.platform, videos }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Library" }));
-    const [row] = await screen.findAllByRole("row");
+    const [row] = await findRows();
     expect(cellUnder(row, "Saved").textContent).toBe(dateTime(AT));
   });
 });
@@ -51,7 +52,7 @@ describe("A Size column in both tables (DUB-51)", () => {
     videos.rows = [{ folder: "C:\\V\\Pilot", video: null, project: "Pilot", voices: [], lengthMs: 1000, dubbedMs: AT, sizeBytes: 1_288_490_189 }];
     render(<App platform={{ ...d.platform, videos }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Library" }));
-    const [row] = await screen.findAllByRole("row");
+    const [row] = await findRows();
     expect(heads().indexOf("Size")).toBe(heads().indexOf("Length") + 1);
     expect(cellUnder(row, "Size").textContent).toBe("1.2 GB");
   });

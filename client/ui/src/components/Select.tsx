@@ -91,8 +91,8 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
         onClick={() => (open ? close() : show())}
         onKeyDown={(e) => { if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); e.stopPropagation(); show(); } }}>
         {current?.swatch && <Swatch colour={current.swatch} />}
-        <span className="sel-name">{current?.label ?? placeholder ?? ""}</span>
-        <Icon name="down" size={14} />
+        <span className="sel-name" data-placeholder={!current || undefined}>{current?.label ?? placeholder ?? ""}</span>
+        <Icon name="down" />
       </button>
       {open && (
         <div ref={list} role="listbox" aria-label={name} data-select className="menu sel-list" onKeyDown={keys}
@@ -100,7 +100,8 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
           {options.map((o) => (
             <button key={o.value} type="button" role="option" aria-selected={o.value === value} data-value={o.value} disabled={o.disabled} className="mi"
               onClick={() => { close(); if (o.value !== value) onChange(o.value); }}>
-              {o.swatch && <Swatch colour={o.swatch} />}{o.label}
+              {o.swatch && <Swatch colour={o.swatch} />}<span className="cut">{o.label}</span>
+              {o.value === value && <Icon name="check" />}
             </button>
           ))}
         </div>

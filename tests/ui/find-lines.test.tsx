@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { Project } from "../../client/ui/src/ports";
 import { desktop } from "./fakes/platform";
+import { openSettings } from "./fakes/settings";
 import { create } from "./fakes/create";
 import { choose, optionsOf } from "./fakes/select";
 
@@ -94,16 +95,15 @@ describe("Lines are found when a project is made (DUB-7)", () => {
 });
 
 describe("Settings: Lines recognition (DUB-7)", () => {
-  async function openSettings(modelReady: boolean) {
+  async function openModels(modelReady: boolean) {
     const d = desktop();
     d.speech.ready = modelReady;
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    return { d, group: await screen.findByRole("region", { name: "Models" }) };
+    return { d, group: await openSettings("Models") };
   }
 
   it("downloads the model with progress, and a failed download can be tried again", async () => {
-    const { d, group } = await openSettings(false);
+    const { d, group } = await openModels(false);
     fireEvent.click(await within(group).findByRole("button", { name: "Download models" }));
     act(() => d.speech.step(10));
     await act(async () => d.speech.fail("offline"));
@@ -116,10 +116,10 @@ describe("Settings: Lines recognition (DUB-7)", () => {
   });
 
   // Model names were left out at first; Jakub, 16 Dec: "no model name in settings (keep the size but name is important)".
-  it("\"Remove AI labels … Why does it have status?\": one plain heading, no status", async () => {
-    const { group } = await openSettings(true);
+  it("\"Remove AI labels … Why does it have status?\": one plain list, no status", async () => {
+    const { group } = await openModels(true);
     await within(group).findByRole("button", { name: "Remove models" });
-    expect(within(group).getByText("Speech processing models")).toBeTruthy();
+    expect(within(group).getByRole("group", { name: "Speech processing models" })).toBeTruthy();
     expect(group.textContent).not.toMatch(/voice model|\bAI\b/);
     expect(within(group).queryByRole("status")).toBeNull();
     expect(within(group).queryByRole("button", { name: "Download models" })).toBeNull();

@@ -56,7 +56,7 @@ describe.each(["browser", "desktop"])("A player's Progress, %s (DUB-38)", (where
     const row = (n: string) => within(table).getByRole("row", { name: n });
     expect(within(row("Vela")).getByText("Ola (you)")).toBeTruthy();
     expect(within(row("Bolt")).getByText("3 / 4")).toBeTruthy();
-    expect(within(row("Rook")).getByText("Away")).toBeTruthy();
+    expect(within(row("Rook")).getByText("Disconnected")).toBeTruthy();
     expect(within(row("Crowd")).getAllByText("Original voice").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "End recording" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Record your lines" }));
@@ -159,14 +159,14 @@ describe("The host goes between Progress and dubbing (DUB-38)", () => {
 });
 
 describe("Test mic: Record again (DUB-38)", () => {
-  it("is a square button with a counter-clockwise arrow", async () => {
+  it("is a square button with the arrow every retry has", async () => {
     render(<App platform={browser("KXR-428").platform} />);
     fireEvent.click(await screen.findByRole("button", { name: "Test mic" }));
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     const again = await screen.findByRole("button", { name: "Record again" });
     expect(again.className).toBe("btn sq");
-    // The arrow head is at the top left: it turns counter-clockwise.
-    expect(again.querySelector("path")?.getAttribute("d")).toBe("M5 4v5h5");
-    expect(css).toMatch(/\.btn\.sq\{[^}]*width:30px;[^}]*padding:0;[^}]*justify-content:center/);
+    // Turning left is Use default (DUB-81), so this one turns right, as Retake and Try again do.
+    expect(again.querySelector("svg")?.getAttribute("data-icon")).toBe("retry");
+    expect(css).toMatch(/\.btn\.sq\{[^}]*width:36px;[^}]*padding:0;[^}]*justify-content:center/);
   });
 });

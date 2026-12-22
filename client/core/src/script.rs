@@ -60,7 +60,7 @@ pub enum ScriptError {
     TextTooLong(usize),
 }
 
-fn is_colour(c: &str) -> bool {
+pub(crate) fn is_colour(c: &str) -> bool {
     c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|h| h.is_ascii_hexdigit())
 }
 

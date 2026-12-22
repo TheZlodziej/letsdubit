@@ -88,7 +88,7 @@ export class FakeWindow implements WindowPort {
   close() { this.calls.push("close"); }
 }
 
-export const JAKUB: Profile = { name: "Jakub", relayUrl: "wss://dub.example.net/relay", webUrl: "http://localhost:8080", theme: "dark", installId: "dp-7f3a-91c2-e04b" };
+export const JAKUB: Profile = { name: "Jakub", relayUrl: "wss://dub.example.net/relay", webUrl: "http://localhost:8080", theme: "dark", colours: { light: {}, dark: {} }, installId: "dp-7f3a-91c2-e04b" };
 
 export class FakeRelay implements RelayWatch {
   watching: string[] = [];

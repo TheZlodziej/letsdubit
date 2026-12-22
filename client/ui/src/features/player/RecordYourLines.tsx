@@ -8,6 +8,6 @@ export function RecordYourLines({ view, onRecord }: { view: PlayerView; onRecord
   const waiting = !!view.clips && mine.some((r) => (view.clips!.find((c) => c.character === r.name)?.count ?? 0) < r.lines);
   return (
     <button type="button" className="btn pri" disabled={waiting} title={waiting ? "Waiting for clips from the host" : undefined} onClick={onRecord}>
-      <Icon name="mic" size={14} />Record your lines</button>
+      <Icon name="mic" />Record your lines</button>
   );
 }

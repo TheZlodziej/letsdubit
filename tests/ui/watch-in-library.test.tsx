@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { DubbedVideo } from "../../client/ui/src/ports";
 import { desktop, FakeVideos } from "./fakes/platform";
+import { findRows, rows as shownRows } from "./fakes/rows";
 
 afterEach(cleanup);
 const PILOT: DubbedVideo = { folder: "C:\\V\\Pilot", video: "C:\\V\\Pilot\\Pilot (dubbed).mp4", project: "Pilot", voices: [], lengthMs: 1000, dubbedMs: 2 };
@@ -17,12 +18,14 @@ async function open(rows = [PILOT, VOICES_ONLY]) {
   videos.urls = { [PILOT.folder]: "asset://pilot.mp4" };
   render(<App platform={{ ...desktop().platform, videos }} />);
   fireEvent.click(await screen.findByRole("link", { name: "Library" }));
-  const [pilot, muffin] = await screen.findAllByRole("row");
+  const [pilot, muffin] = await findRows();
   return { videos, pilot, muffin };
 }
 const play = async (row: HTMLElement) => act(async () => { fireEvent.click(within(row).getByRole("button", { name: "Play Pilot" })); });
 const dialog = () => screen.queryByRole("dialog", { name: "Pilot" });
 const player = () => within(dialog()!).getByLabelText("Dubbed video") as HTMLVideoElement;
+
+const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
 
 describe("Watch videos in Library (DUB-80)", () => {
   it("Play opens the video over Library, with the app's own bar, and starts it", async () => {
@@ -45,7 +48,8 @@ describe("Watch videos in Library (DUB-80)", () => {
   // Jakub, 22 Dec 06:26: "by default clicking on the row (except for the buttons) should also open the preview".
   it("a click anywhere on the row opens it, but not on its buttons", async () => {
     const { pilot } = await open();
-    expect(pilot.style.cursor).toBe("pointer");
+    expect(pilot.hasAttribute("data-open")).toBe(true);
+    expect(css).toMatch(/\.tr\[data-open\]\{cursor:pointer\}/);
     for (const name of ["More for Pilot", "Delete Pilot"]) {
       await act(async () => { fireEvent.click(within(pilot).getByRole("button", { name })); });
       expect(dialog()).toBeNull();
@@ -90,7 +94,7 @@ describe("Watch videos in Library (DUB-80)", () => {
     expect(within(muffin).queryByRole("button", { name: /^Play/ })).toBeNull();
     fireEvent.contextMenu(muffin);
     expect(screen.queryByRole("menuitem", { name: "Play" })).toBeNull();
-    expect(muffin.style.cursor).toBe("");
+    expect(muffin.hasAttribute("data-open")).toBe(false);
     await act(async () => { fireEvent.click(muffin); });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -99,7 +103,7 @@ describe("Watch videos in Library (DUB-80)", () => {
   it("Next video and Previous video go through the list as it's shown, past exports without a video", async () => {
     const { videos } = await open([PILOT, VOICES_ONLY, { ...PILOT, folder: "C:\\V\\Two", project: "Pilot two" }, { ...PILOT, folder: "C:\\V\\Other", project: "Other" }]);
     videos.urls = { ...videos.urls, "C:\\V\\Two": "asset://two.mp4", "C:\\V\\Other": "asset://other.mp4" };
-    await play(screen.getAllByRole("row")[0]);
+    await play(shownRows()[0]);
     const go = (name: string) => within(screen.getByRole("dialog")).getByRole("button", { name }) as HTMLButtonElement;
     const on = () => [screen.getByRole("dialog").querySelector("h2")!.textContent, screen.getByLabelText("Dubbed video").getAttribute("src")];
     expect(go("Previous video").disabled).toBe(true);
@@ -114,7 +118,7 @@ describe("Watch videos in Library (DUB-80)", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     // Other is searched away, so Pilot two is the last.
     fireEvent.change(screen.getByRole("searchbox", { name: "Search library" }), { target: { value: "pilot" } });
-    await act(async () => { fireEvent.click(screen.getAllByRole("row")[1]); });
+    await act(async () => { fireEvent.click(shownRows()[1]); });
     expect(on()[0]).toBe("Pilot two");
     expect(go("Next video").disabled).toBe(true);
   });
@@ -132,7 +136,6 @@ describe("Watch videos in Library (DUB-80)", () => {
   });
 
   it("the whole player fits the window, whatever the video's shape", () => {
-    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\.watch\{[^}]*width:min\([^}]*100vw[^}]*\(100vh - 200px\)/);
     expect(css).toMatch(/\.watch \.player[^{]*>\.stage\{[^}]*aspect-ratio:16\/9/);
   });

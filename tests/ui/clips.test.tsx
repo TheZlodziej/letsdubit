@@ -32,7 +32,7 @@ describe("Clips sent (DUB-10)", () => {
 
   // Was None, 1 / 2, All and "1 failed". "clips sent column should be either a checkmark or status (%) or cross (x) if it
   // fails and option to retry" (Jakub, 19 Dec 21:15).
-  it("shows a percentage, a check mark, or a cross with Try again; nothing for the host's own", async () => {
+  it("shows a percentage, a green tick, or an error with Try again; nothing for the host's own", async () => {
     const d = hostingDesktop(JAKUB, "online");
     d.projects.rows = [{ id: "a", name: "Space Pirates", lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null }];
     d.projects.scripts.a = SCRIPT;
@@ -47,7 +47,7 @@ describe("Clips sent (DUB-10)", () => {
     ] }));
     await waitFor(() => expect(within(row("Vela")).getByText("50%")).toBeTruthy());
     expect(within(row("Vela")).queryByRole("button", { name: /Try again/ })).toBeNull();
-    expect(within(row("Bolt")).getByRole("img", { name: "1 clip failed" }).querySelector("[data-icon=close]")).toBeTruthy();
+    expect(within(row("Bolt")).getByRole("img", { name: "1 clip failed" }).querySelector("[data-icon=error]")).toBeTruthy();
     expect(row("Narrator").lastElementChild!.childNodes).toHaveLength(0);
     // Giving the same part again makes the failed clips wanted again (core_host.rs).
     fireEvent.click(within(row("Bolt")).getByRole("button", { name: "Try again Bolt" }));
@@ -57,7 +57,7 @@ describe("Clips sent (DUB-10)", () => {
       { id: "b", part: { kind: "player", name: "Ola" }, clips: { sent: 0, failed: 0, total: 1 } },
       { id: "n", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 0 } },
     ] }));
-    await waitFor(() => expect(within(row("Vela")).getByRole("img", { name: "All clips sent" }).querySelector("[data-icon=check]")).toBeTruthy());
+    await waitFor(() => expect(within(row("Vela")).getByRole("img", { name: "All clips sent" }).querySelector("[data-icon=success]")).toBeTruthy());
     expect(within(row("Bolt")).getByText("0%")).toBeTruthy();
   });
 });

@@ -72,7 +72,7 @@ function Items({ items, onClose, back }: { items: MenuItem[]; onClose: () => voi
             onKeyDown={(e) => { if (it.items && e.key === "ArrowRight") { e.preventDefault(); setOpen(it.label); } }}
             onClick={() => { if (it.items) return setOpen(it.label); onClose(); it.onSelect?.(); }}>
             {it.swatch ? <span aria-hidden="true" className="menu-swatch" data-none={it.swatch === "transparent" || undefined} style={{ background: it.swatch }} /> : <Icon name={it.icon} />}{it.label}
-            {it.items && <span className="mi-more"><Icon name="right" size={14} /></span>}
+            {it.items && <span className="mi-more"><Icon name="forward" size={14} /></span>}
           </button>
           {it.items && open === it.label && (
             <Sub label={it.label} items={it.items} onClose={onClose} back={() => setOpen(null)} />

@@ -14,18 +14,18 @@ describe("primary buttons are blue, not grey (DUB-5)", () => {
   it("a .pri background comes after every .btn background, so it wins", () => {
     const list = rules(appCss);
     const lastBtn = list.map(([s, b], i) => (s === ".btn" && /background/.test(b) ? i : -1)).reduce((a, b) => Math.max(a, b), -1);
-    const lastPri = list.map(([s, b], i) => (s === ".pri" && /background:var\(--primary\)/.test(b) ? i : -1)).reduce((a, b) => Math.max(a, b), -1);
+    const lastPri = list.map(([s, b], i) => (s === ".btn.pri" && /background:var\(--accent\)/.test(b) ? i : -1)).reduce((a, b) => Math.max(a, b), -1);
     expect(lastBtn).toBeGreaterThan(-1);
     expect(lastPri).toBeGreaterThan(lastBtn);
   });
 });
 
 describe("empty lists are centred and greyed out (DUB-15)", () => {
-  it(".empty centres its text and lowers its opacity", () => {
+  it(".empty centres its text, in a quieter colour", () => {
     const body = rules(appCss).filter(([s]) => s === ".empty").map(([, b]) => b).join(";");
     expect(body).toMatch(/align-items:center/);
     expect(body).toMatch(/text-align:center/);
-    expect(body).toMatch(/opacity:\s*0?\.\d+/);
+    expect(body).toMatch(/color:var\(--text2\)/);
   });
 });
 
@@ -80,6 +80,7 @@ describe("connection problems show at the bottom, not the top (DUB-15)", () => {
 import { act, fireEvent, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
 import { browser, desktopPlayer } from "./fakes/platform";
+import { openSection } from "./fakes/settings";
 
 describe("microphone preview: record and play back, or hear yourself live (DUB-15)", () => {
   it.each([
@@ -87,7 +88,7 @@ describe("microphone preview: record and play back, or hear yourself live (DUB-1
     ["desktop Settings", () => {
       const d = desktopPlayer();
       render(createElement(App, { platform: d.platform }));
-      void screen.findByRole("link", { name: "Settings" }).then((l) => fireEvent.click(l));
+      void screen.findByRole("link", { name: "Settings" }).then((l) => { fireEvent.click(l); return openSection("Audio"); });
       return d.mic;
     }],
   ])("%s", async (_where, open) => {
@@ -143,19 +144,19 @@ describe("Join a party is a short list of fields with no section names (DUB-15)"
   });
 });
 
-describe("Settings sections: title on the left, the fields under it on the right (DUB-15)", () => {
+describe("Settings sections: the list on the left, one section's rows on the right (DUB-15, DUB-81)", () => {
   it("lists each section's fields in order", async () => {
     const d = desktopPlayer();
     const { container } = render(createElement(App, { platform: d.platform }));
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-    const sections = [...container.querySelectorAll("section.set-group")];
-    expect(sections.map((s) => s.querySelector("h2")?.textContent)).toEqual(["Profile", "Audio", "Appearance", "Storage", "Models", "Setup"]);
-    expect(sections.map((s) => [...s.querySelectorAll(".set-fields > div > .ilb")].map((l) => l.textContent))).toEqual(
-      [["Name", "Computer ID"], ["Microphone"], ["Theme"], ["Projects folder"], ["Speech processing models"], ["Setup wizard"]]);
-    expect(container.querySelector(".set-table, .set-desc")).toBeNull();
-    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/\.set-group\{[^}]*display:grid;grid-template-columns:\d+px/);
-    expect(css).toMatch(/\.set-h\{[^}]*font-weight:600/);
+    const nav = await screen.findByRole("navigation", { name: "Settings sections" });
+    expect([...nav.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Profile", "Audio", "Appearance", "Storage", "Models", "Run setup again"]);
+    const names: Record<string, string[]> = {};
+    for (const s of ["Profile", "Audio", "Appearance", "Storage"] as const) {
+      names[s] = [...(await openSection(s)).querySelectorAll(".set-name, h3")].map((l) => l.textContent!);
+      expect(container.querySelectorAll(".set-open > section")).toHaveLength(1);
+    }
+    expect(names).toEqual({ Profile: ["Name", "Computer ID"], Audio: ["Microphone"], Appearance: ["Theme", "Accent colour", "Dark theme colours"], Storage: ["Projects folder"] });
   });
 
   // Jakub, 19 Dec 22:14: "Regenerate button for computer ID can be changed to refresh buton (or the same one as revert basically)".
@@ -164,8 +165,8 @@ describe("Settings sections: title on the left, the fields under it on the right
     render(createElement(App, { platform }));
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     const b = await screen.findByRole("button", { name: "Regenerate" });
-    expect([b.className, b.title, b.textContent]).toEqual(["btn icon-btn", "Regenerate", ""]);
-    expect(b.querySelector('[data-icon="refresh"]')).toBeTruthy();
+    expect([b.className, b.title, b.textContent]).toEqual(["fld-btn", "Regenerate", ""]);
+    expect(b.querySelector('[data-icon="regenerate"]')).toBeTruthy();
   });
 
   it("shows the computer ID as text you can't edit, with Regenerate", async () => {
@@ -259,9 +260,9 @@ describe("Copying the code keeps the lobby layout; the status bar says Copied (D
     const { container } = render(createElement(LobbyScreen, {
       view: { status: "open", code: "KXR-428", joinLink: "http://localhost:8080/j/KXR-428", players: [] },
       mode: "online", name: JAKUB.name, clipboard, onClose: () => {}, onRemove: () => {} }));
-    fireEvent.click(screen.getByRole("button", { name: "Copy lobby code" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
     await waitFor(() => expect(container.querySelector("footer [role=status]")?.textContent).toContain("Code copied"));
-    expect(container.querySelector(".party-top")?.textContent).not.toContain("copied");
+    expect(container.querySelector(".party-me")?.textContent).not.toContain("copied");
   });
 
   it("says in the status bar when copying fails", async () => {
@@ -270,7 +271,7 @@ describe("Copying the code keeps the lobby layout; the status bar says Copied (D
     const { container } = render(createElement(LobbyScreen, {
       view: { status: "open", code: "KXR-428", joinLink: null, players: [] },
       mode: "online", name: JAKUB.name, clipboard, onClose: () => {}, onRemove: () => {} }));
-    fireEvent.click(screen.getByRole("button", { name: "Copy lobby code" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
     await waitFor(() => expect(container.querySelector("footer [role=status]")?.textContent).toContain("Couldn't copy"));
   });
 
@@ -363,10 +364,13 @@ describe("Leaving while Save is still in progress does not ask (DUB-15)", () => 
 });
 
 describe("The leave dialog leaves the title bar free, so the window can still be moved (DUB-15)", () => {
-  it("starts the dim layer below the title bar", () => {
+  it("keeps the title bar's drag area and the window buttons above the dim layer", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    const bar = css.match(/\.titlebar\{[^}]*height:(\d+)px/)![1];
-    expect(css).toMatch(new RegExp(`\\.overlay\\{[^}]*inset:${bar}px 0 0`));
+    const over = Number(css.match(/\.overlay\{[^}]*z-index:(\d+)/)![1]);
+    const drag = Number(css.match(/\.app:has\(\.overlay\) \.titlebar-title::after\{z-index:(\d+)\}/)![1]);
+    const buttons = Number(css.match(/\.app:has\(\.overlay\) \.window-buttons\{[^}]*z-index:(\d+)/)![1]);
+    expect(drag).toBeGreaterThan(over);
+    expect(buttons).toBeGreaterThan(over);
   });
 });
 
@@ -416,7 +420,7 @@ describe("The host's status bar says when the connection drops (DUB-15)", () => 
     const { container } = render(createElement(LobbyScreen, {
       view: { status, code: "KXR-428", joinLink: null, players: [] },
       mode: "online", name: JAKUB.name, clipboard: new FakeClipboard(), onClose: () => {}, onRemove: () => {} }));
-    expect(container.querySelector("footer [role=status]")?.textContent).toBe(text);
+    expect(container.querySelector("footer .message")?.textContent).toBe(text);
   });
 });
 
@@ -427,6 +431,6 @@ describe("\"No scroll in settings (they dont fit on smaller screen)\" (DUB-7)", 
     expect(main).toMatch(/flex-direction:column/);
     expect(main).toMatch(/min-height:0/);
     expect(list.find(([sel]) => sel === ".form-page")?.[1]).toMatch(/min-height:0/);
-    expect(list.find(([sel]) => sel === ".set-page")?.[1]).toMatch(/overflow:auto/);
+    expect(list.find(([sel]) => sel === ".set-open")?.[1]).toMatch(/overflow-y:auto/);
   });
 });

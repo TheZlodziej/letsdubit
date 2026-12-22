@@ -1,7 +1,8 @@
 //! Who this computer is: the host's or player's name, the relay to use,
-//! the theme, and a random computer ID made on first launch.
+//! the theme and its colours, and a random computer ID made on first launch.
 
 use crate::ports::{ProfileStore, Random};
+use crate::script::is_colour;
 use letsdubit_protocol::{display_code, validate_name, NameError};
 use std::io;
 
@@ -12,6 +13,30 @@ pub enum Theme {
     Dark,
 }
 
+/// One theme's own colours, each as #RRGGBB; `None` keeps the theme's (DUB-81).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Colours {
+    pub accent: Option<String>,
+    pub background: Option<String>,
+    pub panels: Option<String>,
+    pub text: Option<String>,
+}
+
+impl Colours {
+    /// In capitals; one that isn't #RRGGBB goes back to the theme's.
+    fn checked(self) -> Self {
+        let ok = |c: Option<String>| c.filter(|c| is_colour(c)).map(|c| c.to_uppercase());
+        Self { accent: ok(self.accent), background: ok(self.background), panels: ok(self.panels), text: ok(self.text) }
+    }
+}
+
+/// The own colours of Light and Dark.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ThemeColours {
+    pub light: Colours,
+    pub dark: Colours,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Profile {
     pub name: String,
@@ -20,6 +45,7 @@ pub struct Profile {
     /// ("" = the relay's server, when it ends in /relay).
     pub web_url: String,
     pub theme: Theme,
+    pub colours: ThemeColours,
     /// A random UUID, made on first launch (Settings can make a new one).
     pub install_id: String,
 }
@@ -142,9 +168,14 @@ impl Profile {
         // No relay yet is fine (the setup wizard doesn't ask); one typed in must be right.
         let relay = if relay_url.trim().is_empty() { Ok(String::new()) } else { check_relay(relay_url) };
         match (check_name(name), relay, check_web(web_url)) {
-            (Ok(name), Ok(relay_url), Ok(web_url)) => Ok(Self { name, relay_url, web_url, theme, install_id }),
+            (Ok(name), Ok(relay_url), Ok(web_url)) => Ok(Self { name, relay_url, web_url, theme, colours: ThemeColours::default(), install_id }),
             (n, r, w) => Err(ProfileError { name: n.err(), relay: r.err(), web: w.err() }),
         }
+    }
+
+    /// The same profile with these colours.
+    pub fn with_colours(self, colours: ThemeColours) -> Self {
+        Self { colours: ThemeColours { light: colours.light.checked(), dark: colours.dark.checked() }, ..self }
     }
 }
 
@@ -162,12 +193,13 @@ pub fn save_profile(
     relay_url: &str,
     web_url: &str,
     theme: Theme,
+    colours: ThemeColours,
 ) -> Result<Profile, SaveError> {
     let install_id = match store.load().map_err(SaveError::Io)? {
         Some(p) => p.install_id,
         None => new_install_id(random),
     };
-    let profile = Profile::new(name, relay_url, web_url, theme, install_id).map_err(SaveError::Invalid)?;
+    let profile = Profile::new(name, relay_url, web_url, theme, install_id).map_err(SaveError::Invalid)?.with_colours(colours);
     store.save(&profile).map_err(SaveError::Io)?;
     Ok(profile)
 }
@@ -209,25 +241,36 @@ mod tests {
     #[test]
     fn first_save_makes_a_computer_id_and_later_saves_keep_it() {
         let store = Memory(RefCell::new(None));
-        let p = save_profile(&store, &mut Fixed(0xab), "Jakub", "ws://localhost:7777", "", Theme::System).unwrap();
+        let p = save_profile(&store, &mut Fixed(0xab), "Jakub", "ws://localhost:7777", "", Theme::System, ThemeColours::default()).unwrap();
         assert_eq!(p.install_id, "abababab-abab-4bab-abab-abababababab");
-        let p = save_profile(&store, &mut Fixed(0x01), "Kuba", "ws://localhost:7777", "", Theme::Dark).unwrap();
+        let p = save_profile(&store, &mut Fixed(0x01), "Kuba", "ws://localhost:7777", "", Theme::Dark, ThemeColours::default()).unwrap();
         assert_eq!((p.name.as_str(), p.install_id.as_str()), ("Kuba", "abababab-abab-4bab-abab-abababababab"));
     }
 
     #[test]
     fn regenerate_gives_a_new_computer_id_and_keeps_the_rest() {
         let store = Memory(RefCell::new(None));
-        save_profile(&store, &mut Fixed(0xab), "Jakub", "ws://localhost:7777", "", Theme::Dark).unwrap();
+        save_profile(&store, &mut Fixed(0xab), "Jakub", "ws://localhost:7777", "", Theme::Dark, ThemeColours::default()).unwrap();
         let p = new_computer_id(&store, &mut Fixed(0x12)).unwrap();
         assert_eq!((p.name.as_str(), p.install_id.as_str(), p.theme), ("Jakub", "12121212-1212-4212-9212-121212121212", Theme::Dark));
         assert_eq!(store.load().unwrap(), Some(p));
     }
 
     #[test]
+    fn colours_are_saved_in_capitals_and_a_wrong_one_is_the_themes_own() {
+        let store = Memory(RefCell::new(None));
+        let dark = Colours { accent: Some("#f08a32".into()), background: Some("navy".into()), ..Default::default() };
+        let p = save_profile(&store, &mut Fixed(1), "Jakub", "", "", Theme::Dark, ThemeColours { dark, ..Default::default() }).unwrap();
+        assert_eq!(p.colours.dark, Colours { accent: Some("#F08A32".into()), ..Default::default() });
+        assert_eq!(p.colours.light, Colours::default());
+        // A new computer ID keeps them.
+        assert_eq!(new_computer_id(&store, &mut Fixed(2)).unwrap().colours, p.colours);
+    }
+
+    #[test]
     fn an_invalid_profile_is_not_saved() {
         let store = Memory(RefCell::new(None));
-        assert!(matches!(save_profile(&store, &mut Fixed(1), "", "ws://x", "", Theme::System), Err(SaveError::Invalid(_))));
+        assert!(matches!(save_profile(&store, &mut Fixed(1), "", "ws://x", "", Theme::System, ThemeColours::default()), Err(SaveError::Invalid(_))));
         assert_eq!(store.load().unwrap(), None);
     }
 }

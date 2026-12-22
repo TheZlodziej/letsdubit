@@ -3,13 +3,11 @@ import { TestMic } from "./TestMic";
 import { Select } from "../../components/Select";
 import { Icon } from "../../components/Icon";
 
-const SEGMENTS = 20;
-
-export function Meter({ level, label, height = 6 }: { level: number; label: string; height?: number }) {
-  const lit = Math.round(Math.min(1, Math.max(0, level)) * SEGMENTS);
+function Meter({ level, label, segments }: { level: number; label: string; segments: number }) {
+  const lit = Math.round(Math.min(1, Math.max(0, level)) * segments);
   return (
-    <div className="meter" aria-label={label} style={{ height }}>
-      {Array.from({ length: SEGMENTS }, (_, k) => <span key={k} className={k < lit ? "on" : undefined} />)}
+    <div className="meter" role="img" aria-label={label}>
+      {Array.from({ length: segments }, (_, k) => <span key={k} className={k < lit ? "on" : undefined} />)}
     </div>
   );
 }
@@ -20,35 +18,35 @@ const MIC_HELP: Record<Exclude<Mic["state"], "allowed">, string> = {
   missing: "No microphone found. Plug one in, then try again.",
 };
 
-/** Device picker and level meter (P1 and P2). */
-export function MicPicker({ mic, id, label, meterHeight, test = false }: { mic: Mic; id?: string; label?: string; meterHeight?: number; test?: boolean }) {
+/** The device, its level, Test mic and Hear myself. */
+export function MicPicker({ mic, id, segments = 20 }: { mic: Mic; id: string; /** Of the level; more where it's wide. */ segments?: number }) {
   if (mic.state === "asking") return <span role="status" className="lbl">{MIC_HELP.asking}</span>;
   // Blocked or missing (DUB-35): the picker shows off, Try again asks again, a red line says why.
   if (mic.state !== "allowed") return (
     <>
-      <span style={{ display: "flex", gap: 6 }}>
-        <Select id={id} label={label} value="" onChange={() => {}} disabled placeholder="Default microphone" options={[]} style={{ flex: 1, minWidth: 0 }} />
-        <button type="button" className="btn" onClick={mic.retry}><Icon name="redo" size={14} />Try again</button>
-      </span>
+      <div className="row">
+        <Select id={id} value="" onChange={() => {}} disabled placeholder="Default microphone" options={[]} />
+        <button type="button" className="btn" onClick={mic.retry}><Icon name="retry" />Try again</button>
+      </div>
       <span role="alert" className="err" style={{ marginTop: 0 }}>{MIC_HELP[mic.state]}</span>
     </>
   );
   return (
     <>
-      <Select id={id} label={label} value={mic.device ?? ""} onChange={(v) => mic.choose(v)} placeholder="Default microphone"
+      <Select id={id} value={mic.device ?? ""} onChange={(v) => mic.choose(v)} placeholder="Default microphone"
         options={mic.devices.length === 0 ? [{ value: "", label: "Default microphone" }] : mic.devices.map((d) => ({ value: d.id, label: d.label || "Microphone" }))} />
-      <Meter level={mic.level} label="Input level" height={meterHeight} />
-      {test && mic.port && <TestMic port={mic.port} />}
+      <Meter level={mic.level} label="Input level" segments={segments} />
+      {mic.port && <TestMic port={mic.port} />}
     </>
   );
 }
 
-/** Microphone label, picker and meter (Join a party, Settings, setup wizard). No Allowed label (DUB-35). */
-export function MicField({ mic, label = true }: { mic: Mic; label?: boolean }) {
+/** Microphone with its label above (Join a party, the lobbies, setup). No Allowed label (DUB-35). */
+export function MicField({ mic }: { mic: Mic }) {
   return (
     <div>
-      {label && <label className="ilb" htmlFor="mic">Microphone</label>}
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}><MicPicker mic={mic} id="mic" test /></div>
+      <label className="ilb" htmlFor="mic">Microphone</label>
+      <div className="mic"><MicPicker mic={mic} id="mic" /></div>
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { App } from "../../client/ui/src/App";
 import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import type { Project, Script } from "../../client/ui/src/ports";
 import { desktop, FakeMic, FakeProjects, FakeTakes, FakeVideos } from "./fakes/platform";
+import { findRows, rows as shownRows } from "./fakes/rows";
 import { choose, optionsOf } from "./fakes/select";
 import { startSolo } from "./fakes/play";
 import { order } from "./fakes/menu";
@@ -94,7 +95,7 @@ describe("Dubbing tracks (DUB-29, 03:51)", () => {
     expect(h(take[80])).toBeGreaterThan(20);
     expect(h(take[79])).toBe(2);
     expect(h(take[100])).toBe(2);
-    expect(css).toMatch(/\.rec-wave-take>span\{[^}]*background:var\(--primary\)/);
+    expect(css).toMatch(/\.rec-wave-take>span\{[^}]*background:var\(--accent\)/);
   });
 
   it("a saved take is the same bars, at rest outside the take", async () => {
@@ -109,11 +110,11 @@ describe("Dubbing tracks (DUB-29, 03:51)", () => {
 describe("Dubbing screen looks (DUB-29, 03:51)", () => {
   it("fields have no browser focus ring; their border takes the colour", () => {
     // No ".dp" wraps the app, so the rule is on .fld itself.
-    expect(css).toMatch(/\n\.fld:focus-visible\{[^}]*outline:none[^}]*border-color:var\(--primary\)/);
+    expect(css).toMatch(/\n\.fld:focus-visible\{[^}]*outline:none[^}]*border-color:var\(--accent\)/);
   });
 
-  it("text on primary buttons is the theme's light text in dark mode", () => {
-    expect(tokens).toMatch(/--on-primary: light-dark\(#FFFFFF, #ECEDEF\)/);
+  it("text on primary buttons is light in both themes", () => {
+    expect(tokens).toMatch(/--on-accent: light-dark\(#FFFFFF, #FFFFFF\)/);
   });
 });
 
@@ -161,7 +162,7 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
     ];
     render(<App platform={{ ...d.platform, videos }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Library" }));
-    const rows = await screen.findAllByRole("row");
+    const rows = await findRows();
     expect(rows.map((r) => r.textContent)).toEqual([
       expect.stringContaining("Pilot"), expect.stringContaining("Muffin"),
     ]);
@@ -193,7 +194,7 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
     ];
     render(<App platform={{ ...d.platform, videos }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Library" }));
-    const rows = await screen.findAllByRole("row");
+    const rows = await findRows();
     expect(rows[0].querySelector("img.thumb")?.getAttribute("src")).toBe("asset://pilot.jpg");
     expect(rows[1].querySelector("img")).toBeNull();
     expect(rows[1].querySelector("span.thumb")).toBeTruthy();
@@ -215,7 +216,7 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
     ];
     render(<App platform={{ ...d.platform, videos }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Library" }));
-    const rows = await screen.findAllByRole("row");
+    const rows = await findRows();
     fireEvent.click(within(rows[0]).getByRole("button", { name: "Delete Pilot" }));
     const ask = screen.getByRole("alertdialog", { name: "Delete Pilot?" });
     expect(ask.textContent).toContain("C:\\V\\Pilot 2026-12-17");
@@ -225,7 +226,7 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
     fireEvent.click(within(rows[0]).getByRole("button", { name: "Delete Pilot" }));
     await act(async () => { fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" })); });
     expect(videos.removed).toEqual(["C:\\V\\Pilot 2026-12-17"]);
-    await waitFor(() => expect(screen.getAllByRole("row").map((r) => r.textContent)).toEqual([expect.stringContaining("Muffin")]));
+    await waitFor(() => expect(shownRows().map((r) => r.textContent)).toEqual([expect.stringContaining("Muffin")]));
   });
 
   // Jakub, 17 Dec 16:07: "add search for that, allow renaming".
@@ -238,20 +239,20 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
     ];
     render(<App platform={{ ...d.platform, videos }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Library" }));
-    await screen.findAllByRole("row");
+    await findRows();
     const search = screen.getByRole("searchbox", { name: "Search library" });
     fireEvent.change(search, { target: { value: "muf" } });
-    expect(screen.getAllByRole("row").map((r) => r.textContent)).toEqual([expect.stringContaining("Muffin")]);
+    expect(shownRows().map((r) => r.textContent)).toEqual([expect.stringContaining("Muffin")]);
     fireEvent.change(search, { target: { value: "ola" } });
-    expect(screen.getAllByRole("row").map((r) => r.textContent)).toEqual([expect.stringContaining("Pilot")]);
+    expect(shownRows().map((r) => r.textContent)).toEqual([expect.stringContaining("Pilot")]);
     fireEvent.change(search, { target: { value: "" } });
-    fireEvent.contextMenu(screen.getAllByRole("row")[0]);
+    fireEvent.contextMenu(shownRows()[0]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
     const dialog = screen.getByRole("dialog", { name: "Rename Pilot" });
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Pilot, take two" } });
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Rename" })); });
     expect(videos.renamed).toEqual([["C:\\V\\Pilot", "Pilot, take two"]]);
-    await waitFor(() => expect(screen.getAllByRole("row")[0].textContent).toContain("Pilot, take two"));
+    await waitFor(() => expect(shownRows()[0].textContent).toContain("Pilot, take two"));
   });
 
   it("says so when there are none", async () => {

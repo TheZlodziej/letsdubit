@@ -234,7 +234,7 @@ describe("Take start (DUB-11 AC6)", () => {
     await recordB(s);
     const group = screen.getByRole("group", { name: "Take start" });
     const out = () => group.querySelector("output")!;
-    expect(out().textContent).toBe("+0.00 s");
+    expect(out().textContent).toBe("0.00 s");
     expect(out().hasAttribute("data-moved")).toBe(false);
     fireEvent.click(within(group).getByRole("button", { name: "Move take 0.1 seconds later" }));
     await waitFor(() => expect(out().textContent).toBe("+0.10 s"));
@@ -242,8 +242,8 @@ describe("Take start (DUB-11 AC6)", () => {
     fireEvent.keyDown(document.body, { key: "," });
     fireEvent.keyDown(document.body, { key: "," });
     await waitFor(() => expect(out().textContent).toBe("−0.10 s"));
-    fireEvent.click(within(group).getByRole("button", { name: "Reset" }));
-    await waitFor(() => expect(out().textContent).toBe("+0.00 s"));
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    await waitFor(() => expect(out().textContent).toBe("0.00 s"));
     expect(s.takes.calls.filter((c) => c.startsWith("move"))).toEqual(["move b 100", "move b 0", "move b -100", "move b 0"]);
   });
 
@@ -336,8 +336,9 @@ describe("Normalize loudness (DUB-64)", () => {
   it("sits after Take start, past a divider, and is on for the first take", async () => {
     await ready();
     const group = screen.getByRole("group", { name: "Take start" });
-    const split = group.nextElementSibling!;
-    expect(split.className).toBe("rec-slip-split");
+    // Reset belongs to Take start; the divider comes after it.
+    const split = group.nextElementSibling!.nextElementSibling!;
+    expect(split.className).toBe("vline");
     expect(split.nextElementSibling!.contains(box())).toBe(true);
     expect(within(group).queryByRole("checkbox")).toBeNull();
     expect(box().checked).toBe(true);

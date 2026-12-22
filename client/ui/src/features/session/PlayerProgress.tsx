@@ -2,6 +2,7 @@
 // also start in it)".
 import type { PlayerView } from "../../ports";
 import { RecordYourLines } from "../player/RecordYourLines";
+import { StatusBar, message } from "../../components/StatusBar";
 import { problem } from "../player/PlayerLobby";
 import { ProgressKept, ProgressTable } from "./ProgressTable";
 
@@ -18,10 +19,9 @@ export function PlayerProgress({ view, onRecord }: { view: PlayerView; onRecord:
   return (
     <>
       <ProgressTable rows={rows} />
-      <footer className="footer">
-        <div role="status" className="footer-status">{wrong ? <><span className="banner-dot" /><span>{wrong}</span></> : <ProgressKept rows={rows} />}</div>
+      <StatusBar lead={<ProgressKept rows={rows} />} messages={[message(view.status === "reconnecting" ? "back" : "lost", wrong)]}>
         <RecordYourLines view={view} onRecord={onRecord} />
-      </footer>
+      </StatusBar>
     </>
   );
 }

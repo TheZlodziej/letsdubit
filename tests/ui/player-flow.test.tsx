@@ -107,7 +107,14 @@ describe("P2 Lobby for players", () => {
   ] as const)("ends with a way back to Join: %s", async (ended, text) => {
     const b = await inLobby();
     act(() => b.player.emit({ status: "ended", ended }));
-    expect(await screen.findByText(text)).toBeTruthy();
+    // The lobby stays (Jakub, 22 Dec 18:37: "The party ended." screen needs redesign), without what no longer works.
+    expect((await screen.findByText(text)).closest(".footer")).toBeTruthy();
+    expect(screen.getByRole("main", { name: "Cast" })).toBeTruthy();
+    const party = within(screen.getByRole("complementary", { name: "Party" }));
+    expect(party.getByText("Ola (you)")).toBeTruthy();
+    expect(party.queryByRole("textbox")).toBeNull();
+    expect(party.queryByRole("button", { name: "Leave party" })).toBeNull();
+    expect(party.queryByRole("img", { name: /onnected/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Join another party" }));
     expect(await screen.findByRole("heading", { name: "Join a party" })).toBeTruthy();
   });

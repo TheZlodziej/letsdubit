@@ -64,9 +64,8 @@ describe("Local server tab (DUB-25)", () => {
     const side = await screen.findByRole("complementary", { name: "Server" });
     expect(within(side).getByRole("status").textContent).toContain("Running");
     expect(within(side).getByRole("status").querySelector("svg")).toBeTruthy();
-    // The address is the port field's mask, with Copy next to it (Jakub, 16 Dec 23:56).
-    // No ws:// since Jakub's 17 Dec 20:23 note: the field is for the websocket and the website both.
-    expect(within(side).getByText("192.168.1.20:")).toBeTruthy();
+    // Each address in a field of its own, with Copy in it (DUB-81).
+    expect(within(side).getByRole("group", { name: "Websocket address" }).textContent).toContain("192.168.1.20:7777");
     const stop = within(side).getByRole("button", { name: "Stop" });
     // A plain danger button since Jakub's 23:05 feedback (server-panel-feedback.test.tsx).
     expect(stop.classList.contains("danger")).toBe(true);

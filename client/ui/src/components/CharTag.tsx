@@ -11,5 +11,5 @@ export function CharTag({ name, colour, role }: { name: string; colour: string; 
 }
 
 export function RoleTag() {
-  return <CharTag name="Unassigned" colour="var(--ink-grey)" role="unassigned" />;
+  return <CharTag name="Unassigned" colour="var(--grey)" role="unassigned" />;
 }
