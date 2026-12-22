@@ -604,16 +604,6 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
             <label className="check rec-normalize" title="Turn the take up or down to the loudness of the original voice it replaces">
               <input type="checkbox" checked={normalizeOn} disabled={busy} onChange={(e) => normalize(e.target.checked)} />Normalize loudness
             </label>
-            {/* The microphone and how loud it hears you, side by side (Jakub, 22 Dec: "Microphone input in wrong place"). */}
-            <div className="rec-in">
-              <span className="meter rec-meter" role="img" aria-label="Microphone level">
-                {Array.from({ length: 10 }, (_, k) => <span key={k} className={k < Math.round(level * 10) ? "on" : undefined} />)}
-              </span>
-              {devices.length > 0 && (
-                <Select label="Microphone" className="rec-mic" value={device ?? ""} placeholder="Default microphone" disabled={busy}
-                  onChange={(v) => { setDevice(v); onMic?.(v); }} options={devices.map((d) => ({ value: d.id, label: d.label || "Microphone" }))} />
-              )}
-            </div>
           </div>
           </div>
         </main>
@@ -635,7 +625,19 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
         </nav>
       </div>
       <StatusBar
-        lead={<span className="mono rec-now">{clock(Math.max(0, now))}</span>}
+        lead={<>
+          <span className="mono rec-now">{clock(Math.max(0, now))}</span>
+          {/* Jakub, 22 Dec 18:44: "the whole microphone thingi should be on the bottom". */}
+          <div className="rec-in">
+            <span className="meter rec-meter" role="img" aria-label="Microphone level">
+              {Array.from({ length: 10 }, (_, k) => <span key={k} className={k < Math.round(level * 10) ? "on" : undefined} />)}
+            </span>
+            {devices.length > 0 && (
+              <Select label="Microphone" className="rec-mic" value={device ?? ""} placeholder="Default microphone" disabled={busy}
+                onChange={(v) => { setDevice(v); onMic?.(v); }} options={devices.map((d) => ({ value: d.id, label: d.label || "Microphone" }))} />
+            )}
+          </div>
+        </>}
         messages={[
           (micState === "blocked" || micState === "missing") && message("err",
             micState === "blocked" ? "The microphone is blocked, so you can't record." : "No microphone found, so you can't record.",

@@ -99,7 +99,7 @@ describe("Record and narrow windows", () => {
   });
 
   it("the buttons keep only their icons there, with the words still read out and on hover", () => {
-    const hidden = upTo(760).match(/\.btn-t\{([^}]*)\}/)?.[1];
+    const hidden = upTo(1240).match(/\.btn-t\{([^}]*)\}/)?.[1];
     expect(hidden).toContain("clip-path:inset(50%)");
     expect(hidden).not.toContain("display:none");
     for (const name of ["Leave for later", "Preview"]) {
@@ -109,9 +109,9 @@ describe("Record and narrow windows", () => {
     expect(record).toContain('title={hasTake ? "Retake" : "Record"}');
   });
 
-  it("the microphone and its level are side by side", () => {
-    const box = record.slice(record.indexOf('className="rec-in"'));
-    expect(box.slice(0, box.indexOf("</div>"))).toMatch(/aria-label="Microphone level"[\s\S]*label="Microphone"/);
+  it("the microphone and its level are side by side in the bottom bar, after the time", () => {
+    const box = record.slice(record.indexOf("lead={<>"));
+    expect(box.slice(0, box.indexOf("</div>"))).toMatch(/rec-now[\s\S]*className="rec-in"[\s\S]*aria-label="Microphone level"[\s\S]*label="Microphone"/);
     expect(record.match(/aria-label="Microphone level"/g)).toHaveLength(1);
   });
 
