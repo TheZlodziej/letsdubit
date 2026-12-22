@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
 import { desktop, JAKUB, playDesktop } from "./fakes/platform";
+import { openSection } from "./fakes/settings";
 import { hostParty, openPlay, OPEN as OPENED, startSolo } from "./fakes/play";
 import { choose, optionsOf } from "./fakes/select";
 
@@ -48,10 +49,12 @@ describe("Home (H1)", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
     const name = await screen.findByLabelText("Name");
     fireEvent.change(name, { target: { value: "Kuba" } });
+    await openSection("Appearance");
     fireEvent.click(screen.getByRole("radio", { name: "Light" }));
     expect(d.profile.saved).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(d.profile.saved.at(-1)).toEqual({ name: "Kuba", relayUrl: JAKUB.relayUrl, webUrl: JAKUB.webUrl, theme: "light" }));
+    await waitFor(() => expect(d.profile.saved.at(-1)).toEqual({ name: "Kuba", relayUrl: JAKUB.relayUrl, webUrl: JAKUB.webUrl, theme: "light", colours: { light: {}, dark: {} } }));
+    await openSection("Profile");
     expect(screen.getByText(JAKUB.installId)).toBeTruthy();
   });
 });
@@ -74,7 +77,7 @@ describe("hosting a party (H4, H8 since DUB-36)", () => {
 
   it("copies the code and the link", async () => {
     const d = await hosted();
-    fireEvent.click(screen.getByRole("button", { name: "Copy lobby code" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
     await screen.findByText("Code copied");
     expect(d.clipboard.text).toBe("KXR-428");
     fireEvent.click(screen.getByRole("button", { name: "Copy browser link" }));

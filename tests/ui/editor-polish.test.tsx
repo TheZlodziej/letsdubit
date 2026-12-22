@@ -1,9 +1,12 @@
 // DUB-63: lines editor and list screens polish (Jakub, 21 Dec 03:40). docs/tasks/editor-polish/design.md.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { Project, Script } from "../../client/ui/src/ports";
 import { desktop, FakeVideos } from "./fakes/platform";
+import { findRows } from "./fakes/rows";
 
 const SCRIPT: Script = {
   characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }, { id: "b", name: "Bolt", colour: "#2FBAA4" }, { id: "q", name: "Quill", colour: "#E5484D" }],
@@ -116,7 +119,7 @@ describe("A bar between the video and the line details", () => {
     expect(bar.nextElementSibling!.className).toBe("ed-side-body");
     // jsdom reorders min()'s terms, so look for each.
     expect(box.style.height).toMatch(/^min\(.*300px.*\)$/);
-    expect(box.style.height).toContain("143px");
+    expect(box.style.height).toContain("191px");
     fireEvent.keyDown(bar, { key: "ArrowDown" });
     expect(box.style.height).toContain("316px");
     expect(JSON.parse(localStorage.getItem("letsdubit.editor.sizes")!).vid).toBe(316);
@@ -173,14 +176,15 @@ describe("Making the voices covers only the editor and shows in Projects", () =>
 
 // "text color of columns in Library/Projects tab is different (e.g. date column)"
 describe("Every column but the name has the same colour", () => {
-  const colours = (row: Element) => [...row.children].slice(1, -1).map((c) => (c as HTMLElement).style.color);
+  const cellColour = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8").match(/\n\.tr>\.mono,\.tr>\[data-edited\]\{color:([^}]+)\}/)![1];
+  const colours = (row: Element) => [...row.children].slice(1, -1).map((c) => (c as HTMLElement).style.color || (c.matches(".tr>.mono,.tr>[data-edited]") ? cellColour : ""));
 
   it("Projects", async () => {
     const d = desktop();
     d.projects.rows = [ready({ characters: 2, lines: 5, sizeBytes: 1000 })];
     render(<App platform={d.platform} />);
     const row = (await screen.findByText("Pilot", { selector: "[data-name]" })).closest(".tr")!;
-    expect(new Set(colours(row))).toEqual(new Set(["var(--text-2)"]));
+    expect(new Set(colours(row))).toEqual(new Set(["var(--text2)"]));
   });
 
   it("Library", async () => {
@@ -189,7 +193,7 @@ describe("Every column but the name has the same colour", () => {
     videos.rows = [{ folder: "C:\\V\\Pilot", video: null, project: "Pilot", voices: ["Vela, Ola"], lengthMs: 1000, dubbedMs: Date.now(), sizeBytes: 1000 }];
     render(<App platform={{ ...d.platform, videos }} />);
     fireEvent.click(await screen.findByRole("link", { name: "Library" }));
-    const [row] = await screen.findAllByRole("row");
-    expect(new Set(colours(row))).toEqual(new Set(["var(--text-2)"]));
+    const [row] = await findRows();
+    expect(new Set(colours(row))).toEqual(new Set(["var(--text2)"]));
   });
 });

@@ -257,12 +257,12 @@ describe("Solo editing bugs, 16 Dec: small window", () => {
   it("B17: the stylesheet lets the lines toolbar wrap and keeps Search wide enough to read", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\.ed-tools\{[^}]*flex-wrap:wrap/);
-    expect(css).toMatch(/\.ed-search\{[^}]*min-width:140px/);
+    expect(css).toMatch(/\.ed-search\{[^}]*min-width:130px/);
   });
 
   it("B22: in the smallest window the lines column gives way, not the video's 480 px", async () => {
     await editor(THREE);
-    expect((document.querySelector(".editor-body") as HTMLElement).style.gridTemplateColumns).toMatch(/^minmax\(min\(300px, 100% - 483px\), \d+px\) 3px minmax\(480px, 1fr\)$/);
+    expect((document.querySelector(".editor-body") as HTMLElement).style.gridTemplateColumns).toMatch(/^minmax\(min\(300px, 100% - 481px\), \d+px\) 1px minmax\(480px, 1fr\)$/);
   });
 
   it("B23: a resize starts from the size the panel is drawn at, not a saved size the window can't hold", async () => {
@@ -332,7 +332,7 @@ describe("Solo editing bugs, 16 Dec: timeline", () => {
 
   it("B32: the characters table is tall enough for three rows by default", async () => {
     await editor(THREE);
-    expect(screen.getByRole("separator", { name: "Resize characters table" }).getAttribute("aria-valuenow")).toBe("232");
+    expect(screen.getByRole("separator", { name: "Resize characters table" }).getAttribute("aria-valuenow")).toBe("184");
   });
 });
 

@@ -35,11 +35,11 @@ describe("The playhead", () => {
     const to = (ms: number) => act(() => { video.currentTime = ms / 1000; fireEvent.timeUpdate(video); });
     const seen = () => [container.querySelector("[data-time]")!.textContent, container.querySelector(".stage-subs")!.textContent, container.querySelector<HTMLElement>("[data-playhead]")!.style.left];
     to(500);
-    expect(seen()).toEqual(["0:00.5", "", "160px"]);
+    expect(seen()).toEqual(["0:00.5", "", "200px"]);
     const before = drawn;
     to(700);
     to(5500);
-    expect(seen()).toEqual(["0:05.5", "Ha!", "360px"]);
+    expect(seen()).toEqual(["0:05.5", "Ha!", "400px"]);
     expect(drawn - before).toBe(0);
   });
 });

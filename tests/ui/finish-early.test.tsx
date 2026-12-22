@@ -39,20 +39,20 @@ async function open(seed?: (t: FakeTakes) => void) {
 describe("Finish early (DUB-29)", () => {
   it("asks, saying how many lines keep the original voice, then finishes", async () => {
     const { done } = await open((t) => t.seed("p", "a", "kept", 1_200));
-    fireEvent.click(screen.getByRole("button", { name: "Finish early" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Finish early/ }));
     const ask = screen.getByRole("alertdialog", { name: "Finish early?" });
     expect(ask.textContent).toContain("2 lines have no take. They keep the original voice.");
     fireEvent.click(within(ask).getByRole("button", { name: "Keep recording" }));
     expect(done).not.toHaveBeenCalled();
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Finish early" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Finish early/ }));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Finish" }));
     expect(done).toHaveBeenCalledTimes(1);
   });
 
   it("a recorded take not yet kept is kept first, so it isn't lost", async () => {
     const { done, takes } = await open((t) => t.seed("p", "a", "recorded", 1_200));
-    fireEvent.click(screen.getByRole("button", { name: "Finish early" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Finish early/ }));
     expect(screen.getByRole("alertdialog").textContent).toContain("2 lines have no take.");
     await act(async () => { fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Finish" })); });
     await waitFor(() => expect(done).toHaveBeenCalled());
@@ -61,15 +61,25 @@ describe("Finish early (DUB-29)", () => {
 
   it("the screen's keys rest while it asks", async () => {
     const { takes } = await open((t) => t.seed("p", "a", "kept", 1_200));
-    fireEvent.click(screen.getByRole("button", { name: "Finish early" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Finish early/ }));
     fireEvent.keyDown(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Keep recording" }), { key: "l" });
     await new Promise((r) => setTimeout(r, 20));
     expect((await takes.list("p")).some((t) => t.state === "later")).toBe(false);
   });
 
+  // Jakub, 22 Dec: "Probably should add a shortcut to that (escape or something)" (DUB-81, AC9).
+  it("Esc asks too, and Esc again keeps recording", async () => {
+    await open((t) => t.seed("p", "a", "kept", 1_200));
+    await waitFor(() => expect((screen.getByRole("button", { name: /^Finish early/ }) as HTMLButtonElement).disabled).toBe(false));
+    act(() => { fireEvent.keyDown(window, { key: "Escape" }); });
+    expect(screen.getByRole("alertdialog", { name: "Finish early?" })).toBeTruthy();
+    act(() => { fireEvent.keyDown(window, { key: "Escape" }); });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
   it("isn't there once every line has a take", async () => {
     await open((t) => { t.seed("p", "a", "kept", 1_200); t.seed("p", "b", "kept", 10_000); t.seed("p", "c", "kept", 20_000); });
-    expect(screen.queryByRole("button", { name: "Finish early" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Finish early/ })).toBeNull();
   });
 });
 

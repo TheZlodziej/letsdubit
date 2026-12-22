@@ -1,0 +1,157 @@
+// DUB-81: the rules every screen shares (Jakub's comments on the canvas, 22 Dec).
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { andPeople, peopleList } from "../../client/ui/src/components/peopleList";
+import { Dialog } from "../../client/ui/src/components/Dialog";
+import { SearchField } from "../../client/ui/src/components/Field";
+import { StatusBar } from "../../client/ui/src/components/StatusBar";
+
+const src = resolve(__dirname, "../../client/ui/src");
+const css = readFileSync(resolve(src, "components/app.css"), "utf8");
+/** The last word on `property` in the rules whose selector list has exactly `selector`. */
+function value(selector: string, property: string): string | undefined {
+  let found: string | undefined;
+  for (const [, list, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!list.replace(/\/\*[\s\S]*?\*\//g, "").split(",").some((s) => s.trim() === selector)) continue;
+    const m = body.match(new RegExp(`(?:^|;)\\s*${property}:([^;]+)`));
+    if (m) found = m[1].trim();
+  }
+  return found;
+}
+const px = (v: string | undefined) => (v ?? "0").split(" ").map((n) => parseFloat(n));
+afterEach(cleanup);
+
+// "This radius should be calculated based on outer radius (parent's)"; "check padding from every side and apply corner
+// radius accordingly"; "this rule has to apply to everything". The border counts too, and nothing goes under 4.
+describe("Corners (AC2)", () => {
+  /** [top, right, bottom, left] of a shorthand. */
+  const sides = (v: string | undefined) => { const [t, r = t, b = t, l = r] = px(v); return [t, r, b, l]; };
+  const inner = (box: string) => {
+    const outer = px(value(box, "border-radius"))[0] - 1;
+    const [t, r, b, l] = sides(value(box, "padding"));
+    // At each corner the smaller gap decides, as an arc with the wider one would look thicker there.
+    return [Math.min(t, l), Math.min(t, r), Math.min(b, r), Math.min(b, l)].map((gap) => Math.max(4, outer - gap));
+  };
+  const corners = (sel: string) => { const [a, b = a, c = a, d = b] = px(value(sel, "border-radius")); return [a, b, c, d]; };
+
+  it("the first and last item of a menu follow the menu's corner, the ones between are 4", () => {
+    const [tl, tr, br, bl] = inner(".menu");
+    expect(px(value(".menu>.mi:first-child", "border-top-left-radius"))[0]).toBe(tl);
+    expect(px(value(".menu>.mi:first-child", "border-top-right-radius"))[0]).toBe(tr);
+    expect(px(value(".menu>.mi:last-child", "border-bottom-right-radius"))[0]).toBe(br);
+    expect(px(value(".menu>.mi:last-child", "border-bottom-left-radius"))[0]).toBe(bl);
+    expect(px(value(".mi", "border-radius"))[0]).toBe(4);
+  });
+
+  it("the switch between two or more choices", () => { expect(corners(".seg>button")).toEqual(inner(".seg")); });
+
+  it("the icon in a pop-up: its left side is near the corners, its right side isn't", () => {
+    const [tl, , , bl] = inner(".pop");
+    expect(corners(".pop .note-icon")).toEqual([tl, 4, 4, bl]);
+  });
+
+  it("what sits 4 or more from an 8 px corner is 4", () => {
+    for (const sel of [".fld-btn", ".fld-mask input", ".message .tb", ".tight .btn", ".tight .tb", ".tight .tp", ".tight .fld", ".srv-log-h>.btn", ".srv-log-bar .fld"]) expect([sel, corners(sel)[0]]).toEqual([sel, 4]);
+  });
+});
+
+// "I'd like the inputs to have the copy, clear (etc.) buttons integrated".
+describe("Fields", () => {
+  it("Clear is inside the field, only with text in it, and keeps the cursor there", () => {
+    const set = vi.fn();
+    const { rerender } = render(<SearchField label="Search projects" value="" onChange={set} />);
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+    rerender(<SearchField label="Search projects" value="ola" onChange={set} />);
+    const clear = screen.getByRole("button", { name: "Clear" });
+    expect(clear.closest(".fld")).toBe(screen.getByLabelText("Search projects").closest(".fld"));
+    fireEvent.click(clear);
+    expect(set).toHaveBeenCalledWith("");
+    expect(document.activeElement).toBe(screen.getByLabelText("Search projects"));
+  });
+});
+
+// "This notifications should be put into a frame … Also make it scrollable on demand but always keep the navigation
+// buttons (so only the notifications scroll)".
+describe("Status bar (AC8)", () => {
+  const bar = () => screen.getByRole("status");
+  it("each message in its own frame, problems first", () => {
+    render(<StatusBar messages={[{ kind: "ok", text: "Saved" }, { kind: "warn", text: "Not saved" }, { kind: "err", text: "Disk full" }]} />);
+    expect([...bar().querySelectorAll(".message")].map((m) => m.textContent)).toEqual(["Disk full", "Not saved", "Saved"]);
+    expect(value(".message", "border")).toBe("1px solid var(--line)");
+  });
+
+  it("when they don't fit, arrows move the messages and the screen's buttons stay outside", () => {
+    const wide = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);
+    const room = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
+    render(<StatusBar messages={[{ kind: "ok", text: "Saved" }]}><button type="button">Next</button></StatusBar>);
+    const box = bar();
+    const moved = vi.fn();
+    box.scrollBy = moved;
+    expect((screen.getByRole("button", { name: "Earlier messages" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "More messages" }));
+    expect(moved).toHaveBeenCalledWith(expect.objectContaining({ left: 240 }));
+    act(() => { box.scrollLeft = 600; fireEvent.scroll(box); });
+    expect((screen.getByRole("button", { name: "More messages" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(box.contains(screen.getByRole("button", { name: "Next" }))).toBe(false);
+    wide.mockRestore();
+    room.mockRestore();
+  });
+
+  it("no arrows when they fit, and no bar with nothing in it", () => {
+    render(<StatusBar />);
+    expect(screen.queryByRole("button", { name: "More messages" })).toBeNull();
+    expect(document.querySelector("footer")!.hasAttribute("data-empty")).toBe(true);
+    expect(value(".footer[data-empty]", "height")).toBe("0");
+  });
+});
+
+describe("Dialogs", () => {
+  it("an icon for the kind, the title, Close, and Esc closes", () => {
+    const close = vi.fn();
+    render(<Dialog kind="delete" title="Delete project?" onClose={close} actions={<button type="button">Delete</button>}>It can’t be undone.</Dialog>);
+    const box = screen.getByRole("dialog", { name: "Delete project?" });
+    expect(box.querySelector("[data-icon=trash]")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(close).toHaveBeenCalledTimes(2);
+  });
+
+  // "The players could be listed with commas and if there is more than 3 do ,... (X more)".
+  it("people are listed with commas, three at most", () => {
+    expect([1, 2, 3, 5].map((n) => peopleList(["Ola", "Sam", "Marek", "Jan", "Ewa"].slice(0, n)))).toEqual(["Ola", "Ola, Sam", "Ola, Sam, Marek", "Ola, Sam, Marek, … (2 more)"]);
+    expect(andPeople(["Ola", "Sam"])).toBe("Ola and Sam");
+  });
+});
+
+// On a phone the names in the cast were cut to one letter: the rule for it named rows that aren't there.
+it("the cast's narrow layout is for the rows both lobbies draw", () => {
+  expect(css).toMatch(/@media \(max-width:560px\)\{\.lobby-main>:is\(\.th,\.tr\)\{grid-template-columns:/);
+  for (const f of ["features/lobby/LobbyScreen.tsx", "features/player/PlayerLobby.tsx"]) {
+    const page = readFileSync(resolve(src, f), "utf8");
+    expect(page).toMatch(/className="th" style=\{CAST_COLS\}/);
+    expect(page).toMatch(/className="tr" style=\{CAST_COLS\}/);
+  }
+});
+
+describe("Characters' colours", () => {
+  // Pale colours made for the dark theme can't be read on white as they are.
+  it("a character's name is darker on Light", () => {
+    expect(css).toMatch(/\.who\{--who-text:light-dark\(color-mix\([^;]*#000000\),[^;]*;color:var\(--who-text\)/);
+  });
+
+  // "I dont like the purple background. It should be used as accent color to indicate the character you are using".
+  it("Record's page has no character colour behind it, its slider and current line do", () => {
+    expect(value(".rec", "background") ?? "").not.toMatch(/--who/);
+    expect(css).toMatch(/\.rec-ln\[aria-current="step"\]\{[^}]*var\(--who\)/);
+  });
+});
+
+// "The icons are supposed to be consistent in every screen": one set, drawn in one place.
+// Besides it only the logo, the small picture of a theme and the curves on the start screens are drawn.
+it("no screen draws its own icon", () => {
+  const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(resolve(dir, e.name)) : e.name.endsWith(".tsx") ? [resolve(dir, e.name)] : []));
+  const own = files(src).filter((f) => /<svg/.test(readFileSync(f, "utf8"))).map((f) => f.slice(src.length + 1)).sort();
+  expect(own).toEqual(["components/Glow.tsx", "components/Icon.tsx", "features/settings/ThemePreview.tsx", "features/start/StartScreen.tsx"]);
+});

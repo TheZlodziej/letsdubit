@@ -7,10 +7,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { desktop, FakeMic, JAKUB } from "./fakes/platform";
+import { openSettings } from "./fakes/settings";
 
 afterEach(cleanup);
 const btn = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
-const settings = async () => fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+const settings = (section: "Models" | "Storage") => openSettings(section);
 /** The models with a progress bar, and what it says. */
 const progress = () => [...document.querySelectorAll<HTMLElement>("[data-model]")]
   .filter((m) => m.querySelector("progress"))
@@ -19,9 +20,9 @@ const progress = () => [...document.querySelectorAll<HTMLElement>("[data-model]"
 const css = readFileSync("client/ui/src/components/app.css", "utf8");
 
 describe("Model download progress", () => {
-  it("the bar goes under the model's text, so the wizard's narrow column doesn't squeeze it", () => {
-    expect(css).toMatch(/\.model\[data-busy\]\{flex-wrap:wrap\}/);
-    expect(css).toMatch(/\.model\[data-busy\] \.model-act\{flex:1 0 100%/);
+  it("the bar takes the room its row leaves, and the wizard is as wide as Settings' own rows need", () => {
+    expect(css).toMatch(/\.model>progress\{flex:1\}/);
+    expect(css).toMatch(/\.setup-card\{[^}]*width:min\(760px,100%\)/);
   });
 
   // There is one set of models since 20 Dec 18:12 (Jakub: "we just press download and it should download all of
@@ -30,7 +31,7 @@ describe("Model download progress", () => {
     const d = desktop();
     d.speech.none();
     render(<App platform={d.platform} />);
-    await settings();
+    await settings("Models");
     fireEvent.click(await screen.findByRole("button", { name: "Download models" }));
     await waitFor(() => expect(progress()).toEqual([["models", "0%"]]));
     act(() => d.speech.step(35));
@@ -55,7 +56,7 @@ describe("Model download progress", () => {
     fireEvent.click(btn("Next"));
     await waitFor(() => expect(progress()).toEqual([["models", "12%"]]));
     fireEvent.click(btn("Finish"));
-    await settings();
+    await settings("Models");
     await waitFor(() => expect(progress()).toEqual([["models", "12%"]]));
     expect(d.speech.downloads).toBe(1);
   });
@@ -71,10 +72,10 @@ describe("Changing the projects folder", () => {
     const d = desktop(JAKUB);
     d.projects.rows = projects;
     render(<App platform={d.platform} />);
-    await settings();
+    await settings("Storage");
     const was = d.projects.where;
     await screen.findByText(was);
-    fireEvent.click(btn("Change"));
+    fireEvent.click(btn("Change Projects folder"));
     return { d, was };
   };
   const bar = () => document.querySelector(".footer-status")!.textContent;
@@ -125,9 +126,9 @@ describe("Changing the projects folder", () => {
     d.projects.rows = [PROJECT];
     d.picker.nextFolder = d.projects.where;
     render(<App platform={d.platform} />);
-    await settings();
+    await settings("Storage");
     await screen.findByText(d.projects.where);
-    fireEvent.click(btn("Change"));
+    fireEvent.click(btn("Change Projects folder"));
     await act(async () => {});
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });

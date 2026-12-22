@@ -6,6 +6,7 @@ import type { Project, Script } from "../../client/ui/src/ports";
 import { effectiveCuts, partsWithout } from "../../client/ui/src/features/editor/cuts";
 import { fitName } from "../../client/ui/src/features/projects/format";
 import { browser, desktop, desktopPlayer } from "./fakes/platform";
+import { openSettings } from "./fakes/settings";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { hostParty } from "./fakes/play";
@@ -81,11 +82,11 @@ describe("Lines recognition model download (DUB-18 review)", () => {
     const d = desktop();
     d.speech.ready = false;
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    await openSettings("Models");
     fireEvent.click(await screen.findByRole("button", { name: "Download models" }));
     act(() => d.speech.step(10));
     fireEvent.click(screen.getByRole("link", { name: "Projects" }));
-    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    await openSettings("Models");
     const bar = await screen.findByRole("progressbar", { name: "Downloading the models" }) as HTMLProgressElement;
     expect(bar.value).toBe(10);
     expect(screen.queryByRole("button", { name: "Download models" })).toBeNull();
@@ -110,7 +111,7 @@ describe("Browser player on a phone (DUB-18 review)", () => {
 
   it("#8 the stylesheet stacks the lobby in one column on a phone", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    expect(css).toMatch(/@media \(max-width:720px\)\{\.lobby\{display:flex;flex-direction:column;overflow:auto/);
+    expect(css).toMatch(/@media \(max-width:900px\)\{\.panes\{flex-direction:column;overflow:auto/);
   });
 });
 
@@ -279,7 +280,7 @@ describe("Line editor: small window (DUB-18 review)", () => {
     try {
       await editor(pilot, FOUND);
       const body = document.querySelector(".editor-body") as HTMLElement;
-      expect(body.style.gridTemplateColumns).toBe("minmax(min(300px, 100% - 483px), 900px) 3px minmax(480px, 1fr)");
+      expect(body.style.gridTemplateColumns).toBe("minmax(min(300px, 100% - 481px), 900px) 1px minmax(480px, 1fr)");
       const timeline = screen.getByRole("separator", { name: "Resize timeline" }).nextElementSibling as HTMLElement;
       expect(timeline.style.height).toBe("min(560px, 30vh)");
     } finally { localStorage.removeItem("letsdubit.editor.sizes"); }

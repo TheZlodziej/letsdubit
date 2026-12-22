@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { desktop, FakeMic, updatingDesktop } from "./fakes/platform";
+import { openSettings } from "./fakes/settings";
 
 afterEach(cleanup);
 const red = () => [...document.querySelectorAll(".footer-status .footer-error")].map((e) => e.textContent);
@@ -14,14 +15,15 @@ describe("Every error is red", () => {
     render(<App platform={d.platform} />);
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Update and restart" }));
     await act(async () => d.updates.fail("signature verification failed"));
-    expect(screen.getByText(/^Couldn't update/).closest(".err")).toBeTruthy();
+    const dialog = screen.getByText(/^Couldn't update/).closest(".dialog")!;
+    expect(dialog.querySelector<HTMLElement>(".dialog-top > .row")!.style.color).toBe("var(--err)");
   });
 
   it("Settings: a model that can't be downloaded, in the status bar until the next try", async () => {
     const d = desktop();
     d.speech.none();
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    await openSettings("Models");
     fireEvent.click(await screen.findByRole("button", { name: "Download models" }));
     await waitFor(() => expect(d.speech.running()).toBeTruthy());
     await act(async () => d.speech.fail("offline"));
@@ -51,7 +53,7 @@ describe("Every error is red", () => {
     render(<App platform={{ ...d.platform, mic: new FakeMic() }} />);
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Jakub" } });
     for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Change" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Change Projects folder" }));
     await waitFor(() => expect(red()).toEqual(["Couldn't change the projects folder: Can't use that folder: no access"]));
   });
 });

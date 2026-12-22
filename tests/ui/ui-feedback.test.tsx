@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
 import { browser, desktopPlayer } from "./fakes/platform";
+import { openSettings } from "./fakes/settings";
 import { choose, optionsOf } from "./fakes/select";
 import { hostParty } from "./fakes/play";
 
@@ -28,13 +29,12 @@ describe("host lobby", () => {
     expect(within(side).getByText("Ola")).toBeTruthy();
   });
 
-  it("shows no status words for people, and no printed URL", async () => {
+  it("shows no status words for people; the browser link is a field with Copy", async () => {
     await hosting();
     // The party's own connection shows in the panel's header (DUB-22); people rows have no status words.
     const rows = [...screen.getByRole("complementary", { name: "Party" }).querySelectorAll(".person")].map((r) => r.textContent).join(" ");
     for (const word of ["Mic ready", "Connected", "Disconnected", "Ready"]) expect(rows, word).not.toContain(word);
-    expect(screen.queryByText(/dub\.example\.net/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Copy browser link" })).toBeTruthy();
+    expect(within(screen.getByRole("group", { name: "Browser link" })).getByRole("button", { name: "Copy browser link" })).toBeTruthy();
   });
 
   it("lets the host remove a player", async () => {
@@ -60,12 +60,12 @@ describe("player lobby", () => {
 });
 
 describe("Join a party in the browser", () => {
-  // DUB-35 (Jakub, 18 Dec) brings back the split screen, like the setup wizard, without a sidebar.
-  it("uses the setup wizard's split screen, without a sidebar", async () => {
+  // One card in the middle since DUB-81, as setup is.
+  it("is one card, without a sidebar", async () => {
     render(<App platform={browser("KXR-428").platform} />);
     expect(await screen.findByRole("heading", { name: "Join a party" })).toBeTruthy();
     expect(screen.queryByRole("navigation", { name: "App" })).toBeNull();
-    expect(document.querySelector(".split")).toBeTruthy();
+    expect(document.querySelector(".join-card")).toBeTruthy();
   });
 
   it("keeps the microphone the player picked", async () => {
@@ -81,10 +81,10 @@ describe("Settings", () => {
   it("picks the microphone with a level preview, used later when joining", async () => {
     const d = desktopPlayer();
     render(<App platform={d.platform} />);
-    fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
+    await openSettings("Audio");
     await screen.findByLabelText("Microphone");
     act(() => d.mic.level?.(0.25, 0.25));
-    expect(screen.getByLabelText("Input level").querySelectorAll(".on").length).toBe(5);
+    expect(screen.getByLabelText("Input level").querySelectorAll(".on").length).toBe(15);
     await choose(() => screen.getByLabelText("Microphone"), "built-in");
     await waitFor(() => expect(d.micChoice.id).toBe("built-in"));
 

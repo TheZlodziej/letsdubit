@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { browser, hostingDesktop, JAKUB, playDesktop } from "./fakes/platform";
+import { StatusBar, errors as asErrors } from "../../client/ui/src/components/StatusBar";
 import { card, openPlay } from "./fakes/play";
 
 const ui = resolve(__dirname, "../../client/ui/src");
@@ -15,8 +16,10 @@ const errors = () => [...bar().querySelectorAll(".footer-error")].map((e) => e.t
 afterEach(cleanup);
 
 describe("Errors in the status bar", () => {
-  it("are red (stylesheet)", () => {
-    expect(css).toMatch(/\n\.footer-error\{[^}]*color:var\(--rec-text\)/);
+  it("have a red icon", () => {
+    render(<StatusBar messages={asErrors("No.")} />);
+    expect(document.querySelector<HTMLElement>(".message .row")!.style.color).toBe("var(--err)");
+    expect(document.querySelector(".message [data-icon=error]")).toBeTruthy();
   });
 
   it("never start with Error:", () => {
@@ -25,7 +28,7 @@ describe("Errors in the status bar", () => {
     expect(files.filter((f) => /["'`>]Error: /.test(readFileSync(resolve(ui, f), "utf8")))).toEqual([]);
   });
 
-  it("Play: every error of both cards, split by pipes; the same one only once", async () => {
+  it("Play: every error of both cards, each in its own frame; the same one only once", async () => {
     render(<App platform={playDesktop().platform} />);
     await openPlay();
     fireEvent.change(card("Host a party").getByLabelText("Server"), { target: { value: "http://x" } });
@@ -33,7 +36,7 @@ describe("Errors in the status bar", () => {
     fireEvent.change(card("Join a party").getByLabelText("Server"), { target: { value: "ws://" } });
     const all = ["Use an address that starts with ws:// or wss://", "Use an address that starts with http:// or https://", "Add the server name after ws:// or wss://"];
     expect(errors()).toEqual(all);
-    expect(bar().textContent).toBe(all.join("|"));
+    expect(document.querySelectorAll(".footer-status .message")).toHaveLength(3);
     fireEvent.change(card("Join a party").getByLabelText("Server"), { target: { value: "http://y" } });
     expect(errors()).toEqual(all.slice(0, 2));
   });
@@ -48,7 +51,7 @@ describe("Errors in the status bar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Join party" }));
     act(() => b.player.emit({ status: "refused", error: "name_taken" }));
     fireEvent.change(screen.getByLabelText("Port"), { target: { value: "80" } });
-    await waitFor(() => expect(bar().textContent).toBe("Use a port from 1024 to 65535|Ola is taken. Pick another name."));
+    await waitFor(() => expect(errors()).toEqual(["Use a port from 1024 to 65535", "Ola is taken. Pick another name."]));
     expect(errors()).toHaveLength(2);
   });
 
@@ -77,6 +80,6 @@ describe("Errors in the status bar", () => {
     expect(errors()).toEqual([]);
     d.clipboard.write = async () => { throw new Error("no"); };
     fireEvent.click(copy);
-    await waitFor(() => expect(errors()).toEqual(["Couldn't copy"]));
+    await waitFor(() => expect(errors()).toEqual(["Couldn't copy. Select it and copy it yourself."]));
   });
 });

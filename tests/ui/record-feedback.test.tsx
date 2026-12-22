@@ -69,7 +69,7 @@ const tick = (s: number) => act(() => {
   frames = [];
   for (const f of now) f(s * 1000);
 });
-const root = () => document.querySelector(".rec") as HTMLElement;
+const root = () => document.querySelector(".rec-body") as HTMLElement;
 
 describe("Record screen layout (DUB-26)", () => {
   it("has splitters for the video and for the line list", async () => {
@@ -77,7 +77,7 @@ describe("Record screen layout (DUB-26)", () => {
     const video = screen.getByRole("separator", { name: "Resize video" });
     // Regression, Jakub, 20 Dec 04:28: "this scrollbars should not appear". The tracks can't be made lower than they
     // are, and the playhead at their right end doesn't make them scroll.
-    expect(video.getAttribute("aria-valuemin")).toBe("178");
+    expect(video.getAttribute("aria-valuemin")).toBe("184");
     expect(css).toMatch(/\.rec-under\{[^}]*overflow:hidden/);
     expect(screen.getByRole("separator", { name: "Resize line list" })).toBeTruthy();
   });
@@ -123,7 +123,7 @@ describe("Your take's waveform (DUB-26)", () => {
     await waitFor(() => expect(s.takes.calls).toContain("waveform b"));
     const track = document.querySelector('[data-track="take"]')!;
     await waitFor(() => expect([...track.querySelectorAll(".rec-wave-take > span")].some((b) => parseFloat((b as HTMLElement).style.height) > 2)).toBe(true));
-    expect(root().style.getPropertyValue("--primary")).toBe("#E5484D");
+    expect(root().style.getPropertyValue("--accent")).toBe("#E5484D");
   });
 
   it("peaks turn a recording into 50 loudness bytes a second", () => {
@@ -140,10 +140,10 @@ describe("The character you record (DUB-26)", () => {
   it("its colour is the primary colour and its name shows on the video and in the list", async () => {
     await ready();
     expect(current().textContent).toContain("Vela");
-    expect(root().style.getPropertyValue("--primary")).toBe("#8B5CF6");
+    expect(root().style.getPropertyValue("--accent")).toBe("#8B5CF6");
     expect(document.querySelector(".rec-stage")!.textContent).toContain("Vela");
     fireEvent.click(items()[1]);
-    expect(root().style.getPropertyValue("--primary")).toBe("#E5484D");
+    expect(root().style.getPropertyValue("--accent")).toBe("#E5484D");
     expect(document.querySelector(".rec-stage")!.textContent).toContain("Bolt");
     expect(items()[1].textContent).toContain("Bolt");
   });
@@ -189,15 +189,16 @@ describe("Line status dots (Jakub, 17 Dec 01:14)", () => {
     expect(current().textContent).toContain("Vela");
     // Bolt's line, while Vela's is picked.
     const bolt = items()[1];
-    expect(bolt.style.getPropertyValue("--primary")).toBe("#E5484D");
-    expect(within(bolt).getByRole("img").querySelector("circle")!.getAttribute("stroke")).toBe("var(--primary)");
+    expect(bolt.style.getPropertyValue("--who")).toBe("#E5484D");
+    expect(within(bolt).getByRole("img").closest(".rec-state")!.getAttribute("data-state")).toBe("todo");
+    expect(css).toMatch(/\.rec-state:is\(\[data-state=todo\],\[data-state=recorded\]\)>\.status\{color:var\(--who\) !important\}/);
   });
 });
 
 describe("Subtitle and waveform (Jakub, 17 Dec 01:17)", () => {
   it("the subtitle on the tracks uses the character's colour", () => {
-    expect(css).toMatch(/\.rec-sub\{[^}]*border:1px solid var\(--primary\)/);
-    expect(css).toMatch(/\.rec-sub\{[^}]*background:color-mix\(in oklab,var\(--primary\)/);
+    expect(css).toMatch(/\.rec-sub\{[^}]*border:1px solid var\(--accent\)/);
+    expect(css).toMatch(/\.rec-sub\{[^}]*background:color-mix\(in srgb,var\(--accent\)/);
   });
 
   it("the take's waveform has no box around it", () => {
@@ -329,6 +330,6 @@ describe("Leaving Record (DUB-26)", () => {
 
 describe("Splitter styles (DUB-26)", () => {
   it("the take waveform uses the primary colour", () => {
-    expect(css).toMatch(/\.rec-wave-take>span\{[^}]*background:var\(--primary\)/);
+    expect(css).toMatch(/\.rec-wave-take>span\{[^}]*background:var\(--accent\)/);
   });
 });
