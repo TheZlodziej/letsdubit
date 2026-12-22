@@ -158,9 +158,11 @@ describe("Dialog titles", () => {
 });
 
 // Jakub, 22 Dec 19:13: "projects list does not have hover effect like library does".
-it("a row of Projects lights up under the mouse as one of Library does", () => {
+// 19:21: "cursor pointer missing": the hand, on every row that opens.
+it("a row of Projects lights up under the mouse as one of Library does, with the hand cursor", () => {
+  expect(value(".tr[data-open]", "cursor")).toBe("pointer");
   expect(css).toMatch(/\.tr:is\(\[data-open\],\[data-project\]\):hover\{background:/);
-  expect(readFileSync(resolve(src, "features/projects/ProjectsView.tsx"), "utf8")).toContain('className="tr" style={grid} data-project={p.id}');
+  expect(readFileSync(resolve(src, "features/projects/ProjectsView.tsx"), "utf8")).toContain('className="tr" style={grid} data-project={p.id} data-open={p.state === "ready" || undefined}');
   expect(readFileSync(resolve(src, "features/home/LibraryViews.tsx"), "utf8")).toContain("data-open={!!v.video || undefined}");
 });
 

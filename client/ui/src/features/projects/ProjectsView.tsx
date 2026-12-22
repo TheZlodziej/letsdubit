@@ -278,7 +278,7 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS, voicing = 
   const copying = busy(p) || making;
   const percent = making ? voicing.percent : p.percent ?? 0;
   return (
-    <div className="tr" style={grid} data-project={p.id}
+    <div className="tr" style={grid} data-project={p.id} data-open={p.state === "ready" || undefined}
       onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
       onDoubleClick={(e) => { if (p.state === "ready" && !(e.target as HTMLElement).closest("button")) a.edit(p); }}>
       <span className="cell-name">
