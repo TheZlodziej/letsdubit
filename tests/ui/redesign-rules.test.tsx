@@ -152,6 +152,6 @@ describe("Characters' colours", () => {
 // Besides it only the logo, the small picture of a theme and the curves on the start screens are drawn.
 it("no screen draws its own icon", () => {
   const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(resolve(dir, e.name)) : e.name.endsWith(".tsx") ? [resolve(dir, e.name)] : []));
-  const own = files(src).filter((f) => /<svg/.test(readFileSync(f, "utf8"))).map((f) => f.slice(src.length + 1)).sort();
+  const own = files(src).filter((f) => /<svg/.test(readFileSync(f, "utf8"))).map((f) => f.slice(src.length + 1).replaceAll("\\", "/")).sort();
   expect(own).toEqual(["components/Glow.tsx", "components/Icon.tsx", "features/settings/ThemePreview.tsx", "features/start/StartScreen.tsx"]);
 });
