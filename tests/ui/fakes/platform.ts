@@ -376,8 +376,13 @@ export class FakePlayer implements PlayerPort {
   async result() { return this.files; }
   /** A browser downloads what it saves; the desktop app says which tab lists it (DUB-66). */
   inBrowser = false;
+  /** Why saving fails (DUB-89). */
+  saveFails = "";
   async saveResult(): Promise<Saved> {
+    if (this.saveFails) throw new Error(this.saveFails);
     this.savedResult.push("zip");
+    // The session remembers it (DUB-89).
+    this.emit({ downloaded: true });
     const zip = this.files?.zip.name ?? "Dubbed.zip";
     if (this.inBrowser) return { path: zip, name: zip };
     return { path: `D:\\Videos\\Let's dub it!\\${zip.replace(/\.zip$/, "")}`, name: "Space Pirates", tab: "Library" };
@@ -390,7 +395,9 @@ export class FakePlayer implements PlayerPort {
   projectThere = false;
   async saveProject(): Promise<Saved> {
     const n = this.view.projectFile?.name ?? "Project.dubit";
+    if (this.saveFails) throw new Error(this.saveFails);
     this.savedProject.push(n);
+    if (this.view.projectFile) this.emit({ projectFile: { ...this.view.projectFile, downloaded: true } });
     if (this.inBrowser) return { path: n, name: n };
     return { path: "D:\\Projects\\p-1", name: n.replace(/\.dubit$/, ""), tab: "Projects", already: this.projectThere || undefined };
   }

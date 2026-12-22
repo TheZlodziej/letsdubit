@@ -58,6 +58,8 @@ pub struct PlayerView {
     pub cancelled: bool,
     /// The dubbed video on its way: pieces in, of how many (DUB-14).
     pub result: Option<(u32, u32)>,
+    /// The player saved this result already (DUB-89).
+    pub downloaded: bool,
     /// The host's project, "" until one is picked (DUB-36).
     pub project: String,
     /// The last new name the relay refused (DUB-36).
@@ -76,6 +78,8 @@ pub struct ProjectOffer {
     pub getting: Option<(u32, u32)>,
     /// All of it came and was kept.
     pub saved: bool,
+    /// The player saved it already (DUB-89).
+    pub downloaded: bool,
 }
 
 /// A file on its way: a clip with its line, or the dubbed video with its subtitles.
@@ -91,6 +95,13 @@ impl Incoming {
             Incoming::Clip { pieces, .. } | Incoming::Result { pieces, .. } | Incoming::Project { pieces } => pieces,
         }
     }
+}
+
+/// What tells one zip from another (DUB-89).
+fn mark(bytes: &[u8]) -> u64 {
+    let mut h = std::hash::DefaultHasher::new();
+    std::hash::Hasher::write(&mut h, bytes);
+    std::hash::Hasher::finish(&h)
 }
 
 pub struct PlayerSession<C: Codec + Clone> {
@@ -114,6 +125,10 @@ pub struct PlayerSession<C: Codec + Clone> {
     incoming: BTreeMap<u64, Incoming>,
     /// The dubbed video: its file id and pieces in, of how many.
     result: Option<(u64, u32, u32)>,
+    /// The mark of the zip that is all in, and of the one the player saved (DUB-89). The host sends the same zip again
+    /// after a lost connection, so they are told apart by what's in them.
+    whole: Option<u64>,
+    downloaded: Option<u64>,
     /// Lines saved, per character name.
     saved: BTreeMap<String, BTreeSet<Id>>,
     recording: bool,
@@ -147,6 +162,8 @@ impl<C: Codec + Clone> PlayerSession<C> {
             result_store: None,
             incoming: BTreeMap::new(),
             result: None,
+            whole: None,
+            downloaded: None,
             saved: BTreeMap::new(),
             recording: false,
             cancelled: false,
@@ -166,6 +183,31 @@ impl<C: Codec + Clone> PlayerSession<C> {
         o.getting = Some((0, 0));
         let payload = Payload::Message(self.codec.encode(&GameMessage::WantProject)).encode();
         vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload })]
+    }
+
+    /// The player saved the dubbed video: only a new export can be saved again (DUB-89).
+    pub fn result_downloaded(&mut self) -> Vec<Effect> {
+        if self.whole.is_some() {
+            self.downloaded = self.whole;
+        }
+        vec![]
+    }
+
+    /// The player saved the project: only a new offer can be saved again (DUB-89).
+    pub fn project_downloaded(&mut self) -> Vec<Effect> {
+        if let Some((o, _)) = self.offer.as_mut().filter(|(o, _)| o.saved) {
+            o.downloaded = true;
+        }
+        vec![]
+    }
+
+    /// The host took the result back, or the next game started.
+    fn drop_result(&mut self) {
+        if let Some((old, ..)) = self.result.take() {
+            self.incoming.remove(&old);
+        }
+        self.whole = None;
+        self.downloaded = None;
     }
 
     fn drop_offer(&mut self) {
@@ -244,6 +286,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             }
             Incoming::Result { name, srt, vtt, pieces } => {
                 let Ok(zip) = pieces.expect("just made").finish() else { return };
+                self.whole = Some(mark(&zip));
                 // The dubbed video, taken out of the zip to watch.
                 let video = crate::zip::unzip(&zip).and_then(|f| f.into_iter().find(|(n, _)| n.ends_with(" (dubbed).mp4"))).map(|(_, b)| b).unwrap_or_default();
                 if let Some(store) = &self.result_store {
@@ -274,6 +317,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             recording: self.recording,
             cancelled: self.cancelled,
             result: self.result.map(|(_, got, of)| (got, of)),
+            downloaded: self.whole.is_some() && self.whole == self.downloaded,
             project: self.project.clone(),
             rename_error: self.rename_error,
             project_file: self.offer.as_ref().map(|(o, _)| o.clone()),
@@ -422,9 +466,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             self.drop_lost_clips();
                             // The next game starts clean (Jakub, 17 Dec 21:26).
                             if recording && !self.recording {
-                                if let Some((old, ..)) = self.result.take() {
-                                    self.incoming.remove(&old);
-                                }
+                                self.drop_result();
                                 self.drop_offer();
                             }
                             self.recording = recording;
@@ -440,10 +482,14 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             }
                             self.incoming.insert(file_id, Incoming::Result { name, srt, vtt, pieces: None });
                             self.result = Some((file_id, 0, pieces));
+                            self.whole = None;
                         }
                         Some(GameMessage::ProjectOffered { name, size }) => {
-                            self.drop_offer();
-                            self.offer = Some((ProjectOffer { name, size, getting: None, saved: false }, None));
+                            // Told again after a lost connection: a project saved already stays saved (DUB-89).
+                            if !self.offer.as_ref().is_some_and(|(o, _)| o.downloaded && o.name == name && o.size == size) {
+                                self.drop_offer();
+                                self.offer = Some((ProjectOffer { name, size, getting: None, saved: false, downloaded: false }, None));
+                            }
                         }
                         Some(GameMessage::ProjectWithdrawn) => self.drop_offer(),
                         Some(GameMessage::ProjectFile { file_id, pieces }) => {
@@ -456,11 +502,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                                 self.incoming.insert(file_id, Incoming::Project { pieces: None });
                             }
                         }
-                        Some(GameMessage::ResultWithdrawn) => {
-                            if let Some((old, ..)) = self.result.take() {
-                                self.incoming.remove(&old);
-                            }
-                        }
+                        Some(GameMessage::ResultWithdrawn) => self.drop_result(),
                         _ => {}
                     },
                     Ok(Payload::Chunk(c)) => {

@@ -147,6 +147,7 @@ pub struct ProjectFileJson {
     size: u64,
     getting: Option<GotJson>,
     saved: bool,
+    downloaded: bool,
 }
 
 #[derive(Serialize, Clone, PartialEq)]
@@ -168,6 +169,8 @@ pub struct PlayerJson {
     cancelled: bool,
     /// The dubbed video on its way (DUB-14).
     result: Option<GotJson>,
+    /// Saved already (DUB-89).
+    downloaded: bool,
     /// The host's project's name, and a new name refused (DUB-36).
     project: String,
     rename_error: Option<&'static str>,
@@ -223,6 +226,7 @@ impl From<&PlayerView> for PlayerJson {
             recording: v.recording,
             cancelled: v.cancelled,
             result: v.result.map(|(got, of)| GotJson { got, of }),
+            downloaded: v.downloaded,
             project: v.project.clone(),
             rename_error: name_error(v.rename_error),
             project_file: v.project_file.as_ref().map(|o| ProjectFileJson {
@@ -230,6 +234,7 @@ impl From<&PlayerView> for PlayerJson {
                 size: o.size,
                 getting: o.getting.map(|(got, of)| GotJson { got, of }),
                 saved: o.saved,
+                downloaded: o.downloaded,
             }),
         }
     }

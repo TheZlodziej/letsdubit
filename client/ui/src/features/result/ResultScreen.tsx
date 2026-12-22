@@ -14,6 +14,14 @@ interface Props {
   onLobby: () => void;
 }
 
+/** Download works once (Jakub, 22 Dec): then it's off and says Downloaded, until the host makes a new one (DUB-89). */
+function DownloadButton({ name, done, disabled, text = "Download", onClick }: { name: string; done: boolean; disabled: boolean; text?: string; onClick: () => void }) {
+  return (
+    <button type="button" className="btn" aria-label={`${done ? "Downloaded" : "Download"} ${name}`} disabled={done || disabled} onClick={onClick}>
+      <Icon name={done ? "check" : "download"} />{done ? "Downloaded" : text}</button>
+  );
+}
+
 export function ResultScreen({ view, player, onLobby }: Props) {
   const got = view.result;
   const whole = !!got && got.of > 0 && got.got >= got.of;
@@ -23,6 +31,9 @@ export function ResultScreen({ view, player, onLobby }: Props) {
   const [told, setTold] = useState<(Saved & { tab: string }) | null>(null);
   const [error, setError] = useState("");
 
+  // Taken back while the host exports again (DUB-89).
+  const gone = !got;
+  useEffect(() => { if (gone) { setFiles(null); setSaved(null); } }, [gone]);
   useEffect(() => {
     if (!whole) return;
     let live = true;
@@ -30,13 +41,15 @@ export function ResultScreen({ view, player, onLobby }: Props) {
     return () => { live = false; };
   }, [whole, player]);
 
+  // While it saves, so a second click doesn't save it twice (DUB-89).
+  const [saving, setSaving] = useState(false);
   const save = async (what: () => Promise<Saved>) => {
-    setError(""); setSaved(null);
+    setError(""); setSaved(null); setSaving(true);
     try {
       const s = await what();
       setSaved(s);
       if (s.tab) setTold({ ...s, tab: s.tab });
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setSaving(false); }
   };
 
   // The party's project, when the host lets players save it (DUB-55): Download asks for it, and it's saved once it's in.
@@ -73,16 +86,15 @@ export function ResultScreen({ view, player, onLobby }: Props) {
             <div className="result-dl">
               <span className="col"><span className="b cut" title={files.zip.name}>{files.zip.name}</span>
                 <span className="lbl mono">ZIP, {size(files.zip.size)}</span></span>
-              <button type="button" className="btn" aria-label={`Download ${files.zip.name}`} disabled={!player.saveResult} onClick={() => void save(() => player.saveResult!())}>
-                <Icon name="download" />Download</button>
+              <DownloadButton name={files.zip.name} done={whole && !!view.downloaded} disabled={!player.saveResult || !whole || saving} onClick={() => void save(() => player.saveResult!())} />
             </div>
           )}
           {offer && player.wantProject && player.saveProject && (
             <div className="result-dl">
               <span className="col"><span className="b cut" title={offer.name}>{offer.name}</span>
                 <span className="lbl mono">Project file, {size(offer.size)}</span></span>
-              <button type="button" className="btn" aria-label={`Download ${offer.name}`} disabled={!!getting} onClick={getProject}>
-                <Icon name="download" />{getting ? `Getting ${getting.of ? Math.floor((getting.got * 100) / getting.of) : 0}%` : "Download"}</button>
+              <DownloadButton name={offer.name} done={!!offer.downloaded} disabled={!!getting || saving} onClick={getProject}
+                text={getting ? `Getting ${getting.of ? Math.floor((getting.got * 100) / getting.of) : 0}%` : undefined} />
             </div>
           )}
           </section>

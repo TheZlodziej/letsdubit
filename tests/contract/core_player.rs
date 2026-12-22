@@ -645,3 +645,85 @@ fn a_dropped_connection_lets_the_player_ask_again() {
     s.frame(RelayFrame::Joined { peer: 3, rejoined: true });
     assert_eq!(s.want_project().len(), 1);
 }
+
+// DUB-89: "when player presses download, allow downloading only once (unless host regenerates it or the download fails)"
+// (Jakub, 22 Dec).
+
+fn send_result(s: &mut PlayerSession<TableCodec>, codec: &TableCodec, file_id: u64, zip: &[u8]) {
+    for f in result_frames(codec, file_id, zip) {
+        s.frame(f);
+    }
+}
+
+fn reconnect(s: &mut PlayerSession<TableCodec>) {
+    s.connection_lost();
+    s.retry_due();
+    s.connected();
+    s.frame(RelayFrame::Joined { peer: 3, rejoined: true });
+}
+
+#[test]
+fn a_downloaded_result_stays_downloaded_until_the_host_exports_again() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec).with_result(Box::new(Result::default()));
+    s.result_downloaded();
+    send_result(&mut s, &codec, 1, b"first");
+    assert!(!s.view().downloaded, "nothing was there to download before");
+    s.result_downloaded();
+    assert!(s.view().downloaded);
+    s.frame(deliver(&codec, 0, &GameMessage::ResultWithdrawn));
+    assert!(!s.view().downloaded);
+    // Even when the new export came out the same.
+    send_result(&mut s, &codec, 2, b"first");
+    assert!(!s.view().downloaded);
+}
+
+#[test]
+fn the_same_result_sent_again_after_a_lost_connection_stays_downloaded() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec).with_result(Box::new(Result::default()));
+    send_result(&mut s, &codec, 1, b"first");
+    s.result_downloaded();
+    reconnect(&mut s);
+    send_result(&mut s, &codec, 2, b"first");
+    assert!(s.view().downloaded);
+    // The host exported again while this player was away: never told, but it's another zip.
+    reconnect(&mut s);
+    send_result(&mut s, &codec, 3, b"other");
+    assert!(!s.view().downloaded);
+}
+
+#[test]
+fn a_save_that_ends_after_the_host_took_the_result_back_does_not_count() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec).with_result(Box::new(Result::default()));
+    send_result(&mut s, &codec, 1, b"first");
+    s.frame(deliver(&codec, 0, &GameMessage::ResultWithdrawn));
+    s.result_downloaded();
+    send_result(&mut s, &codec, 2, b"second");
+    assert!(!s.view().downloaded);
+}
+
+#[test]
+fn a_downloaded_project_stays_downloaded_until_the_host_offers_it_anew() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec).with_result(Box::new(Projects::default()));
+    let downloaded = |s: &PlayerSession<TableCodec>| s.view().project_file.unwrap().downloaded;
+    s.frame(offer(&codec, 3));
+    s.project_downloaded();
+    assert!(!downloaded(&s), "it isn't in yet");
+    s.want_project();
+    for f in project_frames(&codec, 5, &[1, 2, 3]) {
+        s.frame(f);
+    }
+    s.project_downloaded();
+    assert!(downloaded(&s));
+    reconnect(&mut s);
+    s.frame(offer(&codec, 3));
+    assert!(downloaded(&s), "the same offer, told again");
+    s.frame(offer(&codec, 4));
+    assert!(!downloaded(&s), "another file");
+    s.frame(deliver(&codec, 0, &GameMessage::ProjectWithdrawn));
+    s.frame(offer(&codec, 3));
+    assert!(!downloaded(&s));
+}
