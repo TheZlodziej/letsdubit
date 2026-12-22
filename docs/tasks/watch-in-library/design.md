@@ -6,7 +6,8 @@ Library lists the dubbed videos, but watching one meant Reveal in File Explorer 
 
 - Each row that has a video gets **Play** (the canvas's button on Dubbed videos, H1), as an icon like the others in the row.
   Play is in the row's menu too, after Rename, and a click anywhere on the row but
-  its buttons plays it (Jakub, 22 Dec 06:26: "clicking on the row (except for the buttons) should also open the preview").
+  its buttons plays it (Jakub, 22 Dec 06:26: "clicking on the row (except for the buttons) should also open the preview"). Since
+  DUB-82 it takes a double-click.
 - It opens over Library in a dialog titled with the video's name, and starts at once. Close video (the ✕) or Escape closes it; Escape in
   full screen only leaves full screen.
 - The player has the app's own bar (Jakub, 22 Dec 06:36: "Let's try with custom navigation so its all cohesive"), as the
@@ -34,7 +35,7 @@ command Export's preview already uses (`export_preview`), which lets the window 
 
 1. Library, Play on a video: it opens and plays with sound. Pause, seek, change the volume, go full screen and back,
    with the bar and with Space, ← →, F. In full screen the bar goes when the mouse rests and Next video stays in full screen.
-2. Escape closes it and the sound stops. Click the row, and Play from ⋯: the same. Double-click the row: it still plays.
+2. Escape closes it and the sound stops. Double-click the row, and Play from ⋯: the same.
 3. Next video and Previous video go through the list; with a search, only through what it found.
 4. As a player, Download the result, then Play it in Library.
 5. Delete a video's .mp4 in File Explorer, keep its folder, press Play: it says it can't find it.

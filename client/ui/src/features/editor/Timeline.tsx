@@ -69,7 +69,8 @@ interface TimelineActions {
  * The original sound, one track per character (and Unassigned), a block per line,
  * and the playhead. Click or drag the ruler to move the playhead; drag a block to
  * move it (up or down to another character), or its edges to change In and Out;
- * right-click for more. Ctrl + wheel zooms.
+ * right-click for more. Drag across the empty part of any track to pick a part of
+ * the video. Ctrl + wheel zooms.
  */
 export function Timeline({ script, lengthMs, playhead, selected, ticked = [], waveform, act, cuts = [], voices = [], solo = [], onSolo, playing = false, tickedCharacters = [] }: {
   script: Script; lengthMs: number; playhead: Playhead; selected: string | null; waveform: Uint8Array | null; act: TimelineActions;
@@ -88,9 +89,11 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   /** The headphones (Solo) on a lane; without it there are none. */
   onSolo?: { toggle: (c: Character) => void; can: boolean };
 }) {
-  // A part of the video picked by dragging on the Original track.
+  // A part of the video picked by dragging across a track.
   const [range, setRange] = useState<[number, number] | null>(null);
   const picking = useRef<number | null>(null);
+  // The last press became a drag: the click that ends it isn't one that moves the playhead.
+  const dragged = useRef(false);
   // A marked cut picked by clicking it, to bring back (un-mark) before saving.
   const [pickedCut, setPickedCut] = useState<number | null>(null);
   useEffect(() => { setPickedCut(null); }, [cuts.length]);
@@ -355,6 +358,31 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     setMenu({ x: e.clientX, y: e.clientY, label: "Video", items });
   };
 
+  // Dragging across any track picks a part of the video, not only on Original (Jakub, 22 Dec, DUB-84).
+  const pickPart = {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      dragged.current = false;
+      if (e.button !== 0 || !act.cutOut) return;
+      const ms = msAt(e.clientX, e.currentTarget);
+      // On a marked cut: pick it (to bring it back) instead of starting a new part.
+      const inCut = cuts.findIndex(([a, b]) => a <= ms && ms <= b);
+      setPickedCut(inCut >= 0 ? inCut : null);
+      setRange(null);
+      if (inCut >= 0) return;
+      picking.current = ms;
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      act.seek(ms);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (picking.current === null) return;
+      const ms = msAt(e.clientX, e.currentTarget), a = picking.current;
+      if (Math.abs(x(ms) - x(a)) < 3) return;
+      dragged.current = true;
+      setRange([Math.min(a, ms), Math.max(a, ms)]);
+    },
+    onPointerUp: () => { picking.current = null; setRange((r) => (r && r[1] - r[0] >= 200 ? r : null)); },
+  };
+
   // Scrubbing: press on the ruler and drag.
   const scrub = useRef(false);
 
@@ -370,7 +398,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
         )}
         {act.cutOut && pickedCut === null && (
           <button type="button" className="tb" disabled={!range} onClick={cutRange}
-            title={range ? "Mark this part to delete from the video when you save (Delete key)" : "Drag across the Original track to pick a part of the video"}>
+            title={range ? "Mark this part to delete from the video when you save (Delete key)" : "Drag across a track to pick a part of the video"}>
             <Icon name="delete-part" />{range ? `Delete ${clock(range[0])}–${clock(range[1])}` : "Delete"}
           </button>
         )}
@@ -387,8 +415,8 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
       </div>
       <div className="tl-scroll" ref={scroller} tabIndex={0} aria-label="Timeline tracks" onScroll={(e) => { setView({ left: e.currentTarget.scrollLeft, width: e.currentTarget.clientWidth }); if (drag.current) moveRef.current(drag.current.last); }}>
         <div data-tracks style={{ position: "relative", width: LABEL + width + PAD, paddingBottom: 6 }} onContextMenu={tracksMenu}
-          // A press anywhere but the Original track lets go of a picked deleted part (B6).
-          onPointerDown={(e) => { if (!(e.target as Element).closest("[data-original]")) setPickedCut(null); }}>
+          // A press anywhere but on a track lets go of a picked deleted part (B6).
+          onPointerDown={(e) => { if (!(e.target as Element).closest("[data-original], [data-track]")) setPickedCut(null); }}>
           <div className="tl-ruler">
             <span className="tl-label" />
             <div className="mono" data-ruler style={{ position: "relative", width, cursor: "ew-resize", touchAction: "none" }}
@@ -404,24 +432,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
             <span className="tl-label" style={{ color: "var(--muted)" }}>Original</span>
             <div data-original style={{ position: "relative", width, cursor: act.cutOut ? "text" : undefined, touchAction: "none" }}
               title={act.cutOut ? "Drag to pick a part of the video to delete" : undefined}
-              onPointerDown={(e) => {
-                if (e.button !== 0 || !act.cutOut) return;
-                const ms = msAt(e.clientX, e.currentTarget);
-                // On a marked cut: pick it (to bring it back) instead of starting a new part.
-                const inCut = cuts.findIndex(([a, b]) => a <= ms && ms <= b);
-                setPickedCut(inCut >= 0 ? inCut : null);
-                if (inCut >= 0) { setRange(null); return; }
-                picking.current = ms;
-                e.currentTarget.setPointerCapture?.(e.pointerId);
-                setRange(null);
-                act.seek(ms);
-              }}
-              onPointerMove={(e) => {
-                if (picking.current === null) return;
-                const ms = msAt(e.clientX, e.currentTarget), a = picking.current;
-                if (Math.abs(x(ms) - x(a)) >= 3) setRange([Math.min(a, ms), Math.max(a, ms)]);
-              }}
-              onPointerUp={() => { picking.current = null; setRange((r) => (r && r[1] - r[0] >= 200 ? r : null)); }}
+              {...pickPart}
               onContextMenu={originalMenu}>
               <Wave data={waveform} pps={pps} view={view} width={width} />
             </div>
@@ -446,8 +457,9 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
                     </button>
                   )}
                 </span>
-                <div data-track style={{ position: "relative", width, height: 26 }}
-                  onClick={(e) => seekOutside(msAt(e.clientX, e.currentTarget))}
+                <div data-track style={{ position: "relative", width, height: 26, cursor: act.cutOut ? "text" : undefined, touchAction: "none" }}
+                  {...pickPart}
+                  onClick={(e) => { if (!dragged.current) seekOutside(msAt(e.clientX, e.currentTarget)); }}
                   onDoubleClick={(e) => act.addAt(lane.id, msAt(e.clientX, e.currentTarget))}
                   onContextMenu={(e) => laneMenu(e, lane)}>
                   {tracks.get(lane.id ?? "") && <Wave data={tracks.get(lane.id ?? "")!} pps={pps} view={view} width={width} track={lane.name} colour={lane.colour} />}
@@ -461,7 +473,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
                       onClick={(e) => { e.stopPropagation(); if (e.detail === 0) act.select(l); }} onDoubleClick={(e) => e.stopPropagation()}
                       onContextMenu={(e) => lineMenu(e, l)}
                       onPointerDown={(e) => down(e, l, li)}>
-                      {l.text}
+                      <span className="tl-text">{l.text}</span>
                     </button>
                   ))}
                 </div>
@@ -470,7 +482,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
           })}
           {cuts.map(([a, b], i) => (
             <span key={`cut${i}`} className="tl-cut" data-cut={i} data-picked={pickedCut === i || undefined} style={{ left: LABEL + x(a), width: Math.max(2, x(b - a)) }}
-              title={`${clock(a)} to ${clock(b)} will be deleted. Click it on the Original track to undo that.`} />
+              title={`${clock(a)} to ${clock(b)} will be deleted. Click it on a track to undo that.`} />
           ))}
           {range && <span className="tl-range" data-range style={{ left: LABEL + x(range[0]), width: Math.max(2, x(range[1] - range[0])) }} />}
           <Head playhead={playhead} pps={pps} />

@@ -412,14 +412,19 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .splitter.h:hover::after,.splitter.h:focus-visible::after,.splitter.h.drag::after{background-size:100% 3px}
 .timeline{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 .tl-bar{display:flex;align-items:center;gap:16px;height:40px;flex-shrink:0;padding:0 16px;white-space:nowrap}
-.tl-scroll{flex:1;min-height:0;overflow:auto}
+.tl-scroll{flex:1;min-height:0;overflow:auto;-webkit-user-select:none;user-select:none}
 .tl-ruler{position:sticky;top:0;z-index:3;display:flex;height:24px;background:var(--card);font-size:12px;line-height:16px;color:var(--muted)}
 .tl-label{position:sticky;left:0;z-index:2;flex-shrink:0;width:180px;align-self:stretch;display:flex;align-items:center;gap:4px;padding:0 6px 0 16px;background:var(--card);border-right:1px solid var(--line);white-space:nowrap;overflow:hidden}
 .tl-label>.menu-swatch{width:10px;height:10px;margin-right:4px}
 .tl-ruler>.tl-label{border-color:transparent}
 .tl-tick{position:absolute;top:0;height:100%;padding:4px 0 0 4px;border-left:1px solid var(--line);white-space:nowrap}
 .tl-lane{display:flex;align-items:center;height:34px;border-top:1px solid var(--line)}
-.tl-block{position:absolute;top:0;height:26px;padding:0 8px;border:1px solid var(--c);border-radius:4px;background:color-mix(in srgb,var(--c) 18%,var(--card));color:var(--text);font:500 12px/16px var(--font-sans);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:grab;touch-action:none}
+.tl-block{position:absolute;top:0;height:26px;padding:0;border:1px solid var(--c);border-radius:4px;background:color-mix(in srgb,var(--c) 18%,var(--card));color:var(--text);font:500 12px/16px var(--font-sans);text-align:left;white-space:nowrap;overflow:hidden;cursor:grab;touch-action:none}
+.tl-text{display:block;padding:0 9px;overflow:hidden;text-overflow:ellipsis}
+/* The ends to drag for In and Out: with the border, the 6px (or a third of a short line) Timeline.tsx takes as an end. */
+.tl-block::before,.tl-block::after{content:"";position:absolute;top:0;bottom:0;width:min(5px,33%);background:linear-gradient(var(--card),var(--card)) center/1px 10px no-repeat var(--c);cursor:ew-resize}
+.tl-block::before{left:0}
+.tl-block::after{right:0}
 .tl-block[data-top]{z-index:1}
 .tl-block[aria-pressed="true"],.tl-block[data-ticked]{background:color-mix(in srgb,var(--c) 42%,var(--card));outline:2px solid var(--accent);outline-offset:1px}
 .tl-hear{color:var(--muted)}
