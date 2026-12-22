@@ -615,7 +615,8 @@ fn zip_folder(dir: &Path) -> std::io::Result<(Vec<u8>, String)> {
     Ok((letsdubit_core::zip::zip(&files), format!("{top}.zip")))
 }
 
-/// The dubbed video in an export folder, for the host to watch after exporting (Jakub, 17 Dec 21:26).
+/// The dubbed video in an export folder, for the host to watch after exporting (Jakub, 17 Dec 21:26)
+/// and to watch in Library (DUB-80).
 #[tauri::command]
 pub fn export_preview(app: AppHandle, folder: String) -> Option<String> {
     let video = std::fs::read_dir(&folder).ok()?.flatten().map(|e| e.path()).find(|p| p.to_string_lossy().ends_with(" (dubbed).mp4"))?;

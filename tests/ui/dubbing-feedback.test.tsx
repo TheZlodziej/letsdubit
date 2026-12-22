@@ -174,7 +174,7 @@ describe("Dubbed videos (DUB-29, 03:51)", () => {
     expect(within(rows[0]).queryByRole("button", { name: /in folder/ })).toBeNull();
     fireEvent.contextMenu(rows[0]);
     // Jakub, 20 Dec 21:05: "Delete should always be last after splitter".
-    expect(order(screen.getByRole("menu", { name: "Pilot actions" }))).toEqual(["Rename", "Reveal in File Explorer", "|", "Delete"]);
+    expect(order(screen.getByRole("menu", { name: "Pilot actions" }))).toEqual(["Rename", "Play", "Reveal in File Explorer", "|", "Delete"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Reveal in File Explorer" }));
     expect(videos.shown).toEqual(["C:\\V\\Pilot 2026-12-17\\Pilot (dubbed).mp4"]);
     fireEvent.click(within(rows[1]).getByRole("button", { name: "More for Muffin" }));

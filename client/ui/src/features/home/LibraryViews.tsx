@@ -4,10 +4,11 @@ import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { NameDialog } from "../../components/NameDialog";
 import { shortPath } from "../../components/shortPath";
+import { WatchDialog } from "./WatchDialog";
 import type { DubbedVideo, VideosPort } from "../../ports";
 import { dateTime, length, size } from "../projects/format";
 
-const COLS = "minmax(0, 2.4fr) minmax(0, 1.6fr) 64px 72px 128px 80px";
+const COLS = "minmax(0, 2.4fr) minmax(0, 1.6fr) 64px 72px 128px 104px";
 
 /** H1 Library (was Dubbed videos, DUB-51): what you exported on this computer, newest first (DUB-29). */
 export function VideosView({ videos }: { videos?: VideosPort }) {
@@ -18,11 +19,17 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
   const [renaming, setRenaming] = useState<DubbedVideo | null>(null);
   const q = query.trim().toLowerCase();
   const shown = (rows ?? []).filter((v) => !q || v.project.toLowerCase().includes(q) || v.voices.some((x) => x.toLowerCase().includes(q)));
+  const [watching, setWatching] = useState<DubbedVideo | null>(null);
+  // Previous and Next go through the list as it's shown (Jakub, 22 Dec 06:27).
+  const playable = shown.filter((v) => v.video);
+  const at = playable.findIndex((v) => v.folder === watching?.folder);
+  const goTo = (v?: DubbedVideo) => v && (() => setWatching(v));
   const [menu, setMenu] = useState<{ v: DubbedVideo; x: number; y: number } | null>(null);
-  // By right-click or ⋯ (Jakub, 17 Dec 16:06). Rename first, then Reveal in File Explorer, named as in Projects
+  // By right-click or ⋯ (Jakub, 17 Dec 16:06). Rename first, then Play (DUB-80), then Reveal in File Explorer, named as in Projects
   // (Jakub, 20 Dec 13:54), then Delete alone after the divider (Jakub, 20 Dec 21:05).
   const items = (v: DubbedVideo): MenuItem[] => [
     { label: "Rename", icon: "rename", onSelect: () => setRenaming(v) },
+    ...(v.video ? [{ label: "Play", icon: "play" as const, onSelect: () => setWatching(v) }] : []),
     { label: "Reveal in File Explorer", icon: "folder", onSelect: () => videos?.show(v.video ?? v.folder) },
     { label: "Delete", icon: "trash", onSelect: () => setAsked(v), danger: true },
   ];
@@ -65,8 +72,10 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
       {rows && rows.length > 0 && (
         <div role="table" aria-label="Library" className="tbl">
           {shown.map((v) => (
-            <div key={`${v.folder}-${v.dubbedMs}`} role="row" className="tr" style={{ gridTemplateColumns: COLS }}
-              onContextMenu={(e) => { e.preventDefault(); setMenu({ v, x: e.clientX, y: e.clientY }); }}>
+            <div key={`${v.folder}-${v.dubbedMs}`} role="row" className="tr" style={{ gridTemplateColumns: COLS, cursor: v.video ? "pointer" : undefined }}
+              onContextMenu={(e) => { e.preventDefault(); setMenu({ v, x: e.clientX, y: e.clientY }); }}
+              // A click anywhere but the buttons plays it (Jakub, 22 Dec 06:26).
+              onClick={(e) => { if (v.video && !(e.target as HTMLElement).closest("button")) setWatching(v); }}>
               <span role="cell" style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                 <Picture url={v.pictureUrl ?? null} />
                 <span className="ed-cut" data-name title={v.project} style={{ fontWeight: 500 }}>{v.project}</span>
@@ -76,6 +85,7 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
               <span role="cell" className="mono c-num" style={{ color: "var(--text-2)" }}>{size(v.sizeBytes)}</span>
               <span role="cell" className="c-mid" style={{ color: "var(--text-2)" }}>{dateTime(v.dubbedMs)}</span>
               <span role="cell" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6 }}>
+                {v.video && <button type="button" className="tp" aria-label={`Play ${v.project}`} title="Play" onClick={() => setWatching(v)}><Icon name="play" /></button>}
                 <button type="button" className="tp" aria-label={`Delete ${v.project}`} title="Delete" onClick={() => setAsked(v)}><Icon name="trash" /></button>
                 <button type="button" className="tp" aria-label={`More for ${v.project}`} aria-haspopup="menu" title="More"
                   onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ v, x: r.right - 210, y: r.bottom + 4 }); }}><Icon name="more" /></button>
@@ -85,6 +95,9 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
         </div>
       )}
       {menu && <Menu label={`${menu.v.project} actions`} at={menu} items={items(menu.v)} onClose={() => setMenu(null)} />}
+      {watching && videos && (
+        <WatchDialog video={watching} videos={videos} previous={goTo(playable[at - 1])} next={goTo(playable[at + 1])} onClose={() => setWatching(null)} />
+      )}
       {renaming && videos && (
         <NameDialog title={`Rename ${renaming.project}`} label="Name" value={renaming.project} yes="Rename" onClose={() => setRenaming(null)}
           save={async (name) => {
