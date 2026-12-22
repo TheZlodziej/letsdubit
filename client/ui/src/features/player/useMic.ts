@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { MicChoice, MicDevice, MicPort, MicState } from "../../ports";
 
 export interface Mic {
@@ -15,15 +15,13 @@ export interface Mic {
   retry: () => void;
 }
 
-/** Keeps a mic open while `port` is given, tells `onReady` whether it works, and remembers the pick. */
-export function useMic(port: MicPort | undefined, onReady: (ready: boolean) => void, choice?: MicChoice): Mic {
+/** Keeps a mic open while `port` is given, and remembers the pick. */
+export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
   const [state, setState] = useState<Mic["state"]>("asking");
   const [devices, setDevices] = useState<MicDevice[]>([]);
   const [device, setDevice] = useState<string | null>(() => choice?.load() ?? null);
   const [level, setLevel] = useState(0);
   const [asked, setAsked] = useState(0);
-  const ready = useRef(onReady);
-  ready.current = onReady;
 
   useEffect(() => {
     if (!port) return;
@@ -31,7 +29,6 @@ export function useMic(port: MicPort | undefined, onReady: (ready: boolean) => v
     port.open(device, (l) => { if (live) setLevel(l); }).then(async (s) => {
       if (!live) return;
       setState(s);
-      ready.current(s === "allowed");
       if (s === "allowed") {
         const list = await port.devices();
         if (live) setDevices(list);

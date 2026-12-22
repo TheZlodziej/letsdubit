@@ -10,7 +10,7 @@ import { byCharacter, countdown, cue, firstLine, nextLine } from "./cue";
 import { Select } from "../../components/Select";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 
-export interface RecordScreenProps {
+interface RecordScreenProps {
   project: Project;
   projects: ProjectsPort;
   takes: TakesPort;

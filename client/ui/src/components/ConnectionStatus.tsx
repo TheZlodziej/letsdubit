@@ -1,6 +1,6 @@
 import type { LobbyView, PlayerView } from "../ports";
 
-export interface Connection {
+interface Connection {
   label: string;
   /** CSS colour of the status dot. */
   dot: string;

@@ -199,7 +199,7 @@ describe("Where to host (DUB-22)", () => {
     await waitFor(() => expect(d.host.leaves).toBe(1));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     await pressHost(d.host);
-    act(() => d.host.emit({ ...OPEN, players: [{ peer: 2, name: "Ola", device: "browser", connected: true, micReady: true }] }));
+    act(() => d.host.emit({ ...OPEN, players: [{ peer: 2, name: "Ola", device: "browser", connected: true }] }));
     fireEvent.click(await screen.findByRole("button", { name: "Close lobby" }));
     const ask = await screen.findByRole("alertdialog", { name: "Close the lobby?" });
     expect(ask.textContent).toContain("Ola will be disconnected.");

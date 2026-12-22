@@ -126,16 +126,6 @@ pub fn check_script(script: &Script, length_ms: u64) -> Result<Script, ScriptErr
     Ok(s)
 }
 
-/// The next character Add makes: "Character N" (the first free N) with the
-/// first palette colour not in use (cycling once all are taken).
-pub fn next_character(script: &Script, id: Id) -> Character {
-    let taken = |n: &str| script.characters.iter().any(|c| c.name.eq_ignore_ascii_case(n));
-    let name = (1..).map(|n| format!("Character {n}")).find(|n| !taken(n)).unwrap_or_default();
-    let used = |p: &&str| script.characters.iter().any(|c| c.colour.eq_ignore_ascii_case(p));
-    let colour = PALETTE.iter().find(|p| !used(p)).unwrap_or(&PALETTE[script.characters.len() % PALETTE.len()]);
-    Character { id, name, colour: colour.to_string() }
-}
-
 #[derive(Debug)]
 pub enum SaveScriptError {
     Script(ScriptError),
@@ -200,16 +190,5 @@ mod tests {
         assert!(ok(vec![], vec![line("1", None, 0, 1000), line("2", None, 500, 1500)]).is_ok(), "lines may overlap");
         let many = (0..41).map(|i| ch(&i.to_string(), &format!("C{i}"))).collect();
         assert_eq!(ok(many, vec![]), Err(ScriptError::TooManyCharacters));
-    }
-
-    #[test]
-    fn add_character_picks_a_free_name_and_colour() {
-        let mut s = Script::default();
-        let a = next_character(&s, named("a"));
-        assert_eq!((a.name.as_str(), a.colour.as_str()), ("Character 1", PALETTE[0]));
-        s.characters.push(a);
-        s.characters.push(Character { id: named("b"), name: "character 3".into(), colour: PALETTE[2].to_lowercase() });
-        let c = next_character(&s, named("c"));
-        assert_eq!((c.name.as_str(), c.colour.as_str()), ("Character 2", PALETTE[1]));
     }
 }

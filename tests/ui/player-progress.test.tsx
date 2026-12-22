@@ -16,8 +16,8 @@ const ROLES = [
   { name: "Crowd", colour: "#9AA1AC", lines: 5, playedBy: null },
 ];
 const PEOPLE = [
-  { peer: 1, name: "Ola", device: "browser" as const, connected: true, micReady: true },
-  { peer: 2, name: "Sam", device: "desktop" as const, connected: false, micReady: false },
+  { peer: 1, name: "Ola", device: "browser" as const, connected: true },
+  { peer: 2, name: "Sam", device: "desktop" as const, connected: false },
 ];
 const GAME = { status: "joined" as const, code: "KXR-428", name: "Ola", me: 1, hostName: "Marek", people: PEOPLE, roles: ROLES, clips: [{ character: "Vela", count: 2 }] };
 const clip = (id: string, startMs: number, text: string) => ({ line: { id, character: "v", startMs, endMs: startMs + 1000, text }, leadMs: 1000, url: `blob:${id}` });

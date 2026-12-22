@@ -608,9 +608,8 @@ impl<C: Codec> HostSession<C> {
                 }
                 self.pump(from)
             }
-            Some(GameMessage::PlayerStatus { mic_ready, in_lobby }) => match self.players.iter_mut().find(|p| p.peer == from) {
+            Some(GameMessage::PlayerStatus { in_lobby }) => match self.players.iter_mut().find(|p| p.peer == from) {
                 Some(p) => {
-                    p.mic_ready = mic_ready;
                     p.in_lobby = in_lobby;
                     self.broadcast()
                 }
@@ -640,10 +639,10 @@ impl<C: Codec> Session for HostSession<C> {
                 vec![]
             }
             RelayFrame::HostResumed { players, .. } if self.status == Status::Reconnecting => {
-                // Mic status comes again from each player when they hear HostBack.
+                // Whether they are in the lobby comes again from each player when they hear HostBack.
                 self.players = players
                     .into_iter()
-                    .map(|p| Person { peer: p.peer, name: p.name, device: p.device, connected: p.connected, mic_ready: false, in_lobby: true })
+                    .map(|p| Person { peer: p.peer, name: p.name, device: p.device, connected: p.connected, in_lobby: true })
                     .collect();
                 self.status = Status::Open;
                 self.attempt = 0;
@@ -655,7 +654,7 @@ impl<C: Codec> Session for HostSession<C> {
                 *self.rounds.entry(name.clone()).or_default() += 1;
                 self.forget_sends(peer);
                 self.players.retain(|p| p.peer != peer);
-                self.players.push(Person { peer, name, device, connected: true, mic_ready: false, in_lobby: true });
+                self.players.push(Person { peer, name, device, connected: true, in_lobby: true });
                 self.players.sort_by_key(|p| p.peer);
                 let mut fx = self.broadcast();
                 fx.extend(self.result_to(peer));
@@ -666,7 +665,6 @@ impl<C: Codec> Session for HostSession<C> {
                 self.forget_sends(peer);
                 if let Some(p) = self.players.iter_mut().find(|p| p.peer == peer) {
                     p.connected = false;
-                    p.mic_ready = false;
                 }
                 self.broadcast()
             }

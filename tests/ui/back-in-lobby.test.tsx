@@ -6,7 +6,7 @@ import { browser, desktopPlayer, hostingDesktop, JAKUB } from "./fakes/platform"
 import { choose } from "./fakes/select";
 import { hostParty } from "./fakes/play";
 
-const person = (peer: number, name: string, more = {}) => ({ peer, name, device: "browser" as const, connected: true, micReady: true, ...more });
+const person = (peer: number, name: string, more = {}) => ({ peer, name, device: "browser" as const, connected: true, ...more });
 const start = () => screen.getByRole("button", { name: "Start recording" }) as HTMLButtonElement;
 
 describe("The host's Start recording", () => {

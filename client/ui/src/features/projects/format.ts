@@ -8,7 +8,7 @@ export function length(ms: number | null): string {
 }
 
 /** The longest project name (as the core checks it). */
-export const NAME_MAX = 80;
+const NAME_MAX = 80;
 
 /** A video's title or file name made into a project name: one line, at most 80 characters. */
 export function fitName(raw: string): string {

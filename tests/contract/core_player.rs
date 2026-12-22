@@ -143,25 +143,10 @@ fn the_party_can_end_or_the_player_be_removed() {
 fn people_come_from_the_host() {
     let codec = TableCodec::default();
     let mut s = joined(&codec);
-    let people = vec![Person { peer: 3, name: "Ola".into(), device: Device::Browser, connected: true, mic_ready: true, in_lobby: true }];
+    let people = vec![Person { peer: 3, name: "Ola".into(), device: Device::Browser, connected: true, in_lobby: true }];
     s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: people.clone(), roles: vec![], recording: false, cancelled: false }));
     assert_eq!(s.view().host_name.as_deref(), Some("Jakub"));
     assert_eq!(s.view().people, people);
-}
-
-#[test]
-fn mic_status_goes_to_the_host_now_and_after_every_rejoin() {
-    let codec = TableCodec::default();
-    let mut s = session(&codec);
-    assert_eq!(s.set_mic_ready(true), vec![], "not joined yet: remembered only");
-    assert!(s.mic_ready());
-    s.join();
-    s.connected();
-    let fx = s.frame(RelayFrame::Joined { peer: 3, rejoined: false });
-    let [Effect::Send(f)] = &fx[..] else { panic!("{fx:?}") };
-    assert_eq!(sent_message(&codec, f), Some((Route::Host, GameMessage::PlayerStatus { mic_ready: true, in_lobby: true })));
-    let fx = s.frame(RelayFrame::HostBack);
-    assert_eq!(fx.len(), 1, "the host may have missed it while away");
 }
 
 /// DUB-49: the host hears who is still on Progress, Record or Result.
@@ -173,7 +158,7 @@ fn being_out_of_the_lobby_goes_to_the_host_now_and_after_every_rejoin() {
         let [Effect::Send(f)] = &fx[..] else { panic!("{fx:?}") };
         sent_message(&codec, f)
     };
-    let says = |in_lobby| Some((Route::Host, GameMessage::PlayerStatus { mic_ready: false, in_lobby }));
+    let says = |in_lobby| Some((Route::Host, GameMessage::PlayerStatus { in_lobby }));
     assert_eq!(s.set_in_lobby(true), vec![], "nothing new");
     assert_eq!(status(s.set_in_lobby(false)), says(false));
     assert_eq!(status(s.frame(RelayFrame::HostBack)), says(false));
@@ -196,19 +181,10 @@ fn leaving_tells_the_relay() {
     assert_eq!(s.view().status, PlayerStatus::Idle);
 }
 
-/// DUB-5: the desktop host showed a player as Connected, not Mic ready, because
-/// starting a new join forgot the mic status.
 #[test]
-fn starting_a_new_join_keeps_the_mic_status() {
-    let codec = TableCodec::default();
-    let mut s = PlayerSession::new(String::new(), String::new(), String::new(), Device::Desktop, codec.clone());
-    s.set_mic_ready(true);
-    assert_eq!(s.start(RELAY.into(), "KXR-428".into(), "Marek".into()), vec![Effect::Connect(RELAY.into())]);
-    s.connected();
-    let fx = s.frame(RelayFrame::Joined { peer: 4, rejoined: false });
-    let [Effect::Send(f)] = &fx[..] else { panic!("{fx:?}") };
-    assert_eq!(sent_message(&codec, f), Some((Route::Host, GameMessage::PlayerStatus { mic_ready: true, in_lobby: true })));
-    assert_eq!(s.start(RELAY.into(), "KXR-428".into(), "Other".into()), vec![], "already in a party");
+fn a_new_join_does_nothing_while_in_a_party() {
+    let mut s = joined(&TableCodec::default());
+    assert_eq!(s.start(RELAY.into(), "KXR-428".into(), "Other".into()), vec![]);
 }
 
 /// DUB-9: the player hears who plays what.

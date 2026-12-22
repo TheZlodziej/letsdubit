@@ -16,7 +16,7 @@ const SCRIPT = {
     { id: "3", character: "b", startMs: 4000, endMs: 5000, text: "No" },
   ],
 };
-const OLA = { peer: 1, name: "Ola", device: "browser" as const, connected: true, micReady: true };
+const OLA = { peer: 1, name: "Ola", device: "browser" as const, connected: true };
 
 // The project is picked in the lobby since DUB-36: Host party (or Start singleplayer) first.
 async function hostWithProject(mode: "online" | "alone" = "online") {

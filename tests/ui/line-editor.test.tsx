@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import {
-  addCharacter, addLine, clock, moveLine, nextColour, PALETTE, parseClock, removeCharacter, setIn, setOut,
+  addCharacter, addLine, clock, moveLine, PALETTE, parseClock, removeCharacter, setIn, setOut,
 } from "../../client/ui/src/features/editor/script";
 import type { Project, Script } from "../../client/ui/src/ports";
 import { desktop } from "./fakes/platform";
@@ -67,7 +67,6 @@ describe("Line editor draft (DUB-8)", () => {
     s = { ...s, characters: [...s.characters, { id: "x", name: "character 3", colour: PALETTE[2] }] };
     const [, b] = addCharacter(s, "b");
     expect([b.name, b.colour]).toEqual(["Person 2", PALETTE[1]]);
-    expect(nextColour(s, "a").characters[0].colour).toBe(PALETTE[1]);
     expect(removeCharacter(SCRIPT, "v").lines.map((l) => l.character)).toEqual([null, "b", null]);
   });
 

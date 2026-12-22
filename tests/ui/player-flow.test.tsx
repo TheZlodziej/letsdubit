@@ -6,9 +6,9 @@ import { browser, desktop, desktopPlayer, JAKUB } from "./fakes/platform";
 import { choose, optionsOf } from "./fakes/select";
 
 const JOINED = { status: "joined" as const, me: 2, hostName: "Jakub", people: [
-  { peer: 1, name: "Marek", device: "desktop" as const, connected: true, micReady: true },
-  { peer: 2, name: "Ola", device: "browser" as const, connected: true, micReady: true },
-  { peer: 3, name: "Sam", device: "desktop" as const, connected: false, micReady: false },
+  { peer: 1, name: "Marek", device: "desktop" as const, connected: true },
+  { peer: 2, name: "Ola", device: "browser" as const, connected: true },
+  { peer: 3, name: "Sam", device: "desktop" as const, connected: false },
 ] };
 
 async function joinAs(b: ReturnType<typeof browser>, name: string) {
@@ -35,14 +35,13 @@ describe("P1 Join in the browser", () => {
     expect(b.names.name).toBe("Ola");
   });
 
-  it("shows the microphone with its devices and a level, and tells the host when it works", async () => {
+  it("shows the microphone with its devices and a level", async () => {
     const b = browser("KXR-428");
     render(<App platform={b.platform} />);
     await screen.findByLabelText("Input level");
     expect(optionsOf(() => screen.getByLabelText("Microphone"))).toContain("USB headset microphone");
     act(() => b.mic.level?.(0.5, 0.5));
     expect(screen.getByLabelText("Input level").querySelectorAll(".on").length).toBe(10);
-    expect(b.player.mic.at(-1)).toBe(true);
   });
 
   it("keeps Join off and explains when the mic is blocked", async () => {

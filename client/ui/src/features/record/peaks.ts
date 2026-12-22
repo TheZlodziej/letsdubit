@@ -1,7 +1,7 @@
 import type { Recording } from "../../ports";
 
 /** Loudness bytes a second, as for the original's waveform. */
-export const PER_SECOND = 50;
+const PER_SECOND = 50;
 
 /** A recording's loudness: the loudest sample of each 1/50 s, 0 to 255 (DUB-26). */
 export function peaks(rec: Recording): Uint8Array {

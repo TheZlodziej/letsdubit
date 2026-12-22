@@ -106,7 +106,6 @@ pub struct PlayerSession<C: Codec + Clone> {
     host_name: Option<String>,
     people: Vec<Person>,
     roles: Vec<Role>,
-    mic_ready: bool,
     /// On the lobby, not on Progress, Record or Result (DUB-49).
     in_lobby: bool,
     attempt: usize,
@@ -142,7 +141,6 @@ impl<C: Codec + Clone> PlayerSession<C> {
             host_name: None,
             people: Vec::new(),
             roles: Vec::new(),
-            mic_ready: false,
             in_lobby: true,
             attempt: 0,
             clip_store: None,
@@ -314,30 +312,17 @@ impl<C: Codec + Clone> PlayerSession<C> {
         }
     }
 
-    /// Joins another party with this session (keeping the mic status), unless
-    /// it is in one already.
+    /// Joins another party with this session , unless it is in one already.
     pub fn start(&mut self, relay_url: String, code: String, name: String) -> Vec<Effect> {
         if matches!(self.status, PlayerStatus::Connecting | PlayerStatus::Joined | PlayerStatus::Reconnecting) {
             return vec![];
         }
-        let mic = self.mic_ready;
         let clips = self.clip_store.take();
         let result = self.result_store.take();
         *self = Self::new(relay_url, code, name, self.device, self.codec.clone());
-        self.mic_ready = mic;
         self.clip_store = clips;
         self.result_store = result;
         self.join()
-    }
-
-    pub fn mic_ready(&self) -> bool {
-        self.mic_ready
-    }
-
-    /// The mic works (or stopped working). Sent to the host once joined.
-    pub fn set_mic_ready(&mut self, ready: bool) -> Vec<Effect> {
-        self.mic_ready = ready;
-        if self.status == PlayerStatus::Joined { self.status_to_host() } else { vec![] }
     }
 
     /// The player went back to the lobby, or left it for a game (DUB-49).
@@ -348,11 +333,11 @@ impl<C: Codec + Clone> PlayerSession<C> {
 
     /// What the host assumes of someone who just (re)joined needs no message.
     fn status_after_join(&self) -> Vec<Effect> {
-        if self.mic_ready || !self.in_lobby { self.status_to_host() } else { vec![] }
+        if self.in_lobby { vec![] } else { self.status_to_host() }
     }
 
     fn status_to_host(&self) -> Vec<Effect> {
-        let msg = GameMessage::PlayerStatus { mic_ready: self.mic_ready, in_lobby: self.in_lobby };
+        let msg = GameMessage::PlayerStatus { in_lobby: self.in_lobby };
         let payload = Payload::Message(self.codec.encode(&msg)).encode();
         vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload })]
     }
