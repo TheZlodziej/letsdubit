@@ -4,6 +4,7 @@
 pub mod clip;
 pub mod detect;
 pub mod export;
+mod fir;
 pub mod game;
 pub mod host;
 pub mod id;

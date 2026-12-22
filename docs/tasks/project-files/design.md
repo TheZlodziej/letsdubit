@@ -2,7 +2,7 @@
 
 Jakub, 20 Dec 13:02: "allow for exporting/importing projects - they should export as a zip with custom extension like .dubit. If that's possible associate an icon to those - dubit icon with a cog/arrow/file to indicate that it's project file"
 
-- A project file is a zip named `<project name>.dubit` holding the project's folder: `letsdubit.json`, the original video, the playback copy, `script.json`, `takes.json` and `takes/*.wav`. Files the app makes again when needed (picture, waveform) and half-written ones (`*.tmp`, `download.mp4`) stay out.
+- A project file is a zip named `<project name>.dubit` holding the project's folder: `letsdubit.json`, the original video, the playback copy, and `script.json`. Takes were in it too until DUB-79. Files the app makes again when needed (picture, waveform) and half-written ones (`*.tmp`, `download.mp4`) stay out.
 - Entries are stored, not compressed (videos don't shrink), and written straight to disk one file at a time, so a long video never sits in memory. A zip holds files under 4 GB each; a bigger one says so.
 - Projects: each ready project's ⋯ menu and right-click have **Export project**. A save dialog asks where, with `<name>.dubit` filled in. The status bar says "Exporting <name>…", then "Saved to <path>" (the path opens its folder).
 - Projects toolbar: **Import project**, beside New project. It opens a file dialog for `.dubit` files. The status bar says "Importing <file>…", then the project is in the list with its name, lines, takes and cut, and "Imported <name>".

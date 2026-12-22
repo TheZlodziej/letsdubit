@@ -2,8 +2,8 @@
 // tests/fixtures/profile-cases.json). The UI checks as you type; core checks on save.
 
 export type NameError = "empty" | "too_long" | "bad_character";
-export type RelayError = "empty" | "scheme" | "no_host" | "ipv6_brackets";
-export type WebError = "scheme" | "no_host";
+type RelayError = "empty" | "scheme" | "no_host" | "ipv6_brackets";
+type WebError = "scheme" | "no_host";
 
 const MAX_NAME_CHARS = 24;
 
@@ -61,7 +61,7 @@ export const partyMessage = {
   noParty: "No party on this server yet.",
   full: "This party is full (8 people).",
   unreachable: "Can't reach this server. Check its address.",
-  outdated: "Update Let's dub it! to join this party.",
+  outdated: "This server runs another version of Let's dub it! Update the app, or ask the host to.",
 };
 
 export const relayMessage: Record<RelayError, string> = {

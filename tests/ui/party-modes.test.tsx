@@ -25,7 +25,7 @@ function withProject(d: ReturnType<typeof playDesktop>) {
 /** Play's status bar. */
 const status = () => within(within(screen.getByRole("main", { name: "Play" })).getByRole("status"));
 
-const OLA = { peer: 1, name: "Ola", device: "browser" as const, connected: true, micReady: true };
+const OLA = { peer: 1, name: "Ola", device: "browser" as const, connected: true };
 
 describe("AC1: Play is the sidebar's first item, with no Library heading", () => {
   it("lists Play, Projects and Library, then Local server (while it runs, DUB-50) and Settings", async () => {
@@ -343,7 +343,7 @@ describe("AC10: a player's lobby", () => {
     await openPlay();
     act(() => d.player.emit({
       ...PLAYER_IDLE, status: "joined", code: "KXR-428", name: "Kuba", me: 2, hostName: "Ola", project: "Night bus - pilot scene",
-      people: [{ peer: 2, name: "Kuba", device: "desktop", connected: true, micReady: true }],
+      people: [{ peer: 2, name: "Kuba", device: "desktop", connected: true }],
       roles: [{ name: "Driver", colour: "#9a6cf0", lines: 8, playedBy: "Ola" }, { name: "Night nurse", colour: "#e8549c", lines: 5, playedBy: "Kuba" }],
     }));
     const panel = within(await screen.findByRole("complementary", { name: "Party" }));
@@ -377,7 +377,7 @@ describe("People: the connected dots", () => {
     render(<App platform={d.platform} />);
     if (where === "desktop") await openPlay();
     await act(async () => {});
-    act(() => d.player.emit({ ...PLAYER_IDLE, status: "joined", code: "KXR-428", name: "Kuba", me: 2, hostName: "Ola", people: [{ peer: 2, name: "Kuba", device: "browser", connected: true, micReady: true }] }));
+    act(() => d.player.emit({ ...PLAYER_IDLE, status: "joined", code: "KXR-428", name: "Kuba", me: 2, hostName: "Ola", people: [{ peer: 2, name: "Kuba", device: "browser", connected: true }] }));
     await screen.findByText("Kuba (you)");
     expect(lastIsDot()).toEqual([true, true]);
     expect(columns()).toEqual([3, 3]);
@@ -449,7 +449,7 @@ describe("AC13: Name in the lobby renames you for everyone", () => {
     const d = playDesktop();
     render(<App platform={d.platform} />);
     await openPlay();
-    act(() => d.player.emit({ ...PLAYER_IDLE, status: "joined", code: "KXR-428", name: "Kuba", me: 2, hostName: "Ola", people: [{ peer: 2, name: "Kuba", device: "desktop", connected: true, micReady: true }] }));
+    act(() => d.player.emit({ ...PLAYER_IDLE, status: "joined", code: "KXR-428", name: "Kuba", me: 2, hostName: "Ola", people: [{ peer: 2, name: "Kuba", device: "desktop", connected: true }] }));
     const panel = within(await screen.findByRole("complementary", { name: "Party" }));
     const name = panel.getByLabelText("Name");
     fireEvent.change(name, { target: { value: "Kuba K" } });

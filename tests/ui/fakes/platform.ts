@@ -43,8 +43,6 @@ export class FakeHost implements HostPort {
   renames: string[] = [];
   async rename(name: string) { this.renames.push(name); }
   /** New code: the lobby left and hosted again on this server (DUB-25). */
-  newCodes: string[] = [];
-  async newCode(relayUrl: string) { this.newCodes.push(relayUrl); }
   recordingStarts = 0;
   async startRecording() { this.recordingStarts++; this.emit({ recording: true }); }
   /** Recording ended for everyone (DUB-26). */
@@ -230,15 +228,15 @@ export class FakeProjects implements ProjectsPort {
   /** Saved scripts, in order. */
   saved: Script[] = [];
   failSave: string | null = null;
-  /** upgrade() calls, in order; `upgrading` holds the one that runs until `upgraded()`. */
-  upgrades: string[] = [];
-  /** Set before opening: the project is from an older version. */
-  old = false;
-  upgrading: { progress: (p: number, step?: VoicesStep) => void; done: () => void } | null = null;
-  upgrade(id: string, progress: (p: number, step?: VoicesStep) => void) {
-    this.upgrades.push(id);
-    if (!this.old) return Promise.resolve();
-    return new Promise<void>((done) => { this.upgrading = { progress, done }; });
+  /** makeVoices() calls, in order; `making` holds the one that runs. */
+  madeVoices: string[] = [];
+  /** Set before opening: the project has no voices. */
+  voiceless = false;
+  making: { progress: (p: number, step?: VoicesStep) => void; done: () => void } | null = null;
+  makeVoices(id: string, progress: (p: number, step?: VoicesStep) => void) {
+    this.madeVoices.push(id);
+    if (!this.voiceless) return Promise.resolve();
+    return new Promise<void>((done) => { this.making = { progress, done }; });
   }
   async script(id: string) { return structuredClone(this.scripts[id] ?? { characters: [], lines: [] }); }
   async saveScript(id: string, s: Script) {
@@ -353,7 +351,6 @@ export const PLAYER_IDLE: PlayerView = {
 export class FakePlayer implements PlayerPort {
   joins: { code: string; name: string; server?: string }[] = [];
   leaves = 0;
-  mic: boolean[] = [];
   private listeners = new Set<(v: PlayerView) => void>();
   view: PlayerView = PLAYER_IDLE;
   async join(code: string, name: string, server?: string) { this.joins.push({ code, name, server }); this.emit({ status: "connecting", code, name }); }
@@ -392,7 +389,6 @@ export class FakePlayer implements PlayerPort {
   /** Names asked for in the lobby (DUB-36). */
   renames: string[] = [];
   async rename(name: string) { this.renames.push(name); }
-  setMicReady(ready: boolean) { this.mic.push(ready); }
   /** What the host was told (DUB-49): in the lobby, or on Progress, Record or Result. */
   inLobby: boolean[] = [];
   setInLobby(here: boolean) { this.inLobby.push(here); }
@@ -463,8 +459,10 @@ export class FakeTakes implements TakesPort {
     Object.assign(this.row(p, l), { state: state === "later" ? "todo" : state, startMs, offsetMs, flag: state === "later" });
   }
   async list(p: string) { this.calls.push("list"); return this.view(p); }
-  /** Starts the project over: no takes, nothing left for later (DUB-29). */
-  async clear(p: string) { this.calls.push("clear"); this.rows[p] = {}; }
+  /** Starts a game: no takes, nothing left for later (DUB-29). */
+  async start(p: string) { this.calls.push("start"); this.rows = { [p]: {} }; }
+  /** Ends it: its takes go (DUB-79). */
+  async end() { this.calls.push("end"); this.rows = {}; }
   /** A recorded line's loudness, 50 a second (DUB-26). */
   async waveform(p: string, l: string) { this.calls.push(`waveform ${l}`); return new Uint8Array(200).fill(this.row(p, l).startMs == null ? 0 : 180); }
   saved: { line: string; startMs: number; recording: Recording; normalize?: boolean }[] = [];
@@ -538,7 +536,7 @@ export class FakeHostingChoice implements HostingChoice {
 
 /** The local server on this computer (DUB-22). */
 export class FakeLocalServer implements LocalServerPort {
-  state: ServerStatus = { running: false, port: 6767, here: "192.168.1.20", ipv6Off: false, addresses: [], people: [] };
+  state: ServerStatus = { running: false, port: 6767, here: "192.168.1.20", people: [] };
   started: number[] = [];
   stops = 0;
   disconnected: number[] = [];
@@ -554,11 +552,10 @@ export class FakeLocalServer implements LocalServerPort {
     this.started.push(port);
     this.webs.push(web);
     if (this.failStart) { const e = this.failStart; this.failStart = null; throw e; }
-    const addresses = [`ws://192.168.1.20:${port}`, `ws://[fd00::20]:${port}`];
-    this.state = { ...this.state, running: true, port, addresses, web };
+    this.state = { ...this.state, running: true, port, web };
     return this.state;
   }
-  async stop() { this.stops++; this.state = { ...this.state, running: false, addresses: [], people: [] }; }
+  async stop() { this.stops++; this.state = { ...this.state, running: false, people: [] }; }
   async disconnect(id: number) { this.disconnected.push(id); this.state = { ...this.state, people: this.state.people.filter((p) => p.id !== id) }; }
   async logs() { return this.lines; }
   async clearLogs() { this.lines = []; }

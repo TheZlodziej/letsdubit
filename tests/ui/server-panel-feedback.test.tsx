@@ -106,7 +106,7 @@ describe("Local server tab, third round (DUB-25)", () => {
     await d.server.start(7777);
     d.server.state.people = people;
     render(<App platform={d.platform} />);
-    act(() => d.host.emit({ ...OPEN, players: [{ peer: 2, name: "Ola", device: "browser", connected: true, micReady: true }] }));
+    act(() => d.host.emit({ ...OPEN, players: [{ peer: 2, name: "Ola", device: "browser", connected: true }] }));
     fireEvent.click(await screen.findByRole("link", { name: "Local server" }));
     const side = await screen.findByRole("complementary", { name: "Server" });
     await within(side).findByText("Ola");

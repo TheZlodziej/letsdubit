@@ -18,5 +18,4 @@
 /* P1 Join a party (DUB-35): fields 14px apart; the desktop app centres the form with no picture; narrow windows drop the picture. */
 .split-fields:has(#join-h){gap:14px}
 .split-fields>.seg{align-self:flex-start}
-.join-center{flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;padding:32px 24px;background:var(--surface)}
 @media (max-width:860px){.split{grid-template-columns:minmax(0,1fr)}.split-art{display:none}.split-left{padding:40px 20px 0;justify-content:flex-start;border-right:0}}

@@ -237,7 +237,7 @@ describe("Export (DUB-13)", () => {
     fireEvent.click(go);
     await waitFor(() => expect(d.host.recordingStarts).toBe(1));
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(takes.calls).toContain("clear");
+    expect(takes.calls).toContain("start");
   });
 
   it("dubbing alone, Finish opens Export for that project", async () => {

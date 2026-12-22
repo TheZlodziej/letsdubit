@@ -94,7 +94,7 @@ fn a_project_file_holds_the_folder_without_what_is_made_again_or_half_written() 
     let disk = Disk::default();
     disk.save(&project("p1", ProjectState::Ready)).unwrap();
     export_project(&disk, &disk, "p1", Path::new("out/Space Pirates.dubit")).unwrap();
-    assert_eq!(*disk.kept.borrow(), ["letsdubit.json", "original.mkv", "proxy.mp4", "script.json", "takes.json", "takes/l1.wav"]);
+    assert_eq!(*disk.kept.borrow(), ["letsdubit.json", "original.mkv", "proxy.mp4", "script.json"], "takes from before DUB-79 stay out");
     assert!(!packed("download.mp4"));
     // DUB-56: the split sound and each line's original voice are the project's; a half-made split isn't.
     for name in ["voices.wav", "background.wav", "voices16.wav", "speech.txt", "original/001.wav", "original/index.txt"] {

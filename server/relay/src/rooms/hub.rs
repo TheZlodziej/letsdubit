@@ -76,10 +76,6 @@ impl<R: Random> Hub<R> {
         Self { one: true, ..Self::new(random, away_limit) }
     }
 
-    pub fn lobby_count(&self) -> usize {
-        self.lobbies.len()
-    }
-
     /// Who this connection is, once it hosts or joined a lobby.
     pub fn member(&self, conn: ConnId) -> Option<Member> {
         let (code, peer) = self.members.get(&conn)?;
@@ -428,7 +424,7 @@ mod tests {
             frame(&mut h, 2, ClientFrame::CreateLobby { install_id: "j".into(), host_name: "Ola".into() }, now),
             vec![Out::Send(2, RelayFrame::Error(ErrorCode::LobbyExists))]
         );
-        assert_eq!(h.lobby_count(), 1);
+        assert_eq!(h.lobbies.len(), 1);
     }
 
     #[test]
@@ -493,7 +489,7 @@ mod tests {
         assert_eq!(h.on_disconnect(1, t0), vec![Out::Send(2, RelayFrame::HostAway)]);
         assert_eq!(h.on_tick(t0 + HOST_AWAY_LIMIT - Duration::from_secs(1)), vec![]);
         assert_eq!(h.on_tick(t0 + HOST_AWAY_LIMIT), vec![Out::Send(2, RelayFrame::LobbyClosed)]);
-        assert_eq!(h.lobby_count(), 0);
+        assert_eq!(h.lobbies.len(), 0);
     }
 
     #[test]
@@ -504,7 +500,7 @@ mod tests {
         h.on_disconnect(1, t0);
         frame(&mut h, 3, ClientFrame::ResumeHost { code, host_token: token }, t0);
         assert_eq!(h.on_tick(t0 + HOST_AWAY_LIMIT * 2), vec![]);
-        assert_eq!(h.lobby_count(), 1);
+        assert_eq!(h.lobbies.len(), 1);
     }
 
     #[test]
@@ -637,7 +633,7 @@ mod tests {
     fn bad_bytes_get_an_error_back() {
         let mut h = hub();
         let now = Instant::now();
-        assert_eq!(h.on_frame(1, &[1, 99], now), vec![Out::Send(1, RelayFrame::Error(ErrorCode::Malformed))]);
+        assert_eq!(h.on_frame(1, &[letsdubit_protocol::VERSION, 99], now), vec![Out::Send(1, RelayFrame::Error(ErrorCode::Malformed))]);
     }
 
     #[test]
@@ -663,7 +659,7 @@ mod tests {
         );
         assert_eq!(h.member(2), None);
         assert_eq!(h.drop_member(1), vec![Out::Send(1, RelayFrame::LobbyClosed), Out::Close(1)]);
-        assert_eq!(h.lobby_count(), 0);
+        assert_eq!(h.lobbies.len(), 0);
         assert_eq!(h.drop_member(9), vec![Out::Close(9)]);
     }
 

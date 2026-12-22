@@ -17,24 +17,38 @@ pub struct Chunk {
     pub data: Vec<u8>,
 }
 
-/// Cuts a file into pieces. An empty file is one empty piece.
-pub fn split(file_id: u64, data: &[u8]) -> Vec<Chunk> {
-    let sum = sha256(data);
-    let count = data.len().div_ceil(CHUNK_SIZE).max(1) as u32;
-    (0..count)
-        .map(|i| {
-            let start = i as usize * CHUNK_SIZE;
-            let end = (start + CHUNK_SIZE).min(data.len());
-            Chunk {
-                file_id,
-                index: i,
-                count,
-                total_size: data.len() as u64,
-                sha256: sum,
-                data: data[start..end].to_vec(),
-            }
-        })
-        .collect()
+/// A file ready to be sent: hashed once, each piece cut out only when it goes.
+pub struct File {
+    data: Vec<u8>,
+    sha256: [u8; 32],
+}
+
+impl File {
+    pub fn new(data: Vec<u8>) -> Self {
+        Self { sha256: sha256(&data), data }
+    }
+
+    pub fn size(&self) -> u64 {
+        self.data.len() as u64
+    }
+
+    /// How many pieces it goes in; an empty file is one empty piece.
+    pub fn count(&self) -> u32 {
+        self.data.len().div_ceil(CHUNK_SIZE).max(1) as u32
+    }
+
+    /// Piece `index` of the file, sent as `file_id`.
+    pub fn piece(&self, file_id: u64, index: u32) -> Chunk {
+        let start = index as usize * CHUNK_SIZE;
+        let end = (start + CHUNK_SIZE).min(self.data.len());
+        Chunk { file_id, index, count: self.count(), total_size: self.size(), sha256: self.sha256, data: self.data[start..end].to_vec() }
+    }
+}
+
+/// Cuts a file into all its pieces.
+pub fn split(file_id: u64, data: Vec<u8>) -> Vec<Chunk> {
+    let file = File::new(data);
+    (0..file.count()).map(|i| file.piece(file_id, i)).collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,21 +99,24 @@ impl Assembler {
         Ok(())
     }
 
-    /// Piece numbers not received yet, in order.
-    /// Pieces in so far.
-    pub fn have(&self) -> u32 {
-        self.pieces.len() as u32
+    /// Pieces in so far, and how many the file has.
+    pub fn have(&self) -> (u32, u32) {
+        (self.pieces.len() as u32, self.count)
     }
 
-    pub fn missing(&self) -> Vec<u32> {
-        (0..self.count).filter(|i| !self.pieces.contains_key(i)).collect()
+    /// Whether every piece is in.
+    pub fn complete(&self) -> bool {
+        self.pieces.len() == self.count as usize
     }
 
     pub fn finish(self) -> Result<Vec<u8>, AssembleError> {
-        if self.pieces.len() != self.count as usize {
+        if !self.complete() {
             return Err(AssembleError::Incomplete);
         }
-        let data: Vec<u8> = self.pieces.into_values().flatten().collect();
+        let mut data = Vec::with_capacity(self.pieces.values().map(Vec::len).sum());
+        for piece in self.pieces.into_values() {
+            data.extend_from_slice(&piece);
+        }
         if sha256(&data) != self.sha256 {
             return Err(AssembleError::Checksum);
         }

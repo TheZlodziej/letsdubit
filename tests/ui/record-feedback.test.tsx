@@ -266,7 +266,7 @@ describe("Leaving Record (DUB-26)", () => {
     await dubAlone();
     fireEvent.click(button("Back"));
     const ask = screen.getByRole("alertdialog", { name: "Stop dubbing?" });
-    expect(ask.textContent).toContain("A take you're recording is lost. Kept takes stay in the project.");
+    expect(ask.textContent).toContain("The takes so far are lost.");
     fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
     expect(items()).toHaveLength(3);
     fireEvent.click(button("Back"));
@@ -291,7 +291,7 @@ describe("Leaving Record (DUB-26)", () => {
     await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: null, players: [] });
     await choose(() => screen.getByLabelText("Project"), "p");
     await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
-    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [{ peer: 1, name: "Ola", device: "desktop", connected: true, micReady: true }], cast: [
+    act(() => d.host.emit({ status: "open", code: "KXR-428", players: [{ peer: 1, name: "Ola", device: "desktop", connected: true }], cast: [
       { id: "v", part: { kind: "player", name: "Ola" }, clips: { sent: 2, failed: 0, total: 2 }, kept: 0 },
       { id: "b", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 0 },
     ] }));

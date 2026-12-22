@@ -47,13 +47,14 @@ pub struct CharacterJson {
     pub lines: u32,
 }
 
-impl From<CharacterJson> for Character {
-    fn from(c: CharacterJson) -> Self {
-        Self { id: Id::read(&c.id), name: c.name, colour: c.colour, lines: c.lines }
+impl CharacterJson {
+    /// None when its id isn't one.
+    pub fn character(self) -> Option<Character> {
+        Some(Character { id: Id::parse(&self.id)?, name: self.name, colour: self.colour, lines: self.lines })
     }
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, PartialEq)]
 pub struct CastJson {
     id: String,
     part: PartJson,
@@ -65,7 +66,7 @@ pub struct CastJson {
     takes: u32,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, PartialEq)]
 pub struct ClipsJson {
     sent: u32,
     failed: u32,
@@ -73,13 +74,13 @@ pub struct ClipsJson {
 }
 
 /// Clips a player has, per character name (DUB-10).
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, PartialEq)]
 pub struct HaveJson {
     character: String,
     count: u32,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LobbyJson {
     status: &'static str,
@@ -120,6 +121,7 @@ impl From<&LobbyView> for LobbyJson {
             Status::Unreachable => "unreachable",
             Status::Closed => "closed",
             Status::Taken => "taken",
+            Status::Outdated => "outdated",
         };
         Self {
             status, code: v.code.clone(), join_link: v.join_link.clone(), players: v.players.iter().map(Into::into).collect(),
@@ -147,7 +149,7 @@ pub struct ProjectFileJson {
     saved: bool,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerJson {
     status: &'static str,

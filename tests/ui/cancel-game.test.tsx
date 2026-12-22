@@ -10,7 +10,7 @@ import { hostParty } from "./fakes/play";
 
 afterEach(cleanup);
 
-const person = (peer: number, name: string, more = {}) => ({ peer, name, device: "browser" as const, connected: true, micReady: true, ...more });
+const person = (peer: number, name: string, more = {}) => ({ peer, name, device: "browser" as const, connected: true, ...more });
 
 async function hostInGame() {
   const d = hostingDesktop(JAKUB, "online");
@@ -47,7 +47,7 @@ describe("The host going back to the lobby during a game", () => {
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel the game" }));
     await waitFor(() => expect(d.host.cancels).toBe(1));
     expect(d.host.recordingEnds).toBe(0);
-    expect(d.takes.calls).toContain("clear");
+    expect(d.takes.calls.at(-1)).toBe("end");
     await screen.findByRole("button", { name: "Start recording" });
     expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-disabled")).toBe("true");
   });

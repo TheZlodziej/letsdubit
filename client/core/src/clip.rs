@@ -42,46 +42,35 @@ pub fn check_parts(parts: &[Span], source_ms: u64) -> Result<Vec<Span>, ClipErro
     if v.is_empty() {
         return Err(ClipError::Empty);
     }
-    v.sort();
+    Ok(joined(v))
+}
+
+/// The spans in order, with those that touch or overlap joined.
+pub fn joined(mut spans: Vec<Span>) -> Vec<Span> {
+    spans.sort();
     let mut out: Vec<Span> = vec![];
-    for (a, b) in v {
+    for (a, b) in spans {
         match out.last_mut() {
             Some(last) if a <= last.1 => last.1 = last.1.max(b),
             _ => out.push((a, b)),
         }
     }
-    Ok(out)
+    out
+}
+
+/// The first `limit_ms` of the spans, in the order given; the one that reaches it is cut short there.
+pub fn first_ms(spans: &mut Vec<Span>, limit_ms: u64) {
+    let mut left = limit_ms;
+    spans.retain_mut(|s| {
+        s.1 = s.1.min(s.0 + left);
+        left -= s.1 - s.0;
+        s.1 > s.0
+    });
 }
 
 /// How long the parts play for.
 pub fn playback_ms(parts: &[Span]) -> u64 {
     parts.iter().map(|(a, b)| b - a).sum()
-}
-
-/// Where a moment of playback is in the whole video. An `end` exactly at the
-/// join of two parts belongs to the earlier one.
-pub fn to_source(parts: &[Span], t: u64, end: bool) -> u64 {
-    let mut at = 0;
-    for &(a, b) in parts {
-        let len = b - a;
-        if t < at + len || (end && t == at + len) {
-            return a + (t - at);
-        }
-        at += len;
-    }
-    parts.last().map_or(t, |p| p.1)
-}
-
-/// Where a moment of the whole video plays, or `None` when it was cut out.
-pub fn to_playback(parts: &[Span], s: u64) -> Option<u64> {
-    let mut at = 0;
-    for &(a, b) in parts {
-        if (a..=b).contains(&s) {
-            return Some(at + (s - a));
-        }
-        at += b - a;
-    }
-    None
 }
 
 /// The lines moved from the `old` playback to the `new` one. A line keeps the
@@ -115,18 +104,10 @@ pub fn move_lines(script: &Script, old: &[Span], new: &[Span]) -> Script {
             }
             at += len;
         }
-        stretches.sort();
-        let mut joined: Vec<Span> = vec![];
-        for p in stretches {
-            match joined.last_mut() {
-                Some(last) if p.0 <= last.1 => last.1 = last.1.max(p.1),
-                _ => joined.push(p),
-            }
-        }
-        if let Some(&(start, end)) = joined.first() {
-            if end >= start + LINE_MIN_MS {
-                lines.push(crate::script::Line { start_ms: start, end_ms: end, ..l.clone() });
-            }
+        if let Some(&(start, end)) = joined(stretches).first()
+            && end >= start + LINE_MIN_MS
+        {
+            lines.push(crate::script::Line { start_ms: start, end_ms: end, ..l.clone() });
         }
     }
     Script { characters: script.characters.clone(), lines }
@@ -135,12 +116,12 @@ pub fn move_lines(script: &Script, old: &[Span], new: &[Span]) -> Script {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::id::ids::named;
     use crate::script::Line;
 
-    use crate::id::Id;
 
     fn line(id: &str, a: u64, b: u64) -> Line {
-        Line { id: Id::read(id), character: None, start_ms: a, end_ms: b, text: id.into() }
+        Line { id: named(id), character: None, start_ms: a, end_ms: b, text: id.into() }
     }
 
     #[test]
@@ -150,17 +131,6 @@ mod tests {
         assert_eq!(check_parts(&[(60_000, 61_000)], 60_000), Err(ClipError::PastEnd));
         assert_eq!(check_parts(&[(1_000, 1_500)], 60_000), Err(ClipError::TooShort));
         assert_eq!(playback_ms(&[(0, 12_000), (50_000, 60_000)]), 22_000);
-    }
-
-    #[test]
-    fn playback_time_and_whole_video_time_map_both_ways() {
-        let parts = [(10_000, 20_000), (40_000, 50_000)];
-        assert_eq!(to_source(&parts, 0, false), 10_000);
-        assert_eq!(to_source(&parts, 10_000, false), 40_000);
-        assert_eq!(to_source(&parts, 10_000, true), 20_000);
-        assert_eq!(to_source(&parts, 15_000, false), 45_000);
-        assert_eq!(to_playback(&parts, 45_000), Some(15_000));
-        assert_eq!(to_playback(&parts, 30_000), None);
     }
 
     #[test]

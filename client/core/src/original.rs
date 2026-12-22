@@ -1,11 +1,13 @@
 //! The original voices as takes (DUB-56): where each character really speaks, each line's own voice kept in the
 //! project, and which of two voices split out of an overlap is whose. The model work is `ports::Separator`.
 
+use crate::clip::{first_ms, joined};
+use crate::fir::{band_pass, Fir};
 use crate::id::Id;
 use crate::ports::{Media, ProjectStore, Separator, Speakers};
 use crate::script::{Line, Script};
 use crate::detect::LINE_PAD_MS;
-use crate::wav::{encode_mono16, encode_pcm16, pcm16, read_mono16};
+use crate::wav::{encode_mono16, mixed_down, read_mono16, read_pcm16, write_pcm16};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -21,8 +23,6 @@ pub const BACKGROUND_FILE: &str = "background.wav";
 /// The folder of the original takes (DUB-56): each line's own voice, kept with the project.
 pub const TAKES_DIR: &str = "original";
 const INDEX_FILE: &str = "index.txt";
-/// In `TAKES_DIR` once the takes are made after `reclaim` (DUB-57).
-const RECLAIMED_FILE: &str = "reclaimed";
 /// The overlaps whose two voices weren't told apart: `<line>\t<line>\t<from>\t<to>` a row.
 const UNSURE_FILE: &str = "unsure.txt";
 /// Takes fade in and out this long, so nothing clicks where one starts.
@@ -55,7 +55,7 @@ pub fn from_text(text: &str) -> Speech {
         .filter_map(|l| {
             let mut parts = l.split('\t');
             let (id, a, b) = (parts.next()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
-            (!id.is_empty()).then(|| (Id::read(id), a, b))
+            Some((Id::parse(id)?, a, b))
         })
         .collect()
 }
@@ -65,7 +65,7 @@ pub fn found(script: &Script) -> Speech {
     script.lines.iter().map(|l| (l.id, l.start_ms, l.end_ms)).collect()
 }
 
-/// The saved spans of a project; none when it was found before DUB-56 or its video was cut since.
+/// The saved spans of a project; none when its lines weren't found for it or its video was cut since.
 pub fn load(store: &impl ProjectStore, id: &str) -> Speech {
     std::fs::read_to_string(store.cache_path(id, SPEECH_FILE)).map(|t| from_text(&t)).unwrap_or_default()
 }
@@ -100,10 +100,6 @@ pub const RECLAIM: f32 = 1.5;
 /// music under a line made it look as loud as the voice, and the music went into the voices (Jakub, 21 Dec 02:53,
 /// One Tree Hill: "it also totally recognized music as part of the voice").
 pub const RECLAIM_BAND: (f32, f32) = (300.0, 3_400.0);
-/// What `RECLAIMED_FILE` says: takes made with another test are made again.
-pub const RECLAIMED_BY: &str = "speech 3.5 dB";
-/// What `RECLAIMED_FILE` says once the takes are made: takes made before one lone voice went to one line are made again.
-const TAKES_BY: &str = "speech 3.5 dB, one voice to one line";
 
 /// Moves the background back into the voices over each line where the voices are much quieter than it
 /// ([`RECLAIM`]), with `FADE_MS` fades, so the line's take holds what was said (Jakub, 20 Dec 21:13: "some voices
@@ -111,9 +107,7 @@ const TAKES_BY: &str = "speech 3.5 dB, one voice to one line";
 /// voices are made again when anything moved. Returns whether it did.
 pub fn reclaim(store: &impl ProjectStore, media: &impl Media, id: &str, script: &Script, speech: &Speech) -> io::Result<bool> {
     let (vpath, bpath) = (store.cache_path(id, VOICES_FILE), store.cache_path(id, BACKGROUND_FILE));
-    let (Ok(mut voices_file), Ok(background_file)) = (std::fs::read(&vpath), std::fs::read(&bpath)) else { return Ok(false) };
-    let (Ok((mut voices, rate)), Ok((mut background, brate))) = (pcm16(&voices_file), pcm16(&background_file)) else { return Ok(false) };
-    voices_file.clear();
+    let (Ok((mut voices, rate)), Ok((mut background, brate))) = (read_pcm16(&vpath), read_pcm16(&bpath)) else { return Ok(false) };
     if brate != rate || background.len() != voices.len() {
         return Ok(false);
     }
@@ -121,7 +115,7 @@ pub fn reclaim(store: &impl ProjectStore, media: &impl Media, id: &str, script: 
     let at = |ms: u64| ((ms * rate as u64 / 1000) as usize).min(frames);
     let fade = (FADE_MS * rate as u64 / 1000) as usize;
     let mut moved = false;
-    let filter = band_pass(rate, 255, RECLAIM_BAND);
+    let filter = Fir::new(&band_pass(rate, 255, RECLAIM_BAND));
     for l in &script.lines {
         let (a, b) = span(l, speech);
         let (a, b) = (at(a), at(b));
@@ -144,9 +138,8 @@ pub fn reclaim(store: &impl ProjectStore, media: &impl Media, id: &str, script: 
         }
     }
     if moved {
-        let write = |path: &Path, ch: &[Vec<f32>]| std::fs::write(path, encode_pcm16(&ch.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate));
-        write(&vpath.with_extension("part.wav"), &voices)?;
-        write(&bpath.with_extension("part.wav"), &background)?;
+        write_pcm16(&vpath.with_extension("part.wav"), &voices, rate)?;
+        write_pcm16(&bpath.with_extension("part.wav"), &background, rate)?;
         std::fs::rename(vpath.with_extension("part.wav"), &vpath)?;
         std::fs::rename(bpath.with_extension("part.wav"), &bpath)?;
         media.speech_of(&vpath, &store.cache_path(id, VOICES16_FILE))?;
@@ -222,21 +215,9 @@ pub fn pick(keep: &[f32], a: &Voice, b: &Voice) -> Pick {
     }
 }
 
-/// Names the model the sound was split with; a project split with another is split again (DUB-57: the first one left
-/// voice in the music, Jakub 21 Dec 00:19: "The quality of the cutout is still unaaceptable").
-pub const SPLIT_BY_FILE: &str = "split-by.txt";
-pub const SPLIT_BY: &str = crate::speech::SPLIT[0].path;
-
-/// What `SPLIT_BY_FILE` says: the model, and how voice was moved back from the background. Voices that had music
-/// moved into them by an older test are split again, since the moved part can't be told apart any more.
-pub fn split_mark() -> String {
-    format!("{SPLIT_BY}\n{RECLAIMED_BY}")
-}
-
-/// Whether the project's sound is split already, by the current model.
+/// Whether the project's sound is split already.
 pub fn is_split(store: &impl ProjectStore, id: &str) -> bool {
     [VOICES_FILE, BACKGROUND_FILE, VOICES16_FILE].iter().all(|f| store.cache_path(id, f).is_file())
-        && std::fs::read_to_string(store.cache_path(id, SPLIT_BY_FILE)).is_ok_and(|by| by.trim() == split_mark())
 }
 
 /// The voices and the background of the project's sound, made once: `VOICES_FILE`, `BACKGROUND_FILE`, `VOICES16_FILE`.
@@ -246,7 +227,7 @@ pub fn split(store: &impl ProjectStore, media: &impl Media, separator: &impl Sep
         return Ok(());
     }
     let path = |name: &str| store.cache_path(id, name);
-    // Everything made from an older split goes with it.
+    // Takes made from a split that is gone go with it.
     let _ = std::fs::remove_dir_all(path(TAKES_DIR));
     let (sound, voices, background) = (path("sound.wav"), path(VOICES_FILE), path(BACKGROUND_FILE));
     // Under other names until all three are whole, so a stopped split starts again.
@@ -261,7 +242,6 @@ pub fn split(store: &impl ProjectStore, media: &impl Media, separator: &impl Sep
     for name in [BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE] {
         std::fs::rename(part(&path(name)), path(name))?;
     }
-    std::fs::write(path(SPLIT_BY_FILE), split_mark())?;
     progress(100);
     Ok(())
 }
@@ -278,20 +258,8 @@ pub struct OriginalTake {
 }
 
 /// How loud `from..to` of the sound is in `filter`'s range, its channels taken together.
-fn speech_loud(sound: &[Vec<f32>], from: usize, to: usize, filter: &[f32]) -> f32 {
-    let half = filter.len() / 2;
-    let mut sum = 0.0f32;
-    let mut n = 0usize;
-    for channel in sound {
-        for k in from..to {
-            let (lo, hi) = (k.saturating_sub(half), (k + half + 1).min(channel.len()));
-            let f = &filter[half + lo - k..half + hi - k];
-            let y = dot8(&channel[lo..hi], f);
-            sum += y * y;
-            n += 1;
-        }
-    }
-    if n == 0 { 0.0 } else { (sum / n as f32).sqrt() }
+fn speech_loud(sound: &[Vec<f32>], from: usize, to: usize, filter: &Fir) -> f32 {
+    loud(&sound.iter().flat_map(|channel| filter.run(channel, from, to)).collect::<Vec<_>>())
 }
 
 fn loud(samples: &[f32]) -> f32 {
@@ -300,7 +268,11 @@ fn loud(samples: &[f32]) -> f32 {
 
 /// What each line's take should be made from: its id, speech span and character, in the script's order.
 fn wanted(script: &Script, speech: &Speech) -> Vec<(Id, u64, u64, Option<Id>)> {
-    script.lines.iter().map(|l| (l.id, span(l, speech).0, span(l, speech).1, l.character)).collect()
+    let of = |l: &Line| {
+        let (from, to) = span(l, speech);
+        (l.id, from, to, l.character)
+    };
+    script.lines.iter().map(of).collect()
 }
 
 fn take_file(store: &impl ProjectStore, id: &str, n: usize) -> PathBuf {
@@ -310,11 +282,8 @@ fn take_file(store: &impl ProjectStore, id: &str, n: usize) -> PathBuf {
 /// An original take's loudness, `project::WAVEFORM_PER_SECOND` bytes a second, its channels mixed down (DUB-57:
 /// each line's own voice drawn in the editor).
 pub fn wave(take: &OriginalTake) -> io::Result<Vec<u8>> {
-    let (channels, rate) = pcm16(&std::fs::read(&take.file)?)?;
-    let frames = channels.iter().map(|c| c.len()).min().unwrap_or(0);
-    let n = channels.len().max(1) as f32;
-    let mixed: Vec<f32> = (0..frames).map(|i| channels.iter().map(|c| c[i]).sum::<f32>() / n).collect();
-    Ok(crate::wav::peaks(&mixed, rate, crate::project::WAVEFORM_PER_SECOND))
+    let (channels, rate) = read_pcm16(&take.file)?;
+    Ok(crate::wav::peaks(&mixed_down(&channels), rate, crate::project::WAVEFORM_PER_SECOND))
 }
 
 /// The original takes the project holds, in the order they were made (`TAKES_DIR/index.txt`: one line per take,
@@ -326,7 +295,7 @@ pub fn takes(store: &impl ProjectStore, id: &str) -> Vec<OriginalTake> {
         .filter_map(|(n, l)| {
             let mut parts = l.split('\t');
             let (line, from_ms, to_ms, character) = (parts.next()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?);
-            Some(OriginalTake { line: Id::read(line), from_ms, to_ms, character: (!character.is_empty()).then(|| Id::read(character)), file: take_file(store, id, n) })
+            Some(OriginalTake { line: Id::parse(line)?, from_ms, to_ms, character: Id::parse(character), file: take_file(store, id, n) })
         })
         .collect()
 }
@@ -336,12 +305,9 @@ pub fn takes(store: &impl ProjectStore, id: &str) -> Vec<OriginalTake> {
 pub fn loudness(store: &impl ProjectStore, id: &str, script: &Script, line: Id) -> Option<f32> {
     let l = script.lines.iter().find(|l| l.id == line)?;
     if let Some(t) = takes(store, id).into_iter().find(|t| t.line == line)
-        && let Ok((channels, rate)) = std::fs::read(&t.file).and_then(|b| pcm16(&b))
+        && let Ok((channels, rate)) = read_pcm16(&t.file)
     {
-        let frames = channels.iter().map(|c| c.len()).min().unwrap_or(0);
-        let n = channels.len().max(1) as f32;
-        let mixed: Vec<f32> = (0..frames).map(|i| channels.iter().map(|c| c[i]).sum::<f32>() / n).collect();
-        return crate::level::speech(&mixed, rate);
+        return crate::level::speech(&mixed_down(&channels), rate);
     }
     let (from, to) = span(l, &load(store, id));
     let (sound, rate) = crate::wav::read_mono16_span(&store.cache_path(id, SOUND16_FILE), from, to).ok()?;
@@ -353,10 +319,6 @@ pub fn takes_made(store: &impl ProjectStore, id: &str, script: &Script, speech: 
     let have = takes(store, id);
     have.iter().map(|t| (t.line, t.from_ms, t.to_ms, t.character)).collect::<Vec<_>>() == wanted(script, speech)
         && have.iter().all(|t| t.file.is_file())
-        // Takes made before speech in the background was moved back (DUB-57) are made again.
-        && std::fs::read_to_string(store.cache_path(id, TAKES_DIR).join(RECLAIMED_FILE)).is_ok_and(|by| by == TAKES_BY)
-        // And before the overlaps not told apart were listed.
-        && store.cache_path(id, TAKES_DIR).join(UNSURE_FILE).is_file()
 }
 
 /// What a line's take holds where it and another line are spoken at once.
@@ -440,7 +402,6 @@ pub fn make_takes(
     std::fs::create_dir_all(&dir)?;
     let _ = std::fs::remove_file(dir.join(INDEX_FILE));
     let moved = reclaim(store, media, id, script, speech)?;
-    std::fs::write(dir.join(RECLAIMED_FILE), TAKES_BY)?;
     if moved {
         // The voices changed under the old splits of overlaps: they're made again.
         for e in std::fs::read_dir(&dir)?.flatten() {
@@ -449,7 +410,7 @@ pub fn make_takes(
             }
         }
     }
-    let (voices, rate) = pcm16(&std::fs::read(store.cache_path(id, VOICES_FILE))?)?;
+    let (voices, rate) = read_pcm16(&store.cache_path(id, VOICES_FILE))?;
     let voices16 = store.cache_path(id, VOICES16_FILE);
     let (small, small_rate) = read_mono16(&voices16)?;
     let frames = voices[0].len();
@@ -482,12 +443,7 @@ pub fn make_takes(
             for character in [first, second] {
                 if !prints.iter().any(|p| p.0 == character) {
                     let mut spans = alone(script, speech, &character);
-                    let mut left = PRINT_MS;
-                    spans.retain_mut(|s| {
-                        s.1 = s.1.min(s.0 + left);
-                        left -= s.1 - s.0;
-                        s.1 > s.0
-                    });
+                    first_ms(&mut spans, PRINT_MS);
                     // Too little said alone gives no print: that character is then picked by the other's.
                     let print = if spans.is_empty() { None } else { speakers.print(&voices16, &spans).ok() };
                     prints.push((character, print));
@@ -539,7 +495,7 @@ pub fn make_takes(
                     for (k, small_file) in [&a, &b].into_iter().enumerate() {
                         let big = file(if k == 0 { "-a.big" } else { "-b.big" });
                         media.sound(small_file, &big)?;
-                        let (mut channels, big_rate) = pcm16(&std::fs::read(&big)?)?;
+                        let (mut channels, big_rate) = read_pcm16(&big)?;
                         let _ = std::fs::remove_file(&big);
                         if big_rate != rate {
                             return Err(io::Error::new(io::ErrorKind::InvalidData, "the split voices aren't at the sound's rate"));
@@ -575,7 +531,7 @@ pub fn make_takes(
         }
     }
     for (n, channels) in made.iter().enumerate() {
-        std::fs::write(take_file(store, id, n), encode_pcm16(&channels.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))?;
+        write_pcm16(&take_file(store, id, n), channels, rate)?;
     }
     std::fs::write(dir.join(UNSURE_FILE), unsure)?;
     // The index last: without it the takes don't count as made.
@@ -596,7 +552,7 @@ pub fn bed(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(
 
 /// [`bed`], leaving a take that stays whole over its unsure overlaps when `cut_unsure` is false.
 fn bed_with(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(&Id) -> bool, cut_unsure: bool, out: &Path) -> io::Result<()> {
-    let (voices, rate) = pcm16(&std::fs::read(store.cache_path(id, VOICES_FILE))?)?;
+    let (voices, rate) = read_pcm16(&store.cache_path(id, VOICES_FILE))?;
     let frames = voices[0].len();
     let at = |ms: u64| ((ms * rate as u64 / 1000) as usize).min(frames);
     let fade = (FADE_MS * rate as u64 / 1000) as usize;
@@ -618,7 +574,7 @@ fn bed_with(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn
         .lines()
         .filter_map(|row| {
             let mut f = row.split('\t');
-            Some((Id::read(f.next()?), Id::read(f.next()?), f.next()?.parse().ok()?, f.next()?.parse().ok()?))
+            Some((Id::parse(f.next()?)?, Id::parse(f.next()?)?, f.next()?.parse().ok()?, f.next()?.parse().ok()?))
         })
         .collect();
     for t in all.iter().filter(|t| stays(&t.line)) {
@@ -633,7 +589,7 @@ fn bed_with(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn
         // export, 21 Dec: "That's not how it happened", said inside a long dubbed line, was missing).
         let len = at(t.to_ms) - at(t.from_ms);
         let shared = if shared.iter().map(|(a, b)| b.min(&len).saturating_sub(*a)).sum::<usize>() * 2 > len { Vec::new() } else { shared };
-        let (take, take_rate) = pcm16(&std::fs::read(&t.file)?)?;
+        let (take, take_rate) = read_pcm16(&t.file)?;
         if take_rate != rate {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "an original take isn't at the sound's rate"));
         }
@@ -646,7 +602,7 @@ fn bed_with(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn
             }
         }
     }
-    std::fs::write(out, encode_pcm16(&mixed.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))
+    write_pcm16(out, &mixed, rate)
 }
 
 /// How far the voice range of the music is turned down under a dubbed line (Jakub, 21 Dec 00:24: the faint voice
@@ -660,53 +616,22 @@ pub const SPEECH_BAND: (f32, f32) = (120.0, 10_000.0);
 /// The duck fades in and out over this long.
 const DUCK_FADE_MS: u64 = 50;
 
-/// A linear-phase band-pass (windowed sinc, Hann), odd length: applied centred it shifts nothing in time, so taking
-/// it away leaves the rest of the sound exactly as it was.
-fn band_pass(rate: u32, taps: usize, band: (f32, f32)) -> Vec<f32> {
-    let half = (taps / 2) as isize;
-    let (lo, hi) = (band.0 / rate as f32, (band.1 / rate as f32).min(0.5));
-    let sinc = |f: f32, n: isize| if n == 0 { 2.0 * f } else { (2.0 * std::f32::consts::PI * f * n as f32).sin() / (std::f32::consts::PI * n as f32) };
-    (-half..=half)
-        .map(|n| {
-            let w = 0.5 - 0.5 * (2.0 * std::f32::consts::PI * (n + half) as f32 / (taps - 1) as f32).cos();
-            (sinc(hi, n) - sinc(lo, n)) * w
-        })
-        .collect()
-}
-
-/// a · b, in eight running sums so it's done eight at a time.
-fn dot8(a: &[f32], b: &[f32]) -> f32 {
-    let mut sums = [0.0f32; 8];
-    let (ca, cb) = (a.chunks_exact(8), b.chunks_exact(8));
-    let tail: f32 = ca.remainder().iter().zip(cb.remainder()).map(|(x, y)| x * y).sum();
-    for (x, y) in ca.zip(cb) {
-        for k in 0..8 {
-            sums[k] += x[k] * y[k];
-        }
-    }
-    sums.iter().sum::<f32>() + tail
-}
-
 /// Turns `band` (Hz) of `sound` down `db` over each span (ms), fading over `DUCK_FADE_MS`; the rest is untouched.
 pub fn duck_speech(sound: &mut [Vec<f32>], rate: u32, spans: &[(u64, u64)], band: (f32, f32), db: f32) {
-    let filter = band_pass(rate, 1023, band);
-    let half = filter.len() / 2;
+    let filter = Fir::new(&band_pass(rate, 1023, band));
     let cut = 1.0 - 10f32.powf(-db / 20.0);
+    // Fades that would meet become one span, so nothing is turned down twice or jumps between them.
+    let spans = joined(spans.iter().map(|&(from, to)| (from.saturating_sub(DUCK_FADE_MS), to + DUCK_FADE_MS)).collect());
     for channel in sound.iter_mut() {
         let frames = channel.len();
         let at = |ms: u64| ((ms * rate as u64 / 1000) as usize).min(frames);
         let fade = (DUCK_FADE_MS * rate as u64 / 1000) as usize;
-        // Silence each side, so the filter needs no edge checks.
-        let mut source = vec![0.0f32; half];
-        source.extend_from_slice(channel);
-        source.resize(frames + 2 * half, 0.0);
-        for &(from, to) in spans {
-            let (start, end) = (at(from.saturating_sub(DUCK_FADE_MS)), at(to + DUCK_FADE_MS));
-            let len = end.saturating_sub(start);
-            for k in 0..len {
-                let i = start + k;
-                let band = dot8(&source[i..i + filter.len()], &filter);
-                channel[i] = source[i + half] - band * cut * ramp(k, len, fade.min(len / 2));
+        for &(from, to) in &spans {
+            let start = at(from);
+            let bands = filter.run(channel, start, at(to));
+            let len = bands.len();
+            for (k, band) in bands.into_iter().enumerate() {
+                channel[start + k] -= band * cut * ramp(k, len, fade.min(len / 2));
             }
         }
     }
@@ -716,22 +641,10 @@ pub fn duck_speech(sound: &mut [Vec<f32>], rate: u32, spans: &[(u64, u64)], band
 /// (dubbed or muted), so what the split left there of the original voice isn't heard (`SPEECH_BAND`,
 /// `SPEECH_DUCK_DB`). Elsewhere it's as it was.
 pub fn ducked_background(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(&Id) -> bool, out: &Path) -> io::Result<()> {
-    let (mut background, rate) = pcm16(&std::fs::read(store.cache_path(id, BACKGROUND_FILE))?)?;
+    let (mut background, rate) = read_pcm16(&store.cache_path(id, BACKGROUND_FILE))?;
     let spans: Vec<(u64, u64)> = script.lines.iter().filter(|l| !stays(&l.id)).map(|l| (l.start_ms, l.end_ms)).collect();
-    duck_speech(&mut background, rate, &merge(spans), SPEECH_BAND, SPEECH_DUCK_DB);
-    std::fs::write(out, encode_pcm16(&background.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))
-}
-
-fn merge(mut spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
-    spans.sort();
-    let mut out: Vec<(u64, u64)> = Vec::new();
-    for (a, b) in spans {
-        match out.last_mut() {
-            Some(last) if a <= last.1 => last.1 = last.1.max(b),
-            _ => out.push((a, b)),
-        }
-    }
-    out
+    duck_speech(&mut background, rate, &spans, SPEECH_BAND, SPEECH_DUCK_DB);
+    write_pcm16(out, &background, rate)
 }
 
 /// The sound without one character's voice, written to `out`: the background and every other character's original
@@ -743,13 +656,13 @@ pub fn without(store: &impl ProjectStore, id: &str, script: &Script, character: 
     // The others stay whole where they talk over the character and weren't told apart: a trace of the character under
     // them is better than losing them (Jakub, 21 Dec 01:15; his Saul and Breaking Bad clips lost the man answering).
     bed_with(store, id, script, &|line| !theirs(line), false, &voices)?;
-    let made = pcm16(&std::fs::read(&voices)?);
+    let made = read_pcm16(&voices);
     let _ = std::fs::remove_file(&voices);
     let (mut mixed, rate) = made?;
-    let (mut background, background_rate) = pcm16(&std::fs::read(store.cache_path(id, BACKGROUND_FILE))?)?;
+    let (mut background, background_rate) = read_pcm16(&store.cache_path(id, BACKGROUND_FILE))?;
     // What the split left of their voice in the music isn't heard either.
-    let spans = script.lines.iter().filter(|l| theirs(&l.id)).map(|l| (l.start_ms, l.end_ms)).collect();
-    duck_speech(&mut background, background_rate, &merge(spans), SPEECH_BAND, RECORD_DUCK_DB);
+    let spans = script.lines.iter().filter(|l| theirs(&l.id)).map(|l| (l.start_ms, l.end_ms)).collect::<Vec<_>>();
+    duck_speech(&mut background, background_rate, &spans, SPEECH_BAND, RECORD_DUCK_DB);
     if background_rate != rate {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "the background isn't at the voices' rate"));
     }
@@ -759,12 +672,14 @@ pub fn without(store: &impl ProjectStore, id: &str, script: &Script, character: 
             *x += b;
         }
     }
-    std::fs::write(out, encode_pcm16(&mixed.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))
+    write_pcm16(out, &mixed, rate)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wav::encode_pcm16;
+    use crate::id::ids::named;
 
     fn tone(hz: f32, rate: u32, secs: f32) -> Vec<f32> {
         (0..(rate as f32 * secs) as usize).map(|i| 0.5 * (2.0 * std::f32::consts::PI * hz * i as f32 / rate as f32).sin()).collect()
@@ -798,43 +713,43 @@ mod tests {
     use crate::script::Character;
 
     fn line(id: &str, ch: &str, s: u64, e: u64) -> Line {
-        Line { id: Id::read(id), character: Some(Id::read(ch)), start_ms: s, end_ms: e, text: "x".into() }
+        Line { id: named(id), character: Some(named(ch)), start_ms: s, end_ms: e, text: "x".into() }
     }
     fn script(lines: Vec<Line>) -> Script {
-        let c = |id: &str| Character { id: Id::read(id), name: id.into(), colour: "#A98BFF".into() };
+        let c = |id: &str| Character { id: named(id), name: id.into(), colour: "#A98BFF".into() };
         Script { characters: vec![c("v"), c("b")], lines }
     }
 
     #[test]
     fn spans_are_written_and_read_back() {
-        let s: Speech = vec![(Id::read("1"), 1_000, 2_000), (Id::read("l 2"), 0, 15)];
+        let s: Speech = vec![(named("1"), 1_000, 2_000), (named("l 2"), 0, 15)];
         assert_eq!(to_text(&s), format!("{}\t1000\t2000\n{}\t0\t15\n", s[0].0, s[1].0));
         assert_eq!(from_text(&to_text(&s)), s);
-        assert_eq!(from_text("1\t5\t9\nrubbish\n2\tx\t3\n\n"), vec![(Id::read("1"), 5, 9)]);
+        assert_eq!(from_text(&format!("{0}\t5\t9\nrubbish\n{0}\tx\t3\n\n", named("1"))), vec![(named("1"), 5, 9)]);
     }
 
     #[test]
     fn found_spans_are_the_lines_before_padding() {
         let s = script(vec![line("1", "v", 1_000, 2_000), line("2", "b", 2_300, 3_000)]);
-        assert_eq!(found(&s), vec![(Id::read("1"), 1_000, 2_000), (Id::read("2"), 2_300, 3_000)]);
+        assert_eq!(found(&s), vec![(named("1"), 1_000, 2_000), (named("2"), 2_300, 3_000)]);
     }
 
     /// The coordinator's note, 20 Dec 15:37: found lines are 1 s longer each side, and that second reached into the
     /// other character's voice.
     #[test]
     fn a_padded_line_speaks_only_in_its_found_span() {
-        let speech: Speech = vec![(Id::read("1"), 1_000, 2_000)];
+        let speech: Speech = vec![(named("1"), 1_000, 2_000)];
         assert_eq!(span(&line("1", "v", 0, 3_000), &speech), (1_000, 2_000));
     }
 
     #[test]
     fn a_line_without_a_found_span_speaks_from_start_to_end() {
-        assert_eq!(span(&line("9", "v", 500, 900), &vec![(Id::read("1"), 1_000, 2_000)]), (500, 900));
+        assert_eq!(span(&line("9", "v", 500, 900), &vec![(named("1"), 1_000, 2_000)]), (500, 900));
     }
 
     #[test]
     fn the_span_follows_edges_the_host_moved() {
-        let speech: Speech = vec![(Id::read("1"), 5_000, 6_000)];
+        let speech: Speech = vec![(named("1"), 5_000, 6_000)];
         assert_eq!(span(&line("1", "v", 5_400, 5_800), &speech), (5_400, 5_800), "made shorter: inside the line");
         assert_eq!(span(&line("1", "v", 3_000, 7_000), &speech), (3_000, 6_000), "start moved more than the padding out");
         assert_eq!(span(&line("1", "v", 4_000, 7_500), &speech), (5_000, 7_500), "end moved more than the padding out");
@@ -844,10 +759,10 @@ mod tests {
     #[test]
     fn a_character_is_alone_where_nobody_else_speaks() {
         let s = script(vec![line("1", "v", 0, 3_000), line("2", "b", 1_500, 4_500), line("3", "v", 6_000, 7_000), line("4", "b", 8_000, 9_000)]);
-        let speech: Speech = vec![(Id::read("1"), 1_000, 2_000), (Id::read("2"), 1_800, 3_500)];
-        assert_eq!(alone(&s, &speech, &Id::read("v")), vec![(1_000, 1_800), (6_000, 7_000)]);
-        assert_eq!(alone(&s, &speech, &Id::read("b")), vec![(2_000, 3_500), (8_000, 9_000)]);
-        assert_eq!(alone(&s, &speech, &Id::read("nobody")), vec![]);
+        let speech: Speech = vec![(named("1"), 1_000, 2_000), (named("2"), 1_800, 3_500)];
+        assert_eq!(alone(&s, &speech, &named("v")), vec![(1_000, 1_800), (6_000, 7_000)]);
+        assert_eq!(alone(&s, &speech, &named("b")), vec![(2_000, 3_500), (8_000, 9_000)]);
+        assert_eq!(alone(&s, &speech, &named("nobody")), vec![]);
     }
 
     #[test]
@@ -900,7 +815,7 @@ mod tests {
         let left = vec![0.0f32; 2 * rate];
         let right: Vec<f32> = (0..2 * rate).map(|i| if i < rate { 0.0 } else if i % 2 == 0 { 0.9 } else { -0.9 }).collect();
         std::fs::write(&file, encode_pcm16(&[&left, &right], rate as u32)).unwrap();
-        let take = OriginalTake { line: Id::read("a"), from_ms: 0, to_ms: 2_000, character: Some(Id::read("v")), file };
+        let take = OriginalTake { line: named("a"), from_ms: 0, to_ms: 2_000, character: Some(named("v")), file };
         let w = wave(&take).unwrap();
         assert_eq!(w.len(), 100);
         assert!(w[..50].iter().all(|&b| b == 0));
@@ -911,7 +826,7 @@ mod tests {
     // Jakub, 20 Dec 21:13: "Yep." was found as 200 ms, so its take was a sliver of the word.
     #[test]
     fn a_sliver_of_found_speech_is_taken_as_span_min_ms_inside_the_line() {
-        let speech: Speech = vec![(Id::read("1"), 24_320, 24_520)];
+        let speech: Speech = vec![(named("1"), 24_320, 24_520)];
         assert_eq!(span(&line("1", "v", 23_320, 25_520), &speech), (24_120, 24_720));
         assert_eq!(span(&line("1", "v", 24_300, 24_600), &speech), (24_300, 24_600), "kept inside the line");
     }

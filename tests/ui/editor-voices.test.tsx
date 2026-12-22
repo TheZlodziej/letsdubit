@@ -196,25 +196,24 @@ describe("While the voices are made, the screen is covered with the percent and 
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
-  it("an older project opened: the same cover, saying it's done once", async () => {
+  it("a project opened without its voices: the same cover", async () => {
     const d = desktop();
     d.projects.rows = [{ id: "p", name: "Pilot", lengthMs: 33_000, editedMs: Date.now(), state: "ready", percent: null } as Project];
     d.projects.scripts.p = structuredClone(SCRIPT);
-    d.projects.old = true;
+    d.projects.voiceless = true;
     render(<App platform={d.platform} />);
     const row = await screen.findByText("Pilot", { selector: "[data-name]" });
     fireEvent.click(within(row.closest(".tr") as HTMLElement).getByRole("button", { name: "Edit Pilot" }));
-    await waitFor(() => expect(d.projects.upgrading).not.toBeNull());
-    act(() => d.projects.upgrading!.progress(12, "split"));
-    const box = screen.getByRole("alertdialog", { name: "Updating project" });
+    await waitFor(() => expect(d.projects.making).not.toBeNull());
+    act(() => d.projects.making!.progress(12, "split"));
+    const box = screen.getByRole("alertdialog", { name: "Making the voices" });
     expect(box.querySelector(".spin-dot")).toBeNull();
     expect(box.querySelector("[data-percent]")!.className).toBe("mono lbl");
     expect(box.querySelector("[data-percent]")!.nextElementSibling!.tagName).toBe("PROGRESS");
     expect(box.getAttribute("style")).toBeNull();
     expect(within(box).getByText("12%")).toBeTruthy();
     expect(within(box).getByText("Splitting voices from music…")).toBeTruthy();
-    expect(within(box).getByText(/Updating the project files to the latest version/)).toBeTruthy();
-    await act(async () => d.projects.upgrading!.done());
+    await act(async () => d.projects.making!.done());
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });

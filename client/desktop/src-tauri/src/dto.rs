@@ -20,7 +20,6 @@ pub struct ProfileDto {
 pub struct DraftDto {
     pub name: String,
     pub relay_url: String,
-    #[serde(default)]
     pub web_url: String,
     pub theme: String,
 }
@@ -147,13 +146,22 @@ impl From<&Script> for ScriptDto {
     }
 }
 
-impl From<ScriptDto> for Script {
-    fn from(s: ScriptDto) -> Self {
-        Self {
-            characters: s.characters.into_iter().map(|c| Character { id: Id::read(&c.id), name: c.name, colour: c.colour }).collect(),
-            lines: s.lines.into_iter().map(|l| Line { id: Id::read(&l.id), character: l.character.as_deref().map(Id::read), start_ms: l.start_ms, end_ms: l.end_ms, text: l.text }).collect(),
-        }
+impl ScriptDto {
+    pub fn script(self) -> Result<Script, String> {
+        Ok(Script {
+            characters: self.characters.into_iter().map(|c| Ok(Character { id: id_from(&c.id)?, name: c.name, colour: c.colour })).collect::<Result<_, String>>()?,
+            lines: self
+                .lines
+                .into_iter()
+                .map(|l| Ok(Line { id: id_from(&l.id)?, character: l.character.as_deref().map(id_from).transpose()?, start_ms: l.start_ms, end_ms: l.end_ms, text: l.text }))
+                .collect::<Result<_, String>>()?,
+        })
     }
+}
+
+/// The id of a character or line as the page sends it.
+pub fn id_from(text: &str) -> Result<Id, String> {
+    Id::parse(text).ok_or_else(|| format!("{text:?} isn't an id"))
 }
 
 /// A line and its take, as the Record screen lists it (DUB-11).

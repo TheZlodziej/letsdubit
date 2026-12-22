@@ -59,13 +59,27 @@ impl ResultFolder {
     pub fn new(dir: impl Into<PathBuf>) -> Self {
         Self { dir: dir.into() }
     }
+
+    /// Writes `<folder>/<name>`, the only file there.
+    fn only_file(&self, folder: &str, name: &str, bytes: &[u8]) -> io::Result<()> {
+        let dir = self.dir.join(folder);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join(name), bytes)
+    }
+}
+
+/// A name the host sent, that must stay in the folder it's written to.
+fn file_name(name: &str) -> io::Result<&str> {
+    if name.contains(':') {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file name"));
+    }
+    crate::safe(name)
 }
 
 impl letsdubit_core::ports::ResultStore for ResultFolder {
     fn save(&self, r: &letsdubit_core::ports::ResultBundle) -> io::Result<()> {
-        if r.name.is_empty() || r.name.contains(['/', '\\', ':']) || r.name.contains("..") {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file name"));
-        }
+        let name = file_name(&r.name)?;
         std::fs::create_dir_all(&self.dir)?;
         let video = self.dir.join("dubbed.mp4");
         if r.video.is_empty() {
@@ -75,21 +89,12 @@ impl letsdubit_core::ports::ResultStore for ResultFolder {
         }
         std::fs::write(self.dir.join("dubbed.srt"), &r.srt)?;
         std::fs::write(self.dir.join("dubbed.vtt"), &r.vtt)?;
-        let zips = self.dir.join("zip");
-        let _ = std::fs::remove_dir_all(&zips);
-        std::fs::create_dir_all(&zips)?;
-        std::fs::write(zips.join(&r.name), &r.zip)
+        self.only_file("zip", name, &r.zip)
     }
 
     /// The party's project file (DUB-55), as `project/<name>`, the only file there.
     fn save_project(&self, name: &str, file: &[u8]) -> io::Result<()> {
-        if name.is_empty() || name.contains(['/', '\\', ':']) || name.contains("..") {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file name"));
-        }
-        let dir = self.dir.join("project");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir)?;
-        std::fs::write(dir.join(name), file)
+        self.only_file("project", file_name(name)?, file)
     }
 }
 
@@ -126,7 +131,7 @@ mod tests {
     const CHARACTER: &str = "00010203-0405-4607-8809-0a0b0c0d0e0f";
 
     fn line() -> LineInfo {
-        LineInfo { id: Id::read(LINE), character: Id::read(CHARACTER), start_ms: 2000, end_ms: 3000, text: "Hi".into() }
+        LineInfo { id: Id::parse(LINE).unwrap(), character: Id::parse(CHARACTER).unwrap(), start_ms: 2000, end_ms: 3000, text: "Hi".into() }
     }
 
     #[test]

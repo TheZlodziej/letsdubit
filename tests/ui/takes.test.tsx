@@ -18,7 +18,7 @@ const SCRIPT = {
     { id: "3", character: "b", startMs: 4000, endMs: 5000, text: "No" },
   ],
 };
-const OLA = { peer: 1, name: "Ola", device: "desktop" as const, connected: true, micReady: true };
+const OLA = { peer: 1, name: "Ola", device: "desktop" as const, connected: true };
 const ALL = { sent: 2, failed: 0, total: 2 };
 
 async function lobby(more: Partial<Platform> = {}) {
@@ -147,7 +147,7 @@ describe("The host records only their own characters (DUB-31)", () => {
     act(() => d.host.emit({ recording: true }));
     const go = await screen.findByRole("button", { name: "Record your lines" });
     // Starting cleared the takes.
-    await waitFor(() => expect(takes.calls).toContain("clear"));
+    await waitFor(() => expect(takes.calls).toContain("start"));
     takes.seed("a", "3", "recorded", 4000);
     fireEvent.click(go);
     await waitFor(() => expect(screen.getByRole("button", { name: /^Retake/ })).toBeTruthy());

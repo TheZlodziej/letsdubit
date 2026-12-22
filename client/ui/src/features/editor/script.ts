@@ -3,8 +3,8 @@ import type { Character, Line, Script } from "../../ports";
 
 /** Same order as core's PALETTE. */
 export const PALETTE = ["#9270ED", "#E6579F", "#2FBAA4", "#EC8443", "#4F8EF7", "#3FB950", "#D29922", "#E5534B"];
-export const LINE_MIN_MS = 200;
-export const NEW_LINE_MS = 2000;
+const LINE_MIN_MS = 200;
+const NEW_LINE_MS = 2000;
 
 /** A version 4 UUID, like core's ids (DUB-60), also where a browser has no crypto.randomUUID (plain http). */
 export function newId(): string {
@@ -43,14 +43,6 @@ export function mergeCharacters(s: Script, from: string, into: string): Script {
 
 export function renameCharacter(s: Script, id: string, name: string): Script {
   return { ...s, characters: s.characters.map((c) => (c.id === id ? { ...c, name } : c)) };
-}
-
-/** The next palette colour after the character's own. */
-export function nextColour(s: Script, id: string): Script {
-  return {
-    ...s,
-    characters: s.characters.map((c) => (c.id === id ? { ...c, colour: PALETTE[(PALETTE.indexOf(c.colour.toUpperCase()) + 1) % PALETTE.length] } : c)),
-  };
 }
 
 /** Removes the character; its lines stay, said by nobody. */

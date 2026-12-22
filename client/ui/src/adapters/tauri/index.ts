@@ -10,15 +10,10 @@ import { PROJECT_FILE_EXTENSION, VIDEO_EXTENSIONS } from "../../ports";
 import { webAudioSound } from "../webaudio";
 import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice, browserJoinServer } from "../browser";
 
-/** The Rust side may be older than this UI: fill in fields it does not send. */
-function withWeb(p: Profile | null): Profile | null {
-  return p && { ...p, webUrl: p.webUrl ?? "" };
-}
-
 const profile: ProfilePort = {
-  load: async () => withWeb(await invoke<Profile | null>("profile_load")),
-  save: async (draft) => withWeb(await invoke<Profile>("profile_save", { draft }))!,
-  newComputerId: async () => withWeb(await invoke<Profile>("profile_new_id"))!,
+  load: () => invoke<Profile | null>("profile_load"),
+  save: (draft) => invoke<Profile>("profile_save", { draft }),
+  newComputerId: () => invoke<Profile>("profile_new_id"),
 };
 
 const server: LocalServerPort = {
@@ -33,7 +28,6 @@ const server: LocalServerPort = {
 const host: HostPort = {
   start: (relay) => invoke("host_start", { relay }),
   remove: (peer) => invoke("host_remove", { peer }),
-  newCode: (relay) => invoke("host_new_code", { relay }),
   leave: () => invoke("host_leave"),
   rename: (name) => invoke("host_rename", { name }),
   setCast: (cast, project) => invoke("host_set_cast", { cast, project: project ?? null }),
@@ -54,7 +48,6 @@ const player: PlayerPort = {
   join: (code, name, server) => invoke("player_join", { code, name, relay: server ?? "" }),
   leave: () => invoke("player_leave"),
   rename: (name) => invoke("player_rename", { name }),
-  setMicReady: (ready) => void invoke("player_mic", { ready }),
   setInLobby: (here) => void invoke("player_in_lobby", { here }),
   clips: async () => (await invoke<ClipFile[]>("player_clips")).map((c) => ({ ...c, url: convertFileSrc(c.url) })),
   async result() {
@@ -82,7 +75,8 @@ const player: PlayerPort = {
 
 const takes: TakesPort = {
   list: (project) => invoke("takes_list", { project }),
-  clear: (project) => invoke("takes_clear", { project }),
+  start: (project) => invoke("game_start", { project }),
+  end: () => invoke("game_end"),
   save: (project, line, startMs, rec, normalize = true) => {
     const s = rec.samples;
     const body = new Uint8Array(s.buffer.slice(s.byteOffset, s.byteOffset + s.byteLength));
@@ -154,10 +148,10 @@ const projects: ProjectsPort = {
   },
   script: (id) => invoke("project_script", { id }),
   saveScript: (id, script) => invoke("project_script_save", { id, script }),
-  upgrade: (id, onProgress) => {
+  makeVoices: (id, onProgress) => {
     const progress = new Channel<[number, VoicesStep]>();
     progress.onmessage = ([percent, step]) => onProgress(percent, step);
-    return invoke("project_upgrade", { id, progress });
+    return invoke("project_make_voices", { id, progress });
   },
   subscribe(listener) {
     const unlisten = listen<Project>("project", (e) => listener(e.payload));

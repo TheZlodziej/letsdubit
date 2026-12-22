@@ -86,6 +86,23 @@ pub fn encode_pcm16(channels: &[&[f32]], rate: u32) -> Vec<u8> {
     b
 }
 
+/// Writes a file with [`encode_pcm16`].
+pub fn write_pcm16(path: &std::path::Path, channels: &[Vec<f32>], rate: u32) -> io::Result<()> {
+    std::fs::write(path, encode_pcm16(&channels.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))
+}
+
+/// Reads a file with [`pcm16`].
+pub fn read_pcm16(path: &std::path::Path) -> io::Result<(Vec<Vec<f32>>, u32)> {
+    pcm16(&std::fs::read(path)?)
+}
+
+/// The channels as one: the mean of their samples.
+pub fn mixed_down(channels: &[Vec<f32>]) -> Vec<f32> {
+    let frames = channels.iter().map(Vec::len).min().unwrap_or(0);
+    let n = channels.len().max(1) as f32;
+    (0..frames).map(|i| channels.iter().map(|c| c[i]).sum::<f32>() / n).collect()
+}
+
 /// Reads a file with [`mono16`].
 pub fn read_mono16(path: &std::path::Path) -> io::Result<(Vec<f32>, u32)> {
     mono16(&std::fs::read(path)?)

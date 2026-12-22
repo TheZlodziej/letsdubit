@@ -14,16 +14,19 @@ use sherpa_onnx::{OfflineSpeakerDiarization, OfflineSpeakerDiarizationConfig, Sp
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::OnceLock;
 
 pub struct Diarization {
     segmentation: PathBuf,
     voice: PathBuf,
+    /// The voice print model, loaded for the first `print` and kept for the rest.
+    loaded: OnceLock<SpeakerEmbeddingExtractor>,
 }
 
 impl Diarization {
     /// `segmentation` is pyannote's model.onnx; `voice` makes the voice prints.
     pub fn new(segmentation: impl Into<PathBuf>, voice: impl Into<PathBuf>) -> Self {
-        Self { segmentation: segmentation.into(), voice: voice.into() }
+        Self { segmentation: segmentation.into(), voice: voice.into(), loaded: OnceLock::new() }
     }
 }
 
@@ -94,7 +97,14 @@ impl Speakers for Diarization {
     }
 
     fn print(&self, wav: &Path, spans: &[(u64, u64)]) -> io::Result<Vec<f32>> {
-        print_of(&self.extractor()?, &read_mono16(wav)?, spans)
+        let extractor = match self.loaded.get() {
+            Some(e) => e,
+            None => {
+                let e = self.extractor()?;
+                self.loaded.get_or_init(|| e)
+            }
+        };
+        print_of(extractor, &read_mono16(wav)?, spans)
     }
 
     // The sound is read once, and a few threads with a model each share the turns.

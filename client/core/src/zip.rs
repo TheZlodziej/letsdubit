@@ -84,25 +84,37 @@ pub fn unzip(bytes: &[u8]) -> Option<Vec<(String, Vec<u8>)>> {
     }
 }
 
-const CRC_TABLE: [u32; 256] = {
-    let mut table = [0u32; 256];
+/// `CRC[n][b]`: what the byte `b` does to a CRC-32 when `n` more bytes follow it.
+const CRC: [[u32; 256]; 8] = {
+    let mut table = [[0u32; 256]; 8];
     let mut i = 0;
-    while i < 256 {
-        let mut c = i as u32;
-        let mut k = 0;
-        while k < 8 {
-            c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
-            k += 1;
+    while i < 8 * 256 {
+        let (n, b) = (i / 256, i % 256);
+        if n == 0 {
+            let mut c = b as u32;
+            let mut k = 0;
+            while k < 8 {
+                c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+                k += 1;
+            }
+            table[0][b] = c;
+        } else {
+            let before = table[n - 1][b];
+            table[n][b] = table[0][(before & 0xff) as usize] ^ (before >> 8);
         }
-        table[i] = c;
         i += 1;
     }
     table
 };
 
-/// Carries a CRC-32 on as more bytes come (start from `!0`, finish with `!`).
-fn crc_more(c: u32, bytes: &[u8]) -> u32 {
-    bytes.iter().fold(c, |c, &b| CRC_TABLE[((c ^ b as u32) & 0xff) as usize] ^ (c >> 8))
+/// Carries a CRC-32 on as more bytes come (start from `!0`, finish with `!`), eight bytes at a time.
+fn crc_more(mut c: u32, bytes: &[u8]) -> u32 {
+    let mut eights = bytes.chunks_exact(8);
+    for b in &mut eights {
+        let x = (u64::from_le_bytes(b.try_into().unwrap()) ^ c as u64).to_le_bytes();
+        c = (0..8).fold(0, |c, i| c ^ CRC[7 - i][x[i] as usize]);
+    }
+    eights.remainder().iter().fold(c, |c, &b| CRC[0][((c ^ b as u32) & 0xff) as usize] ^ (c >> 8))
 }
 
 /// CRC-32 as zip uses it (IEEE, reflected).
@@ -280,6 +292,15 @@ mod tests {
             ("Space Pirates 2026-12-17/subtitles/dubbed.srt".into(), b"1\n".to_vec()),
             ("Space Pirates 2026-12-17/empty.txt".into(), vec![]),
         ]
+    }
+
+    #[test]
+    fn a_crc_is_the_standard_one_however_the_bytes_come() {
+        let text = b"123456789";
+        assert_eq!(crc32(text), 0xCBF4_3926, "the value every CRC-32 is checked by");
+        for cut in 0..=text.len() {
+            assert_eq!(!crc_more(crc_more(!0, &text[..cut]), &text[cut..]), 0xCBF4_3926);
+        }
     }
 
     #[test]

@@ -85,8 +85,8 @@ describe("hosting a party (H4, H8 since DUB-36)", () => {
   it("lists joined players with their device", async () => {
     const d = await hosted();
     act(() => d.host.emit({ players: [
-      { peer: 1, name: "Ola", device: "browser", connected: true, micReady: false },
-      { peer: 2, name: "Sam", device: "desktop", connected: false, micReady: false },
+      { peer: 1, name: "Ola", device: "browser", connected: true },
+      { peer: 2, name: "Sam", device: "desktop", connected: false },
     ] }));
     expect(screen.getByText("Ola")).toBeTruthy();
     // A grey device icon in place of the word since Jakub, 17 Dec 20:24: "Use grey icons for connected users (to show their devices. Show only their ip. Use similar style in lobby".

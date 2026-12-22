@@ -30,7 +30,7 @@ export interface ProfilePort {
   newComputerId(): Promise<Profile>;
 }
 
-export type LobbyStatus = "idle" | "connecting" | "open" | "reconnecting" | "unreachable" | "closed" | "taken";
+type LobbyStatus = "idle" | "connecting" | "open" | "reconnecting" | "unreachable" | "closed" | "taken" | "outdated";
 
 /** Someone in a lobby other than the host. */
 export interface Player {
@@ -38,7 +38,6 @@ export interface Player {
   name: string;
   device: Device;
   connected: boolean;
-  micReady: boolean;
   /** False while on Progress, Record or Result (DUB-49); left out while in the lobby. */
   inLobby?: boolean;
 }
@@ -100,8 +99,6 @@ export interface HostPort {
   leave?(): Promise<void>;
   /** A new name in the party and for the next one (DUB-36). */
   rename?(name: string): Promise<void>;
-  /** Leaves the party and hosts it again on this server, with a new code (DUB-25). */
-  newCode?(relayUrl: string): Promise<void>;
   /** Players can (or can't) save the party's project; allowing it packs the project first (DUB-55). */
   offerProject?(on: boolean): Promise<void>;
   /** Calls back now and on every change; returns an unsubscribe function. */
@@ -169,8 +166,6 @@ export interface PlayerPort {
   leave(): Promise<void>;
   /** A new name in the party (DUB-36). */
   rename?(name: string): Promise<void>;
-  /** Tells the host whether this player's mic works. */
-  setMicReady(ready: boolean): void;
   /** Tells the host whether this player is in the lobby, or still in a game (DUB-49). */
   setInLobby?(here: boolean): void;
   /** The clips the host sent this party (DUB-10). */
@@ -375,9 +370,9 @@ export interface ProjectsPort {
   onOriginals?(id: string, listener: () => void): () => void;
   /** How far making them again has got, while it runs (Jakub, 20 Dec 22:36: "some progress when the voices are being done"). */
   onVoicesProgress?(id: string, listener: (percent: number, step: VoicesStep) => void): () => void;
-  /** Brings a project made by an older version up to date (DUB-56: splits its voices and saves each one in it).
-   *  `progress` is only called when there is something to do; resolves at once otherwise. */
-  upgrade?(id: string, progress: (percent: number, step?: VoicesStep) => void): Promise<void>;
+  /** Makes the project's voices when it doesn't have them (the app closed while they were made): splits them from the
+   *  music and saves each one in it. `progress` only hears of it when there is something to do. */
+  makeVoices?(id: string, progress: (percent: number, step?: VoicesStep) => void): Promise<void>;
   /** Progress and finished rows. */
   subscribe(listener: (p: Project) => void): () => void;
   folder(): Promise<string>;
@@ -539,7 +534,7 @@ export interface LineTake {
   normalized?: boolean;
 }
 
-/** Takes are kept with the project. Each call answers with every line's take. */
+/** The takes of a project's game, from `start` to `end` (DUB-79). Each call answers with every line's take. */
 export interface TakesPort {
   list(project: string): Promise<LineTake[]>;
   /** A new recording for the line in place of its old one, not kept yet; `normalize` (on unless false) turns it to
@@ -554,8 +549,10 @@ export interface TakesPort {
   audioUrl(project: string, line: string): Promise<string>;
   /** The take's loudness, 50 bytes a second (DUB-26). */
   waveform?(project: string, line: string): Promise<Uint8Array>;
-  /** Starts the project over: no takes, nothing left for later (DUB-29). */
-  clear?(project: string): Promise<void>;
+  /** Starts a game of the project: no takes, nothing left for later (DUB-29). The last game's takes go. */
+  start?(project: string): Promise<void>;
+  /** The game is over: its takes go. */
+  end?(): Promise<void>;
 }
 
 /** A dubbed video exported on this computer (DUB-29). */
@@ -636,10 +633,6 @@ export interface ServerStatus {
   port: number;
   /** This computer's address players type, before the port (DUB-25), e.g. 192.168.1.20 or [fd00::20]. */
   here?: string;
-  /** Listening on IPv4 only: this computer has no IPv6. */
-  ipv6Off: boolean;
-  /** ws:// addresses players can type. */
-  addresses: string[];
   /** Also serving the web app, over https on the same port (DUB-31). */
   web?: boolean;
   people: ServerPerson[];

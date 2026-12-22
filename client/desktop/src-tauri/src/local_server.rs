@@ -20,7 +20,6 @@ const LOG_LINES: usize = 2000;
 struct Running {
     port: u16,
     web: bool,
-    ipv6_off: bool,
     control: Control,
     task: JoinHandle<()>,
 }
@@ -73,8 +72,6 @@ pub struct StatusDto {
     port: u16,
     /// This computer's address players type before the port (DUB-25).
     here: String,
-    ipv6_off: bool,
-    addresses: Vec<String>,
     people: Vec<PersonDto>,
     /// Also serving the web app over https (DUB-31).
     web: bool,
@@ -86,7 +83,7 @@ fn ms(t: SystemTime) -> u64 {
 
 async fn status_of(r: &Option<Running>) -> StatusDto {
     let Some(r) = r else {
-        return StatusDto { running: false, port: 6767, here: here(), ipv6_off: false, addresses: vec![], people: vec![], web: false };
+        return StatusDto { running: false, port: 6767, here: here(), people: vec![], web: false };
     };
     let people = r
         .control
@@ -103,7 +100,7 @@ async fn status_of(r: &Option<Running>) -> StatusDto {
             PersonDto { id: p.id, name, role, device: dev, address: p.address.map(|a| a.ip().to_string()).unwrap_or_default(), since: ms(p.since) }
         })
         .collect();
-    StatusDto { running: true, port: r.port, here: here(), ipv6_off: r.ipv6_off, addresses: share_urls(&this_computer(), r.port), people, web: r.web }
+    StatusDto { running: true, port: r.port, here: here(), people, web: r.web }
 }
 
 #[tauri::command]
@@ -144,7 +141,6 @@ pub async fn server_start(state: State<'_, LocalServer>, port: u16, web: Option<
         let listener = bound.map_err(|e| {
             if e.kind() == std::io::ErrorKind::AddrInUse { format!("Port {port} is in use, pick another") } else { format!("Couldn't start the server: {e}") }
         })?;
-        let ipv6_off = listener.ipv6_off();
         let log = state.log.clone();
         let line = move |text: String| {
             let mut l = log.lock().unwrap();
@@ -156,11 +152,11 @@ pub async fn server_start(state: State<'_, LocalServer>, port: u16, web: Option<
         if web {
             line(format!("Web app on https, port {port}"));
         }
-        if ipv6_off {
+        if listener.ipv6_off() {
             line("IPv6 is off on this computer, listening on IPv4 only".into());
         }
         let (server, control) = serve_owned(listener, Hub::one_lobby(OsRandom, HOST_AWAY_LIMIT), line);
-        *running = Some(Running { port, web, ipv6_off, control, task: tauri::async_runtime::spawn(server) });
+        *running = Some(Running { port, web, control, task: tauri::async_runtime::spawn(server) });
     }
     Ok(status_of(&running).await)
 }

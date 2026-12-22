@@ -5,10 +5,10 @@ use letsdubit_protocol::{display_code, ClientFrame, ErrorCode, Payload, RelayFra
 
 use crate::id::Id;
 use crate::game::{Character, GameMessage, LineInfo, NameError, Part, Person, Role};
-use letsdubit_protocol::chunk::split;
+use std::sync::Arc;
 use std::collections::{BTreeMap, BTreeSet};
 use crate::ports::{Codec, TakeSink};
-use letsdubit_protocol::chunk::Assembler;
+use letsdubit_protocol::chunk::{Assembler, File};
 use crate::profile::join_link;
 use crate::session::{backoff, Effect, Session};
 
@@ -24,6 +24,8 @@ pub enum Status {
     Closed,
     /// The server holds one party and has one already (DUB-31).
     Taken,
+    /// The server runs another version of the app (DUB-74).
+    Outdated,
 }
 
 /// What the UI shows.
@@ -104,10 +106,10 @@ pub struct HostSession<C: Codec> {
     attempt: usize,
     /// The dubbed video and its subtitles (SRT, VTT), once exported (DUB-14).
     /// The last export, zipped, with its name and subtitles (DUB-14, Jakub 17 Dec 22:14).
-    result: Option<std::sync::Arc<(Vec<u8>, String, String, String)>>,
-    /// What still waits to go to each player, in order: (file id, is a piece, payload). Pieces go a window at a time,
+    result: Option<(Arc<File>, String, String, String)>,
+    /// What still waits to go to each player, in order, by file id. Pieces go a window at a time,
     /// one more as each arrives, so the relay never drops a player for a full queue (Jakub, 17 Dec 23:54).
-    outgoing: BTreeMap<u32, std::collections::VecDeque<(u64, bool, Vec<u8>)>>,
+    outgoing: BTreeMap<u32, std::collections::VecDeque<(u64, Waiting)>>,
     /// Pieces sent to each player that haven't arrived yet.
     in_flight: BTreeMap<u32, u32>,
     /// The file ids the result went out under, so exporting again can take back what hasn't gone yet.
@@ -119,9 +121,16 @@ pub struct HostSession<C: Codec> {
     /// How many times each player has joined, by name.
     rounds: BTreeMap<String, u32>,
     /// The project file players may save, with its name, once the host allows it (DUB-55).
-    project_file: Option<std::sync::Arc<(Vec<u8>, String)>>,
+    project_file: Option<(Arc<File>, String)>,
     /// The file ids the project file went out under, to take back what hasn't gone yet.
     project_files: BTreeSet<u64>,
+}
+
+/// What waits to go to a player. A piece is cut out of its file only when it goes, so a file sent to everyone is in
+/// memory once.
+enum Waiting {
+    Message(Vec<u8>),
+    Piece(Arc<File>, u32),
 }
 
 /// Pieces on their way to one player at most: 8 MB, well under the relay's 64-frame queue.
@@ -259,7 +268,7 @@ impl<C: Codec> HostSession<C> {
         let key = (from, c.file_id);
         let Some((_, _, _, pieces)) = self.takes_in.get_mut(&key) else { return vec![] };
         let a = pieces.get_or_insert_with(|| Assembler::new(&c));
-        if a.add(c).is_err() || !a.missing().is_empty() {
+        if a.add(c).is_err() || !a.complete() {
             return vec![];
         }
         let (line, start_ms, normalize, pieces) = self.takes_in.remove(&key).expect("just found");
@@ -304,6 +313,18 @@ impl<C: Codec> HostSession<C> {
         self.players.iter().find(|p| p.name == name && p.connected).map(|p| p.peer)
     }
 
+    fn connected_peers(&self) -> Vec<u32> {
+        self.players.iter().filter(|p| p.connected).map(|p| p.peer).collect()
+    }
+
+    fn tell(&self, to: Route, msg: &GameMessage) -> Effect {
+        Effect::Send(ClientFrame::Send { to, payload: Payload::Message(self.codec.encode(msg)).encode() })
+    }
+
+    fn tell_connected(&self, msg: &GameMessage) -> Vec<Effect> {
+        self.connected_peers().into_iter().map(|p| self.tell(Route::Peer(p), msg)).collect()
+    }
+
     /// Clips not sent yet to a connected player, in line order.
     pub fn wanted(&self) -> Vec<Wanted> {
         if self.status != Status::Open {
@@ -325,12 +346,11 @@ impl<C: Codec> HostSession<C> {
     /// play that line.
     /// The dubbed video goes to everyone there, and to whoever joins later (DUB-14).
     pub fn share_result(&mut self, zip: Vec<u8>, name: String, srt: String, vtt: String) -> Vec<Effect> {
-        self.result = Some(std::sync::Arc::new((zip, name, srt, vtt)));
+        self.result = Some((Arc::new(File::new(zip)), name, srt, vtt));
         if self.status != Status::Open {
             return vec![];
         }
-        let peers: Vec<_> = self.players.iter().filter(|p| p.connected).map(|p| p.peer).collect();
-        peers.into_iter().flat_map(|p| self.result_to(p)).collect()
+        self.connected_peers().into_iter().flat_map(|p| self.result_to(p)).collect()
     }
 
     /// Exporting again (Jakub, 17 Dec 23:54): nobody can download the last result meanwhile, and whoever was
@@ -339,8 +359,7 @@ impl<C: Codec> HostSession<C> {
         if !self.drop_result() || self.status != Status::Open {
             return vec![];
         }
-        let msg = Payload::Message(self.codec.encode(&GameMessage::ResultWithdrawn)).encode();
-        self.players.iter().filter(|p| p.connected).map(|p| Effect::Send(ClientFrame::Send { to: Route::Peer(p.peer), payload: msg.clone() })).collect()
+        self.tell_connected(&GameMessage::ResultWithdrawn)
     }
 
     /// Forgets the result and whatever of it still waits to go. True if there was one.
@@ -357,9 +376,8 @@ impl<C: Codec> HostSession<C> {
     /// is told, and whoever joins later; it goes only to a player who asks for it.
     pub fn offer_project(&mut self, file: Vec<u8>, name: String) -> Vec<Effect> {
         let _ = self.withdraw_project();
-        self.project_file = Some(std::sync::Arc::new((file, name)));
-        let peers: Vec<_> = self.players.iter().filter(|p| p.connected).map(|p| p.peer).collect();
-        peers.into_iter().flat_map(|p| self.offer_to(p)).collect()
+        self.project_file = Some((Arc::new(File::new(file)), name));
+        self.connected_peers().into_iter().flat_map(|p| self.offer_to(p)).collect()
     }
 
     /// Players can't save the project any more; whoever was getting it stops (DUB-55).
@@ -374,52 +392,51 @@ impl<C: Codec> HostSession<C> {
         if self.status != Status::Open {
             return vec![];
         }
-        let msg = Payload::Message(self.codec.encode(&GameMessage::ProjectWithdrawn)).encode();
-        self.players.iter().filter(|p| p.connected).map(|p| Effect::Send(ClientFrame::Send { to: Route::Peer(p.peer), payload: msg.clone() })).collect()
+        self.tell_connected(&GameMessage::ProjectWithdrawn)
     }
 
     fn offer_to(&self, peer: u32) -> Vec<Effect> {
-        let Some(f) = &self.project_file else { return vec![] };
+        let Some((file, name)) = &self.project_file else { return vec![] };
         if self.status != Status::Open {
             return vec![];
         }
-        let msg = GameMessage::ProjectOffered { name: f.1.clone(), size: f.0.len() as u64 };
-        vec![Effect::Send(ClientFrame::Send { to: Route::Peer(peer), payload: Payload::Message(self.codec.encode(&msg)).encode() })]
+        let msg = GameMessage::ProjectOffered { name: name.clone(), size: file.size() };
+        vec![self.tell(Route::Peer(peer), &msg)]
     }
 
     /// A player asked for the project file: it goes to them alone, if it's offered.
     fn project_to(&mut self, peer: u32) -> Vec<Effect> {
-        let Some(f) = self.project_file.clone() else { return vec![] };
+        let Some((file, _)) = self.project_file.clone() else { return vec![] };
         // Asking again starts over: what was still waiting to go of it is dropped.
         let files = &self.project_files;
         if let Some(q) = self.outgoing.get_mut(&peer) {
             q.retain(|(id, ..)| !files.contains(id));
         }
-        let file_id = self.next_file;
-        self.next_file += 1;
+        let file_id = self.new_file();
         self.project_files.insert(file_id);
-        let pieces = split(file_id, &f.0);
-        let msg = GameMessage::ProjectFile { file_id, pieces: pieces.len() as u32 };
-        let announce = Payload::Message(self.codec.encode(&msg)).encode();
-        self.queue(peer, file_id, announce, pieces)
+        let msg = GameMessage::ProjectFile { file_id, pieces: file.count() };
+        self.queue(peer, file_id, &msg, file)
     }
 
     fn result_to(&mut self, peer: u32) -> Vec<Effect> {
-        let Some(r) = self.result.clone() else { return vec![] };
-        let file_id = self.next_file;
-        self.next_file += 1;
+        let Some((file, name, srt, vtt)) = self.result.clone() else { return vec![] };
+        let file_id = self.new_file();
         self.result_files.insert(file_id);
-        let pieces = split(file_id, &r.0);
-        let msg = GameMessage::Result { file_id, pieces: pieces.len() as u32, name: r.1.clone(), srt: r.2.clone(), vtt: r.3.clone() };
-        let announce = Payload::Message(self.codec.encode(&msg)).encode();
-        self.queue(peer, file_id, announce, pieces)
+        let msg = GameMessage::Result { file_id, pieces: file.count(), name, srt, vtt };
+        self.queue(peer, file_id, &msg, file)
+    }
+
+    fn new_file(&mut self) -> u64 {
+        self.next_file += 1;
+        self.next_file - 1
     }
 
     /// Puts a file's announcement and pieces in line for a player, then sends what the window allows.
-    fn queue(&mut self, peer: u32, file_id: u64, announce: Vec<u8>, pieces: Vec<letsdubit_protocol::chunk::Chunk>) -> Vec<Effect> {
+    fn queue(&mut self, peer: u32, file_id: u64, msg: &GameMessage, file: Arc<File>) -> Vec<Effect> {
+        let announce = Payload::Message(self.codec.encode(msg)).encode();
         let q = self.outgoing.entry(peer).or_default();
-        q.push_back((file_id, false, announce));
-        q.extend(pieces.into_iter().map(|c| (file_id, true, Payload::Chunk(c).encode())));
+        q.push_back((file_id, Waiting::Message(announce)));
+        q.extend((0..file.count()).map(|i| (file_id, Waiting::Piece(file.clone(), i))));
         self.pump(peer)
     }
 
@@ -427,14 +444,18 @@ impl<C: Codec> HostSession<C> {
         let mut fx = Vec::new();
         let Some(q) = self.outgoing.get_mut(&peer) else { return fx };
         let flying = self.in_flight.entry(peer).or_default();
-        while let Some((_, piece, _)) = q.front() {
-            if *piece && *flying >= WINDOW {
+        while let Some((_, next)) = q.front() {
+            if matches!(next, Waiting::Piece(..)) && *flying >= WINDOW {
                 break;
             }
-            let (_, piece, payload) = q.pop_front().unwrap();
-            if piece {
-                *flying += 1;
-            }
+            let (file_id, next) = q.pop_front().unwrap();
+            let payload = match next {
+                Waiting::Message(payload) => payload,
+                Waiting::Piece(file, i) => {
+                    *flying += 1;
+                    Payload::Chunk(file.piece(file_id, i)).encode()
+                }
+            };
             fx.push(Effect::Send(ClientFrame::Send { to: Route::Peer(peer), payload }));
         }
         fx
@@ -451,13 +472,11 @@ impl<C: Codec> HostSession<C> {
         let Some(l) = self.lines.iter().find(|l| l.id == line).cloned() else { return vec![] };
         let Some(c) = self.cast.iter().find(|c| c.character.id == l.character && c.part == Part::Player(player.to_string())) else { return vec![] };
         let character = c.character.name.clone();
-        let file_id = self.next_file;
-        self.next_file += 1;
+        let file_id = self.new_file();
         let msg = GameMessage::Clip { line: l.clone(), character, lead_ms, file_id };
-        let announce = Payload::Message(self.codec.encode(&msg)).encode();
         self.clip_files.insert(file_id, l.id);
         self.sent.entry(player.to_string()).or_default().insert(l.id);
-        self.queue(peer, file_id, announce, split(file_id, &bytes))
+        self.queue(peer, file_id, &msg, Arc::new(File::new(bytes)))
     }
 
     /// A player lost these lines: they drop the clips (DUB-38), so the host forgets it sent them, in a new round.
@@ -551,7 +570,7 @@ impl<C: Codec> HostSession<C> {
     /// Host a party (also Try again and Host a new party).
     pub fn host(&mut self) -> Vec<Effect> {
         match self.status {
-            Status::Idle | Status::Unreachable | Status::Closed | Status::Taken => {
+            Status::Idle | Status::Unreachable | Status::Closed | Status::Taken | Status::Outdated => {
                 self.reset(Status::Connecting);
                 vec![Effect::Connect(self.relay_url.clone())]
             }
@@ -571,8 +590,7 @@ impl<C: Codec> HostSession<C> {
     /// Tells every player who is in the lobby.
     fn broadcast(&self) -> Vec<Effect> {
         let state = GameMessage::LobbyState { host_name: self.host_name.clone(), project: self.project.clone(), players: self.players.clone(), roles: self.roles(), recording: self.recording, cancelled: self.cancelled };
-        let payload = Payload::Message(self.codec.encode(&state)).encode();
-        vec![Effect::Send(ClientFrame::Send { to: Route::AllPlayers, payload })]
+        vec![self.tell(Route::AllPlayers, &state)]
     }
 
     /// A player took a new name: their characters, and the clips they have, go with it (DUB-36).
@@ -608,9 +626,8 @@ impl<C: Codec> HostSession<C> {
                 }
                 self.pump(from)
             }
-            Some(GameMessage::PlayerStatus { mic_ready, in_lobby }) => match self.players.iter_mut().find(|p| p.peer == from) {
+            Some(GameMessage::PlayerStatus { in_lobby }) => match self.players.iter_mut().find(|p| p.peer == from) {
                 Some(p) => {
-                    p.mic_ready = mic_ready;
                     p.in_lobby = in_lobby;
                     self.broadcast()
                 }
@@ -640,10 +657,10 @@ impl<C: Codec> Session for HostSession<C> {
                 vec![]
             }
             RelayFrame::HostResumed { players, .. } if self.status == Status::Reconnecting => {
-                // Mic status comes again from each player when they hear HostBack.
+                // Whether they are in the lobby comes again from each player when they hear HostBack.
                 self.players = players
                     .into_iter()
-                    .map(|p| Person { peer: p.peer, name: p.name, device: p.device, connected: p.connected, mic_ready: false, in_lobby: true })
+                    .map(|p| Person { peer: p.peer, name: p.name, device: p.device, connected: p.connected, in_lobby: true })
                     .collect();
                 self.status = Status::Open;
                 self.attempt = 0;
@@ -655,7 +672,7 @@ impl<C: Codec> Session for HostSession<C> {
                 *self.rounds.entry(name.clone()).or_default() += 1;
                 self.forget_sends(peer);
                 self.players.retain(|p| p.peer != peer);
-                self.players.push(Person { peer, name, device, connected: true, mic_ready: false, in_lobby: true });
+                self.players.push(Person { peer, name, device, connected: true, in_lobby: true });
                 self.players.sort_by_key(|p| p.peer);
                 let mut fx = self.broadcast();
                 fx.extend(self.result_to(peer));
@@ -666,7 +683,6 @@ impl<C: Codec> Session for HostSession<C> {
                 self.forget_sends(peer);
                 if let Some(p) = self.players.iter_mut().find(|p| p.peer == peer) {
                     p.connected = false;
-                    p.mic_ready = false;
                 }
                 self.broadcast()
             }
@@ -698,6 +714,10 @@ impl<C: Codec> Session for HostSession<C> {
             }
             RelayFrame::Error(ErrorCode::LobbyExists) => {
                 self.reset(Status::Taken);
+                vec![Effect::Disconnect]
+            }
+            RelayFrame::Error(ErrorCode::VersionMismatch) => {
+                self.reset(Status::Outdated);
                 vec![Effect::Disconnect]
             }
             RelayFrame::LobbyClosed | RelayFrame::Error(ErrorCode::NoSuchLobby | ErrorCode::BadToken) => {
