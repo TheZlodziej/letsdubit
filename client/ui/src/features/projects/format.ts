@@ -35,3 +35,6 @@ export function size(bytes: number | null | undefined): string {
   const shown = i === 0 || n >= 10 ? String(Math.round(n)) : n.toFixed(1).replace(/\.0$/, "");
   return `${shown} ${units[i]}`;
 }
+
+/** A path's last part. */
+export const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;

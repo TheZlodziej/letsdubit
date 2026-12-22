@@ -9,9 +9,9 @@ import { Glow } from "../../components/Glow";
 import { Status } from "../../components/Status";
 import { SavedTo, StatusBar, message } from "../../components/StatusBar";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
-import type { ClipboardPort, PickerPort, Project, ProjectsPort, SpeechPort, VoicesStep } from "../../ports";
+import { PROJECT_FILE_EXTENSION, type ClipboardPort, type PickerPort, type Project, type ProjectsPort, type SpeechPort, type VoicesStep } from "../../ports";
 import { stepName } from "../speech/steps";
-import { dateTime, length, size } from "./format";
+import { dateTime, fileName, length, size } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
 
 // The name keeps room for a few words when the window is narrow (DUB-18: names vanished).
@@ -44,6 +44,8 @@ function NameResize({ value, onChange }: { value: number | null; onChange: (v: n
       }} />
   );
 }
+
+const isProjectFile = (path: string) => path.toLowerCase().endsWith(`.${PROJECT_FILE_EXTENSION}`);
 
 /** What each project offers, for its row, its ⋯ button and right-click. */
 interface ProjectActions {
@@ -138,7 +140,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   }) : undefined;
   // A project already in Projects is asked about before it's imported again (Jakub, 20 Dec 13:51).
   const [asking, setAsking] = useState<{ path: string; name: string }[]>([]);
-  const importOne = (path: string, again = false) => long(`Importing ${path.split(/[\\/]/).pop()}…`, async () => {
+  const importOne = (path: string, again = false) => long(`Importing ${fileName(path)}…`, async () => {
     const got = await projects!.importFile!(path, again);
     if ("alreadyThere" in got) { setAsking((a) => [...a, { path, name: got.alreadyThere }]); return; }
     put(got.project);
@@ -161,6 +163,20 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   const opened = useRef(importFiles);
   opened.current = importFiles;
   useEffect(() => (canImport && projects?.onOpened ? projects.onOpened((paths) => void opened.current(paths)) : undefined), [projects, canImport]);
+  // Or dropped on the list (DUB-83), unless something runs or a dialog is open: New project takes the drop itself.
+  const [over, setOver] = useState(false);
+  const canDrop = canImport && !working && !adding && !renaming && !removing && !asking.length;
+  const dropped = useRef((_: string[]) => {});
+  dropped.current = (paths) => {
+    if (!canDrop || !paths.length) return;
+    const files = paths.filter(isProjectFile);
+    if (files.length) void importFiles(files);
+    else { setSaved(null); setStatus(`${fileName(paths[0])} isn't a project file. Use ${PROJECT_FILE_EXTENSION.toUpperCase()}.`, PROBLEM_MS); }
+  };
+  useEffect(() => (canImport ? picker?.onFileDrag?.((d) => {
+    setOver(d.kind === "over");
+    if (d.kind === "drop") dropped.current(d.paths);
+  }) : undefined), [picker, canImport]);
   const actions: ProjectActions = {
     edit: onEdit,
     host: onHost,
@@ -204,6 +220,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
         {importFile && <button type="button" className="btn" disabled={!!working} onClick={importFile}><Icon name="import" />Import project</button>}
         <button type="button" className="btn pri" disabled={!projects || !picker} onClick={() => setAdding(true)}><Icon name="plus" />New project</button>
       </div>
+      <div className="list-drop">
       <div className="scroll">
         <div className="card table">
           <div className="th" style={grid}>
@@ -218,6 +235,8 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
             onMenu={(x, y) => setMenu({ p, x, y })} />
         ))}
         </div>
+      </div>
+      {over && canDrop && <div className="drop" data-over><Icon name="import" size={36} /><span className="b">Drop a project file here</span></div>}
       </div>
       <StatusBar messages={working ? [message("work", working)]
         : [saved !== null && message("ok", <SavedTo saved={saved} show={projects?.showFile && ((f) => projects.showFile!(f))} />), message(statusBad ? "err" : "ok", status)]} />
