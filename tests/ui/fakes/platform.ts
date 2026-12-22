@@ -459,8 +459,10 @@ export class FakeTakes implements TakesPort {
     Object.assign(this.row(p, l), { state: state === "later" ? "todo" : state, startMs, offsetMs, flag: state === "later" });
   }
   async list(p: string) { this.calls.push("list"); return this.view(p); }
-  /** Starts the project over: no takes, nothing left for later (DUB-29). */
-  async clear(p: string) { this.calls.push("clear"); this.rows[p] = {}; }
+  /** Starts a game: no takes, nothing left for later (DUB-29). */
+  async start(p: string) { this.calls.push("start"); this.rows = { [p]: {} }; }
+  /** Ends it: its takes go (DUB-79). */
+  async end() { this.calls.push("end"); this.rows = {}; }
   /** A recorded line's loudness, 50 a second (DUB-26). */
   async waveform(p: string, l: string) { this.calls.push(`waveform ${l}`); return new Uint8Array(200).fill(this.row(p, l).startMs == null ? 0 : 180); }
   saved: { line: string; startMs: number; recording: Recording; normalize?: boolean }[] = [];
