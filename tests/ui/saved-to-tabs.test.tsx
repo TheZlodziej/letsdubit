@@ -42,6 +42,8 @@ describe("A player's downloads say which tab has them (DUB-66)", () => {
     fireEvent.click(project());
     const dialog = await screen.findByRole("dialog", { name: "Saved to Projects" });
     expect(dialog.textContent).toContain("You’ll find Space Pirates in Projects.");
+    // It listens for keys once it has the focus.
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "OK" })));
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });

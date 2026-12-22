@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
 import type { Project } from "../../client/ui/src/ports";
 import { desktop } from "./fakes/platform";
+import { create } from "./fakes/create";
 import { choose, optionsOf } from "./fakes/select";
 
 const row = (name: string) => screen.getByText(name, { selector: "[data-name]" }).closest(".tr") as HTMLElement;
@@ -26,19 +27,19 @@ describe("Lines are found when a project is made (DUB-7)", () => {
     const { d, dialog } = await newProject(true);
     await choose(within(dialog).getByLabelText("Characters"), "3");
     await choose(within(dialog).getByLabelText("Spoken language"), "pl");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+    await create(dialog);
     await waitFor(() => expect(d.projects.hints).toEqual([{ characters: 3, language: "pl" }]));
     fireEvent.click(await screen.findByRole("button", { name: "New project" }));
     const again = await screen.findByRole("dialog", { name: "New project" });
     fireEvent.click(within(again).getByRole("button", { name: "Select from files" }));
     await within(again).findByText("space-pirates-ep4.mkv");
-    fireEvent.click(within(again).getByRole("button", { name: "Create project" }));
+    await create(again);
     await waitFor(() => expect(d.projects.hints[1]).toEqual({ characters: null, language: null }));
   });
 
   it("\"You should not be able to edit the project before the automatic detection completes\": while lines are found there's no Edit, then there is", async () => {
     const { d, dialog } = await newProject(true);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+    await create(dialog);
     await screen.findByText("space-pirates-ep4", { selector: "[data-name]" });
     const finding: Partial<Project> = { state: "finding", step: "words", percent: 42, lengthMs: 20_000 };
     act(() => void d.projects.update("p1", finding));
@@ -157,7 +158,7 @@ describe("New project without a model, and without finding lines (Jakub, 16 Dec)
     fireEvent.click(auto);
     expect(within(dialog).queryByRole("button", { name: "Download models" })).toBeNull();
     expect(within(dialog).queryByLabelText("Characters")).toBeNull();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+    await create(dialog);
     await waitFor(() => expect(d.projects.hints.at(-1)).toEqual({ characters: null, language: null, skip: true }));
   });
 });
