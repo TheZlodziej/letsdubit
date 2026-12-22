@@ -173,7 +173,7 @@ fn profile_load(state: State<AppState>) -> Result<Option<ProfileDto>, String> {
 
 #[tauri::command]
 fn profile_save(state: State<AppState>, draft: DraftDto) -> Result<ProfileDto, String> {
-    match save_profile(&state.profiles, &mut OsRandom, &draft.name, &draft.relay_url, own_web(&draft.web_url), dto::theme_from(&draft.theme)) {
+    match save_profile(&state.profiles, &mut OsRandom, &draft.name, &draft.relay_url, own_web(&draft.web_url), dto::theme_from(&draft.theme), draft.colours.into()) {
         Ok(p) => {
             let p = with_default_web(p);
             let web = p.web_url.clone();
