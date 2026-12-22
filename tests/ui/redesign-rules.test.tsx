@@ -1,5 +1,6 @@
 // DUB-81: the rules every screen shares (Jakub's comments on the canvas, 22 Dec).
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { App } from "../../client/ui/src/App";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +8,8 @@ import { andPeople, peopleList } from "../../client/ui/src/components/peopleList
 import { Dialog } from "../../client/ui/src/components/Dialog";
 import { SearchField } from "../../client/ui/src/components/Field";
 import { StatusBar } from "../../client/ui/src/components/StatusBar";
+import { desktop, FakeMic, FakeTakes } from "./fakes/platform";
+import { startSolo } from "./fakes/play";
 
 const src = resolve(__dirname, "../../client/ui/src");
 const css = readFileSync(resolve(src, "components/app.css"), "utf8");
@@ -66,7 +69,8 @@ describe("Space around cards", () => {
   });
 
   it("every other screen uses the same distance at its sides, bottom and between cards", () => {
-    for (const box of [".scroll", ".play-main"]) expect([box, value(box, "padding")]).toEqual([box, "0 var(--edge) var(--edge)"]);
+    expect(value(".scroll", "padding")).toBe("0 var(--edge) var(--edge)");
+    expect(value(".play-main", "padding")).toBe("var(--edge)");
     for (const box of [".join", ".setup"]) expect(css).toMatch(new RegExp(`\\n\\${box}\\{[^}]*padding:var\\(--edge\\)`));
     for (const box of [".play-cards", ".settings", ".set-open"]) expect([box, value(box, "gap")]).toEqual([box, "var(--edge)"]);
     expect(value(".srv>.splitter", "margin")).toBe("0 calc((var(--edge) - 1px)/2)");
@@ -169,6 +173,36 @@ describe("Dialog titles", () => {
     for (const file of ["projects/ProjectsView.tsx", "projects/EditorScreen.tsx", "home/LibraryViews.tsx"]) {
       expect([file, readFileSync(resolve(src, "features", file), "utf8").match(/<ConfirmDialog[^>]*title=\{`[^`]*\.(name|project)\}[^`]+`\}/)]).toEqual([file, null]);
     }
+  });
+});
+
+// Jakub, 22 Dec 20:22 and 20:24: "this has no Play title", "put it in the middle then like you're doing with lobby? And do
+// the same for all the cards?".
+describe("Every screen's title is in the middle of the top bar", () => {
+  const title = () => document.querySelector(".titlebar-title")!.textContent;
+
+  it("names Play, Projects, Library and Settings, and Singleplayer is Play", async () => {
+    render(<App platform={{ ...desktop().platform, mic: new FakeMic(), takes: new FakeTakes() }} />);
+    const side = await screen.findByRole("navigation", { name: "App" });
+    for (const [link, name] of [["Projects", "Projects"], ["Library", "Library"], ["Settings", "Settings"], ["Play", "Play"]]) {
+      fireEvent.click(within(side).getByRole("link", { name: link }));
+      await waitFor(() => expect(title()).toBe(name));
+    }
+    await startSolo();
+    expect(title()).toBe("Play");
+  });
+
+  it("no screen has a big heading of its own under it, and all start as far down as the lobby", () => {
+    for (const file of ["play/PlayScreen", "projects/ProjectsView", "home/LibraryViews", "settings/SettingsView", "local-server/LocalServerScreen", "session/ProgressTable"]) {
+      const text = readFileSync(resolve(src, `features/${file}.tsx`), "utf8");
+      expect([file, text.includes('className="h1"')]).toEqual([file, false]);
+      expect([file, /<h1 [^>]*className="sr"/.test(text)]).toEqual([file, true]);
+    }
+    expect(css).not.toMatch(/\n\.head\{/);
+    expect(value(".under-head", "padding")).toBe("var(--edge) var(--edge) 16px");
+    expect(value(".settings", "padding")).toBe("var(--edge) var(--edge) 0");
+    expect(value(".sr+.scroll", "padding-top")).toBe("var(--edge)");
+    expect(css).toMatch(/\n\.srv\{gap:0\}/);
   });
 });
 

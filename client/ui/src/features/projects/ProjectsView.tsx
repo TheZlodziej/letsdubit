@@ -197,9 +197,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   return (
     <>
       <Glow />
-      <div className="head">
-        <h1 className="h1">Projects</h1>
-      </div>
+      <h1 className="sr">Projects</h1>
       {/* The buttons level with Search (Jakub, 22 Dec 20:18). */}
       <div className="under-head">
         <SearchField label="Search projects" value={query} onChange={setQuery} disabled={!rows?.length} />

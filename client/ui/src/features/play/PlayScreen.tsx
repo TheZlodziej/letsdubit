@@ -56,7 +56,7 @@ export function PlayScreen(props: Props) {
   return (
     <main className="main" aria-labelledby="play-h">
       <Glow />
-      <div className="head"><h1 id="play-h" className="h1">Play</h1></div>
+      <h1 id="play-h" className="sr">Play</h1>
       <div className="play-main">
         <div className="play-cards">
           <HostCard {...props} onError={setHostErrors} />

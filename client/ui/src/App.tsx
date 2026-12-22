@@ -473,9 +473,16 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     close: () => ((place === "settings" || editing) && unsaved ? setLeavingTo("quit") : w.close()),
   };
 
+  // Every screen's title is in the middle of the top bar (Jakub, 22 Dec 20:24).
+  const title = place === "record" && (playerRecording || partyRecording) ? "Progress"
+    : party !== null && ["lobby", "record", "dub", "result"].includes(place) ? lobbyTitle(partyName, live ? player.hostName : hosting?.name || profile.name)
+    : place === "projects" && editing ? editing.name
+    : place === "record" && !party ? "Dub alone"
+    : backName(place, false);
+
   return (
     <NotifyProvider value={notify}>
-    <Shell notes={notes} title={party !== null && ["lobby", "record", "dub", "result"].includes(place) ? lobbyTitle(partyName, live ? player.hostName : hosting?.name || profile.name) : place === "projects" && editing ? editing.name : place === "record" && !party ? "Dub alone" : ""} window={{ ...platform, window: frame }} onBack={nav.canBack ? () => step("back") : undefined} backTo={viewName(nav.previous)}
+    <Shell notes={notes} title={title} window={{ ...platform, window: frame }} onBack={nav.canBack ? () => step("back") : undefined} backTo={viewName(nav.previous)}
       onForward={next ? () => step("forward") : undefined} forwardTo={viewName(next)}
       // Your lobby before a party is Host a party's page (B10).
       sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "dub" || place === "result") && !party ? "play" : place} go={go} party={partyName} server={serverOn}
@@ -511,7 +518,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   );
 }
 
-/** What Back's hover calls the view it goes to (DUB-28). */
+/** What the top bar, and Back's hover (DUB-28), call a view. */
 function backName(p: Place, party: boolean): string {
   const names: Record<Place, string> = { play: "Play", projects: "Projects", videos: "Library", lobby: party ? "Lobby" : "Play", server: "Local server", settings: "Settings", record: party ? "Progress" : "Record", dub: "Record", result: "Result" };
   return names[p];

@@ -130,7 +130,7 @@ export function SettingsView({ profile, save, newId, mic, onDirty, projects, vid
 
   return (
     <form className="form-page" aria-labelledby="settings-h" onSubmit={submit}>
-      <div className="head"><h1 id="settings-h" className="h1">Settings</h1></div>
+      <h1 id="settings-h" className="sr">Settings</h1>
       <div className="settings">
         {/* Enter in the search must not save. */}
         <div className="set-side" onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault(); }}>

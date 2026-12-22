@@ -104,7 +104,7 @@ export function LocalServerScreen({ server, clipboard, status, refresh, onStop }
   const webAddress = webAppUrl(status);
   return (
     <div className="form-page">
-      <div className="head"><h1 id="srv-title" className="h1">Local server</h1></div>
+      <h1 className="sr">Local server</h1>
       <div className="panes srv">
         <section aria-labelledby="srv-log" className="card srv-main">
           <div className="phd srv-log-h">

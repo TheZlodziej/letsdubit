@@ -67,7 +67,7 @@ export function VideosView({ videos, watch, onWatched }: {
   return (
     <>
       <Glow />
-      <div className="head"><h1 className="h1">Library</h1></div>
+      <h1 className="sr">Library</h1>
       <div className="under-head"><SearchField label="Search library" value={query} onChange={setQuery} disabled={!rows?.length} /></div>
       <div className="scroll">
         <div role="table" aria-label="Library" className="card table">

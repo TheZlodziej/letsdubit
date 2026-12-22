@@ -23,7 +23,7 @@ export const progressTotal = (rows: ProgressRow[]): [number, number] =>
 export function ProgressTable({ rows }: { rows: ProgressRow[] }) {
   return (
     <main className="main">
-      <div className="head"><h1 className="h1">Progress</h1></div>
+      <h1 className="sr">Progress</h1>
       <div className="scroll">
         <div role="table" aria-label="Progress" className="card table progress-table">
           <div role="row" className="th" style={COLS}>
