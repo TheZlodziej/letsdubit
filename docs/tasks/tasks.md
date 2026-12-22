@@ -73,5 +73,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-67 | The editor needs every model first: with any missing (after an update), Edit covers the editor with Download until they are here, then brings the project up to date | G2 (tests pass) | fix/DUB-67-models-before-editing | [models-before-editing/](models-before-editing/) |
 | DUB-68 | Stop a copy while it runs: a project that says Copying files…, and Moving projects or Moving videos to another drive | Implementing | feat/DUB-68-stop-copying | [stop-copying/](stop-copying/) |
 | DUB-69 | The Mac app can use the microphone: it says why it wants it, and is signed for it | G2 (tests pass) | fix/DUB-69-macos-microphone | [macos-microphone/](macos-microphone/) |
+| DUB-70 | 1.0.0 prerelease: only the newest features, without unused code or support for older versions | Implementing | chore/DUB-70-1.0.0-prerelease | [prerelease-1.0.0/](prerelease-1.0.0/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
