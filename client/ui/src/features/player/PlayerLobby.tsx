@@ -33,14 +33,8 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
   onRecord?: () => void;
 }) {
   const [nameMsg, setNameMsg] = useState("");
-  if (view.status === "ended") {
-    return (
-      <main className="ended">
-        <h1 role="alert" className="h1">{view.ended === "kicked" ? "The host removed you from the party." : "The party ended."}</h1>
-        <button type="button" className="btn pri" onClick={onAgain}><Icon name="join" />Join another party</button>
-      </main>
-    );
-  }
+  // The lobby stays as it was, without what no longer works, and the status bar says why (Jakub, 22 Dec 18:37).
+  const over = view.status === "ended";
   const host = view.hostName ?? "the host";
   // Who plays what (DUB-9), and the clips each of my characters has (DUB-10).
   const roles = view.roles ?? [];
@@ -57,7 +51,7 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
           </div>
           <div className="th" style={CAST_COLS}><span className="c-num">#</span><span className="c-mid">Colour</span><span>Character</span><span className="c-num">Lines</span><span>Played by</span><span className="c-num">{view.recording ? "Kept" : "Clips"}</span></div>
           {roles.length === 0
-            ? <Empty>The cast shows up here once {host} picks a project.</Empty>
+            ? <Empty>{over ? "No project was picked." : `The cast shows up here once ${host} picks a project.`}</Empty>
             : roles.map((r, i) => {
                 const mine = r.playedBy === view.name;
                 return (
@@ -74,7 +68,7 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
                 );
               })}
         </main>
-        <aside className="card lobby-side" aria-label="Party">
+        <aside className="card lobby-side" aria-label="Party" data-over={over || undefined}>
           <div className="phd"><h2>Party</h2>{view.code && <ConnectionStatus connection={connectionOf(view)} />}</div>
           <div className="party-me">
             <div className="row">
@@ -84,28 +78,32 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
                   ? <div className="party-code">{view.code}</div>
                   : <div className="party-address">{address}</div>}
               </div>
-              {onLeave && <button type="button" className="btn sq" aria-label="Leave party" title="Leave party" onClick={onLeave}><Icon name="leave" /></button>}
+              {onLeave && !over && <button type="button" className="btn sq" aria-label="Leave party" title="Leave party" onClick={onLeave}><Icon name="leave" /></button>}
             </div>
-            <NameField name={view.name} onRename={onRename} error={view.renameError} onError={setNameMsg} />
-            <MicField mic={mic} />
+            {!over && <>
+              <NameField name={view.name} onRename={onRename} error={view.renameError} onError={setNameMsg} />
+              <MicField mic={mic} />
+            </>}
           </div>
           <div className="phd people-h"><h2>People</h2><span className="count">{view.people.length + 1}</span></div>
-          <PersonRow name={host === "the host" ? "Host" : host} device="Desktop" connected={!view.hostAway} host />
+          <PersonRow name={host === "the host" ? "Host" : host} device="Desktop" connected={over ? undefined : !view.hostAway} host />
           {view.people.filter((p) => p.peer === view.me).map((p) => (
-            <PersonRow key={p.peer} name={`${p.name} (you)`} device={p.device === "browser" ? "Browser" : "Desktop"} connected={p.connected} />
+            <PersonRow key={p.peer} name={`${p.name} (you)`} device={p.device === "browser" ? "Browser" : "Desktop"} connected={over ? undefined : p.connected} />
           ))}
           {others.map((p) => (
-            <PersonRow key={p.peer} name={p.name} device={p.device === "browser" ? "Browser" : "Desktop"} connected={p.connected} />
+            <PersonRow key={p.peer} name={p.name} device={p.device === "browser" ? "Browser" : "Desktop"} connected={over ? undefined : p.connected} />
           ))}
         </aside>
       </div>
       <StatusBar messages={[
-        ...errors(nameMsg),
-        problem(view) ? message(view.status === "reconnecting" ? "back" : "lost", problem(view))
+        ...errors(over ? "" : nameMsg),
+        over ? message(view.ended === "kicked" ? "err" : "info", view.ended === "kicked" ? "The host removed you from the party." : "The party ended.")
+          : problem(view) ? message(view.status === "reconnecting" ? "back" : "lost", problem(view))
           : message("work", view.recording ? "Recording" : `Waiting for ${host} to start`),
       ]}>
         {/* Back to Record, one button for all my characters (Jakub, 18 Dec 01:01). */}
-        {view.recording && onRecord && <RecordYourLines view={view} onRecord={onRecord} />}
+        {over && <button type="button" className="btn pri" onClick={onAgain}><Icon name="join" />Join another party</button>}
+        {!over && view.recording && onRecord && <RecordYourLines view={view} onRecord={onRecord} />}
       </StatusBar>
     </>
   );

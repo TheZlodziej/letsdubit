@@ -187,7 +187,6 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:72px 16px;text-align:center;color:var(--text2)}
 .empty>svg{margin-bottom:8px;color:var(--muted)}
 .empty strong{font-size:16px;line-height:24px;font-weight:600;color:var(--text)}
-.ended{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:40px 32px}
 
 /* Lists. */
 .table{overflow:clip}
@@ -449,6 +448,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .party-me{display:flex;flex-direction:column;gap:16px;padding:4px 20px 20px}
 .party-me>.row>svg{color:var(--link)}
 .party-code,.party-address,.party-wait{font:600 32px/40px var(--font-mono);color:var(--link)}
+.lobby-side[data-over] :is(.party-code,.party-address){color:var(--muted)}
 .party-address{font-size:22px;overflow-wrap:anywhere;text-align:left}
 .party-wait{font:400 14px/40px var(--font-sans);color:var(--muted)}
 button.party-code,button.party-address{padding:0;border:0;border-radius:4px;background:none;cursor:pointer}

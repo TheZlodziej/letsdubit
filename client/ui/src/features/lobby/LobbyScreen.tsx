@@ -82,21 +82,24 @@ function useCast(projects: ProjectsPort | undefined, id: string | null): Script 
 
 // A grey device icon by the name, then the status (Jakub, 17 Dec 20:24: like the Server panel's Connected list).
 const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) auto 16px" };
+const OVER_PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) auto" };
 const HOST_PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) auto 16px 28px" };
 const CAST_COLS = { gridTemplateColumns: "24px 48px minmax(0, 1.2fr) 48px minmax(0, 1.6fr) 96px" };
 
 /** Someone in the People list (DUB-36: the host is marked Host). Only a list where people can be removed has room for the
  * cross; elsewhere the status is at the right edge (Jakub, 19 Dec 22:11). */
 export function PersonRow({ name, device, connected, host, removable, onRemove }:
-  { name: string; device: string; connected: boolean; host?: boolean; removable?: boolean; onRemove?: () => void }) {
+  { name: string; device: string;
+    /** Not given once the party ended: there is no connection to show. */
+    connected?: boolean; host?: boolean; removable?: boolean; onRemove?: () => void }) {
   return (
-    <div className="person" style={removable ? HOST_PEOPLE_COLS : PEOPLE_COLS}>
+    <div className="person" style={removable ? HOST_PEOPLE_COLS : connected === undefined ? OVER_PEOPLE_COLS : PEOPLE_COLS}>
       <span className="srv-name">
         <DeviceIcon device={device} />
         <span className="b cut" style={connected ? undefined : { color: "var(--muted)" }}>{name}</span>
       </span>
       <span className="lbl">{host ? "Host" : ""}</span>
-      <Status is={connected ? "connected" : "disconnected"} iconOnly />
+      {connected !== undefined && <Status is={connected ? "connected" : "disconnected"} iconOnly />}
       {removable && (onRemove
         ? <button type="button" className="tp" aria-label={`Remove ${name}`} title={`Remove ${name} from the party`}
             onClick={onRemove}><Icon name="person-remove" /></button>
