@@ -36,6 +36,14 @@ struct StoredTake {
     normalized: bool,
 }
 
+/// Makes a folder only this user can read: the temp folder can be everyone's (on Windows it is the user's own).
+fn make_private(dir: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    return std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(dir);
+    #[cfg(not(unix))]
+    std::fs::create_dir(dir)
+}
+
 /// A game's folder. It is deleted when this is dropped.
 pub struct GameFolder {
     dir: PathBuf,
@@ -47,11 +55,7 @@ impl GameFolder {
     /// Makes the folder of a new game of `project` in `temp`.
     pub fn start(temp: &Path, id: &Id, project: &str) -> io::Result<Self> {
         let dir = temp.join(format!("{PREFIX}{id}"));
-        let mut make = std::fs::DirBuilder::new();
-        // The temp folder can be everyone's: only this user reads the recordings.
-        #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut make, 0o700);
-        make.create(&dir)?;
+        make_private(&dir)?;
         // From here on a failure drops it, which deletes the folder.
         let mut game = Self { dir, project: project.into(), lock: None };
         let lock = File::create(game.dir.join(LOCK))?;
