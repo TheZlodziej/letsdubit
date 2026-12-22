@@ -89,5 +89,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-83 | Dropping a .dubit file on Projects imports it | CI | feat/DUB-83-drop-project-file | [drop-project-file/](drop-project-file/) |
 | DUB-84 | Timeline: clear ends on every line, and picking a part of the video on every track | CI | feat/DUB-84-timeline-edges-selection | [timeline-edges-selection/](timeline-edges-selection/) |
 | DUB-85 | Ask before removing a player from the party | CI | feat/DUB-85-confirm-kick | [confirm-kick/](confirm-kick/) |
+| DUB-89 | A player downloads the dubbed video and the project once, until the host makes a new one; Leave party and Close lobby are red | CI | feat/DUB-89-download-once | [download-once/](download-once/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
