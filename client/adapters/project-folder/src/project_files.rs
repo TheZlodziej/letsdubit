@@ -1,7 +1,7 @@
 //! Project files (DUB-52): a project's folder packed into one zip and back, a file at a time.
 
 use crate::{ProjectFolder, Stored, FILE, PROJECT};
-use letsdubit_core::ports::{ProjectFiles, ProjectStore, TakeStore};
+use letsdubit_core::ports::{ProjectFiles, ProjectStore};
 use letsdubit_core::project::Project;
 use letsdubit_core::zip::{read_each, read_first, ZipWriter};
 use std::io;
@@ -45,10 +45,9 @@ impl ProjectFolder {
         if s.video.is_absolute() || s.video.components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
             return Err(not_a_project("the video isn't in the project"));
         }
-        // One whose script or takes can't be read couldn't be opened once it's in.
+        // One whose script can't be read couldn't be opened once it's in.
         let folder = part.file_name().unwrap_or_default().to_string_lossy();
         self.load_script(&folder)?;
-        self.load_takes(&folder)?;
         // It remembers the project it was first exported from, so importing it again asks first.
         s.origin = Some(s.origin.take().unwrap_or(std::mem::take(&mut s.id)));
         s.id = id.into();
@@ -107,19 +106,13 @@ impl ProjectFiles for ProjectFolder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use letsdubit_core::id::Id;
     use letsdubit_core::project::ProjectState;
     use letsdubit_core::project_file::packed;
-    use letsdubit_core::take::{Take, Takes};
 
     fn scratch(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("letsdubit-pf-files-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
-    }
-
-    fn line() -> Id {
-        Id::parse("3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c").unwrap()
     }
 
     fn a_project(store: &ProjectFolder, id: &str) -> Project {
@@ -130,8 +123,8 @@ mod tests {
         std::fs::write(dir.join("picture.jpg"), b"jpg").unwrap();
         let p = Project { id: id.into(), name: "Zoë".into(), source: "C:/videos/z.mkv".into(), video: dir.join("original.mkv"), length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![] };
         store.save(&p).unwrap();
-        store.save_takes(id, &Takes { takes: vec![Take { line: line(), start_ms: 1, length_ms: 2, offset_ms: 0, kept: true, line_start_ms: 1, line_end_ms: 2, normalized: false }], later: vec![] }).unwrap();
-        store.write_take_audio(id, &line(), b"RIFF").unwrap();
+        std::fs::create_dir_all(dir.join("original")).unwrap();
+        std::fs::write(dir.join("original").join("001.wav"), b"RIFF").unwrap();
         p
     }
 
@@ -151,9 +144,8 @@ mod tests {
         assert_eq!(store.unpack(&root.join("again.dubit"), "p3").unwrap().origin.as_deref(), Some("p1"));
         let dir = store.folder_of("p2");
         assert_eq!(std::fs::read(dir.join("original.mkv")).unwrap(), vec![7u8; 100_000]);
-        assert_eq!(std::fs::read(dir.join("takes").join(format!("{}.wav", line()))).unwrap(), b"RIFF");
+        assert_eq!(std::fs::read(dir.join("original").join("001.wav")).unwrap(), b"RIFF");
         assert!(!dir.join("picture.jpg").exists(), "made again when it's needed");
-        assert_eq!(store.load_takes("p2").unwrap(), store.load_takes("p1").unwrap());
         let mut ids: Vec<_> = store.list().unwrap().into_iter().map(|p| p.id).collect();
         ids.sort();
         assert_eq!(ids, ["p1", "p2", "p3"], "its letsdubit.json has its new id");
@@ -182,7 +174,7 @@ mod tests {
         let root = scratch("newer");
         let store = ProjectFolder::new(root.join("projects"));
         a_project(&store, "p1");
-        for f in ["takes.json", "script.json", FILE] {
+        for f in ["script.json", FILE] {
             std::fs::write(store.folder_of("p1").join(f), r#"{"version":99}"#).unwrap();
             let file = root.join("newer.dubit");
             store.pack("p1", &file, &packed).unwrap();

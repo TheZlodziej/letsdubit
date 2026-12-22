@@ -25,7 +25,7 @@ use letsdubit_core::clip::ClipError;
 use letsdubit_core::prep::{Prep, Stage as PrepStage};
 use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
 use letsdubit_ffmpeg::Ffmpeg;
-use letsdubit_project_folder::{move_projects, ClipFolder, ProjectFolder, ResultFolder};
+use letsdubit_project_folder::{move_projects, ClipFolder, GameFolder, ProjectFolder, ResultFolder};
 use letsdubit_core::id::Id;
 use letsdubit_core::game::LineInfo;
 use letsdubit_core::host::Wanted;
@@ -54,6 +54,8 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
 type Host = HostSession<JsonCodec>;
 type Player = PlayerSession<JsonCodec>;
+/// The current game's folder (DUB-79). It is deleted once nothing holds it: an export that is running finishes first.
+type Game = Arc<Mutex<Option<Arc<GameFolder>>>>;
 
 struct AppState {
     profiles: ProfileFile,
@@ -78,6 +80,8 @@ struct AppState {
     party_project: Arc<Mutex<Option<String>>>,
     /// Who plays each character of the party, for Export (DUB-13).
     party_cast: export::Cast,
+    /// The game being played, or whose Result is open.
+    game: Game,
 }
 
 /// The folder the app's own programs ship in (Tauri sidecars sit next to the app's exe).
@@ -198,16 +202,16 @@ fn host_start(state: State<AppState>, relay: String) -> Result<(), String> {
     let p = with_default_web(state.profiles.load().map_err(|e| e.to_string())?.ok_or("Set up a profile first")?);
     // The relay picked in Host a party: the local server or the Online one (DUB-22).
     let relay = check_relay(&relay).map_err(|e| format!("Not a relay address: {e:?}"))?;
-    let (roots, party) = (state.projects_root.clone(), state.party_project.clone());
+    let (roots, party, game) = (state.projects_root.clone(), state.party_project.clone(), state.game.clone());
     let root_now = state.projects_root.lock().unwrap().clone();
     state.host.act(move |s| {
         let mut fresh = HostSession::new(p.install_id, relay, p.name, JsonCodec).with_web_url(p.web_url);
         // The cast picked before hosting carries over (DUB-9).
         fresh.set_lines(s.lines().to_vec());
         fresh.set_project(s.project().to_string());
-        fresh.set_takes(Box::new(PartyTakes { root: roots, project: party.clone() }));
+        fresh.set_takes(Box::new(PartyTakes { root: roots, project: party.clone(), game: game.clone() }));
         if let Some(p) = party.lock().unwrap().as_deref() {
-            fresh.set_kept(kept_lines(&ProjectFolder::new(root_now.clone()), p));
+            fresh.set_kept(kept_lines(&ProjectFolder::new(root_now.clone()), &game, p));
         }
         fresh.set_cast(s.view().cast.into_iter().map(|c| c.character).collect());
         for c in s.view().cast {
@@ -260,7 +264,7 @@ fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>, project: Opti
                 .collect()
         })
         .unwrap_or_default();
-    let store = state.store();
+    let (store, game) = (state.store(), state.game.clone());
     // Players see the project by name (DUB-36).
     let name = project
         .as_deref()
@@ -275,8 +279,8 @@ fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>, project: Opti
             fx = s.withdraw_project();
         }
         s.set_lines(lines);
-        // Read in the session, so a player's take it just kept is in the folder already.
-        s.set_kept(project.as_deref().map(|p| kept_lines(&store, p)).unwrap_or_default());
+        // Read in the session, so a player's take it just kept is in the game already.
+        s.set_kept(project.as_deref().map(|p| kept_lines(&store, &game, p)).unwrap_or_default());
         s.set_project(name);
         fx.extend(s.set_cast(cast.into_iter().filter_map(CharacterJson::character).collect()));
         fx
@@ -301,19 +305,27 @@ fn host_cancel_game(state: State<AppState>) {
     state.host.act(|s| s.cancel_game());
 }
 
-/// The lines of the party's project that have a kept take (DUB-12).
-fn kept_lines(store: &ProjectFolder, project: &str) -> Vec<Id> {
+/// The current game, when it is one of `project`.
+fn game_of(game: &Game, project: &str) -> std::io::Result<Arc<GameFolder>> {
+    let now = game.lock().unwrap().clone();
+    now.filter(|g| g.project() == project).ok_or_else(|| std::io::Error::other("the game is over"))
+}
+
+/// The lines of the party's project that have a kept take in this game (DUB-12).
+fn kept_lines(store: &ProjectFolder, game: &Game, project: &str) -> Vec<Id> {
     let _takes = takes_lock();
-    script_of(store, project)
-        .and_then(|sc| line_takes(store, project, &sc).map_err(TakeError::Io))
+    game_of(game, project)
+        .map_err(TakeError::Io)
+        .and_then(|g| line_takes(&*g, &script_of(store, project)?).map_err(TakeError::Io))
         .map(|t| t.into_iter().filter(|l| l.state == letsdubit_core::take::LineState::Kept).map(|l| l.line).collect())
         .unwrap_or_default()
 }
 
-/// Takes from players become kept takes of the party's project (DUB-12).
+/// Takes from players become kept takes of the party's game (DUB-12).
 struct PartyTakes {
     root: Arc<Mutex<PathBuf>>,
     project: Arc<Mutex<Option<String>>>,
+    game: Game,
 }
 
 impl letsdubit_core::ports::TakeSink for PartyTakes {
@@ -323,10 +335,11 @@ impl letsdubit_core::ports::TakeSink for PartyTakes {
         let (samples, rate) = letsdubit_core::wav::mono16(wav)?;
         let fail = |e: TakeError| std::io::Error::other(format!("{e:?}"));
         let _takes = takes_lock();
+        let game = game_of(&self.game, &id)?;
         let sc = script_of(&store, &id).map_err(fail)?;
         let level = letsdubit_core::original::loudness(&store, &id, &sc, *line);
-        save_take(&store, &id, &sc, *line, start_ms, &samples, rate, level, normalize).map_err(fail)?;
-        keep_take(&store, &id, &sc, *line).map_err(fail)?;
+        save_take(&*game, &sc, *line, start_ms, &samples, rate, level, normalize).map_err(fail)?;
+        keep_take(&*game, &sc, *line).map_err(fail)?;
         Ok(())
     }
 }
@@ -743,7 +756,7 @@ fn takes_answer(r: Result<Vec<letsdubit_core::take::LineTake>, TakeError>) -> Ta
     }
 }
 
-/// Held while a project's takes change. The host's own takes (commands) and the players' (the party's session) are
+/// Held while a game's takes change. The host's own takes (commands) and the players' (the party's session) are
 /// saved on different threads; each reads the takes file and writes it back, so without it one can undo the other
 /// (Jakub, 20 Dec: Progress said 6 / 7 while the player's Record had all 7 kept).
 static TAKES: Mutex<()> = Mutex::new(());
@@ -756,24 +769,37 @@ fn script_of(store: &ProjectFolder, id: &str) -> Result<Script, TakeError> {
     store.load_script(id).map_err(TakeError::Io)
 }
 
-/// Starts the project's dubbing over: no takes from before (DUB-29).
+/// Starts a game of the project (DUB-79): it has no takes yet, and the last game's go (DUB-29).
 #[tauri::command]
-fn takes_clear(state: State<AppState>, project: String) -> Result<(), String> {
+fn game_start(app: AppHandle, state: State<AppState>, project: String) -> Result<(), String> {
     let _takes = takes_lock();
-    letsdubit_core::take::start_over(&state.store(), &project).map_err(|e| format!("Couldn't start over: {e}"))
+    let mut now = state.game.lock().unwrap();
+    *now = None;
+    let game = GameFolder::start(&std::env::temp_dir(), &Id::new(&mut OsRandom), &project).map_err(|e| format!("Couldn't start the game: {e}"))?;
+    // Record plays the takes straight from the folder.
+    let _ = app.asset_protocol_scope().allow_directory(game.folder(), true);
+    let _ = state.store().drop_old_takes(&project);
+    *now = Some(Arc::new(game));
+    Ok(())
 }
 
-/// One change to a project's takes, while nothing else changes them.
-fn change_takes(store: &ProjectFolder, project: &str, change: impl FnOnce(&Script) -> Result<Vec<letsdubit_core::take::LineTake>, TakeError>) -> TakesResult {
+/// The game is over: its takes go.
+#[tauri::command]
+fn game_end(state: State<AppState>) {
     let _takes = takes_lock();
-    takes_answer(script_of(store, project).and_then(|s| change(&s)))
+    *state.game.lock().unwrap() = None;
+}
+
+/// One change to the takes of the project's game, while nothing else changes them.
+fn change_takes(store: &ProjectFolder, game: &Game, project: &str, change: impl FnOnce(&GameFolder, &Script) -> Result<Vec<letsdubit_core::take::LineTake>, TakeError>) -> TakesResult {
+    let _takes = takes_lock();
+    takes_answer(game_of(game, project).map_err(TakeError::Io).and_then(|g| change(&g, &script_of(store, project)?)))
 }
 
 /// Every line of the project with its take, in time order (DUB-11).
 #[tauri::command]
 fn takes_list(state: State<AppState>, project: String) -> TakesResult {
-    let store = state.store();
-    takes_answer(script_of(&store, &project).and_then(|s| line_takes(&store, &project, &s).map_err(TakeError::Io)))
+    change_takes(&state.store(), &state.game, &project, |g, s| line_takes(g, s).map_err(TakeError::Io))
 }
 
 /// A new recording for a line: the body is the samples (32-bit floats, little-endian);
@@ -783,35 +809,35 @@ fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResul
     let read = || Ok((header::<String>(&request, "project")?, Recording::read(&request)?));
     let (project, t) = read().map_err(|e: String| format!("Couldn't save the take: {e}"))?;
     let store = state.store();
-    change_takes(&store, &project, |s| {
+    change_takes(&store, &state.game, &project, |g, s| {
         // The host's own takes count for the stats at the end (DUB-36).
         if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
             state.host.act(move |h| h.tried(t.line));
         }
         let level = letsdubit_core::original::loudness(&store, &project, s, t.line);
-        save_take(&store, &project, s, t.line, t.start_ms, &t.samples, t.rate, level, t.normalize)
+        save_take(g, s, t.line, t.start_ms, &t.samples, t.rate, level, t.normalize)
     })
 }
 
 /// Normalize loudness turned on or off for the line's take (DUB-64).
 #[tauri::command]
 fn take_normalize(state: State<AppState>, project: String, line: String, on: bool) -> TakesResult {
-    set_normalize(&state.store(), &project, id_from(&line)?, on)
+    set_normalize(&state.store(), &state.game, &project, id_from(&line)?, on)
 }
 
-fn set_normalize(store: &ProjectFolder, project: &str, line: Id, on: bool) -> TakesResult {
-    change_takes(store, project, |s| {
+fn set_normalize(store: &ProjectFolder, game: &Game, project: &str, line: Id, on: bool) -> TakesResult {
+    change_takes(store, game, project, |g, s| {
         let level = letsdubit_core::original::loudness(store, project, s, line);
-        normalize_take(store, project, s, line, on, level)
+        normalize_take(g, s, line, on, level)
     })
 }
 
 #[tauri::command]
 fn take_keep(state: State<AppState>, project: String, line: String) -> TakesResult {
     let (store, line) = (state.store(), id_from(&line)?);
-    let answer = change_takes(&store, &project, |s| keep_take(&store, &project, s, line));
+    let answer = change_takes(&store, &state.game, &project, |g, s| keep_take(g, s, line));
     // The host's own takes count in everyone's progress (DUB-12). Only this line is added: the kept lines read from
-    // the folder here could miss a player's take the session keeps meanwhile, and would take it off Progress.
+    // the game here could miss a player's take the session keeps meanwhile, and would take it off Progress.
     if answer.is_ok() && state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
         state.host.act(move |s| s.kept(line, true));
     }
@@ -821,19 +847,19 @@ fn take_keep(state: State<AppState>, project: String, line: String) -> TakesResu
 #[tauri::command]
 fn take_move(state: State<AppState>, project: String, line: String, offset_ms: i64) -> TakesResult {
     let (store, line) = (state.store(), id_from(&line)?);
-    change_takes(&store, &project, |s| move_take(&store, &project, s, line, offset_ms))
+    change_takes(&store, &state.game, &project, |g, s| move_take(g, s, line, offset_ms))
 }
 
 #[tauri::command]
 fn take_later(state: State<AppState>, project: String, line: String, on: bool) -> TakesResult {
     let (store, line) = (state.store(), id_from(&line)?);
-    change_takes(&store, &project, |s| leave_for_later(&store, &project, s, line, on))
+    change_takes(&store, &state.game, &project, |g, s| leave_for_later(g, s, line, on))
 }
 
 /// The take's loudness, for its waveform (DUB-26).
 #[tauri::command]
 async fn take_waveform(state: State<'_, AppState>, project: String, line: String) -> Result<tauri::ipc::Response, String> {
-    let path = state.store().take_path(&project, &id_from(&line)?).map_err(|e| e.to_string())?;
+    let path = game_of(&state.game, &project).map_err(|e| e.to_string())?.take_path(&id_from(&line)?);
     let bytes = tauri::async_runtime::spawn_blocking(move || {
         letsdubit_core::wav::read_mono16(&path).map(|(s, rate)| letsdubit_core::wav::peaks(&s, rate, letsdubit_core::project::WAVEFORM_PER_SECOND))
     })
@@ -846,7 +872,7 @@ async fn take_waveform(state: State<'_, AppState>, project: String, line: String
 /// Where the line's take is on disk, for the player.
 #[tauri::command]
 fn take_path(state: State<AppState>, project: String, line: String) -> Result<String, String> {
-    let path = state.store().take_path(&project, &id_from(&line)?).map_err(|e| e.to_string())?;
+    let path = game_of(&state.game, &project).map_err(|e| e.to_string())?.take_path(&id_from(&line)?);
     if path.exists() { Ok(path.display().to_string()) } else { Err("Record the line first".into()) }
 }
 
@@ -1356,7 +1382,9 @@ fn main() {
             let clip_jobs = Mutex::new(clip_jobs);
             let roots = Arc::new(Mutex::new(projects_root.clone()));
             let party_project: Arc<Mutex<Option<String>>> = Arc::default();
-            let idle_host = idle_host.with_takes(Box::new(PartyTakes { root: roots.clone(), project: party_project.clone() }));
+            letsdubit_project_folder::remove_leftovers(&std::env::temp_dir());
+            let game = Game::default();
+            let idle_host = idle_host.with_takes(Box::new(PartyTakes { root: roots.clone(), project: party_project.clone(), game: game.clone() }));
             let party_cast: export::Cast = Arc::default();
             let cast_of = party_cast.clone();
             let (host, lobby) = spawn(app.handle(), idle_host, "lobby", move |s: &Host| {
@@ -1390,6 +1418,7 @@ fn main() {
                 data: data.clone(),
                 party_project: party_project.clone(),
                 party_cast,
+                game,
                 importing: Arc::default(),
                 speech_stop: Arc::default(),
                 move_stop: Arc::default(),
@@ -1444,7 +1473,7 @@ fn main() {
             project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_make_voices, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_model_download, speech_model_remove, speech_stop, project_stop, move_stop,
-            takes_list, takes_clear, take_save, take_keep, take_move, take_later, take_normalize, take_path, take_waveform, host_end_recording, host_cancel_game
+            game_start, game_end, takes_list, take_save, take_keep, take_move, take_later, take_normalize, take_path, take_waveform, host_end_recording, host_cancel_game
         ])
         .build(tauri::generate_context!())
         .expect("failed to start Let's dub it!");
@@ -1461,6 +1490,8 @@ fn main() {
             tauri::async_runtime::block_on(async {
                 tokio::join!(state.host.leave(Duration::from_secs(2)), state.player.leave(Duration::from_secs(2)));
             });
+            // The game ends with the app.
+            *state.game.lock().unwrap() = None;
         }
     });
 }
@@ -1491,7 +1522,8 @@ mod tests {
         let [h, p, c] = [(); 3].map(|()| Id::new(&mut OsRandom));
         let line = |id: Id| letsdubit_core::script::Line { id, character: Some(c), start_ms: 0, end_ms: 1000, text: "Hi".into() };
         store.save_script("p", &Script { characters: vec![], lines: vec![line(h), line(p)] }).unwrap();
-        let sink = PartyTakes { root: Arc::new(Mutex::new(root.clone())), project: Arc::new(Mutex::new(Some("p".into()))) };
+        let game: Game = Arc::new(Mutex::new(Some(Arc::new(GameFolder::start(&root, &Id::new(&mut OsRandom), "p").unwrap()))));
+        let sink = PartyTakes { root: Arc::new(Mutex::new(root.clone())), project: Arc::new(Mutex::new(Some("p".into()))), game: game.clone() };
         let wav = letsdubit_core::wav::encode_mono16(&[0.0; 480], 48_000);
         let held = takes_lock();
         let player = std::thread::spawn(move || letsdubit_core::ports::TakeSink::take(&sink, &p, 0, &wav, false).unwrap());
@@ -1499,12 +1531,15 @@ mod tests {
         assert!(!player.is_finished(), "the player's take waits for the host's change");
         drop(held);
         player.join().unwrap();
-        assert_eq!(kept_lines(&store, "p"), vec![p]);
+        assert_eq!(kept_lines(&store, &game, "p"), vec![p]);
+        assert_eq!(kept_lines(&store, &game, "q"), vec![], "another project's game isn't on");
+        // DUB-79: nothing of the game is in the project.
+        assert_eq!(std::fs::read_dir(store.folder_of("p")).unwrap().flatten().map(|e| e.file_name()).collect::<Vec<_>>(), ["script.json"]);
 
         // Normalize loudness waits too (DUB-76): it used to save over a take a player had just sent.
         let held = takes_lock();
-        let of_host = ProjectFolder::new(root.clone());
-        let host = std::thread::spawn(move || set_normalize(&of_host, "p", p, true).map(|_| ()).unwrap());
+        let (of_host, on) = (ProjectFolder::new(root.clone()), game.clone());
+        let host = std::thread::spawn(move || set_normalize(&of_host, &on, "p", p, true).map(|_| ()).unwrap());
         std::thread::sleep(std::time::Duration::from_millis(300));
         assert!(!host.is_finished(), "Normalize loudness waits for the player's take");
         drop(held);

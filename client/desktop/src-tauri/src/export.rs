@@ -9,7 +9,7 @@ use letsdubit_core::ports::{Media, ProjectStore, TakeStore};
 use letsdubit_core::speech::{segmentation_model, speakers_model, split_ready, uvr_model, voice_model};
 use letsdubit_sherpa::{Diarization, Separation};
 use letsdubit_core::script::Script;
-use letsdubit_project_folder::{move_folders, ProjectFolder};
+use letsdubit_project_folder::{move_folders, GameFolder, ProjectFolder};
 use letsdubit_versioned_json::Versions;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -102,6 +102,8 @@ struct Job {
     /// Where each line is spoken.
     speech: original::Speech,
     models: PathBuf,
+    /// The game whose takes these are; held, so they stay until the export is done.
+    game: Arc<GameFolder>,
 }
 
 /// `muted`: the characters left out; `None` takes the ones saved with the project.
@@ -109,7 +111,8 @@ fn job(state: &AppState, id: &str, muted: Option<&[Id]>) -> Result<Job, String> 
     let store = state.store();
     let project = store.get(id).map_err(|e| e.to_string())?.ok_or("The project is gone")?;
     let script = store.load_script(id).map_err(|e| e.to_string())?;
-    let takes = store.load_takes(id).map_err(|e| e.to_string())?;
+    let game = super::game_of(&state.game, id).map_err(|e| e.to_string())?;
+    let takes = game.load_takes().map_err(|e| e.to_string())?;
     let host = state.profiles_name();
     let cast = state.party_cast.lock().unwrap().clone();
     let party = state.party_project.lock().unwrap().as_deref() == Some(id);
@@ -125,7 +128,7 @@ fn job(state: &AppState, id: &str, muted: Option<&[Id]>) -> Result<Job, String> 
     };
     let speech = original::load(&store, id);
     let plan = plan(&script, &takes, &who, &speech, muted.unwrap_or(&project.muted));
-    Ok(Job { project, script, plan, store, speech, models: state.models() })
+    Ok(Job { project, script, plan, store, speech, models: state.models(), game })
 }
 
 #[tauri::command]
@@ -133,7 +136,7 @@ pub fn export_info(app: AppHandle, state: State<AppState>, project: String, offs
     let j = job(&state, &project, None)?;
     let split = split_ready(&j.models);
     let voices = voice_folders(&j.plan, split);
-    let voice_bytes = j.plan.takes.iter().filter_map(|t| j.store.take_path(&project, &t.line).ok()).map(|p| size(&p)).sum();
+    let voice_bytes = j.plan.takes.iter().map(|t| size(&j.game.take_path(&t.line))).sum();
     Ok(Info {
         folder: folder(&app, &state.data),
         name: folder_name(&j.project.name, local_ms(offset_min)),
@@ -279,7 +282,7 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: PathBuf) -> std::io:
     };
     let split = split_ready(&j.models);
     if o.video {
-        let takes: Vec<(PathBuf, u64)> = j.plan.takes.iter().map(|t| j.store.take_path(id, &t.line).map(|p| (p, t.at_ms))).collect::<Result<_, _>>()?;
+        let takes: Vec<(PathBuf, u64)> = j.plan.takes.iter().map(|t| (j.game.take_path(&t.line), t.at_ms)).collect();
         let out = dir.join(format!("{name} (dubbed).mp4"));
         if split {
             // The background whole, each line's original voice that stays, and the takes: nothing is turned down.
@@ -324,7 +327,7 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: PathBuf) -> std::io:
         for t in &j.plan.takes {
             let to = dir.join("voices").join(&t.dir);
             std::fs::create_dir_all(&to)?;
-            std::fs::copy(j.store.take_path(id, &t.line)?, to.join(&t.file))?;
+            std::fs::copy(j.game.take_path(&t.line), to.join(&t.file))?;
         }
         for (o, file) in &originals {
             let to = dir.join("voices").join(&o.dir);

@@ -88,8 +88,8 @@ fn view(takes: &Takes, script: &Script) -> Vec<LineTake> {
 }
 
 /// Loads the takes, dropping those (and the flags) of lines that are gone.
-fn load(store: &impl TakeStore, project: &str, script: &Script) -> io::Result<Takes> {
-    let mut takes = store.load_takes(project)?;
+fn load(store: &impl TakeStore, script: &Script) -> io::Result<Takes> {
+    let mut takes = store.load_takes()?;
     let has = |id: Id| script.lines.iter().any(|l| l.id == id);
     let gone: Vec<Id> = takes.takes.iter().filter(|t| !has(t.line)).map(|t| t.line).collect();
     let flags = takes.later.len();
@@ -97,39 +97,39 @@ fn load(store: &impl TakeStore, project: &str, script: &Script) -> io::Result<Ta
     if !gone.is_empty() || flags != takes.later.len() {
         takes.takes.retain(|t| has(t.line));
         for id in &gone {
-            store.remove_take_audio(project, id)?;
+            store.remove_take_audio(id)?;
         }
-        store.save_takes(project, &takes)?;
+        store.save_takes(&takes)?;
     }
     Ok(takes)
 }
 
-fn with_take(store: &impl TakeStore, project: &str, script: &Script, line: Id, change: impl FnOnce(&mut Take)) -> Result<Vec<LineTake>, TakeError> {
-    let mut takes = load(store, project, script)?;
+fn with_take(store: &impl TakeStore, script: &Script, line: Id, change: impl FnOnce(&mut Take)) -> Result<Vec<LineTake>, TakeError> {
+    let mut takes = load(store, script)?;
     let t = takes.takes.iter_mut().find(|t| t.line == line).ok_or(TakeError::NoTake)?;
     change(t);
-    store.save_takes(project, &takes)?;
+    store.save_takes(&takes)?;
     Ok(view(&takes, script))
 }
 
 /// Every line in time order with its take; drops the takes of lines that are gone.
-pub fn line_takes(store: &impl TakeStore, project: &str, script: &Script) -> io::Result<Vec<LineTake>> {
-    Ok(view(&load(store, project, script)?, script))
+pub fn line_takes(store: &impl TakeStore, script: &Script) -> io::Result<Vec<LineTake>> {
+    Ok(view(&load(store, script)?, script))
 }
 
 /// Saves a new recording for the line in place of its old one, not kept yet. With `normalize` and `level`, how loud
 /// the line's original voice is (`original::loudness`), the take is turned up or down to it (DUB-64); the recording
 /// as it was made is kept too, for Normalize loudness to be turned off again.
 #[allow(clippy::too_many_arguments)]
-pub fn save_take(store: &impl TakeStore, project: &str, script: &Script, line: Id, start_ms: u64, samples: &[f32], rate: u32, level: Option<f32>, normalize: bool) -> Result<Vec<LineTake>, TakeError> {
+pub fn save_take(store: &impl TakeStore, script: &Script, line: Id, start_ms: u64, samples: &[f32], rate: u32, level: Option<f32>, normalize: bool) -> Result<Vec<LineTake>, TakeError> {
     let l = script.lines.iter().find(|l| l.id == line).ok_or(TakeError::NoSuchLine)?;
-    let mut takes = load(store, project, script)?;
+    let mut takes = load(store, script)?;
     let raw = crate::wav::encode_mono16(samples, rate);
-    store.write_raw_take_audio(project, &line, &raw)?;
+    store.write_raw_take_audio(&line, &raw)?;
     let normalized = normalize && level.is_some();
     match level.filter(|_| normalize) {
-        Some(target) => store.write_take_audio(project, &line, &crate::wav::encode_mono16(&crate::level::matched(samples, rate, target), rate))?,
-        None => store.write_take_audio(project, &line, &raw)?,
+        Some(target) => store.write_take_audio(&line, &crate::wav::encode_mono16(&crate::level::matched(samples, rate, target), rate))?,
+        None => store.write_take_audio(&line, &raw)?,
     }
     let length_ms = if rate == 0 { 0 } else { samples.len() as u64 * 1000 / rate as u64 };
     let take = Take { line, start_ms, length_ms, offset_ms: 0, kept: false, line_start_ms: l.start_ms, line_end_ms: l.end_ms, normalized };
@@ -137,60 +137,51 @@ pub fn save_take(store: &impl TakeStore, project: &str, script: &Script, line: I
         Some(t) => *t = take,
         None => takes.takes.push(take),
     }
-    store.save_takes(project, &takes)?;
+    store.save_takes(&takes)?;
     Ok(view(&takes, script))
 }
 
 /// Turns Normalize loudness on or off for the line's take (DUB-64): the take is made again from the recording as it
 /// was made, turned to `level` when on. On with nothing to go by (no `level`) leaves it as recorded.
-pub fn normalize_take(store: &impl TakeStore, project: &str, script: &Script, line: Id, on: bool, level: Option<f32>) -> Result<Vec<LineTake>, TakeError> {
-    let mut takes = load(store, project, script)?;
+pub fn normalize_take(store: &impl TakeStore, script: &Script, line: Id, on: bool, level: Option<f32>) -> Result<Vec<LineTake>, TakeError> {
+    let mut takes = load(store, script)?;
     let t = takes.takes.iter_mut().find(|t| t.line == line).ok_or(TakeError::NoTake)?;
-    let (samples, rate) = crate::wav::mono16(&store.read_raw_take_audio(project, &line)?)?;
+    let (samples, rate) = crate::wav::mono16(&store.read_raw_take_audio(&line)?)?;
     let samples = match level.filter(|_| on) {
         Some(target) => crate::level::matched(&samples, rate, target),
         None => samples,
     };
-    store.write_take_audio(project, &line, &crate::wav::encode_mono16(&samples, rate))?;
+    store.write_take_audio(&line, &crate::wav::encode_mono16(&samples, rate))?;
     t.normalized = on && level.is_some();
-    store.save_takes(project, &takes)?;
+    store.save_takes(&takes)?;
     Ok(view(&takes, script))
 }
 
 /// Keeps the line's take and takes its left-for-later flag away.
-pub fn keep_take(store: &impl TakeStore, project: &str, script: &Script, line: Id) -> Result<Vec<LineTake>, TakeError> {
-    let mut takes = load(store, project, script)?;
+pub fn keep_take(store: &impl TakeStore, script: &Script, line: Id) -> Result<Vec<LineTake>, TakeError> {
+    let mut takes = load(store, script)?;
     let t = takes.takes.iter_mut().find(|t| t.line == line).ok_or(TakeError::NoTake)?;
     t.kept = true;
     takes.later.retain(|x| *x != line);
-    store.save_takes(project, &takes)?;
+    store.save_takes(&takes)?;
     Ok(view(&takes, script))
 }
 
 /// Moves the line's take, at most `OFFSET_MAX_MS` either way.
-pub fn move_take(store: &impl TakeStore, project: &str, script: &Script, line: Id, offset_ms: i64) -> Result<Vec<LineTake>, TakeError> {
-    with_take(store, project, script, line, |t| t.offset_ms = offset_ms.clamp(-OFFSET_MAX_MS, OFFSET_MAX_MS))
+pub fn move_take(store: &impl TakeStore, script: &Script, line: Id, offset_ms: i64) -> Result<Vec<LineTake>, TakeError> {
+    with_take(store, script, line, |t| t.offset_ms = offset_ms.clamp(-OFFSET_MAX_MS, OFFSET_MAX_MS))
 }
 
 /// Flags the line as left for later, or takes the flag away.
-pub fn leave_for_later(store: &impl TakeStore, project: &str, script: &Script, line: Id, on: bool) -> Result<Vec<LineTake>, TakeError> {
+pub fn leave_for_later(store: &impl TakeStore, script: &Script, line: Id, on: bool) -> Result<Vec<LineTake>, TakeError> {
     if !script.lines.iter().any(|l| l.id == line) {
         return Err(TakeError::NoSuchLine);
     }
-    let mut takes = load(store, project, script)?;
+    let mut takes = load(store, script)?;
     takes.later.retain(|x| *x != line);
     if on {
         takes.later.push(line);
     }
-    store.save_takes(project, &takes)?;
+    store.save_takes(&takes)?;
     Ok(view(&takes, script))
-}
-
-/// Starts the project's dubbing over: every recording and left-for-later flag goes (DUB-29).
-pub fn start_over(store: &impl TakeStore, project: &str) -> io::Result<()> {
-    let old = store.load_takes(project)?;
-    for t in &old.takes {
-        store.remove_take_audio(project, &t.line)?;
-    }
-    store.save_takes(project, &Takes::default())
 }

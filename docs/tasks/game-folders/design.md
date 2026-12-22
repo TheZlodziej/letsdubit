@@ -22,8 +22,8 @@ A game is one play session of a project, singleplayer or party.
 
 ## What changes on screen
 
-- Back to lobby on Result takes Result away; before, the tab stayed. If the game isn't exported yet it already asked;
-  now it adds "Its takes are lost."
+- Back to lobby on Result takes Result away; before, its tab stayed in a party and Back led there in singleplayer. If the
+  game isn't exported yet it already asked; now it adds "Its takes are lost."
 - Closing the lobby after a game asks first, also with nobody connected, and says the game's takes are lost.
 - Stop dubbing said "Kept takes stay in the project." It says "The takes so far are lost."
 

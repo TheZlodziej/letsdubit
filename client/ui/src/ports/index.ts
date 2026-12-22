@@ -534,7 +534,7 @@ export interface LineTake {
   normalized?: boolean;
 }
 
-/** Takes are kept with the project. Each call answers with every line's take. */
+/** The takes of a project's game, from `start` to `end` (DUB-79). Each call answers with every line's take. */
 export interface TakesPort {
   list(project: string): Promise<LineTake[]>;
   /** A new recording for the line in place of its old one, not kept yet; `normalize` (on unless false) turns it to
@@ -549,8 +549,10 @@ export interface TakesPort {
   audioUrl(project: string, line: string): Promise<string>;
   /** The take's loudness, 50 bytes a second (DUB-26). */
   waveform?(project: string, line: string): Promise<Uint8Array>;
-  /** Starts the project over: no takes, nothing left for later (DUB-29). */
-  clear?(project: string): Promise<void>;
+  /** Starts a game of the project: no takes, nothing left for later (DUB-29). The last game's takes go. */
+  start?(project: string): Promise<void>;
+  /** The game is over: its takes go. */
+  end?(): Promise<void>;
 }
 
 /** A dubbed video exported on this computer (DUB-29). */
