@@ -1312,7 +1312,7 @@ fn speech_stop(state: State<AppState>) {
 }
 
 /// Runs a session; keeps its latest view for `*_view` and emits it as `event`.
-fn spawn<S: Session + Send + 'static, V: serde::Serialize + Clone + Send + 'static>(
+fn spawn<S: Session + Send + 'static, V: serde::Serialize + Clone + PartialEq + Send + 'static>(
     app: &AppHandle,
     session: S,
     event: &'static str,
@@ -1323,8 +1323,13 @@ fn spawn<S: Session + Send + 'static, V: serde::Serialize + Clone + Send + 'stat
     let (app, keep) = (app.clone(), shared.clone());
     tauri::async_runtime::spawn(run(WsConnector, session, cmds, move |s: &S| {
         let v = view(s);
-        *keep.lock().unwrap() = v.clone();
-        let _ = app.emit(event, v);
+        let mut last = keep.lock().unwrap();
+        // Most of what comes while a file goes out changes nothing on screen.
+        if *last != v {
+            *last = v.clone();
+            drop(last);
+            let _ = app.emit(event, v);
+        }
     }));
     (handle, shared)
 }

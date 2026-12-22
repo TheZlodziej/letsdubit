@@ -54,7 +54,7 @@ impl CharacterJson {
     }
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, PartialEq)]
 pub struct CastJson {
     id: String,
     part: PartJson,
@@ -66,7 +66,7 @@ pub struct CastJson {
     takes: u32,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, PartialEq)]
 pub struct ClipsJson {
     sent: u32,
     failed: u32,
@@ -74,13 +74,13 @@ pub struct ClipsJson {
 }
 
 /// Clips a player has, per character name (DUB-10).
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, PartialEq)]
 pub struct HaveJson {
     character: String,
     count: u32,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LobbyJson {
     status: &'static str,
@@ -149,7 +149,7 @@ pub struct ProjectFileJson {
     saved: bool,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerJson {
     status: &'static str,

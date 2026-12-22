@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod views;
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonJson {
     pub peer: u32,
@@ -24,7 +24,7 @@ pub struct PersonJson {
 }
 
 /// A character and who plays it (DUB-9).
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RoleJson {
     pub name: String,
@@ -47,7 +47,7 @@ impl From<RoleJson> for Role {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum DeviceJson {
     Desktop,

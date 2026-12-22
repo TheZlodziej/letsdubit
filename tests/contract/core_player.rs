@@ -214,7 +214,7 @@ impl ClipStore for Saved {
 fn clip_frames(codec: &TableCodec, id: &str, file_id: u64, bytes: &[u8]) -> Vec<RelayFrame> {
     let line = LineInfo { id: named(id), character: named("c1"), start_ms: 2000, end_ms: 3000, text: "Hi".into() };
     let mut v = vec![deliver(codec, 0, &GameMessage::Clip { line, character: "Vela".into(), lead_ms: 2000, file_id })];
-    for c in split(file_id, bytes).into_iter().rev() {
+    for c in split(file_id, bytes.to_vec()).into_iter().rev() {
         v.push(RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() });
     }
     v
@@ -267,7 +267,7 @@ fn a_piece_from_someone_else_or_for_no_clip_is_ignored() {
     let codec = TableCodec::default();
     let saved = Saved::default();
     let mut s = joined(&codec).with_clips(Box::new(saved.clone()));
-    for c in split(4, b"stray") {
+    for c in split(4, b"stray".to_vec()) {
         s.frame(RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() });
     }
     let mut frames = clip_frames(&codec, "1", 5, b"clip");
@@ -354,8 +354,8 @@ impl letsdubit_core::ports::ResultStore for Result {
 
 /// The host's whole export comes as a zip (Jakub, 17 Dec 22:14).
 fn result_frames(codec: &TableCodec, file_id: u64, zip: &[u8]) -> Vec<RelayFrame> {
-    let mut v = vec![deliver(codec, 0, &GameMessage::Result { file_id, pieces: split(file_id, zip).len() as u32, name: "Space Pirates 2026-12-17.zip".into(), srt: "1\n".into(), vtt: "WEBVTT\n".into() })];
-    for c in split(file_id, zip) {
+    let mut v = vec![deliver(codec, 0, &GameMessage::Result { file_id, pieces: split(file_id, zip.to_vec()).len() as u32, name: "Space Pirates 2026-12-17.zip".into(), srt: "1\n".into(), vtt: "WEBVTT\n".into() })];
+    for c in split(file_id, zip.to_vec()) {
         v.push(RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() });
     }
     v
@@ -554,8 +554,8 @@ fn offer(codec: &TableCodec, size: u64) -> RelayFrame {
 }
 
 fn project_frames(codec: &TableCodec, file_id: u64, file: &[u8]) -> Vec<RelayFrame> {
-    let mut v = vec![deliver(codec, 0, &GameMessage::ProjectFile { file_id, pieces: split(file_id, file).len() as u32 })];
-    v.extend(split(file_id, file).into_iter().map(|c| RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() }));
+    let mut v = vec![deliver(codec, 0, &GameMessage::ProjectFile { file_id, pieces: split(file_id, file.to_vec()).len() as u32 })];
+    v.extend(split(file_id, file.to_vec()).into_iter().map(|c| RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() }));
     v
 }
 
