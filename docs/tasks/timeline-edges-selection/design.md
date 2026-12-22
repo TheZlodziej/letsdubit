@@ -12,6 +12,7 @@ scroll down i can still do it)".
 - **Picking a part.** Dragging across the empty part of any track (each character's and Unassigned) picks a part of the
   video, just as on Original: the picked part covers every track, and Delete, the Delete key and right-click delete it.
   Pressing a deleted part on any track picks it, for Undo delete.
+- Dragging across lines doesn't highlight their text.
 - A click on a track still moves the playhead, a double-click still adds a line, and dragging a line still moves the line.
 
 ## How
