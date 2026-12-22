@@ -47,30 +47,20 @@ fn theme_from(s: &str) -> Theme {
 
 impl ProfileStore for ProfileFile {
     fn load(&self) -> io::Result<Option<Profile>> {
-        let text = match std::fs::read(&self.path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(e),
-        };
-        let s: Stored = match PROFILE.read(&text) {
-            Ok(s) => s,
-            // Saved over by nothing: only a newer app reads it.
-            Err(e) if e.kind() == io::ErrorKind::Unsupported => return Err(e),
+        let s: Stored = match PROFILE.load(&self.path) {
+            Ok(Some(s)) => s,
             // A damaged file counts as no profile: the app asks again (first launch).
-            Err(_) => return Ok(None),
+            Err(e) if e.kind() == io::ErrorKind::InvalidData => return Ok(None),
+            Ok(None) => return Ok(None),
+            // One from a newer app is never saved over: only that app reads it.
+            Err(e) => return Err(e),
         };
         Ok(Profile::new(&s.name, &s.relay_url, &s.web_url, theme_from(&s.theme), s.install_id).ok())
     }
 
     fn save(&self, p: &Profile) -> io::Result<()> {
-        if let Some(dir) = self.path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
         let s = Stored { name: p.name.clone(), relay_url: p.relay_url.clone(), web_url: p.web_url.clone(), theme: theme_name(p.theme).into(), install_id: p.install_id.clone() };
-        // Write then rename, so a crash never leaves half a file.
-        let tmp = self.path.with_extension("json.tmp");
-        std::fs::write(&tmp, PROFILE.write(&s)?)?;
-        std::fs::rename(tmp, &self.path)
+        PROFILE.save(&self.path, &s)
     }
 }
 

@@ -8,17 +8,9 @@ interface Connection {
 
 const OFFLINE: Connection = { label: "Offline", dot: "var(--muted)" };
 
-export function hostConnection(v: LobbyView | null): Connection {
+export function connectionOf(v: LobbyView | PlayerView | null): Connection {
   switch (v?.status) {
-    case "open": return { label: "Connected", dot: "var(--ok)" };
-    case "connecting": return { label: "Connecting", dot: "var(--warn)" };
-    case "reconnecting": return { label: "Reconnecting", dot: "var(--warn)" };
-    default: return OFFLINE;
-  }
-}
-
-export function playerConnection(v: PlayerView): Connection {
-  switch (v.status) {
+    case "open":
     case "joined": return { label: "Connected", dot: "var(--ok)" };
     case "connecting": return { label: "Connecting", dot: "var(--warn)" };
     case "reconnecting": return { label: "Reconnecting", dot: "var(--warn)" };

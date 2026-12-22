@@ -95,7 +95,7 @@ pub enum RenameError {
 /// Renames a project (any state; a copy in progress keeps the new name).
 pub fn rename_project(store: &impl ProjectStore, clock: &impl Clock, id: &str, raw: &str) -> Result<Project, RenameError> {
     let name = check_project_name(raw).map_err(RenameError::Name)?;
-    let mut p = store.list().map_err(RenameError::Io)?.into_iter().find(|p| p.id == id).ok_or(RenameError::Gone)?;
+    let mut p = store.get(id).map_err(RenameError::Io)?.ok_or(RenameError::Gone)?;
     p.name = name;
     p.edited_ms = clock.now_ms();
     store.save(&p).map_err(RenameError::Io)?;
@@ -288,13 +288,13 @@ pub fn retry_import(store: &impl ProjectStore, media: &impl Media, running: &[St
     if running.iter().any(|r| r == id) {
         return Err(RetryError::Running);
     }
-    let p = store.list().map_err(RetryError::Io)?.into_iter().find(|p| p.id == id).ok_or(RetryError::Gone)?;
+    let p = store.get(id).map_err(RetryError::Io)?.ok_or(RetryError::Gone)?;
     Ok(Project { state: ProjectState::Copying, ..p })
 }
 
 /// The name may have been changed (Rename) since `p` was read.
 fn keep_saved_name(store: &impl ProjectStore, p: &mut Project) -> io::Result<()> {
-    if let Some(saved) = store.list()?.into_iter().find(|s| s.id == p.id) {
+    if let Some(saved) = store.get(&p.id)? {
         p.name = saved.name;
     }
     Ok(())
@@ -369,7 +369,7 @@ pub fn recut(
     parts: &[Span],
     progress: crate::ports::Progress,
 ) -> Result<Project, RecutError> {
-    let mut p = store.list().map_err(RecutError::Io)?.into_iter().find(|p| p.id == id).ok_or(RecutError::Gone)?;
+    let mut p = store.get(id).map_err(RecutError::Io)?.ok_or(RecutError::Gone)?;
     let source_ms = media.length_ms(&p.video).ok_or(RecutError::VideoMissing)?;
     let whole = vec![(0, source_ms)];
     let old = p.clip.as_ref().map_or_else(|| whole.clone(), |c| c.parts.clone());

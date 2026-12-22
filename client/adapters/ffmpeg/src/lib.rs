@@ -173,25 +173,36 @@ mod job {
     }
 }
 
+fn secs(ms: u64) -> String {
+    format!("{:.3}", ms as f64 / 1000.0)
+}
+
 impl Ffmpeg {
+    /// Runs FFmpeg to its end; an error says it could not do `what`.
+    fn run(&self, what: &str, args: impl FnOnce(&mut Command) -> &mut Command) -> io::Result<()> {
+        let mut c = self.tool("ffmpeg");
+        c.args(["-y", "-v", "error"]).stdout(Stdio::null()).stderr(Stdio::null());
+        if args(&mut c).status()?.success() { Ok(()) } else { Err(io::Error::other(format!("ffmpeg could not {what}"))) }
+    }
+
+    /// The output options of a video every webview and browser plays: at most `height` high, H.264 at `crf` (or
+    /// `bitrate`, see [`Knows::encoder`]), its sound at `sound`.
+    fn playable(&self, height: &str, crf: &'static str, bitrate: &'static str, sound: &str) -> Vec<String> {
+        let scale = format!("scale=-2:'{height}'");
+        let mut args = vec!["-map", "0:v:0", "-map", "0:a:0?", "-vf", &scale];
+        args.extend(self.knows().encoder(crf, bitrate));
+        args.extend(["-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", sound, "-ac", "2", "-movflags", "+faststart"]);
+        args.into_iter().map(str::to_string).collect()
+    }
+
     /// Converts `from_ms` to `to_ms` of the video to the playback format, calling `done` with
     /// how many ms of it are done; false ends FFmpeg.
     fn convert(&self, video: &Path, out: &Path, from_ms: u64, to_ms: u64, done: &mut dyn FnMut(u64) -> bool) -> io::Result<()> {
-        let secs = |ms: u64| format!("{:.3}", ms as f64 / 1000.0);
         let mut child = self
             .tool("ffmpeg")
             .args(["-y", "-v", "error", "-nostats", "-progress", "pipe:1", "-ss", &secs(from_ms), "-to", &secs(to_ms), "-i"])
             .arg(video)
-            .args([
-                "-map", "0:v:0", "-map", "0:a:0?",
-                "-vf", "scale=-2:'min(720,ih)'",
-            ])
-            .args(self.knows().encoder("23", "2500k"))
-            .args([
-                "-pix_fmt", "yuv420p",
-                "-c:a", "aac", "-b:a", "128k", "-ac", "2",
-                "-movflags", "+faststart",
-            ])
+            .args(self.playable("min(720,ih)", "23", "2500k", "128k"))
             .arg(out)
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -222,7 +233,6 @@ pub(crate) fn under_takes(ducks: &[(u64, u64, f32)]) -> String {
     if ducks.is_empty() {
         return "anull".into();
     }
-    let secs = |ms: u64| format!("{:.3}", ms as f64 / 1000.0);
     let mut levels: Vec<f32> = Vec::new();
     for d in ducks {
         if !levels.contains(&d.2) {
@@ -262,27 +272,12 @@ impl Media for Ffmpeg {
     }
 
     fn clip(&self, video: &Path, out: &Path, from_ms: u64, to_ms: u64) -> io::Result<()> {
-        let secs = |ms: u64| format!("{:.3}", ms as f64 / 1000.0);
-        let ok = self
-            .tool("ffmpeg")
-            .args(["-y", "-v", "error", "-ss", &secs(from_ms), "-to", &secs(to_ms), "-i"])
-            .arg(video)
-            .args([
-                "-map", "0:v:0", "-map", "0:a:0?",
-                "-vf", "scale=-2:'min(480,ih)'",
-            ])
-            .args(self.knows().encoder("28", "1000k"))
-            .args([
-                "-pix_fmt", "yuv420p",
-                "-c:a", "aac", "-b:a", "96k", "-ac", "2",
-                "-movflags", "+faststart",
-            ])
-            .arg(out)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()?
-            .success();
-        if ok { Ok(()) } else { Err(io::Error::other("ffmpeg could not make the clip")) }
+        self.run("make the clip", |c| {
+            c.args(["-ss", &secs(from_ms), "-to", &secs(to_ms), "-i"])
+                .arg(video)
+                .args(self.playable("min(480,ih)", "28", "1000k", "96k"))
+                .arg(out)
+        })
     }
 
     fn mix(&self, video: &Path, takes: &[(PathBuf, u64)], ducks: &[(u64, u64, f32)], out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
@@ -326,19 +321,9 @@ impl Media for Ffmpeg {
             }
             if made.is_ok() {
                 std::fs::write(dir.join("list.txt"), list)?;
-                let ok = self
-                    .tool("ffmpeg")
-                    .args(["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i"])
-                    .arg(dir.join("list.txt"))
-                    .args(["-c", "copy", "-movflags", "+faststart"])
-                    .arg(out)
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status()?
-                    .success();
-                if !ok {
-                    made = Err(io::Error::other("ffmpeg could not join the parts"));
-                }
+                made = self.run("join the parts", |c| {
+                    c.args(["-f", "concat", "-safe", "0", "-i"]).arg(dir.join("list.txt")).args(["-c", "copy", "-movflags", "+faststart"]).arg(out)
+                });
             }
             let _ = std::fs::remove_dir_all(&dir);
             made
@@ -357,21 +342,14 @@ impl Media for Ffmpeg {
 
     fn picture(&self, video: &Path, at_ms: u64, out: &Path) -> io::Result<()> {
         let tmp = out.with_extension("tmp.jpg");
-        let ok = self
-            .tool("ffmpeg")
-            .args(["-y", "-v", "error", "-ss", &format!("{:.3}", at_ms as f64 / 1000.0), "-i"])
-            .arg(video)
-            .args(["-frames:v", "1", "-vf", "scale=-2:96", "-q:v", "4"])
-            .arg(&tmp)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()?
-            .success();
-        if !ok || !tmp.exists() {
+        // Past the end FFmpeg makes no file and says nothing: the rename fails then.
+        let made = self
+            .run("take a picture", |c| c.args(["-ss", &secs(at_ms), "-i"]).arg(video).args(["-frames:v", "1", "-vf", "scale=-2:96", "-q:v", "4"]).arg(&tmp))
+            .and_then(|()| std::fs::rename(&tmp, out));
+        if made.is_err() {
             let _ = std::fs::remove_file(&tmp);
-            return Err(io::Error::other("ffmpeg could not take a picture"));
         }
-        std::fs::rename(tmp, out)
+        made
     }
 
     fn waveform(&self, video: &Path, per_second: u32, out: &Path) -> io::Result<()> {

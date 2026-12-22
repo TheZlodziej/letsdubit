@@ -7,9 +7,10 @@ import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { afterCuts, effectiveCuts, joined, partsWithout, shifted } from "../editor/cuts";
 import type { Character, ClipboardPort, Line, OriginalVoice, Project, ProjectsPort, Script, SoundPort, SpeechPort } from "../../ports";
+import { andList } from "../../components/andList";
 import { modKey, redoKey, shortcut } from "../../components/keys";
 import { Splitter } from "../editor/Splitter";
-import { moveToItem, Timeline } from "../editor/Timeline";
+import { mergeItem, moveToItem, Timeline } from "../editor/Timeline";
 import {
   addCharacter, addLine, clock, mergeCharacters, mergeLines, mergeWithNext, removeLines, parseClock, removeCharacter, removeLine, renameCharacter, sameScript, setColour, setIn, setOut,
   splitLine, updateLine, copyLines, pasteLines, type CopiedLine,
@@ -160,7 +161,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     const next = solo.includes(c.id) ? solo.filter((id) => id !== c.id) : [...solo, c.id];
     setSolo(next);
     const names = script.characters.filter((x) => next.includes(x.id)).map((x) => x.name);
-    setStatus(names.length ? `Hearing only ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]}` : "Hearing the whole sound");
+    setStatus(names.length ? `Hearing only ${andList(names)}` : "Hearing the whole sound");
   };
 
   const lines = script.lines;
@@ -289,12 +290,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     x, y, label: `Actions for ${c.name}`, items: [
       { label: "Rename", icon: "rename", onSelect: () => { setSelChar(c.id); setRenaming(c.id); } },
       { label: "Change colour", icon: "palette", onSelect: () => pickColour(c) },
-      // With several ticked, only Merge selected (Jakub, 21 Dec 03:40).
-      ...(tickedChars.length >= 2 ? [{ label: `Merge selected (${tickedChars.length})`, icon: "merge" as const, onSelect: mergeTickedChars }]
-        : script.characters.length > 1 ? [{
-          label: "Merge into", icon: "merge" as const,
-          items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users" as const, swatch: o.colour, onSelect: () => mergeChar(c, o) })),
-        }] : []),
+      ...mergeItem(script, c, tickedChars.length, mergeTickedChars, mergeChar),
       { label: "Remove", icon: "trash", danger: true, onSelect: () => onRemoveCharacter(c.id) },
     ],
   });

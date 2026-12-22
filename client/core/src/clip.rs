@@ -42,15 +42,30 @@ pub fn check_parts(parts: &[Span], source_ms: u64) -> Result<Vec<Span>, ClipErro
     if v.is_empty() {
         return Err(ClipError::Empty);
     }
-    v.sort();
+    Ok(joined(v))
+}
+
+/// The spans in order, with those that touch or overlap joined.
+pub fn joined(mut spans: Vec<Span>) -> Vec<Span> {
+    spans.sort();
     let mut out: Vec<Span> = vec![];
-    for (a, b) in v {
+    for (a, b) in spans {
         match out.last_mut() {
             Some(last) if a <= last.1 => last.1 = last.1.max(b),
             _ => out.push((a, b)),
         }
     }
-    Ok(out)
+    out
+}
+
+/// The first `limit_ms` of the spans, in the order given; the one that reaches it is cut short there.
+pub fn first_ms(spans: &mut Vec<Span>, limit_ms: u64) {
+    let mut left = limit_ms;
+    spans.retain_mut(|s| {
+        s.1 = s.1.min(s.0 + left);
+        left -= s.1 - s.0;
+        s.1 > s.0
+    });
 }
 
 /// How long the parts play for.
@@ -89,18 +104,10 @@ pub fn move_lines(script: &Script, old: &[Span], new: &[Span]) -> Script {
             }
             at += len;
         }
-        stretches.sort();
-        let mut joined: Vec<Span> = vec![];
-        for p in stretches {
-            match joined.last_mut() {
-                Some(last) if p.0 <= last.1 => last.1 = last.1.max(p.1),
-                _ => joined.push(p),
-            }
-        }
-        if let Some(&(start, end)) = joined.first() {
-            if end >= start + LINE_MIN_MS {
-                lines.push(crate::script::Line { start_ms: start, end_ms: end, ..l.clone() });
-            }
+        if let Some(&(start, end)) = joined(stretches).first()
+            && end >= start + LINE_MIN_MS
+        {
+            lines.push(crate::script::Line { start_ms: start, end_ms: end, ..l.clone() });
         }
     }
     Script { characters: script.characters.clone(), lines }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useEscape } from "../../components/useEscape";
 import { Icon } from "../../components/Icon";
 import { VIDEO_EXTENSIONS, type FindHints, type LinkPart, type LinkPreview, type Part, type PickerPort, type SpeechPort, type VideoPreview } from "../../ports";
 import { fitName, length } from "./format";
@@ -60,12 +61,8 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
   const pickingNow = useRef(false);
   const nameField = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    nameField.current?.focus();
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !pickingNow.current) onClose(); };
-    addEventListener("keydown", key);
-    return () => removeEventListener("keydown", key);
-  }, [onClose]);
+  useEffect(() => nameField.current?.focus(), []);
+  useEscape(() => { if (!pickingNow.current) onClose(); });
 
   // Only a video the app can read is taken: a file it can't read keeps the one before.
   const asked = useRef("");

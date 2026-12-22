@@ -1,6 +1,7 @@
 //! Export (DUB-13): what goes into the exported folder, worked out from the
 //! script and the kept takes. The media work is `ports::Media::mix`.
 
+use crate::clip::joined;
 use crate::id::Id;
 use crate::original::{span, Speech};
 use crate::script::Script;
@@ -50,6 +51,7 @@ pub struct Plan {
 /// muting is only ever about the original voice (Jakub, 20 Dec 23:09: "not sure if im ... muting the voicelines someone
 /// recorded").
 pub fn plan(script: &Script, takes: &Takes, who: &dyn Fn(&Id) -> Option<String>, speech: &Speech, muted: &[Id]) -> Plan {
+    let name_of = |l: &crate::script::Line| script.characters.iter().find(|c| Some(c.id) == l.character).map(|c| c.name.as_str()).unwrap_or_default();
     let mut kept: Vec<_> = takes
         .takes
         .iter()
@@ -61,10 +63,10 @@ pub fn plan(script: &Script, takes: &Takes, who: &dyn Fn(&Id) -> Option<String>,
     let mut counts: Vec<(String, usize)> = Vec::new();
     let mut placed = Vec::new();
     for (t, l, at) in &kept {
-        let name = script.characters.iter().find(|c| Some(c.id) == l.character).map(|c| c.name.clone()).unwrap_or_default();
+        let name = name_of(l);
         let dir = file_name(&match l.character.as_ref().and_then(who) {
             Some(p) => format!("{name}, {p}"),
-            None => name,
+            None => name.to_string(),
         });
         let n = match counts.iter_mut().find(|(d, _)| *d == dir) {
             Some((_, n)) => {
@@ -84,8 +86,8 @@ pub fn plan(script: &Script, takes: &Takes, who: &dyn Fn(&Id) -> Option<String>,
         (a.saturating_sub(DUCK_PAD_MS), b + DUCK_PAD_MS)
     };
     let cut = |l: &&crate::script::Line| is_muted(l) || placed.iter().any(|p| p.line == l.id);
-    let ducks = merged(script.lines.iter().filter(cut).map(around).collect());
-    let silent = merged(script.lines.iter().filter(|l| is_muted(l)).map(around).collect());
+    let ducks = joined(script.lines.iter().filter(cut).map(around).collect());
+    let silent = joined(script.lines.iter().filter(|l| is_muted(l)).map(around).collect());
     let mut stays: Vec<_> = script.lines.iter().filter(|l| !cut(l)).collect();
     stays.sort_by_key(|l| span(l, speech));
     let mut shared = Vec::new();
@@ -94,26 +96,13 @@ pub fn plan(script: &Script, takes: &Takes, who: &dyn Fn(&Id) -> Option<String>,
     }
     let mut originals = Vec::new();
     for l in &stays {
-        let name = script.characters.iter().find(|c| Some(c.id) == l.character).map(|c| c.name.clone()).unwrap_or_default();
+        let name = name_of(l);
         let dir = file_name(&format!("{name}, {ORIGINAL_VOICE}"));
         let n = originals.iter().filter(|o: &&Placed| o.dir == dir).count() + 1;
         let (at_ms, to) = span(l, speech);
         originals.push(Placed { line: l.id, at_ms, length_ms: to - at_ms, dir, file: format!("{n:03}.wav") });
     }
-    Plan { takes: placed, ducks, silent, shared: merged(shared), originals, original_lines: stays.len() }
-}
-
-/// In order, with those that touch or overlap joined.
-fn merged(mut spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
-    spans.sort();
-    let mut out: Vec<(u64, u64)> = Vec::new();
-    for (a, b) in spans {
-        match out.last_mut() {
-            Some(last) if a <= last.1 => last.1 = last.1.max(b),
-            _ => out.push((a, b)),
-        }
-    }
-    out
+    Plan { takes: placed, ducks, silent, shared: joined(shared), originals, original_lines: stays.len() }
 }
 
 /// How loud the original is under the takes: (from, to, gain in dB; minus infinity is silent). Where a line that keeps
@@ -146,10 +135,15 @@ pub fn under_takes(plan: &Plan, gain_db: f32) -> Vec<(u64, u64, f32)> {
 
 /// A name a file or folder can have: no `\ / : * ? " < > |`, no control characters, no dots or spaces at the end.
 pub fn file_name(s: &str) -> String {
+    file_name_or(s, "Untitled")
+}
+
+/// [`file_name`], with what to call it when nothing is left.
+pub fn file_name_or(s: &str, none: &str) -> String {
     let swapped: String = s.chars().map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c }).collect();
-    let joined = swapped.split_whitespace().collect::<Vec<_>>().join(" ");
-    let out = joined.trim_end_matches(['.', ' ']).to_string();
-    if out.is_empty() { "Untitled".into() } else { out }
+    let words = swapped.split_whitespace().collect::<Vec<_>>().join(" ");
+    let out = words.trim_end_matches(['.', ' ']);
+    if out.is_empty() { none } else { out }.to_string()
 }
 
 /// `<project> <yyyy-mm-dd>` for the day `ms` (since 1970, UTC) falls on.
