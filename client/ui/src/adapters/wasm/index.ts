@@ -26,6 +26,9 @@ interface PlayerCore {
   /** The party's project file, empty until it is all in, and asking the host for it (DUB-55). */
   projectFile(): Uint8Array;
   wantProject(): string;
+  /** The browser was handed the zip, or the project file (DUB-89). */
+  resultDownloaded(): string;
+  projectDownloaded(): string;
   free(): void;
 }
 
@@ -152,10 +155,13 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
     async saveResult() {
       if (!core) throw new Error("Not in a party");
       const name = core.resultText("name");
-      const url = URL.createObjectURL(new Blob([core.resultZip() as BlobPart], { type: "application/zip" }));
+      const zip = core.resultZip();
+      if (!zip.length) throw new Error("Nothing to save");
+      const url = URL.createObjectURL(new Blob([zip as BlobPart], { type: "application/zip" }));
       const a = Object.assign(document.createElement("a"), { href: url, download: name });
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      apply(core.resultDownloaded());
       return { path: name, name };
     },
     async wantProject() {
@@ -165,10 +171,11 @@ export function wasmPlayer(make: MakeCore, relayUrl: string): PlayerPort {
     async saveProject() {
       const name = view.projectFile?.name;
       const file = core?.projectFile();
-      if (!name || !file?.length) throw new Error("Nothing to save");
+      if (!core || !name || !file?.length) throw new Error("Nothing to save");
       const url = URL.createObjectURL(new Blob([file as BlobPart], { type: "application/zip" }));
       Object.assign(document.createElement("a"), { href: url, download: name }).click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      apply(core.projectDownloaded());
       return { path: name, name };
     },
     async sendTake(line, startMs, rec, tries = 1, normalize = true) {

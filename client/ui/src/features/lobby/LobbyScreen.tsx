@@ -163,7 +163,7 @@ function TopBlock({ view, mode, server, clipboard, onClose, onCopied }: Props & 
           {local
             ? <CopyButton className="btn sq" label="address" text={address} clipboard={clipboard} note={onCopied} said="Address copied" />
             : view.code && <CopyButton className="btn sq" label="code" text={view.code} clipboard={clipboard} note={onCopied} said="Code copied" />}
-          <button type="button" className="btn sq" aria-label="Close lobby" title="Close lobby" onClick={onClose}><Icon name="leave" /></button>
+          <button type="button" className="btn sq del" aria-label="Close lobby" title="Close lobby" onClick={onClose}><Icon name="leave" /></button>
         </div>
       </div>
       {link && (
