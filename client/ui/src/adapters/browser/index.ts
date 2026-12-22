@@ -19,14 +19,18 @@ export function browserMic(): MicPort {
   // Browsers start audio suspended until the page is used; resume on the first click or key.
   const wake = () => { void audio?.resume(); };
 
-  function close() {
+  // Counts opens and closes: a mic that was allowed only after a newer one was asked for is turned off at once.
+  let round = 0;
+
+  /** Turns the open mic off, leaving Hear yourself as it is for the next one. */
+  function release() {
+    round++;
     cancelAnimationFrame(frame);
     removeEventListener("pointerdown", wake);
     removeEventListener("keydown", wake);
     if (recorder?.state === "recording") recorder.stop();
     recorder = null;
     source = null;
-    monitoring = false;
     stream?.getTracks().forEach((t) => t.stop());
     void audio?.close();
     stream = null;
@@ -35,12 +39,15 @@ export function browserMic(): MicPort {
 
   return {
     async open(deviceId, onLevel) {
-      close();
+      release();
+      const mine = round;
       if (!navigator.mediaDevices?.getUserMedia) return "missing";
       try {
         const audioOpts: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
         if (deviceId) audioOpts.deviceId = { exact: deviceId };
-        stream = await navigator.mediaDevices.getUserMedia({ audio: audioOpts });
+        const got = await navigator.mediaDevices.getUserMedia({ audio: audioOpts });
+        if (mine !== round) { got.getTracks().forEach((t) => t.stop()); return "allowed"; }
+        stream = got;
       } catch (e) {
         const name = (e as DOMException).name;
         return name === "NotFoundError" || name === "OverconstrainedError" ? "missing" : "blocked";
@@ -74,7 +81,7 @@ export function browserMic(): MicPort {
       return all.filter((d) => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications")
         .map((d) => ({ id: d.deviceId, label: d.label }));
     },
-    close,
+    close() { release(); monitoring = false; },
     startRecording() {
       if (!stream) return;
       void audio?.resume();

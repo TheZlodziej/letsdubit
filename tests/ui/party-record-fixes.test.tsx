@@ -70,11 +70,11 @@ describe("Your take's waveform while recording matches the saved one", () => {
     await waitFor(() => expect(mic.level).not.toBeNull());
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
     tick(7); tick(10);
-    // A quiet meter level, a loud peak: the bar is the peak's height (2 px + 30 px at full).
+    // A quiet meter level, a loud peak: the bar is the peak's height (2 px + 30 px at full, in decibels: DUB-87).
     act(() => mic.level!(0.2, 0.9));
     tick(10.2);
     const hs = [...document.querySelectorAll('[data-track="take"] [data-live] > span')].map((b) => parseFloat((b as HTMLElement).style.height));
-    expect(Math.max(...hs)).toBe(29);
+    expect(Math.max(...hs)).toBeCloseTo(31.4, 1);
   });
 
   it("the browser's mic reports the loudest sample with the level", async () => {
