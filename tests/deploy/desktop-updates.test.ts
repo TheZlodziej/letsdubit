@@ -76,8 +76,8 @@ describe("latest.json (AC2)", () => {
 });
 
 describe("Desktop release workflow, updates (AC1, AC2)", () => {
-  it("versions every run 1.0.<run number>, shared by main and dev so it only goes up", () => {
-    expect(workflow().env?.VERSION).toBe("1.0.${{ github.run_number }}");
+  it("versions every run 0.1.<run number>, shared by main and dev so it only goes up", () => {
+    expect(workflow().env?.VERSION).toBe("0.1.${{ github.run_number }}");
   });
 
   it("writes the release config before building, with the key and the branch", () => {
