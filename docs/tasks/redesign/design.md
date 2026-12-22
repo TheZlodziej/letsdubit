@@ -53,6 +53,10 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
 
 - The browser link in the lobby and both addresses on Local server are fields with Copy, in place of the Copy buttons.
 
+- **Esc for Finish early** on Record (Jakub, 22 Dec: "Probably should add a shortcut to that (escape or something)"). It
+  opens the "Finish early?" question. While a take records or plays, Esc still only stops it.
+- On Record the microphone and its level are in the Take start row, so every shortcut fits in the bar below.
+
 ## Same place, other words
 
 Not drawn one by one, they take the place of a text that is: "Joining…" on Join party; the steps "Reading the sound…",
