@@ -26,6 +26,16 @@ export function moveToItem(script: Script, l: Line, moveTo: (l: Line, to: Charac
   };
 }
 
+/** A character's merge: with several ticked, only Merge selected (Jakub, 21 Dec 03:40), else into each other one. */
+export function mergeItem(script: Script, c: Character, ticked: number, selected: (() => void) | undefined, into: (from: Character, into: Character) => void): MenuItem[] {
+  if (ticked >= 2 && selected) return [{ label: `Merge selected (${ticked})`, icon: "merge", onSelect: selected }];
+  if (script.characters.length < 2) return [];
+  return [{
+    label: "Merge into", icon: "merge",
+    items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users", swatch: o.colour, onSelect: () => into(c, o) })),
+  }];
+}
+
 interface TimelineActions {
   seek: (ms: number) => void;
   /** Picks a line; `stay` keeps the playhead where it is (a right-click, B25). */
@@ -283,13 +293,7 @@ export function Timeline({ script, lengthMs, timeMs, selected, ticked = [], wave
       x: at?.x ?? r.left, y: at?.y ?? r.bottom + 4, label: `Actions for ${c.name}`, items: [
         { label: "Rename", icon: "rename", onSelect: () => act.renameCharacter(c) },
         { label: "Change colour", icon: "palette", onSelect: () => act.pickColour(c) },
-        // With several ticked, only Merge selected (Jakub, 21 Dec 03:40).
-        ...(tickedCharacters.length >= 2 && act.mergeSelectedCharacters
-          ? [{ label: `Merge selected (${tickedCharacters.length})`, icon: "merge" as const, onSelect: act.mergeSelectedCharacters }]
-          : script.characters.length > 1 ? [{
-          label: "Merge into", icon: "merge" as const,
-          items: script.characters.filter((o) => o.id !== c.id).map((o) => ({ label: o.name, icon: "users" as const, swatch: o.colour, onSelect: () => act.mergeCharacter(c, o) })),
-        }] : []),
+        ...mergeItem(script, c, tickedCharacters.length, act.mergeSelectedCharacters, act.mergeCharacter),
       ],
     });
   };

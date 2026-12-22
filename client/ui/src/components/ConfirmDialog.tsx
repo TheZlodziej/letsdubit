@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { useEscape } from "./useEscape";
 
 /**
  * Asks before something that can't be undone. Escape or Cancel keeps things as they are; with `onCancel`,
@@ -8,12 +9,8 @@ export function ConfirmDialog({ title, children, yes, no, onYes, onNo, onCancel,
   title: string; wide?: boolean; children: ReactNode; yes: string; no: string; onYes: () => void; onNo: () => void; onCancel?: () => void;
 }) {
   const keep = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    keep.current?.focus();
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") (onCancel ?? onNo)(); };
-    addEventListener("keydown", key);
-    return () => removeEventListener("keydown", key);
-  }, [onNo, onCancel]);
+  useEffect(() => keep.current?.focus(), []);
+  useEscape(onCancel ?? onNo);
   return (
     <div className="overlay">
       <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-h" aria-describedby="confirm-p" className={wide ? "dialog dialog-wide" : "dialog"}>

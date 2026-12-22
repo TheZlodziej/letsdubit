@@ -1,11 +1,12 @@
 //! The original voices as takes (DUB-56): where each character really speaks, each line's own voice kept in the
 //! project, and which of two voices split out of an overlap is whose. The model work is `ports::Separator`.
 
+use crate::clip::{first_ms, joined};
 use crate::id::Id;
 use crate::ports::{Media, ProjectStore, Separator, Speakers};
 use crate::script::{Line, Script};
 use crate::detect::LINE_PAD_MS;
-use crate::wav::{encode_mono16, encode_pcm16, pcm16, read_mono16};
+use crate::wav::{encode_mono16, mixed_down, read_mono16, read_pcm16, write_pcm16};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -105,9 +106,7 @@ pub const RECLAIM_BAND: (f32, f32) = (300.0, 3_400.0);
 /// voices are made again when anything moved. Returns whether it did.
 pub fn reclaim(store: &impl ProjectStore, media: &impl Media, id: &str, script: &Script, speech: &Speech) -> io::Result<bool> {
     let (vpath, bpath) = (store.cache_path(id, VOICES_FILE), store.cache_path(id, BACKGROUND_FILE));
-    let (Ok(mut voices_file), Ok(background_file)) = (std::fs::read(&vpath), std::fs::read(&bpath)) else { return Ok(false) };
-    let (Ok((mut voices, rate)), Ok((mut background, brate))) = (pcm16(&voices_file), pcm16(&background_file)) else { return Ok(false) };
-    voices_file.clear();
+    let (Ok((mut voices, rate)), Ok((mut background, brate))) = (read_pcm16(&vpath), read_pcm16(&bpath)) else { return Ok(false) };
     if brate != rate || background.len() != voices.len() {
         return Ok(false);
     }
@@ -138,9 +137,8 @@ pub fn reclaim(store: &impl ProjectStore, media: &impl Media, id: &str, script: 
         }
     }
     if moved {
-        let write = |path: &Path, ch: &[Vec<f32>]| std::fs::write(path, encode_pcm16(&ch.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate));
-        write(&vpath.with_extension("part.wav"), &voices)?;
-        write(&bpath.with_extension("part.wav"), &background)?;
+        write_pcm16(&vpath.with_extension("part.wav"), &voices, rate)?;
+        write_pcm16(&bpath.with_extension("part.wav"), &background, rate)?;
         std::fs::rename(vpath.with_extension("part.wav"), &vpath)?;
         std::fs::rename(bpath.with_extension("part.wav"), &bpath)?;
         media.speech_of(&vpath, &store.cache_path(id, VOICES16_FILE))?;
@@ -281,7 +279,11 @@ fn loud(samples: &[f32]) -> f32 {
 
 /// What each line's take should be made from: its id, speech span and character, in the script's order.
 fn wanted(script: &Script, speech: &Speech) -> Vec<(Id, u64, u64, Option<Id>)> {
-    script.lines.iter().map(|l| (l.id, span(l, speech).0, span(l, speech).1, l.character)).collect()
+    let of = |l: &Line| {
+        let (from, to) = span(l, speech);
+        (l.id, from, to, l.character)
+    };
+    script.lines.iter().map(of).collect()
 }
 
 fn take_file(store: &impl ProjectStore, id: &str, n: usize) -> PathBuf {
@@ -291,11 +293,8 @@ fn take_file(store: &impl ProjectStore, id: &str, n: usize) -> PathBuf {
 /// An original take's loudness, `project::WAVEFORM_PER_SECOND` bytes a second, its channels mixed down (DUB-57:
 /// each line's own voice drawn in the editor).
 pub fn wave(take: &OriginalTake) -> io::Result<Vec<u8>> {
-    let (channels, rate) = pcm16(&std::fs::read(&take.file)?)?;
-    let frames = channels.iter().map(|c| c.len()).min().unwrap_or(0);
-    let n = channels.len().max(1) as f32;
-    let mixed: Vec<f32> = (0..frames).map(|i| channels.iter().map(|c| c[i]).sum::<f32>() / n).collect();
-    Ok(crate::wav::peaks(&mixed, rate, crate::project::WAVEFORM_PER_SECOND))
+    let (channels, rate) = read_pcm16(&take.file)?;
+    Ok(crate::wav::peaks(&mixed_down(&channels), rate, crate::project::WAVEFORM_PER_SECOND))
 }
 
 /// The original takes the project holds, in the order they were made (`TAKES_DIR/index.txt`: one line per take,
@@ -317,12 +316,9 @@ pub fn takes(store: &impl ProjectStore, id: &str) -> Vec<OriginalTake> {
 pub fn loudness(store: &impl ProjectStore, id: &str, script: &Script, line: Id) -> Option<f32> {
     let l = script.lines.iter().find(|l| l.id == line)?;
     if let Some(t) = takes(store, id).into_iter().find(|t| t.line == line)
-        && let Ok((channels, rate)) = std::fs::read(&t.file).and_then(|b| pcm16(&b))
+        && let Ok((channels, rate)) = read_pcm16(&t.file)
     {
-        let frames = channels.iter().map(|c| c.len()).min().unwrap_or(0);
-        let n = channels.len().max(1) as f32;
-        let mixed: Vec<f32> = (0..frames).map(|i| channels.iter().map(|c| c[i]).sum::<f32>() / n).collect();
-        return crate::level::speech(&mixed, rate);
+        return crate::level::speech(&mixed_down(&channels), rate);
     }
     let (from, to) = span(l, &load(store, id));
     let (sound, rate) = crate::wav::read_mono16_span(&store.cache_path(id, SOUND16_FILE), from, to).ok()?;
@@ -425,7 +421,7 @@ pub fn make_takes(
             }
         }
     }
-    let (voices, rate) = pcm16(&std::fs::read(store.cache_path(id, VOICES_FILE))?)?;
+    let (voices, rate) = read_pcm16(&store.cache_path(id, VOICES_FILE))?;
     let voices16 = store.cache_path(id, VOICES16_FILE);
     let (small, small_rate) = read_mono16(&voices16)?;
     let frames = voices[0].len();
@@ -458,12 +454,7 @@ pub fn make_takes(
             for character in [first, second] {
                 if !prints.iter().any(|p| p.0 == character) {
                     let mut spans = alone(script, speech, &character);
-                    let mut left = PRINT_MS;
-                    spans.retain_mut(|s| {
-                        s.1 = s.1.min(s.0 + left);
-                        left -= s.1 - s.0;
-                        s.1 > s.0
-                    });
+                    first_ms(&mut spans, PRINT_MS);
                     // Too little said alone gives no print: that character is then picked by the other's.
                     let print = if spans.is_empty() { None } else { speakers.print(&voices16, &spans).ok() };
                     prints.push((character, print));
@@ -515,7 +506,7 @@ pub fn make_takes(
                     for (k, small_file) in [&a, &b].into_iter().enumerate() {
                         let big = file(if k == 0 { "-a.big" } else { "-b.big" });
                         media.sound(small_file, &big)?;
-                        let (mut channels, big_rate) = pcm16(&std::fs::read(&big)?)?;
+                        let (mut channels, big_rate) = read_pcm16(&big)?;
                         let _ = std::fs::remove_file(&big);
                         if big_rate != rate {
                             return Err(io::Error::new(io::ErrorKind::InvalidData, "the split voices aren't at the sound's rate"));
@@ -551,7 +542,7 @@ pub fn make_takes(
         }
     }
     for (n, channels) in made.iter().enumerate() {
-        std::fs::write(take_file(store, id, n), encode_pcm16(&channels.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))?;
+        write_pcm16(&take_file(store, id, n), channels, rate)?;
     }
     std::fs::write(dir.join(UNSURE_FILE), unsure)?;
     // The index last: without it the takes don't count as made.
@@ -572,7 +563,7 @@ pub fn bed(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(
 
 /// [`bed`], leaving a take that stays whole over its unsure overlaps when `cut_unsure` is false.
 fn bed_with(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(&Id) -> bool, cut_unsure: bool, out: &Path) -> io::Result<()> {
-    let (voices, rate) = pcm16(&std::fs::read(store.cache_path(id, VOICES_FILE))?)?;
+    let (voices, rate) = read_pcm16(&store.cache_path(id, VOICES_FILE))?;
     let frames = voices[0].len();
     let at = |ms: u64| ((ms * rate as u64 / 1000) as usize).min(frames);
     let fade = (FADE_MS * rate as u64 / 1000) as usize;
@@ -609,7 +600,7 @@ fn bed_with(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn
         // export, 21 Dec: "That's not how it happened", said inside a long dubbed line, was missing).
         let len = at(t.to_ms) - at(t.from_ms);
         let shared = if shared.iter().map(|(a, b)| b.min(&len).saturating_sub(*a)).sum::<usize>() * 2 > len { Vec::new() } else { shared };
-        let (take, take_rate) = pcm16(&std::fs::read(&t.file)?)?;
+        let (take, take_rate) = read_pcm16(&t.file)?;
         if take_rate != rate {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "an original take isn't at the sound's rate"));
         }
@@ -622,7 +613,7 @@ fn bed_with(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn
             }
         }
     }
-    std::fs::write(out, encode_pcm16(&mixed.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))
+    write_pcm16(out, &mixed, rate)
 }
 
 /// How far the voice range of the music is turned down under a dubbed line (Jakub, 21 Dec 00:24: the faint voice
@@ -692,22 +683,10 @@ pub fn duck_speech(sound: &mut [Vec<f32>], rate: u32, spans: &[(u64, u64)], band
 /// (dubbed or muted), so what the split left there of the original voice isn't heard (`SPEECH_BAND`,
 /// `SPEECH_DUCK_DB`). Elsewhere it's as it was.
 pub fn ducked_background(store: &impl ProjectStore, id: &str, script: &Script, stays: &dyn Fn(&Id) -> bool, out: &Path) -> io::Result<()> {
-    let (mut background, rate) = pcm16(&std::fs::read(store.cache_path(id, BACKGROUND_FILE))?)?;
+    let (mut background, rate) = read_pcm16(&store.cache_path(id, BACKGROUND_FILE))?;
     let spans: Vec<(u64, u64)> = script.lines.iter().filter(|l| !stays(&l.id)).map(|l| (l.start_ms, l.end_ms)).collect();
-    duck_speech(&mut background, rate, &merge(spans), SPEECH_BAND, SPEECH_DUCK_DB);
-    std::fs::write(out, encode_pcm16(&background.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))
-}
-
-fn merge(mut spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
-    spans.sort();
-    let mut out: Vec<(u64, u64)> = Vec::new();
-    for (a, b) in spans {
-        match out.last_mut() {
-            Some(last) if a <= last.1 => last.1 = last.1.max(b),
-            _ => out.push((a, b)),
-        }
-    }
-    out
+    duck_speech(&mut background, rate, &joined(spans), SPEECH_BAND, SPEECH_DUCK_DB);
+    write_pcm16(out, &background, rate)
 }
 
 /// The sound without one character's voice, written to `out`: the background and every other character's original
@@ -719,13 +698,13 @@ pub fn without(store: &impl ProjectStore, id: &str, script: &Script, character: 
     // The others stay whole where they talk over the character and weren't told apart: a trace of the character under
     // them is better than losing them (Jakub, 21 Dec 01:15; his Saul and Breaking Bad clips lost the man answering).
     bed_with(store, id, script, &|line| !theirs(line), false, &voices)?;
-    let made = pcm16(&std::fs::read(&voices)?);
+    let made = read_pcm16(&voices);
     let _ = std::fs::remove_file(&voices);
     let (mut mixed, rate) = made?;
-    let (mut background, background_rate) = pcm16(&std::fs::read(store.cache_path(id, BACKGROUND_FILE))?)?;
+    let (mut background, background_rate) = read_pcm16(&store.cache_path(id, BACKGROUND_FILE))?;
     // What the split left of their voice in the music isn't heard either.
     let spans = script.lines.iter().filter(|l| theirs(&l.id)).map(|l| (l.start_ms, l.end_ms)).collect();
-    duck_speech(&mut background, background_rate, &merge(spans), SPEECH_BAND, RECORD_DUCK_DB);
+    duck_speech(&mut background, background_rate, &joined(spans), SPEECH_BAND, RECORD_DUCK_DB);
     if background_rate != rate {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "the background isn't at the voices' rate"));
     }
@@ -735,12 +714,13 @@ pub fn without(store: &impl ProjectStore, id: &str, script: &Script, character: 
             *x += b;
         }
     }
-    std::fs::write(out, encode_pcm16(&mixed.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate))
+    write_pcm16(out, &mixed, rate)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wav::encode_pcm16;
     use crate::id::ids::named;
 
     fn tone(hz: f32, rate: u32, secs: f32) -> Vec<f32> {

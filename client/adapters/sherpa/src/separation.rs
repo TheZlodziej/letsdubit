@@ -3,7 +3,7 @@
 
 use crate::ort::Session;
 use letsdubit_core::ports::Separator;
-use letsdubit_core::wav::{encode_mono16, encode_pcm16, pcm16, read_mono16};
+use letsdubit_core::wav::{encode_mono16, read_mono16, read_pcm16, write_pcm16};
 use std::ffi::{c_char, c_void, CString};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -118,7 +118,7 @@ fn join(mix: &[f32], mut window: impl FnMut(&mut [f32]) -> io::Result<Vec<f32>>)
 
 impl Separator for Separation {
     fn voices(&self, sound: &Path, voices: &Path, background: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
-        let (mut channels, rate) = pcm16(&std::fs::read(sound)?)?;
+        let (mut channels, rate) = read_pcm16(sound)?;
         if channels.len() == 1 {
             channels.push(channels[0].clone());
         }
@@ -160,9 +160,8 @@ impl Separator for Separation {
         };
         // The first stem is the voices, the second the rest.
         let [(v, v_rate), (b, b_rate)] = <[_; 2]>::try_from(stems).map_err(|_| io::Error::other("the voice split model didn't give two sounds"))?;
-        let write = |to: &Path, channels: &[Vec<f32>], rate: i32| std::fs::write(to, encode_pcm16(&channels.iter().map(Vec::as_slice).collect::<Vec<_>>(), rate as u32));
-        write(voices, &v, v_rate)?;
-        write(background, &b, b_rate)?;
+        write_pcm16(voices, &v, v_rate as u32)?;
+        write_pcm16(background, &b, b_rate as u32)?;
         progress(100);
         Ok(())
     }

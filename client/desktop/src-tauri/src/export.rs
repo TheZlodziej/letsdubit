@@ -107,7 +107,7 @@ struct Job {
 /// `muted`: the characters left out; `None` takes the ones saved with the project.
 fn job(state: &AppState, id: &str, muted: Option<&[Id]>) -> Result<Job, String> {
     let store = state.store();
-    let project = store.list().map_err(|e| e.to_string())?.into_iter().find(|p| p.id == id).ok_or("The project is gone")?;
+    let project = store.get(id).map_err(|e| e.to_string())?.ok_or("The project is gone")?;
     let script = store.load_script(id).map_err(|e| e.to_string())?;
     let takes = store.load_takes(id).map_err(|e| e.to_string())?;
     let host = state.profiles_name();
@@ -222,11 +222,10 @@ pub fn queue_voices(app: AppHandle, store: ProjectFolder, models: PathBuf, id: S
         if let Ok(script) = store.load_script(&id) {
             // Export makes them if this fails.
             // An open editor covers the screen with this (Jakub, 20 Dec 22:36), until `voices`, sent either way.
-            let mut last = None;
+            let mut new = letsdubit_core::work::news();
             let _ = prepare(&store, &models, &id, &script, &mut |stage, n| {
                 let step = step_of(stage);
-                if last != Some((step, n)) {
-                    last = Some((step, n));
+                if new((step, n)) {
                     let _ = app.emit("voices-progress", (&id, step, n));
                 }
             });
@@ -397,15 +396,11 @@ struct Videos {
 
 /// One that can't be read is an error, so it's never saved over.
 fn read_videos(data: &Path) -> std::io::Result<Vec<Video>> {
-    match std::fs::read(videos_file(data)) {
-        Ok(text) => Ok(VIDEOS.read::<Videos>(&text)?.videos),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
-        Err(e) => Err(e),
-    }
+    Ok(VIDEOS.load::<Videos>(&videos_file(data))?.map(|v| v.videos).unwrap_or_default())
 }
 
 fn write_videos(data: &Path, videos: Vec<Video>) -> std::io::Result<()> {
-    std::fs::write(videos_file(data), VIDEOS.write(&Videos { videos })?)
+    VIDEOS.save(&videos_file(data), &Videos { videos })
 }
 
 /// Adds an export to the list.

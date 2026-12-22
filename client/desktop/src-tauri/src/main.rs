@@ -43,6 +43,7 @@ use letsdubit_sherpa::Diarization;
 use letsdubit_whisper::Whisper;
 use letsdubit_yt_dlp::YtDlp;
 use letsdubit_core::ports::VideoSource;
+use letsdubit_core::work::news;
 use letsdubit_core::youtube::{check_part, parse_link, PartError};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -263,7 +264,7 @@ fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>, project: Opti
     // Players see the project by name (DUB-36).
     let name = project
         .as_deref()
-        .and_then(|id| list_projects(&state.store(), &[]).ok()?.into_iter().find(|p| p.id == id).map(|p| p.name))
+        .and_then(|id| state.store().get(id).ok()?.map(|p| p.name))
         .unwrap_or_default();
     let was = std::mem::replace(&mut *state.party_project.lock().unwrap(), project.clone());
     state.host.act(move |s| {
@@ -355,20 +356,43 @@ fn player_clips(state: State<AppState>) -> Vec<serde_json::Value> {
 /// floats, little-endian); the headers say which line, where it starts and the rate.
 #[tauri::command]
 fn player_send_take(state: State<AppState>, request: tauri::ipc::Request) -> Result<(), String> {
-    let header = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).map(str::to_string).ok_or(format!("Couldn't send the take: no {k}"));
-    let line = header("line")?;
-    let start_ms: u64 = header("start-ms")?.parse().map_err(|_| "Couldn't send the take: bad start".to_string())?;
-    let rate: u32 = header("rate")?.parse().map_err(|_| "Couldn't send the take: bad rate".to_string())?;
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Couldn't send the take: no sound".into()) };
-    let samples: Vec<f32> = bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
-    let wav = letsdubit_core::wav::encode_mono16(&samples, rate);
-    // How many takes the line took (DUB-36).
-    let tries: u32 = header("tries")?.parse().map_err(|_| "Couldn't send the take: bad tries".to_string())?;
-    let line = id_from(&line)?;
-    // Normalize loudness (DUB-64).
-    let normalize: bool = header("normalize")?.parse().map_err(|_| "Couldn't send the take: bad normalize".to_string())?;
-    state.player.act(move |s| s.send_take(line, start_ms, wav, tries, normalize));
+    let send = || {
+        let t = Recording::read(&request)?;
+        // How many takes the line took (DUB-36).
+        Ok((header(&request, "tries")?, t))
+    };
+    let (tries, t) = send().map_err(|e: String| format!("Couldn't send the take: {e}"))?;
+    let wav = letsdubit_core::wav::encode_mono16(&t.samples, t.rate);
+    state.player.act(move |s| s.send_take(t.line, t.start_ms, wav, tries, t.normalize));
     Ok(())
+}
+
+/// A recording sent from the screen: the samples (32-bit floats, little-endian) are the body, the rest the headers.
+struct Recording {
+    line: Id,
+    start_ms: u64,
+    rate: u32,
+    /// As loud as the voice it replaces (DUB-64).
+    normalize: bool,
+    samples: Vec<f32>,
+}
+
+impl Recording {
+    fn read(request: &tauri::ipc::Request) -> Result<Self, String> {
+        let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("no sound".into()) };
+        Ok(Self {
+            line: id_from(&header::<String>(request, "line")?)?,
+            start_ms: header(request, "start-ms")?,
+            rate: header(request, "rate")?,
+            normalize: header(request, "normalize")?,
+            samples: bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect(),
+        })
+    }
+}
+
+fn header<T: std::str::FromStr>(request: &tauri::ipc::Request, name: &str) -> Result<T, String> {
+    let text = request.headers().get(name).and_then(|v| v.to_str().ok()).ok_or(format!("no {name}"))?;
+    text.parse().map_err(|_| format!("bad {name}"))
 }
 
 /// A clip starts this long before its line and ends this long after it (DUB-10).
@@ -739,6 +763,12 @@ fn takes_clear(state: State<AppState>, project: String) -> Result<(), String> {
     letsdubit_core::take::start_over(&state.store(), &project).map_err(|e| format!("Couldn't start over: {e}"))
 }
 
+/// One change to a project's takes, while nothing else changes them.
+fn change_takes(store: &ProjectFolder, project: &str, change: impl FnOnce(&Script) -> Result<Vec<letsdubit_core::take::LineTake>, TakeError>) -> TakesResult {
+    let _takes = takes_lock();
+    takes_answer(script_of(store, project).and_then(|s| change(&s)))
+}
+
 /// Every line of the project with its take, in time order (DUB-11).
 #[tauri::command]
 fn takes_list(state: State<AppState>, project: String) -> TakesResult {
@@ -750,64 +780,54 @@ fn takes_list(state: State<AppState>, project: String) -> TakesResult {
 /// the headers say which project and line, where in the video it began and its rate.
 #[tauri::command]
 fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResult {
-    let header = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).map(str::to_string).ok_or(format!("Couldn't save the take: no {k}"));
-    let (project, line) = (header("project")?, id_from(&header("line")?)?);
-    let start_ms: u64 = header("start-ms")?.parse().map_err(|_| "Couldn't save the take: bad start".to_string())?;
-    let rate: u32 = header("rate")?.parse().map_err(|_| "Couldn't save the take: bad rate".to_string())?;
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Couldn't save the take: no sound".into()) };
-    let samples: Vec<f32> = bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    let read = || Ok((header::<String>(&request, "project")?, Recording::read(&request)?));
+    let (project, t) = read().map_err(|e: String| format!("Couldn't save the take: {e}"))?;
     let store = state.store();
-    let _takes = takes_lock();
-    // The host's own takes count for the stats at the end (DUB-36).
-    if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
-        state.host.act(move |s| s.tried(line));
-    }
-    // As loud as the voice it replaces, with Normalize loudness on (DUB-64).
-    let normalize: bool = header("normalize")?.parse().map_err(|_| "Couldn't save the take: bad normalize".to_string())?;
-    takes_answer(script_of(&store, &project).and_then(|s| {
-        let level = letsdubit_core::original::loudness(&store, &project, &s, line);
-        save_take(&store, &project, &s, line, start_ms, &samples, rate, level, normalize)
-    }))
+    change_takes(&store, &project, |s| {
+        // The host's own takes count for the stats at the end (DUB-36).
+        if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
+            state.host.act(move |h| h.tried(t.line));
+        }
+        let level = letsdubit_core::original::loudness(&store, &project, s, t.line);
+        save_take(&store, &project, s, t.line, t.start_ms, &t.samples, t.rate, level, t.normalize)
+    })
 }
 
 /// Normalize loudness turned on or off for the line's take (DUB-64).
 #[tauri::command]
 fn take_normalize(state: State<AppState>, project: String, line: String, on: bool) -> TakesResult {
-    let store = state.store();
-    let line = id_from(&line)?;
-    takes_answer(script_of(&store, &project).and_then(|s| {
-        let level = letsdubit_core::original::loudness(&store, &project, &s, line);
-        normalize_take(&store, &project, &s, line, on, level)
-    }))
+    set_normalize(&state.store(), &project, id_from(&line)?, on)
+}
+
+fn set_normalize(store: &ProjectFolder, project: &str, line: Id, on: bool) -> TakesResult {
+    change_takes(store, project, |s| {
+        let level = letsdubit_core::original::loudness(store, project, s, line);
+        normalize_take(store, project, s, line, on, level)
+    })
 }
 
 #[tauri::command]
 fn take_keep(state: State<AppState>, project: String, line: String) -> TakesResult {
     let (store, line) = (state.store(), id_from(&line)?);
-    let answer = {
-        let _takes = takes_lock();
-        script_of(&store, &project).and_then(|s| keep_take(&store, &project, &s, line))
-    };
+    let answer = change_takes(&store, &project, |s| keep_take(&store, &project, s, line));
     // The host's own takes count in everyone's progress (DUB-12). Only this line is added: the kept lines read from
     // the folder here could miss a player's take the session keeps meanwhile, and would take it off Progress.
     if answer.is_ok() && state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
         state.host.act(move |s| s.kept(line, true));
     }
-    takes_answer(answer)
+    answer
 }
 
 #[tauri::command]
 fn take_move(state: State<AppState>, project: String, line: String, offset_ms: i64) -> TakesResult {
     let (store, line) = (state.store(), id_from(&line)?);
-    let _takes = takes_lock();
-    takes_answer(script_of(&store, &project).and_then(|s| move_take(&store, &project, &s, line, offset_ms)))
+    change_takes(&store, &project, |s| move_take(&store, &project, s, line, offset_ms))
 }
 
 #[tauri::command]
 fn take_later(state: State<AppState>, project: String, line: String, on: bool) -> TakesResult {
     let (store, line) = (state.store(), id_from(&line)?);
-    let _takes = takes_lock();
-    takes_answer(script_of(&store, &project).and_then(|s| leave_for_later(&store, &project, &s, line, on)))
+    change_takes(&store, &project, |s| leave_for_later(&store, &project, s, line, on))
 }
 
 /// The take's loudness, for its waveform (DUB-26).
@@ -830,9 +850,14 @@ fn take_path(state: State<AppState>, project: String, line: String) -> Result<St
     if path.exists() { Ok(path.display().to_string()) } else { Err("Record the line first".into()) }
 }
 
+const FFMPEG_MISSING: &str = "FFmpeg is missing. Install it, then try again.";
+const YT_DLP_MISSING: &str = "yt-dlp is missing. Run `pnpm sidecars`, or install yt-dlp, then try again.";
+
 /// Makes the playback copy, then finds the characters and lines, on its own
-/// thread, sending `project` events.
-fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mutex<Vec<String>>>, stopping: Arc<Mutex<Vec<String>>>, data: PathBuf, p: Project, hints: Hints) {
+/// thread, sending `project` events. The project's row until then.
+fn import_in_background(app: AppHandle, state: &AppState, p: Project, hints: Hints) -> ProjectDto {
+    let first = ProjectDto::new(&p, Some(0));
+    let (store, importing, stopping, data) = (state.store(), state.importing.clone(), state.stopping.clone(), state.data.clone());
     importing.lock().unwrap().push(p.id.clone());
     stopping.lock().unwrap().retain(|id| *id != p.id);
     let models = data.join("models");
@@ -844,10 +869,9 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
         // A project from a link downloads its part first.
         let p = if needs_download(&p) {
             let downloading = Project { state: ProjectState::Downloading, ..p.clone() };
-            let mut last = None;
+            let mut new = news();
             let got = download_link(&store, &yt_dlp(&data), &SystemClock, p.clone(), &mut |n| {
-                if last != Some(n) {
-                    last = Some(n);
+                if new(n) {
                     let _ = app.emit("project", ProjectDto::new(&downloading, Some(bar.percent(PrepStage::Download, n))));
                 }
                 go_on()
@@ -859,7 +883,7 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
                     let failed = Project { state: ProjectState::Unfinished, ..p };
                     let _ = app.emit("project", ProjectDto::new(&failed, None).with_error(Some(match e.kind() {
                         std::io::ErrorKind::Interrupted => "Stopped".to_string(),
-                        std::io::ErrorKind::NotFound => "yt-dlp is missing. Run `pnpm sidecars`, or install yt-dlp, then try again.".to_string(),
+                        std::io::ErrorKind::NotFound => YT_DLP_MISSING.to_string(),
                         _ => format!("Can't download it: {e}"),
                     })));
                     return;
@@ -869,10 +893,9 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
             p
         };
         let row = p.clone();
-        let mut last = None;
+        let mut new = news();
         let done = finish_import(&store, &ffmpeg(), &SystemClock, p, &mut |n| {
-            if last != Some(n) {
-                last = Some(n);
+            if new(n) {
                 let _ = app.emit("project", ProjectDto::new(&row, Some(bar.percent(PrepStage::Copy, n))));
             }
             go_on()
@@ -881,12 +904,11 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
         let p = match done {
             Ok(p) if p.state == ProjectState::Ready => {
                 let finding = Project { state: ProjectState::Finding, ..p.clone() };
-                let mut last = None;
+                let mut new = news();
                 let stt = Whisper::new(whisper_model(&models));
                 let voices = Diarization::new(segmentation_model(&models), voice_model(&models));
                 let found = find_and_save(&store, &ffmpeg(), &stt, &voices, &SystemClock, &mut OsRandom, &models, p.clone(), &hints, &mut |step, n| {
-                    if last != Some((step, n)) {
-                        last = Some((step, n));
+                    if new((step, n)) {
                         let _ = app.emit("project", ProjectDto::new(&finding, Some(bar.percent(step.into(), n))).with_step(step_name(step)));
                     }
                     go_on()
@@ -896,15 +918,10 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
                         // The voices are split and saved in the project right away (Jakub, 20 Dec 17:36). Export
                         // does it if this fails, or once the voice split files are downloaded.
                         if !hints.skip && go_on() {
-                            let mut last = None;
+                            let mut new = news();
                             let _ = export::prepare_voices(&store, &models, &p.id, &mut |stage, n| {
-                                if last != Some((stage, n)) {
-                                    last = Some((stage, n));
-                                    let step = match stage {
-                                        letsdubit_core::original::Stage::Split => "split",
-                                        letsdubit_core::original::Stage::Takes => "takes",
-                                    };
-                                    let _ = app.emit("project", ProjectDto::new(&finding, Some(bar.percent(stage.into(), n))).with_step(step));
+                                if new((stage, n)) {
+                                    let _ = app.emit("project", ProjectDto::new(&finding, Some(bar.percent(stage.into(), n))).with_step(export::step_of(stage)));
                                 }
                             });
                         }
@@ -933,6 +950,15 @@ fn import_in_background(app: AppHandle, store: ProjectFolder, importing: Arc<Mut
         }
         let _ = app.emit("project", done);
     });
+    first
+}
+
+fn import_message(e: ImportError) -> String {
+    match e {
+        ImportError::MediaMissing => FFMPEG_MISSING.into(),
+        ImportError::Name(e) => name_message(e).into(),
+        ImportError::Io(e) => format!("Can't create the project: {e}"),
+    }
 }
 
 fn detect_message(e: DetectError) -> String {
@@ -954,15 +980,8 @@ fn project_create(app: AppHandle, state: State<AppState>, path: String, name: Op
     let store = state.store();
     // The part to keep; the end is checked against the video once it's copied in.
     let part = (from_ms.is_some() || to_ms.is_some()).then(|| (from_ms.unwrap_or(0), to_ms.unwrap_or(u64::MAX)));
-    let p = match start_import_part(&store, &ffmpeg(), &SystemClock, &mut OsRandom, std::path::Path::new(&path), name.as_deref(), part) {
-        Ok(p) => p,
-        Err(ImportError::MediaMissing) => return Err("FFmpeg is missing. Install it, then try again.".into()),
-        Err(ImportError::Name(e)) => return Err(name_message(e).into()),
-        Err(ImportError::Io(e)) => return Err(format!("Can't create the project: {e}")),
-    };
-    let row = ProjectDto::new(&p, Some(0));
-    import_in_background(app, store, state.importing.clone(), state.stopping.clone(), state.data.clone(), p, Hints { characters, language, skip });
-    Ok(row)
+    let p = start_import_part(&store, &ffmpeg(), &SystemClock, &mut OsRandom, std::path::Path::new(&path), name.as_deref(), part).map_err(import_message)?;
+    Ok(import_in_background(app, &state, p, Hints { characters, language, skip }))
 }
 
 #[derive(serde::Serialize)]
@@ -988,7 +1007,7 @@ async fn link_look(state: State<'_, AppState>, text: String) -> Result<LinkDto, 
     let data = state.data.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let info = yt_dlp(&data).look(&url).map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => "yt-dlp is missing. Run `pnpm sidecars`, or install yt-dlp, then try again.".to_string(),
+            std::io::ErrorKind::NotFound => YT_DLP_MISSING.to_string(),
             _ => format!("Can't open that video: {e}"),
         })?;
         Ok(LinkDto { url, title: info.title, length_ms: info.length_ms, picture_url: info.picture, heights: info.heights })
@@ -1013,15 +1032,8 @@ fn project_create_link(app: AppHandle, state: State<AppState>, url: String, leng
         PartError::TooShort => "To must be at least 1 second after From",
     })?;
     let store = state.store();
-    let p = match start_link_import(&store, &ffmpeg(), &SystemClock, &mut OsRandom, Link { url, from_ms, to_ms, max_height }, &name) {
-        Ok(p) => p,
-        Err(ImportError::MediaMissing) => return Err("FFmpeg is missing. Install it, then try again.".into()),
-        Err(ImportError::Name(e)) => return Err(name_message(e).into()),
-        Err(ImportError::Io(e)) => return Err(format!("Can't create the project: {e}")),
-    };
-    let row = ProjectDto::new(&p, Some(0));
-    import_in_background(app, store, state.importing.clone(), state.stopping.clone(), state.data.clone(), p, Hints { characters, language, skip });
-    Ok(row)
+    let p = start_link_import(&store, &ffmpeg(), &SystemClock, &mut OsRandom, Link { url, from_ms, to_ms, max_height }, &name).map_err(import_message)?;
+    Ok(import_in_background(app, &state, p, Hints { characters, language, skip }))
 }
 
 /// Makes the playback copy again from `parts` of the whole video ([from, to] ms) and moves the
@@ -1032,7 +1044,7 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
         return Err("The playback copy is already being made".into());
     }
     let store = state.store();
-    let p = store.list().map_err(|e| format!("Can't read the project: {e}"))?.into_iter().find(|p| p.id == id).ok_or("That project is gone")?;
+    let p = store.get(&id).map_err(|e| format!("Can't read the project: {e}"))?.ok_or("That project is gone")?;
     let copying = Project { state: ProjectState::Copying, ..p.clone() };
     state.importing.lock().unwrap().push(id.clone());
     let (importing, stopping) = (state.importing.clone(), state.stopping.clone());
@@ -1041,12 +1053,11 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
     let parts: Vec<(u64, u64)> = parts.into_iter().map(|[a, b]| (a, b)).collect();
     let row = ProjectDto::new(&copying, Some(0));
     std::thread::spawn(move || {
-        let mut last = None;
+        let mut new = news();
         // Not while the old sound's voices are being saved: they'd outlive the cut.
         let busy = export::voices_busy();
         let done = recut(&store, &ffmpeg(), &SystemClock, &id, &parts, &mut |n| {
-            if last != Some(n) {
-                last = Some(n);
+            if new(n) {
                 let _ = app.emit("project", ProjectDto::new(&copying, Some(n)));
             }
             !stopping.lock().unwrap().contains(&id)
@@ -1085,7 +1096,7 @@ fn project_retry(app: AppHandle, state: State<AppState>, id: String) -> Result<P
     let running = state.importing.lock().unwrap().clone();
     let p = match retry_import(&store, &ffmpeg(), &running, &id) {
         Ok(p) => p,
-        Err(RetryError::MediaMissing) => return Err("FFmpeg is missing. Install it, then try again.".into()),
+        Err(RetryError::MediaMissing) => return Err(FFMPEG_MISSING.into()),
         Err(RetryError::Running) => return Err("The playback copy is already being made".into()),
         Err(RetryError::Gone) => return Err("That project is gone".into()),
         Err(RetryError::Io(e)) => return Err(format!("Can't read the project: {e}")),
@@ -1093,9 +1104,7 @@ fn project_retry(app: AppHandle, state: State<AppState>, id: String) -> Result<P
     if !ready(&state.models()) {
         return Err("Download the speech model first".into());
     }
-    let row = ProjectDto::new(&p, Some(0));
-    import_in_background(app, store, state.importing.clone(), state.stopping.clone(), state.data.clone(), p, Hints::default());
-    Ok(row)
+    Ok(import_in_background(app, &state, p, Hints::default()))
 }
 
 /// Stops a project's download, copy or line finding; it ends up Unfinished, to try again or delete. A stopped cut
@@ -1486,6 +1495,15 @@ mod tests {
         drop(held);
         player.join().unwrap();
         assert_eq!(kept_lines(&store, "p"), vec![p]);
+
+        // Normalize loudness waits too (DUB-76): it used to save over a take a player had just sent.
+        let held = takes_lock();
+        let of_host = ProjectFolder::new(root.clone());
+        let host = std::thread::spawn(move || set_normalize(&of_host, "p", p, true).map(|_| ()).unwrap());
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(!host.is_finished(), "Normalize loudness waits for the player's take");
+        drop(held);
+        host.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
     }
 }

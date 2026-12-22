@@ -20,10 +20,7 @@ pub fn packed(name: &str) -> bool {
 /// The file name a project is exported as: its name with what Windows, macOS or Linux
 /// won't take in a file name left out, and `.dubit`.
 pub fn file_name(project: &str) -> String {
-    let clean: String = project.chars().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { ' ' } else { c }).collect();
-    let words = clean.split_whitespace().collect::<Vec<_>>().join(" ");
-    let stem = words.trim_end_matches(['.', ' ']);
-    format!("{}.{EXTENSION}", if stem.is_empty() { "Project" } else { stem })
+    format!("{}.{EXTENSION}", crate::export::file_name_or(project, "Project"))
 }
 
 #[derive(Debug)]
@@ -42,7 +39,7 @@ pub enum ProjectFileError {
 
 /// Writes project `id` to `to` as a project file. Only a ready project can be exported.
 pub fn export_project(store: &impl ProjectStore, files: &impl ProjectFiles, id: &str, to: &Path) -> Result<(), ProjectFileError> {
-    let p = store.list().map_err(ProjectFileError::Io)?.into_iter().find(|p| p.id == id).ok_or(ProjectFileError::Gone)?;
+    let p = store.get(id).map_err(ProjectFileError::Io)?.ok_or(ProjectFileError::Gone)?;
     if p.state != ProjectState::Ready {
         return Err(ProjectFileError::NotReady);
     }

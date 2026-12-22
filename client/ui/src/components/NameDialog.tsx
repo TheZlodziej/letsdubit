@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useEscape } from "./useEscape";
 
 /** Asks for a name. `save` rejects with a message to show (for example "Type a name"). */
 export function NameDialog({ title, label, value, yes, save, onClose }: {
@@ -8,12 +9,8 @@ export function NameDialog({ title, label, value, yes, save, onClose }: {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    field.current?.select();
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    addEventListener("keydown", key);
-    return () => removeEventListener("keydown", key);
-  }, [onClose]);
+  useEffect(() => field.current?.select(), []);
+  useEscape(onClose);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);

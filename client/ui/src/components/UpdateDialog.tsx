@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useEscape } from "./useEscape";
 import type { UpdateOffer, UpdatesPort } from "../ports";
 
 /**
@@ -10,12 +11,8 @@ export function UpdateDialog({ offer, updates, onClose }: { offer: UpdateOffer; 
   const [error, setError] = useState<string | null>(null);
   const go = useRef<HTMLButtonElement>(null);
   const busy = percent !== null && !error;
-  useEffect(() => {
-    go.current?.focus();
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !busy) onClose(); };
-    addEventListener("keydown", key);
-    return () => removeEventListener("keydown", key);
-  }, [busy, onClose]);
+  useEffect(() => go.current?.focus(), [busy]);
+  useEscape(busy ? null : onClose);
   // Every platform updates in the app; the release page is there for anyone who'd rather download it (Jakub, 19 Dec).
   const page = offer.page && <button type="button" className="path-link" title={offer.page} onClick={() => updates.openPage()}>release page</button>;
   const install = () => {

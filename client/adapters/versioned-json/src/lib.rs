@@ -8,6 +8,7 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::Value;
 use std::io;
+use std::path::Path;
 
 /// Turns a file of one version into the next one.
 pub type Step = fn(Value) -> Value;
@@ -41,10 +42,35 @@ impl Versions {
         serde_json::from_value(now).map_err(bad)
     }
 
+    /// [`read`](Self::read)s the file at `path`; `None` when there is none.
+    pub fn load<T: DeserializeOwned>(&self, path: &Path) -> io::Result<Option<T>> {
+        match std::fs::read(path) {
+            Ok(json) => self.read(&json).map(Some),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// [`write`](Self::write)s the file at `path`, whole ([`write_whole`]).
+    pub fn save<T: Serialize>(&self, path: &Path, data: &T) -> io::Result<()> {
+        write_whole(path, &self.write(data)?)
+    }
+
     /// The file's text, with the newest version.
     pub fn write<T: Serialize>(&self, data: &T) -> io::Result<Vec<u8>> {
         serde_json::to_vec_pretty(&Written { version: self.newest(), data }).map_err(io::Error::other)
     }
+}
+
+/// Writes the file beside its place and renames it there, so a crash never leaves half of one. Makes its folder.
+pub fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(tmp, path)
 }
 
 #[cfg(test)]
@@ -96,5 +122,17 @@ mod tests {
         assert_eq!(kind(r#"{"version":4,"full_name":"Rex","legs":4}"#), io::ErrorKind::Unsupported);
         assert_eq!(kind("{ nope"), io::ErrorKind::InvalidData);
         assert_eq!(kind(r#"{"version":3}"#), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn a_file_is_saved_whole_in_a_new_folder_and_loaded() {
+        let dir = std::env::temp_dir().join(format!("letsdubit-versions-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = dir.join("pets").join("rex.json");
+        assert_eq!(PETS.load::<Pet>(&file).unwrap(), None, "no file yet");
+        PETS.save(&file, &rex()).unwrap();
+        assert_eq!(PETS.load(&file).unwrap(), Some(rex()));
+        assert_eq!(std::fs::read_dir(dir.join("pets")).unwrap().count(), 1, "nothing left beside it");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

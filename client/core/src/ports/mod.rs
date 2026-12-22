@@ -95,6 +95,10 @@ pub trait TakeStore {
 /// Keeps projects, one folder each.
 pub trait ProjectStore {
     fn list(&self) -> io::Result<Vec<Project>>;
+    /// One project; `None` when it's gone.
+    fn get(&self, id: &str) -> io::Result<Option<Project>> {
+        Ok(self.list()?.into_iter().find(|p| p.id == id))
+    }
     fn save(&self, project: &Project) -> io::Result<()>;
     /// Deletes the project and every file in its folder.
     fn remove(&self, id: &str) -> io::Result<()>;

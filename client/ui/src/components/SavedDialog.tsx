@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useEscape } from "./useEscape";
 import type { Saved } from "../ports";
 
 /**
@@ -7,12 +8,8 @@ import type { Saved } from "../ports";
  */
 export function SavedDialog({ saved, onClose }: { saved: Saved & { tab: string }; onClose: () => void }) {
   const ok = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    ok.current?.focus();
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    addEventListener("keydown", key);
-    return () => removeEventListener("keydown", key);
-  }, [onClose]);
+  useEffect(() => ok.current?.focus(), []);
+  useEscape(onClose);
   return (
     <div className="overlay">
       <div role="dialog" aria-modal="true" aria-labelledby="saved-h" aria-describedby="saved-p" className="dialog">

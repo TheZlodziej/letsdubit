@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { PlayerView } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { Notices, errorItems } from "../../components/Notices";
-import { ConnectionStatus, playerConnection } from "../../components/ConnectionStatus";
+import { ConnectionStatus, connectionOf } from "../../components/ConnectionStatus";
 import { MicField } from "./MicPanel";
 import { NameField } from "../play/NameField";
 import { PersonRow } from "../lobby/LobbyScreen";
@@ -73,7 +73,7 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
               })}
         </main>
         <aside className="lobby-side" aria-label="Party">
-          <div className="phd"><span>Party</span>{view.code && <ConnectionStatus connection={playerConnection(view)} />}</div>
+          <div className="phd"><span>Party</span>{view.code && <ConnectionStatus connection={connectionOf(view)} />}</div>
           <div className="party-top">
             <div>
               <div className="lbl">{view.hostName ? `${view.hostName}’s party` : "Party"}</div>
