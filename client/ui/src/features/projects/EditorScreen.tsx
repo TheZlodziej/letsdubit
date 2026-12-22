@@ -18,10 +18,10 @@ import { andList } from "../../components/andList";
 import { createPlayhead, usePlayhead, type Playhead } from "../../components/playhead";
 import { modKey, redoKey, shortcut } from "../../components/keys";
 import { Splitter } from "../editor/Splitter";
-import { mergeItem, moveToItem, Timeline } from "../editor/Timeline";
+import { duplicateItem, mergeItem, moveToItem, Timeline, withTicked } from "../editor/Timeline";
 import {
   addCharacter, addLine, clock, mergeCharacters, mergeLines, mergeWithNext, removeLines, parseClock, removeCharacter, removeLine, renameCharacter, sameScript, setColour, setIn, setOut,
-  splitLine, updateLine, copyLines, pasteLines, type CopiedLine,
+  splitLine, updateLine, copyLines, duplicateLines, pasteLines, type CopiedLine,
 } from "../editor/script";
 
 /** Lines copied with Ctrl+C or Ctrl+X, kept while the app runs so they paste in another project too (DUB-53). */
@@ -344,12 +344,11 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     setRenaming(c.id);
   };
   // Move to (DUB-29): to someone else, or to a new character named straight away.
-  const moveTo = (l: Line, to: Character | null) => {
-    if (to) { edit(updateLine(script, l.id, { character: to.id })); setSelChar(to.id); return; }
-    const [s, c] = addCharacter(script);
-    edit(updateLine(s, l.id, { character: c.id }));
+  const moveTo = (ls: Line[], to: Character | null) => {
+    const [s, c] = to ? [script, to] : addCharacter(script);
+    edit(ls.reduce((x, l) => updateLine(x, l.id, { character: c.id }), s));
     setSelChar(c.id);
-    setRenaming(c.id);
+    if (!to) setRenaming(c.id);
   };
   const onRemoveCharacter = (id: string) => {
     if (script.lines.some((l) => l.character === id)) setAsking(id);
@@ -430,13 +429,27 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     setTicked([]);
     setStatus(n === 1 ? "Cut 1 line" : `Cut ${n} lines`);
   };
+  /** Lines just made: they become the selected ones. */
+  const added = ([s, ls]: [Script, Line[]], did: string) => {
+    edit(s);
+    setSelLine(ls[0].id);
+    setTicked(ls.length > 1 ? ls.map((l) => l.id) : []);
+    setStatus(ls.length === 1 ? `${did} 1 line` : `${did} ${ls.length} lines`);
+  };
   const paste = () => {
     const made = pasteLines(script, copied, playhead.ms, lengthMs);
     if (!made) return setStatus(copied.length ? "" : "Nothing to paste");
-    edit(made[0]);
-    setSelLine(made[1][0].id);
-    setTicked(made[1].length > 1 ? made[1].map((l) => l.id) : []);
-    setStatus(made[1].length === 1 ? "Pasted 1 line" : `Pasted ${made[1].length} lines`);
+    added(made, "Pasted");
+  };
+  const duplicate = (ids: string[]) => {
+    const made = duplicateLines(script, ids, lengthMs);
+    if (made) added(made, "Duplicated");
+  };
+  // The part picked on the timeline ticks its lines, only those the search shows (DUB-88).
+  const pickLines = (ids: string[]) => {
+    const seen = ids.filter((id) => shown.some(({ l }) => l.id === id));
+    if (seen.length) area.current = "lines";
+    setTicked((t) => (t.length === seen.length && t.every((id, i) => id === seen[i]) ? t : seen));
   };
   const pickColour = (c: Character) => {
     const input = document.getElementById(`colour-${c.id}`) as HTMLInputElement | null;
@@ -628,6 +641,10 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
             <button type="button" className="tb" disabled={!canSplit || ticked.length >= 2} onClick={() => split()} title="Split the line at the playhead"><Icon name="split" />Split</button>
             <button type="button" className="tb" disabled={ticked.length < 2 && (!line || at >= lines.length - 1)} onClick={() => mergeNext()}
               title={ticked.length >= 2 ? "Merge the ticked lines into one" : "Merge the line with the next one (tick lines to merge several)"}><Icon name="merge" />{ticked.length >= 2 ? `Merge ${ticked.length}` : "Merge"}</button>
+            {/* Only its icon, so the buttons still fit on one row at the panel's usual width (DUB-88). */}
+            <button type="button" className="tb" disabled={!chosen().length} onClick={() => duplicate(chosen())}
+              aria-label={ticked.length >= 2 ? `Duplicate ${ticked.length} lines` : "Duplicate line"}
+              title={ticked.length >= 2 ? `Duplicate ${ticked.length} lines` : "Duplicate line"}><Icon name="copy" /></button>
             <button type="button" className="tb" onClick={() => addAt(selChar ?? line?.character ?? null, playhead.ms)} disabled={lengthMs < 200 || ticked.length >= 2} aria-label="Add line"><Icon name="plus" />Add</button>
             <button type="button" className="tb" disabled={!line && ticked.length < 2} aria-label={ticked.length >= 2 ? `Remove ${ticked.length} lines` : "Remove line"}
               title={ticked.length >= 2 ? `Remove ${ticked.length} lines (Delete)` : "Remove line (Delete)"} onClick={() => remove()}><Icon name="trash" />{ticked.length >= 2 ? `Remove ${ticked.length}` : "Remove"}</button>
@@ -648,7 +665,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
                   title={fate === null ? "In a part marked to delete: removed when you save" : fate ? `Shortened to ${clock(fate[0])}–${clock(fate[1])} when you save (it crosses a deleted part)` : undefined}
                   onClick={(e) => { area.current = "lines"; if (e.ctrlKey || e.metaKey) tick(l); else if (e.shiftKey) tickTo(l); else pick(l); }}
                   onContextMenu={(e) => { e.preventDefault(); pick(l, true); setMenu({ x: e.clientX, y: e.clientY, label: "Line actions", items: [
-                    moveToItem(script, l, moveTo),
+                    moveToItem(script, withTicked(script, l, ticked), moveTo),
+                    duplicateItem(withTicked(script, l, ticked), (ls) => duplicate(ls.map((x) => x.id))),
                     // Merge with next line only with one line (or none) ticked (Jakub, 17 Dec 15:04).
                     ticked.length >= 2
                       ? { label: "Merge selected", icon: "merge" as const, onSelect: mergeTicked }
@@ -721,7 +739,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
           pickColour,
           mergeCharacter: (from, into) => { edit(mergeCharacters(script, from.id, into.id)); setSelChar(into.id); },
           mergeSelectedCharacters: mergeTickedChars,
-          moveTo,
+          moveTo, duplicate: (ls) => duplicate(ls.map((l) => l.id)), pickLines,
         }} />
       </div>
       <StatusBar messages={error ? errors(error) : [

@@ -79,7 +79,7 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
                     ? <span className="party-code">{view.code}</span>
                     : <span className="party-address">{address}</span>}
                 </span>
-                {onLeave && !over && <button type="button" className="btn sq" aria-label="Leave party" title="Leave party" onClick={onLeave}><Icon name="leave" /></button>}
+                {onLeave && !over && <button type="button" className="btn sq del" aria-label="Leave party" title="Leave party" onClick={onLeave}><Icon name="leave" /></button>}
               </div>
             </div>
             {!over && <>

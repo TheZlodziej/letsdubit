@@ -678,6 +678,7 @@ pub async fn player_result_save(app: AppHandle, state: State<'_, AppState>) -> R
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("Couldn't save: {e}"))?;
+    state.player.act(|s| s.result_downloaded());
     Ok(SavedDto { path: v.folder, name: v.project, tab: "Library", already: false })
 }
 

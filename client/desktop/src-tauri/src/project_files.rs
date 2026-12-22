@@ -132,7 +132,9 @@ pub async fn host_project_offer(state: State<'_, AppState>, on: bool) -> Result<
 pub async fn player_project_save(state: State<'_, AppState>) -> Result<SavedDto, String> {
     let from = std::fs::read_dir(state.data.join("result").join("project")).ok().and_then(|d| d.flatten().map(|e| e.path()).find(|p| p.is_file())).ok_or("Nothing to save")?;
     let store = state.store();
-    tauri::async_runtime::spawn_blocking(move || into_projects(&store, &from)).await.map_err(|e| e.to_string())?
+    let saved = tauri::async_runtime::spawn_blocking(move || into_projects(&store, &from)).await.map_err(|e| e.to_string())??;
+    state.player.act(|s| s.project_downloaded());
+    Ok(saved)
 }
 
 fn into_projects(store: &ProjectFolder, from: &Path) -> Result<SavedDto, String> {

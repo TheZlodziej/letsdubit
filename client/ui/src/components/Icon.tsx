@@ -56,7 +56,7 @@ const paths = {
   warning: (<><path d="M12 4L2.8 20h18.4z" fill="currentColor" strokeWidth={3} /><path d="M12 9.5v4.5" fill="none" stroke="var(--bg)" strokeWidth={2.5} /><circle cx={12} cy={17.6} r={1.5} fill="var(--bg)" stroke="none" /></>),
   error: (<><path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z" fill="currentColor" strokeWidth={2} /><path d="M9 9l6 6M15 9l-6 6" fill="none" stroke="var(--bg)" strokeWidth={2.5} /></>),
   working: (<><circle cx={12} cy={12} r={8.5} strokeWidth={3} opacity={0.28} /><path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5" strokeWidth={3} /></>),
-  /** Try again, Retake, Record again. */
+  /** Try again, Retake. */
   retry: <path d="M20 4.5V10h-5.5M19.6 10A8 8 0 1 0 20 14" />,
   /** Use default: an arrow turning back. */
   default: <path d="M4 4.5V10h5.5M4.4 10A8 8 0 1 1 4 14" />,

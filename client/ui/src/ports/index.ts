@@ -154,11 +154,14 @@ export interface PlayerView {
   cancelled?: boolean;
   /** The dubbed video on its way: pieces in, of how many (DUB-14). */
   result?: { got: number; of: number } | null;
+  /** This player saved that dubbed video already; a new export can be saved again (DUB-89). */
+  downloaded?: boolean;
   /** The host's project, "" until one is picked; a new name the server refused (DUB-36). */
   project?: string;
   renameError?: NameError | null;
-  /** The project file the host lets players save (DUB-55): pieces in while it comes, saved once kept. */
-  projectFile?: { name: string; size: number; getting: { got: number; of: number } | null; saved: boolean } | null;
+  /** The project file the host lets players save (DUB-55): pieces in while it comes, saved once kept,
+   * downloaded once this player saved it (DUB-89). */
+  projectFile?: { name: string; size: number; getting: { got: number; of: number } | null; saved: boolean; downloaded?: boolean } | null;
 }
 
 /** The dubbed video and its subtitles, as the player has them (DUB-14); sizes in bytes. */
@@ -212,10 +215,12 @@ export interface MicDevice {
 
 export interface MicPort {
   /** Opens a mic (null: the default one) and reports its level, 0 to 1, until close. `peak` is the loudest sample
-   * since the last report, 0 to 1: what a take's waveform shows, so the live one matches it (Jakub, 20 Dec). */
+   * since the last report, 0 to 1: what a take's waveform shows, so the live one matches it (Jakub, 20 Dec).
+   * Another mic may be open: this one takes its place, and Hear yourself goes on if it was on. */
   open(deviceId: string | null, onLevel: (level: number, peak: number) => void): Promise<MicState>;
   /** The mics there are; labels only once allowed. */
   devices(): Promise<MicDevice[]>;
+  /** Turns the mic off, and Hear yourself with it. */
   close(): void;
   /** Test mic: records the open mic until stopRecording. */
   startRecording(): void;

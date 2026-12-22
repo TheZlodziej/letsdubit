@@ -5,9 +5,11 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# Downloader over HTTPS (ureq); archives are unpacked by the system's tar.
+# Downloader over HTTPS (ureq); archives are unpacked here (bzip2, tar), not by a program on the PC.
 [dependencies]
+bzip2 = "0.6"
 letsdubit-core = { path = "../../core" }
+tar = "0.4"
 ureq = "2"
 
 [lints]
