@@ -232,13 +232,13 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
           save={async (name) => { put(await projects.rename(renaming.id, name)); }} />
       )}
       {asking[0] && (
-        <ConfirmDialog kind="ask" title={`${asking[0].name} is already in Projects`} yes="Import again" no="Cancel"
+        <ConfirmDialog kind="ask" title={["", asking[0].name, " is already in Projects"]} yes="Import again" no="Cancel"
           onYes={() => answerAsking(true)} onNo={() => answerAsking(false)}>
           Importing it again adds another copy. The one in Projects stays as it is.
         </ConfirmDialog>
       )}
       {removing && (
-        <ConfirmDialog kind="delete" title={`Delete ${removing.name}?`} yes="Delete project" no="Cancel"
+        <ConfirmDialog kind="delete" title={["Delete ", removing.name, "?"]} yes="Delete project" no="Cancel"
           onYes={() => void remove(removing)} onNo={() => setRemoving(null)}>
           This deletes the project's folder with its copy of the video. The video you picked stays where it is.
         </ConfirmDialog>

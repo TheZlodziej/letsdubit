@@ -229,7 +229,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .dialog-wide{width:min(560px,calc(100vw - 32px))}
 .dialog-large{width:min(720px,calc(100vw - 32px))}
 .dialog-top{display:flex;align-items:center;gap:12px}
-.dialog-h{flex:1;min-width:0;font-size:16px;line-height:24px;font-weight:600;overflow-wrap:anywhere}
+.dialog-h{flex:1;min-width:0;display:flex;font-size:16px;line-height:24px;font-weight:600;white-space:pre}
 .dialog-p{overflow-wrap:anywhere;margin-top:12px;color:var(--text2);text-wrap:pretty}
 .dialog-p b{font-weight:500;color:var(--text)}
 .dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:24px}

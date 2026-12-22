@@ -136,6 +136,27 @@ describe("Record and narrow windows", () => {
   });
 });
 
+// Jakub, 22 Dec 18:50: "The title should be dotted if it doesnt fit (hover to see full)", in one line.
+describe("Dialog titles", () => {
+  const LONG = "Riverdale - ups and downs of highschool";
+  it("one line: only the name is cut, the words around it stay, and the whole title is on hover and read out", () => {
+    render(<Dialog kind="delete" title={["Delete ", LONG, "?"]} />);
+    const h = screen.getByRole("heading", { name: `Delete ${LONG}?` });
+    expect(h.title).toBe(`Delete ${LONG}?`);
+    expect(h.querySelector(".cut")!.textContent).toBe(LONG);
+    expect(screen.getByRole("dialog", { name: `Delete ${LONG}?` })).toBeTruthy();
+    expect(value(".dialog-h", "display")).toBe("flex");
+    expect(value(".dialog-h", "white-space")).toBe("pre");
+    expect(value(".cut", "text-overflow")).toBe("ellipsis");
+  });
+
+  it("every question about something with a name cuts the name, not the question", () => {
+    for (const file of ["projects/ProjectsView.tsx", "projects/EditorScreen.tsx", "home/LibraryViews.tsx"]) {
+      expect([file, readFileSync(resolve(src, "features", file), "utf8").match(/<ConfirmDialog[^>]*title=\{`[^`]*\.(name|project)\}[^`]+`\}/)]).toEqual([file, null]);
+    }
+  });
+});
+
 // "I'd like the inputs to have the copy, clear (etc.) buttons integrated".
 describe("Fields", () => {
   it("Clear is inside the field, only with text in it, and keeps the cursor there", () => {

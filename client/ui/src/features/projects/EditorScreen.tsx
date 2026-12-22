@@ -757,7 +757,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       )}
       {menu && <Menu label={menu.label} at={menu} items={menu.items} onClose={() => setMenu(null)} />}
       {asked && (
-        <ConfirmDialog kind="delete" title={`Remove ${asked.name}?`} yes="Remove character" no="Cancel"
+        <ConfirmDialog kind="delete" title={["Remove ", asked.name, "?"]} yes="Remove character" no="Cancel"
           onYes={() => { edit(removeCharacter(script, asked.id)); setSelChar(null); setAsking(null); }} onNo={() => setAsking(null)}>
           <CharTag name={asked.name} colour={asked.colour} /> says {script.lines.filter((l) => l.character === asked.id).length} lines. They become <RoleTag /> until you pick someone else.
         </ConfirmDialog>

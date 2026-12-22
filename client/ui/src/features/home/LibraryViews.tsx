@@ -111,7 +111,7 @@ export function VideosView({ videos, watch, onWatched }: {
       )}
       <StatusBar messages={errors(problem)} />
       {asked && (
-        <ConfirmDialog kind="delete" title={`Delete ${asked.project}?`} yes="Delete" no="Cancel" onYes={() => void remove(asked)} onNo={() => setAsked(null)}>
+        <ConfirmDialog kind="delete" title={["Delete ", asked.project, "?"]} yes="Delete" no="Cancel" onYes={() => void remove(asked)} onNo={() => setAsked(null)}>
           {`This deletes ${shortPath(asked.folder)} and everything in it from your computer. It can't be undone.`}
         </ConfirmDialog>
       )}

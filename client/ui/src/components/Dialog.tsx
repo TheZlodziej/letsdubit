@@ -15,10 +15,13 @@ const KINDS = {
 
 export type DialogKind = keyof typeof KINDS;
 
+/** The words, or a name with the words around it: a name too long for the line is cut, never the words. */
+export type DialogTitle = string | readonly [before: string, name: string, after: string];
+
 interface Props {
   /** What the dialog is about: one of the kinds, or a form's own icon. */
   kind: DialogKind | { icon: IconName };
-  title: ReactNode;
+  title: DialogTitle;
   children?: ReactNode;
   /** Under the text: a field, a list or a bar. */
   extra?: ReactNode;
@@ -38,6 +41,7 @@ export function Dialog({ kind, title, children, extra, actions, onClose, size, r
   const id = useId();
   useEscape(onClose ?? null);
   const [icon, colour] = typeof kind === "string" ? KINDS[kind] : [kind.icon, "--link"];
+  const whole = typeof title === "string" ? title : title.join("");
   const Box = onSubmit ? "form" : "div";
   return (
     <div className={pane ? "ed-busy" : "overlay"}>
@@ -45,7 +49,10 @@ export function Dialog({ kind, title, children, extra, actions, onClose, size, r
         className={size ? `dialog dialog-${size}` : "dialog"} onSubmit={onSubmit}>
         <div className="dialog-top">
           <span className="row" style={{ color: `var(${colour})` }}><Icon name={icon} size={22} /></span>
-          <h2 id={`${id}h`} className="dialog-h">{title}</h2>
+          {/* One line, whole on hover (Jakub, 22 Dec 18:50). */}
+          <h2 id={`${id}h`} className="dialog-h" title={whole} aria-label={whole}>
+            {typeof title === "string" ? <span className="cut">{title}</span> : <>{title[0]}<span className="cut">{title[1]}</span>{title[2]}</>}
+          </h2>
           {onClose && <button type="button" className="tp" aria-label="Close" title="Close" onClick={onClose}><Icon name="close" /></button>}
         </div>
         {children && <div id={`${id}p`} className="dialog-p">{children}</div>}

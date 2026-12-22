@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { Dialog } from "./Dialog";
+import { Dialog, type DialogTitle } from "./Dialog";
 
 /**
  * Asks before something that can't be undone. Escape, Close or Cancel keeps things as they are; with `onCancel`,
@@ -7,7 +7,7 @@ import { Dialog } from "./Dialog";
  * `delete` and `warn` lose something, so their main button is red.
  */
 export function ConfirmDialog({ kind, title, children, extra, yes, no, onYes, onNo, onCancel, wide }: {
-  kind: "ask" | "warn" | "delete"; title: string; wide?: boolean; children: ReactNode; extra?: ReactNode; yes: string; no: string;
+  kind: "ask" | "warn" | "delete"; title: DialogTitle; wide?: boolean; children: ReactNode; extra?: ReactNode; yes: string; no: string;
   onYes: () => void; onNo: () => void; onCancel?: () => void;
 }) {
   const keep = useRef<HTMLButtonElement>(null);
