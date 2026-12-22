@@ -1,19 +1,11 @@
-//! Downloader over HTTPS with ureq; archives are unpacked by the system's tar
-//! (Windows 10 and later ship bsdtar, which also reads .zip and .tar.bz2).
+//! Downloader over HTTPS with ureq; archives are unpacked here, because the tar.exe of some Windows PCs can't read
+//! .tar.bz2 (DUB-86).
 
 use letsdubit_core::ports::Downloader;
 use std::io::{self, Read, Write};
 use std::path::Path;
-use std::process::Command;
 
 pub struct Http;
-
-fn tar() -> Command {
-    match std::env::var_os("SystemRoot") {
-        Some(root) if cfg!(windows) => Command::new(Path::new(&root).join("System32").join("tar.exe")),
-        _ => Command::new("tar"),
-    }
-}
 
 impl Downloader for Http {
     fn fetch(&self, url: &str, out: &Path, progress: &mut dyn FnMut(u64, u64) -> bool) -> io::Result<()> {
@@ -44,12 +36,9 @@ impl Downloader for Http {
     }
 
     fn unpack(&self, archive: &Path, dir: &Path) -> io::Result<()> {
-        let out = tar().arg("-xf").arg(archive).arg("-C").arg(dir).output()?;
-        if out.status.success() {
-            Ok(())
-        } else {
-            Err(io::Error::other(format!("can't unpack {}: {}", archive.display(), String::from_utf8_lossy(&out.stderr).trim())))
-        }
+        std::fs::File::open(archive)
+            .and_then(|f| tar::Archive::new(bzip2::read::MultiBzDecoder::new(f)).unpack(dir))
+            .map_err(|e| io::Error::new(e.kind(), format!("can't unpack {}: {e}", archive.display())))
     }
 }
 
@@ -99,16 +88,41 @@ mod tests {
         assert_eq!(e.kind(), io::ErrorKind::Interrupted);
     }
 
+    fn archive(path: &Path) {
+        let mut tar = tar::Builder::new(bzip2::write::BzEncoder::new(std::fs::File::create(path).unwrap(), bzip2::Compression::best()));
+        let mut header = tar::Header::new_gnu();
+        header.set_size(1);
+        header.set_mode(0o644);
+        tar.append_data(&mut header, "model/model.onnx", &b"m"[..]).unwrap();
+        tar.into_inner().unwrap().finish().unwrap();
+    }
+
     #[test]
-    fn unpack_uses_the_system_tar() {
-        let d = scratch("tar");
-        std::fs::create_dir_all(d.join("in/model")).unwrap();
-        std::fs::write(d.join("in/model/model.onnx"), b"m").unwrap();
-        let made = tar().arg("-cjf").arg(d.join("a.tar.bz2")).arg("-C").arg(d.join("in")).arg("model").status().unwrap();
-        assert!(made.success());
-        std::fs::create_dir_all(d.join("out")).unwrap();
+    fn unpack_writes_the_files_and_names_a_bad_archive() {
+        let d = scratch("unpack");
+        archive(&d.join("a.tar.bz2"));
+        std::fs::create_dir(d.join("out")).unwrap();
         Http.unpack(&d.join("a.tar.bz2"), &d.join("out")).unwrap();
         assert_eq!(std::fs::read(d.join("out/model/model.onnx")).unwrap(), b"m");
-        assert!(Http.unpack(&d.join("missing.tar"), &d.join("out")).is_err());
+        std::fs::write(d.join("bad.tar.bz2"), b"not an archive").unwrap();
+        for bad in ["bad.tar.bz2", "missing.tar.bz2"] {
+            let e = Http.unpack(&d.join(bad), &d.join("out")).unwrap_err();
+            assert!(e.to_string().contains(bad), "{e}");
+        }
+    }
+
+    /// Jakub, 22 Dec: "tar.exe: Error opening archive: Can't initialize filter; unable to run program "bzip2 -d"".
+    /// Runs the test above again where no tar or bzip2 program can be found.
+    #[test]
+    fn unpack_needs_no_program_on_the_pc() {
+        let none = scratch("no-programs");
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::unpack_writes_the_files_and_names_a_bad_archive"])
+            .env("PATH", &none)
+            .env("SystemRoot", &none)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("1 passed"), "{said}");
     }
 }
