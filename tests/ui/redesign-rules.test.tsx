@@ -57,6 +57,22 @@ describe("Corners (AC2)", () => {
   });
 });
 
+// Jakub, 22 Dec 18:29: "the distance of the card from each edge should be the same. gaps also consistant". The lobby had
+// 8 above the cards, 24 on the other sides and 16 between them; Play, Library and Settings had 32 at the sides.
+describe("Space around cards", () => {
+  it("the lobby's and Result's cards are as far from every edge as from each other", () => {
+    expect(value(".panes", "padding")).toBe("var(--edge)");
+    expect(value(".panes", "gap")).toBe("var(--edge)");
+  });
+
+  it("every other screen uses the same distance at its sides, bottom and between cards", () => {
+    for (const box of [".scroll", ".play-main"]) expect([box, value(box, "padding")]).toEqual([box, "0 var(--edge) var(--edge)"]);
+    for (const box of [".join", ".setup"]) expect(css).toMatch(new RegExp(`\\n\\${box}\\{[^}]*padding:var\\(--edge\\)`));
+    for (const box of [".play-cards", ".settings", ".set-open"]) expect([box, value(box, "gap")]).toEqual([box, "var(--edge)"]);
+    expect(value(".srv>.splitter", "margin")).toBe("0 calc((var(--edge) - 1px)/2)");
+  });
+});
+
 // "I'd like the inputs to have the copy, clear (etc.) buttons integrated".
 describe("Fields", () => {
   it("Clear is inside the field, only with text in it, and keeps the cursor there", () => {
