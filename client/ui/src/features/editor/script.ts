@@ -193,3 +193,10 @@ export function pasteLines(s: Script, copied: CopiedLine[], atMs: number, length
   if (!made.length) return null;
   return [{ ...s, lines: sorted([...s.lines, ...made]) }, made];
 }
+
+/** Copies the lines to right after the last of them; with no room before the video's end, right before the first (DUB-88). */
+export function duplicateLines(s: Script, ids: string[], lengthMs: number): [Script, Line[]] | null {
+  const from = copyLines(s, ids);
+  const first = Math.min(...from.map((l) => l.startMs)), last = Math.max(...from.map((l) => l.endMs));
+  return pasteLines(s, from, last + (last - first) <= lengthMs ? last : first - (last - first), lengthMs);
+}

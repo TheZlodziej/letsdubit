@@ -376,7 +376,7 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     await openEditor(SCRIPT);
     const block = lane("Bolt").querySelector(".tl-block") as HTMLElement;
     fireEvent.contextMenu(block, { clientX: 300, clientY: 300 });
-    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Play line", "Move to", "Split at playhead", "Merge with next line", "Remove line"]); // Move to: DUB-29.
+    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Play line", "Move to", "Duplicate line", "Split at playhead", "Merge with next line", "Remove line"]); // Move to: DUB-29.
     fireEvent.click(screen.getByRole("menuitem", { name: "Remove line" }));
     expect(lines()).toHaveLength(2);
   });
@@ -919,7 +919,8 @@ describe("Right-click anywhere on the tracks (Jakub, 16 Dec)", () => {
     expect(ev.defaultPrevented).toBe(true);
     const items = within(screen.getByRole("menu", { name: "Timeline actions" })).getAllByRole("menuitem").map((m) => m.textContent);
     expect(items[0]).toBe("Delete 0:02.0 to 0:06.0");
-    expect(items).toContain("Add line here for Bolt");
+    // Only what the part can do since DUB-88.
+    expect(items).not.toContain("Add line here for Bolt");
   });
 
   it("\"There should be no other context menus then the ones we define\"", async () => {
@@ -1053,7 +1054,7 @@ describe("Merging from a line's right-click menu (DUB-29)", () => {
     fireEvent.click(screen.getByLabelText("Tick line 2"));
     fireEvent.contextMenu(lines()[1]);
     // "merge with next line should appear only if you have one line selected" (Jakub, 17 Dec 15:04)
-    expect(items()).toEqual(["Move to", "Merge selected", "Remove selected"]);
+    expect(items()).toEqual(["Move to", "Duplicate selected", "Merge selected", "Remove selected"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Merge selected" }));
     expect(lines()).toHaveLength(2);
     expect(lines()[0].textContent).toContain("Hold the course, Bolt. The engines won't take it!");
@@ -1063,7 +1064,7 @@ describe("Merging from a line's right-click menu (DUB-29)", () => {
     await openEditor(SCRIPT);
     fireEvent.click(screen.getByLabelText("Tick line 1"));
     fireEvent.contextMenu(lines()[1]);
-    expect(items()).toEqual(["Move to", "Merge with next line", "Remove line"]);
+    expect(items()).toEqual(["Move to", "Duplicate line", "Merge with next line", "Remove line"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Merge with next line" }));
     expect(lines()).toHaveLength(2);
     expect(lines()[1].textContent).toContain("The engines won't take it! Ha!");
@@ -1072,7 +1073,7 @@ describe("Merging from a line's right-click menu (DUB-29)", () => {
   it("with nothing ticked there is no Merge selected, and the last line can't merge with a next one", async () => {
     await openEditor(SCRIPT);
     fireEvent.contextMenu(lines()[2]);
-    expect(items()).toEqual(["Move to", "Merge with next line", "Remove line"]);
+    expect(items()).toEqual(["Move to", "Duplicate line", "Merge with next line", "Remove line"]);
     expect((screen.getByRole("menuitem", { name: "Merge with next line" }) as HTMLButtonElement).disabled).toBe(true);
   });
 

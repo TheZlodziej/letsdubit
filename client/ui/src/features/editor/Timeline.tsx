@@ -17,16 +17,23 @@ const FOLLOW = "letsdubit.editor.follow";
 type Drag = { id: string; mode: "move" | "in" | "out"; x: number; y: number; sx: number; sy: number; last: { clientX: number; clientY: number }; line: Line; lane: number; moved: boolean; key: string };
 type Lane = { id: string | null; name: string; colour: string };
 
-/** Move to › New character…, then each other character (Jakub, 17 Dec 03:20). */
-export function moveToItem(script: Script, l: Line, moveTo: (l: Line, to: Character | null) => void): MenuItem {
+/** Move to › New character…, then each other character (Jakub, 17 Dec 03:20); for several lines, all but one they all have. */
+export function moveToItem(script: Script, ls: Line[], moveTo: (ls: Line[], to: Character | null) => void): MenuItem {
   return {
     label: "Move to", icon: "users", items: [
       // First, so it's easy to find among many characters (Jakub, 17 Dec 03:37).
-      { label: "New character…", icon: "plus", onSelect: () => moveTo(l, null) },
-      ...script.characters.filter((c) => c.id !== l.character).map((c) => ({ label: c.name, icon: "users" as const, swatch: c.colour, onSelect: () => moveTo(l, c) })),
+      { label: "New character…", icon: "plus", onSelect: () => moveTo(ls, null) },
+      ...script.characters.filter((c) => ls.some((l) => l.character !== c.id)).map((c) => ({ label: c.name, icon: "users" as const, swatch: c.colour, onSelect: () => moveTo(ls, c) })),
     ],
   };
 }
+
+export function duplicateItem(ls: Line[], duplicate: (ls: Line[]) => void): MenuItem {
+  return { label: ls.length >= 2 ? "Duplicate selected" : "Duplicate line", icon: "copy", onSelect: () => duplicate(ls) };
+}
+
+/** The lines a right-click on `l` is about: all the ticked ones when it's one of them, else only itself (DUB-88). */
+export const withTicked = (script: Script, l: Line, ticked: string[]) => (ticked.includes(l.id) ? script.lines.filter((x) => ticked.includes(x.id)) : [l]);
 
 /** A character's merge: with several ticked, only Merge selected (Jakub, 21 Dec 03:40), else into each other one. */
 export function mergeItem(script: Script, c: Character, ticked: number, selected: (() => void) | undefined, into: (from: Character, into: Character) => void): MenuItem[] {
@@ -58,8 +65,11 @@ interface TimelineActions {
   mergeCharacter: (from: Character, into: Character) => void;
   /** Merges the ticked characters into the one picked first (DUB-63). */
   mergeSelectedCharacters?: () => void;
-  /** Gives the line to another character, or (null) to a new one (DUB-29). */
-  moveTo?: (l: Line, to: Character | null) => void;
+  /** Gives the lines to another character, or (null) to a new one (DUB-29). */
+  moveTo: (ls: Line[], to: Character | null) => void;
+  duplicate: (ls: Line[]) => void;
+  /** Ticks exactly these lines: the ones in the picked part of the video (DUB-88). */
+  pickLines: (ids: string[]) => void;
   /** Marks a part of the video (playback time) to cut out; `null` puts a marked part back. */
   cutOut?: (span: [number, number]) => void;
   keepPart?: (index: number) => void;
@@ -70,7 +80,7 @@ interface TimelineActions {
  * and the playhead. Click or drag the ruler to move the playhead; drag a block to
  * move it (up or down to another character), or its edges to change In and Out;
  * right-click for more. Drag across the empty part of any track to pick a part of
- * the video. Ctrl + wheel zooms.
+ * the video and the lines in it. Ctrl + wheel zooms.
  */
 export function Timeline({ script, lengthMs, playhead, selected, ticked = [], waveform, act, cuts = [], voices = [], solo = [], onSolo, playing = false, tickedCharacters = [] }: {
   script: Script; lengthMs: number; playhead: Playhead; selected: string | null; waveform: Uint8Array | null; act: TimelineActions;
@@ -92,6 +102,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   // A part of the video picked by dragging across a track.
   const [range, setRange] = useState<[number, number] | null>(null);
   const picking = useRef<number | null>(null);
+  const picked = useRef<[number, number] | null>(null);
   // The last press became a drag: the click that ends it isn't one that moves the playhead.
   const dragged = useRef(false);
   // A marked cut picked by clicking it, to bring back (un-mark) before saving.
@@ -99,7 +110,21 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   useEffect(() => { setPickedCut(null); }, [cuts.length]);
   // A new video (after Save) or no marks left (Discard): the picked part no longer means anything (B5).
   const none = cuts.length === 0;
-  useEffect(() => { if (none) setRange(null); }, [none, lengthMs]);
+  useEffect(() => { if (none) dropRange(); }, [none, lengthMs]);
+  const inRange = ([a, b]: [number, number]) => script.lines.filter((l) => l.startMs < b && l.endMs > a);
+  /** Lets go of the picked part, and of the lines it ticked. */
+  const dropRange = () => {
+    if (!range) return;
+    setRange(null);
+    act.pickLines([]);
+  };
+  // Its lines were merged, removed or unticked: the part goes too (DUB-88).
+  const holds = !!range && inRange(range).some((l) => ticked.includes(l.id));
+  const held = useRef(false);
+  useEffect(() => {
+    if (held.current && !holds && picking.current === null) setRange(null);
+    held.current = holds;
+  }, [holds]);
   const bringBack = () => {
     if (pickedCut === null) return;
     act.keepPart?.(pickedCut);
@@ -254,18 +279,31 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   const selectRef = useRef(act.select);
   selectRef.current = act.select;
 
-  /** On any track, inside the picked part: cut it out; inside a marked cut: bring it back. */
+  /** Inside a marked cut: bring it back. */
   const cutItems = (ms: number): MenuItem[] => {
-    if (!act.cutOut) return [];
-    const items: MenuItem[] = [];
-    if (range && range[0] <= ms && ms <= range[1]) items.push({ label: `Delete ${clock(range[0])} to ${clock(range[1])}`, icon: "delete-part", onSelect: () => cutRange() });
     const inCut = cuts.findIndex(([a, b]) => a <= ms && ms <= b);
-    if (inCut >= 0) items.push({ label: "Undo delete", icon: "undo", onSelect: () => act.keepPart?.(inCut) });
-    return items;
+    return inCut >= 0 ? [{ label: "Undo delete", icon: "undo", onSelect: () => act.keepPart?.(inCut) }] : [];
   };
-  // No Move playhead inside the picked part or a deleted one (Jakub, 16 Dec).
-  const movable = (ms: number) => !(range && range[0] <= ms && ms <= range[1]) && !cuts.some(([a, b]) => a <= ms && ms <= b);
+  /** Inside the picked part, whatever is under the pointer, only what the part and its lines can do (Jakub, 22 Dec, DUB-88). */
+  const rangeMenu = (e: React.MouseEvent, ms: number): boolean => {
+    if (!range || ms < range[0] || ms > range[1]) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    const ls = script.lines.filter((l) => ticked.includes(l.id));
+    setMenu({
+      x: e.clientX, y: e.clientY, label: "Timeline actions", items: [
+        { label: `Delete ${clock(range[0])} to ${clock(range[1])}`, icon: "delete-part", onSelect: cutRange },
+        ...cutItems(ms),
+        ...(ls.length ? [moveToItem(script, ls, act.moveTo), duplicateItem(ls, act.duplicate)] : []),
+        ...(act.mergeSelected ? [{ label: "Merge selected", icon: "merge" as const, onSelect: act.mergeSelected }] : []),
+        ...(ls.length ? [{ label: ls.length >= 2 ? "Remove selected" : "Remove line", icon: "trash" as const, onSelect: () => act.remove(ls[0]), danger: true }] : []),
+      ],
+    });
+    return true;
+  };
   const lineMenu = (e: React.MouseEvent, l: Line) => {
+    const ms = msAt(e.clientX, (e.currentTarget as HTMLElement).parentElement ?? e.currentTarget);
+    if (rangeMenu(e, ms)) return;
     e.preventDefault();
     e.stopPropagation();
     act.select(l, true);
@@ -273,9 +311,10 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     const i = script.lines.findIndex((x) => x.id === l.id);
     setMenu({
       x: e.clientX, y: e.clientY, label: "Line actions", items: [
-        ...cutItems(msAt(e.clientX, (e.currentTarget as HTMLElement).parentElement ?? e.currentTarget)),
+        ...cutItems(ms),
         { label: "Play line", icon: "play", onSelect: () => act.play(l) },
-        ...(act.moveTo ? [moveToItem(script, l, act.moveTo)] : []),
+        moveToItem(script, withTicked(script, l, ticked), act.moveTo),
+        duplicateItem(withTicked(script, l, ticked), act.duplicate),
         { label: "Split at playhead", icon: "split", onSelect: () => act.split(l), disabled: !inside },
         act.mergeSelected
           ? { label: "Merge selected", icon: "merge", onSelect: act.mergeSelected }
@@ -285,12 +324,12 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     });
   };
   const laneMenu = (e: React.MouseEvent, lane: Lane, ms = msAt(e.clientX, e.currentTarget)) => {
+    if (rangeMenu(e, ms)) return;
     e.preventDefault();
     setMenu({
       x: e.clientX, y: e.clientY, label: "Timeline actions", items: [
         ...cutItems(ms),
         { label: `Add line here${lane.id ? ` for ${lane.name}` : ""}`, icon: "plus", onSelect: () => act.addAt(lane.id, ms), disabled: lengthMs < 200 },
-        ...(movable(ms) ? [{ label: "Move playhead here", icon: "playhead" as const, onSelect: () => act.seek(ms) }] : []),
       ],
     });
   };
@@ -309,7 +348,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   const cutRange = () => {
     if (!range || !act.cutOut) return;
     act.cutOut(range);
-    setRange(null);
+    dropRange();
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -317,13 +356,14 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
       const t = e.target as HTMLElement | null;
       if (t?.closest?.("input, textarea, select")) return;
       if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); if (pickedCut !== null) bringBack(); else cutRange(); }
-      if (e.key === "Escape") { setRange(null); setPickedCut(null); }
+      if (e.key === "Escape") { dropRange(); setPickedCut(null); }
     };
-    addEventListener("keydown", key);
-    return () => removeEventListener("keydown", key);
+    // Before the editor's own keys (capture), so Delete takes the part and not the selected line too (DUB-88).
+    addEventListener("keydown", key, true);
+    return () => removeEventListener("keydown", key, true);
   });
   // Anywhere else on the tracks (the space around a lane's track, the ruler): the menu of the lane
-  // under the pointer, or the cut items and Move playhead (Jakub, 16 Dec: no menus but ours).
+  // under the pointer, or Undo delete on a deleted part (Jakub, 16 Dec: no menus but ours).
   const tracksMenu = (e: React.MouseEvent) => {
     if (e.isDefaultPrevented()) return;
     e.preventDefault();
@@ -334,28 +374,23 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     const at = (e.target as Element).closest("[data-lane-at]")?.getAttribute("data-lane-at");
     const lane = at == null ? undefined : lanes[Number(at)];
     if (lane) return laneMenu(e, lane, ms);
-    setMenu({
-      x: e.clientX, y: e.clientY, label: "Timeline actions", items: [
-        ...cutItems(ms),
-        ...(movable(ms) ? [{ label: "Move playhead here", icon: "playhead" as const, onSelect: () => act.seek(ms) }] : []),
-      ],
-    });
+    if (rangeMenu(e, ms)) return;
+    const items = cutItems(ms);
+    if (items.length) setMenu({ x: e.clientX, y: e.clientY, label: "Timeline actions", items });
   };
   // A click on a part marked to cut leaves the playhead where it is (Jakub, 16 Dec).
   const seekOutside = (ms: number) => { if (!cuts.some(([a, b]) => a <= ms && ms <= b)) act.seek(ms); };
   const originalMenu = (e: React.MouseEvent) => {
-    e.preventDefault();
     const ms = msAt(e.clientX, e.currentTarget);
-    const inCut = cuts.findIndex(([a, b]) => a <= ms && ms <= b);
-    const items: MenuItem[] = [];
-    if (inCut >= 0) items.push({ label: "Undo delete", icon: "undo", onSelect: () => act.keepPart?.(inCut) });
-    if (range) items.push({ label: `Delete ${clock(range[0])} to ${clock(range[1])}`, icon: "delete-part", onSelect: cutRange });
-    items.push(
-      { label: "Delete from the start to here", icon: "delete-start", onSelect: () => act.cutOut?.([0, ms]), disabled: ms < 1000 },
-      { label: "Delete from here to the end", icon: "delete-end", onSelect: () => act.cutOut?.([ms, lengthMs]), disabled: lengthMs - ms < 1000 },
-      ...(movable(ms) ? [{ label: "Move playhead here", icon: "playhead" as const, onSelect: () => act.seek(ms) }] : []),
-    );
-    setMenu({ x: e.clientX, y: e.clientY, label: "Video", items });
+    if (rangeMenu(e, ms)) return;
+    e.preventDefault();
+    setMenu({
+      x: e.clientX, y: e.clientY, label: "Video", items: [
+        ...cutItems(ms),
+        { label: "Delete from the start to here", icon: "delete-start", onSelect: () => act.cutOut?.([0, ms]), disabled: ms < 1000 },
+        { label: "Delete from here to the end", icon: "delete-end", onSelect: () => act.cutOut?.([ms, lengthMs]), disabled: lengthMs - ms < 1000 },
+      ],
+    });
   };
 
   // Dragging across any track picks a part of the video, not only on Original (Jakub, 22 Dec, DUB-84).
@@ -367,9 +402,10 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
       // On a marked cut: pick it (to bring it back) instead of starting a new part.
       const inCut = cuts.findIndex(([a, b]) => a <= ms && ms <= b);
       setPickedCut(inCut >= 0 ? inCut : null);
-      setRange(null);
+      dropRange();
       if (inCut >= 0) return;
       picking.current = ms;
+      picked.current = null;
       e.currentTarget.setPointerCapture?.(e.pointerId);
       act.seek(ms);
     },
@@ -378,9 +414,16 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
       const ms = msAt(e.clientX, e.currentTarget), a = picking.current;
       if (Math.abs(x(ms) - x(a)) < 3) return;
       dragged.current = true;
-      setRange([Math.min(a, ms), Math.max(a, ms)]);
+      const part: [number, number] = [Math.min(a, ms), Math.max(a, ms)];
+      picked.current = part;
+      setRange(part);
+      act.pickLines(inRange(part).map((l) => l.id));
     },
-    onPointerUp: () => { picking.current = null; setRange((r) => (r && r[1] - r[0] >= 200 ? r : null)); },
+    onPointerUp: () => { 
+      const part = picked.current;
+      if (picking.current !== null && part && part[1] - part[0] < 200) { setRange(null); act.pickLines([]); }
+      picking.current = null;
+    },
   };
 
   // Scrubbing: press on the ruler and drag.
@@ -431,7 +474,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
           <div className="tl-lane" data-lane="Original">
             <span className="tl-label" style={{ color: "var(--muted)" }}>Original</span>
             <div data-original style={{ position: "relative", width, cursor: act.cutOut ? "text" : undefined, touchAction: "none" }}
-              title={act.cutOut ? "Drag to pick a part of the video to delete" : undefined}
+              title={act.cutOut ? "Drag to pick a part of the video and the lines in it" : undefined}
               {...pickPart}
               onContextMenu={originalMenu}>
               <Wave data={waveform} pps={pps} view={view} width={width} />
