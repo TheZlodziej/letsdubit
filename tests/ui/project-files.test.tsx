@@ -1,4 +1,6 @@
 // DUB-52: projects exported as .dubit project files and imported back (Jakub, 20 Dec 13:02).
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
@@ -135,5 +137,97 @@ describe("Import project (DUB-52)", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(d.projects.importsAgain).toEqual([false]);
     expect(screen.getAllByText("Space Pirates", { selector: "[data-name]" })).toHaveLength(1);
+  });
+});
+
+// Jakub, 22 Dec: "dropping a .dubit file on projects tab should start importing the project".
+describe("A project file dropped on Projects (DUB-83)", () => {
+  const FILE = "D:\\Shared\\Space Pirates.dubit";
+  const zone = () => screen.queryByText("Drop a project file here");
+  const listening = async (rows?: Project[]) => {
+    const d = await projects(rows);
+    await waitFor(() => expect(d.picker.drags).toHaveLength(1));
+    return d;
+  };
+  const drop = (d: ReturnType<typeof desktop>, ...paths: string[]) => act(async () => d.picker.drag({ kind: "drop", paths }));
+
+  it("shows where to drop while it's dragged over, then imports it", async () => {
+    const d = await listening([]);
+    expect(zone()).toBeNull();
+    act(() => d.picker.drag({ kind: "over" }));
+    expect(zone()).toBeTruthy();
+    await drop(d, FILE);
+    expect(zone()).toBeNull();
+    expect(d.projects.imported).toEqual([FILE]);
+    expect(status()).toContain("Importing Space Pirates.dubit…");
+    await act(async () => d.projects.pending!.done());
+    expect(row("Space Pirates")).toBeTruthy();
+    expect(status()).toContain("Imported Space Pirates");
+  });
+
+  it("imports nothing when the drag leaves", async () => {
+    const d = await listening();
+    act(() => d.picker.drag({ kind: "over" }));
+    act(() => d.picker.drag({ kind: "leave" }));
+    expect(zone()).toBeNull();
+    expect(d.projects.imported).toEqual([]);
+  });
+
+  it("imports several one after another, leaving out other files", async () => {
+    const d = await listening([]);
+    await drop(d, FILE, "D:\\Shared\\notes.txt", "/home/j/Robots.DUBIT");
+    expect(d.projects.imported).toEqual([FILE]);
+    await act(async () => d.projects.pending!.done());
+    await waitFor(() => expect(d.projects.imported).toEqual([FILE, "/home/j/Robots.DUBIT"]));
+    await act(async () => d.projects.pending!.done());
+  });
+
+  it("says when it isn't a project file", async () => {
+    const d = await listening();
+    await drop(d, "C:\\docs\\notes.txt");
+    expect(screen.getByText("notes.txt isn't a project file. Use DUBIT.").className).toContain("footer-error");
+    expect(d.projects.imported).toEqual([]);
+  });
+
+  it("asks about a project that is already there", async () => {
+    const d = await listening();
+    d.projects.there[FILE] = "Space Pirates";
+    await drop(d, FILE);
+    await act(async () => d.projects.pending!.done());
+    expect(screen.getByRole("alertdialog", { name: "Space Pirates is already in Projects" })).toBeTruthy();
+    // Another drop waits for the answer.
+    act(() => d.picker.drag({ kind: "over" }));
+    expect(zone()).toBeNull();
+    await drop(d, "D:\\Robots.dubit");
+    expect(d.projects.imported).toEqual([FILE]);
+  });
+
+  it("leaves the drop to New project while it's open", async () => {
+    const d = await listening();
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    await waitFor(() => expect(d.picker.drags).toHaveLength(2));
+    act(() => d.picker.drag({ kind: "over" }));
+    expect(zone()).toBeNull();
+    await drop(d, FILE);
+    expect(within(screen.getByRole("dialog", { name: "New project" })).getByRole("alert").textContent).toContain("Space Pirates.dubit isn't a video");
+    expect(d.projects.imported).toEqual([]);
+  });
+
+  it("takes no other file while one is imported", async () => {
+    const d = await listening([]);
+    await drop(d, FILE);
+    act(() => d.picker.drag({ kind: "over" }));
+    expect(zone()).toBeNull();
+    await drop(d, "D:\\Robots.dubit");
+    expect(d.projects.imported).toEqual([FILE]);
+    await act(async () => d.projects.pending!.done());
+  });
+
+  it("the drop zone covers the list, however long it is (stylesheet rule)", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\.list-drop\{[^}]*position:relative/);
+    expect(css).toMatch(/\.list-drop>\.drop\{[^}]*position:absolute;inset:0 var\(--edge\) var\(--edge\);height:auto/);
+    // A long list showed under the zone.
+    expect(css).toMatch(/\.list-drop:has\(>\.drop\)>\.scroll\{visibility:hidden\}/);
   });
 });

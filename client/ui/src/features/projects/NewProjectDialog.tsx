@@ -3,13 +3,12 @@ import { Dialog } from "../../components/Dialog";
 import { Field, FieldButton } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { VIDEO_EXTENSIONS, type FindHints, type LinkPart, type LinkPreview, type Part, type PickerPort, type SpeechPort, type VideoPreview } from "../../ports";
-import { fitName, length } from "./format";
+import { fileName, fitName, length } from "./format";
 import { ClipTime } from "./ClipTime";
 import { SpeechModel } from "../speech/SpeechModel";
 import { LANGUAGES } from "../speech/steps";
 import { Select } from "../../components/Select";
 
-const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 const isVideo = (path: string) => VIDEO_EXTENSIONS.includes(fileName(path).split(".").pop()?.toLowerCase() ?? "");
 
 /**

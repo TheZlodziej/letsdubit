@@ -24,7 +24,7 @@ export function WatchDialog({ video, videos, previous, next, onClose }: {
     );
     return () => { live = false; };
   }, [videos, video.folder]);
-  // The row opens on the first click, so a double-click's second one lands somewhere in here: it does nothing.
+  // Play opens this on the first click, so a double-click's second one lands somewhere in here: it does nothing.
   const fresh = useRef(false);
   const late = (e: MouseEvent) => {
     if (e.detail > 1 && !fresh.current) { e.preventDefault(); e.stopPropagation(); } else fresh.current = true;
