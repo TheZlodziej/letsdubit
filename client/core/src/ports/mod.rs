@@ -221,7 +221,7 @@ pub trait Separator {
 pub trait Downloader {
     /// Downloads `url` into `out`; `progress(done, total)` returns `false` to stop.
     fn fetch(&self, url: &str, out: &Path, progress: &mut dyn FnMut(u64, u64) -> bool) -> io::Result<()>;
-    /// Unpacks a .zip or .tar.* archive into `dir`.
+    /// Unpacks a .tar.bz2 archive into `dir`.
     fn unpack(&self, archive: &Path, dir: &Path) -> io::Result<()>;
 }
 
