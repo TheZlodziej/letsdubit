@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { useEscape } from "../../components/useEscape";
 
-/** Plays a dubbed video over Library (DUB-80). `url` answers null when its file is gone. */
-export function WatchDialog({ name, url, onClose }: { name: string; url: () => Promise<string | null>; onClose: () => void }) {
+/** Plays a dubbed video over Library (DUB-80). `url` answers null when its file is gone; `onPrevious` and `onNext` are
+ *  missing at the list's ends. */
+export function WatchDialog({ name, url, onPrevious, onNext, onClose }: {
+  name: string; url: () => Promise<string | null>; onPrevious?: () => void; onNext?: () => void; onClose: () => void;
+}) {
   const [src, setSrc] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
   const player = useRef<HTMLVideoElement>(null);
@@ -31,6 +34,8 @@ export function WatchDialog({ name, url, onClose }: { name: string; url: () => P
       <div role="dialog" aria-modal="true" aria-labelledby="watch-h" className="dialog watch">
         <div className="watch-h">
           <h2 id="watch-h" className="dialog-h ed-cut" title={name}>{name}</h2>
+          <button type="button" className="tp" aria-label="Previous video" title="Previous video" disabled={!onPrevious} onClick={onPrevious}><Icon name="prev" /></button>
+          <button type="button" className="tp" aria-label="Next video" title="Next video" disabled={!onNext} onClick={onNext}><Icon name="next" /></button>
           <button ref={close} type="button" className="tp" aria-label="Close video" title="Close video" onClick={onClose}><Icon name="close" /></button>
         </div>
         <div className="watch-stage">

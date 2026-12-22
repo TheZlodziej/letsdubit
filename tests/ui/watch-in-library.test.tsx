@@ -11,9 +11,9 @@ afterEach(cleanup);
 const PILOT: DubbedVideo = { folder: "C:\\V\\Pilot", video: "C:\\V\\Pilot\\Pilot (dubbed).mp4", project: "Pilot", voices: [], lengthMs: 1000, dubbedMs: 2 };
 const VOICES_ONLY: DubbedVideo = { folder: "C:\\V\\Muffin", video: null, project: "Muffin", voices: [], lengthMs: 1000, dubbedMs: 1 };
 
-async function open() {
+async function open(rows = [PILOT, VOICES_ONLY]) {
   const videos = new FakeVideos();
-  videos.rows = [PILOT, VOICES_ONLY];
+  videos.rows = rows;
   videos.urls = { [PILOT.folder]: "asset://pilot.mp4" };
   render(<App platform={{ ...desktop().platform, videos }} />);
   fireEvent.click(await screen.findByRole("link", { name: "Library" }));
@@ -92,6 +92,30 @@ describe("Watch videos in Library (DUB-80)", () => {
     expect(muffin.style.cursor).toBe("");
     await act(async () => { fireEvent.click(muffin); });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  // Jakub, 22 Dec 06:27: "You should be able to go to the next video from the list too".
+  it("Next video and Previous video go through the list as it's shown, past exports without a video", async () => {
+    const { videos } = await open([PILOT, VOICES_ONLY, { ...PILOT, folder: "C:\\V\\Two", project: "Pilot two" }, { ...PILOT, folder: "C:\\V\\Other", project: "Other" }]);
+    videos.urls = { ...videos.urls, "C:\\V\\Two": "asset://two.mp4", "C:\\V\\Other": "asset://other.mp4" };
+    await play(screen.getAllByRole("row")[0]);
+    const go = (name: string) => within(screen.getByRole("dialog")).getByRole("button", { name }) as HTMLButtonElement;
+    const on = () => [screen.getByRole("dialog").querySelector("h2")!.textContent, screen.getByLabelText("Dubbed video").getAttribute("src")];
+    expect(go("Previous video").disabled).toBe(true);
+    await act(async () => { fireEvent.click(go("Next video")); });
+    expect(on()).toEqual(["Pilot two", "asset://two.mp4"]);
+    expect(document.activeElement).toBe(screen.getByLabelText("Dubbed video"));
+    await act(async () => { fireEvent.click(go("Next video")); });
+    expect(on()).toEqual(["Other", "asset://other.mp4"]);
+    expect(go("Next video").disabled).toBe(true);
+    await act(async () => { fireEvent.click(go("Previous video")); });
+    expect(on()).toEqual(["Pilot two", "asset://two.mp4"]);
+    fireEvent.keyDown(window, { key: "Escape" });
+    // Other is searched away, so Pilot two is the last.
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search library" }), { target: { value: "pilot" } });
+    await act(async () => { fireEvent.click(screen.getAllByRole("row")[1]); });
+    expect(on()[0]).toBe("Pilot two");
+    expect(go("Next video").disabled).toBe(true);
   });
 
   it("says when the file is gone, or can't be played", async () => {

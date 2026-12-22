@@ -20,6 +20,10 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
   const q = query.trim().toLowerCase();
   const shown = (rows ?? []).filter((v) => !q || v.project.toLowerCase().includes(q) || v.voices.some((x) => x.toLowerCase().includes(q)));
   const [watching, setWatching] = useState<DubbedVideo | null>(null);
+  // Previous and Next go through the list as it's shown (Jakub, 22 Dec 06:27).
+  const playable = shown.filter((v) => v.video);
+  const at = playable.findIndex((v) => v.folder === watching?.folder);
+  const goTo = (v?: DubbedVideo) => v && (() => setWatching(v));
   const [menu, setMenu] = useState<{ v: DubbedVideo; x: number; y: number } | null>(null);
   // By right-click or ⋯ (Jakub, 17 Dec 16:06). Rename first, then Play (DUB-80), then Reveal in File Explorer, named as in Projects
   // (Jakub, 20 Dec 13:54), then Delete alone after the divider (Jakub, 20 Dec 21:05).
@@ -91,7 +95,10 @@ export function VideosView({ videos }: { videos?: VideosPort }) {
         </div>
       )}
       {menu && <Menu label={`${menu.v.project} actions`} at={menu} items={items(menu.v)} onClose={() => setMenu(null)} />}
-      {watching && videos && <WatchDialog name={watching.project} url={() => videos.url(watching.folder)} onClose={() => setWatching(null)} />}
+      {watching && videos && (
+        <WatchDialog key={watching.folder} name={watching.project} url={() => videos.url(watching.folder)}
+          onPrevious={goTo(playable[at - 1])} onNext={goTo(playable[at + 1])} onClose={() => setWatching(null)} />
+      )}
       {renaming && videos && (
         <NameDialog title={`Rename ${renaming.project}`} label="Name" value={renaming.project} yes="Rename" onClose={() => setRenaming(null)}
           save={async (name) => {
