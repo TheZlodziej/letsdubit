@@ -212,6 +212,9 @@ export function LobbyScreen(props: Props) {
   const idleText = `${andPeople(idle)} ${idle.length > 1 || idle[0] === "You" ? "have" : "has"} no character`;
   const missing = !picked ? "No project picked" : !cast ? "" : !cast.characters.length ? "No characters" : !cast.lines.length ? "No lines" : "";
   const [asking, setAsking] = useState(false);
+  // Who the cross was pressed for (DUB-85); looked up each time, as they may rename or leave while it asks.
+  const [removing, setRemoving] = useState<number | null>(null);
+  const leaver = view.players.find((p) => p.peer === removing);
   const startOk = why === undefined && (solo ? !!props.onDubAlone : !!props.onStartRecording);
   // "Code copied" and the like go in the status bar for a few seconds.
   const [copied, setCopied] = useState("");
@@ -271,7 +274,7 @@ export function LobbyScreen(props: Props) {
           <div className="phd people-h"><h2>People</h2><span className="count">{view.players.length + 1}</span></div>
           <PersonRow name={`${name} (you)`} device="Desktop" connected host={!solo} removable={!solo} />
           {view.players.map((p) => (
-            <PersonRow key={p.peer} name={p.name} device={p.device === "browser" ? "Browser" : "Desktop"} connected={p.connected} removable onRemove={() => onRemove(p.peer)} />
+            <PersonRow key={p.peer} name={p.name} device={p.device === "browser" ? "Browser" : "Desktop"} connected={p.connected} removable onRemove={() => setRemoving(p.peer)} />
           ))}
         </aside>
       </div>
@@ -289,6 +292,13 @@ export function LobbyScreen(props: Props) {
       {asking && (
         <ConfirmDialog kind="ask" title="Start recording?" yes="Start recording" no="Cancel" onNo={() => setAsking(false)} onYes={() => { setAsking(false); props.onStartRecording?.(); }}>
           {idleText}. Are you sure you want to start?
+        </ConfirmDialog>
+      )}
+      {leaver && (
+        <ConfirmDialog kind="warn" title={["Remove ", leaver.name, " from the party?"]} yes="Remove player" no="Cancel"
+          onNo={() => setRemoving(null)} onYes={() => { setRemoving(null); onRemove(leaver.peer); }}>
+          {leaver.name} will have to join again to come back.
+          {view.cast?.some((c) => c.part.kind === "player" && c.part.name === leaver.name) && ` ${leaver.name}'s characters go back to the original voice.`}
         </ConfirmDialog>
       )}
     </>
