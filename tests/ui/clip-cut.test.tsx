@@ -278,16 +278,16 @@ describe("Delete, not cut (Jakub, 16 Dec)", () => {
     ev("pointerdown", 10); ev("pointermove", 20); ev("pointerup", 20);
     fireEvent.contextMenu(o, { clientX: 15 * 40 });
     const menu = screen.getByRole("menu");
-    const items = within(menu).getAllByRole("menuitem");
-    expect(items.map((m) => m.textContent)).toEqual(["Delete 0:10.0 to 0:20.0", "Delete from the start to here", "Delete from here to the end"]);
+    // Inside the part, only the part's own (DUB-88); outside it, the other two.
+    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Delete 0:10.0 to 0:20.0"]);
     expect(menu.textContent).not.toMatch(/\bcut\b/i);
-    // Three different icons.
-    const icons = items.map((m) => m.querySelector("svg")!.innerHTML);
-    expect(new Set(icons).size).toBe(3);
+    const middle = menu.querySelector("svg")!.innerHTML;
     fireEvent.keyDown(window, { key: "Escape" });
-    // Outside the picked part, Move playhead is still offered.
     fireEvent.contextMenu(o, { clientX: 40 * 40 });
-    expect(screen.getByRole("menuitem", { name: "Move playhead here" })).toBeTruthy();
+    const items = within(screen.getByRole("menu")).getAllByRole("menuitem");
+    expect(items.map((m) => m.textContent)).toEqual(["Delete from the start to here", "Delete from here to the end"]);
+    // Three different icons.
+    expect(new Set([middle, ...items.map((m) => m.querySelector("svg")!.innerHTML)]).size).toBe(3);
     fireEvent.keyDown(window, { key: "Escape" });
     // The same on a character's track inside the picked part.
     fireEvent.contextMenu(tl.querySelector("[data-track]")!, { clientX: 15 * 40 });

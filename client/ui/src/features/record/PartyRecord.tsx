@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Character, ClipFile, MicPort, PlayerPort, Project, ProjectsPort, Role } from "../../ports";
 import { RecordScreen } from "./RecordScreen";
 import type { PartyTakes } from "./partyTakes";
-import { clipPeaks } from "./clipPeaks";
+import { clipLoudness, clipPeaks } from "./clipPeaks";
 
 interface Props {
   player: PlayerPort;
@@ -36,7 +36,14 @@ export function PartyRecord({ player, roles, takes, code, mic, deviceId, onMic, 
     const project: Project = { id: "party", name: `Party ${code}`, lengthMs: 0, editedMs: 0, state: "ready", percent: null };
     // Only what Record reads: the lines. The video comes from each line's clip.
     const projects = { script: async () => ({ characters, lines }) } as unknown as ProjectsPort;
-    takes.setLines(lines);
+    // Each line's own part of its clip, read once.
+    const loudness = new Map<string, Promise<number | null>>();
+    takes.setLines(lines, (id) => {
+      const c = clips.find((x) => x.line.id === id);
+      if (!c) return Promise.resolve(null);
+      if (!loudness.has(id)) loudness.set(id, clipLoudness(c.url, c.leadMs, c.leadMs + c.line.endMs - c.line.startMs));
+      return loudness.get(id)!;
+    });
     const byLine = new Map(clips.map((c) => [c.line.id, { url: c.url, leadMs: c.leadMs, peaks: () => clipPeaks(c.url) }]));
     return { project, projects, clip: (id: string) => byLine.get(id) ?? null };
   }, [clips, code, takes, named]);

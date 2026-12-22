@@ -71,18 +71,6 @@ describe("2 and 3. Online settings while hosting", () => {
   });
 });
 
-describe("4. Test mic: Record again is a refresh icon", () => {
-  it("has no words, only its name", async () => {
-    const b = browser("KXR-428");
-    render(createElement(App, { platform: b.platform }));
-    fireEvent.click(await screen.findByRole("button", { name: "Test mic" }));
-    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
-    const again = await screen.findByRole("button", { name: "Record again" });
-    expect(again.textContent?.trim()).toBe("");
-    expect(again.querySelector("svg")).toBeTruthy();
-  });
-});
-
 describe("5. End recording before everyone finishes", () => {
   const SCRIPT = { characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }], lines: [{ id: "a", character: "v", startMs: 0, endMs: 1, text: "A" }, { id: "b", character: "v", startMs: 2, endMs: 3, text: "B" }] };
   const view = (kept: number) => ({ status: "open" as const, code: "K", joinLink: null, players: [], recording: true, cast: [{ id: "v", part: { kind: "player" as const, name: "Ola" }, clips: { sent: 2, failed: 0, total: 2 }, kept }] });

@@ -1,5 +1,6 @@
 // A player's takes in a party (DUB-12): kept in memory; a kept take goes to the host.
 import type { LineTake, Recording, TakeState, TakesPort } from "../../ports";
+import { matched } from "./loudness";
 import { peaks } from "./peaks";
 
 interface Row { state: TakeState; startMs: number | null; offsetMs: number; rec: Recording | null; url: string | null; tries: number; normalize: boolean }
@@ -16,12 +17,26 @@ function wav({ rate, samples }: Recording): Blob {
   return new Blob([data.buffer], { type: "audio/wav" });
 }
 
+/** How loud the original voice of a line is; null when it's silent or can't be read. */
+type LoudnessOf = (line: string) => Promise<number | null>;
+
 export class PartyTakes implements TakesPort {
+  private loudnessOf: LoudnessOf = async () => null;
   private rows = new Map<string, Row>();
   constructor(private lines: { id: string; startMs: number; endMs: number }[], private send: (line: string, startMs: number, rec: Recording, tries: number, normalize: boolean) => void) {}
 
   /** The lines this player has clips for, read each time Record opens. */
-  setLines(lines: { id: string; startMs: number; endMs: number }[]) { this.lines = lines; }
+  setLines(lines: { id: string; startMs: number; endMs: number }[], loudnessOf?: LoudnessOf) {
+    this.lines = lines;
+    if (loudnessOf) this.loudnessOf = loudnessOf;
+  }
+
+  /** The take as the host will make it: at the original voice's loudness with Normalize loudness on (Jakub, 22 Dec:
+   *  "normalization seems like its not working"). */
+  private async heard(line: string, rec: Recording, normalize: boolean): Promise<Recording> {
+    const target = normalize ? await this.loudnessOf(line).catch(() => null) : null;
+    return target == null ? rec : matched(rec, target);
+  }
 
   private row(id: string): Row {
     let r = this.rows.get(id);
@@ -46,11 +61,13 @@ export class PartyTakes implements TakesPort {
     return this.all();
   }
 
-  /** The host turns it to the voice's loudness when it's kept (DUB-64); a kept take goes again on the next keep. */
+  /** The host is sent the recording as it was made, and turns it to the voice's loudness when it's kept (DUB-64); a kept take goes again on the next keep. */
   async normalize(_project: string, line: string, on: boolean) {
     const r = this.row(line);
     if (!r.rec) throw new Error("Record the line first");
     r.normalize = on;
+    if (r.url) URL.revokeObjectURL?.(r.url);
+    r.url = null;
     if (r.state === "kept") r.state = "recorded";
     return this.all();
   }
@@ -81,13 +98,17 @@ export class PartyTakes implements TakesPort {
   async waveform(_project: string, line: string) {
     const r = this.row(line);
     if (!r.rec) throw new Error("Record the line first");
-    return peaks(r.rec);
+    return peaks(await this.heard(line, r.rec, r.normalize));
   }
 
-  async audioUrl(_project: string, line: string) {
+  async audioUrl(_project: string, line: string): Promise<string> {
     const r = this.row(line);
     if (!r.rec) throw new Error("No take yet");
-    r.url ??= URL.createObjectURL(wav(r.rec));
-    return r.url;
+    if (r.url) return r.url;
+    const { rec, normalize } = r;
+    const sound = wav(await this.heard(line, rec, normalize));
+    // Recorded again or normalized meanwhile: that one's sound is asked for by itself.
+    if (r.rec !== rec || r.normalize !== normalize) return this.audioUrl(_project, line);
+    return (r.url ??= URL.createObjectURL(sound));
   }
 }
