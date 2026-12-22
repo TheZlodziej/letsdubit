@@ -55,7 +55,7 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
 
 - **Esc for Finish early** on Record (Jakub, 22 Dec: "Probably should add a shortcut to that (escape or something)"). It
   opens the "Finish early?" question. While a take records or plays, Esc still only stops it.
-- On Record the microphone and its level are in the Take start row, so every shortcut fits in the bar below.
+- On Record the microphone picker is in the Take start row, so every shortcut fits in the bar below.
 
 ## Same place, other words
 
