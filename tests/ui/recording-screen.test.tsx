@@ -10,6 +10,7 @@ import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import type { Project, Script } from "../../client/ui/src/ports";
 import { browser, FakeMic, FakeProjects, FakeTakes } from "./fakes/platform";
 import { choose } from "./fakes/select";
+import { recordAfterStill } from "./fakes/still";
 
 const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: 0, state: "ready", percent: null };
 const SCRIPT: Script = {
@@ -59,12 +60,12 @@ describe("Retake", () => {
     takes.audioUrl = async () => `take://${++n}`;
     const sound = () => document.querySelector("audio[data-take]")?.getAttribute("src");
     const waves = () => takes.calls.filter((c) => c === "waveform a").length;
-    fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
-    tick(0); tick(3);
+    recordAfterStill(screen.getByRole("button", { name: /^Record/ }));
+    tick(3);
     await waitFor(() => expect(sound()).toBe("take://1"));
     expect(waves()).toBe(1);
-    fireEvent.click(screen.getByRole("button", { name: /^Retake/ }));
-    tick(0); tick(3);
+    recordAfterStill(screen.getByRole("button", { name: /^Retake/ }));
+    tick(3);
     await waitFor(() => expect(takes.saved).toHaveLength(2));
     expect(takes.saved[1].startMs).toBe(takes.saved[0].startMs);
     await waitFor(() => expect(sound()).toBe("take://2"));
