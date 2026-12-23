@@ -46,10 +46,8 @@ describe("The window's buttons on a Mac", () => {
     expect(document.querySelector(".app")!.hasAttribute("data-system-buttons")).toBe(false);
   });
 
-  it("don't cover the logo: a strip over the sidebar, a wider collapsed sidebar, and room in setup's bar", () => {
-    expect(css).toMatch(/\[data-system-buttons\] \.brand\{[^}]*padding-top:\d+px/);
-    expect(Number(css.match(/\[data-system-buttons\] \.sidebar\[data-rail\]\{[^}]*width:(\d+)px/)![1])).toBeGreaterThanOrEqual(80);
-    expect(Number(css.match(/\[data-system-buttons\] \.titlebar-brand\{[^}]*padding-left:(\d+)px/)![1])).toBeGreaterThanOrEqual(76);
+  it("have their own room in the bar", () => {
+    expect(Number(css.match(/\[data-system-buttons\] \.titlebar-back\{[^}]*padding-left:(\d+)px/)![1])).toBeGreaterThanOrEqual(80);
   });
 });
 
@@ -65,6 +63,28 @@ describe("The sidebar's button on a Mac", () => {
     fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
     expect(inBar()).toEqual(["Collapse sidebar", "Back", "Forward"]);
     expect(document.querySelector(".sidebar")!.hasAttribute("data-rail")).toBe(false);
+  });
+
+  // Jakub, 23 Dec 15:13: "make the collapse buttons and front/back buttons appear next to the traffic light buttons".
+  it("is with Back and Forward beside the window's buttons: the bar is over the sidebar too, in one colour", async () => {
+    render(<App platform={mac().platform} />);
+    await screen.findByRole("heading", { name: "Projects" });
+    const app = document.querySelector(".app")!;
+    expect(app.firstElementChild!.className).toBe("titlebar");
+    expect(app.querySelector(".below-bar > .sidebar")).toBeTruthy();
+    expect(css).toMatch(/\[data-system-buttons\]\{[^}]*flex-direction:column/);
+    expect(css).toMatch(/\[data-system-buttons\] \.titlebar-back \.wc\{[^}]*width:32px/);
+    expect(css).not.toMatch(/\[data-system-buttons\] \.titlebar\{[^}]*background/);
+  });
+
+  // The same message: "put the logo on top right after notifications icon (smaller)".
+  it("leaves the logo at the top right, after the notifications, and smaller", async () => {
+    render(<App platform={mac().platform} />);
+    await screen.findByRole("heading", { name: "Projects" });
+    const controls = document.querySelector(".titlebar-controls")!;
+    expect([...controls.children].map((c) => c.className)).toEqual(["bell", "titlebar-logo"]);
+    expect(Number(controls.querySelector(".titlebar-logo svg")!.getAttribute("width"))).toBeLessThan(22);
+    expect(screen.getAllByText("Let's dub it!")).toHaveLength(1);
   });
 
   it("stays in the sidebar on Windows and Linux", async () => {
