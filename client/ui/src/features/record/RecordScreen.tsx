@@ -8,6 +8,7 @@ import { Status, type StatusName } from "../../components/Status";
 import { StatusBar, errors, message } from "../../components/StatusBar";
 import { textOn } from "../../theme/theme";
 import { Splitter } from "../editor/Splitter";
+import { micOptions } from "../player/micOptions";
 import { clock } from "../editor/script";
 import { byCharacter, countdown, cue, firstLine, nextLine } from "./cue";
 import { WaveBars, asHeard, fifty } from "./WaveBars";
@@ -23,7 +24,7 @@ interface RecordScreenProps {
   /** The microphone picked in Settings; null: the default one. */
   deviceId?: string | null;
   /** A mic picked here (Jakub, 17 Dec 23:54): the app remembers it. */
-  onMic?: (deviceId: string) => void;
+  onMic?: (deviceId: string | null) => void;
   /** A player in a party (DUB-12): each line plays from its own clip, which starts `leadMs` before the line. */
   clips?: (line: string) => { url: string; leadMs: number; peaks?: () => Promise<Uint8Array> } | null;
   /** Finish: back to the Lobby. */
@@ -586,7 +587,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
             </span>
             {devices.length > 0 && (
               <Select label="Microphone" className="rec-mic" value={device ?? ""} placeholder="Default microphone" disabled={busy}
-                onChange={(v) => { setDevice(v); onMic?.(v); }} options={devices.map((d) => ({ value: d.id, label: d.label || "Microphone" }))} />
+                onChange={(v) => { setDevice(v || null); onMic?.(v || null); }} options={micOptions(devices)} />
             )}
           </div>
         </>}
