@@ -50,14 +50,19 @@ const open = () => { fireEvent.click(button()!); return within(screen.getByRole(
 const uses = () => [...document.querySelectorAll(".take-use")].map((b) => b.getAttribute("aria-label"));
 
 describe("The Takes menu", () => {
-  it("is there once a line has a previous take", async () => {
-    await record([100]);
-    expect(button()).toBeNull();
+  // Jakub, 23 Dec: "the menu should be visible all the time (enabled/disabled) but i dont want the button to appear out of nowhere".
+  it("is always there, off until the line has a previous take", async () => {
+    await record([]);
+    expect(button()!.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
+    tick(0); tick(3);
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Retake/ })).toBeTruthy());
+    expect(button()!.disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: /^Retake/ }));
     tick(0); tick(3);
-    await waitFor(() => expect(button()).toBeTruthy());
+    await waitFor(() => expect(button()!.disabled).toBe(false));
     fireEvent.click(within(screen.getByRole("navigation", { name: "Your lines" })).getAllByRole("button")[1]);
-    expect(button()).toBeNull();
+    expect(button()!.disabled).toBe(true);
   });
 
   it("lists the current take, marked, then the previous ones, newest first, with no numbers or times", async () => {
@@ -101,7 +106,7 @@ describe("The Takes menu", () => {
     const projects = new FakeProjects();
     projects.scripts.p = SCRIPT;
     render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={() => {}} onSettings={() => {}} />);
-    await waitFor(() => expect(button()).toBeTruthy());
+    await waitFor(() => expect(button()?.disabled).toBe(false));
     const offset = () => document.querySelector(".rec-slip output")!.textContent;
     fireEvent.click(screen.getByRole("button", { name: "Move take 0.1 seconds earlier" }));
     expect(offset()).toBe("−0.10 s");

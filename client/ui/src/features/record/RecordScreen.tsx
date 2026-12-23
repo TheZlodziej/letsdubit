@@ -652,13 +652,12 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
             <label className="check rec-normalize" title="Turn the take up or down to the loudness of the original voice it replaces">
               <input type="checkbox" checked={normalizeOn} disabled={busy} onChange={(e) => normalize(e.target.checked)} />Normalize loudness
             </label>
-            {line && c && current && mine!.previous.length > 0 && (
-              <TakesMenu key={line.id} current={current} previous={mine!.previous} disabled={busy || phase === "saving"}
-                playing={phase === "preview" ? { number: trying?.number ?? current.number, at: Math.max(0, Math.min(1, (now - c.fromMs) / span)) } : null}
-                waveform={async (t, bars) => takeBarsOf(t.startMs, t.offsetMs, await takes.waveform!(project.id, line.id, t.number), bars)}
-                onPreview={(t) => void (t.number === current.number ? (phaseRef.current === "preview" && stop(), preview()) : previewOther(t))}
-                onStop={stop} onUse={(n) => void useTake(n)} />
-            )}
+            {/* Always in its place, off until there's a previous take (Jakub, 23 Dec: "i dont want the button to appear out of nowhere"). */}
+            <TakesMenu key={picked} current={current} previous={mine?.previous ?? []} disabled={busy || phase === "saving"}
+              playing={phase === "preview" ? { number: trying?.number ?? mine?.number ?? 0, at: c ? Math.max(0, Math.min(1, (now - c.fromMs) / span)) : 0 } : null}
+              waveform={async (t, bars) => takeBarsOf(t.startMs, t.offsetMs, await takes.waveform!(project.id, picked!, t.number), bars)}
+              onPreview={(t) => void (t.number === mine?.number ? (phaseRef.current === "preview" && stop(), preview()) : previewOther(t))}
+              onStop={stop} onUse={(n) => void useTake(n)} />
           </div>
           </div>
         </main>

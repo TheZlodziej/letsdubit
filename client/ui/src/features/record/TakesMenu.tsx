@@ -11,8 +11,9 @@ const BARS = { current: 56, previous: 74 };
 const PITCH = 4;
 
 interface Props {
-  current: PreviousTake;
-  /** Newest first. */
+  /** null until the line has a take. */
+  current: PreviousTake | null;
+  /** Newest first. With none, the button is off. */
   previous: PreviousTake[];
   /** The take in Preview, and how far across the line it is, 0 to 1. */
   playing: { number: number; at: number } | null;
@@ -24,7 +25,8 @@ interface Props {
   onUse: (number: number) => void;
 }
 
-export function TakesMenu({ current, previous, playing, disabled, waveform, onPreview, onStop, onUse }: Props) {
+export function TakesMenu({ current, previous, playing, disabled: off, waveform, onPreview, onStop, onUse }: Props) {
+  const disabled = off || !current || previous.length === 0;
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<{ right: number; bottom: number; maxHeight: number } | null>(null);
@@ -72,7 +74,7 @@ export function TakesMenu({ current, previous, playing, disabled, waveform, onPr
       </button>
       {open && (
         <div ref={menu} role="dialog" aria-label="Takes" tabIndex={-1} className="menu takes" style={at} onKeyDown={keys}>
-          {row(current, true)}
+          {row(current!, true)}
           <h3 className="takes-h">Previous takes</h3>
           {previous.map((t) => row(t, false))}
         </div>
