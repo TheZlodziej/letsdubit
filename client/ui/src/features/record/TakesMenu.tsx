@@ -46,8 +46,16 @@ export function TakesMenu({ current, previous, playing, disabled: off, waveform,
     const away = (e: Event) => {
       if (!menu.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setAt(null);
     };
+    // It stands where its button was: a new window size or a scroll moves the button.
+    const moved = () => setAt(null);
     addEventListener("pointerdown", away, true);
-    return () => removeEventListener("pointerdown", away, true);
+    addEventListener("wheel", away, true);
+    addEventListener("resize", moved);
+    return () => {
+      removeEventListener("pointerdown", away, true);
+      removeEventListener("wheel", away, true);
+      removeEventListener("resize", moved);
+    };
   }, [open]);
 
   const keys = (e: React.KeyboardEvent) => {

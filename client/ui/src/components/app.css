@@ -514,7 +514,7 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 /* Record: the video over the tracks | your lines. The character you record is the accent in .rec-body. */
 .rec{flex:1;min-height:0;display:flex;flex-direction:column;border-top:1px solid var(--line)}
 .rec-body{flex:1;min-height:0;display:flex}
-.rec-main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--card)}
+.rec-main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden auto;background:var(--card)}
 .rec-stage{flex:1 1 auto;min-height:160px}
 .rec-stage video{cursor:default}
 .rec-count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,7,10,.5);font:600 140px/1 var(--font-sans);color:#FFFFFF}
@@ -523,8 +523,10 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .rec-badge>span{width:8px;height:8px;border-radius:50%;background:#FFFFFF}
 .rec-who{right:16px;background:rgba(5,7,10,.7)}
 .rec-who-dot{width:10px;height:10px;border-radius:4px;background:var(--accent)}
-.rec-under{flex-shrink:0;min-height:max-content;display:flex;flex-direction:column;overflow:hidden}
-.rec-under>.rec-tracks{flex:1;min-height:0}
+/* As tall as its rows need, whatever the size it was dragged to (its min-height). A height with min-height:max-content
+   isn't enough: Safari's engine, the Mac app's, ignores it, and a wrapped Take start row covered Your take (Jakub, 23 Dec). */
+.rec-under{flex-shrink:0;display:flex;flex-direction:column;overflow:hidden}
+.rec-under>.rec-tracks{flex:1 0 auto}
 .rec-tracks{position:relative;user-select:none;-webkit-user-select:none}
 .rec-trk{display:flex;align-items:stretch;height:44px}
 .rec-trk+.rec-trk{border-top:1px solid var(--line)}
@@ -606,9 +608,9 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 @media (max-width:760px){
   .rec-body{flex-direction:column;overflow-y:auto}
   .rec-body>.splitter,.rec-main>.splitter{display:none}
-  .rec-main{flex:1 0 auto}
+  .rec-main{flex:1 0 auto;overflow:visible}
   .rec-stage{flex:1 0 150px}
-  .rec-under{height:auto !important}
+  .rec-under{min-height:0 !important}
   .rec-lines{flex:0 0 200px;width:auto !important;border-top:1px solid var(--line)}
   .rec-in{flex:1 1 calc(100% - 80px)}
   .rec-meter{flex:1}

@@ -169,6 +169,10 @@ describe("The Takes menu", () => {
     open();
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole("dialog", { name: "Takes" })).toBeNull();
+    // A new window size moves its button.
+    open();
+    fireEvent(window, new Event("resize"));
+    expect(screen.queryByRole("dialog", { name: "Takes" })).toBeNull();
   });
 
   it("is off while recording", async () => {

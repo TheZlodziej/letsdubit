@@ -608,7 +608,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
             {line && <span className="stage-subs"><span className="stage-sub">{line.text}</span></span>}
           </div>
           <Splitter label="Resize video" axis="y" sign={-1} value={tracksH} min={184} max={400} onChange={setTracksH} />
-          <div className="rec-under" style={{ height: tracksH }}>
+          <div className="rec-under" style={{ minHeight: tracksH }}>
           {(trying?.url ?? takeUrl) && <audio ref={takeEl} data-take src={trying?.url ?? takeUrl!} preload="auto" />}
           {others && <audio ref={othersEl} data-others src={others} preload="auto" />}
           <section aria-label="Tracks" className="rec-tracks">
