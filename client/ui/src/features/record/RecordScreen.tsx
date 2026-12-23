@@ -10,7 +10,7 @@ import { textOn } from "../../theme/theme";
 import { Splitter } from "../editor/Splitter";
 import { clock } from "../editor/script";
 import { byCharacter, countdown, cue, firstLine, nextLine } from "./cue";
-import { drawn } from "./peaks";
+import { WaveBars, asHeard, fifty } from "./WaveBars";
 import { Select } from "../../components/Select";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 
@@ -54,26 +54,6 @@ const TAKE: Record<TakeState, StatusName> = { todo: "todo", recorded: "recorded"
 function TakeStatus({ state }: { state: TakeState }) {
   return <span className="rec-state" data-state={state}><Status is={TAKE[state]} text={STATUS[state]} iconOnly /></span>;
 }
-
-/** Bars across the cue, for Original and Your take alike (Jakub, 17 Dec 03:51: "more like original but more dense"). */
-const BARS = 160;
-
-/** The loudest value (0..1) in each bar's time; bars with nothing in them stay at rest (0). */
-function barsOf(from: number, span: number, pts: Iterable<[number, number]>): number[] {
-  const out = new Array<number>(BARS).fill(0);
-  for (const [t, v] of pts) {
-    const i = Math.floor(((t - from) / span) * BARS);
-    if (i >= 0 && i < BARS && v > out[i]) out[i] = v;
-  }
-  return out;
-}
-
-/** 50 values a second (0..255) from `at`, as [ms, 0..1]. */
-function* fifty(w: Uint8Array, at: number, upTo = w.length): Generator<[number, number]> {
-  for (let k = 0; k < Math.min(upTo, w.length); k++) yield [at + k * 20, w[k] / 255];
-}
-
-const barHeight = (v: number) => `${2 + drawn(v) * 30}px`;
 
 const offsetText = (ms: number) => `${ms < 0 ? "−" : ms > 0 ? "+" : ""}${Math.abs(ms / 1000).toFixed(2)} s`;
 
@@ -559,11 +539,11 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // The tracks show the cue: pre-roll, the line and the tail.
   const span = c ? Math.max(1, c.stopMs - c.fromMs) : 1;
   const at = (ms: number) => `${((ms - (c?.fromMs ?? 0)) / span) * 100}%`;
-  const wave = !c ? [] : clipLoud && clipLoud.line === picked ? barsOf(c.fromMs, span, fifty(clipLoud.w, clipLoud.at)) : loud ? barsOf(c.fromMs, span, fifty(loud, 0)) : [];
+  const original = clipLoud && clipLoud.line === picked ? () => fifty(clipLoud.w, clipLoud.at) : loud ? () => fifty(loud, 0) : null;
   const takeFrom = mine?.startMs != null ? mine.startMs + offset : null;
   // Your take, at rest until there's sound: the saved one, or live as you record.
-  const takeBars = !c ? [] : phase === "rec" ? barsOf(c.fromMs, span, heard.current)
-    : takeWave && takeFrom != null ? barsOf(c.fromMs, span, fifty(takeWave, takeFrom, Math.ceil(takeLen / 20) + 1)) : [];
+  const take = () => phase === "rec" ? asHeard(heard.current)
+    : takeWave && takeFrom != null ? fifty(takeWave, takeFrom, Math.ceil(takeLen / 20) + 1) : [];
   // Players record the host's lines as they are; everyone else can move a line's start and end.
   const edges = !clips && !!line && !!c && !busy;
 
@@ -603,14 +583,12 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
                 title="Original voice during your line: left plays it, right mutes it"
                 aria-valuetext={down === 0 ? "As it is" : down === 1 ? "Muted" : `Turned down ${Math.round(down * 100)}%`}
                 onChange={(e) => setDown(Number(e.target.value))} />
-            </span><div className="ar rec-wave" onPointerDown={jump}>
-              {wave.map((b, i) => <span key={i} style={{ height: barHeight(b), opacity: busy && phase === "rec" ? 0.35 : 0.9 }} />)}
+            </span><div className="ar" onPointerDown={jump}>
+              {c && original && <WaveBars sounds={original} from={c.fromMs} span={span} faded={phase === "rec"} />}
             </div></div>
             <div className="rec-trk" data-track="take"><span className="nm who" data-take-name>Your take</span><div className="ar" onPointerDown={jump}>
               {c && (phase === "rec" || takeFrom != null)
-                ? <span className="rec-wave rec-wave-take" data-live={phase === "rec" || undefined}>
-                    {takeBars.map((b, i) => <span key={i} style={{ height: barHeight(b) }} />)}
-                  </span>
+                ? <WaveBars className="rec-wave-take" sounds={take} from={c.fromMs} span={span} live={phase === "rec"} />
                 : <span className="rec-none">Not recorded</span>}
             </div></div>
             {c && <span aria-hidden="true" className="rec-line-start" style={{ left: `calc(132px + (100% - 132px) * ${(c.recordMs - c.fromMs) / span})` }} />}

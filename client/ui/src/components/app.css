@@ -529,10 +529,11 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .rec-trk>.nm{width:132px;flex-shrink:0;display:flex;flex-direction:column;justify-content:center;padding:0 16px;font-size:12px;line-height:16px;color:var(--muted);border-right:1px solid var(--line)}
 .rec-trk>.nm.who{color:var(--who-text)}
 .rec-trk>.ar{flex:1;position:relative;overflow:hidden;cursor:pointer}
-.rec-wave{display:flex;align-items:center;gap:1px;padding:0 1px}
-.rec-wave>span{flex:1;min-width:0;background:var(--muted);border-radius:1px}
-.rec-wave-take{position:absolute;inset:0}
-.rec-wave-take>span{background:var(--accent)}
+/* Bars keep one width; WaveBars draws as many as fit. */
+.rec-wave{position:absolute;inset:0;display:flex;align-items:center;gap:1px}
+.rec-wave>span{flex:0 0 3px;background:var(--muted);border-radius:1px;opacity:.9}
+.rec-wave[data-faded]>span{opacity:.35}
+.rec-wave-take>span{background:var(--accent);opacity:1}
 .rec-sub{position:absolute;top:8px;height:28px;padding:5px 12px;border:1px solid var(--accent);border-radius:4px;background:color-mix(in srgb,var(--accent) 30%,transparent);font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rec-none{position:absolute;left:12px;top:14px;font-size:12px;line-height:16px;color:var(--muted)}
 .rec-line-start{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);pointer-events:none}

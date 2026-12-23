@@ -38,7 +38,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-async function record(px: number, loud: Uint8Array, seed?: (t: FakeTakes) => void) {
+async function record(px: number, loud: Uint8Array<ArrayBuffer>, seed?: (t: FakeTakes) => void) {
   room = px;
   const projects = new FakeProjects();
   projects.rows = [PILOT];
