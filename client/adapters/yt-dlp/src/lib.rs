@@ -19,13 +19,17 @@ pub struct YtDlp {
     updated: AtomicBool,
 }
 
-/// Ends yt-dlp and the FFmpeg it started (Windows doesn't end a program's children with it).
+/// Ends yt-dlp and what it started: FFmpeg, and on macOS the real yt-dlp, which the shipped file unpacks and starts
+/// (DUB-90). No system ends a program's children with it.
 fn kill_tree(child: &mut std::process::Child) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &child.id().to_string()]).creation_flags(0x0800_0000).stdout(Stdio::null()).stderr(Stdio::null()).status();
     }
+    // The whole group that `command` put it in.
+    #[cfg(unix)]
+    let _ = Command::new("kill").args(["-KILL", "--", &format!("-{}", child.id())]).stdout(Stdio::null()).stderr(Stdio::null()).status();
     let _ = child.kill();
     let _ = child.wait();
 }
@@ -38,6 +42,11 @@ impl YtDlp {
     fn command(&self) -> Command {
         let mut c = Command::new(&self.exe);
         c.stdin(Stdio::null());
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            c.process_group(0); // so that kill_tree can end what it started too
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -392,6 +401,28 @@ fn heights(v: &serde_json::Value) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// DUB-90: the yt-dlp shipped on macOS starts another one, which kept downloading after Stop.
+    #[test]
+    #[cfg(unix)]
+    fn stop_ends_what_yt_dlp_started_too() {
+        let mut child = YtDlp::new("sh", None, None, false).command().args(["-c", "sleep 30 & echo $!; wait"]).stdout(Stdio::piped()).spawn().unwrap();
+        let mut started = String::new();
+        BufReader::new(child.stdout.take().unwrap()).read_line(&mut started).unwrap();
+        kill_tree(&mut child);
+        let runs = || {
+            let ps = Command::new("ps").args(["-o", "stat=", "-p", started.trim()]).output().unwrap();
+            let stat = String::from_utf8_lossy(&ps.stdout).trim().to_string();
+            !stat.is_empty() && !stat.starts_with('Z')
+        };
+        for _ in 0..20 {
+            if !runs() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        panic!("it still runs");
+    }
 
     #[test]
     fn asks_for_just_the_part_as_mp4_and_ends_options_before_the_link() {

@@ -93,6 +93,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-87 | Recording: Retake shows the new take, the original voice slider before the first take, waveforms that show speech, Record again in words, Hear myself after changing the microphone | CI | fix/DUB-87-recording-screen | [recording-screen/](recording-screen/) |
 | DUB-88 | Lines editor: Duplicate, and a picked part selects its lines, with one menu to move, duplicate, merge or remove them | CI | feat/DUB-88-range-actions | [range-actions/](range-actions/) |
 | DUB-89 | A player downloads the dubbed video and the project once, until the host makes a new one; Leave party and Close lobby are red | CI | feat/DUB-89-download-once | [download-once/](download-once/) |
+| DUB-90 | YouTube links work in the macOS app: yt-dlp, Deno and FFmpeg ship inside it | CI | fix/DUB-90-mac-youtube | [mac-youtube/](mac-youtube/) |
 | DUB-92 | The microphone is off while the app or the page isn't focused | CI | feat/DUB-92-release-mic | [release-mic/](release-mic/) |
 | DUB-91 | The Mac's own close, minimise and zoom buttons instead of drawn ones, and the sidebar's button beside Back and Forward there | CI | feat/DUB-91-mac-window-controls | [mac-window-controls/](mac-window-controls/) |
 

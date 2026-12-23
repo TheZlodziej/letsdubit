@@ -92,7 +92,7 @@ fn bundled(name: &str) -> Option<PathBuf> {
     if path.exists() {
         return Some(path);
     }
-    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries").join(format!("{name}-x86_64-pc-windows-msvc{}", std::env::consts::EXE_SUFFIX));
+    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries").join(format!("{name}-{}{}", env!("TAURI_ENV_TARGET_TRIPLE"), std::env::consts::EXE_SUFFIX));
     (cfg!(debug_assertions) && dev.exists()).then_some(dev)
 }
 
@@ -117,12 +117,23 @@ fn yt_dlp(data: &std::path::Path) -> YtDlp {
     let own = data.join("tools").join(shipped.file_name().unwrap());
     let modified = |p: &std::path::Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
     if !own.exists() || modified(&shipped) > modified(&own) {
-        let _ = std::fs::create_dir_all(own.parent().unwrap());
-        if std::fs::copy(&shipped, &own).is_err() {
+        if copy_program(&shipped, &own).is_err() {
             return YtDlp::new(shipped, deno, ffmpeg_dir(), false);
         }
     }
     YtDlp::new(own, deno, ffmpeg_dir(), true)
+}
+
+/// Copies a shipped program out of the app, so that it runs from there too. Not `fs::copy`: on macOS that also
+/// copies the mark of a downloaded file, and macOS refuses to run a marked program outside the app (DUB-90).
+fn copy_program(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    if let Some(dir) = to.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    // A new file: writing into one that ran before makes macOS end the new program at once.
+    let _ = std::fs::remove_file(to);
+    std::fs::write(to, std::fs::read(from)?)?;
+    std::fs::set_permissions(to, std::fs::metadata(from)?.permissions())
 }
 
 impl AppState {
@@ -877,7 +888,7 @@ fn take_path(state: State<AppState>, project: String, line: String) -> Result<St
 }
 
 const FFMPEG_MISSING: &str = "FFmpeg is missing. Install it, then try again.";
-const YT_DLP_MISSING: &str = "yt-dlp is missing. Run `pnpm sidecars`, or install yt-dlp, then try again.";
+const YT_DLP_MISSING: &str = "yt-dlp is missing. Install it, then try again.";
 
 /// Makes the playback copy, then finds the characters and lines, on its own
 /// thread, sending `project` events. The project's row until then.
@@ -1509,6 +1520,26 @@ mod tests {
         save_folder(&data, "D:\\Dubs").unwrap();
         assert_eq!(std::fs::read_to_string(data.join("projects-folder.txt")).unwrap(), "D:\\Dubs");
         let _ = std::fs::remove_dir_all(data.parent().unwrap());
+    }
+
+    /// DUB-90: the app's own yt-dlp runs from its data folder, also when the app was downloaded.
+    #[test]
+    #[cfg(unix)]
+    fn a_shipped_program_runs_from_its_copy() {
+        let dir = std::env::temp_dir().join(format!("letsdubit-program-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (shipped, own) = (dir.join("shipped"), dir.join("tools").join("own"));
+        std::fs::copy("/bin/echo", &shipped).unwrap();
+        #[cfg(target_os = "macos")]
+        assert!(std::process::Command::new("xattr").args(["-w", "com.apple.quarantine", "0081;00000000;Safari;"]).arg(&shipped).status().unwrap().success());
+        for _ in 0..2 {
+            copy_program(&shipped, &own).unwrap();
+            assert_eq!(std::process::Command::new(&own).arg("hi").output().unwrap().stdout, b"hi\n");
+        }
+        #[cfg(target_os = "macos")]
+        assert!(!String::from_utf8_lossy(&std::process::Command::new("xattr").arg(&own).output().unwrap().stdout).contains("quarantine"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Jakub, 20 Dec: Progress said 6 / 7 while the player's Record had all 7 kept. A player's take is saved on the
