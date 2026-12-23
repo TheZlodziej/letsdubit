@@ -737,7 +737,7 @@ async fn project_make_voices(app: AppHandle, state: State<'_, AppState>, id: Str
 }
 
 #[tauri::command]
-fn project_script_save(app: AppHandle, state: State<AppState>, id: String, script: ScriptDto) -> Result<ScriptDto, String> {
+fn project_script_save(app: AppHandle, state: State<AppState>, id: String, script: ScriptDto, then_cut: bool) -> Result<ScriptDto, String> {
     if state.importing.lock().unwrap().contains(&id) {
         return Err("Save once the playback copy is made".into());
     }
@@ -745,7 +745,10 @@ fn project_script_save(app: AppHandle, state: State<AppState>, id: String, scrip
     match save_script(&state.store(), &SystemClock, &id, &script) {
         Ok(s) => {
             // Merged characters and changed lines take their original voices with them (DUB-56).
-            export::queue_voices(app, state.store(), state.models(), id);
+            // When a cut comes next it makes them, once, from the shorter video (DUB-104).
+            if !then_cut {
+                export::queue_voices(app, state.store(), state.models(), id);
+            }
             Ok(ScriptDto::from(&s))
         }
         Err(SaveScriptError::Script(e)) => Err(script_message(e, &script)),
@@ -1113,7 +1116,6 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
         });
         drop(busy);
         importing.lock().unwrap().retain(|r| *r != id);
-        let cut = done.is_ok();
         let (p, error) = match done {
             Ok(p) => (p, None),
             Err(e) => (p, Some(match e {
@@ -1131,10 +1133,9 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
             out = out.with_counts(&s);
         }
         let _ = app.emit("project", out);
-        // The cut video's voices are split and saved again (DUB-56).
-        if cut {
-            export::queue_voices(app.clone(), store, models, id);
-        }
+        // The cut video's voices are split and saved again (DUB-56). Also after a failed cut: the lines saved
+        // just before it left their voices to it (DUB-104).
+        export::queue_voices(app.clone(), store, models, id);
     });
     Ok(row)
 }

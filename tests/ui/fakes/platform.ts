@@ -234,6 +234,8 @@ export class FakeProjects implements ProjectsPort {
   scripts: Record<string, Script> = {};
   /** Saved scripts, in order. */
   saved: Script[] = [];
+  /** What each save said about a cut coming next (DUB-104). */
+  savedThenCut: boolean[] = [];
   failSave: string | null = null;
   /** makeVoices() calls, in order; `making` holds the one that runs. */
   madeVoices: string[] = [];
@@ -246,11 +248,12 @@ export class FakeProjects implements ProjectsPort {
     return new Promise<void>((done) => { this.making = { progress, done }; });
   }
   async script(id: string) { return structuredClone(this.scripts[id] ?? { characters: [], lines: [] }); }
-  async saveScript(id: string, s: Script) {
+  async saveScript(id: string, s: Script, thenCut = false) {
     if (this.failSave) throw this.failSave;
     const out = structuredClone({ ...s, lines: [...s.lines].sort((a, b) => a.startMs - b.startMs) });
     this.scripts[id] = out;
     this.saved.push(out);
+    this.savedThenCut.push(thenCut);
     this.update(id, { characters: out.characters.length, lines: out.lines.length, editedMs: Date.now() });
     return structuredClone(out);
   }

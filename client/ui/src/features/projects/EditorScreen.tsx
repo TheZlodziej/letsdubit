@@ -531,7 +531,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     setError("");
     try {
       if (dirty || !cuts.length) {
-        const s = await projects.saveScript(project.id, script);
+        const s = await projects.saveScript(project.id, script, cuts.length > 0);
         setSaved(s);
         setScript(s);
       }

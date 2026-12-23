@@ -149,7 +149,7 @@ const projects: ProjectsPort = {
     return () => void unlisten.then((f) => f());
   },
   script: (id) => invoke("project_script", { id }),
-  saveScript: (id, script) => invoke("project_script_save", { id, script }),
+  saveScript: (id, script, thenCut = false) => invoke("project_script_save", { id, script, thenCut }),
   makeVoices: (id, onProgress) => {
     const progress = new Channel<[number, VoicesStep]>();
     progress.onmessage = ([percent, step]) => onProgress(percent, step);

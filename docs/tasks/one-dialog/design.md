@@ -9,11 +9,12 @@ A Save with changed lines and a deleted part saves the lines first, which starts
 ## What happens
 
 - Only one dialog shows at a time in the lines editor.
-- While the voices are made, "Making the voices" shows: the cut waits for them. Then "Making the video without the cut parts" shows, then "Making the voices" again for the new video.
+- A Save with changed lines and a deleted part cuts the video first, then makes the voices once, from the shorter video (Jakub, 24 Dec: "make sure that the cut is applied first (so the other one has shorter video to process)"). If the cut fails, the voices are still made, for the saved lines.
+- Voices already being made when the cut starts are finished first, as the cut waits for them: "Making the voices" shows, then "Making the video without the cut parts".
 - While a question is open, only the question shows, and it takes its own keys. "Making the voices" shows once it's answered.
 
 ## Where
 
-`MakingVoices` shows its children (the cut's progress) when no voices are being made, and nothing of its own while `asking`.
+`MakingVoices` shows its children (the cut's progress) when no voices are being made, and nothing of its own while `asking`. `saveScript` is told when a cut comes next (`thenCut`), so `project_script_save` leaves the voices to `project_recut`.
 
 Tests: `tests/ui/one-dialog.test.tsx`.

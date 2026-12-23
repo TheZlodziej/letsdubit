@@ -383,8 +383,9 @@ export interface ProjectsPort {
   waveform(id: string): Promise<Uint8Array>;
   /** The project's characters and lines (empty when none were saved). */
   script(id: string): Promise<Script>;
-  /** Checks and saves them; rejects with a message to show. Resolves with the script as saved (lines sorted). */
-  saveScript(id: string, script: Script): Promise<Script>;
+  /** Checks and saves them; rejects with a message to show. Resolves with the script as saved (lines sorted).
+   *  With `thenCut`, `recut` comes next: the voices are made once, from the shorter video (DUB-104). */
+  saveScript(id: string, script: Script, thenCut?: boolean): Promise<Script>;
   /** Each line's own voice from the original (DUB-57); empty when the project has none (no voice split files). */
   originals?(id: string): Promise<OriginalVoice[]>;
   /** The sound without one character's voice (the music and everyone else), as a URL to play while dubbing them

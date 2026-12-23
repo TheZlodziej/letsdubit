@@ -1,4 +1,5 @@
 // DUB-104. Jakub, 23 Dec: "saving video with deleted part makes dialogs one on top of another which is weird".
+import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
@@ -39,7 +40,7 @@ const dialogs = () => [...document.querySelectorAll("[role=dialog],[role=alertdi
 afterEach(cleanup);
 
 describe("The lines editor shows one dialog at a time (DUB-104)", () => {
-  it("saving changed lines and a deleted part: the voices, then the cut, then the new video's voices", async () => {
+  it("saving changed lines and a deleted part: voices already being made, then the cut, then the new video's voices", async () => {
     const d = await editor();
     fireEvent.change(screen.getByLabelText("Colour of Vela"), { target: { value: "#112233" } });
     saveCut();
@@ -72,5 +73,32 @@ describe("The lines editor shows one dialog at a time (DUB-104)", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(dialogs()).toEqual([VOICES]);
     expect(d.projects.recuts).toEqual([]);
+  });
+});
+
+// Jakub, 24 Dec: "This should also make sure that the cut is applied first (so the other one has shorter video to process)".
+describe("A Save with a deleted part cuts the video before the voices are made (DUB-104)", () => {
+  const recolour = (to: string) => fireEvent.change(screen.getByLabelText("Colour of Vela"), { target: { value: to } });
+
+  it("the lines are saved without making the voices when a cut comes next, and with them when none does", async () => {
+    const d = await editor();
+    recolour("#112233");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(d.projects.savedThenCut).toEqual([false]));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true));
+    recolour("#445566");
+    saveCut();
+    fireEvent.click(screen.getByRole("button", { name: "Delete and save" }));
+    await waitFor(() => expect(d.projects.recuts).toHaveLength(1));
+    expect(d.projects.savedThenCut).toEqual([false, true]);
+  });
+
+  it("the desktop app leaves the voices to the cut, which makes them also when it fails", () => {
+    const main = readFileSync("client/desktop/src-tauri/src/main.rs", "utf8");
+    const body = (name: string) => main.slice(main.indexOf(`fn ${name}(`)).split("\n}\n")[0].replace(/\s+/g, " ");
+    expect(body("project_script_save")).toMatch(/if !then_cut \{ export::queue_voices\(/);
+    const cut = body("project_recut");
+    expect(cut.indexOf("export::queue_voices(")).toBeGreaterThan(cut.indexOf("recut(&store"));
+    expect(cut).not.toMatch(/if cut \{/);
   });
 });
