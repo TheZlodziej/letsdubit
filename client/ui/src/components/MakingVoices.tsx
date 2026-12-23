@@ -10,7 +10,7 @@ import type { ProjectsPort, VoicesStep } from "../ports";
  * again after a Save or a cut (DUB-57). Nothing under it takes clicks or keys (Jakub, 20 Dec 17:49). Shows nothing when there's nothing to do.
  */
 export function MakingVoices({ projects, id, pane = false }: {
-  projects: ProjectsPort | undefined; id: string | null | undefined;
+  projects: Pick<ProjectsPort, "makeVoices" | "onVoicesProgress" | "onOriginals"> | undefined; id: string | null | undefined;
   /** Covers only the screen it's in (its nearest positioned parent), not the whole app: the sidebar and title bar still
    *  work and keys typed outside it aren't taken, while the work goes on in the background (the editor, DUB-63). */
   pane?: boolean;

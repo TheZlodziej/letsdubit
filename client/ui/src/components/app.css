@@ -175,6 +175,8 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .app[data-system-buttons]:has(.sidebar:not([data-rail])) .titlebar{background:linear-gradient(to right,transparent 216px,var(--line) 216px) bottom/100% 1px no-repeat,linear-gradient(to right,var(--side) 215px,var(--line) 215px 216px,transparent 216px)}
 /* Collapsed, the line is under the whole bar. */
 .app[data-system-buttons]:has(.sidebar[data-rail]) .titlebar{box-shadow:inset 0 -1px var(--line)}
+/* Record and the line editor have a line of their own on top, for a bar without one. */
+.app:is([data-system-buttons],:has(.titlebar[data-web])) :is(.rec,.editor){border-top:0}
 .below-bar{flex:1;min-height:0;display:flex}
 .app[data-system-buttons]>.column{min-height:0}
 .app[data-system-buttons] .titlebar-back{padding-left:84px}
@@ -537,10 +539,6 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .rec-sub{position:absolute;top:8px;height:28px;padding:5px 12px;border:1px solid var(--accent);border-radius:4px;background:color-mix(in srgb,var(--accent) 30%,transparent);font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rec-none{position:absolute;left:12px;top:14px;font-size:12px;line-height:16px;color:var(--muted)}
 .rec-line-start{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);pointer-events:none}
-.rec-edge{position:absolute;top:6px;height:32px;width:12px;margin-left:-6px;cursor:ew-resize;z-index:1;touch-action:none}
-.rec-edge::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:4px;background:var(--accent);border-radius:2px}
-.rec-edge:hover::after,.rec-edge:focus-visible::after{left:3px;width:6px}
-.rec-edge:focus-visible{outline:none}
 .rec-level{height:16px}
 .rec-head{position:absolute;top:0;bottom:0;width:2px;background:var(--text);pointer-events:none}
 .rec-slip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:52px;flex-shrink:0;padding:7px 16px;border-top:1px solid var(--line);white-space:nowrap}
