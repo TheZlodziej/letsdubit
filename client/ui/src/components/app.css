@@ -416,6 +416,8 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .swatch::-moz-color-swatch{border:0;border-radius:4px}
 .ed-name{justify-self:start;max-width:100%;padding:2px 4px;margin-left:-4px;border:0;border-radius:4px;background:transparent;font:500 14px/20px var(--font-sans);text-align:left;cursor:text;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ed-name:hover{background:var(--raised)}
+/* A character with no lines (DUB-103). */
+.ed-none{color:var(--warn);font-size:12px;white-space:nowrap}
 .stage-box{flex-shrink:0;display:flex;flex-direction:column;min-height:0}
 .stage-box>.stage{flex:1 1 0}
 .editor .stage-bar{height:44px;gap:4px;border-top:0}

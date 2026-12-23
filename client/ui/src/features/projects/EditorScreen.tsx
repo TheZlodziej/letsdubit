@@ -171,6 +171,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   };
 
   const lines = script.lines;
+  /** Characters that have a line; the others are marked in their list (DUB-103). */
+  const speaking = useMemo(() => new Set(lines.map((l) => l.character)), [lines]);
   const line = lines.find((l) => l.id === selLine) ?? null;
   const at = line ? lines.indexOf(line) : -1;
   looping.current = loop ? line : null;
@@ -605,7 +607,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
             </div>
             <div role="listbox" aria-label="Characters" className="ed-chars">
               {script.characters.map((c, i) => (
-                <div key={c.id} role="option" aria-selected={c.id === selChar} data-ticked={tickedChars.includes(c.id) || undefined} className="ed-row" style={{ gridTemplateColumns: CHAR_COLS }}
+                <div key={c.id} role="option" aria-selected={c.id === selChar} data-ticked={tickedChars.includes(c.id) || undefined} className="ed-row" style={{ gridTemplateColumns: speaking.has(c.id) ? CHAR_COLS : `${CHAR_COLS} auto` }}
                   onClick={(e) => { area.current = "chars"; if (e.ctrlKey || e.metaKey) tickChar(c); else if (e.shiftKey) tickCharsTo(c); else setSelChar(c.id); }}
                   onContextMenu={(e) => { e.preventDefault(); setSelChar(c.id); charMenu(e.clientX, e.clientY, c); }}>
                   <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Tick ${c.name}`} checked={tickedChars.includes(c.id)}
@@ -628,6 +630,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
                         {c.name}
                       </button>
                     )}
+                  {!speaking.has(c.id) && <span className="ed-none" title="Remove the character if it isn't needed">No lines</span>}
                 </div>
               ))}
               {script.characters.length === 0 && <Empty title="No characters yet">Press Add to make one.</Empty>}
