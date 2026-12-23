@@ -171,6 +171,8 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 @media (max-width:720px){.titlebar-back,.titlebar-controls{width:auto}}
 /* macOS draws the window's buttons in the top left corner: one bar over the sidebar and the screen, with the app's buttons beside them. */
 .app[data-system-buttons]{flex-direction:column}
+/* Over the expanded sidebar the bar is part of it: its background and its edge, 216px wide as it is. */
+.app[data-system-buttons]:has(.sidebar:not([data-rail])) .titlebar{background:linear-gradient(to right,var(--side) 215px,var(--line) 215px 216px,transparent 216px)}
 .below-bar{flex:1;min-height:0;display:flex}
 .app[data-system-buttons]>.column{min-height:0}
 .app[data-system-buttons] .titlebar-back{padding-left:84px}

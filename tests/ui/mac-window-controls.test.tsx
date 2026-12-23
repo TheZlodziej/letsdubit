@@ -66,7 +66,7 @@ describe("The sidebar's button on a Mac", () => {
   });
 
   // Jakub, 23 Dec 15:13: "make the collapse buttons and front/back buttons appear next to the traffic light buttons".
-  it("is with Back and Forward beside the window's buttons: the bar is over the sidebar too, in one colour", async () => {
+  it("is with Back and Forward beside the window's buttons: the bar is over the sidebar too", async () => {
     render(<App platform={mac().platform} />);
     await screen.findByRole("heading", { name: "Projects" });
     const app = document.querySelector(".app")!;
@@ -77,7 +77,13 @@ describe("The sidebar's button on a Mac", () => {
     expect(css).not.toMatch(/\[data-system-buttons\] \.titlebar\{[^}]*background/);
   });
 
-  // The same message: "put the logo on top right after notifications icon (smaller)".
+  // Jakub, 23 Dec 15:16: "when its expanded make the top bar part of the drawer (change the background)".
+  it("is on the expanded sidebar's own background, up to the sidebar's edge", () => {
+    const width = Number(css.match(/^\.sidebar\{[^}]*width:(\d+)px/m)![1]);
+    expect(css).toContain(`.app[data-system-buttons]:has(.sidebar:not([data-rail])) .titlebar{background:linear-gradient(to right,var(--side) ${width - 1}px,var(--line) ${width - 1}px ${width}px,transparent ${width}px)}`);
+  });
+
+  // 15:13 again: "put the logo on top right after notifications icon (smaller)".
   it("leaves the logo at the top right, after the notifications, and smaller", async () => {
     render(<App platform={mac().platform} />);
     await screen.findByRole("heading", { name: "Projects" });

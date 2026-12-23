@@ -12,7 +12,7 @@ On a Mac the app drew its own Minimise, Maximise and Close on the right, like Wi
 ## The app's bar
 
 - `WindowPort.system` is there when the system draws the buttons. The top bar then draws none.
-- The bar goes over the sidebar too, in one colour. From the left: the system's buttons, the button that expands and collapses the sidebar, Back and Forward. On the right: the bell, then the logo and name, smaller. The sidebar starts under the bar with Play (Jakub, 23 Dec, after trying it: "make the collapse buttons and front/back buttons appear next to the traffic light buttons", "put the logo on top right after notifications icon (smaller)", "make the background the same as the rest of the bar").
+- The bar goes over the sidebar too, in one colour while the sidebar is collapsed. Over the expanded sidebar it has the sidebar's background and edge, so the two are one panel (Jakub, 23 Dec: "when its expanded make the top bar part of the drawer"). From the left: the system's buttons, the button that expands and collapses the sidebar, Back and Forward. On the right: the bell, then the logo and name, smaller. The sidebar starts under the bar with Play (Jakub, 23 Dec, after trying it: "make the collapse buttons and front/back buttons appear next to the traffic light buttons", "put the logo on top right after notifications icon (smaller)", "make the background the same as the rest of the bar").
 - Setup, which has no sidebar, has the same bar without those three buttons.
 - Elsewhere the sidebar keeps its logo and its button.
 
