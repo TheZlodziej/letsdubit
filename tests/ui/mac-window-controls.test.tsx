@@ -83,6 +83,11 @@ describe("The sidebar's button on a Mac", () => {
     expect(css).toContain(`.app[data-system-buttons]:has(.sidebar:not([data-rail])) .titlebar{background:linear-gradient(to right,var(--side) ${width - 1}px,var(--line) ${width - 1}px ${width}px,transparent ${width}px)}`);
   });
 
+  // Jakub, 23 Dec 15:18: "lets try a separation bar between the top app bar and the content when collapsed".
+  it("has a line under it while the sidebar is collapsed", () => {
+    expect(css).toContain(".app[data-system-buttons]:has(.sidebar[data-rail]) .titlebar{box-shadow:inset 0 -1px var(--line)}");
+  });
+
   // 15:13 again: "put the logo on top right after notifications icon (smaller)".
   it("leaves the logo at the top right, after the notifications, and smaller", async () => {
     render(<App platform={mac().platform} />);
