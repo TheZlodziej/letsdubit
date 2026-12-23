@@ -19,7 +19,7 @@ use letsdubit_core::host::HostSession;
 use letsdubit_core::player::PlayerSession;
 use letsdubit_core::ports::{ProfileStore, ProjectStore};
 use letsdubit_core::script::{save_script, SaveScriptError, Script, ScriptError};
-use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, normalize_take, save_take, TakeError};
+use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, normalize_take, save_sent_take, save_take, use_take, TakeError};
 use letsdubit_core::profile::{check_relay, new_computer_id, save_profile, Profile, SaveError};
 use letsdubit_core::clip::ClipError;
 use letsdubit_core::prep::{Prep, Stage as PrepStage};
@@ -348,9 +348,8 @@ impl letsdubit_core::ports::TakeSink for PartyTakes {
         let _takes = takes_lock();
         let game = game_of(&self.game, &id)?;
         let sc = script_of(&store, &id).map_err(fail)?;
-        let level = letsdubit_core::original::loudness(&store, &id, &sc, *line);
-        save_take(&*game, &sc, *line, start_ms, &samples, rate, level, normalize).map_err(fail)?;
-        keep_take(&*game, &sc, *line).map_err(fail)?;
+        let level = voice_level(&store, &id, &sc, *line, normalize);
+        save_sent_take(&*game, &sc, *line, start_ms, &samples, rate, level, normalize).map_err(fail)?;
         Ok(())
     }
 }
@@ -776,6 +775,11 @@ fn takes_lock() -> std::sync::MutexGuard<'static, ()> {
     TAKES.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// How loud the line's original voice is, for a take to match; not looked for with Normalize loudness off.
+fn voice_level(store: &ProjectFolder, project: &str, script: &Script, line: Id, normalize: bool) -> Option<f32> {
+    normalize.then(|| letsdubit_core::original::loudness(store, &ffmpeg(), project, script, line)).flatten()
+}
+
 fn script_of(store: &ProjectFolder, id: &str) -> Result<Script, TakeError> {
     store.load_script(id).map_err(TakeError::Io)
 }
@@ -815,7 +819,8 @@ fn takes_list(state: State<AppState>, project: String) -> TakesResult {
 
 /// A new recording for a line: the body is the samples (32-bit floats, little-endian);
 /// the headers say which project and line, where in the video it began and its rate.
-#[tauri::command]
+/// Off the window's thread: the sound to match may have to be made from the video first (DUB-97).
+#[tauri::command(async)]
 fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResult {
     let read = || Ok((header::<String>(&request, "project")?, Recording::read(&request)?));
     let (project, t) = read().map_err(|e: String| format!("Couldn't save the take: {e}"))?;
@@ -825,20 +830,20 @@ fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResul
         if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
             state.host.act(move |h| h.tried(t.line));
         }
-        let level = letsdubit_core::original::loudness(&store, &project, s, t.line);
+        let level = voice_level(&store, &project, s, t.line, t.normalize);
         save_take(g, s, t.line, t.start_ms, &t.samples, t.rate, level, t.normalize)
     })
 }
 
 /// Normalize loudness turned on or off for the line's take (DUB-64).
-#[tauri::command]
+#[tauri::command(async)]
 fn take_normalize(state: State<AppState>, project: String, line: String, on: bool) -> TakesResult {
     set_normalize(&state.store(), &state.game, &project, id_from(&line)?, on)
 }
 
 fn set_normalize(store: &ProjectFolder, game: &Game, project: &str, line: Id, on: bool) -> TakesResult {
     change_takes(store, game, project, |g, s| {
-        let level = letsdubit_core::original::loudness(store, project, s, line);
+        let level = voice_level(store, project, s, line, on);
         normalize_take(g, s, line, on, level)
     })
 }
@@ -867,10 +872,17 @@ fn take_later(state: State<AppState>, project: String, line: String, on: bool) -
     change_takes(&store, &state.game, &project, |g, s| leave_for_later(g, s, line, on))
 }
 
-/// The take's loudness, for its waveform (DUB-26).
+/// Goes back to a previous take of the line (DUB-93).
 #[tauri::command]
-async fn take_waveform(state: State<'_, AppState>, project: String, line: String) -> Result<tauri::ipc::Response, String> {
-    let path = game_of(&state.game, &project).map_err(|e| e.to_string())?.take_path(&id_from(&line)?);
+fn take_use(state: State<AppState>, project: String, line: String, number: u32) -> TakesResult {
+    let (store, line) = (state.store(), id_from(&line)?);
+    change_takes(&store, &state.game, &project, |g, s| use_take(g, s, line, number))
+}
+
+/// A take's loudness, for its waveform (DUB-26).
+#[tauri::command]
+async fn take_waveform(state: State<'_, AppState>, project: String, line: String, number: u32) -> Result<tauri::ipc::Response, String> {
+    let path = game_of(&state.game, &project).map_err(|e| e.to_string())?.take_path(&id_from(&line)?, number);
     let bytes = tauri::async_runtime::spawn_blocking(move || {
         letsdubit_core::wav::read_mono16(&path).map(|(s, rate)| letsdubit_core::wav::peaks(&s, rate, letsdubit_core::project::WAVEFORM_PER_SECOND))
     })
@@ -880,10 +892,10 @@ async fn take_waveform(state: State<'_, AppState>, project: String, line: String
     Ok(tauri::ipc::Response::new(bytes))
 }
 
-/// Where the line's take is on disk, for the player.
+/// Where a take of the line is on disk, for the player.
 #[tauri::command]
-fn take_path(state: State<AppState>, project: String, line: String) -> Result<String, String> {
-    let path = game_of(&state.game, &project).map_err(|e| e.to_string())?.take_path(&id_from(&line)?);
+fn take_path(state: State<AppState>, project: String, line: String, number: u32) -> Result<String, String> {
+    let path = game_of(&state.game, &project).map_err(|e| e.to_string())?.take_path(&id_from(&line)?, number);
     if path.exists() { Ok(path.display().to_string()) } else { Err("Record the line first".into()) }
 }
 
@@ -1484,7 +1496,7 @@ fn main() {
             project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_make_voices, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_model_download, speech_model_remove, speech_stop, project_stop, move_stop,
-            game_start, game_end, takes_list, take_save, take_keep, take_move, take_later, take_normalize, take_path, take_waveform, host_end_recording, host_cancel_game
+            game_start, game_end, takes_list, take_save, take_keep, take_move, take_later, take_normalize, take_use, take_path, take_waveform, host_end_recording, host_cancel_game
         ])
         .build(tauri::generate_context!())
         .expect("failed to start Let's dub it!");

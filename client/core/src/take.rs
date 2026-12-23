@@ -1,4 +1,5 @@
-//! Takes: one recording per line, which the host keeps, redoes or leaves for later (DUB-11).
+//! Takes: one recording per line, which the host keeps, redoes or leaves for later (DUB-11), and the ones before it to
+//! go back to (DUB-93).
 
 use crate::id::Id;
 use crate::ports::TakeStore;
@@ -8,9 +9,14 @@ use std::io;
 /// The most a take can be moved either way.
 pub const OFFSET_MAX_MS: i64 = 2_000;
 
+/// How many takes a line keeps besides its current one (Jakub, 23 Dec: "You can actually store 5").
+pub const PREVIOUS_MAX: usize = 5;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Take {
     pub line: Id,
+    /// The line's first take is 1, the next 2 and so on; it names the take's recordings.
+    pub number: u32,
     /// Where in the video the recording began.
     pub start_ms: u64,
     pub length_ms: u64,
@@ -20,13 +26,16 @@ pub struct Take {
     /// The line's times when it was recorded, to notice when it moves.
     pub line_start_ms: u64,
     pub line_end_ms: u64,
-    /// Turned up or down to the loudness of the voice it replaces (DUB-64: Normalize loudness).
+    /// Normalize loudness is on: turned to the loudness of the voice it replaces, if there is one (DUB-64).
     pub normalized: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Takes {
+    /// Each line's current take.
     pub takes: Vec<Take>,
+    /// The takes to go back to, at most `PREVIOUS_MAX` a line.
+    pub previous: Vec<Take>,
     /// Lines left for later.
     pub later: Vec<Id>,
 }
@@ -48,6 +57,8 @@ pub struct LineTake {
     pub line: Id,
     pub state: LineState,
     pub take: Option<Take>,
+    /// The takes to go back to, newest first.
+    pub previous: Vec<Take>,
 }
 
 #[derive(Debug)]
@@ -82,7 +93,9 @@ fn view(takes: &Takes, script: &Script) -> Vec<LineTake> {
                 Some(_) => LineState::Recorded,
                 None => LineState::Todo,
             };
-            LineTake { line: l.id, state, take }
+            let mut previous: Vec<Take> = takes.previous.iter().filter(|t| t.line == l.id).cloned().collect();
+            previous.sort_by_key(|t| std::cmp::Reverse(t.number));
+            LineTake { line: l.id, state, take, previous }
         })
         .collect()
 }
@@ -91,13 +104,14 @@ fn view(takes: &Takes, script: &Script) -> Vec<LineTake> {
 fn load(store: &impl TakeStore, script: &Script) -> io::Result<Takes> {
     let mut takes = store.load_takes()?;
     let has = |id: Id| script.lines.iter().any(|l| l.id == id);
-    let gone: Vec<Id> = takes.takes.iter().filter(|t| !has(t.line)).map(|t| t.line).collect();
+    let gone: Vec<(Id, u32)> = takes.takes.iter().chain(&takes.previous).filter(|t| !has(t.line)).map(|t| (t.line, t.number)).collect();
     let flags = takes.later.len();
     takes.later.retain(|id| has(*id));
     if !gone.is_empty() || flags != takes.later.len() {
         takes.takes.retain(|t| has(t.line));
-        for id in &gone {
-            store.remove_take_audio(id)?;
+        takes.previous.retain(|t| has(t.line));
+        for (id, number) in &gone {
+            store.remove_take_audio(id, *number)?;
         }
         store.save_takes(&takes)?;
     }
@@ -117,42 +131,91 @@ pub fn line_takes(store: &impl TakeStore, script: &Script) -> io::Result<Vec<Lin
     Ok(view(&load(store, script)?, script))
 }
 
-/// Saves a new recording for the line in place of its old one, not kept yet. With `normalize` and `level`, how loud
-/// the line's original voice is (`original::loudness`), the take is turned up or down to it (DUB-64); the recording
-/// as it was made is kept too, for Normalize loudness to be turned off again.
+/// Saves a new recording as the line's current take, not kept yet; the one it had becomes a previous one (DUB-93). With
+/// `normalize` and `level`, how loud the line's original voice is (`original::loudness`), the take is turned up or down
+/// to it (DUB-64); the recording as it was made is kept too, for Normalize loudness to be turned off again.
 #[allow(clippy::too_many_arguments)]
 pub fn save_take(store: &impl TakeStore, script: &Script, line: Id, start_ms: u64, samples: &[f32], rate: u32, level: Option<f32>, normalize: bool) -> Result<Vec<LineTake>, TakeError> {
+    record(store, script, line, start_ms, samples, rate, level, normalize, PREVIOUS_MAX)
+}
+
+/// Keeps a take a player sent, in place of the one they sent before: their previous takes are on their side.
+#[allow(clippy::too_many_arguments)]
+pub fn save_sent_take(store: &impl TakeStore, script: &Script, line: Id, start_ms: u64, samples: &[f32], rate: u32, level: Option<f32>, normalize: bool) -> Result<Vec<LineTake>, TakeError> {
+    record(store, script, line, start_ms, samples, rate, level, normalize, 0)?;
+    keep_take(store, script, line)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn record(store: &impl TakeStore, script: &Script, line: Id, start_ms: u64, samples: &[f32], rate: u32, level: Option<f32>, normalize: bool, previous_max: usize) -> Result<Vec<LineTake>, TakeError> {
     let l = script.lines.iter().find(|l| l.id == line).ok_or(TakeError::NoSuchLine)?;
     let mut takes = load(store, script)?;
+    let number = takes.takes.iter().chain(&takes.previous).filter(|t| t.line == line).map(|t| t.number).max().unwrap_or(0) + 1;
     let raw = crate::wav::encode_mono16(samples, rate);
-    store.write_raw_take_audio(&line, &raw)?;
-    let normalized = normalize && level.is_some();
+    store.write_raw_take_audio(&line, number, &raw)?;
     match level.filter(|_| normalize) {
-        Some(target) => store.write_take_audio(&line, &crate::wav::encode_mono16(&crate::level::matched(samples, rate, target), rate))?,
-        None => store.write_take_audio(&line, &raw)?,
+        Some(target) => store.write_take_audio(&line, number, &crate::wav::encode_mono16(&crate::level::matched(samples, rate, target), rate))?,
+        None => store.write_take_audio(&line, number, &raw)?,
     }
     let length_ms = if rate == 0 { 0 } else { samples.len() as u64 * 1000 / rate as u64 };
-    let take = Take { line, start_ms, length_ms, offset_ms: 0, kept: false, line_start_ms: l.start_ms, line_end_ms: l.end_ms, normalized };
-    match takes.takes.iter_mut().find(|t| t.line == line) {
-        Some(t) => *t = take,
-        None => takes.takes.push(take),
-    }
+    let was = put(&mut takes, Take { line, number, start_ms, length_ms, offset_ms: 0, kept: false, line_start_ms: l.start_ms, line_end_ms: l.end_ms, normalized: normalize });
+    let gone = trim(&mut takes, line, was, previous_max);
     store.save_takes(&takes)?;
+    for number in gone {
+        // The take is saved: a file that can't be deleted now goes with the game.
+        let _ = store.remove_take_audio(&line, number);
+    }
+    Ok(view(&takes, script))
+}
+
+/// Makes `take` its line's current one. The one it had becomes a previous one; its number is returned.
+fn put(takes: &mut Takes, take: Take) -> Option<u32> {
+    let Some(now) = takes.takes.iter_mut().find(|t| t.line == take.line) else {
+        takes.takes.push(take);
+        return None;
+    };
+    let was = Take { kept: false, ..std::mem::replace(now, take) };
+    let number = was.number;
+    takes.previous.push(was);
+    Some(number)
+}
+
+/// Leaves the line at most `max` previous takes and returns the numbers of those that went: the oldest, but `was`, the
+/// take used until now, only when nothing else is left. A Retake by accident never loses it.
+fn trim(takes: &mut Takes, line: Id, was: Option<u32>, max: usize) -> Vec<u32> {
+    let mut numbers: Vec<u32> = takes.previous.iter().filter(|t| t.line == line).map(|t| t.number).collect();
+    numbers.sort_by_key(|n| (Some(*n) == was, *n));
+    numbers.truncate(numbers.len().saturating_sub(max));
+    takes.previous.retain(|t| t.line != line || !numbers.contains(&t.number));
+    numbers
+}
+
+/// Goes back to one of the line's previous takes (DUB-93): it's the current one again, as it was, and waits to be kept.
+/// The current one becomes a previous one. Using the current one changes nothing.
+pub fn use_take(store: &impl TakeStore, script: &Script, line: Id, number: u32) -> Result<Vec<LineTake>, TakeError> {
+    let mut takes = load(store, script)?;
+    if !takes.takes.iter().any(|t| t.line == line && t.number == number) {
+        let i = takes.previous.iter().position(|t| t.line == line && t.number == number).ok_or(TakeError::NoTake)?;
+        let take = takes.previous.remove(i);
+        put(&mut takes, take);
+        store.save_takes(&takes)?;
+    }
     Ok(view(&takes, script))
 }
 
 /// Turns Normalize loudness on or off for the line's take (DUB-64): the take is made again from the recording as it
-/// was made, turned to `level` when on. On with nothing to go by (no `level`) leaves it as recorded.
+/// was made, turned to `level` when on. On with nothing to go by (no `level`) leaves it as
+/// recorded, still on (DUB-97).
 pub fn normalize_take(store: &impl TakeStore, script: &Script, line: Id, on: bool, level: Option<f32>) -> Result<Vec<LineTake>, TakeError> {
     let mut takes = load(store, script)?;
     let t = takes.takes.iter_mut().find(|t| t.line == line).ok_or(TakeError::NoTake)?;
-    let (samples, rate) = crate::wav::mono16(&store.read_raw_take_audio(&line)?)?;
+    let (samples, rate) = crate::wav::mono16(&store.read_raw_take_audio(&line, t.number)?)?;
     let samples = match level.filter(|_| on) {
         Some(target) => crate::level::matched(&samples, rate, target),
         None => samples,
     };
-    store.write_take_audio(&line, &crate::wav::encode_mono16(&samples, rate))?;
-    t.normalized = on && level.is_some();
+    store.write_take_audio(&line, t.number, &crate::wav::encode_mono16(&samples, rate))?;
+    t.normalized = on;
     store.save_takes(&takes)?;
     Ok(view(&takes, script))
 }

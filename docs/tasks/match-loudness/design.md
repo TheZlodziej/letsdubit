@@ -18,7 +18,7 @@ Jakub, 21 Dec: "make the recording loudness match the original audio loudness" a
 - The Record screen has a Normalize loudness checkbox after Take start, with a divider between them. It is on at first.
 - Before a take, it says what the next take gets, and stays as you left it for the lines after.
 - With a take, it shows that take's own setting. Turning it on or off makes the take again from the recording as it was made (kept in `takes/raw/`), so off is always the voice as recorded. The take's sound and waveform reload.
-- On with nothing to go by leaves the take as recorded, and the box goes back to off.
+- On with nothing to go by leaves the take as recorded. The box stays on, and a missing sound is made from the video (DUB-97).
 - A player's choice goes to the host with the take (`normalize` in the take message; older players' takes are normalized, as before). Changing it after keeping sends the take again on the next keep, as moving it does. The player hears their take as recorded: only the host has the original voice to match.
 - Takes from before have no recording as made: turning Normalize loudness on or off uses the one there is.
 

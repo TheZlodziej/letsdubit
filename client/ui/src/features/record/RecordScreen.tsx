@@ -1,6 +1,6 @@
 // P3 Record for the host dubbing alone (DUB-11): pick a line, count in, record, listen, keep or redo.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Character, Line, LineTake, MicDevice, MicPort, MicState, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
+import type { Character, Line, LineTake, MicDevice, MicPort, MicState, PreviousTake, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { MakingVoices } from "../../components/MakingVoices";
 import { Slider } from "../../components/Slider";
@@ -8,21 +8,25 @@ import { Status, type StatusName } from "../../components/Status";
 import { StatusBar, errors, message } from "../../components/StatusBar";
 import { textOn } from "../../theme/theme";
 import { Splitter } from "../editor/Splitter";
+import { micOptions } from "../player/micOptions";
 import { clock } from "../editor/script";
 import { byCharacter, countdown, cue, firstLine, nextLine } from "./cue";
-import { drawn } from "./peaks";
+import { WaveBars, asHeard, fifty } from "./WaveBars";
+import { TakesMenu } from "./TakesMenu";
 import { Select } from "../../components/Select";
+import { UseDefault } from "../../components/UseDefault";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 
 interface RecordScreenProps {
   project: Project;
-  projects: ProjectsPort;
+  /** Read only: lines are changed in the line editor, never here (DUB-94). */
+  projects: Omit<ProjectsPort, "saveScript">;
   takes: TakesPort;
   mic: MicPort;
   /** The microphone picked in Settings; null: the default one. */
   deviceId?: string | null;
   /** A mic picked here (Jakub, 17 Dec 23:54): the app remembers it. */
-  onMic?: (deviceId: string) => void;
+  onMic?: (deviceId: string | null) => void;
   /** A player in a party (DUB-12): each line plays from its own clip, which starts `leadMs` before the line. */
   clips?: (line: string) => { url: string; leadMs: number; peaks?: () => Promise<Uint8Array> } | null;
   /** Finish: back to the Lobby. */
@@ -55,26 +59,6 @@ function TakeStatus({ state }: { state: TakeState }) {
   return <span className="rec-state" data-state={state}><Status is={TAKE[state]} text={STATUS[state]} iconOnly /></span>;
 }
 
-/** Bars across the cue, for Original and Your take alike (Jakub, 17 Dec 03:51: "more like original but more dense"). */
-const BARS = 160;
-
-/** The loudest value (0..1) in each bar's time; bars with nothing in them stay at rest (0). */
-function barsOf(from: number, span: number, pts: Iterable<[number, number]>): number[] {
-  const out = new Array<number>(BARS).fill(0);
-  for (const [t, v] of pts) {
-    const i = Math.floor(((t - from) / span) * BARS);
-    if (i >= 0 && i < BARS && v > out[i]) out[i] = v;
-  }
-  return out;
-}
-
-/** 50 values a second (0..255) from `at`, as [ms, 0..1]. */
-function* fifty(w: Uint8Array, at: number, upTo = w.length): Generator<[number, number]> {
-  for (let k = 0; k < Math.min(upTo, w.length); k++) yield [at + k * 20, w[k] / 255];
-}
-
-const barHeight = (v: number) => `${2 + drawn(v) * 30}px`;
-
 const offsetText = (ms: number) => `${ms < 0 ? "−" : ms > 0 ? "+" : ""}${Math.abs(ms / 1000).toFixed(2)} s`;
 
 export function RecordScreen({ project, projects, takes, mic, deviceId = null, onMic, clips, onDone, onSettings, party = false }: RecordScreenProps) {
@@ -90,9 +74,6 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const [tracksH, setTracksH] = useState(178);
   const [listW, setListW] = useState(300);
   const [takeWave, setTakeWave] = useState<Uint8Array | null>(null);
-  // Counts the takes saved here: a retake can start at the very same time as the take before it (always, for a line at
-  // the video's start), so nothing else tells the two apart (Jakub, 22 Dec: "it only updates it when I change the screen").
-  const [saves, setSaves] = useState(0);
   // A player's Original: the loudness of the line's clip, from where the clip starts (Jakub, 17 Dec 23:54).
   const [clipLoud, setClipLoud] = useState<{ line: string; at: number; w: Uint8Array } | null>(null);
   const [stored, setAll] = useState<LineTake[]>([]);
@@ -136,15 +117,22 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const downRef = useRef(TURN_DOWN);
   const lastLevel = useRef({ level: 1, at: 0 });
   downRef.current = down;
-  // A line edge being dragged on the Subtitles track (DUB-29).
-  const dragging = useRef<{ edge: "start" | "end"; from: number; span: number; left: number; width: number } | null>(null);
   const rowsBox = useRef<HTMLDivElement>(null);
   // The offset as last asked for, so quick presses add up before the store answers.
   const offsets = useRef<Record<string, number>>({});
 
   const othersRef = useRef<string | null>(null);
   othersRef.current = others;
-  const go = (p: Phase) => { phaseRef.current = p; setPhase(p); };
+  // The previous take in Preview (DUB-93); null: Preview plays the current one.
+  const [trying, setTrying] = useState<(PreviousTake & { url: string; wave: Uint8Array | null }) | null>(null);
+  const tryRef = useRef<PreviousTake | null>(null);
+  // Counts the previous takes asked for: the last one pressed plays, however late the others' sound comes.
+  const asked = useRef(0);
+  const go = (p: Phase) => {
+    phaseRef.current = p;
+    setPhase(p);
+    if (p !== "preview") { tryRef.current = null; setTrying(null); }
+  };
 
   useEffect(() => {
     let live = true;
@@ -205,22 +193,23 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     return () => { live = false; };
   }, [project.id, projects, clips, character]);
 
-  // The take's sound, read again after each new recording.
+  // The take's sound, read again for each take: its number tells it from one that starts at the very same time (always,
+  // for a line at the video's start; Jakub, 22 Dec: "it only updates it when I change the screen").
   useEffect(() => {
     setTakeUrl(null);
-    if (!picked || mine?.startMs == null) return;
+    if (!picked || mine?.number == null) return;
     let live = true;
-    takes.audioUrl(project.id, picked).then((u) => live && setTakeUrl(u), () => {});
+    takes.audioUrl(project.id, picked, mine.number).then((u) => live && setTakeUrl(u), () => {});
     return () => { live = false; };
-  }, [project.id, takes, picked, mine?.startMs, mine?.state, mine?.normalized, saves]);
+  }, [project.id, takes, picked, mine?.number, mine?.state, mine?.normalized]);
   // Its loudness, for the take's waveform (DUB-26).
   useEffect(() => {
     setTakeWave(null);
-    if (!picked || mine?.startMs == null || !takes.waveform) return;
+    if (!picked || mine?.number == null || !takes.waveform) return;
     let live = true;
-    takes.waveform(project.id, picked).then((w) => live && setTakeWave(w), () => {});
+    takes.waveform(project.id, picked, mine.number).then((w) => live && setTakeWave(w), () => {});
     return () => { live = false; };
-  }, [project.id, takes, picked, mine?.startMs, mine?.state, mine?.normalized, saves]);
+  }, [project.id, takes, picked, mine?.number, mine?.state, mine?.normalized]);
 
   const base = useRef(0);
   const seek = (ms: number) => { const v = player.current; if (v) v.currentTime = Math.max(0, (ms - base.current) / 1000); setNow(ms); };
@@ -262,7 +251,6 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
       const t = await takes.save(project.id, picked, recStart.current, rec, normalizeNext);
       delete offsets.current[picked];
       setAll(t);
-      setSaves((n) => n + 1);
     } catch (e) {
       setNote(String(e instanceof Error ? e.message : e));
     }
@@ -308,7 +296,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
       if (t >= c.stopMs || v.ended) return void finishTake();
     }
     if (p === "preview") {
-      const at = mine?.startMs != null ? mine.startMs + offsetOf(mine.line) : null;
+      const other = tryRef.current;
+      const at = other ? other.startMs + other.offsetMs : mine?.startMs != null ? mine.startMs + offsetOf(mine.line) : null;
       const a = takeEl.current;
       if (a && at != null && !takePlaying.current && t >= at - 1 && t < c.stopMs) {
         a.currentTime = Math.max(0, (t - at) / 1000);
@@ -350,6 +339,39 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // Plays the line, with your take when there is one (DUB-26: also before recording).
   const preview = () => { if (line && src != null && phaseRef.current === "ready") start("preview"); };
 
+  // A previous take, without going back to it (DUB-93).
+  async function previewOther(take: PreviousTake) {
+    if (!picked || phaseRef.current === "count" || phaseRef.current === "rec" || phaseRef.current === "saving") return;
+    if (phaseRef.current === "preview") stop();
+    const ask = ++asked.current;
+    try {
+      const [url, wave] = await Promise.all([
+        takes.audioUrl(project.id, picked, take.number),
+        takes.waveform?.(project.id, picked, take.number).catch(() => null) ?? null,
+      ]);
+      if (ask !== asked.current || phaseRef.current !== "ready" || pickedRef.current !== picked) return;
+      tryRef.current = take;
+      setTrying({ ...take, url, wave });
+      start("preview");
+    } catch (e) {
+      setNote(String(e instanceof Error ? e.message : e));
+    }
+  }
+
+  // Goes back to a previous take (Jakub, 23 Dec: "if anyone presses record again by accident ... they can go back").
+  async function useTake(number: number) {
+    if (!picked) return;
+    if (phaseRef.current === "preview") stop();
+    if (phaseRef.current !== "ready") return;
+    try {
+      const t = await takes.use(project.id, picked, number);
+      delete offsets.current[picked];
+      setAll(t);
+    } catch (e) {
+      setNote(String(e instanceof Error ? e.message : e));
+    }
+  }
+
   // Pressing the tracks moves the playhead, during a preview too (DUB-29); the take catches up on the next frame.
   const jump = (e: React.PointerEvent<HTMLElement>) => {
     if (!c || phaseRef.current === "count" || phaseRef.current === "rec" || phaseRef.current === "saving") return;
@@ -359,47 +381,6 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     takeEl.current?.pause();
     takePlaying.current = false;
     seek(ms);
-  };
-
-  // The line's start and end, from the Subtitles track (DUB-29). Saved to the project's script.
-  const setEdge = (edge: "start" | "end", ms: number, save: boolean) => {
-    if (!line) return;
-    const id = line.id;
-    const startMs = edge === "start" ? Math.max(0, Math.min(line.endMs - 200, ms)) : line.startMs;
-    const endMs = edge === "end" ? Math.min(project.lengthMs ?? Infinity, Math.max(line.startMs + 200, ms)) : line.endMs;
-    setLines((ls) => ls && ls.map((l) => (l.id === id ? { ...l, startMs, endMs } : l)).sort((a, b) => a.startMs - b.startMs));
-    if (!save) return;
-    projects.script(project.id)
-      .then((s) => projects.saveScript(project.id, { ...s, lines: s.lines.map((l) => (l.id === id ? { ...l, startMs, endMs } : l)) }))
-      .then(() => takes.list(project.id))
-      .then(setAll, (e) => setNote(String(e instanceof Error ? e.message : e)));
-  };
-  const edgeKeys = (edge: "start" | "end") => (e: React.KeyboardEvent) => {
-    if (!line || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const was = edge === "start" ? line.startMs : line.endMs;
-    setEdge(edge, was + (e.key === "ArrowLeft" ? -STEP_MS : STEP_MS), true);
-  };
-  const edgeDown = (edge: "start" | "end") => (e: React.PointerEvent<HTMLElement>) => {
-    if (!c) return;
-    e.stopPropagation();
-    e.preventDefault();
-    const r = (e.currentTarget.parentElement ?? e.currentTarget).getBoundingClientRect();
-    dragging.current = { edge, from: c.fromMs, span, left: r.left, width: r.width || 1 };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  };
-  const edgeAt = (e: React.PointerEvent) => {
-    const d = dragging.current!;
-    return Math.round((d.from + ((e.clientX - d.left) / d.width) * d.span) / 10) * 10;
-  };
-  const edgeMove = (e: React.PointerEvent) => { if (dragging.current) setEdge(dragging.current.edge, edgeAt(e), false); };
-  const edgeUp = (e: React.PointerEvent) => {
-    const d = dragging.current;
-    if (!d) return;
-    const ms = edgeAt(e);
-    dragging.current = null;
-    setEdge(d.edge, ms, true);
   };
 
   function stop() {
@@ -554,18 +535,21 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // The character you record is the accent here: the sliders, the take, the picked line, the main button (DUB-26). The rest
   // stays as on other screens (Jakub, 22 Dec: "It should be used as accent color").
   const tint = who ? { "--who": who.colour, "--accent": who.colour, "--link": who.colour, "--on-accent": textOn(who.colour) } as React.CSSProperties : undefined;
-  const takeLen = mine?.startMs != null && c ? Math.max(1, c.stopMs - mine.startMs) : 1;
 
   // The tracks show the cue: pre-roll, the line and the tail.
   const span = c ? Math.max(1, c.stopMs - c.fromMs) : 1;
   const at = (ms: number) => `${((ms - (c?.fromMs ?? 0)) / span) * 100}%`;
-  const wave = !c ? [] : clipLoud && clipLoud.line === picked ? barsOf(c.fromMs, span, fifty(clipLoud.w, clipLoud.at)) : loud ? barsOf(c.fromMs, span, fifty(loud, 0)) : [];
+  const original = clipLoud && clipLoud.line === picked ? () => fifty(clipLoud.w, clipLoud.at) : loud ? () => fifty(loud, 0) : null;
   const takeFrom = mine?.startMs != null ? mine.startMs + offset : null;
+  // A take's sound where it plays, up to where the line's cue stops.
+  const soundOf = (t: { startMs: number; offsetMs: number }, w: Uint8Array) =>
+    c ? fifty(w, t.startMs + t.offsetMs, Math.ceil(Math.max(1, c.stopMs - t.startMs) / 20) + 1) : [];
   // Your take, at rest until there's sound: the saved one, or live as you record.
-  const takeBars = !c ? [] : phase === "rec" ? barsOf(c.fromMs, span, heard.current)
-    : takeWave && takeFrom != null ? barsOf(c.fromMs, span, fifty(takeWave, takeFrom, Math.ceil(takeLen / 20) + 1)) : [];
-  // Players record the host's lines as they are; everyone else can move a line's start and end.
-  const edges = !clips && !!line && !!c && !busy;
+  const take = () => phase === "rec" ? asHeard(heard.current)
+    // The one in Preview while it plays (Jakub, 23 Dec: "replace the waveform with the one you were previewing").
+    : trying ? (trying.wave ? soundOf(trying, trying.wave) : [])
+    : takeWave && mine?.startMs != null ? soundOf({ startMs: mine.startMs, offsetMs: offset }, takeWave) : [];
+  const current: PreviousTake | null = mine?.number != null && mine.startMs != null ? { number: mine.number, startMs: mine.startMs, offsetMs: offset } : null;
 
   return (
     <div className="rec">
@@ -582,35 +566,24 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
             {line && <span className="stage-subs"><span className="stage-sub">{line.text}</span></span>}
           </div>
           <Splitter label="Resize video" axis="y" sign={-1} value={tracksH} min={184} max={400} onChange={setTracksH} />
-          <div className="rec-under" style={{ height: tracksH }}>
-          {takeUrl && <audio ref={takeEl} data-take src={takeUrl} preload="auto" />}
+          <div className="rec-under" style={{ minHeight: tracksH }}>
+          {(trying?.url ?? takeUrl) && <audio ref={takeEl} data-take src={trying?.url ?? takeUrl!} preload="auto" />}
           {others && <audio ref={othersEl} data-others src={others} preload="auto" />}
           <section aria-label="Tracks" className="rec-tracks">
             <div className="rec-trk" data-track="subtitles"><span className="nm">Subtitles</span><div className="ar" onPointerDown={jump}>
               {line && c && <span className="rec-sub" style={{ left: at(line.startMs), width: `${((line.endMs - line.startMs) / span) * 100}%` }}>{line.text}</span>}
-              {edges && line && (["start", "end"] as const).map((edge) => {
-                const ms = edge === "start" ? line.startMs : line.endMs;
-                return (
-                  <span key={edge} role="slider" tabIndex={0} className="rec-edge" data-edge={edge} aria-label={edge === "start" ? "Line start" : "Line end"}
-                    title={edge === "start" ? "Line start (drag, or ← →)" : "Line end (drag, or ← →)"}
-                    aria-valuemin={0} aria-valuemax={project.lengthMs ?? undefined} aria-valuenow={ms} aria-valuetext={clock(ms)} style={{ left: at(ms) }}
-                    onKeyDown={edgeKeys(edge)} onPointerDown={edgeDown(edge)} onPointerMove={edgeMove} onPointerUp={edgeUp} onPointerCancel={edgeUp} />
-                );
-              })}
             </div></div>
             <div className="rec-trk" data-track="original"><span className="nm">Original
               <Slider className="rec-level" aria-label="Original voice during your line" min={0} max={1} step={0.05} value={down}
                 title="Original voice during your line: left plays it, right mutes it"
                 aria-valuetext={down === 0 ? "As it is" : down === 1 ? "Muted" : `Turned down ${Math.round(down * 100)}%`}
                 onChange={(e) => setDown(Number(e.target.value))} />
-            </span><div className="ar rec-wave" onPointerDown={jump}>
-              {wave.map((b, i) => <span key={i} style={{ height: barHeight(b), opacity: busy && phase === "rec" ? 0.35 : 0.9 }} />)}
+            </span><div className="ar" onPointerDown={jump}>
+              {c && original && <WaveBars sounds={original} from={c.fromMs} span={span} faded={phase === "rec"} />}
             </div></div>
             <div className="rec-trk" data-track="take"><span className="nm who" data-take-name>Your take</span><div className="ar" onPointerDown={jump}>
               {c && (phase === "rec" || takeFrom != null)
-                ? <span className="rec-wave rec-wave-take" data-live={phase === "rec" || undefined}>
-                    {takeBars.map((b, i) => <span key={i} style={{ height: barHeight(b) }} />)}
-                  </span>
+                ? <WaveBars className="rec-wave-take" sounds={take} from={c.fromMs} span={span} live={phase === "rec"} />
                 : <span className="rec-none">Not recorded</span>}
             </div></div>
             {c && <span aria-hidden="true" className="rec-line-start" style={{ left: `calc(132px + (100% - 132px) * ${(c.recordMs - c.fromMs) / span})` }} />}
@@ -625,12 +598,19 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
               <output data-moved={offset !== 0 || undefined}>{offsetText(offset)}</output>
               <span className="fld-sep" />
               <button type="button" className="fld-btn" disabled={!hasTake || busy} aria-label="Move take 0.1 seconds later" onClick={() => move(offset + STEP_MS)}><span className="kbd">.</span><Icon name="forward" /></button>
+              <UseDefault disabled={!hasTake || busy || offset === 0} onClick={() => move(0)} />
             </div>
-            <button type="button" className="tb" disabled={!hasTake || busy} onClick={() => move(0)}>Reset</button>
             <span className="vline" aria-hidden="true" />
             <label className="check rec-normalize" title="Turn the take up or down to the loudness of the original voice it replaces">
               <input type="checkbox" checked={normalizeOn} disabled={busy} onChange={(e) => normalize(e.target.checked)} />Normalize loudness
             </label>
+            {/* Always in its place, off until there's a previous take (Jakub, 23 Dec: "i dont want the button to appear out of nowhere"). */}
+            <TakesMenu key={picked} current={current} previous={mine?.previous ?? []} disabled={busy || phase === "saving"}
+              playing={phase === "preview" ? { number: trying?.number ?? mine?.number ?? 0, at: c ? Math.max(0, Math.min(1, (now - c.fromMs) / span)) : 0 } : null}
+              from={c?.fromMs ?? 0} span={span}
+              waveform={async (t) => { const w = await takes.waveform!(project.id, picked!, t.number); return () => soundOf(t, w); }}
+              onPreview={(t) => void (t.number === mine?.number ? (phaseRef.current === "preview" && stop(), preview()) : previewOther(t))}
+              onStop={stop} onUse={(n) => void useTake(n)} />
           </div>
           </div>
         </main>
@@ -661,7 +641,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
             </span>
             {devices.length > 0 && (
               <Select label="Microphone" className="rec-mic" value={device ?? ""} placeholder="Default microphone" disabled={busy}
-                onChange={(v) => { setDevice(v); onMic?.(v); }} options={devices.map((d) => ({ value: d.id, label: d.label || "Microphone" }))} />
+                onChange={(v) => { setDevice(v || null); onMic?.(v || null); }} options={micOptions(devices)} />
             )}
           </div>
         </>}

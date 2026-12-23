@@ -210,7 +210,7 @@ describe("Preview (DUB-11 AC5)", () => {
     played = [];
     fireEvent.click(button(/^Preview/));
     expect(video().currentTime).toBe(7);
-    await waitFor(() => expect(take()?.getAttribute("src")).toBe("take://p/b"));
+    await waitFor(() => expect(take()?.getAttribute("src")).toBe("take://p/b/1"));
     tick(9);
     expect(played).not.toContain(take());
     tick(10);
@@ -242,8 +242,14 @@ describe("Take start (DUB-11 AC6)", () => {
     fireEvent.keyDown(document.body, { key: "," });
     fireEvent.keyDown(document.body, { key: "," });
     await waitFor(() => expect(out().textContent).toBe("−0.10 s"));
-    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    // Regression, Jakub, 23 Dec: "the reset button should be an icon as mentioned in the design doc". Use default, off on the default.
+    const revert = within(group).getByRole("button", { name: "Use default" }) as HTMLButtonElement;
+    expect([revert.textContent, revert.title, revert.disabled]).toEqual(["", "Use default", false]);
+    expect(revert.querySelector("svg")).toBeTruthy();
+    expect(screen.queryByText("Reset")).toBeNull();
+    fireEvent.click(revert);
     await waitFor(() => expect(out().textContent).toBe("0.00 s"));
+    expect(revert.disabled).toBe(true);
     expect(s.takes.calls.filter((c) => c.startsWith("move"))).toEqual(["move b 100", "move b 0", "move b -100", "move b 0"]);
   });
 
@@ -336,8 +342,8 @@ describe("Normalize loudness (DUB-64)", () => {
   it("sits after Take start, past a divider, and is on for the first take", async () => {
     await ready();
     const group = screen.getByRole("group", { name: "Take start" });
-    // Reset belongs to Take start; the divider comes after it.
-    const split = group.nextElementSibling!.nextElementSibling!;
+    // Use default is in Take start's field; the divider comes after it.
+    const split = group.nextElementSibling!;
     expect(split.className).toBe("vline");
     expect(split.nextElementSibling!.contains(box())).toBe(true);
     expect(within(group).queryByRole("checkbox")).toBeNull();

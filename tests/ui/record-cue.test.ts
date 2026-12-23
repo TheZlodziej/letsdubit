@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { countdown, cue, firstLine, nextLine, PRE_ROLL_MS, TAIL_MS } from "../../client/ui/src/features/record/cue";
 import type { LineTake, TakeState } from "../../client/ui/src/ports";
 
-const lt = (line: string, state: TakeState): LineTake => ({ line, state, startMs: null, offsetMs: 0 });
+const lt = (line: string, state: TakeState): LineTake => ({ line, state, startMs: null, offsetMs: 0, number: null, previous: [] });
 
 describe("Cue (DUB-11)", () => {
   it("plays 3 s before the line, records from its start and stops 1 s after its end", () => {

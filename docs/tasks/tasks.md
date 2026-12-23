@@ -96,5 +96,12 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-90 | YouTube links work in the macOS app: yt-dlp, Deno and FFmpeg ship inside it | CI | fix/DUB-90-mac-youtube | [mac-youtube/](mac-youtube/) |
 | DUB-92 | The microphone is off while the app or the page isn't focused | CI | feat/DUB-92-release-mic | [release-mic/](release-mic/) |
 | DUB-91 | The Mac's own close, minimise and zoom buttons instead of drawn ones, and the sidebar's button beside Back and Forward there | CI | feat/DUB-91-mac-window-controls | [mac-window-controls/](mac-window-controls/) |
+| DUB-94 | No line editing in a game: Record has no Line start and Line end handles | CI | fix/DUB-94-no-line-editing-in-game | [no-line-editing-in-game/](no-line-editing-in-game/) |
+| DUB-95 | Waveform bars on the dub screen keep one width: a narrow window shows fewer of them | CI | fix/DUB-95-waveform-bar-width | [waveform-bar-width/](waveform-bar-width/) |
+| DUB-96 | Drop-downs and menus stay inside the window, with a scrollbar when there is no room for every item | CI | fix/DUB-96-menus-on-screen | [menus-on-screen/](menus-on-screen/) |
+| DUB-98 | Default microphone is an option wherever a microphone is picked, so you can go back to it | CI | fix/DUB-98-default-microphone | [default-microphone/](default-microphone/) |
+| DUB-97 | Normalize loudness stays checked, also in a project without the sound its lines were found in | CI | fix/DUB-97-normalize-loudness | [normalize-loudness/](normalize-loudness/) |
+| DUB-99 | Testing the microphone: Record, Stop, then Play and Reset; the recording's time is the button's fill, Hear myself and the playback never sound together | CI | feat/DUB-99-mic-test | [mic-test/](mic-test/) |
+| DUB-93 | Go back to a previous take: a line keeps its current take and 5 previous ones, in a Takes menu with Preview on each | CI | feat/DUB-93-previous-takes | [previous-takes/](previous-takes/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

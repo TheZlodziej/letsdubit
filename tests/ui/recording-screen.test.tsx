@@ -19,6 +19,8 @@ const SCRIPT: Script = {
 
 let frames: FrameRequestCallback[] = [];
 beforeEach(() => {
+  // Room for 160 waveform bars (DUB-95).
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(640);
   frames = [];
   vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => { frames.push(cb); return frames.length; });
   vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
@@ -114,9 +116,9 @@ describe("Normalize loudness in a player's Record", () => {
     t.setLines([{ id: "1", startMs: 0, endMs: 1000 }], async () => speech(tone(0.4)));
     const rec = tone(0.05);
     await t.save("", "1", 0, rec);
-    expect(Math.max(...await t.waveform("", "1"))).toBeCloseTo(0.4 * 255, -1);
+    expect(Math.max(...await t.waveform("", "1", 1))).toBeCloseTo(0.4 * 255, -1);
     await t.normalize("", "1", false);
-    expect(Math.max(...await t.waveform("", "1"))).toBeCloseTo(0.05 * 255, -1);
+    expect(Math.max(...await t.waveform("", "1", 1))).toBeCloseTo(0.05 * 255, -1);
     await t.keep("", "1");
     expect(sent).toEqual([rec.samples]);
   });
@@ -131,11 +133,11 @@ describe("Normalize loudness in a player's Record", () => {
     const t = new PartyTakes([], () => {});
     t.setLines([{ id: "1", startMs: 0, endMs: 1000 }], async () => speech(tone(0.4)));
     await t.save("", "1", 0, tone(0.05));
-    expect(await t.audioUrl("", "1")).toBe("blob:1");
-    expect(await t.audioUrl("", "1")).toBe("blob:1");
+    expect(await t.audioUrl("", "1", 1)).toBe("blob:1");
+    expect(await t.audioUrl("", "1", 1)).toBe("blob:1");
     expect(await loudest(blobs[0])).toBeCloseTo(0.4, 1);
     await t.normalize("", "1", false);
-    expect(await t.audioUrl("", "1")).toBe("blob:2");
+    expect(await t.audioUrl("", "1", 1)).toBe("blob:2");
     expect(await loudest(blobs[1])).toBeCloseTo(0.05, 2);
   });
 
@@ -218,16 +220,5 @@ describe("Hear myself", () => {
       await three;
       expect(stopped).toEqual(["one", "two", "three"]);
     });
-  });
-});
-
-describe("Test mic: Record again", () => {
-  it("says so, with the microphone, not a round arrow beside Play back", async () => {
-    render(<App platform={browser("KXR-428").platform} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Test mic" }));
-    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
-    const again = await screen.findByRole("button", { name: "Record again" });
-    expect(again.textContent).toBe("Record again");
-    expect(again.querySelector("svg")?.getAttribute("data-icon")).toBe("mic");
   });
 });

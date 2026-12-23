@@ -205,9 +205,20 @@ pub fn id_from(text: &str) -> Result<Id, String> {
 pub struct LineTakeDto {
     line: String,
     state: &'static str,
+    number: Option<u32>,
     start_ms: Option<u64>,
     offset_ms: i64,
     normalized: bool,
+    previous: Vec<PreviousTakeDto>,
+}
+
+/// A take to go back to (DUB-93).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviousTakeDto {
+    number: u32,
+    start_ms: u64,
+    offset_ms: i64,
 }
 
 impl From<&letsdubit_core::take::LineTake> for LineTakeDto {
@@ -216,9 +227,11 @@ impl From<&letsdubit_core::take::LineTake> for LineTakeDto {
         Self {
             line: t.line.to_string(),
             state: match t.state { Todo => "todo", Recorded => "recorded", Kept => "kept", Later => "later", Moved => "moved" },
+            number: t.take.as_ref().map(|t| t.number),
             start_ms: t.take.as_ref().map(|t| t.start_ms),
             offset_ms: t.take.as_ref().map_or(0, |t| t.offset_ms),
             normalized: t.take.as_ref().is_some_and(|t| t.normalized),
+            previous: t.previous.iter().map(|t| PreviousTakeDto { number: t.number, start_ms: t.start_ms, offset_ms: t.offset_ms }).collect(),
         }
     }
 }

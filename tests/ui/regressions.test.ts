@@ -94,14 +94,14 @@ describe("microphone preview: record and play back, or hear yourself live (DUB-1
     }],
   ])("%s", async (_where, open) => {
     const mic = open();
-    fireEvent.click(await screen.findByRole("button", { name: "Test mic" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Record" }));
     expect(mic.recording).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Play back" }));
-    expect(mic.played).toBe(1);
-    expect(screen.getByText(/0:00 \/ 0:03/)).toBeTruthy();
-    act(() => mic.ended?.());
-    expect(await screen.findByRole("button", { name: "Record again" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Play" }));
+    expect(mic.playing).toBe(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Pause" }));
+    expect(mic.playing).toBe(false);
+    expect(await screen.findByRole("button", { name: "Reset" })).toBeTruthy();
 
     const live = screen.getByRole("switch", { name: "Hear myself" });
     fireEvent.click(live);
@@ -109,7 +109,7 @@ describe("microphone preview: record and play back, or hear yourself live (DUB-1
     expect(live.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(live);
     expect(mic.monitoring).toBe(false);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Play back" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Play" })).toBeTruthy());
   });
 });
 
@@ -120,7 +120,7 @@ describe("no mic sound plays unless you start it (DUB-15)", () => {
     const live = await screen.findByRole("switch", { name: "Hear myself" });
     expect(live.getAttribute("aria-checked")).toBe("false");
     expect(b.mic.monitoring).toBe(false);
-    expect(b.mic.played).toBe(0);
+    expect(b.mic.playing).toBe(false);
     fireEvent.click(live);
     expect(b.mic.monitoring).toBe(true);
     unmount();

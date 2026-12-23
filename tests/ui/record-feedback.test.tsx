@@ -31,6 +31,8 @@ const SCRIPT: Script = {
 let frames: FrameRequestCallback[] = [];
 let played: HTMLMediaElement[] = [];
 beforeEach(() => {
+  // Room for 160 waveform bars (DUB-95).
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(640);
   frames = [];
   played = [];
   vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => { frames.push(cb); return frames.length; });
@@ -80,6 +82,18 @@ describe("Record screen layout (DUB-26)", () => {
     expect(video.getAttribute("aria-valuemin")).toBe("184");
     expect(css).toMatch(/\.rec-under\{[^}]*overflow:hidden/);
     expect(screen.getByRole("separator", { name: "Resize line list" })).toBeTruthy();
+  });
+
+  // Regression, Jakub, 23 Dec: "when the screen is too small the take buttons in dub screen, should adapt to screen size
+  // (or wrap to new line/switch layout and add scrollbar)". The wrapped Take start row covered Your take in the Mac app.
+  it("the tracks keep their height when the Take start row wraps, and a low window scrolls", async () => {
+    await ready();
+    const under = document.querySelector<HTMLElement>(".rec-under")!;
+    expect([under.style.height, under.style.minHeight]).toEqual(["", "178px"]);
+    expect(css).toMatch(/\.rec-under\{flex-shrink:0;/);
+    expect(css).toMatch(/\.rec-under>\.rec-tracks\{flex:1 0 auto\}/);
+    expect(css).toMatch(/\.rec-slip\{[^}]*flex-wrap:wrap/);
+    expect(css).toMatch(/\.rec-main\{[^}]*overflow:hidden auto/);
   });
 
   it("Take start shows before anything is recorded, its buttons off", async () => {
