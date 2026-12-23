@@ -333,7 +333,7 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     localStorage.removeItem("letsdubit.editor.sizes");
   });
 
-  it("\"no lines merging\": Merge joins a line with the next; Split cuts it at the playhead", async () => {
+  it("\"no lines merging\": Merge joins a line with the next; Split at playhead, on the timeline, cuts it", async () => {
     await openEditor(SCRIPT);
     fireEvent.click(lines()[0]);
     fireEvent.click(screen.getByRole("button", { name: "Merge" }));
@@ -341,7 +341,8 @@ describe("Line editor feedback, round 2 (Jakub, 14 Dec)", () => {
     expect(lines()[0].textContent).toContain("Hold the course, Bolt. The engines won't take it!");
     expect((screen.getByLabelText("Out") as HTMLInputElement).value).toBe("0:06.5");
     seekTo(2000);
-    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+    fireEvent.contextMenu(tl().querySelector(".tl-block")!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Split at playhead" }));
     expect(lines()).toHaveLength(3);
     expect(lines().map((l) => l.textContent?.slice(1, 7))).toEqual(["0:01.0", "0:02.0", "0:08.0"]);
   });
@@ -739,12 +740,10 @@ describe("Feedback, 15 Dec evening", () => {
   it("\"when selecting multiple lines, only the options that are available should be enabled\"", async () => {
     await openEditor(structuredClone(SCRIPT));
     fireEvent.click(lines()[0]);
-    seekTo(2000);
-    expect((screen.getByRole("button", { name: /^Split/ }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(box(1));
     fireEvent.click(box(2));
     const on = (name: string | RegExp) => !(screen.getByRole("button", { name }) as HTMLButtonElement).disabled;
-    expect([on(/^Split/), on("Add line"), on("Merge 2"), on("Remove 2 lines")]).toEqual([false, false, true, true]);
+    expect([on("Add line"), on("Merge 2"), on("Remove 2 lines")]).toEqual([false, true, true]);
   });
 
   it("\"i wanna be able to merge voices the same way i merge lines\": tick characters, Merge N, into the one picked first", async () => {
@@ -1054,7 +1053,7 @@ describe("Merging from a line's right-click menu (DUB-29)", () => {
     fireEvent.click(screen.getByLabelText("Tick line 2"));
     fireEvent.contextMenu(lines()[1]);
     // "merge with next line should appear only if you have one line selected" (Jakub, 17 Dec 15:04)
-    expect(items()).toEqual(["Move to", "Duplicate selected", "Merge selected", "Remove selected"]);
+    expect(items()).toEqual(["Move to", "Merge selected", "Remove selected"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Merge selected" }));
     expect(lines()).toHaveLength(2);
     expect(lines()[0].textContent).toContain("Hold the course, Bolt. The engines won't take it!");
@@ -1064,7 +1063,7 @@ describe("Merging from a line's right-click menu (DUB-29)", () => {
     await openEditor(SCRIPT);
     fireEvent.click(screen.getByLabelText("Tick line 1"));
     fireEvent.contextMenu(lines()[1]);
-    expect(items()).toEqual(["Move to", "Duplicate line", "Merge with next line", "Remove line"]);
+    expect(items()).toEqual(["Move to", "Merge with next line", "Remove line"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Merge with next line" }));
     expect(lines()).toHaveLength(2);
     expect(lines()[1].textContent).toContain("The engines won't take it! Ha!");
@@ -1073,7 +1072,7 @@ describe("Merging from a line's right-click menu (DUB-29)", () => {
   it("with nothing ticked there is no Merge selected, and the last line can't merge with a next one", async () => {
     await openEditor(SCRIPT);
     fireEvent.contextMenu(lines()[2]);
-    expect(items()).toEqual(["Move to", "Duplicate line", "Merge with next line", "Remove line"]);
+    expect(items()).toEqual(["Move to", "Merge with next line", "Remove line"]);
     expect((screen.getByRole("menuitem", { name: "Merge with next line" }) as HTMLButtonElement).disabled).toBe(true);
   });
 

@@ -18,7 +18,7 @@ import { andList } from "../../components/andList";
 import { createPlayhead, usePlayhead, type Playhead } from "../../components/playhead";
 import { modKey, redoKey, shortcut } from "../../components/keys";
 import { Splitter } from "../editor/Splitter";
-import { duplicateItem, mergeItem, moveToItem, Timeline, withTicked } from "../editor/Timeline";
+import { mergeItem, moveToItem, Timeline, withTicked } from "../editor/Timeline";
 import {
   addCharacter, addLine, clock, mergeCharacters, mergeLines, mergeWithNext, removeLines, parseClock, removeCharacter, removeLine, renameCharacter, sameScript, setColour, setIn, setOut,
   splitLine, updateLine, copyLines, duplicateLines, pasteLines, type CopiedLine,
@@ -368,8 +368,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     setSelLine(made[1].id);
     seek(made[1].startMs);
   };
-  const split = (l: Line | null = line) => {
-    const made = l && splitLine(script, l.id, playhead.ms);
+  const split = (l: Line) => {
+    const made = splitLine(script, l.id, playhead.ms);
     if (made) { edit(made[0]); setSelLine(made[1].id); }
   };
   // A merge that makes a line too long to save is refused, saying why (B16).
@@ -456,7 +456,6 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     if (!input) return;
     try { input.showPicker(); } catch { input.click(); }
   };
-  const canSplit = usePlayhead(playhead, (ms) => !!line && ms - line.startMs >= 200 && line.endMs - ms >= 200);
 
   // Space plays, I and O set In and Out of the selected line.
   useEffect(() => {
@@ -592,11 +591,12 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
                 aria-label={tickedChars.length >= 2 ? `Merge selected (${tickedChars.length})` : "Merge character"} aria-haspopup={tickedChars.length >= 2 ? undefined : "menu"}
                 title={tickedChars.length >= 2 ? "Merge the ticked characters into the one picked first" : "Give the character's lines to another one and remove it (tick characters to merge several)"}
                 onClick={(e) => { if (tickedChars.length >= 2) return mergeTickedChars(); if (!ch) return; const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4, label: `Merge ${ch.name} into`, items: script.characters.filter((o) => o.id !== ch.id).map((o) => ({ label: `Merge into ${o.name}`, icon: "merge" as const, onSelect: () => mergeChar(ch, o) })) }); }}>
-                <Icon name="merge" />{tickedChars.length >= 2 ? `Merge selected (${tickedChars.length})` : "Merge"}
+                <Icon name="merge" /><span className="ed-t">{tickedChars.length >= 2 ? `Merge selected (${tickedChars.length})` : "Merge"}</span>
               </button>
-              <button type="button" className="tb" onClick={onAddCharacter} disabled={tickedChars.length >= 2} aria-label="Add character"><Icon name="plus" />Add</button>
+              <button type="button" className="tb" onClick={onAddCharacter} disabled={tickedChars.length >= 2} aria-label="Add character" title="Add character"><Icon name="plus" /><span className="ed-t">Add</span></button>
               <button type="button" className="tb" disabled={!ch && tickedChars.length < 2} aria-label={tickedChars.length >= 2 ? `Remove ${tickedChars.length} characters` : "Remove character"}
-                onClick={removeChars}><Icon name="trash" />{tickedChars.length >= 2 ? `Remove ${tickedChars.length}` : "Remove"}</button>
+                title={tickedChars.length >= 2 ? `Remove ${tickedChars.length} characters` : "Remove character"}
+                onClick={removeChars}><Icon name="trash" /><span className="ed-t">{tickedChars.length >= 2 ? `Remove ${tickedChars.length}` : "Remove"}</span></button>
             </div>
             <div className="th" style={{ gridTemplateColumns: CHAR_COLS }}>
               <label className="tick-cell"><TickAll label="Tick all characters" all={script.characters.length > 0 && tickedChars.length === script.characters.length} some={tickedChars.length > 0}
@@ -638,16 +638,11 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
             <h2 className="h2">Lines</h2><span className="count">{lines.length}</span>
             {/* The buttons wrap under it in a small window instead of squeezing it (B17). */}
             <div className="ed-search"><SearchField label="Search lines" value={search} onChange={setSearch} width="100%" /></div>
-            <button type="button" className="tb" disabled={!canSplit || ticked.length >= 2} onClick={() => split()} title="Split the line at the playhead"><Icon name="split" />Split</button>
             <button type="button" className="tb" disabled={ticked.length < 2 && (!line || at >= lines.length - 1)} onClick={() => mergeNext()}
-              title={ticked.length >= 2 ? "Merge the ticked lines into one" : "Merge the line with the next one (tick lines to merge several)"}><Icon name="merge" />{ticked.length >= 2 ? `Merge ${ticked.length}` : "Merge"}</button>
-            {/* Only its icon, so the buttons still fit on one row at the panel's usual width (DUB-88). */}
-            <button type="button" className="tb" disabled={!chosen().length} onClick={() => duplicate(chosen())}
-              aria-label={ticked.length >= 2 ? `Duplicate ${ticked.length} lines` : "Duplicate line"}
-              title={ticked.length >= 2 ? `Duplicate ${ticked.length} lines` : "Duplicate line"}><Icon name="copy" /></button>
-            <button type="button" className="tb" onClick={() => addAt(selChar ?? line?.character ?? null, playhead.ms)} disabled={lengthMs < 200 || ticked.length >= 2} aria-label="Add line"><Icon name="plus" />Add</button>
+              title={ticked.length >= 2 ? "Merge the ticked lines into one" : "Merge the line with the next one (tick lines to merge several)"}><Icon name="merge" /><span className="ed-t">{ticked.length >= 2 ? `Merge ${ticked.length}` : "Merge"}</span></button>
+            <button type="button" className="tb" onClick={() => addAt(selChar ?? line?.character ?? null, playhead.ms)} disabled={lengthMs < 200 || ticked.length >= 2} aria-label="Add line" title="Add line"><Icon name="plus" /><span className="ed-t">Add</span></button>
             <button type="button" className="tb" disabled={!line && ticked.length < 2} aria-label={ticked.length >= 2 ? `Remove ${ticked.length} lines` : "Remove line"}
-              title={ticked.length >= 2 ? `Remove ${ticked.length} lines (Delete)` : "Remove line (Delete)"} onClick={() => remove()}><Icon name="trash" />{ticked.length >= 2 ? `Remove ${ticked.length}` : "Remove"}</button>
+              title={ticked.length >= 2 ? `Remove ${ticked.length} lines (Delete)` : "Remove line (Delete)"} onClick={() => remove()}><Icon name="trash" /><span className="ed-t">{ticked.length >= 2 ? `Remove ${ticked.length}` : "Remove"}</span></button>
           </div>
           <div className="th" style={{ gridTemplateColumns: LINE_COLS }}>
             {/* Only the lines the search shows (DUB-18: Remove took hidden ones too). */}
@@ -666,7 +661,6 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
                   onClick={(e) => { area.current = "lines"; if (e.ctrlKey || e.metaKey) tick(l); else if (e.shiftKey) tickTo(l); else pick(l); }}
                   onContextMenu={(e) => { e.preventDefault(); pick(l, true); setMenu({ x: e.clientX, y: e.clientY, label: "Line actions", items: [
                     moveToItem(script, withTicked(script, l, ticked), moveTo),
-                    duplicateItem(withTicked(script, l, ticked), (ls) => duplicate(ls.map((x) => x.id))),
                     // Merge with next line only with one line (or none) ticked (Jakub, 17 Dec 15:04).
                     ticked.length >= 2
                       ? { label: "Merge selected", icon: "merge" as const, onSelect: mergeTicked }
