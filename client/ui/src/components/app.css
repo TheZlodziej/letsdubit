@@ -224,6 +224,12 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 
 /* Menus and open lists: the hovered option is grey, a red one tinted red, the picked one tinted with a tick. */
 .menu{position:fixed;z-index:20;min-width:210px;padding:4px;background:var(--card);border:1px solid var(--strong);border-radius:12px;box-shadow:var(--shadow)}
+/* Always there on a long one: a Mac hides the system's scrollbar until you scroll. A set scrollbar-color would turn these rules off. */
+.menu{max-width:calc(100vw - 8px);scrollbar-color:auto;overscroll-behavior:contain}
+.menu::-webkit-scrollbar{width:12px}
+.menu::-webkit-scrollbar-track{margin:8px 0;background:transparent}
+.menu::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:6px;background:var(--strong) content-box}
+@supports not selector(::-webkit-scrollbar){.menu{scrollbar-color:var(--strong) transparent}}
 .submenu{position:absolute;left:calc(100% + 2px);top:-5px}
 .submenu[data-left]{left:auto;right:calc(100% + 2px)}
 .mi{display:flex;align-items:center;gap:10px;width:100%;height:34px;padding:0 12px;border:0;border-radius:4px;background:transparent;color:var(--text);font:400 14px/20px var(--font-sans);text-align:left;white-space:nowrap;cursor:pointer}
@@ -531,17 +537,14 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .rec-trk>.nm{width:132px;flex-shrink:0;display:flex;flex-direction:column;justify-content:center;padding:0 16px;font-size:12px;line-height:16px;color:var(--muted);border-right:1px solid var(--line)}
 .rec-trk>.nm.who{color:var(--who-text)}
 .rec-trk>.ar{flex:1;position:relative;overflow:hidden;cursor:pointer}
-.rec-wave{display:flex;align-items:center;gap:1px;padding:0 1px}
-.rec-wave>span{flex:1;min-width:0;background:var(--muted);border-radius:1px}
-.rec-wave-take{position:absolute;inset:0}
-.rec-wave-take>span{background:var(--accent)}
+/* Bars keep one width; WaveBars draws as many as fit. */
+.rec-wave{position:absolute;inset:0;display:flex;align-items:center;gap:1px}
+.rec-wave>span{flex:0 0 3px;background:var(--muted);border-radius:1px;opacity:.9}
+.rec-wave[data-faded]>span{opacity:.35}
+.rec-wave-take>span{background:var(--accent);opacity:1}
 .rec-sub{position:absolute;top:8px;height:28px;padding:5px 12px;border:1px solid var(--accent);border-radius:4px;background:color-mix(in srgb,var(--accent) 30%,transparent);font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rec-none{position:absolute;left:12px;top:14px;font-size:12px;line-height:16px;color:var(--muted)}
 .rec-line-start{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);pointer-events:none}
-.rec-edge{position:absolute;top:6px;height:32px;width:12px;margin-left:-6px;cursor:ew-resize;z-index:1;touch-action:none}
-.rec-edge::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:4px;background:var(--accent);border-radius:2px}
-.rec-edge:hover::after,.rec-edge:focus-visible::after{left:3px;width:6px}
-.rec-edge:focus-visible{outline:none}
 .rec-level{height:16px}
 .rec-head{position:absolute;top:0;bottom:0;width:2px;background:var(--text);pointer-events:none}
 .rec-slip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:52px;flex-shrink:0;padding:7px 16px;border-top:1px solid var(--line);white-space:nowrap}

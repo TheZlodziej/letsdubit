@@ -165,12 +165,4 @@ describe("The host records only their own characters (DUB-31)", () => {
     expect(await screen.findByRole("row", { name: /Vela/ })).toBeTruthy();
     expect(new Set(d.takes.calls.filter((c) => c.startsWith("keep")))).toEqual(new Set(["keep 3"]));
   });
-
-  // Found with it: the script was saved with the host's lines only, which removed everyone else's.
-  it("moving a line's start keeps the players' lines", async () => {
-    const d = await recording();
-    fireEvent.keyDown(screen.getByRole("slider", { name: "Line start" }), { key: "ArrowLeft" });
-    await waitFor(() => expect(d.projects.saved).toHaveLength(1));
-    expect(d.projects.saved[0].lines.map((l) => [l.id, l.startMs])).toEqual([["1", 0], ["2", 2000], ["3", 3900]]);
-  });
 });

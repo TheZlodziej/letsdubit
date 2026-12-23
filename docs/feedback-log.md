@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 23 Dec: no line editing in a game (DUB-94)
+
+- "Remove edition of lines in singleplayer game (and code related to that)": Record's Line start and Line end handles are gone (17 Dec 03:20), for the host in a party too, as it's the same screen. Lines are changed in the line editor only. **Done.** Tests: record-editor-feedback.test.tsx "Record never changes a line".
+
 ## 21 Dec 16:11: who says which line, checked in the app (DUB-61)
 
 - Blowfish with 2 people, "Yeah, man" in the first line "is said by Jessie" ("but it works better than before"): a turn put with the wrong person moves before the sentences are given out. That also puts One Tree Hill's "It's more like a date to me" with the friend. **Done.** Test: core detect.rs `a_turn_put_with_the_wrong_person_moves_before_the_sentences_are_given_out`.
