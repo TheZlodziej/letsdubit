@@ -7,7 +7,7 @@ const LIMIT_S = 10;
 
 type Phase = { at: "idle" } | { at: "rec"; since: number } | { at: "clip"; clip: MicClip; playing: boolean };
 
-/** Record (up to 10 s), Stop, then Play or Reset; and Hear myself (canvas: Test mic: every state). */
+/** Record (up to 10 s), Stop, then Play or Reset; and Hear myself (canvas: Testing the microphone: every state). */
 export function TestMic({ port }: { port: MicPort }) {
   const [phase, setPhase] = useState<Phase>({ at: "idle" });
   /** How far the recording or the playback is, 0 to 1: the button's fill. */

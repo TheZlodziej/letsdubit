@@ -1,6 +1,6 @@
 # DUB-99: Testing the microphone
 
-Jakub, 23 Dec: "I like self hear option but the record and playback is confusing. Play back button does not need label. It should play in loop unless you click pause. The [time] sometimes does not fit (we could get rid of it completely if you used a different button). Record again should be a refresh/revert icon and thats it. Hear myself should automatically pause playback if there was playback and vice versa". Drawn first, liked the same day: "Test mic: every state" on the [canvas](https://claude.ai/artifact/3MHxUpQMEGN2LZyW3L66qd#artboard-MicTest).
+Jakub, 23 Dec: "I like self hear option but the record and playback is confusing. Play back button does not need label. It should play in loop unless you click pause. The [time] sometimes does not fit (we could get rid of it completely if you used a different button). Record again should be a refresh/revert icon and thats it. Hear myself should automatically pause playback if there was playback and vice versa". Drawn first, liked the same day: "Testing the microphone: every state" on the [canvas](https://claude.ai/artifact/3MHxUpQMEGN2LZyW3L66qd#artboard-MicTest).
 
 The same evening, after trying it: "(record) - (hear myself), then if you record (stop) - (hear myself), then after you stop (play/pause) (reset) - (hear myself). If you press reset you go to the record button again and you have to press it. It plays only once. Make sure only clickable buttons are available." This replaces the loop, and Record again.
 
