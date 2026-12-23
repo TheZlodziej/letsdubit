@@ -84,18 +84,26 @@ describe("Testing the microphone", () => {
     expect(container.textContent).not.toMatch(/\d:\d\d/);
   });
 
-  it("Play, Pause and Reset are icons with a name on hover", async () => {
-    await recorded();
-    const icon = (name: string, is: string) => {
-      expect(button(name).textContent).toBe("");
-      expect(button(name).title).toBe(name);
-      expect(button(name).className).toContain("sq");
-      expect(button(name).querySelector("svg")?.getAttribute("data-icon")).toBe(is);
+  // Jakub, 23 Dec 18:28: "just say Play Pause ... nice if that button stayed the same width throughout".
+  it("says Record, Stop, Play and Pause in words on one button; Reset is an icon with a name on hover", async () => {
+    show();
+    const one = button("Record");
+    const says = (name: string, is: string) => {
+      expect(button(name)).toBe(one);
+      expect(one.textContent).toBe(name);
+      expect(one.className).toBe("btn");
+      expect(one.querySelector("svg")?.getAttribute("data-icon")).toBe(is);
     };
-    icon("Play", "play");
-    icon("Reset", "retry");
+    says("Record", "mic");
+    await press("Record");
+    says("Stop", "stop");
+    await press("Stop");
+    says("Play", "play");
     await press("Play");
-    icon("Pause", "pause");
+    says("Pause", "pause");
+    expect(button("Reset").textContent).toBe("");
+    expect(button("Reset").title).toBe("Reset");
+    expect(button("Reset").querySelector("svg")?.getAttribute("data-icon")).toBe("retry");
   });
 
   it("Hear myself pauses the playback, and playing or recording turns Hear myself off", async () => {
@@ -133,10 +141,10 @@ describe("Testing the microphone", () => {
     expect(buttons()).toEqual(["Play", "Reset"]);
   });
 
-  it("the fill is drawn, and Record and Stop are as wide as each other", () => {
+  it("the fill is drawn, and the button is as wide in every state", () => {
     const css = readFileSync("client/ui/src/components/app.css", "utf8");
     expect(css).toMatch(/\.btn\[data-fill\]\{[^}]*linear-gradient\([^}]*var\(--at\)/);
-    expect(css).toMatch(/\.mic-test>\.btn:not\(\.sq\)\{[^}]*min-width:104px/);
+    expect(css).toMatch(/\.mic-test>\.btn:not\(\.sq\)\{[^}]*min-width:112px/);
   });
 });
 

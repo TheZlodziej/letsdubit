@@ -82,7 +82,6 @@ export function TestMic({ port }: { port: MicPort }) {
   };
 
   const fill = phase.at === "idle" ? {} : { "data-fill": true, style: { "--at": `${done * 100}%` } as CSSProperties };
-  const name = phase.at !== "clip" ? undefined : phase.playing ? "Pause" : "Play";
   const press = () => {
     if (phase.at === "idle") record();
     else if (phase.at === "rec") void stop();
@@ -92,11 +91,11 @@ export function TestMic({ port }: { port: MicPort }) {
 
   return (
     <div className="mic-test">
-      {/* One button through every state, so the keyboard's focus stays on it. */}
-      <button ref={main} type="button" className={name ? "btn sq" : "btn"} aria-label={name} title={name} onClick={press} {...fill}>
+      {/* One button, one width, through every state: the keyboard's focus stays on it and nothing moves. */}
+      <button ref={main} type="button" className="btn" onClick={press} {...fill}>
         {phase.at === "idle" && <><Icon name="mic" />Record</>}
         {phase.at === "rec" && <><Icon name="stop" />Stop</>}
-        {phase.at === "clip" && <Icon name={phase.playing ? "pause" : "play"} />}
+        {phase.at === "clip" && (phase.playing ? <><Icon name="pause" />Pause</> : <><Icon name="play" />Play</>)}
       </button>
       {phase.at === "clip" && <button type="button" className="btn sq" aria-label="Reset" title="Reset" onClick={() => reset(phase.clip)}><Icon name="retry" /></button>}
       {phase.at === "rec" && <span role="status" className="sr">Recording</span>}

@@ -7,11 +7,12 @@ The same evening, after trying it: "(record) - (hear myself), then if you record
 ## What happens
 
 - **Record** records up to 10 seconds. It turns into **Stop**, which fills up over the 10 seconds; there is no time beside it.
-- After Stop, or the 10 seconds: **Play** and **Reset**, both icon buttons. Nothing plays until Play is pressed.
+- After Stop, or the 10 seconds: **Play**, in the same button, and **Reset**, an icon button beside it. Nothing plays until Play is pressed.
 - **Play** plays once and turns into **Pause** meanwhile. Its fill shows how far the recording is. After Pause it goes on from the same place, after the end from the start.
 - **Reset** drops the recording and shows Record again, without recording.
 - **Hear myself** and the playback never sound together: turning it on pauses the playback, playing turns it off. Starting a recording turns it off too.
-- Only buttons that can be pressed are shown; none is ever greyed out. Icon buttons say their name on hover and to screen readers.
+- Record, Stop, Play and Pause are one button that says so in words and keeps one width ("You can also just say Play Pause ... nice if that button stayed the same width", 18:28).
+- Only buttons that can be pressed are shown; none is ever greyed out. Reset says its name on hover and to screen readers.
 
 The same everywhere a microphone is picked and tested: the lobbies, Settings, setup and Join a party.
 

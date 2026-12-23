@@ -604,7 +604,7 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 /* The microphone: the device, its level, then the test. */
 .mic{display:flex;flex-direction:column;gap:10px}
 .mic-test{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.mic-test>.btn:not(.sq){min-width:104px}
+.mic-test>.btn:not(.sq){min-width:112px}
 /* Settings: search and sections | the open section. In setup the same rows stand one over the other. */
 .settings{flex:1;min-height:0;display:flex;gap:var(--edge);padding:var(--edge) var(--edge) 0}
 .set-side{display:flex;flex-direction:column;gap:12px;width:220px;flex-shrink:0;padding-bottom:var(--edge);overflow-y:auto}
