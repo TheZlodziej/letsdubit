@@ -11,7 +11,7 @@ FFmpeg, so they failed too.
 ## What changes
 
 - The macOS app has yt-dlp, Deno and FFmpeg inside, for Apple Silicon and Intel. The download grows from 32 MB to
-  roughly 250 MB (Windows: 153 MB), and so does each update.
+  258 MB (Windows: 153 MB), and so does each update.
 - `pnpm sidecars` fetches them on a Mac too (only for its own processor), and a dev build uses that yt-dlp and Deno.
   FFmpeg still comes from PATH in a dev build, as on Windows.
 - The message says "yt-dlp is missing. Install it, then try again.": only Linux can still show it.
