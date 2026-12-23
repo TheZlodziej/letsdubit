@@ -96,7 +96,7 @@ export function TestMic({ port }: { port: MicPort }) {
         {phase.at === "clip" && <Icon name={phase.playing ? "pause" : "play"} />}
       </button>
       {phase.at === "clip" && <button type="button" className="btn sq" aria-label="Record again" title="Record again" onClick={record}><Icon name="retry" /></button>}
-      <span role="status" className="sr">{phase.at === "rec" ? "Recording" : ""}</span>
+      {phase.at === "rec" && <span role="status" className="sr">Recording</span>}
       <span className="grow" />
       <Switch label="Hear myself" on={live} onChange={toggleHear} title="Use headphones, or you will hear an echo" />
     </div>
