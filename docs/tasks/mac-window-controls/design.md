@@ -13,6 +13,7 @@ On a Mac the app drew its own Minimise, Maximise and Close on the right, like Wi
 
 - `WindowPort.system` is there when the system draws the buttons. The top bar then draws none.
 - The bar goes over the sidebar too, in one colour while the sidebar is collapsed. Over the expanded sidebar it has the sidebar's background and edge, so the two are one panel (Jakub, 23 Dec: "when its expanded make the top bar part of the drawer"). A line parts the bar from what is under it: under the whole bar while the sidebar is collapsed, and from the sidebar's edge on while it is expanded ("lets try a separation bar between the top app bar and the content when collapsed", then "when expanded make it start from the end of the drawer"). From the left: the system's buttons, the button that expands and collapses the sidebar, Back and Forward. On the right: the bell, then the logo and name, smaller. The sidebar starts under the bar with Play (Jakub, 23 Dec, after trying it: "make the collapse buttons and front/back buttons appear next to the traffic light buttons", "put the logo on top right after notifications icon (smaller)", "make the background the same as the rest of the bar").
+- Record and the line editor have a line of their own on top. Under a bar that has one (a Mac's, the browser's) it goes, so there is one line, as wide as the others (Jakub, 23 Dec: "the spacer is wider then other lines").
 - Setup, which has no sidebar, has the same bar without those three buttons.
 - Elsewhere the sidebar keeps its logo and its button.
 
