@@ -7,7 +7,7 @@ The design is on the canvas, Record row: "Record: takes, previewing a previous o
 ## What you see
 
 - **Takes** is a button at the end of the Take start row. It's there once the line has a previous take, and off while recording.
-- It opens a menu: the current take, marked Current, then Previous takes, newest first. Each row has Preview and the take's waveform.
+- It opens a menu: the current take, marked Current, then Previous takes, newest first. Each row has Preview and the take's waveform. Every waveform bar is 3 px wide with 1 px between, at any width: a narrower window shows fewer (Jakub, 23 Dec).
 - Preview plays the line with that take, over the video, as the Preview button does. The current take stays the same. While it plays the button is Stop.
 - A click on a previous take makes it the current one and closes the menu. The one it replaces goes under Previous takes.
 - Escape or a press elsewhere closes the menu.

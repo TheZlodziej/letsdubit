@@ -136,7 +136,7 @@ pub fn export_info(app: AppHandle, state: State<AppState>, project: String, offs
     let j = job(&state, &project, None)?;
     let split = split_ready(&j.models);
     let voices = voice_folders(&j.plan, split);
-    let voice_bytes = j.plan.takes.iter().map(|t| size(&j.game.take_path(&t.line))).sum();
+    let voice_bytes = j.plan.takes.iter().map(|t| size(&j.game.take_path(&t.line, t.number))).sum();
     Ok(Info {
         folder: folder(&app, &state.data),
         name: folder_name(&j.project.name, local_ms(offset_min)),
@@ -282,7 +282,7 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: PathBuf) -> std::io:
     };
     let split = split_ready(&j.models);
     if o.video {
-        let takes: Vec<(PathBuf, u64)> = j.plan.takes.iter().map(|t| (j.game.take_path(&t.line), t.at_ms)).collect();
+        let takes: Vec<(PathBuf, u64)> = j.plan.takes.iter().map(|t| (j.game.take_path(&t.line, t.number), t.at_ms)).collect();
         let out = dir.join(format!("{name} (dubbed).mp4"));
         if split {
             // The background whole, each line's original voice that stays, and the takes: nothing is turned down.
@@ -327,7 +327,7 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: PathBuf) -> std::io:
         for t in &j.plan.takes {
             let to = dir.join("voices").join(&t.dir);
             std::fs::create_dir_all(&to)?;
-            std::fs::copy(j.game.take_path(&t.line), to.join(&t.file))?;
+            std::fs::copy(j.game.take_path(&t.line, t.number), to.join(&t.file))?;
         }
         for (o, file) in &originals {
             let to = dir.join("voices").join(&o.dir);

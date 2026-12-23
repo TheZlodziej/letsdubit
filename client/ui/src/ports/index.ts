@@ -553,23 +553,32 @@ export interface LineTake {
   offsetMs: number;
   /** Turned up or down to the loudness of the voice it replaces (DUB-64: Normalize loudness). */
   normalized?: boolean;
+  /** Which of the line's takes this is, counting from 1; null with no take (DUB-93). */
+  number: number | null;
+  /** The takes to go back to, newest first. */
+  previous: PreviousTake[];
 }
+
+/** A take of the line before its current one (DUB-93). */
+export interface PreviousTake { number: number; startMs: number; offsetMs: number }
 
 /** The takes of a project's game, from `start` to `end` (DUB-79). Each call answers with every line's take. */
 export interface TakesPort {
   list(project: string): Promise<LineTake[]>;
-  /** A new recording for the line in place of its old one, not kept yet; `normalize` (on unless false) turns it to
+  /** A new recording for the line, not kept yet; the one it had becomes a previous one (DUB-93); `normalize` (on unless false) turns it to
    *  the loudness of the voice it replaces (DUB-64). */
   save(project: string, line: string, startMs: number, recording: Recording, normalize?: boolean): Promise<LineTake[]>;
   /** Normalize loudness on or off for the line's take (DUB-64). */
   normalize?(project: string, line: string, on: boolean): Promise<LineTake[]>;
+  /** Goes back to a previous take: it's the line's take again, not kept yet (DUB-93). */
+  use(project: string, line: string, number: number): Promise<LineTake[]>;
   keep(project: string, line: string): Promise<LineTake[]>;
   move(project: string, line: string, offsetMs: number): Promise<LineTake[]>;
   later(project: string, line: string, on: boolean): Promise<LineTake[]>;
-  /** Where the app can play the line's take from. */
-  audioUrl(project: string, line: string): Promise<string>;
+  /** Where the app can play one of the line's takes from. */
+  audioUrl(project: string, line: string, number: number): Promise<string>;
   /** The take's loudness, 50 bytes a second (DUB-26). */
-  waveform?(project: string, line: string): Promise<Uint8Array>;
+  waveform?(project: string, line: string, number: number): Promise<Uint8Array>;
   /** Starts a game of the project: no takes, nothing left for later (DUB-29). The last game's takes go. */
   start?(project: string): Promise<void>;
   /** The game is over: its takes go. */

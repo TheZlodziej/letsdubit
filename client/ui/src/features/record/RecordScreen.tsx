@@ -1,6 +1,6 @@
 // P3 Record for the host dubbing alone (DUB-11): pick a line, count in, record, listen, keep or redo.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Character, Line, LineTake, MicDevice, MicPort, MicState, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
+import type { Character, Line, LineTake, MicDevice, MicPort, MicState, PreviousTake, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { MakingVoices } from "../../components/MakingVoices";
 import { Slider } from "../../components/Slider";
@@ -10,7 +10,8 @@ import { textOn } from "../../theme/theme";
 import { Splitter } from "../editor/Splitter";
 import { clock } from "../editor/script";
 import { byCharacter, countdown, cue, firstLine, nextLine } from "./cue";
-import { drawn } from "./peaks";
+import { barHeight, barsOf, fifty } from "./bars";
+import { TakesMenu } from "./TakesMenu";
 import { Select } from "../../components/Select";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 
@@ -55,26 +56,6 @@ function TakeStatus({ state }: { state: TakeState }) {
   return <span className="rec-state" data-state={state}><Status is={TAKE[state]} text={STATUS[state]} iconOnly /></span>;
 }
 
-/** Bars across the cue, for Original and Your take alike (Jakub, 17 Dec 03:51: "more like original but more dense"). */
-const BARS = 160;
-
-/** The loudest value (0..1) in each bar's time; bars with nothing in them stay at rest (0). */
-function barsOf(from: number, span: number, pts: Iterable<[number, number]>): number[] {
-  const out = new Array<number>(BARS).fill(0);
-  for (const [t, v] of pts) {
-    const i = Math.floor(((t - from) / span) * BARS);
-    if (i >= 0 && i < BARS && v > out[i]) out[i] = v;
-  }
-  return out;
-}
-
-/** 50 values a second (0..255) from `at`, as [ms, 0..1]. */
-function* fifty(w: Uint8Array, at: number, upTo = w.length): Generator<[number, number]> {
-  for (let k = 0; k < Math.min(upTo, w.length); k++) yield [at + k * 20, w[k] / 255];
-}
-
-const barHeight = (v: number) => `${2 + drawn(v) * 30}px`;
-
 const offsetText = (ms: number) => `${ms < 0 ? "−" : ms > 0 ? "+" : ""}${Math.abs(ms / 1000).toFixed(2)} s`;
 
 export function RecordScreen({ project, projects, takes, mic, deviceId = null, onMic, clips, onDone, onSettings, party = false }: RecordScreenProps) {
@@ -90,9 +71,6 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const [tracksH, setTracksH] = useState(178);
   const [listW, setListW] = useState(300);
   const [takeWave, setTakeWave] = useState<Uint8Array | null>(null);
-  // Counts the takes saved here: a retake can start at the very same time as the take before it (always, for a line at
-  // the video's start), so nothing else tells the two apart (Jakub, 22 Dec: "it only updates it when I change the screen").
-  const [saves, setSaves] = useState(0);
   // A player's Original: the loudness of the line's clip, from where the clip starts (Jakub, 17 Dec 23:54).
   const [clipLoud, setClipLoud] = useState<{ line: string; at: number; w: Uint8Array } | null>(null);
   const [stored, setAll] = useState<LineTake[]>([]);
@@ -144,7 +122,16 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
 
   const othersRef = useRef<string | null>(null);
   othersRef.current = others;
-  const go = (p: Phase) => { phaseRef.current = p; setPhase(p); };
+  // The previous take in Preview (DUB-93); null: Preview plays the current one.
+  const [trying, setTrying] = useState<(PreviousTake & { url: string }) | null>(null);
+  const tryRef = useRef<PreviousTake | null>(null);
+  // Counts the previous takes asked for: the last one pressed plays, however late the others' sound comes.
+  const asked = useRef(0);
+  const go = (p: Phase) => {
+    phaseRef.current = p;
+    setPhase(p);
+    if (p !== "preview") { tryRef.current = null; setTrying(null); }
+  };
 
   useEffect(() => {
     let live = true;
@@ -205,22 +192,23 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     return () => { live = false; };
   }, [project.id, projects, clips, character]);
 
-  // The take's sound, read again after each new recording.
+  // The take's sound, read again for each take: its number tells it from one that starts at the very same time (always,
+  // for a line at the video's start; Jakub, 22 Dec: "it only updates it when I change the screen").
   useEffect(() => {
     setTakeUrl(null);
-    if (!picked || mine?.startMs == null) return;
+    if (!picked || mine?.number == null) return;
     let live = true;
-    takes.audioUrl(project.id, picked).then((u) => live && setTakeUrl(u), () => {});
+    takes.audioUrl(project.id, picked, mine.number).then((u) => live && setTakeUrl(u), () => {});
     return () => { live = false; };
-  }, [project.id, takes, picked, mine?.startMs, mine?.state, mine?.normalized, saves]);
+  }, [project.id, takes, picked, mine?.number, mine?.state, mine?.normalized]);
   // Its loudness, for the take's waveform (DUB-26).
   useEffect(() => {
     setTakeWave(null);
-    if (!picked || mine?.startMs == null || !takes.waveform) return;
+    if (!picked || mine?.number == null || !takes.waveform) return;
     let live = true;
-    takes.waveform(project.id, picked).then((w) => live && setTakeWave(w), () => {});
+    takes.waveform(project.id, picked, mine.number).then((w) => live && setTakeWave(w), () => {});
     return () => { live = false; };
-  }, [project.id, takes, picked, mine?.startMs, mine?.state, mine?.normalized, saves]);
+  }, [project.id, takes, picked, mine?.number, mine?.state, mine?.normalized]);
 
   const base = useRef(0);
   const seek = (ms: number) => { const v = player.current; if (v) v.currentTime = Math.max(0, (ms - base.current) / 1000); setNow(ms); };
@@ -262,7 +250,6 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
       const t = await takes.save(project.id, picked, recStart.current, rec, normalizeNext);
       delete offsets.current[picked];
       setAll(t);
-      setSaves((n) => n + 1);
     } catch (e) {
       setNote(String(e instanceof Error ? e.message : e));
     }
@@ -308,7 +295,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
       if (t >= c.stopMs || v.ended) return void finishTake();
     }
     if (p === "preview") {
-      const at = mine?.startMs != null ? mine.startMs + offsetOf(mine.line) : null;
+      const other = tryRef.current;
+      const at = other ? other.startMs + other.offsetMs : mine?.startMs != null ? mine.startMs + offsetOf(mine.line) : null;
       const a = takeEl.current;
       if (a && at != null && !takePlaying.current && t >= at - 1 && t < c.stopMs) {
         a.currentTime = Math.max(0, (t - at) / 1000);
@@ -349,6 +337,36 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   };
   // Plays the line, with your take when there is one (DUB-26: also before recording).
   const preview = () => { if (line && src != null && phaseRef.current === "ready") start("preview"); };
+
+  // A previous take, without going back to it (DUB-93).
+  async function previewOther(take: PreviousTake) {
+    if (!picked || phaseRef.current === "count" || phaseRef.current === "rec" || phaseRef.current === "saving") return;
+    if (phaseRef.current === "preview") stop();
+    const ask = ++asked.current;
+    try {
+      const url = await takes.audioUrl(project.id, picked, take.number);
+      if (ask !== asked.current || phaseRef.current !== "ready" || pickedRef.current !== picked) return;
+      tryRef.current = take;
+      setTrying({ ...take, url });
+      start("preview");
+    } catch (e) {
+      setNote(String(e instanceof Error ? e.message : e));
+    }
+  }
+
+  // Goes back to a previous take (Jakub, 23 Dec: "if anyone presses record again by accident ... they can go back").
+  async function useTake(number: number) {
+    if (!picked) return;
+    if (phaseRef.current === "preview") stop();
+    if (phaseRef.current !== "ready") return;
+    try {
+      const t = await takes.use(project.id, picked, number);
+      delete offsets.current[picked];
+      setAll(t);
+    } catch (e) {
+      setNote(String(e instanceof Error ? e.message : e));
+    }
+  }
 
   // Pressing the tracks moves the playhead, during a preview too (DUB-29); the take catches up on the next frame.
   const jump = (e: React.PointerEvent<HTMLElement>) => {
@@ -554,16 +572,19 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // The character you record is the accent here: the sliders, the take, the picked line, the main button (DUB-26). The rest
   // stays as on other screens (Jakub, 22 Dec: "It should be used as accent color").
   const tint = who ? { "--who": who.colour, "--accent": who.colour, "--link": who.colour, "--on-accent": textOn(who.colour) } as React.CSSProperties : undefined;
-  const takeLen = mine?.startMs != null && c ? Math.max(1, c.stopMs - mine.startMs) : 1;
 
   // The tracks show the cue: pre-roll, the line and the tail.
   const span = c ? Math.max(1, c.stopMs - c.fromMs) : 1;
   const at = (ms: number) => `${((ms - (c?.fromMs ?? 0)) / span) * 100}%`;
   const wave = !c ? [] : clipLoud && clipLoud.line === picked ? barsOf(c.fromMs, span, fifty(clipLoud.w, clipLoud.at)) : loud ? barsOf(c.fromMs, span, fifty(loud, 0)) : [];
   const takeFrom = mine?.startMs != null ? mine.startMs + offset : null;
+  // A take's sound where it plays, up to where the line's cue stops.
+  const takeBarsOf = (startMs: number, offsetMs: number, w: Uint8Array, count?: number) =>
+    c ? barsOf(c.fromMs, span, fifty(w, startMs + offsetMs, Math.ceil(Math.max(1, c.stopMs - startMs) / 20) + 1), count) : [];
   // Your take, at rest until there's sound: the saved one, or live as you record.
   const takeBars = !c ? [] : phase === "rec" ? barsOf(c.fromMs, span, heard.current)
-    : takeWave && takeFrom != null ? barsOf(c.fromMs, span, fifty(takeWave, takeFrom, Math.ceil(takeLen / 20) + 1)) : [];
+    : takeWave && mine?.startMs != null ? takeBarsOf(mine.startMs, offset, takeWave) : [];
+  const current: PreviousTake | null = mine?.number != null && mine.startMs != null ? { number: mine.number, startMs: mine.startMs, offsetMs: offset } : null;
   // Players record the host's lines as they are; everyone else can move a line's start and end.
   const edges = !clips && !!line && !!c && !busy;
 
@@ -583,7 +604,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
           </div>
           <Splitter label="Resize video" axis="y" sign={-1} value={tracksH} min={184} max={400} onChange={setTracksH} />
           <div className="rec-under" style={{ height: tracksH }}>
-          {takeUrl && <audio ref={takeEl} data-take src={takeUrl} preload="auto" />}
+          {(trying?.url ?? takeUrl) && <audio ref={takeEl} data-take src={trying?.url ?? takeUrl!} preload="auto" />}
           {others && <audio ref={othersEl} data-others src={others} preload="auto" />}
           <section aria-label="Tracks" className="rec-tracks">
             <div className="rec-trk" data-track="subtitles"><span className="nm">Subtitles</span><div className="ar" onPointerDown={jump}>
@@ -631,6 +652,13 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
             <label className="check rec-normalize" title="Turn the take up or down to the loudness of the original voice it replaces">
               <input type="checkbox" checked={normalizeOn} disabled={busy} onChange={(e) => normalize(e.target.checked)} />Normalize loudness
             </label>
+            {line && c && current && mine!.previous.length > 0 && (
+              <TakesMenu key={line.id} current={current} previous={mine!.previous} disabled={busy || phase === "saving"}
+                playing={phase === "preview" ? { number: trying?.number ?? current.number, at: Math.max(0, Math.min(1, (now - c.fromMs) / span)) } : null}
+                waveform={async (t, bars) => takeBarsOf(t.startMs, t.offsetMs, await takes.waveform!(project.id, line.id, t.number), bars)}
+                onPreview={(t) => void (t.number === current.number ? (phaseRef.current === "preview" && stop(), preview()) : previewOther(t))}
+                onStop={stop} onUse={(n) => void useTake(n)} />
+            )}
           </div>
           </div>
         </main>

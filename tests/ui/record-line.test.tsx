@@ -210,7 +210,7 @@ describe("Preview (DUB-11 AC5)", () => {
     played = [];
     fireEvent.click(button(/^Preview/));
     expect(video().currentTime).toBe(7);
-    await waitFor(() => expect(take()?.getAttribute("src")).toBe("take://p/b"));
+    await waitFor(() => expect(take()?.getAttribute("src")).toBe("take://p/b/1"));
     tick(9);
     expect(played).not.toContain(take());
     tick(10);

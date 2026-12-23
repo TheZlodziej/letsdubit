@@ -2,7 +2,7 @@
 import { afterEach } from "vitest";
 import type {
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, Saved, DubbedVideo, VideosPort, OriginalVoice, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, PreviousTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, Saved, DubbedVideo, VideosPort, OriginalVoice, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -468,23 +468,23 @@ export class FakeMic implements MicPort {
  *  keeping takes the later flag away. `lines` is each project's lines (id, start, end). */
 export class FakeTakes implements TakesPort {
   lines: Record<string, { id: string; startMs: number; endMs: number }[]> = {};
-  rows: Record<string, Record<string, { state: TakeState; startMs: number | null; offsetMs: number; flag: boolean; normalized?: boolean }>> = {};
+  rows: Record<string, Record<string, { state: TakeState; startMs: number | null; offsetMs: number; flag: boolean; normalized?: boolean; number: number | null; previous: PreviousTake[] }>> = {};
   calls: string[] = [];
   failSave = false;
   private row(p: string, l: string) {
     this.rows[p] ??= {};
-    return (this.rows[p][l] ??= { state: "todo", startMs: null, offsetMs: 0, flag: false });
+    return (this.rows[p][l] ??= { state: "todo", startMs: null, offsetMs: 0, flag: false, number: null, previous: [] });
   }
   private view(p: string): LineTake[] {
     return [...(this.lines[p] ?? [])].sort((a, b) => a.startMs - b.startMs).map((l) => {
       const r = this.row(p, l.id);
       const state: TakeState = r.state === "kept" || r.state === "moved" ? r.state : r.flag ? "later" : r.state;
-      return { line: l.id, state, startMs: r.startMs, offsetMs: r.offsetMs, normalized: r.normalized };
+      return { line: l.id, state, startMs: r.startMs, offsetMs: r.offsetMs, normalized: r.normalized, number: r.number, previous: r.previous };
     });
   }
   /** Sets a line's state as if it had been saved earlier. */
   seed(p: string, l: string, state: TakeState, startMs: number | null = null, offsetMs = 0) {
-    Object.assign(this.row(p, l), { state: state === "later" ? "todo" : state, startMs, offsetMs, flag: state === "later" });
+    Object.assign(this.row(p, l), { state: state === "later" ? "todo" : state, startMs, offsetMs, flag: state === "later", number: startMs == null ? null : 1 });
   }
   async list(p: string) { this.calls.push("list"); return this.view(p); }
   /** Starts a game: no takes, nothing left for later (DUB-29). */
@@ -492,13 +492,28 @@ export class FakeTakes implements TakesPort {
   /** Ends it: its takes go (DUB-79). */
   async end() { this.calls.push("end"); this.rows = {}; }
   /** A recorded line's loudness, 50 a second (DUB-26). */
-  async waveform(p: string, l: string) { this.calls.push(`waveform ${l}`); return new Uint8Array(200).fill(this.row(p, l).startMs == null ? 0 : 180); }
+  async waveform(p: string, l: string, _number: number) { this.calls.push(`waveform ${l}`); return new Uint8Array(200).fill(this.row(p, l).startMs == null ? 0 : 180); }
   saved: { line: string; startMs: number; recording: Recording; normalize?: boolean }[] = [];
   async save(p: string, l: string, startMs: number, recording: Recording, normalize?: boolean) {
     this.calls.push(`save ${l}`);
     if (this.failSave) throw "Couldn't save the take";
     this.saved.push({ line: l, startMs, recording, normalize });
-    Object.assign(this.row(p, l), { state: "recorded", startMs, offsetMs: 0, normalized: normalize !== false });
+    const r = this.row(p, l);
+    this.demote(r);
+    Object.assign(r, { state: "recorded", startMs, offsetMs: 0, normalized: normalize !== false, number: Math.max(0, ...r.previous.map((t) => t.number)) + 1 });
+    return this.view(p);
+  }
+  private demote(r: { startMs: number | null; offsetMs: number; number: number | null; previous: PreviousTake[] }) {
+    if (r.number != null) r.previous = [...r.previous, { number: r.number, startMs: r.startMs!, offsetMs: r.offsetMs }].sort((a, b) => b.number - a.number);
+  }
+  /** Goes back to a previous take (DUB-93). */
+  async use(p: string, l: string, number: number) {
+    this.calls.push(`use ${l} ${number}`);
+    const r = this.row(p, l);
+    const t = r.previous.find((x) => x.number === number)!;
+    r.previous = r.previous.filter((x) => x !== t);
+    this.demote(r);
+    Object.assign(r, { ...t, state: "recorded" });
     return this.view(p);
   }
   /** Normalize loudness on or off (DUB-64). */
@@ -522,7 +537,7 @@ export class FakeTakes implements TakesPort {
     this.row(p, l).flag = on;
     return this.view(p);
   }
-  async audioUrl(p: string, l: string) { return `take://${p}/${l}`; }
+  async audioUrl(p: string, l: string, number: number) { return `take://${p}/${l}/${number}`; }
 }
 
 export class MemoryNames implements NameStore {

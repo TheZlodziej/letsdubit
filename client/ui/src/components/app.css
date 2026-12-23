@@ -548,6 +548,25 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .rec-slip-group>.fld-btn{padding:0 6px}
 .rec-slip output{flex:1;text-align:center}
 .rec-slip output[data-moved]{color:var(--warn)}
+/* A line's takes: the current one, then the previous ones (DUB-93). */
+.takes-btn{display:flex;align-items:center;width:104px;flex-shrink:0;margin-left:auto;gap:8px;cursor:pointer}
+.takes-btn>span{flex:1;text-align:left}
+.takes-btn>svg{color:var(--muted)}
+.takes-btn[aria-expanded="true"]{border-color:var(--accent)}
+.takes{width:360px;max-width:calc(100vw - 8px);overflow-y:auto}
+.takes:focus{outline:none}
+.takes-h{display:flex;align-items:center;gap:12px;height:32px;margin:0;padding:0 10px;font-size:12px;font-weight:400;line-height:16px;color:var(--muted)}
+.takes-h::after{content:"";flex:1;height:1px;background:var(--line)}
+.take{display:flex;align-items:center;gap:4px;height:40px;padding:0 6px;border-radius:7px}
+.take:hover,.take:focus-within,.take[data-playing]{background:var(--raised)}
+.take[data-current]{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.take[data-playing]>.tp{color:var(--accent)}
+.take-use{flex:1;min-width:0;display:flex;align-items:center;gap:12px;height:40px;padding:0 6px 0 4px;border:0;border-radius:4px;background:transparent;color:var(--text);cursor:pointer}
+.take-wave{position:relative;overflow:hidden;flex:1;min-width:0;height:32px;padding:0}
+.take-wave>span{flex:0 0 3px}
+.take:is([data-current],[data-playing]) .take-wave>span{background:var(--accent)}
+.take-head{position:absolute;top:0;bottom:0;width:2px;background:var(--text)}
+.take-current{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:11px;background:color-mix(in srgb,var(--accent) 24%,transparent);font:500 12px/16px var(--font-sans)}
 .rec-in{display:flex;align-items:center;gap:12px;min-width:0}
 .rec-mic{width:176px;min-width:96px}
 /* A message keeps room to be read; the microphone gives way. */
