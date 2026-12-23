@@ -199,11 +199,13 @@ export function browserMic(): MicPort {
         pending = ({ seconds, blob }) => {
           pending = null;
           const el = new Audio(URL.createObjectURL(blob));
-          el.loop = true;
           done({
             seconds,
             // Paused before it began: not a failure.
-            play: () => el.play().catch((e: DOMException) => { if (e.name !== "AbortError") throw e; }),
+            play: (onEnd) => {
+              el.onended = onEnd;
+              return el.play().catch((e: DOMException) => { if (e.name !== "AbortError") throw e; });
+            },
             pause: () => el.pause(),
             position: () => seconds ? Math.min(1, el.currentTime / seconds) : 0,
           });

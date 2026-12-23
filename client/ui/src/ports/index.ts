@@ -250,8 +250,8 @@ export interface Recording {
 /** A test recording, kept in memory only. */
 export interface MicClip {
   seconds: number;
-  /** Plays it over and over, from where it was paused; fails when it can't be played (DUB-99). */
-  play(): Promise<void>;
+  /** Plays it once, from where it was paused, and says when it's over; fails when it can't be played (DUB-99). */
+  play(onEnd: () => void): Promise<void>;
   pause(): void;
   /** How far it is, 0 to 1. */
   position(): number;

@@ -448,13 +448,15 @@ export class FakeMic implements MicPort {
   position = 0;
   seconds = 3;
   refuse = false;
+  /** Ends the playback. */
+  ended: (() => void) | null = null;
   monitoring = false;
   startRecording() { this.recording = true; }
   async stopRecording() {
     this.recording = false;
     return {
       seconds: this.seconds,
-      play: async () => { if (this.refuse) throw new DOMException("no", "NotAllowedError"); this.playing = true; },
+      play: async (onEnd: () => void) => { if (this.refuse) throw new DOMException("no", "NotAllowedError"); this.playing = true; this.ended = () => { this.playing = false; onEnd(); }; },
       pause: () => { this.playing = false; },
       position: () => this.position,
     };
