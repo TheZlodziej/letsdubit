@@ -167,7 +167,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     let live = true;
     // The live waveform draws the mic's peaks, as the saved take's waveform does (Jakub, 20 Dec: "the preview waveform is
     // different from when you stop recording"); the meter keeps the level.
-    mic.open(device, (l, peak) => { if (!live) return; setLevel(l); if (phaseRef.current === "rec") heard.current.push([lastT.current, peak]); }).then(async (s) => {
+    mic.open(device, (l, peak) => { if (!live) return; setLevel(l); if (phaseRef.current === "rec") heard.current.push([lastT.current, peak]); },
+      (s) => { if (live) setMicState(s); }).then(async (s) => {
       if (!live) return;
       setMicState(s);
       if (s === "allowed") { const list = await mic.devices(); if (live) setDevices(list); }
@@ -332,7 +333,20 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   }
 
   const canRecord = micState === "allowed" && !!line && src != null;
-  const record = () => { if (canRecord && phaseRef.current === "ready") start("count"); };
+  const pickedRef = useRef(picked);
+  pickedRef.current = picked;
+  // The mic stays on for the whole take, and just back in the app it is still turning on (DUB-92).
+  const record = () => {
+    if (!canRecord || phaseRef.current !== "ready") return;
+    const turning = mic.hold(true);
+    if (!turning) return start("count");
+    void turning.then((s) => {
+      if (phaseRef.current !== "ready") return;
+      if (s === "allowed" && pickedRef.current === picked) return start("count");
+      void mic.hold(false);
+      setMicState(s);
+    });
+  };
   // Plays the line, with your take when there is one (DUB-26: also before recording).
   const preview = () => { if (line && src != null && phaseRef.current === "ready") start("preview"); };
 
@@ -391,10 +405,17 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   function stop() {
     // Stop while recording ends the take and keeps it (DUB-26).
     if (phaseRef.current === "rec") return void finishTake();
+    if (phaseRef.current === "count") void mic.hold(false);
     halt();
     go("ready");
     if (line) seek(line.startMs);
   }
+
+  const taking = () => phaseRef.current === "count" || phaseRef.current === "rec";
+  // A hidden page draws no frames: the video's own clock moves the take on, so it ends on time (DUB-92).
+  const onClock = () => { if (taking()) { cancelAnimationFrame(frame.current); loop(); } };
+  // Stopped from outside (a browser in the background, a media key): the take ends here.
+  const onPaused = () => { if (taking() && player.current?.paused) stop(); };
 
   const move = (ms: number) => {
     if (!picked || !hasTake) return;
@@ -552,7 +573,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
       <div className="rec-body" style={tint}>
         <main className="rec-main">
           <div className="stage rec-stage">
-            {src && <video ref={player} src={src} preload="auto" aria-label={`${project.name} video`}
+            {src && <video ref={player} src={src} preload="auto" aria-label={`${project.name} video`} onTimeUpdate={onClock} onPause={onPaused}
               // A new clip loads from its start; stand at the line again.
               onLoadedMetadata={() => { if (clips && line && phaseRef.current === "ready") seek(line.startMs); }} />}
             {count != null && <div className="rec-count"><span role="timer" aria-label="Countdown">{count}</span></div>}
