@@ -16,7 +16,8 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 
 interface RecordScreenProps {
   project: Project;
-  projects: ProjectsPort;
+  /** Read only: lines are changed in the line editor, never here (DUB-94). */
+  projects: Omit<ProjectsPort, "saveScript">;
   takes: TakesPort;
   mic: MicPort;
   /** The microphone picked in Settings; null: the default one. */
@@ -136,8 +137,6 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const downRef = useRef(TURN_DOWN);
   const lastLevel = useRef({ level: 1, at: 0 });
   downRef.current = down;
-  // A line edge being dragged on the Subtitles track (DUB-29).
-  const dragging = useRef<{ edge: "start" | "end"; from: number; span: number; left: number; width: number } | null>(null);
   const rowsBox = useRef<HTMLDivElement>(null);
   // The offset as last asked for, so quick presses add up before the store answers.
   const offsets = useRef<Record<string, number>>({});
@@ -361,47 +360,6 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     seek(ms);
   };
 
-  // The line's start and end, from the Subtitles track (DUB-29). Saved to the project's script.
-  const setEdge = (edge: "start" | "end", ms: number, save: boolean) => {
-    if (!line) return;
-    const id = line.id;
-    const startMs = edge === "start" ? Math.max(0, Math.min(line.endMs - 200, ms)) : line.startMs;
-    const endMs = edge === "end" ? Math.min(project.lengthMs ?? Infinity, Math.max(line.startMs + 200, ms)) : line.endMs;
-    setLines((ls) => ls && ls.map((l) => (l.id === id ? { ...l, startMs, endMs } : l)).sort((a, b) => a.startMs - b.startMs));
-    if (!save) return;
-    projects.script(project.id)
-      .then((s) => projects.saveScript(project.id, { ...s, lines: s.lines.map((l) => (l.id === id ? { ...l, startMs, endMs } : l)) }))
-      .then(() => takes.list(project.id))
-      .then(setAll, (e) => setNote(String(e instanceof Error ? e.message : e)));
-  };
-  const edgeKeys = (edge: "start" | "end") => (e: React.KeyboardEvent) => {
-    if (!line || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const was = edge === "start" ? line.startMs : line.endMs;
-    setEdge(edge, was + (e.key === "ArrowLeft" ? -STEP_MS : STEP_MS), true);
-  };
-  const edgeDown = (edge: "start" | "end") => (e: React.PointerEvent<HTMLElement>) => {
-    if (!c) return;
-    e.stopPropagation();
-    e.preventDefault();
-    const r = (e.currentTarget.parentElement ?? e.currentTarget).getBoundingClientRect();
-    dragging.current = { edge, from: c.fromMs, span, left: r.left, width: r.width || 1 };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  };
-  const edgeAt = (e: React.PointerEvent) => {
-    const d = dragging.current!;
-    return Math.round((d.from + ((e.clientX - d.left) / d.width) * d.span) / 10) * 10;
-  };
-  const edgeMove = (e: React.PointerEvent) => { if (dragging.current) setEdge(dragging.current.edge, edgeAt(e), false); };
-  const edgeUp = (e: React.PointerEvent) => {
-    const d = dragging.current;
-    if (!d) return;
-    const ms = edgeAt(e);
-    dragging.current = null;
-    setEdge(d.edge, ms, true);
-  };
-
   function stop() {
     // Stop while recording ends the take and keeps it (DUB-26).
     if (phaseRef.current === "rec") return void finishTake();
@@ -564,8 +522,6 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // Your take, at rest until there's sound: the saved one, or live as you record.
   const takeBars = !c ? [] : phase === "rec" ? barsOf(c.fromMs, span, heard.current)
     : takeWave && takeFrom != null ? barsOf(c.fromMs, span, fifty(takeWave, takeFrom, Math.ceil(takeLen / 20) + 1)) : [];
-  // Players record the host's lines as they are; everyone else can move a line's start and end.
-  const edges = !clips && !!line && !!c && !busy;
 
   return (
     <div className="rec">
@@ -588,15 +544,6 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
           <section aria-label="Tracks" className="rec-tracks">
             <div className="rec-trk" data-track="subtitles"><span className="nm">Subtitles</span><div className="ar" onPointerDown={jump}>
               {line && c && <span className="rec-sub" style={{ left: at(line.startMs), width: `${((line.endMs - line.startMs) / span) * 100}%` }}>{line.text}</span>}
-              {edges && line && (["start", "end"] as const).map((edge) => {
-                const ms = edge === "start" ? line.startMs : line.endMs;
-                return (
-                  <span key={edge} role="slider" tabIndex={0} className="rec-edge" data-edge={edge} aria-label={edge === "start" ? "Line start" : "Line end"}
-                    title={edge === "start" ? "Line start (drag, or ← →)" : "Line end (drag, or ← →)"}
-                    aria-valuemin={0} aria-valuemax={project.lengthMs ?? undefined} aria-valuenow={ms} aria-valuetext={clock(ms)} style={{ left: at(ms) }}
-                    onKeyDown={edgeKeys(edge)} onPointerDown={edgeDown(edge)} onPointerMove={edgeMove} onPointerUp={edgeUp} onPointerCancel={edgeUp} />
-                );
-              })}
             </div></div>
             <div className="rec-trk" data-track="original"><span className="nm">Original
               <Slider className="rec-level" aria-label="Original voice during your line" min={0} max={1} step={0.05} value={down}
