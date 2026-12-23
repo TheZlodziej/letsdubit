@@ -111,11 +111,16 @@ export interface HostPort {
   subscribe(listener: (view: LobbyView) => void): () => void;
 }
 
-/** The frameless desktop window's controls. */
+/** The desktop window's controls. */
 export interface WindowPort {
   minimise(): void;
   toggleMaximise(): void;
   close(): void;
+  /** macOS: the system draws close, minimise and zoom over the app's top left corner, so the app draws none (DUB-91). */
+  system?: {
+    /** Until the returned function is called, the system's Close and ⌘W ask instead of closing; `close` still closes. */
+    holdClose(ask: () => void): () => void;
+  };
 }
 
 export interface ClipboardPort {

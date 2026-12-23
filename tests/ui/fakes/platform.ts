@@ -88,6 +88,12 @@ export class FakeWindow implements WindowPort {
   close() { this.calls.push("close"); }
 }
 
+/** A Mac's window: the system draws its buttons (DUB-91). `held` is what a close asks while the app holds it. */
+export class FakeMacWindow extends FakeWindow {
+  held: (() => void) | null = null;
+  system = { holdClose: (ask: () => void) => { this.held = ask; return () => { this.held = null; }; } };
+}
+
 export const JAKUB: Profile = { name: "Jakub", relayUrl: "wss://dub.example.net/relay", webUrl: "http://localhost:8080", theme: "dark", colours: { light: {}, dark: {} }, installId: "dp-7f3a-91c2-e04b" };
 
 export class FakeRelay implements RelayWatch {

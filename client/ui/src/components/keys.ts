@@ -1,6 +1,6 @@
 // The platform's own shortcut keys: ⌘ on macOS, Ctrl elsewhere (DUB-53).
 
-const isMac = (): boolean => /Mac|iPhone|iPad|iPod/.test(globalThis.navigator?.platform || globalThis.navigator?.userAgent || "");
+export const isMac = (): boolean => /Mac|iPhone|iPad|iPod/.test(globalThis.navigator?.platform || globalThis.navigator?.userAgent || "");
 
 /** The shortcut modifier is held (Ctrl, or ⌘ on a Mac keyboard), without Alt. */
 export const modKey = (e: { ctrlKey: boolean; metaKey: boolean; altKey: boolean }): boolean => (e.ctrlKey || e.metaKey) && !e.altKey;

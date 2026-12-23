@@ -81,7 +81,7 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, pro
   }
 
   return (
-    <div className="app">
+    <div className="app" data-system-buttons={!!window?.system || undefined}>
       <div className="column">
         <TitleBar title="Setup" window={window} brand />
         <div className="setup">
