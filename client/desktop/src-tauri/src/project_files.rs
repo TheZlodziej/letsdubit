@@ -92,8 +92,7 @@ pub async fn project_import(state: State<'_, AppState>, path: String, again: Opt
             Err(ProjectFileError::Io(e)) => return Err(format!("Can't import the project: {e}")),
             Err(e) => return Err(message(e)),
         };
-        let row = store.load_script(&p.id).map(|s| ProjectDto::new(&p, None).with_counts(&s)).unwrap_or_else(|_| ProjectDto::new(&p, None));
-        Ok(ImportDto { project: Some(row), already_there: None })
+        Ok(ImportDto { project: Some(crate::project_row(&store, &p)), already_there: None })
     })
     .await
     .map_err(|e| e.to_string())?

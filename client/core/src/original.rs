@@ -326,6 +326,20 @@ pub fn takes_made(store: &impl ProjectStore, id: &str, script: &Script, speech: 
         && have.iter().all(|t| t.file.is_file())
 }
 
+/// Whether the project's voices match its lines (DUB-102): its sound is split and every line has its take. A project
+/// without lines needs none.
+pub fn voices_made(store: &impl ProjectStore, id: &str, script: &Script) -> bool {
+    script.lines.is_empty() || (is_split(store, id) && takes_made(store, id, script, &load(store, id)))
+}
+
+/// Drops the split sound and the original takes, to make them all again from the video.
+pub fn forget_voices(store: &impl ProjectStore, id: &str) {
+    for name in [VOICES_FILE, BACKGROUND_FILE, VOICES16_FILE] {
+        let _ = std::fs::remove_file(store.cache_path(id, name));
+    }
+    let _ = std::fs::remove_dir_all(store.cache_path(id, TAKES_DIR));
+}
+
 /// What a line's take holds where it and another line are spoken at once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Part {
@@ -363,7 +377,7 @@ pub enum Stage {
 }
 
 /// Brings the project's original takes up to date: splits the sound if it isn't yet, and makes the takes again when
-/// a line or its character changed. Runs when lines are found, when the script is saved and before Export.
+/// a line or its character changed. Runs when lines are found, when the host asks for it and before Export.
 #[allow(clippy::too_many_arguments)]
 pub fn prepare(
     store: &impl ProjectStore,

@@ -6,7 +6,9 @@ import { Empty } from "../../components/Empty";
 import { FieldButton, SearchField } from "../../components/Field";
 import { StatusBar, errors, message } from "../../components/StatusBar";
 import { TickAll } from "../../components/Tick";
+import { AskVoices } from "../../components/AskVoices";
 import { MakingVoices } from "../../components/MakingVoices";
+import { useVoicing } from "../../components/useVoicing";
 import { ModelsNeeded } from "../speech/ModelsNeeded";
 import { useVolume } from "../../components/useVolume";
 import { VolumeControl } from "../../components/VolumeControl";
@@ -57,10 +59,12 @@ function loadSizes(): Sizes {
 const LINE_COLS = "18px 28px 72px 96px minmax(0, 1fr)";
 const CHAR_COLS = "18px 28px 48px minmax(0, 1fr)";
 
-export function EditorScreen({ project, projects, clipboard, sound, speech, onDirty }: {
+export function EditorScreen({ project, projects, clipboard, sound, speech, onDirty, onNeedsVoices }: {
   project: Project; projects: ProjectsPort; clipboard?: ClipboardPort; sound?: SoundPort;
   /** Asks for any missing model before the project can be edited (DUB-67). */
   speech?: SpeechPort; onDirty: (dirty: boolean) => void;
+  /** Whether the voices are out of date and nothing makes them, for the question when leaving (DUB-102). */
+  onNeedsVoices?: (needs: boolean) => void;
 }) {
   const [status, setStatus] = useNote();
   // The project's row as it changes (a cut makes a new video while the editor stays open).
@@ -78,6 +82,18 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   // Each line's own voice (DUB-57), and the characters soloed: only theirs are heard (several at once, 20 Dec 21:13).
   const [voices, setVoices] = useState<OriginalVoice[]>([]);
   const [solo, setSolo] = useState<string[]>([]);
+  // The voices are made again only when asked for (DUB-102): on opening, after a Save that changed them, or with the button.
+  const [stale, setStale] = useState(false);
+  const [askVoices, setAskVoices] = useState(false);
+  const [voicing, regenerate] = useVoicing(projects, project.id);
+  const needsVoices = stale && !voicing;
+  const checkVoices = useCallback(async () => {
+    const needs = await (projects.needsVoices?.(project.id) ?? false);
+    setStale(needs);
+    return needs;
+  }, [projects, project.id]);
+  useEffect(() => { onNeedsVoices?.(needsVoices); }, [needsVoices, onNeedsVoices]);
+  useEffect(() => () => onNeedsVoices?.(false), [onNeedsVoices]);
   /** Counts the video's seeks, so soloed characters play from the new place. */
   const [seeks, setSeeks] = useState(0);
   const [saved, setSaved] = useState<Script | null>(null);
@@ -140,12 +156,22 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     projects.script(project.id).then((s) => { if (live) { setSaved(s); setScript(s); past.current = []; future.current = []; } }, (e) => live && setError(String(e)));
     projects.waveform(project.id).then((w) => live && setWave(w), () => undefined);
     projects.originals?.(project.id).then((v) => live && setVoices(v), () => undefined);
+    // When it's opened, and after a cut.
+    checkVoices().then((needs) => { if (live && needs) setAskVoices(true); }, () => undefined);
     return () => { live = false; };
-  }, [projects, project.id, loads]);
-  // The takes are made again after a Save or a cut: show and play the new ones (DUB-57).
+  }, [projects, project.id, loads, checkVoices]);
+  // The takes were made again: show and play the new ones (DUB-57).
   useEffect(() => projects.onOriginals?.(project.id, () => {
     projects.originals?.(project.id).then(setVoices, () => undefined);
-  }), [projects, project.id]);
+    checkVoices().catch(() => undefined);
+  }), [projects, project.id, checkVoices]);
+  const makeVoices = () => {
+    setAskVoices(false);
+    setError("");
+    player.current?.pause();
+    // Whatever came of it, the mark says what's true now.
+    regenerate().catch((e) => setError(String(e))).then(checkVoices).catch(() => undefined);
+  };
   // While the new video is made, the changes are already saved: leaving loses nothing (B7).
   useEffect(() => { onDirty((dirty || cuts.length > 0) && !recutting && !saving); }, [dirty, cuts.length, recutting, saving, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
@@ -519,6 +545,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     }
     return m;
   }, [taken, script.lines]);
+  /** What the voices are made from: a change of anything else leaves them as they are. */
+  const linesOf = (x: Script | null) => JSON.stringify((x?.lines ?? []).map((l) => [l.id, l.startMs, l.endMs, l.character]));
   const save = async (cutOk = false) => {
     if (!saved) return;
     // Said before the "can't be undone" question, not after it (B8).
@@ -534,6 +562,9 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
         const s = await projects.saveScript(project.id, script);
         setSaved(s);
         setScript(s);
+        // After a cut the new video asks, once it's made.
+        const needs = await checkVoices().catch(() => false);
+        if (needs && !cuts.length && linesOf(script) !== linesOf(saved)) setAskVoices(true);
       }
       if (cuts.length) {
         const parts = partsWithout(live.clip?.parts ?? [[0, lengthMs]], cuts);
@@ -549,9 +580,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   const discard = () => { if (saved) edit(saved); cutsRef.current = []; setCuts([]); setError(""); setRenaming(null); };
   const unsaved = dirty || cuts.length > 0;
   // What Save will do to the voices, said until it's done (Jakub, 20 Dec 22:48: "status bar with 'Save to ....'").
-  const linesOf = (x: Script | null) => JSON.stringify((x?.lines ?? []).map((l) => [l.id, l.startMs, l.endMs, l.character]));
   const voicesStale = voices.length > 0 && (cuts.length > 0 || linesOf(script) !== linesOf(saved));
-  const saveTo = !voicesStale ? "" : cuts.length > 0 ? "Save to delete the marked parts and update the voices" : "Save to update the voices";
+  const saveTo = !voicesStale ? "" : cuts.length > 0 ? "Save to delete the marked parts, then regenerate the voices" : "Save, then regenerate the voices";
   const gone = lines.filter((l) => fates.get(l.id) === null);
   const shortened = lines.filter((l) => fates.get(l.id));
   // The lines a delete removes or shortens, as a list that scrolls when there are many (Jakub, 16 Dec).
@@ -578,7 +608,10 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   return (
     <main className="main editor" data-covered>
       {/* The voices are made only once every model is here: without them it quietly did nothing (DUB-67). */}
-      <ModelsNeeded speech={speech}><MakingVoices projects={projects} id={project.id} pane /></ModelsNeeded>
+      <ModelsNeeded speech={speech}>
+        <MakingVoices voicing={voicing} />
+        {askVoices && needsVoices && <AskVoices no="Not now" onYes={makeVoices} onNo={() => setAskVoices(false)} />}
+      </ModelsNeeded>
       {/* Saved sizes give way in a small window, so the video and the lines list keep room (DUB-18). */}
       <div className="editor-body" style={{
         // The video keeps its 480 px (16 Dec); the lines give way in the smallest window (960 wide), so nothing runs off the right (B22).
@@ -745,7 +778,9 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       <StatusBar messages={error ? errors(error) : [
         message(status.startsWith("Saved") ? "ok" : "info", status),
         unsaved && message("warn", <>Not saved{saveTo && <span data-save-to>{`. ${saveTo}`}</span>}</>),
+        needsVoices && !unsaved && message("warn", "Voices out of date"),
       ]}>
+        {needsVoices && <button type="button" className="btn" disabled={unsaved || saving || recutting} title={unsaved ? "Save first" : undefined} onClick={makeVoices}>Regenerate voices</button>}
         <button type="button" className="btn" disabled={!unsaved || saving || recutting} onClick={discard}>Discard</button>
         <button type="button" className="btn pri" disabled={!unsaved || saving || recutting} title={`Save (${shortcut("S")})`} onClick={() => void save()}>Save</button>
       </StatusBar>

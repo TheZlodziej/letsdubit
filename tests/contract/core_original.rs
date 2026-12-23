@@ -5,7 +5,7 @@ mod ids;
 use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::detect::Turn;
-use letsdubit_core::original::{loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
+use letsdubit_core::original::{forget_voices, voices_made, loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
@@ -522,3 +522,30 @@ fn music_under_a_line_stays_in_the_background_when_its_loud_in_the_low_notes_onl
     assert!(rms_at(&dir.join(BACKGROUND_FILE), 8_400) > 0.04);
 }
 
+
+/// DUB-102, Jakub, 23 Dec: "mark a video that needs voice regeneration".
+#[test]
+fn a_projects_voices_are_out_of_date_once_a_line_changes_and_not_when_only_its_words_do() {
+    let (dir, store) = split_project("voices-made");
+    std::fs::write(dir.join(BACKGROUND_FILE), b"b").unwrap();
+    std::fs::write(dir.join(SPEECH_FILE), to_text(&speech())).unwrap();
+    assert!(!voices_made(&store, "p", &script()), "no takes yet");
+    assert!(voices_made(&store, "p", &Script::default()), "without lines there is nothing to make");
+    prepare(&store, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &script(), &speech(), &mut |_, _| {}).unwrap();
+    assert!(voices_made(&store, "p", &script()));
+
+    let mut words = script();
+    words.lines[0].text = "Something else".into();
+    words.characters[0].name = "Someone else".into();
+    assert!(voices_made(&store, "p", &words));
+    let mut fewer = script();
+    fewer.lines.pop();
+    assert!(!voices_made(&store, "p", &fewer));
+    let mut nobody = script();
+    nobody.lines[0].character = None;
+    assert!(!voices_made(&store, "p", &nobody));
+
+    forget_voices(&store, "p");
+    assert!(!voices_made(&store, "p", &script()));
+    assert!(!dir.join(VOICES_FILE).exists() && !dir.join("original").exists());
+}

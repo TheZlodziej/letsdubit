@@ -237,6 +237,36 @@ pub fn find_and_save(
     found.map(|_| p)
 }
 
+/// Finds the characters and lines of a ready project again, in place of the ones it has (DUB-102). They are saved
+/// only once all of them are found: a failure or a stop leaves the project as it was.
+#[allow(clippy::too_many_arguments)]
+pub fn find_again(
+    store: &impl ProjectStore,
+    media: &impl Media,
+    stt: &impl SpeechToText,
+    voices: &impl Speakers,
+    clock: &impl Clock,
+    random: &mut impl Random,
+    models: &Path,
+    mut p: Project,
+    progress: &mut dyn FnMut(Step, u8) -> bool,
+) -> Result<Project, DetectError> {
+    let length = match (p.state, p.length_ms) {
+        (ProjectState::Ready, Some(l)) => l,
+        _ => return Err(DetectError::NotReady),
+    };
+    if !ready(models) {
+        return Err(DetectError::NoModel);
+    }
+    let s = find(store, media, stt, voices, random, &p.id, length, &Hints::default(), progress)?;
+    store.save_script(&p.id, &s).map_err(DetectError::Io)?;
+    // The characters muted in Export are gone.
+    p.muted = vec![];
+    p.edited_ms = clock.now_ms();
+    store.save(&p).map_err(DetectError::Io)?;
+    Ok(p)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn find(
     store: &impl ProjectStore,

@@ -33,7 +33,7 @@ async function editor(voices: OriginalVoice[] = VOICES) {
   await waitFor(() => expect(within(screen.getByRole("listbox", { name: "Lines" })).queryAllByRole("option")).toHaveLength(4));
   await waitFor(() => expect(d.projects.originalsAsked).toBeGreaterThan(0));
   // The editor listens for the voices once it knows the models are here.
-  await waitFor(() => expect(d.projects.madeVoices).toEqual(["p"]));
+  await waitFor(() => expect(d.projects.voicesAsked).toBeGreaterThan(0));
   return d;
 }
 const video = () => screen.getByLabelText("Pilot video") as HTMLVideoElement;
@@ -175,7 +175,7 @@ describe("Solo characters: only theirs are heard (DUB-57)", () => {
 // Jakub, 21 Dec 01:05: "We dont need the spinner if it has percentage. remove that and make it more consistent with the
 // rest of the ui": no spinner, and the percent sits beside the bar as in Moving projects.
 describe("While the voices are made, the screen is covered with the percent and what's happening (DUB-57)", () => {
-  it("after Save, while the voices are made again", async () => {
+  it("while they are made again, whoever asked for it", async () => {
     const d = await editor();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     act(() => d.projects.voicesAt("p", 30, "split"));
@@ -197,41 +197,20 @@ describe("While the voices are made, the screen is covered with the percent and 
     act(() => d.projects.remake("p"));
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
-
-  it("a project opened without its voices: the same cover", async () => {
-    const d = desktop();
-    d.projects.rows = [{ id: "p", name: "Pilot", lengthMs: 33_000, editedMs: Date.now(), state: "ready", percent: null } as Project];
-    d.projects.scripts.p = structuredClone(SCRIPT);
-    d.projects.voiceless = true;
-    render(<App platform={d.platform} />);
-    const row = await screen.findByText("Pilot", { selector: "[data-name]" });
-    fireEvent.click(within(row.closest(".tr") as HTMLElement).getByRole("button", { name: "Edit Pilot" }));
-    await waitFor(() => expect(d.projects.making).not.toBeNull());
-    act(() => d.projects.making!.progress(12, "split"));
-    const box = screen.getByRole("alertdialog", { name: "Making the voices" });
-    expect(box.querySelector(".spin-dot")).toBeNull();
-    expect(box.querySelector("[data-percent]")!.className).toBe("mono");
-    expect(box.querySelector("[data-percent]")!.previousElementSibling!.tagName).toBe("PROGRESS");
-    expect(box.getAttribute("style")).toBeNull();
-    expect(within(box).getByText("12%")).toBeTruthy();
-    expect(within(box).getByText("Splitting voices from music…")).toBeTruthy();
-    await act(async () => d.projects.making!.done());
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-  });
 });
 
 // Jakub, 20 Dec 22:48: "Also status bar with 'Save to ....' (save to recalculate voice lines? some sort of
 // notification that says that). Do the same for removal of part".
-describe("The status bar says Save updates the voices (DUB-57)", () => {
+describe("The status bar says the voices need regenerating after Save (DUB-57)", () => {
   it("after a line is moved, until it's saved", async () => {
     await editor();
     fireEvent.click(within(screen.getByRole("listbox", { name: "Lines" })).getAllByRole("option")[0]);
     const into = document.getElementById("ln-in") as HTMLInputElement;
     fireEvent.change(into, { target: { value: "1.5" } });
     fireEvent.keyDown(into, { key: "Enter" });
-    await waitFor(() => expect(status()).toContain("Not saved. Save to update the voices"));
+    await waitFor(() => expect(status()).toContain("Not saved. Save, then regenerate the voices"));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(status()).not.toContain("Save to update the voices"));
+    await waitFor(() => expect(status()).not.toContain("regenerate the voices"));
   });
 
   it("after a part is marked to delete", async () => {
@@ -243,13 +222,13 @@ describe("The status bar says Save updates the voices (DUB-57)", () => {
     ev("pointermove", 12 * 40);
     ev("pointerup", 12 * 40);
     fireEvent.click(within(screen.getByRole("region", { name: "Timeline" })).getByRole("button", { name: /^Delete \d/ }));
-    await waitFor(() => expect(status()).toContain("Not saved. Save to delete the marked parts and update the voices"));
+    await waitFor(() => expect(status()).toContain("Not saved. Save to delete the marked parts, then regenerate the voices"));
   });
 
   it("not for a change that leaves the voices as they are, like a colour", async () => {
     await editor();
     fireEvent.change(screen.getByLabelText("Colour of Vela"), { target: { value: "#112233" } });
     await waitFor(() => expect(status()).toContain("Not saved"));
-    expect(status()).not.toContain("Save to");
+    expect(status()).not.toContain("regenerate");
   });
 });

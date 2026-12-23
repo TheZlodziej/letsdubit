@@ -1,0 +1,218 @@
+// DUB-102. Jakub, 23 Dec: "when saving let the user decide if he wants to regenerate the voices now too. This is very
+// annoying when we do save and the voices regenerate automatically and it takes long." Projects that need it are marked
+// and can't be used; right-click has Regenerate. docs/tasks/regenerate/design.md.
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { App } from "../../client/ui/src/App";
+import type { Project, Script } from "../../client/ui/src/ports";
+import { desktop, FakeMic, FakeTakes } from "./fakes/platform";
+
+const SCRIPT: Script = {
+  characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }],
+  lines: [
+    { id: "a", character: "v", startMs: 2_000, endMs: 4_000, text: "Early." },
+    { id: "b", character: "v", startMs: 8_000, endMs: 9_000, text: "Later." },
+  ],
+};
+const ASK = { name: "Regenerate the voices?" };
+const ask = () => screen.queryByRole("alertdialog", ASK);
+const press = (name: string, box: HTMLElement = document.body) => fireEvent.click(within(box).getByRole("button", { name }));
+const status = () => document.querySelector(".footer-status")!.textContent ?? "";
+
+function start(change: Partial<Project> = {}) {
+  const d = desktop();
+  d.projects.rows = [{ id: "p", name: "Pilot", lengthMs: 33_000, editedMs: Date.now(), state: "ready", percent: null, characters: 1, lines: 2, ...change }];
+  d.projects.scripts.p = structuredClone(SCRIPT);
+  d.projects.staleOnSave = true;
+  render(<App platform={{ ...d.platform, takes: new FakeTakes(), mic: new FakeMic() }} />);
+  return d;
+}
+const row = async () => (await screen.findByText("Pilot", { selector: "[data-name]" })).closest(".tr") as HTMLElement;
+async function editor(change: Partial<Project> = {}) {
+  const d = start(change);
+  press("Edit Pilot", await row());
+  await waitFor(() => expect(within(screen.getByRole("listbox", { name: "Lines" })).queryAllByRole("option")).toHaveLength(2));
+  await waitFor(() => expect(d.projects.voicesAsked).toBeGreaterThan(0));
+  await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+  return d;
+}
+const pickFirst = () => fireEvent.click(within(screen.getByRole("listbox", { name: "Lines" })).getAllByRole("option")[0]);
+function moveLine() {
+  pickFirst();
+  const into = document.getElementById("ln-in") as HTMLInputElement;
+  fireEvent.change(into, { target: { value: "1.5" } });
+  fireEvent.keyDown(into, { key: "Enter" });
+}
+const toProjects = () => fireEvent.click(within(screen.getByRole("navigation")).getByRole("link", { name: "Projects" }));
+async function menu() {
+  fireEvent.contextMenu(await row());
+  return screen.getByRole("menu", { name: "Pilot actions" });
+}
+async function regenerate(what: string) {
+  fireEvent.click(within(await menu()).getByRole("menuitem", { name: "Regenerate" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: what }));
+}
+
+afterEach(cleanup);
+
+describe("Saving lines lets you decide about the voices", () => {
+  it("a Save that moved a line asks, and makes nothing until told to", async () => {
+    const d = await editor();
+    expect(ask()).toBeNull();
+    expect(screen.queryByRole("button", { name: "Regenerate voices" })).toBeNull();
+    moveLine();
+    press("Save");
+    const box = await screen.findByRole("alertdialog", ASK);
+    expect(d.projects.saved).toHaveLength(1);
+    expect(d.projects.madeVoices).toEqual([]);
+    press("Not now", box);
+    expect(ask()).toBeNull();
+    expect(d.projects.madeVoices).toEqual([]);
+    expect(status()).toContain("Voices out of date");
+    // The button in the bottom bar, while it's needed.
+    press("Regenerate voices");
+    expect(d.projects.madeVoices).toEqual(["p"]);
+    act(() => d.projects.voicesAt("p", 40, "takes"));
+    expect(within(screen.getByRole("alertdialog", { name: "Making the voices" })).getByText("40%")).toBeTruthy();
+    await act(async () => d.projects.making!.done());
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Regenerate voices" })).toBeNull());
+  });
+
+  it("a Save that changed only a text doesn't ask", async () => {
+    const d = await editor();
+    pickFirst();
+    fireEvent.change(screen.getByLabelText("Text"), { target: { value: "Other words." } });
+    press("Save");
+    await waitFor(() => expect(d.projects.saved).toHaveLength(1));
+    await waitFor(() => expect(status()).toContain("Saved"));
+    expect(ask()).toBeNull();
+  });
+
+  it("the button waits for unsaved changes, as the voices are made from the saved lines", async () => {
+    await editor({ needsVoices: true });
+    press("Not now", ask()!);
+    moveLine();
+    expect((screen.getByRole("button", { name: "Regenerate voices" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("when it fails it says why, and the voices are still out of date", async () => {
+    const d = await editor({ needsVoices: true });
+    press("Regenerate voices", ask()!);
+    await act(async () => d.projects.making!.fail("Can't make the voices: disk full"));
+    await waitFor(() => expect(status()).toContain("Can't make the voices: disk full"));
+    expect(screen.getByRole("button", { name: "Regenerate voices" })).toBeTruthy();
+  });
+});
+
+describe("Opening and leaving a project with voices out of date asks too", () => {
+  it("asks when it's opened, and again when leaving; Escape stays", async () => {
+    const d = await editor({ needsVoices: true });
+    press("Not now", ask()!);
+    toProjects();
+    fireEvent.keyDown(ask()!, { key: "Escape" });
+    expect(ask()).toBeNull();
+    expect(screen.getByRole("listbox", { name: "Lines" })).toBeTruthy();
+    toProjects();
+    press("Leave without them", ask()!);
+    expect(within(await row()).getByText("Voices out of date: regenerate them")).toBeTruthy();
+    expect(d.projects.madeVoices).toEqual([]);
+  });
+
+  it("Regenerate voices when leaving goes on in the background, shown in the list", async () => {
+    const d = await editor({ needsVoices: true });
+    press("Not now", ask()!);
+    toProjects();
+    press("Regenerate voices", ask()!);
+    const r = await row();
+    expect(d.projects.madeVoices).toEqual(["p"]);
+    await waitFor(() => { act(() => d.projects.voicesAt("p", 25, "split")); expect(within(r).getByText("25%")).toBeTruthy(); });
+    await act(async () => d.projects.making!.done());
+    expect(within(r).queryByText("Voices out of date: regenerate them")).toBeNull();
+  });
+
+  it("Back in the title bar asks too, and unsaved changes are asked about first", async () => {
+    await editor({ needsVoices: true });
+    press("Not now", ask()!);
+    moveLine();
+    fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
+    expect(ask()).toBeNull();
+    press("Leave without saving", screen.getByRole("alertdialog", { name: "Leave without saving?" }));
+    press("Leave without them", ask()!);
+    expect(await row()).toBeTruthy();
+  });
+
+  it("a project with its voices is left without a question", async () => {
+    await editor();
+    toProjects();
+    expect(ask()).toBeNull();
+    expect(await row()).toBeTruthy();
+  });
+});
+
+describe("A project with voices out of date can't be used", () => {
+  it("it's marked in Projects, and Host party is off", async () => {
+    start({ needsVoices: true });
+    expect((await row()).querySelector('[data-status="voices"]')).not.toBeNull();
+    const m = await menu();
+    expect((within(m).getByRole("menuitem", { name: "Host party" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(m).getByRole("menuitem", { name: "Edit" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("the lobby lists it but it can't be picked, until its voices are made", async () => {
+    const d = start({ needsVoices: true });
+    await row();
+    fireEvent.click(within(screen.getByRole("navigation")).getByRole("link", { name: "Play" }));
+    press("Start singleplayer");
+    await waitFor(() => expect((screen.getByLabelText("Project") as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByLabelText("Project"));
+    expect((screen.getByRole("option", { name: "Pilot (voices out of date)" }) as HTMLButtonElement).disabled).toBe(true);
+    act(() => { d.projects.update("p", { needsVoices: false }); });
+    fireEvent.click(screen.getByRole("option", { name: "Pilot" }));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Start recording" }) as HTMLButtonElement).disabled).toBe(false));
+    // Edited meanwhile.
+    act(() => { d.projects.update("p", { needsVoices: true }); });
+    expect((screen.getByRole("button", { name: "Start recording" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(status()).toContain("Voices out of date: regenerate them in Projects");
+  });
+});
+
+describe("Right-click, Regenerate", () => {
+  it("offers All, Characters and lines, and Voices", async () => {
+    start();
+    fireEvent.click(within(await menu()).getByRole("menuitem", { name: "Regenerate" }));
+    expect(within(screen.getByRole("menu", { name: "Regenerate" })).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["All", "Characters and lines", "Voices"]);
+  });
+
+  it("Voices starts at once, shows how far, and can't be started twice", async () => {
+    const d = start({ needsVoices: true });
+    await regenerate("Voices");
+    expect(d.projects.madeVoices).toEqual(["p"]);
+    expect(within(await row()).getByText("0%")).toBeTruthy();
+    expect((within(await menu()).getByRole("menuitem", { name: "Regenerate" }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => d.projects.making!.fail("Can't make the voices: disk full"));
+    expect(status()).toContain("Can't make the voices: disk full");
+    expect(within(await row()).getByText("Voices out of date: regenerate them")).toBeTruthy();
+  });
+
+  it.each([["All", "Regenerate all", true], ["Characters and lines", "Regenerate lines", false]] as const)("%s asks first, as your changes to the lines are lost", async (what, yes, voices) => {
+    const d = start();
+    await regenerate(what);
+    const box = screen.getByRole("alertdialog", { name: "Regenerate the lines of Pilot?" });
+    press("Cancel", box);
+    expect(d.projects.foundAgain).toEqual([]);
+    await regenerate(what);
+    press(yes, screen.getByRole("alertdialog"));
+    await waitFor(() => expect(d.projects.foundAgain).toEqual([{ id: "p", voices }]));
+    expect(within(await row()).getByText("Reading the sound…")).toBeTruthy();
+    expect(within(await row()).getByRole("button", { name: "Stop Pilot" })).toBeTruthy();
+  });
+
+  it("says why the lines can't be found again", async () => {
+    const d = start();
+    d.projects.failFindAgain = "Close the lobby first";
+    await regenerate("All");
+    await act(async () => press("Regenerate all"));
+    expect(status()).toContain("Close the lobby first");
+  });
+});

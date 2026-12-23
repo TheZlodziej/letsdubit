@@ -27,7 +27,7 @@ async function openEditor() {
   await screen.findByLabelText("Pilot video");
   await waitFor(() => expect(within(screen.getByRole("listbox", { name: "Lines" })).queryAllByRole("option")).toHaveLength(2));
   // The editor listens for the voices once it knows the models are here.
-  await waitFor(() => expect(d.projects.madeVoices).toEqual(["p"]));
+  await waitFor(() => expect(d.projects.voicesAsked).toBeGreaterThan(0));
   return d;
 }
 const video = () => screen.getByLabelText("Pilot video") as HTMLVideoElement;

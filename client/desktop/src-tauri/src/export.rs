@@ -168,8 +168,17 @@ fn voice_folders(plan: &Plan, split: bool) -> Vec<String> {
 
 /// One at a time: making the original takes and anything that reads or drops them.
 static VOICES: Mutex<()> = Mutex::new(());
-/// The projects waiting for `queue_voices`.
-static QUEUED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// The projects whose voices `regenerate_voices` makes, or is about to.
+static MAKING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn making() -> std::sync::MutexGuard<'static, Vec<String>> {
+    MAKING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Whether the project's voices are being made again right now.
+pub fn is_making(id: &str) -> bool {
+    making().iter().any(|m| m == id)
+}
 
 /// Held while the project's split sound and original takes are made, read or dropped.
 pub fn voices_busy() -> std::sync::MutexGuard<'static, ()> {
@@ -205,36 +214,46 @@ pub fn prepare_voices(store: &ProjectFolder, models: &Path, id: &str, progress: 
     prepare(store, models, id, &store.load_script(id)?, progress)
 }
 
-/// The same in the background, after the lines are opened or saved (Jakub, 20 Dec 17:36: the takes follow the
-/// edits). Saves that come while one waits are covered by it: it reads the lines when it starts.
-/// Sends `voices` with the project's id once its takes are made again, so an open editor shows them (DUB-57).
-pub fn queue_voices(app: AppHandle, store: ProjectFolder, models: PathBuf, id: String) {
-    if !split_ready(&models) {
-        return;
+/// Makes the project's voices when the host asks for it (DUB-102): what's missing or out of date, or all of them again
+/// when they're up to date. Every screen hears how far it is (`voices-progress`), then gets the project's row and
+/// `voices` with its id, sent either way.
+pub fn regenerate_voices(app: &AppHandle, store: &ProjectFolder, models: &Path, id: &str) -> Result<(), String> {
+    if !split_ready(models) {
+        return Err(crate::NO_MODEL.into());
     }
     {
-        let mut queued = QUEUED.lock().unwrap_or_else(|e| e.into_inner());
-        if queued.contains(&id) {
-            return;
+        let mut making = making();
+        if making.iter().any(|m| m == id) {
+            return Err("The voices are already being made".into());
         }
-        queued.push(id.clone());
+        making.push(id.into());
     }
-    std::thread::spawn(move || {
-        let _busy = voices_busy();
-        QUEUED.lock().unwrap_or_else(|e| e.into_inner()).retain(|q| *q != id);
-        if let Ok(script) = store.load_script(&id) {
-            // Export makes them if this fails.
-            // An open editor covers the screen with this (Jakub, 20 Dec 22:36), until `voices`, sent either way.
-            let mut new = letsdubit_core::work::news();
-            let _ = prepare(&store, &models, &id, &script, &mut |stage, n| {
-                let step = step_of(stage);
-                if new((step, n)) {
-                    let _ = app.emit("voices-progress", (&id, step, n));
-                }
-            });
-            let _ = app.emit("voices", &id);
+    let done = remake(app, store, models, id);
+    making().retain(|m| m != id);
+    if let Ok(Some(p)) = store.get(id) {
+        let _ = app.emit("project", crate::project_row(store, &p));
+    }
+    let _ = app.emit("voices", id);
+    done.map_err(|e| format!("Can't make the voices: {e}"))
+}
+
+fn remake(app: &AppHandle, store: &ProjectFolder, models: &Path, id: &str) -> std::io::Result<()> {
+    let _busy = voices_busy();
+    let script = store.load_script(id)?;
+    if original::voices_made(store, id, &script) {
+        original::forget_voices(store, id);
+    }
+    let mut new = letsdubit_core::work::news();
+    prepare(store, models, id, &script, &mut |stage, n| {
+        // The split is most of it.
+        let percent = match stage {
+            original::Stage::Split => (u16::from(n) * 4 / 5) as u8,
+            original::Stage::Takes => 80 + n / 5,
+        };
+        if new((stage, percent)) {
+            let _ = app.emit("voices-progress", (id, step_of(stage), percent));
         }
-    });
+    })
 }
 
 /// The dubbed video's voices from the project's original takes (DUB-56), written to `bed.wav`: splits the sound and

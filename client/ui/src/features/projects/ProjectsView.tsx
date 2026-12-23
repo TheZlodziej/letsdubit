@@ -9,7 +9,8 @@ import { Glow } from "../../components/Glow";
 import { Status } from "../../components/Status";
 import { SavedTo, StatusBar, message } from "../../components/StatusBar";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
-import { PROJECT_FILE_EXTENSION, type ClipboardPort, type PickerPort, type Project, type ProjectsPort, type SpeechPort, type VoicesStep } from "../../ports";
+import type { Voicing } from "../../components/useVoicing";
+import { PROJECT_FILE_EXTENSION, type ClipboardPort, type PickerPort, type Project, type ProjectsPort, type SpeechPort } from "../../ports";
 import { stepName } from "../speech/steps";
 import { dateTime, fileName, length, size } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
@@ -58,9 +59,11 @@ interface ProjectActions {
   stop: (p: Project) => void;
   /** Export project (DUB-52), where the platform can write project files. */
   exportFile?: (p: Project) => void;
+  /** Regenerate (DUB-102), where the platform can. */
+  regenerate?: (p: Project, what: Regenerate) => void;
 }
+type Regenerate = "all" | "lines" | "voices";
 
-type Voicing = { percent: number; step: VoicesStep };
 /** Downloading, copying files or finding lines: it can't be edited, renamed or deleted yet, but it can be stopped (DUB-68). */
 const busy = (p: Project) => p.state === "downloading" || p.state === "copying" || p.state === "finding";
 
@@ -73,7 +76,12 @@ function menuItems(p: Project, a: ProjectActions, stopping = false, making = fal
   return [
     ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p) }] : []),
     { label: "Rename", icon: "rename", onSelect: () => a.rename(p), disabled: copying },
-    ...(ready ? [{ label: "Host party", icon: "users" as const, onSelect: () => a.host(p) }] : []),
+    ...(ready ? [{ label: "Host party", icon: "users" as const, onSelect: () => a.host(p), disabled: p.needsVoices }] : []),
+    ...(ready && a.regenerate ? [{ label: "Regenerate", icon: "retry" as const, disabled: making, items: [
+      { label: "All", icon: "retry" as const, onSelect: () => a.regenerate!(p, "all") },
+      { label: "Characters and lines", icon: "users" as const, onSelect: () => a.regenerate!(p, "lines") },
+      { label: "Voices", icon: "volume" as const, onSelect: () => a.regenerate!(p, "voices") },
+    ] }] : []),
     ...(p.state === "unfinished" ? [{ label: "Try again", icon: "retry" as const, onSelect: () => a.retry(p) }] : []),
     ...(busy(p) ? [{ label: stopping ? "Stopping…" : "Stop", icon: "stop" as const, onSelect: () => a.stop(p), disabled: stopping }] : []),
     ...(ready && a.exportFile ? [{ label: "Export project", icon: "export" as const, onSelect: () => a.exportFile!(p) }] : []),
@@ -92,6 +100,8 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Project | null>(null);
   const [renaming, setRenaming] = useState<Project | null>(null);
+  // Finding the lines again replaces them: asked first (DUB-102).
+  const [replacing, setReplacing] = useState<{ p: Project; all: boolean } | null>(null);
   const [menu, setMenu] = useState<{ p: Project; x: number; y: number } | null>(null);
   const [nameWidth, setNameWidthNow] = useState(savedName);
   const setNameWidth = (w: number) => { setNameWidthNow(w); localStorage.setItem(NAME_WIDTH, String(w)); };
@@ -165,7 +175,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   useEffect(() => (canImport && projects?.onOpened ? projects.onOpened((paths) => void opened.current(paths)) : undefined), [projects, canImport]);
   // Or dropped on the list (DUB-83), unless something runs or a dialog is open: New project takes the drop itself.
   const [over, setOver] = useState(false);
-  const canDrop = canImport && !working && !adding && !renaming && !removing && !asking.length;
+  const canDrop = canImport && !working && !adding && !renaming && !removing && !replacing && !asking.length;
   const dropped = useRef((_: string[]) => {});
   dropped.current = (paths) => {
     if (!canDrop || !paths.length) return;
@@ -186,6 +196,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
     stop: (p) => { setStopping((ids) => (ids.includes(p.id) ? ids : [...ids, p.id])); void run(() => projects!.stop(p.id)); },
     remove: setRemoving,
     exportFile,
+    regenerate: projects?.regenerateVoices && projects.regenerateLines ? (p, what) => (what === "voices" ? void makeVoices(p) : setReplacing({ p, all: what === "all" })) : undefined,
   };
   const remove = (p: Project) => run(async () => {
     setRemoving(null);
@@ -194,14 +205,19 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
     setStatus(`Deleted ${p.name}`);
   });
 
-  // The voices made again after a Save in the editor, or for a project opened without them, go on in the background:
-  // each row shows how far (Jakub, 21 Dec 03:40: "Add loading state in the projects list").
+  // The voices are made in the background, also when that began in the editor: each row shows how far (Jakub, 21 Dec
+  // 03:40: "Add loading state in the projects list").
   const [voicing, setVoicing] = useState<Record<string, Voicing>>({});
+  const voiced = (id: string) => setVoicing((v) => { const { [id]: _, ...rest } = v; return rest; });
+  const makeVoices = (p: Project) => run(async () => {
+    setVoicing((v) => ({ ...v, [p.id]: { percent: 0 } }));
+    try { await projects!.regenerateVoices!(p.id); } finally { voiced(p.id); }
+  });
   const ids = (rows ?? []).map((r) => r.id).join("\n");
   useEffect(() => {
     const offs = ids.split("\n").filter(Boolean).flatMap((id) => [
       projects?.onVoicesProgress?.(id, (percent, step) => setVoicing((v) => ({ ...v, [id]: { percent, step } }))),
-      projects?.onOriginals?.(id, () => setVoicing((v) => { const { [id]: _, ...rest } = v; return rest; })),
+      projects?.onOriginals?.(id, () => voiced(id)),
     ]);
     return () => offs.forEach((off) => off?.());
   }, [projects, ids]);
@@ -257,6 +273,13 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
           Importing it again adds another copy. The one in Projects stays as it is.
         </ConfirmDialog>
       )}
+      {replacing && (
+        <ConfirmDialog kind="warn" title={["Regenerate the lines of ", replacing.p.name, "?"]} yes={replacing.all ? "Regenerate all" : "Regenerate lines"} no="Cancel"
+          onYes={() => { const { p, all } = replacing; setReplacing(null); void run(() => projects!.regenerateLines!(p.id, all)); }} onNo={() => setReplacing(null)}>
+          The characters and lines are found again from the video. The ones it has now, with your changes to them, are lost.
+          {replacing.all ? " The voices are made after that." : " The voices then need regenerating too."}
+        </ConfirmDialog>
+      )}
       {removing && (
         <ConfirmDialog kind="delete" title={["Delete ", removing.name, "?"]} yes="Delete project" no="Cancel"
           onYes={() => void remove(removing)} onNo={() => setRemoving(null)}>
@@ -291,10 +314,11 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS, voicing = 
 }) {
   const making = p.state === "ready" && voicing !== null;
   const work = stopping ? "Stopping…" : p.state === "downloading" ? "Downloading from YouTube…" : p.state === "copying" ? "Copying files…" : p.state === "finding" ? stepName(p.step)
-    : making ? stepName(voicing.step) : null;
+    : making ? stepName(voicing.step ?? "takes") : null;
   const bad = p.state === "unreadable" ? { is: "failed" as const, text: "Can't read this video" }
     : p.state === "ready" && p.error ? { is: "failed" as const, text: p.error }
-    : p.state === "unfinished" ? { is: "unfinished" as const, text: p.error || undefined } : null;
+    : p.state === "unfinished" ? { is: "unfinished" as const, text: p.error || undefined }
+    : p.state === "ready" && p.needsVoices ? { is: "voices" as const } : null;
   const copying = busy(p) || making;
   const percent = making ? voicing.percent : p.percent ?? 0;
   return (
