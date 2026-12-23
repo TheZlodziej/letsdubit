@@ -94,6 +94,12 @@ describe("The sidebar's button on a Mac", () => {
     expect(css).toContain(".app[data-system-buttons]:has(.sidebar[data-rail]) .titlebar{box-shadow:inset 0 -1px var(--line)}");
   });
 
+  // Jakub, 23 Dec 17:42, on Record: "the spacer is wider then other lines. Can you make it the same width?" Record's
+  // own line over the video lay right under the bar's; so did the line editor's, and Record's under the browser's bar.
+  it("has one line under it on Record and in the editor too, not the bar's and the screen's", () => {
+    expect(css).toContain(".app:is([data-system-buttons],:has(.titlebar[data-web])) :is(.rec,.editor){border-top:0}");
+  });
+
   // 15:13 again: "put the logo on top right after notifications icon (smaller)".
   it("leaves the logo at the top right, after the notifications, and smaller", async () => {
     render(<App platform={mac().platform} />);
