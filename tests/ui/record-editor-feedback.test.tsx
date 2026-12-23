@@ -220,44 +220,29 @@ describe("Record: how much of the original voice plays (DUB-29, DUB-57)", () => 
   });
 });
 
-describe("Record: the line's start and end (DUB-29)", () => {
-  it("the subtitle has Line start and Line end handles; arrows move them 0.1 s and save the script", async () => {
-    const s = await ready();
+// Jakub, 23 Dec: "Remove edition of lines in singleplayer game (and code related to that)". The handles were DUB-29's.
+describe("Record never changes a line (DUB-94)", () => {
+  it("the Subtitles track shows the line without Line start and Line end handles", async () => {
+    await ready();
     fireEvent.click(items()[1]);
-    const start = screen.getByRole("slider", { name: "Line start" });
-    expect(start.getAttribute("aria-valuetext")).toBe("0:10.0");
-    fireEvent.keyDown(start, { key: "ArrowLeft" });
-    await waitFor(() => expect(s.projects.saved.at(-1)?.lines.find((l) => l.id === "b")?.startMs).toBe(9_900));
-    expect(screen.getByRole("slider", { name: "Line start" }).getAttribute("aria-valuetext")).toBe("0:09.9");
-    // The arrows on a handle don't switch lines.
-    expect(items()[1].getAttribute("aria-current")).toBe("step");
-    fireEvent.keyDown(screen.getByRole("slider", { name: "Line end" }), { key: "ArrowRight" });
-    await waitFor(() => expect(s.projects.saved.at(-1)?.lines.find((l) => l.id === "b")?.endMs).toBe(12_100));
+    const sub = area("subtitles");
+    expect(sub.textContent).toBe("Nobody touches the map but me.");
+    expect(within(sub).queryAllByRole("slider")).toHaveLength(0);
+    expect(css).not.toContain(".rec-edge");
   });
 
-  it("dragging a handle moves it and saves once you let go", async () => {
+  it("dragging where a handle was moves the playhead and leaves the script alone", async () => {
     const s = await ready();
     fireEvent.click(items()[1]);
     const sub = area("subtitles");
-    const end = screen.getByRole("slider", { name: "Line end" });
-    // 7 s to 13 s over 1000 px: 6 ms a pixel. 12 s is at 833 px; 900 px is 12.4 s.
-    fireEvent.pointerDown(end, { clientX: 833, pointerId: 1 });
-    fireEvent.pointerMove(end, { clientX: 900, pointerId: 1, buttons: 1 });
-    fireEvent.pointerUp(end, { clientX: 900, pointerId: 1 });
-    expect(sub).toBeTruthy();
-    await waitFor(() => expect(s.projects.saved.at(-1)?.lines.find((l) => l.id === "b")?.endMs).toBe(12_400));
-    expect(s.projects.saved).toHaveLength(1);
-  });
-
-  it("a player in someone else's party gets no handles (the host owns the lines)", async () => {
-    const projects = new FakeProjects();
-    projects.scripts.p = structuredClone(SCRIPT);
-    const takes = new FakeTakes();
-    takes.lines.p = SCRIPT.lines.map(({ id, startMs, endMs }) => ({ id, startMs, endMs }));
-    render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={() => {}} onSettings={() => {}}
-      clips={(id) => ({ url: `clip://${id}`, leadMs: 3000 })} />);
-    await waitFor(() => expect(items()).toHaveLength(3));
-    expect(screen.queryByRole("slider", { name: "Line start" })).toBeNull();
+    // 7 s to 13 s over 1000 px: the line's end, 12 s, is at 833 px.
+    const at = sub.querySelector('[data-edge="end"]') ?? sub;
+    fireEvent.pointerDown(at, { clientX: 833, pointerId: 1 });
+    fireEvent.pointerMove(at, { clientX: 900, pointerId: 1, buttons: 1 });
+    fireEvent.pointerUp(at, { clientX: 900, pointerId: 1 });
+    expect(video().currentTime).toBeCloseTo(12, 1);
+    await act(async () => {});
+    expect(s.projects.saved).toHaveLength(0);
   });
 });
 // The take waveform tests moved to dubbing-feedback.test.tsx: bars again, denser (Jakub, 17 Dec 03:51).
