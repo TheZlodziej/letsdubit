@@ -55,11 +55,11 @@ jobs:
             files: target/release/bundle/nsis/*-setup.exe=letsdubit-windows-x64-setup.exe
             # The setup .exe is its own update; only its signature is extra.
             updater_files: target/release/bundle/nsis/*-setup.exe.sig=letsdubit-windows-x64-setup.exe.sig
-          # One dmg for Apple Silicon and Intel. No sidecars yet: the app uses the programs on PATH.
+          # One dmg for Apple Silicon and Intel, with yt-dlp, Deno and FFmpeg for both inside (DUB-90).
           # The .app bundle is built too: its .app.tar.gz is the update.
           - os: macos-latest
             targets: aarch64-apple-darwin,x86_64-apple-darwin,wasm32-unknown-unknown
-            build: pnpm --filter @letsdubit/desktop exec tauri build --target universal-apple-darwin --bundles app,dmg --config src-tauri/tauri.web.json --config src-tauri/tauri.release.json
+            build: node scripts/sidecars.mjs --universal && pnpm --filter @letsdubit/desktop exec tauri build --target universal-apple-darwin --bundles app,dmg --config src-tauri/tauri.sidecars.json --config src-tauri/tauri.web.json --config src-tauri/tauri.release.json
             files: target/universal-apple-darwin/release/bundle/dmg/*.dmg=letsdubit-macos-universal.dmg
             updater_files: >-
               target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz=letsdubit-macos-universal.app.tar.gz
@@ -129,6 +129,10 @@ jobs:
       # Built for the runner's own processor, the app crashes on others when it writes down the words.
       - name: Check that the speech library runs on other processors
         run: node scripts/check-speech-build.mjs target
+      # As the app starts them from Finder: signed with the app, and with none of the runner's programs on PATH.
+      - name: Check that the programs in the macOS app run
+        if: runner.os == 'macOS'
+        run: node scripts/check-mac-programs.mjs target/universal-apple-darwin/release/bundle/macos
       - name: Collect the files under their release names
         shell: bash
         env:

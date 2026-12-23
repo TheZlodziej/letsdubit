@@ -31,6 +31,7 @@ describe("empty lists are centred and greyed out (DUB-15)", () => {
 
 describe("the web app's mic meter moves (DUB-15)", () => {
   it("resumes audio that the browser started suspended, now and on the first click", async () => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
     const resumes: number[] = [];
     class FakeAudio {
       state = "suspended";

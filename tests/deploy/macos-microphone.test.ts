@@ -12,11 +12,15 @@ describe("The microphone on macOS", () => {
     expect(read("Info.plist")).toMatch(/<key>NSMicrophoneUsageDescription<\/key>\s*<string>[^<]*microphone[^<]*<\/string>/);
   });
 
-  it("is in the app's signature, and nothing else is", () => {
+  it("is in the app's signature, and nothing else is but what the shipped programs need", () => {
     const file = JSON.parse(read("tauri.conf.json")).bundle.macOS.entitlements;
     expect(file).toBe("Entitlements.plist");
     const plist = read(file);
     expect(plist).toMatch(/<key>com\.apple\.security\.device\.audio-input<\/key>\s*<true\/>/);
-    expect(plist.match(/<key>/g)).toHaveLength(1);
+    // The three cs keys are for Deno and yt-dlp (DUB-90).
+    expect([...plist.matchAll(/<key>com\.apple\.security\.(.*?)<\/key>/g)].map((m) => m[1])).toEqual([
+      "device.audio-input", "cs.allow-jit", "cs.allow-unsigned-executable-memory", "cs.disable-library-validation",
+    ]);
+    expect(plist.match(/<key>/g)).toHaveLength(4);
   });
 });

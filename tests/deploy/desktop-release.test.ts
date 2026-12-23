@@ -111,13 +111,44 @@ describe("Desktop release workflow", () => {
   });
 });
 
+// Jakub, 23 Dec: "on macos, when I paste YouTube link: yt-dlp is missing". Only the Windows app had the programs.
+describe("Programs in the macOS app (DUB-90)", () => {
+  const mac = () => String(platform(/macos/).build);
+
+  it("ships yt-dlp, Deno and FFmpeg for Apple Silicon and Intel", () => {
+    expect(mac()).toMatch(/^node scripts\/sidecars\.mjs --universal && /);
+    expect(mac()).toContain("--config src-tauri/tauri.sidecars.json");
+    const script = read("scripts/sidecars.mjs");
+    for (const s of ["yt-dlp_macos", "aarch64-apple-darwin", "x86_64-apple-darwin", "universal-apple-darwin"]) expect(script).toContain(s);
+  });
+
+  it("signs them so that macOS lets Deno and yt-dlp run", () => {
+    const plist = read("client/desktop/src-tauri/Entitlements.plist");
+    for (const k of ["allow-jit", "allow-unsigned-executable-memory", "disable-library-validation"]) {
+      expect(plist).toMatch(new RegExp(`<key>com\\.apple\\.security\\.cs\\.${k}</key>\\s*<true/>`));
+    }
+  });
+
+  it("runs each of them out of the built app before the release", () => {
+    const names = steps(build()).map((s) => String(s.name ?? ""));
+    const check = names.indexOf("Check that the programs in the macOS app run");
+    expect(check).toBeGreaterThan(names.indexOf("Build the installers"));
+    expect(check).toBeLessThan(names.indexOf("Collect the files under their release names"));
+    expect(steps(build())[check]).toMatchObject({ if: "runner.os == 'macOS'", run: "node scripts/check-mac-programs.mjs target/universal-apple-darwin/release/bundle/macos" });
+  });
+
+  it("doesn't tell players to run a developer's command", () => {
+    expect(read("client/desktop/src-tauri/src/main.rs")).not.toMatch(/Run `pnpm/);
+  });
+});
+
 describe("sidecars script", () => {
   // Regression, 18 Dec: the first release failed on Windows with EXDEV, because the temp folder (C:)
   // and the checkout (D:) are on different drives and a rename can't cross them.
   it("copies the unpacked programs out of the temp folder instead of renaming them", () => {
     const script = read("scripts/sidecars.mjs");
     expect(script).not.toContain("renameSync(");
-    expect(script).toContain("copyFileSync(found, target(name))");
+    expect(script).toContain("copyFileSync(found, target(name, s.triple))");
   });
 
   it("lets every platform finish building, so one failure shows the others' results too", () => {

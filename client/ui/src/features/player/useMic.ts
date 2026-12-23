@@ -26,7 +26,7 @@ export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
   useEffect(() => {
     if (!port) return;
     let live = true;
-    port.open(device, (l) => { if (live) setLevel(l); }).then(async (s) => {
+    port.open(device, (l) => { if (live) setLevel(l); }, (s) => { if (live) setState(s); }).then(async (s) => {
       if (!live) return;
       setState(s);
       if (s === "allowed") {

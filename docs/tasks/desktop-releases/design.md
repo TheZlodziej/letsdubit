@@ -47,7 +47,7 @@ whisper.cpp tunes itself to the processor it's built on. GitHub's has AVX-512, s
 
 - Windows: SmartScreen says "Windows protected your PC" on first run (More info → Run anyway). Fix: a code-signing certificate.
 - macOS: the app is ad-hoc signed, not notarized. Gatekeeper blocks the first open; System Settings → Privacy & Security → Open Anyway (or `xattr -cr "/Applications/Let’s dub it!.app"`). Fix: an Apple Developer ID ($99 a year) and notarization.
-- macOS and Linux have no bundled yt-dlp, Deno or FFmpeg (`scripts/sidecars.mjs` is Windows x64 only); the app uses the copies on PATH, so YouTube import and export need them installed. A macOS app opened from Finder doesn't see Homebrew's PATH. Fix: extend sidecars to those platforms (a follow-up task).
+- Linux has no bundled yt-dlp, Deno or FFmpeg; the app uses the copies on PATH, so YouTube import and export need them installed. macOS has them since DUB-90.
 
 ## Open questions
 
