@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from "react";
+import type { MouseEvent } from "react";
 import { Icon, LogoMark, type IconName } from "./Icon";
 
 /** In a party "record" is Progress and "dub" is recording your own lines (DUB-38). */
@@ -17,10 +17,22 @@ interface Props {
   recording?: boolean;
   /** Export opens (DUB-13). */
   result?: boolean;
+  open: boolean;
+  /** Expands and collapses it; none on a Mac, whose button is in the top bar (DUB-91). */
+  toggle?: () => void;
 }
 
 /** Below this the page needs the room more than the sidebar's labels (matches app.css). */
 const NARROW = "(max-width: 720px)";
+
+/** A phone-sized window starts with the sidebar collapsed (DUB-18: the browser player didn't fit). */
+export const startsOpen = (): boolean => typeof window === "undefined" || !window.matchMedia?.(NARROW).matches;
+
+/** Expands and collapses the sidebar: in it, or in a Mac's top bar. */
+export function SidebarButton({ open, toggle, className }: { open: boolean; toggle: () => void; className: string }) {
+  const name = open ? "Collapse sidebar" : "Expand sidebar";
+  return <button type="button" className={className} onClick={toggle} aria-expanded={open} aria-label={name} title={name}><Icon name="sidebar" /></button>;
+}
 
 function Item({ place, label, icon, current, go, open, disabled = false, off, tag }:
   { place: Place; label: string; icon: IconName; current: Place; go: (p: Place) => void; open: boolean; disabled?: boolean; off?: Partial<Record<Place, string>>;
@@ -39,14 +51,9 @@ function Item({ place, label, icon, current, go, open, disabled = false, off, ta
 }
 
 /** App sidebar from the canvas (H1, H8): Play, the library, the current party, settings. No connection status (DUB-22). */
-export function Sidebar({ current, go, party, server = false, off, recording = false, result = false }: Props) {
-  // A phone-sized window starts with the sidebar collapsed (DUB-18: the browser player didn't fit).
-  const [open, setOpen] = useState(() => typeof window === "undefined" || !window.matchMedia?.(NARROW).matches);
+export function Sidebar({ current, go, party, server = false, off, recording = false, result = false, open, toggle }: Props) {
   const common = { current, go, open, off };
-  const toggle = open ? "Collapse sidebar" : "Expand sidebar";
-  const fold = (
-    <button type="button" className="tp" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={toggle} title={toggle}><Icon name="sidebar" /></button>
-  );
+  const fold = toggle && <SidebarButton open={open} toggle={toggle} className="tp" />;
   return (
     <nav aria-label="App" className="sidebar" data-rail={!open || undefined}>
       {/* The logo does nothing: only Back goes back (Jakub, 17 Dec 02:02). */}

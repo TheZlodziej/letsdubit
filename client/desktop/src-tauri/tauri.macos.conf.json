@@ -1,5 +1,25 @@
 {
+  "app": {
+    "windows": [
+      {
+        "title": "Let's dub it!",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 960,
+        "minHeight": 600,
+        "decorations": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": {
+          "x": 14,
+          "y": 24
+        }
+      }
+    ]
+  },
   "bundle": {
-    "resources": { "icons/project-file.icns": "project-file.icns" }
+    "resources": {
+      "icons/project-file.icns": "project-file.icns"
+    }
   }
 }

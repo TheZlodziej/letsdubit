@@ -7,6 +7,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { browserRelayWatch } from "../browser/relay";
 import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, PlayerView, ProfilePort, Project, ProjectsPort, Script, SpeechDownload, SpeechPort, TakesPort, WindowPort, LocalServerPort, LogLine, ServerStatus, ClipFile, ExportInfo, ExportPort, ExportStep, ResultFiles, Saved, DubbedVideo, VideosPort, UpdateOffer, UpdatesPort, VoicesStep } from "../../ports";
 import { PROJECT_FILE_EXTENSION, VIDEO_EXTENSIONS } from "../../ports";
+import { isMac } from "../../components/keys";
 import { webAudioSound } from "../webaudio";
 import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice, browserJoinServer } from "../browser";
 
@@ -184,6 +185,18 @@ const windowControls: WindowPort = {
   close: () => void getCurrentWindow().close(),
 };
 
+/** macOS draws the window's buttons itself (tauri.macos.conf.json). `destroy` closes without asking the holder. */
+const macWindow: WindowPort = {
+  ...windowControls,
+  close: () => void getCurrentWindow().destroy(),
+  system: {
+    holdClose(ask) {
+      const stop = getCurrentWindow().onCloseRequested((e) => { e.preventDefault(); ask(); });
+      return () => void stop.then((f) => f());
+    },
+  },
+};
+
 /** One download for the whole app: a screen opened later joins it. */
 let modelDownload: { now: SpeechDownload; listeners: Set<(p: SpeechDownload) => void>; done: Promise<void> } | null = null;
 const speech: SpeechPort = {
@@ -252,5 +265,5 @@ const updates: UpdatesPort = {
 
 export function tauriPlatform(): Platform {
   const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
-  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: windowControls, relay: browserRelayWatch(), projects, takes, picker, speech, exporter, videos, sound: webAudioSound() };
+  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: isMac() ? macWindow : windowControls, relay: browserRelayWatch(), projects, takes, picker, speech, exporter, videos, sound: webAudioSound() };
 }

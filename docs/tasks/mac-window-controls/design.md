@@ -12,7 +12,7 @@ On a Mac the app drew its own Minimise, Maximise and Close on the right, like Wi
 ## The app's bar
 
 - `WindowPort.system` is there when the system draws the buttons. The top bar then draws none, and the bell is at the right edge.
-- The buttons have a strip of their own over the logo in the sidebar. The collapsed sidebar is 80 px wide instead of 64, so they stay inside it. In setup, which has no sidebar, the logo starts after them.
+- The buttons have a strip of their own over the logo in the sidebar. The collapsed sidebar is 80 px wide instead of 64, so they stay inside it. The button that expands and collapses the sidebar is in the top bar, before Back and Forward (Jakub, 23 Dec: "the expand buttons should also be on the top next to navigation buttons on macos"); elsewhere it stays in the sidebar. In setup, which has no sidebar, the logo starts after them.
 
 ## Close still asks
 

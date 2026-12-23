@@ -5,7 +5,7 @@ import type { CastCharacter, CastPart, Hosting, LobbyView, Platform, Profile, Pl
 import { StartScreen } from "./features/start/StartScreen";
 import { SetupWizard } from "./features/setup/SetupWizard";
 import { TitleBar } from "./components/TitleBar";
-import { Sidebar, type Place } from "./components/Sidebar";
+import { Sidebar, SidebarButton, startsOpen, type Place } from "./components/Sidebar";
 import { LocalServerScreen, useServer } from "./features/local-server/LocalServerScreen";
 import { VideosView } from "./features/home/LibraryViews";
 import { ProjectsView } from "./features/projects/ProjectsView";
@@ -141,6 +141,12 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     if (p) { leftRecord.current = false; setPlace("projects"); setEditing(p); } else if (!v.startsWith("edit:")) goRef.current(v as Place);
   });
   const onDirty = useCallback((d: boolean) => setUnsaved(d), []);
+  const [sidebarOpen, setSidebarOpen] = useState(startsOpen);
+  const toggleSidebar = () => setSidebarOpen((o) => !o);
+  // The Mac's own Close asks as the drawn one does, but only while there is something to lose (DUB-91).
+  const system = platform.window?.system;
+  const losing = (place === "settings" || !!editing) && unsaved && !setup;
+  useEffect(() => (losing ? system?.holdClose(() => setLeavingTo("quit")) : undefined), [losing, system]);
   useEffect(() => { platform.profile.load().then(setProfile, (e) => setLoadError(String(e))); }, [platform]);
   useEffect(() => platform.host?.subscribe(setLobby), [platform]);
   useEffect(() => { if (profile) showLook(profile.theme, profile.colours); }, [profile]);
@@ -252,7 +258,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const { forget } = nav;
   useEffect(() => { if (gamesOver) forget(); }, [gamesOver, forget]);
   const [closing, setClosing] = useState<{ to: Hosting | null; who: string } | null>(null);
-  if (loadError) return <div className="app"><div className="column"><TitleBar window={platform.window} brand /><div role="alert"><Empty icon="error">Your settings can’t be read. {loadError}</Empty></div></div></div>;
+  if (loadError) return <div className="app" data-system-buttons={!!platform.window?.system || undefined}><div className="column"><TitleBar window={platform.window} brand /><div role="alert"><Empty icon="error">Your settings can’t be read. {loadError}</Empty></div></div></div>;
   if (profile === undefined) return null;
   if (profile === null || setup) {
     const showTheme = (t: Theme) => showLook(t, profile?.colours ?? { light: {}, dark: {} });
@@ -468,6 +474,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // The window's Close asks too (B2).
   const w = platform.window;
   const frame = w && {
+    system: w.system,
     minimise: () => w.minimise(),
     toggleMaximise: () => w.toggleMaximise(),
     close: () => ((place === "settings" || editing) && unsaved ? setLeavingTo("quit") : w.close()),
@@ -484,8 +491,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     <NotifyProvider value={notify}>
     <Shell notes={notes} title={title} window={{ ...platform, window: frame }} onBack={nav.canBack ? () => step("back") : undefined} backTo={viewName(nav.previous)}
       onForward={next ? () => step("forward") : undefined} forwardTo={viewName(next)}
+      sidebarButton={system && <SidebarButton open={sidebarOpen} toggle={toggleSidebar} className="wc" />}
       // Your lobby before a party is Host a party's page (B10).
       sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "dub" || place === "result") && !party ? "play" : place} go={go} party={partyName} server={serverOn}
+        open={sidebarOpen} toggle={system ? undefined : toggleSidebar}
         recording={partyRecording || playerRecording}
         result={(!!platform.exporter && (partyResult || (!party && !!dubbing))) || resultComing}
         />}>
@@ -525,14 +534,14 @@ function backName(p: Place, party: boolean): string {
 }
 
 /** Every screen: the sidebar | the top bar with the bell over the screen. Without a sidebar the bar has the name. */
-function Shell({ notes, title, window, onBack, backTo, onForward, forwardTo, sidebar, children }:
-  { notes: Notes; title: string; window: Platform; onBack?: () => void; backTo?: string; onForward?: () => void; forwardTo?: string; sidebar: ReactNode; children: ReactNode }) {
+function Shell({ notes, title, window, onBack, backTo, onForward, forwardTo, sidebar, sidebarButton, children }:
+  { notes: Notes; title: string; window: Platform; onBack?: () => void; backTo?: string; onForward?: () => void; forwardTo?: string; sidebar: ReactNode; sidebarButton?: ReactNode; children: ReactNode }) {
   return (
-    <div className="app">
+    <div className="app" data-system-buttons={!!window.window?.system || undefined}>
       {sidebar}
       <div className="column">
-        <TitleBar title={title} window={window.window} brand={!sidebar} arrows onBack={onBack} backTo={backTo} onForward={onForward} forwardTo={forwardTo}>
-          <Bell notes={notes} edge={!window.window} />
+        <TitleBar title={title} window={window.window} brand={!sidebar} arrows onBack={onBack} backTo={backTo} onForward={onForward} forwardTo={forwardTo} sidebarButton={sidebarButton}>
+          <Bell notes={notes} edge={!window.window || !!window.window.system} />
         </TitleBar>
         <div className="content">{children}</div>
       </div>

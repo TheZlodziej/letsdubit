@@ -159,6 +159,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .wc:disabled{cursor:default;background:transparent}
 .wc.x:hover{background:var(--err-fill);color:#FFFFFF}
 .wc[aria-expanded="true"]{color:var(--link)}
+.titlebar-back .wc[aria-expanded="true"]:not(:hover){color:var(--text2)}
 /* With a dialog open the window can still be moved and closed. */
 .titlebar-title::after{content:"";position:absolute;inset:0;z-index:-1}
 .app:has(.overlay) .titlebar-title::after{z-index:11}
@@ -168,6 +169,13 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 /* Room for the logo before the arrows, and as much on the other side, so the title stays in the middle. */
 @media (min-width:721px){.titlebar[data-web]>:is(.titlebar-back,.titlebar-controls){width:260px}}
 @media (max-width:720px){.titlebar-back,.titlebar-controls{width:auto}}
+/* macOS draws the window's buttons in the top left corner: a strip of their own over the logo, inside the collapsed sidebar too. */
+.app[data-system-buttons] .brand{height:92px;padding-top:36px}
+.app[data-system-buttons] .sidebar[data-rail]{width:80px}
+.app[data-system-buttons] .sidebar[data-rail] .brand{padding-top:36px}
+.app[data-system-buttons] .sidebar[data-rail] .sbi{align-self:center}
+.app[data-system-buttons] .titlebar-brand{padding-left:80px}
+.app[data-system-buttons] .titlebar:has(.titlebar-brand)>:is(.titlebar-back,.titlebar-controls){width:260px}
 
 /* Screens. */
 .under-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:var(--edge) var(--edge) 16px;flex-shrink:0}

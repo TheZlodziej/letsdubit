@@ -2,13 +2,15 @@ import { useState, type ReactNode } from "react";
 import type { WindowPort } from "../ports";
 import { Icon, LogoMark } from "./Icon";
 
-/** The bar over every screen: Back and Forward, the title in the middle, the bell and the window's buttons (desktop only). */
-export function TitleBar({ title = "", window, brand = false, arrows = false, onBack, backTo, onForward, forwardTo, children }: {
+/** The bar over every screen: Back and Forward, the title in the middle, the bell and the window's buttons (Windows and Linux; a Mac draws its own). */
+export function TitleBar({ title = "", window, brand = false, arrows = false, onBack, backTo, onForward, forwardTo, sidebarButton, children }: {
   title?: string; window?: WindowPort;
   /** The logo and name, where there is no sidebar to show them. */
   brand?: boolean;
   /** Back and Forward show where the app has history (not in the setup wizard, which has its own Back). */
   arrows?: boolean; onBack?: () => void; backTo?: string; onForward?: () => void; forwardTo?: string;
+  /** On a Mac, before Back and Forward (DUB-91). */
+  sidebarButton?: ReactNode;
   /** Before the window's buttons: the bell. */
   children?: ReactNode;
 }) {
@@ -20,6 +22,7 @@ export function TitleBar({ title = "", window, brand = false, arrows = false, on
     <header data-tauri-drag-region className="titlebar" data-web={!window || undefined}>
       <span data-tauri-drag-region className="titlebar-back">
         {brand && <span data-tauri-drag-region className="titlebar-brand"><LogoMark /><span data-tauri-drag-region className="h2">Let&apos;s dub it!</span></span>}
+        {sidebarButton}
         {/* Side by side like a browser's, off when there's nowhere to go (Jakub, 17 Dec 02:17). */}
         {arrows && <>
           <button type="button" className="wc" aria-label="Back" title={onBack ? where : undefined} disabled={!onBack} onClick={() => { setHover(null); onBack?.(); }}
@@ -31,7 +34,7 @@ export function TitleBar({ title = "", window, brand = false, arrows = false, on
       <span data-tauri-drag-region className="titlebar-title">{hover === "back" && onBack ? where : hover === "forward" && onForward ? ahead : title}</span>
       <span className="titlebar-controls">
         {children}
-        {window && (
+        {window && !window.system && (
           <>
             {children && <span className="vline" />}
             <span className="window-buttons">
