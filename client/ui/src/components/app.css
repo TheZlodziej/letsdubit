@@ -28,6 +28,8 @@ a,.path-link{color:var(--link)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--raised);color:var(--text);font:500 14px/20px var(--font-sans);cursor:pointer;text-decoration:none;white-space:nowrap;flex-shrink:0}
 .btn:hover{border-color:var(--strong)}
 .btn.sq{width:36px;padding:0;justify-content:center}
+/* Fills up from the left, to --at: how far a recording is (DUB-99). */
+.btn[data-fill]{background:linear-gradient(to right,color-mix(in srgb,var(--accent) 40%,transparent) var(--at),transparent var(--at)) border-box,var(--raised)}
 .btn.sm{height:28px;padding:0 10px}
 .btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .btn.pri:hover,.btn.del:hover{filter:brightness(1.08)}
@@ -605,6 +607,7 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 /* The microphone: the device, its level, then the test. */
 .mic{display:flex;flex-direction:column;gap:10px}
 .mic-test{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.mic-test>.btn:not(.sq){min-width:112px}
 /* Settings: search and sections | the open section. In setup the same rows stand one over the other. */
 .settings{flex:1;min-height:0;display:flex;gap:var(--edge);padding:var(--edge) var(--edge) 0}
 .set-side{display:flex;flex-direction:column;gap:12px;width:220px;flex-shrink:0;padding-bottom:var(--edge);overflow-y:auto}

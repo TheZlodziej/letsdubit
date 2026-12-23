@@ -42,7 +42,7 @@ describe("Trying the mic in the lobby (DUB-33)", () => {
     const port = new FakeMic("allowed");
     const mic = { state: "allowed" as const, devices: port.list, device: null, choose: () => {}, retry: () => {}, level: 0.4, port };
     render(<PlayerLobby view={{ ...PLAYER_IDLE, status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [], roles: [] }} mic={mic} onAgain={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "Test mic" }));
+    fireEvent.click(screen.getByRole("button", { name: "Record" }));
     await act(async () => {});
     expect(port.recording).toBe(true);
   });

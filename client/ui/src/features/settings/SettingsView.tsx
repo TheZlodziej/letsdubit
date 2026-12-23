@@ -16,7 +16,7 @@ import type { Mic } from "../player";
 
 interface Section { title: string; icon: IconName; /** What search finds it by, besides its title. */ finds: string[]; body: ReactNode }
 
-const MIC_WORDS = ["Input level", "Test mic", "Hear myself"];
+const MIC_WORDS = ["Input level", "Test mic", "Record", "Hear myself"];
 
 /** The theme on screen when Theme is System. */
 const DARK = "(prefers-color-scheme: dark)";

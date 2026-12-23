@@ -443,15 +443,22 @@ export class FakeMic implements MicPort {
   turning: Promise<MicState> | null = null;
   hold(on: boolean) { this.held = on; return this.turning; }
   recording = false;
-  played = 0;
+  /** Test mic's recording: whether it plays, where it is (0 to 1), its length, and whether playing is refused. */
+  playing = false;
+  position = 0;
+  seconds = 3;
+  refuse = false;
+  /** Ends the playback. */
   ended: (() => void) | null = null;
   monitoring = false;
   startRecording() { this.recording = true; }
   async stopRecording() {
     this.recording = false;
     return {
-      seconds: 3,
-      play: (onEnd: () => void) => { this.played++; this.ended = onEnd; return () => { this.ended = null; }; },
+      seconds: this.seconds,
+      play: async (onEnd: () => void) => { if (this.refuse) throw new DOMException("no", "NotAllowedError"); this.playing = true; this.ended = () => { this.playing = false; onEnd(); }; },
+      pause: () => { this.playing = false; },
+      position: () => this.position,
     };
   }
   monitor(on: boolean) { this.monitoring = on; }

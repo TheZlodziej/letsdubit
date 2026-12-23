@@ -101,5 +101,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-96 | Drop-downs and menus stay inside the window, with a scrollbar when there is no room for every item | CI | fix/DUB-96-menus-on-screen | [menus-on-screen/](menus-on-screen/) |
 | DUB-98 | Default microphone is an option wherever a microphone is picked, so you can go back to it | CI | fix/DUB-98-default-microphone | [default-microphone/](default-microphone/) |
 | DUB-97 | Normalize loudness stays checked, also in a project without the sound its lines were found in | CI | fix/DUB-97-normalize-loudness | [normalize-loudness/](normalize-loudness/) |
+| DUB-99 | Testing the microphone: Record, Stop, then Play and Reset; the recording's time is the button's fill, Hear myself and the playback never sound together | CI | feat/DUB-99-mic-test | [mic-test/](mic-test/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

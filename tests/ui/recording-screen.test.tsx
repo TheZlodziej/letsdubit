@@ -222,14 +222,3 @@ describe("Hear myself", () => {
     });
   });
 });
-
-describe("Test mic: Record again", () => {
-  it("says so, with the microphone, not a round arrow beside Play back", async () => {
-    render(<App platform={browser("KXR-428").platform} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Test mic" }));
-    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
-    const again = await screen.findByRole("button", { name: "Record again" });
-    expect(again.textContent).toBe("Record again");
-    expect(again.querySelector("svg")?.getAttribute("data-icon")).toBe("mic");
-  });
-});
