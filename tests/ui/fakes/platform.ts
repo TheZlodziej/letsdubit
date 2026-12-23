@@ -541,7 +541,7 @@ export class MemoryNames implements NameStore {
 export class MemoryMicChoice implements MicChoice {
   constructor(public id: string | null = null) {}
   load() { return this.id; }
-  save(id: string) { this.id = id; }
+  save(id: string | null) { this.id = id; }
 }
 
 /** A browser player opening the join link (or the start page when code is undefined). */

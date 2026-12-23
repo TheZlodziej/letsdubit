@@ -1,4 +1,5 @@
 import type { Mic } from "./useMic";
+import { micOptions } from "./micOptions";
 import { TestMic } from "./TestMic";
 import { Select } from "../../components/Select";
 import { Icon } from "../../components/Icon";
@@ -33,8 +34,8 @@ export function MicPicker({ mic, id, segments = 20 }: { mic: Mic; id: string; /*
   );
   return (
     <>
-      <Select id={id} value={mic.device ?? ""} onChange={(v) => mic.choose(v)} placeholder="Default microphone"
-        options={mic.devices.length === 0 ? [{ value: "", label: "Default microphone" }] : mic.devices.map((d) => ({ value: d.id, label: d.label || "Microphone" }))} />
+      <Select id={id} value={mic.device ?? ""} onChange={(v) => mic.choose(v || null)} placeholder="Default microphone"
+        options={micOptions(mic.devices)} />
       <Meter level={mic.level} label="Input level" segments={segments} />
       {mic.port && <TestMic port={mic.port} />}
     </>

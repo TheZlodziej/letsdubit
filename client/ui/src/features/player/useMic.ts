@@ -6,7 +6,8 @@ export interface Mic {
   state: MicState | "asking";
   devices: MicDevice[];
   device: string | null;
-  choose: (id: string) => void;
+  /** null: the default one. */
+  choose: (id: string | null) => void;
   /** 0 to 1. */
   level: number;
   /** For Test mic and Hear myself. */
@@ -39,7 +40,7 @@ export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
   // Closed only when it's done with: another mic takes the open one's place, so Hear myself goes on (Jakub, 22 Dec).
   useEffect(() => () => port?.close(), [port]);
 
-  const choose = (id: string) => {
+  const choose = (id: string | null) => {
     choice?.save(id);
     setDevice(id);
   };

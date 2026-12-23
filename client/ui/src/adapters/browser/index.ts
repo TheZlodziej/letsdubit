@@ -236,7 +236,7 @@ function browserNames(key = "letsdubit.name"): NameStore {
 export function browserMicChoice(key = "letsdubit.mic"): MicChoice {
   return {
     load: () => { try { return localStorage.getItem(key); } catch { return null; } },
-    save: (id) => { try { localStorage.setItem(key, id); } catch { /* private mode: forget it */ } },
+    save: (id) => { try { if (id === null) localStorage.removeItem(key); else localStorage.setItem(key, id); } catch { /* private mode: forget it */ } },
   };
 }
 
