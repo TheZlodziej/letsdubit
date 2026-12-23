@@ -18,7 +18,7 @@ interface Props {
   /** Export opens (DUB-13). */
   result?: boolean;
   open: boolean;
-  /** Expands and collapses it; none on a Mac, whose button is in the top bar (DUB-91). */
+  /** Expands and collapses it; none on a Mac, whose button and logo are in the top bar (DUB-91). */
   toggle?: () => void;
 }
 
@@ -57,10 +57,12 @@ export function Sidebar({ current, go, party, server = false, off, recording = f
   return (
     <nav aria-label="App" className="sidebar" data-rail={!open || undefined}>
       {/* The logo does nothing: only Back goes back (Jakub, 17 Dec 02:02). */}
-      <div data-tauri-drag-region className="brand">
-        <LogoMark /><span data-tauri-drag-region className="h2" hidden={!open}>Let&apos;s dub it!</span>
-        {open && fold}
-      </div>
+      {fold && (
+        <div data-tauri-drag-region className="brand">
+          <LogoMark /><span data-tauri-drag-region className="h2" hidden={!open}>Let&apos;s dub it!</span>
+          {open && fold}
+        </div>
+      )}
       {!open && fold}
       {/* Play first, no Library heading (DUB-36, Jakub 19 Dec). */}
       <Item place="play" label="Play" icon="play-tab" {...common} />

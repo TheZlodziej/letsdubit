@@ -536,15 +536,25 @@ function backName(p: Place, party: boolean): string {
 /** Every screen: the sidebar | the top bar with the bell over the screen. Without a sidebar the bar has the name. */
 function Shell({ notes, title, window, onBack, backTo, onForward, forwardTo, sidebar, sidebarButton, children }:
   { notes: Notes; title: string; window: Platform; onBack?: () => void; backTo?: string; onForward?: () => void; forwardTo?: string; sidebar: ReactNode; sidebarButton?: ReactNode; children: ReactNode }) {
+  const mac = !!window.window?.system;
+  const bar = (
+    <TitleBar title={title} window={window.window} brand={!sidebar} arrows onBack={onBack} backTo={backTo} onForward={onForward} forwardTo={forwardTo} sidebarButton={sidebarButton}>
+      <Bell notes={notes} edge={!window.window || mac} />
+    </TitleBar>
+  );
+  const screen = <div className="content">{children}</div>;
+  // A Mac's bar goes over the sidebar too, with the system's buttons at its start (DUB-91).
+  if (mac) return (
+    <div className="app" data-system-buttons>
+      {bar}
+      <div className="below-bar">{sidebar}<div className="column">{screen}</div></div>
+      <PopUps notes={notes} />
+    </div>
+  );
   return (
-    <div className="app" data-system-buttons={!!window.window?.system || undefined}>
+    <div className="app">
       {sidebar}
-      <div className="column">
-        <TitleBar title={title} window={window.window} brand={!sidebar} arrows onBack={onBack} backTo={backTo} onForward={onForward} forwardTo={forwardTo} sidebarButton={sidebarButton}>
-          <Bell notes={notes} edge={!window.window || !!window.window.system} />
-        </TitleBar>
-        <div className="content">{children}</div>
-      </div>
+      <div className="column">{bar}{screen}</div>
       <PopUps notes={notes} />
     </div>
   );

@@ -11,13 +11,15 @@ On a Mac the app drew its own Minimise, Maximise and Close on the right, like Wi
 
 ## The app's bar
 
-- `WindowPort.system` is there when the system draws the buttons. The top bar then draws none, and the bell is at the right edge.
-- The buttons have a strip of their own over the logo in the sidebar. The collapsed sidebar is 80 px wide instead of 64, so they stay inside it. The button that expands and collapses the sidebar is in the top bar, before Back and Forward (Jakub, 23 Dec: "the expand buttons should also be on the top next to navigation buttons on macos"); elsewhere it stays in the sidebar. In setup, which has no sidebar, the logo starts after them.
+- `WindowPort.system` is there when the system draws the buttons. The top bar then draws none.
+- The bar goes over the sidebar too, in one colour. From the left: the system's buttons, the button that expands and collapses the sidebar, Back and Forward. On the right: the bell, then the logo and name, smaller. The sidebar starts under the bar with Play (Jakub, 23 Dec, after trying it: "make the collapse buttons and front/back buttons appear next to the traffic light buttons", "put the logo on top right after notifications icon (smaller)", "make the background the same as the rest of the bar").
+- Setup, which has no sidebar, has the same bar without those three buttons.
+- Elsewhere the sidebar keeps its logo and its button.
 
 ## Close still asks
 
 The app's own Close asked before losing unsaved changes. The system's button and ⌘W don't go through it, so while there are unsaved changes the app holds the window's close and shows the same question (`WindowPort.system.holdClose`). At any other time the system closes the window by itself, so a stuck page can't keep it open. Leaving then uses `destroy`, which isn't held; only the Mac gets that permission (`capabilities/macos.json`).
 
-Limits: in full screen the buttons hide and their strip stays empty. Quitting with ⌘Q doesn't ask, as before.
+Limits: in full screen the buttons hide and their place in the bar stays empty. Quitting with ⌘Q doesn't ask, as before.
 
 Tests: `tests/ui/mac-window-controls.test.tsx`, `tests/deploy/mac-window.test.ts`.
