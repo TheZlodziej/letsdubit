@@ -198,15 +198,14 @@ export function browserMic(): MicPort {
       return new Promise<MicClip>((done) => {
         pending = ({ seconds, blob }) => {
           pending = null;
-          const url = URL.createObjectURL(blob);
+          const el = new Audio(URL.createObjectURL(blob));
+          el.loop = true;
           done({
             seconds,
-            play(onEnd) {
-              const el = new Audio(url);
-              el.onended = onEnd;
-              void el.play();
-              return () => { el.pause(); el.onended = null; };
-            },
+            // Paused before it began: not a failure.
+            play: () => el.play().catch((e: DOMException) => { if (e.name !== "AbortError") throw e; }),
+            pause: () => el.pause(),
+            position: () => seconds ? Math.min(1, el.currentTime / seconds) : 0,
           });
         };
         if (recorder?.state === "recording") recorder.stop();

@@ -119,7 +119,7 @@ describe("no mic sound plays unless you start it (DUB-15)", () => {
     const live = await screen.findByRole("switch", { name: "Hear myself" });
     expect(live.getAttribute("aria-checked")).toBe("false");
     expect(b.mic.monitoring).toBe(false);
-    expect(b.mic.played).toBe(0);
+    expect(b.mic.playing).toBe(false);
     fireEvent.click(live);
     expect(b.mic.monitoring).toBe(true);
     unmount();

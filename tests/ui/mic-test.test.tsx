@@ -129,7 +129,7 @@ describe("Test mic", () => {
   it("the fill is drawn, and Test mic and Stop are as wide as each other", () => {
     const css = readFileSync("client/ui/src/components/app.css", "utf8");
     expect(css).toMatch(/\.btn\[data-fill\]\{[^}]*linear-gradient\([^}]*var\(--at\)/);
-    expect(css).toMatch(/\.mic-test>\.btn:not\(\.sq\)\{[^}]*min-width:108px/);
+    expect(css).toMatch(/\.mic-test>\.btn:not\(\.sq\)\{[^}]*min-width:110px/);
   });
 });
 

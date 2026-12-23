@@ -250,8 +250,11 @@ export interface Recording {
 /** A test recording, kept in memory only. */
 export interface MicClip {
   seconds: number;
-  /** Plays it; returns a function that stops playing. */
-  play(onEnd: () => void): () => void;
+  /** Plays it over and over, from where it was paused; fails when it can't be played (DUB-99). */
+  play(): Promise<void>;
+  pause(): void;
+  /** How far it is, 0 to 1. */
+  position(): number;
 }
 
 /** The microphone picked last time (Settings, Join a party). */
