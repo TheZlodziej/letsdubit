@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./Icon";
+import { placeAt, placeBeside } from "./onScreen";
 
 export interface MenuItem {
   label: string;
@@ -38,11 +39,15 @@ export function Menu({ label, items, at, onClose }: { label: string; items: Menu
     addEventListener("blur", onClose);
     return () => { removeEventListener("pointerdown", away, true); removeEventListener("keydown", key); removeEventListener("blur", onClose); };
   }, [onClose]);
-  // Keep it on screen.
-  const x = Math.min(at.x, innerWidth - 230);
-  const y = Math.min(at.y, innerHeight - 40 * items.length - 16);
+  // Keep it on screen, also when the window gets smaller.
+  useLayoutEffect(() => {
+    const place = () => { if (box.current) placeAt(box.current, at); };
+    place();
+    addEventListener("resize", place);
+    return () => removeEventListener("resize", place);
+  }, [at.x, at.y, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div ref={box} role="menu" aria-label={label} className="menu" style={{ left: Math.max(4, x), top: Math.max(40, y) }}>
+    <div ref={box} role="menu" aria-label={label} className="menu">
       <Items items={items} onClose={onClose} />
     </div>
   );
@@ -71,7 +76,7 @@ function Items({ items, onClose, back }: { items: MenuItem[]; onClose: () => voi
             aria-haspopup={it.items ? "menu" : undefined} aria-expanded={it.items ? open === it.label : undefined}
             onKeyDown={(e) => { if (it.items && e.key === "ArrowRight") { e.preventDefault(); setOpen(it.label); } }}
             onClick={() => { if (it.items) return setOpen(it.label); onClose(); it.onSelect?.(); }}>
-            {it.swatch ? <span aria-hidden="true" className="menu-swatch" data-none={it.swatch === "transparent" || undefined} style={{ background: it.swatch }} /> : <Icon name={it.icon} />}{it.label}
+            {it.swatch ? <span aria-hidden="true" className="menu-swatch" data-none={it.swatch === "transparent" || undefined} style={{ background: it.swatch }} /> : <Icon name={it.icon} />}<span className="cut">{it.label}</span>
             {it.items && <span className="mi-more"><Icon name="forward" size={14} /></span>}
           </button>
           {it.items && open === it.label && (
@@ -83,33 +88,13 @@ function Items({ items, onClose, back }: { items: MenuItem[]; onClose: () => voi
   );
 }
 
-const EDGE = 4;
-
-/** Puts a submenu where it fits: to the left near the right edge, moved up near the bottom, and scrolling when taller than the window. */
-export function place(el: HTMLElement) {
-  if (el.getBoundingClientRect().right > innerWidth - EDGE) {
-    el.dataset.left = "";
-    // No room on the left either: the side with more room.
-    const l = el.getBoundingClientRect();
-    if (l.left < EDGE && l.left < innerWidth - l.right) delete el.dataset.left;
-  }
-  const r = el.getBoundingClientRect();
-  const room = innerHeight - 2 * EDGE;
-  if (r.height > room) {
-    el.style.maxHeight = `${room}px`;
-    el.style.overflowY = "auto";
-  }
-  const top = Math.max(EDGE, Math.min(r.top, innerHeight - EDGE - Math.min(r.height, room)));
-  if (top !== r.top) el.style.top = `${-5 + top - r.top}px`;
-}
-
 function Sub({ label, items, onClose, back }: { label: string; items: MenuItem[]; onClose: () => void; back: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const owner = useRef<HTMLElement | null>(null);
   // It stays inside the window (Jakub, 16 Dec: "it sometimes goes off the screen").
   useLayoutEffect(() => {
     const el = box.current;
-    if (el) place(el);
+    if (el) placeBeside(el);
   }, []);
   useEffect(() => {
     // The item that opened it, to go back to (B29).
