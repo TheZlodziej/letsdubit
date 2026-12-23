@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Icon } from "./Icon";
+import { placeUnder } from "./onScreen";
 
 export interface SelectOption {
   value: string;
@@ -32,13 +33,10 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
   const list = useRef<HTMLDivElement>(null);
   // The list's name: the field's own, or its <label>'s.
   const [name, setName] = useState<string | undefined>(label);
-  const [at, setAt] = useState<{ left: number; top: number; width: number } | null>(null);
   const current = options.find((o) => o.value === value);
 
   const show = () => {
     if (disabled) return;
-    const r = field.current?.getBoundingClientRect();
-    setAt(r ? { left: r.left, top: r.bottom + 4, width: r.width } : null);
     setName(label ?? field.current?.labels?.[0]?.textContent ?? undefined);
     setOpen(true);
   };
@@ -47,18 +45,22 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
     if (refocus) field.current?.focus();
   };
 
-  // Focus the picked option (or the first) when it opens; stay inside the window.
+  // Focus the picked option (or the first) when it opens; stay inside the window, also when that gets smaller.
   useLayoutEffect(() => {
-    if (!open || !list.current) return;
     const el = list.current;
-    const r = el.getBoundingClientRect();
-    if (r.bottom > innerHeight - 4 && at) {
-      const above = (field.current?.getBoundingClientRect().top ?? 0) - 4 - r.height;
-      el.style.top = `${Math.max(4, above)}px`;
-    }
+    if (!open || !el) return;
+    const place = () => {
+      const r = field.current?.getBoundingClientRect();
+      if (!r) return;
+      el.style.minWidth = `${r.width}px`;
+      placeUnder(el, r);
+    };
+    place();
     const opts = [...el.querySelectorAll<HTMLButtonElement>("[role=option]:not(:disabled)")];
     (opts.find((o) => o.dataset.value === value) ?? opts[0])?.focus();
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+    addEventListener("resize", place);
+    return () => removeEventListener("resize", place);
+  }, [open, options.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open) return;
@@ -95,8 +97,7 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
         <Icon name="down" />
       </button>
       {open && (
-        <div ref={list} role="listbox" aria-label={name} data-select className="menu sel-list" onKeyDown={keys}
-          style={at ? { left: at.left, top: at.top, minWidth: at.width } : undefined}>
+        <div ref={list} role="listbox" aria-label={name} data-select className="menu sel-list" onKeyDown={keys}>
           {options.map((o) => (
             <button key={o.value} type="button" role="option" aria-selected={o.value === value} data-value={o.value} disabled={o.disabled} className="mi"
               onClick={() => { close(); if (o.value !== value) onChange(o.value); }}>

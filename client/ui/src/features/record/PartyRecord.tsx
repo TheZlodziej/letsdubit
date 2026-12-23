@@ -16,7 +16,7 @@ interface Props {
   mic: MicPort;
   deviceId: string | null;
   onDone: () => void;
-  onMic?: (deviceId: string) => void;
+  onMic?: (deviceId: string | null) => void;
   onSettings: () => void;
 }
 

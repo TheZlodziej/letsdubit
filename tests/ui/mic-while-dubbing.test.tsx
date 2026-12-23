@@ -11,6 +11,8 @@ const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Dat
 const SCRIPT: Script = { characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }], lines: [{ id: "a", character: "v", startMs: 1_200, endMs: 2_000, text: "Hold the course." }] };
 
 beforeEach(() => {
+  // Room for 160 waveform bars (DUB-95).
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(640);
   vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1);
   vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());

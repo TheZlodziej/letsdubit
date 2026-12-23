@@ -238,17 +238,11 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // In a party the host records only the characters they kept (Jakub, 17 Dec 17:13: "the host got all of them anyway").
   const mine = (lobby?.cast ?? []).filter((c) => c.part.kind === "host").map((c) => c.id).join(",");
   // The store with only `script` changed: its other methods stay, whether it is a class or a plain object.
-  const hostsOwn = useMemo(() => platform.projects && Object.assign(Object.create(platform.projects) as ProjectsPort, {
+  const hostsOwn = useMemo(() => platform.projects && Object.assign(Object.create(platform.projects) as Omit<ProjectsPort, "saveScript">, {
     script: async (id: string) => {
       const sc = await platform.projects!.script(id);
       const keep = new Set(mine.split(","));
       return { ...sc, lines: sc.lines.filter((l) => keep.has(l.character ?? "")) };
-    },
-    // Their changed lines go back among everyone else's.
-    saveScript: async (id: string, own: Script) => {
-      const sc = await platform.projects!.script(id);
-      const changed = new Map(own.lines.map((l) => [l.id, l]));
-      return platform.projects!.saveScript(id, { ...sc, lines: sc.lines.map((l) => changed.get(l.id) ?? l) });
     },
   }), [platform.projects, mine]);
   // The host ended a game: recording is over for everyone, and Result exports it (Jakub, 17 Dec 21:26).
