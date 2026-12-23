@@ -96,5 +96,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-90 | YouTube links work in the macOS app: yt-dlp, Deno and FFmpeg ship inside it | CI | fix/DUB-90-mac-youtube | [mac-youtube/](mac-youtube/) |
 | DUB-92 | The microphone is off while the app or the page isn't focused | CI | feat/DUB-92-release-mic | [release-mic/](release-mic/) |
 | DUB-91 | The Mac's own close, minimise and zoom buttons instead of drawn ones, and the sidebar's button beside Back and Forward there | CI | feat/DUB-91-mac-window-controls | [mac-window-controls/](mac-window-controls/) |
+| DUB-95 | Waveform bars on the dub screen keep one width: a narrow window shows fewer of them | CI | fix/DUB-95-waveform-bar-width | [waveform-bar-width/](waveform-bar-width/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
