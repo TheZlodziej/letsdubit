@@ -430,7 +430,12 @@ export class FakeMic implements MicPort {
     return this.state;
   }
   async devices() { return this.state === "allowed" ? this.list : []; }
-  close() { this.level = null; this.monitoring = false; }
+  close() { this.level = null; this.monitoring = false; this.held = false; }
+  /** Kept on without focus (DUB-92). */
+  held = false;
+  /** Set while it is still turning on. */
+  turning: Promise<MicState> | null = null;
+  hold(on: boolean) { this.held = on; return this.turning; }
   recording = false;
   played = 0;
   ended: (() => void) | null = null;
@@ -447,7 +452,7 @@ export class FakeMic implements MicPort {
   /** Takes handed out by stopTake. */
   takes = 0;
   async stopTake(): Promise<Recording> {
-    this.recording = false;
+    this.recording = this.held = false;
     this.takes++;
     return { rate: 48_000, samples: new Float32Array(48_000 * 3) };
   }

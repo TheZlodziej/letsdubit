@@ -21,7 +21,7 @@ Not said by Jakub, easy to change: a take that has begun goes on when focus is l
 
 All in the browser microphone (`adapters/browser`), which the website and the desktop app both use, so every screen gets it. `MicPort` gains:
 
-- `hold(on)`: a take is on its way, keep the microphone on until it ends. Answers once the microphone is on, or with why it isn't.
+- `hold(on)`: a take is on its way, keep the microphone on until it ends. Says so at once if the microphone is on; else answers once it is, or with why it isn't.
 - a third argument to `open`: told the state each time the microphone comes back on.
 
 ## Limits
