@@ -31,6 +31,8 @@ const SCRIPT: Script = {
 
 let frames: FrameRequestCallback[] = [];
 beforeEach(() => {
+  // Room for 160 waveform bars (DUB-95).
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(640);
   frames = [];
   vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => { frames.push(cb); return frames.length; });
   vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
@@ -73,7 +75,7 @@ describe("Dubbing tracks (DUB-29, 03:51)", () => {
     expect(css).toMatch(/\.rec-tracks\{[^}]*user-select:none/);
   });
 
-  it("Original is denser bars: 160 across the cue, 1 px apart", async () => {
+  it("Original is denser bars, 1 px apart", async () => {
     await record();
     fireEvent.click(items()[1]);
     await waitFor(() => expect(bars("original")).toHaveLength(160));
