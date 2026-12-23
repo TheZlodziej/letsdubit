@@ -301,8 +301,9 @@ pub fn takes(store: &impl ProjectStore, id: &str) -> Vec<OriginalTake> {
 }
 
 /// How loud the original voice of a line is (`level::speech`), for its takes to match (DUB-64): its original take
-/// when the voices are split, else the video's sound where the line is spoken. None when there's neither, or it's silent.
-pub fn loudness(store: &impl ProjectStore, id: &str, script: &Script, line: Id) -> Option<f32> {
+/// when the voices are split, else the video's sound where the line is spoken, made now if the project doesn't have it
+/// (DUB-97). None when nobody is heard there, or the video has no sound.
+pub fn loudness(store: &impl ProjectStore, media: &impl Media, id: &str, script: &Script, line: Id) -> Option<f32> {
     let l = script.lines.iter().find(|l| l.id == line)?;
     if let Some(t) = takes(store, id).into_iter().find(|t| t.line == line)
         && let Ok((channels, rate)) = read_pcm16(&t.file)
@@ -310,7 +311,11 @@ pub fn loudness(store: &impl ProjectStore, id: &str, script: &Script, line: Id) 
         return crate::level::speech(&mixed_down(&channels), rate);
     }
     let (from, to) = span(l, &load(store, id));
-    let (sound, rate) = crate::wav::read_mono16_span(&store.cache_path(id, SOUND16_FILE), from, to).ok()?;
+    let wav = store.cache_path(id, SOUND16_FILE);
+    if !wav.exists() {
+        media.speech(&store.proxy_path(id), &wav).ok()?;
+    }
+    let (sound, rate) = crate::wav::read_mono16_span(&wav, from, to).ok()?;
     crate::level::speech(&sound, rate)
 }
 

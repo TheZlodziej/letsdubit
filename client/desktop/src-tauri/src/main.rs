@@ -348,7 +348,7 @@ impl letsdubit_core::ports::TakeSink for PartyTakes {
         let _takes = takes_lock();
         let game = game_of(&self.game, &id)?;
         let sc = script_of(&store, &id).map_err(fail)?;
-        let level = letsdubit_core::original::loudness(&store, &id, &sc, *line);
+        let level = voice_level(&store, &id, &sc, *line, normalize);
         save_take(&*game, &sc, *line, start_ms, &samples, rate, level, normalize).map_err(fail)?;
         keep_take(&*game, &sc, *line).map_err(fail)?;
         Ok(())
@@ -776,6 +776,11 @@ fn takes_lock() -> std::sync::MutexGuard<'static, ()> {
     TAKES.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// How loud the line's original voice is, for a take to match; not looked for with Normalize loudness off.
+fn voice_level(store: &ProjectFolder, project: &str, script: &Script, line: Id, normalize: bool) -> Option<f32> {
+    normalize.then(|| letsdubit_core::original::loudness(store, &ffmpeg(), project, script, line)).flatten()
+}
+
 fn script_of(store: &ProjectFolder, id: &str) -> Result<Script, TakeError> {
     store.load_script(id).map_err(TakeError::Io)
 }
@@ -815,7 +820,8 @@ fn takes_list(state: State<AppState>, project: String) -> TakesResult {
 
 /// A new recording for a line: the body is the samples (32-bit floats, little-endian);
 /// the headers say which project and line, where in the video it began and its rate.
-#[tauri::command]
+/// Off the window's thread: the sound to match may have to be made from the video first (DUB-97).
+#[tauri::command(async)]
 fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResult {
     let read = || Ok((header::<String>(&request, "project")?, Recording::read(&request)?));
     let (project, t) = read().map_err(|e: String| format!("Couldn't save the take: {e}"))?;
@@ -825,20 +831,20 @@ fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResul
         if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
             state.host.act(move |h| h.tried(t.line));
         }
-        let level = letsdubit_core::original::loudness(&store, &project, s, t.line);
+        let level = voice_level(&store, &project, s, t.line, t.normalize);
         save_take(g, s, t.line, t.start_ms, &t.samples, t.rate, level, t.normalize)
     })
 }
 
 /// Normalize loudness turned on or off for the line's take (DUB-64).
-#[tauri::command]
+#[tauri::command(async)]
 fn take_normalize(state: State<AppState>, project: String, line: String, on: bool) -> TakesResult {
     set_normalize(&state.store(), &state.game, &project, id_from(&line)?, on)
 }
 
 fn set_normalize(store: &ProjectFolder, game: &Game, project: &str, line: Id, on: bool) -> TakesResult {
     change_takes(store, game, project, |g, s| {
-        let level = letsdubit_core::original::loudness(store, project, s, line);
+        let level = voice_level(store, project, s, line, on);
         normalize_take(g, s, line, on, level)
     })
 }

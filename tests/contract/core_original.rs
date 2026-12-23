@@ -42,7 +42,13 @@ impl Media for Ffmpeg {
     fn make_proxy(&self, _: &Path, _: &Path, _: &[(u64, u64)], _: &mut dyn FnMut(u8) -> bool) -> io::Result<()> { Ok(()) }
     fn picture(&self, _: &Path, _: u64, _: &Path) -> io::Result<()> { Ok(()) }
     fn waveform(&self, _: &Path, _: u32, _: &Path) -> io::Result<()> { Ok(()) }
-    fn speech(&self, _: &Path, _: &Path) -> io::Result<()> { unreachable!() }
+    /// The video's sound: silent, but for a second at 0.4 from 8 s.
+    fn speech(&self, video: &Path, out: &Path) -> io::Result<()> {
+        assert!(video.ends_with("proxy.mp4"));
+        self.0.borrow_mut().push("speech".into());
+        let sound: Vec<f32> = (0..16_000 * 10).map(|i| if (16_000 * 8..16_000 * 9).contains(&i) { 0.4 } else { 0.0 }).collect();
+        std::fs::write(out, encode_mono16(&sound, 16_000))
+    }
     fn sound(&self, from: &Path, out: &Path) -> io::Result<()> {
         if from.ends_with("proxy.mp4") {
             self.0.borrow_mut().push("sound".into());
@@ -187,19 +193,33 @@ fn every_line_gets_its_own_voice_as_a_take_kept_in_the_project() {
 #[test]
 fn a_lines_original_voice_is_as_loud_as_its_own_take_or_else_the_sound_where_its_spoken() {
     let (dir, disk) = split_project("loudness");
+    let media = Ffmpeg::default();
     let (s, sp) = (script(), speech());
-    assert_eq!(loudness(&disk, "p", &s, named("3")), None, "nothing to go by");
     // The sound the lines were found in: quiet, but line 3's speech (8 to 9 s) is loud.
     let sound: Vec<f32> = (0..16_000 * 10).map(|i| if (16_000 * 8..16_000 * 9).contains(&i) { 0.4 } else { 0.05 }).collect();
     std::fs::write(dir.join(SOUND16_FILE), encode_mono16(&sound, 16_000)).unwrap();
     std::fs::write(dir.join(SPEECH_FILE), to_text(&sp)).unwrap();
     let near_to = |got: Option<f32>, want: f32| got.is_some_and(|g| (g - want).abs() < 0.002);
-    assert!(near_to(loudness(&disk, "p", &s, named("3")), 0.4), "{:?}", loudness(&disk, "p", &s, named("3")));
-    assert!(near_to(loudness(&disk, "p", &s, named("1")), 0.05));
-    assert_eq!(loudness(&disk, "p", &s, named("gone")), None);
+    assert!(near_to(loudness(&disk, &media, "p", &s, named("3")), 0.4), "{:?}", loudness(&disk, &media, "p", &s, named("3")));
+    assert!(near_to(loudness(&disk, &media, "p", &s, named("1")), 0.05));
+    assert_eq!(loudness(&disk, &media, "p", &s, named("gone")), None);
     // Split: each line's own voice is 0.1.
     make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
-    assert!(near_to(loudness(&disk, "p", &s, named("3")), 0.1), "{:?}", loudness(&disk, "p", &s, named("3")));
+    assert!(near_to(loudness(&disk, &media, "p", &s, named("3")), 0.1), "{:?}", loudness(&disk, &media, "p", &s, named("3")));
+}
+
+/// Jakub, 23 Dec: "normalize button does not check in singleplayer". A project without the sound its lines were found
+/// in (typed lines, a project file without it) had nothing to match: the sound is made from its video, once.
+#[test]
+fn a_missing_sound_is_made_from_the_video_to_know_how_loud_a_line_is() {
+    let (dir, disk) = split_project("loudness-missing");
+    let (media, s) = (Ffmpeg::default(), script());
+    std::fs::write(dir.join(SPEECH_FILE), to_text(&speech())).unwrap();
+    assert!(!dir.join(SOUND16_FILE).exists());
+    let got = loudness(&disk, &media, "p", &s, named("3"));
+    assert!(got.is_some_and(|g| (g - 0.4).abs() < 0.002), "{got:?}");
+    assert_eq!(loudness(&disk, &media, "p", &s, named("1")), None, "nobody is heard there");
+    assert_eq!(*media.0.borrow(), ["speech"], "made once");
 }
 
 #[test]
