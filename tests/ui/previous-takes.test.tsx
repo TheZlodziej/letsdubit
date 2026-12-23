@@ -23,6 +23,8 @@ beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) { if (this.matches("[data-take]")) played.push(this.getAttribute("src")!); return Promise.resolve(); });
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  // The room for a waveform: the current take's row also says Current.
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return this.closest("[data-current]") ? 223 : 295; });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 

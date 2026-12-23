@@ -11,6 +11,8 @@ const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Dat
 const SCRIPT: Script = { characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }], lines: [{ id: "a", character: "v", startMs: 1_200, endMs: 2_000, text: "Hold the course." }] };
 
 beforeEach(() => {
+  // Room for 160 waveform bars (DUB-95).
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(640);
   vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1);
   vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
@@ -40,7 +42,7 @@ describe("Trying the mic in the lobby (DUB-33)", () => {
     const port = new FakeMic("allowed");
     const mic = { state: "allowed" as const, devices: port.list, device: null, choose: () => {}, retry: () => {}, level: 0.4, port };
     render(<PlayerLobby view={{ ...PLAYER_IDLE, status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [], roles: [] }} mic={mic} onAgain={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "Test mic" }));
+    fireEvent.click(screen.getByRole("button", { name: "Record" }));
     await act(async () => {});
     expect(port.recording).toBe(true);
   });

@@ -250,14 +250,17 @@ export interface Recording {
 /** A test recording, kept in memory only. */
 export interface MicClip {
   seconds: number;
-  /** Plays it; returns a function that stops playing. */
-  play(onEnd: () => void): () => void;
+  /** Plays it once, from where it was paused, and says when it's over; fails when it can't be played (DUB-99). */
+  play(onEnd: () => void): Promise<void>;
+  pause(): void;
+  /** How far it is, 0 to 1. */
+  position(): number;
 }
 
-/** The microphone picked last time (Settings, Join a party). */
+/** The microphone picked last time (Settings, Join a party); null: none, so the default one. */
 export interface MicChoice {
   load(): string | null;
-  save(deviceId: string): void;
+  save(deviceId: string | null): void;
 }
 
 /** The name a browser player used last time. */

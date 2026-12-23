@@ -31,6 +31,8 @@ const SCRIPT: Script = {
 let frames: FrameRequestCallback[] = [];
 let played: HTMLMediaElement[] = [];
 beforeEach(() => {
+  // Room for 160 waveform bars (DUB-95).
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(640);
   frames = [];
   played = [];
   vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => { frames.push(cb); return frames.length; });

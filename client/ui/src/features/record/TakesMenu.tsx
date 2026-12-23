@@ -2,13 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PreviousTake } from "../../ports";
 import { Icon } from "../../components/Icon";
-import { barHeight } from "./bars";
-
-/** Bars that fit the 360 px menu; the current take's row is shorter: it says Current. A narrower window shows fewer
- *  bars, not thinner ones (Jakub, 23 Dec: "less pistils but the same width"). */
-const BARS = { current: 56, previous: 74 };
-/** A 3 px bar and the 1 px after it, as in app.css. */
-const PITCH = 4;
+import { WaveBars, type Sound } from "./WaveBars";
 
 interface Props {
   /** null until the line has a take. */
@@ -18,14 +12,17 @@ interface Props {
   /** The take in Preview, and how far across the line it is, 0 to 1. */
   playing: { number: number; at: number } | null;
   disabled: boolean;
-  /** A take's waveform across the line, as this many bars of 0 to 1. */
-  waveform: (take: PreviousTake, bars: number) => Promise<number[]>;
+  /** What the waveforms show: the line's cue, `span` ms from `from`. */
+  from: number;
+  span: number;
+  /** A take's sound where it plays. */
+  waveform: (take: PreviousTake) => Promise<() => Iterable<Sound>>;
   onPreview: (take: PreviousTake) => void;
   onStop: () => void;
   onUse: (number: number) => void;
 }
 
-export function TakesMenu({ current, previous, playing, disabled: off, waveform, onPreview, onStop, onUse }: Props) {
+export function TakesMenu({ current, previous, playing, disabled: off, from, span, waveform, onPreview, onStop, onUse }: Props) {
   const disabled = off || !current || previous.length === 0;
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -72,7 +69,7 @@ export function TakesMenu({ current, previous, playing, disabled: off, waveform,
 
   const row = (take: PreviousTake, isCurrent: boolean) => (
     <TakeRow key={take.number} take={take} current={isCurrent} at={playing?.number === take.number ? playing.at : null}
-      waveform={waveform} onPreview={() => onPreview(take)} onStop={onStop}
+      from={from} span={span} waveform={waveform} onPreview={() => onPreview(take)} onStop={onStop}
       onUse={() => { close(); if (!isCurrent) onUse(take.number); }} />
   );
   return (
@@ -91,24 +88,23 @@ export function TakesMenu({ current, previous, playing, disabled: off, waveform,
   );
 }
 
-function TakeRow({ take, current, at, waveform, onPreview, onStop, onUse }: {
+function TakeRow({ take, current, at, from, span, waveform, onPreview, onStop, onUse }: {
   take: PreviousTake;
   current: boolean;
   /** How far its Preview is; null when it isn't playing. */
   at: number | null;
+  from: number;
+  span: number;
   waveform: Props["waveform"];
   onPreview: () => void;
   onStop: () => void;
   onUse: () => void;
 }) {
-  const wave = useRef<HTMLSpanElement>(null);
-  const [bars, setBars] = useState<number[]>([]);
+  const [sounds, setSounds] = useState<() => Iterable<Sound>>(() => () => []);
   // Read when the menu opens: a take's sound doesn't change while it's open.
-  useLayoutEffect(() => {
+  useEffect(() => {
     let live = true;
-    const count = Math.floor((wave.current!.clientWidth + 1) / PITCH) || (current ? BARS.current : BARS.previous);
-    setBars(new Array(count).fill(0));
-    waveform(take, count).then((b) => live && setBars(b), () => {});
+    waveform(take).then((s) => live && setSounds(() => s), () => {});
     return () => { live = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const playing = at != null;
@@ -118,10 +114,9 @@ function TakeRow({ take, current, at, waveform, onPreview, onStop, onUse }: {
         <Icon name={playing ? "stop" : "play"} />
       </button>
       <button type="button" className="take-use" aria-label={current ? "Current take" : `Use take ${take.number}`} title={current ? undefined : "Use this take"} onClick={onUse}>
-        <span ref={wave} className="rec-wave take-wave">
-          {bars.map((b, i) => <span key={i} style={{ height: barHeight(b) }} />)}
+        <WaveBars className="take-wave" sounds={sounds} from={from} span={span}>
           {playing && <i className="take-head" style={{ left: `${at * 100}%` }} />}
-        </span>
+        </WaveBars>
         {current && <span className="take-current">Current</span>}
       </button>
     </div>

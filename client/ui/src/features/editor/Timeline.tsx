@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { BAR, STEP } from "../record/WaveBars";
 import { Slider } from "../../components/Slider";
 import { Icon } from "../../components/Icon";
 import { usePlayhead, type Playhead } from "../../components/playhead";
@@ -541,7 +542,7 @@ function Head({ playhead, pps }: { playhead: Playhead; pps: number }) {
   return <span aria-hidden="true" data-playhead className="tl-head" style={{ left }} />;
 }
 
-const BAR = 3, STEP = 4, TRACK = 28;
+const TRACK = 28;
 
 /**
  * The original sound as bars like dubbing's (Jakub, 17 Dec 12:18): 3px wide, 1px apart, resting at 2px. Each

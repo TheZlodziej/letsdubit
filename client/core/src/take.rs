@@ -26,7 +26,7 @@ pub struct Take {
     /// The line's times when it was recorded, to notice when it moves.
     pub line_start_ms: u64,
     pub line_end_ms: u64,
-    /// Turned up or down to the loudness of the voice it replaces (DUB-64: Normalize loudness).
+    /// Normalize loudness is on: turned to the loudness of the voice it replaces, if there is one (DUB-64).
     pub normalized: bool,
 }
 
@@ -153,13 +153,12 @@ fn record(store: &impl TakeStore, script: &Script, line: Id, start_ms: u64, samp
     let number = takes.takes.iter().chain(&takes.previous).filter(|t| t.line == line).map(|t| t.number).max().unwrap_or(0) + 1;
     let raw = crate::wav::encode_mono16(samples, rate);
     store.write_raw_take_audio(&line, number, &raw)?;
-    let normalized = normalize && level.is_some();
     match level.filter(|_| normalize) {
         Some(target) => store.write_take_audio(&line, number, &crate::wav::encode_mono16(&crate::level::matched(samples, rate, target), rate))?,
         None => store.write_take_audio(&line, number, &raw)?,
     }
     let length_ms = if rate == 0 { 0 } else { samples.len() as u64 * 1000 / rate as u64 };
-    let was = put(&mut takes, Take { line, number, start_ms, length_ms, offset_ms: 0, kept: false, line_start_ms: l.start_ms, line_end_ms: l.end_ms, normalized });
+    let was = put(&mut takes, Take { line, number, start_ms, length_ms, offset_ms: 0, kept: false, line_start_ms: l.start_ms, line_end_ms: l.end_ms, normalized: normalize });
     let gone = trim(&mut takes, line, was, previous_max);
     store.save_takes(&takes)?;
     for number in gone {
@@ -205,7 +204,8 @@ pub fn use_take(store: &impl TakeStore, script: &Script, line: Id, number: u32) 
 }
 
 /// Turns Normalize loudness on or off for the line's take (DUB-64): the take is made again from the recording as it
-/// was made, turned to `level` when on. On with nothing to go by (no `level`) leaves it as recorded.
+/// was made, turned to `level` when on. On with nothing to go by (no `level`) leaves it as
+/// recorded, still on (DUB-97).
 pub fn normalize_take(store: &impl TakeStore, script: &Script, line: Id, on: bool, level: Option<f32>) -> Result<Vec<LineTake>, TakeError> {
     let mut takes = load(store, script)?;
     let t = takes.takes.iter_mut().find(|t| t.line == line).ok_or(TakeError::NoTake)?;
@@ -215,7 +215,7 @@ pub fn normalize_take(store: &impl TakeStore, script: &Script, line: Id, on: boo
         None => samples,
     };
     store.write_take_audio(&line, t.number, &crate::wav::encode_mono16(&samples, rate))?;
-    t.normalized = on && level.is_some();
+    t.normalized = on;
     store.save_takes(&takes)?;
     Ok(view(&takes, script))
 }

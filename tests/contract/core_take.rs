@@ -127,9 +127,12 @@ fn normalize_loudness_can_be_off_when_recording_and_turned_on_or_off_after() {
     let all = normalize_take(&disk, &script(), id("b"), false, Some(0.2)).unwrap();
     assert_eq!(normalized(&all), Some(false));
     assert!((saved(&disk) - as_made).abs() < 0.001);
-    // On with nothing to go by stays as recorded, and says so.
+    // On with nothing to go by: as recorded, and still on, as it was chosen (Jakub, 23 Dec: "normalize button does not check").
     let all = normalize_take(&disk, &script(), id("b"), true, None).unwrap();
-    assert_eq!(normalized(&all), Some(false));
+    assert_eq!(normalized(&all), Some(true));
+    assert!((saved(&disk) - as_made).abs() < 0.001);
+    let all = save_take(&disk, &script(), id("b"), 10_000, &quiet, 48_000, None, true).unwrap();
+    assert_eq!(normalized(&all), Some(true));
     assert!(matches!(normalize_take(&disk, &script(), id("a"), true, Some(0.2)), Err(TakeError::NoTake)));
 }
 
