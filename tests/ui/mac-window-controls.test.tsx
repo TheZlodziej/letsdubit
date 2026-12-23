@@ -80,7 +80,13 @@ describe("The sidebar's button on a Mac", () => {
   // Jakub, 23 Dec 15:16: "when its expanded make the top bar part of the drawer (change the background)".
   it("is on the expanded sidebar's own background, up to the sidebar's edge", () => {
     const width = Number(css.match(/^\.sidebar\{[^}]*width:(\d+)px/m)![1]);
-    expect(css).toContain(`.app[data-system-buttons]:has(.sidebar:not([data-rail])) .titlebar{background:linear-gradient(to right,var(--side) ${width - 1}px,var(--line) ${width - 1}px ${width}px,transparent ${width}px)}`);
+    expect(css).toContain(`linear-gradient(to right,var(--side) ${width - 1}px,var(--line) ${width - 1}px ${width}px,transparent ${width}px)}`);
+  });
+
+  // Jakub, 23 Dec 15:19, about the line: "when expaneded make it start from the end of the drawer".
+  it("has the line from the expanded sidebar's edge on, not across the sidebar", () => {
+    const width = Number(css.match(/^\.sidebar\{[^}]*width:(\d+)px/m)![1]);
+    expect(css).toContain(`.app[data-system-buttons]:has(.sidebar:not([data-rail])) .titlebar{background:linear-gradient(to right,transparent ${width}px,var(--line) ${width}px) bottom/100% 1px no-repeat,`);
   });
 
   // Jakub, 23 Dec 15:18: "lets try a separation bar between the top app bar and the content when collapsed".
