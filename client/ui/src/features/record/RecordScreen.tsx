@@ -13,6 +13,7 @@ import { byCharacter, countdown, cue, firstLine, nextLine } from "./cue";
 import { barHeight, barsOf, fifty } from "./bars";
 import { TakesMenu } from "./TakesMenu";
 import { Select } from "../../components/Select";
+import { UseDefault } from "../../components/UseDefault";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 
 interface RecordScreenProps {
@@ -651,8 +652,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
               <output data-moved={offset !== 0 || undefined}>{offsetText(offset)}</output>
               <span className="fld-sep" />
               <button type="button" className="fld-btn" disabled={!hasTake || busy} aria-label="Move take 0.1 seconds later" onClick={() => move(offset + STEP_MS)}><span className="kbd">.</span><Icon name="forward" /></button>
+              <UseDefault disabled={!hasTake || busy || offset === 0} onClick={() => move(0)} />
             </div>
-            <button type="button" className="tb" disabled={!hasTake || busy} onClick={() => move(0)}>Reset</button>
             <span className="vline" aria-hidden="true" />
             <label className="check rec-normalize" title="Turn the take up or down to the loudness of the original voice it replaces">
               <input type="checkbox" checked={normalizeOn} disabled={busy} onChange={(e) => normalize(e.target.checked)} />Normalize loudness

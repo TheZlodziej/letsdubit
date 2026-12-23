@@ -548,8 +548,8 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .rec-head{position:absolute;top:0;bottom:0;width:2px;background:var(--text);pointer-events:none}
 .rec-slip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:52px;flex-shrink:0;padding:7px 16px;border-top:1px solid var(--line);white-space:nowrap}
 .rec-slip>.vline{margin:0 4px}
-.rec-slip-group{width:216px;flex-shrink:0;padding:0 3px}
-.rec-slip-group>.fld-btn{padding:0 6px}
+.rec-slip-group{width:248px;flex-shrink:0;padding:0 3px}
+.rec-slip-group>.fld-btn:has(.kbd){padding:0 6px}
 .rec-slip output{flex:1;text-align:center}
 .rec-slip output[data-moved]{color:var(--warn)}
 /* A line's takes: the current one, then the previous ones (DUB-93). */
