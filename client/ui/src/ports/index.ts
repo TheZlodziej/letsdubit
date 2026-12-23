@@ -221,8 +221,13 @@ export interface MicDevice {
 export interface MicPort {
   /** Opens a mic (null: the default one) and reports its level, 0 to 1, until close. `peak` is the loudest sample
    * since the last report, 0 to 1: what a take's waveform shows, so the live one matches it (Jakub, 20 Dec).
-   * Another mic may be open: this one takes its place, and Hear yourself goes on if it was on. */
-  open(deviceId: string | null, onLevel: (level: number, peak: number) => void): Promise<MicState>;
+   * Another mic may be open: this one takes its place, and Hear yourself goes on if it was on.
+   * The mic is let go while the app isn't focused, and answers once it is (DUB-92): `onBack` hears its state each time
+   * it comes back. */
+  open(deviceId: string | null, onLevel: (level: number, peak: number) => void, onBack?: (state: MicState) => void): Promise<MicState>;
+  /** A take is on its way: keeps the mic on without focus, until the take ends, close, or hold(false) (DUB-92).
+   * null: it is on already. Else answers once it is, or with why it isn't. */
+  hold(on: boolean): Promise<MicState> | null;
   /** The mics there are; labels only once allowed. */
   devices(): Promise<MicDevice[]>;
   /** Turns the mic off, and Hear yourself with it. */
