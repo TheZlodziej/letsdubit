@@ -97,10 +97,9 @@ describe("microphone preview: record and play back, or hear yourself live (DUB-1
     fireEvent.click(await screen.findByRole("button", { name: "Test mic" }));
     expect(mic.recording).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Play back" }));
-    expect(mic.played).toBe(1);
-    expect(screen.getByText(/0:00 \/ 0:03/)).toBeTruthy();
-    act(() => mic.ended?.());
+    // It plays by itself, over and over (DUB-99).
+    fireEvent.click(await screen.findByRole("button", { name: "Pause" }));
+    expect(mic.playing).toBe(false);
     expect(await screen.findByRole("button", { name: "Record again" })).toBeTruthy();
 
     const live = screen.getByRole("switch", { name: "Hear myself" });
