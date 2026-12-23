@@ -116,9 +116,9 @@ describe("Normalize loudness in a player's Record", () => {
     t.setLines([{ id: "1", startMs: 0, endMs: 1000 }], async () => speech(tone(0.4)));
     const rec = tone(0.05);
     await t.save("", "1", 0, rec);
-    expect(Math.max(...await t.waveform("", "1"))).toBeCloseTo(0.4 * 255, -1);
+    expect(Math.max(...await t.waveform("", "1", 1))).toBeCloseTo(0.4 * 255, -1);
     await t.normalize("", "1", false);
-    expect(Math.max(...await t.waveform("", "1"))).toBeCloseTo(0.05 * 255, -1);
+    expect(Math.max(...await t.waveform("", "1", 1))).toBeCloseTo(0.05 * 255, -1);
     await t.keep("", "1");
     expect(sent).toEqual([rec.samples]);
   });
@@ -133,11 +133,11 @@ describe("Normalize loudness in a player's Record", () => {
     const t = new PartyTakes([], () => {});
     t.setLines([{ id: "1", startMs: 0, endMs: 1000 }], async () => speech(tone(0.4)));
     await t.save("", "1", 0, tone(0.05));
-    expect(await t.audioUrl("", "1")).toBe("blob:1");
-    expect(await t.audioUrl("", "1")).toBe("blob:1");
+    expect(await t.audioUrl("", "1", 1)).toBe("blob:1");
+    expect(await t.audioUrl("", "1", 1)).toBe("blob:1");
     expect(await loudest(blobs[0])).toBeCloseTo(0.4, 1);
     await t.normalize("", "1", false);
-    expect(await t.audioUrl("", "1")).toBe("blob:2");
+    expect(await t.audioUrl("", "1", 1)).toBe("blob:2");
     expect(await loudest(blobs[1])).toBeCloseTo(0.05, 2);
   });
 

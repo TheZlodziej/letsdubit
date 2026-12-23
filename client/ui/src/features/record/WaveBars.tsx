@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { drawn } from "./peaks";
 
 /** Every waveform's bars, here and in the line editor: 3px wide, one each 4px (as .rec-wave in app.css). */
@@ -32,9 +32,11 @@ function barsOf(sounds: Iterable<Sound>, from: number, span: number, width: numb
 
 /** A waveform across its track, `span` ms from `from`. The bars keep one width; the room decides how many there are
  *  (Jakub, 23 Dec: "Instead of squishing the waveform decrease it's accuracy"). */
-export function WaveBars({ sounds, from, span, className = "", live, faded }: {
+export function WaveBars({ sounds, from, span, className = "", live, faded, children }: {
   /** Read again each time the room changes. */
   sounds: () => Iterable<Sound>; from: number; span: number; className?: string; live?: boolean; faded?: boolean;
+  /** Drawn over the bars, such as a playhead. */
+  children?: ReactNode;
 }) {
   const box = useRef<HTMLSpanElement>(null);
   const [width, setWidth] = useState(0);
@@ -50,6 +52,7 @@ export function WaveBars({ sounds, from, span, className = "", live, faded }: {
   return (
     <span ref={box} className={`rec-wave ${className}`} data-live={live || undefined} data-faded={faded || undefined}>
       {barsOf(sounds(), from, span, width).map((v, i) => <span key={i} style={{ height: `${2 + drawn(v) * 30}px` }} />)}
+      {children}
     </span>
   );
 }

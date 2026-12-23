@@ -6,7 +6,7 @@ use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::ports::TakeStore;
 use letsdubit_core::script::{Line, Script};
-use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, normalize_take, save_take, LineState, TakeError, Takes, OFFSET_MAX_MS};
+use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, normalize_take, save_sent_take, save_take, use_take, LineState, LineTake, TakeError, Takes, OFFSET_MAX_MS, PREVIOUS_MAX};
 use letsdubit_core::wav::{encode_mono16, mono16};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -15,8 +15,8 @@ use std::io;
 #[derive(Default)]
 struct Disk {
     takes: RefCell<Takes>,
-    audio: RefCell<BTreeMap<Id, Vec<u8>>>,
-    raw: RefCell<BTreeMap<Id, Vec<u8>>>,
+    audio: RefCell<BTreeMap<(Id, u32), Vec<u8>>>,
+    raw: RefCell<BTreeMap<(Id, u32), Vec<u8>>>,
 }
 
 impl TakeStore for Disk {
@@ -27,21 +27,35 @@ impl TakeStore for Disk {
         *self.takes.borrow_mut() = takes.clone();
         Ok(())
     }
-    fn write_take_audio(&self, line: &Id, wav: &[u8]) -> io::Result<()> {
-        self.audio.borrow_mut().insert(*line, wav.to_vec());
+    fn write_take_audio(&self, line: &Id, number: u32, wav: &[u8]) -> io::Result<()> {
+        self.audio.borrow_mut().insert((*line, number), wav.to_vec());
         Ok(())
     }
-    fn write_raw_take_audio(&self, line: &Id, wav: &[u8]) -> io::Result<()> {
-        self.raw.borrow_mut().insert(*line, wav.to_vec());
+    fn write_raw_take_audio(&self, line: &Id, number: u32, wav: &[u8]) -> io::Result<()> {
+        self.raw.borrow_mut().insert((*line, number), wav.to_vec());
         Ok(())
     }
-    fn read_raw_take_audio(&self, line: &Id) -> io::Result<Vec<u8>> {
-        self.raw.borrow().get(line).cloned().ok_or_else(|| io::ErrorKind::NotFound.into())
+    fn read_raw_take_audio(&self, line: &Id, number: u32) -> io::Result<Vec<u8>> {
+        self.raw.borrow().get(&(*line, number)).cloned().ok_or_else(|| io::ErrorKind::NotFound.into())
     }
-    fn remove_take_audio(&self, line: &Id) -> io::Result<()> {
-        self.audio.borrow_mut().remove(line);
-        self.raw.borrow_mut().remove(line);
+    fn remove_take_audio(&self, line: &Id, number: u32) -> io::Result<()> {
+        self.audio.borrow_mut().remove(&(*line, number));
+        self.raw.borrow_mut().remove(&(*line, number));
         Ok(())
+    }
+}
+
+impl Disk {
+    /// The line's current take, as played and exported.
+    fn current(&self, line: Id) -> Vec<f32> {
+        let number = self.takes.borrow().takes.iter().find(|t| t.line == line).expect("a take").number;
+        mono16(&self.audio.borrow()[&(line, number)]).unwrap().0
+    }
+    /// The numbers of the line's takes with a recording.
+    fn files(&self, line: Id) -> Vec<u32> {
+        let of = |m: &BTreeMap<(Id, u32), Vec<u8>>| m.keys().filter(|(l, _)| *l == line).map(|(_, n)| *n).collect::<Vec<_>>();
+        assert_eq!(of(&self.audio.borrow()), of(&self.raw.borrow()));
+        of(&self.audio.borrow())
     }
 }
 
@@ -82,7 +96,7 @@ fn every_line_is_listed_in_time_order_with_nothing_recorded() {
 fn a_recording_is_saved_as_loud_as_the_voice_it_replaces() {
     let disk = Disk::default();
     let quiet: Vec<f32> = (0..48_000).map(|i| 0.05 * (i as f32 * 0.05).sin()).collect();
-    let saved = |disk: &Disk| mono16(&disk.audio.borrow()[&id("b")]).unwrap().0;
+    let saved = |disk: &Disk| disk.current(id("b"));
     save_take(&disk, &script(), id("b"), 10_000, &quiet, 48_000, Some(0.2), true).unwrap();
     let got = letsdubit_core::level::speech(&saved(&disk), 48_000).unwrap();
     assert!((got - 0.2).abs() < 0.005, "{got}");
@@ -99,7 +113,7 @@ fn normalize_loudness_can_be_off_when_recording_and_turned_on_or_off_after() {
     let disk = Disk::default();
     let quiet: Vec<f32> = (0..48_000).map(|i| 0.05 * (i as f32 * 0.05).sin()).collect();
     let as_made = letsdubit_core::level::speech(&quiet, 48_000).unwrap();
-    let saved = |disk: &Disk| letsdubit_core::level::speech(&mono16(&disk.audio.borrow()[&id("b")]).unwrap().0, 48_000).unwrap();
+    let saved = |disk: &Disk| letsdubit_core::level::speech(&disk.current(id("b")), 48_000).unwrap();
     let normalized = |all: &[letsdubit_core::take::LineTake]| all.iter().find(|t| t.line == id("b")).and_then(|t| t.take.as_ref()).map(|t| t.normalized);
     // Off: as recorded, though there's a voice to match.
     let all = save_take(&disk, &script(), id("b"), 10_000, &quiet, 48_000, Some(0.2), false).unwrap();
@@ -129,7 +143,7 @@ fn a_recording_is_saved_as_a_wav_where_it_started_and_not_kept_yet() {
     assert_eq!(states(&all)[1], ("b", LineState::Recorded));
     let t = all[1].take.clone().unwrap();
     assert_eq!((t.start_ms, t.offset_ms, t.kept, t.line_start_ms, t.line_end_ms), (10_000, 0, false, 10_000, 12_000));
-    let (samples, rate) = mono16(&disk.audio.borrow()[&id("b")]).unwrap();
+    let (samples, rate) = mono16(&disk.audio.borrow()[&(id("b"), 1)]).unwrap();
     assert_eq!(rate, 48_000);
     assert_eq!(samples.len(), VOICE.len());
 }
@@ -143,8 +157,7 @@ fn a_retake_replaces_the_old_one() {
     assert_eq!(states(&all)[1], ("b", LineState::Recorded), "a new recording waits to be kept again");
     assert_eq!(all[1].take.as_ref().unwrap().start_ms, 10_040);
     assert_eq!(disk.load_takes().unwrap().takes.len(), 1);
-    let (samples, _) = mono16(&disk.audio.borrow()[&id("b")]).unwrap();
-    assert_eq!(samples.len(), 10);
+    assert_eq!(disk.current(id("b")).len(), 10);
 }
 
 #[test]
@@ -201,6 +214,7 @@ fn a_moved_line_asks_for_a_new_take_and_a_deleted_one_loses_its_take() {
     save_take(&disk, &script(), id("b"), 10_000, &VOICE, 48_000, None, true).unwrap();
     keep_take(&disk, &script(), id("b")).unwrap();
     save_take(&disk, &script(), id("c"), 20_000, &VOICE, 48_000, None, true).unwrap();
+    save_take(&disk, &script(), id("c"), 20_000, &VOICE, 48_000, None, true).unwrap();
     let mut edited = script();
     edited.lines[0].start_ms = 10_500; // b moved
     edited.lines.retain(|l| l.id != id("c")); // c deleted
@@ -208,11 +222,99 @@ fn a_moved_line_asks_for_a_new_take_and_a_deleted_one_loses_its_take() {
     assert_eq!(states(&all), vec![("a", LineState::Todo), ("b", LineState::Moved)]);
     assert!(all[1].take.is_some(), "the old take stays until it is replaced");
     assert_eq!(disk.load_takes().unwrap().takes.iter().map(|t| name(t.line)).collect::<Vec<_>>(), vec!["b"]);
-    assert!(!disk.audio.borrow().contains_key(&id("c")));
+    assert_eq!(disk.files(id("c")), vec![], "the previous one's too");
     // A new take at the new times is fine again.
     save_take(&disk, &edited, id("b"), 10_500, &VOICE, 48_000, None, true).unwrap();
     let all = keep_take(&disk, &edited, id("b")).unwrap();
     assert_eq!(states(&all)[1], ("b", LineState::Kept));
+}
+
+/// Line b's takes: the current one's number, and the previous ones' in the order they're listed.
+fn numbers(all: &[LineTake]) -> (u32, Vec<u32>) {
+    let b = all.iter().find(|t| t.line == id("b")).unwrap();
+    (b.take.as_ref().unwrap().number, b.previous.iter().map(|t| t.number).collect())
+}
+
+/// Records line b with as many samples as the take's number, so its sound tells which one it is.
+fn retake(disk: &Disk, samples: usize) -> Vec<LineTake> {
+    save_take(disk, &script(), id("b"), 10_000 + samples as u64, &vec![0.1; samples], 48_000, None, true).unwrap()
+}
+
+/// Jakub, 23 Dec: "if anyone presses record again by accident, or is unable to make a better recording, they can go
+/// back to the previous one".
+#[test]
+fn a_previous_take_can_be_used_again_with_its_own_start_and_loudness() {
+    let disk = Disk::default();
+    retake(&disk, 1);
+    move_take(&disk, &script(), id("b"), 300).unwrap();
+    normalize_take(&disk, &script(), id("b"), true, Some(0.2)).unwrap();
+    keep_take(&disk, &script(), id("b")).unwrap();
+    assert_eq!(numbers(&retake(&disk, 2)), (2, vec![1]));
+    assert_eq!(numbers(&retake(&disk, 3)), (3, vec![2, 1]), "newest first");
+    let all = use_take(&disk, &script(), id("b"), 1).unwrap();
+    assert_eq!(numbers(&all), (1, vec![3, 2]));
+    let t = all[1].take.as_ref().unwrap();
+    assert_eq!((t.start_ms, t.offset_ms, t.normalized), (10_001, 300, true));
+    assert_eq!(states(&all)[1], ("b", LineState::Recorded), "it waits to be kept, as a new one does");
+    assert_eq!(disk.current(id("b")).len(), 1);
+    // Only the current one is moved, normalized and kept.
+    let all = move_take(&disk, &script(), id("b"), -200).unwrap();
+    assert!(all[1].previous.iter().all(|t| t.offset_ms == 0));
+    let all = keep_take(&disk, &script(), id("b")).unwrap();
+    assert!(all[1].previous.iter().all(|t| !t.kept));
+    assert_eq!(numbers(&use_take(&disk, &script(), id("b"), 1).unwrap()), (1, vec![3, 2]), "the current one stays");
+    assert_eq!(states(&line_takes(&disk, &script()).unwrap())[1], ("b", LineState::Kept));
+}
+
+/// Jakub, 23 Dec: "You can actually store 5 instead of 3".
+#[test]
+fn a_line_keeps_five_previous_takes_and_the_oldest_goes_first() {
+    let disk = Disk::default();
+    for n in 1..=6 {
+        retake(&disk, n);
+    }
+    assert_eq!(PREVIOUS_MAX, 5);
+    assert_eq!(disk.files(id("b")), vec![1, 2, 3, 4, 5, 6]);
+    assert_eq!(numbers(&retake(&disk, 7)), (7, vec![6, 5, 4, 3, 2]));
+    assert_eq!(disk.files(id("b")), vec![2, 3, 4, 5, 6, 7], "its recordings go too");
+    assert!(matches!(use_take(&disk, &script(), id("b"), 1), Err(TakeError::NoTake)));
+}
+
+/// Going back to the oldest take and pressing Retake by accident must not lose it.
+#[test]
+fn the_take_used_until_a_retake_is_never_the_one_that_goes() {
+    let disk = Disk::default();
+    for n in 1..=6 {
+        retake(&disk, n);
+    }
+    use_take(&disk, &script(), id("b"), 1).unwrap();
+    assert_eq!(numbers(&retake(&disk, 7)), (7, vec![6, 5, 4, 3, 1]));
+    assert_eq!(disk.files(id("b")), vec![1, 3, 4, 5, 6, 7]);
+}
+
+#[test]
+fn a_previous_take_from_before_the_line_moved_asks_for_a_new_one() {
+    let disk = Disk::default();
+    retake(&disk, 1);
+    let mut edited = script();
+    edited.lines[0].start_ms = 10_500;
+    let all = save_take(&disk, &edited, id("b"), 10_500, &VOICE, 48_000, None, true).unwrap();
+    assert_eq!(states(&all)[1], ("b", LineState::Recorded));
+    assert_eq!(states(&use_take(&disk, &edited, id("b"), 1).unwrap())[1], ("b", LineState::Moved));
+}
+
+/// DUB-12: what a player sends is kept at once. Their previous takes are on their side.
+#[test]
+fn a_take_a_player_sent_is_kept_and_replaces_the_one_before() {
+    let disk = Disk::default();
+    for n in [1, 2] {
+        save_sent_take(&disk, &script(), id("b"), 10_000, &vec![0.1; n], 48_000, None, true).unwrap();
+    }
+    let all = line_takes(&disk, &script()).unwrap();
+    assert_eq!(states(&all)[1], ("b", LineState::Kept));
+    assert!(all[1].previous.is_empty());
+    assert_eq!(disk.current(id("b")).len(), 2);
+    assert_eq!(disk.files(id("b")).len(), 1);
 }
 
 #[test]

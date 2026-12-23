@@ -1,5 +1,5 @@
 //! Each game in a temp folder of its own (DUB-79): `letsdubit-game-<uuid>/` with `game.json` (its project and takes),
-//! `takes/<line>.wav`, and the recordings as they were made in `takes/raw/`. The folder goes with the game.
+//! `takes/<line>-<number>.wav`, and the recordings as they were made in `takes/raw/`. The folder goes with the game.
 
 use crate::read_id;
 use letsdubit_core::id::Id;
@@ -20,6 +20,7 @@ const GAME: Versions = Versions(&[]);
 struct StoredGame {
     project: String,
     takes: Vec<StoredTake>,
+    previous: Vec<StoredTake>,
     later: Vec<String>,
 }
 
@@ -27,6 +28,7 @@ struct StoredGame {
 #[serde(rename_all = "camelCase")]
 struct StoredTake {
     line: String,
+    number: u32,
     start_ms: u64,
     length_ms: u64,
     offset_ms: i64,
@@ -34,6 +36,16 @@ struct StoredTake {
     line_start_ms: u64,
     line_end_ms: u64,
     normalized: bool,
+}
+
+impl StoredTake {
+    fn of(t: &Take) -> Self {
+        Self { line: t.line.to_string(), number: t.number, start_ms: t.start_ms, length_ms: t.length_ms, offset_ms: t.offset_ms, kept: t.kept, line_start_ms: t.line_start_ms, line_end_ms: t.line_end_ms, normalized: t.normalized }
+    }
+
+    fn take(&self) -> io::Result<Take> {
+        Ok(Take { line: read_id(&self.line)?, number: self.number, start_ms: self.start_ms, length_ms: self.length_ms, offset_ms: self.offset_ms, kept: self.kept, line_start_ms: self.line_start_ms, line_end_ms: self.line_end_ms, normalized: self.normalized })
+    }
 }
 
 /// Makes a folder only this user can read: the temp folder can be everyone's (on Windows it is the user's own).
@@ -74,14 +86,14 @@ impl GameFolder {
         &self.project
     }
 
-    /// Where a line's take is kept.
-    pub fn take_path(&self, line: &Id) -> PathBuf {
-        self.dir.join("takes").join(format!("{line}.wav"))
+    /// Where a line's take with this number is kept.
+    pub fn take_path(&self, line: &Id, number: u32) -> PathBuf {
+        self.dir.join("takes").join(format!("{line}-{number}.wav"))
     }
 
     /// The recording as it was made, before its loudness was matched (DUB-64).
-    fn raw_take_path(&self, line: &Id) -> PathBuf {
-        self.dir.join("takes").join("raw").join(format!("{line}.wav"))
+    fn raw_take_path(&self, line: &Id, number: u32) -> PathBuf {
+        self.dir.join("takes").join("raw").join(format!("{line}-{number}.wav"))
     }
 }
 
@@ -115,7 +127,8 @@ impl TakeStore for GameFolder {
     fn load_takes(&self) -> io::Result<Takes> {
         let Some(s) = GAME.load::<StoredGame>(&self.dir.join("game.json"))? else { return Ok(Takes::default()) };
         Ok(Takes {
-            takes: s.takes.iter().map(|t| Ok(Take { line: read_id(&t.line)?, start_ms: t.start_ms, length_ms: t.length_ms, offset_ms: t.offset_ms, kept: t.kept, line_start_ms: t.line_start_ms, line_end_ms: t.line_end_ms, normalized: t.normalized })).collect::<io::Result<_>>()?,
+            takes: s.takes.iter().map(StoredTake::take).collect::<io::Result<_>>()?,
+            previous: s.previous.iter().map(StoredTake::take).collect::<io::Result<_>>()?,
             later: s.later.iter().map(|l| read_id(l)).collect::<io::Result<_>>()?,
         })
     }
@@ -123,26 +136,27 @@ impl TakeStore for GameFolder {
     fn save_takes(&self, takes: &Takes) -> io::Result<()> {
         let s = StoredGame {
             project: self.project.clone(),
-            takes: takes.takes.iter().map(|t| StoredTake { line: t.line.to_string(), start_ms: t.start_ms, length_ms: t.length_ms, offset_ms: t.offset_ms, kept: t.kept, line_start_ms: t.line_start_ms, line_end_ms: t.line_end_ms, normalized: t.normalized }).collect(),
+            takes: takes.takes.iter().map(StoredTake::of).collect(),
+            previous: takes.previous.iter().map(StoredTake::of).collect(),
             later: takes.later.iter().map(Id::to_string).collect(),
         };
         GAME.save(&self.dir.join("game.json"), &s)
     }
 
-    fn write_take_audio(&self, line: &Id, wav: &[u8]) -> io::Result<()> {
-        write_whole(&self.take_path(line), wav)
+    fn write_take_audio(&self, line: &Id, number: u32, wav: &[u8]) -> io::Result<()> {
+        write_whole(&self.take_path(line, number), wav)
     }
 
-    fn write_raw_take_audio(&self, line: &Id, wav: &[u8]) -> io::Result<()> {
-        write_whole(&self.raw_take_path(line), wav)
+    fn write_raw_take_audio(&self, line: &Id, number: u32, wav: &[u8]) -> io::Result<()> {
+        write_whole(&self.raw_take_path(line, number), wav)
     }
 
-    fn read_raw_take_audio(&self, line: &Id) -> io::Result<Vec<u8>> {
-        std::fs::read(self.raw_take_path(line))
+    fn read_raw_take_audio(&self, line: &Id, number: u32) -> io::Result<Vec<u8>> {
+        std::fs::read(self.raw_take_path(line, number))
     }
 
-    fn remove_take_audio(&self, line: &Id) -> io::Result<()> {
-        for path in [self.take_path(line), self.raw_take_path(line)] {
+    fn remove_take_audio(&self, line: &Id, number: u32) -> io::Result<()> {
+        for path in [self.take_path(line, number), self.raw_take_path(line, number)] {
             match std::fs::remove_file(path) {
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                 r => r?,
@@ -178,23 +192,27 @@ mod tests {
         assert_eq!(game.load_takes().unwrap(), Takes::default(), "a game starts clean");
         let l = id(7);
         let t = Takes {
-            takes: vec![Take { line: l, start_ms: 10_000, length_ms: 3_000, offset_ms: -100, kept: true, line_start_ms: 10_000, line_end_ms: 12_000, normalized: true }],
+            takes: vec![Take { line: l, number: 2, start_ms: 10_000, length_ms: 3_000, offset_ms: -100, kept: true, line_start_ms: 10_000, line_end_ms: 12_000, normalized: true }],
+            previous: vec![Take { line: l, number: 1, start_ms: 10_100, length_ms: 2_000, offset_ms: 200, kept: false, line_start_ms: 10_000, line_end_ms: 12_000, normalized: false }],
             later: vec![id(8)],
         };
         game.save_takes(&t).unwrap();
         assert_eq!(game.load_takes().unwrap(), t);
         let json = std::fs::read_to_string(dir.join("game.json")).unwrap();
         assert!(json.contains("\"project\": \"p1\"") && json.contains("\"offsetMs\": -100") && json.contains("\"version\": 1"), "{json}");
-        game.write_raw_take_audio(&l, b"RIFF-raw").unwrap();
-        game.write_take_audio(&l, b"RIFF1").unwrap();
-        game.write_take_audio(&l, b"RIFF2").unwrap();
-        assert_eq!(game.take_path(&l), dir.join("takes").join(format!("{l}.wav")));
-        assert_eq!(std::fs::read(game.take_path(&l)).unwrap(), b"RIFF2");
+        game.write_raw_take_audio(&l, 2, b"RIFF-raw").unwrap();
+        game.write_take_audio(&l, 2, b"RIFF1").unwrap();
+        // DUB-93: the previous take's recording stays beside it.
+        game.write_take_audio(&l, 1, b"RIFF-before").unwrap();
+        game.write_take_audio(&l, 2, b"RIFF2").unwrap();
+        assert_eq!(game.take_path(&l, 2), dir.join("takes").join(format!("{l}-2.wav")));
+        assert_eq!(std::fs::read(game.take_path(&l, 2)).unwrap(), b"RIFF2");
         // DUB-64: the recording as it was made stays beside it, for Normalize loudness to go off again.
-        assert_eq!(game.read_raw_take_audio(&l).unwrap(), b"RIFF-raw");
-        game.remove_take_audio(&l).unwrap();
-        assert!(!game.take_path(&l).exists() && game.read_raw_take_audio(&l).is_err(), "both go");
-        game.remove_take_audio(&l).unwrap();
+        assert_eq!(game.read_raw_take_audio(&l, 2).unwrap(), b"RIFF-raw");
+        game.remove_take_audio(&l, 2).unwrap();
+        assert!(!game.take_path(&l, 2).exists() && game.read_raw_take_audio(&l, 2).is_err(), "both go");
+        assert_eq!(std::fs::read(game.take_path(&l, 1)).unwrap(), b"RIFF-before");
+        game.remove_take_audio(&l, 2).unwrap();
         drop(game);
         assert!(!dir.exists(), "the folder goes with the game");
         let _ = std::fs::remove_dir_all(temp);

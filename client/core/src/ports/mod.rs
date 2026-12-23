@@ -78,18 +78,19 @@ pub trait TakeSink {
 }
 
 /// Keeps one game's takes: which line has one, and the recordings (DUB-11). They go when the game ends (DUB-79).
+/// A recording belongs to a line's take with that `Take::number` (DUB-93).
 pub trait TakeStore {
     /// No takes saved yet is an empty `Takes`.
     fn load_takes(&self) -> io::Result<crate::take::Takes>;
     fn save_takes(&self, takes: &crate::take::Takes) -> io::Result<()>;
-    /// Puts a line's recording (16-bit mono WAV) in place of the one it had: the one played and exported.
-    fn write_take_audio(&self, line: &Id, wav: &[u8]) -> io::Result<()>;
+    /// Puts a take's recording (16-bit mono WAV) in place of the one it had: the one played and exported.
+    fn write_take_audio(&self, line: &Id, number: u32, wav: &[u8]) -> io::Result<()>;
     /// The recording as it was made, before its loudness was matched (DUB-64).
-    fn write_raw_take_audio(&self, line: &Id, wav: &[u8]) -> io::Result<()>;
+    fn write_raw_take_audio(&self, line: &Id, number: u32, wav: &[u8]) -> io::Result<()>;
     /// The recording as it was made.
-    fn read_raw_take_audio(&self, line: &Id) -> io::Result<Vec<u8>>;
-    /// Both recordings of the line.
-    fn remove_take_audio(&self, line: &Id) -> io::Result<()>;
+    fn read_raw_take_audio(&self, line: &Id, number: u32) -> io::Result<Vec<u8>>;
+    /// Both recordings of the take.
+    fn remove_take_audio(&self, line: &Id, number: u32) -> io::Result<()>;
 }
 
 /// Keeps projects, one folder each.

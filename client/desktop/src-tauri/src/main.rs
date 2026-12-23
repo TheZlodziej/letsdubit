@@ -19,7 +19,7 @@ use letsdubit_core::host::HostSession;
 use letsdubit_core::player::PlayerSession;
 use letsdubit_core::ports::{ProfileStore, ProjectStore};
 use letsdubit_core::script::{save_script, SaveScriptError, Script, ScriptError};
-use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, normalize_take, save_take, TakeError};
+use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, normalize_take, save_sent_take, save_take, use_take, TakeError};
 use letsdubit_core::profile::{check_relay, new_computer_id, save_profile, Profile, SaveError};
 use letsdubit_core::clip::ClipError;
 use letsdubit_core::prep::{Prep, Stage as PrepStage};
@@ -349,8 +349,7 @@ impl letsdubit_core::ports::TakeSink for PartyTakes {
         let game = game_of(&self.game, &id)?;
         let sc = script_of(&store, &id).map_err(fail)?;
         let level = voice_level(&store, &id, &sc, *line, normalize);
-        save_take(&*game, &sc, *line, start_ms, &samples, rate, level, normalize).map_err(fail)?;
-        keep_take(&*game, &sc, *line).map_err(fail)?;
+        save_sent_take(&*game, &sc, *line, start_ms, &samples, rate, level, normalize).map_err(fail)?;
         Ok(())
     }
 }
@@ -873,10 +872,17 @@ fn take_later(state: State<AppState>, project: String, line: String, on: bool) -
     change_takes(&store, &state.game, &project, |g, s| leave_for_later(g, s, line, on))
 }
 
-/// The take's loudness, for its waveform (DUB-26).
+/// Goes back to a previous take of the line (DUB-93).
 #[tauri::command]
-async fn take_waveform(state: State<'_, AppState>, project: String, line: String) -> Result<tauri::ipc::Response, String> {
-    let path = game_of(&state.game, &project).map_err(|e| e.to_string())?.take_path(&id_from(&line)?);
+fn take_use(state: State<AppState>, project: String, line: String, number: u32) -> TakesResult {
+    let (store, line) = (state.store(), id_from(&line)?);
+    change_takes(&store, &state.game, &project, |g, s| use_take(g, s, line, number))
+}
+
+/// A take's loudness, for its waveform (DUB-26).
+#[tauri::command]
+async fn take_waveform(state: State<'_, AppState>, project: String, line: String, number: u32) -> Result<tauri::ipc::Response, String> {
+    let path = game_of(&state.game, &project).map_err(|e| e.to_string())?.take_path(&id_from(&line)?, number);
     let bytes = tauri::async_runtime::spawn_blocking(move || {
         letsdubit_core::wav::read_mono16(&path).map(|(s, rate)| letsdubit_core::wav::peaks(&s, rate, letsdubit_core::project::WAVEFORM_PER_SECOND))
     })
@@ -886,10 +892,10 @@ async fn take_waveform(state: State<'_, AppState>, project: String, line: String
     Ok(tauri::ipc::Response::new(bytes))
 }
 
-/// Where the line's take is on disk, for the player.
+/// Where a take of the line is on disk, for the player.
 #[tauri::command]
-fn take_path(state: State<AppState>, project: String, line: String) -> Result<String, String> {
-    let path = game_of(&state.game, &project).map_err(|e| e.to_string())?.take_path(&id_from(&line)?);
+fn take_path(state: State<AppState>, project: String, line: String, number: u32) -> Result<String, String> {
+    let path = game_of(&state.game, &project).map_err(|e| e.to_string())?.take_path(&id_from(&line)?, number);
     if path.exists() { Ok(path.display().to_string()) } else { Err("Record the line first".into()) }
 }
 
@@ -1490,7 +1496,7 @@ fn main() {
             project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_make_voices, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_model_download, speech_model_remove, speech_stop, project_stop, move_stop,
-            game_start, game_end, takes_list, take_save, take_keep, take_move, take_later, take_normalize, take_path, take_waveform, host_end_recording, host_cancel_game
+            game_start, game_end, takes_list, take_save, take_keep, take_move, take_later, take_normalize, take_use, take_path, take_waveform, host_end_recording, host_cancel_game
         ])
         .build(tauri::generate_context!())
         .expect("failed to start Let's dub it!");
