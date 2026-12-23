@@ -133,6 +133,22 @@ describe("The Takes menu", () => {
     expect(takes.calls.some((c) => c.startsWith("use"))).toBe(false);
   });
 
+  // Jakub, 23 Dec: "when you are playing the preview replace the waveform with the one you were previewing".
+  it("Your take shows the previewed take's waveform until it stops", async () => {
+    const takes = await record([0, 0]);
+    // Take 1 is loud, take 2 silent.
+    takes.waveform = async (_p, _l, n) => new Uint8Array(200).fill(n === 1 ? 180 : 0);
+    const loudest = () => Math.max(0, ...[...document.querySelectorAll<HTMLElement>(".rec-wave-take > span")].map((b) => parseFloat(b.style.height)));
+    // The current take's waveform is read again with the new sound.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Normalize loudness" }));
+    await waitFor(() => expect(loudest()).toBe(2));
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Preview take 1" }));
+    await waitFor(() => expect(loudest()).toBeGreaterThan(20));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Takes" })).getByRole("button", { name: "Stop" }));
+    expect(loudest()).toBe(2);
+  });
+
   it("after a previous take's Preview, Preview plays the current one again", async () => {
     await record([0, 0]);
     open();

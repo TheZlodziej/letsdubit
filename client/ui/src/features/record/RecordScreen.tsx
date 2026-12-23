@@ -123,7 +123,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const othersRef = useRef<string | null>(null);
   othersRef.current = others;
   // The previous take in Preview (DUB-93); null: Preview plays the current one.
-  const [trying, setTrying] = useState<(PreviousTake & { url: string }) | null>(null);
+  const [trying, setTrying] = useState<(PreviousTake & { url: string; wave: Uint8Array | null }) | null>(null);
   const tryRef = useRef<PreviousTake | null>(null);
   // Counts the previous takes asked for: the last one pressed plays, however late the others' sound comes.
   const asked = useRef(0);
@@ -344,10 +344,13 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     if (phaseRef.current === "preview") stop();
     const ask = ++asked.current;
     try {
-      const url = await takes.audioUrl(project.id, picked, take.number);
+      const [url, wave] = await Promise.all([
+        takes.audioUrl(project.id, picked, take.number),
+        takes.waveform?.(project.id, picked, take.number).catch(() => null) ?? null,
+      ]);
       if (ask !== asked.current || phaseRef.current !== "ready" || pickedRef.current !== picked) return;
       tryRef.current = take;
-      setTrying({ ...take, url });
+      setTrying({ ...take, url, wave });
       start("preview");
     } catch (e) {
       setNote(String(e instanceof Error ? e.message : e));
@@ -583,6 +586,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     c ? barsOf(c.fromMs, span, fifty(w, startMs + offsetMs, Math.ceil(Math.max(1, c.stopMs - startMs) / 20) + 1), count) : [];
   // Your take, at rest until there's sound: the saved one, or live as you record.
   const takeBars = !c ? [] : phase === "rec" ? barsOf(c.fromMs, span, heard.current)
+    // The one in Preview while it plays (Jakub, 23 Dec: "replace the waveform with the one you were previewing").
+    : trying ? (trying.wave ? takeBarsOf(trying.startMs, trying.offsetMs, trying.wave) : [])
     : takeWave && mine?.startMs != null ? takeBarsOf(mine.startMs, offset, takeWave) : [];
   const current: PreviousTake | null = mine?.number != null && mine.startMs != null ? { number: mine.number, startMs: mine.startMs, offsetMs: offset } : null;
   // Players record the host's lines as they are; everyone else can move a line's start and end.
