@@ -110,5 +110,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-106 | Lines editor: only icons on the buttons in a small window, no Split or Duplicate in the table, and pressing a line on the timeline keeps a playhead that's on it | CI | feat/DUB-106-lines-editor-controls | [lines-editor-controls/](lines-editor-controls/) |
 | DUB-107 | The server address in a lobby stays on one line, whatever the IPv4 address and port | CI | fix/DUB-107-address-one-line | [address-one-line/](address-one-line/) |
 | DUB-108 | The microphone test and Hear myself play on both speakers, also when the microphone comes in on one side | CI | fix/DUB-108-mic-test-both-speakers | [mic-both-speakers/](mic-both-speakers/) |
+| DUB-109 | Ticking Follow playhead scrolls the timeline to the playhead at once, without playing the video | CI | fix/DUB-109-follow-playhead-at-once | [follow-playhead-at-once/](follow-playhead-at-once/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
