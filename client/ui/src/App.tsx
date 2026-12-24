@@ -73,7 +73,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const partyTakes = usePartyTakes(platform.player, live && !!player.recording);
   // The mic is open in a lobby, yours or one you joined (DUB-36: Microphone sits in every lobby).
   const hostingNow = inSession(lobby?.status);
-  const micOn = place === "settings" || (place === "lobby" && (playing || solo || hostingNow)) || setup || profile === null;
+  // In Settings and setup only while Audio is shown (DUB-105). The screen counts too: the microphone goes as it's left,
+  // not a moment later, when the next screen may have opened it.
+  const [audioShown, setAudioShown] = useState(false);
+  const micOn = (audioShown && (place === "settings" || setup || profile === null)) || (place === "lobby" && (playing || solo || hostingNow));
   const mic = useMic(micOn ? platform.mic : undefined, platform.micChoice);
 
   // Where to host (DUB-22); remembered on this computer. Singleplayer has its own card now (DUB-36).
@@ -259,7 +262,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     return <NotifyProvider value={notify}><SetupWizard profile={profile} save={save} window={platform.window} onTheme={showTheme}
       onDone={() => setSetup(false)}
       onCancel={profile ? () => { showTheme(profile.theme); setSetup(false); } : undefined}
-      mic={platform.mic ? mic : undefined} projects={platform.projects} videos={platform.videos} picker={platform.picker} clipboard={platform.clipboard} speech={platform.speech} /></NotifyProvider>;
+      mic={platform.mic ? mic : undefined} onMic={setAudioShown} projects={platform.projects} videos={platform.videos} picker={platform.picker} clipboard={platform.clipboard} speech={platform.speech} /></NotifyProvider>;
   }
 
   // Host party on the Host card (DUB-36): the lobby opens at once and says when the code comes.
@@ -401,7 +404,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
             refresh={refreshServer} onStop={() => (localOpen ? endParty() : platform.server!.stop().then(refreshServer))} /></main>
         : null;
       break;
-    case "settings": content = <main className="main"><SettingsView profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onDirty={onDirty} projects={platform.projects} videos={platform.videos} picker={platform.picker} clipboard={platform.clipboard} speech={platform.speech} onSetup={() => setSetup(true)} onLook={showLook} /></main>; break;
+    case "settings": content = <main className="main"><SettingsView profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onMic={setAudioShown} onDirty={onDirty} projects={platform.projects} videos={platform.videos} picker={platform.picker} clipboard={platform.clipboard} speech={platform.speech} onSetup={() => setSetup(true)} onLook={showLook} /></main>; break;
     default: content = editing && platform.projects
       ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} clipboard={platform.clipboard} sound={platform.sound} speech={platform.speech} onDirty={onDirty} />
       : <main className="main"><ProjectsView projects={platform.projects} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}
