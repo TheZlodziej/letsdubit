@@ -125,8 +125,10 @@ describe("Players' next game and downloads (DUB-31)", () => {
     const d = await joined();
     d.player.files = { video: "asset://result/dubbed.mp4", subtitles: "asset://result/dubbed.vtt", zip: { name: "Space Pirates 2026-12-17.zip", size: 812 * MB } };
     act(() => d.player.emit({ result: { got: 3, of: 3 } }));
-    const buttons = await screen.findAllByRole("button", { name: /^Download / });
-    expect(buttons.map((b) => b.textContent)).toEqual(["Download"]);
+    await screen.findByText("Space Pirates 2026-12-17.zip");
+    const buttons = screen.getAllByRole("button", { name: /^Download / });
+    // The project's is there too, off until the host allows it (Jakub, 24 Dec, DUB-120).
+    expect(buttons.map((b) => b.textContent)).toEqual(["Download", "Download"]);
     expect(buttons[0].classList.contains("btn")).toBe(true);
   });
 });

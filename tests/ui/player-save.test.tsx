@@ -96,7 +96,7 @@ async function playerResult() {
 const projectFile = (o: Partial<{ getting: { got: number; of: number } | null; saved: boolean }> = {}) => ({ projectFile: { name: "Space Pirates.dubit", size: 1.2 * 1024 * MB, getting: null, saved: false, ...o } });
 
 describe("Players save the project on Result (DUB-55)", () => {
-  it("no row unless the host allows it", async () => {
+  it("not allowed until the host allows it", async () => {
     const d = await playerResult();
     expect(screen.queryByText("Space Pirates.dubit")).toBeNull();
     act(() => d.player.emit(projectFile()));
