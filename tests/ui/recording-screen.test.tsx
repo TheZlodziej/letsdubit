@@ -174,7 +174,8 @@ describe("Hear myself", () => {
         resume() { return Promise.resolve(); }
         close() { return Promise.resolve(); }
         createAnalyser() { return { fftSize: 4, getFloatTimeDomainData() {} }; }
-        createMediaStreamSource(s: { id: string }) { return { connect(to: unknown) { if (to === "speakers") heard.push(s.id); }, disconnect() {} }; }
+        createGain() { return { connect(to: unknown) { this.to = to; }, disconnect() {}, to: null as unknown }; }
+        createMediaStreamSource(s: { id: string }) { return { connect(to: { to?: unknown }) { if (to.to === "speakers") heard.push(s.id); }, disconnect() {} }; }
       }
       vi.stubGlobal("AudioContext", FakeAudio);
       const slow = new Set<string>();
