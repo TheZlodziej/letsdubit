@@ -672,6 +672,8 @@ export class FakeExport implements ExportPort {
   /** Says which step of the export is running (DUB-56). */
   step: ((step: "split" | "voices" | "mix", percent: number) => void) | null = null;
   finish: ((folder: string) => void) | null = null;
+  /** Whether the players are being sent it (DUB-119). */
+  sent: boolean | null = true;
   fail: ((e: Error) => void) | null = null;
   async info() { return structuredClone(this.infoOf); }
   /** The exported video to watch (DUB-31). */
@@ -682,7 +684,7 @@ export class FakeExport implements ExportPort {
     this.runs.push({ project, options });
     this.progress = onProgress;
     this.step = onStep ?? null;
-    return new Promise<string>((ok, no) => { this.finish = ok; this.fail = no; });
+    return new Promise<{ folder: string; sent: boolean | null }>((ok, no) => { this.finish = (folder) => ok({ folder, sent: this.sent }); this.fail = no; });
   }
   show(path: string) { this.shown.push(path); }
 }

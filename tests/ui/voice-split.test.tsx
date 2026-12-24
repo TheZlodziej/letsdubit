@@ -1,7 +1,7 @@
 // DUB-56/57: Export has no Mix and no level slider once the original voices are split from the music.
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { ExportScreen } from "../../client/ui/src/features/export/ExportScreen";
+import { ExportScreen } from "./fakes/exportScreen";
 import { SpeechModel } from "../../client/ui/src/features/speech/SpeechModel";
 import { stepName } from "../../client/ui/src/features/speech/steps";
 import { FakeExport, FakePicker, FakeSpeech } from "./fakes/platform";

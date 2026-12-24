@@ -999,3 +999,65 @@ fn exporting_again_keeps_the_project_offered() {
     s.withdraw_result();
     assert!(s.view().project_offered);
 }
+
+// DUB-119: "Exporting right after End recording leaves out takes that are still on their way."
+#[test]
+fn after_recording_the_host_knows_whose_takes_may_still_come() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec).with_takes(Box::new(Sink::default()));
+    s.assign(&named("c1"), Part::Player("Ola".into()));
+    assert!(!s.takes_coming());
+    s.start_recording();
+    assert!(!s.takes_coming());
+    s.stop_recording();
+    assert!(s.takes_coming() && !s.take_arriving());
+    let mut frames = take_frames(&codec, 1, "1", 4, &vec![1; 300 * 1024]);
+    let last = frames.pop().unwrap();
+    for f in frames {
+        s.frame(f);
+    }
+    assert!(s.take_arriving(), "half of it is in");
+    s.frame(last);
+    assert_eq!(s.view().cast[0].kept, 1, "a take sent before the end still counts");
+    assert!(s.takes_coming(), "she may have kept more");
+    for peer in s.view().players.iter().map(|p| p.peer).collect::<Vec<_>>() {
+        s.frame(deliver(&codec, peer, &GameMessage::TakesSent));
+    }
+    assert!(!s.takes_coming());
+}
+
+#[test]
+fn a_player_who_is_gone_isnt_waited_for() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.start_recording();
+    s.stop_recording();
+    for peer in s.view().players.iter().map(|p| p.peer).collect::<Vec<_>>() {
+        s.frame(RelayFrame::PeerAway { peer });
+    }
+    assert!(!s.takes_coming());
+}
+
+/// DUB-119: the export's zip is read from the disk as it goes. If it can't be, nobody waits for the rest.
+#[test]
+fn a_result_that_cant_be_read_any_more_is_taken_back() {
+    struct Gone(std::sync::Arc<std::sync::atomic::AtomicBool>);
+    impl letsdubit_protocol::chunk::Source for Gone {
+        fn size(&self) -> u64 {
+            40 * 256 * 1024
+        }
+        fn read(&self, _: u64, len: usize) -> std::io::Result<Vec<u8>> {
+            if self.0.load(std::sync::atomic::Ordering::Relaxed) { Err(std::io::ErrorKind::NotFound.into()) } else { Ok(vec![1; len]) }
+        }
+    }
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    let gone = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let zip = letsdubit_protocol::chunk::File::open(Gone(gone.clone())).unwrap();
+    s.share_result(zip, "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    gone.store(true, std::sync::atomic::Ordering::Relaxed);
+    let e = s.frame(deliver(&codec, 1, &GameMessage::Got));
+    let told: Vec<_> = e.iter().filter_map(|x| match x { Effect::Send(f) => sent_message(&codec, f), _ => None }).map(|(_, m)| m).collect();
+    assert!(told.contains(&GameMessage::ResultWithdrawn), "{told:?}");
+    assert!(s.withdraw_result().is_empty(), "it's gone");
+}

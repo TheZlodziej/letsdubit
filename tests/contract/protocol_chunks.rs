@@ -98,3 +98,27 @@ fn a_piece_with_an_inconsistent_count_is_refused() {
     let mut asm = Assembler::new(&c);
     assert_eq!(asm.add(c), Err(AssembleError::BadPiece));
 }
+
+/// DUB-119: a file too big for memory is read as its pieces go.
+#[test]
+fn a_file_read_as_it_goes_is_the_same_file() {
+    use letsdubit_protocol::chunk::{File, Source};
+    use std::sync::{atomic::{AtomicUsize, Ordering}, Arc};
+    struct Disk(Vec<u8>, Arc<AtomicUsize>);
+    impl Source for Disk {
+        fn size(&self) -> u64 {
+            self.0.len() as u64
+        }
+        fn read(&self, at: u64, len: usize) -> std::io::Result<Vec<u8>> {
+            self.1.fetch_max(len, Ordering::Relaxed);
+            self.0.read(at, len)
+        }
+    }
+    for len in [0, 1, CHUNK_SIZE, 2 * CHUNK_SIZE + 5] {
+        let most = Arc::new(AtomicUsize::new(0));
+        let f = File::open(Disk(file(len), most.clone())).unwrap();
+        let pieces: Vec<Chunk> = (0..f.count()).map(|i| f.piece(9, i).unwrap()).collect();
+        assert_eq!(pieces, split(9, file(len)), "len {len}");
+        assert!(most.load(Ordering::Relaxed) <= CHUNK_SIZE, "a piece at a time");
+    }
+}
