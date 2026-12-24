@@ -24,7 +24,7 @@ Jakub, 21 Dec: "make the recording loudness match the original audio loudness" a
 
 ## Long lines end at a full sentence
 
-- A character's line still ends after a 3 s pause. When it would run past 20 s, it ends after its last full sentence (a word ending in `.`, `!`, `?` or `…`), and the unfinished sentence starts the next line.
+- A character's line still ends after a pause (1 s since DUB-101, 3 s before). When it would run past 20 s, it ends after its last full sentence (a word ending in `.`, `!`, `?` or `…`), and the unfinished sentence starts the next line.
 - A sentence is never cut in the middle: a line with no sentence end yet runs on past 20 s until the sentence ends or there is a pause.
 
 Tests: `tests/ui/record-line.test.tsx`, `tests/ui/takes.test.tsx`, `tests/contract/core_host.rs`, `tests/contract/core_player.rs`, codec-json, project-folder, `client/core/src/level.rs`, `client/core/src/wav.rs`, `client/core/src/detect.rs` (inline), `tests/contract/core_take.rs`, `tests/contract/core_original.rs`.

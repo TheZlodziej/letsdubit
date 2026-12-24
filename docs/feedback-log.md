@@ -2,6 +2,10 @@
 
 Every request, newest first. Status is one of: **Done** (with the commit), **In progress**, **Not started**, **Can't reproduce**.
 
+## 23 Dec 22:15: lines less than 1 second apart join (DUB-101)
+
+- "In our algorithm we join lines that are less than 5s (or 3s) apart. Make it 1 second apart now": it was 3 s, now 1 s. **Done.** Test: detect.rs `a_pause_or_a_long_stretch_starts_a_new_line`.
+
 ## 23 Dec: no line editing in a game (DUB-94)
 
 - "Remove edition of lines in singleplayer game (and code related to that)": Record's Line start and Line end handles are gone (17 Dec 03:20), for the host in a party too, as it's the same screen. Lines are changed in the line editor only. **Done.** Tests: record-editor-feedback.test.tsx "Record never changes a line".
