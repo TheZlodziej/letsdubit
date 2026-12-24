@@ -37,7 +37,8 @@ Its first page has the colours, type, corners, spacing, icons and parts. Its sec
   (22 Dec); icons on buttons stay outlined. No dots or pills, except the green dot
   on the Local server icon in the sidebar while it runs (Jakub, 22 Dec: "I wanted the online dot to be near the icon"). Green is good, accent is under way, amber needs you, red
   failed, grey is off or not yet. The same status looks the same in a list, the status bar and a notification. The
-  Statuses artboards list them all. A player who dropped out is "Disconnected" on Progress too, in place of "Away".
+  Statuses artboards list them all. A word that marks a row and isn't a status is a pill: Current on a take, No lines on
+  a character (Jakub, 24 Dec). A player who dropped out is "Disconnected" on Progress too, in place of "Away".
 - Spacing: 4, 8, 12, 16, 20, 24, 32. Buttons and fields are 36 high, toolbar buttons 28.
 - Icons: our own set, 24 grid, 1.75 line. One icon has one meaning everywhere; the Icons artboard lists them.
 - Dialogs: an icon for the type, title, Close, text, then the buttons with the main one last. Red means it deletes or

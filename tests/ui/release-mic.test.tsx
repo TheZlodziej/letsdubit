@@ -38,7 +38,8 @@ beforeEach(() => {
     resume() { return Promise.resolve(); }
     close() { audioClosed = true; return Promise.resolve(); }
     createAnalyser() { return { fftSize: 4, getFloatTimeDomainData: (b: Float32Array) => b.fill(0.1) }; }
-    createMediaStreamSource(s: { id: string }) { return { connect(to: unknown) { if (to === "speakers") heard.push(s.id); }, disconnect() {} }; }
+    createGain() { return { connect(to: unknown) { this.to = to; }, disconnect() {}, to: null as unknown }; }
+    createMediaStreamSource(s: { id: string }) { return { connect(to: { to?: unknown }) { if (to.to === "speakers") heard.push(s.id); }, disconnect() {} }; }
     async decodeAudioData() {
       await settle();
       closedWhileReading = audioClosed;

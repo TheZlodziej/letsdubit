@@ -66,6 +66,46 @@ describe("Follow playhead", () => {
     act(() => { video().currentTime = 40; fireEvent.timeUpdate(video()); });
     expect(sc.scrollLeft).toBeGreaterThan(0);
   });
+
+  // DUB-109 (Jakub, 24 Dec): "should focus the playhead immediately without needing the video to play".
+  describe("ticked with the video paused", () => {
+    const box = () => screen.getByRole("checkbox", { name: "Follow playhead" });
+    /** Paused at 30 s, with the timeline scrolled to `left` by hand. */
+    const pausedAt30 = (left: number) => {
+      const sc = play(500);
+      act(() => { fireEvent.pause(video()); });
+      act(() => { video().currentTime = 30; fireEvent.timeUpdate(video()); });
+      sc.scrollLeft = left;
+      fireEvent.scroll(sc);
+      return sc;
+    };
+
+    it("goes to the playhead at once", async () => {
+      await openEditor();
+      const sc = pausedAt30(0);
+      fireEvent.click(box());
+      // 30 s is 1200 px in, at 40 px a second; the 400 px that show start with the 180 px names.
+      expect(sc.scrollLeft).toBeGreaterThan(1_000);
+      expect(sc.scrollLeft).toBeLessThan(1_200);
+    });
+
+    it("stays put when the playhead is already in view", async () => {
+      await openEditor();
+      const sc = pausedAt30(1_100);
+      fireEvent.click(box());
+      expect(sc.scrollLeft).toBe(1_100);
+    });
+
+    it("unticking it doesn't scroll", async () => {
+      await openEditor();
+      const sc = pausedAt30(0);
+      fireEvent.click(box());
+      sc.scrollLeft = 0;
+      fireEvent.scroll(sc);
+      fireEvent.click(box());
+      expect(sc.scrollLeft).toBe(0);
+    });
+  });
 });
 
 // "when selected multiple characters in characters list hide merge with and just say merge selected ({number of characters)"

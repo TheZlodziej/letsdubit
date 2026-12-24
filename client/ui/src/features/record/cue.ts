@@ -1,7 +1,7 @@
 // When a take starts and stops, and which line comes next (DUB-11).
 import type { Character, Line, LineTake } from "../../ports";
 
-/** The video plays this long before the line, with a countdown. */
+/** The countdown before the line. The video plays under it, as much of it as there is before the line. */
 export const PRE_ROLL_MS = 3000;
 /** Recording goes on this long after the line, for a late finish. */
 export const TAIL_MS = 1000;
@@ -12,9 +12,9 @@ export function cue(line: { startMs: number; endMs: number }): Cue {
   return { fromMs: Math.max(0, line.startMs - PRE_ROLL_MS), recordMs: line.startMs, stopMs: line.endMs + TAIL_MS };
 }
 
-/** 3, 2, 1 during the pre-roll; null before it and once recording starts. */
+/** 3, 2, 1 up to the line, also from before the video's start (DUB-100); null before it and once recording starts. */
 export function countdown(c: Cue, nowMs: number): number | null {
-  if (nowMs < c.fromMs || nowMs >= c.recordMs) return null;
+  if (nowMs < c.recordMs - PRE_ROLL_MS || nowMs >= c.recordMs) return null;
   return Math.ceil((c.recordMs - nowMs) / 1000);
 }
 

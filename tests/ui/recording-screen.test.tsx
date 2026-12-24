@@ -10,6 +10,7 @@ import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import type { Project, Script } from "../../client/ui/src/ports";
 import { browser, FakeMic, FakeProjects, FakeTakes } from "./fakes/platform";
 import { choose } from "./fakes/select";
+import { recordAfterStill } from "./fakes/still";
 
 const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: 0, state: "ready", percent: null };
 const SCRIPT: Script = {
@@ -59,12 +60,12 @@ describe("Retake", () => {
     takes.audioUrl = async () => `take://${++n}`;
     const sound = () => document.querySelector("audio[data-take]")?.getAttribute("src");
     const waves = () => takes.calls.filter((c) => c === "waveform a").length;
-    fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
-    tick(0); tick(3);
+    recordAfterStill(screen.getByRole("button", { name: /^Record/ }));
+    tick(3);
     await waitFor(() => expect(sound()).toBe("take://1"));
     expect(waves()).toBe(1);
-    fireEvent.click(screen.getByRole("button", { name: /^Retake/ }));
-    tick(0); tick(3);
+    recordAfterStill(screen.getByRole("button", { name: /^Retake/ }));
+    tick(3);
     await waitFor(() => expect(takes.saved).toHaveLength(2));
     expect(takes.saved[1].startMs).toBe(takes.saved[0].startMs);
     await waitFor(() => expect(sound()).toBe("take://2"));
@@ -174,7 +175,8 @@ describe("Hear myself", () => {
         resume() { return Promise.resolve(); }
         close() { return Promise.resolve(); }
         createAnalyser() { return { fftSize: 4, getFloatTimeDomainData() {} }; }
-        createMediaStreamSource(s: { id: string }) { return { connect(to: unknown) { if (to === "speakers") heard.push(s.id); }, disconnect() {} }; }
+        createGain() { return { connect(to: unknown) { this.to = to; }, disconnect() {}, to: null as unknown }; }
+        createMediaStreamSource(s: { id: string }) { return { connect(to: { to?: unknown }) { if (to.to === "speakers") heard.push(s.id); }, disconnect() {} }; }
       }
       vi.stubGlobal("AudioContext", FakeAudio);
       const slow = new Set<string>();

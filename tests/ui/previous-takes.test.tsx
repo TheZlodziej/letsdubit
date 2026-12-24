@@ -6,6 +6,7 @@ import { PartyTakes } from "../../client/ui/src/features/record/partyTakes";
 import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import type { LineTake, Project, Script } from "../../client/ui/src/ports";
 import { FakeMic, FakeProjects, FakeTakes } from "./fakes/platform";
+import { recordAfterStill } from "./fakes/still";
 
 const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: 0, state: "ready", percent: null };
 const SCRIPT: Script = {
@@ -56,12 +57,12 @@ describe("The Takes menu", () => {
   it("is always there, off until the line has a previous take", async () => {
     await record([]);
     expect(button()!.disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
-    tick(0); tick(3);
+    recordAfterStill(screen.getByRole("button", { name: /^Record/ }));
+    tick(3);
     await waitFor(() => expect(screen.getByRole("button", { name: /^Retake/ })).toBeTruthy());
     expect(button()!.disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: /^Retake/ }));
-    tick(0); tick(3);
+    recordAfterStill(screen.getByRole("button", { name: /^Retake/ }));
+    tick(3);
     await waitFor(() => expect(button()!.disabled).toBe(false));
     fireEvent.click(within(screen.getByRole("navigation", { name: "Your lines" })).getAllByRole("button")[1]);
     expect(button()!.disabled).toBe(true);
