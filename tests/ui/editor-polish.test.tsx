@@ -26,7 +26,7 @@ async function openEditor() {
   fireEvent.click(within(name.closest(".tr") as HTMLElement).getByRole("button", { name: "Edit Pilot" }));
   await screen.findByLabelText("Pilot video");
   await waitFor(() => expect(within(screen.getByRole("listbox", { name: "Lines" })).queryAllByRole("option")).toHaveLength(2));
-  // The editor listens for the voices once it knows the models are here.
+  // The editor has asked whether the voices are out of date.
   await waitFor(() => expect(d.projects.voicesAsked).toBeGreaterThan(0));
   return d;
 }
@@ -150,7 +150,8 @@ describe("Making the voices covers only the editor and shows in Projects", () =>
   it("covers the editor pane, leaves the sidebar alone, and the Projects row shows it until done", async () => {
     const d = await openEditor();
     act(() => d.projects.voicesAt("p", 30, "split"));
-    const box = screen.getByRole("alertdialog", { name: "Making the voices" });
+    // It shows once the editor knows the models are here.
+    const box = await screen.findByRole("alertdialog", { name: "Making the voices" });
     expect(box.parentElement!.className).toBe("ed-busy");
     expect(box.closest("main.editor")).not.toBeNull();
     // A key in the sidebar goes through.

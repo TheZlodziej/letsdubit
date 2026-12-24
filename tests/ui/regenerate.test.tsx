@@ -33,7 +33,8 @@ async function editor(change: Partial<Project> = {}) {
   press("Edit Pilot", await row());
   await waitFor(() => expect(within(screen.getByRole("listbox", { name: "Lines" })).queryAllByRole("option")).toHaveLength(2));
   await waitFor(() => expect(d.projects.voicesAsked).toBeGreaterThan(0));
-  await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+  // It asks once it knows the models are here.
+  if (change.needsVoices) await screen.findByRole("alertdialog", ASK);
   return d;
 }
 const pickFirst = () => fireEvent.click(within(screen.getByRole("listbox", { name: "Lines" })).getAllByRole("option")[0]);
@@ -87,6 +88,7 @@ describe("Saving lines lets you decide about the voices", () => {
     await waitFor(() => expect(d.projects.saved).toHaveLength(1));
     await waitFor(() => expect(status()).toContain("Saved"));
     expect(ask()).toBeNull();
+    expect(screen.queryByRole("button", { name: "Regenerate voices" })).toBeNull();
   });
 
   it("the button waits for unsaved changes, as the voices are made from the saved lines", async () => {

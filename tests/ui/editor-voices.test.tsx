@@ -32,7 +32,7 @@ async function editor(voices: OriginalVoice[] = VOICES) {
   await screen.findByLabelText("Pilot video");
   await waitFor(() => expect(within(screen.getByRole("listbox", { name: "Lines" })).queryAllByRole("option")).toHaveLength(4));
   await waitFor(() => expect(d.projects.originalsAsked).toBeGreaterThan(0));
-  // The editor listens for the voices once it knows the models are here.
+  // The editor has asked whether the voices are out of date.
   await waitFor(() => expect(d.projects.voicesAsked).toBeGreaterThan(0));
   return d;
 }
@@ -179,7 +179,8 @@ describe("While the voices are made, the screen is covered with the percent and 
     const d = await editor();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     act(() => d.projects.voicesAt("p", 30, "split"));
-    const box = screen.getByRole("alertdialog", { name: "Making the voices" });
+    // It shows once the editor knows the models are here.
+    const box = await screen.findByRole("alertdialog", { name: "Making the voices" });
     expect(box.parentElement!.className).toBe("ed-busy");
     expect(box.querySelector(".spin-dot")).toBeNull();
     expect(box.querySelector("[data-percent]")!.className).toBe("mono");
