@@ -182,20 +182,16 @@ const picker: PickerPort = {
 const windowControls: WindowPort = {
   minimise: () => void getCurrentWindow().minimize(),
   toggleMaximise: () => void getCurrentWindow().toggleMaximize(),
-  close: () => void getCurrentWindow().close(),
-};
-
-/** macOS draws the window's buttons itself (tauri.macos.conf.json). `destroy` closes without asking the holder. */
-const macWindow: WindowPort = {
-  ...windowControls,
+  // `destroy` closes without asking the holder.
   close: () => void getCurrentWindow().destroy(),
-  system: {
-    holdClose(ask) {
-      const stop = getCurrentWindow().onCloseRequested((e) => { e.preventDefault(); ask(); });
-      return () => void stop.then((f) => f());
-    },
+  holdClose(ask) {
+    const stop = getCurrentWindow().onCloseRequested((e) => { e.preventDefault(); ask(); });
+    return () => void stop.then((f) => f());
   },
 };
+
+/** macOS draws the window's buttons itself (tauri.macos.conf.json). */
+const macWindow: WindowPort = { ...windowControls, system: true };
 
 /** One download for the whole app: a screen opened later joins it. */
 let modelDownload: { now: SpeechDownload; listeners: Set<(p: SpeechDownload) => void>; done: Promise<void> } | null = null;

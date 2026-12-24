@@ -10,6 +10,8 @@ mod dto;
 mod export;
 mod local_server;
 mod project_files;
+#[cfg(target_os = "macos")]
+mod quit;
 mod updates;
 
 use dto::{id_from, DraftDto, ProfileDto, ProjectDto, ScriptDto};
@@ -1438,7 +1440,10 @@ fn main() {
     if let Err(e) = letsdubit_ffmpeg::end_with_app() {
         eprintln!("can't tie FFmpeg to the app: {e}");
     }
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(quit::menu).on_menu_event(quit::on_menu);
+    let app = builder
         .setup(|app| {
             // LETSDUBIT_DATA_DIR keeps test runs away from your own profile.
             let data = match std::env::var_os("LETSDUBIT_DATA_DIR") {
