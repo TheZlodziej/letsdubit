@@ -30,17 +30,28 @@ export const hostError = (host: string): string | null =>
 
 /** "ws://192.168.1.20:6767", with or without ws://, as host and port; null without a port. */
 export function splitAddress(raw: string): { host: string; port: string } | null {
-  const m = /^(?:(?:ws|http)s?:\/\/)?(\[[^\]]+\]|[^:/\s]+):(\d+)(?:\/.*)?$/i.exec(raw.trim());
+  const m = /^(?:(?:ws|http)s?:\/\/)?(\[[^\]]+\]|[^:/\s[\]]+):(\d+)(?:\/.*)?$/i.exec(raw.trim());
   return m && { host: m[1], port: m[2] };
 }
 
 /** The server's web app (DUB-31), the address a local lobby shows: https://192.168.1.20:6767. */
 export const webAppUrl = (s: Pick<ServerStatus, "port" | "here">) => `https://${s.here || "127.0.0.1"}:${s.port}`;
 
-/** The app joins by the web app's address too (Jakub, 19 Dec 21:47): the same server over ws://. Anything else stays as typed. */
+/** The host in "192.168.1.20:", typed up to the port, with or without https://; null for anything else, "https:" too. */
+export function hostBeforePort(raw: string): string | null {
+  const host = /^(?:(?:ws|http)s?:\/\/)?(\[[^\]]+\]|[^:/\s[\]]+):$/i.exec(raw.trim())?.[1];
+  return host && !/^(ws|http)s?$/i.test(host) ? host : null;
+}
+
+/** The app joins by the web app's address too (Jakub, 19 Dec 21:47), and by the address as the lobby shows it, with
+ *  nothing in front (DUB-116): the same server over ws://. Anything else stays as typed. */
 export function joinUrl(raw: string): string {
-  const web = /^https?:/i.test(raw.trim()) ? splitAddress(raw) : null;
-  return web ? `ws://${web.host}:${web.port}` : raw.trim();
+  const typed = raw.trim();
+  if (/^wss?:\/\//i.test(typed)) return typed;
+  const at = splitAddress(typed);
+  if (at) return `ws://${at.host}:${at.port}`;
+  const host = /^(\[[^\]]+\]|[^:/\s[\]]+):?$/.exec(typed)?.[1];
+  return host ? `ws://${host}:${DEFAULT_PORT}` : typed;
 }
 
 /** Where a browser reaches a local server: wss:// for the server its https page came from, else ws://. */

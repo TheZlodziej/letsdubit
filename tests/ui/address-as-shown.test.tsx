@@ -80,6 +80,7 @@ describe("the website", () => {
     ["192.168.1.20:7001", "192.168.1.20", "7001"],
     ["https://192.168.1.20:7001", "192.168.1.20", "7001"],
     ["[fd00::20]:7001", "[fd00::20]", "7001"],
+    ["[fd00:20::1]:7001", "[fd00:20::1]", "7001"],
   ])("%s typed key by key fills the address and the port", async (typed, host, port) => {
     const f = await local();
     keys(typed);
