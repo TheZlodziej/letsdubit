@@ -95,7 +95,7 @@ describe("Line editor (DUB-8)", () => {
     expect(document.activeElement).toBe(field);
     fireEvent.change(field, { target: { value: "Vela" } });
     fireEvent.keyDown(field, { key: "Enter" });
-    expect(chars().map((c) => c.textContent)).toEqual(["1Vela"]);
+    expect(chars().map((c) => c.textContent)).toEqual(["1VelaNo lines"]);
     const label = () => document.querySelector('[data-lane="Vela"] .tl-label') as HTMLElement;
     expect(label().textContent).toBe("Vela");
     fireEvent.change(screen.getByLabelText("Colour of Vela"), { target: { value: "#e6579f" } });
