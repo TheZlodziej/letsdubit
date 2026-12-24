@@ -9,7 +9,8 @@ import { Glow } from "../../components/Glow";
 import { Status } from "../../components/Status";
 import { SavedTo, StatusBar, message } from "../../components/StatusBar";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
-import { PROJECT_FILE_EXTENSION, type ClipboardPort, type PickerPort, type Project, type ProjectsPort, type SpeechPort, type VoicesStep } from "../../ports";
+import type { Voicing } from "../../components/useVoicing";
+import { PROJECT_FILE_EXTENSION, type ClipboardPort, type PickerPort, type Project, type ProjectsPort, type SpeechPort } from "../../ports";
 import { stepName } from "../speech/steps";
 import { dateTime, fileName, length, size } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
@@ -58,9 +59,11 @@ interface ProjectActions {
   stop: (p: Project) => void;
   /** Export project (DUB-52), where the platform can write project files. */
   exportFile?: (p: Project) => void;
+  /** Regenerate (DUB-102), where the platform can. */
+  regenerate?: (p: Project, what: Regenerate) => void;
 }
+type Regenerate = "all" | "lines" | "voices";
 
-type Voicing = { percent: number; step: VoicesStep };
 /** Downloading, copying files or finding lines: it can't be edited, renamed or deleted yet, but it can be stopped (DUB-68). */
 const busy = (p: Project) => p.state === "downloading" || p.state === "copying" || p.state === "finding";
 
@@ -68,15 +71,23 @@ function menuItems(p: Project, a: ProjectActions, stopping = false, making = fal
   const ready = p.state === "ready";
   // Nor deleted while its voices are made (DUB-63).
   const copying = busy(p) || making;
+  // Only a project that can be played is hosted or exported (Jakub, 24 Dec: "They should be only allowed when the video is
+  // actually playable"). One with its voices out of date can still be edited.
+  const playable = ready && !making && !p.needsVoices;
   // Always Edit, Rename, then the rest, then Reveal in File Explorer (Jakub, 20 Dec 13:54), then Delete
   // alone after the divider (Jakub, 20 Dec 21:05).
   return [
-    ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p) }] : []),
+    ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p), disabled: making }] : []),
     { label: "Rename", icon: "rename", onSelect: () => a.rename(p), disabled: copying },
-    ...(ready ? [{ label: "Host party", icon: "users" as const, onSelect: () => a.host(p) }] : []),
+    ...(ready ? [{ label: "Host party", icon: "users" as const, onSelect: () => a.host(p), disabled: !playable }] : []),
+    ...(ready && a.regenerate ? [{ label: "Regenerate", icon: "retry" as const, disabled: making, items: [
+      { label: "All", icon: "retry" as const, onSelect: () => a.regenerate!(p, "all") },
+      { label: "Characters and lines", icon: "users" as const, onSelect: () => a.regenerate!(p, "lines") },
+      { label: "Voices", icon: "volume" as const, onSelect: () => a.regenerate!(p, "voices") },
+    ] }] : []),
     ...(p.state === "unfinished" ? [{ label: "Try again", icon: "retry" as const, onSelect: () => a.retry(p) }] : []),
     ...(busy(p) ? [{ label: stopping ? "Stopping…" : "Stop", icon: "stop" as const, onSelect: () => a.stop(p), disabled: stopping }] : []),
-    ...(ready && a.exportFile ? [{ label: "Export project", icon: "export" as const, onSelect: () => a.exportFile!(p) }] : []),
+    ...(ready && a.exportFile ? [{ label: "Export project", icon: "export" as const, onSelect: () => a.exportFile!(p), disabled: !playable }] : []),
     { label: "Reveal in File Explorer", icon: "folder", onSelect: () => a.reveal(p) },
     { label: "Delete", icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
   ];
@@ -92,7 +103,11 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Project | null>(null);
   const [renaming, setRenaming] = useState<Project | null>(null);
+  // Finding the lines again replaces them: asked first (DUB-102).
+  const [replacing, setReplacing] = useState<{ p: Project; all: boolean } | null>(null);
   const [menu, setMenu] = useState<{ p: Project; x: number; y: number } | null>(null);
+  // As it is now, not as it was when the menu opened.
+  const menuFor = menu && (rows?.find((r) => r.id === menu.p.id) ?? menu.p);
   const [nameWidth, setNameWidthNow] = useState(savedName);
   const setNameWidth = (w: number) => { setNameWidthNow(w); localStorage.setItem(NAME_WIDTH, String(w)); };
   const grid = cols(nameWidth);
@@ -165,7 +180,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   useEffect(() => (canImport && projects?.onOpened ? projects.onOpened((paths) => void opened.current(paths)) : undefined), [projects, canImport]);
   // Or dropped on the list (DUB-83), unless something runs or a dialog is open: New project takes the drop itself.
   const [over, setOver] = useState(false);
-  const canDrop = canImport && !working && !adding && !renaming && !removing && !asking.length;
+  const canDrop = canImport && !working && !adding && !renaming && !removing && !replacing && !asking.length;
   const dropped = useRef((_: string[]) => {});
   dropped.current = (paths) => {
     if (!canDrop || !paths.length) return;
@@ -186,6 +201,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
     stop: (p) => { setStopping((ids) => (ids.includes(p.id) ? ids : [...ids, p.id])); void run(() => projects!.stop(p.id)); },
     remove: setRemoving,
     exportFile,
+    regenerate: projects?.regenerateVoices && projects.regenerateLines ? (p, what) => (what === "voices" ? void makeVoices(p) : setReplacing({ p, all: what === "all" })) : undefined,
   };
   const remove = (p: Project) => run(async () => {
     setRemoving(null);
@@ -194,16 +210,25 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
     setStatus(`Deleted ${p.name}`);
   });
 
-  // The voices made again after a Save in the editor, or for a project opened without them, go on in the background:
-  // each row shows how far (Jakub, 21 Dec 03:40: "Add loading state in the projects list").
+  // The voices are made in the background, also when that began in the editor: each row shows how far (Jakub, 21 Dec
+  // 03:40: "Add loading state in the projects list").
   const [voicing, setVoicing] = useState<Record<string, Voicing>>({});
+  const voiced = (id: string) => setVoicing((v) => { const { [id]: _, ...rest } = v; return rest; });
+  const makeVoices = (p: Project) => run(async () => {
+    setVoicing((v) => ({ ...v, [p.id]: { percent: 0 } }));
+    try { await projects!.regenerateVoices!(p.id); } finally { voiced(p.id); }
+  });
   const ids = (rows ?? []).map((r) => r.id).join("\n");
   useEffect(() => {
-    const offs = ids.split("\n").filter(Boolean).flatMap((id) => [
+    let live = true;
+    const all = ids.split("\n").filter(Boolean);
+    const offs = all.flatMap((id) => [
       projects?.onVoicesProgress?.(id, (percent, step) => setVoicing((v) => ({ ...v, [id]: { percent, step } }))),
-      projects?.onOriginals?.(id, () => setVoicing((v) => { const { [id]: _, ...rest } = v; return rest; })),
+      projects?.onOriginals?.(id, () => voiced(id)),
     ]);
-    return () => offs.forEach((off) => off?.());
+    // Those made already when the list opens; news that came first is newer.
+    for (const id of all) projects?.voicing?.(id).then((now) => { if (live && now) setVoicing((v) => (v[id] ? v : { ...v, [id]: now })); }, () => undefined);
+    return () => { live = false; offs.forEach((off) => off?.()); };
   }, [projects, ids]);
 
   // Newest edited first, as the saved list comes back after a restart.
@@ -240,7 +265,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
       </div>
       <StatusBar messages={working ? [message("work", working)]
         : [saved !== null && message("ok", <SavedTo saved={saved} show={projects?.showFile && ((f) => projects.showFile!(f))} />), message(statusBad ? "err" : "ok", status)]} />
-      {menu && <Menu label={`${menu.p.name} actions`} at={menu} items={menuItems(menu.p, actions, stopping.includes(menu.p.id), menu.p.state === "ready" && !!voicing[menu.p.id])} onClose={() => setMenu(null)} />}
+      {menu && menuFor && <Menu label={`${menuFor.name} actions`} at={menu} items={menuItems(menuFor, actions, stopping.includes(menuFor.id), menuFor.state === "ready" && !!voicing[menuFor.id])} onClose={() => setMenu(null)} />}
       {adding && picker && projects && (
         <NewProjectDialog picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined}
           lookLink={projects ? (t) => projects.lookLink(t) : undefined} readClipboard={clipboard?.read ? () => clipboard.read!() : undefined}
@@ -255,6 +280,13 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
         <ConfirmDialog kind="ask" title={["", asking[0].name, " is already in Projects"]} yes="Import again" no="Cancel"
           onYes={() => answerAsking(true)} onNo={() => answerAsking(false)}>
           Importing it again adds another copy. The one in Projects stays as it is.
+        </ConfirmDialog>
+      )}
+      {replacing && (
+        <ConfirmDialog kind="warn" title={["Regenerate the lines of ", replacing.p.name, "?"]} yes={replacing.all ? "Regenerate all" : "Regenerate lines"} no="Cancel"
+          onYes={() => { const { p, all } = replacing; setReplacing(null); void run(() => projects!.regenerateLines!(p.id, all)); }} onNo={() => setReplacing(null)}>
+          The characters and lines are found again from the video. The ones it has now, with your changes to them, are lost.
+          {replacing.all ? " The voices are made after that." : " The voices then need regenerating too."}
         </ConfirmDialog>
       )}
       {removing && (
@@ -291,16 +323,17 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS, voicing = 
 }) {
   const making = p.state === "ready" && voicing !== null;
   const work = stopping ? "Stopping…" : p.state === "downloading" ? "Downloading from YouTube…" : p.state === "copying" ? "Copying files…" : p.state === "finding" ? stepName(p.step)
-    : making ? stepName(voicing.step) : null;
+    : making ? stepName(voicing.step ?? "takes") : null;
   const bad = p.state === "unreadable" ? { is: "failed" as const, text: "Can't read this video" }
     : p.state === "ready" && p.error ? { is: "failed" as const, text: p.error }
-    : p.state === "unfinished" ? { is: "unfinished" as const, text: p.error || undefined } : null;
+    : p.state === "unfinished" ? { is: "unfinished" as const, text: p.error || undefined }
+    : p.state === "ready" && p.needsVoices ? { is: "voices" as const } : null;
   const copying = busy(p) || making;
   const percent = making ? voicing.percent : p.percent ?? 0;
   return (
     <div className="tr" style={grid} data-project={p.id} data-open={p.state === "ready" || undefined}
       onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
-      onDoubleClick={(e) => { if (p.state === "ready" && !(e.target as HTMLElement).closest("button")) a.edit(p); }}>
+      onDoubleClick={(e) => { if (p.state === "ready" && !making && !(e.target as HTMLElement).closest("button")) a.edit(p); }}>
       <span className="cell-name">
         <Thumb p={p} projects={projects} />
         <span className="col">
@@ -317,7 +350,7 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS, voicing = 
       {/* While it's worked on, the progress takes the Edited column too, so the buttons keep their size (Jakub, 17 Dec 14:57). */}
       <span className="cell-act tight" style={{ gridColumn: copying ? "6 / 8" : undefined }}>
         {p.state === "ready" && (
-          <button type="button" className="tp" aria-label={`Edit ${p.name}`} title="Edit" onClick={() => a.edit(p)}><Icon name="edit" /></button>
+          <button type="button" className="tp" aria-label={`Edit ${p.name}`} title={making ? "Edit it once its voices are made" : "Edit"} disabled={making} onClick={() => a.edit(p)}><Icon name="edit" /></button>
         )}
         {copying && (
           <span className="cell-busy">

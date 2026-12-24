@@ -61,13 +61,15 @@ pub async fn project_export(state: State<'_, AppState>, id: String, path: String
         to.as_mut_os_string().push(format!(".{EXTENSION}"));
     }
     let store = state.store();
-    tauri::async_runtime::spawn_blocking(move || export_project(&store, &store, &id, &to).map(|_| to.display().to_string()))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| match e {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::export::playable(&store, &id)?;
+        export_project(&store, &store, &id, &to).map(|_| to.display().to_string()).map_err(|e| match e {
             ProjectFileError::Io(e) => format!("Can't export the project: {e}"),
             e => message(e),
         })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// An import: the new project, or the name of the one already in Projects (nothing imported).
@@ -92,8 +94,7 @@ pub async fn project_import(state: State<'_, AppState>, path: String, again: Opt
             Err(ProjectFileError::Io(e)) => return Err(format!("Can't import the project: {e}")),
             Err(e) => return Err(message(e)),
         };
-        let row = store.load_script(&p.id).map(|s| ProjectDto::new(&p, None).with_counts(&s)).unwrap_or_else(|_| ProjectDto::new(&p, None));
-        Ok(ImportDto { project: Some(row), already_there: None })
+        Ok(ImportDto { project: Some(crate::project_row(&store, &p)), already_there: None })
     })
     .await
     .map_err(|e| e.to_string())?

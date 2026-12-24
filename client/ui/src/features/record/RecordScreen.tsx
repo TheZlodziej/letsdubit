@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Character, Line, LineTake, MicDevice, MicPort, MicState, PreviousTake, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
 import { Icon } from "../../components/Icon";
-import { MakingVoices } from "../../components/MakingVoices";
 import { Slider } from "../../components/Slider";
 import { Status, type StatusName } from "../../components/Status";
 import { StatusBar, errors, message } from "../../components/StatusBar";
@@ -580,7 +579,6 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
 
   return (
     <div className="rec">
-      <MakingVoices projects={projects} id={project.id} />
       <div className="rec-body" style={tint}>
         <main className="rec-main">
           <div className="stage rec-stage">

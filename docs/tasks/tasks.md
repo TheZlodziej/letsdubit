@@ -112,5 +112,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-108 | The microphone test and Hear myself play on both speakers, also when the microphone comes in on one side | CI | fix/DUB-108-mic-test-both-speakers | [mic-both-speakers/](mic-both-speakers/) |
 | DUB-109 | Ticking Follow playhead scrolls the timeline to the playhead at once, without playing the video | CI | fix/DUB-109-follow-playhead-at-once | [follow-playhead-at-once/](follow-playhead-at-once/) |
 | DUB-110 | Projects don't keep files nothing uses: the sound without a character's voice, and old original takes | CI | fix/DUB-110-unused-sounds | [unused-sounds/](unused-sounds/) |
+| DUB-102 | Voices are made again only when you ask: projects that need it are marked and can't be used, and right-click has Regenerate for characters and lines, voices or all | CI | feat/DUB-102-regenerate | [regenerate/](regenerate/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

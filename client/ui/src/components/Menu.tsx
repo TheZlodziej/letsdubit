@@ -70,16 +70,16 @@ function Items({ items, onClose, back }: { items: MenuItem[]; onClose: () => voi
   return (
     <div ref={list} onKeyDown={move}>
       {items.map((it) => (
-        <div key={it.label} style={it.items ? { position: "relative" } : undefined} onPointerEnter={() => setOpen(it.items ? it.label : null)}>
+        <div key={it.label} style={it.items ? { position: "relative" } : undefined} onPointerEnter={() => setOpen(it.items && !it.disabled ? it.label : null)}>
           {it.danger && <div role="separator" className="menu-sep" />}
           <button type="button" role="menuitem" className={it.danger ? "mi danger" : "mi"} disabled={it.disabled}
-            aria-haspopup={it.items ? "menu" : undefined} aria-expanded={it.items ? open === it.label : undefined}
+            aria-haspopup={it.items ? "menu" : undefined} aria-expanded={it.items ? open === it.label && !it.disabled : undefined}
             onKeyDown={(e) => { if (it.items && e.key === "ArrowRight") { e.preventDefault(); setOpen(it.label); } }}
             onClick={() => { if (it.items) return setOpen(it.label); onClose(); it.onSelect?.(); }}>
             {it.swatch ? <span aria-hidden="true" className="menu-swatch" data-none={it.swatch === "transparent" || undefined} style={{ background: it.swatch }} /> : <Icon name={it.icon} />}<span className="cut">{it.label}</span>
             {it.items && <span className="mi-more"><Icon name="forward" size={14} /></span>}
           </button>
-          {it.items && open === it.label && (
+          {it.items && !it.disabled && open === it.label && (
             <Sub label={it.label} items={it.items} onClose={onClose} back={() => setOpen(null)} />
           )}
         </div>

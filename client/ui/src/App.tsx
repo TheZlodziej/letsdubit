@@ -139,9 +139,12 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // The editor is a view of its own, so Back closes it (Jakub, 17 Dec 02:02: its footer back went).
   const edited = useRef(new Map<string, Project>());
   if (editing) edited.current.set(editing.id, editing);
+  // Every project's latest row: one whose lines are being found again isn't opened (Jakub, 24 Dec).
+  const known = useRef(new Map<string, Project>());
   const nav = useBackNav<string>(editing ? `edit:${editing.id}` : place, (v) => {
     const p = v.startsWith("edit:") ? edited.current.get(v.slice(5)) : undefined;
-    if (p) { leftRecord.current = false; setPlace("projects"); setEditing(p); } else if (!v.startsWith("edit:")) goRef.current(v as Place);
+    if (p && (known.current.get(p.id)?.state ?? "ready") !== "ready") { leftRecord.current = false; setEditing(null); setPlace("projects"); }
+    else if (p) { leftRecord.current = false; setPlace("projects"); setEditing(p); } else if (!v.startsWith("edit:")) goRef.current(v as Place);
   });
   const onDirty = useCallback((d: boolean) => setUnsaved(d), []);
   const [sidebarOpen, setSidebarOpen] = useState(startsOpen);
@@ -178,11 +181,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   useEffect(() => {
     const port = platform.projects;
     if (!port) return;
-    const known = new Map<string, Project>();
-    port.list().then((all) => all.forEach((p) => { if (!known.has(p.id)) known.set(p.id, p); }), () => {});
+    port.list().then((all) => all.forEach((p) => { if (!known.current.has(p.id)) known.current.set(p.id, p); }), () => {});
     return port.subscribe((p) => {
-      const note = projectNote(known.get(p.id), p);
-      known.set(p.id, p);
+      const note = projectNote(known.current.get(p.id), p);
+      known.current.set(p.id, p);
       if (!note) return;
       const { place: now, editing: open } = at.current;
       notify(note.kind === "ok" ? { ...note, action: { label: "Edit", run: () => openEditor.current(p) } } : { ...note, to: "projects" }, now === "projects" && (!open || open === p.id));
@@ -424,7 +426,13 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const go = (p: Place, done = false) => {
     if (leftRecord.current) { leftRecord.current = false; return goNow(p); }
     if (endsIt(p) && !done) return setLeavingRecord(p);
-    return (place === "settings" || editing) && unsaved && (p !== place || editing) ? setLeavingTo(p) : goNow(p);
+    if ((place === "settings" || editing) && unsaved && (p !== place || editing)) return setLeavingTo(p);
+    goNow(p);
+  };
+  /** Leaves once nothing more is asked: through history when Back or Forward was pressed. */
+  const leaveTo = (p: Place) => {
+    setUnsaved(false);
+    if (byBack.current) { const dir = byBack.current; byBack.current = null; leftRecord.current = true; if (dir === "back") nav.back(); else nav.forward(); } else goNow(p);
   };
   const leaveRecord = () => {
     const p = leavingRecord!;
@@ -432,7 +440,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     // Leaving the game before its end cancels it: its takes go and everyone goes back to the lobby (DUB-62).
     if (recordEnds === "host") void platform.host?.cancelGame?.();
     if (recordEnds === "player") { void platform.player?.leave(); setDubbing(null); } else endGame();
-    if (byBack.current) { const dir = byBack.current; byBack.current = null; leftRecord.current = true; if (dir === "back") nav.back(); else nav.forward(); } else goNow(p);
+    leaveTo(p);
   };
   // Back and Forward ask first where leaving does (Record, unsaved changes), then move in history.
   // Record has nothing to show once its recording is over: Forward skips it, and history landing there goes to Host a party.
@@ -459,7 +467,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   openEditor.current = (p) => {
     if (endsIt("projects") || ((place === "settings" || editing) && unsaved)) return go("projects");
     setPlace("projects");
-    setEditing(p);
+    // The notification can be older than what happens to the project now.
+    if ((known.current.get(p.id)?.state ?? "ready") === "ready") setEditing(p);
   };
   // Back to lobby on Result ends the game, unless it is still being recorded (DUB-79).
   const toLobby = () => {
@@ -513,10 +522,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       {leavingTo && (
         <LeaveDialog onStay={() => { byBack.current = null; setLeavingTo(null); }}
           onLeave={() => {
-            const p = leavingTo; setLeavingTo(null); setUnsaved(false);
-            if (p === "quit") platform.window?.close();
-            else if (byBack.current) { const dir = byBack.current; byBack.current = null; leftRecord.current = true; if (dir === "back") nav.back(); else nav.forward(); }
-            else goNow(p);
+            const p = leavingTo; setLeavingTo(null);
+            if (p === "quit") { setUnsaved(false); platform.window?.close(); }
+            else leaveTo(p);
           }} />
       )}
     </Shell>

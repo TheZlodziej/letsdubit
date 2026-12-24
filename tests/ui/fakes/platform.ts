@@ -232,23 +232,45 @@ export class FakeProjects implements ProjectsPort {
   loud = new Uint8Array(0);
   async waveform() { return this.loud; }
   scripts: Record<string, Script> = {};
+  /** A Save that changes when or by whom a line is said puts the voices out of date, as on the desktop. Off, so tests
+   *  about other things aren't asked about the voices. */
+  staleOnSave = false;
   /** Saved scripts, in order. */
   saved: Script[] = [];
   failSave: string | null = null;
-  /** makeVoices() calls, in order; `making` holds the one that runs. */
+  /** Whether the row says its voices are out of date (DUB-102). `voicesAsked` counts the times the editor asked. */
+  voicesAsked = 0;
+  async needsVoices(id: string) { this.voicesAsked++; return !!this.rows.find((r) => r.id === id)?.needsVoices; }
+  /** regenerateVoices() calls, in order; `making` ends the one that runs. */
   madeVoices: string[] = [];
-  /** Set before opening: the project has no voices. */
-  voiceless = false;
-  making: { progress: (p: number, step?: VoicesStep) => void; done: () => void } | null = null;
-  makeVoices(id: string, progress: (p: number, step?: VoicesStep) => void) {
+  making: { done: () => void; fail: (e: string) => void } | null = null;
+  /** How far the voices being made are, by project. */
+  voicingNow: Record<string, { percent: number; step?: VoicesStep }> = {};
+  async voicing(id: string) { return this.voicingNow[id] ?? null; }
+  regenerateVoices(id: string) {
     this.madeVoices.push(id);
-    if (!this.voiceless) return Promise.resolve();
-    return new Promise<void>((done) => { this.making = { progress, done }; });
+    this.voicingNow[id] = { percent: 0 };
+    return new Promise<void>((done, fail) => {
+      this.making = {
+        done: () => { this.making = null; delete this.voicingNow[id]; this.update(id, { needsVoices: false }); this.remake(id); done(); },
+        fail: (e) => { this.making = null; delete this.voicingNow[id]; this.remake(id); fail(e); },
+      };
+    });
+  }
+  /** regenerateLines() calls, in order. */
+  foundAgain: { id: string; voices: boolean }[] = [];
+  failFindAgain: string | null = null;
+  async regenerateLines(id: string, voices: boolean) {
+    if (this.failFindAgain) throw this.failFindAgain;
+    this.foundAgain.push({ id, voices });
+    this.update(id, { state: "finding", step: "sound", percent: 0 });
   }
   async script(id: string) { return structuredClone(this.scripts[id] ?? { characters: [], lines: [] }); }
   async saveScript(id: string, s: Script) {
     if (this.failSave) throw this.failSave;
     const out = structuredClone({ ...s, lines: [...s.lines].sort((a, b) => a.startMs - b.startMs) });
+    const spoken = (x?: Script) => JSON.stringify((x?.lines ?? []).map((l) => [l.id, l.startMs, l.endMs, l.character]));
+    if (this.staleOnSave && spoken(out) !== spoken(this.scripts[id])) this.rows = this.rows.map((r) => (r.id === id ? { ...r, needsVoices: true } : r));
     this.scripts[id] = out;
     this.saved.push(out);
     this.update(id, { characters: out.characters.length, lines: out.lines.length, editedMs: Date.now() });
