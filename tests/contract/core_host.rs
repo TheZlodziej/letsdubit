@@ -325,6 +325,54 @@ fn someone_who_leaves_frees_their_parts_but_a_dropout_keeps_them() {
     assert_eq!(last_roles(&codec, &e)[1].played_by.as_deref(), Some("Sam"));
 }
 
+// DUB-118 (24 Dec tests): the last party's players stayed in the cast, so its clips never went and Start stayed grey.
+#[test]
+fn a_new_party_keeps_the_project_but_not_who_played_whom() {
+    let mut last = party(&TableCodec::default());
+    last.set_project("Space Pirates".into());
+    last.assign(&named("c1"), Part::Player("Ola".into()));
+    last.assign(&named("c2"), Part::Host);
+    assert!(last.view().cast.iter().any(|c| c.part == Part::Player("Ola".into())));
+    last.leave();
+    let next = session("ws://r").following(&last);
+    assert_eq!(next.project(), "Space Pirates");
+    assert_eq!(next.lines(), last.lines());
+    assert_eq!(next.view().cast.len(), 3);
+    assert!(next.view().cast.iter().all(|c| c.part == Part::Original));
+}
+
+// DUB-118 (24 Dec tests): the desktop app makes no clip twice in one round, so a round of the last party must not come again.
+#[test]
+fn a_friends_clips_are_wanted_anew_in_the_next_party() {
+    let codec = TableCodec::default();
+    let mut last = party(&codec);
+    last.assign(&named("c1"), Part::Player("Ola".into()));
+    let before = last.wanted();
+    assert!(!before.is_empty());
+    last.leave();
+    let mut next = session("ws://r").following(&last);
+    next.host();
+    next.connected();
+    next.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
+    next.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+    next.assign(&named("c1"), Part::Player("Ola".into()));
+    let after = next.wanted();
+    assert_eq!(after.iter().map(|w| w.line.id).collect::<Vec<_>>(), before.iter().map(|w| w.line.id).collect::<Vec<_>>());
+    assert!(after.iter().all(|w| !before.contains(w)));
+}
+
+#[test]
+fn a_party_that_reconnects_keeps_its_parts() {
+    let mut s = open_session();
+    s.set_cast(chars());
+    s.assign(&named("c1"), Part::Player("Ola".into()));
+    s.connection_lost();
+    s.retry_due();
+    s.connected();
+    s.frame(RelayFrame::HostResumed { code: CODE.into(), players: vec![PlayerInfo { peer: 1, name: "Ola".into(), device: Device::Browser, connected: true }] });
+    assert_eq!(s.view().cast[0].part, Part::Player("Ola".into()));
+}
+
 #[test]
 fn a_part_for_an_unknown_character_is_ignored() {
     let mut s = open_session();

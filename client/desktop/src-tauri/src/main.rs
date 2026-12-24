@@ -10,6 +10,8 @@ mod dto;
 mod export;
 mod local_server;
 mod project_files;
+#[cfg(target_os = "macos")]
+mod quit;
 mod updates;
 
 use dto::{id_from, DraftDto, ProfileDto, ProjectDto, ScriptDto};
@@ -232,17 +234,10 @@ fn host_start(state: State<AppState>, relay: String) -> Result<(), String> {
     let (roots, party, game) = (state.projects_root.clone(), state.party_project.clone(), state.game.clone());
     let root_now = state.projects_root.lock().unwrap().clone();
     state.host.act(move |s| {
-        let mut fresh = HostSession::new(p.install_id, relay, p.name, JsonCodec).with_web_url(p.web_url);
-        // The cast picked before hosting carries over (DUB-9).
-        fresh.set_lines(s.lines().to_vec());
-        fresh.set_project(s.project().to_string());
+        let mut fresh = HostSession::new(p.install_id, relay, p.name, JsonCodec).with_web_url(p.web_url).following(s);
         fresh.set_takes(Box::new(PartyTakes { root: roots, project: party.clone(), game: game.clone() }));
         if let Some(p) = party.lock().unwrap().as_deref() {
             fresh.set_kept(kept_lines(&ProjectFolder::new(root_now.clone()), &game, p));
-        }
-        fresh.set_cast(s.view().cast.into_iter().map(|c| c.character).collect());
-        for c in s.view().cast {
-            fresh.assign(&c.character.id, c.part);
         }
         let fx = fresh.host();
         // Only start over when no party is running; host() is a no-op otherwise.
@@ -1468,7 +1463,10 @@ fn main() {
     if let Err(e) = letsdubit_ffmpeg::end_with_app() {
         eprintln!("can't tie FFmpeg to the app: {e}");
     }
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(quit::menu).on_menu_event(quit::on_menu);
+    let app = builder
         .setup(|app| {
             // LETSDUBIT_DATA_DIR keeps test runs away from your own profile.
             let data = match std::env::var_os("LETSDUBIT_DATA_DIR") {

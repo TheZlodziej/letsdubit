@@ -6,6 +6,7 @@ import { CastTakes } from "../../components/CastTakes";
 import { SavedDialog } from "../../components/SavedDialog";
 import { useEffect, useState } from "react";
 import type { PlayerPort, PlayerView, ResultFiles, Saved } from "../../ports";
+import { isLive } from "../player/usePlayer";
 import { size } from "../export/ExportScreen";
 
 interface Props {
@@ -53,7 +54,8 @@ export function ResultScreen({ view, player, onLobby }: Props) {
   };
 
   // The party's project, when the host lets players save it (DUB-55): Download asks for it, and it's saved once it's in.
-  const offer = view.projectFile ?? null;
+  // Once the party ended the host can't send it any more (DUB-115).
+  const offer = view.projectFile && (view.projectFile.saved || isLive(view.status)) ? view.projectFile : null;
   const [asked, setAsked] = useState(false);
   useEffect(() => { if (!offer) setAsked(false); }, [offer]);
   useEffect(() => {

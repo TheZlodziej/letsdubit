@@ -16,6 +16,9 @@ export function useTellLobby(port: PlayerPort | undefined, here: boolean | null)
   useEffect(() => { if (here !== null) port?.setInLobby?.(here); }, [port, here]);
 }
 
+/** Still in the party: not removed, and it hasn't ended. */
+export const isLive = (s: string) => s === "joined" || s === "reconnecting";
+
 /** Whether the player belongs on P2 (in the lobby) rather than P1. */
 export function inLobby(v: PlayerView): boolean {
   return v.status === "joined" || v.status === "reconnecting" || v.status === "ended";
