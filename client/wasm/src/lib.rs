@@ -73,17 +73,6 @@ impl PlayerClient {
         effects(self.0.want_project())
     }
 
-    /// The browser was handed the zip, or the project file (DUB-89).
-    #[wasm_bindgen(js_name = resultDownloaded)]
-    pub fn result_downloaded(&mut self) -> String {
-        effects(self.0.result_downloaded())
-    }
-
-    #[wasm_bindgen(js_name = projectDownloaded)]
-    pub fn project_downloaded(&mut self) -> String {
-        effects(self.0.project_downloaded())
-    }
-
     /// Its subtitles: `kind` is "srt" or "vtt"; "name" is the zip's file name.
     #[wasm_bindgen(js_name = resultText)]
     pub fn result_text(&self, kind: &str) -> String {

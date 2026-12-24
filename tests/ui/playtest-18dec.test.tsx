@@ -162,10 +162,15 @@ describe("9 and 10. Export settings", () => {
     expect(files.style.minHeight).toBe("");
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     // The panel scrolls only when even the minimums below don't fit (a very short window): Files and Cast take the room.
-    expect(css).toMatch(/\.export-side>\.part-files\{flex:1 1 0;min-height:104px\}/);
+    expect(css).toMatch(/\.export-side>\.part-files\{flex:1 1 0;min-height:136px\}/);
     expect(css).toMatch(/\.export-side>\*\{flex:none\}/);
     // Jakub, 21 Dec 00:56: "They should have minimum height also cast can also have scrollbar".
     expect(css).toMatch(/\.cast\{[^}]*max-height:150px;overflow-y:auto/);
+    // Jakub, 24 Dec: "cannot see files when exporintg (cannot scroll there neither)": Cast gives way to Files, and in a
+    // window too short for both the panel scrolls (DUB-120).
+    expect(css).toMatch(/\.export-side>\.part-cast\{flex:0 1 auto;min-height:82px\}/);
+    expect(css).toMatch(/\.cast\{[^}]*min-height:0/);
+    expect(css).toMatch(/\.panes>\.export-side\{overflow-y:auto\}/);
     expect(css).toMatch(/\.part-files>pre\{flex:1;min-height:0;[^}]*overflow:auto/);
   });
 

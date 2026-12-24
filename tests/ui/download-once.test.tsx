@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
 import { wasmPlayer, type MakeCore } from "../../client/ui/src/adapters/wasm";
-import { PLAYER_IDLE } from "../../client/ui/src/features/player";
+import { ResultScreen } from "../../client/ui/src/features/result/ResultScreen";
+import { PLAYER_IDLE, usePlayer } from "../../client/ui/src/features/player";
 import { desktopPlayer, playDesktop } from "./fakes/platform";
 import { hostParty, openPlay } from "./fakes/play";
 
@@ -88,26 +89,39 @@ describe("A player downloads once", () => {
     expect(((await screen.findByRole("button", { name: `Download ${ZIP}` })) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("a browser tells the session once it was handed the file, and not when there is none", async () => {
+  // Changed by Jakub, 24 Dec: "allow redownloading the project if user canceled acceptance of downloading files". A
+  // browser doesn't tell the page that, so there Download stays on (DUB-120).
+  it("in a browser both can be downloaded again, straight away", async () => {
     URL.createObjectURL = () => "blob:x";
     URL.revokeObjectURL = () => {};
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    const told: string[] = [];
+    const files: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { files.push(this.download); });
     let file = new Uint8Array([1]);
+    let wants = 0;
+    // As the session was told before DUB-120: then Download went off.
+    let told = false;
+    const tell = () => { told = true; return "[]"; };
     const core = {
-      join: () => "[]", resultText: () => ZIP, resultZip: () => file, projectFile: () => file, free: () => {},
-      view: () => JSON.stringify({ ...PLAYER_IDLE, projectFile: PROJECT }),
-      resultDownloaded: () => { told.push("zip"); return "[]"; }, projectDownloaded: () => { told.push("project"); return "[]"; },
+      join: () => "[]", setInLobby: () => "[]", clips: () => "[]", resultText: () => ZIP, resultZip: () => file, resultVideo: () => new Uint8Array(), projectFile: () => file, free: () => {},
+      wantProject: () => { wants++; return "[]"; }, resultDownloaded: tell, projectDownloaded: tell,
+      view: () => JSON.stringify({ ...PLAYER_IDLE, status: "joined", code: "KXR-428", name: "Ola", me: 1, result: { got: 3, of: 3 }, downloaded: told, projectFile: { ...PROJECT, downloaded: told } }),
     };
     const player = wasmPlayer((() => core) as unknown as MakeCore, "ws://r");
     await player.join("KXR-428", "Ola");
-    await player.saveResult!();
-    await player.saveProject!();
-    expect(told).toEqual(["zip", "project"]);
+    const Page = () => <ResultScreen view={usePlayer(player)} player={player} onLobby={() => {}} />;
+    render(<Page />);
+    for (const name of [ZIP, PROJECT.name]) {
+      for (const _ of [1, 2]) {
+        await waitFor(() => expect(button(`Download ${name}`).disabled).toBe(false));
+        await act(async () => { fireEvent.click(button(`Download ${name}`)); });
+      }
+    }
+    expect(files).toEqual([ZIP, ZIP, PROJECT.name, PROJECT.name]);
+    expect(wants, "the host isn't asked again for what is here").toBe(0);
+    expect(screen.queryByText(/Saved to/), "it may not have been").toBeNull();
     file = new Uint8Array();
     await expect(player.saveProject!()).rejects.toThrow("Nothing to save");
     await expect(player.saveResult!()).rejects.toThrow("Nothing to save");
-    expect(told).toEqual(["zip", "project"]);
   });
 });
 

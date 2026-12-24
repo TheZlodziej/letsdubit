@@ -15,13 +15,24 @@ interface Props {
   onLobby: () => void;
 }
 
-/** Download works once (Jakub, 22 Dec): then it's off and says Downloaded, until the host makes a new one (DUB-89). */
-function DownloadButton({ name, done, disabled, text = "Download", onClick }: { name: string; done: boolean; disabled: boolean; text?: string; onClick: () => void }) {
+/** Download works once in the app (Jakub, 22 Dec): then it's off and says Downloaded, until the host makes a new one
+ *  (DUB-89). In a browser it stays on: the player may have refused or cancelled the download (DUB-120). */
+function Download({ title, note, text = "Download", done = false, disabled = false, off = false, onClick }: {
+  title: string; note: string; text?: string; done?: boolean; disabled?: boolean;
+  /** Nothing to download yet, or not allowed. */
+  off?: boolean;
+  onClick?: () => void;
+}) {
   return (
-    <button type="button" className="btn" aria-label={`${done ? "Downloaded" : "Download"} ${name}`} disabled={done || disabled} onClick={onClick}>
-      <Icon name={done ? "check" : "download"} />{done ? "Downloaded" : text}</button>
+    <div className={off ? "result-dl off" : "result-dl"}>
+      <span className="col"><span className="b cut" title={title}>{title}</span><span className="lbl mono">{note}</span></span>
+      <button type="button" className="btn" aria-label={`${done ? "Downloaded" : "Download"} ${title}`} disabled={off || done || disabled} onClick={onClick}>
+        <Icon name={done ? "check" : "download"} />{done ? "Downloaded" : text}</button>
+    </div>
   );
 }
+
+const percent = ({ got, of }: { got: number; of: number }) => `Getting ${of ? Math.floor((got * 100) / of) : 0}%`;
 
 export function ResultScreen({ view, player, onLobby }: Props) {
   const got = view.result;
@@ -83,28 +94,20 @@ export function ResultScreen({ view, player, onLobby }: Props) {
         <aside className="card export-side" aria-label="Download">
           <section className="part">
           <h2 className="h2">Download</h2>
-          {/* The host's whole export, zipped (Jakub, 17 Dec 22:14), with a real button (21:26). */}
-          {files && (
-            <div className="result-dl">
-              <span className="col"><span className="b cut" title={files.zip.name}>{files.zip.name}</span>
-                <span className="lbl mono">ZIP, {size(files.zip.size)}</span></span>
-              <DownloadButton name={files.zip.name} done={whole && !!view.downloaded} disabled={!player.saveResult || !whole || saving} onClick={() => void save(() => player.saveResult!())} />
-            </div>
-          )}
-          {offer && player.wantProject && player.saveProject && (
-            <div className="result-dl">
-              <span className="col"><span className="b cut" title={offer.name}>{offer.name}</span>
-                <span className="lbl mono">Project file, {size(offer.size)}</span></span>
-              <DownloadButton name={offer.name} done={!!offer.downloaded} disabled={!!getting || saving} onClick={getProject}
-                text={getting ? `Getting ${getting.of ? Math.floor((getting.got * 100) / getting.of) : 0}%` : undefined} />
-            </div>
-          )}
+          {/* The host's whole export, zipped (Jakub, 17 Dec 22:14), with a real button (21:26). Both rows are there from the
+              start, off until there is something to download (Jakub, 24 Dec, DUB-120). */}
+          {files
+            ? <Download title={files.zip.name} note={`ZIP, ${size(files.zip.size)}`} done={whole && !!view.downloaded} disabled={!player.saveResult || !whole || saving} onClick={() => void save(() => player.saveResult!())} />
+            : <Download title="Dubbed video" note={got ? "On its way" : "Waiting for the host"} off text={got ? percent(got) : undefined} />}
+          {player.wantProject && player.saveProject && (offer
+            ? <Download title={offer.name} note={`Project file, ${size(offer.size)}`} done={!!offer.downloaded} disabled={!!getting || saving} onClick={getProject} text={getting ? percent(getting) : undefined} />
+            : <Download title="Project" note={isLive(view.status) ? "Not allowed by the host" : "The party ended"} off />)}
           </section>
           <CastTakes roles={view.roles ?? []} />
         </aside>
       </div>
       <StatusBar messages={error ? errors(error) : [
-        saved ? message("ok", <SavedTo saved={saved.path} show={player.showFile && ((p) => player.showFile!(p))} />) : whole && message("ok", "Finished"),
+        saved?.tab ? message("ok", <SavedTo saved={saved.path} show={player.showFile && ((p) => player.showFile!(p))} />) : whole && message("ok", "Finished"),
       ]}>
         <button type="button" className="btn" onClick={onLobby}><Icon name="back" />Back to lobby</button>
       </StatusBar>
