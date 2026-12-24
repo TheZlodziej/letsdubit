@@ -209,6 +209,8 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   const keepRef = useRef(keepInView);
   keepRef.current = keepInView;
   useEffect(() => keepRef.current(), [zoom]);
+  // Ticking Follow playhead goes to it at once, also with the video paused (DUB-109).
+  useEffect(() => { if (follow) keepRef.current(); }, [follow]);
   useEffect(() => playhead.subscribe(() => keepRef.current()), [playhead]);
 
   // The picked line's track stays in view too (Jakub, 19 Dec), clear of the ruler, which stays on top.
