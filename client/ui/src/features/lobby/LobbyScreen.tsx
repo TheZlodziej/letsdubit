@@ -236,7 +236,7 @@ export function LobbyScreen(props: Props) {
             <h2 className="h2 grow">Cast</h2>
             <label htmlFor="proj">Project</label>
             {ready && ready.length > 0
-              ? <Select id="proj" style={{ width: 320 }} value={picked?.id ?? ""} placeholder="Pick a project" onChange={(v) => onProject?.(v)}
+              ? <Select id="proj" style={{ width: 320 }} disabled={view.recording /* the game is everyone's (DUB-121) */} value={picked?.id ?? ""} placeholder="Pick a project" onChange={(v) => onProject?.(v)}
                   options={ready.map((p) => ({ value: p.id, label: p.needsVoices ? `${p.name} (voices out of date)` : p.name, disabled: p.needsVoices }))} />
               : <Select id="proj" style={{ width: 320 }} value="" placeholder="No projects yet" options={[]} onChange={() => {}} disabled />}
           </div>

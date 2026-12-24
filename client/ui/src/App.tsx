@@ -434,7 +434,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     case "server":
       content = platform.server && serverStatus?.running
         ? <main className="main"><LocalServerScreen server={platform.server} clipboard={platform.clipboard} status={serverStatus}
-            refresh={refreshServer} onStop={() => (localOpen ? endParty() : platform.server!.stop().then(refreshServer))} /></main>
+            refresh={refreshServer} losesTakes={localOpen && partyResult && takesLost}
+            onStop={() => { if (!localOpen) return platform.server!.stop().then(refreshServer); if (partyResult) endGame(); return endParty(); }} /></main>
         : null;
       break;
     case "settings": content = <main className="main"><SettingsView profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onMic={setAudioShown} onDirty={onDirty} projects={platform.projects} videos={platform.videos} picker={platform.picker} clipboard={platform.clipboard} speech={platform.speech} onSetup={() => setSetup(true)} onLook={showLook} /></main>; break;
@@ -442,7 +443,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} clipboard={platform.clipboard} sound={platform.sound} speech={platform.speech} onDirty={onDirty} />
       : <main className="main"><ProjectsView projects={platform.projects} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}
           onEdit={setEditing}
-          onHost={(p) => { if (live) return; setPartyProject(p.id); setPlace("lobby"); }} /></main>;
+          // Not while a game is recorded: it's everyone's (DUB-121).
+          onHost={(p) => { if (live) return; if (!partyRecording) setPartyProject(p.id); setPlace("lobby"); }} /></main>;
   }
 
   const goNow = (p: Place) => {

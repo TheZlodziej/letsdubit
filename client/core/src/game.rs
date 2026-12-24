@@ -85,6 +85,13 @@ pub enum GameMessage {
     /// Player to host, once recording ended: every take they kept is on its way before this, so it's in when this is
     /// (DUB-119).
     TakesSent,
+    /// Host to players: which game this is. Told when it starts, to whoever joins, and when the host is back after a
+    /// lost connection: takes of this game the host doesn't have yet can go now, those of another one never (DUB-121).
+    Game { number: u32 },
+    /// Host to player: all of this take came, so it needn't be sent again (DUB-121).
+    TakeIn { file_id: u64 },
+    /// Player to host: they have all of the result just announced, so the host stops sending it (DUB-121).
+    HaveResult,
     /// Host to one player: the host's whole export follows as a zip in pieces
     /// with this file id, named `name`; the subtitles come along to watch it
     /// with (DUB-14, Jakub 17 Dec 22:14).

@@ -7,7 +7,7 @@ use letsdubit_protocol::{display_code, normalize_code, ClientFrame, Device, Erro
 use crate::game::{GameMessage, LineInfo, NameError, Person, Role};
 use crate::ports::{ClipStore, ResultBundle, ResultStore};
 use letsdubit_protocol::chunk::Assembler;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use crate::ports::Codec;
 use crate::session::{backoff, Effect, Session};
 
@@ -104,6 +104,15 @@ fn mark(bytes: &[u8]) -> u64 {
     std::hash::Hasher::finish(&h)
 }
 
+/// A kept take the host doesn't have yet (DUB-121).
+struct Unsent {
+    line: Id,
+    start_ms: u64,
+    wav: Vec<u8>,
+    tries: u32,
+    normalize: bool,
+}
+
 pub struct PlayerSession<C: Codec + Clone> {
     relay_url: String,
     code: Option<String>,
@@ -134,6 +143,16 @@ pub struct PlayerSession<C: Codec + Clone> {
     recording: bool,
     cancelled: bool,
     next_file: u64,
+    /// The game the host is in; an older host doesn't say (DUB-121).
+    game: Option<u32>,
+    /// Kept takes of this game until the host has them, oldest first. They go one at a time.
+    unsent: VecDeque<Unsent>,
+    /// The file id the first of them is on its way under.
+    sending: Option<u64>,
+    /// The host is there and said which game it is, so takes can go.
+    host_ready: bool,
+    /// Recording ended: TakesSent follows the last take.
+    last_takes: bool,
     project: String,
     rename_error: Option<NameError>,
     /// The project file offered, and the file id it's coming under once asked for (DUB-55).
@@ -168,6 +187,11 @@ impl<C: Codec + Clone> PlayerSession<C> {
             recording: false,
             cancelled: false,
             next_file: 1,
+            game: None,
+            unsent: VecDeque::new(),
+            sending: None,
+            host_ready: false,
+            last_takes: false,
             project: String::new(),
             rename_error: None,
             offer: None,
@@ -181,8 +205,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             return vec![];
         }
         o.getting = Some((0, 0));
-        let payload = Payload::Message(self.codec.encode(&GameMessage::WantProject)).encode();
-        vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload })]
+        vec![self.say(&GameMessage::WantProject)]
     }
 
     /// The player saved the dubbed video: only a new export can be saved again (DUB-89).
@@ -216,18 +239,65 @@ impl<C: Codec + Clone> PlayerSession<C> {
         }
     }
 
-    /// Sends a kept take to the host: the announcement, then the pieces (DUB-12). `normalize`: Normalize loudness
-    /// (DUB-64).
+    /// Sends a kept take to the host (DUB-12), now or once both are connected, until the host has it (DUB-121).
+    /// `normalize`: Normalize loudness (DUB-64).
     pub fn send_take(&mut self, line: Id, start_ms: u64, wav: Vec<u8>, tries: u32, normalize: bool) -> Vec<Effect> {
-        if self.status != PlayerStatus::Joined {
-            return vec![];
+        let take = Unsent { line, start_ms, wav, tries, normalize };
+        match self.status {
+            // An older host never says a take is in, so it's sent once.
+            PlayerStatus::Joined if self.game.is_none() => self.take_to_host(&take).1,
+            PlayerStatus::Joined | PlayerStatus::Reconnecting if self.game.is_some() => {
+                // Kept again before it went: only the newest goes. One on its way stays first.
+                let on_its_way = usize::from(self.sending.is_some());
+                let mut n = 0;
+                self.unsent.retain(|t| {
+                    n += 1;
+                    n <= on_its_way || t.line != line
+                });
+                self.unsent.push_back(take);
+                self.next_take()
+            }
+            _ => vec![],
         }
+    }
+
+    /// The take's announcement and pieces, under a new file id.
+    fn take_to_host(&mut self, t: &Unsent) -> (u64, Vec<Effect>) {
         let file_id = self.next_file;
         self.next_file += 1;
-        let msg = GameMessage::Take { line, start_ms, file_id, tries, normalize };
-        let mut fx = vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Message(self.codec.encode(&msg)).encode() })];
-        fx.extend(letsdubit_protocol::chunk::split(file_id, wav).into_iter().map(|c| Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Chunk(c).encode() })));
+        let mut fx = vec![self.say(&GameMessage::Take { line: t.line, start_ms: t.start_ms, file_id, tries: t.tries, normalize: t.normalize })];
+        fx.extend(letsdubit_protocol::chunk::split(file_id, t.wav.clone()).into_iter().map(|c| Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Chunk(c).encode() })));
+        (file_id, fx)
+    }
+
+    /// The next take that waits, once the one before is in.
+    fn next_take(&mut self) -> Vec<Effect> {
+        if !self.host_ready || self.sending.is_some() {
+            return vec![];
+        }
+        let Some(take) = self.unsent.pop_front() else {
+            return if std::mem::take(&mut self.last_takes) { vec![self.say(&GameMessage::TakesSent)] } else { vec![] };
+        };
+        let (file_id, fx) = self.take_to_host(&take);
+        self.unsent.push_front(take);
+        self.sending = Some(file_id);
         fx
+    }
+
+    /// The host may be gone: a take on its way goes again once the host says which game it is.
+    fn wait_for_host(&mut self) {
+        self.host_ready = false;
+        self.sending = None;
+    }
+
+    fn forget_takes(&mut self) {
+        self.unsent.clear();
+        self.sending = None;
+        self.last_takes = false;
+    }
+
+    fn say(&self, msg: &GameMessage) -> Effect {
+        Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Message(self.codec.encode(msg)).encode() })
     }
 
     /// Where clips from the host are kept (DUB-10); without it they are dropped.
@@ -343,6 +413,8 @@ impl<C: Codec + Clone> PlayerSession<C> {
                 self.roles.clear();
                 self.project.clear();
                 self.rename_error = None;
+                self.game = None;
+                self.forget_takes();
                 self.attempt = 0;
                 if self.code.is_none() {
                     self.status = PlayerStatus::Refused(JoinError::NoSuchLobby);
@@ -380,13 +452,12 @@ impl<C: Codec + Clone> PlayerSession<C> {
     }
 
     fn status_to_host(&self) -> Vec<Effect> {
-        let msg = GameMessage::PlayerStatus { in_lobby: self.in_lobby };
-        let payload = Payload::Message(self.codec.encode(&msg)).encode();
-        vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload })]
+        vec![self.say(&GameMessage::PlayerStatus { in_lobby: self.in_lobby })]
     }
 
     fn end(&mut self, why: EndReason) -> Vec<Effect> {
         self.status = PlayerStatus::Ended(why);
+        self.forget_takes();
         self.me = None;
         vec![Effect::Disconnect]
     }
@@ -420,6 +491,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                 self.status = PlayerStatus::Joined;
                 self.me = Some(peer);
                 self.attempt = 0;
+                self.wait_for_host();
                 self.status_after_join()
             }
             (PlayerStatus::Connecting, RelayFrame::Error(code)) => self.refused(code),
@@ -447,10 +519,12 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
             }
             (_, RelayFrame::HostAway) => {
                 self.host_away = true;
+                self.wait_for_host();
                 vec![]
             }
             (PlayerStatus::Joined, RelayFrame::HostBack) => {
                 self.host_away = false;
+                self.wait_for_host();
                 self.status_after_join()
             }
             (PlayerStatus::Joined | PlayerStatus::Reconnecting, RelayFrame::LobbyClosed) => self.end(EndReason::LobbyClosed),
@@ -472,12 +546,30 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             self.cancelled = cancelled;
                             // The host waits for the takes sent before this (DUB-119).
                             if std::mem::replace(&mut self.recording, recording) && !recording {
-                                let sent = Payload::Message(self.codec.encode(&GameMessage::TakesSent)).encode();
-                                return vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload: sent })];
+                                if self.unsent.is_empty() {
+                                    return vec![self.say(&GameMessage::TakesSent)];
+                                }
+                                self.last_takes = true;
                             }
+                        }
+                        Some(GameMessage::Game { number }) => {
+                            if self.game.replace(number) != Some(number) {
+                                self.forget_takes();
+                            }
+                            self.host_ready = true;
+                            return self.next_take();
+                        }
+                        Some(GameMessage::TakeIn { file_id }) if self.sending == Some(file_id) => {
+                            self.unsent.pop_front();
+                            self.sending = None;
+                            return self.next_take();
                         }
                         Some(GameMessage::Clip { line, character, lead_ms, file_id }) => {
                             self.incoming.insert(file_id, Incoming::Clip { line, character, lead_ms, pieces: None });
+                        }
+                        // Sent again after a lost connection, but all of it is here (DUB-121).
+                        Some(GameMessage::Result { file_id, .. }) if self.whole.is_some() && self.result.is_some_and(|r| r.0 == file_id) => {
+                            return vec![self.say(&GameMessage::HaveResult)];
                         }
                         Some(GameMessage::Result { file_id, pieces, name, srt, vtt }) => {
                             // A newer result replaces one still on its way.
@@ -490,9 +582,15 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                         }
                         Some(GameMessage::ProjectOffered { name, size }) => {
                             // Told again after a lost connection: a project saved already stays saved (DUB-89).
-                            if !self.offer.as_ref().is_some_and(|(o, _)| o.downloaded && o.name == name && o.size == size) {
+                            let same = self.offer.as_ref().filter(|(o, _)| o.name == name && o.size == size);
+                            if !same.is_some_and(|(o, _)| o.downloaded) {
+                                // It was on its way when the host's connection dropped (DUB-121).
+                                let getting = same.is_some_and(|(o, _)| o.getting.is_some());
                                 self.drop_offer();
                                 self.offer = Some((ProjectOffer { name, size, getting: None, saved: false, downloaded: false }, None));
+                                if getting {
+                                    return self.want_project();
+                                }
                             }
                         }
                         Some(GameMessage::ProjectWithdrawn) => self.drop_offer(),
@@ -512,8 +610,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                     Ok(Payload::Chunk(c)) => {
                         self.piece(c);
                         // Each piece is answered, so the host sends the next (Jakub, 17 Dec 23:54).
-                        let got = Payload::Message(self.codec.encode(&GameMessage::Got)).encode();
-                        return vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload: got })];
+                        return vec![self.say(&GameMessage::Got)];
                     }
                     Err(_) => {}
                 }
@@ -531,6 +628,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
             }
             PlayerStatus::Joined | PlayerStatus::Reconnecting => {
                 self.status = PlayerStatus::Reconnecting;
+                self.wait_for_host();
                 // The host stops sending the project file: Download asks again (DUB-55).
                 if let Some((o, f)) = self.offer.as_mut() {
                     o.getting = None;
@@ -557,6 +655,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
         match self.status {
             PlayerStatus::Connecting | PlayerStatus::Joined | PlayerStatus::Reconnecting => {
                 self.status = PlayerStatus::Idle;
+                self.forget_takes();
                 self.me = None;
                 vec![Effect::Send(ClientFrame::Leave), Effect::Disconnect]
             }

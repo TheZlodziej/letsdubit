@@ -84,6 +84,11 @@ enum MessageJson {
     WantProject,
     /// DUB-119.
     TakesSent,
+    /// DUB-121.
+    Game { number: u32 },
+    #[serde(rename_all = "camelCase")]
+    TakeIn { file_id: u64 },
+    HaveResult,
     #[serde(rename_all = "camelCase")]
     ProjectFile { file_id: u64, pieces: u32 },
 }
@@ -168,6 +173,9 @@ impl Codec for JsonCodec {
             GameMessage::ProjectWithdrawn => MessageJson::ProjectWithdrawn,
             GameMessage::WantProject => MessageJson::WantProject,
             GameMessage::TakesSent => MessageJson::TakesSent,
+            GameMessage::Game { number } => MessageJson::Game { number: *number },
+            GameMessage::TakeIn { file_id } => MessageJson::TakeIn { file_id: *file_id },
+            GameMessage::HaveResult => MessageJson::HaveResult,
             GameMessage::ProjectFile { file_id, pieces } => MessageJson::ProjectFile { file_id: *file_id, pieces: *pieces },
         };
         serde_json::to_vec(&json).expect("game messages always serialize")
@@ -193,6 +201,9 @@ impl Codec for JsonCodec {
             MessageJson::ProjectWithdrawn => GameMessage::ProjectWithdrawn,
             MessageJson::WantProject => GameMessage::WantProject,
             MessageJson::TakesSent => GameMessage::TakesSent,
+            MessageJson::Game { number } => GameMessage::Game { number },
+            MessageJson::TakeIn { file_id } => GameMessage::TakeIn { file_id },
+            MessageJson::HaveResult => GameMessage::HaveResult,
             MessageJson::ProjectFile { file_id, pieces } => GameMessage::ProjectFile { file_id, pieces },
         })
     }
@@ -282,6 +293,9 @@ mod tests {
             (GameMessage::ProjectWithdrawn, r#"{"type":"project_withdrawn"}"#),
             (GameMessage::WantProject, r#"{"type":"want_project"}"#),
             (GameMessage::TakesSent, r#"{"type":"takes_sent"}"#),
+            (GameMessage::Game { number: 2 }, r#"{"type":"game","number":2}"#),
+            (GameMessage::TakeIn { file_id: 4 }, r#"{"type":"take_in","fileId":4}"#),
+            (GameMessage::HaveResult, r#"{"type":"have_result"}"#),
             (GameMessage::ProjectFile { file_id: 4, pieces: 12 }, r#"{"type":"project_file","fileId":4,"pieces":12}"#),
         ];
         for (m, json) in cases {
