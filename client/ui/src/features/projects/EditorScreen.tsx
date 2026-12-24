@@ -86,7 +86,12 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   const [stale, setStale] = useState(false);
   const [askVoices, setAskVoices] = useState(false);
   const [voicing, regenerate] = useVoicing(projects, project.id);
-  const needsVoices = stale && !voicing;
+  // Not asked while they're made already, nor before that's known.
+  const needsVoices = stale && voicing === null;
+  const making = !!voicing;
+  useEffect(() => { if (making) setAskVoices(false); }, [making]);
+  const makingNow = useRef(making);
+  makingNow.current = making;
   const checkVoices = useCallback(async () => {
     const needs = await (projects.needsVoices?.(project.id) ?? false);
     setStale(needs);
@@ -157,7 +162,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     projects.waveform(project.id).then((w) => live && setWave(w), () => undefined);
     projects.originals?.(project.id).then((v) => live && setVoices(v), () => undefined);
     // When it's opened, and after a cut.
-    checkVoices().then((needs) => { if (live && needs) setAskVoices(true); }, () => undefined);
+    checkVoices().then((needs) => { if (live && needs && !makingNow.current) setAskVoices(true); }, () => undefined);
     return () => { live = false; };
   }, [projects, project.id, loads, checkVoices]);
   // The takes were made again: show and play the new ones (DUB-57).
@@ -608,8 +613,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   return (
     <main className="main editor" data-covered>
       {/* The voices are made only once every model is here: without them it quietly did nothing (DUB-67). */}
+      <MakingVoices voicing={voicing} />
       <ModelsNeeded speech={speech}>
-        <MakingVoices voicing={voicing} />
         {askVoices && needsVoices && <AskVoices no="Not now" onYes={makeVoices} onNo={() => setAskVoices(false)} />}
       </ModelsNeeded>
       {/* Saved sizes give way in a small window, so the video and the lines list keep room (DUB-18). */}

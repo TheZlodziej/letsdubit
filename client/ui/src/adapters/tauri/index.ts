@@ -151,6 +151,7 @@ const projects: ProjectsPort = {
   script: (id) => invoke("project_script", { id }),
   saveScript: (id, script) => invoke("project_script_save", { id, script }),
   needsVoices: (id) => invoke("project_needs_voices", { id }),
+  voicing: (id) => invoke("project_voicing", { id }),
   regenerateVoices: (id) => invoke("project_regenerate_voices", { id }),
   regenerateLines: (id, voices) => invoke("project_regenerate_lines", { id, voices }),
   subscribe(listener) {

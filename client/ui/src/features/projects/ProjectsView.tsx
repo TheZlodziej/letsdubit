@@ -215,11 +215,15 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
   });
   const ids = (rows ?? []).map((r) => r.id).join("\n");
   useEffect(() => {
-    const offs = ids.split("\n").filter(Boolean).flatMap((id) => [
+    let live = true;
+    const all = ids.split("\n").filter(Boolean);
+    const offs = all.flatMap((id) => [
       projects?.onVoicesProgress?.(id, (percent, step) => setVoicing((v) => ({ ...v, [id]: { percent, step } }))),
       projects?.onOriginals?.(id, () => voiced(id)),
     ]);
-    return () => offs.forEach((off) => off?.());
+    // Those made already when the list opens; news that came first is newer.
+    for (const id of all) projects?.voicing?.(id).then((now) => { if (live && now) setVoicing((v) => (v[id] ? v : { ...v, [id]: now })); }, () => undefined);
+    return () => { live = false; offs.forEach((off) => off?.()); };
   }, [projects, ids]);
 
   // Newest edited first, as the saved list comes back after a restart.

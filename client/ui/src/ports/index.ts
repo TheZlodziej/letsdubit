@@ -398,6 +398,8 @@ export interface ProjectsPort {
   onVoicesProgress?(id: string, listener: (percent: number, step: VoicesStep) => void): () => void;
   /** Whether the project's voices don't match its saved lines (DUB-102). */
   needsVoices?(id: string): Promise<boolean>;
+  /** How far making the project's voices is right now, for a screen opened meanwhile; null when nothing makes them. */
+  voicing?(id: string): Promise<{ percent: number; step?: VoicesStep } | null>;
   /** Makes the project's voices: what's out of date, or all of them again when nothing is. Resolves once they're made,
    *  rejects with a message to show. `onVoicesProgress` says how far it is. */
   regenerateVoices?(id: string): Promise<void>;

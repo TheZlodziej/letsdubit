@@ -168,16 +168,36 @@ fn voice_folders(plan: &Plan, split: bool) -> Vec<String> {
 
 /// One at a time: making the original takes and anything that reads or drops them.
 static VOICES: Mutex<()> = Mutex::new(());
-/// The projects whose voices `regenerate_voices` makes, or is about to.
-static MAKING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// A project whose voices `regenerate_voices` makes, or is about to, and how far it is.
+struct Making {
+    id: String,
+    percent: u8,
+    /// `None` until it has begun.
+    step: Option<&'static str>,
+}
+static MAKING: Mutex<Vec<Making>> = Mutex::new(Vec::new());
 
-fn making() -> std::sync::MutexGuard<'static, Vec<String>> {
+fn making() -> std::sync::MutexGuard<'static, Vec<Making>> {
     MAKING.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Whether the project's voices are being made again right now.
 pub fn is_making(id: &str) -> bool {
-    making().iter().any(|m| m == id)
+    making().iter().any(|m| m.id == id)
+}
+
+/// How far making a project's voices is, for a screen opened meanwhile.
+#[derive(Serialize)]
+pub struct VoicingDto {
+    percent: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    step: Option<&'static str>,
+}
+
+/// How far the project's voices are; `None` when nothing makes them.
+#[tauri::command]
+pub fn project_voicing(id: String) -> Option<VoicingDto> {
+    making().iter().find(|m| m.id == id).map(|m| VoicingDto { percent: m.percent, step: m.step })
 }
 
 /// Held while the project's split sound and original takes are made, read or dropped.
@@ -223,13 +243,13 @@ pub fn regenerate_voices(app: &AppHandle, store: &ProjectFolder, models: &Path, 
     }
     {
         let mut making = making();
-        if making.iter().any(|m| m == id) {
+        if making.iter().any(|m| m.id == id) {
             return Err("The voices are already being made".into());
         }
-        making.push(id.into());
+        making.push(Making { id: id.into(), percent: 0, step: None });
     }
     let done = remake(app, store, models, id);
-    making().retain(|m| m != id);
+    making().retain(|m| m.id != id);
     if let Ok(Some(p)) = store.get(id) {
         let _ = app.emit("project", crate::project_row(store, &p));
     }
@@ -251,6 +271,9 @@ fn remake(app: &AppHandle, store: &ProjectFolder, models: &Path, id: &str) -> st
             original::Stage::Takes => 80 + n / 5,
         };
         if new((stage, percent)) {
+            if let Some(m) = making().iter_mut().find(|m| m.id == id) {
+                (m.percent, m.step) = (percent, Some(step_of(stage)));
+            }
             let _ = app.emit("voices-progress", (id, step_of(stage), percent));
         }
     })

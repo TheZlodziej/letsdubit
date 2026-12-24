@@ -20,6 +20,7 @@ Nothing makes voices again by itself any more. Only a new project still gets the
   - *Voices*: makes what's missing. If they're up to date, makes them all again from the video.
   - All, and Characters and lines, ask first, as they replace the lines and your changes to them. Stopped or failed, the project stays as it was.
 - **Lines editor**: a popup, "Regenerate the voices?", when a project with voices out of date is opened, after a Save that changed them, and when you leave the editor. Leaving with Regenerate voices goes on in the background, and the list shows how far it is. Quitting the app doesn't ask.
+- **Opened while the voices are being made** (Jakub, 24 Dec): the editor shows the progress bar at once and nothing can be edited until they're done. It doesn't ask. The list shows how far they are at once too.
 - **Lines editor, bottom bar**: Regenerate voices, only while they're out of date. It's off while there are changes to save.
 
 ## Rules

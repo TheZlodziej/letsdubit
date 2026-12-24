@@ -9,8 +9,8 @@ import type { Voicing } from "./useVoicing";
  * 01:05). Nothing under it takes clicks or keys (Jakub, 20 Dec 17:49). It covers only its nearest positioned parent: the
  * sidebar and title bar still work and keys typed there aren't taken, while the work goes on in the background (DUB-63).
  */
-export function MakingVoices({ voicing }: { voicing: Voicing | null }) {
-  const covered = voicing !== null;
+export function MakingVoices({ voicing }: { voicing: Voicing | null | undefined }) {
+  const covered = !!voicing;
   useEffect(() => {
     if (!covered) return;
     const key = (e: KeyboardEvent) => {

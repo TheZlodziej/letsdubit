@@ -244,12 +244,16 @@ export class FakeProjects implements ProjectsPort {
   /** regenerateVoices() calls, in order; `making` ends the one that runs. */
   madeVoices: string[] = [];
   making: { done: () => void; fail: (e: string) => void } | null = null;
+  /** How far the voices being made are, by project. */
+  voicingNow: Record<string, { percent: number; step?: VoicesStep }> = {};
+  async voicing(id: string) { return this.voicingNow[id] ?? null; }
   regenerateVoices(id: string) {
     this.madeVoices.push(id);
+    this.voicingNow[id] = { percent: 0 };
     return new Promise<void>((done, fail) => {
       this.making = {
-        done: () => { this.making = null; this.update(id, { needsVoices: false }); this.remake(id); done(); },
-        fail: (e) => { this.making = null; this.remake(id); fail(e); },
+        done: () => { this.making = null; delete this.voicingNow[id]; this.update(id, { needsVoices: false }); this.remake(id); done(); },
+        fail: (e) => { this.making = null; delete this.voicingNow[id]; this.remake(id); fail(e); },
       };
     });
   }

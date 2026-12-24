@@ -133,6 +133,34 @@ describe("Opening and leaving a project with voices out of date asks too", () =>
     expect(within(r).queryByText("Voices out of date: regenerate them")).toBeNull();
   });
 
+  // Jakub, 24 Dec: "when the voices are regenerating and you start editing a project it first asks you to renegerate the
+  // voices. That should not be the case. [...] when you enter it should immediately show the progress bar."
+  it("opened while they're being made: the progress bar at once, no question then or after, and the lines can't be edited", async () => {
+    const d = start({ needsVoices: true });
+    await regenerate("Voices");
+    d.projects.voicingNow.p = { percent: 35, step: "split" };
+    press("Edit Pilot", await row());
+    // No more news has come since it was opened.
+    const box = await screen.findByRole("alertdialog", { name: "Making the voices" });
+    expect(within(box).getByText("35%")).toBeTruthy();
+    expect(box.parentElement!.className).toBe("ed-busy");
+    // The models check has answered by now, and the question still doesn't come.
+    await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
+    expect(ask()).toBeNull();
+    expect(screen.queryByRole("button", { name: "Regenerate voices" })).toBeNull();
+    await act(async () => d.projects.making!.done());
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(ask()).toBeNull();
+  });
+
+  it("the list opened while they're being made shows how far at once", async () => {
+    const d = desktop();
+    d.projects.rows = [{ id: "p", name: "Pilot", lengthMs: 33_000, editedMs: Date.now(), state: "ready", percent: null, needsVoices: true }];
+    d.projects.voicingNow.p = { percent: 60, step: "split" };
+    render(<App platform={d.platform} />);
+    expect(await within(await row()).findByText("60%")).toBeTruthy();
+  });
+
   it("Back in the title bar asks too, and unsaved changes are asked about first", async () => {
     await editor({ needsVoices: true });
     press("Not now", ask()!);
