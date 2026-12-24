@@ -97,6 +97,21 @@ fn bundled(name: &str) -> Option<PathBuf> {
     (cfg!(debug_assertions) && dev.exists()).then_some(dev)
 }
 
+/// The ONNX Runtime with Core ML in the Mac app, which splits voices from music on the GPU (DUB-111); without it that
+/// runs on the processor. Only for Apple Silicon: nobody has tried it on an Intel Mac.
+fn gpu_runtime() -> Option<PathBuf> {
+    if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        return None;
+    }
+    const FILE: &str = "libonnxruntime.dylib";
+    let shipped = std::env::current_exe().ok()?.parent()?.join("../Frameworks").join(FILE);
+    if shipped.exists() {
+        return Some(shipped);
+    }
+    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries").join(FILE);
+    (cfg!(debug_assertions) && dev.exists()).then_some(dev)
+}
+
 /// FFmpeg: LETSDUBIT_FFMPEG_DIR, else the copy shipped with the app, else PATH.
 fn ffmpeg_dir() -> Option<PathBuf> {
     match std::env::var_os("LETSDUBIT_FFMPEG_DIR") {

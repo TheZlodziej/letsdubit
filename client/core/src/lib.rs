@@ -8,6 +8,7 @@ mod fir;
 pub mod game;
 pub mod host;
 pub mod id;
+pub mod kept;
 pub mod level;
 pub mod original;
 pub mod player;

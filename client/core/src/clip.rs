@@ -78,39 +78,44 @@ pub fn playback_ms(parts: &[Span]) -> u64 {
 /// parts that were cut out, or left shorter than `LINE_MIN_MS`, are removed. A line
 /// that crosses a join of the old parts keeps going while that join is still there.
 pub fn move_lines(script: &Script, old: &[Span], new: &[Span]) -> Script {
-    let mut lines = vec![];
-    for l in &script.lines {
-        // The line's pieces in the whole video (one for each old part it plays in).
-        let mut at = 0;
-        let mut stretches: Vec<Span> = vec![];
-        for &(a, b) in old {
-            let len = b - a;
-            let (s, e) = (l.start_ms.max(at), l.end_ms.min(at + len));
-            if s < e {
-                let (sa, sb) = (a + (s - at), a + (e - at));
-                // Each piece where it plays now, in order.
-                let mut pt = 0;
-                for &(na, nb) in new {
-                    let (x, y) = (sa.max(na), sb.min(nb));
-                    if x < y {
-                        let piece = (pt + (x - na), pt + (y - na));
-                        match stretches.last_mut() {
-                            Some(last) if last.1 == piece.0 => last.1 = piece.1,
-                            _ => stretches.push(piece),
-                        }
-                    }
-                    pt += nb - na;
-                }
-            }
-            at += len;
-        }
-        if let Some(&(start, end)) = joined(stretches).first()
-            && end >= start + LINE_MIN_MS
-        {
-            lines.push(crate::script::Line { start_ms: start, end_ms: end, ..l.clone() });
-        }
-    }
+    let lines = script
+        .lines
+        .iter()
+        .filter_map(|l| {
+            let (start_ms, end_ms) = moved((l.start_ms, l.end_ms), old, new).filter(|(start, end)| *end >= start + LINE_MIN_MS)?;
+            Some(crate::script::Line { start_ms, end_ms, ..l.clone() })
+        })
+        .collect();
     Script { characters: script.characters.clone(), lines }
+}
+
+/// Where a span of the `old` playback is in the `new` one: the first stretch of it that still plays without a break.
+pub fn moved((from, to): Span, old: &[Span], new: &[Span]) -> Option<Span> {
+    // Its pieces in the whole video (one for each old part it plays in).
+    let mut at = 0;
+    let mut stretches: Vec<Span> = vec![];
+    for &(a, b) in old {
+        let len = b - a;
+        let (s, e) = (from.max(at), to.min(at + len));
+        if s < e {
+            let (sa, sb) = (a + (s - at), a + (e - at));
+            // Each piece where it plays now, in order.
+            let mut pt = 0;
+            for &(na, nb) in new {
+                let (x, y) = (sa.max(na), sb.min(nb));
+                if x < y {
+                    let piece = (pt + (x - na), pt + (y - na));
+                    match stretches.last_mut() {
+                        Some(last) if last.1 == piece.0 => last.1 = piece.1,
+                        _ => stretches.push(piece),
+                    }
+                }
+                pt += nb - na;
+            }
+        }
+        at += len;
+    }
+    joined(stretches).first().copied()
 }
 
 #[cfg(test)]

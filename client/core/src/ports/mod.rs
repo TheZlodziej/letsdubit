@@ -214,8 +214,17 @@ pub trait Speakers {
 pub trait Separator {
     /// Splits a WAV into the voices and everything else, calling `progress` with 0 to 100.
     fn voices(&self, sound: &Path, voices: &Path, background: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()>;
-    /// Splits a 16 kHz mono WAV of two people talking at once into one WAV each.
-    fn speakers(&self, wav: &Path, a: &Path, b: &Path) -> io::Result<()>;
+    /// Splits each 16 kHz mono WAV of two people talking at once into one WAV each, written whole or not at all,
+    /// calling `progress` with 0 to 100. All of them in one call, so that several can be worked on at once (DUB-111).
+    fn speakers(&self, overlaps: &[TwoVoices], progress: &mut dyn FnMut(u8)) -> io::Result<()>;
+}
+
+/// A sound of two people talking at once, and where each one's voice goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TwoVoices {
+    pub both: PathBuf,
+    pub a: PathBuf,
+    pub b: PathBuf,
 }
 
 /// Fetches files from the internet.

@@ -1,55 +1,15 @@
-//! Sound taken apart (DUB-56): the voices from everything else with sherpa-onnx's source separation (UVR MDX-Net),
-//! and two people talking at once into one voice each with MossFormer2 on the ONNX Runtime sherpa-onnx links.
+//! Sound taken apart (DUB-56): the voices from everything else with UVR MDX-Net, and two people talking at once into
+//! one voice each with MossFormer2, both on ONNX Runtime. The first runs on the GPU on a Mac (DUB-111); the second is
+//! 6 times slower there than on the processor (Jakub's M2 Pro, 24 Dec), so it stays off it.
 
-use crate::ort::Session;
-use letsdubit_core::ports::Separator;
+use crate::music;
+use crate::ort::{On, Session};
+use letsdubit_core::ports::{Separator, TwoVoices};
 use letsdubit_core::wav::{encode_mono16, read_mono16, read_pcm16, write_pcm16};
-use std::cell::OnceCell;
-use std::ffi::{c_char, c_void, CString};
 use std::io;
 use std::path::{Path, PathBuf};
-
-// sherpa-onnx's C functions for source separation: in the library the crate links, not in the crate (2.0.4).
-#[repr(C)]
-struct SpleeterConfig {
-    vocals: *const c_char,
-    accompaniment: *const c_char,
-}
-#[repr(C)]
-struct UvrConfig {
-    model: *const c_char,
-}
-#[repr(C)]
-struct ModelConfig {
-    spleeter: SpleeterConfig,
-    uvr: UvrConfig,
-    num_threads: i32,
-    debug: i32,
-    provider: *const c_char,
-}
-#[repr(C)]
-struct Config {
-    model: ModelConfig,
-}
-#[repr(C)]
-struct Stem {
-    samples: *mut *mut f32,
-    num_channels: i32,
-    n: i32,
-}
-#[repr(C)]
-struct Output {
-    stems: *const Stem,
-    num_stems: i32,
-    sample_rate: i32,
-}
-type Callback = unsafe extern "C" fn(i32, i32, *mut c_void) -> i32;
-unsafe extern "C" {
-    fn SherpaOnnxCreateOfflineSourceSeparation(config: *const Config) -> *const c_void;
-    fn SherpaOnnxDestroyOfflineSourceSeparation(ss: *const c_void);
-    fn SherpaOnnxOfflineSourceSeparationProcessWithCallback(ss: *const c_void, samples: *const *const f32, channels: i32, n: i32, rate: i32, callback: Callback, arg: *mut c_void) -> *const Output;
-    fn SherpaOnnxDestroySourceSeparationOutput(output: *const Output);
-}
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc;
 
 /// The two-speaker model hears this much at once: 2 s at 16 kHz, the window its authors decode with.
 const WINDOW: usize = 32_000;
@@ -57,43 +17,118 @@ const WINDOW: usize = 32_000;
 const STRIDE: usize = 24_000;
 const RATE: u32 = 16_000;
 
+/// How many windows are split at once, each by a model of its own with its share of the threads. One model with every
+/// thread took 5.6 s a window on an M2 Pro, two with half of the fast cores each 3.4 s, four 3.9 s (24 Dec). Each
+/// needs 1.6 GB.
+const AT_ONCE: usize = 2;
+
 pub struct Separation {
     uvr: PathBuf,
     speakers: PathBuf,
-    /// The two-speaker model (232 MB), loaded for the first overlap and kept for the rest.
-    loaded: OnceCell<Session>,
+    /// The ONNX Runtime with Core ML that ships with the Mac app.
+    gpu: Option<PathBuf>,
 }
 
 impl Separation {
-    /// `uvr` is a UVR MDX-Net model; `speakers` is `mossformer2_ss_16k.onnx` (tools/export-mossformer2.py).
-    pub fn new(uvr: impl Into<PathBuf>, speakers: impl Into<PathBuf>) -> Self {
-        Self { uvr: uvr.into(), speakers: speakers.into(), loaded: OnceCell::new() }
+    /// `uvr` is a UVR MDX-Net model; `speakers` is `mossformer2_ss_16k.onnx` (tools/export-mossformer2.py); `gpu` is
+    /// an ONNX Runtime library with Core ML, for the Mac's GPU.
+    pub fn new(uvr: impl Into<PathBuf>, speakers: impl Into<PathBuf>, gpu: Option<PathBuf>) -> Self {
+        Self { uvr: uvr.into(), speakers: speakers.into(), gpu }
+    }
+
+    fn music_model(&self, on: On) -> io::Result<Session> {
+        Session::load(&self.uvr, "input", "output", Some(c"batch_size"), on)
     }
 }
 
+/// The processor's cores, on a Mac only the fast ones: with the slow ones too, every step waits for them.
 fn threads() -> usize {
-    std::thread::available_parallelism().map_or(2, |n| n.get())
+    fast_cores().unwrap_or_else(|| std::thread::available_parallelism().map_or(2, |n| n.get()))
 }
 
-unsafe extern "C" fn report(done: i32, total: i32, arg: *mut c_void) -> i32 {
-    // SAFETY: `arg` is the `&mut &mut dyn FnMut(u8)` that `voices` passes, alive for the whole call.
-    let progress = unsafe { &mut *arg.cast::<&mut dyn FnMut(u8)>() };
-    progress((done.max(0) as i64 * 99 / total.max(1) as i64) as u8);
-    0
+#[cfg(target_os = "macos")]
+fn fast_cores() -> Option<usize> {
+    use std::ffi::{c_char, c_int, c_void};
+    unsafe extern "C" {
+        fn sysctlbyname(name: *const c_char, old: *mut c_void, old_len: *mut usize, new: *mut c_void, new_len: usize) -> c_int;
+    }
+    let (mut n, mut len): (i32, usize) = (0, size_of::<i32>());
+    // SAFETY: the value is an int and `len` says so. Intel Macs don't have it and answer an error.
+    let answer = unsafe { sysctlbyname(c"hw.perflevel0.logicalcpu".as_ptr(), (&mut n as *mut i32).cast(), &mut len, std::ptr::null_mut(), 0) };
+    (answer == 0 && n > 0).then_some(n as usize)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn fast_cores() -> Option<usize> {
+    None
+}
+
+/// `mix` with silence after it, so that whole windows cover it.
+fn padded(mix: &[f32]) -> Vec<f32> {
+    let steps = mix.len().saturating_sub(WINDOW).div_ceil(STRIDE);
+    let mut out = mix.to_vec();
+    out.resize(WINDOW + steps * STRIDE, 0.0);
+    out
+}
+
+/// Runs `split` on every window of every mix, `at_once` windows at a time, each worker with a splitter `make` gives it,
+/// and hands each mix's answers to `done` as soon as it has them all.
+fn split_all<S: FnMut(&mut [f32]) -> io::Result<Vec<f32>>>(
+    mixes: &[Vec<f32>],
+    at_once: usize,
+    make: impl Fn() -> io::Result<S> + Sync,
+    mut done: impl FnMut(usize, Vec<Vec<f32>>) -> io::Result<()>,
+    progress: &mut dyn FnMut(u8),
+) -> io::Result<()> {
+    let windows: Vec<(usize, usize)> = mixes.iter().enumerate().flat_map(|(m, mix)| (0..=(mix.len() - WINDOW) / STRIDE).map(move |step| (m, step))).collect();
+    let mut answers: Vec<Vec<Option<Vec<f32>>>> = mixes.iter().map(|mix| vec![None; (mix.len() - WINDOW) / STRIDE + 1]).collect();
+    let (next, stop) = (AtomicUsize::new(0), AtomicBool::new(false));
+    std::thread::scope(|scope| {
+        let (send, receive) = mpsc::channel();
+        for _ in 0..at_once.min(windows.len()) {
+            let (send, windows, next, stop, make) = (send.clone(), &windows, &next, &stop, &make);
+            scope.spawn(move || {
+                let mut split = match make() {
+                    Ok(s) => s,
+                    Err(e) => return drop(send.send(Err(e))),
+                };
+                while !stop.load(Ordering::Relaxed)
+                    && let Some(&(m, step)) = windows.get(next.fetch_add(1, Ordering::Relaxed))
+                {
+                    let at = step * STRIDE;
+                    let answer = split(&mut mixes[m][at..at + WINDOW].to_vec()).map(|a| (m, step, a));
+                    if send.send(answer).is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+        drop(send);
+        let mut had = 0;
+        let mut take = |(m, step, answer): (usize, usize, Vec<f32>)| {
+            answers[m][step] = Some(answer);
+            had += 1;
+            if answers[m].iter().all(Option::is_some) {
+                done(m, std::mem::take(&mut answers[m]).into_iter().flatten().collect())?;
+            }
+            progress((had * 100 / windows.len()) as u8);
+            Ok(())
+        };
+        let result = receive.iter().try_for_each(|answer| answer.and_then(&mut take));
+        // After a failure the others end after the window they're at.
+        stop.store(true, Ordering::Relaxed);
+        result
+    })
 }
 
 /// The two speakers of each window joined: every window's order is matched to the one before by the half second
 /// they share, and each window is scaled so that its two voices add up to what went in.
-fn join(mix: &[f32], mut window: impl FnMut(&mut [f32]) -> io::Result<Vec<f32>>) -> io::Result<[Vec<f32>; 2]> {
-    let steps = mix.len().saturating_sub(WINDOW).div_ceil(STRIDE);
-    let mut padded = mix.to_vec();
-    padded.resize(WINDOW + steps * STRIDE, 0.0);
+fn join(padded: &[f32], windows: &[Vec<f32>]) -> io::Result<[Vec<f32>; 2]> {
     let mut out = [vec![0.0; padded.len()], vec![0.0; padded.len()]];
     let shared = WINDOW - STRIDE;
     let mut before: Option<[Vec<f32>; 2]> = None;
-    for step in 0..=steps {
+    for (step, both) in windows.iter().enumerate() {
         let at = step * STRIDE;
-        let both = window(&mut padded[at..at + WINDOW])?;
         if both.len() != 2 * WINDOW {
             return Err(io::Error::other("the two-speaker model answered with another length"));
         }
@@ -115,75 +150,71 @@ fn join(mix: &[f32], mut window: impl FnMut(&mut [f32]) -> io::Result<Vec<f32>>)
         out[1][at + skip..at + WINDOW].copy_from_slice(&b[skip..]);
         before = Some([a, b]);
     }
-    out.iter_mut().for_each(|v| v.truncate(mix.len()));
     Ok(out)
 }
 
 impl Separator for Separation {
     fn voices(&self, sound: &Path, voices: &Path, background: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
         let (mut channels, rate) = read_pcm16(sound)?;
+        if rate != music::RATE {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, format!("the sound is {rate} Hz, not {}", music::RATE)));
+        }
+        channels.truncate(2);
         if channels.len() == 1 {
             channels.push(channels[0].clone());
         }
-        let frames = channels[0].len();
-        let text = |s: String| CString::new(s).map_err(io::Error::other);
-        let (model, provider) = (text(self.uvr.display().to_string())?, text("cpu".into())?);
-        let config = Config {
-            model: ModelConfig {
-                spleeter: SpleeterConfig { vocals: std::ptr::null(), accompaniment: std::ptr::null() },
-                uvr: UvrConfig { model: model.as_ptr() },
-                num_threads: threads() as i32,
-                debug: 0,
-                provider: provider.as_ptr(),
-            },
-        };
-        let mut progress: &mut dyn FnMut(u8) = progress;
-        // SAFETY: the structs match sherpa-onnx's c-api.h (v2.0.4); the strings and samples outlive the calls; the
-        // output is copied before it's destroyed.
-        let stems = unsafe {
-            let ss = SherpaOnnxCreateOfflineSourceSeparation(&config);
-            if ss.is_null() {
-                return Err(io::Error::other("can't load the voice split model"));
+        let mut sound = <[_; 2]>::try_from(channels).map_err(|_| io::Error::other("the sound has no channels"))?;
+        // Whatever goes wrong with the GPU, the processor does the work instead.
+        let mut gpu = self.gpu.as_deref().and_then(|library| self.music_model(On::Gpu(library)).ok());
+        let mut processor = None;
+        let run = |x: &mut [f32]| {
+            if let Some(model) = &gpu {
+                match model.run(x, &music::SHAPE, music::SIZE) {
+                    Ok(answer) if answer.iter().all(|v| v.is_finite()) => return Ok(answer),
+                    _ => gpu = None,
+                }
             }
-            let pointers = [channels[0].as_ptr(), channels[1].as_ptr()];
-            let out = SherpaOnnxOfflineSourceSeparationProcessWithCallback(ss, pointers.as_ptr(), 2, frames as i32, rate as i32, report, (&mut progress as *mut &mut dyn FnMut(u8)).cast());
-            SherpaOnnxDestroyOfflineSourceSeparation(ss);
-            if out.is_null() {
-                return Err(io::Error::other("can't split the voices from the music"));
+            if processor.is_none() {
+                processor = Some(self.music_model(On::Processor(threads()))?);
             }
-            let copied: Vec<(Vec<Vec<f32>>, i32)> = (0..(*out).num_stems.max(0) as usize)
-                .map(|i| {
-                    let stem = &*(*out).stems.add(i);
-                    let channels = (0..stem.num_channels.max(0) as usize).map(|c| std::slice::from_raw_parts(*stem.samples.add(c), stem.n.max(0) as usize).to_vec()).collect();
-                    (channels, (*out).sample_rate)
-                })
-                .collect();
-            SherpaOnnxDestroySourceSeparationOutput(out);
-            copied
+            processor.as_ref().expect("loaded above").run(x, &music::SHAPE, music::SIZE)
         };
-        // The first stem is the voices, the second the rest.
-        let [(v, v_rate), (b, b_rate)] = <[_; 2]>::try_from(stems).map_err(|_| io::Error::other("the voice split model didn't give two sounds"))?;
-        write_pcm16(voices, &v, v_rate as u32)?;
-        write_pcm16(background, &b, b_rate as u32)?;
+        let apart = music::voices(&sound, run, &mut |n| progress(n.min(99)))?;
+        write_pcm16(voices, &apart, rate)?;
+        for (all, voice) in sound.iter_mut().zip(&apart) {
+            all.iter_mut().zip(voice).for_each(|(x, v)| *x -= v);
+        }
+        write_pcm16(background, &sound, rate)?;
         progress(100);
         Ok(())
     }
 
-    fn speakers(&self, wav: &Path, a: &Path, b: &Path) -> io::Result<()> {
-        let (mix, rate) = read_mono16(wav)?;
-        if rate != RATE {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, format!("the sound is {rate} Hz, not {RATE}")));
-        }
-        let session = match self.loaded.get() {
-            Some(s) => s,
-            None => {
-                let s = Session::load(&self.speakers, "mix", "speakers", threads())?;
-                self.loaded.get_or_init(|| s)
+    fn speakers(&self, overlaps: &[TwoVoices], progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+        let mut lengths = Vec::new();
+        let mut mixes = Vec::new();
+        for o in overlaps {
+            let (mix, rate) = read_mono16(&o.both)?;
+            if rate != RATE {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, format!("the sound is {rate} Hz, not {RATE}")));
             }
+            lengths.push(mix.len());
+            mixes.push(padded(&mix));
+        }
+        let at_once = AT_ONCE.min(threads());
+        let make = || {
+            let model = Session::load(&self.speakers, "mix", "speakers", None, On::Processor(threads() / at_once))?;
+            Ok(move |window: &mut [f32]| model.run(window, &[1, WINDOW as i64], 2 * WINDOW))
         };
-        let [first, second] = join(&mix, |window| session.run(window, &[1, WINDOW as i64], 2 * WINDOW))?;
-        std::fs::write(a, encode_mono16(&first, RATE))?;
-        std::fs::write(b, encode_mono16(&second, RATE))
+        let save = |samples: &[f32], to: &Path| {
+            let part = to.with_extension("part.wav");
+            std::fs::write(&part, encode_mono16(samples, RATE))?;
+            std::fs::rename(part, to)
+        };
+        split_all(&mixes, at_once, make, |m, windows| {
+            let [first, second] = join(&mixes[m], &windows)?;
+            save(&first[..lengths[m]], &overlaps[m].a)?;
+            save(&second[..lengths[m]], &overlaps[m].b)
+        }, progress)
     }
 }
 
@@ -204,14 +235,10 @@ mod tests {
         // 5 s: a voice of positive samples and one of negative samples, told apart whatever order a window has them in.
         let mix: Vec<f32> = (0..80_000).map(|i| if (i / 50) % 2 == 0 { 0.25 } else { -0.5 }).collect();
         let mut flip = false;
-        let mut windows = 0;
-        let [a, b] = join(&mix, |w| {
-            windows += 1;
-            Ok(fake(&mut flip, w))
-        })
-        .unwrap();
-        assert_eq!(windows, 3);
-        assert_eq!((a.len(), b.len()), (80_000, 80_000));
+        let long = padded(&mix);
+        let windows: Vec<Vec<f32>> = (0..3).map(|n| fake(&mut flip, &long[n * STRIDE..n * STRIDE + WINDOW])).collect();
+        assert_eq!(long.len(), 2 * STRIDE + WINDOW, "three windows cover it");
+        let [a, b] = join(&long, &windows).unwrap();
         let (positive, negative) = if a[0] > 0.0 { (&a, &b) } else { (&b, &a) };
         for (i, x) in mix.iter().enumerate() {
             assert!((positive[i] - x.max(0.0)).abs() < 1e-4 && (negative[i] - x.min(0.0)).abs() < 1e-4, "at {i}: {} {}", positive[i], negative[i]);
@@ -219,15 +246,39 @@ mod tests {
     }
 
     #[test]
-    fn a_span_shorter_than_a_window_is_one_window_and_keeps_its_length() {
-        let mix = vec![0.25; 9_600];
-        let mut flip = false;
-        let mut windows = 0;
-        let [a, b] = join(&mix, |w| {
-            windows += 1;
-            Ok(fake(&mut flip, w))
-        })
-        .unwrap();
-        assert_eq!((windows, a.len(), b.len()), (1, 9_600, 9_600));
+    fn a_span_shorter_than_a_window_is_one_window() {
+        assert_eq!(padded(&[0.25; 9_600]).len(), WINDOW);
+        assert_eq!(padded(&[0.25; WINDOW]).len(), WINDOW);
+    }
+
+    #[test]
+    fn two_windows_are_split_at_once_and_each_mix_gets_its_own_in_order() {
+        // Mixes of 3, 1 and 2 windows; each window answers with its first sample.
+        let mixes: Vec<Vec<f32>> = [3, 1, 2].iter().enumerate().map(|(m, n)| (0..WINDOW + (n - 1) * STRIDE).map(|i| (m * 10 + i / STRIDE) as f32).collect()).collect();
+        // Nobody answers until two are at it.
+        let together = std::sync::Barrier::new(2);
+        let made = AtomicUsize::new(0);
+        let make = || {
+            made.fetch_add(1, Ordering::Relaxed);
+            Ok(|w: &mut [f32]| {
+                together.wait();
+                Ok(vec![w[0]])
+            })
+        };
+        let (mut got, mut seen) = (vec![Vec::new(); 3], Vec::new());
+        split_all(&mixes, 2, make, |m, answers| {
+            got[m] = answers.concat();
+            Ok(())
+        }, &mut |n| seen.push(n)).unwrap();
+        assert_eq!(got, [vec![0.0, 1.0, 2.0], vec![10.0], vec![20.0, 21.0]]);
+        assert_eq!((made.into_inner(), seen), (2, vec![16, 33, 50, 66, 83, 100]));
+    }
+
+    #[test]
+    fn a_window_that_fails_ends_the_split_with_its_error() {
+        let mixes = vec![vec![0.0; WINDOW + 5 * STRIDE]];
+        let make = || Ok(|_: &mut [f32]| Err(io::Error::other("out of memory")));
+        let e = split_all(&mixes, 2, make, |_, _| panic!("nothing is whole"), &mut |_| {}).unwrap_err();
+        assert_eq!(e.to_string(), "out of memory");
     }
 }

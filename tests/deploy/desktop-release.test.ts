@@ -129,6 +129,15 @@ describe("Programs in the macOS app (DUB-90)", () => {
     }
   });
 
+  // DUB-111: without it the app still splits voices, but on the processor.
+  it("ships the ONNX Runtime with Core ML, of the version the app has inside", () => {
+    expect(JSON.parse(read("client/desktop/src-tauri/tauri.sidecars.json")).bundle.macOS.frameworks).toEqual(["binaries/libonnxruntime.dylib"]);
+    const inside = read("client/adapters/sherpa/Cargo.toml").match(/^sherpa-onnx = "(.+)"/m)?.[1];
+    expect(read("scripts/sidecars.mjs")).toContain(`const SHERPA = "${inside}";`);
+    expect(read("client/desktop/src-tauri/src/main.rs")).toContain('join("../Frameworks")');
+    expect(read("scripts/check-mac-programs.mjs")).toContain('"Frameworks", "libonnxruntime.dylib"');
+  });
+
   it("runs each of them out of the built app before the release", () => {
     const names = steps(build()).map((s) => String(s.name ?? ""));
     const check = names.indexOf("Check that the programs in the macOS app run");

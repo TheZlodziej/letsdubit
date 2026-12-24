@@ -115,5 +115,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-113 | After cuts, the sound and the picture stay in step with the lines | CI | fix/DUB-113-sound-drift | [sound-drift/](sound-drift/) |
 | DUB-102 | Voices are made again only when you ask: projects that need it are marked and can't be used, and right-click has Regenerate for characters and lines, voices or all | CI | feat/DUB-102-regenerate | [regenerate/](regenerate/) |
 | DUB-104 | One dialog at a time in the lines editor: saving a deleted part no longer stacks two progress dialogs | CI | fix/DUB-104-one-dialog | [one-dialog/](one-dialog/) |
+| DUB-112 | In Projects, Edit stays beside Delete, after the progress bar, while a project's voices are made; what's off doesn't highlight | CI | fix/DUB-112-edit-icon-after-progress | [edit-icon-after-progress/](edit-icon-after-progress/) |
+| DUB-111 | Splitting voices is faster: the Mac's GPU for the music, two overlaps at once, and a cut keeps the voices | CI | feat/DUB-111-faster-voices | [faster-voices/](faster-voices/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
