@@ -167,7 +167,8 @@ fn every_change_in_people_is_sent_to_all_players() {
     s.connected();
     s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
     let fx = s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
-    let [Effect::Send(f)] = &fx[..] else { panic!("{fx:?}") };
+    // After which game it is, for them alone (DUB-121).
+    let [Effect::Send(_), Effect::Send(f)] = &fx[..] else { panic!("{fx:?}") };
     assert_eq!(
         sent_message(&codec, f),
         Some((
@@ -364,6 +365,7 @@ fn a_friends_clips_are_wanted_anew_in_the_next_party() {
 #[test]
 fn a_party_that_reconnects_keeps_its_parts() {
     let mut s = open_session();
+    s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
     s.set_cast(chars());
     s.assign(&named("c1"), Part::Player("Ola".into()));
     s.connection_lost();
@@ -1060,4 +1062,159 @@ fn a_result_that_cant_be_read_any_more_is_taken_back() {
     let told: Vec<_> = e.iter().filter_map(|x| match x { Effect::Send(f) => sent_message(&codec, f), _ => None }).map(|(_, m)| m).collect();
     assert!(told.contains(&GameMessage::ResultWithdrawn), "{told:?}");
     assert!(s.withdraw_result().is_empty(), "it's gone");
+}
+
+// DUB-121: the host's connection drops and comes back.
+
+fn info(peer: u32, name: &str) -> PlayerInfo {
+    PlayerInfo { peer, name: name.into(), device: Device::Browser, connected: true }
+}
+
+/// The connection drops, `meanwhile` happens to the session, and the relay says who is there now.
+fn back_after(s: &mut HostSession<TableCodec>, players: Vec<PlayerInfo>, meanwhile: impl FnOnce(&mut HostSession<TableCodec>)) -> Vec<Effect> {
+    s.connection_lost();
+    meanwhile(s);
+    s.retry_due();
+    s.connected();
+    s.frame(RelayFrame::HostResumed { code: CODE.into(), players })
+}
+
+/// Finding 117: pieces that were on their way never got their answer, so nothing went to that player any more.
+#[test]
+fn after_the_hosts_connection_drops_players_get_their_clips_again() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign(&named("c1"), Part::Player("Ola".into()));
+    s.send_clip("Ola", named("1"), 0, vec![1u8; 40 * 256 * 1024]);
+    let before = s.wanted()[0].round;
+    // The app makes line 2's clip while the host is away: it can't go.
+    back_after(&mut s, vec![info(1, "Ola")], |s| assert!(s.send_clip("Ola", named("2"), 0, vec![1]).is_empty()));
+    assert_eq!(counts(&s)[0], (0, 0, 2));
+    let w = s.wanted();
+    assert_eq!(w.iter().map(|w| w.line.id).collect::<Vec<_>>(), vec![named("1"), named("2")]);
+    assert!(w.iter().all(|w| w.round > before), "a new round, so the app makes them again");
+    let e = s.send_clip("Ola", named("1"), 0, vec![1u8; 40 * 256 * 1024]);
+    assert_eq!(chunks_to(&e, 1), 32, "the whole window is free again");
+}
+
+#[test]
+fn after_the_hosts_connection_drops_players_get_the_result_and_the_project() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.offer_project(vec![1, 2, 3], "Space Pirates.dubit".into());
+    // Exported while the host was away.
+    let e = back_after(&mut s, vec![info(1, "Ola")], |s| {
+        assert!(s.share_result(vec![4, 5, 6], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into()).is_empty());
+    });
+    assert_eq!(result_to(&codec, &e), vec![(1, "1\n".to_string(), vec![4, 5, 6])]);
+    assert!(told(&codec, &e).contains(&(Route::Peer(1), offered(3))));
+    // Half of it on its way: again from the start.
+    s.share_result(vec![1u8; 40 * 256 * 1024], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    let mut away = info(1, "Ola");
+    away.connected = false;
+    let e = back_after(&mut s, vec![away, info(2, "Sam")], |_| {});
+    assert_eq!((chunks_to(&e, 1), chunks_to(&e, 2)), (0, 32), "Ola is away");
+}
+
+/// A player who has all of it says so: it isn't sent again after every short drop.
+#[test]
+fn a_player_who_has_the_result_isnt_sent_the_rest_of_it() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    let id = |e: &[Effect]| told(&codec, e).into_iter().find_map(|(_, m)| if let GameMessage::Result { file_id, .. } = m { Some(file_id) } else { None });
+    let e = s.share_result(vec![1u8; 40 * 256 * 1024], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    let first = id(&e).unwrap();
+    let e = back_after(&mut s, vec![info(1, "Ola")], |_| {});
+    assert_eq!(id(&e), Some(first), "the same export has the same id, so it's recognised");
+    s.frame(deliver(&codec, 1, &GameMessage::HaveResult));
+    let mut rest = 0;
+    for _ in 0..40 {
+        rest += chunks_to(&s.frame(deliver(&codec, 1, &GameMessage::Got)), 1);
+    }
+    assert_eq!(rest, 0);
+    let e = s.share_result(vec![2, 3], "Space Pirates.zip".into(), "1\n".into(), "WEBVTT\n".into());
+    assert_ne!(id(&e), Some(first), "a new export is another file");
+}
+
+/// Finding 158: "A player who leaves or renames while the host is offline stays in the cast, with an empty Played by."
+#[test]
+fn who_left_or_renamed_while_the_host_was_away_is_right_in_the_cast() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    s.assign(&named("c1"), Part::Player("Ola".into()));
+    s.assign(&named("c2"), Part::Player("Sam".into()));
+    // Sam left; Ola took his name.
+    let e = back_after(&mut s, vec![info(1, "Sam")], |_| {});
+    let parts: Vec<Part> = s.view().cast.iter().map(|c| c.part.clone()).collect();
+    assert_eq!(parts[..2], [Part::Player("Sam".into()), Part::Original]);
+    assert_eq!(last_roles(&codec, &e).iter().map(|r| r.played_by.clone()).collect::<Vec<_>>()[..2], [Some("Sam".to_string()), None]);
+    // Someone who is only away keeps theirs.
+    let mut away = info(1, "Sam");
+    away.connected = false;
+    back_after(&mut s, vec![away], |_| {});
+    assert_eq!(s.view().cast[0].part, Part::Player("Sam".into()));
+}
+
+fn game_told(codec: &TableCodec, e: &[Effect]) -> Option<(Route, u32)> {
+    told(codec, e).into_iter().find_map(|(to, m)| if let GameMessage::Game { number } = m { Some((to, number)) } else { None })
+}
+
+/// Finding 116: the player sends a take again until the host says it's in.
+#[test]
+fn the_host_answers_each_take_once_all_of_it_is_in() {
+    let codec = TableCodec::default();
+    let sink = Sink::default();
+    let mut s = party(&codec).with_takes(Box::new(sink.clone()));
+    s.assign(&named("c1"), Part::Player("Ola".into()));
+    s.start_recording();
+    let answered = |e: &[Effect]| told(&codec, e).iter().filter(|(to, m)| *to == Route::Peer(1) && *m == GameMessage::TakeIn { file_id: 4 }).count();
+    let mut frames = take_frames(&codec, 1, "1", 4, &vec![1; 300 * 1024]);
+    let last = frames.pop().unwrap();
+    for f in frames {
+        assert_eq!(answered(&s.frame(f)), 0);
+    }
+    assert_eq!(answered(&s.frame(last)), 1);
+    assert_eq!(sink.0.lock().unwrap().len(), 1);
+    // One the host has no use for is answered too, or the player's next takes would wait behind it.
+    let mut answers = 0;
+    for f in take_frames(&codec, 1, "3", 4, &[1]) {
+        answers += answered(&s.frame(f));
+    }
+    assert_eq!((answers, sink.0.lock().unwrap().len()), (1, 1));
+}
+
+#[test]
+fn players_hear_which_game_it_is_when_they_join_when_it_starts_and_when_the_host_is_back() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    let (to, none) = game_told(&codec, &s.start_recording()).unwrap();
+    assert_eq!(to, Route::AllPlayers);
+    let e = s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    assert_eq!(game_told(&codec, &e), Some((Route::Peer(2), none)));
+    let e = back_after(&mut s, vec![info(1, "Ola")], |_| {});
+    assert_eq!(game_told(&codec, &e), Some((Route::AllPlayers, none)), "still the same game");
+    let (_, cancelled) = game_told(&codec, &s.cancel_game()).unwrap();
+    assert_ne!(cancelled, none, "a cancelled game's takes don't count any more");
+    let (_, next) = game_told(&codec, &s.start_recording()).unwrap();
+    assert_ne!(next, cancelled);
+}
+
+/// A take half in when its game ended doesn't land in the next one.
+#[test]
+fn a_new_game_drops_the_last_ones_unfinished_takes() {
+    let codec = TableCodec::default();
+    let sink = Sink::default();
+    let mut s = party(&codec).with_takes(Box::new(sink.clone()));
+    s.assign(&named("c1"), Part::Player("Ola".into()));
+    s.start_recording();
+    let mut frames = take_frames(&codec, 1, "1", 4, &vec![1; 300 * 1024]);
+    let last = frames.pop().unwrap();
+    for f in frames {
+        s.frame(f);
+    }
+    s.cancel_game();
+    s.start_recording();
+    s.frame(last);
+    assert!(sink.0.lock().unwrap().is_empty());
 }

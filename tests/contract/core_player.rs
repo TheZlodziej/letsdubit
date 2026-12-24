@@ -739,3 +739,137 @@ fn when_recording_ends_the_player_says_their_takes_are_sent() {
     assert_eq!(sent(s.frame(deliver(&codec, 0, &state(false)))), vec![(Route::Host, GameMessage::TakesSent)]);
     assert_eq!(sent(s.frame(deliver(&codec, 0, &state(false)))), vec![], "once");
 }
+
+// DUB-121, finding 116: "A take kept while the connection is down never reaches the host."
+
+fn said(codec: &TableCodec, e: &[Effect]) -> Vec<GameMessage> {
+    e.iter().filter_map(|x| if let Effect::Send(f) = x { sent_message(codec, f).map(|(_, m)| m) } else { None }).collect()
+}
+
+/// The takes in these effects: their lines and file ids.
+fn takes(codec: &TableCodec, e: &[Effect]) -> Vec<(Id, u64)> {
+    said(codec, e).into_iter().filter_map(|m| if let GameMessage::Take { line, file_id, .. } = m { Some((line, file_id)) } else { None }).collect()
+}
+
+fn state(recording: bool) -> GameMessage {
+    GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording, cancelled: false }
+}
+
+/// In game `number`, recording.
+fn in_game(codec: &TableCodec, number: u32) -> PlayerSession<TableCodec> {
+    let mut s = joined(codec);
+    s.frame(deliver(codec, 0, &GameMessage::Game { number }));
+    s.frame(deliver(codec, 0, &state(true)));
+    s
+}
+
+fn rejoin(s: &mut PlayerSession<TableCodec>) -> Vec<Effect> {
+    s.retry_due();
+    s.connected();
+    s.frame(RelayFrame::Joined { peer: 3, rejoined: true })
+}
+
+#[test]
+fn takes_kept_while_the_player_is_offline_go_once_theyre_back() {
+    let codec = TableCodec::default();
+    let mut s = in_game(&codec, 1);
+    // This one went, but the connection was dead already: no answer came.
+    assert_eq!(takes(&codec, &s.send_take(named("1"), 0, vec![1], 1, true)).len(), 1);
+    s.connection_lost();
+    assert!(s.send_take(named("2"), 0, vec![2], 1, true).is_empty());
+    assert!(takes(&codec, &rejoin(&mut s)).is_empty(), "first it must be the same game");
+    let e = s.frame(deliver(&codec, 0, &GameMessage::Game { number: 1 }));
+    let first = takes(&codec, &e);
+    assert_eq!(first.iter().map(|t| t.0).collect::<Vec<_>>(), vec![named("1")], "one at a time");
+    let second = takes(&codec, &s.frame(deliver(&codec, 0, &GameMessage::TakeIn { file_id: first[0].1 })));
+    assert_eq!(second.iter().map(|t| t.0).collect::<Vec<_>>(), vec![named("2")]);
+    assert!(s.frame(deliver(&codec, 0, &GameMessage::TakeIn { file_id: second[0].1 })).is_empty());
+    s.connection_lost();
+    rejoin(&mut s);
+    assert!(takes(&codec, &s.frame(deliver(&codec, 0, &GameMessage::Game { number: 1 }))).is_empty(), "the host has both");
+}
+
+#[test]
+fn takes_kept_while_the_host_is_away_go_once_the_host_is_back() {
+    let codec = TableCodec::default();
+    let mut s = in_game(&codec, 1);
+    s.frame(RelayFrame::HostAway);
+    assert!(s.send_take(named("1"), 0, vec![1], 1, true).is_empty());
+    // Kept once more: only the newest goes.
+    assert!(s.send_take(named("1"), 50, vec![2], 2, true).is_empty());
+    s.frame(RelayFrame::HostBack);
+    let e = s.frame(deliver(&codec, 0, &GameMessage::Game { number: 1 }));
+    assert!(matches!(said(&codec, &e)[..], [GameMessage::Take { start_ms: 50, tries: 2, .. }]));
+}
+
+#[test]
+fn takes_of_a_game_that_is_over_dont_go_to_the_next_one() {
+    let codec = TableCodec::default();
+    let mut s = in_game(&codec, 1);
+    s.connection_lost();
+    s.send_take(named("1"), 0, vec![1], 1, true);
+    rejoin(&mut s);
+    assert!(takes(&codec, &s.frame(deliver(&codec, 0, &GameMessage::Game { number: 2 }))).is_empty());
+    assert_eq!(takes(&codec, &s.send_take(named("2"), 0, vec![1], 1, true)).len(), 1, "a take of the new game goes at once");
+}
+
+/// The export waits for TakesSent (DUB-119): it comes after the takes that still wait.
+#[test]
+fn takes_sent_waits_for_the_last_take() {
+    let codec = TableCodec::default();
+    let mut s = in_game(&codec, 1);
+    let first = takes(&codec, &s.send_take(named("1"), 0, vec![1], 1, true))[0].1;
+    assert!(s.send_take(named("2"), 0, vec![2], 1, true).is_empty(), "waits for the first one's answer");
+    assert!(said(&codec, &s.frame(deliver(&codec, 0, &state(false)))).is_empty());
+    let e = s.frame(deliver(&codec, 0, &GameMessage::TakeIn { file_id: first }));
+    let second = takes(&codec, &e)[0].1;
+    assert!(!said(&codec, &e).contains(&GameMessage::TakesSent));
+    assert_eq!(said(&codec, &s.frame(deliver(&codec, 0, &GameMessage::TakeIn { file_id: second }))), vec![GameMessage::TakesSent]);
+}
+
+/// An older host says neither which game it is nor that a take is in: takes go as they did.
+#[test]
+fn an_older_host_gets_every_take_at_once() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    s.frame(deliver(&codec, 0, &state(true)));
+    for line in ["1", "2"] {
+        assert_eq!(takes(&codec, &s.send_take(named(line), 0, vec![1], 1, true)).len(), 1);
+    }
+    assert_eq!(said(&codec, &s.frame(deliver(&codec, 0, &state(false)))), vec![GameMessage::TakesSent]);
+}
+
+// Finding 117: the host is back and sends the files again.
+
+#[test]
+fn a_dubbed_video_that_is_all_in_stays_when_the_host_is_back() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    let announce = |file_id| deliver(&codec, 0, &GameMessage::Result { file_id, pieces: 1, name: "x.zip".into(), srt: String::new(), vtt: String::new() });
+    s.frame(announce(7));
+    for c in split(7, vec![1]) {
+        s.frame(RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() });
+    }
+    assert_eq!(s.view().result, Some((1, 1)));
+    s.frame(RelayFrame::HostAway);
+    s.frame(RelayFrame::HostBack);
+    assert_eq!(said(&codec, &s.frame(announce(7))), vec![GameMessage::HaveResult]);
+    assert_eq!(s.view().result, Some((1, 1)), "still there to watch");
+    // A new export replaces it.
+    assert!(said(&codec, &s.frame(announce(8))).is_empty());
+    assert_eq!(s.view().result, Some((0, 1)));
+}
+
+#[test]
+fn a_project_on_its_way_is_asked_for_again_when_the_host_is_back() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    let offer = || deliver(&codec, 0, &GameMessage::ProjectOffered { name: "x.dubit".into(), size: 5 });
+    s.frame(offer());
+    assert_eq!(said(&codec, &s.want_project()), vec![GameMessage::WantProject]);
+    s.frame(deliver(&codec, 0, &GameMessage::ProjectFile { file_id: 3, pieces: 2 }));
+    s.frame(RelayFrame::HostAway);
+    s.frame(RelayFrame::HostBack);
+    assert_eq!(said(&codec, &s.frame(offer())), vec![GameMessage::WantProject]);
+    assert!(s.view().project_file.unwrap().getting.is_some());
+}
