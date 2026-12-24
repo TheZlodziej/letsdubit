@@ -232,17 +232,10 @@ fn host_start(state: State<AppState>, relay: String) -> Result<(), String> {
     let (roots, party, game) = (state.projects_root.clone(), state.party_project.clone(), state.game.clone());
     let root_now = state.projects_root.lock().unwrap().clone();
     state.host.act(move |s| {
-        let mut fresh = HostSession::new(p.install_id, relay, p.name, JsonCodec).with_web_url(p.web_url);
-        // The cast picked before hosting carries over (DUB-9).
-        fresh.set_lines(s.lines().to_vec());
-        fresh.set_project(s.project().to_string());
+        let mut fresh = HostSession::new(p.install_id, relay, p.name, JsonCodec).with_web_url(p.web_url).following(s);
         fresh.set_takes(Box::new(PartyTakes { root: roots, project: party.clone(), game: game.clone() }));
         if let Some(p) = party.lock().unwrap().as_deref() {
             fresh.set_kept(kept_lines(&ProjectFolder::new(root_now.clone()), &game, p));
-        }
-        fresh.set_cast(s.view().cast.into_iter().map(|c| c.character).collect());
-        for c in s.view().cast {
-            fresh.assign(&c.character.id, c.part);
         }
         let fx = fresh.host();
         // Only start over when no party is running; host() is a no-op otherwise.
