@@ -158,7 +158,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .titlebar-controls{display:flex;width:220px;flex-shrink:0;justify-content:flex-end;align-items:center}
 .wc{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:0;border-radius:0;background:transparent;color:var(--text2);cursor:pointer}
 .wc:hover{background:var(--raised);color:var(--text)}
-.wc:disabled{cursor:default;background:transparent}
+.wc:disabled{cursor:default;background:transparent;color:var(--text2)}
 .wc.x:hover{background:var(--err-fill);color:#FFFFFF}
 .wc[aria-expanded="true"]{color:var(--link)}
 .titlebar-back .wc[aria-expanded="true"]:not(:hover){color:var(--text2)}
@@ -243,7 +243,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .mi[aria-selected="true"]{background:var(--tint)}
 .mi[aria-selected="true"]>svg:last-child{margin-left:auto;color:var(--link)}
 .mi.danger{color:var(--err)}
-.mi.danger:hover,.mi.danger:focus-visible{background:var(--err-bg)}
+.mi.danger:not(:disabled):is(:hover,:focus-visible){background:var(--err-bg)}
 .mi:disabled{background:transparent}
 .menu>.mi:first-child,.menu>div>div:first-child>.mi{border-top-left-radius:7px;border-top-right-radius:7px}
 .menu>.mi:last-child,.menu>div>div:last-child>.mi{border-bottom-left-radius:7px;border-bottom-right-radius:7px}
