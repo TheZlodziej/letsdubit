@@ -6,7 +6,7 @@ use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::detect::Turn;
 use letsdubit_core::original::{forget_voices, voices_made, loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
-use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers};
+use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers, TwoVoices};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
 use letsdubit_core::wav::{encode_mono16, encode_pcm16, pcm16, read_mono16};
@@ -80,6 +80,8 @@ impl Media for Ffmpeg {
 struct Models {
     b_quiet: bool,
     voices: RefCell<u32>,
+    /// How many times overlaps were handed over.
+    calls: RefCell<u32>,
     /// How many samples each two-speaker split was given.
     spans: RefCell<Vec<usize>>,
 }
@@ -91,12 +93,17 @@ impl Separator for Models {
         std::fs::write(voices, b"v")?;
         std::fs::write(background, b"b")
     }
-    fn speakers(&self, wav: &Path, a: &Path, b: &Path) -> io::Result<()> {
-        let (samples, rate) = read_mono16(wav)?;
-        assert_eq!(rate, 16_000);
-        self.spans.borrow_mut().push(samples.len());
-        std::fs::write(a, encode_mono16(&vec![0.5; samples.len()], rate))?;
-        std::fs::write(b, encode_mono16(&vec![if self.b_quiet { 0.0 } else { 0.25 }; samples.len()], rate))
+    fn speakers(&self, overlaps: &[TwoVoices], progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+        *self.calls.borrow_mut() += 1;
+        for (n, two) in overlaps.iter().enumerate() {
+            let (samples, rate) = read_mono16(&two.both)?;
+            assert_eq!(rate, 16_000);
+            self.spans.borrow_mut().push(samples.len());
+            std::fs::write(&two.a, encode_mono16(&vec![0.5; samples.len()], rate))?;
+            std::fs::write(&two.b, encode_mono16(&vec![if self.b_quiet { 0.0 } else { 0.25 }; samples.len()], rate))?;
+            progress(((n + 1) * 100 / overlaps.len()) as u8);
+        }
+        Ok(())
     }
 }
 
@@ -258,6 +265,29 @@ fn takes_are_made_again_when_a_line_changes_without_splitting_the_same_overlap_t
     assert!(takes_made(&disk, "p", &s, &sp));
     assert_eq!(takes(&disk, "p")[2].to_ms, 8_500);
     assert_eq!(models.spans.borrow().len(), 1, "the overlap was split once");
+}
+
+/// DUB-111: overlaps are handed over together, so that several can be split at once; one already split isn't.
+#[test]
+fn every_new_overlap_is_split_in_one_go() {
+    let (_dir, disk) = split_project("in-one-go");
+    let (mut s, sp, models) = (script(), speech(), Models::default());
+    make_takes(&disk, &Ffmpeg::default(), &models, &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    assert_eq!((*models.calls.borrow(), models.spans.borrow().len()), (1, 1));
+    // v speaks over line 3 too, in two places.
+    for (n, (a, b)) in [(8_100, 8_400), (8_600, 8_900)].into_iter().enumerate() {
+        s.lines.push(Line { id: named(&format!("new{n}")), character: Some(named("v")), start_ms: a, end_ms: b, text: String::new() });
+    }
+    let mut seen = Vec::new();
+    make_takes(&disk, &Ffmpeg::default(), &models, &Anyone, "p", &s, &sp, &mut |n| seen.push(n)).unwrap();
+    assert_eq!((*models.calls.borrow(), models.spans.borrow().len()), (2, 3));
+    assert!(seen.is_sorted() && seen.last() == Some(&100), "{seen:?}");
+}
+
+struct Anyone;
+impl Speakers for Anyone {
+    fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> { unreachable!() }
+    fn print(&self, _: &Path, _: &[(u64, u64)]) -> io::Result<Vec<f32>> { Ok(vec![1.0, 0.0]) }
 }
 
 /// Jakub, 20 Dec 15:37: "when you keep original voice on a character that overlaps another one that you are dubbing

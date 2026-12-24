@@ -378,8 +378,13 @@ pub fn recut(
     let tmp = proxy.with_extension("new.mp4");
     media.make_proxy(&p.video, &tmp, &new, progress).map_err(RecutError::Io)?;
     let script = store.load_script(id).map_err(RecutError::Io)?;
+    // Voices that can't be kept are made again from the video: no reason to fail the cut.
+    let kept = crate::kept::keep(store, media, id, &tmp, &old, &new);
     store.swap_proxy(id, &tmp).map_err(RecutError::Io)?;
     store.save_script(id, &move_lines(&script, &old, &new)).map_err(RecutError::Io)?;
+    if let Ok(kept) = kept {
+        let _ = kept.put_back(store, id);
+    }
     p.clip = (new != whole).then(|| Clip { source_ms, parts: new.clone() });
     p.length_ms = Some(playback_ms(&new));
     p.edited_ms = clock.now_ms();

@@ -4,7 +4,7 @@
 use crate::clip::{first_ms, joined};
 use crate::fir::{band_pass, Fir};
 use crate::id::Id;
-use crate::ports::{Media, ProjectStore, Separator, Speakers};
+use crate::ports::{Media, ProjectStore, Separator, Speakers, TwoVoices};
 use crate::script::{Line, Script};
 use crate::detect::LINE_PAD_MS;
 use crate::wav::{encode_mono16, mixed_down, read_mono16, read_pcm16, write_pcm16};
@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 /// Each found line's speech: (line id, from, to), before the line was made longer to dub.
 pub type Speech = Vec<(Id, u64, u64)>;
 
-/// Made files, next to the playback copy; dropped when the video is cut.
+/// Made files, next to the playback copy; cut along with the video (`kept`, DUB-111).
 pub const SPEECH_FILE: &str = "speech.txt";
 /// The video's whole sound at 16 kHz mono, made to find the lines.
 pub const SOUND16_FILE: &str = "speech.wav";
@@ -65,7 +65,7 @@ pub fn found(script: &Script) -> Speech {
     script.lines.iter().map(|l| (l.id, l.start_ms, l.end_ms)).collect()
 }
 
-/// The saved spans of a project; none when its lines weren't found for it or its video was cut since.
+/// The saved spans of a project; none when its lines weren't found for it.
 pub fn load(store: &impl ProjectStore, id: &str) -> Speech {
     std::fs::read_to_string(store.cache_path(id, SPEECH_FILE)).map(|t| from_text(&t)).unwrap_or_default()
 }
@@ -275,6 +275,20 @@ fn wanted(script: &Script, speech: &Speech) -> Vec<(Id, u64, u64, Option<Id>)> {
     script.lines.iter().map(of).collect()
 }
 
+/// The file in `TAKES_DIR` of one voice (`-a` or `-b`) split out of an overlap, for the span the split heard.
+pub fn split_file((from, to): (u64, u64), voice: &str) -> String {
+    format!("split-{from}-{to}{voice}.wav")
+}
+
+/// The span and the voice in a name [`split_file`] gave.
+pub fn split_name(file: &str) -> Option<((u64, u64), &'static str)> {
+    let name = file.strip_prefix("split-")?.strip_suffix(".wav")?;
+    let (span, voice) = ["-a", "-b"].into_iter().find_map(|v| Some((name.strip_suffix(v)?, v)))?;
+    let (from, to) = span.split_once('-')?;
+    let span = (from.parse().ok()?, to.parse().ok()?);
+    (span.0 + 2 * CONTEXT_MS <= span.1 || span.0 == 0).then_some((span, voice))
+}
+
 fn take_file(store: &impl ProjectStore, id: &str, n: usize) -> PathBuf {
     store.cache_path(id, TAKES_DIR).join(format!("{:03}.wav", n + 1))
 }
@@ -449,84 +463,97 @@ pub fn make_takes(
             }
         }
     }
+    // The two voices of each overlap, those not split before all at once (DUB-111).
     let mut prints: Vec<(Id, Option<Vec<f32>>)> = Vec::new();
+    let mut new: Vec<TwoVoices> = Vec::new();
+    let mut files: Vec<Option<TwoVoices>> = Vec::new();
+    for &(i, j, from, to) in &overlaps {
+        files.push(None);
+        let (Some(first), Some(second)) = (want[i].3, want[j].3) else { continue };
+        if first == second || to - from < SPLIT_MIN_MS {
+            continue;
+        }
+        for character in [first, second] {
+            if !prints.iter().any(|p| p.0 == character) {
+                let mut spans = alone(script, speech, &character);
+                first_ms(&mut spans, PRINT_MS);
+                // Too little said alone gives no print: that character is then picked by the other's.
+                let print = if spans.is_empty() { None } else { speakers.print(&voices16, &spans).ok() };
+                prints.push((character, print));
+            }
+        }
+        if !prints.iter().any(|p| (p.0 == first || p.0 == second) && p.1.is_some()) {
+            continue;
+        }
+        // The split hears a little more on each side, which tells the voices apart better.
+        let wide = (from.saturating_sub(CONTEXT_MS), to + CONTEXT_MS);
+        let file = |voice: &str| dir.join(split_file(wide, voice));
+        let two = TwoVoices { both: file(""), a: file("-a"), b: file("-b") };
+        if !(two.a.is_file() && two.b.is_file()) && !new.contains(&two) {
+            std::fs::write(&two.both, encode_mono16(&small[at16(wide.0)..at16(wide.1)], small_rate))?;
+            new.push(two.clone());
+        }
+        *files.last_mut().expect("just added") = Some(two);
+    }
+    // Splitting takes nearly all of the time.
+    let split_share = if new.is_empty() { 0 } else { 95 };
+    if !new.is_empty() {
+        let done = separator.speakers(&new, &mut |n| progress((n.min(100) as u16 * split_share / 100) as u8));
+        for two in &new {
+            let _ = std::fs::remove_file(&two.both);
+        }
+        done?;
+    }
     let mut unsure = String::new();
     let mut used = vec![dir.join(UNSURE_FILE), dir.join(INDEX_FILE)];
     for (n, &(i, j, from, to)) in overlaps.iter().enumerate() {
-        progress((n * 100 / overlaps.len()) as u8);
+        progress(split_share as u8 + (n * (100 - split_share as usize) / overlaps.len()) as u8);
         let (first, second) = (want[i].3, want[j].3);
         let mut parts = (Part::Half, Part::Half);
         let mut split: Option<[Vec<f32>; 2]> = None;
-        if let (Some(first), Some(second)) = (first, second)
-            && first != second
-            && to - from >= SPLIT_MIN_MS
-        {
-            for character in [first, second] {
-                if !prints.iter().any(|p| p.0 == character) {
-                    let mut spans = alone(script, speech, &character);
-                    first_ms(&mut spans, PRINT_MS);
-                    // Too little said alone gives no print: that character is then picked by the other's.
-                    let print = if spans.is_empty() { None } else { speakers.print(&voices16, &spans).ok() };
-                    prints.push((character, print));
-                }
-            }
+        if let (Some(first), Some(second), Some(TwoVoices { a, b, .. })) = (first, second, &files[n]) {
             let print = |c: Id| prints.iter().find(|p| p.0 == c).and_then(|p| p.1.clone());
             let (print_first, print_second) = (print(first), print(second));
-            if print_first.is_some() || print_second.is_some() {
-                // The split hears a little more on each side, which tells the voices apart better.
-                let (wide_from, wide_to) = (from.saturating_sub(CONTEXT_MS), to + CONTEXT_MS);
-                let file = |what: &str| dir.join(format!("split-{wide_from}-{wide_to}{what}.wav"));
-                let (a, b) = (file("-a"), file("-b"));
-                used.extend([a.clone(), b.clone()]);
-                if !(a.is_file() && b.is_file()) {
-                    let (mix, part_a, part_b) = (file(""), file("-a.part"), file("-b.part"));
-                    std::fs::write(&mix, encode_mono16(&small[at16(wide_from)..at16(wide_to)], small_rate))?;
-                    let done = separator.speakers(&mix, &part_a, &part_b);
-                    let _ = std::fs::remove_file(&mix);
-                    done?;
-                    std::fs::rename(&part_a, &a)?;
-                    std::fs::rename(&part_b, &b)?;
-                }
-                let (sa, sb) = (read_mono16(&a)?.0, read_mono16(&b)?.0);
-                let (la, lb) = (loud(&sa), loud(&sb));
-                let whole = |s: &[f32]| [(0, s.len() as u64 * 1000 / small_rate as u64)];
-                // A silent voice has no print to take.
-                let pa = if la > 0.0 && la >= lb * QUIET { speakers.print(&a, &whole(&sa)).unwrap_or_default() } else { Vec::new() };
-                let pb = if lb > 0.0 && lb >= la * QUIET { speakers.print(&b, &whole(&sb)).unwrap_or_default() } else { Vec::new() };
-                let picked = |keep: &Option<Vec<f32>>| keep.as_ref().map(|k| pick(k, &Voice { loud: la, print: &pa }, &Voice { loud: lb, print: &pb }));
-                parts = share(picked(&print_first), picked(&print_second));
-                // One voice heard, and both lines' characters sound like it: they took turns over the overlap rather
-                // than talking at once. It goes whole to the one it sounds more like, not half to each (Jakub, 21 Dec
-                // 15:35, Riverdale: "you can hear the other guy's voice too").
-                if parts == (Part::Half, Part::Half) {
-                    if let (Some(first), Some(second)) = (&print_first, &print_second) {
-                        let lone = if lb < la * QUIET { Some(&pa) } else if la < lb * QUIET { Some(&pb) } else { None };
-                        if let Some(voice) = lone.filter(|v| !v.is_empty()) {
-                            let more = alike(first, voice) - alike(second, voice);
-                            if more >= PICK_MARGIN {
-                                parts = (Part::Both, Part::Nothing);
-                            } else if more <= -PICK_MARGIN {
-                                parts = (Part::Nothing, Part::Both);
-                            }
+            used.extend([a.clone(), b.clone()]);
+            let (sa, sb) = (read_mono16(a)?.0, read_mono16(b)?.0);
+            let (la, lb) = (loud(&sa), loud(&sb));
+            let whole = |s: &[f32]| [(0, s.len() as u64 * 1000 / small_rate as u64)];
+            // A silent voice has no print to take.
+            let pa = if la > 0.0 && la >= lb * QUIET { speakers.print(a, &whole(&sa)).unwrap_or_default() } else { Vec::new() };
+            let pb = if lb > 0.0 && lb >= la * QUIET { speakers.print(b, &whole(&sb)).unwrap_or_default() } else { Vec::new() };
+            let picked = |keep: &Option<Vec<f32>>| keep.as_ref().map(|k| pick(k, &Voice { loud: la, print: &pa }, &Voice { loud: lb, print: &pb }));
+            parts = share(picked(&print_first), picked(&print_second));
+            // One voice heard, and both lines' characters sound like it: they took turns over the overlap rather
+            // than talking at once. It goes whole to the one it sounds more like, not half to each (Jakub, 21 Dec
+            // 15:35, Riverdale: "you can hear the other guy's voice too").
+            if parts == (Part::Half, Part::Half) {
+                if let (Some(first), Some(second)) = (&print_first, &print_second) {
+                    let lone = if lb < la * QUIET { Some(&pa) } else if la < lb * QUIET { Some(&pb) } else { None };
+                    if let Some(voice) = lone.filter(|v| !v.is_empty()) {
+                        let more = alike(first, voice) - alike(second, voice);
+                        if more >= PICK_MARGIN {
+                            parts = (Part::Both, Part::Nothing);
+                        } else if more <= -PICK_MARGIN {
+                            parts = (Part::Nothing, Part::Both);
                         }
                     }
                 }
-                if matches!(parts.0, Part::A | Part::B) {
-                    // At the sound's own rate, to go into the takes.
-                    let mut both = [Vec::new(), Vec::new()];
-                    for (k, small_file) in [&a, &b].into_iter().enumerate() {
-                        let big = file(if k == 0 { "-a.big" } else { "-b.big" });
-                        media.sound(small_file, &big)?;
-                        let (mut channels, big_rate) = read_pcm16(&big)?;
-                        let _ = std::fs::remove_file(&big);
-                        if big_rate != rate {
-                            return Err(io::Error::new(io::ErrorKind::InvalidData, "the split voices aren't at the sound's rate"));
-                        }
-                        let skip = (((from - wide_from) * rate as u64 / 1000) as usize).min(channels[0].len());
-                        both[k] = channels.swap_remove(0).split_off(skip);
+            }
+            if matches!(parts.0, Part::A | Part::B) {
+                // At the sound's own rate, to go into the takes.
+                let mut both = [Vec::new(), Vec::new()];
+                for (k, small_file) in [a, b].into_iter().enumerate() {
+                    let big = small_file.with_extension("big.wav");
+                    media.sound(small_file, &big)?;
+                    let (mut channels, big_rate) = read_pcm16(&big)?;
+                    let _ = std::fs::remove_file(&big);
+                    if big_rate != rate {
+                        return Err(io::Error::new(io::ErrorKind::InvalidData, "the split voices aren't at the sound's rate"));
                     }
-                    split = Some(both);
+                    let skip = (((from - from.saturating_sub(CONTEXT_MS)) * rate as u64 / 1000) as usize).min(channels[0].len());
+                    both[k] = channels.swap_remove(0).split_off(skip);
                 }
+                split = Some(both);
             }
         }
         if split.is_none() && parts == (Part::Half, Part::Half) {

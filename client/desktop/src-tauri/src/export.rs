@@ -223,7 +223,7 @@ fn prepare(store: &ProjectFolder, models: &Path, id: &str, script: &Script, prog
     if original::is_split(store, id) && original::takes_made(store, id, script, &speech) {
         return Ok(());
     }
-    let separation = Separation::new(uvr_model(models), speakers_model(models));
+    let separation = Separation::new(uvr_model(models), speakers_model(models), crate::gpu_runtime());
     let prints = Diarization::new(segmentation_model(models), voice_model(models));
     original::prepare(store, &ffmpeg(), &separation, &prints, id, script, &speech, progress)
 }
@@ -284,8 +284,8 @@ fn remake(app: &AppHandle, store: &ProjectFolder, models: &Path, id: &str) -> st
     prepare(store, models, id, &script, &mut |stage, n| {
         // The split is most of it.
         let percent = match stage {
-            original::Stage::Split => (u16::from(n) * 4 / 5) as u8,
-            original::Stage::Takes => 80 + n / 5,
+            original::Stage::Split => n / 2,
+            original::Stage::Takes => 50 + n / 2,
         };
         if new((stage, percent)) {
             if let Some(m) = making().iter_mut().find(|m| m.id == id) {
