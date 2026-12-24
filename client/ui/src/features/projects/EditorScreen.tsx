@@ -610,10 +610,11 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   return (
     <main className="main editor" data-covered>
       {/* The voices are made only once every model is here: without them it quietly did nothing (DUB-67). */}
-      <MakingVoices voicing={voicing} />
-      <ModelsNeeded speech={speech}>
-        {askVoices && needsVoices && <AskVoices onYes={makeVoices} onNo={() => setAskVoices(false)} />}
-      </ModelsNeeded>
+      <MakingVoices voicing={voicing} asking={askCut || (askLines && ticked.length >= 2) || !!askingMany || !!asked}>
+        {recutting
+          ? <Dialog kind="working" title="Making the video without the cut parts" pane extra={<DialogProgress percent={live.percent ?? 0} label="Making the video without the cut parts" />} />
+          : <ModelsNeeded speech={speech}>{askVoices && needsVoices && <AskVoices onYes={makeVoices} onNo={() => setAskVoices(false)} />}</ModelsNeeded>}
+      </MakingVoices>
       {/* Saved sizes give way in a small window, so the video and the lines list keep room (DUB-18). */}
       <div className="editor-body" style={{
         // The video keeps its 480 px (16 Dec); the lines give way in the smallest window (960 wide), so nothing runs off the right (B22).
@@ -802,9 +803,6 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
           <span className="dialog-tags">{askingMany.map((id) => script.characters.find((c) => c.id === id)).filter((c) => !!c).map((c) => <CharTag key={c.id} name={c.name} colour={c.colour} />)}</span>
           Their lines become <RoleTag /> until you pick someone else.
         </ConfirmDialog>
-      )}
-      {recutting && (
-        <Dialog kind="working" title="Making the video without the cut parts" pane extra={<DialogProgress percent={live.percent ?? 0} label="Making the video without the cut parts" />} />
       )}
       {menu && <Menu label={menu.label} at={menu} items={menu.items} onClose={() => setMenu(null)} />}
       {asked && (
