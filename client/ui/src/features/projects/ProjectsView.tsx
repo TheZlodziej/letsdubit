@@ -349,14 +349,14 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS, voicing = 
       {!copying && <span className="c-mid" data-edited>{dateTime(p.editedMs)}</span>}
       {/* While it's worked on, the progress takes the Edited column too, so the buttons keep their size (Jakub, 17 Dec 14:57). */}
       <span className="cell-act tight" style={{ gridColumn: copying ? "6 / 8" : undefined }}>
-        {p.state === "ready" && (
-          <button type="button" className="tp" aria-label={`Edit ${p.name}`} title={making ? "Edit it once its voices are made" : "Edit"} disabled={making} onClick={() => a.edit(p)}><Icon name="edit" /></button>
-        )}
         {copying && (
           <span className="cell-busy">
             <span className="mono" data-percent>{percent}%</span>
             <progress max={100} value={percent} aria-label={work ?? ""} />
           </span>
+        )}
+        {p.state === "ready" && (
+          <button type="button" className="tp" aria-label={`Edit ${p.name}`} title={making ? "Edit it once its voices are made" : "Edit"} disabled={making} onClick={() => a.edit(p)}><Icon name="edit" /></button>
         )}
         {busy(p) && (
           <button type="button" className="tp" aria-label={`Stop ${p.name}`} title={stopping ? "Stopping…" : "Stop"} disabled={stopping} onClick={() => a.stop(p)}><Icon name="stop" /></button>
