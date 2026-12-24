@@ -6,8 +6,9 @@ Jakub, 24 Dec: "Start fixing serious ones". Two findings from the UX and clarity
 
 - When a party ended during a game, browser players stayed on Result, "Waiting for the host to export", and waited forever.
 - After a finished game, a friend who joined the next party from the app landed on that same page. The host then waited for them to come back to the lobby and couldn't start.
+- The same happened to a player who left a running game and joined another party.
 
-Both have one cause. A player's game counts as over from the end of recording until the next one starts, and then they wait on Result. The party ending looked like the end of recording, and the next party still remembered the last one's game.
+All have one cause. A player's game counts as over from the end of recording until the next one starts, and then they wait on Result. The party ending looked like the end of recording, and the next party still remembered the last one's game.
 
 ## What happens
 

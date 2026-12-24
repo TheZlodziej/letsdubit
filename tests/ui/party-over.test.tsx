@@ -89,6 +89,18 @@ describe.each(apps)("a party that ends (%s)", (_, make) => {
     expect(await screen.findByText(WAITING)).toBeTruthy();
   });
 
+  it("after leaving a running game, the next party starts in its lobby", async () => {
+    const player = await playing(make);
+    act(() => player.emit({ status: "idle", me: null }));
+    if (screen.queryByRole("link", { name: "Play" })) fireEvent.click(screen.getByRole("link", { name: "Play" }));
+    player.inLobby = [];
+    act(() => player.emit({ ...FRESH, status: "connecting", code: "PSG-426", me: null }));
+    act(() => player.emit({ ...JOINED, code: "PSG-426" }));
+    expect(await screen.findByRole("main", { name: "Cast" })).toBeTruthy();
+    expect(screen.queryByText(WAITING)).toBeNull();
+    expect(player.inLobby).not.toContain(false);
+  });
+
   it("a short drop while waiting for the video changes nothing", async () => {
     const player = await playing(make);
     act(() => player.emit({ recording: false }));
@@ -107,6 +119,6 @@ describe("Back after a party that ended (app)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Back to lobby" }));
     fireEvent.click(await screen.findByRole("button", { name: "Join another party" }));
     expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull();
-    expect(screen.getByRole("link", { name: "Result" }).getAttribute("aria-disabled")).toBe("true");
+    expect(screen.queryByRole("link", { name: "Result" })).toBeNull();
   });
 });
