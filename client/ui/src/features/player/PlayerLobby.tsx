@@ -8,6 +8,7 @@ import { ConnectionStatus, connectionOf } from "../../components/ConnectionStatu
 import { MicField } from "./MicPanel";
 import { NameField } from "../play/NameField";
 import { PersonRow } from "../lobby/LobbyScreen";
+import { bareAddress } from "../local-server/address";
 import type { Mic } from "./useMic";
 import { RecordYourLines } from "./RecordYourLines";
 
@@ -77,7 +78,7 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
                 <span className="grow">
                   {view.code
                     ? <span className="party-code">{view.code}</span>
-                    : <span className="party-address">{address}</span>}
+                    : <span className="party-address">{address && bareAddress(address)}</span>}
                 </span>
                 {onLeave && !over && <button type="button" className="btn sq del" aria-label="Leave party" title="Leave party" onClick={onLeave}><Icon name="leave" /></button>}
               </div>

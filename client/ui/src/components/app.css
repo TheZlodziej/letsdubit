@@ -483,7 +483,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .party-code,.party-address,.party-wait{font:600 32px/40px var(--font-mono);color:var(--link)}
 .lobby-side[data-over] :is(.party-code,.party-address){color:var(--muted)}
 .party-row>.btn{flex-shrink:0}
-.party-address{font-size:22px;overflow-wrap:anywhere;text-align:left}
+.party-address{font-size:18px;overflow-wrap:anywhere;text-align:left}
 .party-wait{font:400 14px/40px var(--font-sans);color:var(--muted)}
 button.party-code,button.party-address{padding:0;border:0;border-radius:4px;background:none;cursor:pointer}
 .person{display:grid;column-gap:12px;align-items:center;min-height:44px;padding:0 20px;border-top:1px solid var(--line);flex-shrink:0}
