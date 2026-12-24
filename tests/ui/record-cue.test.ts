@@ -23,8 +23,9 @@ describe("Cue (DUB-11)", () => {
     expect(countdown(c, 9_500)).toBe(1);
     expect(countdown(c, 10_000)).toBeNull();
     expect(countdown(c, 6_000)).toBeNull();
-    // A short pre-roll counts only what is left.
-    expect(countdown(cue({ startMs: 1_200, endMs: 2_000 }), 0)).toBe(2);
+    // Less than 3 s of video before the line: the count starts before the video does (DUB-100).
+    const early = cue({ startMs: 1_200, endMs: 2_000 });
+    expect([countdown(early, -1_800), countdown(early, 0), countdown(early, -1_801)]).toEqual([3, 2, null]);
   });
 });
 
