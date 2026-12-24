@@ -147,12 +147,12 @@ describe("Record (DUB-11 AC2)", () => {
     expect(screen.getByText("REC")).toBeTruthy();
   });
 
-  it("R records too; a line near the start plays from 0:00 with a shorter countdown", async () => {
+  it("R records too; a line near the start counts from 3 on the first frame", async () => {
     await ready();
     fireEvent.keyDown(document.body, { key: "r" });
     expect(video().currentTime).toBe(0);
-    tick(0.1);
-    expect(screen.getByRole("timer", { name: "Countdown" }).textContent).toBe("2");
+    // Was a shorter countdown, from 2 (changed by DUB-100, Jakub 23 Dec): full-countdown.test.tsx.
+    expect(screen.getByRole("timer", { name: "Countdown" }).textContent).toBe("3");
   });
 
   it("the original voice is quieter while recording the line", async () => {
