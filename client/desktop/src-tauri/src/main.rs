@@ -570,11 +570,11 @@ fn projects_list(state: State<AppState>) -> Result<Vec<ProjectDto>, String> {
 }
 
 /// A project's row when nothing works on it: its size and, once it's ready, how many characters and lines it has and
-/// whether its voices are out of date.
+/// whether its voices are out of date or being made: until they're done it can't be used.
 fn project_row(store: &ProjectFolder, p: &Project) -> ProjectDto {
     let row = ProjectDto::new(p, None).with_size(letsdubit_project_folder::folder_size(&store.folder_of(&p.id)));
     match store.load_script(&p.id) {
-        Ok(s) if p.state == ProjectState::Ready => row.with_counts(&s).with_needs_voices(!voices_made(store, &p.id, &s)),
+        Ok(s) if p.state == ProjectState::Ready => row.with_counts(&s).with_needs_voices(export::is_making(&p.id) || !voices_made(store, &p.id, &s)),
         _ => row,
     }
 }
@@ -740,9 +740,7 @@ fn project_regenerate_lines(app: AppHandle, state: State<AppState>, id: String, 
     if game_of(&state.game, &id).is_ok() {
         return Err("This project is in a game. Finish the game first.".into());
     }
-    if export::is_making(&id) {
-        return Err("Wait until the voices are made".into());
-    }
+    export::not_making(&id)?;
     let p = store.get(&id).map_err(|e| format!("Can't read the project: {e}"))?.ok_or("That project is gone")?;
     {
         let mut importing = state.importing.lock().unwrap();
@@ -796,6 +794,7 @@ fn project_script_save(state: State<AppState>, id: String, script: ScriptDto) ->
     if state.importing.lock().unwrap().contains(&id) {
         return Err("Save once the playback copy is made".into());
     }
+    export::not_making(&id)?;
     let script = script.script()?;
     match save_script(&state.store(), &SystemClock, &id, &script) {
         // The voices wait until the host asks for them (Jakub, 23 Dec: "let the user decide").
@@ -1139,6 +1138,7 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
     if state.importing.lock().unwrap().contains(&id) {
         return Err("The playback copy is already being made".into());
     }
+    export::not_making(&id)?;
     let store = state.store();
     let p = store.get(&id).map_err(|e| format!("Can't read the project: {e}"))?.ok_or("That project is gone")?;
     let copying = Project { state: ProjectState::Copying, ..p.clone() };
@@ -1207,6 +1207,7 @@ fn project_remove(state: State<AppState>, id: String) -> Result<(), String> {
     if state.importing.lock().unwrap().contains(&id) {
         return Err("Wait for the playback copy to finish".into());
     }
+    export::not_making(&id)?;
     remove_project(&state.store(), &id).map_err(|e| format!("Can't remove the project: {e}"))
 }
 

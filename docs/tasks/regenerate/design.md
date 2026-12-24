@@ -12,7 +12,8 @@ Nothing makes voices again by itself any more. Only a new project still gets the
 
 ## What you see
 
-- **Projects**: the row says "Voices out of date: regenerate them" in amber. Host party is off for it. Edit, Rename, Export project and Delete work.
+- **Projects**: the row says "Voices out of date: regenerate them" in amber. Host party and Export project are off for it, as they are only for a project that can be played (Jakub, 24 Dec). Edit, Rename and Delete work.
+- **While the lines or voices are made** (Jakub, 24 Dec: "block edit when its regenerating lines/voices"): Edit, Rename, Host party, Regenerate with its submenu, Export project and Delete are off or gone, and an open menu follows. Back and notifications don't open the editor on a project whose lines are being found. The commands refuse too.
 - **Lobby**: the project is in the list, but can't be picked. If it's picked already, Start recording is off and the status bar says why.
 - **Right-click, Regenerate** on a ready project:
   - *All*: finds the characters and lines again, then makes the voices.

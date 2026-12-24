@@ -186,6 +186,18 @@ pub fn is_making(id: &str) -> bool {
     making().iter().any(|m| m.id == id)
 }
 
+/// Refuses, saying why, while the project's voices are being made (Jakub, 24 Dec: "block edit when its regenerating").
+pub fn not_making(id: &str) -> Result<(), String> {
+    if is_making(id) { Err("Wait until the voices are made".into()) } else { Ok(()) }
+}
+
+/// Refuses, saying why, unless the project's voices are made and match its lines: only then can it be played.
+pub fn playable(store: &ProjectFolder, id: &str) -> Result<(), String> {
+    not_making(id)?;
+    let script = store.load_script(id).map_err(|e| format!("Can't read the lines: {e}"))?;
+    if original::voices_made(store, id, &script) { Ok(()) } else { Err("Regenerate the voices first".into()) }
+}
+
 /// How far making a project's voices is, for a screen opened meanwhile.
 #[derive(Serialize)]
 pub struct VoicingDto {
@@ -248,11 +260,16 @@ pub fn regenerate_voices(app: &AppHandle, store: &ProjectFolder, models: &Path, 
         }
         making.push(Making { id: id.into(), percent: 0, step: None });
     }
+    let row = |store: &ProjectFolder| {
+        if let Ok(Some(p)) = store.get(id) {
+            let _ = app.emit("project", crate::project_row(store, &p));
+        }
+    };
+    // Every screen hears it can't be used until they're done, the lobby too.
+    row(store);
     let done = remake(app, store, models, id);
     making().retain(|m| m.id != id);
-    if let Ok(Some(p)) = store.get(id) {
-        let _ = app.emit("project", crate::project_row(store, &p));
-    }
+    row(store);
     let _ = app.emit("voices", id);
     done.map_err(|e| format!("Can't make the voices: {e}"))
 }
@@ -774,6 +791,26 @@ fn unpack_result(data: &Path, zip: &Path, library: &Path, media: &impl Media) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Jakub, 24 Dec: "block edit when its regenerating lines/voices. Also options like exporting should not be allowed then."
+    #[test]
+    fn a_project_is_playable_only_with_its_voices_made() {
+        let root = std::env::temp_dir().join(format!("letsdubit-playable-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let store = ProjectFolder::new(root.clone());
+        std::fs::create_dir_all(store.folder_of("playable")).unwrap();
+        // Without lines there are no voices to make.
+        store.save_script("playable", &Script::default()).unwrap();
+        assert_eq!(playable(&store, "playable"), Ok(()));
+        making().push(Making { id: "playable".into(), percent: 0, step: None });
+        assert_eq!(not_making("playable"), Err("Wait until the voices are made".into()));
+        assert_eq!(playable(&store, "playable"), Err("Wait until the voices are made".into()));
+        making().retain(|m| m.id != "playable");
+        let lines = vec![letsdubit_core::script::Line { id: Id::new(&mut letsdubit_os_random::OsRandom), character: None, start_ms: 0, end_ms: 1000, text: "Hi".into() }];
+        store.save_script("playable", &Script { lines, ..Script::default() }).unwrap();
+        assert_eq!(playable(&store, "playable"), Err("Regenerate the voices first".into()));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     fn video(folder: &Path, project: &str, at: u64) -> Video {
         Video { folder: folder.display().to_string(), video: None, project: project.into(), voices: vec!["Vela, Ola".into()], length_ms: 1000, dubbed_ms: at, picture: None }

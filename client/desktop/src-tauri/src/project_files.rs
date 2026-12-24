@@ -61,13 +61,15 @@ pub async fn project_export(state: State<'_, AppState>, id: String, path: String
         to.as_mut_os_string().push(format!(".{EXTENSION}"));
     }
     let store = state.store();
-    tauri::async_runtime::spawn_blocking(move || export_project(&store, &store, &id, &to).map(|_| to.display().to_string()))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| match e {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::export::playable(&store, &id)?;
+        export_project(&store, &store, &id, &to).map(|_| to.display().to_string()).map_err(|e| match e {
             ProjectFileError::Io(e) => format!("Can't export the project: {e}"),
             e => message(e),
         })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// An import: the new project, or the name of the one already in Projects (nothing imported).

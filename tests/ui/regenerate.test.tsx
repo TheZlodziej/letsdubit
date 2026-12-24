@@ -168,11 +168,14 @@ describe("Only opening a project with voices out of date asks", () => {
 
   // Jakub, 24 Dec: "when the voices are regenerating and you start editing a project it first asks you to renegerate the
   // voices. That should not be the case. [...] when you enter it should immediately show the progress bar."
-  it("opened while they're being made: the progress bar at once, no question then or after, and the lines can't be edited", async () => {
-    const d = start({ needsVoices: true });
+  // Edit is off in the list then; Back still leads here.
+  it("opened with Back while they're being made: the progress bar at once, no question then or after, and the lines can't be edited", async () => {
+    const d = await editor({ needsVoices: true });
+    press("Not now", ask()!);
+    toProjects();
     await regenerate("Voices");
     d.projects.voicingNow.p = { percent: 35, step: "split" };
-    press("Edit Pilot", await row());
+    fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
     // No more news has come since it was opened.
     const box = await screen.findByRole("alertdialog", { name: "Making the voices" });
     expect(within(box).getByText("35%")).toBeTruthy();
@@ -219,6 +222,63 @@ describe("A project with voices out of date can't be used", () => {
     act(() => { d.projects.update("p", { needsVoices: true }); });
     expect((screen.getByRole("button", { name: "Start recording" }) as HTMLButtonElement).disabled).toBe(true);
     expect(status()).toContain("Voices out of date: regenerate them in Projects");
+  });
+});
+
+// Jakub, 24 Dec: "block edit when its regenerating lines/voices. Also options like exporting should not be allowed then.
+// They should be only allowed when the video is actually playable. regenerate option is disabled but the submenu still works."
+describe("A project being regenerated can't be edited or used", () => {
+  const off = (m: HTMLElement, name: string) => (within(m).getByRole("menuitem", { name }) as HTMLButtonElement).disabled;
+
+  it("while its voices are made: Edit, Host party and Export project are off, and double-click doesn't open it", async () => {
+    const d = start();
+    await regenerate("Voices");
+    const edit = within(await row()).getByRole("button", { name: "Edit Pilot" }) as HTMLButtonElement;
+    expect(edit.disabled).toBe(true);
+    expect(edit.title).toBe("Edit it once its voices are made");
+    fireEvent.doubleClick(await row());
+    expect(screen.queryByRole("listbox", { name: "Lines" })).toBeNull();
+    const m = await menu();
+    for (const name of ["Edit", "Rename", "Host party", "Regenerate", "Export project", "Delete"]) expect([name, off(m, name)]).toEqual([name, true]);
+    // The open menu follows: once they're made, all of it works.
+    await act(async () => d.projects.making!.done());
+    for (const name of ["Edit", "Rename", "Host party", "Regenerate", "Export project", "Delete"]) expect([name, off(m, name)]).toEqual([name, false]);
+  });
+
+  it("with its voices out of date it can be edited, but not hosted or exported", async () => {
+    start({ needsVoices: true });
+    const m = await menu();
+    expect(["Edit", "Host party", "Regenerate", "Export project"].map((n) => off(m, n))).toEqual([false, true, false, true]);
+  });
+
+  it("Regenerate's submenu doesn't open while it's off, and closes when it goes off", async () => {
+    const d = start();
+    const m = await menu();
+    const item = within(m).getByRole("menuitem", { name: "Regenerate" });
+    fireEvent.pointerEnter(item.parentElement!);
+    expect(screen.getByRole("menu", { name: "Regenerate" })).toBeTruthy();
+    act(() => d.projects.voicesAt("p", 10, "split"));
+    expect(screen.queryByRole("menu", { name: "Regenerate" })).toBeNull();
+    fireEvent.pointerEnter(item.parentElement!);
+    expect(screen.queryByRole("menu", { name: "Regenerate" })).toBeNull();
+  });
+
+  it("an open menu loses Edit and Export project when its lines start being found again", async () => {
+    const d = start();
+    const m = await menu();
+    act(() => { d.projects.update("p", { state: "finding", step: "sound", percent: 0 }); });
+    for (const name of ["Edit", "Host party", "Regenerate", "Export project"]) expect(within(m).queryByRole("menuitem", { name })).toBeNull();
+  });
+
+  it("Back doesn't open the editor either while its lines are found again", async () => {
+    const d = await editor();
+    toProjects();
+    await row();
+    act(() => { d.projects.update("p", { state: "finding", step: "sound", percent: 0 }); });
+    fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(screen.queryByRole("listbox", { name: "Lines" })).toBeNull();
+    expect(within(await row()).getByText("Reading the sound…")).toBeTruthy();
   });
 });
 
