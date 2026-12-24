@@ -147,6 +147,17 @@ impl<C: Codec> HostSession<C> {
         self
     }
 
+    /// The next party after `last` (DUB-118): the picked project stays (DUB-9), and every character starts with its original
+    /// voice, as the last party's players aren't here. Its rounds go on from the last one's, so clips made for a friend
+    /// then are made again when they join this one.
+    pub fn following(mut self, last: &Self) -> Self {
+        self.lines = last.lines.clone();
+        self.project = last.project.clone();
+        self.rounds = last.rounds.clone();
+        self.cast = last.cast.iter().map(|c| Cast { part: Part::Original, ..c.clone() }).collect();
+        self
+    }
+
     /// The link base changed in Settings: an open party's link follows it.
     pub fn set_web_url(&mut self, web_url: String) {
         self.web_url = web_url;
