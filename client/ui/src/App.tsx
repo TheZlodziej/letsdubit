@@ -16,9 +16,10 @@ import { LobbyScreen } from "./features/lobby/LobbyScreen";
 import { RecordScreen } from "./features/record/RecordScreen";
 import { PartyRecord } from "./features/record/PartyRecord";
 import { usePartyTakes } from "./features/record/usePartyTakes";
-import { SessionScreen } from "./features/session/SessionScreen";
+import { SessionScreen, linesLeft } from "./features/session/SessionScreen";
 import { PlayerProgress } from "./features/session/PlayerProgress";
 import { ExportScreen } from "./features/export/ExportScreen";
+import { useExport } from "./features/export/useExport";
 import { ResultScreen } from "./features/result/ResultScreen";
 import { JoinScreen } from "./features/join/JoinScreen";
 import { PlayScreen, type Where } from "./features/play/PlayScreen";
@@ -129,7 +130,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [quitting, setQuitting] = useState(false);
   // Each time recording opens is a new round; the one exported has no takes to lose.
   const [round, setRound] = useState(0);
-  const [exportedRound, setExportedRound] = useState<number | null>(null);
   const recordingOpen = place === "record" || place === "dub";
   useEffect(() => { if (recordingOpen) setRound((n) => n + 1); }, [recordingOpen]);
   // Leaving Record asks first (DUB-26).
@@ -194,6 +194,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   }, [platform.projects, notify]);
   // The exported video to play in Library, from its notification.
   const [watch, setWatch] = useState<string | null>(null);
+  const exported = useExport({ exporter: platform.exporter, notify, shown: () => at.current.place === "result", round,
+    onWatch: platform.videos ? (folder) => { setWatch(folder); goRef.current("videos"); } : undefined });
 
   const save = async (d: ProfileDraft) => setProfile(await platform.profile.save(d));
 
@@ -267,7 +269,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // Who closing the lobby disconnects, and a cancelled game sends back to it (DUB-62).
   const playersIn = andPeople((hosting?.players ?? []).filter((p) => p.connected).map((p) => p.name));
   // What closing the window loses (DUB-114): the drawn Close and the system's ask first, only while there is something.
-  const takesLost = (partyResult || !!dubbing) && (partyRecording || exportedRound !== round);
+  const takesLost = (partyResult || !!dubbing) && (partyRecording || !!exported.running || exported.done?.round !== round);
   const unsavedHere = (place === "settings" || !!editing) && unsaved && !setup;
   const lost = [playersIn && `${playersIn} will be disconnected.`, takesLost && "The takes so far are lost.",
     playerRecording && "The recording is still going on. You leave it and the party."].filter(Boolean).join(" ");
@@ -340,6 +342,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // Every game starts clean: the last one's takes go (Jakub, 17 Dec 22:24). Rejoining a running round doesn't
   // come through here, so it keeps them.
   const fresh = (id: string | null, then: () => void) => {
+    exported.forget();
     const t = platform.takes;
     if (!id || !t?.start) return then();
     t.start(id).then(then, then);
@@ -349,7 +352,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     void platform.takes?.end?.().catch(() => {});
     setDubbing(null);
     setEnded(false);
+    exported.forget();
   };
+  // Recording ends for everyone, and Result has the game.
+  const endRecording = async () => { setEnded(true); await platform.host?.endRecording?.(); };
   const dubAlone = platform.takes && platform.mic ? (p: Project) => fresh(p.id, () => { setDubbing(p); setPlace("record"); }) : undefined;
   // Who played whom and their takes, for the stats on Export (DUB-36).
   const castTakes = (partyScript?.characters ?? []).map((c) => {
@@ -399,7 +405,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         ? <PlayerProgress view={player} onRecord={() => go("dub")} />
         : partyRecording
         ? <SessionScreen view={hosting!} script={partyScript} hostName={profile.name} onRecord={() => void recordOwn()}
-            onEnd={platform.exporter ? () => { void platform.host?.endRecording?.(); setEnded(true); go("result", true); } : undefined} />
+            onEnd={platform.exporter ? () => { void endRecording(); go("result", true); } : undefined} />
         : ownRecord;
       break;
     case "dub":
@@ -417,11 +423,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       // The host exports the party's project, or the one dubbed alone (DUB-13).
       const id = partyResult ? partyProject : dubbing?.id ?? null;
       content = id && platform.exporter
-        ? <ExportScreen key={id} project={id} exporter={platform.exporter} picker={platform.picker} sharing={partyResult && (hosting?.players.length ?? 0) > 0}
+        ? <ExportScreen key={id} project={id} exporter={platform.exporter} game={exported} picker={platform.picker} sharing={partyResult && (hosting?.players.length ?? 0) > 0}
             onLobby={() => toLobby()} endsGame={!partyRecording} cast={partyResult ? castTakes : undefined}
             projectOffered={!!hosting?.projectOffered} offerProject={partyResult && platform.host?.offerProject ? (on) => platform.host!.offerProject!(on) : undefined}
-            onWatch={platform.videos ? (folder) => { setWatch(folder); goRef.current("videos"); } : undefined}
-            onExported={(done) => setExportedRound(done ? round : null)} />
+            recording={partyRecording ? { left: linesLeft(hosting!, partyScript), end: endRecording } : undefined} />
         : null;
       break;
     }

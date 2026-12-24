@@ -8,6 +8,7 @@ publish.workspace = true
 # ProjectStore: one folder per project with letsdubit.json.
 [dependencies]
 letsdubit-core = { path = "../../core" }
+letsdubit-protocol = { path = "../../../shared/protocol" }
 letsdubit-versioned-json = { path = "../versioned-json" }
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }

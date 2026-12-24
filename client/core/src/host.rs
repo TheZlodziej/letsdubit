@@ -103,6 +103,8 @@ pub struct HostSession<C: Codec> {
     take_sink: Option<Box<dyn TakeSink + Send>>,
     /// Takes on their way, by sender and file id: the line, its start, the pieces.
     takes_in: BTreeMap<(u32, u64), (Id, u64, bool, Option<Assembler>)>,
+    /// The players whose last takes may still be on their way since recording ended (DUB-119).
+    finishing: BTreeSet<u32>,
     attempt: usize,
     /// The dubbed video and its subtitles (SRT, VTT), once exported (DUB-14).
     /// The last export, zipped, with its name and subtitles (DUB-14, Jakub 17 Dec 22:14).
@@ -138,7 +140,7 @@ const WINDOW: u32 = 32;
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, cancelled: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), result_files: BTreeSet::new(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new() }
+        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, cancelled: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), finishing: BTreeSet::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), result_files: BTreeSet::new(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new() }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -234,6 +236,7 @@ impl<C: Codec> HostSession<C> {
         }
         self.recording = true;
         self.cancelled = false;
+        self.finishing.clear();
         self.drop_result();
         // The next game takes the project back; the host allows it again after it (DUB-55).
         let mut fx = self.withdraw_project();
@@ -246,9 +249,21 @@ impl<C: Codec> HostSession<C> {
 
     /// Recording ends for everyone: the host left Record (DUB-26).
     pub fn stop_recording(&mut self) -> Vec<Effect> {
-        self.recording = false;
+        if std::mem::replace(&mut self.recording, false) && self.status == Status::Open {
+            self.finishing = self.connected_peers().into_iter().collect();
+        }
         self.cancelled = false;
         self.share()
+    }
+
+    /// Takes kept before recording ended may still be on their way (DUB-119).
+    pub fn takes_coming(&self) -> bool {
+        !self.finishing.is_empty()
+    }
+
+    /// One of them has come in part.
+    pub fn take_arriving(&self) -> bool {
+        self.takes_in.keys().any(|(peer, _)| self.finishing.contains(peer))
     }
 
     /// The host left the game before its end: recording stops and the players go back to the lobby (DUB-62).
@@ -356,8 +371,8 @@ impl<C: Codec> HostSession<C> {
     /// the pieces, to that player only. Nothing if they are away or do not
     /// play that line.
     /// The dubbed video goes to everyone there, and to whoever joins later (DUB-14).
-    pub fn share_result(&mut self, zip: Vec<u8>, name: String, srt: String, vtt: String) -> Vec<Effect> {
-        self.result = Some((Arc::new(File::new(zip)), name, srt, vtt));
+    pub fn share_result(&mut self, zip: impl Into<File>, name: String, srt: String, vtt: String) -> Vec<Effect> {
+        self.result = Some((Arc::new(zip.into()), name, srt, vtt));
         if self.status != Status::Open {
             return vec![];
         }
@@ -387,7 +402,7 @@ impl<C: Codec> HostSession<C> {
     /// is told, and whoever joins later; it goes only to a player who asks for it.
     pub fn offer_project(&mut self, file: Vec<u8>, name: String) -> Vec<Effect> {
         let _ = self.withdraw_project();
-        self.project_file = Some((Arc::new(File::new(file)), name));
+        self.project_file = Some((Arc::new(file.into()), name));
         self.connected_peers().into_iter().flat_map(|p| self.offer_to(p)).collect()
     }
 
@@ -455,6 +470,7 @@ impl<C: Codec> HostSession<C> {
         let mut fx = Vec::new();
         let Some(q) = self.outgoing.get_mut(&peer) else { return fx };
         let flying = self.in_flight.entry(peer).or_default();
+        let mut unreadable = None;
         while let Some((_, next)) = q.front() {
             if matches!(next, Waiting::Piece(..)) && *flying >= WINDOW {
                 break;
@@ -463,19 +479,29 @@ impl<C: Codec> HostSession<C> {
             let payload = match next {
                 Waiting::Message(payload) => payload,
                 Waiting::Piece(file, i) => {
+                    let Ok(piece) = file.piece(file_id, i) else {
+                        unreadable = Some(file_id);
+                        break;
+                    };
                     *flying += 1;
-                    Payload::Chunk(file.piece(file_id, i)).encode()
+                    Payload::Chunk(piece).encode()
                 }
             };
             fx.push(Effect::Send(ClientFrame::Send { to: Route::Peer(peer), payload }));
         }
+        // The rest of it can't come: players aren't left waiting for it (DUB-119).
+        if let Some(id) = unreadable {
+            fx.extend(if self.result_files.contains(&id) { self.withdraw_result() } else { self.withdraw_project() });
+        }
         fx
     }
 
-    /// A player's connection ended: what was on its way is lost, and nothing more goes until they're back.
+    /// A player's connection ended: what was on its way, to them and from them, is lost, and nothing more goes until
+    /// they're back.
     fn forget_sends(&mut self, peer: u32) {
         self.outgoing.remove(&peer);
         self.in_flight.remove(&peer);
+        self.finishing.remove(&peer);
     }
 
     pub fn send_clip(&mut self, player: &str, line: Id, lead_ms: u64, bytes: Vec<u8>) -> Vec<Effect> {
@@ -487,7 +513,7 @@ impl<C: Codec> HostSession<C> {
         let msg = GameMessage::Clip { line: l.clone(), character, lead_ms, file_id };
         self.clip_files.insert(file_id, l.id);
         self.sent.entry(player.to_string()).or_default().insert(l.id);
-        self.queue(peer, file_id, &msg, Arc::new(File::new(bytes)))
+        self.queue(peer, file_id, &msg, Arc::new(bytes.into()))
     }
 
     /// A player lost these lines: they drop the clips (DUB-38), so the host forgets it sent them, in a new round.
@@ -575,6 +601,9 @@ impl<C: Codec> HostSession<C> {
         self.status = status;
         self.lobby = None;
         self.players.clear();
+        self.finishing.clear();
+        // Nobody is left to get it, and it may be a big file on disk.
+        self.drop_result();
         self.attempt = 0;
     }
 
@@ -631,6 +660,10 @@ impl<C: Codec> HostSession<C> {
                 self.share()
             }
             Some(GameMessage::WantProject) => self.project_to(from),
+            Some(GameMessage::TakesSent) => {
+                self.finishing.remove(&from);
+                vec![]
+            }
             Some(GameMessage::Got) => {
                 if let Some(n) = self.in_flight.get_mut(&from) {
                     *n = n.saturating_sub(1);
@@ -747,6 +780,7 @@ impl<C: Codec> Session for HostSession<C> {
             }
             Status::Open | Status::Reconnecting => {
                 self.status = Status::Reconnecting;
+                self.finishing.clear();
                 let wait = backoff(self.attempt);
                 self.attempt += 1;
                 vec![Effect::RetryAfter(wait)]

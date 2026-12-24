@@ -4,10 +4,11 @@ import { Field, FieldButton } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { Slider } from "../../components/Slider";
 import { SavedTo, StatusBar, errors, message } from "../../components/StatusBar";
-import { useNotify } from "../notifications/NotifyContext";
+import { EndRecordingDialog } from "../session/EndRecordingDialog";
+import type { GameExport } from "./useExport";
 import { VideoPlayer } from "../../components/VideoPlayer";
 import { CastTakes } from "../../components/CastTakes";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ExportInfo, ExportPort, ExportStep, PickerPort, Role } from "../../ports";
 
 /** "812 MB", "28 KB", "1.2 GB" (1024-based, like the file manager). */
@@ -47,6 +48,8 @@ function tree(info: ExportInfo, on: Record<Part, boolean>): string {
 interface Props {
   project: string;
   exporter: ExportPort;
+  /** The game's export: the last one, and the one running. */
+  game: GameExport;
   picker?: PickerPort;
   /** The dubbed video goes to the party's players (DUB-14). */
   sharing?: boolean;
@@ -59,83 +62,61 @@ interface Props {
   /** During a party: players can save the project (DUB-55), and the host's switch for it. */
   projectOffered?: boolean;
   offerProject?: (on: boolean) => Promise<void>;
-  /** Watches an export in Library, from its notification. */
-  onWatch?: (folder: string) => void;
-  /** The game is exported (true), or not while a new export runs or once it failed (false): closing the app asks then (DUB-114). */
-  onExported?: (done: boolean) => void;
+  /** The party is still recording: how many lines have no take, and what ends it (DUB-119). */
+  recording?: { left: number; end: () => Promise<void> };
 }
 
-export function ExportScreen({ project, exporter, picker, sharing = false, onLobby, endsGame = false, cast, projectOffered = false, offerProject, onWatch, onExported }: Props) {
+export function ExportScreen({ project, exporter, game, picker, sharing = false, onLobby, endsGame = false, cast, projectOffered = false, offerProject, recording }: Props) {
   const [info, setInfo] = useState<ExportInfo | null>(null);
   const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: true, voices: true, original: true });
   // One slider: 0 to 40 dB down, and the far right mutes them (Jakub, 18 Dec 03:56).
   const [duck, setDuck] = useState(15);
   // Takes the original voices away completely under the takes (Jakub, 17 Dec 12:58).
   const mute = duck > MAX_DUCK;
-  // The dubbed video, to watch once it's exported (Jakub, 17 Dec 21:26).
-  const [preview, setPreview] = useState<string | null>(null);
   // Exporting again replaces the last export, after asking (Jakub, 17 Dec 22:14).
   const [asking, setAsking] = useState(false);
   // Leaving before exporting asks first (Jakub, 17 Dec 22:50).
   const [leaving, setLeaving] = useState(false);
-  // A different destination makes a new export instead.
-  const [savedIn, setSavedIn] = useState<string | null>(null);
   const [folder, setFolder] = useState("");
-  const [percent, setPercent] = useState<number | null>(null);
-  // What a first export does before it mixes (DUB-56).
-  const [step, setStep] = useState<{ name: Exclude<ExportStep, "mix">; percent: number } | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
-  const [error, setError] = useState("");
+  const [failed, setFailed] = useState("");
   // Packing the project for the players (DUB-55).
   const [packing, setPacking] = useState(false);
 
+  const done = game.done?.project === project ? game.done : null;
+  // Read again after an export: takes that came in meanwhile are in it (DUB-119).
+  const saved = done?.saved ?? null;
   useEffect(() => {
     let live = true;
-    exporter.info(project).then((i) => { if (live) { setInfo(i); setFolder(i.folder); } }, (e) => live && setError(String(e)));
+    exporter.info(project).then((i) => { if (live) { setInfo(i); setFolder((f) => f || i.folder); } }, (e) => live && setFailed(String(e)));
     return () => { live = false; };
-  }, [exporter, project]);
+  }, [exporter, project, done]);
 
-  const last = saved && savedIn === folder ? saved : null;
+  // A different destination makes a new export instead.
+  const last = done?.folder === folder ? saved : null;
   const total = info ? PARTS.reduce((n, [k]) => n + (on[k] ? info.sizes[k] : 0), 0) : 0;
   const none = !PARTS.some(([k]) => on[k]);
-  const busy = percent !== null;
-  const doing = step ? `${STEPS[step.name]} ${step.percent}%` : `Exporting ${percent}%`;
+  const busy = game.running !== null;
+  const step = game.running?.step;
+  const doing = step ? `${STEPS[step.name]} ${step.percent}%` : `Exporting ${game.running?.percent}%`;
+  const error = busy ? "" : failed || game.error || (sharing && done?.sent === false ? "Couldn't send it to the players" : "");
 
   const offer = async (on: boolean) => {
-    setError(""); setPacking(on);
-    try { await offerProject!(on); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setPacking(false); }
+    setFailed(""); setPacking(on);
+    try { await offerProject!(on); } catch (e) { setFailed(e instanceof Error ? e.message : String(e)); } finally { setPacking(false); }
   };
   const change = async () => {
     const f = await picker?.folder("Export folder", folder);
     if (f) setFolder(f);
   };
-  // An export goes on when you open another screen: a notification says how it ended.
-  const notify = useNotify();
-  const here = useRef(true);
-  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
-  const go = async (replace?: string) => {
-    setError(""); setSaved(null); setSent(false); setPreview(null); setPercent(0); setStep(null);
-    onExported?.(false);
-    try {
-      const made = await exporter.run(project, { ...on, duckDb: Math.min(duck, MAX_DUCK), muteOriginal: mute, muted: [], folder, ...(replace ? { replace } : {}) },
-        (p) => { setStep(null); setPercent(p); }, (name, p) => setStep(name === "mix" ? null : { name, percent: p }));
-      setSaved(made);
-      onExported?.(true);
-      setSavedIn(folder);
-      setSent(sharing);
-      notify({ kind: "ok", title: "Exported", text: info?.project, key: `export ${project}`, action: onWatch && on.video ? { label: "Play", run: () => onWatch(made) } : undefined }, here.current);
-      // A new address each export, or the webview plays what it kept of the last one (Jakub, 17 Dec 23:54).
-      const url = on.video ? (await exporter.preview?.(made)) ?? null : null;
-      setPreview(url && `${url}${url.includes("?") ? "&" : "?"}v=${Date.now()}`);
-    } catch (e) {
-      const why = e instanceof Error ? e.message : String(e);
-      setError(why);
-      notify({ kind: "err", title: "Couldn’t export", text: why, key: `export ${project}`, to: "result" }, here.current);
-    } finally {
-      setPercent(null);
-      setStep(null);
-    }
+  const go = (replace?: string) =>
+    void game.run({ id: project, name: info?.project }, { ...on, duckDb: Math.min(duck, MAX_DUCK), muteOriginal: mute, muted: [], folder, ...(replace ? { replace } : {}) });
+  // Exporting ends a party's recording, so it asks first, as End recording does (DUB-119).
+  const [ending, setEnding] = useState(false);
+  const start = () => { if (recording) setEnding(true); else if (last) setAsking(true); else go(); };
+  const endAndGo = async () => {
+    setEnding(false);
+    await recording?.end();
+    go();
   };
 
   return (
@@ -143,7 +124,7 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
       {/* The dubbed video on the left, the settings and the files on the right (Jakub, 17 Dec 22:14). */}
       <div className="panes">
         <main className="card export-stage" aria-label="Dubbed video">
-          {preview ? <VideoPlayer src={preview} /> : <p>{busy ? doing : "Not exported yet"}</p>}
+          {done?.preview && !busy ? <VideoPlayer src={done.preview} /> : <p>{busy ? doing : "Not exported yet"}</p>}
         </main>
         <aside className="card export-side" aria-label="Export">
           <section className="part">
@@ -196,13 +177,13 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
         </aside>
       </div>
       <StatusBar messages={error ? errors(error) : [
-        saved !== null && message("ok", <SavedTo saved={saved} show={(p) => exporter.show(p)} />),
-        saved !== null && sent && message("ok", "Sent to the players"),
+        saved !== null && !busy && message("ok", <SavedTo saved={saved} show={(p) => exporter.show(p)} />),
+        sharing && done?.sent && !busy && message("ok", "Sent to the players"),
         offerProject && projectOffered && message("info", "Players can save the project"),
         info && info.originalLines > 0 && message("warn", `${info.originalLines} ${info.originalLines === 1 ? "line uses" : "lines use"} the original voice`),
       ]}>
         {onLobby && <button type="button" className="btn" disabled={busy} onClick={() => (saved ? onLobby() : setLeaving(true))}><Icon name="back" />Back to lobby</button>}
-        <button type="button" className="btn pri" disabled={none || busy || !info} title={none ? "Include something first" : undefined} onClick={() => (last ? setAsking(true) : void go())}>
+        <button type="button" className="btn pri" disabled={none || busy || !info} title={none ? "Include something first" : undefined} onClick={start}>
           {busy ? doing : <><Icon name="export" />Export</>}
         </button>
       </StatusBar>
@@ -211,9 +192,10 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
           This game isn't exported yet.{endsGame && " Its takes are lost."}
         </ConfirmDialog>
       )}
+      {ending && recording && <EndRecordingDialog left={recording.left} exporting onNo={() => setEnding(false)} onYes={() => void endAndGo()} />}
       {asking && last && (
         <ConfirmDialog kind="ask" title="Export again?" yes="Export again" no="Cancel" onNo={() => setAsking(false)}
-          onYes={() => { setAsking(false); void go(last); }}>
+          onYes={() => { setAsking(false); go(last); }}>
           This replaces the previous export.
         </ConfirmDialog>
       )}

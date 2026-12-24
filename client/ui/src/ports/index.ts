@@ -482,8 +482,8 @@ export interface ExportOptions {
 
 export interface ExportPort {
   info(project: string): Promise<ExportInfo>;
-  /** Answers with the folder made. */
-  run(project: string, options: ExportOptions, onProgress: (percent: number) => void, onStep?: (step: ExportStep, percent: number) => void): Promise<string>;
+  /** Answers with the folder made, and whether the party's players are being sent it: null when there is no party. */
+  run(project: string, options: ExportOptions, onProgress: (percent: number) => void, onStep?: (step: ExportStep, percent: number) => void): Promise<{ folder: string; sent: boolean | null }>;
   /** Opens the folder in the file manager. */
   show(path: string): void;
   /** The dubbed video in an export folder, as a URL to play, if it has one (DUB-31). */

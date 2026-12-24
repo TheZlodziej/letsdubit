@@ -1,8 +1,9 @@
 //! Files travel as pieces of at most 256 KB, so no single message is large
 //! (Steam caps messages at 512 KB) and the relay never holds a whole file.
 
-use crate::sha256::sha256;
+use crate::sha256::{sha256, Sha256};
 use std::collections::BTreeMap;
+use std::io;
 
 pub const CHUNK_SIZE: usize = 256 * 1024;
 
@@ -17,38 +18,74 @@ pub struct Chunk {
     pub data: Vec<u8>,
 }
 
+/// Where a file's bytes are read from as its pieces go: memory, or a file on disk too big for it (DUB-119).
+pub trait Source: Send + Sync {
+    fn size(&self) -> u64;
+    /// The `len` bytes from `at` on.
+    fn read(&self, at: u64, len: usize) -> io::Result<Vec<u8>>;
+}
+
+impl Source for Vec<u8> {
+    fn size(&self) -> u64 {
+        self.len() as u64
+    }
+
+    fn read(&self, at: u64, len: usize) -> io::Result<Vec<u8>> {
+        let part = usize::try_from(at).ok().and_then(|at| self.get(at..at.checked_add(len)?));
+        part.map(<[u8]>::to_vec).ok_or_else(|| io::ErrorKind::UnexpectedEof.into())
+    }
+}
+
 /// A file ready to be sent: hashed once, each piece cut out only when it goes.
 pub struct File {
-    data: Vec<u8>,
+    source: Box<dyn Source>,
     sha256: [u8; 32],
 }
 
+impl From<Vec<u8>> for File {
+    fn from(data: Vec<u8>) -> Self {
+        Self { sha256: sha256(&data), source: Box::new(data) }
+    }
+}
+
 impl File {
-    pub fn new(data: Vec<u8>) -> Self {
-        Self { sha256: sha256(&data), data }
+    /// Reads the file through once, a piece at a time, for its hash.
+    pub fn open(source: impl Source + 'static) -> io::Result<Self> {
+        let mut hash = Sha256::default();
+        for index in 0..count(source.size()) {
+            hash.update(&read_piece(&source, index)?);
+        }
+        Ok(Self { source: Box::new(source), sha256: hash.finish() })
     }
 
     pub fn size(&self) -> u64 {
-        self.data.len() as u64
+        self.source.size()
     }
 
     /// How many pieces it goes in; an empty file is one empty piece.
     pub fn count(&self) -> u32 {
-        self.data.len().div_ceil(CHUNK_SIZE).max(1) as u32
+        count(self.size())
     }
 
     /// Piece `index` of the file, sent as `file_id`.
-    pub fn piece(&self, file_id: u64, index: u32) -> Chunk {
-        let start = index as usize * CHUNK_SIZE;
-        let end = (start + CHUNK_SIZE).min(self.data.len());
-        Chunk { file_id, index, count: self.count(), total_size: self.size(), sha256: self.sha256, data: self.data[start..end].to_vec() }
+    pub fn piece(&self, file_id: u64, index: u32) -> io::Result<Chunk> {
+        Ok(Chunk { file_id, index, count: self.count(), total_size: self.size(), sha256: self.sha256, data: read_piece(&*self.source, index)? })
     }
+}
+
+fn count(size: u64) -> u32 {
+    size.div_ceil(CHUNK_SIZE as u64).max(1) as u32
+}
+
+fn read_piece(source: &dyn Source, index: u32) -> io::Result<Vec<u8>> {
+    let at = index as u64 * CHUNK_SIZE as u64;
+    source.read(at, source.size().saturating_sub(at).min(CHUNK_SIZE as u64) as usize)
 }
 
 /// Cuts a file into all its pieces.
 pub fn split(file_id: u64, data: Vec<u8>) -> Vec<Chunk> {
-    let file = File::new(data);
-    (0..file.count()).map(|i| file.piece(file_id, i)).collect()
+    let file = File::from(data);
+    (0..file.count()).map(|i| file.piece(file_id, i).expect("it's in memory")).collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

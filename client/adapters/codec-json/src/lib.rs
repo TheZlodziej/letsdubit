@@ -82,6 +82,8 @@ enum MessageJson {
     ProjectOffered { name: String, size: u64 },
     ProjectWithdrawn,
     WantProject,
+    /// DUB-119.
+    TakesSent,
     #[serde(rename_all = "camelCase")]
     ProjectFile { file_id: u64, pieces: u32 },
 }
@@ -165,6 +167,7 @@ impl Codec for JsonCodec {
             GameMessage::ProjectOffered { name, size } => MessageJson::ProjectOffered { name: name.clone(), size: *size },
             GameMessage::ProjectWithdrawn => MessageJson::ProjectWithdrawn,
             GameMessage::WantProject => MessageJson::WantProject,
+            GameMessage::TakesSent => MessageJson::TakesSent,
             GameMessage::ProjectFile { file_id, pieces } => MessageJson::ProjectFile { file_id: *file_id, pieces: *pieces },
         };
         serde_json::to_vec(&json).expect("game messages always serialize")
@@ -189,6 +192,7 @@ impl Codec for JsonCodec {
             MessageJson::ProjectOffered { name, size } => GameMessage::ProjectOffered { name, size },
             MessageJson::ProjectWithdrawn => GameMessage::ProjectWithdrawn,
             MessageJson::WantProject => GameMessage::WantProject,
+            MessageJson::TakesSent => GameMessage::TakesSent,
             MessageJson::ProjectFile { file_id, pieces } => GameMessage::ProjectFile { file_id, pieces },
         })
     }
@@ -277,6 +281,7 @@ mod tests {
             (GameMessage::ProjectOffered { name: "Space Pirates.dubit".into(), size: 5_000_000_000 }, r#"{"type":"project_offered","name":"Space Pirates.dubit","size":5000000000}"#),
             (GameMessage::ProjectWithdrawn, r#"{"type":"project_withdrawn"}"#),
             (GameMessage::WantProject, r#"{"type":"want_project"}"#),
+            (GameMessage::TakesSent, r#"{"type":"takes_sent"}"#),
             (GameMessage::ProjectFile { file_id: 4, pieces: 12 }, r#"{"type":"project_file","fileId":4,"pieces":12}"#),
         ];
         for (m, json) in cases {

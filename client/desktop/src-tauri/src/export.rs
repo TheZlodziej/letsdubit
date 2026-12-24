@@ -1,6 +1,7 @@
 //! Export (DUB-13): the dubbed video, subtitles, voices and the original, in one folder.
 
-use super::{ffmpeg, AppState};
+use super::{ffmpeg, AppState, Host};
+use letsdubit_runtime::Handle;
 use letsdubit_core::export::{file_name, folder_name, plan, srt, vtt, Plan};
 use letsdubit_core::id::Id;
 use letsdubit_core::game::Part;
@@ -9,12 +10,15 @@ use letsdubit_core::ports::{Media, ProjectStore, TakeStore};
 use letsdubit_core::speech::{segmentation_model, speakers_model, split_ready, uvr_model, voice_model};
 use letsdubit_sherpa::{Diarization, Separation};
 use letsdubit_core::script::Script;
-use letsdubit_project_folder::{move_folders, GameFolder, ProjectFolder};
+use letsdubit_core::zip::ZipWriter;
+use letsdubit_project_folder::{move_folders, GameFile, GameFolder, ProjectFolder};
+use letsdubit_protocol::chunk::File as SentFile;
 use letsdubit_versioned_json::Versions;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -323,18 +327,87 @@ fn fresh(parent: &Path, name: &str) -> PathBuf {
     dir
 }
 
-/// Where an export goes: a new folder, or the last export's when it replaces it.
-/// Only a folder the Dubbed videos list knows is replaced; it is deleted with its entry first.
-fn target(data: &Path, parent: &Path, name: &str, replace: Option<&str>) -> std::io::Result<PathBuf> {
-    if let Some(last) = replace.filter(|r| read_videos(data).unwrap_or_default().iter().any(|v| v.folder == *r)) {
-        forget(data, last)?;
-        return Ok(PathBuf::from(last));
+/// One export runs at a time: two would write the same files (DUB-119).
+static EXPORTING: AtomicBool = AtomicBool::new(false);
+struct Exporting;
+
+impl Exporting {
+    fn begin() -> Result<Self, String> {
+        if EXPORTING.swap(true, Ordering::AcqRel) { Err("An export is already running".into()) } else { Ok(Self) }
     }
-    Ok(fresh(parent, name))
 }
 
-fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: PathBuf) -> std::io::Result<PathBuf> {
-    std::fs::create_dir_all(&dir)?;
+impl Drop for Exporting {
+    fn drop(&mut self) {
+        EXPORTING.store(false, Ordering::Release);
+    }
+}
+
+/// An export in the making, in a folder of its own beside where it goes, so the last export stays until this one is
+/// done (DUB-119). It's deleted if it never is.
+struct Draft {
+    parent: PathBuf,
+    dir: PathBuf,
+}
+
+impl Draft {
+    fn start(parent: &Path) -> std::io::Result<Self> {
+        let draft = Self { parent: parent.to_path_buf(), dir: parent.join(".letsdubit-export") };
+        // Left by an export the app didn't live to finish.
+        if draft.dir.exists() {
+            std::fs::remove_dir_all(&draft.dir)?;
+        }
+        std::fs::create_dir_all(&draft.dir)?;
+        Ok(draft)
+    }
+
+    /// Puts the finished export in its place: a new folder called `name`, or the `last` export's, which goes. If the
+    /// last one can't be moved (on Windows, while a file in it is open) it stays and this one gets a folder of its own.
+    fn finish(self, name: &str, last: Option<&Path>) -> std::io::Result<PathBuf> {
+        if let Some(last) = last {
+            let aside = fresh(&self.parent, ".letsdubit-replaced");
+            let there = last.is_dir();
+            if !there || rename(last, &aside).is_ok() {
+                if let Err(e) = rename(&self.dir, last) {
+                    if there {
+                        let _ = rename(&aside, last);
+                    }
+                    return Err(e);
+                }
+                let _ = std::fs::remove_dir_all(&aside);
+                return Ok(last.to_path_buf());
+            }
+        }
+        let to = fresh(&self.parent, name);
+        rename(&self.dir, &to)?;
+        Ok(to)
+    }
+}
+
+impl Drop for Draft {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// Renames a folder, trying for two seconds: on Windows a virus scanner can hold a file that was just written.
+fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut tries = 10;
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && tries > 0 => tries -= 1,
+            done => return done,
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+/// The last export's folder, if this one replaces it: only one that Library knows.
+fn replaced(data: &Path, last: Option<&str>) -> Option<PathBuf> {
+    last.filter(|r| read_videos(data).unwrap_or_default().iter().any(|v| v.folder == *r)).map(PathBuf::from)
+}
+
+fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: &Path) -> std::io::Result<()> {
     let name = file_name(&j.project.name);
     let progress = |p: u8| {
         let _ = app.emit("export", p);
@@ -417,7 +490,7 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: PathBuf) -> std::io:
     });
     std::fs::write(dir.join("letsdubit.json"), serde_json::to_vec_pretty(&about)?)?;
     progress(100);
-    Ok(dir)
+    Ok(())
 }
 
 /// A dubbed video made on this computer (DUB-29), kept in `videos.json` in the app's data.
@@ -465,11 +538,16 @@ fn write_videos(data: &Path, videos: Vec<Video>) -> std::io::Result<()> {
     VIDEOS.save(&videos_file(data), &Videos { videos })
 }
 
-/// Adds an export to the list.
+/// Adds an export to the list, in place of the one that was in its folder.
 fn remember(data: &Path, v: Video) -> std::io::Result<()> {
     let mut all = read_videos(data)?;
+    let gone: Vec<Video> = all.extract_if(.., |o| o.folder == v.folder).collect();
     all.push(v);
-    write_videos(data, all)
+    write_videos(data, all)?;
+    for p in gone.iter().filter_map(|o| o.picture.as_deref()) {
+        let _ = std::fs::remove_file(p);
+    }
+    Ok(())
 }
 
 /// The exports whose folder is still there, newest first.
@@ -591,12 +669,26 @@ pub fn videos_list(state: State<AppState>) -> Vec<ListedVideo> {
     with_sizes(listed(&state.data))
 }
 
+/// An export that is done, as the screen hears of it.
+#[derive(Serialize)]
+pub struct Exported {
+    folder: String,
+    /// Whether the party's players are being sent it; `None` outside a party.
+    sent: Option<bool>,
+}
+
 #[tauri::command]
-pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: String, options: Options, offset_min: Option<i64>) -> Result<String, String> {
+pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: String, options: Options, offset_min: Option<i64>) -> Result<Exported, String> {
     if !(options.video || options.subtitles || options.voices || options.original) {
         return Err("Include something first".into());
     }
+    let _one = Exporting::begin()?;
     let muted: Vec<Id> = options.muted.iter().map(|c| crate::dto::id_from(c)).collect::<Result<_, _>>()?;
+    if in_party(&state, &project) {
+        // Exporting again: the players can't download the last one meanwhile (Jakub, 17 Dec 23:54).
+        state.host.act(|h| h.withdraw_result());
+        last_takes(&state.host).await;
+    }
     let mut j = job(&state, &project, Some(&muted))?;
     // The muted characters are remembered with the project (DUB-56).
     if j.project.muted != muted {
@@ -605,32 +697,39 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     }
     let _ = std::fs::write(state.data.join("export-folder.txt"), &options.folder);
     let a = app.clone();
-    let name = file_name(&j.project.name);
-    let srt_text = srt(&j.script);
-    let vtt_text = vtt(&j.script);
+    let video_name = format!("{} (dubbed).mp4", file_name(&j.project.name));
+    let folder = folder_name(&j.project.name, local_ms(offset_min));
+    let texts = (srt(&j.script), vtt(&j.script));
     let id = project.clone();
     let video = options.video;
     let voices = voice_folders(&j.plan, split_ready(&j.models));
     let (project_name, length_ms) = (j.project.name.clone(), j.project.length_ms.unwrap_or(0));
-    let (store, shown) = (state.store(), j.project.clone());
-    let to = target(&state.data, Path::new(&options.folder), &folder_name(&j.project.name, local_ms(offset_min)), options.replace.as_deref()).map_err(|e| format!("Couldn't replace the last export: {e}"))?;
-    // Exporting again: the players can't download the last one meanwhile (Jakub, 17 Dec 23:54).
-    if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
-        state.host.act(|h| h.withdraw_result());
-    }
-    let dir = tauri::async_runtime::spawn_blocking(move || run(&a, j, &id, &options, to))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| format!("Couldn't export: {e}"))?;
-    // The players get the whole export, zipped (Jakub, 17 Dec 22:14); the subtitles go along even when they weren't exported.
-    if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
-        let (s, v, from) = (srt_text, vtt_text, dir.clone());
-        if let Ok(Ok((zip, zip_name))) = tauri::async_runtime::spawn_blocking(move || zip_folder(&from)).await {
-            state.host.act(move |h| h.share_result(zip, zip_name, s, v));
+    let (store, shown, game) = (state.store(), j.project.clone(), j.game.clone());
+    let last = replaced(&state.data, options.replace.as_deref());
+    let before = last.clone();
+    let made = tauri::async_runtime::spawn_blocking(move || {
+        // Beside the last one when it replaces it, so it only takes a rename.
+        let parent = last.as_deref().and_then(Path::parent).unwrap_or(Path::new(&options.folder));
+        let draft = Draft::start(parent)?;
+        run(&a, j, &id, &options, &draft.dir)?;
+        draft.finish(&folder, last.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())
+    .and_then(|r| r.map_err(|e| format!("Couldn't export: {e}")));
+    let dir = match made {
+        Ok(dir) => dir,
+        Err(e) => {
+            // The last export is still there: the players get it back.
+            if let Some(last) = before.filter(|l| l.is_dir()) {
+                share(&state, &project, &game, last, texts).await;
+            }
+            return Err(e);
         }
-    }
-    // Listed under Dubbed videos (DUB-29), with a copy of the project's picture.
-    let file = dir.join(format!("{name} (dubbed).mp4"));
+    };
+    // Listed under Dubbed videos (DUB-29), with a copy of the project's picture, before the players are sent it: whatever
+    // happens then, it's in Library (DUB-119).
+    let file = dir.join(video_name);
     let at = now_ms();
     let taken = tauri::async_runtime::spawn_blocking(move || letsdubit_core::project::project_picture(&store, &ffmpeg(), &shown).ok()).await.ok().flatten();
     let picture = taken.and_then(|p| keep_picture(&state.data, &p, at));
@@ -646,7 +745,51 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
             picture,
         },
     );
-    Ok(dir.display().to_string())
+    let sent = share(&state, &project, &game, dir.clone(), texts).await;
+    Ok(Exported { folder: dir.display().to_string(), sent })
+}
+
+/// Whether a party is open and plays this project.
+fn in_party(state: &AppState, project: &str) -> bool {
+    state.lobby.lock().unwrap().is_running() && state.party_project.lock().unwrap().as_deref() == Some(project)
+}
+
+/// Sends the players an export of `game` as a zip (Jakub, 17 Dec 22:14); the subtitles go along even when they weren't
+/// exported. `None` when nobody is to get it: no party, or it plays another game by now.
+async fn share(state: &AppState, project: &str, game: &Arc<GameFolder>, dir: PathBuf, (srt, vtt): (String, String)) -> Option<bool> {
+    let playing = || in_party(state, project) && state.game.lock().unwrap().as_ref().is_some_and(|now| Arc::ptr_eq(now, game));
+    if !playing() {
+        return None;
+    }
+    let g = game.clone();
+    let zipped = tauri::async_runtime::spawn_blocking(move || zip_folder(&dir, g)).await;
+    if !playing() {
+        return None;
+    }
+    let Ok(Ok((zip, name))) = zipped else { return Some(false) };
+    Some(state.host.act(move |h| h.share_result(zip, name, srt, vtt)))
+}
+
+/// Waits for the takes players kept before recording ended to come in (DUB-119). Not for ever: a player with an older
+/// app doesn't say when that is, so without a take coming in it's 10 seconds at most, and a minute in all.
+async fn last_takes(host: &Handle<Host>) {
+    let wait = async {
+        let mut quiet = 0;
+        while quiet < 100 {
+            let (tell, told) = tokio::sync::oneshot::channel();
+            // Asked in the session, so ending the recording, asked for just before, is done by then.
+            host.act(move |h| {
+                let _ = tell.send((h.takes_coming(), h.take_arriving()));
+                vec![]
+            });
+            match told.await {
+                Ok((true, arriving)) => quiet = if arriving { 0 } else { quiet + 1 },
+                _ => return,
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    let _ = tokio::time::timeout(Duration::from_secs(60), wait).await;
 }
 
 #[tauri::command]
@@ -654,24 +797,28 @@ pub fn export_show(path: String) -> Result<(), String> {
     letsdubit_project_folder::reveal(Path::new(&path)).map_err(|e| format!("Can't show the folder: {e}"))
 }
 
-/// An export folder as a zip named after it, its files under that folder's name.
-fn zip_folder(dir: &Path) -> std::io::Result<(Vec<u8>, String)> {
+/// An export folder as a zip named after it, its files under that folder's name. It's written to a file in the game's
+/// folder: a big export doesn't fit in memory (DUB-119).
+fn zip_folder(dir: &Path, game: Arc<GameFolder>) -> std::io::Result<(SentFile, String)> {
     let top = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Export".into());
-    let mut files = Vec::new();
-    let mut todo = vec![(dir.to_path_buf(), top.clone())];
-    while let Some((at, inside)) = todo.pop() {
-        let mut entries: Vec<_> = std::fs::read_dir(&at)?.flatten().collect();
-        entries.sort_by_key(|e| e.file_name());
-        for e in entries {
-            let name = format!("{inside}/{}", e.file_name().to_string_lossy());
-            if e.file_type()?.is_dir() {
-                todo.push((e.path(), name));
-            } else {
-                files.push((name, std::fs::read(e.path())?));
+    let file = GameFile::write(game, |out| {
+        let mut zip = ZipWriter::new(out);
+        let mut todo = vec![(dir.to_path_buf(), top.clone())];
+        while let Some((at, inside)) = todo.pop() {
+            let mut entries: Vec<_> = std::fs::read_dir(&at)?.flatten().collect();
+            entries.sort_by_key(|e| e.file_name());
+            for e in entries {
+                let name = format!("{inside}/{}", e.file_name().to_string_lossy());
+                if e.file_type()?.is_dir() {
+                    todo.push((e.path(), name));
+                } else {
+                    zip.add(&name, &mut std::fs::File::open(e.path())?)?;
+                }
             }
         }
-    }
-    Ok((letsdubit_core::zip::zip(&files), format!("{top}.zip")))
+        zip.finish().map(|_| ())
+    })?;
+    Ok((SentFile::open(file)?, format!("{top}.zip")))
 }
 
 /// The dubbed video in an export folder, for the host to watch after exporting (Jakub, 17 Dec 21:26)
@@ -827,6 +974,10 @@ mod tests {
         fn speech(&self, _: &Path, _: &Path) -> std::io::Result<()> { Ok(()) }
     }
 
+    fn game(root: &Path) -> Arc<GameFolder> {
+        Arc::new(GameFolder::start(root, &Id::new(&mut letsdubit_os_random::OsRandom), "p").unwrap())
+    }
+
     /// The zip a host sends: an export folder zipped by `zip_folder`.
     fn sent_zip(root: &Path) -> PathBuf {
         let export = root.join("host").join("Pilot 2026-12-17 15-07");
@@ -834,10 +985,10 @@ mod tests {
         std::fs::write(export.join("Pilot (dubbed).mp4"), b"mp4").unwrap();
         std::fs::write(export.join("voices").join("Vela, Ola").join("1.wav"), b"wav").unwrap();
         std::fs::write(export.join("letsdubit.json"), br#"{"project":"Pilot","exportedMs":5}"#).unwrap();
-        let (bytes, name) = zip_folder(&export).unwrap();
+        let (sent, name) = zip_folder(&export, game(root)).unwrap();
         let zip = root.join("result").join(name);
         std::fs::create_dir_all(zip.parent().unwrap()).unwrap();
-        std::fs::write(&zip, bytes).unwrap();
+        std::fs::write(&zip, (0..sent.count()).flat_map(|i| sent.piece(1, i).unwrap().data).collect::<Vec<u8>>()).unwrap();
         zip
     }
 
@@ -932,23 +1083,113 @@ mod tests {
 
     // Jakub, 17 Dec 22:14: "Ask if user wants to export again if he already did and that it's gonna override the previous export".
     #[test]
-    fn exporting_again_replaces_the_last_export_and_nothing_else() {
+    fn exporting_again_replaces_the_last_export_once_the_new_one_is_done() {
         let data = std::env::temp_dir().join(format!("letsdubit-again-{}", now_ms()));
         let last = data.join("Space Pirates 2026-12-17");
         std::fs::create_dir_all(last.join("voices")).unwrap();
         std::fs::write(last.join("voices").join("1.wav"), b"x").unwrap();
         remember(&data, video(&last, "Space Pirates", 1)).unwrap();
-        let again = target(&data, &data, "Space Pirates 2026-12-17", Some(&last.display().to_string())).unwrap();
-        assert_eq!(again, last, "the same folder");
+        let known = replaced(&data, Some(&last.display().to_string()));
+        assert_eq!(known.as_deref(), Some(last.as_path()));
+        let draft = Draft::start(&data).unwrap();
+        std::fs::write(draft.dir.join("new.mp4"), b"new").unwrap();
+        assert!(last.join("voices").join("1.wav").exists(), "the last one stays while the new one is made (DUB-119)");
+        assert_eq!(draft.finish("Space Pirates 2026-12-18", known.as_deref()).unwrap(), last, "the same folder");
         assert!(!last.join("voices").exists(), "the old files are gone");
-        assert!(listed(&data).is_empty(), "the old entry is gone; the new export adds its own");
-        // A folder the list doesn't know is never deleted: the export goes to a new one.
+        assert_eq!(std::fs::read(last.join("new.mp4")).unwrap(), b"new");
+        remember(&data, video(&last, "Space Pirates", 2)).unwrap();
+        assert_eq!(listed(&data).iter().map(|v| v.dubbed_ms).collect::<Vec<_>>(), [2], "one entry, the new one's");
+        // A folder the list doesn't know is never replaced: the export goes to a new one.
         let stranger = data.join("Mine");
         std::fs::create_dir_all(&stranger).unwrap();
-        let elsewhere = target(&data, &data, "Mine", Some(&stranger.display().to_string())).unwrap();
-        assert_eq!(elsewhere, data.join("Mine (2)"));
+        assert_eq!(replaced(&data, Some(&stranger.display().to_string())), None);
+        assert_eq!(Draft::start(&data).unwrap().finish("Mine", None).unwrap(), data.join("Mine (2)"));
         assert!(stranger.exists());
-        assert_eq!(target(&data, &data, "Mine", None).unwrap(), data.join("Mine (2)"));
+        let mut left: Vec<_> = std::fs::read_dir(&data).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
+        left.sort();
+        assert_eq!(left, ["Mine", "Mine (2)", "Space Pirates 2026-12-17", "videos.json"]);
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    // DUB-119: "A failed Export again deletes the good video."
+    #[test]
+    fn an_export_that_fails_leaves_the_last_one_and_nothing_of_its_own() {
+        let data = std::env::temp_dir().join(format!("letsdubit-failed-{}", now_ms()));
+        let last = data.join("Pilot");
+        std::fs::create_dir_all(&last).unwrap();
+        std::fs::write(last.join("Pilot (dubbed).mp4"), b"good").unwrap();
+        let draft = Draft::start(&data).unwrap();
+        std::fs::write(draft.dir.join("half.mp4"), b"ha").unwrap();
+        drop(draft);
+        assert_eq!(std::fs::read(last.join("Pilot (dubbed).mp4")).unwrap(), b"good");
+        assert_eq!(std::fs::read_dir(&data).unwrap().count(), 1);
+        // One the app didn't live to finish goes with the next.
+        std::fs::create_dir_all(data.join(".letsdubit-export")).unwrap();
+        std::fs::write(data.join(".letsdubit-export").join("old.mp4"), b"x").unwrap();
+        let draft = Draft::start(&data).unwrap();
+        assert_eq!(std::fs::read_dir(&draft.dir).unwrap().count(), 0);
+        drop(draft);
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    // DUB-119: "A second export of the same game can spoil the video."
+    #[test]
+    fn a_second_export_is_refused_while_one_runs() {
+        let one = Exporting::begin().unwrap();
+        assert_eq!(Exporting::begin().err(), Some("An export is already running".to_string()));
+        drop(one);
+        assert!(Exporting::begin().is_ok());
+    }
+
+    // DUB-119: "Exporting a big video can run out of memory": the players' zip is a file, and goes when it's not needed.
+    #[test]
+    fn the_players_zip_is_a_file_in_the_games_folder() {
+        let root = std::env::temp_dir().join(format!("letsdubit-zipped-{}", now_ms()));
+        let export = root.join("Pilot");
+        std::fs::create_dir_all(&export).unwrap();
+        std::fs::write(export.join("Pilot (dubbed).mp4"), vec![7u8; 600_000]).unwrap();
+        let game = game(&root);
+        let folder = game.folder().to_path_buf();
+        let sent = || std::fs::read_dir(&folder).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("sent-")).count();
+        let (zip, name) = zip_folder(&export, game.clone()).unwrap();
+        assert_eq!((name.as_str(), zip.count(), sent()), ("Pilot.zip", 3, 1));
+        drop(game);
+        let bytes: Vec<u8> = (0..zip.count()).flat_map(|i| zip.piece(1, i).unwrap().data).collect();
+        assert_eq!(letsdubit_core::zip::unzip(&bytes).unwrap(), [("Pilot/Pilot (dubbed).mp4".to_string(), vec![7u8; 600_000])]);
+        drop(zip);
+        assert!(!folder.exists(), "the game's folder goes with the last thing that needs it");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // DUB-119: "Exporting right after End recording leaves out takes that are still on their way."
+    #[test]
+    fn an_export_waits_for_the_last_takes() {
+        use letsdubit_core::session::Session;
+        use letsdubit_core::ports::Codec;
+        use letsdubit_protocol::{Device, Payload, RelayFrame};
+        let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+        rt.block_on(async {
+            let mut s = Host::new("me".into(), "ws://x".into(), "Jakub".into(), letsdubit_codec_json::JsonCodec);
+            s.host();
+            s.frame(RelayFrame::LobbyCreated { code: "KXR428".into(), host_token: "t".into() });
+            s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+            s.start_recording();
+            let (host, mut cmds) = letsdubit_runtime::channel::<Host>();
+            host.act(|h| h.stop_recording());
+            let session = tokio::spawn(async move {
+                while let Some(letsdubit_runtime::Cmd::Do(f)) = cmds.recv().await {
+                    f(&mut s);
+                }
+            });
+            let waiting = tokio::spawn({ let host = host.clone(); async move { last_takes(&host).await } });
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            assert!(!waiting.is_finished(), "Ola's takes may still be on their way");
+            let sent = Payload::Message(letsdubit_codec_json::JsonCodec.encode(&letsdubit_core::game::GameMessage::TakesSent)).encode();
+            host.act(move |h| h.frame(RelayFrame::Deliver { from: 1, payload: sent }));
+            tokio::time::timeout(Duration::from_secs(2), waiting).await.expect("they're in").unwrap();
+            drop(host);
+            session.await.unwrap();
+        });
     }
 
     /// DUB-74: the list from before it had a version keeps its dubbed videos, and one from a newer app isn't saved over.
