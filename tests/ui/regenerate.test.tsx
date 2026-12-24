@@ -44,6 +44,14 @@ function moveLine() {
   fireEvent.change(into, { target: { value: "1.5" } });
   fireEvent.keyDown(into, { key: "Enter" });
 }
+/** Marks 5 s to 7 s on the timeline to be cut out. */
+function deletePart() {
+  const track = document.querySelector("[data-original]") as HTMLElement;
+  track.getBoundingClientRect = () => ({ left: 0, right: 2400, top: 0, bottom: 28, width: 2400, height: 28, x: 0, y: 0, toJSON() {} });
+  const at = (type: string, s: number) => fireEvent(track, new MouseEvent(type, { bubbles: true, clientX: s * 40, button: 0, buttons: type === "pointerup" ? 0 : 1 }));
+  at("pointerdown", 5); at("pointermove", 7); at("pointerup", 7);
+  fireEvent.keyDown(document.body, { key: "Delete" });
+}
 const toProjects = () => fireEvent.click(within(screen.getByRole("navigation")).getByRole("link", { name: "Projects" }));
 async function menu() {
   fireEvent.contextMenu(await row());
@@ -56,21 +64,20 @@ async function regenerate(what: string) {
 
 afterEach(cleanup);
 
-describe("Saving lines lets you decide about the voices", () => {
-  it("a Save that moved a line asks, and makes nothing until told to", async () => {
+describe("Saving lines doesn't make the voices", () => {
+  // Jakub, 24 Dec: "it should only pop up when you open the project and in a list."
+  it("a Save that moved a line only offers the button, and makes nothing until it's pressed", async () => {
     const d = await editor();
     expect(ask()).toBeNull();
     expect(screen.queryByRole("button", { name: "Regenerate voices" })).toBeNull();
     moveLine();
     press("Save");
-    const box = await screen.findByRole("alertdialog", ASK);
+    // The button in the bottom bar, while it's needed.
+    await screen.findByRole("button", { name: "Regenerate voices" });
     expect(d.projects.saved).toHaveLength(1);
-    expect(d.projects.madeVoices).toEqual([]);
-    press("Not now", box);
     expect(ask()).toBeNull();
     expect(d.projects.madeVoices).toEqual([]);
     expect(status()).toContain("Voices out of date");
-    // The button in the bottom bar, while it's needed.
     press("Regenerate voices");
     expect(d.projects.madeVoices).toEqual(["p"]);
     act(() => d.projects.voicesAt("p", 40, "takes"));
@@ -107,30 +114,56 @@ describe("Saving lines lets you decide about the voices", () => {
   });
 });
 
-describe("Opening and leaving a project with voices out of date asks too", () => {
-  it("asks when it's opened, and again when leaving; Escape stays", async () => {
+describe("Only opening a project with voices out of date asks", () => {
+  // Jakub, 24 Dec: "Do not show that popup when leaving the edition because it's very annoying."
+  it.each([["the sidebar", toProjects], ["Back", () => fireEvent.click(screen.getByRole("button", { name: /^Back/ }))]])("leaving by %s doesn't ask, and the list keeps the mark", async (_, leave) => {
     const d = await editor({ needsVoices: true });
     press("Not now", ask()!);
-    toProjects();
-    fireEvent.keyDown(ask()!, { key: "Escape" });
+    leave();
     expect(ask()).toBeNull();
-    expect(screen.getByRole("listbox", { name: "Lines" })).toBeTruthy();
-    toProjects();
-    press("Leave without them", ask()!);
     expect(within(await row()).getByText("Voices out of date: regenerate them")).toBeTruthy();
     expect(d.projects.madeVoices).toEqual([]);
   });
 
-  it("Regenerate voices when leaving goes on in the background, shown in the list", async () => {
-    const d = await editor({ needsVoices: true });
-    press("Not now", ask()!);
+  // Jakub, 24 Dec: "when deleting a video and moved a line [...] i try to switch tab after i press save when the file is
+  // being cut, I get a notification about saving the files."
+  it("a moved line and a deleted part saved: switching tab while the video is cut asks nothing", async () => {
+    const d = await editor();
+    moveLine();
+    deletePart();
+    press("Save");
+    press("Delete and save");
+    await screen.findByText("Making the video without the cut parts");
+    expect(d.projects.saved).toHaveLength(1);
+    await waitFor(() => expect(status()).toContain("Voices out of date"));
+    expect(status()).not.toContain("Not saved");
     toProjects();
-    press("Regenerate voices", ask()!);
-    const r = await row();
-    expect(d.projects.madeVoices).toEqual(["p"]);
-    await waitFor(() => { act(() => d.projects.voicesAt("p", 25, "split")); expect(within(r).getByText("25%")).toBeTruthy(); });
-    await act(async () => d.projects.making!.done());
-    expect(within(r).queryByText("Voices out of date: regenerate them")).toBeNull();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(await row()).toBeTruthy();
+  });
+
+  it("nor does the end of the cut, when you stay", async () => {
+    const d = await editor();
+    moveLine();
+    deletePart();
+    press("Save");
+    press("Delete and save");
+    await screen.findByText("Making the video without the cut parts");
+    const asked = d.projects.voicesAsked;
+    act(() => { d.projects.update("p", { state: "ready", percent: null, lengthMs: 30_000 }); });
+    await waitFor(() => expect(d.projects.voicesAsked).toBeGreaterThan(asked));
+    expect(await screen.findByRole("button", { name: "Regenerate voices" })).toBeTruthy();
+    expect(ask()).toBeNull();
+  });
+
+  it("changes that aren't saved are still asked about, and nothing after that", async () => {
+    await editor({ needsVoices: true });
+    press("Not now", ask()!);
+    moveLine();
+    fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
+    press("Leave without saving", screen.getByRole("alertdialog", { name: "Leave without saving?" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(await row()).toBeTruthy();
   });
 
   // Jakub, 24 Dec: "when the voices are regenerating and you start editing a project it first asks you to renegerate the
@@ -159,24 +192,6 @@ describe("Opening and leaving a project with voices out of date asks too", () =>
     d.projects.voicingNow.p = { percent: 60, step: "split" };
     render(<App platform={d.platform} />);
     expect(await within(await row()).findByText("60%")).toBeTruthy();
-  });
-
-  it("Back in the title bar asks too, and unsaved changes are asked about first", async () => {
-    await editor({ needsVoices: true });
-    press("Not now", ask()!);
-    moveLine();
-    fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
-    expect(ask()).toBeNull();
-    press("Leave without saving", screen.getByRole("alertdialog", { name: "Leave without saving?" }));
-    press("Leave without them", ask()!);
-    expect(await row()).toBeTruthy();
-  });
-
-  it("a project with its voices is left without a question", async () => {
-    await editor();
-    toProjects();
-    expect(ask()).toBeNull();
-    expect(await row()).toBeTruthy();
   });
 });
 

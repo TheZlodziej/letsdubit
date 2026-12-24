@@ -25,7 +25,6 @@ import { PlayScreen, type Where } from "./features/play/PlayScreen";
 import { DEFAULT_PORT, localUrl } from "./features/local-server/address";
 import { PlayerLobby, inLobby, useMic, usePlayer, useTellLobby } from "./features/player";
 import { useBackNav } from "./components/useBackNav";
-import { AskVoices } from "./components/AskVoices";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { andPeople } from "./components/peopleList";
@@ -124,9 +123,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [dubbing, setDubbing] = useState<Project | null>(null);
   // A project with takes from before asks to start over or carry on (Jakub, 17 Dec 03:51).
   const [leavingTo, setLeavingTo] = useState<Place | "quit" | null>(null);
-  // Leaving the editor while the project's voices are out of date asks to regenerate them (DUB-102).
-  const [needsVoices, setNeedsVoices] = useState(false);
-  const [voicesTo, setVoicesTo] = useState<Place | null>(null);
   // Leaving Record asks first (DUB-26).
   const [leavingRecord, setLeavingRecord] = useState<Place | null>(null);
   // Leaving by the title bar's Back or Forward: asked first, then history moves (DUB-28).
@@ -407,7 +403,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       break;
     case "settings": content = <main className="main"><SettingsView profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onDirty={onDirty} projects={platform.projects} videos={platform.videos} picker={platform.picker} clipboard={platform.clipboard} speech={platform.speech} onSetup={() => setSetup(true)} onLook={showLook} /></main>; break;
     default: content = editing && platform.projects
-      ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} clipboard={platform.clipboard} sound={platform.sound} speech={platform.speech} onDirty={onDirty} onNeedsVoices={setNeedsVoices} />
+      ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} clipboard={platform.clipboard} sound={platform.sound} speech={platform.speech} onDirty={onDirty} />
       : <main className="main"><ProjectsView projects={platform.projects} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}
           onEdit={setEditing}
           onHost={(p) => { if (live) return; setPartyProject(p.id); setPlace("lobby"); }} /></main>;
@@ -426,18 +422,12 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     if (leftRecord.current) { leftRecord.current = false; return goNow(p); }
     if (endsIt(p) && !done) return setLeavingRecord(p);
     if ((place === "settings" || editing) && unsaved && (p !== place || editing)) return setLeavingTo(p);
-    return needsVoices ? setVoicesTo(p) : goNow(p);
+    goNow(p);
   };
   /** Leaves once nothing more is asked: through history when Back or Forward was pressed. */
   const leaveTo = (p: Place) => {
     setUnsaved(false);
     if (byBack.current) { const dir = byBack.current; byBack.current = null; leftRecord.current = true; if (dir === "back") nav.back(); else nav.forward(); } else goNow(p);
-  };
-  // Regenerating goes on in the background; the list shows how far.
-  const leaveMaking = (p: Place) => {
-    const { id, name } = editing!;
-    platform.projects!.regenerateVoices!(id).catch((e) => notify({ kind: "err", title: "Voices not regenerated", text: `“${name}” ${String(e)}`, key: `voices ${id}`, to: "projects" }));
-    leaveTo(p);
   };
   const leaveRecord = () => {
     const p = leavingRecord!;
@@ -457,7 +447,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     const to = v?.startsWith("edit:") ? "projects" : v as Place | null;
     if (to && endsIt(to)) { byBack.current = dir; setLeavingRecord(to); }
     else if ((place === "settings" || editing) && unsaved && to) { byBack.current = dir; setLeavingTo(to); }
-    else if (needsVoices && to) { byBack.current = dir; setVoicesTo(to); }
     else if (dir === "back") nav.back(); else nav.forward();
   };
   // What Back's and Forward's hover call a view: the editor by its project's name.
@@ -471,7 +460,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   } as const;
   goRef.current = go;
   openEditor.current = (p) => {
-    if (endsIt("projects") || ((place === "settings" || editing) && unsaved) || needsVoices) return go("projects");
+    if (endsIt("projects") || ((place === "settings" || editing) && unsaved)) return go("projects");
     setPlace("projects");
     setEditing(p);
   };
@@ -529,13 +518,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
           onLeave={() => {
             const p = leavingTo; setLeavingTo(null);
             if (p === "quit") { setUnsaved(false); platform.window?.close(); }
-            else if (needsVoices) setVoicesTo(p);
             else leaveTo(p);
           }} />
-      )}
-      {voicesTo && (
-        <AskVoices no="Leave without them" onCancel={() => { byBack.current = null; setVoicesTo(null); }}
-          onNo={() => { setVoicesTo(null); leaveTo(voicesTo); }} onYes={() => { setVoicesTo(null); leaveMaking(voicesTo); }} />
       )}
     </Shell>
     </NotifyProvider>

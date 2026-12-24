@@ -59,12 +59,10 @@ function loadSizes(): Sizes {
 const LINE_COLS = "18px 28px 72px 96px minmax(0, 1fr)";
 const CHAR_COLS = "18px 28px 48px minmax(0, 1fr)";
 
-export function EditorScreen({ project, projects, clipboard, sound, speech, onDirty, onNeedsVoices }: {
+export function EditorScreen({ project, projects, clipboard, sound, speech, onDirty }: {
   project: Project; projects: ProjectsPort; clipboard?: ClipboardPort; sound?: SoundPort;
   /** Asks for any missing model before the project can be edited (DUB-67). */
   speech?: SpeechPort; onDirty: (dirty: boolean) => void;
-  /** Whether the voices are out of date and nothing makes them, for the question when leaving (DUB-102). */
-  onNeedsVoices?: (needs: boolean) => void;
 }) {
   const [status, setStatus] = useNote();
   // The project's row as it changes (a cut makes a new video while the editor stays open).
@@ -82,7 +80,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   // Each line's own voice (DUB-57), and the characters soloed: only theirs are heard (several at once, 20 Dec 21:13).
   const [voices, setVoices] = useState<OriginalVoice[]>([]);
   const [solo, setSolo] = useState<string[]>([]);
-  // The voices are made again only when asked for (DUB-102): on opening, after a Save that changed them, or with the button.
+  // The voices are made again only when asked for (DUB-102): with the button, or the question when it's opened.
   const [stale, setStale] = useState(false);
   const [askVoices, setAskVoices] = useState(false);
   const [voicing, regenerate] = useVoicing(projects, project.id);
@@ -97,8 +95,6 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     setStale(needs);
     return needs;
   }, [projects, project.id]);
-  useEffect(() => { onNeedsVoices?.(needsVoices); }, [needsVoices, onNeedsVoices]);
-  useEffect(() => () => onNeedsVoices?.(false), [onNeedsVoices]);
   /** Counts the video's seeks, so soloed characters play from the new place. */
   const [seeks, setSeeks] = useState(0);
   const [saved, setSaved] = useState<Script | null>(null);
@@ -161,8 +157,9 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     projects.script(project.id).then((s) => { if (live) { setSaved(s); setScript(s); past.current = []; future.current = []; } }, (e) => live && setError(String(e)));
     projects.waveform(project.id).then((w) => live && setWave(w), () => undefined);
     projects.originals?.(project.id).then((v) => live && setVoices(v), () => undefined);
-    // When it's opened, and after a cut.
-    checkVoices().then((needs) => { if (live && needs && !makingNow.current) setAskVoices(true); }, () => undefined);
+    // Asks only when it's opened, not after a Save or a cut, nor when leaving (Jakub, 24 Dec: "it should only pop up when
+    // you open the project").
+    checkVoices().then((needs) => { if (live && needs && loads === 0 && !makingNow.current) setAskVoices(true); }, () => undefined);
     return () => { live = false; };
   }, [projects, project.id, loads, checkVoices]);
   // The takes were made again: show and play the new ones (DUB-57).
@@ -567,9 +564,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
         const s = await projects.saveScript(project.id, script);
         setSaved(s);
         setScript(s);
-        // After a cut the new video asks, once it's made.
-        const needs = await checkVoices().catch(() => false);
-        if (needs && !cuts.length && linesOf(script) !== linesOf(saved)) setAskVoices(true);
+        await checkVoices().catch(() => undefined);
       }
       if (cuts.length) {
         const parts = partsWithout(live.clip?.parts ?? [[0, lengthMs]], cuts);
@@ -583,7 +578,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     }
   };
   const discard = () => { if (saved) edit(saved); cutsRef.current = []; setCuts([]); setError(""); setRenaming(null); };
-  const unsaved = dirty || cuts.length > 0;
+  // The marks stay until the cut is done, but they are saved.
+  const unsaved = (dirty || cuts.length > 0) && !recutting;
   // What Save will do to the voices, said until it's done (Jakub, 20 Dec 22:48: "status bar with 'Save to ....'").
   const voicesStale = voices.length > 0 && (cuts.length > 0 || linesOf(script) !== linesOf(saved));
   const saveTo = !voicesStale ? "" : cuts.length > 0 ? "Save to delete the marked parts, then regenerate the voices" : "Save, then regenerate the voices";
@@ -615,7 +611,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       {/* The voices are made only once every model is here: without them it quietly did nothing (DUB-67). */}
       <MakingVoices voicing={voicing} />
       <ModelsNeeded speech={speech}>
-        {askVoices && needsVoices && <AskVoices no="Not now" onYes={makeVoices} onNo={() => setAskVoices(false)} />}
+        {askVoices && needsVoices && <AskVoices onYes={makeVoices} onNo={() => setAskVoices(false)} />}
       </ModelsNeeded>
       {/* Saved sizes give way in a small window, so the video and the lines list keep room (DUB-18). */}
       <div className="editor-body" style={{
