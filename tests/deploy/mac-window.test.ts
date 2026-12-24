@@ -24,6 +24,15 @@ describe("The Mac window", () => {
     expect(json("capabilities/default.json").permissions).toContain("core:window:allow-destroy");
   });
 
+  // ⌘Q ended the app without asking, and its takes with it (DUB-114): the system's own Quit can't be held.
+  it("⌘Q closes the window, whose close can be held, instead of the system's Quit", () => {
+    const src = (f: string) => readFileSync(resolve(__dirname, "../../client/desktop/src-tauri/src", f), "utf8");
+    expect(src("main.rs")).toMatch(/#\[cfg\(target_os = "macos"\)\]\s+let builder = builder\.menu\(quit::menu\)\.on_menu_event\(quit::on_menu\);/);
+    expect(src("quit.rs")).toContain('Some("CmdOrCtrl+Q")');
+    expect(src("quit.rs")).toContain("w.close()");
+    expect(src("quit.rs")).not.toMatch(/PredefinedMenuItem|w\.destroy\(/);
+  });
+
   it("Windows and Linux keep the drawn buttons", () => {
     expect(base().decorations).toBe(false);
     for (const p of ["windows", "linux"]) expect(json(`tauri.${p}.conf.json`).app?.windows, p).toBeUndefined();

@@ -28,6 +28,8 @@ Closing the window asks "Close the app?" (Close the app, Cancel) and says what i
 - `WindowPort.holdClose` is there on every system now, not only the Mac, so Alt+F4 and the taskbar ask too. The window is held only while there is something to lose. `close` uses `destroy`, which isn't held, so its permission moved to `capabilities/default.json`.
 - `ExportScreen` says when a game is exported (`onExported`).
 
-Limit: quitting a Mac with ⌘Q still doesn't ask, as before (DUB-91). Closing a browser player's tab doesn't ask.
+- On a Mac, ⌘Q and Quit in the menu close the window, so they ask the same (`quit.rs`). The system's own Quit ends the app without telling it, so ours takes its place.
+
+Limits: Quit in the Mac's Dock menu, and logging out or shutting down, still don't ask, because the app isn't told first. Closing a browser player's tab doesn't ask.
 
 Tests: `tests/ui/ask-before-closing.test.tsx`, `tests/deploy/mac-window.test.ts`.

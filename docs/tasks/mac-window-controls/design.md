@@ -21,6 +21,6 @@ On a Mac the app drew its own Minimise, Maximise and Close on the right, like Wi
 
 The app's own Close asked before losing unsaved changes. The system's button and ⌘W don't go through it, so while there are unsaved changes the app holds the window's close and shows the same question (`WindowPort.holdClose`). At any other time the system closes the window by itself, so a stuck page can't keep it open. Leaving then uses `destroy`, which isn't held. Since DUB-114 every system holds its close.
 
-Limits: in full screen the buttons hide and their place in the bar stays empty. Quitting with ⌘Q doesn't ask, as before.
+Limits: in full screen the buttons hide and their place in the bar stays empty. Quitting with ⌘Q asks since DUB-114.
 
 Tests: `tests/ui/mac-window-controls.test.tsx`, `tests/deploy/mac-window.test.ts`.
