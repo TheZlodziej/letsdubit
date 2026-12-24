@@ -630,7 +630,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
                         {c.name}
                       </button>
                     )}
-                  {!speaking.has(c.id) && <span className="ed-none" title="Remove the character if it isn't needed">No lines</span>}
+                  {!speaking.has(c.id) && <span className="pill" data-warn title="Remove the character if it isn't needed">No lines</span>}
                 </div>
               ))}
               {script.characters.length === 0 && <Empty title="No characters yet">Press Add to make one.</Empty>}

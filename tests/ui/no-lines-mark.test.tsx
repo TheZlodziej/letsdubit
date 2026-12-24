@@ -54,10 +54,16 @@ describe("Characters with no lines are marked (DUB-103)", () => {
     expect(marked()).toEqual([]);
   });
 
-  it("is in the warning colour and is never cut or wrapped", () => {
+  // Jakub, 24 Dec: "should probably be displayed in a pill? Check with other notifications like that".
+  it("is a pill like Current in the Takes menu, in the warning colours, and never wraps", async () => {
+    await editor();
+    expect(within(chars()[1]).getByText("No lines").matches(".pill[data-warn]")).toBe(true);
+    const takes = readFileSync(resolve(__dirname, "../../client/ui/src/features/record/TakesMenu.tsx"), "utf8");
+    expect(takes).toContain('<span className="pill">Current</span>');
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    const rule = css.match(/\n\.ed-none\{([^}]+)\}/)?.[1] ?? "";
-    expect(rule).toContain("color:var(--warn)");
-    expect(rule).toContain("white-space:nowrap");
+    const pill = css.match(/\n\.pill\{([^}]+)\}/)?.[1] ?? "";
+    expect(pill).toContain("border-radius:11px");
+    expect(pill).toContain("white-space:nowrap");
+    expect(css).toContain(".pill[data-warn]{background:var(--warn-bg);color:var(--warn)}");
   });
 });
