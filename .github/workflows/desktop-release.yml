@@ -97,7 +97,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           # A new name when .cargo/config.toml changes how whisper.cpp is built: Cargo doesn't see that.
-          key: desktop-release-any-processor
+          key: desktop-release-old-strings
       # rust-cache keeps the folders under target/ but deletes files outside Cargo's own: an emptied
       # sherpa-onnx download looks complete to its build script, which then finds no libraries to link.
       # Without the folder, the script downloads them again when it runs.

@@ -482,6 +482,29 @@ mod made_tests {
     }
 }
 
+#[cfg(test)]
+mod speech_tests {
+    use letsdubit_core::ports::{Separator, SpeechToText, TwoVoices};
+
+    /// DUB-117: whisper.cpp and ONNX Runtime were built with different C++ strings on Linux. In one program they shared
+    /// std::regex code, so the app closed as soon as ONNX Runtime started. Only a program with both can show it.
+    #[test]
+    fn both_speech_libraries_work_in_one_program() {
+        let dir = std::env::temp_dir().join(format!("letsdubit-both-libraries-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bad = dir.join("not-a-model");
+        std::fs::write(&bad, b"not a model").unwrap();
+        let wav = dir.join("sound.wav");
+        std::fs::write(&wav, letsdubit_core::wav::encode_mono16(&[0.0; 16_000], 16_000)).unwrap();
+
+        assert!(letsdubit_whisper::Whisper::new(&bad).words(&wav, None, &mut |_| true).is_err());
+        let two = TwoVoices { both: wav, a: dir.join("a.wav"), b: dir.join("b.wav") };
+        // ONNX Runtime starts, then refuses the file.
+        assert!(letsdubit_sherpa::Separation::new(&bad, &bad, None).speakers(&[two], &mut |_| {}).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// Makes the clips players are waiting for and hands them to the host session.
 /// Each batch is the full list still wanted; a clip already being made is not
 /// made twice.
