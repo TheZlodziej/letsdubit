@@ -535,6 +535,39 @@ fn clips_of_a_character_given_to_someone_else_are_dropped() {
     assert!(saved.0.lock().unwrap().is_empty(), "one on its way is dropped too");
 }
 
+/// DUB-122: a line removed, or moved to someone else's character, while the lobby is open.
+#[test]
+fn clips_of_lines_the_player_no_longer_plays_are_dropped() {
+    let codec = TableCodec::default();
+    let saved = Saved::default();
+    let mut s = joined(&codec).with_clips(Box::new(saved.clone()));
+    let me = s.view().name;
+    s.frame(cast_of(&codec, &me));
+    for id in ["1", "2"] {
+        for f in clip_frames(&codec, id, 5, b"clip") { s.frame(f); }
+    }
+    let mut late = clip_frames(&codec, "3", 6, b"clip").into_iter();
+    s.frame(late.next().unwrap());
+    s.frame(deliver(&codec, 0, &GameMessage::YourLines { lines: vec![named("2")] }));
+    for f in late { s.frame(f); }
+    let left: Vec<Id> = saved.0.lock().unwrap().iter().map(|c| c.0).collect();
+    assert_eq!(left, vec![named("2")]);
+    assert_eq!(s.view().clips, vec![("Vela".to_string(), 1)]);
+}
+
+/// DUB-122: both characters are this player's, so the line counts once, for the one it has now.
+#[test]
+fn a_line_moved_between_the_players_own_characters_counts_once() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec).with_clips(Box::new(Saved::default()));
+    for (n, character) in ["Vela", "Bolt"].into_iter().enumerate() {
+        let line = LineInfo { id: named("1"), character: named(character), start_ms: 2000, end_ms: 3000, text: "Hi".into() };
+        s.frame(deliver(&codec, 0, &GameMessage::Clip { line, character: character.into(), lead_ms: 0, file_id: n as u64 + 5 }));
+        for c in split(n as u64 + 5, b"clip".to_vec()) { s.frame(RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() }); }
+    }
+    assert_eq!(s.view().clips, vec![("Bolt".to_string(), 1)]);
+}
+
 // DUB-55: players save the party's project, when the host allows it (Jakub, 20 Dec 14:34).
 
 #[derive(Clone, Default)]

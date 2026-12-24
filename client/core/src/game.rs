@@ -77,6 +77,9 @@ pub enum GameMessage {
     /// Host to one player: the clip of a line follows as pieces with this
     /// file id; the line starts `lead_ms` into it (DUB-10).
     Clip { line: LineInfo, character: String, lead_ms: u64, file_id: u64 },
+    /// Host to one player: the lines they play. Clips of any other line go: it was removed, or moved to someone else's
+    /// character (DUB-122).
+    YourLines { lines: Vec<Id> },
     /// Player to host: a kept take of a line follows as pieces; it starts at
     /// `start_ms` in the video (DUB-12).
     /// `tries`: takes recorded for the line, this one included (DUB-36).

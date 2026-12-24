@@ -325,6 +325,8 @@ impl ProjectStore for ProjectFolder {
             let _ = std::fs::remove_file(self.cache_path(id, name));
         }
         let _ = std::fs::remove_dir_all(self.cache_path(id, TAKES_DIR));
+        // The clips for players show the old video (DUB-122).
+        let _ = std::fs::remove_dir_all(self.cache_path(id, clips::MADE_DIR));
         Ok(())
     }
 
@@ -444,8 +446,11 @@ mod tests {
         }
         std::fs::create_dir_all(dir.join("original")).unwrap();
         std::fs::write(dir.join("original").join("001.wav"), b"x").unwrap();
+        std::fs::create_dir_all(dir.join("clips")).unwrap();
+        std::fs::write(dir.join("clips").join("1.mp4"), b"x").unwrap();
         store.swap_proxy("p5", &dir.join("proxy.new.mp4")).unwrap();
         assert!(!dir.join("original").exists(), "the original takes go");
+        assert!(!dir.join("clips").exists(), "and the clips made for players (DUB-122)");
         for f in made {
             assert!(!dir.join(f).exists(), "{f}");
         }

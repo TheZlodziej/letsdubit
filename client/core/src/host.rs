@@ -326,9 +326,42 @@ impl<C: Codec> HostSession<C> {
         ClipCount { sent: sent as u32, failed: failed as u32, total: ids.len() as u32 }
     }
 
-    /// The picked project's lines (DUB-10).
+    /// The picked project's lines (DUB-10). Clips of lines that changed are made and sent again (DUB-122).
     pub fn set_lines(&mut self, lines: Vec<LineInfo>) {
+        let changed: Vec<Id> = self.lines.iter().filter(|l| !lines.contains(l)).map(|l| l.id).collect();
         self.lines = lines;
+        self.send_again(&changed);
+    }
+
+    /// The project's video was cut: every clip is made from the new one (DUB-122).
+    pub fn video_changed(&mut self) {
+        let all: Vec<Id> = self.lines.iter().map(|l| l.id).collect();
+        self.send_again(&all);
+    }
+
+    fn send_again(&mut self, lines: &[Id]) {
+        if lines.is_empty() {
+            return;
+        }
+        self.failed.retain(|f| !lines.contains(f));
+        for name in self.players.iter().map(|p| p.name.clone()).collect::<Vec<_>>() {
+            self.take_back(&name, lines);
+        }
+    }
+
+    /// Tells a player which lines they play, so they drop the clips of any other (DUB-122). Nothing before a project
+    /// with lines is picked.
+    fn lines_to(&self, player: &Person) -> Option<Effect> {
+        if self.lines.is_empty() {
+            return None;
+        }
+        let part = Part::Player(player.name.clone());
+        let plays = |l: &&LineInfo| self.cast.iter().any(|c| c.character.id == l.character && c.part == part);
+        Some(self.tell(Route::Peer(player.peer), &GameMessage::YourLines { lines: self.lines.iter().filter(plays).map(|l| l.id).collect() }))
+    }
+
+    fn lines_to_all(&self) -> Vec<Effect> {
+        self.players.iter().filter(|p| p.connected).filter_map(|p| self.lines_to(p)).collect()
     }
 
     pub fn lines(&self) -> &[LineInfo] {
@@ -504,9 +537,14 @@ impl<C: Codec> HostSession<C> {
         self.finishing.remove(&peer);
     }
 
-    pub fn send_clip(&mut self, player: &str, line: Id, lead_ms: u64, bytes: Vec<u8>) -> Vec<Effect> {
-        let Some(peer) = (if self.status == Status::Open { self.connected_peer(player) } else { None }) else { return vec![] };
-        let Some(l) = self.lines.iter().find(|l| l.id == line).cloned() else { return vec![] };
+    /// Whether the clip is still the one to send: its line, its video or its player may have changed while it was made.
+    fn still_wanted(&self, w: &Wanted) -> bool {
+        self.rounds.get(&w.player).copied().unwrap_or(0) == w.round && self.lines.contains(&w.line)
+    }
+
+    pub fn send_clip(&mut self, w: &Wanted, lead_ms: u64, bytes: Vec<u8>) -> Vec<Effect> {
+        let (player, l) = (w.player.as_str(), &w.line);
+        let Some(peer) = (if self.status == Status::Open && self.still_wanted(w) { self.connected_peer(player) } else { None }) else { return vec![] };
         let Some(c) = self.cast.iter().find(|c| c.character.id == l.character && c.part == Part::Player(player.to_string())) else { return vec![] };
         let character = c.character.name.clone();
         let file_id = self.new_file();
@@ -542,17 +580,30 @@ impl<C: Codec> HostSession<C> {
 
     /// The clip of this line could not be made; it is not wanted again until
     /// its character's part is given again (Try again gives the same one).
-    pub fn clip_failed(&mut self, line: Id) {
-        self.failed.insert(line);
+    pub fn clip_failed(&mut self, w: &Wanted) {
+        if self.still_wanted(w) {
+            self.failed.insert(w.line.id);
+        }
     }
 
     /// A project was picked: its characters, each keeping the original voice (Jakub, 19 Dec 20:12). A
     /// character already in the cast keeps its part, so sending the same
     /// cast again changes nothing.
     pub fn set_cast(&mut self, characters: Vec<Character>) -> Vec<Effect> {
+        // Players keep clips under the character's name, so a new name needs them again (DUB-122).
+        let renamed = |l: &&LineInfo| {
+            let now = characters.iter().find(|c| c.id == l.character);
+            self.cast.iter().any(|c| c.character.id == l.character && now.is_some_and(|n| n.name != c.character.name))
+        };
+        let renamed: Vec<Id> = self.lines.iter().filter(renamed).map(|l| l.id).collect();
+        self.send_again(&renamed);
         let part = |id: &Id| self.cast.iter().find(|c| c.character.id == *id).map_or(Part::Original, |c| c.part.clone());
         self.cast = characters.into_iter().map(|character| Cast { part: part(&character.id), character, clips: ClipCount::default(), kept: 0, takes: 0 }).collect();
-        self.share()
+        let mut fx = self.share();
+        if self.status == Status::Open {
+            fx.extend(self.lines_to_all());
+        }
+        fx
     }
 
     /// Gives a character to someone. An unknown character changes nothing.
@@ -708,7 +759,9 @@ impl<C: Codec> Session for HostSession<C> {
                     .collect();
                 self.status = Status::Open;
                 self.attempt = 0;
-                self.broadcast()
+                let mut fx = self.broadcast();
+                fx.extend(self.lines_to_all());
+                fx
             }
             RelayFrame::PeerJoined { peer, name, device, .. } => {
                 // Someone who comes back is sent their clips again (DUB-10), in a new round.
@@ -719,6 +772,7 @@ impl<C: Codec> Session for HostSession<C> {
                 self.players.push(Person { peer, name, device, connected: true, in_lobby: true });
                 self.players.sort_by_key(|p| p.peer);
                 let mut fx = self.broadcast();
+                fx.extend(self.players.iter().find(|p| p.peer == peer).and_then(|p| self.lines_to(p)));
                 fx.extend(self.result_to(peer));
                 fx.extend(self.offer_to(peer));
                 fx
