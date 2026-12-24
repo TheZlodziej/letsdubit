@@ -18,10 +18,19 @@ describe("The Mac window", () => {
     expect({ ...rest, decorations: false }).toEqual(base());
   });
 
-  it("only there may the app close a window whose close it holds", () => {
-    const cap = json("capabilities/macos.json");
-    expect(cap).toMatchObject({ platforms: ["macOS"], windows: ["main"], permissions: ["core:window:allow-destroy"] });
-    expect(json("capabilities/default.json").permissions).not.toContain("core:window:allow-destroy");
+  // On every system since DUB-114: Alt+F4 and the taskbar's Close are held too.
+  it("the app may close a window whose close it holds", () => {
+    expect(json("capabilities/default.json")).toMatchObject({ windows: ["main"] });
+    expect(json("capabilities/default.json").permissions).toContain("core:window:allow-destroy");
+  });
+
+  // ⌘Q ended the app without asking, and its takes with it (DUB-114): the system's own Quit can't be held.
+  it("⌘Q closes the window, whose close can be held, instead of the system's Quit", () => {
+    const src = (f: string) => readFileSync(resolve(__dirname, "../../client/desktop/src-tauri/src", f), "utf8");
+    expect(src("main.rs")).toMatch(/#\[cfg\(target_os = "macos"\)\]\s+let builder = builder\.menu\(quit::menu\)\.on_menu_event\(quit::on_menu\);/);
+    expect(src("quit.rs")).toContain('Some("CmdOrCtrl+Q")');
+    expect(src("quit.rs")).toContain("w.close()");
+    expect(src("quit.rs")).not.toMatch(/PredefinedMenuItem|w\.destroy\(/);
   });
 
   it("Windows and Linux keep the drawn buttons", () => {

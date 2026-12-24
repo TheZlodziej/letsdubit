@@ -116,11 +116,11 @@ export interface WindowPort {
   minimise(): void;
   toggleMaximise(): void;
   close(): void;
+  /** Until the returned function is called, the system's ways to close the window (Alt+F4, the taskbar, a Mac's button
+   *  and ⌘W) ask instead of closing; `close` still closes (DUB-114). */
+  holdClose(ask: () => void): () => void;
   /** macOS: the system draws close, minimise and zoom over the app's top left corner, so the app draws none (DUB-91). */
-  system?: {
-    /** Until the returned function is called, the system's Close and ⌘W ask instead of closing; `close` still closes. */
-    holdClose(ask: () => void): () => void;
-  };
+  system?: true;
 }
 
 export interface ClipboardPort {
