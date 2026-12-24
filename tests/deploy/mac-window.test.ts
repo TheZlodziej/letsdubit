@@ -18,10 +18,10 @@ describe("The Mac window", () => {
     expect({ ...rest, decorations: false }).toEqual(base());
   });
 
-  it("only there may the app close a window whose close it holds", () => {
-    const cap = json("capabilities/macos.json");
-    expect(cap).toMatchObject({ platforms: ["macOS"], windows: ["main"], permissions: ["core:window:allow-destroy"] });
-    expect(json("capabilities/default.json").permissions).not.toContain("core:window:allow-destroy");
+  // On every system since DUB-114: Alt+F4 and the taskbar's Close are held too.
+  it("the app may close a window whose close it holds", () => {
+    expect(json("capabilities/default.json")).toMatchObject({ windows: ["main"] });
+    expect(json("capabilities/default.json").permissions).toContain("core:window:allow-destroy");
   });
 
   it("Windows and Linux keep the drawn buttons", () => {

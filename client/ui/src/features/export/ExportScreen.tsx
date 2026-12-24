@@ -61,9 +61,11 @@ interface Props {
   offerProject?: (on: boolean) => Promise<void>;
   /** Watches an export in Library, from its notification. */
   onWatch?: (folder: string) => void;
+  /** The game is exported (true), or not while a new export runs or once it failed (false): closing the app asks then (DUB-114). */
+  onExported?: (done: boolean) => void;
 }
 
-export function ExportScreen({ project, exporter, picker, sharing = false, onLobby, endsGame = false, cast, projectOffered = false, offerProject, onWatch }: Props) {
+export function ExportScreen({ project, exporter, picker, sharing = false, onLobby, endsGame = false, cast, projectOffered = false, offerProject, onWatch, onExported }: Props) {
   const [info, setInfo] = useState<ExportInfo | null>(null);
   const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: true, voices: true, original: true });
   // One slider: 0 to 40 dB down, and the far right mutes them (Jakub, 18 Dec 03:56).
@@ -114,10 +116,12 @@ export function ExportScreen({ project, exporter, picker, sharing = false, onLob
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   const go = async (replace?: string) => {
     setError(""); setSaved(null); setSent(false); setPreview(null); setPercent(0); setStep(null);
+    onExported?.(false);
     try {
       const made = await exporter.run(project, { ...on, duckDb: Math.min(duck, MAX_DUCK), muteOriginal: mute, muted: [], folder, ...(replace ? { replace } : {}) },
         (p) => { setStep(null); setPercent(p); }, (name, p) => setStep(name === "mix" ? null : { name, percent: p }));
       setSaved(made);
+      onExported?.(true);
       setSavedIn(folder);
       setSent(sharing);
       notify({ kind: "ok", title: "Exported", text: info?.project, key: `export ${project}`, action: onWatch && on.video ? { label: "Play", run: () => onWatch(made) } : undefined }, here.current);
