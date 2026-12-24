@@ -121,6 +121,7 @@ mod tests {
         std::fs::write(dir.join("original.mkv"), vec![7u8; 100_000]).unwrap();
         std::fs::write(dir.join("proxy.mp4"), b"proxy").unwrap();
         std::fs::write(dir.join("picture.jpg"), b"jpg").unwrap();
+        std::fs::write(dir.join("without-v.wav"), b"RIFF").unwrap();
         let p = Project { id: id.into(), name: "Zoë".into(), source: "C:/videos/z.mkv".into(), video: dir.join("original.mkv"), length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![] };
         store.save(&p).unwrap();
         std::fs::create_dir_all(dir.join("original")).unwrap();
@@ -146,6 +147,11 @@ mod tests {
         assert_eq!(std::fs::read(dir.join("original.mkv")).unwrap(), vec![7u8; 100_000]);
         assert_eq!(std::fs::read(dir.join("original").join("001.wav")).unwrap(), b"RIFF");
         assert!(!dir.join("picture.jpg").exists(), "made again when it's needed");
+        // DUB-110: a file exported before still holds them.
+        store.pack("p1", &root.join("old.dubit"), &|_| true).unwrap();
+        store.unpack(&root.join("old.dubit"), "p4").unwrap();
+        assert!(!store.folder_of("p4").join("without-v.wav").exists(), "nothing uses it");
+        store.remove("p4").unwrap();
         let mut ids: Vec<_> = store.list().unwrap().into_iter().map(|p| p.id).collect();
         ids.sort();
         assert_eq!(ids, ["p1", "p2", "p3"], "its letsdubit.json has its new id");

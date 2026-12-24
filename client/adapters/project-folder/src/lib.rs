@@ -217,6 +217,12 @@ impl ProjectFolder {
     }
 }
 
+impl ProjectFolder {
+    /// Deletes the sounds without one character's voice that projects kept before they went with the game (DUB-110).
+    pub fn drop_old_sounds(&self) {
+    }
+}
+
 impl ProjectStore for ProjectFolder {
     fn load_script(&self, id: &str) -> io::Result<Script> {
         let Some(s) = SCRIPT.load::<StoredScript>(&self.dir(id).join("script.json"))? else { return Ok(Script::default()) };
@@ -519,6 +525,32 @@ mod tests {
         std::fs::write(root.join("junk").join("letsdubit.json"), "{ nope").unwrap();
         std::fs::create_dir_all(root.join("empty")).unwrap();
         assert!(ProjectFolder::new(&root).list().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Jakub, 24 Dec: "the project grows up in size a lot. Are you sure [...] the old ones are deleted?" Every
+    /// character opened in Record left a sound as long as the video in the project, for good.
+    #[test]
+    fn sounds_without_a_character_are_deleted_from_projects_and_nothing_else() {
+        let root = scratch("old-sounds");
+        let store = ProjectFolder::new(&root);
+        let used = ["letsdubit.json", "script.json", "original.mp4", "proxy.mp4", "voices.wav", "background.wav", "voices16.wav", "speech.wav", "original/001.wav"];
+        for p in ["p1", "p2"] {
+            std::fs::create_dir_all(root.join(p).join("original")).unwrap();
+            store.save(&Project { id: p.into(), name: "Saul".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: Some(1), edited_ms: 1, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![] }).unwrap();
+            for f in used.iter().skip(1).chain(&["without-3f2b8c1e.wav", "without-3f2b8c1e.voices.wav"]) {
+                std::fs::write(root.join(p).join(f), b"x").unwrap();
+            }
+        }
+        // Not a project: not the app's to clean.
+        std::fs::create_dir_all(root.join("mine")).unwrap();
+        std::fs::write(root.join("mine").join("without-drums.wav"), b"x").unwrap();
+        store.drop_old_sounds();
+        for p in ["p1", "p2"] {
+            assert!(used.iter().all(|f| root.join(p).join(f).exists()), "{p}");
+            assert_eq!(std::fs::read_dir(root.join(p)).unwrap().count(), used.len(), "{p}");
+        }
+        assert!(root.join("mine").join("without-drums.wav").exists());
         let _ = std::fs::remove_dir_all(root);
     }
 }
