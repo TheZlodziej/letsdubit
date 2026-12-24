@@ -61,6 +61,8 @@ COPY tests/architecture tests/architecture
 COPY tests/bot tests/bot
 
 FROM source-linux AS build-linux
+# How whisper.cpp is built: without it the app closes while finding lines (DUB-117).
+COPY .cargo .cargo
 ENV APPIMAGE_EXTRACT_AND_RUN=1
 # Where Copy browser link points (the web client); empty = the relay's server.
 ARG LETSDUBIT_WEB_URL=""

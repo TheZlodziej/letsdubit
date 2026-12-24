@@ -173,8 +173,16 @@ describe("Runs on other processors than the one it was built on", () => {
   });
 
   it("doesn't take a whisper.cpp built the old way from the cache", () => {
-    const cache = steps(build()).find((s) => String(s.uses ?? "").startsWith("Swatinem/rust-cache"));
-    expect(cache?.with?.key).toBe("desktop-release-any-processor");
+    const key = (job: any) => steps(job).find((s) => String(s.uses ?? "").startsWith("Swatinem/rust-cache"))?.with?.key;
+    expect(key(build())).toBe("desktop-release-old-strings");
+    expect(key(parse(read(".github/workflows/ci.yml")).jobs.test)).toBe("ci-old-strings");
+  });
+
+  // DUB-117: the Linux app closed while finding lines. sherpa-onnx's Linux libraries use the old C++ strings.
+  it("builds whisper.cpp for Linux with the same C++ strings as sherpa-onnx, in Docker too", () => {
+    expect(read(".cargo/config.toml")).toMatch(/^CXXFLAGS_x86_64_unknown_linux_gnu = "-D_GLIBCXX_USE_CXX11_ABI=0"\r?$/m);
+    const linux = read("deploy/desktop-build/Dockerfile").split(/^FROM /m).find((s) => s.startsWith("source-linux AS build-linux"));
+    expect(linux).toMatch(/^COPY \.cargo \.cargo\r?$/m);
   });
 
   it("stops the release when whisper.cpp was still built for the build machine", () => {
@@ -187,13 +195,13 @@ describe("Runs on other processors than the one it was built on", () => {
 
   // Regression, 20 Dec: the check stopped every release. It looked for Cargo's old folder names, and Cargo 1.100
   // (on GitHub) has new ones; on macOS it used a command its bash doesn't have.
-  const built = (folder: string, lines: string) => {
+  const built = (folder: string, lines: string, platform = "win32") => {
     const target = mkdtempSync(join(tmpdir(), "letsdubit-speech-"));
     if (folder) {
       mkdirSync(join(target, folder), { recursive: true });
       writeFileSync(join(target, folder, "CMakeCache.txt"), lines);
     }
-    const found = problem(target);
+    const found = problem(target, platform);
     rmSync(target, { recursive: true, force: true });
     return found;
   };
@@ -209,6 +217,13 @@ describe("Runs on other processors than the one it was built on", () => {
     expect(built("release/build/w/out", ANY.replace("AVX512:BOOL=OFF", "AVX512:BOOL=ON"))).toMatch(/AVX-512/);
     expect(built("release/build/other/out", "CMAKE_BUILD_TYPE:STRING=Release\n")).toMatch(/No whisper\.cpp/);
     expect(built("", "")).toMatch(/No whisper\.cpp/);
+  });
+
+  it("refuses a Linux build whose C++ strings clash with sherpa-onnx's (DUB-117)", () => {
+    const old = `CMAKE_CXX_FLAGS:STRING= -ffunction-sections -fPIC -m64 -D_GLIBCXX_USE_CXX11_ABI=0\n${ANY}`;
+    expect(built("release/build/w/out", old, "linux")).toBeNull();
+    expect(built("release/build/w/out", old.replace("ABI=0", "ABI=1"), "linux")).toMatch(/clashes with sherpa-onnx/);
+    expect(built("release/build/w/out", ANY, "linux")).toMatch(/clashes with sherpa-onnx/);
   });
 });
 
