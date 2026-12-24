@@ -19,5 +19,10 @@ for (const name of ["yt-dlp", "deno", "ffmpeg", "ffprobe"]) {
 console.log("yt-dlp", run("yt-dlp", "--version").trim());
 // Enough turns for Deno to compile the loop as it runs.
 console.log("deno", run("deno", "eval", "let n = 0; for (let i = 0; i < 1e8; i++) n += i % 7; console.log(Deno.version.deno, n)").trim());
+// Splits voices from music on the GPU (DUB-111). Signed with the app, or macOS doesn't open it.
+const runtime = join(folder, app, "Contents", "Frameworks", "libonnxruntime.dylib");
+execFileSync("codesign", ["--verify", "--strict", runtime]);
+const archs = execFileSync("lipo", ["-archs", runtime], { encoding: "utf8" }).trim();
+if (archs !== "arm64") throw new Error(`libonnxruntime.dylib is for ${archs}`);
 if (!run("ffmpeg", "-hide_banner", "-encoders").includes("libx264")) throw new Error("ffmpeg has no libx264");
 console.log(run("ffprobe", "-version").split("\n")[0]);

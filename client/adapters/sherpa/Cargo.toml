@@ -8,6 +8,8 @@ publish.workspace = true
 # Speakers with sherpa-onnx speaker diarization (pyannote segmentation, CAM++ voice prints).
 [dependencies]
 letsdubit-core = { path = "../../core" }
+# The spectrograms the voice split model reads (DUB-111).
+rustfft = "6"
 sherpa-onnx = "2.0.4"
 
 [lints]

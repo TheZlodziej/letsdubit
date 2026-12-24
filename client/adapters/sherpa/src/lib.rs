@@ -1,6 +1,7 @@
 //! Speakers with sherpa-onnx offline speaker diarization. Nothing of
 //! sherpa-onnx leaves this crate: the app sees who speaks when.
 
+mod music;
 mod ort;
 mod separation;
 
@@ -141,10 +142,11 @@ mod tests {
     /// 19 Dec, a 17:40 video: with a thread for each of 16 processors the voices took over 25 minutes, 13 of them at 0%.
     /// DUB-56, with the real models: set `LETSDUBIT_SPLIT_TEST` to a folder holding `UVR-MDX-NET-Voc_FT.onnx`,
     /// `mossformer2_ss_16k.onnx`, the CAM++ voice print model, `a.wav`, `a2.wav` (one person, twice), `b.wav`
-    /// (someone else), all 16 kHz mono and 5 s or more, and `music.wav` (16-bit). Skipped without it: CI has no models.
+    /// (someone else), all 16 kHz mono and 5 s or more, and `music.wav` (16-bit, 44.1 kHz).
+    /// `LETSDUBIT_GPU_TEST` names an ONNX Runtime library with Core ML, to use the Mac's GPU. Skipped without it: CI has no models.
     #[test]
     fn real_models_split_voices_from_music_and_two_speakers_from_each_other() {
-        use letsdubit_core::ports::Separator;
+        use letsdubit_core::ports::{Separator, TwoVoices};
         use letsdubit_core::wav::{encode_mono16, encode_pcm16, pcm16};
         let Some(dir) = std::env::var_os("LETSDUBIT_SPLIT_TEST").map(PathBuf::from) else {
             eprintln!("LETSDUBIT_SPLIT_TEST isn't set: skipped");
@@ -152,7 +154,7 @@ mod tests {
         };
         let out = std::env::temp_dir().join(format!("letsdubit-sherpa-split-{}", std::process::id()));
         std::fs::create_dir_all(&out).unwrap();
-        let separation = Separation::new(dir.join("UVR-MDX-NET-Voc_FT.onnx"), dir.join("mossformer2_ss_16k.onnx"));
+        let separation = Separation::new(dir.join("UVR-MDX-NET-Voc_FT.onnx"), dir.join("mossformer2_ss_16k.onnx"), std::env::var_os("LETSDUBIT_GPU_TEST").map(PathBuf::from));
         let prints = Diarization::new("", dir.join("3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"));
         let alike = |x: &[f32], y: &[f32]| {
             let n = x.len().min(y.len());
@@ -166,7 +168,7 @@ mod tests {
         let mix: Vec<f32> = a.iter().zip(&b).map(|(x, y)| x + y).collect();
         let (both, first, second) = (out.join("both.wav"), out.join("first.wav"), out.join("second.wav"));
         std::fs::write(&both, encode_mono16(&mix, 16_000)).unwrap();
-        separation.speakers(&both, &first, &second).unwrap();
+        separation.speakers(&[TwoVoices { both, a: first.clone(), b: second.clone() }], &mut |_| {}).unwrap();
         let (one, two) = (read_mono16(&first).unwrap().0, read_mono16(&second).unwrap().0);
         assert_eq!((one.len(), two.len()), (mix.len(), mix.len()));
         let (is_a, is_b) = if alike(&one, &a) > alike(&two, &a) { (&one, &two) } else { (&two, &one) };

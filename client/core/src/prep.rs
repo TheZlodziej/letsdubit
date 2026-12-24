@@ -26,8 +26,8 @@ impl Stage {
             Stage::Words => 35,
             Stage::Voices => 10,
             Stage::Group => 1,
-            Stage::Split => 22,
-            Stage::Takes => 4,
+            Stage::Split => 13,
+            Stage::Takes => 13,
         }
     }
 }
