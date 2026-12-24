@@ -112,6 +112,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-108 | The microphone test and Hear myself play on both speakers, also when the microphone comes in on one side | CI | fix/DUB-108-mic-test-both-speakers | [mic-both-speakers/](mic-both-speakers/) |
 | DUB-109 | Ticking Follow playhead scrolls the timeline to the playhead at once, without playing the video | CI | fix/DUB-109-follow-playhead-at-once | [follow-playhead-at-once/](follow-playhead-at-once/) |
 | DUB-110 | Projects don't keep files nothing uses: the sound without a character's voice, and old original takes | CI | fix/DUB-110-unused-sounds | [unused-sounds/](unused-sounds/) |
+| DUB-113 | After cuts, the sound and the picture stay in step with the lines | CI | fix/DUB-113-sound-drift | [sound-drift/](sound-drift/) |
 | DUB-102 | Voices are made again only when you ask: projects that need it are marked and can't be used, and right-click has Regenerate for characters and lines, voices or all | CI | feat/DUB-102-regenerate | [regenerate/](regenerate/) |
 | DUB-104 | One dialog at a time in the lines editor: saving a deleted part no longer stacks two progress dialogs | CI | fix/DUB-104-one-dialog | [one-dialog/](one-dialog/) |
 
