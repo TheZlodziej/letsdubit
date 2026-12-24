@@ -1,9 +1,9 @@
 //! The original voices kept over a cut (DUB-111): what still plays of the split sound, of the overlaps split into two
 //! speakers and of where the lines are spoken moves along with the video, so nothing is split again.
 //!
-//! The new playback copy is joined from parts that each end on a whole picture, so a part starts up to a few hundredths
-//! of a second later than its time says, and later with every join. Each part's sound is looked for in the new copy
-//! and the voices go exactly there.
+//! In a playback copy cut before DUB-113 each part starts a few hundredths of a second later than its time says, and
+//! later with every join, so its sound can be elsewhere than in a new copy. Each part's sound is looked for in the new
+//! copy and the voices go exactly there.
 
 use crate::clip::{moved, Span};
 use crate::original::{self, BACKGROUND_FILE, CONTEXT_MS, SPEECH_FILE, TAKES_DIR, VOICES16_FILE, VOICES_FILE};
