@@ -11,6 +11,7 @@ Cutting a video makes its playback copy from the parts that stay: each part is c
 All in `Media::make_proxy` of `client/adapters/ffmpeg`:
 
 - The join is told how long each part is meant to be, so each one starts exactly on time.
+- No picture of a part starts after the part's end, where it would flash by in the next one.
 - The parts keep their sound uncompressed and exactly as long as asked; it is compressed once, at the join. The picture is still joined without converting it again.
 
 A video with nothing cut out is made as before. Projects that are already cut keep their copy until the next cut, which makes it again from the whole video.
