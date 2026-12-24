@@ -316,6 +316,8 @@ pub fn remove_project(store: &impl ProjectStore, id: &str) -> io::Result<()> {
     store.remove(id)
 }
 
+/// The sound's loudness, kept in the project.
+pub const WAVEFORM_FILE: &str = "waveform.bin";
 /// Loudness bytes per second of video in `waveform.bin`.
 pub const WAVEFORM_PER_SECOND: u32 = 50;
 
@@ -347,7 +349,7 @@ pub fn preview_video(media: &impl Media, video: &Path, out: &Path) -> Option<(u6
 
 /// The sound's loudness, made once: `WAVEFORM_PER_SECOND` bytes per second.
 pub fn project_waveform(store: &impl ProjectStore, media: &impl Media, id: &str) -> io::Result<PathBuf> {
-    cached(store, id, "waveform.bin", |v, out| media.waveform(v, WAVEFORM_PER_SECOND, out))
+    cached(store, id, WAVEFORM_FILE, |v, out| media.waveform(v, WAVEFORM_PER_SECOND, out))
 }
 
 #[derive(Debug)]

@@ -282,12 +282,13 @@ impl Media for Ffmpeg {
             c.args(["-ss", &secs(from_ms), "-to", &secs(to_ms), "-i"])
                 .arg(video)
                 .args(self.playable("min(480,ih)", "", "28", "1000k", "96k"))
+                .args(["-af", IN_STEP])
                 .arg(out)
         })
     }
 
     fn mix(&self, video: &Path, takes: &[(PathBuf, u64)], ducks: &[(u64, u64, f32)], out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
-        self.mixed(video, &[], &format!("[0:a]{}[bg0];\n", under_takes(ducks)), 1, takes, out, progress)
+        self.mixed(video, &[], &format!("[0:a]{IN_STEP},{}[bg0];\n", under_takes(ducks)), 1, takes, out, progress)
     }
 
     fn mix_split(&self, video: &Path, background: &Path, voices: &Path, cuts: &[(u64, u64)], takes: &[(PathBuf, u64)], out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
@@ -295,7 +296,7 @@ impl Media for Ffmpeg {
     }
 
     fn sound(&self, video: &Path, out: &Path) -> io::Result<()> {
-        self.wav(video, out, &["-map", "0:a:0", "-vn", "-ac", "2", "-ar", "44100", "-c:a", "pcm_s16le"])
+        self.wav(video, out, &["-map", "0:a:0", "-vn", "-af", IN_STEP, "-ac", "2", "-ar", "44100", "-c:a", "pcm_s16le"])
     }
 
     fn speech_of(&self, sound: &Path, out: &Path) -> io::Result<()> {
@@ -366,7 +367,7 @@ impl Media for Ffmpeg {
             .tool("ffmpeg")
             .args(["-v", "error", "-i"])
             .arg(video)
-            .args(["-map", "0:a:0?", "-vn", "-ac", "1", "-ar", &RATE.to_string(), "-f", "s16le", "-"])
+            .args(["-map", "0:a:0?", "-vn", "-af", IN_STEP, "-ac", "1", "-ar", &RATE.to_string(), "-f", "s16le", "-"])
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()?;
@@ -382,11 +383,15 @@ impl Media for Ffmpeg {
     }
 }
 
+/// Puts the sound where the picture is: silence before a sound that starts late and in every gap (DUB-122). Read
+/// without it, all that comes after is that much too early.
+const IN_STEP: &str = "aresample=async=1:min_hard_comp=0.02:first_pts=0";
+
 /// The playback copy's sound, in bits per second.
 const PROXY_SOUND: &str = "128k";
 
 /// 16 kHz mono, for speech-to-text and telling voices apart.
-const SPEECH: &[&str] = &["-map", "0:a:0", "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"];
+const SPEECH: &[&str] = &["-map", "0:a:0", "-vn", "-af", IN_STEP, "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"];
 
 /// The background whole and the voices silent in each of `cuts` (DUB-56). Both come out stereo: a mono voices file
 /// would otherwise play from one side.
@@ -719,6 +724,71 @@ mod tests {
     }
 
     /// DUB-68: stopping ends FFmpeg at once and deletes the half-made copy. Needs FFmpeg on PATH; skipped without it.
+    /// DUB-122: with sound that starts 1.5 s after the picture, or with a gap, everything read from the video was that
+    /// much too early: the waveform, the found lines, the voices, the clips and the dub. Needs FFmpeg.
+    #[test]
+    fn sound_that_starts_late_or_has_a_gap_stays_in_step() {
+        let ff = Ffmpeg::new("");
+        if !ff.available() {
+            eprintln!("FFmpeg not found: skipped");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("letsdubit-ff-late-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let make = |args: &[&str], out: &Path| assert!(ff.tool("ffmpeg").args(["-y", "-v", "error"]).args(args).arg(out).status().unwrap().success());
+        // A beep of 0.2 s at each whole second, but no sound at all before 1.5 s nor from 4.5 to 6.5 s.
+        let src = dir.join("in.mkv");
+        let beeps = "aevalsrc='if(lt(mod(t,1),0.2),0.5*sin(2*PI*1000*t),0)':s=44100:d=10";
+        make(&["-f", "lavfi", "-i", "color=c=black:s=64x64:r=25:d=10", "-f", "lavfi", "-i", beeps, "-af", "aselect='gte(t,1.5)*not(between(t,4.5,6.5))'", "-c:v", "mpeg4", "-c:a", "aac"], &src);
+        let video = dir.join("proxy.mp4");
+        ff.make_proxy(&src, &video, &[(0, 10_000)], &mut |_| true).unwrap();
+
+        // When each beep starts, in ms, counting the samples of a sound file as its readers do.
+        let beeps_in = |sound: &Path| {
+            let raw = ff.tool("ffmpeg").args(["-v", "error", "-i"]).arg(sound).args(["-map", "0:a:0", "-f", "s16le", "-ac", "1", "-ar", "8000", "-"]).output().unwrap().stdout;
+            let loud: Vec<bool> = raw.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]).unsigned_abs() > 3_000).collect();
+            let mut quiet_since = 0;
+            let mut at = vec![];
+            for (k, _) in loud.iter().enumerate().filter(|(_, l)| **l) {
+                if at.is_empty() || k - quiet_since > 800 {
+                    at.push(k as i64 / 8);
+                }
+                quiet_since = k;
+            }
+            at
+        };
+        let near = |got: &[i64], want: &[i64]| got.len() == want.len() && got.iter().zip(want).all(|(g, w)| (g - w).abs() <= 40);
+        let all = [2_000, 3_000, 4_000, 7_000, 8_000, 9_000];
+
+        for (name, read) in [("speech", Ffmpeg::speech as fn(&Ffmpeg, &Path, &Path) -> io::Result<()>), ("sound", Ffmpeg::sound)] {
+            let out = dir.join(format!("{name}.wav"));
+            read(&ff, &video, &out).unwrap();
+            assert!(near(&beeps_in(&out), &all), "{name}: {:?}", beeps_in(&out));
+        }
+        let wave = dir.join("wave.bin");
+        ff.waveform(&video, 50, &wave).unwrap();
+        let wave = std::fs::read(&wave).unwrap();
+        assert!(wave[5 * 50..6 * 50].iter().all(|&b| b < 10), "silent in the gap");
+        assert!(wave[7 * 50 + 3] > 50 && wave[2 * 50 + 3] > 50 && wave[50 + 3] < 10);
+
+        // A take at 5 s comes out at 5 s, and the rest of the sound where it was.
+        let take = dir.join("take.wav");
+        make(&["-f", "lavfi", "-i", "sine=f=1000:d=0.2,volume=12dB", "-ac", "1"], &take);
+        let out = dir.join("dub.mp4");
+        ff.mix(&video, &[(take, 5_000)], &[], &out, &mut |_| {}).unwrap();
+        assert!(near(&beeps_in(&out), &[2_000, 3_000, 4_000, 5_000, 7_000, 8_000, 9_000]), "dub: {:?}", beeps_in(&out));
+
+        // Clips from before the sound starts, over the gap, and with no sound in them at all.
+        let clip = dir.join("clip.mp4");
+        ff.clip(&video, &clip, 500, 3_500).unwrap();
+        assert!(near(&beeps_in(&clip), &[1_500, 2_500]), "clip: {:?}", beeps_in(&clip));
+        ff.clip(&video, &clip, 3_500, 7_500).unwrap();
+        assert!(near(&beeps_in(&clip), &[500, 3_500]), "clip over the gap: {:?}", beeps_in(&clip));
+        ff.clip(&video, &clip, 0, 1_000).unwrap();
+        assert!(ff.length_ms(&clip).is_some_and(|ms| (900..=1_200).contains(&ms)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_stopped_proxy_leaves_no_file() {
         let ff = Ffmpeg::new("");

@@ -258,6 +258,10 @@ pub fn find_again(
     if !ready(models) {
         return Err(DetectError::NoModel);
     }
+    // From the video itself: older versions read the sound of some videos too early (DUB-122).
+    for name in [original::SOUND16_FILE, crate::project::WAVEFORM_FILE] {
+        let _ = std::fs::remove_file(store.cache_path(&p.id, name));
+    }
     let s = find(store, media, stt, voices, random, &p.id, length, &Hints::default(), progress)?;
     store.save_script(&p.id, &s).map_err(DetectError::Io)?;
     // The characters muted in Export are gone.

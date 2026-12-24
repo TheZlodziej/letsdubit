@@ -8,7 +8,7 @@ mod table_codec;
 use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::game::{Character, GameMessage, LineInfo, NameError, Part, Person, Role};
-use letsdubit_core::host::{HostSession, Status};
+use letsdubit_core::host::{HostSession, Status, Wanted};
 use letsdubit_core::session::{Effect, Session};
 use letsdubit_protocol::chunk::Assembler;
 use letsdubit_protocol::{ClientFrame, Device, ErrorCode, Payload, PlayerInfo, RelayFrame, Route};
@@ -403,6 +403,16 @@ fn party(codec: &TableCodec) -> HostSession<TableCodec> {
     s
 }
 
+/// The clip of a line for Ola, as it's wanted now, or as it would be if it were.
+fn clip_of(s: &HostSession<TableCodec>, line: &str) -> Wanted {
+    s.wanted().into_iter().find(|w| w.line.id == named(line)).unwrap_or_else(|| Wanted { player: "Ola".into(), line: s.lines().iter().find(|l| l.id == named(line)).unwrap().clone(), round: 1 })
+}
+
+fn send(s: &mut HostSession<TableCodec>, line: &str, lead_ms: u64, bytes: Vec<u8>) -> Vec<Effect> {
+    let w = clip_of(s, line);
+    s.send_clip(&w, lead_ms, bytes)
+}
+
 fn counts(s: &HostSession<TableCodec>) -> Vec<(u32, u32, u32)> {
     s.view().cast.iter().map(|c| (c.clips.sent, c.clips.failed, c.clips.total)).collect()
 }
@@ -425,7 +435,7 @@ fn a_clip_goes_to_that_player_only_announced_then_in_pieces() {
     let mut s = party(&codec);
     s.assign(&named("c1"), Part::Player("Ola".into()));
     let bytes = vec![7u8; 300 * 1024];
-    let e = s.send_clip("Ola", named("1"), 2000, bytes.clone());
+    let e = send(&mut s, "1", 2000, bytes.clone());
     let frames: Vec<&ClientFrame> = e.iter().map(|x| match x { Effect::Send(f) => f, _ => panic!("{x:?}") }).collect();
     assert_eq!(frames.len(), 1 + 2, "announcement and two pieces");
     let Some((Route::Peer(1), GameMessage::Clip { line, character, lead_ms, file_id })) = sent_message(&codec, frames[0]) else { panic!() };
@@ -450,10 +460,10 @@ fn nothing_is_sent_to_someone_who_is_away_or_not_playing_that_line() {
     let codec = TableCodec::default();
     let mut s = party(&codec);
     s.assign(&named("c1"), Part::Player("Ola".into()));
-    assert_eq!(s.send_clip("Ola", named("3"), 0, vec![1]), vec![], "line 3 is Bolt's");
+    assert_eq!(send(&mut s, "3", 0, vec![1]), vec![], "line 3 is Bolt's");
     s.frame(RelayFrame::PeerAway { peer: 1 });
     assert!(s.wanted().is_empty());
-    assert_eq!(s.send_clip("Ola", named("1"), 0, vec![1]), vec![]);
+    assert_eq!(send(&mut s, "1", 0, vec![1]), vec![]);
 }
 
 #[test]
@@ -461,8 +471,8 @@ fn a_player_who_comes_back_is_sent_everything_again() {
     let codec = TableCodec::default();
     let mut s = party(&codec);
     s.assign(&named("c1"), Part::Player("Ola".into()));
-    s.send_clip("Ola", named("1"), 0, vec![1]);
-    s.send_clip("Ola", named("2"), 0, vec![1]);
+    send(&mut s, "1", 0, vec![1]);
+    send(&mut s, "2", 0, vec![1]);
     assert!(s.wanted().is_empty());
     s.frame(RelayFrame::PeerAway { peer: 1 });
     s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: true });
@@ -475,15 +485,17 @@ fn a_failed_clip_is_counted_and_not_wanted_until_the_part_is_given_again() {
     let codec = TableCodec::default();
     let mut s = party(&codec);
     s.assign(&named("c1"), Part::Player("Ola".into()));
-    s.clip_failed(named("1"));
+    let w = clip_of(&s, "1");
+    s.clip_failed(&w);
     assert_eq!(s.wanted().len(), 1);
     assert_eq!(counts(&s)[0], (0, 1, 2));
     // Try again in the lobby gives the same part once more (Jakub, 19 Dec 21:15); what was sent stays sent.
-    s.send_clip("Ola", named("2"), 0, vec![1]);
+    send(&mut s, "2", 0, vec![1]);
     s.assign(&named("c1"), Part::Player("Ola".into()));
     assert_eq!(s.wanted().iter().map(|w| w.line.id).collect::<Vec<_>>(), vec![named("1")]);
     assert_eq!(counts(&s)[0], (1, 0, 2));
-    s.clip_failed(named("1"));
+    let w = clip_of(&s, "1");
+    s.clip_failed(&w);
     s.assign(&named("c1"), Part::Host);
     s.assign(&named("c1"), Part::Player("Ola".into()));
     assert_eq!(s.wanted().len(), 2);
@@ -762,7 +774,7 @@ fn a_renamed_player_keeps_their_characters_and_clips() {
     s.set_lines(vec![LineInfo { id: named("l1"), character: named("c1"), start_ms: 0, end_ms: 1000, text: "Hi".into() }]);
     s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
     s.assign(&named("c1"), Part::Player("Ola".into()));
-    s.send_clip("Ola", named("l1"), 0, vec![1, 2, 3]);
+    send(&mut s, "l1", 0, vec![1, 2, 3]);
     let fx = s.frame(RelayFrame::Renamed { peer: 1, name: "Ola K".into() });
     assert_eq!(s.view().players[0].name, "Ola K");
     assert_eq!(s.view().cast[0].part, Part::Player("Ola K".into()));
@@ -870,8 +882,8 @@ fn a_character_taken_away_and_given_back_is_sent_again() {
     let mut s = party(&codec);
     s.assign(&named("c1"), Part::Player("Ola".into()));
     let round = s.wanted()[0].round;
-    s.send_clip("Ola", named("1"), 0, vec![1]);
-    s.send_clip("Ola", named("2"), 0, vec![1]);
+    send(&mut s, "1", 0, vec![1]);
+    send(&mut s, "2", 0, vec![1]);
     s.assign(&named("c1"), Part::Player("Ola".into()));
     assert!(s.wanted().is_empty(), "the same part again changes nothing");
     s.assign(&named("c1"), Part::Host);
@@ -887,8 +899,8 @@ fn clips_still_waiting_to_go_stop_when_the_character_moves_on() {
     let codec = TableCodec::default();
     let mut s = party(&codec);
     s.assign(&named("c1"), Part::Player("Ola".into()));
-    s.send_clip("Ola", named("1"), 0, vec![1; 40 * letsdubit_protocol::chunk::CHUNK_SIZE]);
-    assert_eq!(s.send_clip("Ola", named("2"), 0, vec![1]), vec![], "waits behind the first");
+    send(&mut s, "1", 0, vec![1; 40 * letsdubit_protocol::chunk::CHUNK_SIZE]);
+    assert_eq!(send(&mut s, "2", 0, vec![1]), vec![], "waits behind the first");
     s.assign(&named("c1"), Part::Host);
     for _ in 0..32 {
         assert_eq!(s.frame(deliver(&codec, 1, &GameMessage::Got)), vec![]);
@@ -901,14 +913,101 @@ fn another_project_starts_with_the_original_voices_and_nothing_sent() {
     let codec = TableCodec::default();
     let mut s = party(&codec);
     s.assign(&named("c1"), Part::Player("Ola".into()));
-    s.send_clip("Ola", named("1"), 0, vec![1]);
-    s.send_clip("Ola", named("2"), 0, vec![1]);
+    send(&mut s, "1", 0, vec![1]);
+    send(&mut s, "2", 0, vec![1]);
     s.new_project();
     s.set_lines(lines());
     s.set_cast(chars());
     assert!(s.view().cast.iter().all(|c| c.part == Part::Original));
     s.assign(&named("c1"), Part::Player("Ola".into()));
     assert_eq!(s.wanted().len(), 2);
+}
+
+// DUB-122: lines changed while the lobby is open reach players who already have their clips.
+
+/// Ola plays Vela and has both her clips.
+fn sent_party(codec: &TableCodec) -> HostSession<TableCodec> {
+    let mut s = party(codec);
+    s.assign(&named("c1"), Part::Player("Ola".into()));
+    send(&mut s, "1", 0, vec![1]);
+    send(&mut s, "2", 0, vec![1]);
+    assert!(s.wanted().is_empty());
+    s
+}
+
+fn wanted_lines(s: &HostSession<TableCodec>) -> Vec<Id> {
+    s.wanted().into_iter().map(|w| w.line.id).collect()
+}
+
+#[test]
+fn only_the_clips_of_changed_lines_are_sent_again() {
+    let codec = TableCodec::default();
+    let mut s = sent_party(&codec);
+    s.set_lines(lines());
+    s.set_cast(chars());
+    assert!(s.wanted().is_empty(), "nothing changed");
+    let mut edited = lines();
+    edited[1].start_ms = 4000;
+    s.set_lines(edited.clone());
+    s.set_cast(chars());
+    assert_eq!(wanted_lines(&s), vec![named("2")]);
+    assert_eq!(counts(&s)[0], (1, 0, 2), "Start recording waits for it");
+    send(&mut s, "2", 0, vec![1]);
+    edited[0].text = "Hello".into();
+    s.set_lines(edited);
+    assert_eq!(wanted_lines(&s), vec![named("1")]);
+}
+
+#[test]
+fn a_clip_made_before_the_line_changed_is_not_sent() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign(&named("c1"), Part::Player("Ola".into()));
+    let old = clip_of(&s, "1");
+    let mut edited = lines();
+    edited[0].end_ms = 3500;
+    s.set_lines(edited);
+    assert_eq!(s.send_clip(&old, 0, vec![1]), vec![]);
+    s.clip_failed(&old);
+    assert_eq!(wanted_lines(&s), vec![named("1"), named("2")]);
+    assert!(clip_of(&s, "1").round > old.round, "so it's made again");
+}
+
+#[test]
+fn after_a_cut_every_clip_is_sent_again() {
+    let codec = TableCodec::default();
+    let mut s = sent_party(&codec);
+    s.video_changed();
+    assert_eq!(s.wanted().len(), 2);
+}
+
+#[test]
+fn a_renamed_character_s_clips_are_sent_again() {
+    let codec = TableCodec::default();
+    let mut s = sent_party(&codec);
+    let mut cast = chars();
+    cast[0].name = "Vella".into();
+    s.set_cast(cast);
+    assert_eq!(s.wanted().len(), 2, "the player keeps clips under the character's name");
+}
+
+/// Finding 9: a line moved to another character stayed with the player who had it.
+#[test]
+fn a_player_is_told_which_lines_they_play() {
+    let codec = TableCodec::default();
+    let mut s = sent_party(&codec);
+    let mut edited = lines();
+    edited[0].character = named("c2");
+    s.set_lines(edited);
+    let told_ola = |e: &[Effect]| told(&codec, e).into_iter().filter_map(|(to, m)| if let (Route::Peer(1), GameMessage::YourLines { lines }) = (to, m) { Some(lines) } else { None }).collect::<Vec<_>>();
+    let e = s.set_cast(chars());
+    assert_eq!(told_ola(&e), vec![vec![named("2")]]);
+    // One who was away while it changed hears it on the way back, and so does everyone once the host is back.
+    let e = s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: true });
+    assert_eq!(told_ola(&e), vec![vec![named("2")]]);
+    s.connection_lost();
+    let e = s.frame(RelayFrame::HostResumed { code: CODE.into(), players: vec![PlayerInfo { peer: 1, name: "Ola".into(), device: Device::Browser, connected: true }] });
+    assert_eq!(told_ola(&e), vec![vec![named("2")]]);
 }
 
 // DUB-55: players save the party's project, when the host allows it (Jakub, 20 Dec 14:34).
@@ -1085,15 +1184,16 @@ fn after_the_hosts_connection_drops_players_get_their_clips_again() {
     let codec = TableCodec::default();
     let mut s = party(&codec);
     s.assign(&named("c1"), Part::Player("Ola".into()));
-    s.send_clip("Ola", named("1"), 0, vec![1u8; 40 * 256 * 1024]);
-    let before = s.wanted()[0].round;
+    send(&mut s, "1", 0, vec![1u8; 40 * 256 * 1024]);
+    let second = s.wanted().remove(0);
+    let before = second.round;
     // The app makes line 2's clip while the host is away: it can't go.
-    back_after(&mut s, vec![info(1, "Ola")], |s| assert!(s.send_clip("Ola", named("2"), 0, vec![1]).is_empty()));
+    back_after(&mut s, vec![info(1, "Ola")], |s| assert!(s.send_clip(&second, 0, vec![1]).is_empty()));
     assert_eq!(counts(&s)[0], (0, 0, 2));
     let w = s.wanted();
     assert_eq!(w.iter().map(|w| w.line.id).collect::<Vec<_>>(), vec![named("1"), named("2")]);
     assert!(w.iter().all(|w| w.round > before), "a new round, so the app makes them again");
-    let e = s.send_clip("Ola", named("1"), 0, vec![1u8; 40 * 256 * 1024]);
+    let e = send(&mut s, "1", 0, vec![1u8; 40 * 256 * 1024]);
     assert_eq!(chunks_to(&e, 1), 32, "the whole window is free again");
 }
 
@@ -1148,7 +1248,9 @@ fn who_left_or_renamed_while_the_host_was_away_is_right_in_the_cast() {
     let e = back_after(&mut s, vec![info(1, "Sam")], |_| {});
     let parts: Vec<Part> = s.view().cast.iter().map(|c| c.part.clone()).collect();
     assert_eq!(parts[..2], [Part::Player("Sam".into()), Part::Original]);
-    assert_eq!(last_roles(&codec, &e).iter().map(|r| r.played_by.clone()).collect::<Vec<_>>()[..2], [Some("Sam".to_string()), None]);
+    // Each player's own lines follow it (DUB-122).
+    let roles = told(&codec, &e).into_iter().find_map(|(_, m)| if let GameMessage::LobbyState { roles, .. } = m { Some(roles) } else { None }).unwrap();
+    assert_eq!(roles.iter().map(|r| r.played_by.clone()).collect::<Vec<_>>()[..2], [Some("Sam".to_string()), None]);
     // Someone who is only away keeps theirs.
     let mut away = info(1, "Sam");
     away.connected = false;
@@ -1217,4 +1319,31 @@ fn a_new_game_drops_the_last_ones_unfinished_takes() {
     s.start_recording();
     s.frame(last);
     assert!(sink.0.lock().unwrap().is_empty());
+}
+
+/// DUB-121 with DUB-122: a line edited while the host's connection was down.
+#[test]
+fn a_line_edited_while_the_host_was_away_goes_with_its_new_clip_only() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec);
+    s.assign(&named("c1"), Part::Player("Ola".into()));
+    let old = s.wanted().remove(0);
+    s.send_clip(&old, 0, vec![1]);
+    let mut edited = lines();
+    edited[0].start_ms = 1500;
+    edited.remove(1);
+    let new = edited[0].clone();
+    let e = back_after(&mut s, vec![info(1, "Ola")], |s| {
+        s.set_lines(edited);
+        assert!(told(&codec, &s.set_cast(chars())).is_empty(), "nobody hears it yet");
+    });
+    let said = told(&codec, &e);
+    assert!(said.contains(&(Route::Peer(1), GameMessage::YourLines { lines: vec![named("1")] })), "the removed line's clip goes: {said:?}");
+    let w = s.wanted();
+    assert_eq!(w.iter().map(|w| w.line.clone()).collect::<Vec<_>>(), vec![new]);
+    // The clip of the old times, made just before the edit, comes too late.
+    assert!(s.send_clip(&old, 0, vec![1]).is_empty());
+    let e = s.send_clip(&w[0], 0, vec![1]);
+    assert_eq!(chunks_to(&e, 1), 1);
+    assert!(s.wanted().is_empty());
 }

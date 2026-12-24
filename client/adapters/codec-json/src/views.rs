@@ -101,6 +101,11 @@ impl LobbyJson {
     pub fn is_running(&self) -> bool {
         matches!(self.status, "connecting" | "open" | "reconnecting")
     }
+
+    /// The party's game is being recorded.
+    pub fn is_recording(&self) -> bool {
+        self.is_running() && self.recording
+    }
 }
 
 /// A refused new name as the UI says it (DUB-36), in the words of a refused join.

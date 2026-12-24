@@ -67,20 +67,20 @@ type Regenerate = "all" | "lines" | "voices";
 /** Downloading, copying files or finding lines: it can't be edited, renamed or deleted yet, but it can be stopped (DUB-68). */
 const busy = (p: Project) => p.state === "downloading" || p.state === "copying" || p.state === "finding";
 
-function menuItems(p: Project, a: ProjectActions, stopping = false, making = false): MenuItem[] {
+function menuItems(p: Project, a: ProjectActions, stopping = false, making = false, recorded = false): MenuItem[] {
   const ready = p.state === "ready";
-  // Nor deleted while its voices are made (DUB-63).
-  const copying = busy(p) || making;
+  // Nor deleted while its voices are made (DUB-63) or it's recorded (DUB-122).
+  const copying = busy(p) || making || recorded;
   // Only a project that can be played is hosted or exported (Jakub, 24 Dec: "They should be only allowed when the video is
   // actually playable"). One with its voices out of date can still be edited.
   const playable = ready && !making && !p.needsVoices;
   // Always Edit, Rename, then the rest, then Reveal in File Explorer (Jakub, 20 Dec 13:54), then Delete
   // alone after the divider (Jakub, 20 Dec 21:05).
   return [
-    ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p), disabled: making }] : []),
+    ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p), disabled: making || recorded }] : []),
     { label: "Rename", icon: "rename", onSelect: () => a.rename(p), disabled: copying },
     ...(ready ? [{ label: "Host party", icon: "users" as const, onSelect: () => a.host(p), disabled: !playable }] : []),
-    ...(ready && a.regenerate ? [{ label: "Regenerate", icon: "retry" as const, disabled: making, items: [
+    ...(ready && a.regenerate ? [{ label: "Regenerate", icon: "retry" as const, disabled: making || recorded, items: [
       { label: "All", icon: "retry" as const, onSelect: () => a.regenerate!(p, "all") },
       { label: "Characters and lines", icon: "users" as const, onSelect: () => a.regenerate!(p, "lines") },
       { label: "Voices", icon: "volume" as const, onSelect: () => a.regenerate!(p, "voices") },
@@ -94,8 +94,11 @@ function menuItems(p: Project, a: ProjectActions, stopping = false, making = fal
 }
 
 /** H1 Projects: New project imports a video; each row shows its playback copy's progress. */
-export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEdit }: {
-  projects?: ProjectsPort; picker?: PickerPort; speech?: SpeechPort; clipboard?: ClipboardPort; onHost: (p: Project) => void; onEdit: (p: Project) => void;
+export function ProjectsView({ projects, recorded = null, picker, speech, clipboard, onHost, onEdit }: {
+  projects?: ProjectsPort;
+  /** The project the party is recording: it can't be changed until that ends (Jakub, 24 Dec). */
+  recorded?: string | null;
+  picker?: PickerPort; speech?: SpeechPort; clipboard?: ClipboardPort; onHost: (p: Project) => void; onEdit: (p: Project) => void;
 }) {
   const [rows, setRows] = useState<Project[] | null>(null);
   const [status, setStatus, statusBad] = useNote();
@@ -256,7 +259,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
             <Empty icon="projects" title="No projects yet">A project is one video your party dubs together. Press New project to start one.</Empty>
           )}
         {shown.map((p) => (
-          <Row key={p.id} p={p} a={actions} projects={projects} stopping={stopping.includes(p.id)} grid={grid} voicing={voicing[p.id] ?? null}
+          <Row key={p.id} p={p} a={actions} projects={projects} stopping={stopping.includes(p.id)} grid={grid} voicing={voicing[p.id] ?? null} recorded={p.id === recorded}
             onMenu={(x, y) => setMenu({ p, x, y })} />
         ))}
         </div>
@@ -265,7 +268,7 @@ export function ProjectsView({ projects, picker, speech, clipboard, onHost, onEd
       </div>
       <StatusBar messages={working ? [message("work", working)]
         : [saved !== null && message("ok", <SavedTo saved={saved} show={projects?.showFile && ((f) => projects.showFile!(f))} />), message(statusBad ? "err" : "ok", status)]} />
-      {menu && menuFor && <Menu label={`${menuFor.name} actions`} at={menu} items={menuItems(menuFor, actions, stopping.includes(menuFor.id), menuFor.state === "ready" && !!voicing[menuFor.id])} onClose={() => setMenu(null)} />}
+      {menu && menuFor && <Menu label={`${menuFor.name} actions`} at={menu} items={menuItems(menuFor, actions, stopping.includes(menuFor.id), menuFor.state === "ready" && !!voicing[menuFor.id], menuFor.id === recorded)} onClose={() => setMenu(null)} />}
       {adding && picker && projects && (
         <NewProjectDialog picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined}
           lookLink={projects ? (t) => projects.lookLink(t) : undefined} readClipboard={clipboard?.read ? () => clipboard.read!() : undefined}
@@ -318,8 +321,8 @@ function Thumb({ p, projects }: { p: Project; projects?: ProjectsPort }) {
   );
 }
 
-function Row({ p, a, projects, onMenu, stopping = false, grid = COLS, voicing = null }: {
-  p: Project; a: ProjectActions; projects?: ProjectsPort; onMenu: (x: number, y: number) => void; stopping?: boolean; grid?: React.CSSProperties; voicing?: Voicing | null;
+function Row({ p, a, projects, onMenu, stopping = false, grid = COLS, voicing = null, recorded = false }: {
+  p: Project; a: ProjectActions; projects?: ProjectsPort; onMenu: (x: number, y: number) => void; stopping?: boolean; grid?: React.CSSProperties; voicing?: Voicing | null; recorded?: boolean;
 }) {
   const making = p.state === "ready" && voicing !== null;
   const work = stopping ? "Stopping…" : p.state === "downloading" ? "Downloading from YouTube…" : p.state === "copying" ? "Copying files…" : p.state === "finding" ? stepName(p.step)
@@ -333,7 +336,7 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS, voicing = 
   return (
     <div className="tr" style={grid} data-project={p.id} data-open={p.state === "ready" || undefined}
       onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
-      onDoubleClick={(e) => { if (p.state === "ready" && !making && !(e.target as HTMLElement).closest("button")) a.edit(p); }}>
+      onDoubleClick={(e) => { if (p.state === "ready" && !making && !recorded && !(e.target as HTMLElement).closest("button")) a.edit(p); }}>
       <span className="cell-name">
         <Thumb p={p} projects={projects} />
         <span className="col">
@@ -356,7 +359,7 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS, voicing = 
           </span>
         )}
         {p.state === "ready" && (
-          <button type="button" className="tp" aria-label={`Edit ${p.name}`} title={making ? "Edit it once its voices are made" : "Edit"} disabled={making} onClick={() => a.edit(p)}><Icon name="edit" /></button>
+          <button type="button" className="tp" aria-label={`Edit ${p.name}`} title={making ? "Edit it once its voices are made" : recorded ? "Edit it once the recording ends" : "Edit"} disabled={making || recorded} onClick={() => a.edit(p)}><Icon name="edit" /></button>
         )}
         {busy(p) && (
           <button type="button" className="tp" aria-label={`Stop ${p.name}`} title={stopping ? "Stopping…" : "Stop"} disabled={stopping} onClick={() => a.stop(p)}><Icon name="stop" /></button>
@@ -364,8 +367,8 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS, voicing = 
         {p.state === "unfinished" && (
           <button type="button" className="tp" aria-label={`Try again ${p.name}`} title="Try again" onClick={() => a.retry(p)}><Icon name="retry" /></button>
         )}
-        <button type="button" className="tp" aria-label={`Delete ${p.name}`} title={making ? "Delete it once its voices are made" : copying ? "Delete it once its lines are found" : "Delete"}
-          disabled={copying} onClick={() => a.remove(p)}><Icon name="trash" /></button>
+        <button type="button" className="tp" aria-label={`Delete ${p.name}`} title={making ? "Delete it once its voices are made" : copying ? "Delete it once its lines are found" : recorded ? "Delete it once the recording ends" : "Delete"}
+          disabled={copying || recorded} onClick={() => a.remove(p)}><Icon name="trash" /></button>
         <button type="button" className="tp" aria-label={`More for ${p.name}`} aria-haspopup="menu" title="More"
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.right - 210, r.bottom + 4); }}><Icon name="more" /></button>
       </span>

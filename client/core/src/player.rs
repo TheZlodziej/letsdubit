@@ -326,6 +326,23 @@ impl<C: Codec + Clone> PlayerSession<C> {
         }
     }
 
+    /// Clips of lines this player no longer plays go, also ones on their way: a line was removed, or moved to someone
+    /// else's character (DUB-122).
+    fn keep_lines(&mut self, lines: &[Id]) {
+        self.incoming.retain(|_, i| !matches!(i, Incoming::Clip { line, .. } if !lines.contains(&line.id)));
+        let store = &self.clip_store;
+        self.saved.retain(|_, saved| {
+            saved.retain(|l| {
+                let mine = lines.contains(l);
+                if !mine && let Some(store) = store {
+                    let _ = store.remove(l);
+                }
+                mine
+            });
+            !saved.is_empty()
+        });
+    }
+
     fn piece(&mut self, c: letsdubit_protocol::chunk::Chunk) {
         let Some(inc) = self.incoming.get_mut(&c.file_id) else { return };
         let id = c.file_id;
@@ -351,6 +368,8 @@ impl<C: Codec + Clone> PlayerSession<C> {
                 if let Some(store) = &self.clip_store
                     && store.save(&line, &character, lead_ms, &bytes).is_ok()
                 {
+                    // It may have been another character's until now.
+                    self.saved.retain(|_, s| { s.remove(&line.id); !s.is_empty() });
                     self.saved.entry(character).or_default().insert(line.id);
                 }
             }
@@ -567,6 +586,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                         Some(GameMessage::Clip { line, character, lead_ms, file_id }) => {
                             self.incoming.insert(file_id, Incoming::Clip { line, character, lead_ms, pieces: None });
                         }
+                        Some(GameMessage::YourLines { lines }) => self.keep_lines(&lines),
                         // Sent again after a lost connection, but all of it is here (DUB-121).
                         Some(GameMessage::Result { file_id, .. }) if self.whole.is_some() && self.result.is_some_and(|r| r.0 == file_id) => {
                             return vec![self.say(&GameMessage::HaveResult)];
