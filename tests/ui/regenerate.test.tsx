@@ -1,6 +1,8 @@
 // DUB-102. Jakub, 23 Dec: "when saving let the user decide if he wants to regenerate the voices now too. This is very
 // annoying when we do save and the voices regenerate automatically and it takes long." Projects that need it are marked
 // and can't be used; right-click has Regenerate. docs/tasks/regenerate/design.md.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
@@ -243,6 +245,35 @@ describe("A project being regenerated can't be edited or used", () => {
     // The open menu follows: once they're made, all of it works.
     await act(async () => d.projects.making!.done());
     for (const name of ["Edit", "Rename", "Host party", "Regenerate", "Export project", "Delete"]) expect([name, off(m, name)]).toEqual([name, false]);
+  });
+
+  // Jakub, 24 Dec: "edit icon should go to the right side of that progress bar" (DUB-112).
+  it("its progress bar comes before the buttons, so Edit stays beside Delete", async () => {
+    const d = start();
+    const buttons = ["Edit Pilot", "Delete Pilot", "More for Pilot"];
+    const cell = (r: HTMLElement) => [...r.querySelector(".cell-act")!.children].map((c) => c.getAttribute("aria-label") ?? c.className);
+    expect(cell(await row())).toEqual(buttons);
+    act(() => d.projects.voicesAt("p", 0, "split"));
+    expect(cell(await row())).toEqual(["cell-busy", ...buttons]);
+  });
+
+  it("Edit, Host party and Export project stay off at every step, until the voices are made", async () => {
+    const d = start();
+    act(() => d.projects.voicesAt("p", 0, "split"));
+    const m = await menu();
+    for (const [percent, step] of [[0, "split"], [50, "split"], [89, "takes"], [100, "takes"]] as const) {
+      act(() => d.projects.voicesAt("p", percent, step));
+      expect([percent, ...["Edit", "Host party", "Export project"].map((n) => off(m, n))]).toEqual([percent, true, true, true]);
+    }
+  });
+
+  // Jakub, 24 Dec: "delete button even though it's disabled, still gets highlighted" (DUB-112).
+  it("the stylesheet: what's off doesn't highlight under the mouse", () => {
+    const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+    expect(css).toMatch(/\n\.mi\.danger:not\(:disabled\):is\(:hover,:focus-visible\)\{background:var\(--err-bg\)\}/);
+    expect(css).not.toMatch(/\.mi\.danger:(hover|focus-visible)/);
+    // Back and Forward in the title bar got lighter.
+    expect(css).toMatch(/\n\.wc:disabled\{[^}]*background:transparent;color:var\(--text2\)/);
   });
 
   it("with its voices out of date it can be edited, but not hosted or exported", async () => {
