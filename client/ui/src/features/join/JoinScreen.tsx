@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import type { PageAddress, PlayerView } from "../../ports";
 import { Field, FieldButton } from "../../components/Field";
 import { Glow } from "../../components/Glow";
@@ -7,7 +7,7 @@ import { checkName, checkRelay, nameMessage, partyMessage } from "../profile/rul
 import type { Mic } from "../player";
 import { UseDefault } from "../../components/UseDefault";
 import { WhereSwitch, type Where } from "../../components/WhereSwitch";
-import { DEFAULT_PORT, browserUrl, hostError, isIp, portError, splitAddress } from "../local-server/address";
+import { DEFAULT_PORT, browserUrl, hostBeforePort, hostError, isIp, portError, splitAddress } from "../local-server/address";
 import { MicField } from "../player/MicPanel";
 import { formatCode } from "./code";
 
@@ -36,6 +36,7 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, lo
   const usual = own ? { host: page.hostname, port: page.port || DEFAULT_PORT } : { host: "192.168.", port: DEFAULT_PORT };
   const [where, setWhere] = useState<Where>(own && !initialCode ? "local" : "online");
   const [address, setAddress] = useState(() => (own ? null : splitAddress(last ?? "")) ?? usual);
+  const portField = useRef<HTMLInputElement>(null);
   const typed = !field && where === "local";
   const isUsual = address.host === usual.host && address.port === usual.port;
   const addressErr = typed ? hostError(address.host.trim()) ?? portError(address.port) : null;
@@ -65,6 +66,15 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, lo
     : failed === "outdated" ? partyMessage.outdated
     : "";
 
+  /** A whole address fills both fields. Typed key by key, its colon goes on to the port (DUB-116). */
+  function typeHost(raw: string) {
+    const host = hostBeforePort(raw);
+    setAddress(splitAddress(raw) ?? { ...address, host: host ?? raw });
+    if (!host) return;
+    portField.current?.focus();
+    portField.current?.select();
+  }
+
   function submit(e: FormEvent) {
     e.preventDefault();
     if (!ok) return;
@@ -90,9 +100,9 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, lo
           <label className="ilb" htmlFor="join-host">Server address</label>
           <span className="fld fld-mask mono" aria-invalid={(!!addressErr && !isUsual) || undefined}>
               <input id="join-host" className="fld-host" style={{ width: `${Math.max(address.host.length, 1)}ch` }} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={address.host}
-                onChange={(e) => setAddress(splitAddress(e.target.value) ?? { ...address, host: e.target.value })} />
+                onChange={(e) => typeHost(e.target.value)} />
               <span className="fld-pre">:</span>
-              <input aria-label="Port" inputMode="numeric" autoComplete="off" value={address.port}
+              <input ref={portField} aria-label="Port" inputMode="numeric" autoComplete="off" value={address.port}
                 onChange={(e) => setAddress({ ...address, port: e.target.value })} />
               <UseDefault disabled={isUsual} onClick={() => setAddress(usual)} />
           </span>
