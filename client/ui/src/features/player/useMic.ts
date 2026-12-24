@@ -47,3 +47,13 @@ export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
   const retry = () => { setState("asking"); setAsked((n) => n + 1); };
   return { state, devices, device, choose, level, port, retry };
 }
+
+/** Says whether Audio is among the sections or steps on screen, and that it isn't once they're left (DUB-105). */
+export function useAudioShown(shown: { title: string }[], onMic?: (shown: boolean) => void) {
+  const audio = shown.some((s) => s.title === "Audio");
+  useEffect(() => {
+    if (!audio) return;
+    onMic?.(true);
+    return () => onMic?.(false);
+  }, [audio, onMic]);
+}

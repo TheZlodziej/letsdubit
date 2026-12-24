@@ -14,6 +14,7 @@ use letsdubit_core::id::Id;
 use letsdubit_core::original::{BACKGROUND_FILE, SOUND16_FILE, SPEECH_FILE, TAKES_DIR, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::ProjectStore;
 use letsdubit_core::clip::Clip;
+use letsdubit_core::project_file::old_sound;
 use letsdubit_core::project::{Link, Project, ProjectState};
 use letsdubit_core::script::{Character, Line, Script};
 use letsdubit_versioned_json::Versions;
@@ -214,6 +215,24 @@ impl ProjectFolder {
         let gone = |r: io::Result<()>| r.or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) });
         gone(std::fs::remove_file(dir.join("takes.json")))?;
         gone(std::fs::remove_dir_all(dir.join("takes")))
+    }
+}
+
+impl ProjectFolder {
+    /// Deletes the sounds without one character's voice that projects kept before they went with the game (DUB-110).
+    pub fn drop_old_sounds(&self) {
+        let Ok(entries) = std::fs::read_dir(&self.root) else { return };
+        for dir in entries.flatten().map(|e| e.path()).filter(|dir| project_in(dir).is_some()) {
+            drop_old_sounds_in(&dir);
+        }
+    }
+}
+
+/// One that can't be deleted now goes at the next start.
+fn drop_old_sounds_in(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten().filter(|e| e.file_name().to_str().is_some_and(old_sound)) {
+        let _ = std::fs::remove_file(e.path());
     }
 }
 
@@ -519,6 +538,32 @@ mod tests {
         std::fs::write(root.join("junk").join("letsdubit.json"), "{ nope").unwrap();
         std::fs::create_dir_all(root.join("empty")).unwrap();
         assert!(ProjectFolder::new(&root).list().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Jakub, 24 Dec: "the project grows up in size a lot. Are you sure [...] the old ones are deleted?" Every
+    /// character opened in Record left a sound as long as the video in the project, for good.
+    #[test]
+    fn sounds_without_a_character_are_deleted_from_projects_and_nothing_else() {
+        let root = scratch("old-sounds");
+        let store = ProjectFolder::new(&root);
+        let used = ["letsdubit.json", "script.json", "original.mp4", "proxy.mp4", "voices.wav", "background.wav", "voices16.wav", "speech.wav", "original/001.wav"];
+        for p in ["p1", "p2"] {
+            std::fs::create_dir_all(root.join(p).join("original")).unwrap();
+            store.save(&Project { id: p.into(), name: "Saul".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: Some(1), edited_ms: 1, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![] }).unwrap();
+            for f in used.iter().skip(1).chain(&["without-3f2b8c1e.wav", "without-3f2b8c1e.voices.wav"]) {
+                std::fs::write(root.join(p).join(f), b"x").unwrap();
+            }
+        }
+        // Not a project: not the app's to clean.
+        std::fs::create_dir_all(root.join("mine")).unwrap();
+        std::fs::write(root.join("mine").join("without-drums.wav"), b"x").unwrap();
+        store.drop_old_sounds();
+        for p in ["p1", "p2"] {
+            assert!(used.iter().all(|f| root.join(p).join(f).exists()), "{p}");
+            assert_eq!(std::fs::read_dir(root.join(p)).unwrap().count(), used.len(), "{p}");
+        }
+        assert!(root.join("mine").join("without-drums.wav").exists());
         let _ = std::fs::remove_dir_all(root);
     }
 }

@@ -12,9 +12,15 @@ pub const EXTENSION: &str = "dubit";
 
 /// Whether a file of the project's folder (relative, `/` between folders) goes in its project
 /// file. What the app makes again when it's needed (picture, waveform) and what is half
-/// written stays out, and so do takes recorded before games had their own folder (DUB-79). The split sound and the original takes (DUB-56) go in: they take long to make.
+/// written stays out, and so do takes and sounds from before they went with the game (DUB-79, DUB-110). The split sound and the original takes (DUB-56) go in: they take long to make.
 pub fn packed(name: &str) -> bool {
-    !matches!(name, "picture.jpg" | "waveform.bin" | "takes.json") && !name.starts_with("takes/") && name != DOWNLOAD_FILE && !name.ends_with(".tmp") && !name.ends_with(".part.wav")
+    !matches!(name, "picture.jpg" | "waveform.bin" | "takes.json") && !name.starts_with("takes/") && !old_sound(name) && name != DOWNLOAD_FILE && !name.ends_with(".tmp") && !name.ends_with(".part.wav")
+}
+
+/// Whether a file of the project's folder is the sound without one character's voice, which older versions kept there
+/// for every character recorded (DUB-110). Nothing reads them any more.
+pub fn old_sound(name: &str) -> bool {
+    name.starts_with("without-") && name.ends_with(".wav")
 }
 
 /// The file name a project is exported as: its name with what Windows, macOS or Linux

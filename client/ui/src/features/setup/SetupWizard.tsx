@@ -10,7 +10,7 @@ import { checkName, nameMessage } from "../profile/rules";
 import { StorageFields, ThemeField } from "../settings/fields";
 import { MicField } from "../player/MicPanel";
 import { SpeechModel } from "../speech/SpeechModel";
-import type { Mic } from "../player";
+import { useAudioShown, type Mic } from "../player";
 
 type Step = { title: string; body: ReactNode };
 
@@ -18,7 +18,7 @@ type Step = { title: string; body: ReactNode };
  * H0 Setup (DUB-21): one Settings group a page, in Settings order, so nothing in
  * Settings is left out. First launch has no Cancel; Run setup again does.
  */
-export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, projects, videos, picker, clipboard, speech, window }: {
+export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, onMic, projects, videos, picker, clipboard, speech, window }: {
   /** The current profile when run again; null on first launch. */
   profile: Profile | null;
   save: (d: ProfileDraft) => Promise<void>;
@@ -26,7 +26,10 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, pro
   onCancel?: () => void;
   /** Shows a theme while it is picked. */
   onTheme: (t: Theme) => void;
-  mic?: Mic; projects?: ProjectsPort; videos?: VideosPort; picker?: PickerPort; clipboard?: ClipboardPort; speech?: SpeechPort; window?: WindowPort;
+  mic?: Mic;
+  /** Whether Audio is shown: the microphone is on only then (DUB-105). */
+  onMic?: (shown: boolean) => void;
+  projects?: ProjectsPort; videos?: VideosPort; picker?: PickerPort; clipboard?: ClipboardPort; speech?: SpeechPort; window?: WindowPort;
 }) {
   const [at, setAt] = useState(0);
   const [name, setName] = useState(profile?.name ?? "");
@@ -60,6 +63,7 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, pro
   ];
   const last = at === steps.length - 1;
   const step = steps[at];
+  useAudioShown([step], onMic);
 
   async function finish() {
     if (nameErr || saving) return;

@@ -9,7 +9,7 @@ import { textOn } from "../../theme/theme";
 import { Splitter } from "../editor/Splitter";
 import { micOptions } from "../player/micOptions";
 import { clock } from "../editor/script";
-import { byCharacter, countdown, cue, firstLine, nextLine } from "./cue";
+import { byCharacter, countdown, cue, firstLine, nextLine, PRE_ROLL_MS } from "./cue";
 import { WaveBars, asHeard, fifty } from "./WaveBars";
 import { TakesMenu } from "./TakesMenu";
 import { Select } from "../../components/Select";
@@ -104,6 +104,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const frame = useRef(0);
   const recStart = useRef(0);
   const takePlaying = useRef(false);
+  // The countdown before there is any video to play: the first frame stands still until `until` (DUB-100).
+  const still = useRef<{ firstMs: number; until: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   // The mic's level while recording, for the live waveform (Jakub, 17 Dec 01:17).
   const heard = useRef<[number, number][]>([]);
   // The video time the last frame saw, to place each mic level (DUB-29).
@@ -215,6 +217,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
 
   const halt = useCallback(() => {
     cancelAnimationFrame(frame.current);
+    if (still.current) clearTimeout(still.current.timer);
+    still.current = null;
     const v = player.current;
     if (v) { v.pause(); v.volume = 1; }
     lastLevel.current = { level: 1, at: 0 };
@@ -259,6 +263,11 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   function loop() {
     const v = player.current;
     if (!v || !c) return;
+    if (still.current) {
+      setNow(still.current.firstMs - Math.max(0, still.current.until - performance.now()));
+      frame.current = requestAnimationFrame(loop);
+      return;
+    }
     const t = v.currentTime * 1000 + base.current;
     lastT.current = t;
     setNow(t);
@@ -316,8 +325,26 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     setNote("");
     seek(c.fromMs);
     go(p);
+    const firstMs = Math.max(c.fromMs, base.current);
+    const missing = p === "count" ? PRE_ROLL_MS - (c.recordMs - firstMs) : 0;
+    if (missing > 0) return standStill(firstMs, missing);
     void player.current?.play();
     frame.current = requestAnimationFrame(loop);
+  }
+
+  /** Counts down `ms` on the first frame, then plays. A timer ends it: a hidden page draws no frames (DUB-92). */
+  function standStill(firstMs: number, ms: number) {
+    // Safari only plays later, from the timer, a video that a press has already played.
+    player.current?.play().catch(() => {});
+    player.current?.pause();
+    const timer = setTimeout(() => {
+      still.current = null;
+      cancelAnimationFrame(frame.current);
+      void player.current?.play();
+      loop();
+    }, ms);
+    still.current = { firstMs, until: performance.now() + ms, timer };
+    loop();
   }
 
   const canRecord = micState === "allowed" && !!line && src != null;
@@ -395,7 +422,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // A hidden page draws no frames: the video's own clock moves the take on, so it ends on time (DUB-92).
   const onClock = () => { if (taking()) { cancelAnimationFrame(frame.current); loop(); } };
   // Stopped from outside (a browser in the background, a media key): the take ends here.
-  const onPaused = () => { if (taking() && player.current?.paused) stop(); };
+  const onPaused = () => { if (taking() && !still.current && player.current?.paused) stop(); };
 
   const move = (ms: number) => {
     if (!picked || !hasTake) return;
@@ -585,7 +612,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
                 : <span className="rec-none">Not recorded</span>}
             </div></div>
             {c && <span aria-hidden="true" className="rec-line-start" style={{ left: `calc(132px + (100% - 132px) * ${(c.recordMs - c.fromMs) / span})` }} />}
-            {c && now >= c.fromMs && now <= c.stopMs + 500 && <span aria-hidden="true" className="rec-head" style={{ left: `calc(132px + (100% - 132px) * ${Math.min(1, (now - c.fromMs) / span)})` }} />}
+            {c && now <= c.stopMs + 500 && <span aria-hidden="true" className="rec-head" style={{ left: `calc(132px + (100% - 132px) * ${Math.max(0, Math.min(1, (now - c.fromMs) / span))})` }} />}
           </section>
           {/* Take start shows before the first take too, off until there is one (DUB-26). */}
           <div className="rec-slip">

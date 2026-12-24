@@ -222,6 +222,28 @@ fn a_missing_sound_is_made_from_the_video_to_know_how_loud_a_line_is() {
     assert_eq!(*media.0.borrow(), ["speech"], "made once");
 }
 
+/// Jakub, 24 Dec: "are you sure [...] we are keeping only the file we are actually using and the old ones are deleted?"
+#[test]
+fn takes_and_split_voices_of_lines_that_are_gone_are_deleted() {
+    let (dir, disk) = split_project("gone");
+    let (mut s, mut sp) = (script(), speech());
+    let files = || {
+        let mut f: Vec<_> = std::fs::read_dir(dir.join("original")).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
+        f.sort();
+        f
+    };
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    assert_eq!(files(), ["001.wav", "002.wav", "003.wav", "index.txt", "split-1500-4000-a.wav", "split-1500-4000-b.wav", "unsure.txt"]);
+    // Line 3 is removed, and line 2 starts after line 1 now.
+    s.lines.pop();
+    sp.pop();
+    s.lines[1].start_ms = 3_500;
+    sp[1].1 = 3_500;
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    assert_eq!(files(), ["001.wav", "002.wav", "index.txt", "unsure.txt"]);
+    assert!(takes_made(&disk, "p", &s, &sp));
+}
+
 #[test]
 fn takes_are_made_again_when_a_line_changes_without_splitting_the_same_overlap_twice() {
     let (_dir, disk) = split_project("again");

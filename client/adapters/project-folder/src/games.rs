@@ -1,5 +1,5 @@
 //! Each game in a temp folder of its own (DUB-79): `letsdubit-game-<uuid>/` with `game.json` (its project and takes),
-//! `takes/<line>-<number>.wav`, and the recordings as they were made in `takes/raw/`. The folder goes with the game.
+//! `takes/<line>-<number>.wav`, the recordings as they were made in `takes/raw/`, and `without-<character>.wav`. The folder goes with the game.
 
 use crate::read_id;
 use letsdubit_core::id::Id;
@@ -89,6 +89,11 @@ impl GameFolder {
     /// Where a line's take with this number is kept.
     pub fn take_path(&self, line: &Id, number: u32) -> PathBuf {
         self.dir.join("takes").join(format!("{line}-{number}.wav"))
+    }
+
+    /// Where the sound without this character's voice is kept, to dub them over (DUB-110).
+    pub fn without_path(&self, character: &Id) -> PathBuf {
+        self.dir.join(format!("without-{character}.wav"))
     }
 
     /// The recording as it was made, before its loudness was matched (DUB-64).

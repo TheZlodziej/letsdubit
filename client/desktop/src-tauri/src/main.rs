@@ -684,21 +684,28 @@ async fn project_originals(state: State<'_, AppState>, id: String) -> Result<Vec
 /// voices are split and its original takes are made for its lines as they are.
 #[tauri::command]
 async fn project_without(state: State<'_, AppState>, id: String, character: String) -> Result<Option<String>, String> {
-    let store = state.store();
-    tauri::async_runtime::spawn_blocking(move || {
-        let _busy = export::voices_busy();
-        let script = store.load_script(&id).map_err(|e| e.to_string())?;
-        let speech = letsdubit_core::original::load(&store, &id);
-        if !letsdubit_core::original::takes_made(&store, &id, &script, &speech) {
-            return Ok(None);
-        }
-        let name: String = character.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
-        let out = store.cache_path(&id, &format!("without-{name}.wav"));
-        letsdubit_core::original::without(&store, &id, &script, &id_from(&character)?, &out).map_err(|e| e.to_string())?;
-        Ok(Some(out.display().to_string()))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    let (store, game) = (state.store(), game_of(&state.game, &id).map_err(|e| e.to_string())?);
+    let character = id_from(&character)?;
+    tauri::async_runtime::spawn_blocking(move || sound_without(&store, &game, &character))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(|made| made.map(|path| path.display().to_string()))
+        .map_err(|e| e.to_string())
+}
+
+/// Makes it in the game's folder, so it goes with the game: in the project, one as long as the video stayed for every
+/// character ever recorded (DUB-110).
+fn sound_without(store: &ProjectFolder, game: &GameFolder, character: &Id) -> std::io::Result<Option<PathBuf>> {
+    let _busy = export::voices_busy();
+    let id = game.project();
+    let script = store.load_script(id)?;
+    let speech = letsdubit_core::original::load(store, id);
+    if !letsdubit_core::original::takes_made(store, id, &script, &speech) {
+        return Ok(None);
+    }
+    let out = game.without_path(character);
+    letsdubit_core::original::without(store, id, &script, character, &out)?;
+    Ok(Some(out))
 }
 
 /// The project's characters and lines.
@@ -1441,6 +1448,8 @@ fn main() {
             let roots = Arc::new(Mutex::new(projects_root.clone()));
             let party_project: Arc<Mutex<Option<String>>> = Arc::default();
             letsdubit_project_folder::remove_leftovers(&std::env::temp_dir());
+            let projects = ProjectFolder::new(projects_root.clone());
+            std::thread::spawn(move || projects.drop_old_sounds());
             let game = Game::default();
             let idle_host = idle_host.with_takes(Box::new(PartyTakes { root: roots.clone(), project: party_project.clone(), game: game.clone() }));
             let party_cast: export::Cast = Arc::default();
@@ -1622,6 +1631,34 @@ mod tests {
         assert!(!host.is_finished(), "Normalize loudness waits for the player's take");
         drop(held);
         host.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Jakub, 24 Dec: "the project grows up in size a lot". Recording a character leaves nothing in the project, and
+    /// the sound made for it goes with the game.
+    #[test]
+    fn the_sound_without_a_character_is_in_the_game_not_in_the_project() {
+        use letsdubit_core::original::{BACKGROUND_FILE, TAKES_DIR, VOICES_FILE};
+        let root = std::env::temp_dir().join(format!("letsdubit-without-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let store = ProjectFolder::new(root.join("projects"));
+        let project = store.folder_of("p");
+        std::fs::create_dir_all(project.join(TAKES_DIR)).unwrap();
+        let [line, character] = [(); 2].map(|()| Id::new(&mut OsRandom));
+        store.save_script("p", &Script { characters: vec![], lines: vec![letsdubit_core::script::Line { id: line, character: Some(character), start_ms: 0, end_ms: 1000, text: "Hi".into() }] }).unwrap();
+        let sound = letsdubit_core::wav::encode_pcm16(&[&[0.1; 8_000], &[0.1; 8_000]], 8_000);
+        for f in [project.join(VOICES_FILE), project.join(BACKGROUND_FILE), project.join(TAKES_DIR).join("001.wav")] {
+            std::fs::write(f, &sound).unwrap();
+        }
+        std::fs::write(project.join(TAKES_DIR).join("index.txt"), format!("{line}\t0\t1000\t{character}\n")).unwrap();
+        let files = || std::fs::read_dir(&project).unwrap().count();
+        let before = files();
+        let game = GameFolder::start(&root, &Id::new(&mut OsRandom), "p").unwrap();
+        let made = sound_without(&store, &game, &character).unwrap().expect("the takes are made");
+        assert!(made.is_file());
+        assert_eq!(files(), before, "the project got nothing");
+        drop(game);
+        assert!(!made.exists(), "it goes with the game");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

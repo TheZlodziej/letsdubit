@@ -48,7 +48,7 @@ export function mergeItem(script: Script, c: Character, ticked: number, selected
 
 interface TimelineActions {
   seek: (ms: number) => void;
-  /** Picks a line; `stay` keeps the playhead where it is (a right-click, B25). */
+  /** Picks a line; `stay` keeps the playhead where it is (a right-click, B25, or a press on a line it's already on, DUB-106). */
   select: (l: Line, stay?: boolean) => void;
   /** Ctrl+click (⌘ on a Mac) ticks a line, Shift+click the lines up to it, as in the list (DUB-53). */
   tick?: (l: Line, range: boolean) => void;
@@ -209,6 +209,8 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   const keepRef = useRef(keepInView);
   keepRef.current = keepInView;
   useEffect(() => keepRef.current(), [zoom]);
+  // Ticking Follow playhead goes to it at once, also with the video paused (DUB-109).
+  useEffect(() => { if (follow) keepRef.current(); }, [follow]);
   useEffect(() => playhead.subscribe(() => keepRef.current()), [playhead]);
 
   // The picked line's track stays in view too (Jakub, 19 Dec), clear of the ruler, which stays on top.
@@ -246,7 +248,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
       removeEventListener("pointercancel", end);
       const d = drag.current;
       drag.current = null;
-      if (d && !d.moved) selectRef.current(d.line);
+      if (d && !d.moved) press(d.line);
     };
     addEventListener("pointermove", onMove);
     addEventListener("pointerup", end);
@@ -279,6 +281,8 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   moveRef.current = move;
   const selectRef = useRef(act.select);
   selectRef.current = act.select;
+  /** Picks the line; the playhead goes to its start only when it isn't on the line already (Jakub, 23 Dec, DUB-106). */
+  const press = (l: Line) => selectRef.current(l, l.startMs <= playhead.ms && playhead.ms < l.endMs);
 
   /** Inside a marked cut: bring it back. */
   const cutItems = (ms: number): MenuItem[] => {
@@ -514,7 +518,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
                       aria-label={`Line at ${clock(l.startMs)}${l.text ? `: ${l.text}` : ""}`}
                       style={{ left: x(l.startMs), width: Math.max(4, x(l.endMs - l.startMs)), ["--c" as string]: lane.colour }}
                       // Enter (a click with no pointer) picks it (B28).
-                      onClick={(e) => { e.stopPropagation(); if (e.detail === 0) act.select(l); }} onDoubleClick={(e) => e.stopPropagation()}
+                      onClick={(e) => { e.stopPropagation(); if (e.detail === 0) press(l); }} onDoubleClick={(e) => e.stopPropagation()}
                       onContextMenu={(e) => lineMenu(e, l)}
                       onPointerDown={(e) => down(e, l, li)}>
                       <span className="tl-text">{l.text}</span>
