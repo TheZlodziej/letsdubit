@@ -647,6 +647,56 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// DUB-113: each join put everything after it up to a few hundredths of a second late, and they added up: 0.16 s
+    /// after four cuts. The picture and the sound of every part start when the lines say. Needs FFmpeg.
+    #[test]
+    fn the_parts_after_many_cuts_start_on_time() {
+        let ff = Ffmpeg::new("");
+        if !ff.available() {
+            eprintln!("FFmpeg not found: skipped");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("letsdubit-ff-drift-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // White with a tone for the first 0.2 s of each 2 s, else black and silent; 23.976 pictures a second, as films are.
+        let src = dir.join("in.mkv");
+        let picture = "color=c=black:s=64x64:r=24000/1001:d=40,drawbox=c=white:t=fill:enable='lt(mod(t,2),0.2)'";
+        let sound = "aevalsrc='if(lt(mod(t,2),0.2),0.5*sin(2*PI*1000*t),0)':s=44100:d=40";
+        let made = ff
+            .tool("ffmpeg")
+            .args(["-y", "-v", "error", "-f", "lavfi", "-i", picture, "-f", "lavfi", "-i", sound, "-c:v", "mpeg4", "-q:v", "2", "-c:a", "pcm_s16le"])
+            .arg(&src)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        // Ten parts of 1.51 s, each with a flash 0.49 s in.
+        let parts: Vec<(u64, u64)> = (0..10).map(|n| (n * 4_000 + 1_510, n * 4_000 + 3_020)).collect();
+        let out = dir.join("proxy.mp4");
+        ff.make_proxy(&src, &out, &parts, &mut |_| true).unwrap();
+
+        let raw = |args: &[&str]| ff.tool("ffmpeg").args(["-v", "error", "-i"]).arg(&out).args(args).arg("-").output().unwrap().stdout;
+        // By the clock, not by counting: silence fills any gap and pictures are repeated at 1000 a second.
+        let sound: Vec<bool> = raw(&["-map", "0:a:0", "-af", "aresample=8000:async=1:first_pts=0", "-ac", "1", "-f", "s16le"])
+            .chunks_exact(2)
+            .map(|c| i16::from_le_bytes([c[0], c[1]]).unsigned_abs() > 3_000)
+            .collect();
+        let picture: Vec<bool> = raw(&["-map", "0:v:0", "-vf", "fps=1000:start_time=0,scale=1:1,format=gray", "-f", "rawvideo"]).iter().map(|&y| y > 128).collect();
+        let first = |on: &[bool], per_ms: usize, from: u64, to: u64| {
+            let (a, b) = (from as usize * per_ms, (to as usize * per_ms).min(on.len()));
+            on[a..b].iter().position(|&x| x).map(|k| (a + k) as f64 / per_ms as f64)
+        };
+        let mut late = vec![];
+        for n in 0..10 {
+            let flash = n * 1_510 + 490;
+            let of = |on: &[bool], per_ms| first(on, per_ms, flash - 300, flash + 700).map(|at| (at - flash as f64).round());
+            late.push((of(&sound, 8), of(&picture, 1)));
+        }
+        let near = |ms: Option<f64>, most: f64| ms.is_some_and(|ms| ms.abs() <= most);
+        // The picture can only change on a whole picture, 42 ms long.
+        assert!(late.iter().all(|&(s, p)| near(s, 5.0) && near(p, 45.0)), "ms late (sound, picture): {late:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// DUB-68: stopping ends FFmpeg at once and deletes the half-made copy. Needs FFmpeg on PATH; skipped without it.
     #[test]
     fn a_stopped_proxy_leaves_no_file() {
