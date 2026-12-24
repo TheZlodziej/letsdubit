@@ -200,6 +200,9 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .phd>h2,.phd h2{font:inherit}
 .phd>.status{flex:none;font-size:14px;line-height:20px;font-weight:400}
 .count{font:400 12px/16px var(--font-mono);color:var(--muted)}
+/* A word that marks a row: Current on a take, No lines on a character (Jakub, 24 Dec). */
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:11px;background:color-mix(in srgb,var(--accent) 24%,transparent);font:500 12px/16px var(--font-sans);white-space:nowrap}
+.pill[data-warn]{background:var(--warn-bg);color:var(--warn)}
 .form-page{flex:1;display:flex;flex-direction:column;min-height:0}
 .empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:72px 16px;text-align:center;color:var(--text2)}
 .empty>svg{margin-bottom:8px;color:var(--muted)}
@@ -575,7 +578,6 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .take-wave>span{flex:0 0 3px}
 .take:is([data-current],[data-playing]) .take-wave>span{background:var(--accent)}
 .take-head{position:absolute;top:0;bottom:0;width:2px;background:var(--text)}
-.take-current{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:11px;background:color-mix(in srgb,var(--accent) 24%,transparent);font:500 12px/16px var(--font-sans)}
 .rec-in{display:flex;align-items:center;gap:12px;min-width:0}
 .rec-mic{width:176px;min-width:96px}
 /* A message keeps room to be read; the microphone gives way. */

@@ -105,5 +105,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-93 | Go back to a previous take: a line keeps its current take and 5 previous ones, in a Takes menu with Preview on each | CI | feat/DUB-93-previous-takes | [previous-takes/](previous-takes/) |
 | DUB-100 | The countdown before recording is always 3 seconds, also when there is no video before the line | CI | fix/DUB-100-full-countdown | [full-countdown/](full-countdown/) |
 | DUB-101 | Found lines of one character join when they are less than 1 second apart (was 3) | CI | fix/DUB-101-one-second-gap | [one-second-gap/](one-second-gap/) |
+| DUB-103 | The line editor marks characters with no lines, so they can be removed | CI | feat/DUB-103-no-lines-mark | [no-lines-mark/](no-lines-mark/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
