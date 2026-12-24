@@ -72,6 +72,8 @@ enum MessageJson {
     PlayerStatus { in_lobby: bool },
     #[serde(rename_all = "camelCase")]
     Clip { line: LineJson, character: String, lead_ms: u64, file_id: u64 },
+    /// DUB-122.
+    YourLines { lines: Vec<String> },
     #[serde(rename_all = "camelCase")]
     Take { line: String, start_ms: u64, file_id: u64, tries: u32, normalize: bool },
     #[serde(rename_all = "camelCase")]
@@ -84,6 +86,11 @@ enum MessageJson {
     WantProject,
     /// DUB-119.
     TakesSent,
+    /// DUB-121.
+    Game { number: u32 },
+    #[serde(rename_all = "camelCase")]
+    TakeIn { file_id: u64 },
+    HaveResult,
     #[serde(rename_all = "camelCase")]
     ProjectFile { file_id: u64, pieces: u32 },
 }
@@ -160,6 +167,7 @@ impl Codec for JsonCodec {
             GameMessage::Clip { line, character, lead_ms, file_id } => {
                 MessageJson::Clip { line: line.into(), character: character.clone(), lead_ms: *lead_ms, file_id: *file_id }
             }
+            GameMessage::YourLines { lines } => MessageJson::YourLines { lines: lines.iter().map(Id::to_string).collect() },
             GameMessage::Take { line, start_ms, file_id, tries, normalize } => MessageJson::Take { line: line.to_string(), start_ms: *start_ms, file_id: *file_id, tries: *tries, normalize: *normalize },
             GameMessage::Result { file_id, pieces, name, srt, vtt } => MessageJson::Result { file_id: *file_id, pieces: *pieces, name: name.clone(), srt: srt.clone(), vtt: vtt.clone() },
             GameMessage::ResultWithdrawn => MessageJson::ResultWithdrawn,
@@ -168,6 +176,9 @@ impl Codec for JsonCodec {
             GameMessage::ProjectWithdrawn => MessageJson::ProjectWithdrawn,
             GameMessage::WantProject => MessageJson::WantProject,
             GameMessage::TakesSent => MessageJson::TakesSent,
+            GameMessage::Game { number } => MessageJson::Game { number: *number },
+            GameMessage::TakeIn { file_id } => MessageJson::TakeIn { file_id: *file_id },
+            GameMessage::HaveResult => MessageJson::HaveResult,
             GameMessage::ProjectFile { file_id, pieces } => MessageJson::ProjectFile { file_id: *file_id, pieces: *pieces },
         };
         serde_json::to_vec(&json).expect("game messages always serialize")
@@ -185,6 +196,7 @@ impl Codec for JsonCodec {
             },
             MessageJson::PlayerStatus { in_lobby } => GameMessage::PlayerStatus { in_lobby },
             MessageJson::Clip { line, character, lead_ms, file_id } => GameMessage::Clip { line: line.info()?, character, lead_ms, file_id },
+            MessageJson::YourLines { lines } => GameMessage::YourLines { lines: lines.iter().map(|l| Id::parse(l)).collect::<Option<_>>()? },
             MessageJson::Take { line, start_ms, file_id, tries, normalize } => GameMessage::Take { line: Id::parse(&line)?, start_ms, file_id, tries, normalize },
             MessageJson::Result { file_id, pieces, name, srt, vtt } => GameMessage::Result { file_id, pieces, name, srt, vtt },
             MessageJson::ResultWithdrawn => GameMessage::ResultWithdrawn,
@@ -193,6 +205,9 @@ impl Codec for JsonCodec {
             MessageJson::ProjectWithdrawn => GameMessage::ProjectWithdrawn,
             MessageJson::WantProject => GameMessage::WantProject,
             MessageJson::TakesSent => GameMessage::TakesSent,
+            MessageJson::Game { number } => GameMessage::Game { number },
+            MessageJson::TakeIn { file_id } => GameMessage::TakeIn { file_id },
+            MessageJson::HaveResult => GameMessage::HaveResult,
             MessageJson::ProjectFile { file_id, pieces } => GameMessage::ProjectFile { file_id, pieces },
         })
     }
@@ -265,6 +280,16 @@ mod tests {
         assert_eq!(JsonCodec.decode(&bytes), Some(m));
     }
 
+    /// DUB-122: the lines a player plays.
+    #[test]
+    fn a_players_lines_round_trip() {
+        let m = GameMessage::YourLines { lines: vec![Id::parse(LINE).unwrap()] };
+        let bytes = JsonCodec.encode(&m);
+        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"your_lines","lines":["3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c"]}"#);
+        assert_eq!(JsonCodec.decode(&bytes), Some(m));
+        assert_eq!(JsonCodec.decode(br#"{"type":"your_lines","lines":["l1"]}"#), None);
+    }
+
     /// DUB-14: the result's announcement, with its subtitles.
     #[test]
     fn the_result_round_trips() {
@@ -282,6 +307,9 @@ mod tests {
             (GameMessage::ProjectWithdrawn, r#"{"type":"project_withdrawn"}"#),
             (GameMessage::WantProject, r#"{"type":"want_project"}"#),
             (GameMessage::TakesSent, r#"{"type":"takes_sent"}"#),
+            (GameMessage::Game { number: 2 }, r#"{"type":"game","number":2}"#),
+            (GameMessage::TakeIn { file_id: 4 }, r#"{"type":"take_in","fileId":4}"#),
+            (GameMessage::HaveResult, r#"{"type":"have_result"}"#),
             (GameMessage::ProjectFile { file_id: 4, pieces: 12 }, r#"{"type":"project_file","fileId":4,"pieces":12}"#),
         ];
         for (m, json) in cases {

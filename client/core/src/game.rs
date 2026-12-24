@@ -77,6 +77,9 @@ pub enum GameMessage {
     /// Host to one player: the clip of a line follows as pieces with this
     /// file id; the line starts `lead_ms` into it (DUB-10).
     Clip { line: LineInfo, character: String, lead_ms: u64, file_id: u64 },
+    /// Host to one player: the lines they play. Clips of any other line go: it was removed, or moved to someone else's
+    /// character (DUB-122).
+    YourLines { lines: Vec<Id> },
     /// Player to host: a kept take of a line follows as pieces; it starts at
     /// `start_ms` in the video (DUB-12).
     /// `tries`: takes recorded for the line, this one included (DUB-36).
@@ -85,6 +88,13 @@ pub enum GameMessage {
     /// Player to host, once recording ended: every take they kept is on its way before this, so it's in when this is
     /// (DUB-119).
     TakesSent,
+    /// Host to players: which game this is. Told when it starts, to whoever joins, and when the host is back after a
+    /// lost connection: takes of this game the host doesn't have yet can go now, those of another one never (DUB-121).
+    Game { number: u32 },
+    /// Host to player: all of this take came, so it needn't be sent again (DUB-121).
+    TakeIn { file_id: u64 },
+    /// Player to host: they have all of the result just announced, so the host stops sending it (DUB-121).
+    HaveResult,
     /// Host to one player: the host's whole export follows as a zip in pieces
     /// with this file id, named `name`; the subtitles come along to watch it
     /// with (DUB-14, Jakub 17 Dec 22:14).

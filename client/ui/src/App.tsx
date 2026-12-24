@@ -147,9 +147,12 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   if (editing) edited.current.set(editing.id, editing);
   // Every project's latest row: one whose lines are being found again isn't opened (Jakub, 24 Dec).
   const known = useRef(new Map<string, Project>());
+  // The project the party is recording can't be changed until that ends (Jakub, 24 Dec).
+  const recorded = inSession(lobby?.status) && lobby?.recording ? partyProject : null;
+  const canEdit = (id: string) => (known.current.get(id)?.state ?? "ready") === "ready" && id !== recorded;
   const nav = useBackNav<string>(editing ? `edit:${editing.id}` : place, (v) => {
     const p = v.startsWith("edit:") ? edited.current.get(v.slice(5)) : undefined;
-    if (p && (known.current.get(p.id)?.state ?? "ready") !== "ready") { leftRecord.current = false; setEditing(null); setPlace("projects"); }
+    if (p && !canEdit(p.id)) { leftRecord.current = false; setEditing(null); setPlace("projects"); }
     else if (p) { leftRecord.current = false; setPlace("projects"); setEditing(p); } else if (!v.startsWith("edit:")) goRef.current(v as Place);
   });
   const onDirty = useCallback((d: boolean) => setUnsaved(d), []);
@@ -434,15 +437,17 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     case "server":
       content = platform.server && serverStatus?.running
         ? <main className="main"><LocalServerScreen server={platform.server} clipboard={platform.clipboard} status={serverStatus}
-            refresh={refreshServer} onStop={() => (localOpen ? endParty() : platform.server!.stop().then(refreshServer))} /></main>
+            refresh={refreshServer} losesTakes={localOpen && partyResult && takesLost}
+            onStop={() => { if (!localOpen) return platform.server!.stop().then(refreshServer); if (partyResult) endGame(); return endParty(); }} /></main>
         : null;
       break;
     case "settings": content = <main className="main"><SettingsView profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onMic={setAudioShown} onDirty={onDirty} projects={platform.projects} videos={platform.videos} picker={platform.picker} clipboard={platform.clipboard} speech={platform.speech} onSetup={() => setSetup(true)} onLook={showLook} /></main>; break;
     default: content = editing && platform.projects
       ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} clipboard={platform.clipboard} sound={platform.sound} speech={platform.speech} onDirty={onDirty} />
-      : <main className="main"><ProjectsView projects={platform.projects} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}
+      : <main className="main"><ProjectsView projects={platform.projects} recorded={recorded} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}
           onEdit={setEditing}
-          onHost={(p) => { if (live) return; setPartyProject(p.id); setPlace("lobby"); }} /></main>;
+          // Not while a game is recorded: it's everyone's (DUB-121).
+          onHost={(p) => { if (live) return; if (!partyRecording) setPartyProject(p.id); setPlace("lobby"); }} /></main>;
   }
 
   const goNow = (p: Place) => {
@@ -497,7 +502,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     if (endsIt("projects") || ((place === "settings" || editing) && unsaved)) return go("projects");
     setPlace("projects");
     // The notification can be older than what happens to the project now.
-    if ((known.current.get(p.id)?.state ?? "ready") === "ready") setEditing(p);
+    if (canEdit(p.id)) setEditing(p);
   };
   // Back to lobby on Result ends the game, unless it is still being recorded (DUB-79).
   const toLobby = () => {

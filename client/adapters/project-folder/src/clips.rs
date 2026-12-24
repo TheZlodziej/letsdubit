@@ -49,6 +49,28 @@ impl ClipStore for ClipFolder {
     }
 }
 
+/// The folder in a project where the host keeps the clips it made for players.
+pub(crate) const MADE_DIR: &str = "clips";
+
+impl crate::ProjectFolder {
+    /// Where the clip of a line is kept once it's made. Its times are in the name, so a line moved in time gets a new
+    /// clip (DUB-122).
+    pub fn clip_path(&self, project: &str, line: &LineInfo) -> PathBuf {
+        self.folder_of(project).join(MADE_DIR).join(format!("{}-{}-{}.mp4", line.id, line.start_ms, line.end_ms))
+    }
+
+    /// Makes room for a new clip of the line: the ones made for its earlier times go.
+    pub fn drop_line_clips(&self, project: &str, line: &LineInfo) -> io::Result<()> {
+        let dir = self.folder_of(project).join(MADE_DIR);
+        std::fs::create_dir_all(&dir)?;
+        let id = line.id.to_string();
+        for e in std::fs::read_dir(&dir)?.flatten().filter(|e| e.file_name().to_string_lossy().starts_with(&id)) {
+            let _ = std::fs::remove_file(e.path());
+        }
+        Ok(())
+    }
+}
+
 /// What the host sent (DUB-14): `dubbed.mp4` (if the export had it), `dubbed.srt`, `dubbed.vtt`,
 /// and the whole export as `zip/<name>` (Jakub, 17 Dec 22:14).
 pub struct ResultFolder {
@@ -132,6 +154,25 @@ mod tests {
 
     fn line() -> LineInfo {
         LineInfo { id: Id::parse(LINE).unwrap(), character: Id::parse(CHARACTER).unwrap(), start_ms: 2000, end_ms: 3000, text: "Hi".into() }
+    }
+
+    /// DUB-122: after a line's times changed, players got the clip made for the old ones.
+    #[test]
+    fn a_line_with_new_times_has_a_new_clip_and_the_old_one_goes() {
+        let root = std::env::temp_dir().join(format!("letsdubit-made-clips-{}", std::process::id()));
+        let store = crate::ProjectFolder::new(&root);
+        let dir = store.folder_of("p").join("clips");
+        store.drop_line_clips("p", &line()).unwrap();
+        // One from before the times were in the name, and one for the old times.
+        std::fs::write(dir.join(format!("{LINE}.mp4")), b"oldest").unwrap();
+        std::fs::write(store.clip_path("p", &line()), b"old").unwrap();
+        std::fs::write(dir.join("other.mp4"), b"other").unwrap();
+        let moved = LineInfo { start_ms: 1500, ..line() };
+        assert_ne!(store.clip_path("p", &moved), store.clip_path("p", &line()));
+        assert_eq!(store.clip_path("p", &LineInfo { text: "Hello".into(), ..line() }), store.clip_path("p", &line()), "the same picture and sound");
+        store.drop_line_clips("p", &moved).unwrap();
+        assert_eq!(std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect::<Vec<_>>(), ["other.mp4"]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

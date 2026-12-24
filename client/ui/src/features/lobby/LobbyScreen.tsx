@@ -61,8 +61,12 @@ function useReady(projects?: ProjectsPort): Project[] | null {
     if (!projects) return setReady([]);
     let live = true;
     projects.list().then((l) => live && setReady(l.filter((p) => p.state === "ready")), () => live && setReady([]));
-    // Its voices may be made again while the lobby is open (DUB-102).
-    const stop = projects.subscribe((p) => { if (p.state === "ready") setReady((l) => l?.map((r) => (r.id === p.id ? p : r)) ?? l); });
+    // Its voices may be made again while the lobby is open (DUB-102). One being cut goes until it's done, then its
+    // characters and lines are read again (DUB-122).
+    const stop = projects.subscribe((p) => setReady((l) => {
+      if (!l || p.state !== "ready") return l?.filter((r) => r.id !== p.id) ?? l;
+      return l.some((r) => r.id === p.id) ? l.map((r) => (r.id === p.id ? p : r)) : [p, ...l];
+    }));
     return () => { live = false; stop(); };
   }, [projects]);
   return ready;
@@ -236,7 +240,7 @@ export function LobbyScreen(props: Props) {
             <h2 className="h2 grow">Cast</h2>
             <label htmlFor="proj">Project</label>
             {ready && ready.length > 0
-              ? <Select id="proj" style={{ width: 320 }} value={picked?.id ?? ""} placeholder="Pick a project" onChange={(v) => onProject?.(v)}
+              ? <Select id="proj" style={{ width: 320 }} disabled={view.recording /* the game is everyone's (DUB-121) */} value={picked?.id ?? ""} placeholder="Pick a project" onChange={(v) => onProject?.(v)}
                   options={ready.map((p) => ({ value: p.id, label: p.needsVoices ? `${p.name} (voices out of date)` : p.name, disabled: p.needsVoices }))} />
               : <Select id="proj" style={{ width: 320 }} value="" placeholder="No projects yet" options={[]} onChange={() => {}} disabled />}
           </div>

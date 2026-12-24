@@ -96,6 +96,8 @@ pub struct HostSession<C: Codec> {
     failed: BTreeSet<Id>,
     next_file: u64,
     recording: bool,
+    /// Which game this is, so takes that come late don't land in the next one (DUB-121).
+    game: u32,
     /// The host cancelled the last game (DUB-62).
     cancelled: bool,
     /// Lines with a kept take.
@@ -107,15 +109,14 @@ pub struct HostSession<C: Codec> {
     finishing: BTreeSet<u32>,
     attempt: usize,
     /// The dubbed video and its subtitles (SRT, VTT), once exported (DUB-14).
-    /// The last export, zipped, with its name and subtitles (DUB-14, Jakub 17 Dec 22:14).
-    result: Option<(Arc<File>, String, String, String)>,
+    /// The last export, zipped, with its name and subtitles (DUB-14, Jakub 17 Dec 22:14), and its file id: the same
+    /// each time it goes out, so a player who has it knows it (DUB-121).
+    result: Option<(Arc<File>, String, String, String, u64)>,
     /// What still waits to go to each player, in order, by file id. Pieces go a window at a time,
     /// one more as each arrives, so the relay never drops a player for a full queue (Jakub, 17 Dec 23:54).
     outgoing: BTreeMap<u32, std::collections::VecDeque<(u64, Waiting)>>,
     /// Pieces sent to each player that haven't arrived yet.
     in_flight: BTreeMap<u32, u32>,
-    /// The file ids the result went out under, so exporting again can take back what hasn't gone yet.
-    result_files: BTreeSet<u64>,
     /// The line each clip sent is of, by file id, to take back what hasn't gone yet (DUB-38).
     clip_files: BTreeMap<u64, Id>,
     /// Takes recorded for each line this game, for the stats at the end (DUB-36).
@@ -140,7 +141,7 @@ const WINDOW: u32 = 32;
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, cancelled: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), finishing: BTreeSet::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), result_files: BTreeSet::new(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new() }
+        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, game: 0, cancelled: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), finishing: BTreeSet::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new() }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -240,11 +241,23 @@ impl<C: Codec> HostSession<C> {
         self.drop_result();
         // The next game takes the project back; the host allows it again after it (DUB-55).
         let mut fx = self.withdraw_project();
+        fx.extend(self.next_game());
         // Every game starts clean (Jakub, 17 Dec 22:24); the app cleared the project's takes too.
         self.kept.clear();
         self.tries.clear();
         fx.extend(self.share());
         fx
+    }
+
+    /// The takes of the game until now don't count any more, also those still on their way (DUB-121).
+    fn next_game(&mut self) -> Vec<Effect> {
+        self.game += 1;
+        self.takes_in.clear();
+        if self.status == Status::Open { vec![self.game_to(Route::AllPlayers)] } else { vec![] }
+    }
+
+    fn game_to(&self, to: Route) -> Effect {
+        self.tell(to, &GameMessage::Game { number: self.game })
     }
 
     /// Recording ends for everyone: the host left Record (DUB-26).
@@ -273,7 +286,9 @@ impl<C: Codec> HostSession<C> {
         }
         self.recording = false;
         self.cancelled = true;
-        self.share()
+        let mut fx = self.next_game();
+        fx.extend(self.share());
+        fx
     }
 
     /// The lines that already have a kept take (the host's own, from the project).
@@ -288,8 +303,7 @@ impl<C: Codec> HostSession<C> {
         self.share()
     }
 
-    /// A piece of a take from a player; once it is whole, it is saved if that
-    /// player plays the line.
+    /// A piece of a take from a player; once it is whole, the player hears it's in, and it is saved if they play the line.
     fn take_piece(&mut self, from: u32, c: letsdubit_protocol::chunk::Chunk) -> Vec<Effect> {
         let key = (from, c.file_id);
         let Some((_, _, _, pieces)) = self.takes_in.get_mut(&key) else { return vec![] };
@@ -298,14 +312,21 @@ impl<C: Codec> HostSession<C> {
             return vec![];
         }
         let (line, start_ms, normalize, pieces) = self.takes_in.remove(&key).expect("just found");
-        let Ok(wav) = pieces.expect("just made").finish() else { return vec![] };
+        let mut fx = vec![self.tell(Route::Peer(from), &GameMessage::TakeIn { file_id: key.1 })];
+        if let Ok(wav) = pieces.expect("just made").finish() {
+            fx.extend(self.save_take(from, line, start_ms, &wav, normalize));
+        }
+        fx
+    }
+
+    fn save_take(&mut self, from: u32, line: Id, start_ms: u64, wav: &[u8], normalize: bool) -> Vec<Effect> {
         let Some(name) = self.players.iter().find(|p| p.peer == from).map(|p| p.name.clone()) else { return vec![] };
         let plays = self.lines.iter().find(|l| l.id == line).and_then(|l| self.cast.iter().find(|c| c.character.id == l.character)).is_some_and(|c| c.part == Part::Player(name));
         if !plays {
             return vec![];
         }
         match &self.take_sink {
-            Some(sink) if sink.take(&line, start_ms, &wav, normalize).is_ok() => {
+            Some(sink) if sink.take(&line, start_ms, wav, normalize).is_ok() => {
                 self.kept.insert(line);
                 self.share()
             }
@@ -326,9 +347,42 @@ impl<C: Codec> HostSession<C> {
         ClipCount { sent: sent as u32, failed: failed as u32, total: ids.len() as u32 }
     }
 
-    /// The picked project's lines (DUB-10).
+    /// The picked project's lines (DUB-10). Clips of lines that changed are made and sent again (DUB-122).
     pub fn set_lines(&mut self, lines: Vec<LineInfo>) {
+        let changed: Vec<Id> = self.lines.iter().filter(|l| !lines.contains(l)).map(|l| l.id).collect();
         self.lines = lines;
+        self.send_again(&changed);
+    }
+
+    /// The project's video was cut: every clip is made from the new one (DUB-122).
+    pub fn video_changed(&mut self) {
+        let all: Vec<Id> = self.lines.iter().map(|l| l.id).collect();
+        self.send_again(&all);
+    }
+
+    fn send_again(&mut self, lines: &[Id]) {
+        if lines.is_empty() {
+            return;
+        }
+        self.failed.retain(|f| !lines.contains(f));
+        for name in self.players.iter().map(|p| p.name.clone()).collect::<Vec<_>>() {
+            self.take_back(&name, lines);
+        }
+    }
+
+    /// Tells a player which lines they play, so they drop the clips of any other (DUB-122). Nothing before a project
+    /// with lines is picked.
+    fn lines_to(&self, player: &Person) -> Option<Effect> {
+        if self.lines.is_empty() {
+            return None;
+        }
+        let part = Part::Player(player.name.clone());
+        let plays = |l: &&LineInfo| self.cast.iter().any(|c| c.character.id == l.character && c.part == part);
+        Some(self.tell(Route::Peer(player.peer), &GameMessage::YourLines { lines: self.lines.iter().filter(plays).map(|l| l.id).collect() }))
+    }
+
+    fn lines_to_all(&self) -> Vec<Effect> {
+        self.players.iter().filter(|p| p.connected).filter_map(|p| self.lines_to(p)).collect()
     }
 
     pub fn lines(&self) -> &[LineInfo] {
@@ -372,7 +426,8 @@ impl<C: Codec> HostSession<C> {
     /// play that line.
     /// The dubbed video goes to everyone there, and to whoever joins later (DUB-14).
     pub fn share_result(&mut self, zip: impl Into<File>, name: String, srt: String, vtt: String) -> Vec<Effect> {
-        self.result = Some((Arc::new(zip.into()), name, srt, vtt));
+        let file_id = self.new_file();
+        self.result = Some((Arc::new(zip.into()), name, srt, vtt, file_id));
         if self.status != Status::Open {
             return vec![];
         }
@@ -390,12 +445,11 @@ impl<C: Codec> HostSession<C> {
 
     /// Forgets the result and whatever of it still waits to go. True if there was one.
     fn drop_result(&mut self) -> bool {
-        let had = self.result.take().is_some();
-        let files = std::mem::take(&mut self.result_files);
+        let Some((.., file_id)) = self.result.take() else { return false };
         for q in self.outgoing.values_mut() {
-            q.retain(|(id, ..)| !files.contains(id));
+            q.retain(|(id, ..)| *id != file_id);
         }
-        had
+        true
     }
 
     /// Players can save the party's project from now on: this project file, named `name` (DUB-55). Everyone there
@@ -445,9 +499,7 @@ impl<C: Codec> HostSession<C> {
     }
 
     fn result_to(&mut self, peer: u32) -> Vec<Effect> {
-        let Some((file, name, srt, vtt)) = self.result.clone() else { return vec![] };
-        let file_id = self.new_file();
-        self.result_files.insert(file_id);
+        let Some((file, name, srt, vtt, file_id)) = self.result.clone() else { return vec![] };
         let msg = GameMessage::Result { file_id, pieces: file.count(), name, srt, vtt };
         self.queue(peer, file_id, &msg, file)
     }
@@ -491,7 +543,7 @@ impl<C: Codec> HostSession<C> {
         }
         // The rest of it can't come: players aren't left waiting for it (DUB-119).
         if let Some(id) = unreadable {
-            fx.extend(if self.result_files.contains(&id) { self.withdraw_result() } else { self.withdraw_project() });
+            fx.extend(if self.result.as_ref().is_some_and(|r| r.4 == id) { self.withdraw_result() } else { self.withdraw_project() });
         }
         fx
     }
@@ -502,11 +554,41 @@ impl<C: Codec> HostSession<C> {
         self.outgoing.remove(&peer);
         self.in_flight.remove(&peer);
         self.finishing.remove(&peer);
+        self.takes_in.retain(|(from, _), _| *from != peer);
     }
 
-    pub fn send_clip(&mut self, player: &str, line: Id, lead_ms: u64, bytes: Vec<u8>) -> Vec<Effect> {
-        let Some(peer) = (if self.status == Status::Open { self.connected_peer(player) } else { None }) else { return vec![] };
-        let Some(l) = self.lines.iter().find(|l| l.id == line).cloned() else { return vec![] };
+    /// A player is there (again): what was sent to them before may be lost, so everything goes once more, the clips in a
+    /// new round (DUB-10).
+    fn start_over(&mut self, peer: u32) -> Vec<Effect> {
+        let Some(name) = self.players.iter().find(|p| p.peer == peer).map(|p| p.name.clone()) else { return vec![] };
+        self.forget_sends(peer);
+        self.sent.remove(&name);
+        *self.rounds.entry(name).or_default() += 1;
+        let mut fx = self.result_to(peer);
+        fx.extend(self.offer_to(peer));
+        fx
+    }
+
+    /// The people there now, after the host was away. Who left meanwhile leaves their characters the original voice, and
+    /// who took a new name keeps them (DUB-121).
+    fn people_now(&mut self, now: Vec<Person>) {
+        let was = std::mem::replace(&mut self.players, now);
+        for c in &mut self.cast {
+            if let Part::Player(name) = &c.part {
+                let peer = was.iter().find(|p| p.name == *name).map(|p| p.peer);
+                c.part = self.players.iter().find(|p| Some(p.peer) == peer).map_or(Part::Original, |p| Part::Player(p.name.clone()));
+            }
+        }
+    }
+
+    /// Whether the clip is still the one to send: its line, its video or its player may have changed while it was made.
+    fn still_wanted(&self, w: &Wanted) -> bool {
+        self.rounds.get(&w.player).copied().unwrap_or(0) == w.round && self.lines.contains(&w.line)
+    }
+
+    pub fn send_clip(&mut self, w: &Wanted, lead_ms: u64, bytes: Vec<u8>) -> Vec<Effect> {
+        let (player, l) = (w.player.as_str(), &w.line);
+        let Some(peer) = (if self.status == Status::Open && self.still_wanted(w) { self.connected_peer(player) } else { None }) else { return vec![] };
         let Some(c) = self.cast.iter().find(|c| c.character.id == l.character && c.part == Part::Player(player.to_string())) else { return vec![] };
         let character = c.character.name.clone();
         let file_id = self.new_file();
@@ -542,17 +624,30 @@ impl<C: Codec> HostSession<C> {
 
     /// The clip of this line could not be made; it is not wanted again until
     /// its character's part is given again (Try again gives the same one).
-    pub fn clip_failed(&mut self, line: Id) {
-        self.failed.insert(line);
+    pub fn clip_failed(&mut self, w: &Wanted) {
+        if self.still_wanted(w) {
+            self.failed.insert(w.line.id);
+        }
     }
 
     /// A project was picked: its characters, each keeping the original voice (Jakub, 19 Dec 20:12). A
     /// character already in the cast keeps its part, so sending the same
     /// cast again changes nothing.
     pub fn set_cast(&mut self, characters: Vec<Character>) -> Vec<Effect> {
+        // Players keep clips under the character's name, so a new name needs them again (DUB-122).
+        let renamed = |l: &&LineInfo| {
+            let now = characters.iter().find(|c| c.id == l.character);
+            self.cast.iter().any(|c| c.character.id == l.character && now.is_some_and(|n| n.name != c.character.name))
+        };
+        let renamed: Vec<Id> = self.lines.iter().filter(renamed).map(|l| l.id).collect();
+        self.send_again(&renamed);
         let part = |id: &Id| self.cast.iter().find(|c| c.character.id == *id).map_or(Part::Original, |c| c.part.clone());
         self.cast = characters.into_iter().map(|character| Cast { part: part(&character.id), character, clips: ClipCount::default(), kept: 0, takes: 0 }).collect();
-        self.share()
+        let mut fx = self.share();
+        if self.status == Status::Open {
+            fx.extend(self.lines_to_all());
+        }
+        fx
     }
 
     /// Gives a character to someone. An unknown character changes nothing.
@@ -664,6 +759,12 @@ impl<C: Codec> HostSession<C> {
                 self.finishing.remove(&from);
                 vec![]
             }
+            Some(GameMessage::HaveResult) => {
+                if let (Some((.., file_id)), Some(q)) = (&self.result, self.outgoing.get_mut(&from)) {
+                    q.retain(|(id, ..)| id != file_id);
+                }
+                self.pump(from)
+            }
             Some(GameMessage::Got) => {
                 if let Some(n) = self.in_flight.get_mut(&from) {
                     *n = n.saturating_sub(1);
@@ -702,25 +803,29 @@ impl<C: Codec> Session for HostSession<C> {
             }
             RelayFrame::HostResumed { players, .. } if self.status == Status::Reconnecting => {
                 // Whether they are in the lobby comes again from each player when they hear HostBack.
-                self.players = players
-                    .into_iter()
-                    .map(|p| Person { peer: p.peer, name: p.name, device: p.device, connected: p.connected, in_lobby: true })
-                    .collect();
+                self.people_now(players.into_iter().map(|p| Person { peer: p.peer, name: p.name, device: p.device, connected: p.connected, in_lobby: true }).collect());
                 self.status = Status::Open;
                 self.attempt = 0;
-                self.broadcast()
+                // Whatever was on its way when the connection dropped is lost (DUB-121).
+                self.outgoing.clear();
+                self.in_flight.clear();
+                self.takes_in.clear();
+                let mut fx = vec![self.game_to(Route::AllPlayers)];
+                fx.extend(self.broadcast());
+                fx.extend(self.lines_to_all());
+                for peer in self.connected_peers() {
+                    fx.extend(self.start_over(peer));
+                }
+                fx
             }
             RelayFrame::PeerJoined { peer, name, device, .. } => {
-                // Someone who comes back is sent their clips again (DUB-10), in a new round.
-                self.sent.remove(&name);
-                *self.rounds.entry(name.clone()).or_default() += 1;
-                self.forget_sends(peer);
                 self.players.retain(|p| p.peer != peer);
                 self.players.push(Person { peer, name, device, connected: true, in_lobby: true });
                 self.players.sort_by_key(|p| p.peer);
-                let mut fx = self.broadcast();
-                fx.extend(self.result_to(peer));
-                fx.extend(self.offer_to(peer));
+                let mut fx = vec![self.game_to(Route::Peer(peer))];
+                fx.extend(self.broadcast());
+                fx.extend(self.players.iter().find(|p| p.peer == peer).and_then(|p| self.lines_to(p)));
+                fx.extend(self.start_over(peer));
                 fx
             }
             RelayFrame::PeerAway { peer } => {

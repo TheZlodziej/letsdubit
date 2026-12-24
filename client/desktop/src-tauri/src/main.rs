@@ -29,7 +29,7 @@ use letsdubit_core::project::{recut, start_import_part, RecutError, download_lin
 use letsdubit_ffmpeg::Ffmpeg;
 use letsdubit_project_folder::{move_projects, ClipFolder, GameFolder, ProjectFolder, ResultFolder};
 use letsdubit_core::id::Id;
-use letsdubit_core::game::LineInfo;
+use letsdubit_core::game::{Character, LineInfo};
 use letsdubit_core::host::Wanted;
 use letsdubit_core::ports::Media;
 use letsdubit_system_clock::SystemClock;
@@ -273,18 +273,46 @@ fn host_remove(state: State<AppState>, peer: u32) {
     state.host.act(move |s| s.remove(peer));
 }
 
+/// The lines someone says, for the clips (DUB-10).
+fn party_lines(script: &Script) -> Vec<LineInfo> {
+    script.lines.iter().filter_map(|l| Some(LineInfo { id: l.id, character: l.character?, start_ms: l.start_ms, end_ms: l.end_ms, text: l.text.clone() })).collect()
+}
+
+/// The party's project changed while the lobby is open: the players get what changed (DUB-122). `cut`: its video did.
+fn tell_party(host: &Handle<Host>, party: &Mutex<Option<String>>, store: &ProjectFolder, id: &str, cut: bool) {
+    if party.lock().unwrap().as_deref() != Some(id) {
+        return;
+    }
+    let Ok(script) = store.load_script(id) else { return };
+    let lines = party_lines(&script);
+    let count = |c: &Id| lines.iter().filter(|l| l.character == *c).count() as u32;
+    let cast = script.characters.iter().map(|c| Character { id: c.id, name: c.name.clone(), colour: c.colour.clone(), lines: count(&c.id) }).collect();
+    host.act(move |s| {
+        s.set_lines(lines);
+        if cut {
+            s.video_changed();
+        }
+        s.set_cast(cast)
+    });
+}
+
+/// Refuses, saying why, to change the project that is being recorded with the party (Jakub, 24 Dec: "I dont think
+/// editing a project when you are playing should be allowed").
+fn not_recorded(state: &AppState, id: &str) -> Result<(), String> {
+    refuse_recorded(&state.lobby.lock().unwrap(), state.party_project.lock().unwrap().as_deref(), id)
+}
+
+fn refuse_recorded(lobby: &LobbyJson, party: Option<&str>, id: &str) -> Result<(), String> {
+    if lobby.is_recording() && party == Some(id) { Err("This project is being recorded. End the recording first.".into()) } else { Ok(()) }
+}
+
 /// The picked project's characters (DUB-9), and its lines for the clips (DUB-10).
 #[tauri::command]
 fn host_set_cast(state: State<AppState>, cast: Vec<CharacterJson>, project: Option<String>) {
     let lines: Vec<LineInfo> = project
         .as_deref()
         .and_then(|p| state.store().load_script(p).ok())
-        .map(|sc| {
-            sc.lines
-                .into_iter()
-                .filter_map(|l| Some(LineInfo { id: l.id, character: l.character?, start_ms: l.start_ms, end_ms: l.end_ms, text: l.text }))
-                .collect()
-        })
+        .map(|sc| party_lines(&sc))
         .unwrap_or_default();
     let (store, game) = (state.store(), state.game.clone());
     // Players see the project by name (DUB-36).
@@ -464,6 +492,75 @@ impl Made {
     }
 }
 
+/// DUB-122.
+#[cfg(test)]
+mod edited_lines_tests {
+    use super::*;
+    use letsdubit_core::game::Part;
+    use letsdubit_core::script::{Character, Line};
+    use letsdubit_protocol::RelayFrame;
+
+    fn party() -> Host {
+        let mut s = Host::new("me".into(), "ws://x".into(), "Jakub".into(), JsonCodec);
+        s.host();
+        s.frame(RelayFrame::LobbyCreated { code: "KXR428".into(), host_token: "t".into() });
+        s.frame(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+        s
+    }
+
+    #[test]
+    fn only_the_project_being_recorded_is_locked_until_the_recording_ends() {
+        let mut s = party();
+        let refused = |s: &Host, id| refuse_recorded(&LobbyJson::from(&s.view()), Some("a"), id).is_err();
+        assert!(!refused(&s, "a"), "in the lobby it can be edited");
+        s.start_recording();
+        assert!(refused(&s, "a"));
+        assert!(!refused(&s, "b"), "other projects can");
+        s.connection_lost();
+        assert!(refused(&s, "a"), "a lost connection doesn't end it");
+        s.stop_recording();
+        assert!(!refused(&s, "a"));
+    }
+
+    #[test]
+    fn saving_or_cutting_the_partys_project_tells_the_party() {
+        let root = std::env::temp_dir().join(format!("letsdubit-tell-party-{}", std::process::id()));
+        let store = ProjectFolder::new(&root);
+        let (vela, line) = (Id::new(&mut OsRandom), Id::new(&mut OsRandom));
+        let save = |start_ms: u64| {
+            let script = Script { characters: vec![Character { id: vela, name: "Vela".into(), colour: "#A98BFF".into() }], lines: vec![Line { id: line, character: Some(vela), start_ms, end_ms: 9_000, text: "Hi".into() }] };
+            std::fs::create_dir_all(store.folder_of("a")).unwrap();
+            store.save_script("a", &script).unwrap();
+        };
+        let mut s = party();
+        let (host, mut cmds) = channel::<Host>();
+        let mut told = |s: &mut Host, party: &str, cut: bool| {
+            tell_party(&host, &Mutex::new(Some(party.to_string())), &store, "a", cut);
+            let Ok(letsdubit_runtime::Cmd::Do(f)) = cmds.try_recv() else { return false };
+            f(s);
+            true
+        };
+        save(1_000);
+        assert!(told(&mut s, "a", false));
+        s.assign(&vela, Part::Player("Ola".into()));
+        let send = |s: &mut Host| {
+            let w = s.wanted().remove(0);
+            s.send_clip(&w, 0, vec![1]);
+            assert!(s.wanted().is_empty());
+            w.line.start_ms
+        };
+        assert_eq!(send(&mut s), 1_000);
+        save(2_000);
+        assert!(!told(&mut s, "another", false), "another project's lines aren't the party's");
+        assert!(told(&mut s, "a", false));
+        assert_eq!(send(&mut s), 2_000, "the new line, sent again");
+        // A cut after the line leaves its times as they are, but its clip may show what was cut out.
+        assert!(told(&mut s, "a", true));
+        assert_eq!(send(&mut s), 2_000);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
 #[cfg(test)]
 mod made_tests {
     use super::*;
@@ -523,21 +620,20 @@ fn clip_maker(jobs: std::sync::mpsc::Receiver<Vec<Wanted>>, host: Handle<Host>, 
                 continue;
             }
             let from = w.line.start_ms.saturating_sub(CLIP_LEAD_MS);
-            let dir = store.folder_of(&id).join("clips");
-            let out = dir.join(format!("{}.mp4", w.line.id));
-            let bytes = (if out.exists() { Ok(()) } else { std::fs::create_dir_all(&dir).and_then(|_| ffmpeg().clip(&store.proxy_path(&id), &out, from, w.line.end_ms + CLIP_TAIL_MS)) })
+            let out = store.clip_path(&id, &w.line);
+            let bytes = (if out.exists() { Ok(()) } else { store.drop_line_clips(&id, &w.line).and_then(|_| ffmpeg().clip(&store.proxy_path(&id), &out, from, w.line.end_ms + CLIP_TAIL_MS)) })
                 .and_then(|_| std::fs::read(&out));
             if bytes.is_err() {
                 made.failed(&w);
             }
-            let (player, line, lead) = (w.player, w.line.id, w.line.start_ms - from);
+            let lead = w.line.start_ms - from;
             match bytes {
-                Ok(b) => host.act(move |s| s.send_clip(&player, line, lead, b)),
+                Ok(b) => host.act(move |s| s.send_clip(&w, lead, b)),
                 Err(e) => {
-                    eprintln!("can't make the clip of line {line}: {e}");
+                    eprintln!("can't make the clip of line {}: {e}", w.line.id);
                     let _ = std::fs::remove_file(&out);
                     host.act(move |s| {
-                        s.clip_failed(line);
+                        s.clip_failed(&w);
                         vec![]
                     })
                 }
@@ -594,7 +690,11 @@ fn player_view(state: State<AppState>) -> PlayerJson {
 #[tauri::command]
 fn projects_list(state: State<AppState>) -> Result<Vec<ProjectDto>, String> {
     let running = state.importing.lock().unwrap().clone();
-    let list = list_projects(&state.store(), &running).map_err(|e| format!("Can't read the projects folder: {e}"))?;
+    let mut list = list_projects(&state.store(), &running).map_err(|e| format!("Can't read the projects folder: {e}"))?;
+    // One being cut stays ready on disk, but can't be edited or played until it's done.
+    for p in list.iter_mut().filter(|p| p.state == ProjectState::Ready && running.contains(&p.id)) {
+        p.state = ProjectState::Copying;
+    }
     let store = state.store();
     Ok(list
         .iter()
@@ -761,6 +861,7 @@ async fn project_regenerate_voices(app: AppHandle, state: State<'_, AppState>, i
     if state.importing.lock().unwrap().contains(&id) {
         return Err("Wait until the project is ready".into());
     }
+    not_recorded(&state, &id)?;
     let (store, models) = (state.store(), state.models());
     tauri::async_runtime::spawn_blocking(move || export::regenerate_voices(&app, &store, &models, &id)).await.map_err(|e| e.to_string())?
 }
@@ -834,11 +935,15 @@ fn project_script_save(state: State<AppState>, id: String, script: ScriptDto) ->
     if state.importing.lock().unwrap().contains(&id) {
         return Err("Save once the playback copy is made".into());
     }
+    not_recorded(&state, &id)?;
     export::not_making(&id)?;
     let script = script.script()?;
     match save_script(&state.store(), &SystemClock, &id, &script) {
         // The voices wait until the host asks for them (Jakub, 23 Dec: "let the user decide").
-        Ok(s) => Ok(ScriptDto::from(&s)),
+        Ok(s) => {
+            tell_party(&state.host, &state.party_project, &state.store(), &id, false);
+            Ok(ScriptDto::from(&s))
+        }
         Err(SaveScriptError::Script(e)) => Err(script_message(e, &script)),
         Err(SaveScriptError::Gone) => Err("That project is gone".into()),
         Err(SaveScriptError::NotReady) => Err("Save once the playback copy is made".into()),
@@ -1178,12 +1283,14 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
     if state.importing.lock().unwrap().contains(&id) {
         return Err("The playback copy is already being made".into());
     }
+    not_recorded(&state, &id)?;
     export::not_making(&id)?;
     let store = state.store();
     let p = store.get(&id).map_err(|e| format!("Can't read the project: {e}"))?.ok_or("That project is gone")?;
     let copying = Project { state: ProjectState::Copying, ..p.clone() };
     state.importing.lock().unwrap().push(id.clone());
     let (importing, stopping) = (state.importing.clone(), state.stopping.clone());
+    let (host, party) = (state.host.clone(), state.party_project.clone());
     stopping.lock().unwrap().retain(|s| *s != id);
     let parts: Vec<(u64, u64)> = parts.into_iter().map(|[a, b]| (a, b)).collect();
     let row = ProjectDto::new(&copying, Some(0));
@@ -1198,6 +1305,9 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
             !stopping.lock().unwrap().contains(&id)
         });
         drop(busy);
+        if done.is_ok() {
+            tell_party(&host, &party, &store, &id, true);
+        }
         importing.lock().unwrap().retain(|r| *r != id);
         let (p, error) = match done {
             Ok(p) => (p, None),
@@ -1247,6 +1357,7 @@ fn project_remove(state: State<AppState>, id: String) -> Result<(), String> {
     if state.importing.lock().unwrap().contains(&id) {
         return Err("Wait for the playback copy to finish".into());
     }
+    not_recorded(&state, &id)?;
     export::not_making(&id)?;
     remove_project(&state.store(), &id).map_err(|e| format!("Can't remove the project: {e}"))
 }
@@ -1265,6 +1376,7 @@ fn project_rename(state: State<AppState>, id: String, name: String) -> Result<Pr
     if running.contains(&id) {
         return Err("Rename it once the playback copy is made".into());
     }
+    not_recorded(&state, &id)?;
     match rename_project(&state.store(), &SystemClock, &id, &name) {
         Ok(p) => Ok(project_row(&state.store(), &list_projects(&state.store(), &running).ok().and_then(|l| l.into_iter().find(|x| x.id == p.id)).unwrap_or(p))),
         Err(RenameError::Name(e)) => Err(name_message(e).into()),
@@ -1292,6 +1404,9 @@ fn projects_folder(state: State<AppState>) -> String {
 
 #[tauri::command]
 fn projects_set_folder(app: AppHandle, state: State<AppState>, path: String) -> Result<String, String> {
+    if state.lobby.lock().unwrap().is_recording() {
+        return Err("End the recording first".into());
+    }
     std::fs::create_dir_all(&path).map_err(|e| format!("Can't use that folder: {e}"))?;
     use_folder(&app, &state, &path)?;
     Ok(path)

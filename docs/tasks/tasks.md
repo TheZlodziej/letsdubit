@@ -124,5 +124,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-117 | The Linux app finds characters and lines without closing | CI | fix/DUB-117-linux-speech-crash | [linux-speech-crash/](linux-speech-crash/) |
 | DUB-119 | Exporting: asks before it ends a recording, waits for takes on their way, keeps the last export until the new one is done, is remembered on Result, runs one at a time and needs little memory | CI | fix/DUB-119-export-fixes | [export-fixes/](export-fixes/) |
 | DUB-120 | Result: Files can always be seen and scrolled, no Most takes, players see the downloads from the start (off until ready), and a browser can download again | CI | fix/DUB-120-result-page | [result-page/](result-page/) |
+| DUB-121 | Parties survive a lost connection: kept takes and files arrive after it, the buttons work on a hung network, the cast is right, and Stop and Project don't throw a game away | CI | fix/DUB-121-lost-connections | [lost-connections/](lost-connections/) |
+| DUB-122 | The project is locked while it's recorded; lines edited in the lobby reach the players with a new clip; the dub stays in step when a video's sound starts late or has gaps | CI | fix/DUB-122-edited-lines | [edited-lines/](edited-lines/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
