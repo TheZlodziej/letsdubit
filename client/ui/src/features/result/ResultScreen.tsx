@@ -15,7 +15,8 @@ interface Props {
   onLobby: () => void;
 }
 
-/** Download works once (Jakub, 22 Dec): then it's off and says Downloaded, until the host makes a new one (DUB-89). */
+/** Download works once in the app (Jakub, 22 Dec): then it's off and says Downloaded, until the host makes a new one
+ *  (DUB-89). In a browser it stays on: the player may have refused or cancelled the download (DUB-120). */
 function DownloadButton({ name, done, disabled, text = "Download", onClick }: { name: string; done: boolean; disabled: boolean; text?: string; onClick: () => void }) {
   return (
     <button type="button" className="btn" aria-label={`${done ? "Downloaded" : "Download"} ${name}`} disabled={done || disabled} onClick={onClick}>
@@ -104,7 +105,7 @@ export function ResultScreen({ view, player, onLobby }: Props) {
         </aside>
       </div>
       <StatusBar messages={error ? errors(error) : [
-        saved ? message("ok", <SavedTo saved={saved.path} show={player.showFile && ((p) => player.showFile!(p))} />) : whole && message("ok", "Finished"),
+        saved?.tab ? message("ok", <SavedTo saved={saved.path} show={player.showFile && ((p) => player.showFile!(p))} />) : whole && message("ok", "Finished"),
       ]}>
         <button type="button" className="btn" onClick={onLobby}><Icon name="back" />Back to lobby</button>
       </StatusBar>
