@@ -469,8 +469,12 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                                 self.drop_result();
                                 self.drop_offer();
                             }
-                            self.recording = recording;
                             self.cancelled = cancelled;
+                            // The host waits for the takes sent before this (DUB-119).
+                            if std::mem::replace(&mut self.recording, recording) && !recording {
+                                let sent = Payload::Message(self.codec.encode(&GameMessage::TakesSent)).encode();
+                                return vec![Effect::Send(ClientFrame::Send { to: Route::Host, payload: sent })];
+                            }
                         }
                         Some(GameMessage::Clip { line, character, lead_ms, file_id }) => {
                             self.incoming.insert(file_id, Incoming::Clip { line, character, lead_ms, pieces: None });

@@ -2,9 +2,9 @@
 import type { LobbyView, Script } from "../../ports";
 import { StatusBar } from "../../components/StatusBar";
 import { Icon } from "../../components/Icon";
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useState } from "react";
-import { ProgressKept, ProgressTable, progressTotal } from "./ProgressTable";
+import { EndRecordingDialog } from "./EndRecordingDialog";
+import { ProgressKept, ProgressTable, progressTotal, type ProgressRow } from "./ProgressTable";
 
 interface Props {
   view: LobbyView;
@@ -16,10 +16,11 @@ interface Props {
   onEnd?: () => void;
 }
 
-export function SessionScreen({ view, script, hostName, onRecord, onEnd }: Props) {
-  const partOf = (id: string) => view.cast?.find((x) => x.id === id)?.part ?? { kind: "original" as const };
-  const rows = (script?.characters ?? []).map((c) => {
-    const part = partOf(c.id);
+const partOf = (view: LobbyView, id: string) => view.cast?.find((x) => x.id === id)?.part ?? { kind: "original" as const };
+
+function progressRows(view: LobbyView, script: Script | null, hostName: string): ProgressRow[] {
+  return (script?.characters ?? []).map((c) => {
+    const part = partOf(view, c.id);
     const of = script!.lines.filter((l) => l.character === c.id).length;
     return {
       name: c.name, colour: c.colour, of,
@@ -29,24 +30,29 @@ export function SessionScreen({ view, script, hostName, onRecord, onEnd }: Props
       who: part.kind === "host" ? `${hostName} (you)` : part.kind === "player" ? part.name : "Original voice",
     };
   });
+}
+
+/** How many lines someone is to record still have no take. */
+export function linesLeft(view: LobbyView, script: Script | null): number {
+  const [kept, of] = progressTotal(progressRows(view, script, ""));
+  return of - kept;
+}
+
+export function SessionScreen({ view, script, hostName, onRecord, onEnd }: Props) {
+  const rows = progressRows(view, script, hostName);
   // Ending before every line is kept asks first (Jakub, 18 Dec 03:56).
   const [asking, setAsking] = useState(false);
-  const [kept, of] = progressTotal(rows);
-  const left = of - kept;
+  const left = linesLeft(view, script);
   const end = () => (left > 0 ? setAsking(true) : onEnd?.());
   return (
     <>
       <ProgressTable rows={rows} />
       <StatusBar lead={<ProgressKept rows={rows} />}>
         {/* One button for all the host's characters (Jakub, 18 Dec 01:01). */}
-        {script?.characters.some((c) => partOf(c.id).kind === "host") && <button type="button" className="btn" onClick={onRecord}><Icon name="mic" />Record your lines</button>}
+        {script?.characters.some((c) => partOf(view, c.id).kind === "host") && <button type="button" className="btn" onClick={onRecord}><Icon name="mic" />Record your lines</button>}
         <button type="button" className="btn pri" disabled={!onEnd} onClick={end}>End recording</button>
       </StatusBar>
-      {asking && (
-        <ConfirmDialog kind="ask" title="End recording?" yes="End recording" no="Keep recording" onYes={() => { setAsking(false); onEnd?.(); }} onNo={() => setAsking(false)}>
-          {left === 1 ? "1 line has no take yet. It keeps the original voice." : `${left} lines have no take yet. They keep the original voice.`}
-        </ConfirmDialog>
-      )}
+      {asking && <EndRecordingDialog left={left} onYes={() => { setAsking(false); onEnd?.(); }} onNo={() => setAsking(false)} />}
     </>
   );
 }

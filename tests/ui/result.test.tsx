@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
-import { ExportScreen } from "../../client/ui/src/features/export/ExportScreen";
+import { ExportScreen } from "./fakes/exportScreen";
 import { browser, desktopPlayer, FakeExport } from "./fakes/platform";
 
 const MB = 1024 * 1024;

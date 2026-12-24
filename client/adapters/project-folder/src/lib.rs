@@ -7,7 +7,7 @@ mod games;
 mod moving;
 mod project_files;
 pub use clips::{ClipFolder, ResultFolder};
-pub use games::{remove_leftovers, GameFolder};
+pub use games::{remove_leftovers, GameFile, GameFolder};
 pub use moving::{move_folders, move_projects, Moved};
 
 use letsdubit_core::id::Id;

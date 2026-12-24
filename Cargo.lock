@@ -2291,6 +2291,7 @@ name = "letsdubit-project-folder"
 version = "0.1.0"
 dependencies = [
  "letsdubit-core",
+ "letsdubit-protocol",
  "letsdubit-versioned-json",
  "serde",
  "serde_json",

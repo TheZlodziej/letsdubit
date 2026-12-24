@@ -151,7 +151,7 @@ impl<W: Write + Seek> ZipWriter<W> {
         if !safe_name(name) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("bad name in a zip: {name}")));
         }
-        let too_big = || io::Error::other("a file over 4 GB can't go in a project file");
+        let too_big = || io::Error::other("a file over 4 GB can't go in a zip");
         let offset = u32::try_from(self.out.stream_position()?).map_err(|_| too_big())?;
         let mut head = Vec::with_capacity(30 + name.len());
         header(&mut head, LOCAL, None, name, 0, 0);
@@ -184,7 +184,7 @@ impl<W: Write + Seek> ZipWriter<W> {
 
     /// Writes the central directory; gives back the writer.
     pub fn finish(mut self) -> io::Result<W> {
-        let at = u32::try_from(self.out.stream_position()?).map_err(|_| io::Error::other("a project file can't be over 4 GB"))?;
+        let at = u32::try_from(self.out.stream_position()?).map_err(|_| io::Error::other("a zip can't be over 4 GB"))?;
         let mut end = std::mem::take(&mut self.central);
         for v in [END.to_le_bytes().as_slice(), &[0; 4], &self.count.to_le_bytes(), &self.count.to_le_bytes(), &(end.len() as u32).to_le_bytes(), &at.to_le_bytes(), &[0; 2]] {
             end.extend_from_slice(v);

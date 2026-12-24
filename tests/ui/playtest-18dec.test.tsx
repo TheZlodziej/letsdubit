@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { SessionScreen } from "../../client/ui/src/features/session/SessionScreen";
 import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
-import { ExportScreen } from "../../client/ui/src/features/export/ExportScreen";
+import { ExportScreen } from "./fakes/exportScreen";
 import { CastTakes } from "../../client/ui/src/components/CastTakes";
 import { webAppLink } from "../../client/ui/src/features/local-server/address";
 import { joinCodeFrom, pageServer } from "../../client/ui/src/adapters/browser";

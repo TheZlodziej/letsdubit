@@ -2,7 +2,7 @@ import { ColourSquare } from "../../components/Colour";
 import { Status, type StatusName } from "../../components/Status";
 
 // Everyone's progress while recording: the same table for the host and the players (DUB-12, DUB-38).
-interface ProgressRow {
+export interface ProgressRow {
   name: string;
   colour: string;
   /** "Ola", "Ola (you)" or "Original voice". */

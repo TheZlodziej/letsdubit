@@ -1,0 +1,73 @@
+// The game's export (DUB-119): kept by the app, so Result remembers it and the one that is running after you open
+// another screen, until the game ends or the next one starts.
+import { useCallback, useRef, useState } from "react";
+import type { ExportOptions, ExportPort, ExportStep } from "../../ports";
+import type { Notify } from "../notifications/NotifyContext";
+
+/** An export that is done. */
+export interface Done {
+  project: string;
+  /** What `useExport` was told is being exported: which recording of the game. */
+  round: number;
+  /** The folder it's in, and the one chosen for it. */
+  saved: string;
+  folder: string;
+  /** The players are being sent it (true), or couldn't be (false). */
+  sent: boolean | null;
+  /** The dubbed video, to watch (Jakub, 17 Dec 21:26). */
+  preview: string | null;
+}
+
+export interface GameExport {
+  /** The one running, whichever game it is of: only one runs at a time. */
+  running: { percent: number; step: { name: Exclude<ExportStep, "mix">; percent: number } | null } | null;
+  done: Done | null;
+  error: string;
+  run(project: { id: string; name?: string }, options: ExportOptions): Promise<void>;
+  /** The game is over, or another one starts. */
+  forget(): void;
+}
+
+interface Around {
+  exporter?: ExportPort;
+  notify: Notify;
+  /** Whether Result is open, so a notification only goes in the list. */
+  shown: () => boolean;
+  round?: number;
+  /** Watches an export in Library, from its notification. */
+  onWatch?: (folder: string) => void;
+}
+
+export function useExport({ exporter, notify, shown, round = 0, onWatch }: Around): GameExport {
+  const [running, setRunning] = useState<GameExport["running"]>(null);
+  const [done, setDone] = useState<Done | null>(null);
+  const [error, setError] = useState("");
+  const busy = useRef(false);
+  const game = useRef(0);
+  const forget = useCallback(() => { game.current++; setDone(null); setError(""); }, []);
+
+  const run: GameExport["run"] = async ({ id, name }, options) => {
+    if (!exporter || busy.current) return;
+    busy.current = true;
+    const of = game.current;
+    setError("");
+    setRunning({ percent: 0, step: null });
+    try {
+      const { folder: saved, sent } = await exporter.run(id, options, (percent) => setRunning({ percent, step: null }),
+        (step, percent) => setRunning((r) => ({ percent: r?.percent ?? 0, step: step === "mix" ? null : { name: step, percent } })));
+      notify({ kind: "ok", title: "Exported", text: name, key: `export ${id}`, action: onWatch && options.video ? { label: "Play", run: () => onWatch(saved) } : undefined }, shown());
+      const url = options.video ? (await exporter.preview?.(saved).catch(() => null)) ?? null : null;
+      // A new address each export, or the webview plays what it kept of the last one (Jakub, 17 Dec 23:54).
+      const preview = url && `${url}${url.includes("?") ? "&" : "?"}v=${Date.now()}`;
+      if (of === game.current) setDone({ project: id, round, saved, folder: options.folder, sent, preview });
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      if (of === game.current) setError(why);
+      notify({ kind: "err", title: "Couldn’t export", text: why, key: `export ${id}`, to: "result" }, shown());
+    } finally {
+      busy.current = false;
+      setRunning(null);
+    }
+  };
+  return { running, done, error, run, forget };
+}

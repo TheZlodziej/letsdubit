@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
-import { ExportScreen } from "../../client/ui/src/features/export/ExportScreen";
+import { ExportScreen } from "./fakes/exportScreen";
 import { desktopPlayer, FakeExport, FakeHost, hostingDesktop, JAKUB } from "./fakes/platform";
 import { choose } from "./fakes/select";
 import { hostParty } from "./fakes/play";

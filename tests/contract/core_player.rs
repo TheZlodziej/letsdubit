@@ -727,3 +727,15 @@ fn a_downloaded_project_stays_downloaded_until_the_host_offers_it_anew() {
     s.frame(offer(&codec, 3));
     assert!(!downloaded(&s));
 }
+
+/// DUB-119: the host's export waits for the takes kept before recording ended. This comes after them.
+#[test]
+fn when_recording_ends_the_player_says_their_takes_are_sent() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    let state = |recording| GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![], recording, cancelled: false };
+    let sent = |e: Vec<Effect>| e.iter().filter_map(|x| if let Effect::Send(f) = x { sent_message(&codec, f) } else { None }).collect::<Vec<_>>();
+    assert_eq!(sent(s.frame(deliver(&codec, 0, &state(true)))), vec![]);
+    assert_eq!(sent(s.frame(deliver(&codec, 0, &state(false)))), vec![(Route::Host, GameMessage::TakesSent)]);
+    assert_eq!(sent(s.frame(deliver(&codec, 0, &state(false)))), vec![], "once");
+}
