@@ -297,8 +297,8 @@ fn groups(like: &[Vec<f32>], ms: &[u64], count: usize) -> Vec<usize> {
     (0..like.len()).map(|i| groups.iter().position(|g| g.1.contains(&i)).unwrap_or(0)).collect()
 }
 
-/// A pause this long starts a new line; shorter ones keep a character's words in one line (Jakub, 17 Dec: "less then 3s apart you should just join them").
-pub const PAUSE_MS: u64 = 3_000;
+/// A pause this long starts a new line; shorter ones keep a character's words in one line (Jakub, 23 Dec: "Make it 1 second apart now").
+pub const PAUSE_MS: u64 = 1_000;
 /// A line runs this long at most, unless a sentence in it does: lines end only where a sentence ends (DUB-64).
 pub const LINE_MAX_MS: u64 = 20_000;
 /// The shortest line the editor accepts.
@@ -654,7 +654,7 @@ mod tests {
         assert_eq!(out, [t(0, 2000, 0), t(2000, 4000, 1), t(4000, 5700, 0), t(5700, 6000, 0), t(9000, 11_000, 1), t(12_000, 13_000, 1)]);
         let s = found(&words, &out, &[], 20_000);
         assert_eq!(s.lines.iter().map(|l| (who(&s, l).unwrap(), l.text.as_str())).collect::<Vec<_>>(),
-            [("v1", "Somebody crossed you. Who cares? Hm?"), ("v2", "That's not how it happened."), ("v2", "Look.")]);
+            [("v1", "Somebody crossed you."), ("v2", "That's not how it happened."), ("v1", "Who cares? Hm?"), ("v2", "Look.")]);
         // No prints: left as they were.
         assert_eq!(by_sentence(turns.clone(), &words, &mut |_| vec![]), turns);
         assert_eq!(by_sentence(vec![], &words, &mut print), []);
@@ -780,8 +780,9 @@ mod tests {
 
     #[test]
     fn a_pause_or_a_long_stretch_starts_a_new_line() {
-        // Jakub, 17 Dec 18:33: "if a character has lines that are like less then 3s apart you should just join them together".
-        let words = [w(0, 500, "One"), w(3500, 3800, "two"), w(3800, 4000, "three"), w(6900, 7200, "four")];
+        // Jakub, 23 Dec 22:15: "we join lines that are less than 5s (or 3s) apart. Make it 1 second apart now": 1 s
+        // after "One" is a new line, 0.999 s after "three" is not.
+        let words = [w(0, 500, "One"), w(1500, 1800, "two"), w(1800, 2000, "three"), w(2999, 3300, "four")];
         let s = found(&words, &[t(0, 8000, 0)], &[], 30_000);
         assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["One", "two three four"]);
         // Sentences of five words: the long stretch is cut where one ends.
@@ -813,23 +814,23 @@ mod tests {
 
     /// Jakub, 19 Dec 22:17: "you once had a task to connect lines that arent at least 3 seconds apart... One of them ends
     /// at 22.9 and the other starts at 22.2 so they are one on another. This should feinitely be connected". Person 3
-    /// spoke between them, and together they ran 12.9 s.
+    /// spoke between them. The pause here is 0.9 s, under the 1 s it is now (DUB-101).
     #[test]
     fn one_persons_lines_join_across_somebody_elses() {
-        let words = [w(0, 1000, "Once."), w(13_300, 17_000, "It's"), w(17_000, 21_900, "happening!"), w(22_200, 23_200, "No."), w(23_200, 26_200, "So...")];
-        let turns = [t(0, 1100, 0), t(13_000, 22_000, 1), t(22_100, 23_200, 2), t(23_200, 26_500, 1)];
+        let words = [w(0, 1000, "Once."), w(13_300, 17_000, "It's"), w(17_000, 21_900, "happening!"), w(22_000, 22_800, "No."), w(22_800, 26_200, "So...")];
+        let turns = [t(0, 1100, 0), t(13_000, 21_950, 1), t(21_950, 22_800, 2), t(22_800, 26_500, 1)];
         let s = found(&words, &turns, &[], 60_000);
         assert_eq!(s.lines.iter().map(|l| (who(&s, l), l.start_ms, l.end_ms, l.text.as_str())).collect::<Vec<_>>(), [
             (Some("v1"), 0, 1000, "Once."),
             (Some("v2"), 13_300, 26_200, "It's happening! So..."),
-            (Some("v3"), 22_200, 23_200, "No."),
+            (Some("v3"), 22_000, 22_800, "No."),
         ]);
     }
 
     #[test]
     fn a_sound_between_one_persons_words_joins_them_all() {
-        let words = [w(0, 1000, "Well"), w(4500, 5000, "fine.")];
-        let s = found(&words, &[t(0, 6000, 0)], &[snd(2000, 3000, SoundKind::Sigh)], 10_000);
+        let words = [w(0, 1000, "Well"), w(3700, 4200, "fine.")];
+        let s = found(&words, &[t(0, 6000, 0)], &[snd(1900, 2900, SoundKind::Sigh)], 10_000);
         assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["Well *sighs* fine."]);
     }
 
