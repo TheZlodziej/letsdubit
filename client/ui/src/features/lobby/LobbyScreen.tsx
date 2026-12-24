@@ -11,7 +11,7 @@ import { CopyValue } from "../../components/CopyValue";
 import { Empty } from "../../components/Empty";
 import { CopyButton } from "../../components/Field";
 import { andPeople } from "../../components/peopleList";
-import { sharedUrl, webAppLink, webAppUrl } from "../local-server/address";
+import { bareAddress, sharedUrl, webAppLink, webAppUrl } from "../local-server/address";
 import { Select } from "../../components/Select";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { NameField } from "../play/NameField";
@@ -155,7 +155,7 @@ function TopBlock({ view, mode, server, clipboard, onClose, onCopied }: Props & 
         <div className="row party-row">
           <span className="grow">
             {local
-              ? <button type="button" className="party-address" aria-label={`${address}, click to copy`} title="Click to copy" onClick={() => copy(address, "Address copied")}>{address.replace(/^\w+:\/\//, "")}</button>
+              ? <button type="button" className="party-address" aria-label={`${address}, click to copy`} title="Click to copy" onClick={() => copy(address, "Address copied")}>{bareAddress(address)}</button>
               : view.code
                 ? <button type="button" id="code" className="party-code" aria-label={`${view.code}, click to copy`} title="Click to copy" onClick={() => copy(view.code!, "Code copied")}>{view.code}</button>
                 : <span className="party-wait">Getting a code…</span>}

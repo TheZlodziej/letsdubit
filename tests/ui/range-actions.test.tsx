@@ -179,9 +179,9 @@ describe("\"add option to remove lines in selected range too … like merge to p
 describe("\"lines editor - duplicate button\" (Jakub, 22 Dec)", () => {
   it("copies the selected line to right after it, picks the copy, and Ctrl+Z undoes it", async () => {
     await editor();
-    expect((screen.getByRole("button", { name: "Duplicate line" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(row("Two."));
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate line" }));
+    // Only on the timeline since DUB-106.
+    rightClick(block("Two."), 5);
+    choose("Duplicate line");
     expect(rows()).toHaveLength(4);
     expect(rows()[2].textContent).toContain("0:06.0BoltTwo.");
     expect(rows()[2].getAttribute("aria-selected")).toBe("true");
@@ -192,7 +192,8 @@ describe("\"lines editor - duplicate button\" (Jakub, 22 Dec)", () => {
   it("with lines ticked, copies them all and ticks the copies", async () => {
     await editor();
     drag(1, 7, track("Nyx"));
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate 2 lines" }));
+    rightClick(block("Two."), 5);
+    choose("Duplicate selected");
     expect(rows()).toHaveLength(5);
     expect(rows().filter((r) => "ticked" in r.dataset).map((r) => r.textContent)).toEqual([expect.stringContaining("0:06.0VelaOne."), expect.stringContaining("0:08.0BoltTwo.")]);
   });
