@@ -699,7 +699,7 @@ fn sound_without(store: &ProjectFolder, game: &GameFolder, character: &Id) -> st
     if !letsdubit_core::original::takes_made(store, id, &script, &speech) {
         return Ok(None);
     }
-    let out = store.cache_path(id, &format!("without-{character}.wav"));
+    let out = game.without_path(character);
     letsdubit_core::original::without(store, id, &script, character, &out)?;
     Ok(Some(out))
 }
@@ -1413,6 +1413,8 @@ fn main() {
             let roots = Arc::new(Mutex::new(projects_root.clone()));
             let party_project: Arc<Mutex<Option<String>>> = Arc::default();
             letsdubit_project_folder::remove_leftovers(&std::env::temp_dir());
+            let projects = ProjectFolder::new(projects_root.clone());
+            std::thread::spawn(move || projects.drop_old_sounds());
             let game = Game::default();
             let idle_host = idle_host.with_takes(Box::new(PartyTakes { root: roots.clone(), project: party_project.clone(), game: game.clone() }));
             let party_cast: export::Cast = Arc::default();

@@ -14,6 +14,7 @@ use letsdubit_core::id::Id;
 use letsdubit_core::original::{BACKGROUND_FILE, SOUND16_FILE, SPEECH_FILE, TAKES_DIR, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::ProjectStore;
 use letsdubit_core::clip::Clip;
+use letsdubit_core::project_file::old_sound;
 use letsdubit_core::project::{Link, Project, ProjectState};
 use letsdubit_core::script::{Character, Line, Script};
 use letsdubit_versioned_json::Versions;
@@ -220,6 +221,18 @@ impl ProjectFolder {
 impl ProjectFolder {
     /// Deletes the sounds without one character's voice that projects kept before they went with the game (DUB-110).
     pub fn drop_old_sounds(&self) {
+        let Ok(entries) = std::fs::read_dir(&self.root) else { return };
+        for dir in entries.flatten().map(|e| e.path()).filter(|dir| project_in(dir).is_some()) {
+            drop_old_sounds_in(&dir);
+        }
+    }
+}
+
+/// One that can't be deleted now goes at the next start.
+fn drop_old_sounds_in(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten().filter(|e| e.file_name().to_str().is_some_and(old_sound)) {
+        let _ = std::fs::remove_file(e.path());
     }
 }
 
