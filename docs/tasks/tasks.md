@@ -117,6 +117,9 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-112 | In Projects, Edit stays beside Delete, after the progress bar, while a project's voices are made; what's off doesn't highlight | CI | fix/DUB-112-edit-icon-after-progress | [edit-icon-after-progress/](edit-icon-after-progress/) |
 | DUB-111 | Splitting voices is faster: the Mac's GPU for the music, two overlaps at once, and a cut keeps the voices | CI | feat/DUB-111-faster-voices | [faster-voices/](faster-voices/) |
 | DUB-113 | After cuts, the sound and the picture stay in step with the lines | CI | fix/DUB-113-sound-drift | [sound-drift/](sound-drift/) |
+| DUB-115 | When a party ends, players aren't left waiting for a video, and the next party starts in its lobby | CI | fix/DUB-115-party-over | [party-over/](party-over/) |
+| DUB-116 | Join a Local party by the address exactly as the lobby shows it, in the app and on the website | CI | fix/DUB-116-address-as-shown | [address-as-shown/](address-as-shown/) |
+| DUB-118 | Every party starts with Keep original voice, and friends from the last one get their clips again | CI | fix/DUB-118-new-party-cast | [new-party-cast/](new-party-cast/) |
 | DUB-114 | Closing the window asks first when takes or a party would be lost, also with Alt+F4 and ⌘Q | CI | fix/DUB-114-ask-before-closing | [ask-before-closing/](ask-before-closing/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

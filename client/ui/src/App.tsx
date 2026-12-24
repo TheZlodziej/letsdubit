@@ -23,7 +23,7 @@ import { ResultScreen } from "./features/result/ResultScreen";
 import { JoinScreen } from "./features/join/JoinScreen";
 import { PlayScreen, type Where } from "./features/play/PlayScreen";
 import { DEFAULT_PORT, localUrl } from "./features/local-server/address";
-import { PlayerLobby, inLobby, useMic, usePlayer, useTellLobby } from "./features/player";
+import { PlayerLobby, inLobby, isLive, useMic, usePlayer, useTellLobby } from "./features/player";
 import { useBackNav } from "./components/useBackNav";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { UpdateDialog } from "./components/UpdateDialog";
@@ -48,7 +48,6 @@ function showLook(theme: Theme, colours: ThemeColours) {
   applyColours(document.documentElement, colours);
 }
 
-const isLive = (s: string) => s === "joined" || s === "reconnecting";
 const inSession = (s: string | undefined) => s === "connecting" || s === "open" || s === "joined" || s === "reconnecting";
 
 /** Desktop app: first launch, then Home, hosting and joining. */
@@ -195,10 +194,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   }, [platform.projects, notify]);
   // The exported video to play in Library, from its notification.
   const [watch, setWatch] = useState<string | null>(null);
-  // The party is over: the lobby says so.
-  useEffect(() => {
-    if (player.status === "ended") setPlace((p) => (p === "record" || p === "dub" ? "lobby" : p));
-  }, [player.status]);
 
   const save = async (d: ProfileDraft) => setProfile(await platform.profile.save(d));
 
@@ -224,8 +219,12 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   useEffect(() => { if (playerStarted) setPlace("record"); }, [playerStarted]);
   // And to Result once the dubbed video starts coming (Jakub, 17 Dec 20:57: "the players do not see the final result").
   // Leaving the party isn't the game ending (found in DUB-36: Leave the party during recording opened Result).
-  const resultComing = useGameOver(inLobby(player) && isLive(player.status) && !!player.recording, inLobby(player) && isLive(player.status) && !!player.result, !!player.cancelled) && player.status !== "idle";
+  const resultComing = useGameOver(player);
   useEffect(() => { if (resultComing && live) setPlace("result"); }, [resultComing, live]);
+  // The party is over: the lobby says so, unless the dubbed video is all in to watch (DUB-115).
+  useEffect(() => {
+    if (player.status === "ended") setPlace((p) => (p === "record" || p === "dub" || (p === "result" && !resultComing) ? "lobby" : p));
+  }, [player.status, resultComing]);
   // The host cancelled the game: back to the lobby (DUB-62).
   const cancelled = !!player.cancelled && live;
   useEffect(() => { if (cancelled) setPlace((p) => (p === "record" || p === "dub" || p === "result" ? "lobby" : p)); }, [cancelled]);
@@ -378,7 +377,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         project: partyProject, onProject: setPartyProject, mic: platform.mic ? mic : undefined, ...castProps };
       content = playing && (live || !hosting)
         ? <PlayerLobby view={player} mic={mic} address={player.code ? undefined : platform.joinServer?.load() ?? undefined}
-            onAgain={() => setLeftEnded(true)} onRecord={() => go("dub")} onLeave={() => { void platform.player?.leave(); }}
+            onAgain={() => { setLeftEnded(true); setGamesOver((n) => n + 1); }} onRecord={() => go("dub")} onLeave={() => { void platform.player?.leave(); }}
             onRename={platform.player?.rename ? (n) => void platform.player!.rename!(n) : undefined} />
         : hosting
           ? <LobbyScreen view={hosting} mode={hostMode} name={hosting.name || profile.name} {...lobbyCommon}
@@ -410,8 +409,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         : ownRecord;
       break;
     case "result": {
-      if (playing && live && platform.player) {
-        // A player watches what the host sent (DUB-14).
+      if (playing && (live || resultComing) && platform.player) {
+        // A player watches what the host sent (DUB-14), also once the party ended (DUB-115).
         content = <ResultScreen view={player} player={platform.player} onLobby={() => go("lobby")} />;
         break;
       }
@@ -519,7 +518,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "dub" || place === "result") && !party ? "play" : place} go={go} party={partyName} server={serverOn}
         open={sidebarOpen} toggle={w?.system ? undefined : toggleSidebar}
         recording={partyRecording || playerRecording}
-        result={(!!platform.exporter && (partyResult || (!party && !!dubbing))) || resultComing}
+        result={(!!platform.exporter && (partyResult || (!party && !!dubbing))) || (playing && resultComing)}
         />}>
       {content}
       {closing && (
@@ -618,8 +617,10 @@ function BrowserApp({ platform }: { platform: Platform }) {
   const takes = usePartyTakes(port, recording);
   useEffect(() => { if (recording) setScreen("record"); }, [recording]);
   // Result opens once the dubbed video starts coming (Jakub, 17 Dec 20:57).
-  const resultComing = useGameOver(recording, view.status === "joined" && !!view.result, !!view.cancelled);
+  const resultComing = useGameOver(view);
   useEffect(() => { if (resultComing) setScreen("result"); }, [resultComing]);
+  // The party is over: the lobby says so, unless the dubbed video is all in to watch (DUB-115).
+  useEffect(() => { if (view.status === "ended" && !resultComing) setScreen((s) => (s === "join" ? s : "lobby")); }, [view.status, resultComing]);
   // The host cancelled the game: back to the lobby (DUB-62).
   useEffect(() => { if (view.cancelled) setScreen((s) => (s === "join" ? s : "lobby")); }, [view.cancelled]);
   const nav = useBackNav(screen, setScreen);
