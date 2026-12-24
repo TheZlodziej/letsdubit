@@ -5,7 +5,7 @@ mod ids;
 use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::detect::Turn;
-use letsdubit_core::original::{loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
+use letsdubit_core::original::{forget_voices, voices_made, loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
@@ -220,6 +220,28 @@ fn a_missing_sound_is_made_from_the_video_to_know_how_loud_a_line_is() {
     assert!(got.is_some_and(|g| (g - 0.4).abs() < 0.002), "{got:?}");
     assert_eq!(loudness(&disk, &media, "p", &s, named("1")), None, "nobody is heard there");
     assert_eq!(*media.0.borrow(), ["speech"], "made once");
+}
+
+/// Jakub, 24 Dec: "are you sure [...] we are keeping only the file we are actually using and the old ones are deleted?"
+#[test]
+fn takes_and_split_voices_of_lines_that_are_gone_are_deleted() {
+    let (dir, disk) = split_project("gone");
+    let (mut s, mut sp) = (script(), speech());
+    let files = || {
+        let mut f: Vec<_> = std::fs::read_dir(dir.join("original")).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
+        f.sort();
+        f
+    };
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    assert_eq!(files(), ["001.wav", "002.wav", "003.wav", "index.txt", "split-1500-4000-a.wav", "split-1500-4000-b.wav", "unsure.txt"]);
+    // Line 3 is removed, and line 2 starts after line 1 now.
+    s.lines.pop();
+    sp.pop();
+    s.lines[1].start_ms = 3_500;
+    sp[1].1 = 3_500;
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    assert_eq!(files(), ["001.wav", "002.wav", "index.txt", "unsure.txt"]);
+    assert!(takes_made(&disk, "p", &s, &sp));
 }
 
 #[test]
@@ -522,3 +544,30 @@ fn music_under_a_line_stays_in_the_background_when_its_loud_in_the_low_notes_onl
     assert!(rms_at(&dir.join(BACKGROUND_FILE), 8_400) > 0.04);
 }
 
+
+/// DUB-102, Jakub, 23 Dec: "mark a video that needs voice regeneration".
+#[test]
+fn a_projects_voices_are_out_of_date_once_a_line_changes_and_not_when_only_its_words_do() {
+    let (dir, store) = split_project("voices-made");
+    std::fs::write(dir.join(BACKGROUND_FILE), b"b").unwrap();
+    std::fs::write(dir.join(SPEECH_FILE), to_text(&speech())).unwrap();
+    assert!(!voices_made(&store, "p", &script()), "no takes yet");
+    assert!(voices_made(&store, "p", &Script::default()), "without lines there is nothing to make");
+    prepare(&store, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &script(), &speech(), &mut |_, _| {}).unwrap();
+    assert!(voices_made(&store, "p", &script()));
+
+    let mut words = script();
+    words.lines[0].text = "Something else".into();
+    words.characters[0].name = "Someone else".into();
+    assert!(voices_made(&store, "p", &words));
+    let mut fewer = script();
+    fewer.lines.pop();
+    assert!(!voices_made(&store, "p", &fewer));
+    let mut nobody = script();
+    nobody.lines[0].character = None;
+    assert!(!voices_made(&store, "p", &nobody));
+
+    forget_voices(&store, "p");
+    assert!(!voices_made(&store, "p", &script()));
+    assert!(!dir.join(VOICES_FILE).exists() && !dir.join("original").exists());
+}

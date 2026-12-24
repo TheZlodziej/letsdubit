@@ -326,6 +326,20 @@ pub fn takes_made(store: &impl ProjectStore, id: &str, script: &Script, speech: 
         && have.iter().all(|t| t.file.is_file())
 }
 
+/// Whether the project's voices match its lines (DUB-102): its sound is split and every line has its take. A project
+/// without lines needs none.
+pub fn voices_made(store: &impl ProjectStore, id: &str, script: &Script) -> bool {
+    script.lines.is_empty() || (is_split(store, id) && takes_made(store, id, script, &load(store, id)))
+}
+
+/// Drops the split sound and the original takes, to make them all again from the video.
+pub fn forget_voices(store: &impl ProjectStore, id: &str) {
+    for name in [VOICES_FILE, BACKGROUND_FILE, VOICES16_FILE] {
+        let _ = std::fs::remove_file(store.cache_path(id, name));
+    }
+    let _ = std::fs::remove_dir_all(store.cache_path(id, TAKES_DIR));
+}
+
 /// What a line's take holds where it and another line are spoken at once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Part {
@@ -363,7 +377,7 @@ pub enum Stage {
 }
 
 /// Brings the project's original takes up to date: splits the sound if it isn't yet, and makes the takes again when
-/// a line or its character changed. Runs when lines are found, when the script is saved and before Export.
+/// a line or its character changed. Runs when lines are found, when the host asks for it and before Export.
 #[allow(clippy::too_many_arguments)]
 pub fn prepare(
     store: &impl ProjectStore,
@@ -391,7 +405,8 @@ fn ramp(i: usize, len: usize, fade: usize) -> f32 {
 /// Makes every line's original take from the split voices (`split` first): the voices over the line's speech, and
 /// where another line is spoken at once, only this line's character (two speakers split apart, each given to the
 /// line whose character's voice print it is more like). Kept in `TAKES_DIR` with the split of each overlap, so
-/// making them again after the lines change only splits what's new.
+/// making them again after the lines change only splits what's new. Files there that these takes don't use are deleted
+/// (DUB-110).
 #[allow(clippy::too_many_arguments)]
 pub fn make_takes(
     store: &impl ProjectStore,
@@ -436,6 +451,7 @@ pub fn make_takes(
     }
     let mut prints: Vec<(Id, Option<Vec<f32>>)> = Vec::new();
     let mut unsure = String::new();
+    let mut used = vec![dir.join(UNSURE_FILE), dir.join(INDEX_FILE)];
     for (n, &(i, j, from, to)) in overlaps.iter().enumerate() {
         progress((n * 100 / overlaps.len()) as u8);
         let (first, second) = (want[i].3, want[j].3);
@@ -461,6 +477,7 @@ pub fn make_takes(
                 let (wide_from, wide_to) = (from.saturating_sub(CONTEXT_MS), to + CONTEXT_MS);
                 let file = |what: &str| dir.join(format!("split-{wide_from}-{wide_to}{what}.wav"));
                 let (a, b) = (file("-a"), file("-b"));
+                used.extend([a.clone(), b.clone()]);
                 if !(a.is_file() && b.is_file()) {
                     let (mix, part_a, part_b) = (file(""), file("-a.part"), file("-b.part"));
                     std::fs::write(&mix, encode_mono16(&small[at16(wide_from)..at16(wide_to)], small_rate))?;
@@ -536,12 +553,17 @@ pub fn make_takes(
         }
     }
     for (n, channels) in made.iter().enumerate() {
-        write_pcm16(&take_file(store, id, n), channels, rate)?;
+        let file = take_file(store, id, n);
+        write_pcm16(&file, channels, rate)?;
+        used.push(file);
     }
     std::fs::write(dir.join(UNSURE_FILE), unsure)?;
     // The index last: without it the takes don't count as made.
     let index: String = want.iter().map(|(line, a, b, c)| format!("{line}\t{a}\t{b}\t{}\n", c.map(|c| c.to_string()).unwrap_or_default())).collect();
     std::fs::write(dir.join(INDEX_FILE), index)?;
+    for e in std::fs::read_dir(&dir)?.flatten().filter(|e| !used.contains(&e.path())) {
+        let _ = std::fs::remove_file(e.path());
+    }
     progress(100);
     Ok(())
 }

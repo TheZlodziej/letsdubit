@@ -6,7 +6,9 @@ import { Empty } from "../../components/Empty";
 import { FieldButton, SearchField } from "../../components/Field";
 import { StatusBar, errors, message } from "../../components/StatusBar";
 import { TickAll } from "../../components/Tick";
+import { AskVoices } from "../../components/AskVoices";
 import { MakingVoices } from "../../components/MakingVoices";
+import { useVoicing } from "../../components/useVoicing";
 import { ModelsNeeded } from "../speech/ModelsNeeded";
 import { useVolume } from "../../components/useVolume";
 import { VolumeControl } from "../../components/VolumeControl";
@@ -18,7 +20,7 @@ import { andList } from "../../components/andList";
 import { createPlayhead, usePlayhead, type Playhead } from "../../components/playhead";
 import { modKey, redoKey, shortcut } from "../../components/keys";
 import { Splitter } from "../editor/Splitter";
-import { duplicateItem, mergeItem, moveToItem, Timeline, withTicked } from "../editor/Timeline";
+import { mergeItem, moveToItem, Timeline, withTicked } from "../editor/Timeline";
 import {
   addCharacter, addLine, clock, mergeCharacters, mergeLines, mergeWithNext, removeLines, parseClock, removeCharacter, removeLine, renameCharacter, sameScript, setColour, setIn, setOut,
   splitLine, updateLine, copyLines, duplicateLines, pasteLines, type CopiedLine,
@@ -78,6 +80,21 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   // Each line's own voice (DUB-57), and the characters soloed: only theirs are heard (several at once, 20 Dec 21:13).
   const [voices, setVoices] = useState<OriginalVoice[]>([]);
   const [solo, setSolo] = useState<string[]>([]);
+  // The voices are made again only when asked for (DUB-102): with the button, or the question when it's opened.
+  const [stale, setStale] = useState(false);
+  const [askVoices, setAskVoices] = useState(false);
+  const [voicing, regenerate] = useVoicing(projects, project.id);
+  // Not asked while they're made already, nor before that's known.
+  const needsVoices = stale && voicing === null;
+  const making = !!voicing;
+  useEffect(() => { if (making) setAskVoices(false); }, [making]);
+  const makingNow = useRef(making);
+  makingNow.current = making;
+  const checkVoices = useCallback(async () => {
+    const needs = await (projects.needsVoices?.(project.id) ?? false);
+    setStale(needs);
+    return needs;
+  }, [projects, project.id]);
   /** Counts the video's seeks, so soloed characters play from the new place. */
   const [seeks, setSeeks] = useState(0);
   const [saved, setSaved] = useState<Script | null>(null);
@@ -140,12 +157,23 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     projects.script(project.id).then((s) => { if (live) { setSaved(s); setScript(s); past.current = []; future.current = []; } }, (e) => live && setError(String(e)));
     projects.waveform(project.id).then((w) => live && setWave(w), () => undefined);
     projects.originals?.(project.id).then((v) => live && setVoices(v), () => undefined);
+    // Asks only when it's opened, not after a Save or a cut, nor when leaving (Jakub, 24 Dec: "it should only pop up when
+    // you open the project").
+    checkVoices().then((needs) => { if (live && needs && loads === 0 && !makingNow.current) setAskVoices(true); }, () => undefined);
     return () => { live = false; };
-  }, [projects, project.id, loads]);
-  // The takes are made again after a Save or a cut: show and play the new ones (DUB-57).
+  }, [projects, project.id, loads, checkVoices]);
+  // The takes were made again: show and play the new ones (DUB-57).
   useEffect(() => projects.onOriginals?.(project.id, () => {
     projects.originals?.(project.id).then(setVoices, () => undefined);
-  }), [projects, project.id]);
+    checkVoices().catch(() => undefined);
+  }), [projects, project.id, checkVoices]);
+  const makeVoices = () => {
+    setAskVoices(false);
+    setError("");
+    player.current?.pause();
+    // Whatever came of it, the mark says what's true now.
+    regenerate().catch((e) => setError(String(e))).then(checkVoices).catch(() => undefined);
+  };
   // While the new video is made, the changes are already saved: leaving loses nothing (B7).
   useEffect(() => { onDirty((dirty || cuts.length > 0) && !recutting && !saving); }, [dirty, cuts.length, recutting, saving, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
@@ -171,6 +199,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   };
 
   const lines = script.lines;
+  /** Characters that have a line; the others are marked in their list (DUB-103). */
+  const speaking = useMemo(() => new Set(lines.map((l) => l.character)), [lines]);
   const line = lines.find((l) => l.id === selLine) ?? null;
   const at = line ? lines.indexOf(line) : -1;
   looping.current = loop ? line : null;
@@ -368,8 +398,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     setSelLine(made[1].id);
     seek(made[1].startMs);
   };
-  const split = (l: Line | null = line) => {
-    const made = l && splitLine(script, l.id, playhead.ms);
+  const split = (l: Line) => {
+    const made = splitLine(script, l.id, playhead.ms);
     if (made) { edit(made[0]); setSelLine(made[1].id); }
   };
   // A merge that makes a line too long to save is refused, saying why (B16).
@@ -456,7 +486,6 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     if (!input) return;
     try { input.showPicker(); } catch { input.click(); }
   };
-  const canSplit = usePlayhead(playhead, (ms) => !!line && ms - line.startMs >= 200 && line.endMs - ms >= 200);
 
   // Space plays, I and O set In and Out of the selected line.
   useEffect(() => {
@@ -519,6 +548,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     }
     return m;
   }, [taken, script.lines]);
+  /** What the voices are made from: a change of anything else leaves them as they are. */
+  const linesOf = (x: Script | null) => JSON.stringify((x?.lines ?? []).map((l) => [l.id, l.startMs, l.endMs, l.character]));
   const save = async (cutOk = false) => {
     if (!saved) return;
     // Said before the "can't be undone" question, not after it (B8).
@@ -531,9 +562,10 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     setError("");
     try {
       if (dirty || !cuts.length) {
-        const s = await projects.saveScript(project.id, script, cuts.length > 0);
+        const s = await projects.saveScript(project.id, script);
         setSaved(s);
         setScript(s);
+        await checkVoices().catch(() => undefined);
       }
       if (cuts.length) {
         const parts = partsWithout(live.clip?.parts ?? [[0, lengthMs]], cuts);
@@ -547,11 +579,11 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     }
   };
   const discard = () => { if (saved) edit(saved); cutsRef.current = []; setCuts([]); setError(""); setRenaming(null); };
-  const unsaved = dirty || cuts.length > 0;
+  // The marks stay until the cut is done, but they are saved.
+  const unsaved = (dirty || cuts.length > 0) && !recutting;
   // What Save will do to the voices, said until it's done (Jakub, 20 Dec 22:48: "status bar with 'Save to ....'").
-  const linesOf = (x: Script | null) => JSON.stringify((x?.lines ?? []).map((l) => [l.id, l.startMs, l.endMs, l.character]));
   const voicesStale = voices.length > 0 && (cuts.length > 0 || linesOf(script) !== linesOf(saved));
-  const saveTo = !voicesStale ? "" : cuts.length > 0 ? "Save to delete the marked parts and update the voices" : "Save to update the voices";
+  const saveTo = !voicesStale ? "" : cuts.length > 0 ? "Save to delete the marked parts, then regenerate the voices" : "Save, then regenerate the voices";
   const gone = lines.filter((l) => fates.get(l.id) === null);
   const shortened = lines.filter((l) => fates.get(l.id));
   // The lines a delete removes or shortens, as a list that scrolls when there are many (Jakub, 16 Dec).
@@ -578,13 +610,11 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   return (
     <main className="main editor" data-covered>
       {/* The voices are made only once every model is here: without them it quietly did nothing (DUB-67). */}
-      <ModelsNeeded speech={speech}>
-        <MakingVoices projects={projects} id={project.id} pane asking={askCut || (askLines && ticked.length >= 2) || !!askingMany || !!asked}>
-          {recutting && (
-            <Dialog kind="working" title="Making the video without the cut parts" pane extra={<DialogProgress percent={live.percent ?? 0} label="Making the video without the cut parts" />} />
-          )}
-        </MakingVoices>
-      </ModelsNeeded>
+      <MakingVoices voicing={voicing} asking={askCut || (askLines && ticked.length >= 2) || !!askingMany || !!asked}>
+        {recutting
+          ? <Dialog kind="working" title="Making the video without the cut parts" pane extra={<DialogProgress percent={live.percent ?? 0} label="Making the video without the cut parts" />} />
+          : <ModelsNeeded speech={speech}>{askVoices && needsVoices && <AskVoices onYes={makeVoices} onNo={() => setAskVoices(false)} />}</ModelsNeeded>}
+      </MakingVoices>
       {/* Saved sizes give way in a small window, so the video and the lines list keep room (DUB-18). */}
       <div className="editor-body" style={{
         // The video keeps its 480 px (16 Dec); the lines give way in the smallest window (960 wide), so nothing runs off the right (B22).
@@ -598,11 +628,12 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
                 aria-label={tickedChars.length >= 2 ? `Merge selected (${tickedChars.length})` : "Merge character"} aria-haspopup={tickedChars.length >= 2 ? undefined : "menu"}
                 title={tickedChars.length >= 2 ? "Merge the ticked characters into the one picked first" : "Give the character's lines to another one and remove it (tick characters to merge several)"}
                 onClick={(e) => { if (tickedChars.length >= 2) return mergeTickedChars(); if (!ch) return; const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4, label: `Merge ${ch.name} into`, items: script.characters.filter((o) => o.id !== ch.id).map((o) => ({ label: `Merge into ${o.name}`, icon: "merge" as const, onSelect: () => mergeChar(ch, o) })) }); }}>
-                <Icon name="merge" />{tickedChars.length >= 2 ? `Merge selected (${tickedChars.length})` : "Merge"}
+                <Icon name="merge" /><span className="ed-t">{tickedChars.length >= 2 ? `Merge selected (${tickedChars.length})` : "Merge"}</span>
               </button>
-              <button type="button" className="tb" onClick={onAddCharacter} disabled={tickedChars.length >= 2} aria-label="Add character"><Icon name="plus" />Add</button>
+              <button type="button" className="tb" onClick={onAddCharacter} disabled={tickedChars.length >= 2} aria-label="Add character" title="Add character"><Icon name="plus" /><span className="ed-t">Add</span></button>
               <button type="button" className="tb" disabled={!ch && tickedChars.length < 2} aria-label={tickedChars.length >= 2 ? `Remove ${tickedChars.length} characters` : "Remove character"}
-                onClick={removeChars}><Icon name="trash" />{tickedChars.length >= 2 ? `Remove ${tickedChars.length}` : "Remove"}</button>
+                title={tickedChars.length >= 2 ? `Remove ${tickedChars.length} characters` : "Remove character"}
+                onClick={removeChars}><Icon name="trash" /><span className="ed-t">{tickedChars.length >= 2 ? `Remove ${tickedChars.length}` : "Remove"}</span></button>
             </div>
             <div className="th" style={{ gridTemplateColumns: CHAR_COLS }}>
               <label className="tick-cell"><TickAll label="Tick all characters" all={script.characters.length > 0 && tickedChars.length === script.characters.length} some={tickedChars.length > 0}
@@ -611,7 +642,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
             </div>
             <div role="listbox" aria-label="Characters" className="ed-chars">
               {script.characters.map((c, i) => (
-                <div key={c.id} role="option" aria-selected={c.id === selChar} data-ticked={tickedChars.includes(c.id) || undefined} className="ed-row" style={{ gridTemplateColumns: CHAR_COLS }}
+                <div key={c.id} role="option" aria-selected={c.id === selChar} data-ticked={tickedChars.includes(c.id) || undefined} className="ed-row" style={{ gridTemplateColumns: speaking.has(c.id) ? CHAR_COLS : `${CHAR_COLS} auto` }}
                   onClick={(e) => { area.current = "chars"; if (e.ctrlKey || e.metaKey) tickChar(c); else if (e.shiftKey) tickCharsTo(c); else setSelChar(c.id); }}
                   onContextMenu={(e) => { e.preventDefault(); setSelChar(c.id); charMenu(e.clientX, e.clientY, c); }}>
                   <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Tick ${c.name}`} checked={tickedChars.includes(c.id)}
@@ -634,6 +665,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
                         {c.name}
                       </button>
                     )}
+                  {!speaking.has(c.id) && <span className="pill" data-warn title="Remove the character if it isn't needed">No lines</span>}
                 </div>
               ))}
               {script.characters.length === 0 && <Empty title="No characters yet">Press Add to make one.</Empty>}
@@ -644,16 +676,11 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
             <h2 className="h2">Lines</h2><span className="count">{lines.length}</span>
             {/* The buttons wrap under it in a small window instead of squeezing it (B17). */}
             <div className="ed-search"><SearchField label="Search lines" value={search} onChange={setSearch} width="100%" /></div>
-            <button type="button" className="tb" disabled={!canSplit || ticked.length >= 2} onClick={() => split()} title="Split the line at the playhead"><Icon name="split" />Split</button>
             <button type="button" className="tb" disabled={ticked.length < 2 && (!line || at >= lines.length - 1)} onClick={() => mergeNext()}
-              title={ticked.length >= 2 ? "Merge the ticked lines into one" : "Merge the line with the next one (tick lines to merge several)"}><Icon name="merge" />{ticked.length >= 2 ? `Merge ${ticked.length}` : "Merge"}</button>
-            {/* Only its icon, so the buttons still fit on one row at the panel's usual width (DUB-88). */}
-            <button type="button" className="tb" disabled={!chosen().length} onClick={() => duplicate(chosen())}
-              aria-label={ticked.length >= 2 ? `Duplicate ${ticked.length} lines` : "Duplicate line"}
-              title={ticked.length >= 2 ? `Duplicate ${ticked.length} lines` : "Duplicate line"}><Icon name="copy" /></button>
-            <button type="button" className="tb" onClick={() => addAt(selChar ?? line?.character ?? null, playhead.ms)} disabled={lengthMs < 200 || ticked.length >= 2} aria-label="Add line"><Icon name="plus" />Add</button>
+              title={ticked.length >= 2 ? "Merge the ticked lines into one" : "Merge the line with the next one (tick lines to merge several)"}><Icon name="merge" /><span className="ed-t">{ticked.length >= 2 ? `Merge ${ticked.length}` : "Merge"}</span></button>
+            <button type="button" className="tb" onClick={() => addAt(selChar ?? line?.character ?? null, playhead.ms)} disabled={lengthMs < 200 || ticked.length >= 2} aria-label="Add line" title="Add line"><Icon name="plus" /><span className="ed-t">Add</span></button>
             <button type="button" className="tb" disabled={!line && ticked.length < 2} aria-label={ticked.length >= 2 ? `Remove ${ticked.length} lines` : "Remove line"}
-              title={ticked.length >= 2 ? `Remove ${ticked.length} lines (Delete)` : "Remove line (Delete)"} onClick={() => remove()}><Icon name="trash" />{ticked.length >= 2 ? `Remove ${ticked.length}` : "Remove"}</button>
+              title={ticked.length >= 2 ? `Remove ${ticked.length} lines (Delete)` : "Remove line (Delete)"} onClick={() => remove()}><Icon name="trash" /><span className="ed-t">{ticked.length >= 2 ? `Remove ${ticked.length}` : "Remove"}</span></button>
           </div>
           <div className="th" style={{ gridTemplateColumns: LINE_COLS }}>
             {/* Only the lines the search shows (DUB-18: Remove took hidden ones too). */}
@@ -672,7 +699,6 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
                   onClick={(e) => { area.current = "lines"; if (e.ctrlKey || e.metaKey) tick(l); else if (e.shiftKey) tickTo(l); else pick(l); }}
                   onContextMenu={(e) => { e.preventDefault(); pick(l, true); setMenu({ x: e.clientX, y: e.clientY, label: "Line actions", items: [
                     moveToItem(script, withTicked(script, l, ticked), moveTo),
-                    duplicateItem(withTicked(script, l, ticked), (ls) => duplicate(ls.map((x) => x.id))),
                     // Merge with next line only with one line (or none) ticked (Jakub, 17 Dec 15:04).
                     ticked.length >= 2
                       ? { label: "Merge selected", icon: "merge" as const, onSelect: mergeTicked }
@@ -751,7 +777,9 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       <StatusBar messages={error ? errors(error) : [
         message(status.startsWith("Saved") ? "ok" : "info", status),
         unsaved && message("warn", <>Not saved{saveTo && <span data-save-to>{`. ${saveTo}`}</span>}</>),
+        needsVoices && !unsaved && message("warn", "Voices out of date"),
       ]}>
+        {needsVoices && <button type="button" className="btn" disabled={unsaved || saving || recutting} title={unsaved ? "Save first" : undefined} onClick={makeVoices}>Regenerate voices</button>}
         <button type="button" className="btn" disabled={!unsaved || saving || recutting} onClick={discard}>Discard</button>
         <button type="button" className="btn pri" disabled={!unsaved || saving || recutting} title={`Save (${shortcut("S")})`} onClick={() => void save()}>Save</button>
       </StatusBar>

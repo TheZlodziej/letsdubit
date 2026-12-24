@@ -149,12 +149,11 @@ const projects: ProjectsPort = {
     return () => void unlisten.then((f) => f());
   },
   script: (id) => invoke("project_script", { id }),
-  saveScript: (id, script, thenCut = false) => invoke("project_script_save", { id, script, thenCut }),
-  makeVoices: (id, onProgress) => {
-    const progress = new Channel<[number, VoicesStep]>();
-    progress.onmessage = ([percent, step]) => onProgress(percent, step);
-    return invoke("project_make_voices", { id, progress });
-  },
+  saveScript: (id, script) => invoke("project_script_save", { id, script }),
+  needsVoices: (id) => invoke("project_needs_voices", { id }),
+  voicing: (id) => invoke("project_voicing", { id }),
+  regenerateVoices: (id) => invoke("project_regenerate_voices", { id }),
+  regenerateLines: (id, voices) => invoke("project_regenerate_lines", { id, voices }),
   subscribe(listener) {
     const unlisten = listen<Project>("project", (e) => listener(e.payload));
     return () => void unlisten.then((f) => f());

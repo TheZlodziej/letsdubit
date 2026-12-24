@@ -297,6 +297,8 @@ export interface Project {
   clip?: Clip | null;
   /** Disk space its folder takes; null or missing when not known (DUB-51). */
   sizeBytes?: number | null;
+  /** Its voices don't match its lines: it can't be hosted or dubbed until they're made again (DUB-102). */
+  needsVoices?: boolean;
 }
 
 /** Parts of the whole video ([from, to] in ms of it), played one after another. */
@@ -383,21 +385,27 @@ export interface ProjectsPort {
   waveform(id: string): Promise<Uint8Array>;
   /** The project's characters and lines (empty when none were saved). */
   script(id: string): Promise<Script>;
-  /** Checks and saves them; rejects with a message to show. Resolves with the script as saved (lines sorted).
-   *  With `thenCut`, `recut` comes next: the voices are made once, from the shorter video (DUB-104). */
-  saveScript(id: string, script: Script, thenCut?: boolean): Promise<Script>;
+  /** Checks and saves them; rejects with a message to show. Resolves with the script as saved (lines sorted). */
+  saveScript(id: string, script: Script): Promise<Script>;
   /** Each line's own voice from the original (DUB-57); empty when the project has none (no voice split files). */
   originals?(id: string): Promise<OriginalVoice[]>;
   /** The sound without one character's voice (the music and everyone else), as a URL to play while dubbing them
    *  (Jakub, 20 Dec 23:11); null until the project's voices are made. */
   without?(id: string, character: string): Promise<string | null>;
-  /** Called each time the project's original takes have been made again (after a Save or a cut), or that failed. */
+  /** Called each time the project's original takes have been made again, or that failed. */
   onOriginals?(id: string, listener: () => void): () => void;
   /** How far making them again has got, while it runs (Jakub, 20 Dec 22:36: "some progress when the voices are being done"). */
   onVoicesProgress?(id: string, listener: (percent: number, step: VoicesStep) => void): () => void;
-  /** Makes the project's voices when it doesn't have them (the app closed while they were made): splits them from the
-   *  music and saves each one in it. `progress` only hears of it when there is something to do. */
-  makeVoices?(id: string, progress: (percent: number, step?: VoicesStep) => void): Promise<void>;
+  /** Whether the project's voices don't match its saved lines (DUB-102). */
+  needsVoices?(id: string): Promise<boolean>;
+  /** How far making the project's voices is right now, for a screen opened meanwhile; null when nothing makes them. */
+  voicing?(id: string): Promise<{ percent: number; step?: VoicesStep } | null>;
+  /** Makes the project's voices: what's out of date, or all of them again when nothing is. Resolves once they're made,
+   *  rejects with a message to show. `onVoicesProgress` says how far it is. */
+  regenerateVoices?(id: string): Promise<void>;
+  /** Finds the characters and lines again, in place of the ones it has, then makes the voices when `voices`. Resolves
+   *  once it started; the row shows the progress (state "finding"). Stopped or failed, the project comes back as it was. */
+  regenerateLines?(id: string, voices: boolean): Promise<void>;
   /** Progress and finished rows. */
   subscribe(listener: (p: Project) => void): () => void;
   folder(): Promise<string>;

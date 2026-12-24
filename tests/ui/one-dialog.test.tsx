@@ -1,5 +1,4 @@
 // DUB-104. Jakub, 23 Dec: "saving video with deleted part makes dialogs one on top of another which is weird".
-import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../client/ui/src/App";
@@ -11,6 +10,7 @@ const CUT = "Making the video without the cut parts";
 
 async function editor() {
   const d = desktop();
+  d.projects.staleOnSave = true;
   d.projects.rows = [{ id: "p", name: "Pilot", lengthMs: 33_000, editedMs: Date.now(), state: "ready", percent: null } as Project];
   d.projects.scripts.p = {
     characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }],
@@ -20,7 +20,7 @@ async function editor() {
   const row = await screen.findByText("Pilot", { selector: "[data-name]" });
   fireEvent.click(within(row.closest(".tr") as HTMLElement).getByRole("button", { name: "Edit Pilot" }));
   await screen.findByLabelText("Pilot video");
-  await waitFor(() => expect(d.projects.madeVoices).toEqual(["p"]));
+  await waitFor(() => expect(d.projects.voicesAsked).toBeGreaterThan(0));
   await waitFor(() => expect(within(screen.getByRole("listbox", { name: "Lines" })).queryAllByRole("option")).toHaveLength(1));
   return d;
 }
@@ -58,8 +58,6 @@ describe("The lines editor shows one dialog at a time (DUB-104)", () => {
     await waitFor(() => expect(dialogs()).toEqual([]));
     act(() => d.projects.voicesAt("p", 10, "split"));
     expect(dialogs()).toEqual([VOICES]);
-    // The cover stayed there all along: the voices weren't asked for again.
-    expect(d.projects.madeVoices).toEqual(["p"]);
   });
 
   it("voices that start while a question is open wait for the answer, and leave it its keys", async () => {
@@ -71,34 +69,30 @@ describe("The lines editor shows one dialog at a time (DUB-104)", () => {
     expect(dialogs()).toEqual(question);
 
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-    expect(dialogs()).toEqual([VOICES]);
+    await waitFor(() => expect(dialogs()).toEqual([VOICES]));
     expect(d.projects.recuts).toEqual([]);
   });
 });
 
 // Jakub, 24 Dec: "This should also make sure that the cut is applied first (so the other one has shorter video to process)".
+// And 23 Dec: "let the user decide if he wants to regenerate the voices" (DUB-102).
 describe("A Save with a deleted part cuts the video before the voices are made (DUB-104)", () => {
-  const recolour = (to: string) => fireEvent.change(screen.getByLabelText("Colour of Vela"), { target: { value: to } });
-
-  it("the lines are saved without making the voices when a cut comes next, and with them when none does", async () => {
+  it("the voices are not made by the cut, nor asked about after it: the bottom bar has the button (DUB-102)", async () => {
     const d = await editor();
-    recolour("#112233");
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(d.projects.savedThenCut).toEqual([false]));
-    await waitFor(() => expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true));
-    recolour("#445566");
+    fireEvent.click(within(screen.getByRole("listbox", { name: "Lines" })).getAllByRole("option")[0]);
+    const into = document.getElementById("ln-in") as HTMLInputElement;
+    fireEvent.change(into, { target: { value: "1.5" } });
+    fireEvent.keyDown(into, { key: "Enter" });
     saveCut();
+    expect(dialogs()).toEqual(["Delete this part of the video?"]);
     fireEvent.click(screen.getByRole("button", { name: "Delete and save" }));
-    await waitFor(() => expect(d.projects.recuts).toHaveLength(1));
-    expect(d.projects.savedThenCut).toEqual([false, true]);
-  });
+    await waitFor(() => expect(dialogs()).toEqual([CUT]));
+    expect(d.projects.rows[0].needsVoices).toBe(true);
+    expect(d.projects.madeVoices).toEqual([]);
 
-  it("the desktop app leaves the voices to the cut, which makes them also when it fails", () => {
-    const main = readFileSync("client/desktop/src-tauri/src/main.rs", "utf8");
-    const body = (name: string) => main.slice(main.indexOf(`fn ${name}(`)).split("\n}\n")[0].replace(/\s+/g, " ");
-    expect(body("project_script_save")).toMatch(/if !then_cut \{ export::queue_voices\(/);
-    const cut = body("project_recut");
-    expect(cut.indexOf("export::queue_voices(")).toBeGreaterThan(cut.indexOf("recut(&store"));
-    expect(cut).not.toMatch(/if cut \{/);
+    act(() => { d.projects.update("p", { state: "ready", percent: null, lengthMs: 10_000 }); });
+    fireEvent.click(await screen.findByRole("button", { name: "Regenerate voices" }));
+    expect(d.projects.madeVoices).toEqual(["p"]);
+    expect(dialogs()).toEqual([VOICES]);
   });
 });

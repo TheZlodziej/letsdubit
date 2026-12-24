@@ -2,7 +2,6 @@ import { DeviceIcon } from "../../components/DeviceIcon";
 import { useEffect, useState } from "react";
 import type { CastCharacter, ClipboardPort, ClipCount, LobbyView, NameError, CastPart as Part, Project, ProjectsPort, Script, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
-import { MakingVoices } from "../../components/MakingVoices";
 import { StatusBar, errors, message } from "../../components/StatusBar";
 import { Status } from "../../components/Status";
 import { ConnectionStatus, connectionOf } from "../../components/ConnectionStatus";
@@ -11,7 +10,7 @@ import { CopyValue } from "../../components/CopyValue";
 import { Empty } from "../../components/Empty";
 import { CopyButton } from "../../components/Field";
 import { andPeople } from "../../components/peopleList";
-import { sharedUrl, webAppLink, webAppUrl } from "../local-server/address";
+import { bareAddress, sharedUrl, webAppLink, webAppUrl } from "../local-server/address";
 import { Select } from "../../components/Select";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { NameField } from "../play/NameField";
@@ -62,7 +61,9 @@ function useReady(projects?: ProjectsPort): Project[] | null {
     if (!projects) return setReady([]);
     let live = true;
     projects.list().then((l) => live && setReady(l.filter((p) => p.state === "ready")), () => live && setReady([]));
-    return () => { live = false; };
+    // Its voices may be made again while the lobby is open (DUB-102).
+    const stop = projects.subscribe((p) => { if (p.state === "ready") setReady((l) => l?.map((r) => (r.id === p.id ? p : r)) ?? l); });
+    return () => { live = false; stop(); };
   }, [projects]);
   return ready;
 }
@@ -155,7 +156,7 @@ function TopBlock({ view, mode, server, clipboard, onClose, onCopied }: Props & 
         <div className="row party-row">
           <span className="grow">
             {local
-              ? <button type="button" className="party-address" aria-label={`${address}, click to copy`} title="Click to copy" onClick={() => copy(address, "Address copied")}>{address.replace(/^\w+:\/\//, "")}</button>
+              ? <button type="button" className="party-address" aria-label={`${address}, click to copy`} title="Click to copy" onClick={() => copy(address, "Address copied")}>{bareAddress(address)}</button>
               : view.code
                 ? <button type="button" id="code" className="party-code" aria-label={`${view.code}, click to copy`} title="Click to copy" onClick={() => copy(view.code!, "Code copied")}>{view.code}</button>
                 : <span className="party-wait">Getting a code…</span>}
@@ -203,14 +204,14 @@ export function LobbyScreen(props: Props) {
   // The next game waits for players still in the last one (DUB-49).
   const away = view.players.filter((p) => p.connected && p.inLobby === false).map((p) => p.name);
   const waiting = !solo && away.length ? `Waiting for ${andPeople(away)} to go back to the lobby` : "";
-  const why = !picked ? "Pick a project first" : !cast ? "" : !cast.lines.length ? "Find or add lines first"
+  const why = !picked ? "Pick a project first" : picked.needsVoices ? "Regenerate the voices first" : !cast ? "" : !cast.lines.length ? "Find or add lines first"
     : solo ? undefined : !clipsIn ? "Waiting for clips to reach the players" : waiting || undefined;
   // Players with no character (Jakub, 19 Dec 20:12); you too when nobody plays anyone.
   const parts = cast?.characters.map((c) => partOf(c.id)) ?? [];
   const idle = view.players.map((p) => p.name).filter((n) => !parts.some((p) => p.kind === "player" && p.name === n));
   if (parts.every((p) => p.kind === "original")) idle.unshift("You");
   const idleText = `${andPeople(idle)} ${idle.length > 1 || idle[0] === "You" ? "have" : "has"} no character`;
-  const missing = !picked ? "No project picked" : !cast ? "" : !cast.characters.length ? "No characters" : !cast.lines.length ? "No lines" : "";
+  const missing = !picked ? "No project picked" : picked.needsVoices ? "Voices out of date: regenerate them in Projects" : !cast ? "" : !cast.characters.length ? "No characters" : !cast.lines.length ? "No lines" : "";
   const [asking, setAsking] = useState(false);
   // Who the cross was pressed for (DUB-85); looked up each time, as they may rename or leave while it asks.
   const [removing, setRemoving] = useState<number | null>(null);
@@ -229,7 +230,6 @@ export function LobbyScreen(props: Props) {
   useEffect(() => setCopied(""), [view.code]);
   return (
     <>
-      <MakingVoices projects={props.projects} id={picked?.id} />
       <div className="panes">
         <main className="card lobby-main" aria-label="Cast">
           <div className="cast-top tight">
@@ -237,7 +237,7 @@ export function LobbyScreen(props: Props) {
             <label htmlFor="proj">Project</label>
             {ready && ready.length > 0
               ? <Select id="proj" style={{ width: 320 }} value={picked?.id ?? ""} placeholder="Pick a project" onChange={(v) => onProject?.(v)}
-                  options={ready.map((p) => ({ value: p.id, label: p.name }))} />
+                  options={ready.map((p) => ({ value: p.id, label: p.needsVoices ? `${p.name} (voices out of date)` : p.name, disabled: p.needsVoices }))} />
               : <Select id="proj" style={{ width: 320 }} value="" placeholder="No projects yet" options={[]} onChange={() => {}} disabled />}
           </div>
           <div className="th" style={CAST_COLS}><span className="c-num">#</span><span className="c-mid">Colour</span><span>Character</span><span className="c-num">Lines</span><span>Played by</span><span className="c-mid">{solo ? "" : "Clips sent"}</span></div>

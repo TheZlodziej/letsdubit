@@ -4,7 +4,7 @@ use letsdubit_core::detect::{Turn, Word};
 use letsdubit_core::ports::{Clock, Downloader, Media, Progress, ProjectStore, Random, Speakers, SpeechToText};
 use letsdubit_core::project::{Project, ProjectState};
 use letsdubit_core::script::{Line, Script};
-use letsdubit_core::speech::{download_model, find_and_save, missing, DetectError, Hints, Step, MODEL};
+use letsdubit_core::speech::{download_model, find_again, find_and_save, missing, DetectError, Hints, Step, MODEL};
 use std::cell::RefCell;
 use std::sync::Mutex;
 use std::io;
@@ -340,4 +340,27 @@ fn skipping_finds_nothing_needs_no_model_and_the_project_is_ready() {
     assert_eq!(p.state, ProjectState::Ready);
     assert_eq!((*ffmpeg.0.borrow(), whisper.0.borrow().clone(), *voices.0.borrow()), (0, None, false));
     assert!(disk.states.borrow().is_empty());
+}
+
+/// DUB-102, Jakub, 23 Dec: "regenerate automatic lines and voices too". The new lines are saved only when all of them
+/// are found, so a stop, a failure or missing models leave the project as it was.
+#[test]
+fn lines_found_again_replace_the_old_ones_and_a_stop_keeps_them() {
+    let dir = temp("again");
+    let models = dir.join("models");
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
+    let disk = Disk::new(&dir);
+    let p = || Project { muted: vec![letsdubit_core::id::Id::new(&mut Counting(9))], ..project(ProjectState::Ready) };
+    let again = |p: Project, go_on: &dyn Fn(Step) -> bool| find_again(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, p, &mut |st, _| go_on(st));
+    assert!(matches!(again(p(), &|_| true), Err(DetectError::NoModel)));
+    with_model(&models);
+    assert!(matches!(again(project(ProjectState::Unfinished), &|_| true), Err(DetectError::NotReady)));
+    assert!(matches!(again(p(), &|st| st != Step::Group), Err(DetectError::Stopped)));
+    assert!(disk.script.borrow().is_none() && disk.states.borrow().is_empty(), "nothing was saved");
+
+    let done = again(p(), &|_| true).unwrap();
+    assert_eq!((done.state, done.edited_ms, done.muted.len()), (ProjectState::Ready, 5, 0));
+    assert_eq!(disk.script.borrow().as_ref().unwrap().lines.len(), 2);
+    // Never saved as Finding: the app closed halfway leaves it ready, with its old lines.
+    assert_eq!(*disk.states.borrow(), [ProjectState::Ready]);
 }

@@ -1,6 +1,7 @@
 // Browser platform: web APIs only (also used by the desktop WebView for the mic).
 import { browserRelayWatch } from "./relay";
 import type { ClipboardPort, MicChoice, MicClip, MicPort, MicState, NameStore, Platform, PlayerPort, Recording, HostingChoice, JoinServerStore } from "../../ports";
+import { wav } from "../../wav";
 
 export const browserClipboard: ClipboardPort = {
   write: (text) => navigator.clipboard.writeText(text),
@@ -13,6 +14,8 @@ export function browserMic(): MicPort {
   let audio: AudioContext | null = null;
   let frame = 0;
   let source: MediaStreamAudioSourceNode | null = null;
+  /** Hear yourself, on its way to the speakers. */
+  let ear: GainNode | null = null;
   let recorder: MediaRecorder | null = null;
   let monitoring = false;
   let pending: ((r: { seconds: number; blob: Blob }) => void) | null = null;
@@ -68,6 +71,7 @@ export function browserMic(): MicPort {
     if (recorder?.state === "recording") recorder.stop();
     recorder = null;
     source = null;
+    ear = null;
     stream?.getTracks().forEach((t) => t.stop());
     void audio?.close();
     stream = null;
@@ -106,7 +110,7 @@ export function browserMic(): MicPort {
     analyser.fftSize = 1024;
     source = audio.createMediaStreamSource(stream);
     source.connect(analyser);
-    if (monitoring) source.connect(audio.destination);
+    if (monitoring) listen();
     const samples = new Float32Array(analyser.fftSize);
     const tick = () => {
       analyser.getFloatTimeDomainData(samples);
@@ -120,6 +124,32 @@ export function browserMic(): MicPort {
     tick();
     if (queued) { queued = false; begin(); }
     return "allowed";
+  }
+
+  /** Hear yourself as one channel, so a mic that comes in on one side is heard on both speakers (DUB-108). */
+  function listen() {
+    if (!source || !audio || ear) return;
+    ear = audio.createGain();
+    ear.channelCount = 1;
+    ear.channelCountMode = "explicit";
+    ear.channelInterpretation = "speakers";
+    ear.connect(audio.destination);
+    source.connect(ear);
+  }
+
+  /** A recording's sound, mixed into one channel. The web view records in its own format (WebM, MP4): it is decoded
+   *  to plain samples. */
+  async function read(blob: Blob): Promise<Recording> {
+    const ctx = audio ?? new AudioContext();
+    const bytes = await blob.arrayBuffer();
+    if (!bytes.byteLength) return { rate: ctx.sampleRate, samples: new Float32Array(0) };
+    const buf = await ctx.decodeAudioData(bytes);
+    const samples = new Float32Array(buf.length);
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const ch = buf.getChannelData(c);
+      for (let i = 0; i < ch.length; i++) samples[i] += ch[i] / buf.numberOfChannels;
+    }
+    return { rate: buf.sampleRate, samples };
   }
 
   function begin() {
@@ -176,29 +206,21 @@ export function browserMic(): MicPort {
       return new Promise<Recording>((done, fail) => {
         pending = ({ blob }) => {
           pending = null;
-          // The web view records in its own format (WebM, MP4): decode it to plain samples.
-          const ctx = audio ?? new AudioContext();
-          blob.arrayBuffer()
-            .then((bytes) => bytes.byteLength ? ctx.decodeAudioData(bytes) : null)
-            .then((buf) => {
-              if (!buf) return done({ rate: ctx.sampleRate, samples: new Float32Array(0) });
-              const samples = new Float32Array(buf.length);
-              for (let c = 0; c < buf.numberOfChannels; c++) {
-                const ch = buf.getChannelData(c);
-                for (let i = 0; i < ch.length; i++) samples[i] += ch[i] / buf.numberOfChannels;
-              }
-              done({ rate: buf.sampleRate, samples });
-            }).catch(fail);
+          read(blob).then(done, fail);
         };
         if (recorder?.state === "recording") recorder.stop();
         else pending({ seconds: 0, blob: new Blob() });
       }).finally(ended);
     },
     stopRecording() {
+      // Held until the sound is read, as for a take.
+      held = true;
       return new Promise<MicClip>((done) => {
-        pending = ({ seconds, blob }) => {
+        pending = async ({ seconds, blob }) => {
           pending = null;
-          const el = new Audio(URL.createObjectURL(blob));
+          // One channel plays on both speakers, also when the mic came in on one side only (DUB-108).
+          const sound = await read(blob).then(wav).catch(() => blob);
+          const el = new Audio(URL.createObjectURL(sound));
           done({
             seconds,
             // Paused before it began: not a failure.
@@ -218,8 +240,11 @@ export function browserMic(): MicPort {
       monitoring = on;
       if (!source || !audio) return;
       void audio.resume();
-      if (on) source.connect(audio.destination);
-      else try { source.disconnect(audio.destination); } catch { /* was not connected */ }
+      if (on) return listen();
+      if (!ear) return;
+      source.disconnect(ear);
+      ear.disconnect();
+      ear = null;
     },
   };
 }

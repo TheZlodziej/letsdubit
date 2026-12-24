@@ -103,6 +103,8 @@ pub struct ProjectDto {
     /// Disk space its folder takes (DUB-51); left out when not read.
     #[serde(skip_serializing_if = "Option::is_none")]
     size_bytes: Option<u64>,
+    /// Its voices don't match its lines: it can't be used until they're made again (DUB-102).
+    needs_voices: bool,
 }
 
 #[derive(serde::Serialize, Clone)]
@@ -123,7 +125,7 @@ impl ProjectDto {
             Unreadable => "unreadable",
             Unfinished => "unfinished",
         };
-        Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent, characters: None, lines: None, step: None, error: None, size_bytes: None,
+        Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent, characters: None, lines: None, step: None, error: None, size_bytes: None, needs_voices: false,
             clip: p.clip.as_ref().map(|c| ClipDto { source_ms: c.source_ms, parts: c.parts.iter().map(|&(a, b)| [a, b]).collect() }) }
     }
 
@@ -139,6 +141,11 @@ impl ProjectDto {
 
     pub fn with_size(mut self, bytes: u64) -> Self {
         self.size_bytes = Some(bytes);
+        self
+    }
+
+    pub fn with_needs_voices(mut self, needs: bool) -> Self {
+        self.needs_voices = needs;
         self
     }
 

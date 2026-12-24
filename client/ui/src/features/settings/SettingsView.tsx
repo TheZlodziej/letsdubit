@@ -12,7 +12,7 @@ import { ColourFields, PARTS } from "./ColourFields";
 import { MODELS, SpeechModel } from "../speech/SpeechModel";
 import { checkName, nameMessage } from "../profile/rules";
 import { MicPicker } from "../player/MicPanel";
-import type { Mic } from "../player";
+import { useAudioShown, type Mic } from "../player";
 
 interface Section { title: string; icon: IconName; /** What search finds it by, besides its title. */ finds: string[]; body: ReactNode }
 
@@ -28,8 +28,10 @@ const watchSystem = (on: () => void) => {
 const systemIsDark = () => !!globalThis.matchMedia?.(DARK).matches;
 
 /** H1 Settings: sections on the left and a search over all of them; edit, then Save. Leaving with unsaved changes asks first (see App). */
-export function SettingsView({ profile, save, newId, mic, onDirty, projects, videos, picker, clipboard, speech, onSetup, onLook }: {
+export function SettingsView({ profile, save, newId, mic, onMic, onDirty, projects, videos, picker, clipboard, speech, onSetup, onLook }: {
   profile: Profile; save: (d: ProfileDraft) => Promise<void>; newId: () => Promise<void>; mic?: Mic;
+  /** Whether Audio is shown: the microphone is on only then (DUB-105). */
+  onMic?: (shown: boolean) => void;
   onDirty: (dirty: boolean) => void; projects?: ProjectsPort; videos?: VideosPort; picker?: PickerPort; clipboard?: ClipboardPort; speech?: SpeechPort;
   /** Run setup again (DUB-21). */
   onSetup?: () => void;
@@ -127,6 +129,7 @@ export function SettingsView({ profile, save, newId, mic, onDirty, projects, vid
   const has = (text: string) => text.toLowerCase().includes(q.toLowerCase());
   const hits = q ? sections.filter((s) => has(s.title) || s.finds.some(has)) : [];
   const current = sections.find((s) => s.title === open)!;
+  useAudioShown(q ? hits : [current], onMic);
 
   return (
     <form className="form-page" aria-labelledby="settings-h" onSubmit={submit}>

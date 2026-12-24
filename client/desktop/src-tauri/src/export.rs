@@ -168,8 +168,49 @@ fn voice_folders(plan: &Plan, split: bool) -> Vec<String> {
 
 /// One at a time: making the original takes and anything that reads or drops them.
 static VOICES: Mutex<()> = Mutex::new(());
-/// The projects waiting for `queue_voices`.
-static QUEUED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// A project whose voices `regenerate_voices` makes, or is about to, and how far it is.
+struct Making {
+    id: String,
+    percent: u8,
+    /// `None` until it has begun.
+    step: Option<&'static str>,
+}
+static MAKING: Mutex<Vec<Making>> = Mutex::new(Vec::new());
+
+fn making() -> std::sync::MutexGuard<'static, Vec<Making>> {
+    MAKING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Whether the project's voices are being made again right now.
+pub fn is_making(id: &str) -> bool {
+    making().iter().any(|m| m.id == id)
+}
+
+/// Refuses, saying why, while the project's voices are being made (Jakub, 24 Dec: "block edit when its regenerating").
+pub fn not_making(id: &str) -> Result<(), String> {
+    if is_making(id) { Err("Wait until the voices are made".into()) } else { Ok(()) }
+}
+
+/// Refuses, saying why, unless the project's voices are made and match its lines: only then can it be played.
+pub fn playable(store: &ProjectFolder, id: &str) -> Result<(), String> {
+    not_making(id)?;
+    let script = store.load_script(id).map_err(|e| format!("Can't read the lines: {e}"))?;
+    if original::voices_made(store, id, &script) { Ok(()) } else { Err("Regenerate the voices first".into()) }
+}
+
+/// How far making a project's voices is, for a screen opened meanwhile.
+#[derive(Serialize)]
+pub struct VoicingDto {
+    percent: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    step: Option<&'static str>,
+}
+
+/// How far the project's voices are; `None` when nothing makes them.
+#[tauri::command]
+pub fn project_voicing(id: String) -> Option<VoicingDto> {
+    making().iter().find(|m| m.id == id).map(|m| VoicingDto { percent: m.percent, step: m.step })
+}
 
 /// Held while the project's split sound and original takes are made, read or dropped.
 pub fn voices_busy() -> std::sync::MutexGuard<'static, ()> {
@@ -205,36 +246,54 @@ pub fn prepare_voices(store: &ProjectFolder, models: &Path, id: &str, progress: 
     prepare(store, models, id, &store.load_script(id)?, progress)
 }
 
-/// The same in the background, after the lines are opened or saved (Jakub, 20 Dec 17:36: the takes follow the
-/// edits). Saves that come while one waits are covered by it: it reads the lines when it starts.
-/// Sends `voices` with the project's id once its takes are made again, so an open editor shows them (DUB-57).
-pub fn queue_voices(app: AppHandle, store: ProjectFolder, models: PathBuf, id: String) {
-    if !split_ready(&models) {
-        return;
+/// Makes the project's voices when the host asks for it (DUB-102): what's missing or out of date, or all of them again
+/// when they're up to date. Every screen hears how far it is (`voices-progress`), then gets the project's row and
+/// `voices` with its id, sent either way.
+pub fn regenerate_voices(app: &AppHandle, store: &ProjectFolder, models: &Path, id: &str) -> Result<(), String> {
+    if !split_ready(models) {
+        return Err(crate::NO_MODEL.into());
     }
     {
-        let mut queued = QUEUED.lock().unwrap_or_else(|e| e.into_inner());
-        if queued.contains(&id) {
-            return;
+        let mut making = making();
+        if making.iter().any(|m| m.id == id) {
+            return Err("The voices are already being made".into());
         }
-        queued.push(id.clone());
+        making.push(Making { id: id.into(), percent: 0, step: None });
     }
-    std::thread::spawn(move || {
-        let _busy = voices_busy();
-        QUEUED.lock().unwrap_or_else(|e| e.into_inner()).retain(|q| *q != id);
-        if let Ok(script) = store.load_script(&id) {
-            // Export makes them if this fails.
-            // An open editor covers the screen with this (Jakub, 20 Dec 22:36), until `voices`, sent either way.
-            let mut new = letsdubit_core::work::news();
-            let _ = prepare(&store, &models, &id, &script, &mut |stage, n| {
-                let step = step_of(stage);
-                if new((step, n)) {
-                    let _ = app.emit("voices-progress", (&id, step, n));
-                }
-            });
-            let _ = app.emit("voices", &id);
+    let row = |store: &ProjectFolder| {
+        if let Ok(Some(p)) = store.get(id) {
+            let _ = app.emit("project", crate::project_row(store, &p));
         }
-    });
+    };
+    // Every screen hears it can't be used until they're done, the lobby too.
+    row(store);
+    let done = remake(app, store, models, id);
+    making().retain(|m| m.id != id);
+    row(store);
+    let _ = app.emit("voices", id);
+    done.map_err(|e| format!("Can't make the voices: {e}"))
+}
+
+fn remake(app: &AppHandle, store: &ProjectFolder, models: &Path, id: &str) -> std::io::Result<()> {
+    let _busy = voices_busy();
+    let script = store.load_script(id)?;
+    if original::voices_made(store, id, &script) {
+        original::forget_voices(store, id);
+    }
+    let mut new = letsdubit_core::work::news();
+    prepare(store, models, id, &script, &mut |stage, n| {
+        // The split is most of it.
+        let percent = match stage {
+            original::Stage::Split => (u16::from(n) * 4 / 5) as u8,
+            original::Stage::Takes => 80 + n / 5,
+        };
+        if new((stage, percent)) {
+            if let Some(m) = making().iter_mut().find(|m| m.id == id) {
+                (m.percent, m.step) = (percent, Some(step_of(stage)));
+            }
+            let _ = app.emit("voices-progress", (id, step_of(stage), percent));
+        }
+    })
 }
 
 /// The dubbed video's voices from the project's original takes (DUB-56), written to `bed.wav`: splits the sound and
@@ -732,6 +791,26 @@ fn unpack_result(data: &Path, zip: &Path, library: &Path, media: &impl Media) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Jakub, 24 Dec: "block edit when its regenerating lines/voices. Also options like exporting should not be allowed then."
+    #[test]
+    fn a_project_is_playable_only_with_its_voices_made() {
+        let root = std::env::temp_dir().join(format!("letsdubit-playable-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let store = ProjectFolder::new(root.clone());
+        std::fs::create_dir_all(store.folder_of("playable")).unwrap();
+        // Without lines there are no voices to make.
+        store.save_script("playable", &Script::default()).unwrap();
+        assert_eq!(playable(&store, "playable"), Ok(()));
+        making().push(Making { id: "playable".into(), percent: 0, step: None });
+        assert_eq!(not_making("playable"), Err("Wait until the voices are made".into()));
+        assert_eq!(playable(&store, "playable"), Err("Wait until the voices are made".into()));
+        making().retain(|m| m.id != "playable");
+        let lines = vec![letsdubit_core::script::Line { id: Id::new(&mut letsdubit_os_random::OsRandom), character: None, start_ms: 0, end_ms: 1000, text: "Hi".into() }];
+        store.save_script("playable", &Script { lines, ..Script::default() }).unwrap();
+        assert_eq!(playable(&store, "playable"), Err("Regenerate the voices first".into()));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     fn video(folder: &Path, project: &str, at: u64) -> Video {
         Video { folder: folder.display().to_string(), video: None, project: project.into(), voices: vec!["Vela, Ola".into()], length_ms: 1000, dubbed_ms: at, picture: None }
