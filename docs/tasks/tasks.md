@@ -108,5 +108,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-103 | The line editor marks characters with no lines, so they can be removed | CI | feat/DUB-103-no-lines-mark | [no-lines-mark/](no-lines-mark/) |
 | DUB-105 | The microphone is let go when you leave the microphone test in Settings or setup | CI | fix/DUB-105-release-microphone | [release-microphone/](release-microphone/) |
 | DUB-106 | Lines editor: only icons on the buttons in a small window, no Split or Duplicate in the table, and pressing a line on the timeline keeps a playhead that's on it | CI | feat/DUB-106-lines-editor-controls | [lines-editor-controls/](lines-editor-controls/) |
+| DUB-107 | The server address in a lobby stays on one line, whatever the IPv4 address and port | CI | fix/DUB-107-address-one-line | [address-one-line/](address-one-line/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

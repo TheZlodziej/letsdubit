@@ -17,6 +17,9 @@ export function portError(raw: string): string | null {
   return /^\d+$/.test(raw.trim()) && n >= 1024 && n <= 65535 ? null : "Use a port from 1024 to 65535";
 }
 
+/** The address as a lobby shows it: 192.168.1.20:6767, without ws:// or https://. */
+export const bareAddress = (url: string) => url.replace(/^\w+:\/\//, "");
+
 /** An IPv4 address, or an IPv6 one in brackets. */
 export const isIp = (host: string) =>
   /^\[[0-9a-f:.]+\]$/i.test(host) || (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) && host.split(".").every((n) => Number(n) <= 255));
