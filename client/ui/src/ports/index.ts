@@ -55,7 +55,9 @@ export interface LobbyView {
   joinLink: string | null;
   players: Player[];
   /** Who plays each character of the picked project (DUB-9). */
-  cast?: { id: string; part: CastPart; clips?: ClipCount; kept?: number; takes?: number }[];
+  cast?: { id: string; part: CastPart; clips?: ClipCount; kept?: number; takes?: number;
+    /** Lines that would keep the original voice if the game ended now (DUB-148). */
+    missing?: number }[];
   /** Who played whom in the game that is recorded, or was last: also who left since (DUB-127). */
   played?: Role[];
   /** Recording has started (DUB-12). */
@@ -65,6 +67,8 @@ export interface LobbyView {
   renameError?: NameError | null;
   /** Players can save the project (DUB-55). */
   projectOffered?: boolean;
+  /** There was no room for the last take on this computer (DUB-148). */
+  diskFull?: boolean;
 }
 
 /** Why a new name in the lobby was refused (DUB-36): the same words as a refused join. */
@@ -108,6 +112,11 @@ export interface HostPort {
   cancelGame?(): Promise<void>;
   /** Tells the players whether the host is in the lobby, or in a game or on its result (DUB-138). */
   setInLobby?(here: boolean): void;
+  /** The party the app left open on the server when it crashed, with its project; null when there is none (DUB-148).
+   *  `reopen` goes on with it, `closeLeft` ends it for its players. */
+  leftOpen?(): Promise<{ project: string | null } | null>;
+  reopen?(): Promise<void>;
+  closeLeft?(): Promise<void>;
   /** Leaves the party; nobody was in it (DUB-25). */
   leave?(): Promise<void>;
   /** A new name in the party and for the next one (DUB-36). */
@@ -168,6 +177,10 @@ export interface PlayerView {
   game?: number | null;
   /** My lines with a take the host doesn't have yet, by id (DUB-123). */
   unsent?: string[];
+  /** My lines whose take the host couldn't save, by id, and whether the host's disk is full (DUB-148); an older host
+   *  doesn't say. */
+  lost?: string[];
+  hostDiskFull?: boolean;
   /** The host started recording (DUB-12). */
   recording?: boolean;
   /** The host cancelled the last game: back to the lobby, no Result (DUB-62). */
@@ -665,7 +678,10 @@ export interface TakesPort {
   audioUrl(project: string, line: string, number: number): Promise<string>;
   /** The take's loudness, 50 bytes a second (DUB-26). */
   waveform?(project: string, line: string, number: number): Promise<Uint8Array>;
-  /** Starts a game of the project: no takes, nothing left for later (DUB-29). The last game's takes go. */
+  /** Hears when takes changed other than by these calls, until the answer is called (DUB-148). */
+  onChange?(changed: () => void): () => void;
+  /** Starts a game of the project: no takes, nothing left for later (DUB-29). The last game's takes go. Fails, and they
+   *  stay, without enough room on the disk (DUB-148). */
   start?(project: string): Promise<void>;
   /** The game is over: its takes go. */
   end?(): Promise<void>;

@@ -11,7 +11,8 @@ use letsdubit_protocol::{ClientFrame, Device, RelayFrame};
 use letsdubit_relay::adapters::{random::OsRandom, ws::WsListener};
 use letsdubit_relay::rooms::{Hub, HOST_AWAY_LIMIT};
 use letsdubit_relay_ws::WsConnector;
-use letsdubit_runtime::{channel, run, Handle};
+use letsdubit_core::session::Effect;
+use letsdubit_runtime::{channel, close_party, is_open, run, Handle};
 use std::time::Duration;
 use tokio::sync::watch;
 
@@ -23,13 +24,17 @@ async fn relay() -> String {
 }
 
 fn host(url: &str) -> (Handle<HostSession<JsonCodec>>, watch::Receiver<LobbyView>) {
+    host_with(url, |s| s.host())
+}
+
+fn host_with(url: &str, open: impl FnOnce(&mut HostSession<JsonCodec>) -> Vec<Effect> + Send + 'static) -> (Handle<HostSession<JsonCodec>>, watch::Receiver<LobbyView>) {
     let s = HostSession::new("dp-test".into(), url.into(), "Jakub".into(), JsonCodec);
     let (view_tx, view_rx) = watch::channel(s.view());
     let (h, cmds) = channel();
     tokio::spawn(run(WsConnector, s, cmds, move |s: &HostSession<JsonCodec>| {
         let _ = view_tx.send(s.view());
     }));
-    h.act(|s| s.host());
+    h.act(open);
     (h, view_rx)
 }
 
@@ -277,4 +282,41 @@ impl letsdubit_core::ports::TakeSink for Keeps {
     fn take(&self, _: &Id, _: u64, _: &[u8], _: bool) -> std::io::Result<()> {
         Ok(())
     }
+}
+
+/// DUB-148: after a crash the host couldn't get back into their party.
+#[tokio::test]
+async fn a_party_a_crash_left_open_is_found_and_gone_on_with_or_closed() {
+    let url = relay().await;
+    let crash = |h: Handle<HostSession<JsonCodec>>| async move {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        h.act(move |s| {
+            let _ = tx.send(s.open_party().expect("open"));
+            vec![]
+        });
+        // Its last handle goes, and the connection with it.
+        rx.await.unwrap()
+    };
+    let (h, mut hv) = host(&url);
+    let code = until(&mut hv, |v| v.status == Status::Open).await.code.unwrap();
+    let (_ola, mut ov) = player(&url, &code, "Ola");
+    until(&mut ov, |v| v.status == PlayerStatus::Joined).await;
+    let left = crash(h).await;
+    until(&mut ov, |v| v.host_away).await;
+
+    assert!(is_open(&WsConnector, &left).await);
+    // Nobody saw it being asked.
+    assert!(ov.borrow().host_away);
+    let (h, mut hv) = host_with(&url, { let left = left.clone(); move |s| s.reopen(left) });
+    let v = until(&mut hv, |v| v.status == Status::Open).await;
+    assert_eq!((v.code, v.players.len()), (Some(code), 1));
+    until(&mut ov, |v| !v.host_away).await;
+
+    let left = crash(h).await;
+    until(&mut ov, |v| v.host_away).await;
+    close_party(&WsConnector, &left).await;
+    until(&mut ov, |v| v.status == PlayerStatus::Ended(EndReason::LobbyClosed)).await;
+    assert!(!is_open(&WsConnector, &left).await);
+    // No server there: nothing to go on with.
+    assert!(!is_open(&WsConnector, &letsdubit_core::host::OpenParty { relay_url: "ws://127.0.0.1:1".into(), ..left }).await);
 }

@@ -162,6 +162,11 @@ impl Drop for GameFolder {
     }
 }
 
+/// The free room, in bytes, on the disk `folder` is on (DUB-148).
+pub fn free_room(folder: &Path) -> io::Result<u64> {
+    fs4::available_space(folder)
+}
+
 /// Deletes the folders in `temp` of games that are over, left when the app crashed.
 pub fn remove_leftovers(temp: &Path) {
     let Ok(entries) = std::fs::read_dir(temp) else { return };

@@ -539,7 +539,7 @@ fn take_frames(codec: &TableCodec, from: u32, line: &str, file_id: u64, wav: &[u
 }
 
 fn take_frames_normalized(codec: &TableCodec, from: u32, line: &str, file_id: u64, wav: &[u8], normalize: bool) -> Vec<RelayFrame> {
-    let mut v = vec![deliver(codec, from, &GameMessage::Take { line: named(line), start_ms: 2100, file_id, tries: 1, normalize })];
+    let mut v = vec![deliver(codec, from, &GameMessage::Take { line: named(line), start_ms: 2100, file_id, tries: 1, normalize, game: None })];
     for c in letsdubit_protocol::chunk::split(file_id, wav.to_vec()) {
         v.push(RelayFrame::Deliver { from, payload: Payload::Chunk(c).encode() });
     }
@@ -871,10 +871,10 @@ fn takes_are_counted_for_the_stats_at_the_end() {
     s.start_recording();
     s.tried(named("3"));
     s.tried(named("3"));
-    s.frame(deliver(&codec, 1, &GameMessage::Take { line: named("1"), start_ms: 2100, file_id: 9, tries: 4, normalize: true }));
-    s.frame(deliver(&codec, 1, &GameMessage::Take { line: named("2"), start_ms: 5100, file_id: 10, tries: 1, normalize: true }));
+    s.frame(deliver(&codec, 1, &GameMessage::Take { line: named("1"), start_ms: 2100, file_id: 9, tries: 4, normalize: true, game: None }));
+    s.frame(deliver(&codec, 1, &GameMessage::Take { line: named("2"), start_ms: 5100, file_id: 10, tries: 1, normalize: true, game: None }));
     // Kept again after more takes: the newer count stands.
-    s.frame(deliver(&codec, 1, &GameMessage::Take { line: named("1"), start_ms: 2100, file_id: 11, tries: 6, normalize: true }));
+    s.frame(deliver(&codec, 1, &GameMessage::Take { line: named("1"), start_ms: 2100, file_id: 11, tries: 6, normalize: true, game: None }));
     assert_eq!(s.view().cast.iter().map(|c| c.takes).collect::<Vec<_>>(), vec![7, 2, 0]);
     let roles = last_roles(&codec, &s.tried(named("3")));
     assert_eq!(roles.iter().map(|r| r.takes).collect::<Vec<_>>(), vec![7, 3, 0]);

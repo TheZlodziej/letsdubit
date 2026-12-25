@@ -125,7 +125,7 @@ async function ready(seed?: (t: FakeTakes) => void) {
   takes.lines.p = SCRIPT.lines.map(({ id, startMs, endMs }) => ({ id, startMs, endMs }));
   seed?.(takes);
   const mic = new FakeMic("allowed");
-  render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} onDone={() => {}} onSettings={() => {}} />);
+  render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} onDone={() => {}} />);
   await waitFor(() => expect(items()).toHaveLength(3));
   return { projects, takes, mic };
 }

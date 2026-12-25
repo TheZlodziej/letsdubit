@@ -44,7 +44,7 @@ async function record(starts: number[]) {
   const takes = new FakeTakes();
   takes.lines.p = SCRIPT.lines.map(({ id, startMs, endMs }) => ({ id, startMs, endMs }));
   for (const at of starts) await takes.save("p", "a", at, { rate: 48_000, samples: new Float32Array(10) });
-  render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={() => {}} onSettings={() => {}} />);
+  render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={() => {}} />);
   await waitFor(() => expect((screen.getByRole("button", { name: /^(Record|Retake)/ }) as HTMLButtonElement).disabled).toBe(false));
   return takes;
 }
@@ -108,7 +108,7 @@ describe("The Takes menu", () => {
     await takes.save("p", "a", 200, { rate: 48_000, samples: new Float32Array(10) });
     const projects = new FakeProjects();
     projects.scripts.p = SCRIPT;
-    render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={() => {}} onSettings={() => {}} />);
+    render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={() => {}} />);
     await waitFor(() => expect(button()?.disabled).toBe(false));
     const offset = () => document.querySelector(".rec-slip output")!.textContent;
     fireEvent.click(screen.getByRole("button", { name: "Move take 0.1 seconds earlier" }));

@@ -49,6 +49,9 @@ function showLook(theme: Theme, colours: ThemeColours) {
   applyColours(document.documentElement, colours);
 }
 
+/** The views of a party and its game. */
+const GAME: Place[] = ["lobby", "server", "record", "dub", "result"];
+
 const inSession = (s: string | undefined) => s === "connecting" || s === "open" || s === "joined" || s === "reconnecting";
 
 /** Desktop app: first launch, then Home, hosting and joining. */
@@ -124,15 +127,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [editing, setEditing] = useState<Project | null>(null);
   // The project being dubbed alone (DUB-11).
   const [dubbing, setDubbing] = useState<Project | null>(null);
-  // A game no screen leads to any more is over: the party ended by itself, or the window was reloaded (DUB-145). It
-  // would keep the Projects folder from changing.
-  const partyOn = useRef<boolean | null>(null);
-  useEffect(() => {
-    if (!lobby) return;
-    const [was, on] = [partyOn.current, inSession(lobby.status)];
-    partyOn.current = on;
-    if (!dubbing && (was === null ? !(on && lobby.recording) : was && !on)) void platform.takes?.end?.().catch(() => {});
-  }, [lobby, dubbing, platform.takes]);
   // A project with takes from before asks to start over or carry on (Jakub, 17 Dec 03:51).
   const [leavingTo, setLeavingTo] = useState<Place | null>(null);
   // Closing the window asks first (DUB-114).
@@ -180,7 +174,11 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     let was: LobbyView | null = null;
     return platform.host?.subscribe((v) => {
       // Closing the lobby yourself isn't news.
-      if (!ending.current) hostNotes(was, v).forEach((n) => notify(inSession(v.status) ? { ...n, to: "lobby" } : n, at.current.place === "lobby"));
+      const game = gameOn.current;
+      // Alone, only this leads back to the game from another view.
+      const back: Place = was?.recording ? "record" : "result";
+      const goOn = game && !GAME.includes(at.current.place) ? { action: { label: backName(back, false), run: () => goRef.current(back) } } : {};
+      if (!ending.current) hostNotes(was, v, game).forEach((n) => notify(inSession(v.status) ? { ...n, to: "lobby" } : { ...n, ...goOn }, at.current.place === "lobby" && !game));
       was = v;
     });
   }, [platform.host, notify]);
@@ -232,6 +230,25 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     checked.current = true;
     platform.updates.check().then(setUpdate, () => {});
   }, [settled, platform.updates]);
+
+  // The app crashed while a party was open: the server still has it for a few minutes (DUB-148).
+  const [leftOpen, setLeftOpen] = useState<{ project: string | null } | null>(null);
+  const askedLeft = useRef(false);
+  useEffect(() => {
+    if (!settled || askedLeft.current) return;
+    askedLeft.current = true;
+    platform.host?.leftOpen?.().then(setLeftOpen, () => {});
+  }, [settled, platform.host]);
+  useEffect(() => { if (live || hostingNow) setLeftOpen(null); }, [live, hostingNow]);
+  const reopen = (project: string | null) => {
+    setLeftOpen(null);
+    setSolo(false);
+    // One on this computer ended with the app.
+    setHostMode("online");
+    setPartyProject(project);
+    setPlace("lobby");
+    platform.host!.reopen!().catch((e) => notify({ kind: "err", title: "Couldn’t open the party", text: String(e), key: "reopen" }));
+  };
 
   // A player goes to Progress when the host starts recording (Jakub, 17 Dec 17:13: "nothing happens for the browser guy";
   // 18 Dec 12:52: "should also start in it").
@@ -285,12 +302,31 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [gamesOver, setGamesOver] = useState(0);
   const { forget } = nav;
   useEffect(() => { if (gamesOver) forget(); }, [gamesOver, forget]);
+  const [starting, setStarting] = useState<(() => void) | null>(null);
   const [closing, setClosing] = useState<{ to: Hosting | null; who: string } | null>(null);
   const hosting = lobby && inSession(lobby.status) ? lobby : null;
   // Recording with players (DUB-12): the host's Progress page, and Record for the host's own characters.
   const partyRecording = !!hosting?.recording && inSession(hosting?.status);
   const playerRecording = playing && live && !!player.recording;
   const partyResult = (partyRecording || ended) && inSession(hosting?.status);
+  // A game no screen leads to any more is over: the window was reloaded, or the party ended by itself after its game
+  // (DUB-145). It would keep the Projects folder from changing. One that was still on goes on alone, with the takes so far
+  // (DUB-148).
+  const partyOn = useRef<boolean | null>(null);
+  const gameOn = useRef(false);
+  useEffect(() => {
+    if (!lobby) return;
+    const [was, on, game] = [partyOn.current, inSession(lobby.status), gameOn.current];
+    partyOn.current = on;
+    gameOn.current = partyResult;
+    const project = was && lobby.status === "closed" && game && known.current.get(partyProject ?? "");
+    if (project) {
+      setDubbing(project);
+      setPlace((p) => (p !== "lobby" && p !== "server" ? p : ended ? "result" : "record"));
+      setEnded(false);
+    }
+    else if (!dubbing && (was === null ? !(on && lobby.recording) : was && !on)) void platform.takes?.end?.().catch(() => {});
+  }, [lobby, dubbing, partyResult, partyProject, ended, platform.takes]);
   // Who closing the lobby disconnects, and a cancelled game sends back to it (DUB-62).
   const playersIn = andPeople((hosting?.players ?? []).filter((p) => p.connected).map((p) => p.name));
   // What closing the window loses (DUB-114): the drawn Close and the system's ask first, only while there is something.
@@ -368,11 +404,21 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
 
   // Every game starts clean: the last one's takes go (Jakub, 17 Dec 22:24). Rejoining a running round doesn't
   // come through here, so it keeps them.
-  const fresh = (id: string | null, then: () => void) => {
+  const fresh = async (id: string | null, then: () => void) => {
+    try {
+      if (id) await platform.takes?.start?.(id);
+    } catch (e) {
+      // The last game stays (DUB-148).
+      return notify({ kind: "err", title: "Couldn’t start recording", text: String(e instanceof Error ? e.message : e), key: "start" });
+    }
     exported.forget();
-    const t = platform.takes;
-    if (!id || !t?.start) return then();
-    t.start(id).then(then, then);
+    then();
+  };
+  // Asks first when that loses takes nobody exported (DUB-148).
+  const startFresh = (id: string | null, then: () => void) => {
+    const start = () => void fresh(id, then);
+    if (takesLost) setStarting(() => start);
+    else start();
   };
   // The game is over: its takes go, and Result with them (DUB-79).
   const endGame = () => {
@@ -384,8 +430,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // Recording ends for everyone, and Result has the game.
   const endRecording = async () => { setEnded(true); await platform.host?.endRecording?.(); };
   const endFromRecording = platform.exporter ? () => { void endRecording(); go("result", true); } : undefined;
-  const dubAlone = platform.takes && platform.mic ? (p: Project) => fresh(p.id, () => { setDubbing(p); setPlace("record"); }) : undefined;
-  const startRecording = platform.host?.startRecording ? () => fresh(partyProject, () => { void platform.host!.startRecording!(); setEnded(false); setDubbing(null); setPlace("record"); }) : undefined;
+  const dubAlone = platform.takes && platform.mic ? (p: Project) => startFresh(p.id, () => { setDubbing(p); setPlace("record"); }) : undefined;
+  const startRecording = platform.host?.startRecording ? () => startFresh(partyProject, () => { void platform.host!.startRecording!(); setEnded(false); setDubbing(null); setPlace("record"); }) : undefined;
   const recordOwn = async () => {
     const p = (await platform.projects?.list())?.find((x) => x.id === partyProject);
     if (p) { setDubbing(p); setPlace("dub"); }
@@ -393,9 +439,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // Finish goes back to Progress; Back from there then goes where it did before.
   const toProgress = () => (nav.previous === "record" ? nav.back() : setPlace("record"));
   const ownRecord = platform.projects && platform.takes && platform.mic && dubbing
-    ? <RecordScreen key={dubbing.id} party={partyRecording} host={partyRecording && endFromRecording ? { playersLeft: playersLinesLeft(hosting!, partyScript), end: endFromRecording } : undefined}
+    ? <RecordScreen key={dubbing.id} party={partyRecording} host={partyRecording && endFromRecording ? { playersLeft: playersLinesLeft(hosting!), end: endFromRecording } : undefined}
         project={dubbing} projects={partyRecording && hostsOwn ? hostsOwn : platform.projects} takes={platform.takes} mic={platform.mic} beep={platform.beep}
-        deviceId={mic.device} onMic={mic.choose} onDone={() => { if (partyRecording) toProgress(); else go(platform.exporter ? "result" : "lobby", true); }} onSettings={() => go("settings")} />
+        deviceId={mic.device} onMic={mic.choose} onDone={() => { if (partyRecording) toProgress(); else go(platform.exporter ? "result" : "lobby", true); }} />
     : null;
 
   let content;
@@ -434,7 +480,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     case "dub":
       content = playerRecording && platform.player && platform.mic
         ? <PartyRecord player={platform.player} roles={player.roles} kept={player.kept} takes={partyTakes} code={player.code} mic={platform.mic} beep={platform.beep} deviceId={mic.device} onMic={mic.choose}
-            onDone={toProgress} onSettings={() => go("settings")} />
+            onDone={toProgress} />
         : ownRecord;
       break;
     case "result": {
@@ -447,9 +493,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       const id = partyResult ? partyProject : dubbing?.id ?? null;
       content = id && platform.exporter
         ? <ExportScreen key={id} project={id} exporter={platform.exporter} game={exported} picker={platform.picker} sharing={partyResult && (hosting?.players.length ?? 0) > 0}
-            onLobby={() => toLobby()} endsGame={!partyRecording} cast={partyResult ? hosting?.played : undefined}
+            onLobby={() => toLobby()} endsGame={!partyRecording} cast={partyResult || lobby?.status === "closed" ? lobby?.played : undefined}
             projectOffered={!!hosting?.projectOffered} offerProject={partyResult && platform.host?.offerProject ? (on) => platform.host!.offerProject!(on) : undefined}
-            recording={partyRecording ? { left: linesLeft(hosting!, partyScript), end: endRecording } : undefined} />
+            recording={partyRecording ? { left: linesLeft(hosting!), end: endRecording } : undefined} />
         : null;
       break;
     }
@@ -534,7 +580,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     go("lobby", true);
   };
   // An update waits until nothing is going on: no party, no recording, nothing being edited (DUB-37).
-  const busy = live || inSession(lobby?.status) || place === "record" || place === "dub" || !!editing || unsaved || !!closing || !!leavingTo || !!leavingRecord || quitting;
+  const busy = live || inSession(lobby?.status) || place === "record" || place === "dub" || !!editing || unsaved || !!closing || !!leavingTo || !!leavingRecord || !!starting || quitting;
 
   // Every screen's title is in the middle of the top bar (Jakub, 22 Dec 20:24).
   const title = place === "record" && (playerRecording || partyRecording) ? "Progress"
@@ -566,7 +612,18 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
           {RECORD_ENDS[recordEnds].text}
         </ConfirmDialog>
       )}
-      {update && platform.updates && !busy && (
+      {starting && (
+        <ConfirmDialog kind="warn" title="Start recording?" yes="Start recording" no="Cancel" onNo={() => setStarting(null)} onYes={() => { setStarting(null); starting(); }}>
+          Your last game isn’t exported yet. Its takes are lost.
+        </ConfirmDialog>
+      )}
+      {leftOpen && !busy && (
+        <ConfirmDialog kind="ask" title="Open your party again?" yes="Open again" no="Close the lobby" onYes={() => reopen(leftOpen.project)} onCancel={() => setLeftOpen(null)}
+          onNo={() => { setLeftOpen(null); void platform.host?.closeLeft?.().catch(() => {}); }}>
+          The app closed while it was open.
+        </ConfirmDialog>
+      )}
+      {update && platform.updates && !busy && !leftOpen && (
         <UpdateDialog offer={update} updates={platform.updates} onClose={updateLater} />
       )}
       {leavingTo && (
@@ -686,7 +743,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
         ? <PlayerProgress view={view} onRecord={() => setScreen("dub")} />
         : recordNow
         ? <PartyRecord player={port} roles={view.roles} kept={view.kept} takes={takes} code={view.code} mic={platform.mic!} beep={platform.beep} deviceId={mic.device} onMic={mic.choose}
-            onDone={() => (nav.previous === "record" ? nav.back() : setScreen("record"))} onSettings={() => setScreen("lobby")} />
+            onDone={() => (nav.previous === "record" ? nav.back() : setScreen("record"))} />
         : joining
         ? <JoinScreen code={offered} name={view.name || (names?.load() ?? "")} view={view} mic={mic} local={platform.localServer} page={platform.page} last={platform.joinServer?.load()}
             onJoin={(code, name, server) => { names?.save(name); if (server && server !== platform.localServer) platform.joinServer?.save(server); void port?.join(code, name, server); }} />

@@ -37,7 +37,7 @@ async function setup(split: boolean) {
   if (split) projects.without = async (_id: string, character: string) => { asked.push(character); return `without://${character}`; };
   const takes = new FakeTakes();
   takes.lines.p = SCRIPT.lines.map(({ id, startMs, endMs }) => ({ id, startMs, endMs }));
-  render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={vi.fn()} onSettings={vi.fn()} />);
+  render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={vi.fn()} />);
   const list = screen.getByRole("navigation", { name: "Your lines" });
   await waitFor(() => expect(within(list).getAllByRole("button")).toHaveLength(2));
   fireEvent.click(within(list).getAllByRole("button")[1]!);

@@ -113,7 +113,8 @@ fn job(state: &AppState, id: &str, muted: Option<&[Id]>) -> Result<Job, String> 
     let takes = game.load_takes().map_err(|e| e.to_string())?;
     let host = state.profiles_name();
     let cast = state.party_cast.lock().unwrap().clone();
-    let party = in_party(state, id);
+    // A party the server gave up is over, but its game's cast isn't (DUB-148).
+    let party = plays(state.lobby.lock().unwrap().is_running() || !cast.is_empty(), state.party_project.lock().unwrap().as_deref(), id);
     let who = |ch: &Id| player_of(ch, party.then_some(&cast), &host);
     let speech = original::load(&store, id);
     let plan = plan(&script, &takes, &who, &speech, muted.unwrap_or(&project.muted));

@@ -98,7 +98,16 @@ enum MessageJson {
     /// DUB-123.
     KeptLines { lines: Vec<String> },
     #[serde(rename_all = "camelCase")]
-    Take { line: String, start_ms: u64, file_id: u64, tries: u32, normalize: bool },
+    Take {
+        line: String,
+        start_ms: u64,
+        file_id: u64,
+        tries: u32,
+        normalize: bool,
+        /// Not from an older player (DUB-148).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        game: Option<u32>,
+    },
     #[serde(rename_all = "camelCase")]
     Result { file_id: u64, pieces: u32, name: String, srt: String, vtt: String },
     ResultWithdrawn,
@@ -113,6 +122,9 @@ enum MessageJson {
     Game { number: u32 },
     #[serde(rename_all = "camelCase")]
     TakeIn { file_id: u64 },
+    /// DUB-148.
+    TakeLost { line: String },
+    HostDisk { full: bool },
     HaveResult,
     #[serde(rename_all = "camelCase")]
     ProjectFile { file_id: u64, pieces: u32 },
@@ -194,7 +206,7 @@ impl Codec for JsonCodec {
             }
             GameMessage::YourLines { lines } => MessageJson::YourLines { lines: lines.iter().map(Id::to_string).collect() },
             GameMessage::KeptLines { lines } => MessageJson::KeptLines { lines: lines.iter().map(Id::to_string).collect() },
-            GameMessage::Take { line, start_ms, file_id, tries, normalize } => MessageJson::Take { line: line.to_string(), start_ms: *start_ms, file_id: *file_id, tries: *tries, normalize: *normalize },
+            GameMessage::Take { line, start_ms, file_id, tries, normalize, game } => MessageJson::Take { line: line.to_string(), start_ms: *start_ms, file_id: *file_id, tries: *tries, normalize: *normalize, game: *game },
             GameMessage::Result { file_id, pieces, name, srt, vtt } => MessageJson::Result { file_id: *file_id, pieces: *pieces, name: name.clone(), srt: srt.clone(), vtt: vtt.clone() },
             GameMessage::ResultWithdrawn => MessageJson::ResultWithdrawn,
             GameMessage::Got => MessageJson::Got,
@@ -204,6 +216,8 @@ impl Codec for JsonCodec {
             GameMessage::TakesSent => MessageJson::TakesSent,
             GameMessage::Game { number } => MessageJson::Game { number: *number },
             GameMessage::TakeIn { file_id } => MessageJson::TakeIn { file_id: *file_id },
+            GameMessage::TakeLost { line } => MessageJson::TakeLost { line: line.to_string() },
+            GameMessage::HostDisk { full } => MessageJson::HostDisk { full: *full },
             GameMessage::HaveResult => MessageJson::HaveResult,
             GameMessage::ProjectFile { file_id, pieces } => MessageJson::ProjectFile { file_id: *file_id, pieces: *pieces },
         };
@@ -226,7 +240,7 @@ impl Codec for JsonCodec {
             MessageJson::Clip { line, character, lead_ms, voice, file_id } => GameMessage::Clip { line: line.info()?, character, lead_ms, voice, file_id },
             MessageJson::YourLines { lines } => GameMessage::YourLines { lines: lines.iter().map(|l| Id::parse(l)).collect::<Option<_>>()? },
             MessageJson::KeptLines { lines } => GameMessage::KeptLines { lines: lines.iter().map(|l| Id::parse(l)).collect::<Option<_>>()? },
-            MessageJson::Take { line, start_ms, file_id, tries, normalize } => GameMessage::Take { line: Id::parse(&line)?, start_ms, file_id, tries, normalize },
+            MessageJson::Take { line, start_ms, file_id, tries, normalize, game } => GameMessage::Take { line: Id::parse(&line)?, start_ms, file_id, tries, normalize, game },
             MessageJson::Result { file_id, pieces, name, srt, vtt } => GameMessage::Result { file_id, pieces, name, srt, vtt },
             MessageJson::ResultWithdrawn => GameMessage::ResultWithdrawn,
             MessageJson::Got => GameMessage::Got,
@@ -236,6 +250,8 @@ impl Codec for JsonCodec {
             MessageJson::TakesSent => GameMessage::TakesSent,
             MessageJson::Game { number } => GameMessage::Game { number },
             MessageJson::TakeIn { file_id } => GameMessage::TakeIn { file_id },
+            MessageJson::TakeLost { line } => GameMessage::TakeLost { line: Id::parse(&line)? },
+            MessageJson::HostDisk { full } => GameMessage::HostDisk { full },
             MessageJson::HaveResult => GameMessage::HaveResult,
             MessageJson::ProjectFile { file_id, pieces } => GameMessage::ProjectFile { file_id, pieces },
         })
@@ -410,7 +426,7 @@ mod tests {
     /// DUB-12: a take's announcement, and recording and kept in the lobby.
     #[test]
     fn a_take_and_progress_round_trip() {
-        let m = GameMessage::Take { line: Id::parse(LINE).unwrap(), start_ms: 2100, file_id: 4, tries: 3, normalize: false };
+        let m = GameMessage::Take { line: Id::parse(LINE).unwrap(), start_ms: 2100, file_id: 4, tries: 3, normalize: false, game: None };
         let bytes = JsonCodec.encode(&m);
         assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"take","line":"3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c","startMs":2100,"fileId":4,"tries":3,"normalize":false}"#);
         assert_eq!(JsonCodec.decode(&bytes), Some(m));
@@ -444,5 +460,17 @@ mod tests {
         let bytes = JsonCodec.encode(&state);
         assert!(String::from_utf8(bytes.clone()).unwrap().contains(r#""project":"Night bus - pilot scene""#));
         assert_eq!(JsonCodec.decode(&bytes), Some(state));
+    }
+
+    /// DUB-148: what older apps don't know is left out, or is a message of its own, which they skip.
+    #[test]
+    fn a_take_says_its_game_and_the_host_which_take_is_lost() {
+        let old = format!(r#"{{"type":"take","line":"{LINE}","startMs":1,"fileId":4,"tries":1,"normalize":true}}"#);
+        let take = |game| GameMessage::Take { line: Id::parse(LINE).unwrap(), start_ms: 1, file_id: 4, tries: 1, normalize: true, game };
+        assert_eq!(JsonCodec.decode(old.as_bytes()), Some(take(None)));
+        assert_eq!(String::from_utf8(JsonCodec.encode(&take(None))).unwrap(), old);
+        for m in [take(Some(7)), GameMessage::TakeLost { line: Id::parse(LINE).unwrap() }, GameMessage::HostDisk { full: true }] {
+            assert_eq!(JsonCodec.decode(&JsonCodec.encode(&m)), Some(m));
+        }
     }
 }

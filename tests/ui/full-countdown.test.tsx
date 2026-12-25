@@ -39,7 +39,7 @@ async function pressed(startMs: number, leadMs?: number) {
   const takes = new FakeTakes();
   takes.lines.p = [{ id: "a", startMs, endMs: startMs + 2_000 }];
   const mic = new FakeMic("allowed");
-  render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} onDone={() => {}} onSettings={() => {}}
+  render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} onDone={() => {}}
     clips={leadMs == null ? undefined : () => ({ url: "clip://a", leadMs })} />);
   const button = await screen.findByRole("button", { name: /^Record/ }) as HTMLButtonElement;
   await waitFor(() => expect(button.disabled).toBe(false));

@@ -40,7 +40,7 @@ describe("Going back to the default microphone (DUB-98)", () => {
     takes.lines.p = [{ id: "a", startMs: 1_200, endMs: 2_000 }];
     const mic = new FakeMic("allowed");
     const picked = vi.fn();
-    render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} deviceId="usb" onMic={picked} onDone={() => {}} onSettings={() => {}} />);
+    render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} deviceId="usb" onMic={picked} onDone={() => {}} />);
     await waitFor(() => expect(picker().textContent).toContain("USB headset microphone"));
     expect(optionsOf(picker)[0]).toBe("Default microphone");
     await choose(picker, "");

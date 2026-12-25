@@ -206,7 +206,7 @@ describe("Recording while the app isn't focused (DUB-92)", () => {
     const takes = new FakeTakes();
     takes.lines.p = [{ id: "a", startMs: 10_000, endMs: 12_000 }];
     const mic = new FakeMic("allowed");
-    render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} onDone={() => {}} onSettings={() => {}} />);
+    render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} onDone={() => {}} />);
     const button = await screen.findByRole("button", { name: /^Record/ });
     await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
     return { takes, mic, button };

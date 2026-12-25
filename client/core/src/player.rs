@@ -62,6 +62,10 @@ pub struct PlayerView {
     pub game: Option<u32>,
     /// Lines with a take the host doesn't have yet (DUB-123).
     pub unsent: Vec<Id>,
+    /// Lines whose last take the host couldn't save: it has to be kept again (DUB-148).
+    pub lost: Vec<Id>,
+    /// There is no room for takes on the host's computer (DUB-148).
+    pub host_disk_full: bool,
     /// The host started recording (DUB-12).
     pub recording: bool,
     /// The host cancelled the last game: back to the lobby, no Result (DUB-62).
@@ -163,6 +167,8 @@ pub struct PlayerSession<C: Codec + Clone> {
     game: Option<u32>,
     /// Kept takes of this game until the host has them, oldest first. They go one at a time.
     unsent: VecDeque<Unsent>,
+    lost: BTreeSet<Id>,
+    host_disk_full: bool,
     /// The file id the first of them is on its way under.
     sending: Option<u64>,
     /// The host is there and said which game it is, so takes can go.
@@ -208,6 +214,8 @@ impl<C: Codec + Clone> PlayerSession<C> {
             next_file: 1,
             game: None,
             unsent: VecDeque::new(),
+            lost: BTreeSet::new(),
+            host_disk_full: false,
             sending: None,
             host_ready: false,
             last_takes: false,
@@ -261,6 +269,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
     /// Sends a kept take to the host (DUB-12), now or once both are connected, until the host has it (DUB-121).
     /// `normalize`: Normalize loudness (DUB-64).
     pub fn send_take(&mut self, line: Id, start_ms: u64, wav: Vec<u8>, tries: u32, normalize: bool) -> Vec<Effect> {
+        self.lost.remove(&line);
         let take = Unsent { line, start_ms, wav, tries, normalize };
         match self.status {
             // An older host never says a take is in, so it's sent once.
@@ -284,7 +293,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
     fn take_to_host(&mut self, t: &Unsent) -> (u64, Vec<Effect>) {
         let file_id = self.next_file;
         self.next_file += 1;
-        let mut fx = vec![self.say(&GameMessage::Take { line: t.line, start_ms: t.start_ms, file_id, tries: t.tries, normalize: t.normalize })];
+        let mut fx = vec![self.say(&GameMessage::Take { line: t.line, start_ms: t.start_ms, file_id, tries: t.tries, normalize: t.normalize, game: self.game })];
         fx.extend(letsdubit_protocol::chunk::split(file_id, t.wav.clone()).into_iter().map(|c| Effect::Send(ClientFrame::Send { to: Route::Host, payload: Payload::Chunk(c).encode() })));
         (file_id, fx)
     }
@@ -311,6 +320,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
 
     fn forget_takes(&mut self) {
         self.unsent.clear();
+        self.lost.clear();
         self.sending = None;
         self.last_takes = false;
     }
@@ -428,6 +438,8 @@ impl<C: Codec + Clone> PlayerSession<C> {
             kept: self.kept.clone(),
             game: self.game,
             unsent: self.unsent.iter().map(|t| t.line).collect::<BTreeSet<_>>().into_iter().collect(),
+            lost: self.lost.iter().copied().collect(),
+            host_disk_full: self.host_disk_full,
             recording: self.recording,
             cancelled: self.cancelled,
             host_in_lobby: self.host_in_lobby,
@@ -542,6 +554,8 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                 self.status = PlayerStatus::Joined;
                 self.me = Some(peer);
                 self.attempt = 0;
+                // The host says so again if it still is.
+                self.host_disk_full = false;
                 self.wait_for_host();
                 self.status_after_join()
             }
@@ -576,6 +590,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
             }
             (PlayerStatus::Joined, RelayFrame::HostBack) => {
                 self.host_away = false;
+                self.host_disk_full = false;
                 self.wait_for_host();
                 self.status_after_join()
             }
@@ -623,6 +638,12 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             self.sending = None;
                             return self.next_take();
                         }
+                        // Not when a newer take of the line is on its way.
+                        Some(GameMessage::TakeLost { line }) if !self.unsent.iter().any(|t| t.line == line) => {
+                            self.kept.retain(|l| *l != line);
+                            self.lost.insert(line);
+                        }
+                        Some(GameMessage::HostDisk { full }) => self.host_disk_full = full,
                         Some(GameMessage::Clip { line, character, lead_ms, voice, file_id }) => {
                             self.incoming.insert(file_id, Incoming::Clip { line, character, lead_ms, voice, pieces: None });
                         }

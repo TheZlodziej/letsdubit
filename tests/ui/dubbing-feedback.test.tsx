@@ -63,7 +63,7 @@ async function record(seed?: (t: FakeTakes) => void) {
   projects.scripts.p = structuredClone(SCRIPT);
   projects.loud = new Uint8Array(1500).fill(100);
   const mic = new FakeMic("allowed");
-  render(<RecordScreen project={PILOT} projects={projects} takes={takesFor(seed)} mic={mic} onDone={() => {}} onSettings={() => {}} />);
+  render(<RecordScreen project={PILOT} projects={projects} takes={takesFor(seed)} mic={mic} onDone={() => {}} />);
   await waitFor(() => expect(items()).toHaveLength(3));
   return { mic };
 }

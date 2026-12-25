@@ -48,6 +48,19 @@ pub struct LobbyView {
     pub project_offered: bool,
     /// Who played each character in the game that is recorded, or was last: also who left since (DUB-127).
     pub played: Vec<(Id, Role)>,
+    /// There was no room for the last take on this computer (DUB-148).
+    pub disk_full: bool,
+}
+
+/// What another run of the app needs to go on with a party: a crash leaves it open on the server for a few minutes
+/// (DUB-148).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenParty {
+    pub relay_url: String,
+    pub code: String,
+    pub host_token: String,
+    pub host_name: String,
+    pub recording: bool,
 }
 
 /// A character in a game: who played it, and with which lines (DUB-127).
@@ -68,6 +81,9 @@ pub struct Cast {
     pub kept: u32,
     /// Takes recorded for this character's lines (DUB-36).
     pub takes: u32,
+    /// In a game: lines of it that would keep the original voice if it ended now. None for a character that keeps it
+    /// anyway (DUB-148).
+    pub missing: u32,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -114,6 +130,10 @@ pub struct HostSession<C: Codec> {
     in_lobby: bool,
     /// Lines with a kept take.
     kept: BTreeSet<Id>,
+    /// The characters dubbed in this game, also those whose player left since (DUB-148).
+    dubbed: BTreeSet<Id>,
+    /// There was no room for the last take (DUB-148).
+    disk_full: bool,
     take_sink: Option<Box<dyn TakeSink + Send>>,
     /// Takes on their way, by sender and file id: the line, its start, the pieces.
     takes_in: BTreeMap<(u32, u64), (Id, u64, bool, Option<Assembler>)>,
@@ -137,7 +157,8 @@ pub struct HostSession<C: Codec> {
     takers: BTreeMap<Id, String>,
     /// The last game's cast, as it was when recording ended (DUB-127).
     played: Vec<Played>,
-    /// How many times each player has joined, by name.
+    /// The round each player's clips are made in, by name. A new one is one more than any before, so a name that comes
+    /// back never gets a round whose clips were made and dropped (DUB-148).
     rounds: BTreeMap<String, u32>,
     /// The project file players may save, with its name, once the host allows it (DUB-55).
     project_file: Option<(Arc<File>, String)>,
@@ -152,12 +173,17 @@ enum Waiting {
     Piece(Arc<File>, u32),
 }
 
+/// Whether a write failed because the disk is full, or the user's share of it is.
+pub fn no_room(e: &std::io::Error) -> bool {
+    matches!(e.kind(), std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded)
+}
+
 /// Pieces on their way to one player at most: 8 MB, well under the relay's 64-frame queue.
 const WINDOW: u32 = 32;
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, game: 0, cancelled: false, in_lobby: true, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), finishing: BTreeSet::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), takers: BTreeMap::new(), played: Vec::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new() }
+        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, game: 0, cancelled: false, in_lobby: true, kept: BTreeSet::new(), dubbed: BTreeSet::new(), disk_full: false, take_sink: None, takes_in: BTreeMap::new(), finishing: BTreeSet::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), takers: BTreeMap::new(), played: Vec::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new() }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -195,12 +221,13 @@ impl<C: Codec> HostSession<C> {
             code: self.lobby.as_ref().map(|(c, _)| display_code(c)),
             join_link: self.lobby.as_ref().and_then(|(c, _)| join_link(&self.relay_url, &self.web_url, c)),
             players: self.players.clone(),
-            cast: self.cast.iter().map(|c| Cast { clips: self.count(c), kept: self.kept_of(&c.character.id), takes: self.takes_of(&c.character.id), ..c.clone() }).collect(),
+            cast: self.cast.iter().map(|c| Cast { clips: self.count(c), kept: self.kept_of(&c.character.id), takes: self.takes_of(&c.character.id), missing: self.missing_of(&c.character.id), ..c.clone() }).collect(),
             recording: self.recording,
             name: self.host_name.clone(),
             rename_error: self.rename_error,
             project_offered: self.project_file.is_some(),
             played: self.played(),
+            disk_full: self.disk_full,
         }
     }
 
@@ -252,6 +279,15 @@ impl<C: Codec> HostSession<C> {
         self.lines.iter().filter(|l| l.character == *character && self.kept.contains(&l.id)).count() as u32
     }
 
+    /// The takes that will be used count, whoever made them, also one still coming in (DUB-148).
+    fn missing_of(&self, character: &Id) -> u32 {
+        if !self.recording || !self.dubbed.contains(character) {
+            return 0;
+        }
+        let coming = |line: &Id| self.takes_in.values().any(|t| t.0 == *line);
+        self.lines.iter().filter(|l| l.character == *character && !self.kept.contains(&l.id) && !coming(&l.id)).count() as u32
+    }
+
     /// Recording starts for everyone (DUB-12).
     /// A new game forgets the last one's video (Jakub, 17 Dec 21:26).
     /// Not while a connected player is still in the last one (DUB-49).
@@ -271,8 +307,30 @@ impl<C: Codec> HostSession<C> {
         self.tries.clear();
         self.takers.clear();
         self.played.clear();
+        self.dubbed = self.cast.iter().filter(|c| c.part != Part::Original).map(|c| c.character.id).collect();
+        fx.extend(self.disk(false));
         fx.extend(self.share());
         fx
+    }
+
+    /// Whether there was room for the last take. The players hear when that changes (DUB-148).
+    pub fn disk(&mut self, full: bool) -> Vec<Effect> {
+        if std::mem::replace(&mut self.disk_full, full) == full || self.status != Status::Open {
+            return vec![];
+        }
+        vec![self.disk_to(Route::AllPlayers)]
+    }
+
+    fn disk_to(&self, to: Route) -> Effect {
+        self.tell(to, &GameMessage::HostDisk { full: self.disk_full })
+    }
+
+    /// The host started another game or left the last one: who played in a party that is over doesn't matter any more
+    /// (DUB-148).
+    pub fn forget_game(&mut self) {
+        if self.status == Status::Closed {
+            self.played.clear();
+        }
     }
 
     /// The host went back to the lobby, or left it for a game: the players are told (DUB-138).
@@ -413,15 +471,21 @@ impl<C: Codec> HostSession<C> {
         if !plays {
             return vec![];
         }
-        match &self.take_sink {
-            Some(sink) if sink.take(&line, start_ms, wav, normalize).is_ok() => {
+        let Some(sink) = &self.take_sink else { return vec![] };
+        match sink.take(&line, start_ms, wav, normalize) {
+            Ok(()) => {
                 self.kept.insert(line);
                 self.takers.insert(line, name);
-                let mut fx = self.share();
+                let mut fx = self.disk(false);
+                fx.extend(self.share());
                 fx.extend(self.played_to(Route::AllPlayers));
                 fx
             }
-            _ => vec![],
+            Err(e) => {
+                let mut fx = vec![self.tell(Route::Peer(from), &GameMessage::TakeLost { line })];
+                fx.extend(self.disk(no_room(&e)));
+                fx
+            }
         }
     }
 
@@ -663,10 +727,15 @@ impl<C: Codec> HostSession<C> {
         let Some(name) = self.players.iter().find(|p| p.peer == peer).map(|p| p.name.clone()) else { return vec![] };
         self.forget_sends(peer);
         self.sent.remove(&name);
-        *self.rounds.entry(name).or_default() += 1;
+        self.new_round(name);
         let mut fx = self.result_to(peer);
         fx.extend(self.offer_to(peer));
         fx
+    }
+
+    fn new_round(&mut self, player: String) {
+        let next = self.rounds.values().max().map_or(1, |r| r + 1);
+        self.rounds.insert(player, next);
     }
 
     /// The people there now, after the host was away. Who left meanwhile leaves their characters the original voice, and
@@ -703,7 +772,7 @@ impl<C: Codec> HostSession<C> {
         if let Some(s) = self.sent.get_mut(player) {
             s.retain(|l| !lines.contains(l));
         }
-        *self.rounds.entry(player.to_string()).or_default() += 1;
+        self.new_round(player.to_string());
         if let Some(q) = self.players.iter().find(|p| p.name == player).and_then(|p| self.outgoing.get_mut(&p.peer)) {
             q.retain(|(id, ..)| !self.clip_files.get(id).is_some_and(|l| lines.contains(l)));
         }
@@ -742,7 +811,7 @@ impl<C: Codec> HostSession<C> {
         let renamed: Vec<Id> = self.lines.iter().filter(renamed).map(|l| l.id).collect();
         self.send_again(&renamed);
         let part = |id: &Id| self.cast.iter().find(|c| c.character.id == *id).map_or(Part::Original, |c| c.part.clone());
-        self.cast = characters.into_iter().map(|character| Cast { part: part(&character.id), character, clips: ClipCount::default(), kept: 0, takes: 0 }).collect();
+        self.cast = characters.into_iter().map(|character| Cast { part: part(&character.id), character, clips: ClipCount::default(), kept: 0, takes: 0, missing: 0 }).collect();
         let mut fx = self.share();
         if self.status == Status::Open {
             fx.extend(self.lines_to_all());
@@ -756,6 +825,11 @@ impl<C: Codec> HostSession<C> {
             Some(c) => {
                 let was = std::mem::replace(&mut c.part, part.clone());
                 let id = c.character.id;
+                if part == Part::Original {
+                    self.dubbed.remove(&id);
+                } else {
+                    self.dubbed.insert(id);
+                }
                 let lines: Vec<Id> = self.lines.iter().filter(|l| l.character == id).map(|l| l.id).collect();
                 self.failed.retain(|f| !lines.contains(f));
                 if let Part::Player(name) = was
@@ -805,6 +879,39 @@ impl<C: Codec> HostSession<C> {
         self.attempt = 0;
     }
 
+    /// The server gave the party up. A game goes on with the host alone: its takes, and who made them, stay (DUB-148).
+    fn closed(&mut self) -> Vec<Effect> {
+        let played = if self.recording { self.playing() } else { std::mem::take(&mut self.played) };
+        self.recording = false;
+        self.takes_in.clear();
+        self.reset(Status::Closed);
+        self.played = played;
+        vec![Effect::Disconnect]
+    }
+
+    /// The party another run of the app could go on with.
+    pub fn open_party(&self) -> Option<OpenParty> {
+        let (code, host_token) = self.lobby.clone()?;
+        Some(OpenParty { relay_url: self.relay_url.clone(), code, host_token, host_name: self.host_name.clone(), recording: self.recording })
+    }
+
+    /// Goes on with a party the last run of the app left open (DUB-148). Its game's takes went with that run, so the
+    /// players are back in the lobby.
+    pub fn reopen(&mut self, party: OpenParty) -> Vec<Effect> {
+        if matches!(self.status, Status::Connecting | Status::Open | Status::Reconnecting) {
+            return vec![];
+        }
+        self.reset(Status::Reconnecting);
+        self.relay_url = party.relay_url;
+        self.host_name = party.host_name;
+        self.lobby = Some((party.code, party.host_token));
+        self.recording = false;
+        self.cancelled = party.recording;
+        // The last run counted its files from 1: a player who still has one of them mustn't take a new one for it.
+        self.next_file = (u64::from(self.game) << 20) + 1;
+        vec![Effect::Connect(self.relay_url.clone())]
+    }
+
     /// Host a party (also Try again and Host a new party).
     pub fn host(&mut self) -> Vec<Effect> {
         match self.status {
@@ -838,9 +945,10 @@ impl<C: Codec> HostSession<C> {
         for c in self.cast.iter_mut().filter(|c| c.part == Part::Player(old.clone())) {
             c.part = Part::Player(name.clone());
         }
-        if let Some(sent) = self.sent.remove(&old) {
-            self.sent.insert(name.clone(), sent);
-        }
+        let sent = self.sent.remove(&old).unwrap_or_default();
+        self.sent.insert(name.clone(), sent);
+        // A clip being made for the old name isn't sent any more: it is made for the new one (DUB-148).
+        self.new_round(name.clone());
         self.taker_renamed(&old, &name);
         self.broadcast()
     }
@@ -859,7 +967,9 @@ impl<C: Codec> HostSession<C> {
             Err(_) => return vec![],
         };
         match self.codec.decode(&bytes) {
-            Some(GameMessage::Take { line, start_ms, file_id, tries, normalize }) => {
+            // Sent before the player heard of the next game (DUB-148).
+            Some(GameMessage::Take { game: Some(g), .. }) if g != self.game => vec![],
+            Some(GameMessage::Take { line, start_ms, file_id, tries, normalize, .. }) => {
                 // The player counts every take of the line; the newest count stands (DUB-36).
                 self.tries.insert(line, tries);
                 self.takes_in.insert((from, file_id), (line, start_ms, normalize, None));
@@ -924,6 +1034,7 @@ impl<C: Codec> Session for HostSession<C> {
                 let mut fx = vec![self.game_to(Route::AllPlayers)];
                 fx.extend(self.broadcast());
                 fx.extend(self.lines_to_all());
+                fx.extend(self.disk_full.then(|| self.disk_to(Route::AllPlayers)));
                 fx.extend(self.played_to(Route::AllPlayers));
                 fx.extend(self.players.iter().filter(|p| p.connected).filter_map(|p| self.kept_to(p)));
                 for peer in self.connected_peers() {
@@ -941,6 +1052,7 @@ impl<C: Codec> Session for HostSession<C> {
                     fx.extend(self.lines_to(p));
                     fx.extend(self.kept_to(p));
                 }
+                fx.extend(self.disk_full.then(|| self.disk_to(Route::Peer(peer))));
                 fx.extend(self.played_to(Route::Peer(peer)));
                 fx.extend(self.start_over(peer));
                 fx
@@ -988,8 +1100,7 @@ impl<C: Codec> Session for HostSession<C> {
                 vec![Effect::Disconnect]
             }
             RelayFrame::LobbyClosed | RelayFrame::Error(ErrorCode::NoSuchLobby | ErrorCode::BadToken) => {
-                self.reset(Status::Closed);
-                vec![Effect::Disconnect]
+                self.closed()
             }
             _ => vec![],
         }
