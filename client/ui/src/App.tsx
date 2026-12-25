@@ -29,7 +29,7 @@ import { useBackNav } from "./components/useBackNav";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { andPeople } from "./components/peopleList";
-import { Empty } from "./components/Empty";
+import { Catch, Stopped } from "./components/Stopped";
 import { createNotes, type Notes } from "./features/notifications/notes";
 import { Bell, PopUps } from "./features/notifications/Notifications";
 import { NotifyProvider, type Notify } from "./features/notifications/NotifyContext";
@@ -124,6 +124,15 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [editing, setEditing] = useState<Project | null>(null);
   // The project being dubbed alone (DUB-11).
   const [dubbing, setDubbing] = useState<Project | null>(null);
+  // A game no screen leads to any more is over: the party ended by itself, or the window was reloaded (DUB-145). It
+  // would keep the Projects folder from changing.
+  const partyOn = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!lobby) return;
+    const [was, on] = [partyOn.current, inSession(lobby.status)];
+    partyOn.current = on;
+    if (!dubbing && (was === null ? !(on && lobby.recording) : was && !on)) void platform.takes?.end?.().catch(() => {});
+  }, [lobby, dubbing, platform.takes]);
   // A project with takes from before asks to start over or carry on (Jakub, 17 Dec 03:51).
   const [leavingTo, setLeavingTo] = useState<Place | null>(null);
   // Closing the window asks first (DUB-114).
@@ -307,7 +316,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const quitDialog = !quitting || !losing ? null : lost
     ? <ConfirmDialog kind="warn" title="Close the app?" yes="Close the app" no="Cancel" {...quit}>{lost}{unsavedHere && " Your unsaved changes will be lost."}</ConfirmDialog>
     : <LeaveDialog onStay={quit.onNo} onLeave={quit.onYes} />;
-  if (loadError) return <div className="app" data-system-buttons={!!platform.window?.system || undefined}><div className="column"><TitleBar window={platform.window} brand /><div role="alert"><Empty icon="error">Your settings can’t be read. {loadError}</Empty></div></div></div>;
+  if (loadError) return <Stopped window={platform.window}>Your settings can’t be read. {loadError}</Stopped>;
   if (profile === undefined) return null;
   if (profile === null || setup) {
     const showTheme = (t: Theme) => showLook(t, profile?.colours ?? { light: {}, dark: {} });
@@ -696,7 +705,9 @@ export function App({ platform }: { platform: Platform }) {
     addEventListener("contextmenu", block);
     return () => removeEventListener("contextmenu", block);
   }, []);
-  if (profile) return <DesktopApp platform={{ ...platform, profile }} />;
-  if (platform.player) return <BrowserApp platform={platform} />;
-  return <StartScreen />;
+  return (
+    <Catch window={platform.window}>
+      {profile ? <DesktopApp platform={{ ...platform, profile }} /> : platform.player ? <BrowserApp platform={platform} /> : <StartScreen />}
+    </Catch>
+  );
 }

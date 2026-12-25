@@ -7,7 +7,7 @@ import { Icon } from "../../components/Icon";
 import { StatusBar, errors, message } from "../../components/StatusBar";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import { checkName, nameMessage } from "../profile/rules";
-import { StorageFields, ThemeField } from "../settings/fields";
+import { StorageFields, ThemeField, useFolderChange, type LaterChanges } from "../settings/fields";
 import { MicField } from "../player/MicPanel";
 import { SpeechModel } from "../speech/SpeechModel";
 import { useAudioShown, type Mic } from "../player";
@@ -38,10 +38,12 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, onM
   const [status, setStatus, statusBad] = useNote();
   const [modelErr, setModelErr] = useState("");
   const [saving, setSaving] = useState(false);
+  const [folders, setFolders] = useState<LaterChanges>(() => new Map());
   const nameErr = checkName(name);
 
   const pick = (t: Theme) => { setTheme(t); onTheme(t); };
   const note = (text: string, problem?: boolean) => setStatus(text, problem ? PROBLEM_MS : undefined);
+  const { run, dialog } = useFolderChange(note);
 
   // Same groups, same order and same conditions as Settings (a test checks).
   const steps: Step[] = [
@@ -58,7 +60,7 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, onM
     },
     ...(mic ? [{ title: "Audio", body: <MicField mic={mic} /> }] : []),
     { title: "Appearance", body: <ThemeField theme={theme} onTheme={pick} colours={profile?.colours} /> },
-    ...(projects ? [{ title: "Storage", body: <StorageFields projects={projects} videos={videos} picker={picker} clipboard={clipboard} note={note} /> }] : []),
+    ...(projects ? [{ title: "Storage", body: <StorageFields projects={projects} videos={videos} picker={picker} clipboard={clipboard} note={note} later={{ changes: folders, onChanges: setFolders }} /> }] : []),
     ...(speech ? [{ title: "Models", body: <SpeechModel speech={speech} list explain onError={setModelErr} /> }] : []),
   ];
   const last = at === steps.length - 1;
@@ -69,6 +71,11 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, onM
     if (nameErr || saving) return;
     setSaving(true);
     try {
+      // One that can't change stays picked, to try again or pick another.
+      for (const [words, { store, change }] of folders) {
+        if (await run(store, words, change) === null) return setSaving(false);
+        setFolders((f) => new Map([...f].filter(([w]) => w !== words)));
+      }
       await save({ name: name.trim(), relayUrl: profile?.relayUrl ?? "", webUrl: profile?.webUrl ?? "", theme, colours: profile?.colours ?? { light: {}, dark: {} } });
       onDone();
     } catch (err) {
@@ -114,6 +121,7 @@ export function SetupWizard({ profile, save, onDone, onCancel, onTheme, mic, onM
                 : <button type="submit" className="btn pri" disabled={!!nameErr}>Next</button>}
             </StatusBar>
           </form>
+          {dialog}
         </div>
       </div>
     </div>

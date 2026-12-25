@@ -159,8 +159,12 @@ describe("Setup wizard (DUB-21)", () => {
     await screen.findByText(was);
     fireEvent.click(btn("Change Library folder"));
     expect(await screen.findByText("E:\\Dubs")).toBeTruthy();
-    expect(screen.getByText("Library folder changed")).toBeTruthy();
     expect(d.picker.folderAsks).toEqual([{ title: "Library folder", start: was }]);
+    // Nothing is changed before Finish (DUB-145).
+    expect(videos.where).toBe(was);
+    fireEvent.click(btn("Next"));
+    fireEvent.click(await screen.findByRole("button", { name: "Finish" }));
+    await screen.findByRole("heading", { name: "Projects" });
     expect(videos.where).toBe("E:\\Dubs");
     expect(d.projects.where).toBe(projects);
   });

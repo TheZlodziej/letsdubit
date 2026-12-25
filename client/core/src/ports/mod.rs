@@ -102,6 +102,11 @@ pub trait ProjectStore {
         Ok(self.list()?.into_iter().find(|p| p.id == id))
     }
     fn save(&self, project: &Project) -> io::Result<()>;
+    /// The projects whose own file is damaged, so `list` leaves them out: what is still known of each, with no name
+    /// when that is lost (DUB-145).
+    fn damaged(&self) -> io::Result<Vec<Project>> {
+        Ok(vec![])
+    }
     /// Deletes the project and every file in its folder.
     fn remove(&self, id: &str) -> io::Result<()>;
     /// Copies the picked video into the project's folder; returns where it went. Asks `go_on` as it copies: on false

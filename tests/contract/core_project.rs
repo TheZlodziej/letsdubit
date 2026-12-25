@@ -6,7 +6,7 @@ use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::ports::{Clock, LinkInfo, Media, Progress, ProjectStore, Random, VideoSource};
 use letsdubit_core::clip::Clip;
-use letsdubit_core::project::{check_project_name, finish_import, recut, start_import_part, RecutError, rename_project, ProjectNameError, RenameError, list_projects, name_from_file, preview_video, download_link, needs_download, start_link_import, Link, remove_project, retry_import, start_import, ImportError, Project, ProjectState, RetryError};
+use letsdubit_core::project::{check_project_name, finish_import, recut, start_import_part, RecutError, rename_project, ProjectNameError, RenameError, list_projects, mend_projects, name_from_file, preview_video, download_link, needs_download, start_link_import, Link, remove_project, retry_import, start_import, ImportError, Project, ProjectState, RetryError};
 use letsdubit_core::script::{save_script, Character, Line, SaveScriptError, Script, ScriptError};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -19,6 +19,7 @@ struct Disk {
     files: RefCell<Vec<PathBuf>>,
     scripts: RefCell<BTreeMap<String, Script>>,
     swapped: RefCell<Vec<String>>,
+    damaged: Vec<Project>,
 }
 
 impl ProjectStore for Disk {
@@ -28,6 +29,9 @@ impl ProjectStore for Disk {
     fn save(&self, p: &Project) -> io::Result<()> {
         self.projects.borrow_mut().insert(p.id.clone(), p.clone());
         Ok(())
+    }
+    fn damaged(&self) -> io::Result<Vec<Project>> {
+        Ok(self.damaged.clone())
     }
     fn remove(&self, id: &str) -> io::Result<()> {
         self.projects.borrow_mut().remove(id);
@@ -429,4 +433,31 @@ fn stopping_a_cut_changes_nothing() {
     assert!(matches!(e, RecutError::Io(e) if e.kind() == io::ErrorKind::Interrupted));
     assert_eq!(disk.list().unwrap(), vec![p]);
     assert!(disk.swapped.borrow().is_empty());
+}
+
+/// DUB-145: a project whose own file is damaged is back in Projects, with what its videos say.
+#[test]
+fn a_damaged_project_is_put_back_from_its_videos() {
+    /// The copy of the video is a minute long, the playback copy 20 s; one of them can't be played.
+    struct Lengths;
+    impl Media for Lengths {
+        fn available(&self) -> bool { true }
+        fn length_ms(&self, v: &Path) -> Option<u64> {
+            if v.starts_with("half") && v.ends_with("proxy.mp4") { return None }
+            Some(if v.ends_with("proxy.mp4") && !v.starts_with("whole") { 20_000 } else { 60_000 })
+        }
+        fn make_proxy(&self, _: &Path, _: &Path, _: &[(u64, u64)], _: Progress) -> io::Result<()> { unreachable!() }
+        fn picture(&self, _: &Path, _: u64, _: &Path) -> io::Result<()> { unreachable!() }
+        fn waveform(&self, _: &Path, _: u32, _: &Path) -> io::Result<()> { unreachable!() }
+        fn speech(&self, _: &Path, _: &Path) -> io::Result<()> { unreachable!() }
+    }
+    let left = |id: &str, name: &str, clip: Option<Clip>| Project { id: id.into(), name: name.into(), source: PathBuf::new(), video: Path::new(id).join("original.mkv"), length_ms: None, edited_ms: 7, state: ProjectState::Ready, link: None, clip, origin: None, muted: vec![], find: None };
+    let known = Clip { source_ms: 60_000, parts: vec![(5_000, 25_000)] };
+    let disk = Disk { damaged: vec![left("whole", "", None), left("cut", "Pilot", None), left("known", "Pilot", Some(known.clone())), left("half", "Pilot", None)], ..Disk::default() };
+    mend_projects(&disk, &Lengths).unwrap();
+    let is = |id: &str| disk.projects.borrow().get(id).map(|p| (p.name.clone(), p.state, p.length_ms, p.clip.clone())).unwrap();
+    assert_eq!(is("whole"), ("Recovered project".into(), ProjectState::Ready, Some(60_000), None));
+    assert_eq!(is("cut"), ("Pilot".into(), ProjectState::Ready, Some(20_000), Some(Clip { source_ms: 60_000, parts: vec![(0, 20_000)] })), "which parts is lost, that it's cut isn't");
+    assert_eq!(is("known"), ("Pilot".into(), ProjectState::Ready, Some(20_000), Some(known)));
+    assert_eq!(is("half"), ("Pilot".into(), ProjectState::Unfinished, None, None), "Try again makes it");
 }

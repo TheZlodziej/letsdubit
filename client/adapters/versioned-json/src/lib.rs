@@ -7,7 +7,7 @@
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::Value;
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
 
 /// Turns a file of one version into the next one.
@@ -62,14 +62,36 @@ impl Versions {
     }
 }
 
-/// Writes the file beside its place and renames it there, so a crash never leaves half of one. Makes its folder.
+/// What is still whole of a list in a damaged file: each object in it that reads as a `T` (DUB-145).
+pub fn whole_items<T: DeserializeOwned>(damaged: &[u8]) -> Vec<T> {
+    let starts = damaged.iter().enumerate().filter(|(_, b)| **b == b'{').map(|(i, _)| i);
+    starts.filter_map(|i| first(&damaged[i..])).collect()
+}
+
+/// The first `"name": value` still whole in a damaged file (DUB-145).
+pub fn whole_field<T: DeserializeOwned>(damaged: &[u8], name: &str) -> Option<T> {
+    let key = format!("\"{name}\"");
+    let at = damaged.windows(key.len()).position(|w| w == key.as_bytes())? + key.len();
+    first(damaged[at..].trim_ascii_start().strip_prefix(b":")?)
+}
+
+/// The value `json` starts with, whatever comes after it.
+fn first<T: DeserializeOwned>(json: &[u8]) -> Option<T> {
+    serde_json::Deserializer::from_slice(json).into_iter().next()?.ok()
+}
+
+/// Writes the file beside its place, waits until it's on the disk and renames it there, so neither a crash nor a power
+/// cut leaves half of one. Makes its folder.
 pub fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)?;
     }
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
-    std::fs::write(&tmp, bytes)?;
+    let mut file = std::fs::File::create(&tmp)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
     std::fs::rename(tmp, path)
 }
 
@@ -122,6 +144,16 @@ mod tests {
         assert_eq!(kind(r#"{"version":4,"full_name":"Rex","legs":4}"#), io::ErrorKind::Unsupported);
         assert_eq!(kind("{ nope"), io::ErrorKind::InvalidData);
         assert_eq!(kind(r#"{"version":3}"#), io::ErrorKind::InvalidData);
+    }
+
+    /// DUB-145.
+    #[test]
+    fn what_is_still_whole_is_read_from_a_damaged_file() {
+        let cut = br#"{"version":3,"pets":[{"full_name":"Rex","legs":4},{"full_name":"Tom","legs":3},{"full_name":"Mi"#;
+        assert_eq!(whole_items::<Pet>(cut), [rex(), Pet { full_name: "Tom".into(), legs: 3 }]);
+        assert_eq!(whole_field::<String>(cut, "full_name").as_deref(), Some("Rex"));
+        assert_eq!(whole_field::<Vec<Pet>>(cut, "pets"), None, "the list is cut off");
+        assert!(whole_items::<Pet>(&[0; 64]).is_empty() && whole_field::<String>(b"", "full_name").is_none());
     }
 
     #[test]

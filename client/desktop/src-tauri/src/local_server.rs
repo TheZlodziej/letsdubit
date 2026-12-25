@@ -3,11 +3,12 @@
 
 use letsdubit_protocol::Device;
 use letsdubit_relay::adapters::addresses::{share_urls, this_computer};
-use letsdubit_relay::adapters::web::{self_signed, Site};
+use letsdubit_relay::adapters::web::{self_signed, usable, Site};
 use letsdubit_relay::adapters::{random::OsRandom, ws::WsListener};
 use std::path::{Path, PathBuf};
 use letsdubit_relay::rooms::{Hub, HOST_AWAY_LIMIT};
 use letsdubit_relay::{serve_owned, Control, Role};
+use letsdubit_versioned_json::write_whole;
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -214,15 +215,17 @@ fn online_relay(defaults_json: Option<&str>, built: Option<&str>) -> String {
 }
 
 /// The local server's self-signed certificate and key (PEM), kept in the app's data folder so players
-/// click through the browser's warning once, not on every start (DUB-31).
+/// click through the browser's warning once, not on every start (DUB-31). Damaged ones are made again (DUB-145).
 fn certificate(data: &Path, names: Vec<String>) -> std::io::Result<(String, String)> {
     let (cert, key) = (data.join("local-server-cert.pem"), data.join("local-server-key.pem"));
     if let (Ok(c), Ok(k)) = (std::fs::read_to_string(&cert), std::fs::read_to_string(&key)) {
-        return Ok((c, k));
+        if usable(&c, &k) {
+            return Ok((c, k));
+        }
     }
     let (c, k) = self_signed(names)?;
-    std::fs::write(&cert, &c)?;
-    std::fs::write(&key, &k)?;
+    write_whole(&cert, c.as_bytes())?;
+    write_whole(&key, k.as_bytes())?;
     Ok((c, k))
 }
 
@@ -252,6 +255,29 @@ mod tests {
         let first = certificate(&data, vec!["localhost".into()]).unwrap();
         assert!(first.0.contains("BEGIN CERTIFICATE") && first.1.contains("PRIVATE KEY"));
         assert_eq!(certificate(&data, vec!["localhost".into()]).unwrap(), first);
+    }
+
+    /// DUB-145: a damaged one stopped Local parties for good.
+    #[test]
+    fn a_damaged_certificate_or_key_is_made_again() {
+        let data = std::env::temp_dir().join(format!("letsdubit-cert-damaged-{}", std::process::id()));
+        std::fs::create_dir_all(&data).unwrap();
+        let get = || certificate(&data, vec!["localhost".into()]).unwrap();
+        let mut last = get();
+        let half = |s: &str| s.as_bytes()[..s.len() / 2].to_vec();
+        for file in ["local-server-cert.pem", "local-server-key.pem"] {
+            let whole = std::fs::read_to_string(data.join(file)).unwrap();
+            let other = self_signed(vec!["localhost".into()]).unwrap();
+            let other = if file.contains("cert") { other.0 } else { other.1 };
+            for damaged in [vec![], vec![0; 300], vec![0xff; 300], half(&whole), whole.replacen("MI", "AA", 1).into_bytes(), other.into_bytes()] {
+                std::fs::write(data.join(file), damaged).unwrap();
+                let now = get();
+                assert!(usable(&now.0, &now.1) && now != last, "{file}");
+                assert_eq!(get(), now, "and kept");
+                last = now;
+            }
+        }
+        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[test]
