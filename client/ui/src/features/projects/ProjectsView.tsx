@@ -294,9 +294,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
       {replacing && (
         <ConfirmDialog kind="warn" size="large" title={["Regenerate the lines of ", replacing.p.name, "?"]} yes={replacing.all ? "Regenerate all" : "Regenerate lines"} no="Cancel"
           onYes={() => { const { p, all, find } = replacing; setReplacing(null); void run(() => projects!.regenerateLines!(p.id, all, find)); }} onNo={() => setReplacing(null)}
-          extra={<div className="dialog-f"><FindOptions speech={speech} value={replacing.find} onChange={(find) => setReplacing({ ...replacing, find })} /></div>}>
-          You lose the characters and lines it has now, with your changes to them.{!replacing.all && " The voices then need regenerating too."}
-        </ConfirmDialog>
+          extra={<div className="dialog-f"><FindOptions speech={speech} value={replacing.find} onChange={(find) => setReplacing({ ...replacing, find })} /></div>} />
       )}
       {removing && (
         <ConfirmDialog kind="delete" title={["Delete ", removing.name, "?"]} yes="Delete project" no="Cancel"

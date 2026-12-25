@@ -385,11 +385,12 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .adv-open[aria-expanded="true"]>svg{transform:none}
 .adv-changed{font-weight:400;color:var(--muted)}
 .adv-rows{padding:0 16px}
-.adv-row{display:grid;grid-template-columns:40px minmax(0,1fr) 132px 164px 28px;align-items:center;gap:0 12px;padding:10px 0}
+.adv-row{display:grid;grid-template-columns:40px minmax(0,1fr) 148px 128px 28px;align-items:center;gap:0 12px;padding:10px 0}
 .adv-row+.adv-row{border-top:1px solid var(--line)}
 .adv-icon{--c:var(--link)}
 .adv-what{min-width:0}
 .adv-name{display:flex;align-items:center;gap:2px;font-weight:500}
+.adv-name>label{white-space:nowrap}
 .adv-name>.fld-btn{height:24px}
 .adv-name>.fld-btn:not(:hover,:focus-visible){color:var(--muted)}
 /* The two ends' words stay at the slider's two ends (Jakub, 25 Dec: "split more/join more is joined together"). */
@@ -399,9 +400,8 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .find:not(:disabled) .adv-row[data-off] :is(.adv-icon,.adv-slide,label,.adv-about){opacity:.45}
 .adv-row[data-off] input:disabled{opacity:1}
 .fld-num{background:var(--raised)}
-.fld-num{padding-left:3px;gap:0}
-.fld-num>.fld-btn{min-width:24px}
-.fld-num>input{text-align:center}
+.fld-num:not(:has(>.fld-btn)){padding:0 8px}
+.fld-num:not(:has(>.fld-btn))>input{text-align:center}
 .fld-num>input::placeholder{color:var(--muted)}
 .tip{position:fixed;z-index:21;width:300px;max-width:calc(100vw - 8px);padding:10px 12px;background:var(--card);border:1px solid var(--strong);border-radius:8px;box-shadow:var(--shadow);font-size:13px;line-height:18px;color:var(--text);pointer-events:none}
 /* Empty is a choice here, so it looks like the language's. */

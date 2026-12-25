@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Field, StepButton } from "../../components/Field";
+import { Field } from "../../components/Field";
 import { Select } from "../../components/Select";
 import { UseDefault } from "../../components/UseDefault";
 import { AdvancedFind } from "./AdvancedFind";
@@ -23,7 +23,6 @@ export function FindOptions({ speech, off, value, onChange }: { /** The lines ar
     speech?.languages().then((all) => { if (live) setLanguages([...all].sort((a, b) => a.name.localeCompare(b.name))); }, () => undefined);
     return () => { live = false; };
   }, [speech]);
-  const n = value.characters;
   const characters = (n: number | null) => onChange({ ...value, characters: n });
   const language = (code: string | null) => onChange({ ...value, language: code });
   return (
@@ -34,11 +33,7 @@ export function FindOptions({ speech, off, value, onChange }: { /** The lines ar
         <Field id="find-chars" inputMode="numeric" autoComplete="off" placeholder={typing ? "Type a number" : AUTO} value={value.characters ?? ""}
           onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
           onChange={(e) => characters(count(e.target.value))} onClear={() => characters(null)}
-          actions={<>
-            <StepButton name="Characters" to={n !== null && n > 1 ? n - 1 : undefined} onChange={characters} />
-            <StepButton up name="Characters" to={(n ?? 0) < CHARACTERS_MAX ? (n ?? 0) + 1 : undefined} onChange={characters} />
-            <UseDefault disabled={n === null} onClick={() => characters(null)} />
-          </>} />
+          actions={<UseDefault disabled={value.characters === null} onClick={() => characters(null)} />} />
       </div>
       <div>
         <label className="ilb" htmlFor="find-lang">Spoken language</label>
@@ -48,7 +43,7 @@ export function FindOptions({ speech, off, value, onChange }: { /** The lines ar
           actions={<UseDefault disabled={value.language === null} onClick={() => language(null)} />} />
       </div>
     </div>
-    <AdvancedFind speech={speech} counted={value.characters !== null} value={value.changes ?? {}} onChange={(changes) => onChange({ ...value, changes })} />
+    <AdvancedFind off={off} speech={speech} counted={value.characters !== null} value={value.changes ?? {}} onChange={(changes) => onChange({ ...value, changes })} />
     </fieldset>
   );
 }

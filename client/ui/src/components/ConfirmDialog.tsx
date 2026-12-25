@@ -7,7 +7,7 @@ import { Dialog, type DialogTitle } from "./Dialog";
  * `delete` and `warn` lose something, so their main button is red.
  */
 export function ConfirmDialog({ kind, title, children, extra, yes, no, onYes, onNo, onCancel, size }: {
-  kind: "ask" | "warn" | "delete"; title: DialogTitle; /** Room for a list, or for a form. */ size?: "wide" | "large"; children: ReactNode; extra?: ReactNode; yes: string; no: string;
+  kind: "ask" | "warn" | "delete"; title: DialogTitle; /** Room for a list, or for a form. */ size?: "wide" | "large"; children?: ReactNode; extra?: ReactNode; yes: string; no: string;
   onYes: () => void; onNo: () => void; onCancel?: () => void;
 }) {
   const keep = useRef<HTMLButtonElement>(null);

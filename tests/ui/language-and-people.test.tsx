@@ -76,22 +76,6 @@ describe.each([["New project", newProject], ["Regenerate", regenerating]] as con
     expect([field.value, field.placeholder]).toEqual(["", "Detect automatically"]);
   });
 
-  // Jakub, 25 Dec: "you can add +/- icons for number inputs".
-  it("- and + change the number, from 1 to 40", async () => {
-    const { dialog } = await open();
-    const field = chars(dialog);
-    const less = button(field, "Decrease Characters")!, more = button(field, "Increase Characters")!;
-    expect([less.disabled, more.disabled]).toEqual([true, false]);
-    fireEvent.click(more);
-    expect([field.value, less.disabled]).toEqual(["1", true]);
-    fireEvent.click(more);
-    fireEvent.click(more);
-    fireEvent.click(less);
-    expect(field.value).toBe("2");
-    type(field, "40");
-    expect(more.disabled).toBe(true);
-  });
-
   it("every language the model knows is there by name, after Detect automatically", async () => {
     const { dialog } = await open();
     await waitFor(() => expect(optionsOf(lang(dialog))).toEqual(["Detect automatically", "Cantonese", "English", "German", "Haitian Creole", "Polish", "Portuguese", "Spanish"]));

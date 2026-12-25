@@ -69,7 +69,7 @@ const SETTINGS: Setting[] = [
 ];
 
 /** The settings few need, closed until asked for (DUB-142). `value` has only what differs from the defaults. */
-export function AdvancedFind({ speech, counted, value, onChange }: { speech?: SpeechPort; /** The number of characters is given. */ counted: boolean; value: Partial<FindRules>; onChange: (value: Partial<FindRules>) => void }) {
+export function AdvancedFind({ off: unused, speech, counted, value, onChange }: { /** Lines aren't found: it closes. */ off?: boolean; speech?: SpeechPort; /** The number of characters is given. */ counted: boolean; value: Partial<FindRules>; onChange: (value: Partial<FindRules>) => void }) {
   const [defaults, setDefaults] = useState<FindRules | null>(null);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -80,6 +80,8 @@ export function AdvancedFind({ speech, counted, value, onChange }: { speech?: Sp
   }, [speech]);
   // In a small window it opens below what the dialog shows.
   useEffect(() => { if (open) box.current?.scrollIntoView?.({ block: "nearest" }); }, [open]);
+  // Closed again when finding lines is turned off, and it stays closed after (Jakub, 25 Dec).
+  useEffect(() => { if (unused) setOpen(false); }, [unused]);
   if (!defaults) return null;
 
   const set = (key: keyof FindRules, n: number) => {
@@ -109,7 +111,7 @@ export function AdvancedFind({ speech, counted, value, onChange }: { speech?: Sp
             onChange={(e) => { const n = flip(Number(e.target.value)); set(s.key, s.picks && n > s.max ? 0 : n); }} />
           {s.ends && <div className="adv-ends"><span>{s.ends[0]}</span><span>{s.ends[1]}</span></div>}
         </div>
-        <ValueField label={s.name} text={text} value={none ? null : now / unit} min={s.min / unit} max={s.max / unit} step={step} jump={s.step / unit} disabled={off} onChange={(n) => set(s.key, Math.round(n * unit))}
+        <ValueField label={s.name} text={text} value={none ? null : now / unit} min={s.min / unit} max={s.max / unit} step={step} disabled={off} onChange={(n) => set(s.key, Math.round(n * unit))}
           actions={s.picks && <Select arrow label={`Choose ${s.name.toLowerCase()}`} value={String(now)} onChange={(v) => set(s.key, Number(v))}
             options={[...s.picks, 0].map((n) => ({ value: String(n), label: n ? `${letters(n)}, ${sentences(n)}` : NO_LIMIT }))} />} />
         <UseDefault disabled={off || value[s.key] === undefined} onClick={() => set(s.key, defaults[s.key])} />

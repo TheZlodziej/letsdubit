@@ -118,19 +118,6 @@ describe.each([["New project", newProject], ["Regenerate", regenerating]] as con
     expect(box.isConnected).toBe(false);
   });
 
-  it("- and + change each value by one step, and stop at the ends", async () => {
-    const { box } = await start();
-    fireEvent.click(await top(box));
-    const press = (n: string, way: string) => { fireEvent.click(row(box, n).getByRole("button", { name: `${way} ${n}` })); return field(box, n).value; };
-    expect(NAMES.map((n) => [press(n, "Increase"), press(n, "Decrease"), press(n, "Decrease")])).toEqual([
-      ["56% alike", "55% alike", "54% alike"], ["2.5 s", "2 s", "1.5 s"], ["1.1 s", "1 s", "0.9 s"], ["21 s", "20 s", "19 s"], ["140 letters", "120 letters", "100 letters"]]);
-    const more = row(box, "Maximum line length").getByRole("button", { name: "Increase Maximum line length" }) as HTMLButtonElement;
-    move(box, "Maximum line length", 400);
-    expect(more.disabled).toBe(true);
-    move(box, "Maximum line length", 420);
-    expect([field(box, "Maximum line length").value, more.disabled, press("Maximum line length", "Decrease")]).toEqual(["No limit", true, "400 letters"]);
-  });
-
   it("Reset all puts every one back", async () => {
     const { box } = await start();
     fireEvent.click(await top(box));
@@ -229,7 +216,7 @@ describe("The settings", () => {
 it("Split more and Join more are at the two ends of a slider that keeps its width", () => {
   const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
   expect(css).toMatch(/\.adv-ends\{display:flex;justify-content:space-between/);
-  expect(css).toMatch(/\.adv-row\{[^}]*grid-template-columns:40px minmax\(0,1fr\) 132px 164px /);
+  expect(css).toMatch(/\.adv-row\{[^}]*grid-template-columns:40px minmax\(0,1fr\) 148px 128px /);
 });
 
 // Seen in my copy: in Regenerate, Advanced touched the fields above it.
@@ -252,14 +239,18 @@ describe("New project's looks", () => {
     fireEvent.click(await top(box));
     fireEvent.change(within(box).getByLabelText("Characters"), { target: { value: "3" } });
     const auto = within(box).getByRole("checkbox", { name: "Find the characters and lines automatically" });
-    const fields = () => [within(box).getByLabelText("Characters"), within(box).getByLabelText("Spoken language"), ...NAMES.slice(2).flatMap((n) => [slider(box, n), field(box, n)])].map((f) => f.matches(":disabled"));
+    const fields = () => [within(box).getByLabelText("Characters"), within(box).getByLabelText("Spoken language"), ].map((f) => f.matches(":disabled"));
     expect(fields()).not.toContain(true);
     fireEvent.click(auto);
     expect(fields()).not.toContain(false);
     expect(css).toMatch(/\.find:disabled\{opacity:\.45\}/);
+    // Jakub, 25 Dec 18:38: "When you have advanced options extended and you uncheck find lines, it should collapse".
+    const advanced = await top(box);
+    expect([advanced.getAttribute("aria-expanded"), advanced.matches(":disabled"), within(box).queryByRole("slider")]).toEqual(["false", true, null]);
     fireEvent.click(auto);
     expect(fields()).not.toContain(true);
     expect((within(box).getByLabelText("Characters") as HTMLInputElement).value).toBe("3");
+    expect((await top(box)).getAttribute("aria-expanded")).toBe("false");
   });
   it("\"Video label should also be gray like the \"Name\"\", and File and YouTube are in the corner of the drop area", async () => {
     const d = desktop();
@@ -271,8 +262,15 @@ describe("New project's looks", () => {
   });
 });
 
-// Jakub, 25 Dec: 'The "The characters and lines are found..." label is unnecessary.' What is lost still has to be said.
-it("Regenerate says only what is lost", async () => {
+// Jakub, 25 Dec 18:39: "remove this description. It is completely useless."
+it("Regenerate has no description", async () => {
   const { box } = await regenerating();
-  expect(box.querySelector(".dialog-p")!.textContent).toBe("You lose the characters and lines it has now, with your changes to them.");
+  expect(box.querySelector("p,.dialog-p")).toBeNull();
+  expect(box.getAttribute("aria-describedby")).toBeNull();
+});
+
+// batch16, 25 Dec: "Pause that starts a new line" wrapped, with its (i) in the middle.
+it("a setting's name stays on one line", () => {
+  const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+  expect(css).toMatch(/\.adv-name>label\{white-space:nowrap\}/);
 });

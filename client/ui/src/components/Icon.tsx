@@ -30,7 +30,6 @@ const paths = {
   /** People's devices. */
   desktop: (<><rect x={3} y={4} width={18} height={12} rx={2} /><path d="M8.5 20h7M12 16v4" /></>),
   browser: (<><rect x={3} y={4} width={18} height={16} rx={2} /><path d="M3 9h18" /><circle cx={6.3} cy={6.5} r={0.9} fill="currentColor" stroke="none" /><circle cx={9} cy={6.5} r={0.9} fill="currentColor" stroke="none" /></>),
-  minus: <path d="M5 12h14" />,
   plus: <path d="M12 5v14M5 12h14" />,
   /** The Advanced settings of finding lines: voices, time, line time and letters (Jakub, 25 Dec). */
   voices: <path d="M3.5 10v4M7.75 7v10M12 3.5v17M16.25 7v10M20.5 10v4" />,
