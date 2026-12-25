@@ -26,5 +26,52 @@ so do the four others tried (7.3% to 12.2% in Polish), so it stays.
 - Sentences under 0.4 s go with the sentence closest in time. Laughs and sighs go to who they sound like, and don't
   make a person of their own.
 
+## Steadier
+
+On Jakub's clip a run with other Whisper settings, which moved the sentence times only a little, put "Bolec." and
+"Z Afryki." with somebody else. A short sentence's print held some of the next person's voice, and a sentence end
+Whisper missed put two people in one sentence. So:
+
+- The print is made between the quiet moments around a sentence (up to 0.3 s from where the words say it ends). The
+  lines keep the times of the words.
+- A sentence is also listened to in parts, cut at its pauses (0.12 s or more, 0.7 s or more on each side). A part is
+  somebody else's only when it sounds clearly more like them (0.2 more alike than the sentence's own person).
+
+Similar voices, Shortest speaking time, Pause that starts a new line, Maximum line time and Maximum line length mean
+what they did, with the same defaults.
+
 ## Measured
+
+Conversations put together from recordings of the European Parliament (VoxPopuli, CC0; the real voice models, made-up
+word times). Words on the right person, with the number of people given, before this task and after its first version:
+
+| Conversations | Before | After |
+|---|---|---|
+| Polish, clean, 5 | 96.6% | 98.1% |
+| English, clean, 5 | 85.8% | 98.3% |
+| Polish over film music, 2 to 6 people, 6 | 81.5% | 97.6% |
+| English over film music, 2 to 6 people, 6 | 92.7% | 98.7% |
+
+The first version against the steadier one, each conversation three times: as it is, and twice with sentence edges
+moved by up to 0.2 s and one sentence end in ten lost. Right for each person, averaged, so somebody who says little
+counts as much, and how far that moves between the three:
+
+| Conversations | Number given: first | steadier | Automatic: first | steadier |
+|---|---|---|---|---|
+| Polish, clean, 5 | 90%, moves 14 | 99%, moves 3 | 72%, moves 23 | 73%, moves 14 |
+| English, clean, 5 | 91%, moves 12 | 99%, moves 2 | 91%, moves 12 | 95%, moves 12 |
+| Polish over film music, 6 | 90%, moves 11 | 95%, moves 8 | 79%, moves 31 | 80%, moves 23 |
+| English over film music, 6 | 91%, moves 12 | 96%, moves 8 | 88%, moves 16 | 94%, moves 11 |
+| Polish, one talks nearly all the time, 12 | 91%, moves 17 | 94%, moves 14 | 76%, moves 32 | 82%, moves 34 |
+| English, one talks nearly all the time, 12 | 92%, moves 14 | 94%, moves 10 | 84%, moves 32 | 89%, moves 21 |
+| Saul Shows Mesa Verde (English film, 9 people) | 87%, moves 6 | 82%, moves 17 | 86%, moves 7 | 82%, moves 14 |
+
+Saul, with who says what noted from the dialogue, got a little worse per person: with 9 given, the old woman and a few
+short lines fall in with somebody else in one run of the three. With automatic the words on the right person stay at 87%.
+
+Still weak: automatic with a person who says little, in Polish most of all. Giving the number helps.
+
+Tried and left out: finding the people from the parts instead of whole sentences (Saul worse), other weights for long
+sentences, several starting groups with the best fit picked, and moving single sentences for the best fit (all no
+better or worse).
 
