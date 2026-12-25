@@ -236,3 +236,56 @@ describe("DUB-153: Stop while the voices are made again", () => {
     expect(screen.queryByText("Stopping…")).toBeNull();
   });
 });
+
+/** Jakub, 25 Dec 23:06, on a wrong YouTube link: "the error should not move the rest of the UI". */
+describe("an error in New project moves nothing", () => {
+  const over = (dialog: HTMLElement) => {
+    const e = within(dialog).getByRole("alert");
+    expect([e.classList.contains("err-over"), e.parentElement!.classList.contains("err-under")]).toEqual([true, true]);
+  };
+  const beside = (dialog: HTMLElement, text: string | RegExp) => expect(within(dialog).getByText(text).parentElement!.className).toBe("dialog-actions");
+
+  it("the stylesheet: it lies over empty room, two lines at most", () => {
+    expect(css).toMatch(/\n\.err-under\{position:relative\}/);
+    expect(css).toMatch(/\n\.err-over\{position:absolute;top:100%/);
+    expect(css).toMatch(/\n:is\(\.err-over,\.dialog-large>\.dialog-actions>\.err\)\{[^}]*-webkit-line-clamp:2;overflow:hidden/);
+    // From and To's lies between them and Quality.
+    expect(css).toMatch(/\.new-quality\{grid-row:4;align-self:end\}/);
+  });
+
+  it("a wrong link, and a wrong file before one is picked", async () => {
+    const { d, dialog } = await open();
+    d.picker.next = "C:\\notes.txt";
+    fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
+    await within(dialog).findByText(/isn't a video/);
+    over(dialog);
+    fireEvent.click(within(dialog).getByRole("radio", { name: "YouTube" }));
+    type(within(dialog).getByLabelText("YouTube link"), "https://vimeo");
+    over(dialog);
+  });
+
+  it("a wrong From or To, and what goes wrong once a video is picked", async () => {
+    const { d, dialog } = await picked();
+    const to = within(dialog).getByLabelText("To");
+    type(to, "0");
+    type(within(dialog).getByLabelText("From"), "100");
+    fireEvent.blur(within(dialog).getByLabelText("From"));
+    type(to, "42");
+    fireEvent.blur(to);
+    over(dialog);
+    type(to, "");
+    fireEvent.blur(to);
+    d.picker.next = "C:\\notes.txt";
+    fireEvent.click(within(dialog).getByRole("button", { name: "Replace" }));
+    await within(dialog).findByText(/isn't a video/);
+    beside(dialog, /isn't a video/);
+  });
+
+  it("a model download that stopped", async () => {
+    const { d, dialog } = await open((d) => d.speech.none());
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Download models" }));
+    await act(async () => d.speech.fail("the connection was lost"));
+    beside(dialog, /^The download stopped: the connection was lost/);
+    expect(within(dialog).getAllByRole("alert")).toHaveLength(1);
+  });
+});
