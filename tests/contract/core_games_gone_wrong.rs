@@ -7,7 +7,7 @@ mod table_codec;
 
 use ids::named;
 use letsdubit_core::game::{Character, GameMessage, LineInfo, Part};
-use letsdubit_core::host::{HostSession, OpenParty, Status};
+use letsdubit_core::host::{HostSession, OpenGame, OpenParty, Status};
 use letsdubit_core::id::Id;
 use letsdubit_core::player::PlayerSession;
 use letsdubit_core::session::{Effect, Session};
@@ -123,36 +123,122 @@ fn a_party_gone_after_its_game_keeps_who_played_it() {
     assert!(!s.view().played.is_empty());
 }
 
-/// Finding 12: another run of the app goes on with the party the crashed one had.
+fn person(peer: u32, name: &str) -> PlayerInfo {
+    PlayerInfo { peer, name: name.into(), device: Device::Browser, connected: true }
+}
+
+/// The app started again after a crash, with the kept takes found on disk.
+fn next_run(codec: &TableCodec, party: OpenParty, kept: &[&str], now: Vec<PlayerInfo>) -> (Host, Vec<Effect>) {
+    let mut s = HostSession::new("i".into(), "ws://r".into(), "Kuba".into(), codec.clone()).with_takes(Box::new(Disk::default())).counting_from(700);
+    assert_eq!(s.open_party(), None);
+    cast(&mut s);
+    s.set_kept(kept.iter().map(|l| named(l)).collect());
+    assert_eq!(s.reopen(party), vec![Effect::Connect("ws://r".into())]);
+    assert_eq!(s.connected(), vec![Effect::Send(ClientFrame::ResumeHost { code: "KXR428".into(), host_token: "t".into() })]);
+    let e = s.frame(RelayFrame::HostResumed { code: "KXR428".into(), players: now });
+    (s, e)
+}
+
+/// Finding 12, and Jakub, 25 Dec: "it asked me but it didnt remember my character assignment or didnt resume the game so
+/// what's the point of it?"
 #[test]
-fn a_party_left_open_is_gone_on_with() {
+fn a_party_left_open_goes_on_with_its_game() {
     let codec = TableCodec::default();
     let mut before = game(&codec, &Disk::default());
+    let number = game_number(&codec, &before.start_recording());
+    take(&mut before, &codec, "1", 5);
     let open = before.open_party().expect("open");
-    assert_eq!(open, OpenParty { relay_url: "ws://r".into(), code: "KXR428".into(), host_token: "t".into(), host_name: "Jakub".into(), recording: true });
-    let old = game_number(&codec, &before.start_recording());
-
-    let mut s = HostSession::new("i".into(), "ws://r".into(), "Kuba".into(), codec.clone()).counting_from(old + 700);
-    assert_eq!(s.open_party(), None);
-    assert_eq!(s.reopen(open), vec![Effect::Connect("ws://r".into())]);
-    assert_eq!(s.connected(), vec![Effect::Send(ClientFrame::ResumeHost { code: "KXR428".into(), host_token: "t".into() })]);
-    let e = s.frame(RelayFrame::HostResumed { code: "KXR428".into(), players: vec![PlayerInfo { peer: 1, name: "Ola".into(), device: Device::Browser, connected: true }] });
+    // The take of line 2 was saved just before the crash, which only the disk knows.
+    let (mut s, e) = next_run(&codec, open.clone(), &["1", "2"], vec![person(1, "Ola")]);
     let v = s.view();
-    assert_eq!((v.status, v.name.as_str(), v.recording, v.players.len()), (Status::Open, "Jakub", false, 1));
-    // The players leave the game that went with the app, and its takes don't count any more.
+    assert_eq!((v.status, v.name.as_str(), v.recording, v.players.len()), (Status::Open, "Jakub", true, 1));
+    let parts = |s: &Host| s.view().cast.into_iter().map(|c| (c.part, c.kept)).collect::<Vec<_>>();
+    assert_eq!(parts(&s), [(Part::Player("Ola".into()), 2), (Part::Host, 0)]);
+    assert_eq!((v.cast[0].takes, missing(&s)), (1, vec![1, 1]));
+    // Her app goes on with the same game: it keeps its takes and sends the ones it still has.
+    assert_eq!(game_number(&codec, &e), number);
+    let told = told(&codec, &e);
+    assert!(told.iter().any(|(_, m)| matches!(m, GameMessage::LobbyState { recording: true, cancelled: false, host_in_lobby: false, .. })));
+    assert!(told.contains(&(Route::Peer(1), GameMessage::KeptLines { lines: vec![named("1"), named("2")] })));
+    announce(&mut s, &codec, "3", 6, Some(number));
+    pieces(&mut s, 6);
+    s.stop_recording();
+    let played = |s: &Host| s.view().played.into_iter().map(|(_, r)| (r.played_by.unwrap_or_default(), r.kept)).collect::<Vec<_>>();
+    assert_eq!(played(&s), [("Ola".to_string(), 3), ("Jakub".to_string(), 0)]);
+    // A result doesn't get the number of a file a player may still have.
+    let e = s.share_result(vec![1; 10], "a.zip".into(), String::new(), String::new());
+    let file = |e: &[Effect]| crate::told(&codec, e).into_iter().find_map(|(_, m)| if let GameMessage::Result { file_id, .. } = m { Some(file_id) } else { None }).unwrap();
+    assert!(file(&e) > 1_000_000);
+
+    // It crashes once more, on Result.
+    let open = s.open_party().unwrap();
+    assert!(!open.game.as_ref().unwrap().recording);
+    let (s, e) = next_run(&codec, open.clone(), &["1", "2", "3"], vec![person(1, "Ola")]);
+    assert!(!s.view().recording);
+    assert_eq!(played(&s), [("Ola".to_string(), 3), ("Jakub".to_string(), 0)]);
+    assert!(crate::told(&codec, &e).iter().any(|(_, m)| matches!(m, GameMessage::LobbyState { recording: false, cancelled: false, .. })));
+    // A party that runs isn't replaced.
+    let mut s = s;
+    assert_eq!(s.reopen(open), vec![]);
+}
+
+/// Who left or took a new name while the app was gone is told apart, as after a lost connection.
+#[test]
+fn the_people_may_have_changed_while_the_app_was_gone() {
+    let codec = TableCodec::default();
+    let open = game(&codec, &Disk::default()).open_party().unwrap();
+    let vela = |s: &Host| s.view().cast[0].part.clone();
+    assert_eq!(vela(&next_run(&codec, open.clone(), &[], vec![person(1, "Olga")]).0), Part::Player("Olga".into()));
+    let (s, _) = next_run(&codec, open, &["1"], vec![person(2, "Ola")]);
+    assert_eq!(vela(&s), Part::Original);
+    // Her lines still miss their takes.
+    assert_eq!(missing(&s), [2, 1]);
+    assert!(s.view().recording);
+}
+
+#[test]
+fn a_crash_in_the_lobby_keeps_the_characters() {
+    let codec = TableCodec::default();
+    let mut before = game(&codec, &Disk::default());
+    before.cancel_game();
+    let open = before.open_party().unwrap();
+    assert_eq!(open.game, None);
+    let (s, _) = next_run(&codec, open, &[], vec![person(1, "Ola")]);
+    assert_eq!(s.view().cast.into_iter().map(|c| c.part).collect::<Vec<_>>(), [Part::Player("Ola".into()), Part::Host]);
+}
+
+/// The takes are gone from the disk: the players go back to the lobby, with their characters.
+#[test]
+fn a_game_whose_takes_are_gone_is_cancelled() {
+    let codec = TableCodec::default();
+    let mut before = game(&codec, &Disk::default());
+    let old = game_number(&codec, &before.start_recording());
+    let mut open = before.open_party().unwrap();
+    open.lose_game();
+    let (s, e) = next_run(&codec, open, &[], vec![person(1, "Ola")]);
+    assert_eq!((s.view().recording, s.view().cast[0].part.clone()), (false, Part::Player("Ola".into())));
     assert_ne!(game_number(&codec, &e), old);
     assert!(told(&codec, &e).iter().any(|(_, m)| matches!(m, GameMessage::LobbyState { recording: false, cancelled: true, .. })));
-    // A result doesn't get the number of one a player may still have.
-    let e = s.share_result(vec![1; 10], "a.zip".into(), String::new(), String::new());
-    assert!(told(&codec, &e).iter().any(|(_, m)| matches!(m, GameMessage::Result { file_id, .. } if *file_id > 1_000_000)));
-    // A party that runs isn't replaced.
-    assert_eq!(s.reopen(before.open_party().unwrap()), vec![]);
+}
+
+/// The server gave the party up meanwhile: the game goes on with the host alone, as when it's lost during one.
+#[test]
+fn a_reopened_party_that_is_gone_leaves_its_game() {
+    let codec = TableCodec::default();
+    let open = OpenParty { game: Some(OpenGame { recording: true, ..OpenGame::default() }), ..game(&codec, &Disk::default()).open_party().unwrap() };
+    let mut s = HostSession::new("i".into(), "ws://r".into(), "Jakub".into(), codec.clone());
+    cast(&mut s);
+    s.set_kept(vec![named("1")]);
+    s.reopen(open);
+    s.connected();
+    s.frame(RelayFrame::Error(ErrorCode::NoSuchLobby));
+    assert_eq!((s.view().status, s.view().played[0].1.played_by.as_deref()), (Status::Closed, Some("Ola")));
 }
 
 #[test]
 fn a_party_the_server_gave_up_meanwhile_is_closed() {
     let mut s = HostSession::new("i".into(), "ws://r".into(), "Jakub".into(), TableCodec::default());
-    s.reopen(OpenParty { relay_url: "ws://r".into(), code: "KXR428".into(), host_token: "t".into(), host_name: "Jakub".into(), recording: false });
+    s.reopen(OpenParty { relay_url: "ws://r".into(), code: "KXR428".into(), host_token: "t".into(), host_name: "Jakub".into(), people: vec![], cast: vec![], game: None, cancelled: false });
     s.connected();
     s.frame(RelayFrame::Error(ErrorCode::NoSuchLobby));
     assert_eq!(s.view().status, Status::Closed);

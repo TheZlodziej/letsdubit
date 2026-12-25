@@ -113,9 +113,9 @@ export interface HostPort {
   /** Tells the players whether the host is in the lobby, or in a game or on its result (DUB-138). */
   setInLobby?(here: boolean): void;
   /** The party the app left open on the server when it crashed, with its project; null when there is none (DUB-148).
-   *  `reopen` goes on with it, `closeLeft` ends it for its players. */
+   *  `reopen` goes on with it and says how far its game was, `closeLeft` ends it for its players. */
   leftOpen?(): Promise<{ project: string | null } | null>;
-  reopen?(): Promise<void>;
+  reopen?(): Promise<"recording" | "ended" | null>;
   closeLeft?(): Promise<void>;
   /** Leaves the party; nobody was in it (DUB-25). */
   leave?(): Promise<void>;

@@ -71,7 +71,8 @@ export class FakeHost implements HostPort {
   left: { project: string | null } | null = null;
   leftCalls: string[] = [];
   async leftOpen() { return this.left; }
-  async reopen() { this.leftCalls.push("reopen"); this.emit({ status: "reconnecting", code: "KXR-428" }); }
+  leftGame: "recording" | "ended" | null = null;
+  async reopen() { this.leftCalls.push("reopen"); this.emit({ status: "reconnecting", code: "KXR-428" }); return this.leftGame; }
   async closeLeft() { this.leftCalls.push("close"); }
   subscribe(cb: (v: LobbyView) => void) {
     this.listeners.add(cb);

@@ -149,6 +149,26 @@ describe("12. The app crashed with a party open", () => {
     expect(screen.getByText("KXR-428", { selector: "#code" })).toBeTruthy();
   });
 
+  it.each([["recording", "Progress"], ["ended", "Result"]] as const)("goes on with its game (%s) on %s", async (game, title) => {
+    const d = desktop();
+    d.host.left = { project: "a" };
+    d.host.leftGame = game;
+    render(<App platform={d.platform} />);
+    fireEvent.click(within(await ask()).getByRole("button", { name: "Open again" }));
+    act(() => d.host.emit({ status: "reconnecting", recording: game === "recording", players: [OLA], cast: [
+      { id: "v", part: { kind: "player", name: "Ola" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 1 },
+      { id: "b", part: { kind: "host" }, clips: { sent: 0, failed: 0, total: 1 }, kept: 0 },
+    ] }));
+    if (game === "recording") expect(await screen.findByRole("heading", { name: title })).toBeTruthy();
+    else await waitFor(() => expect(button("Export").disabled).toBe(false));
+    // The players don't hear that the host is back in the lobby.
+    expect(d.host.inLobby).not.toContain(true);
+    // Its takes stay.
+    expect(d.takes.calls.filter((c) => c === "start")).toHaveLength(0);
+    act(() => d.host.emit({ status: "open" }));
+    expect(link(game === "recording" ? "Record" : "Result").getAttribute("aria-current")).toBe("page");
+  });
+
   it("closes it for its players, or leaves it with Escape", async () => {
     const d = await start({ project: "a" });
     fireEvent.click(within(await ask()).getByRole("button", { name: "Close the lobby" }));
@@ -192,13 +212,42 @@ describe("10. An unexported result", () => {
     await d.start();
     const ask = await screen.findByRole("alertdialog", { name: "Start recording?" });
     expect(starts(d)).toBe(1);
-    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
-    fireEvent.click(button(/^Back/));
+    // Jakub, 25 Dec: "it warns me but there is no obvious way to go back to that summary screen".
+    expect(document.activeElement).toBe(within(ask).getByRole("button", { name: "Open result" }));
+    fireEvent.click(document.activeElement!);
     await waitFor(() => expect(button("Export").disabled).toBe(false));
+    fireEvent.click(link("Play"));
+    await d.start();
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Close" }));
+    expect(starts(d)).toBe(1);
+    // It is in the sidebar too, wherever the host went.
+    fireEvent.click(link("Projects"));
+    fireEvent.click(link("Result"));
+    await waitFor(() => expect(button("Export").disabled).toBe(false));
+    expect(link("Result").getAttribute("aria-current")).toBe("page");
     fireEvent.click(link("Play"));
     await d.start();
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Start recording" }));
     await waitFor(() => expect(starts(d)).toBe(2));
+  });
+
+  it("the way back to it goes with it", async () => {
+    const d = await result();
+    fireEvent.click(link("Play"));
+    await d.start();
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Start recording" }));
+    await waitFor(() => expect(starts(d)).toBe(2));
+    // Finish leads to the new one's.
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Result" })).toBeNull());
+  });
+
+  it("is reached from a party hosted since", async () => {
+    const d = await result();
+    fireEvent.click(link("Play"));
+    fireEvent.click(button("Change mode"));
+    await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: null, players: [OLA] });
+    fireEvent.click(link("Result"));
+    await waitFor(() => expect(button("Export").disabled).toBe(false));
   });
 
   it("an exported one is replaced at once", async () => {

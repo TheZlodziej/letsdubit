@@ -23,12 +23,12 @@ async fn ask<C: RelayConnector>(connector: &C, url: &str, frame: ClientFrame, af
     tokio::time::timeout(CONNECT_TIMEOUT, asked).await.ok()?
 }
 
-/// Whether the server still has the party. Asked by joining under the host's name, which is taken for as long as it does:
-/// nobody in the party notices.
-pub async fn is_open<C: RelayConnector>(connector: &C, party: &OpenParty) -> bool {
+/// Whether the server still has the party; `None` when it doesn't answer. Asked by joining under the host's name, which is
+/// taken for as long as it does: nobody in the party notices.
+pub async fn is_open<C: RelayConnector>(connector: &C, party: &OpenParty) -> Option<bool> {
     let join = ClientFrame::Join { code: party.code.clone(), name: party.host_name.clone(), device: Device::Desktop };
-    let answer = ask(connector, &party.relay_url, join, |a| matches!(a, RelayFrame::Joined { .. }).then_some(ClientFrame::Leave)).await;
-    matches!(answer, Some(RelayFrame::Error(ErrorCode::NameTaken)))
+    let answer = ask(connector, &party.relay_url, join, |a| matches!(a, RelayFrame::Joined { .. }).then_some(ClientFrame::Leave)).await?;
+    Some(matches!(answer, RelayFrame::Error(ErrorCode::NameTaken)))
 }
 
 /// Ends the party for everyone in it.

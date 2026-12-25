@@ -240,6 +240,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     platform.host?.leftOpen?.().then(setLeftOpen, () => {});
   }, [settled, platform.host]);
   useEffect(() => { if (live || hostingNow) setLeftOpen(null); }, [live, hostingNow]);
+  // Its game goes on where it was: being recorded, or on Result.
+  const [resumed, setResumed] = useState<{ game?: "recording" | "ended" | null } | null>(null);
   const reopen = (project: string | null) => {
     setLeftOpen(null);
     setSolo(false);
@@ -247,7 +249,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     setHostMode("online");
     setPartyProject(project);
     setPlace("lobby");
-    platform.host!.reopen!().catch((e) => notify({ kind: "err", title: "Couldn’t open the party", text: String(e), key: "reopen" }));
+    setResumed({});
+    platform.host!.reopen!().then((game) => setResumed({ game }), (e) => { setResumed(null); notify({ kind: "err", title: "Couldn’t open the party", text: String(e), key: "reopen" }); });
   };
 
   // A player goes to Progress when the host starts recording (Jakub, 17 Dec 17:13: "nothing happens for the browser guy";
@@ -271,7 +274,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // The party's script, for the host's Progress page (DUB-12).
   const recordingNow = !!lobby?.recording && inSession(lobby?.status);
   // The players hear when the host is back in the lobby after a game (DUB-138).
-  useTellLobby(platform.host, !hostingNow || live ? null : inGame ? false : place === "lobby" && !recordingNow ? true : null);
+  useTellLobby(platform.host, !hostingNow || live || resumed ? null : inGame ? false : place === "lobby" && !recordingNow ? true : null);
   useForgetOnceGone(recordingNow || playerStarted, place === "record" || place === "dub", nav.forget);
   useForgetOnceGone(place === "server", serverOn, nav.forget);
   const [partyScript, setPartyScript] = useState<Script | null>(null);
@@ -302,6 +305,13 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const [gamesOver, setGamesOver] = useState(0);
   const { forget } = nav;
   useEffect(() => { if (gamesOver) forget(); }, [gamesOver, forget]);
+  useEffect(() => {
+    if (resumed?.game === undefined || !hostingNow) return;
+    setResumed(null);
+    if (!resumed.game) return;
+    if (resumed.game === "ended") setEnded(true);
+    setPlace(resumed.game === "ended" ? "result" : "record");
+  }, [resumed, hostingNow]);
   const [starting, setStarting] = useState<(() => void) | null>(null);
   const [closing, setClosing] = useState<{ to: Hosting | null; who: string } | null>(null);
   const hosting = lobby && inSession(lobby.status) ? lobby : null;
@@ -517,7 +527,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   }
 
   // An older notification can lead to the Result of a game that is over.
-  const resultShows = (!!platform.exporter && (partyResult || (!party && !!dubbing))) || (playing && resultComing);
+  const resultShows = (!!platform.exporter && (partyResult || (!live && !!dubbing))) || (playing && resultComing);
   const goNow = (p: Place) => {
     setEditing(null);
     setPlace(p === "play" || (p === "server" && !serverOn) || (p === "record" && !recordShows) || (p === "dub" && !dubShows) || (p === "result" && !resultShows) ? "lobby" : p);
@@ -595,10 +605,11 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       onForward={next ? () => step("forward") : undefined} forwardTo={viewName(next)}
       sidebarButton={w?.system && <SidebarButton open={sidebarOpen} toggle={toggleSidebar} className="wc" />}
       // Your lobby before a party is Host a party's page (B10).
-      sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "dub" || place === "result") && !party ? "play" : place} go={go} party={partyName} server={serverOn}
+      sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "dub") && !party ? "play" : place} go={go} party={partyName} server={serverOn}
         open={sidebarOpen} toggle={w?.system ? undefined : toggleSidebar}
         recording={partyRecording || playerRecording}
-        result={resultShows}
+        // Not while the lines are still being recorded alone: Finish leads there.
+        result={resultShows && (!!party || place !== "record")}
         />}>
       {content}
       {closing && (
@@ -613,7 +624,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         </ConfirmDialog>
       )}
       {starting && (
-        <ConfirmDialog kind="warn" title="Start recording?" yes="Start recording" no="Cancel" onNo={() => setStarting(null)} onYes={() => { setStarting(null); starting(); }}>
+        <ConfirmDialog kind="warn" title="Start recording?" yes="Start recording" no={resultShows ? "Open result" : "Cancel"} onCancel={() => setStarting(null)}
+          onNo={() => { setStarting(null); if (resultShows) go("result"); }} onYes={() => { setStarting(null); starting(); }}>
           Your last game isn’t exported yet. Its takes are lost.
         </ConfirmDialog>
       )}

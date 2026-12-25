@@ -237,7 +237,9 @@ fn profile_new_id(state: State<AppState>) -> Result<ProfileDto, String> {
 fn host_start(state: State<AppState>, relay: String) -> Result<(), String> {
     // The relay picked in Host a party: the local server or the Online one (DUB-22).
     let relay = check_relay(&relay).map_err(|e| format!("Not a relay address: {e:?}"))?;
-    next_party(&state, relay, |s| s.host())
+    next_party(&state, relay, |s| s.host())?;
+    open_party::forget(&state);
+    Ok(())
 }
 
 /// Replaces the host's session with one for the next party, which `open`s it. Nothing changes while a party is running.
@@ -291,15 +293,21 @@ fn party_lines(script: &Script) -> Vec<LineInfo> {
     script.lines.iter().filter_map(|l| Some(LineInfo { id: l.id, character: l.character?, start_ms: l.start_ms, end_ms: l.end_ms, text: l.text.clone() })).collect()
 }
 
+/// They and the characters, for the party.
+fn party_script(script: &Script) -> (Vec<LineInfo>, Vec<Character>) {
+    let lines = party_lines(script);
+    let count = |c: &Id| lines.iter().filter(|l| l.character == *c).count() as u32;
+    let cast = script.characters.iter().map(|c| Character { id: c.id, name: c.name.clone(), colour: c.colour.clone(), lines: count(&c.id) }).collect();
+    (lines, cast)
+}
+
 /// The party's project changed while the lobby is open: the players get what changed (DUB-122). `cut`: its video did.
 fn tell_party(host: &Handle<Host>, party: &Mutex<Option<String>>, store: &ProjectFolder, id: &str, cut: bool) {
     if party.lock().unwrap().as_deref() != Some(id) {
         return;
     }
     let Ok(script) = store.load_script(id) else { return };
-    let lines = party_lines(&script);
-    let count = |c: &Id| lines.iter().filter(|l| l.character == *c).count() as u32;
-    let cast = script.characters.iter().map(|c| Character { id: c.id, name: c.name.clone(), colour: c.colour.clone(), lines: count(&c.id) }).collect();
+    let (lines, cast) = party_script(&script);
     host.act(move |s| {
         s.set_lines(lines);
         if cut {
@@ -1825,7 +1833,9 @@ fn main() {
             let clip_jobs = Mutex::new(clip_jobs);
             let roots = Arc::new(Mutex::new(projects_root.clone()));
             let party_project: Arc<Mutex<Option<String>>> = Arc::default();
-            letsdubit_project_folder::remove_leftovers(&std::env::temp_dir());
+            let party_file = open_party::PartyFile::in_folder(&data);
+            let left_open = party_file.read();
+            letsdubit_project_folder::remove_leftovers(&std::env::temp_dir(), left_open.as_ref().and_then(|l| l.folder()));
             export::clean_up(&data);
             let projects = ProjectFolder::new(projects_root.clone());
             std::thread::spawn(move || projects.drop_old_sounds());
@@ -1833,9 +1843,7 @@ fn main() {
             let idle_host = idle_host.with_takes(Box::new(PartyTakes { root: roots.clone(), project: party_project.clone(), game: game.clone() }));
             let party_cast: export::Cast = Arc::default();
             let cast_of = party_cast.clone();
-            let party_file = open_party::PartyFile::in_folder(&data);
-            let left_open = Mutex::new(party_file.read());
-            let mut party_file = party_file.keeping(party_project.clone());
+            let mut party_file = party_file.keeping(party_project.clone(), game.clone());
             let (host, lobby) = spawn(app.handle(), idle_host, "lobby", move |s: &Host| {
                 let v = s.view();
                 party_file.keep(s.open_party());
@@ -1869,7 +1877,7 @@ fn main() {
                 party_project: party_project.clone(),
                 party_cast,
                 game,
-                left_open,
+                left_open: Mutex::new(left_open),
                 working: Working::default(),
                 speech_stop: Arc::default(),
                 move_stop: Arc::default(),

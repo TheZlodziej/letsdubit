@@ -1,7 +1,7 @@
 //! The host's side of a lobby, as a state machine without any I/O: the
 //! runner feeds it events and carries out the `Effect`s it returns.
 
-use letsdubit_protocol::{display_code, ClientFrame, ErrorCode, Payload, RelayFrame, Route, HOST};
+use letsdubit_protocol::{display_code, ClientFrame, Device, ErrorCode, Payload, RelayFrame, Route, HOST};
 
 use crate::id::Id;
 use crate::game::{Character, GameMessage, LineInfo, NameError, Part, Person, Role};
@@ -60,7 +60,35 @@ pub struct OpenParty {
     pub code: String,
     pub host_token: String,
     pub host_name: String,
+    /// Who was there, by the number and name the server has them under.
+    pub people: Vec<(u32, String)>,
+    pub cast: Vec<(Id, Part)>,
+    /// The game being recorded, or whose Result is open.
+    pub game: Option<OpenGame>,
+    /// The players go back to the lobby: their game is lost.
+    pub cancelled: bool,
+}
+
+/// What the host session knows of a game besides its takes, which are on disk.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OpenGame {
+    /// The number the players know it by: with the same one, they go on with it.
+    pub number: u32,
     pub recording: bool,
+    pub dubbed: Vec<Id>,
+    /// Takes recorded for each line.
+    pub tries: Vec<(Id, u32)>,
+    /// Who recorded each kept take.
+    pub takers: Vec<(Id, String)>,
+    /// Who had each character when recording ended.
+    pub played: Vec<(Id, Option<String>)>,
+}
+
+impl OpenParty {
+    /// The game's takes are gone: only the party goes on.
+    pub fn lose_game(&mut self) {
+        self.cancelled = self.game.take().is_some_and(|g| g.recording) || self.cancelled;
+    }
 }
 
 /// A character in a game: who played it, and with which lines (DUB-127).
@@ -892,11 +920,28 @@ impl<C: Codec> HostSession<C> {
     /// The party another run of the app could go on with.
     pub fn open_party(&self) -> Option<OpenParty> {
         let (code, host_token) = self.lobby.clone()?;
-        Some(OpenParty { relay_url: self.relay_url.clone(), code, host_token, host_name: self.host_name.clone(), recording: self.recording })
+        let game = (self.recording || !self.played.is_empty()).then(|| OpenGame {
+            number: self.game,
+            recording: self.recording,
+            dubbed: self.dubbed.iter().copied().collect(),
+            tries: self.tries.iter().map(|(l, n)| (*l, *n)).collect(),
+            takers: self.takers.iter().map(|(l, n)| (*l, n.clone())).collect(),
+            played: self.played.iter().map(|p| (p.character.id, p.part.clone())).collect(),
+        });
+        Some(OpenParty {
+            relay_url: self.relay_url.clone(),
+            code,
+            host_token,
+            host_name: self.host_name.clone(),
+            people: self.players.iter().map(|p| (p.peer, p.name.clone())).collect(),
+            cast: self.cast.iter().map(|c| (c.character.id, c.part.clone())).collect(),
+            game,
+            cancelled: self.cancelled,
+        })
     }
 
-    /// Goes on with a party the last run of the app left open (DUB-148). Its game's takes went with that run, so the
-    /// players are back in the lobby.
+    /// Goes on with a party the last run of the app left open, and with its game (DUB-148). The project's lines and
+    /// characters, and the lines with a kept take, are set already.
     pub fn reopen(&mut self, party: OpenParty) -> Vec<Effect> {
         if matches!(self.status, Status::Connecting | Status::Open | Status::Reconnecting) {
             return vec![];
@@ -905,11 +950,40 @@ impl<C: Codec> HostSession<C> {
         self.relay_url = party.relay_url;
         self.host_name = party.host_name;
         self.lobby = Some((party.code, party.host_token));
-        self.recording = false;
-        self.cancelled = party.recording;
-        // The last run counted its files from 1: a player who still has one of them mustn't take a new one for it.
+        // Until the server says who is still there.
+        self.players = party.people.into_iter().map(|(peer, name)| Person { peer, name, device: Device::Desktop, connected: false, in_lobby: true }).collect();
+        for (id, part) in party.cast {
+            if let Some(c) = self.cast.iter_mut().find(|c| c.character.id == id) {
+                c.part = part;
+            }
+        }
+        // The last run counted its files from another number: a player who still has one of them mustn't take a new one
+        // for it.
         self.next_file = (u64::from(self.game) << 20) + 1;
+        self.cancelled = party.cancelled;
+        self.recording = false;
+        if let Some(game) = party.game {
+            self.go_on(game);
+        }
         vec![Effect::Connect(self.relay_url.clone())]
+    }
+
+    fn go_on(&mut self, game: OpenGame) {
+        self.in_lobby = false;
+        self.game = game.number;
+        self.recording = game.recording;
+        self.dubbed = game.dubbed.into_iter().collect();
+        self.tries = game.tries.into_iter().collect();
+        let part = |id: &Id| game.played.iter().find(|p| p.0 == *id).and_then(|p| p.1.clone());
+        let mut played = self.playing();
+        if !game.recording {
+            played.iter_mut().for_each(|p| p.part = part(&p.character.id));
+        }
+        // The takes on disk count. One saved just before the crash may not say whose it is: whoever had its character.
+        let whose: BTreeMap<Id, String> = game.takers.into_iter().collect();
+        let had = |line: &Id| played.iter().find(|p| p.lines.contains(line)).and_then(|p| p.part.clone());
+        self.takers = self.kept.iter().filter_map(|l| Some((*l, whose.get(l).cloned().or_else(|| had(l))?))).collect();
+        self.played = if game.recording { Vec::new() } else { played };
     }
 
     /// Host a party (also Try again and Host a new party).

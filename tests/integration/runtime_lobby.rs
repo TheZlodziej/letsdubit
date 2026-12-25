@@ -304,7 +304,7 @@ async fn a_party_a_crash_left_open_is_found_and_gone_on_with_or_closed() {
     let left = crash(h).await;
     until(&mut ov, |v| v.host_away).await;
 
-    assert!(is_open(&WsConnector, &left).await);
+    assert_eq!(is_open(&WsConnector, &left).await, Some(true));
     // Nobody saw it being asked.
     assert!(ov.borrow().host_away);
     let (h, mut hv) = host_with(&url, { let left = left.clone(); move |s| s.reopen(left) });
@@ -316,7 +316,7 @@ async fn a_party_a_crash_left_open_is_found_and_gone_on_with_or_closed() {
     until(&mut ov, |v| v.host_away).await;
     close_party(&WsConnector, &left).await;
     until(&mut ov, |v| v.status == PlayerStatus::Ended(EndReason::LobbyClosed)).await;
-    assert!(!is_open(&WsConnector, &left).await);
-    // No server there: nothing to go on with.
-    assert!(!is_open(&WsConnector, &letsdubit_core::host::OpenParty { relay_url: "ws://127.0.0.1:1".into(), ..left }).await);
+    assert_eq!(is_open(&WsConnector, &left).await, Some(false));
+    // No server there: nobody knows.
+    assert_eq!(is_open(&WsConnector, &letsdubit_core::host::OpenParty { relay_url: "ws://127.0.0.1:1".into(), ..left }).await, None);
 }
