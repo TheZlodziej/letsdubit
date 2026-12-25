@@ -118,6 +118,19 @@ describe.each([["New project", newProject], ["Regenerate", regenerating]] as con
     expect(box.isConnected).toBe(false);
   });
 
+  it("- and + change each value by one step, and stop at the ends", async () => {
+    const { box } = await start();
+    fireEvent.click(await top(box));
+    const press = (n: string, way: string) => { fireEvent.click(row(box, n).getByRole("button", { name: `${way} ${n}` })); return field(box, n).value; };
+    expect(NAMES.map((n) => [press(n, "Increase"), press(n, "Decrease"), press(n, "Decrease")])).toEqual([
+      ["56% alike", "55% alike", "54% alike"], ["2.5 s", "2 s", "1.5 s"], ["1.1 s", "1 s", "0.9 s"], ["21 s", "20 s", "19 s"], ["140 letters", "120 letters", "100 letters"]]);
+    const more = row(box, "Maximum line length").getByRole("button", { name: "Increase Maximum line length" }) as HTMLButtonElement;
+    move(box, "Maximum line length", 400);
+    expect(more.disabled).toBe(true);
+    move(box, "Maximum line length", 420);
+    expect([field(box, "Maximum line length").value, more.disabled, press("Maximum line length", "Decrease")]).toEqual(["No limit", true, "400 letters"]);
+  });
+
   it("Reset all puts every one back", async () => {
     const { box } = await start();
     fireEvent.click(await top(box));
@@ -216,11 +229,50 @@ describe("The settings", () => {
 it("Split more and Join more are at the two ends of a slider that keeps its width", () => {
   const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
   expect(css).toMatch(/\.adv-ends\{display:flex;justify-content:space-between/);
-  expect(css).toMatch(/\.adv-row\{[^}]*grid-template-columns:20px minmax\(0,1fr\) 180px /);
+  expect(css).toMatch(/\.adv-row\{[^}]*grid-template-columns:40px minmax\(0,1fr\) 132px 164px /);
 });
 
 // Seen in my copy: in Regenerate, Advanced touched the fields above it.
 it("Advanced keeps its distance from the fields in Regenerate too", () => {
   const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-  expect(css).toMatch(/\.dialog-f>\.adv\{margin-top:16px\}/);
+  expect(css).toMatch(/\.find\{display:flex;flex-direction:column;gap:16px/);
+});
+
+// Jakub, 25 Dec 18:25, on New project.
+describe("New project's looks", () => {
+  const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+  it("\"Add background to those icons like in notifications\": the same square for both", async () => {
+    const { box } = await newProject();
+    fireEvent.click(await top(box));
+    expect(box.querySelectorAll(".adv-row>.adv-icon>svg")).toHaveLength(NAMES.length);
+    expect(css).toMatch(/\.note-icon,\.adv-icon\{[^}]*width:40px;height:40px;[^}]*background:color-mix/);
+  });
+  it("\"When you unselect find characters, make the fields grayed out not disappear\"; what was chosen is still there after", async () => {
+    const { box } = await newProject();
+    fireEvent.click(await top(box));
+    fireEvent.change(within(box).getByLabelText("Characters"), { target: { value: "3" } });
+    const auto = within(box).getByRole("checkbox", { name: "Find the characters and lines automatically" });
+    const fields = () => [within(box).getByLabelText("Characters"), within(box).getByLabelText("Spoken language"), ...NAMES.slice(2).flatMap((n) => [slider(box, n), field(box, n)])].map((f) => f.matches(":disabled"));
+    expect(fields()).not.toContain(true);
+    fireEvent.click(auto);
+    expect(fields()).not.toContain(false);
+    expect(css).toMatch(/\.find:disabled\{opacity:\.45\}/);
+    fireEvent.click(auto);
+    expect(fields()).not.toContain(true);
+    expect((within(box).getByLabelText("Characters") as HTMLInputElement).value).toBe("3");
+  });
+  it("\"Video label should also be gray like the \"Name\"\", and File and YouTube are in the corner of the drop area", async () => {
+    const d = desktop();
+    render(<App platform={d.platform} />);
+    fireEvent.click(await screen.findByRole("button", { name: "New project" }));
+    const box = await screen.findByRole("dialog", { name: "New project" });
+    expect(within(box).getByText("Video").className).toBe(within(box).getByText("Name").className);
+    expect(css).toMatch(/\.new:not\(\[data-picked\]\)>\.new-from>\.seg\{position:absolute;[^}]*right:12px/);
+  });
+});
+
+// Jakub, 25 Dec: 'The "The characters and lines are found..." label is unnecessary.' What is lost still has to be said.
+it("Regenerate says only what is lost", async () => {
+  const { box } = await regenerating();
+  expect(box.querySelector(".dialog-p")!.textContent).toBe("You lose the characters and lines it has now, with your changes to them.");
 });

@@ -97,7 +97,7 @@ export function AdvancedFind({ speech, counted, value, onChange }: { speech?: Sp
     const [unit, step] = s.typed;
     return (
       <div key={s.key} className="adv-row" role="group" aria-label={s.name} data-off={off || undefined}>
-        <Icon name={s.icon} size={20} />
+        <span className="adv-icon"><Icon name={s.icon} size={20} /></span>
         <div className="adv-what">
           <span className="adv-name"><label htmlFor={`adv-${s.key}`}>{s.name}</label><InfoTip about={s.name}>{s.info}</InfoTip></span>
           <span className="adv-about">{s.about(now)}</span>
@@ -109,7 +109,7 @@ export function AdvancedFind({ speech, counted, value, onChange }: { speech?: Sp
             onChange={(e) => { const n = flip(Number(e.target.value)); set(s.key, s.picks && n > s.max ? 0 : n); }} />
           {s.ends && <div className="adv-ends"><span>{s.ends[0]}</span><span>{s.ends[1]}</span></div>}
         </div>
-        <ValueField label={s.name} text={text} value={none ? null : now / unit} min={s.min / unit} max={s.max / unit} step={step} disabled={off} onChange={(n) => set(s.key, Math.round(n * unit))}
+        <ValueField label={s.name} text={text} value={none ? null : now / unit} min={s.min / unit} max={s.max / unit} step={step} jump={s.step / unit} disabled={off} onChange={(n) => set(s.key, Math.round(n * unit))}
           actions={s.picks && <Select arrow label={`Choose ${s.name.toLowerCase()}`} value={String(now)} onChange={(v) => set(s.key, Number(v))}
             options={[...s.picks, 0].map((n) => ({ value: String(n), label: n ? `${letters(n)}, ${sentences(n)}` : NO_LIMIT }))} />} />
         <UseDefault disabled={off || value[s.key] === undefined} onClick={() => set(s.key, defaults[s.key])} />

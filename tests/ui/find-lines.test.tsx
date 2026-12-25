@@ -157,7 +157,7 @@ describe("New project without a model, and without finding lines (Jakub, 16 Dec)
     expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(auto);
     expect(within(dialog).queryByRole("button", { name: "Download models" })).toBeNull();
-    expect(within(dialog).queryByLabelText("Characters")).toBeNull();
+    expect(within(dialog).getByLabelText("Characters").matches(":disabled")).toBe(true);
     await create(dialog);
     await waitFor(() => expect(d.projects.hints.at(-1)).toEqual({ characters: null, language: null, skip: true }));
   });

@@ -318,7 +318,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .notes-end{display:flex;justify-content:flex-end;padding:8px 12px;border-top:1px solid var(--line)}
 .note{display:flex;align-items:flex-start;gap:12px;padding:8px;border-radius:4px}
 .note[data-new]{background:color-mix(in srgb,var(--accent) 10%,transparent)}
-.note-icon{display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;border-radius:4px;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent)}
+.note-icon,.adv-icon{display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;border-radius:4px;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent)}
 .note-title{display:flex;align-items:center;gap:8px;font-weight:500}
 .note-new{width:8px;height:8px;border-radius:50%;background:var(--link);flex-shrink:0}
 .note-text{color:var(--text2);overflow-wrap:anywhere}
@@ -363,24 +363,31 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 /* New project: the name over the video, then side by side once there is one. */
 .new{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:20px}
 .new-from{display:flex;align-items:center;justify-content:space-between;min-height:36px;margin-bottom:-4px}
+.new-from>.ilb{margin:0}
 .new-from>.seg{width:200px}
+/* No video yet: File and YouTube are in the corner of the box below (Jakub, 25 Dec). */
+.new:not([data-picked])>.new-from{position:relative;min-height:0;margin-bottom:-10px}
+.new:not([data-picked])>.new-from>.seg{position:absolute;z-index:1;right:12px;top:calc(100% + 18px)}
 .new-part{display:flex;flex-wrap:wrap;gap:0 12px}
 .new-part>.err{flex-basis:100%}
 .new-lines{display:flex;flex-direction:column;gap:16px}
 .find-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.find{display:flex;flex-direction:column;gap:16px;min-width:0;margin:0;padding:0;border:0}
+/* Not finding lines: all of it is as grey as anything that's off, once. */
+.find:disabled{opacity:.45}
+.find:disabled :disabled{opacity:1}
 /* Advanced: a setting a row (DUB-142), after Jakub's picture, 25 Dec. */
 .adv{border:1px solid var(--line);border-radius:12px;scroll-margin-bottom:84px;overflow:hidden}
 .adv-top{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 4px;background:color-mix(in srgb,var(--raised) 60%,var(--card))}
-.dialog-f>.adv{margin-top:16px}
 .adv[data-open]>.adv-top{border-bottom:1px solid var(--line)}
 .adv-open{flex:1;display:flex;align-items:center;gap:10px;height:32px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--text);font:600 14px/20px var(--font-sans);text-align:left;cursor:pointer}
 .adv-open>svg{transform:rotate(-90deg)}
 .adv-open[aria-expanded="true"]>svg{transform:none}
 .adv-changed{font-weight:400;color:var(--muted)}
 .adv-rows{padding:0 16px}
-.adv-row{display:grid;grid-template-columns:20px minmax(0,1fr) 180px 120px 28px;align-items:center;gap:0 14px;padding:10px 0}
+.adv-row{display:grid;grid-template-columns:40px minmax(0,1fr) 132px 164px 28px;align-items:center;gap:0 12px;padding:10px 0}
 .adv-row+.adv-row{border-top:1px solid var(--line)}
-.adv-row>svg{color:var(--link)}
+.adv-icon{--c:var(--link)}
 .adv-what{min-width:0}
 .adv-name{display:flex;align-items:center;gap:2px;font-weight:500}
 .adv-name>.fld-btn{height:24px}
@@ -389,11 +396,12 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .adv-slide{position:relative;display:grid}
 .adv-ends{display:flex;justify-content:space-between;white-space:nowrap}
 .adv-ends,.adv-about{display:flex;font-size:12px;line-height:16px;color:var(--muted)}
-.adv-row[data-off]>:is(svg,.adv-slide),.adv-row[data-off] :is(label,.adv-about){opacity:.45}
+.find:not(:disabled) .adv-row[data-off] :is(.adv-icon,.adv-slide,label,.adv-about){opacity:.45}
 .adv-row[data-off] input:disabled{opacity:1}
 .fld-num{background:var(--raised)}
-.fld-num:not(:has(>.fld-btn)){padding:0 8px}
-.fld-num:not(:has(>.fld-btn))>input{text-align:center}
+.fld-num{padding-left:3px;gap:0}
+.fld-num>.fld-btn{min-width:24px}
+.fld-num>input{text-align:center}
 .fld-num>input::placeholder{color:var(--muted)}
 .tip{position:fixed;z-index:21;width:300px;max-width:calc(100vw - 8px);padding:10px 12px;background:var(--card);border:1px solid var(--strong);border-radius:8px;box-shadow:var(--shadow);font-size:13px;line-height:18px;color:var(--text);pointer-events:none}
 /* Empty is a choice here, so it looks like the language's. */
