@@ -29,4 +29,4 @@ This batch is about joining: findings 15, 18, 20, 128, 174 and 177 of the tests 
 - The relay already tells a removed player so when they come back. The player's session heard it only while in the party; now also while joining, as a refusal of its own (`removed`).
 - The microphone port says whether it's in a browser (`inBrowser`, as the player port does).
 
-Tests: `tests/ui/joining-a-party.test.tsx`, `tests/contract/core_player.rs`, `client/adapters/codec-json/src/views.rs`.
+Tests: `tests/ui/joining-a-party.test.tsx`, `tests/contract/core_player.rs`.

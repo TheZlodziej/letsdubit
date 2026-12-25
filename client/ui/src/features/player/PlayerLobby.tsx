@@ -8,6 +8,7 @@ import { ConnectionStatus, connectionOf } from "../../components/ConnectionStatu
 import { MicField } from "./MicPanel";
 import { NameField } from "../play/NameField";
 import { PersonRow } from "../lobby/LobbyScreen";
+import { partyMessage } from "../profile/rules";
 import { bareAddress } from "../local-server/address";
 import type { Mic } from "./useMic";
 import { RecordYourLines } from "./RecordYourLines";
@@ -100,7 +101,7 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
       </div>
       <StatusBar messages={[
         ...errors(over ? "" : nameMsg),
-        over ? message(view.ended === "kicked" ? "err" : "info", view.ended === "kicked" ? "The host removed you from the party." : "The party ended.")
+        over ? message(view.ended === "kicked" ? "err" : "info", view.ended === "kicked" ? partyMessage.removed : "The party ended.")
           : problem(view) ? message(view.status === "reconnecting" ? "back" : "lost", problem(view))
           : message("work", view.recording ? "Recording" : `Waiting for ${host} to start`),
       ]}>

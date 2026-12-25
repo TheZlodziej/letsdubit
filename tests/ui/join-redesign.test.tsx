@@ -35,7 +35,7 @@ describe("Join a party redesign (DUB-35)", () => {
   });
 
   it.each([
-    ["blocked", "Let's dub it! needs your microphone to record your lines."],
+    ["blocked", "Let's dub it! needs your microphone to record your lines. Press the icon next to the address, allow it, then press Try again."],
     ["missing", "No microphone found. Plug one in, then try again."],
   ] as const)("AC4: a %s mic shows a disabled picker and a red line, and Join party stays off", async (state, line) => {
     const b = browser("KXR-428", "Ola");

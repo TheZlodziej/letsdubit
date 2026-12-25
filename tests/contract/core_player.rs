@@ -74,6 +74,19 @@ fn refusals_say_why_and_hang_up() {
     }
 }
 
+// DUB-129 (174): removed while away, the page was opened again. It read "Can't reach this server".
+#[test]
+fn a_player_removed_while_away_hears_it_when_joining_again() {
+    let mut s = session(&TableCodec::default());
+    s.join();
+    s.connected();
+    assert_eq!(s.frame(RelayFrame::Kicked), vec![Effect::Disconnect]);
+    assert_eq!(s.connection_lost(), vec![]);
+    assert_eq!(s.view().status, PlayerStatus::Refused(JoinError::Removed));
+    // The relay says it once: the next try can work.
+    assert_eq!(s.join(), vec![Effect::Connect(RELAY.into())]);
+}
+
 #[test]
 fn a_bad_code_is_refused_without_asking_the_relay() {
     let mut s = PlayerSession::new(RELAY.into(), "KX".into(), "Ola".into(), Device::Desktop, TableCodec::default());
