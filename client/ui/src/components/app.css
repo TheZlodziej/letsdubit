@@ -405,7 +405,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .fld-num>input::placeholder{color:var(--muted)}
 .tip{position:fixed;z-index:21;width:300px;max-width:calc(100vw - 8px);padding:10px 12px;background:var(--card);border:1px solid var(--strong);border-radius:8px;box-shadow:var(--shadow);font-size:13px;line-height:18px;color:var(--text);pointer-events:none}
 /* Empty is a choice here, so it looks like the language's. */
-.find-options>div>.fld-mask>input:not(:focus)::placeholder{color:var(--text)}
+.find-options>div>.fld-mask>input::placeholder{color:var(--text)}
 .new[data-picked]{grid-template-columns:264px minmax(0,1fr);grid-template-rows:auto auto auto 1fr;column-gap:24px}
 .new[data-picked]>*{grid-column:2}
 .new[data-picked]>.new-from{grid-area:1/1/auto/-1}

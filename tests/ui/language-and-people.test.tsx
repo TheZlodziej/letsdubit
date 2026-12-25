@@ -61,7 +61,7 @@ describe.each([["New project", newProject], ["Regenerate", regenerating]] as con
   });
 
   // Jakub, 25 Dec: "I still cannot input the number of characters myself": it looked like a list to pick from.
-  it("a press anywhere in the field says a number can be typed", async () => {
+  it("a press anywhere in the field goes to it, and it says Detect automatically until there is a number (Jakub, 25 Dec 18:46)", async () => {
     const { dialog } = await open();
     const field = chars(dialog);
     act(() => field.blur());
@@ -69,7 +69,7 @@ describe.each([["New project", newProject], ["Regenerate", regenerating]] as con
     expect(within(field.closest(".fld-mask") as HTMLElement).queryByRole("combobox")).toBeNull();
     fireEvent.mouseDown(field.closest(".fld-mask")!);
     expect(document.activeElement).toBe(field);
-    expect(field.placeholder).toBe("Type a number");
+    expect([field.value, field.placeholder]).toEqual(["", "Detect automatically"]);
     type(field, "3");
     fireEvent.click(button(field, "Use default")!);
     act(() => field.blur());
@@ -193,5 +193,5 @@ describe("What was chosen is used", () => {
 
 // Seen in my copy: Detect automatically was grey in one field and black in the other.
 it("Detect automatically looks the same in both fields", () => {
-  expect(css).toMatch(/\.find-options>div>\.fld-mask>input:not\(:focus\)::placeholder\{color:var\(--text\)\}/);
+  expect(css).toMatch(/\.find-options>div>\.fld-mask>input::placeholder\{color:var\(--text\)\}/);
 });

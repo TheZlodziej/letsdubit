@@ -15,8 +15,6 @@ const count = (typed: string) => Math.min(Number(typed.replace(/\D/g, "")), CHAR
 
 /** How the lines are found: how many characters there are and the language they speak (DUB-135). */
 export function FindOptions({ speech, off, value, onChange }: { /** The lines aren't found: all of it is grey. */ off?: boolean; speech?: SpeechPort; value: FindHints; onChange: (value: FindHints) => void }) {
-  // Pressed, it says that a number goes here (Jakub, 25 Dec: "I still cannot input the number of characters myself").
-  const [typing, setTyping] = useState(false);
   const [languages, setLanguages] = useState<Language[]>([]);
   useEffect(() => {
     let live = true;
@@ -30,8 +28,7 @@ export function FindOptions({ speech, off, value, onChange }: { /** The lines ar
     <div className="find-options">
       <div>
         <label className="ilb" htmlFor="find-chars">Characters</label>
-        <Field id="find-chars" inputMode="numeric" autoComplete="off" placeholder={typing ? "Type a number" : AUTO} value={value.characters ?? ""}
-          onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
+        <Field id="find-chars" inputMode="numeric" autoComplete="off" placeholder={AUTO} value={value.characters ?? ""}
           onChange={(e) => characters(count(e.target.value))} onClear={() => characters(null)}
           actions={<UseDefault disabled={value.characters === null} onClick={() => characters(null)} />} />
       </div>
