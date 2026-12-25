@@ -122,7 +122,7 @@ describe("140 and 166: every refused file looks the same", () => {
       type(within(dialog).getByLabelText("From"), "100");
       fireEvent.blur(within(dialog).getByLabelText("From"));
       d.picker.next = `C:\\${file}`;
-      fireEvent.click(within(dialog).getByRole("button", { name: "Replace" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Change video" }));
       expect((await within(dialog).findByText(says)).parentElement!.className).toBe("dialog-actions");
       expect(dialog.querySelector("[data-video]")!.textContent).toBe("space-pirates-ep4.mkv");
       expect((within(dialog).getByLabelText("From") as HTMLInputElement).value).toBe("1:00");
