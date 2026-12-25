@@ -31,8 +31,8 @@ impl Diarization {
     }
 }
 
-/// How alike two voice prints must be to count as one voice. sherpa-onnx's default. It finds too many rather than
-/// too few; `detect` joins them, into as many as the host says (DUB-61: told the number, sherpa-onnx groups worse).
+/// How alike two voice prints must be to count as one voice. sherpa-onnx's default. `detect` only goes by where the
+/// voice changes, not by whose it is (DUB-133).
 const SAME_VOICE: f32 = 0.5;
 
 /// The models are small: threads mostly wait for each other. 90 s of sound on 16 processors took 28 s with

@@ -1,11 +1,10 @@
 //! The speech model (downloaded once) and finding lines in a project's video.
 
-use crate::detect::{self, Turn};
+use crate::detect;
 use crate::original;
 use crate::ports::{Clock, Downloader, Media, ProjectStore, Random, Speakers, SpeechToText};
 use crate::project::{Project, ProjectState};
 use crate::script::Script;
-use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -303,23 +302,9 @@ fn find(
     let voiced = turns.clone();
     // Laughs and sighs Whisper wrote down become lines of their own (DUB-30).
     let (words, sounds) = detect::split_sounds(&words);
-    let said: Vec<(u64, u64)> = words.iter().map(|w| (w.start_ms, w.end_ms)).chain(sounds.iter().map(|s| (s.start_ms, s.end_ms))).collect();
-    // Voices that sound alike are one person (DUB-57, Jakub 20 Dec 21:13: Saul's two TV ads were found as two
-    // people). When the host said how many there are, the rest are joined into that many (DUB-61).
-    let turns = detect::one_voice_per_person(turns, &mut |spans| voices.print(&wav, spans).ok());
-    // Each turn's print is made once: grouping the voices and giving out the sentences both ask for most of them.
-    let mut known: BTreeMap<(u64, u64), Option<Vec<f32>>> = BTreeMap::new();
-    let mut prints = |turns: &[Turn]| {
-        let new: Vec<Turn> = turns.iter().filter(|t| !known.contains_key(&(t.start_ms, t.end_ms))).copied().collect();
-        let made = if new.is_empty() { Vec::new() } else { voices.prints(&wav, &new).unwrap_or_default() };
-        known.extend(new.iter().map(|t| (t.start_ms, t.end_ms)).zip(made));
-        turns.iter().map(|t| known.get(&(t.start_ms, t.end_ms)).cloned()).collect::<Option<_>>().unwrap_or_default()
-    };
-    let turns = match hints.characters {
-        Some(n) => detect::group_voices(turns, &said, n as usize, &mut prints),
-        None => turns,
-    };
-    let turns = detect::by_sentence(turns, &words, &mut prints);
+    // Who says what goes by the voice print of each sentence (DUB-133).
+    let count = hints.characters.map(|n| n as usize);
+    let turns = detect::by_voice(turns, &words, &sounds, count, &mut |turns| voices.prints(&wav, turns).unwrap_or_default());
     if !progress(Step::Group, 0) {
         return Err(DetectError::Stopped);
     }
