@@ -16,6 +16,9 @@ const isVideo = (path: string) => VIDEO_EXTENSIONS.includes(fileName(path).split
 /** To shows the last picture kept: the one at To is the first left out, and the video's end has none. */
 const BEFORE_MS = 100;
 
+/** An error, in room that's always there: it moves nothing when it comes and goes (Jakub, 25 Dec 23:06). Whole on hover. */
+const Wrong = ({ id, children }: { id?: string; children: string }) => <span role="alert" id={id} className="err err-over" title={children}>{children}</span>;
+
 const TOO_SHORT = "This video is too short. Use one that lasts at least 1 second.";
 
 /**
@@ -65,6 +68,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
   const partLength = source === "link" ? linked?.lengthMs ?? null : video && look ? look.lengthMs : null;
   const part = partLength ? partOf(from, to, partLength) : null;
   const [error, setError] = useState("");
+  const [modelError, setModelError] = useState("");
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
   // The system picker is not modal: only one at a time.
@@ -214,12 +218,14 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
             <div className="drop yt-box" role="group" aria-labelledby="new-v" aria-busy={looking || undefined}>
               <Icon name="youtube" size={36} />
               <span className="b">{looking ? "Looking it up…" : "Paste a YouTube link"}</span>
+              <div className="err-under">
               <Field lead="link" aria-label="YouTube link" placeholder="youtube.com/watch?v=…" value={linkText} disabled={looking} aria-invalid={!!linkError || undefined} aria-describedby={linkError ? "new-link-e" : undefined}
                 onChange={(e) => { setLinkText(e.target.value); setError(""); }} onClear={() => setLinkText("")}
                 onPaste={(e) => { const t = e.clipboardData.getData("text"); if (t) { e.preventDefault(); setLinkText(t); void lookUp(t); } }}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void lookUp(); } }}
                 actions={readClipboard && <FieldButton icon="paste" label="Paste" text="Paste" disabled={looking} onClick={() => void pasteButton()} />} />
-              {linkError && <span role="alert" id="new-link-e" className="err">{linkError}</span>}
+              {linkError && <Wrong id="new-link-e">{linkError}</Wrong>}
+              </div>
             </div>
           ) : (
             <div className="drop" data-over={over || undefined} role="group" aria-labelledby="new-v">
@@ -227,11 +233,14 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
               {video
                 ? <span data-video className="b cut" title={video} style={{ maxWidth: "100%" }}>{fileName(video)}</span>
                 : <span className="b">{checking ? "Checking the video…" : "Drop a video here"}</span>}
-              {pickButton(video ? "Change video" : "Select from files")}
+              <div className="err-under">
+                {pickButton(video ? "Change video" : "Select from files")}
+                {error && <Wrong>{error}</Wrong>}
+              </div>
             </div>
           )}
           {partLength && (tooShort ? <div className="new-part"><span role="alert" className="err">{TOO_SHORT}</span></div> : (
-            <div className="new-part">
+            <div className="new-part err-under">
               <div className="grow">
                 <label className="ilb" htmlFor="new-from">From</label>
                 <ClipTime id="new-from" value={from} onChange={setFrom} empty={0} onLook={setSeen}
@@ -242,7 +251,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
                 <ClipTime id="new-to" value={to} onChange={setTo} empty={partLength} onLook={(ms) => setSeen(Math.max(0, ms - BEFORE_MS))}
                   max={partLength} bad={badFrom ? "" : partError} />
               </div>
-              {partError && <span role="alert" id={badFrom ? "new-from-e" : "new-to-e"} className="err">{partError}</span>}
+              {partError && <Wrong id={badFrom ? "new-from-e" : "new-to-e"}>{partError}</Wrong>}
             </div>
           ))}
           {source === "link" && linked && (linked.heights?.length ?? 0) > 0 && (
@@ -258,12 +267,13 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
               Find the characters and lines automatically
             </label>
             <FindOptions off={!auto} speech={speech} value={find} onChange={setFind} />
-            {auto && speech && model === false && <SpeechModel speech={speech} onReady={() => setModel(true)} />}
+            {auto && speech && model === false && <SpeechModel speech={speech} onReady={() => setModel(true)} onError={setModelError} />}
           </div>
         </div>
-        {error && (source === "file" || linked) && <span role="alert" className="err">{error}</span>}
       </>}
       actions={<>
+        {/* What went wrong without a place of its own: beside the buttons. */}
+        {(picked && error) || modelError ? <span role="alert" className="err grow" title={(picked && error) || modelError}>{(picked && error) || modelError}</span> : null}
         <button type="button" className="btn" onClick={onClose}>Cancel</button>
         <button type="submit" className="btn pri" disabled={!ready || busy || (auto && !model)}>Create project</button>
       </>} />

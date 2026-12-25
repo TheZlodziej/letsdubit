@@ -15,6 +15,10 @@ Ten findings from the test rounds, agreed with Jakub on 25 Dec. On the YouTube l
 | 70 | "Voices out of date" couldn't be pressed | It opens the window the line editor already has, Regenerate the voices |
 | 138 | With its folder missing, Projects said "No projects yet" | It says the folder can't be found and where it was; New project and Import project are off. It looks again when the app gets the focus back |
 
+## Errors move nothing
+
+Jakub, 25 Dec 23:06, on the wrong link: "the error should not move the rest of the UI". An error under the link, under Select from files and under From and To lies over room that is empty anyway, at most two lines, whole on hover. Quality sits level with the picture's button, which leaves that room under From and To. What goes wrong once a video is picked (Replace, Create project) and with the model download is said beside Cancel and Create project.
+
 ## Stop while the voices are made
 
 The lines are found and saved by then, so the project stays ready with them, and reads "Voices out of date". Pressing that makes the voices, without finding the lines again.

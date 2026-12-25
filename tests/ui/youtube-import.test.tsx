@@ -227,7 +227,7 @@ describe("YouTube panel, round 4 (Jakub, 16 Dec)", () => {
     const box = dialog.querySelector(".yt-box") as HTMLElement;
     // Icon, then the words, then the link field: as the file area has icon, words, button.
     expect(box.className).toBe("drop yt-box");
-    expect([...box.children].map((c) => c.tagName)).toEqual(["svg", "SPAN", "SPAN"]);
+    expect([...box.children].map((c) => c.tagName)).toEqual(["svg", "SPAN", "DIV"]);
   });
 
   it("\"change link\" should be \"Change video\"", async () => {
