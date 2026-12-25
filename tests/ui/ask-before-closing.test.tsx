@@ -195,6 +195,8 @@ describe.each(["Windows", "a Mac"])("The system's close on %s", (where) => {
   it("asks the same", async () => {
     const d = app(where === "a Mac" ? new FakeMacWindow() : undefined);
     await alone(d);
+    // The app holds the close a moment after the game shows.
+    await waitFor(() => expect(d.window.held).toBeTruthy());
     act(() => d.window.held!());
     expect(ask().textContent).toContain("The takes so far are lost.");
     answer("Close the app");
