@@ -93,7 +93,9 @@ pub enum GameMessage {
     /// `start_ms` in the video (DUB-12).
     /// `tries`: takes recorded for the line, this one included (DUB-36).
     /// `normalize`: turned to the loudness of the voice it replaces (DUB-64); an older player's takes are.
-    Take { line: Id, start_ms: u64, file_id: u64, tries: u32, normalize: bool },
+    /// `game`: the one it was kept in, as `Game` told it, so it never lands in the next one; an older player doesn't say
+    /// (DUB-148).
+    Take { line: Id, start_ms: u64, file_id: u64, tries: u32, normalize: bool, game: Option<u32> },
     /// Player to host, once recording ended: every take they kept is on its way before this, so it's in when this is
     /// (DUB-119).
     TakesSent,
@@ -102,6 +104,11 @@ pub enum GameMessage {
     Game { number: u32 },
     /// Host to player: all of this take came, so it needn't be sent again (DUB-121).
     TakeIn { file_id: u64 },
+    /// Host to player: the take of this line that just came couldn't be saved, so it has to be kept again (DUB-148).
+    TakeLost { line: Id },
+    /// Host to players: whether there is no room for takes on the host's computer. Told when it changes, and to whoever
+    /// joins while there is none (DUB-148).
+    HostDisk { full: bool },
     /// Player to host: they have all of the result just announced, so the host stops sending it (DUB-121).
     HaveResult,
     /// Host to one player: the host's whole export follows as a zip in pieces

@@ -3,7 +3,8 @@ import { Dialog, type DialogTitle } from "./Dialog";
 
 /**
  * Asks before something that can't be undone. Escape, Close or Cancel keeps things as they are; with `onCancel`,
- * both buttons do something, the main one is the one to press, and Escape or Close backs out (Move your projects too?).
+ * both buttons do something, the main one is the one to press unless it loses something, and Escape or Close backs out
+ * (Move your projects too?).
  * `delete` and `warn` lose something, so their main button is red.
  */
 export function ConfirmDialog({ kind, title, children, extra, yes, no, onYes, onNo, onCancel, wide }: {
@@ -11,12 +12,13 @@ export function ConfirmDialog({ kind, title, children, extra, yes, no, onYes, on
   onYes: () => void; onNo: () => void; onCancel?: () => void;
 }) {
   const first = useRef<HTMLButtonElement>(null);
+  const main = !!onCancel && kind === "ask";
   useEffect(() => first.current?.focus(), []);
   return (
     <Dialog kind={kind} role="alertdialog" title={title} size={wide ? "wide" : undefined} onClose={onCancel ?? onNo} extra={extra}
       actions={<>
-        <button ref={onCancel ? undefined : first} type="button" className="btn" onClick={onNo}>{no}</button>
-        <button ref={onCancel ? first : undefined} type="button" className={kind === "ask" ? "btn pri" : "btn del"} onClick={onYes}>{yes}</button>
+        <button ref={main ? undefined : first} type="button" className="btn" onClick={onNo}>{no}</button>
+        <button ref={main ? first : undefined} type="button" className={kind === "ask" ? "btn pri" : "btn del"} onClick={onYes}>{yes}</button>
       </>}>
       {children}
     </Dialog>

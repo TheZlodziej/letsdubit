@@ -68,7 +68,7 @@ describe("Your take's waveform while recording matches the saved one", () => {
     const takes = new FakeTakes();
     takes.lines.p = SCRIPT.lines.map(({ id, startMs, endMs }) => ({ id, startMs, endMs }));
     const mic = new FakeMic("allowed");
-    render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} onDone={() => {}} onSettings={() => {}} />);
+    render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} onDone={() => {}} />);
     await waitFor(() => expect(items()).toHaveLength(1));
     await waitFor(() => expect(mic.level).not.toBeNull());
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));

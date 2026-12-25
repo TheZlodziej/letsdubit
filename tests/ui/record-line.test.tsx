@@ -42,7 +42,7 @@ function setup(opts: { mic?: MicState; seed?: (t: FakeTakes) => void } = {}) {
   const mic = new FakeMic(opts.mic ?? "allowed");
   const done = vi.fn();
   const settings = vi.fn();
-  render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} onDone={done} onSettings={settings} />);
+  render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} onDone={done} />);
   return { projects, takes, mic, done, settings };
 }
 
@@ -375,16 +375,18 @@ describe("Normalize loudness (DUB-64)", () => {
 
 describe("Mic blocked or missing (DUB-11 AC11)", () => {
   it.each([
-    ["blocked" as const, "The microphone is blocked, so you can't record."],
-    ["missing" as const, "No microphone found, so you can't record."],
-  ])("%s: Record is off and the footer says why, with Settings", async (state, text) => {
+    ["blocked" as const, "The microphone is blocked"],
+    ["missing" as const, "No microphone found"],
+  ])("%s: Record is off and the footer says why, with Try again (DUB-148)", async (state, text) => {
     const s = await ready({ mic: state });
     await waitFor(() => expect(screen.getByText(text)).toBeTruthy());
     expect((button(/^Record/) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.keyDown(document.body, { key: "r" });
     expect(s.mic.recording).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    expect(s.settings).toHaveBeenCalled();
+    s.mic.state = "allowed";
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect((button(/^Record/) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByText(text)).toBeNull();
   });
 });
 

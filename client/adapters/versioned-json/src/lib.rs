@@ -88,11 +88,17 @@ pub fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
     }
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
-    let mut file = std::fs::File::create(&tmp)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    drop(file);
-    std::fs::rename(tmp, path)
+    let written = std::fs::File::create(&tmp)
+        .and_then(|mut file| {
+            file.write_all(bytes)?;
+            file.sync_all()
+        })
+        .and_then(|()| std::fs::rename(&tmp, path));
+    if written.is_err() {
+        // On a full disk half a file takes the room the next one needs (DUB-148).
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written
 }
 
 #[cfg(test)]
@@ -166,5 +172,16 @@ mod tests {
         assert_eq!(PETS.load(&file).unwrap(), Some(rex()));
         assert_eq!(std::fs::read_dir(dir.join("pets")).unwrap().count(), 1, "nothing left beside it");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// DUB-148: on a full disk what was written of a file stayed there.
+    #[test]
+    fn a_file_that_cant_be_written_leaves_nothing_behind() {
+        let dir = std::env::temp_dir().join(format!("letsdubit-write-whole-{}", std::process::id()));
+        let taken = dir.join("a.json");
+        std::fs::create_dir_all(taken.join("full")).unwrap();
+        assert!(write_whole(&taken, b"{}").is_err());
+        assert!(!dir.join("a.json.tmp").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

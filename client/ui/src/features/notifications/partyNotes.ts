@@ -30,17 +30,20 @@ function connectionNotes(before: string, after: string, live: string, text: stri
 
 const failed = (v: LobbyView) => (v.cast ?? []).reduce((n, c) => n + (c.clips?.failed ?? 0), 0);
 
-/** What changed in the party you host, as notifications. */
-export function hostNotes(before: LobbyView | null, after: LobbyView): NewNote[] {
+const NOT_SAVED = "New takes aren’t saved.";
+
+/** What changed in the party you host, as notifications. `game`: one is on, or its Result is open. */
+export function hostNotes(before: LobbyView | null, after: LobbyView, game = false): NewNote[] {
   if (!before || (before.status !== "open" && before.status !== "reconnecting")) return [];
   const text = place(after.code ?? before.code);
-  if (after.status === "closed" || after.status === "unreachable") return [{ kind: "err", title: "The party ended", text: "The connection to the server was lost.", key: CONNECTION }];
+  if (after.status === "closed" || after.status === "unreachable") return [{ kind: "err", title: "The party ended", text: game ? "Server lost. You can go on alone." : "The connection to the server was lost.", key: CONNECTION }];
   if (after.status !== "open" && after.status !== "reconnecting") return [];
   const now = failed(after);
   return [
     ...connectionNotes(before.status, after.status, "open", text),
     ...peopleNotes(before.players, after.players, text),
     ...(now > failed(before) ? [{ kind: "err" as const, title: now === 1 ? "1 clip failed" : `${now} clips failed`, text, key: "clips" }] : []),
+    ...(after.diskFull && !before.diskFull ? [{ kind: "err" as const, title: "Your disk is full", text: NOT_SAVED, key: "disk" }] : []),
   ];
 }
 
@@ -67,6 +70,8 @@ export function playerNotes(before: PlayerView | null, after: PlayerView): NewNo
   const out = [...connectionNotes(before.status, after.status, "joined", text), ...peopleNotes(before.people, after.people, text, after.me)];
   if (!before.hostAway && after.hostAway) out.push({ kind: "lost", title: `${host} lost connection`, text, key: "host" });
   if (before.hostAway && !after.hostAway) out.push({ kind: "on", title: `${host} is back`, text, key: "host" });
+  if (!before.hostDiskFull && after.hostDiskFull) out.push({ kind: "err", title: `${host}’s disk is full`, text: NOT_SAVED, key: "disk" });
+  if (after.lost?.some((l) => !before.lost?.includes(l))) out.push({ kind: "err", title: "A take wasn’t saved", text: "Keep it again.", key: "lost" });
   if (!before.recording && after.recording) out.push({ kind: "info", title: `${host} started recording`, text, key: "game" });
   if (!before.cancelled && after.cancelled) out.push({ kind: "info", title: `${host} cancelled the game`, text, key: "game" });
   // One that comes whole at once opens Result by itself.

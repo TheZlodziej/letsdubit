@@ -77,6 +77,14 @@ export function Sidebar({ current, go, party, server = false, off, recording = f
           <Item place="result" label="Result" icon="result" disabled={!result} {...common} />
         </>
       )}
+      {/* The way back to a game dubbed alone, for as long as its takes are there (Jakub, 25 Dec: "there is no obvious way
+          to go back to that summary screen"). */}
+      {party === null && result && (
+        <>
+          {open && <div className="sbh">Singleplayer</div>}
+          <Item place="result" label="Result" icon="result" {...common} />
+        </>
+      )}
       <span className="grow" />
       {/* Next to Settings (Jakub, 17 Dec 16:13). */}
       {server && <Item place="server" label="Local server" icon="server" {...common} tag="Running" />}

@@ -33,25 +33,24 @@ function progressRows(view: LobbyView, script: Script | null, hostName: string):
   });
 }
 
-/** How many lines someone is to record still have no take. */
-export function linesLeft(view: LobbyView, script: Script | null): number {
-  const [kept, of] = progressTotal(progressRows(view, script, ""));
-  return of - kept;
-}
+/** How many lines would keep the original voice if the game ended now, also a friend's who left (DUB-148). */
+export const linesLeft = (view: LobbyView): number => (view.cast ?? []).reduce((n, c) => n + (c.missing ?? 0), 0);
 
 /** Every line someone is to record has a take (DUB-138). */
-export const everyoneDone = (view: LobbyView, script: Script | null): boolean =>
-  progressTotal(progressRows(view, script, ""))[1] > 0 && linesLeft(view, script) === 0;
+export function everyoneDone(view: LobbyView, script: Script | null): boolean {
+  const [kept, of] = progressTotal(progressRows(view, script, ""));
+  return of > 0 && kept === of;
+}
 
 /** The players' part of it: in Record the host's own lines are counted from their takes, also ones not kept yet (DUB-134). */
-export const playersLinesLeft = (view: LobbyView, script: Script | null): number =>
-  linesLeft({ ...view, cast: view.cast?.filter((c) => c.part.kind !== "host") }, script);
+export const playersLinesLeft = (view: LobbyView): number =>
+  linesLeft({ ...view, cast: view.cast?.filter((c) => c.part.kind !== "host") });
 
 export function SessionScreen({ view, script, hostName, onRecord, onEnd }: Props) {
   const rows = progressRows(view, script, hostName);
   // Ending before every line is kept asks first (Jakub, 18 Dec 03:56).
   const [asking, setAsking] = useState(false);
-  const left = linesLeft(view, script);
+  const left = linesLeft(view);
   const end = () => (left > 0 ? setAsking(true) : onEnd?.());
   return (
     <>

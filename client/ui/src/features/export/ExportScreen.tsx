@@ -56,7 +56,7 @@ interface Props {
   /** Back to lobby ends the game, and its takes go (DUB-79). */
   endsGame?: boolean;
   /** The party's cast with its takes, for the stats at the end (DUB-36). */
-  cast?: Pick<Role, "name" | "colour" | "playedBy" | "takes">[];
+  cast?: Pick<Role, "name" | "colour" | "playedBy" | "takes" | "kept">[];
   /** During a party: players can save the project (DUB-55), and the host's switch for it. */
   projectOffered?: boolean;
   offerProject?: (on: boolean) => Promise<void>;
@@ -82,13 +82,14 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
   // Packing the project for the players (DUB-55).
   const [packing, setPacking] = useState(false);
 
-  // Read again after an export: takes that came in meanwhile are in it (DUB-119).
+  // Read again after an export: takes that came in meanwhile are in it (DUB-119). And as each comes in (DUB-148).
+  const kept = cast?.reduce((n, c) => n + (c.kept ?? 0), 0);
   const saved = done?.saved ?? null;
   useEffect(() => {
     let live = true;
     exporter.info(project).then((i) => { if (live) { setInfo(i); setFolder((f) => f || i.folder); } }, (e) => live && setFailed(String(e)));
     return () => { live = false; };
-  }, [exporter, project, done]);
+  }, [exporter, project, done, kept]);
 
   // A different destination makes a new export instead.
   const last = done?.folder === folder ? saved : null;

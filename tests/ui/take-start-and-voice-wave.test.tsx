@@ -54,7 +54,7 @@ async function record(voices: OriginalVoice[] = VOICES) {
   const takes = new FakeTakes();
   takes.lines.p = SCRIPT.lines.map(({ id, startMs, endMs }) => ({ id, startMs, endMs }));
   takes.seed("p", "a", "recorded", 10_000);
-  render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={() => {}} onSettings={() => {}} />);
+  render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={() => {}} />);
   await waitFor(() => expect(document.querySelector("audio[data-take]")).toBeTruthy());
   return takes;
 }
@@ -119,7 +119,7 @@ describe("The Original waveform", () => {
     const clip = (voice?: number[]): ClipFile => ({ line: { ...SCRIPT.lines[0], character: "Vela" }, leadMs: 2_000, url: "clip.mp4", voice });
     const player = (c: ClipFile) => ({ clips: async () => [c] }) as unknown as PlayerPort;
     const roles = [{ name: "Vela", colour: "#8B5CF6", lines: 1, playedBy: "Ola", kept: 0 }];
-    const open = (c: ClipFile) => render(<PartyRecord player={player(c)} roles={roles} takes={new PartyTakes([], () => {})} code="ABC-234" mic={new FakeMic("allowed")} deviceId={null} onDone={() => {}} onSettings={() => {}} />);
+    const open = (c: ClipFile) => render(<PartyRecord player={player(c)} roles={roles} takes={new PartyTakes([], () => {})} code="ABC-234" mic={new FakeMic("allowed")} deviceId={null} onDone={() => {}} />);
     open(clip(wave));
     await waitFor(() => expect(shown()).toEqual([10.5, 11.5]));
     expect(all().getAttribute("aria-pressed")).toBe("false");

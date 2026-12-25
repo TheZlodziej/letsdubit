@@ -13,5 +13,6 @@ export function usePartyTakes(player: PlayerPort | undefined, view: PlayerView, 
     shelf && recording && game !== null ? { load: () => shelf.load(code, game), save: (line) => shelf.save(code, game, line), stand: (line) => shelf.stand(code, game, line) } : undefined), [player, recording, shelf, code, game]);
   useEffect(() => { if (recording) void takes.restore(); }, [takes, recording]);
   useEffect(() => takes.setUnsent(view.unsent ?? []), [takes, view.unsent]);
+  useEffect(() => takes.setLost(view.lost ?? []), [takes, view.lost]);
   return takes;
 }

@@ -12,6 +12,9 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
+mod left_open;
+pub use left_open::{close_party, is_open};
+
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// A frame that takes longer means the connection is lost (DUB-121). The biggest is 256 KB.
 pub const SEND_TIMEOUT: Duration = Duration::from_secs(30);
@@ -170,7 +173,7 @@ pub async fn run<S: Session, C: RelayConnector>(
     connector: C,
     mut session: S,
     mut cmds: mpsc::UnboundedReceiver<Cmd<S>>,
-    emit: impl Fn(&S),
+    mut emit: impl FnMut(&S),
 ) {
     let mut link: Option<Link<C::Receiver>> = None;
     let mut opening: Option<Opening<'_, C::Receiver>> = None;

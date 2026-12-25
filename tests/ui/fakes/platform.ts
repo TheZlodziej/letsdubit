@@ -67,14 +67,26 @@ export class FakeHost implements HostPort {
     return new Promise<void>((done) => { this.packed = () => { this.emit({ projectOffered: true }); done(); }; });
   }
   async assign(id: string, part: CastPart) { this.parts.push([id, part]); this.emit({ cast: (this.view.cast ?? []).map((c) => c.id === id ? { ...c, part } : c) }); }
+  /** The party the last run left open (DUB-148), and what was asked for it. */
+  left: { project: string | null } | null = null;
+  leftCalls: string[] = [];
+  async leftOpen() { return this.left; }
+  leftGame: "recording" | "ended" | null = null;
+  async reopen() { this.leftCalls.push("reopen"); this.emit({ status: "reconnecting", code: "KXR-428" }); return this.leftGame; }
+  async closeLeft() { this.leftCalls.push("close"); }
   subscribe(cb: (v: LobbyView) => void) {
     this.listeners.add(cb);
-    cb(this.view);
+    cb(this.counted());
     return () => this.listeners.delete(cb);
   }
   emit(v: Partial<LobbyView>) {
     this.view = { ...this.view, ...v };
-    for (const cb of this.listeners) cb(this.view);
+    for (const cb of this.listeners) cb(this.counted());
+  }
+  /** The missing lines, where a test doesn't say them, as the host counts them (DUB-148). */
+  private counted(): LobbyView {
+    const missing = (c: NonNullable<LobbyView["cast"]>[number]) => (this.view.recording && c.part.kind !== "original" ? (c.clips?.total ?? 0) - (c.kept ?? 0) : 0);
+    return { ...this.view, cast: this.view.cast?.map((c) => ({ missing: missing(c), ...c })) };
   }
 }
 
