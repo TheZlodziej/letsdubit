@@ -455,14 +455,18 @@ export class FakePlayer implements PlayerPort {
 export class FakeMic implements MicPort {
   constructor(public state: MicState = "allowed", public list: MicDevice[] = [{ id: "usb", label: "USB headset microphone" }, { id: "built-in", label: "Built-in microphone" }]) {}
   browser?: Browser;
-  level: ((l: number, peak: number) => void) | null = null;
+  level: ((l: number, peak: number, silent?: boolean) => void) | null = null;
   opened: (string | null)[] = [];
-  async open(deviceId: string | null, onLevel: (l: number, peak: number) => void) {
+  async open(deviceId: string | null, onLevel: (l: number, peak: number, silent?: boolean) => void) {
     this.opened.push(deviceId);
     this.level = onLevel;
     return this.state;
   }
   async devices() { return this.state === "allowed" ? this.list : []; }
+  changed = new Set<() => void>();
+  onDevices(changed: () => void) { this.changed.add(changed); return () => { this.changed.delete(changed); }; }
+  /** One is plugged in or out: these are the ones there now. */
+  plug(list: MicDevice[]) { this.list = list; for (const c of this.changed) c(); }
   close() { this.level = null; this.monitoring = false; this.held = false; }
   /** Kept on without focus (DUB-92). */
   held = false;
