@@ -166,12 +166,33 @@ pub const PERSON_MS: u64 = 2_000;
 /// Without a number from the host, at most this many people are found.
 pub const MOST_PEOPLE: usize = 10;
 
+/// What the host can change about how people and lines are found (DUB-142). The values above are the defaults.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rules {
+    /// Instead of [`ONE_PERSON`].
+    pub one_person: f32,
+    /// Instead of [`PERSON_MS`].
+    pub person_ms: u64,
+    /// Instead of [`PAUSE_MS`].
+    pub pause_ms: u64,
+    /// Instead of [`LINE_MAX_MS`].
+    pub line_ms: u64,
+    /// A line ends with the sentence that brings it to this many letters, spaces included; `None` is no limit.
+    pub line_letters: Option<usize>,
+}
+
+impl Default for Rules {
+    fn default() -> Self {
+        Self { one_person: ONE_PERSON, person_ms: PERSON_MS, pause_ms: PAUSE_MS, line_ms: LINE_MAX_MS, line_letters: None }
+    }
+}
+
 /// Who says each sentence, and makes each sound, by their voice prints alone (DUB-133). The diarization only tells
 /// where a voice changes inside a sentence: in a quick exchange it hears two people as one, so what it says about
 /// who speaks can't be gone by. The sentences are joined into `count` people, or as many as there seem to be, and
 /// then each goes to the person it's most like. `prints` makes one print per turn (None when it can't); with fewer
 /// prints than people the turns stay as they were.
-pub fn by_voice(turns: Vec<Turn>, words: &[Word], sounds: &[Sound], count: Option<usize>, prints: &mut dyn FnMut(&[Turn]) -> Vec<Option<Vec<f32>>>) -> Vec<Turn> {
+pub fn by_voice(turns: Vec<Turn>, words: &[Word], sounds: &[Sound], count: Option<usize>, rules: &Rules, prints: &mut dyn FnMut(&[Turn]) -> Vec<Option<Vec<f32>>>) -> Vec<Turn> {
     let mut said = sentences(words, &turns);
     let spoken = said.len();
     said.extend(sounds.iter().map(|s| Turn { start_ms: s.start_ms, end_ms: s.end_ms, speaker: 0 }));
@@ -182,7 +203,7 @@ pub fn by_voice(turns: Vec<Turn>, words: &[Word], sounds: &[Sound], count: Optio
     let print = |i: usize| made[i].as_deref().filter(|_| said[i].end_ms - said[i].start_ms >= SENTENCE_PRINT_MS);
     // Only what is said tells people apart: a laugh doesn't sound like its owner enough to be a person.
     let sure: Vec<(Turn, &[f32])> = (0..spoken).filter_map(|i| Some((said[i], print(i)?))).collect();
-    let Some(people) = people(&sure, count) else { return turns };
+    let Some(people) = people(&sure, count, rules) else { return turns };
     let known: Vec<Option<u32>> = (0..said.len()).map(|i| most_alike(print(i)?, &people)).collect();
     let apart = |a: &Turn, b: &Turn| a.start_ms.saturating_sub(b.end_ms).max(b.start_ms.saturating_sub(a.end_ms));
     let mut out: Vec<Turn> = (0..said.len())
@@ -214,7 +235,7 @@ fn sentences(words: &[Word], turns: &[Turn]) -> Vec<Turn> {
 
 /// The people who say `said`: `count` of them, or the most that all differ and speak long enough. None with fewer
 /// sentences than people.
-fn people(said: &[(Turn, &[f32])], count: Option<usize>) -> Option<Vec<Person>> {
+fn people(said: &[(Turn, &[f32])], count: Option<usize>, rules: &Rules) -> Option<Vec<Person>> {
     if said.is_empty() || count.is_some_and(|n| n == 0 || said.len() < n) {
         return None;
     }
@@ -224,10 +245,10 @@ fn people(said: &[(Turn, &[f32])], count: Option<usize>) -> Option<Vec<Person>> 
     if count.is_some() {
         return found.last();
     }
-    let differ = |p: &[Person]| p.iter().enumerate().all(|(i, a)| p[..i].iter().all(|b| crate::original::alike(&a.print, &b.print) < ONE_PERSON));
+    let differ = |p: &[Person]| p.iter().enumerate().all(|(i, a)| p[..i].iter().all(|b| crate::original::alike(&a.print, &b.print) < rules.one_person));
     let mut found: Vec<Vec<Person>> = found.collect();
     // From the most people down; the last is everyone as one person.
-    let i = found.iter().position(|p| differ(p) && p.iter().all(|x| x.ms >= PERSON_MS)).unwrap_or(found.len() - 1);
+    let i = found.iter().position(|p| differ(p) && p.iter().all(|x| x.ms >= rules.person_ms)).unwrap_or(found.len() - 1);
     Some(found.swap_remove(i))
 }
 
@@ -367,22 +388,27 @@ fn at_sentence_ends(words: &[&Word], mut voices: Vec<Option<u32>>) -> Vec<Option
 }
 
 /// Characters (Person 1, Person 2, … in order of first line) and their lines.
-/// A line ends after a pause of [`PAUSE_MS`] in that voice, whoever speaks in between
-/// (Jakub, 19 Dec 22:17), or at the end of its last full sentence once it runs past [`LINE_MAX_MS`] (DUB-64). Words nobody's voice covers go to the nearest voice;
+/// A line ends after a pause of `rules.pause_ms` in that voice, whoever speaks in between
+/// (Jakub, 19 Dec 22:17), or at the end of its last full sentence once it runs past `rules.line_ms` (DUB-64),
+/// or with the sentence that brings it to `rules.line_letters` (DUB-142). Words nobody's voice covers go to the nearest voice;
 /// with no voices at all every line is said by nobody. Every character and line gets a fresh UUID (DUB-60).
-pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64, random: &mut impl Random) -> Script {
+pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64, rules: &Rules, random: &mut impl Random) -> Script {
     let mut words: Vec<&Word> = words.iter().filter(|w| !w.text.trim().is_empty() && w.start_ms < length_ms).collect();
     words.sort_by_key(|w| w.start_ms);
     let voices = at_sentence_ends(&words, words.iter().map(|w| voice_of(w, turns)).collect());
     let end_of = |w: &Word| w.end_ms.min(length_ms).max(w.start_ms);
     let mut said: Vec<(Option<u32>, Vec<&Word>)> = Vec::new();
     for (w, v) in words.into_iter().zip(voices) {
-        let Some(i) = said.iter().rposition(|g| g.0 == v).filter(|&i| w.start_ms.saturating_sub(said[i].1.iter().map(|x| end_of(x)).max().unwrap_or(0)) < PAUSE_MS) else {
+        let Some(i) = said.iter().rposition(|g| g.0 == v).filter(|&i| w.start_ms.saturating_sub(said[i].1.iter().map(|x| end_of(x)).max().unwrap_or(0)) < rules.pause_ms) else {
             said.push((v, vec![w]));
             continue;
         };
         let line = &mut said[i].1;
-        if end_of(w) - line[0].start_ms <= LINE_MAX_MS {
+        if line.last().is_some_and(|x| ends_sentence(x)) && rules.line_letters.is_some_and(|most| letters(line.iter().map(|x| x.text.trim())) >= most) {
+            said.push((v, vec![w]));
+            continue;
+        }
+        if end_of(w) - line[0].start_ms <= rules.line_ms {
             line.push(w);
             continue;
         }
@@ -397,8 +423,9 @@ pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64, 
             None => line.push(w),
         }
     }
-    let mut groups: Vec<(Option<u32>, u64, u64, Vec<&str>)> =
-        said.into_iter().map(|(v, ws)| (v, ws[0].start_ms, ws.iter().map(|x| end_of(x)).max().unwrap_or(0), ws.iter().map(|x| x.text.trim()).collect())).collect();
+    // Whose, from, to, the words, and whether it's a sound.
+    let mut groups: Vec<(Option<u32>, u64, u64, Vec<&str>, bool)> =
+        said.into_iter().map(|(v, ws)| (v, ws[0].start_ms, ws.iter().map(|x| end_of(x)).max().unwrap_or(0), ws.iter().map(|x| x.text.trim()).collect(), false)).collect();
     // Sounds people make, minus the time words cover (DUB-30).
     let spoken: Vec<(u64, u64)> = groups.iter().map(|g| (g.1, g.2)).collect();
     for snd in join_sounds(sounds) {
@@ -408,14 +435,17 @@ pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64, 
             continue;
         }
         let v = voice_of(&Word { start_ms: start, end_ms: end, text: String::new() }, turns);
-        groups.push((v, start, end, vec![snd.kind.text()]));
+        groups.push((v, start, end, vec![snd.kind.text()], true));
     }
     groups.sort_by_key(|g| g.1);
     // A sound next to the same voice's words, with no real pause, is part of their line (Jakub, 17 Dec 18:21).
     let mut joined: Vec<(Option<u32>, u64, u64, Vec<&str>)> = Vec::new();
-    for g in groups {
+    for (v, start, end, text, sound) in groups {
+        let g = (v, start, end, text);
+        // Lines kept apart for their length stay apart; a sound may still end one.
+        let fits = |last: &[&str]| sound || rules.line_letters.is_none_or(|most| letters(last.iter().chain(&g.3).copied()) <= most);
         match joined.iter_mut().rev().find(|j| j.0 == g.0) {
-            Some(last) if g.1.saturating_sub(last.2) < PAUSE_MS && g.2.max(last.2) - last.1 <= LINE_MAX_MS => {
+            Some(last) if g.1.saturating_sub(last.2) < rules.pause_ms && g.2.max(last.2) - last.1 <= rules.line_ms && fits(&last.3) => {
                 last.2 = last.2.max(g.2);
                 last.3.extend(g.3);
             }
@@ -450,6 +480,11 @@ pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64, 
     Script { characters, lines }
 }
 
+/// How long words are as a line's text, about: their letters and a space between each two.
+fn letters<'a>(words: impl Iterator<Item = &'a str>) -> usize {
+    words.map(|w| w.chars().count() + 1).sum::<usize>().saturating_sub(1)
+}
+
 /// Words back into text: no space before punctuation Whisper splits off.
 fn join(words: &[&str]) -> String {
     let mut s = String::new();
@@ -480,6 +515,10 @@ pub fn pad(mut s: Script, length_ms: u64) -> Script {
 
 #[cfg(test)]
 mod tests {
+    fn by_voice(turns: Vec<Turn>, words: &[Word], sounds: &[Sound], count: Option<usize>, prints: &mut dyn FnMut(&[Turn]) -> Vec<Option<Vec<f32>>>) -> Vec<Turn> {
+        super::by_voice(turns, words, sounds, count, &Rules::default(), prints)
+    }
+
     /// Sentences one after another, `ms` long each, by the people in `who`: each person's prints point their own way.
     fn talk(who: &[(u64, &'static str)]) -> (Vec<Word>, impl FnMut(&[Turn]) -> Vec<Option<Vec<f32>>>) {
         let mut at = 0;
@@ -526,6 +565,60 @@ mod tests {
         assert_eq!(people(&[(4000, "Cezary"), (4000, "Bolec"), (4000, "Grucha")], None), 3);
         assert_eq!(people(&[(4000, "Cezary"), (900, "Bolec")], None), 1);
         assert_eq!(people(&[(4000, "Cezary"), (900, "Bolec")], Some(2)), 2);
+    }
+
+    /// DUB-142 (Jakub, 25 Dec: "this value (and others like that) should be configurable"): how alike one person's
+    /// voices are and how long a person speaks, only without a number.
+    #[test]
+    fn the_host_changes_what_makes_a_person() {
+        let people = |who: &[(u64, &'static str)], count: Option<usize>, rules: Rules| {
+            let (words, mut print) = talk(who);
+            let mut out = speakers(&super::by_voice(vec![t(0, 90_000, 0)], &words, &[], count, &rules, &mut print));
+            out.sort();
+            out.dedup();
+            out.len()
+        };
+        let alike = [(4000, "Cezary"), (4000, "almost Cezary")];
+        let split = Rules { one_person: 0.95, ..Rules::default() };
+        assert_eq!((people(&alike, None, Rules::default()), people(&alike, None, split)), (1, 2));
+        let differ = [(4000, "Cezary"), (4000, "Bolec")];
+        let join = Rules { one_person: 0.2, ..Rules::default() };
+        assert_eq!((people(&differ, None, Rules::default()), people(&differ, None, join.clone())), (2, 1));
+        let brief = [(4000, "Cezary"), (900, "Bolec")];
+        let short = Rules { person_ms: 500, ..Rules::default() };
+        assert_eq!((people(&brief, None, Rules::default()), people(&brief, None, short)), (1, 2));
+        assert_eq!(people(&differ, Some(2), join), 2, "the host's number counts");
+    }
+
+    /// DUB-142: the pause and the time that end a line.
+    #[test]
+    fn the_host_changes_when_a_line_ends() {
+        let words = [w(0, 900, "One."), w(1_400, 2_300, "Two."), w(4_000, 4_900, "Three.")];
+        let lines = |rules: Rules| script(&words, &[t(0, 5_000, 0)], &[], 5_000, &rules, &mut Counting(0)).lines.iter().map(|l| l.text.clone()).collect::<Vec<_>>();
+        assert_eq!(lines(Rules::default()), ["One. Two.", "Three."]);
+        assert_eq!(lines(Rules { pause_ms: 400, ..Rules::default() }), ["One.", "Two.", "Three."]);
+        assert_eq!(lines(Rules { pause_ms: 3_000, ..Rules::default() }), ["One. Two. Three."]);
+        assert_eq!(lines(Rules { pause_ms: 3_000, line_ms: 3_000, ..Rules::default() }), ["One. Two.", "Three."]);
+    }
+
+    /// DUB-142, Jakub, 25 Dec: "if its more than that then the line should be split into two, but it has to round up to
+    /// nearest sentence".
+    #[test]
+    fn a_line_ends_with_the_sentence_that_reaches_its_maximum_length() {
+        let text = "I have it. You do not. Give it to me now, or we are leaving. Fine.";
+        let words: Vec<Word> = text.split(' ').enumerate().map(|(i, x)| w(i as u64 * 300, i as u64 * 300 + 300, x)).collect();
+        let lines = |most: Option<usize>, sounds: &[Sound]| {
+            let rules = Rules { line_letters: most, ..Rules::default() };
+            script(&words, &[t(0, 9_000, 0)], sounds, 9_000, &rules, &mut Counting(0)).lines.iter().map(|l| l.text.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(lines(None, &[]), [text]);
+        assert_eq!(lines(Some(12), &[]), ["I have it. You do not.", "Give it to me now, or we are leaving.", "Fine."]);
+        // "I have it." is 10 letters: exactly enough.
+        assert_eq!(lines(Some(10), &[])[0], "I have it.");
+        assert_eq!(lines(Some(500), &[]), [text]);
+        // A laugh right after a full line joins it, and the lines stay apart.
+        let laugh = [Sound { start_ms: 4_500, end_ms: 5_400, kind: SoundKind::Laugh }];
+        assert_eq!(lines(Some(60), &laugh).len(), 2);
     }
 
     /// The One Tree Hill short (DUB-61): the turns as the diarization found them, and its sentences with their real
@@ -672,7 +765,7 @@ mod tests {
     }
 
     fn found(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64) -> Script {
-        script(words, turns, sounds, length_ms, &mut Counting(0))
+        script(words, turns, sounds, length_ms, &Rules::default(), &mut Counting(0))
     }
 
     /// "v1" for the line's character if it is the first, "v2" for the second, …

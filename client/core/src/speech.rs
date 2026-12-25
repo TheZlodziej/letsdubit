@@ -1,6 +1,6 @@
 //! The speech model (downloaded once) and finding lines in a project's video.
 
-use crate::detect;
+use crate::detect::{self, Rules};
 use crate::original;
 use crate::ports::{Clock, Downloader, Media, ProjectStore, Random, Speakers, SpeechToText};
 use crate::project::{Project, ProjectState};
@@ -174,6 +174,33 @@ pub struct Hints {
     pub language: Option<String>,
     /// Don't find lines: the project starts with none (Jakub, 16 Dec: "an option to skip automatic generation").
     pub skip: bool,
+    /// The Advanced settings.
+    pub changes: Changes,
+}
+
+/// What the host changed about how people and lines are found (DUB-142); `None` is the default.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Changes {
+    /// How alike two voices of one person are, in percent.
+    pub one_person: Option<u32>,
+    pub person_ms: Option<u32>,
+    pub pause_ms: Option<u32>,
+    pub line_ms: Option<u32>,
+    pub line_letters: Option<u32>,
+}
+
+impl Changes {
+    pub fn rules(&self) -> Rules {
+        let d = Rules::default();
+        let ms = |changed: Option<u32>, default: u64| changed.map_or(default, u64::from);
+        Rules {
+            one_person: self.one_person.map_or(d.one_person, |n| n as f32 / 100.0),
+            person_ms: ms(self.person_ms, d.person_ms),
+            pause_ms: ms(self.pause_ms, d.pause_ms),
+            line_ms: ms(self.line_ms, d.line_ms),
+            line_letters: self.line_letters.map(|n| n as usize).or(d.line_letters),
+        }
+    }
 }
 
 /// The steps of Find lines, in order (canvas: Finding characters).
@@ -303,12 +330,12 @@ fn find(
     // Laughs and sighs Whisper wrote down become lines of their own (DUB-30).
     let (words, sounds) = detect::split_sounds(&words);
     // Who says what goes by the voice print of each sentence (DUB-133).
-    let count = hints.characters.map(|n| n as usize);
-    let turns = detect::by_voice(turns, &words, &sounds, count, &mut |turns| voices.prints(&wav, turns).unwrap_or_default());
+    let (count, rules) = (hints.characters.map(|n| n as usize), hints.changes.rules());
+    let turns = detect::by_voice(turns, &words, &sounds, count, &rules, &mut |turns| voices.prints(&wav, turns).unwrap_or_default());
     if !progress(Step::Group, 0) {
         return Err(DetectError::Stopped);
     }
-    let found = detect::script(&words, &turns, &sounds, length, random);
+    let found = detect::script(&words, &turns, &sounds, length, &rules, random);
     // Where each line is spoken, before it's made longer: Export cuts only that from the original voices (DUB-56).
     let speech = original::heard(&found, &original::found(&found), &voiced);
     std::fs::write(store.cache_path(id, original::SPEECH_FILE), original::heard_text(&speech)).map_err(DetectError::Io)?;
