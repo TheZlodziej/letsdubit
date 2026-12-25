@@ -331,7 +331,8 @@ fn find(
     let (words, sounds) = detect::split_sounds(&words);
     // Who says what goes by the voice print of each sentence (DUB-133).
     let (count, rules) = (hints.characters.map(|n| n as usize), hints.changes.rules());
-    let turns = detect::by_voice(turns, &words, &sounds, count, &rules, &mut |turns| voices.prints(&wav, turns).unwrap_or_default());
+    let loudness = crate::wav::read_mono16(&wav).map(|(samples, rate)| detect::Loudness::of(&samples, rate)).unwrap_or_default();
+    let turns = detect::by_voice(turns, &words, &sounds, count, &rules, &loudness, &mut |turns| voices.prints(&wav, turns).unwrap_or_default());
     if !progress(Step::Group, 0) {
         return Err(DetectError::Stopped);
     }
