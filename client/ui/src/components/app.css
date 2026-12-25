@@ -340,10 +340,10 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .note-title{display:flex;align-items:center;gap:8px;font-weight:500}
 .note-new{width:8px;height:8px;border-radius:50%;background:var(--link);flex-shrink:0}
 .note-text{color:var(--text2);overflow-wrap:anywhere}
-/* Just under the bell, where its list opens (Jakub, 25 Dec: "on top right (so they are near the notifications button)"). */
-.pops{position:fixed;z-index:12;right:150px;top:48px;display:flex;flex-direction:column;gap:8px;width:min(340px,calc(100vw - 32px))}
+/* In the window's corner, under the top bar, not under the bell (Jakub, 26 Dec: "on top right (in the corner)"). */
+.pops{position:fixed;z-index:12;right:8px;top:48px;display:flex;flex-direction:column;gap:8px;width:min(340px,calc(100vw - 32px))}
 /* No window buttons after the bell. */
-:is(.notes,.pops)[data-edge]{right:8px}
+.notes[data-edge]{right:8px}
 /* The browser's bar is taller. */
 .app:has(.titlebar[data-web]) :is(.notes,.pops){top:60px}
 .pop{display:flex;align-items:center;gap:12px;min-height:58px;padding:4px 12px 4px 4px;background:var(--card);border:1px solid var(--strong);border-radius:12px;box-shadow:var(--shadow)}

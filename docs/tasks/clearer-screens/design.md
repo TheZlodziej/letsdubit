@@ -13,6 +13,8 @@ Eight of the test findings of 24 December (numbers in brackets). No button is ad
 | Sentences that mislead (114) | See below |
 | Use default leaves the error (100) | "Can't reach this server" goes once another server is filled in, also by Use default |
 
+Notifications are in the window's top right corner, just below the top bar (Jakub, 26 Dec: "on top right (in the corner) not in the same line as the bell icon"). On Windows and Linux they were under the bell, left of the window's buttons; on a Mac and in a browser they were at the edge already. The bell's own list still opens under the bell.
+
 Names (111):
 
 - **Singleplayer**, not Dub alone, everywhere (Jakub, 25 Dec: "name all of them Singleplayer"): also the title while you record alone, and "You can go on in Singleplayer" when the server is lost.

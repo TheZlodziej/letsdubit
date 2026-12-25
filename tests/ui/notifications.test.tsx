@@ -127,17 +127,18 @@ describe("The bell and the pop-ups", () => {
 });
 
 // Jakub, 25 Dec: "i think the notifications should appear on top right (so they are near the notifications button)".
-describe("At the top right, under the bell (DUB-144)", () => {
+// 26 Dec: "the notifications should be on top right (in the corner) not in the same line as the bell icon."
+describe("In the top right corner (DUB-144, DUB-152)", () => {
   const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
   const value = (selector: string, prop: string) => {
     const rule = css.split("\n").find((l) => l.startsWith(`${selector}{`)) ?? "";
     return new RegExp(`[{;]${prop}:([^;}]*)`).exec(rule)?.[1];
   };
 
-  it("a notification is where the bell's list opens, and nothing moves it on one screen", () => {
-    for (const prop of ["position", "top", "right"]) expect([prop, value(".pops", prop)]).toEqual([prop, value(".notes", prop)]);
+  it("a notification is at the window's right edge everywhere, and nothing moves it on one screen", () => {
+    expect([value(".pops", "position"), value(".pops", "right")]).toEqual(["fixed", "8px"]);
     expect(value(".pops", "bottom")).toBeUndefined();
-    expect(value(":is(.notes,.pops)[data-edge]", "right")).toBe("8px");
+    expect(value(".notes[data-edge]", "right")).toBe("8px");
     expect(css).not.toContain("body:has(.rec-lines-f) .pops");
   });
 
@@ -147,17 +148,17 @@ describe("At the top right, under the bell (DUB-144)", () => {
     expect(px(value(".app:has(.titlebar[data-web]) :is(.notes,.pops)", "top"))).toBeGreaterThanOrEqual(px(value(".titlebar[data-web]", "height")));
   });
 
-  it("left of the window's buttons on Windows and Linux, at the edge on a Mac and in a browser", async () => {
+  it("the bell's list is left of the window's buttons on Windows and Linux, at the edge on a Mac and in a browser", async () => {
     const edge = async (platform: Parameters<typeof App>[0]["platform"]) => {
       const { unmount } = render(<App platform={platform} />);
       fireEvent.click(await screen.findByRole("button", { name: "Notifications" }));
-      const at = [document.querySelector(".notes")!, document.querySelector(".pops")!].map((e) => e.hasAttribute("data-edge"));
+      const at = document.querySelector(".notes")!.hasAttribute("data-edge");
       unmount();
       return at;
     };
-    expect(await edge(desktop().platform)).toEqual([false, false]);
-    expect(await edge({ ...desktop().platform, window: new FakeMacWindow() })).toEqual([true, true]);
-    expect(await edge(browser().platform)).toEqual([true, true]);
+    expect(await edge(desktop().platform)).toBe(false);
+    expect(await edge({ ...desktop().platform, window: new FakeMacWindow() })).toBe(true);
+    expect(await edge(browser().platform)).toBe(true);
   });
 
   it("nothing pops up over the open list, nor for the same news once it closes", () => {

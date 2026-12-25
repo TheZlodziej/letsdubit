@@ -708,14 +708,14 @@ function Shell({ notes, title, window, onBack, backTo, onForward, forwardTo, sid
     <div className="app" data-system-buttons>
       {bar}
       <div className="below-bar">{sidebar}<div className="column">{screen}</div></div>
-      <PopUps notes={notes} edge={edge} />
+      <PopUps notes={notes} />
     </div>
   );
   return (
     <div className="app">
       {sidebar}
       <div className="column">{bar}{screen}</div>
-      <PopUps notes={notes} edge={edge} />
+      <PopUps notes={notes} />
     </div>
   );
 }

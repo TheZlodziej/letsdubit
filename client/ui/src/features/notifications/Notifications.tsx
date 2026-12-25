@@ -6,7 +6,7 @@ import { ago, matches, type Filter, type Note, type Notes } from "./notes";
 
 const useList = (notes: Notes) => useSyncExternalStore(notes.subscribe, notes.list);
 
-/** How long good news and information stay under the bell, counted while the app or page is in use: one that comes while
+/** How long good news and information stay on screen, counted while the app or page is in use: one that comes while
  *  you're in another window is still there when you're back (DUB-138). Warnings and errors stay until they're closed. */
 const POP_MS = 5000;
 const stays = (n: Note) => ["err", "warn", "lost", "back"].includes(n.kind);
@@ -101,12 +101,12 @@ export function Bell({ notes, edge = false }: { notes: Notes; /** No window butt
   );
 }
 
-/** What just happened on another screen, just under the bell, the newest first; it stays in the bell's list after. */
-export function PopUps({ notes, edge = false }: { notes: Notes; /** No window buttons after the bell. */ edge?: boolean }) {
+/** What just happened on another screen, in the top right corner, the newest first; it stays in the bell's list after. */
+export function PopUps({ notes }: { notes: Notes }) {
   const list = useList(notes);
   const shown = list.filter((n) => !n.read && !n.quiet).slice(0, 3);
   return (
-    <div className="pops" data-edge={edge || undefined}>
+    <div className="pops">
       {shown.map((n) => <Pop key={n.id} note={n} notes={notes} onGone={() => notes.hide(n.id)} />)}
     </div>
   );

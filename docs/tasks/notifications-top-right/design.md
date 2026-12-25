@@ -2,6 +2,8 @@
 
 Jakub, 25 Dec: "i think the notifications should appear on top right (so they are near the notifications button)".
 
+Changed on 26 Dec (DUB-152): in the window's corner on Windows and Linux too, not under the bell.
+
 - A notification appears just under the bell, where the bell's list opens, on every screen, in the app and in the browser player. It was in the bottom right corner.
 - On Windows and Linux its right edge is where the list's is, left of the window's buttons. On a Mac and in a browser, which have none there, it is at the window's edge.
 - Several stack downwards, the newest nearest the bell, three at most, as before.
