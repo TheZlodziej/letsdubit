@@ -47,8 +47,6 @@ export function MicPicker({ mic, id, segments = 20 }: { mic: Mic; id: string; /*
       <Select id={id} value={mic.device ?? ""} onChange={(v) => mic.choose(v || null)} placeholder="Default microphone"
         options={micOptions(mic.devices)} />
       <Meter level={mic.level} label="Input level" segments={segments} />
-      {/* Headphones without a microphone can still become the default one (DUB-132). */}
-      {mic.silent && <span role="status" className="lbl">No sound from this microphone. {mic.devices.length > 1 ? "Pick another one, or check that it isn't muted." : "Is it muted?"}</span>}
       {mic.port && <TestMic port={mic.port} />}
     </>
   );

@@ -15,10 +15,6 @@ export function browserOf(agent: string): Browser {
   return /Version\/.*Safari\//.test(agent) && !/Chrom|CriOS|FxiOS|Edg|Android/.test(agent) ? "safari" : "other";
 }
 
-/** The loudest sample of a microphone that isn't there or is muted; a real one hears the room (DUB-132). */
-const NOTHING = 0.001;
-const SILENT_AFTER_MS = 3000;
-
 /** getUserMedia for the mic, Web Audio for its level. */
 export function browserMic(browser?: Browser): MicPort {
   let stream: MediaStream | null = null;
@@ -158,16 +154,13 @@ export function browserMic(browser?: Browser): MicPort {
     source.connect(analyser);
     if (monitoring) listen();
     const samples = new Float32Array(analyser.fftSize);
-    let heardAt = performance.now();
     const tick = () => {
       analyser.getFloatTimeDomainData(samples);
       let sum = 0;
       let peak = 0;
       for (const s of samples) { sum += s * s; peak = Math.max(peak, Math.abs(s)); }
-      // Suspended audio gives nothing whatever the microphone hears.
-      if (peak > NOTHING || audio?.state !== "running") heardAt = performance.now();
       // RMS of speech is about 0.05 to 0.2: scale so talking fills most of the meter.
-      onLevel(Math.min(1, Math.sqrt(sum / samples.length) * 5), Math.min(1, peak), performance.now() - heardAt >= SILENT_AFTER_MS);
+      onLevel(Math.min(1, Math.sqrt(sum / samples.length) * 5), Math.min(1, peak));
       frame = requestAnimationFrame(tick);
     };
     tick();
