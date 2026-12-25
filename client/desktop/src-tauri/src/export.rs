@@ -6,13 +6,13 @@ use letsdubit_core::export::{file_name, folder_name, plan, srt, vtt, Plan};
 use letsdubit_core::id::Id;
 use letsdubit_core::original;
 use letsdubit_core::ports::{Media, ProjectStore, TakeStore};
-use letsdubit_core::speech::{segmentation_model, speakers_model, split_ready, uvr_model, voice_model};
+use letsdubit_core::speech::{check_models, segmentation_model, speakers_model, split_ready, uvr_model, voice_model};
 use letsdubit_sherpa::{Diarization, Separation};
 use letsdubit_core::script::Script;
 use letsdubit_core::zip::ZipWriter;
 use letsdubit_project_folder::{move_folders, GameFile, GameFolder, ProjectFolder};
 use letsdubit_protocol::chunk::File as SentFile;
-use letsdubit_versioned_json::Versions;
+use letsdubit_versioned_json::{whole_items, write_whole, Versions};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -87,10 +87,7 @@ fn size(p: &Path) -> u64 {
 
 /// The Library folder, where exports go unless another is picked for one: the one set in Settings, else Videos/Let's dub it!.
 fn folder(app: &AppHandle, data: &Path) -> String {
-    std::fs::read_to_string(data.join("export-folder.txt"))
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
+    crate::saved_folder(data, "export-folder.txt")
         .unwrap_or_else(|| {
             let base = app.path().video_dir().unwrap_or_else(|_| data.to_path_buf());
             base.join("Let's dub it!").display().to_string()
@@ -213,6 +210,9 @@ fn prepare(store: &ProjectFolder, models: &Path, id: &str, script: &Script, prog
     // Nothing to do is found out before the models are loaded: this runs each time the lines are opened.
     if original::is_split(store, id) && original::takes_made(store, id, script, &original::load(store, id)) {
         return Ok(());
+    }
+    if !check_models(models) {
+        return Err(std::io::Error::other(crate::MODEL_DAMAGED));
     }
     let separation = Separation::new(uvr_model(models), speakers_model(models), crate::gpu_runtime());
     let prints = Diarization::new(segmentation_model(models), voice_model(models));
@@ -578,6 +578,26 @@ fn write_videos(data: &Path, videos: Vec<Video>) -> std::io::Result<()> {
     VIDEOS.save(&videos_file(data), &Videos { videos })
 }
 
+/// Makes a damaged list again (DUB-145), from what is still whole in it and the exports in the Library folder.
+fn mend_videos(data: &Path, library: &Path, media: &impl Media) {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    if !read_videos(data).is_err_and(|e| e.kind() == std::io::ErrorKind::InvalidData) {
+        return;
+    }
+    let mut all: Vec<Video> = whole_items(&std::fs::read(videos_file(data)).unwrap_or_default());
+    let folders = std::fs::read_dir(library).into_iter().flatten().flatten().filter(|e| !e.file_name().to_string_lossy().starts_with('.')).map(|e| e.path());
+    // An export's letsdubit.json says when it was made; a project's own doesn't.
+    for dir in folders.filter(|d| about(d)["exportedMs"].is_u64()) {
+        if !all.iter().any(|v| Path::new(&v.folder) == dir) {
+            all.extend(video_in(data, &dir, media));
+        }
+    }
+    if let Err(e) = write_videos(data, all) {
+        eprintln!("can't save the list of dubbed videos: {e}");
+    }
+}
+
 /// Adds an export to the list, in place of the one that was in its folder.
 fn remember(data: &Path, v: Video) -> std::io::Result<()> {
     let mut all = read_videos(data)?;
@@ -641,7 +661,7 @@ fn follow(all: &mut [Video], moved: &[(PathBuf, PathBuf)]) {
 
 fn set_library(data: &Path, path: &str) -> Result<(), String> {
     std::fs::create_dir_all(path).map_err(|e| format!("Can't use that folder: {e}"))?;
-    std::fs::write(data.join("export-folder.txt"), path).map_err(|e| format!("Can't save the folder: {e}"))
+    write_whole(&data.join("export-folder.txt"), path.as_bytes()).map_err(|e| format!("Can't save the folder: {e}"))
 }
 
 /// The Library folder (DUB-59): where Export puts dubbed videos.
@@ -704,8 +724,9 @@ fn with_sizes(all: Vec<Video>) -> Vec<ListedVideo> {
     all.into_iter().map(|v| ListedVideo { size_bytes: letsdubit_project_folder::folder_size(Path::new(&v.folder)), video: v }).collect()
 }
 
-#[tauri::command]
-pub fn videos_list(state: State<AppState>) -> Vec<ListedVideo> {
+#[tauri::command(async)]
+pub fn videos_list(app: AppHandle, state: State<AppState>) -> Vec<ListedVideo> {
+    mend_videos(&state.data, Path::new(&folder(&app, &state.data)), &ffmpeg());
     with_sizes(listed(&state.data))
 }
 
@@ -772,7 +793,11 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     // happens then, it's in Library (DUB-119).
     let file = dir.join(video_name);
     let at = now_ms();
-    let taken = tauri::async_runtime::spawn_blocking(move || letsdubit_core::project::project_picture(&store, &ffmpeg(), &shown).ok()).await.ok().flatten();
+    let (data, library) = (state.data.clone(), PathBuf::from(self::folder(&app, &state.data)));
+    let taken = tauri::async_runtime::spawn_blocking(move || {
+        mend_videos(&data, &library, &ffmpeg());
+        letsdubit_core::project::project_picture(&store, &ffmpeg(), &shown).ok()
+    }).await.ok().flatten();
     let picture = taken.and_then(|p| keep_picture(&state.data, &p, at));
     let _ = remember(
         &state.data,
@@ -943,10 +968,11 @@ pub async fn player_result_save(app: AppHandle, state: State<'_, AppState>) -> R
 }
 
 /// Unzips an export the host sent into a new folder under `library`, named as the zip, and lists it as a dubbed
-/// video: its project, voices and picture come from the export itself. Nothing is left behind if it fails.
+/// video. Nothing is left behind if it fails.
 fn unpack_result(data: &Path, zip: &Path, library: &Path, media: &impl Media) -> std::io::Result<Video> {
     let top = zip.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Dubbed".into());
     std::fs::create_dir_all(library)?;
+    mend_videos(data, library, media);
     let dir = fresh(library, &top);
     let unzipped = std::fs::File::open(zip).and_then(|mut f| {
         letsdubit_core::zip::read_each(&mut f, |name, bytes| {
@@ -963,8 +989,20 @@ fn unpack_result(data: &Path, zip: &Path, library: &Path, media: &impl Media) ->
         let _ = std::fs::remove_dir_all(&dir);
         return Err(e);
     }
-    let about: serde_json::Value = std::fs::read(dir.join("letsdubit.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    let video = std::fs::read_dir(&dir)?.flatten().map(|e| e.path()).find(|p| p.to_string_lossy().ends_with(" (dubbed).mp4"));
+    let v = video_in(data, &dir, media)?;
+    remember(data, v.clone())?;
+    Ok(v)
+}
+
+/// What an export's letsdubit.json says of it.
+fn about(dir: &Path) -> serde_json::Value {
+    std::fs::read(dir.join("letsdubit.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// The dubbed video in an export's folder: its project, voices and picture come from the export itself.
+fn video_in(data: &Path, dir: &Path, media: &impl Media) -> std::io::Result<Video> {
+    let about = about(dir);
+    let video = std::fs::read_dir(dir)?.flatten().map(|e| e.path()).find(|p| p.to_string_lossy().ends_with(" (dubbed).mp4"));
     let mut voices: Vec<String> = std::fs::read_dir(dir.join("voices")).map(|d| d.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
     voices.sort();
     let length_ms = video.as_deref().and_then(|v| media.length_ms(v)).unwrap_or(0);
@@ -972,21 +1010,19 @@ fn unpack_result(data: &Path, zip: &Path, library: &Path, media: &impl Media) ->
     let picture = video.as_deref().and_then(|v| {
         let pictures = data.join("video-pictures");
         std::fs::create_dir_all(&pictures).ok()?;
-        let to = pictures.join(format!("{at}.jpg"));
+        let to = (at..).map(|at| pictures.join(format!("{at}.jpg"))).find(|to| !to.exists())?;
         media.picture(v, if length_ms > 2000 { 1000 } else { 0 }, &to).ok()?;
         Some(to.display().to_string())
     });
-    let v = Video {
+    Ok(Video {
         folder: dir.display().to_string(),
         video: video.map(|v| v.display().to_string()),
-        project: about["project"].as_str().map(str::to_string).unwrap_or(top),
+        project: about["project"].as_str().map(str::to_string).unwrap_or_else(|| dir.file_name().unwrap_or_default().to_string_lossy().into_owned()),
         voices,
         length_ms,
         dubbed_ms: about["exportedMs"].as_u64().unwrap_or(at),
         picture,
-    };
-    remember(data, v.clone())?;
-    Ok(v)
+    })
 }
 
 #[cfg(test)]
@@ -1079,6 +1115,51 @@ mod tests {
         assert!(unpack_result(&data, &zip, &library, &FakeMedia).is_err());
         assert!(!library.join("Broken").exists());
         assert!(listed(&data).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// DUB-145: a damaged list emptied Library, with every video still on the disk.
+    #[test]
+    fn a_damaged_list_is_made_again_from_what_is_left_of_it_and_the_library_folder() {
+        let root = std::env::temp_dir().join(format!("letsdubit-mend-{}", now_ms()));
+        let (data, library) = (root.join("data"), root.join("Library"));
+        std::fs::create_dir_all(&data).unwrap();
+        let export = |dir: PathBuf, about: &str| {
+            std::fs::create_dir_all(dir.join("voices").join("Vela, Ola")).unwrap();
+            std::fs::write(dir.join("Pilot (dubbed).mp4"), b"mp4").unwrap();
+            std::fs::write(dir.join("letsdubit.json"), about).unwrap();
+            dir
+        };
+        let of = |project: &str, at: u32| format!(r#"{{"project":"{project}","exportedMs":{at}}}"#);
+        let (one, two) = (export(library.join("One"), &of("One", 1)), export(library.join("Two"), &of("Two", 2)));
+        let elsewhere = export(root.join("Elsewhere"), &of("Three", 3));
+        // Not exports: a project, one being made, and a folder of the user's own.
+        export(library.join("project"), r#"{"id":"p","name":"Mine","editedMs":1}"#);
+        export(library.join(".letsdubit-export"), &of("Half", 4));
+        std::fs::create_dir_all(library.join("Holiday")).unwrap();
+        for (folder, name, at) in [(&elsewhere, "Three", 3), (&one, "Renamed", 1), (&two, "Two", 2)] {
+            remember(&data, video(folder, name, at)).unwrap();
+        }
+        let names = || listed(&data).into_iter().map(|v| v.project).collect::<Vec<_>>();
+        mend_videos(&data, &library, &FakeMedia);
+        assert_eq!(names(), ["Three", "Two", "Renamed"], "one that can be read stays as it is");
+
+        let text = std::fs::read_to_string(videos_file(&data)).unwrap();
+        std::fs::write(videos_file(&data), &text[..text.find("\"Two\"").unwrap()]).unwrap();
+        assert!(names().is_empty());
+        mend_videos(&data, &library, &FakeMedia);
+        assert_eq!(names(), ["Three", "Two", "Renamed"], "cut short: the whole entries stay, the rest is found");
+        let found = listed(&data).remove(1);
+        assert_eq!((found.voices, found.length_ms, found.video.as_deref().map(Path::new)), (vec!["Vela, Ola".to_string()], 4000, Some(two.join("Pilot (dubbed).mp4").as_path())));
+        assert!(Path::new(&found.picture.unwrap()).is_file());
+
+        std::fs::write(videos_file(&data), [0; 200]).unwrap();
+        mend_videos(&data, &library, &FakeMedia);
+        assert_eq!(names(), ["Two", "One"], "nothing left of it: the ones in the Library folder");
+        // One from a newer app is left for that app.
+        std::fs::write(videos_file(&data), r#"{"version":99}"#).unwrap();
+        mend_videos(&data, &library, &FakeMedia);
+        assert_eq!(std::fs::read_to_string(videos_file(&data)).unwrap(), r#"{"version":99}"#);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1202,7 +1283,7 @@ mod tests {
     fn only_settings_changes_the_library_folder() {
         let source = include_str!("export.rs").split("mod tests").next().unwrap();
         assert_eq!(source.matches("export-folder.txt").count(), 2, "read by `folder`, written by `set_library`");
-        assert!(source.split("fn set_library").nth(1).unwrap().contains(r#"write(data.join("export-folder.txt")"#));
+        assert!(source.split("fn set_library").nth(1).unwrap().contains(r#"write_whole(&data.join("export-folder.txt")"#));
     }
 
     // DUB-127: "An export that is cut off leaves half-made files."

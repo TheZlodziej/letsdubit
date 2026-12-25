@@ -40,3 +40,7 @@ opt-level = 3
 # The voice duck filters every sample under a dubbed line (DUB-57): keep it fast in debug builds too.
 [profile.dev.package.letsdubit-core]
 opt-level = 3
+
+# Its SHA-256 reads the speech models through before they're used (DUB-145): 900 MB.
+[profile.dev.package.letsdubit-protocol]
+opt-level = 3

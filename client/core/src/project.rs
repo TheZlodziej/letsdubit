@@ -303,6 +303,27 @@ fn keep_saved_name(store: &impl ProjectStore, p: &mut Project) -> io::Result<()>
     Ok(())
 }
 
+/// Writes the damaged file of a project again (DUB-145), from what is left of it and from its videos: the project was
+/// hidden, with everything in it still on the disk.
+pub fn mend_projects(store: &impl ProjectStore, media: &impl Media) -> io::Result<()> {
+    if !media.available() {
+        return Ok(());
+    }
+    for mut p in store.damaged()? {
+        p.name = check_project_name(&p.name).unwrap_or_else(|_| "Recovered project".into());
+        p.length_ms = media.length_ms(&store.proxy_path(&p.id));
+        if p.length_ms.is_none() {
+            p.state = ProjectState::Unfinished;
+        }
+        // Cut, but which parts were kept is lost.
+        if let (None, Some(played), Some(source_ms)) = (&p.clip, p.length_ms, media.length_ms(&p.video)) {
+            p.clip = (played + 1000 < source_ms).then(|| Clip { source_ms, parts: vec![(0, played)] });
+        }
+        store.save(&p)?;
+    }
+    Ok(())
+}
+
 /// Every project, newest edit first. A copy no one is running was cut off.
 pub fn list_projects(store: &impl ProjectStore, running: &[String]) -> io::Result<Vec<Project>> {
     let mut list = store.list()?;

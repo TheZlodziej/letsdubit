@@ -40,6 +40,23 @@ const SORT_LIMIT: Duration = Duration::from_secs(10);
 /// The most a request's head may be.
 const HEAD_LIMIT: usize = 16 * 1024;
 
+/// https with this certificate and key (PEM).
+fn tls(cert_pem: &str, key_pem: &str) -> io::Result<rustls::ServerConfig> {
+    let certs = CertificateDer::pem_slice_iter(cert_pem.as_bytes()).collect::<Result<Vec<_>, _>>().map_err(io::Error::other)?;
+    let key = PrivateKeyDer::from_pem_slice(key_pem.as_bytes()).map_err(io::Error::other)?;
+    rustls::ServerConfig::builder_with_provider(Arc::new(provider()))
+        .with_safe_default_protocol_versions()
+        .map_err(io::Error::other)?
+        .with_no_client_auth()
+        .with_single_cert(certs, key)
+        .map_err(io::Error::other)
+}
+
+/// Whether a site can use this certificate and key (PEM): both are whole and belong together (DUB-145).
+pub fn usable(cert_pem: &str, key_pem: &str) -> bool {
+    tls(cert_pem, key_pem).is_ok()
+}
+
 pub(crate) struct Served {
     dir: PathBuf,
     tls: TlsAcceptor,
@@ -47,15 +64,7 @@ pub(crate) struct Served {
 
 impl Served {
     pub(crate) fn new(site: Site) -> io::Result<Self> {
-        let certs = CertificateDer::pem_slice_iter(site.cert_pem.as_bytes()).collect::<Result<Vec<_>, _>>().map_err(io::Error::other)?;
-        let key = PrivateKeyDer::from_pem_slice(site.key_pem.as_bytes()).map_err(io::Error::other)?;
-        let config = rustls::ServerConfig::builder_with_provider(Arc::new(provider()))
-            .with_safe_default_protocol_versions()
-            .map_err(io::Error::other)?
-            .with_no_client_auth()
-            .with_single_cert(certs, key)
-            .map_err(io::Error::other)?;
-        Ok(Self { dir: site.dir, tls: TlsAcceptor::from(Arc::new(config)) })
+        Ok(Self { dir: site.dir, tls: TlsAcceptor::from(Arc::new(tls(&site.cert_pem, &site.key_pem)?)) })
     }
 
     /// A WebSocket connection to hand to the relay, or `None` once a page request was answered.

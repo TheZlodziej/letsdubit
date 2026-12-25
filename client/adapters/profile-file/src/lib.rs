@@ -9,7 +9,10 @@ use std::path::PathBuf;
 
 /// Version 2 added the colours (DUB-81).
 const PROFILE: Versions = Versions(&[|mut profile| {
-    profile["colours"] = serde_json::json!({ "light": {}, "dark": {} });
+    // A damaged file can be a list or a number.
+    if let Some(p) = profile.as_object_mut() {
+        p.insert("colours".into(), serde_json::json!({ "light": {}, "dark": {} }));
+    }
     profile
 }]);
 
@@ -152,8 +155,11 @@ mod tests {
     fn a_damaged_file_counts_as_no_profile() {
         let dir = temp_dir("damaged");
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("profile.json"), "{ not json").unwrap();
-        assert_eq!(ProfileFile::in_folder(&dir).load().unwrap(), None);
+        // DUB-145: "[]" closed the app at every start.
+        for damaged in ["{ not json", "", "\0\0\0\0", "[]", "7", "\"a\"", "null", "{}", r#"{"version":2,"name":7}"#] {
+            std::fs::write(dir.join("profile.json"), damaged).unwrap();
+            assert_eq!(ProfileFile::in_folder(&dir).load().unwrap(), None, "{damaged:?}");
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
