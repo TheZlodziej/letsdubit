@@ -87,7 +87,7 @@ describe("The web version joins Online or Local", () => {
 
   it("the port follows right after the address, as in Local server's field", async () => {
     open(LAN);
-    expect((await screen.findByLabelText("Server address")).style.width).toBe("12ch");
+    expect((await screen.findByLabelText("Server address")).style.width).toMatch(/^calc\(12ch \+ /);
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\.fld-mask \.fld-host\{flex:0 1 auto/);
   });

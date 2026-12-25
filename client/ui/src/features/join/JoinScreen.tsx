@@ -99,7 +99,7 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, lo
         {typed && <div>
           <label className="ilb" htmlFor="join-host">Server address</label>
           <span className="fld fld-mask mono" aria-invalid={(!!addressErr && !isUsual) || undefined}>
-              <input id="join-host" className="fld-host" style={{ width: `${Math.max(address.host.length, 1)}ch` }} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={address.host}
+              <input id="join-host" className="fld-host" style={{ width: `calc(${Math.max(address.host.length, 1)}ch + 3px)` }} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={address.host}
                 onChange={(e) => typeHost(e.target.value)} />
               <span className="fld-pre">:</span>
               <input ref={portField} aria-label="Port" inputMode="numeric" autoComplete="off" value={address.port}
