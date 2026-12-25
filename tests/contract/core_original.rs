@@ -5,7 +5,7 @@ mod ids;
 use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::detect::Turn;
-use letsdubit_core::original::{guessed, hear, heard, is_heard, load, forget_voices, voices_made, loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, voice_wave, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
+use letsdubit_core::original::{guessed, hear, heard, with_missed_ends, is_heard, load, forget_voices, voices_made, loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, voice_wave, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers, TwoVoices};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
@@ -735,6 +735,53 @@ fn where_the_lines_of_an_old_project_are_spoken_is_told_from_the_turns() {
     met.lines.remove(0);
     (met.lines[0].end_ms, met.lines[1].start_ms) = (6_000, 6_000);
     assert_eq!(spans(&guessed(&met, &[turn(1, 2_500, 5_400), turn(1, 6_700, 9_000)])), [(2_500, 5_400), (6_700, 9_000)]);
+}
+
+/// Saul at 1:16, 25 Dec: the host's line of Clifford ends 0.4 s after the last word, not a second, and that word was in
+/// Saul's turn of voice. Only Saul's next line had it, so it was heard with Clifford dubbed.
+#[test]
+fn an_old_lines_last_words_in_the_next_ones_turn_stay_its_own() {
+    let line = |id: &str, ch: &str, s: u64, e: u64| Line { id: named(id), character: Some(named(ch)), start_ms: s, end_ms: e, text: "x".into() };
+    // v talks to 4 s and from 7.3 s, b from 4 to 7.1 s. b's turn ends at 5 s: one of v goes on over the rest.
+    let mut s = script();
+    s.lines = vec![line("1", "v", 500, 5_000), line("2", "b", 3_500, 7_500), line("3", "v", 6_600, 11_000)];
+    let turns = [turn(0, 1_500, 10_000), turn(1, 4_000, 5_000)];
+    let was = heard(&s, &guessed(&s, &turns), &turns);
+    assert_eq!(spans(&was)[1], (3_950, 6_500), "without it the last words are only in the next line");
+    let got = with_missed_ends(&s, &was, &turns);
+    assert_eq!(spans(&got)[1], (3_950, 7_500));
+    assert_eq!((&got[0], &got[2]), (&was[0], &was[2]), "the others are as they were");
+    // Regenerate, Voices saves it so.
+    struct Found(Vec<Turn>);
+    impl Speakers for Found {
+        fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> { Ok(self.0.clone()) }
+        fn print(&self, _: &Path, _: &[(u64, u64)]) -> io::Result<Vec<f32>> { unreachable!() }
+    }
+    let dir = temp("missed-end");
+    hear(&Disk(dir.clone()), &Ffmpeg::default(), &Found(turns.to_vec()), "p", &s).unwrap();
+    assert_eq!(load(&Disk(dir), "p"), got);
+
+    // Its own turn reaches its words: nothing was missed.
+    let heard_to_the_end = [turn(0, 1_500, 10_000), turn(1, 4_000, 6_200)];
+    let was = heard(&s, &guessed(&s, &heard_to_the_end), &heard_to_the_end);
+    assert_eq!(with_missed_ends(&s, &was, &heard_to_the_end), was);
+    // The next voice starts after its turn, as one that answers does.
+    let answered = [turn(0, 1_500, 4_000), turn(1, 4_000, 5_000), turn(0, 6_600, 10_000)];
+    let was = heard(&s, &guessed(&s, &answered), &answered);
+    assert_eq!(with_missed_ends(&s, &was, &answered), was);
+}
+
+/// Saul, 25 Dec, tried and taken back: spans that also went out to their lines' starts reached into the line before, and
+/// Kevin was heard under "It's defamation!".
+#[test]
+fn an_old_lines_start_never_goes_into_the_line_before() {
+    let line = |id: &str, ch: &str, s: u64, e: u64| Line { id: named(id), character: Some(named(ch)), start_ms: s, end_ms: e, text: "x".into() };
+    // v's turn goes on over b's first words, and b's own begins 1 s after the line without its room does.
+    let mut s = script();
+    s.lines = vec![line("1", "v", 500, 5_000), line("2", "b", 3_500, 9_000)];
+    let turns = [turn(0, 1_500, 5_400), turn(1, 5_500, 8_000)];
+    let got = with_missed_ends(&s, &heard(&s, &guessed(&s, &turns), &turns), &turns);
+    assert_eq!(spans(&got)[1], (4_500, 8_050));
 }
 
 /// Saul, 25 Dec: "None of that is true", said over the middle of someone's long line, was taken for theirs.
