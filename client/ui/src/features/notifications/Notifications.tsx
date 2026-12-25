@@ -6,9 +6,22 @@ import { ago, matches, type Filter, type Note, type Notes } from "./notes";
 
 const useList = (notes: Notes) => useSyncExternalStore(notes.subscribe, notes.list);
 
-/** How long good news and information stay in the corner. Warnings and errors stay until they're closed. */
+/** How long good news and information stay in the corner, counted while the app or page is in use: one that comes while
+ *  you're in another window is still there when you're back (DUB-138). Warnings and errors stay until they're closed. */
 const POP_MS = 5000;
 const stays = (n: Note) => ["err", "warn", "lost", "back"].includes(n.kind);
+
+const inUse = () => !document.hidden && document.hasFocus();
+function watchUse(listener: () => void) {
+  addEventListener("focus", listener);
+  addEventListener("blur", listener);
+  document.addEventListener("visibilitychange", listener);
+  return () => {
+    removeEventListener("focus", listener);
+    removeEventListener("blur", listener);
+    document.removeEventListener("visibilitychange", listener);
+  };
+}
 
 const FILTERS: [Filter, string][] = [["all", "All"], ["errors", "Errors"], ["warnings", "Warnings"], ["info", "Info"]];
 
@@ -103,7 +116,7 @@ function Pop({ note, notes, onGone }: { note: Note; notes: Notes; onGone: () => 
   const [over, setOver] = useState(false);
   const gone = useRef(onGone);
   gone.current = onGone;
-  const keep = over || stays(note);
+  const keep = !useSyncExternalStore(watchUse, inUse) || over || stays(note);
   useEffect(() => {
     if (keep) return;
     const t = setTimeout(() => gone.current(), POP_MS);
