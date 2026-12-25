@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogProgress } from "./Dialog";
+import { WhatsNew } from "./WhatsNew";
 import type { UpdateOffer, UpdatesPort } from "../ports";
 
 /** A newer version of the app (DUB-37): Later, or Update and restart, which downloads it with the percent showing. */
@@ -17,7 +18,10 @@ export function UpdateDialog({ offer, updates, onClose }: { offer: UpdateOffer; 
   };
   return (
     <Dialog kind={busy ? "working" : error ? "failed" : { icon: "download" }} role="alertdialog" title="Update available" onClose={busy ? undefined : onClose}
-      extra={busy && <DialogProgress percent={percent} label="Downloading the update" />}
+      extra={!error && <>
+        {offer.news && <WhatsNew text={offer.news} />}
+        {busy && <DialogProgress percent={percent} label="Downloading the update" />}
+      </>}
       actions={error
         ? <button type="button" className="btn pri" onClick={onClose}>OK</button>
         : <>

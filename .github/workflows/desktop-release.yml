@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
 
 env:
   BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
@@ -184,7 +185,11 @@ jobs:
         run: |
           ls -l dist
           # latest.json for the app's update check (DUB-37); the signatures live in it, not as files.
-          REPO="$GH_REPO" NOTES="Built from $SHA on $BRANCH." node scripts/updater.mjs manifest dist
+          # Its What's new, and the top of the release's description, is that section of the merged pull request
+          # (DUB-146). Without a pull request or an answer the release is made without it.
+          gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq "map(select(.merge_commit_sha == \"$SHA\"))[0].body // \"\"" > pr.md || : > pr.md
+          news=$(node scripts/updater.mjs whats-new pr.md)
+          REPO="$GH_REPO" WHATS_NEW="$news" node scripts/updater.mjs manifest dist
           rm -f dist/*.sig
           if [ "$BRANCH" = main ]; then
             tag=desktop-latest; title="Let's dub it! desktop app (latest build)"; kind=(--latest)
@@ -194,5 +199,6 @@ jobs:
           if gh release view "$tag" > /dev/null 2>&1; then
             gh release delete "$tag" --cleanup-tag --yes
           fi
-          gh release create "$tag" dist/* --target "$SHA" "${kind[@]}" --title "$title" \
-            --notes "Version $VERSION, built from $SHA on $BRANCH. Online server: wss://$SERVER/relay. Windows: letsdubit-windows-x64-setup.exe. macOS (Apple Silicon and Intel): letsdubit-macos-universal.dmg. Linux: letsdubit-linux-x86_64.AppImage or letsdubit-linux-amd64.deb. These builds are not code-signed: see \"Download the desktop app\" in the README for the first-run steps."
+          notes="Version $VERSION, built from $SHA on $BRANCH. Online server: wss://$SERVER/relay. Windows: letsdubit-windows-x64-setup.exe. macOS (Apple Silicon and Intel): letsdubit-macos-universal.dmg. Linux: letsdubit-linux-x86_64.AppImage or letsdubit-linux-amd64.deb. These builds are not code-signed: see \"Download the desktop app\" in the README for the first-run steps."
+          if [ -n "$news" ]; then notes="$news"$'\n\n---\n\n'"$notes"; fi
+          gh release create "$tag" dist/* --target "$SHA" "${kind[@]}" --title "$title" --notes "$notes"

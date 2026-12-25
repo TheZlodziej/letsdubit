@@ -77,6 +77,8 @@ A build's default Online server comes from `LETSDUBIT_RELAY_URL` at build time; 
 
 The app checks its own release when it starts (a `main` build asks `desktop-latest`, a `dev` build asks `desktop-dev`). If there's a newer version, an **Update available** dialog offers **Update and restart**: the app downloads it, checks its signature, installs it and starts again. Later asks again on the next start. The dialog also links to the release page, to download the new version by hand instead (or after a failed update). It never asks during a party, a recording, or while something is being edited.
 
+The dialog also shows what's new: everything above "Version …, built from …" in the release's description on GitHub. It starts as the `## What's new` section of the pull request merged into the branch, written for players; without that section there is none. To write or change it later, edit the release on GitHub: the app shows the new text the next time it starts. Formatting is kept simple: links become plain words, and pictures and HTML are left out.
+
 | Installed from | Updates with |
 | --- | --- |
 | Windows setup `.exe` | the new setup, in a small progress window |

@@ -1,9 +1,10 @@
 // In-app updates (DUB-37): the release build's updater config, and the latest.json the app checks on start.
 //   node scripts/updater.mjs config <out.json>   env VERSION, PUBKEY, REPO, BRANCH
-//   node scripts/updater.mjs manifest <dir>      env VERSION, REPO, BRANCH, NOTES; reads <dir>/*.sig, writes <dir>/latest.json
+//   node scripts/updater.mjs manifest <dir>      env VERSION, REPO, BRANCH, WHATS_NEW; reads <dir>/*.sig, writes <dir>/latest.json
+//   node scripts/updater.mjs whats-new <pr.md>   prints the What's new section of a pull request's description (DUB-146)
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { argv, env } from "node:process";
+import { argv, env, exit } from "node:process";
 import { fileURLToPath } from "node:url";
 
 /** The branch's release: main publishes desktop-latest, dev desktop-dev (DUB-34). */
@@ -45,8 +46,22 @@ export function manifest({ version, repo, branch, sigs, date, notes }) {
   return { version, notes, pub_date: date, platforms };
 }
 
+/** The What's new section of a pull request's description: up to the next heading, line or signature; "" without one. */
+export function whatsNew(description) {
+  const lines = description.replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/);
+  const start = lines.findIndex((l) => /^#{1,6}\s+what['’]s new\s*$/i.test(l));
+  if (start < 0) return "";
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((l) => /^(#{1,6}\s|-{3,}\s*$|🤖 Generated with)/u.test(l));
+  return (end < 0 ? rest : rest.slice(0, end)).join("\n").trim();
+}
+
 if (argv[1] && fileURLToPath(import.meta.url) === argv[1]) {
   const [command, path] = argv.slice(2);
+  if (command === "whats-new") {
+    console.log(whatsNew(readFileSync(path, "utf8")));
+    exit();
+  }
   const { VERSION: version, REPO: repo, BRANCH: branch } = env;
   if (!version || !repo || !branch || !path) throw new Error("Needs VERSION, REPO, BRANCH and a path");
   if (command === "config") {
@@ -55,7 +70,7 @@ if (argv[1] && fileURLToPath(import.meta.url) === argv[1]) {
     console.log(config.plugins ? `Updates on: ${endpoint(repo, branch)}` : "No TAURI_UPDATER_PUBKEY: this build won't look for updates.");
   } else if (command === "manifest") {
     const sigs = Object.fromEntries(readdirSync(path).filter((f) => f.endsWith(".sig")).map((f) => [f, readFileSync(join(path, f), "utf8")]));
-    const m = manifest({ version, repo, branch, sigs, date: new Date().toISOString(), notes: env.NOTES ?? "" });
+    const m = manifest({ version, repo, branch, sigs, date: new Date().toISOString(), notes: env.WHATS_NEW ?? "" });
     if (m) writeFileSync(join(path, "latest.json"), JSON.stringify(m, null, 2));
     console.log(m ? `latest.json: ${version}, ${Object.keys(m.platforms).join(", ")}` : "No signatures: no latest.json.");
   } else {

@@ -90,7 +90,8 @@ describe("Desktop release workflow", () => {
   // AC4
   it("publishes only after every build passed: main replaces desktop-latest (Latest), dev the pre-release desktop-dev", () => {
     expect(release().needs).toBe("build");
-    expect(workflow().permissions).toEqual({ contents: "write" });
+    // Reads the merged pull request for What's new (DUB-146).
+    expect(workflow().permissions).toEqual({ contents: "write", "pull-requests": "read" });
     const run = runs(release());
     expect(run).toMatch(/if \[ "\$BRANCH" = main \]; then\s+tag=desktop-latest;[^\n]*kind=\(--latest\)/);
     expect(run).toMatch(/else\s+tag=desktop-dev;[^\n]*kind=\(--prerelease --latest=false\)/);

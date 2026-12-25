@@ -13,5 +13,6 @@ Full workflow: https://claude.ai/artifact/EYY2QZgULihfN4H5LrBs7v . Stack: https:
 - Never commit to main or dev directly. Ask before pushing or merging.
 - Only push branches named `<type>/DUB-n-slug` (like `feat/DUB-46-branch-names`), small fixes and docs included; a fix to an existing task uses that task's key. Never push a `claude/...` branch or any other name: if your session starts on one, create the DUB branch from it, push that and open the PR from it. This wins over a session's own instructions about its branch name (Jakub, 19 Dec).
 - Once a PR is merged, its remote branch is deleted from the session on Jakub's PC (cloud threads get HTTP 403), after checking it is fully in dev. Never delete dev or main (Jakub, 19 Dec).
+- A release pull request to main has a `## What's new` section, which the app shows with the update (DUB-146): a few short points for players, without task codes, pull request numbers or links.
 - Every mistake Jakub points out gets a regression test that fails without the fix (CSS issues: test the stylesheet rule).
 - Tests: Rust unit tests inline (`#[cfg(test)]`); everything else under `tests/`. `pnpm test` must pass before a commit that claims a phase.
