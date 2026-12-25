@@ -58,105 +58,137 @@ const LIBRARY: FolderWords = {
 
 type Note = (text: string, problem?: boolean) => void;
 
+/** Another folder picked, and whether what is in the old one goes along. */
+interface FolderChange { to: string; move: boolean }
+
+/** Changes picked in the setup wizard, by the folder's words: they wait for Finish, so Cancel leaves both folders alone (DUB-145). */
+export type LaterChanges = Map<FolderWords, { store: MovableFolder; change: FolderChange }>;
+interface Later { changes: LaterChanges; onChanges: (c: LaterChanges) => void }
+
+/**
+ * Changes a folder, showing how far a move is, with Stop. `run` says through `note` how it went, and gives the folder
+ * used from then on, or null when nothing changed.
+ */
+export function useFolderChange(note: Note) {
+  const [moving, setMoving] = useState<{ words: FolderWords; percent: number } | null>(null);
+  /** Ends the move that is running (DUB-68). */
+  const stop = useRef<AbortController | null>(null);
+  const [stopping, setStopping] = useState(false);
+
+  async function run(store: MovableFolder, w: FolderWords, { to, move }: FolderChange): Promise<string | null> {
+    if (!move) {
+      try {
+        const now = await store.setFolder(to);
+        note(`${w.label} changed`);
+        return now;
+      } catch (err) {
+        note(`Couldn't change the ${w.label.toLowerCase()}: ${String(err)}`, true);
+        return null;
+      }
+    }
+    const from = await store.folder().catch(() => "the old folder");
+    setMoving({ words: w, percent: 0 });
+    setStopping(false);
+    stop.current = new AbortController();
+    try {
+      const { left } = await store.moveFolder(to, (percent) => setMoving({ words: w, percent }), stop.current.signal);
+      if (left) note(`${w.moved}, but some old files are still in ${from}`, true);
+      else note(w.moved);
+      return to;
+    } catch (err) {
+      if (String(err) === "Stopped") note(`Stopped. ${w.still} ${from}`);
+      else note(`${w.cantMove}: ${String(err)}`, true);
+      return null;
+    } finally {
+      setMoving(null);
+    }
+  }
+
+  const dialog = moving && (
+    <Dialog kind="working" title={moving.words.moving} extra={<DialogProgress percent={moving.percent} label={moving.words.moving} />}
+      // At 100% everything is copied and the old files are being deleted.
+      actions={<button type="button" className="btn" disabled={stopping || moving.percent === 100}
+        onClick={() => { setStopping(true); stop.current?.abort(); }}><Icon name="stop" />{stopping ? "Stopping…" : "Stop"}</button>} />
+  );
+  return { run, dialog };
+}
+
+interface FieldProps { picker?: PickerPort; clipboard?: ClipboardPort; note: Note; later?: Later }
+
 /** Projects folder with Change, which can take the projects along (Jakub, 19 Dec); reports what happened through `note`. */
-function FolderField({ projects, picker, clipboard, note }: { projects: ProjectsPort; picker?: PickerPort; clipboard?: ClipboardPort; note: Note }) {
+function FolderField({ projects, ...field }: { projects: ProjectsPort } & FieldProps) {
   const store = useMemo<MovableFolder>(() => ({
     folder: () => projects.folder(), setFolder: (p) => projects.setFolder(p), moveFolder: (p, f, s) => projects.moveFolder(p, f, s),
     count: async () => (await projects.list()).length,
   }), [projects]);
-  return <MovableFolderField store={store} words={PROJECTS} picker={picker} clipboard={clipboard} note={note} />;
+  return <MovableFolderField store={store} words={PROJECTS} {...field} />;
 }
 
 /** Library folder with Change, which can take the dubbed videos along (DUB-59). Desktop only. */
-function LibraryFolderField({ videos, picker, clipboard, note }: { videos: Required<VideosPort>; picker?: PickerPort; clipboard?: ClipboardPort; note: Note }) {
+function LibraryFolderField({ videos, ...field }: { videos: Required<VideosPort> } & FieldProps) {
   const store = useMemo<MovableFolder>(() => ({
     folder: () => videos.folder(), setFolder: (p) => videos.setFolder(p), moveFolder: (p, f, s) => videos.moveFolder(p, f, s),
     count: async () => (await videos.list()).length,
   }), [videos]);
-  return <MovableFolderField store={store} words={LIBRARY} picker={picker} clipboard={clipboard} note={note} />;
+  return <MovableFolderField store={store} words={LIBRARY} {...field} />;
 }
 
-/** Everything in Storage, for Settings and the setup wizard: Projects folder, and Library folder where there is one (desktop). */
-export function StorageFields({ projects, videos, picker, clipboard, note }: { projects: ProjectsPort; videos?: VideosPort; picker?: PickerPort; clipboard?: ClipboardPort; note: Note }) {
+/** Everything in Storage, for Settings and the setup wizard (`later`): Projects folder, and Library folder where there is one (desktop). */
+export function StorageFields({ projects, videos, ...field }: { projects: ProjectsPort; videos?: VideosPort } & FieldProps) {
   return (
     <>
-      <FolderField projects={projects} picker={picker} clipboard={clipboard} note={note} />
-      {videos?.folder && videos.setFolder && videos.moveFolder && (
-        <LibraryFolderField videos={videos as Required<VideosPort>} picker={picker} clipboard={clipboard} note={note} />
-      )}
+      <FolderField projects={projects} {...field} />
+      {videos?.folder && videos.setFolder && videos.moveFolder && <LibraryFolderField videos={videos as Required<VideosPort>} {...field} />}
     </>
   );
 }
 
-function MovableFolderField({ store, words: w, picker, clipboard, note }: { store: MovableFolder; words: FolderWords; picker?: PickerPort; clipboard?: ClipboardPort; note: Note }) {
+function MovableFolderField({ store, words: w, picker, clipboard, note, later }: { store: MovableFolder; words: FolderWords } & FieldProps) {
   const [folder, setFolder] = useState("");
   /** The folder picked while there are things in the old one: move them too? */
   const [ask, setAsk] = useState<{ to: string; count: number } | null>(null);
-  const [percent, setPercent] = useState<number | null>(null);
-  /** Ends the move that is running (DUB-68). */
-  const stop = useRef<AbortController | null>(null);
-  const [stopping, setStopping] = useState(false);
+  const { run, dialog } = useFolderChange(note);
   useEffect(() => { store.folder().then(setFolder); }, [store]);
+  const shown = later?.changes.get(w)?.change.to ?? folder;
 
-  const failed = (err: unknown) => note(`Couldn't change the ${w.label.toLowerCase()}: ${String(err)}`, true);
+  const keep = (change: FolderChange | null) => {
+    const changes = new Map(later!.changes);
+    if (change) changes.set(w, { store, change }); else changes.delete(w);
+    later!.onChanges(changes);
+  };
 
   async function change() {
     try {
-      const picked = await picker?.folder(w.label, folder);
-      if (!picked || picked === folder) return;
+      const picked = await picker?.folder(w.label, shown);
+      if (!picked || picked === shown) return;
+      if (picked === folder) return keep(null);
       const count = await store.count();
       if (count) setAsk({ to: picked, count });
-      else await use(picked);
+      else await use({ to: picked, move: false });
     } catch (err) {
-      failed(err);
+      note(`Couldn't change the ${w.label.toLowerCase()}: ${String(err)}`, true);
     }
   }
 
-  async function use(to: string) {
+  async function use(change: FolderChange) {
     setAsk(null);
-    try {
-      setFolder(await store.setFolder(to));
-      note(`${w.label} changed`);
-    } catch (err) {
-      failed(err);
-    }
-  }
-
-  async function move(to: string) {
-    setAsk(null);
-    setPercent(0);
-    setStopping(false);
-    stop.current = new AbortController();
-    try {
-      const { left } = await store.moveFolder(to, setPercent, stop.current.signal);
-      setFolder(to);
-      if (left) note(`${w.moved}, but some old files are still in ${folder}`, true);
-      else note(w.moved);
-    } catch (err) {
-      if (String(err) === "Stopped") note(`Stopped. ${w.still} ${folder}`);
-      else note(`${w.cantMove}: ${String(err)}`, true);
-    } finally {
-      setPercent(null);
-    }
+    if (later) return keep(change);
+    const now = await run(store, w, change);
+    if (now !== null) setFolder(now);
   }
 
   return (
     <SettingRow name={w.label}>
-      <CopyValue label={w.label} lead="folder" text={folder} clipboard={clipboard} note={note}>
+      <CopyValue label={w.label} lead="folder" text={shown} clipboard={clipboard} note={note}>
         {picker && <FieldButton label={`Change ${w.label}`} text="Change" onClick={() => void change()} />}
       </CopyValue>
       {ask && (
-        <ConfirmDialog kind="ask" title={w.ask} yes="Leave them" no={w.move}
-          onYes={() => void use(ask.to)} onNo={() => void move(ask.to)} onCancel={() => setAsk(null)}>
+        <ConfirmDialog kind="ask" title={w.ask} yes={w.move} no="Leave them"
+          onYes={() => void use({ to: ask.to, move: true })} onNo={() => void use({ to: ask.to, move: false })} onCancel={() => setAsk(null)}>
           {`${w.count(ask.count)} in ${folder}.`}
         </ConfirmDialog>
       )}
-      {percent !== null && (
-        <Dialog kind="working" title={w.moving} extra={<DialogProgress percent={percent} label={w.moving} />}
-          // At 100% everything is copied and the old files are being deleted.
-          actions={<button type="button" className="btn" disabled={stopping || percent === 100}
-            onClick={() => { setStopping(true); stop.current?.abort(); }}><Icon name="stop" />{stopping ? "Stopping…" : "Stop"}</button>} />
-      )}
+      {dialog}
     </SettingRow>
   );
 }

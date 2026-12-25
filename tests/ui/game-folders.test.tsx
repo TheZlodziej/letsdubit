@@ -27,6 +27,7 @@ async function soloResult() {
   takes.lines.a = [{ id: "1", startMs: 1_000, endMs: 2_000 }];
   render(<App platform={{ ...d.platform, takes, mic: new FakeMic(), exporter }} />);
   await startSolo();
+  takes.calls.length = 0; // only the game's own calls, not the clean up at the start (DUB-145)
   await choose(() => screen.getByLabelText("Project"), "a");
   await start();
   await waitFor(() => expect((button(/^Finish early/) as HTMLButtonElement).disabled).toBe(false));
@@ -43,6 +44,7 @@ async function partyGame() {
   d.projects.scripts.a = SCRIPT;
   render(<App platform={{ ...d.platform, takes, mic: new FakeMic(), exporter: new FakeExport() }} />);
   await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: null, players: [] });
+  takes.calls.length = 0;
   await choose(() => screen.getByLabelText("Project"), "a");
   await start();
   // Vela keeps her original voice.

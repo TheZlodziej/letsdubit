@@ -26,7 +26,7 @@ use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, no
 use letsdubit_core::profile::{check_relay, new_computer_id, save_profile, Profile, SaveError};
 use letsdubit_core::clip::ClipError;
 use letsdubit_core::prep::{Prep, Stage as PrepStage};
-use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
+use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, mend_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
 use letsdubit_ffmpeg::Ffmpeg;
 use letsdubit_project_folder::{move_projects, ClipFolder, GameFolder, ProjectFolder, ResultFolder};
 use letsdubit_core::id::Id;
@@ -43,9 +43,10 @@ use letsdubit_relay_ws::WsConnector;
 use letsdubit_runtime::{channel, run, Handle};
 use letsdubit_core::original::{forget_voices, voices_made};
 use letsdubit_core::detect::Rules;
-use letsdubit_core::speech::{download_model, find_again, find_and_save, missing, model_bytes, ready, remove_model, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
+use letsdubit_core::speech::{check_models, download_model, find_again, find_and_save, missing, model_bytes, ready, remove_model, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
 use letsdubit_http_download::Http;
 use letsdubit_sherpa::Diarization;
+use letsdubit_versioned_json::write_whole;
 use letsdubit_whisper::Whisper;
 use letsdubit_yt_dlp::YtDlp;
 use letsdubit_core::ports::{SpeechToText, VideoSource};
@@ -591,6 +592,70 @@ mod made_tests {
     }
 }
 
+/// DUB-145: a power cut while a clip was made left half of one, which was taken for the clip ever after.
+#[cfg(test)]
+mod clip_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    fn mp4(boxes: &[(&[u8; 4], usize)]) -> Vec<u8> {
+        boxes.iter().flat_map(|(name, n)| [&(*n as u32 + 8).to_be_bytes()[..], *name, &vec![1; *n]].concat()).collect()
+    }
+
+    /// Makes a whole clip, or writes half of one and fails.
+    struct Clips {
+        made: Cell<u32>,
+        fails: Cell<bool>,
+    }
+    impl Media for Clips {
+        fn available(&self) -> bool { true }
+        fn length_ms(&self, _: &std::path::Path) -> Option<u64> { None }
+        fn make_proxy(&self, _: &std::path::Path, _: &std::path::Path, _: &[(u64, u64)], _: &mut dyn FnMut(u8) -> bool) -> std::io::Result<()> { Ok(()) }
+        fn picture(&self, _: &std::path::Path, _: u64, _: &std::path::Path) -> std::io::Result<()> { Ok(()) }
+        fn waveform(&self, _: &std::path::Path, _: u32, _: &std::path::Path) -> std::io::Result<()> { Ok(()) }
+        fn speech(&self, _: &std::path::Path, _: &std::path::Path) -> std::io::Result<()> { Ok(()) }
+        fn clip(&self, _: &std::path::Path, out: &std::path::Path, _: u64, _: u64) -> std::io::Result<()> {
+            self.made.set(self.made.get() + 1);
+            let dir = out.parent().unwrap();
+            assert!(std::fs::read_dir(dir).unwrap().next().is_none(), "nothing has the clip's name while it's made");
+            if self.fails.get() {
+                std::fs::write(out, b"half")?;
+                return Err(std::io::Error::other("cut off"));
+            }
+            std::fs::write(out, mp4(&[(b"ftyp", 16), (b"moov", 40), (b"mdat", 90)]))
+        }
+    }
+
+    #[test]
+    fn a_clip_is_kept_once_whole_and_a_broken_one_is_made_again() {
+        let root = std::env::temp_dir().join(format!("letsdubit-line-clip-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let store = ProjectFolder::new(&root);
+        let line = LineInfo { id: Id::new(&mut OsRandom), character: Id::new(&mut OsRandom), text: "Hi".into(), start_ms: 0, end_ms: 1000 };
+        let media = Clips { made: Cell::new(0), fails: Cell::new(true) };
+        let get = || line_clip(&store, &media, "p", &line, 0, 2000);
+        let out = store.clip_path("p", &line);
+        assert!(get().is_err());
+        assert_eq!(std::fs::read_dir(out.parent().unwrap()).unwrap().count(), 0, "nothing is left of one that failed");
+        media.fails.set(false);
+        let whole = get().unwrap();
+        assert_eq!((get().unwrap(), media.made.get()), (whole.clone(), 2), "made once");
+        for broken in [&whole[..whole.len() - 1], b"", &[0; 162]] {
+            std::fs::write(&out, broken).unwrap();
+            let before = media.made.get();
+            assert_eq!((get().unwrap(), media.made.get()), (whole.clone(), before + 1));
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_whole_mp4_has_its_index_and_every_byte() {
+        assert!(is_whole_mp4(&mp4(&[(b"ftyp", 16), (b"moov", 40), (b"free", 0), (b"mdat", 90)])));
+        assert!(!is_whole_mp4(&mp4(&[(b"ftyp", 16), (b"free", 0), (b"mdat", 90)])), "cut off before the index");
+        assert!(!is_whole_mp4(&mp4(&[(b"ftyp", 16), (b"moov", 40)])));
+    }
+}
+
 #[cfg(test)]
 mod speech_tests {
     use letsdubit_core::ports::{Separator, SpeechToText, TwoVoices};
@@ -614,6 +679,42 @@ mod speech_tests {
     }
 }
 
+/// The clip of a line: the one made before, unless it's damaged, or a new one. It has its name only once it's whole
+/// and on the disk (DUB-145).
+fn line_clip(store: &ProjectFolder, media: &impl Media, project: &str, line: &LineInfo, from_ms: u64, to_ms: u64) -> std::io::Result<Vec<u8>> {
+    let out = store.clip_path(project, line);
+    if let Some(made) = std::fs::read(&out).ok().filter(|b| is_whole_mp4(b)) {
+        return Ok(made);
+    }
+    store.drop_line_clips(project, line)?;
+    let part = out.with_extension("part.mp4");
+    let made = media
+        .clip(&store.proxy_path(project), &part, from_ms, to_ms)
+        .and_then(|()| std::fs::File::options().write(true).open(&part)?.sync_all())
+        .and_then(|()| std::fs::rename(&part, &out));
+    if let Err(e) = made {
+        let _ = std::fs::remove_file(&part);
+        return Err(e);
+    }
+    std::fs::read(&out)
+}
+
+/// Whether every box of an MP4 is all there, with its index (`moov`) and its picture and sound (`mdat`): one that
+/// FFmpeg was cut off in isn't.
+fn is_whole_mp4(mut file: &[u8]) -> bool {
+    let (mut index, mut media) = (false, false);
+    while let Some((head, _)) = file.split_first_chunk::<8>() {
+        let size = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
+        if size < 8 || size > file.len() {
+            return false;
+        }
+        index |= &head[4..] == b"moov";
+        media |= &head[4..] == b"mdat";
+        file = &file[size..];
+    }
+    file.is_empty() && index && media
+}
+
 /// Makes the clips players are waiting for and hands them to the host session.
 /// Each batch is the full list still wanted; a clip already being made is not
 /// made twice.
@@ -632,9 +733,7 @@ fn clip_maker(jobs: std::sync::mpsc::Receiver<Vec<Wanted>>, host: Handle<Host>, 
                 continue;
             }
             let from = w.line.start_ms.saturating_sub(CLIP_LEAD_MS);
-            let out = store.clip_path(&id, &w.line);
-            let bytes = (if out.exists() { Ok(()) } else { store.drop_line_clips(&id, &w.line).and_then(|_| ffmpeg().clip(&store.proxy_path(&id), &out, from, w.line.end_ms + CLIP_TAIL_MS)) })
-                .and_then(|_| std::fs::read(&out));
+            let bytes = line_clip(&store, &ffmpeg(), &id, &w.line, from, w.line.end_ms + CLIP_TAIL_MS);
             if bytes.is_err() {
                 made.failed(&w);
             }
@@ -644,7 +743,6 @@ fn clip_maker(jobs: std::sync::mpsc::Receiver<Vec<Wanted>>, host: Handle<Host>, 
                 Ok(b) => host.act(move |s| s.send_clip(&w, lead, voice, b)),
                 Err(e) => {
                     eprintln!("can't make the clip of line {}: {e}", w.line.id);
-                    let _ = std::fs::remove_file(&out);
                     host.act(move |s| {
                         s.clip_failed(&w);
                         vec![]
@@ -703,6 +801,9 @@ fn player_view(state: State<AppState>) -> PlayerJson {
 #[tauri::command]
 fn projects_list(state: State<AppState>) -> Result<Vec<ProjectDto>, String> {
     let store = state.store();
+    if let Err(e) = mend_projects(&store, &ffmpeg()) {
+        eprintln!("can't put back a damaged project: {e}");
+    }
     let list = list_projects(&store, &state.working.ids()).map_err(|e| format!("Can't read the projects folder: {e}"))?;
     // One that is worked on can't be edited or played until it's done, whatever it is on disk.
     Ok(list.iter().map(|p| state.working.row(&p.id).unwrap_or_else(|| project_row(&store, p))).collect())
@@ -914,10 +1015,11 @@ fn project_regenerate_lines(app: AppHandle, state: State<AppState>, id: String, 
         };
         let stt = Whisper::new(whisper_model(&models));
         let speakers = Diarization::new(segmentation_model(&models), voice_model(&models));
-        let found = find_again(&store, &ffmpeg(), &stt, &speakers, &SystemClock, &mut OsRandom, &models, p.clone(), &hints, &mut |step, n| {
+        let sound = check_models(&models);
+        let found = if !sound { Err(DetectError::Io(std::io::Error::other(MODEL_DAMAGED))) } else { find_again(&store, &ffmpeg(), &stt, &speakers, &SystemClock, &mut OsRandom, &models, p.clone(), &hints, &mut |step, n| {
             tell(step.into(), step_name(step), n);
             go_on()
-        });
+        }) };
         let (p, error) = match found {
             Ok(p) => {
                 let mut error = None;
@@ -1104,6 +1206,7 @@ fn take_path(state: State<AppState>, project: String, line: String, number: u32)
     if path.exists() { Ok(path.display().to_string()) } else { Err("Record the line first".into()) }
 }
 
+const MODEL_DAMAGED: &str = "A model was damaged. Download it in Settings.";
 const NO_MODEL: &str = "Download the speech model first (Settings, Speech model)";
 const FFMPEG_MISSING: &str = "FFmpeg is missing. Install it, then try again.";
 const YT_DLP_MISSING: &str = "yt-dlp is missing. Install it, then try again.";
@@ -1126,6 +1229,13 @@ fn import_in_background(app: AppHandle, state: &AppState, p: Project, hints: Hin
     let going = working.clone();
     let go_on = move || going.go_on(&id);
     std::thread::spawn(move || {
+        // Before anything else: a damaged model would close the app halfway (DUB-145).
+        if !hints.skip && !check_models(&models) {
+            working.end(&p.id);
+            let failed = Project { state: ProjectState::Unfinished, ..p };
+            let _ = app.emit("project", ProjectDto::new(&failed, None).with_error(Some(MODEL_DAMAGED.into())));
+            return;
+        }
         // One bar for every stage, each with its rough share (DUB-65).
         let bar = Prep::import(needs_download(&p), !hints.skip, letsdubit_core::speech::split_ready(&models));
         // A project from a link downloads its part first.
@@ -1422,11 +1532,18 @@ fn projects_folder(state: State<AppState>) -> String {
     state.projects_root.lock().unwrap().display().to_string()
 }
 
+/// Refuses, saying why, to change the Projects folder while a game or a lobby needs its project there (DUB-145).
+fn nothing_on(state: &AppState) -> Result<(), String> {
+    refuse_folder(&state.lobby.lock().unwrap(), &state.game)
+}
+
+fn refuse_folder(lobby: &LobbyJson, game: &Game) -> Result<(), String> {
+    if lobby.is_running() || game.lock().unwrap().is_some() { Err("End all games and lobbies first".into()) } else { Ok(()) }
+}
+
 #[tauri::command]
 fn projects_set_folder(app: AppHandle, state: State<AppState>, path: String) -> Result<String, String> {
-    if state.lobby.lock().unwrap().is_recording() {
-        return Err("End the recording first".into());
-    }
+    nothing_on(&state)?;
     std::fs::create_dir_all(&path).map_err(|e| format!("Can't use that folder: {e}"))?;
     use_folder(&app, &state, &path)?;
     Ok(path)
@@ -1434,8 +1551,13 @@ fn projects_set_folder(app: AppHandle, state: State<AppState>, path: String) -> 
 
 /// Keeps the projects folder in `projects-folder.txt`. On a first start the app's own folder isn't there yet.
 fn save_folder(data: &std::path::Path, path: &str) -> std::io::Result<()> {
-    std::fs::create_dir_all(data)?;
-    std::fs::write(data.join("projects-folder.txt"), path)
+    write_whole(&data.join("projects-folder.txt"), path.as_bytes())
+}
+
+/// A folder kept in the app's data as `file`; none, or a damaged one, is the default.
+fn saved_folder(data: &std::path::Path, file: &str) -> Option<String> {
+    let text = std::fs::read_to_string(data.join(file)).ok()?;
+    Some(text.trim().to_string()).filter(|s| !s.is_empty() && !s.contains('\0'))
 }
 
 fn use_folder(app: &AppHandle, state: &AppState, path: &str) -> Result<(), String> {
@@ -1457,9 +1579,7 @@ async fn projects_move_folder(app: AppHandle, state: State<'_, AppState>, path: 
     if !state.working.is_empty() {
         return Err("Wait until the projects being made are ready".into());
     }
-    if state.lobby.lock().unwrap().is_running() {
-        return Err("Close the lobby first".into());
-    }
+    nothing_on(&state)?;
     let (from, to) = (state.projects_root.lock().unwrap().clone(), PathBuf::from(&path));
     let stop = state.move_stop.clone();
     stop.store(false, Ordering::Relaxed);
@@ -1664,11 +1784,7 @@ fn main() {
     let app = builder
         .setup(|app| {
             let data = data_folder(app.handle())?;
-            let projects_root = std::fs::read_to_string(data.join("projects-folder.txt"))
-                .ok()
-                .map(|s| PathBuf::from(s.trim()))
-                .filter(|p| !p.as_os_str().is_empty())
-                .unwrap_or_else(|| data.join("projects"));
+            let projects_root = saved_folder(&data, "projects-folder.txt").map_or_else(|| data.join("projects"), PathBuf::from);
             let idle_host = HostSession::new(String::new(), String::new(), String::new(), JsonCodec);
             let (clip_jobs, clip_rx) = std::sync::mpsc::channel::<Vec<Wanted>>();
             let clip_jobs = Mutex::new(clip_jobs);
@@ -1810,8 +1926,30 @@ mod tests {
         let data = std::env::temp_dir().join(format!("letsdubit-first-{}", std::process::id())).join("app");
         let _ = std::fs::remove_dir_all(&data);
         save_folder(&data, "D:\\Dubs").unwrap();
-        assert_eq!(std::fs::read_to_string(data.join("projects-folder.txt")).unwrap(), "D:\\Dubs");
+        assert_eq!(saved_folder(&data, "projects-folder.txt").as_deref(), Some("D:\\Dubs"));
+        // DUB-145: a power cut can leave zeros.
+        for damaged in [&[0; 7][..], b"", &[0xff; 7]] {
+            std::fs::write(data.join("projects-folder.txt"), damaged).unwrap();
+            assert_eq!(saved_folder(&data, "projects-folder.txt"), None);
+        }
         let _ = std::fs::remove_dir_all(data.parent().unwrap());
+    }
+
+    /// DUB-145: with the folder changed, a finished game's project was gone and it couldn't be exported.
+    #[test]
+    fn the_projects_folder_stays_while_a_game_or_a_lobby_is_on() {
+        let temp = std::env::temp_dir().join(format!("letsdubit-folder-{}", std::process::id()));
+        std::fs::create_dir_all(&temp).unwrap();
+        let mut s = Host::new("me".into(), "ws://x".into(), "Jakub".into(), JsonCodec);
+        let game = Game::default();
+        let refused = |s: &Host| refuse_folder(&LobbyJson::from(&s.view()), &game).is_err();
+        assert!(!refused(&s));
+        *game.lock().unwrap() = Some(Arc::new(GameFolder::start(&temp, &Id::new(&mut OsRandom), "p").unwrap()));
+        assert!(refused(&s), "a game alone, until Back to lobby");
+        *game.lock().unwrap() = None;
+        s.host();
+        assert!(refused(&s), "a lobby");
+        let _ = std::fs::remove_dir_all(&temp);
     }
 
     /// DUB-90: the app's own yt-dlp runs from its data folder, also when the app was downloaded.

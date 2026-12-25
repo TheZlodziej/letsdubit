@@ -18,7 +18,7 @@ use letsdubit_core::project_file::old_sound;
 use letsdubit_core::project::{Link, Project, ProjectState};
 use letsdubit_core::script::{Character, Line, Script};
 use letsdubit_core::speech::{Changes, Hints};
-use letsdubit_versioned_json::Versions;
+use letsdubit_versioned_json::{whole_field, Versions};
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -243,6 +243,29 @@ fn project_in(dir: &Path) -> Option<Project> {
     Some(PROJECT.load::<Stored>(&dir.join(FILE)).ok()??.into_project(dir))
 }
 
+/// What is still known of the project in `dir`, whose letsdubit.json is damaged.
+fn rest_of(dir: &Path, id: String) -> io::Result<Project> {
+    let file = dir.join(FILE);
+    let edited = std::fs::metadata(&file)?.modified()?;
+    let left = std::fs::read(&file)?;
+    let video = std::fs::read_dir(dir)?.flatten().map(|e| e.file_name()).find(|n| n.to_string_lossy().starts_with("original."));
+    let s = Stored {
+        id,
+        name: whole_field(&left, "name").unwrap_or_default(),
+        source: whole_field(&left, "source").unwrap_or_default(),
+        video: video.unwrap_or_default().into(),
+        length_ms: None,
+        edited_ms: edited.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64),
+        state: whole_field(&left, "state").unwrap_or_else(|| state_name(ProjectState::Ready).into()),
+        link: whole_field(&left, "link"),
+        clip: whole_field(&left, "clip"),
+        origin: whole_field(&left, "origin"),
+        muted: whole_field(&left, "muted").unwrap_or_default(),
+        find: whole_field(&left, "find"),
+    };
+    Ok(s.into_project(dir))
+}
+
 /// Never let an id walk out of its folder.
 fn safe(id: &str) -> io::Result<&str> {
     if id.is_empty() || id.contains(['/', '\\']) || id.contains("..") {
@@ -314,6 +337,14 @@ impl ProjectStore for ProjectFolder {
             out.extend(project_in(&entry.path()));
         }
         Ok(out)
+    }
+
+    /// Only in folders named with an id, as projects are: an export in Library has a letsdubit.json of its own.
+    fn damaged(&self) -> io::Result<Vec<Project>> {
+        let Ok(entries) = std::fs::read_dir(&self.root) else { return Ok(vec![]) };
+        let ids = entries.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| Id::parse(n).is_some());
+        let damaged = ids.filter(|id| PROJECT.load::<Stored>(&self.dir(id).join(FILE)).is_err_and(|e| e.kind() == io::ErrorKind::InvalidData));
+        damaged.map(|id| rest_of(&self.dir(&id), id)).collect()
     }
 
     /// Its own file alone, not every project's.
@@ -598,6 +629,41 @@ mod tests {
         for f in ["letsdubit.json", "script.json"] {
             assert_eq!(std::fs::read_to_string(dir.join(f)).unwrap(), newer);
         }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// DUB-145: it was hidden, with its videos still on the disk.
+    #[test]
+    fn a_project_with_a_damaged_file_is_found_with_what_is_left_of_it() {
+        let root = scratch("damaged");
+        let store = ProjectFolder::new(&root);
+        let project = |id: Id| Project { id: id.to_string(), name: "Zoë".into(), source: "a.mkv".into(), video: root.join(id.to_string()).join("original.mkv"), length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: Some(Clip { source_ms: 60_000, parts: vec![(0, 5_000)] }), origin: None, muted: vec![id], find: Some(Hints::default()) };
+        let [cut, empty, fine] = ["1", "2", "3"].map(|n| project(id(n)));
+        for p in [&cut, &empty, &fine] {
+            store.save(p).unwrap();
+            std::fs::write(&p.video, b"x").unwrap();
+        }
+        let file = |p: &Project| root.join(&p.id).join(FILE);
+        let text = std::fs::read_to_string(file(&cut)).unwrap();
+        std::fs::write(file(&cut), &text[..text.find("\"muted\"").unwrap()]).unwrap();
+        std::fs::write(file(&empty), [0; 400]).unwrap();
+        // An export, and one from a newer app.
+        for (name, json) in [("Pilot 2026-12-17", r#"{"version":1,"project":"Pilot"}"#), (&id("4").to_string(), r#"{"version":99}"#)] {
+            std::fs::create_dir_all(root.join(name)).unwrap();
+            std::fs::write(root.join(name).join(FILE), json).unwrap();
+        }
+        let mut found = store.damaged().unwrap();
+        found.sort_by(|a, b| a.id.cmp(&b.id));
+        let at = |p: &Project| found.iter().find(|f| f.id == p.id).unwrap().edited_ms;
+        assert_eq!(found, [
+            Project { length_ms: None, edited_ms: at(&cut), muted: vec![], find: None, ..cut.clone() },
+            Project { name: String::new(), source: PathBuf::new(), length_ms: None, edited_ms: at(&empty), clip: None, muted: vec![], find: None, ..empty.clone() },
+        ]);
+        assert_eq!(store.list().unwrap(), [fine]);
+        for p in &found {
+            store.save(p).unwrap();
+        }
+        assert_eq!((store.list().unwrap().len(), store.damaged().unwrap().len()), (3, 0));
         let _ = std::fs::remove_dir_all(root);
     }
 
