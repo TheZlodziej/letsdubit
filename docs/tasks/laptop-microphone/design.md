@@ -15,15 +15,18 @@ DUB-123 (PR 110) replaces a microphone that goes away. Here none does, so it nei
 
 ## What happens
 
-- The list follows what is plugged in, at once: Join a party, the lobbies, setup, Settings and Record. On a system that doesn't tell the browser, it's read again when the microphone goes silent, not in Record.
-- A microphone that gives nothing for 3 seconds, not even a room's noise, says so under its level: "No sound from this microphone. Pick another one, or check that it isn't muted." With no other one: "No sound from this microphone. Is it muted?" It goes away with the first sound.
+- The list follows what is plugged in, at once: Join a party, the lobbies, setup, Settings and Record.
 - Picking the laptop's microphone uses it, and it stays picked with the headphones in or out, as before.
 
 The app doesn't switch by itself: a headset's own microphone, muted for a moment, would be swapped for the laptop's without a word.
 
+## Taken out
+
+A note under the level said "No sound from this microphone" after 3 seconds of nothing. Jakub, 25 Dec, after trying it: "I don't like this "No sound" thingy on microphone select. Remove that one." The "No sound in this take" notification in Record stays (DUB-123).
+
 ## Where
 
-`MicPort` gains `onDevices`, and `onLevel` a third argument, `silent`. Both in the browser microphone, which the website and the desktop app share. Sound that the browser holds back until the page is used doesn't count as silence.
+`MicPort` gains `onDevices`, in the browser microphone, which the website and the desktop app share.
 
 ## Limits
 

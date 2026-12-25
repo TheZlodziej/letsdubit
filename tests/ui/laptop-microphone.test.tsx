@@ -12,7 +12,6 @@ import { choose, optionsOf } from "./fakes/select";
 const LAPTOP = { id: "laptop", label: "Laptop microphone" };
 const JACK = { id: "jack", label: "Headphone jack" };
 const picker = () => screen.getByLabelText("Microphone");
-const SILENT = /No sound from this microphone/;
 
 let frames: FrameRequestCallback[] = [];
 beforeEach(() => {
@@ -52,70 +51,38 @@ describe("Headphones plugged in while the microphone is on", () => {
     r.unmount();
     expect(mic.changed.size).toBe(0);
   });
-
-  it("a microphone that gives nothing says so, until it does", async () => {
-    const b = browser("KXR-428");
-    b.mic.list = [LAPTOP, JACK];
-    render(<App platform={b.platform} />);
-    await waitFor(() => expect(optionsOf(picker)).toHaveLength(3));
-    expect(screen.queryByText(SILENT)).toBeNull();
-    act(() => b.mic.level!(0, 0, true));
-    expect(screen.getByText(SILENT).textContent).toBe("No sound from this microphone. Pick another one, or check that it isn't muted.");
-    await act(async () => b.mic.plug([LAPTOP]));
-    expect(screen.getByText(SILENT).textContent).toBe("No sound from this microphone. Is it muted?");
-    act(() => b.mic.level!(0.2, 0.2, false));
-    expect(screen.queryByText(SILENT)).toBeNull();
-  });
-
-  it("the list is read again then, on a system that doesn't say one was plugged in", async () => {
-    const b = browser("KXR-428");
-    b.mic.list = [LAPTOP];
-    render(<App platform={b.platform} />);
-    await waitFor(() => expect(optionsOf(picker)).toHaveLength(2));
-    b.mic.list = [LAPTOP, JACK];
-    await act(async () => b.mic.level!(0, 0, true));
-    expect(optionsOf(picker)).toHaveLength(3);
-  });
 });
 
 describe("The browser's microphone", () => {
-  let sound = 0;
-  let state = "running";
   let now = 0;
   const media = Object.assign(new EventTarget(), {
     getUserMedia: async () => ({ getTracks: () => [{ readyState: "live", stop() {} }] }),
     enumerateDevices: async () => [],
   });
   beforeEach(() => {
-    sound = 0; state = "running"; now = 0;
+    now = 0;
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     vi.spyOn(performance, "now").mockImplementation(() => now);
     Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: media });
     vi.stubGlobal("AudioContext", class {
-      get state() { return state; }
+      state = "running";
       resume() { return Promise.resolve(); }
       close() { return Promise.resolve(); }
-      createAnalyser() { return { fftSize: 4, getFloatTimeDomainData(a: Float32Array) { a.fill(sound); } }; }
+      createAnalyser() { return { fftSize: 4, getFloatTimeDomainData(a: Float32Array) { a.fill(0); } }; }
       createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
     });
   });
   const at = (ms: number) => { now = ms; const all = frames; frames = []; all.forEach((f) => f(ms)); };
 
-  it("is silent after 3 s of nothing, not in a quiet room or before the browser lets sound through", async () => {
-    const heard: boolean[] = [];
-    const m = browserMic();
-    await m.open(null, (_l, _p, silent) => heard.push(!!silent));
-    at(2_900);
-    expect(heard.at(-1)).toBe(false);
-    at(3_000);
-    expect(heard.at(-1)).toBe(true);
-    sound = 0.003;
-    at(3_100);
-    expect(heard.at(-1)).toBe(false);
-    sound = 0; state = "suspended";
-    at(9_000);
-    expect(heard.at(-1)).toBe(false);
-    m.close();
+  // Jakub, 25 Dec: "I don't like this 'No sound' thingy on microphone select. Remove that one."
+  it("one that gives no sound has a flat level and no note", async () => {
+    const b = browser("KXR-428");
+    b.platform.mic = browserMic();
+    render(<App platform={b.platform} />);
+    await screen.findByRole("img", { name: "Input level" });
+    for (const ms of [100, 5_000, 60_000]) act(() => at(ms));
+    expect(screen.getByRole("img", { name: "Input level" }).querySelectorAll(".on")).toHaveLength(0);
+    expect(screen.queryByText(/No sound|muted/)).toBeNull();
   });
 
   it("says when one is plugged in or out, until it's told to stop", () => {
