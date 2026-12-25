@@ -809,6 +809,8 @@ export interface UpdateOffer {
   current: string;
   /** The release's page, to download it by hand (Jakub, 19 Dec); absent when unknown. */
   page?: string;
+  /** What's new in it, as written on GitHub (DUB-146): Markdown, shown as plain text; absent when nothing is written. */
+  news?: string;
 }
 
 /** In-app updates (DUB-37): desktop release builds only. */

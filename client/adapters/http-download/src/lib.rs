@@ -4,6 +4,7 @@
 use letsdubit_core::ports::Downloader;
 use std::io::{self, Read, Write};
 use std::path::Path;
+use std::time::Duration;
 
 pub struct Http;
 
@@ -42,6 +43,12 @@ impl Downloader for Http {
     }
 }
 
+/// A small text answer, all of it within `limit`.
+pub fn text(url: &str, limit: Duration) -> io::Result<String> {
+    let r = ureq::get(url).timeout(limit).call().map_err(|e| io::Error::other(format!("can't read {url}: {e}")))?;
+    r.into_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -66,6 +73,19 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn text_is_the_whole_answer() {
+        assert_eq!(text(&serve("Cześć".as_bytes()), Duration::from_secs(5)).unwrap(), "Cześć");
+    }
+
+    #[test]
+    fn text_gives_up_on_a_server_that_never_answers() {
+        let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+        let start = std::time::Instant::now();
+        assert!(text(&format!("http://{}/", silent.local_addr().unwrap()), Duration::from_millis(200)).is_err());
+        assert!(start.elapsed() < Duration::from_secs(5));
     }
 
     #[test]

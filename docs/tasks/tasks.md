@@ -148,5 +148,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-143 | A short beep on each number of the countdown before a take, silent when the recording starts | CI | feat/DUB-143-countdown-beeps | [countdown-beeps/](countdown-beeps/) |
 | DUB-144 | Notifications appear at the top right, just under the bell, on every screen, and never over the bell's open list | CI | fix/DUB-144-notifications-top-right | [notifications-top-right/](notifications-top-right/) |
 | DUB-145 | Damaged files no longer close the app or hide projects and dubbed videos; the folders change only on Finish, and never under a game or lobby | CI | fix/DUB-145-damaged-files | [damaged-files/](damaged-files/) |
+| DUB-146 | Update available shows what's new: the release's description on GitHub, which starts as the What's new section of the merged pull request | CI | feat/DUB-146-whats-new | [whats-new/](whats-new/) |
+| DUB-147 | The names in the lines editor's timeline: their column can be resized and keeps its width, and a cut-off name shows in full on hover | CI | fix/DUB-147-names-in-timeline | [names-in-timeline/](names-in-timeline/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
