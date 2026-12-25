@@ -331,14 +331,14 @@ describe("Right-click, Regenerate", () => {
     expect(within(await row()).getByText("Voices out of date: regenerate them")).toBeTruthy();
   });
 
-  it.each([["All", "Regenerate all", true], ["Characters and lines", "Regenerate lines", false]] as const)("%s asks first, as your changes to the lines are lost", async (what, yes, voices) => {
+  it.each([["All", "Regenerate all", true], ["Characters and lines", "Regenerate lines", false]] as const)("%s opens its window first, and Cancel keeps the lines", async (what, yes, voices) => {
     const d = start();
     await regenerate(what);
-    const box = screen.getByRole("alertdialog", { name: "Regenerate the lines of Pilot?" });
+    const box = screen.getByRole("dialog", { name: "Regenerate the lines of Pilot" });
     press("Cancel", box);
     expect(d.projects.foundAgain).toEqual([]);
     await regenerate(what);
-    press(yes, screen.getByRole("alertdialog"));
+    press(yes, screen.getByRole("dialog"));
     await waitFor(() => expect(d.projects.foundAgain).toEqual([{ id: "p", voices, hints: { characters: null, language: null } }]));
     expect(within(await row()).getByText("Reading the sound…")).toBeTruthy();
     expect(within(await row()).getByRole("button", { name: "Stop Pilot" })).toBeTruthy();

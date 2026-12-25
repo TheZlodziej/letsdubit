@@ -31,7 +31,7 @@ async function regenerating() {
     fireEvent.contextMenu((await screen.findByText("Pilot", { selector: "[data-name]" })).closest(".tr")!);
     fireEvent.click(screen.getByRole("menuitem", { name: "Regenerate" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Characters and lines" }));
-    return screen.getByRole("alertdialog", { name: "Regenerate the lines of Pilot?" });
+    return screen.getByRole("dialog", { name: "Regenerate the lines of Pilot" });
   };
   return { d, dialog: await again(), again };
 }

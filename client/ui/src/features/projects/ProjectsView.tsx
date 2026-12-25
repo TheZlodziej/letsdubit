@@ -12,10 +12,11 @@ import { SavedTo, StatusBar, message } from "../../components/StatusBar";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { Voicing } from "../../components/useVoicing";
 import { PROJECT_FILE_EXTENSION, type ClipboardPort, type FindHints, type PickerPort, type Project, type ProjectsPort, type SpeechPort } from "../../ports";
-import { DETECT, FindOptions } from "../speech/FindOptions";
+import { DETECT } from "../speech/FindOptions";
 import { stepName } from "../speech/steps";
 import { dateTime, fileName, length, size } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
+import { RegenerateDialog } from "./RegenerateDialog";
 
 // The name keeps room for a few words when the window is narrow (DUB-18: names vanished).
 /** The Name column: flexible until it's resized, then that width, kept (Jakub, 17 Dec 15:11). */
@@ -292,9 +293,8 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
         </ConfirmDialog>
       )}
       {replacing && (
-        <ConfirmDialog kind="warn" size="large" title={["Regenerate the lines of ", replacing.p.name, "?"]} yes={replacing.all ? "Regenerate all" : "Regenerate lines"} no="Cancel"
-          onYes={() => { const { p, all, find } = replacing; setReplacing(null); void run(() => projects!.regenerateLines!(p.id, all, find)); }} onNo={() => setReplacing(null)}
-          extra={<div className="dialog-f"><FindOptions speech={speech} value={replacing.find} onChange={(find) => setReplacing({ ...replacing, find })} /></div>} />
+        <RegenerateDialog name={replacing.p.name} all={replacing.all} find={replacing.find} speech={speech} onClose={() => setReplacing(null)}
+          onRegenerate={(find) => { const { p, all } = replacing; setReplacing(null); void run(() => projects!.regenerateLines!(p.id, all, find)); }} />
       )}
       {removing && (
         <ConfirmDialog kind="delete" title={["Delete ", removing.name, "?"]} yes="Delete project" no="Cancel"

@@ -29,7 +29,7 @@ The pictures were a direction (Jakub, 25 Dec, after the next one: "you should ha
 
 Without Find the characters and lines automatically, all of these stay, greyed out, and Advanced closes. The File and YouTube switch is in the drop area's corner until there is a video, and the settings' icons are on squares as in notifications (Jakub, 25 Dec 18:25).
 
-Regenerate has no description under its title (Jakub, 25 Dec 18:39).
+Regenerate is a plain window like New project: no description, no question, and the usual main button, not a red one (Jakub, 25 Dec 18:39 and 18:48).
 
 The settings are saved with the project, only those changed. Try again uses them, and Regenerate starts with them. Projects made before this have none saved, so they get the defaults.
 

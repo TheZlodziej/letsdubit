@@ -29,7 +29,7 @@ async function regenerating(find?: FindHints) {
   fireEvent.contextMenu((await screen.findByText("Pilot", { selector: "[data-name]" })).closest(".tr")!);
   fireEvent.click(screen.getByRole("menuitem", { name: "Regenerate" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "All" }));
-  return { d, box: screen.getByRole("alertdialog", { name: "Regenerate the lines of Pilot?" }) };
+  return { d, box: screen.getByRole("dialog", { name: "Regenerate the lines of Pilot" }) };
 }
 const top = (box: HTMLElement) => within(box).findByRole("button", { name: /^Advanced/ });
 const NAMES = ["Similar voices", "Shortest speaking time", "Pause that starts a new line", "Maximum line time", "Maximum line length"];
@@ -263,10 +263,13 @@ describe("New project's looks", () => {
 });
 
 // Jakub, 25 Dec 18:39: "remove this description. It is completely useless."
-it("Regenerate has no description", async () => {
+// 18:48: "should not be red button but just primary and regular box not warning... not ask you to regenerate just state".
+it("Regenerate is a plain window with no description and the usual main button", async () => {
   const { box } = await regenerating();
   expect(box.querySelector("p,.dialog-p")).toBeNull();
   expect(box.getAttribute("aria-describedby")).toBeNull();
+  expect(box.querySelector(".dialog-top [data-icon]")!.getAttribute("data-icon")).toBe("regenerate");
+  expect(within(box).getByRole("button", { name: "Regenerate all" }).className).toBe("btn pri");
 });
 
 // batch16, 25 Dec: "Pause that starts a new line" wrapped, with its (i) in the middle.
