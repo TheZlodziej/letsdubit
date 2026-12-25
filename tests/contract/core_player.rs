@@ -567,6 +567,28 @@ fn clips_of_a_character_given_to_someone_else_are_dropped() {
     assert!(saved.0.lock().unwrap().is_empty(), "one on its way is dropped too");
 }
 
+/// DUB-131: the host's lobby can still say the old name just after the player hears their new one.
+#[test]
+fn a_new_name_keeps_the_clips_until_the_hosts_lobby_has_it() {
+    let codec = TableCodec::default();
+    let saved = Saved::default();
+    let mut s = joined(&codec).with_clips(Box::new(saved.clone()));
+    let lobby = |name: &str, by: &str| {
+        let roles = vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 2, played_by: Some(by.into()), kept: 0, takes: 0 }];
+        let me = Person { peer: 3, name: name.into(), device: Device::Browser, connected: true, in_lobby: true };
+        deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![me], roles, recording: false, cancelled: false })
+    };
+    s.frame(lobby("Ola", "Ola"));
+    for f in clip_frames(&codec, "1", 5, b"clip") { s.frame(f); }
+    s.frame(RelayFrame::Renamed { peer: 3, name: "Ola K".into() });
+    s.frame(lobby("Ola", "Ola"));
+    assert_eq!(saved.0.lock().unwrap().len(), 1, "still theirs under the old name");
+    s.frame(lobby("Ola K", "Ola K"));
+    assert_eq!(saved.0.lock().unwrap().len(), 1);
+    s.frame(lobby("Ola K", "Ola"));
+    assert!(saved.0.lock().unwrap().is_empty(), "somebody else took the old name");
+}
+
 /// DUB-122: a line removed, or moved to someone else's character, while the lobby is open.
 #[test]
 fn clips_of_lines_the_player_no_longer_plays_are_dropped() {
