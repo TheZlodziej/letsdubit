@@ -2,7 +2,7 @@
 import { afterEach } from "vitest";
 import type { Browser,
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, PreviousTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, Saved, DubbedVideo, VideosPort, OriginalVoice, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, PreviousTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, Saved, DubbedVideo, VideosPort, OriginalVoice, BeepPort, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -456,6 +456,15 @@ export class FakePlayer implements PlayerPort {
     this.view = { ...this.view, ...v };
     for (const cb of this.listeners) cb(this.view);
   }
+}
+
+/** The countdown's beeps (DUB-143): what was asked for, in order. */
+export class FakeBeep implements BeepPort {
+  calls: string[] = [];
+  ready() { this.calls.push("ready"); }
+  beep() { this.calls.push("beep"); }
+  stop() { this.calls.push("stop"); }
+  get beeps() { return this.calls.filter((c) => c === "beep").length; }
 }
 
 export class FakeMic implements MicPort {
