@@ -140,8 +140,6 @@ describe("Finish early below the lines (DUB-134)", () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     expect(css).toMatch(/\.rec-lines-f\{[^}]*flex-shrink:0/);
     expect(css).toMatch(/\.rec-rows\{[^}]*flex:1;min-height:0;overflow-y:auto/);
-    // Notifications in the corner stay above it: 60 for the bar, 53 for this, 24 between.
-    expect(css).toContain("body:has(.rec-lines-f) .pops{bottom:137px}");
   });
 
   it("stays while a take records, off until it's done", async () => {

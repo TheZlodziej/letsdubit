@@ -309,7 +309,6 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .bell-dot{position:absolute;right:9px;top:9px;width:13px;height:13px;border:2px solid var(--bg);border-radius:50%;background:var(--accent);pointer-events:none}
 .notes{position:fixed;z-index:12;right:150px;top:48px;display:flex;flex-direction:column;width:min(420px,calc(100vw - 16px));max-height:calc(100vh - 72px);background:var(--card);border:1px solid var(--strong);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
 .notes:focus{outline:0}
-.notes[data-edge]{right:8px}
 .notes-top{display:flex;align-items:center;gap:4px;padding:12px 12px 12px 16px}
 .notes-top>h2{flex:1}
 .notes-filter{padding:0 12px 12px;border-bottom:1px solid var(--line)}
@@ -321,9 +320,12 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .note-title{display:flex;align-items:center;gap:8px;font-weight:500}
 .note-new{width:8px;height:8px;border-radius:50%;background:var(--link);flex-shrink:0}
 .note-text{color:var(--text2);overflow-wrap:anywhere}
-.pops{position:fixed;z-index:12;right:var(--edge);bottom:84px;display:flex;flex-direction:column;gap:8px;width:min(340px,calc(100vw - 32px))}
-/* Not over Finish early in Record (DUB-134). */
-body:has(.rec-lines-f) .pops{bottom:137px}
+/* Just under the bell, where its list opens (Jakub, 25 Dec: "on top right (so they are near the notifications button)"). */
+.pops{position:fixed;z-index:12;right:150px;top:48px;display:flex;flex-direction:column;gap:8px;width:min(340px,calc(100vw - 32px))}
+/* No window buttons after the bell. */
+:is(.notes,.pops)[data-edge]{right:8px}
+/* The browser's bar is taller. */
+.app:has(.titlebar[data-web]) :is(.notes,.pops){top:60px}
 .pop{display:flex;align-items:center;gap:12px;min-height:58px;padding:4px 12px 4px 4px;background:var(--card);border:1px solid var(--strong);border-radius:12px;box-shadow:var(--shadow)}
 .pop .note-icon{width:48px;height:48px;border-radius:7px 4px 4px 7px}
 /* Next to a button a title rarely fits on one line: "Kai is back i…" (DUB-138). */

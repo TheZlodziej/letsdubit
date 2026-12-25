@@ -583,9 +583,10 @@ function backName(p: Place, party: boolean): string {
 function Shell({ notes, title, window, onBack, backTo, onForward, forwardTo, sidebar, sidebarButton, children }:
   { notes: Notes; title: string; window: Platform; onBack?: () => void; backTo?: string; onForward?: () => void; forwardTo?: string; sidebar: ReactNode; sidebarButton?: ReactNode; children: ReactNode }) {
   const mac = !!window.window?.system;
+  const edge = !window.window || mac;
   const bar = (
     <TitleBar title={title} window={window.window} brand={!sidebar} arrows onBack={onBack} backTo={backTo} onForward={onForward} forwardTo={forwardTo} sidebarButton={sidebarButton}>
-      <Bell notes={notes} edge={!window.window || mac} />
+      <Bell notes={notes} edge={edge} />
     </TitleBar>
   );
   const screen = <div className="content">{children}</div>;
@@ -594,14 +595,14 @@ function Shell({ notes, title, window, onBack, backTo, onForward, forwardTo, sid
     <div className="app" data-system-buttons>
       {bar}
       <div className="below-bar">{sidebar}<div className="column">{screen}</div></div>
-      <PopUps notes={notes} />
+      <PopUps notes={notes} edge={edge} />
     </div>
   );
   return (
     <div className="app">
       {sidebar}
       <div className="column">{bar}{screen}</div>
-      <PopUps notes={notes} />
+      <PopUps notes={notes} edge={edge} />
     </div>
   );
 }
