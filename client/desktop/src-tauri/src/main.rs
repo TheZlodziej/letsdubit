@@ -1628,7 +1628,8 @@ fn main() {
     if let Err(e) = letsdubit_ffmpeg::end_with_app() {
         eprintln!("can't tie FFmpeg to the app: {e}");
     }
-    let builder = tauri::Builder::default();
+    // From the start: macOS hands over the file that opened the app before setup runs.
+    let builder = tauri::Builder::default().manage(project_files::Opened::default());
     #[cfg(target_os = "macos")]
     let builder = builder.menu(quit::menu).on_menu_event(quit::on_menu);
     let app = builder
@@ -1691,7 +1692,6 @@ fn main() {
             std::thread::spawn(move || clip_maker(clip_rx, maker, roots, party_project));
             app.manage(local_server::LocalServer::new(data.clone(), local_server::web_dir(app)));
             // A .dubit file opened from the file manager (DUB-52) starts the app with its path.
-            app.manage(project_files::Opened::default());
             project_files::open(app.handle(), opened_with());
             if let Some(copy) = app.try_state::<OnlyCopy>() {
                 let app = app.handle().clone();
