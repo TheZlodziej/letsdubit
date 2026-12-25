@@ -354,7 +354,7 @@ function Row({ p, a, projects, onMenu, onVoices, stopping = false, grid = COLS, 
     : making ? stepName(voicing.step ?? "takes") : null;
   const bad = p.state === "unreadable" ? { is: "failed" as const, text: "Can't read this video" }
     : p.state === "ready" && p.error ? { is: "failed" as const, text: p.error }
-    : p.state === "unfinished" ? { is: "unfinished" as const, text: p.error || undefined }
+    : p.state === "unfinished" ? { is: "unfinished" as const, text: p.error === "Stopped" ? undefined : p.error || undefined }
     : p.state === "ready" && p.needsVoices ? { is: "voices" as const } : null;
   const copying = busy(p) || making;
   const percent = making ? voicing.percent : p.percent ?? 0;

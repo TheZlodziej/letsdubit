@@ -317,7 +317,7 @@ describe("Leaving Record (DUB-26)", () => {
     fireEvent.click(screen.getByRole("link", { name: "Projects" }));
     // DUB-62: it's a cancel, not an end; the players go back to the lobby, not to Result.
     const ask = screen.getByRole("alertdialog", { name: "Cancel the game?" });
-    expect(ask.textContent).toContain("The takes so far are lost, and Ola go back to the lobby.");
+    expect(ask.textContent).toContain("The takes so far are lost, and Ola goes back to the lobby.");
     fireEvent.click(within(ask).getByRole("button", { name: "Cancel the game" }));
     await waitFor(() => expect(d.host.cancels).toBe(1));
     expect(d.host.recordingEnds).toBe(0);

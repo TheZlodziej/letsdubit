@@ -75,7 +75,7 @@ describe("11. The server is gone during a game", () => {
     await waitFor(() => expect(rows()).toHaveLength(3));
     expect(ends(d)).toBe(d.ended);
     expect(within(rows()[0]).getByRole("img").getAttribute("aria-label")).toBe("Kept");
-    expect(await screen.findByText(/You can go on alone/)).toBeTruthy();
+    expect(await screen.findByText(/You can go on in Singleplayer/)).toBeTruthy();
     // On to Result, which still says who played whom.
     fireEvent.click(button(/^Finish early/));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Finish" }));
@@ -125,7 +125,7 @@ describe("11. The server is gone during a game", () => {
     act(() => d.host.emit({ status: "closed", code: null, players: [] }));
     await waitFor(() => expect(ends(d)).toBe(2));
     expect(screen.getByRole("heading", { name: "Play" })).toBeTruthy();
-    expect(screen.queryByText(/You can go on alone/)).toBeNull();
+    expect(screen.queryByText(/You can go on in Singleplayer/)).toBeNull();
   });
 });
 

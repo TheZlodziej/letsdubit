@@ -314,7 +314,7 @@ describe("Local server: the Server panel (DUB-31)", () => {
     await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:7000"));
   });
 
-  it("Connected has a count, and each player's row a ⋮ menu with Disconnect", async () => {
+  it("Connected has a count, and each player's row a ⋮ menu with Remove", async () => {
     const d = hostingDesktop(JAKUB, "local");
     await d.server.start(6767);
     d.server.state = { ...d.server.state, people: [
@@ -327,9 +327,9 @@ describe("Local server: the Server panel (DUB-31)", () => {
     const table = within(side).getByRole("table", { name: "Connected" });
     expect(within(within(table).getByRole("row", { name: /Jakub/ })).queryByRole("button", { name: /More/ })).toBeNull();
     fireEvent.click(within(table).getByRole("button", { name: "More for Ola" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Disconnect" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" }));
     // It asks first (DUB-138).
-    fireEvent.click(await screen.findByRole("button", { name: "Disconnect player" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove player" }));
     await waitFor(() => expect(d.server.disconnected).toEqual([2]));
   });
 

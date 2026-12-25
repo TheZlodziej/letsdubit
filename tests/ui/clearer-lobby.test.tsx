@@ -98,17 +98,17 @@ describe("Without a project (22)", () => {
 });
 
 describe("The status bar says why Start recording is off (23)", () => {
-  it("while clips are being sent it says to whom, and not that everyone has a part", async () => {
+  it("while clips are being sent it says to whom, and not that everyone has a character", async () => {
     const d = await lobby();
     const none = { sent: 0, failed: 0, total: 1 };
     act(() => d.host.emit({ cast: cast(by("Ola"), by("Ben"), [0, 0], [none, none]) }));
     await waitFor(() => expect(bar()).toContain("Sending clips to Ola and Ben"));
     expect(button("Start recording").disabled).toBe(true);
-    expect(bar()).not.toContain("Everyone has a part");
+    expect(bar()).not.toContain("Everyone has a character");
     act(() => d.host.emit({ cast: cast(by("Ola"), by("Ben"), [0, 0], [IN, none]) }));
     expect(bar()).toContain("Sending clips to Ben");
     act(() => d.host.emit({ cast: cast(by("Ola"), by("Ben")) }));
-    expect(bar()).toBe("Everyone has a part");
+    expect(bar()).toBe("Everyone has a character");
     expect(button("Start recording").disabled).toBe(false);
   });
 
@@ -322,20 +322,20 @@ describe("Close lobby (36)", () => {
   });
 });
 
-describe("Disconnect on the Local server page asks first (37)", () => {
+describe("Remove on the Local server page asks first (37)", () => {
   async function ask(role: "player" | "connecting" = "player") {
     const d = await lobby("local");
     act(() => d.host.emit({ cast: cast(by("Ola"), original) }));
     d.server.state = { ...d.server.state, people: [{ id: 7, name: role === "player" ? "Ola" : "", role, device: "browser", address: "192.168.1.31", since: Date.now() }] };
     await openServerTab();
     fireEvent.click(await screen.findByRole("button", { name: /^More for/ }, { timeout: 4000 }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Disconnect" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" }));
     return d;
   }
 
   it("says what happens, as Remove in the lobby does, and Cancel keeps them", async () => {
     const d = await ask();
-    const dialog = await screen.findByRole("alertdialog", { name: "Disconnect Ola?" });
+    const dialog = await screen.findByRole("alertdialog", { name: "Remove Ola from the party?" });
     expect(dialog.textContent).toContain("Ola will have to join again to come back. Ola's characters go back to the original voice.");
     expect(document.activeElement?.textContent).toBe("Cancel");
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -343,9 +343,9 @@ describe("Disconnect on the Local server page asks first (37)", () => {
     expect(d.server.disconnected).toEqual([]);
   });
 
-  it("Disconnect player does it", async () => {
+  it("Remove player does it", async () => {
     const d = await ask();
-    fireEvent.click(await screen.findByRole("button", { name: "Disconnect player" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove player" }));
     await waitFor(() => expect(d.server.disconnected).toEqual([7]));
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
@@ -359,17 +359,20 @@ describe("Disconnect on the Local server page asks first (37)", () => {
 
 // Found trying it: beside Back to lobby there was only room for "Kai is back i…".
 describe("A notification in the corner", () => {
-  it("shows its title on two lines when it needs them", async () => {
+  it("shows all of its title and text, on as many lines as they take", async () => {
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
-    const rule = /^\.pop-title\{([^}]*)\}/m.exec(css)?.[1] ?? "";
-    expect(rule).toContain("-webkit-line-clamp:2");
-    expect(rule).not.toContain("nowrap");
+    for (const name of ["pop-title", "note-text", "pop .note-text"]) {
+      const rule = new RegExp(`^\\.${name}\\{([^}]*)\\}`, "m").exec(css)?.[1] ?? "";
+      expect(rule, name).not.toBe("");
+      expect(rule, name).not.toMatch(/nowrap|line-clamp|overflow:hidden/);
+    }
     const d = await playing("browser");
     act(() => d.player.emit({ recording: false }));
     act(() => d.player.emit({ hostInLobby: true }));
     const title = within(pops()).getByText("Marek is back in the lobby");
     expect(title.classList.contains("pop-title")).toBe(true);
     expect(title.classList.contains("cut")).toBe(false);
+    expect([...pops().querySelectorAll(".cut")]).toEqual([]);
   });
 
   // Jakub, 25 Dec, on the web: "when the project when back to lobby and host exported, the player gets no notification".

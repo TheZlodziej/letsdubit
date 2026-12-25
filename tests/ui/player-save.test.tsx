@@ -38,7 +38,7 @@ describe("The host lets players save the project (DUB-55)", () => {
     view.rerender(<ExportScreen project="a" exporter={new FakeExport()} sharing projectOffered offerProject={(on) => host.offerProject(on)} />);
     expect(box().checked).toBe(true);
     expect(box().disabled).toBe(false);
-    expect(screen.getByRole("status").textContent).toContain("Players can save the project");
+    expect(screen.getByRole("status").textContent).toContain("Players can save the project file");
     fireEvent.click(box());
     await waitFor(() => expect(host.offers).toEqual([true, false]));
   });
@@ -57,7 +57,7 @@ describe("The host lets players save the project (DUB-55)", () => {
     render(<ExportScreen project="a" exporter={new FakeExport()} />);
     await screen.findByText("812 MB");
     expect(screen.queryByText("Players")).toBeNull();
-    expect(screen.queryByRole("checkbox", { name: "Players can save the project" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Players can save the project file" })).toBeNull();
   });
 
   it("the party's Export has the box and follows the host's party", async () => {
@@ -73,7 +73,7 @@ describe("The host lets players save the project (DUB-55)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "End recording" }));
     const ask = screen.queryByRole("alertdialog", { name: "End recording?" });
     if (ask) fireEvent.click(within(ask).getByRole("button", { name: "End recording" }));
-    await screen.findByText("Players can save the project");
+    await screen.findByText("Players can save the project file");
     fireEvent.click(box());
     await act(async () => d.host.packed!());
     await waitFor(() => expect(box().checked).toBe(true));

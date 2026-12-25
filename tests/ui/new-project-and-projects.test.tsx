@@ -27,7 +27,7 @@ async function open(setup: (d: ReturnType<typeof desktop>) => void = () => {}) {
 const picked = async (setup?: (d: ReturnType<typeof desktop>) => void) => {
   const o = await open(setup);
   fireEvent.click(within(o.dialog).getByRole("button", { name: "Select from files" }));
-  await waitFor(() => expect((within(o.dialog).getByRole("button", { name: "Replace" }) as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() => expect((within(o.dialog).getByRole("button", { name: "Change video" }) as HTMLButtonElement).disabled).toBe(false));
   return o;
 };
 const createButton = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement;

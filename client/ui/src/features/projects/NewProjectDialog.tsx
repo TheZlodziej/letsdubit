@@ -208,7 +208,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
               <span data-video className="lbl cut" title={picked.hint}>{picked.title}</span>
               {source === "link"
                 ? <button type="button" className="btn" onClick={() => { setLinked(null); setError(""); }}><Icon name="youtube" />Change video</button>
-                : pickButton("Replace")}
+                : pickButton("Change video")}
             </div>
           ) : source === "link" ? (
             <div className="drop yt-box" role="group" aria-labelledby="new-v" aria-busy={looking || undefined}>
@@ -227,7 +227,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
               {video
                 ? <span data-video className="b cut" title={video} style={{ maxWidth: "100%" }}>{fileName(video)}</span>
                 : <span className="b">{checking ? "Checking the video…" : "Drop a video here"}</span>}
-              {pickButton(video ? "Replace" : "Select from files")}
+              {pickButton(video ? "Change video" : "Select from files")}
             </div>
           )}
           {partLength && (tooShort ? <div className="new-part"><span role="alert" className="err">{TOO_SHORT}</span></div> : (

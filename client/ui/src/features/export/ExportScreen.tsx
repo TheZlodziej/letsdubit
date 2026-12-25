@@ -148,7 +148,7 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
                 <Slider id="duck" max={MAX_DUCK + 1} value={MAX_DUCK + 1 - duck} disabled={busy} onChange={(e) => setDuck(MAX_DUCK + 1 - Number(e.target.value))} />
                 <span className="count duck">{mute ? "Muted" : duck === 0 ? "0 dB" : `−${duck} dB`}</span>
               </div>
-              <p className="lbl">Download the models in Settings to keep voices that talk over each other apart.</p>
+              <p className="lbl">This turns the music down too. Download the models in Settings to keep it as it is.</p>
             </section>
           )}
           {/* Nothing of the project leaves the host's computer unless they tick it (Jakub, 20 Dec 14:34). */}
@@ -157,7 +157,7 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
               <h2 className="h2">Players</h2>
               <label className="part-row">
                 <input type="checkbox" checked={projectOffered || packing} disabled={packing} onChange={(e) => void offer(e.target.checked)} />
-                <span className="grow">Players can save the project</span>
+                <span className="grow">Players can save the project file</span>
                 <span className="count">{packing ? "Packing…" : ""}</span>
               </label>
             </section>
@@ -179,7 +179,7 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
       <StatusBar messages={error ? errors(error) : [
         saved !== null && !busy && message("ok", <SavedTo saved={saved} show={(p) => exporter.show(p)} />),
         sharing && done?.sent && !busy && message("ok", "Sent to the players"),
-        offerProject && projectOffered && message("info", "Players can save the project"),
+        offerProject && projectOffered && message("info", "Players can save the project file"),
         message("warn", none && "Include something first"),
         info && info.originalLines > 0 && message("warn", `${info.originalLines} ${info.originalLines === 1 ? "line uses" : "lines use"} the original voice`),
       ]}>

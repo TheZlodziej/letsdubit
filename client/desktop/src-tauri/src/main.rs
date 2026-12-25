@@ -1111,7 +1111,7 @@ type TakesResult = Result<Vec<dto::LineTakeDto>, String>;
 fn takes_answer(r: Result<Vec<letsdubit_core::take::LineTake>, TakeError>) -> TakesResult {
     match r {
         Ok(v) => Ok(v.iter().map(dto::LineTakeDto::from).collect()),
-        Err(TakeError::NoSuchLine) => Err("That line is gone. Open Dub alone again.".into()),
+        Err(TakeError::NoSuchLine) => Err("That line is gone. Start recording again.".into()),
         Err(TakeError::NoTake) => Err("Record the line first".into()),
         Err(TakeError::Io(e)) if no_room(&e) => Err("Couldn't save the take: your disk is full".into()),
         Err(TakeError::Io(e)) => Err(format!("Couldn't save the take: {e}")),

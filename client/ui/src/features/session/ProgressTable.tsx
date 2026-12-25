@@ -52,7 +52,7 @@ export function ProgressTable({ rows }: { rows: ProgressRow[] }) {
             <span role="columnheader">Kept</span><span role="columnheader" className="c-mid">Status</span>
           </div>
           {rows.map(({ name, colour, who, original, away, kept, of }, i) => {
-            const status: StatusName = original ? "original" : kept >= of ? "done" : away ? "disconnected" : "recording";
+            const status: StatusName = original ? "original" : kept >= of ? "done" : away ? "disconnected" : kept ? "recording" : "todo";
             return (
               <div key={name + i} role="row" aria-label={name} className="tr" style={COLS}>
                 <span role="cell" className="c-mid"><ColourSquare colour={colour} /></span>

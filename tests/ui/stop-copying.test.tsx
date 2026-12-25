@@ -21,7 +21,7 @@ describe("A project that says Copying files…", () => {
     const d = await open();
     fireEvent.click(screen.getByRole("button", { name: "Stop Trailer" }));
     await waitFor(() => expect(d.projects.stopped).toEqual(["y"]));
-    expect(await screen.findByText("Stopped")).toBeTruthy();
+    expect(await screen.findByText("Unfinished: try again")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Delete Trailer" }) as HTMLButtonElement).disabled).toBe(false);
   });
 

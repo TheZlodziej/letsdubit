@@ -84,6 +84,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
 
   // Where to host (DUB-22); remembered on this computer. Singleplayer has its own card now (DUB-36).
   const [hostMode, setHostMode] = useState<Where>(() => (platform.hosting?.load() === "local" ? "local" : "online"));
+  const localParty = useRef(false);
+  localParty.current = hostMode === "local";
   // Who plays what (DUB-9): the host session keeps it, before and during a party.
   const castTo = platform.host;
   const onCast = useCallback((c: CastCharacter[], project?: string) => void castTo?.setCast?.(c, project), [castTo]);
@@ -121,6 +123,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // Its tab goes with it.
   const serverGone = place === "server" && !!serverStatus && !serverOn;
   useEffect(() => { if (serverGone) setPlace("lobby"); }, [serverGone]);
+  // The server of the last try to host.
+  const [hostTried, setHostTried] = useState<string | null>(null);
   const [unsaved, setUnsaved] = useState(false);
   const [partyProject, setPartyProject] = useState<string | null>(null);
   // The project open in the editor (inside Projects).
@@ -178,7 +182,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       // Alone, only this leads back to the game from another view.
       const back: Place = was?.recording ? "record" : "result";
       const goOn = game && !GAME.includes(at.current.place) ? { action: { label: backName(back, false), run: () => goRef.current(back) } } : {};
-      if (!ending.current) hostNotes(was, v, game).forEach((n) => notify(inSession(v.status) ? { ...n, to: "lobby" } : { ...n, ...goOn }, at.current.place === "lobby" && !game));
+      if (!ending.current) hostNotes(was, v, game, localParty.current).forEach((n) => notify(inSession(v.status) ? { ...n, to: "lobby" } : { ...n, ...goOn }, at.current.place === "lobby" && !game));
       was = v;
     });
   }, [platform.host, notify]);
@@ -338,7 +342,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     else if (!dubbing && (was === null ? !(on && lobby.recording) : was && !on)) void platform.takes?.end?.().catch(() => {});
   }, [lobby, dubbing, partyResult, partyProject, ended, platform.takes]);
   // Who closing the lobby disconnects, and a cancelled game sends back to it (DUB-62).
-  const playersIn = andPeople((hosting?.players ?? []).filter((p) => p.connected).map((p) => p.name));
+  const inIt = (hosting?.players ?? []).filter((p) => p.connected).map((p) => p.name);
+  const playersIn = andPeople(inIt);
   // What closing the window loses (DUB-114): the drawn Close and the system's ask first, only while there is something.
   const takesLost = (partyResult || !!dubbing) && (partyRecording || !!exported.running || exported.done?.round !== round);
   // Not once the party's game is exported (DUB-138).
@@ -377,6 +382,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // take into account browser link base").
   const host = (relayUrl: string) => {
     setSolo(false);
+    setHostTried(relayUrl);
     const start = () => void platform.host?.start(relayUrl);
     if (saving.current) void saving.current.then(start);
     else start();
@@ -473,7 +479,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
                 onClose={() => setSolo(false)} onDubAlone={dubAlone} onRename={renameHost} />
             : <PlayScreen profile={profile} clipboard={platform.clipboard} hostWhere={hostMode} onHostWhere={pickWhere} defaultRelay={platform.defaultRelay} defaultWeb={platform.defaultWeb}
                 here={serverStatus?.here} port={port} onPort={setPort} onHostLocal={platform.server ? hostLocal : undefined}
-                hostView={lobby} onHost={host} onRelay={keepRelay}
+                hostView={lobby} hostTried={hostTried} onHost={host} onRelay={keepRelay}
                 player={player} join={{ initial: platform.joinServer?.load() || profile.relayUrl || online || "", online }}
                 onJoin={platform.player ? (code, name, server) => { platform.joinServer?.save(server); void platform.player!.join(code, name, server); } : undefined}
                 onSolo={dubAlone ? () => setSolo(true) : undefined} />;
@@ -572,7 +578,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const viewName = (v: string | null) => (!v ? undefined : v.startsWith("edit:") ? edited.current.get(v.slice(5))?.name : backName(v as Place, !!party));
   const RECORD_ENDS = {
     alone: { title: "Stop dubbing?", text: "The takes so far are lost.", yes: "Stop dubbing", no: "Cancel" },
-    host: { title: "Cancel the game?", text: `The takes so far are lost${playersIn ? `, and ${playersIn} go back to the lobby` : ""}.`, yes: "Cancel the game", no: "Keep recording" },
+    host: { title: "Cancel the game?", text: `The takes so far are lost${playersIn ? `, and ${playersIn} ${inIt.length === 1 ? "goes" : "go"} back to the lobby` : ""}.`, yes: "Cancel the game", no: "Keep recording" },
     player: { title: "Leave the party?", text: "The recording is still going on. You leave it and the party.", yes: "Leave the party", no: "Cancel" },
   } as const;
   goRef.current = go;
@@ -594,9 +600,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
 
   // Every screen's title is in the middle of the top bar (Jakub, 22 Dec 20:24).
   const title = place === "record" && (playerRecording || partyRecording) ? "Progress"
-    : party !== null && ["lobby", "record", "dub", "result"].includes(place) ? lobbyTitle(partyName, live ? player.hostName : hosting?.name || profile.name)
+    : party !== null && place === "lobby" ? lobbyTitle(partyName, live ? player.hostName : hosting?.name || profile.name)
     : place === "projects" && editing ? editing.name
-    : place === "record" && !party ? "Dub alone"
+    : place === "record" ? "Singleplayer"
     : backName(place, false);
 
   return (

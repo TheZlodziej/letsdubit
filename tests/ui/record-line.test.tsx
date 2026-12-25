@@ -96,7 +96,7 @@ describe("Dub alone (DUB-11 AC1)", () => {
     ]);
     // The first line without a kept take (DUB-26); the seeded take was cleared, so that's the first line.
     expect(current().textContent).toContain("Hold the course");
-    expect(screen.getByText("Dub alone", { selector: "header *" })).toBeTruthy();
+    expect(screen.getByText("Singleplayer", { selector: "header *" })).toBeTruthy();
   });
 
   it("is off for a project without lines and says why", async () => {

@@ -348,8 +348,8 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .app:has(.titlebar[data-web]) :is(.notes,.pops){top:60px}
 .pop{display:flex;align-items:center;gap:12px;min-height:58px;padding:4px 12px 4px 4px;background:var(--card);border:1px solid var(--strong);border-radius:12px;box-shadow:var(--shadow)}
 .pop .note-icon{width:48px;height:48px;border-radius:7px 4px 4px 7px}
-/* Next to a button a title rarely fits on one line: "Kai is back i…" (DUB-138). */
-.pop-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+/* All of it shows, on as many lines as it takes (DUB-152). */
+.pop-title{overflow-wrap:anywhere}
 .pop .note-text{font-size:12px;line-height:16px}
 
 /* Play: three cards of one size. */

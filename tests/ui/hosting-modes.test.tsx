@@ -103,9 +103,9 @@ describe("Where to host (DUB-22)", () => {
     expect(within(list).getByText("Jakub (host)")).toBeTruthy();
     // From the row's ⋮ menu (Jakub, 17 Dec 19:53 mock).
     fireEvent.click(btn("More for Ola"));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Disconnect" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" }));
     // It asks first (DUB-138).
-    fireEvent.click(await screen.findByRole("button", { name: "Disconnect player" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove player" }));
     await waitFor(() => expect(d.server.disconnected).toEqual([2]));
     await waitFor(() => expect(within(list).queryByText("Ola")).toBeNull());
   });

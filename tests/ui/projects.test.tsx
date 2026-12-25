@@ -31,7 +31,7 @@ async function newProject(name?: string) {
   const dialog = screen.getByRole("dialog", { name: "New project" });
   if (name !== undefined) fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: name } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
-  await within(dialog).findByRole("button", { name: "Replace" }).catch(() => undefined);
+  await within(dialog).findByRole("button", { name: "Change video" }).catch(() => undefined);
   await create(dialog);
 }
 
@@ -432,7 +432,7 @@ describe("Projects feedback, round 4 (Jakub, 14 Dec)", () => {
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
     const dialog = screen.getByRole("dialog", { name: "New project" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
-    await within(dialog).findByRole("button", { name: "Replace" });
+    await within(dialog).findByRole("button", { name: "Change video" });
     const box = dialog.querySelector(".picked") as HTMLElement;
     expect(box.querySelector("img")?.getAttribute("src")).toBe("asset://localhost/preview.jpg");
     expect(within(box).getByText("22:05")).toBeTruthy();
@@ -717,7 +717,7 @@ describe("Stopping, and a steady progress bar (DUB-29)", () => {
     expect((screen.getByRole("menuitem", { name: "Stopping…" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     await act(async () => finish());
-    await waitFor(() => expect(row("space-pirates-ep4").textContent).toContain("Stopped"));
+    await waitFor(() => expect(row("space-pirates-ep4").textContent).toContain("Unfinished: try again"));
     expect(row("space-pirates-ep4").textContent).not.toContain("Stopping…");
   });
 
