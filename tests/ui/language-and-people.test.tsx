@@ -44,7 +44,7 @@ const button = (field: HTMLElement, name: string) => within(field.closest(".fld-
 describe.each([["New project", newProject], ["Regenerate", regenerating]] as const)("%s: characters and language", (_, open) => {
   it("both start at Detect automatically, with nothing to clear", async () => {
     const { dialog } = await open();
-    expect([chars(dialog).value, chars(dialog).placeholder, lang(dialog).textContent]).toEqual(["", "Detect automatically", "Detect automatically"]);
+    expect([chars(dialog).value, chars(dialog).placeholder, lang(dialog).textContent]).toEqual(["", "Detect automatically, or type a number", "Detect automatically"]);
     for (const f of [chars(dialog), lang(dialog)]) {
       expect(button(f, "Clear")).toBeNull();
       expect(button(f, "Use default")!.disabled).toBe(true);
@@ -58,6 +58,22 @@ describe.each([["New project", newProject], ["Regenerate", regenerating]] as con
       type(chars(dialog), typed);
       expect([typed, chars(dialog).value]).toEqual([typed, kept]);
     }
+  });
+
+  // Jakub, 25 Dec: "I still cannot input the number of characters myself": it looked like a list to pick from.
+  it("the field says a number can be typed, and a press anywhere in it starts that", async () => {
+    const { dialog } = await open();
+    const field = chars(dialog);
+    act(() => field.blur());
+    expect(field.placeholder).toMatch(/type a number/);
+    expect(within(field.closest(".fld-mask") as HTMLElement).queryByRole("combobox")).toBeNull();
+    fireEvent.mouseDown(field.closest(".fld-mask")!);
+    expect(document.activeElement).toBe(field);
+    expect(field.placeholder).toBe("Type a number");
+    type(field, "3");
+    fireEvent.click(button(field, "Use default")!);
+    act(() => field.blur());
+    expect([field.value, field.placeholder]).toEqual(["", "Detect automatically, or type a number"]);
   });
 
   it("every language the model knows is there by name, after Detect automatically", async () => {
@@ -177,5 +193,5 @@ describe("What was chosen is used", () => {
 
 // Seen in my copy: Detect automatically was grey in one field and black in the other.
 it("Detect automatically looks the same in both fields", () => {
-  expect(css).toMatch(/\.find-options>div>\.fld-mask>input::placeholder\{color:var\(--text\)\}/);
+  expect(css).toMatch(/\.find-options>div>\.fld-mask>input:not\(:focus\)::placeholder\{color:var\(--text\)\}/);
 });

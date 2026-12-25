@@ -29,7 +29,7 @@ const row = (name: string) => screen.getByText(name, { selector: "[data-name]" }
 async function newProject(name?: string) {
   fireEvent.click(screen.getByRole("button", { name: "New project" }));
   const dialog = screen.getByRole("dialog", { name: "New project" });
-  if (name !== undefined) fireEvent.change(within(dialog).getByLabelText("Project name"), { target: { value: name } });
+  if (name !== undefined) fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: name } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
   await within(dialog).findByRole("button", { name: "Replace" }).catch(() => undefined);
   await create(dialog);
@@ -354,13 +354,13 @@ describe("Projects feedback, round 2 (Jakub, 14 Dec)", () => {
     expect(screen.queryByText(/Reveal in File Explorer/)).toBeNull();
   });
 
-  it("New project: one line of description (his picture of 25 Dec), Project name before Video source, and an empty name takes the video's", async () => {
+  it("New project: no description, Name before Video, and an empty name takes the video's", async () => {
     const d = desktop();
     render(<App platform={d.platform} />);
     fireEvent.click(await screen.findByRole("button", { name: "New project" }));
     const dialog = screen.getByRole("dialog", { name: "New project" });
-    expect([...dialog.querySelectorAll("p")].map((p) => p.textContent)).toEqual([expect.stringMatching(/^Create a new dubbing project from a video file/)]);
-    const name = within(dialog).getByLabelText("Project name");
+    expect(dialog.querySelector("p")).toBeNull();
+    const name = within(dialog).getByLabelText("Name");
     const video = within(dialog).getByRole("button", { name: "Select from files" });
     expect(name.compareDocumentPosition(video) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.activeElement).toBe(name);
@@ -385,7 +385,7 @@ describe("Projects feedback, round 2 (Jakub, 14 Dec)", () => {
     act(() => d.picker.drag({ kind: "drop", paths: ["D:\\Films\\Pilot.MOV"] }));
     expect(dialog.querySelector(".drop")?.hasAttribute("data-over")).toBe(false);
     expect(await within(dialog).findByText("Pilot.MOV")).toBeTruthy();
-    fireEvent.change(within(dialog).getByLabelText("Project name"), { target: { value: "Pilot, take 2" } });
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Pilot, take 2" } });
     await waitFor(() => expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(false));
     await create(dialog);
     await waitFor(() => expect(d.projects.created).toEqual(["D:\\Films\\Pilot.MOV"]));

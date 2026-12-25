@@ -265,10 +265,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .dialog{width:min(400px,calc(100vw - 32px));max-height:calc(100vh - 108px);overflow:auto;padding:24px;background:var(--card);border:1px solid var(--strong);border-radius:12px;box-shadow:var(--shadow)}
 .dialog-wide{width:min(560px,calc(100vw - 32px))}
 .dialog-large{width:min(720px,calc(100vw - 32px))}
-/* The title on a form with a line under it, and its buttons, in view while the rest scrolls (Jakub's picture, 25 Dec). */
-.tile{display:grid;place-items:center;width:44px;height:44px;flex-shrink:0;border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);border-radius:10px;background:var(--tint)}
-.dialog-t{flex:1;min-width:0}
-.dialog-sub{color:var(--text2)}
+/* A big form's buttons stay in view while the rest scrolls. */
 .dialog-large>.dialog-actions{position:sticky;z-index:1;bottom:-24px;margin:24px -24px -24px;padding:16px 24px;border-top:1px solid var(--line);background:var(--card)}
 .dialog-top{display:flex;align-items:center;gap:12px}
 .dialog-h{flex:1;min-width:0;display:flex;font-size:16px;line-height:24px;font-weight:600;white-space:pre}
@@ -366,23 +363,11 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 /* New project: the name over the video, then side by side once there is one. */
 .new{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:20px}
 .new-from{display:flex;align-items:center;justify-content:space-between;min-height:36px;margin-bottom:-4px}
-.new-from>.seg{width:240px}
-.new-from>.seg>button{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.new-from>.seg{width:200px}
 .new-part{display:flex;flex-wrap:wrap;gap:0 12px}
 .new-part>.err{flex-basis:100%}
 .new-lines{display:flex;flex-direction:column;gap:16px}
 .find-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-/* The name over the value, in a box with its icon (Jakub's picture, 25 Dec). */
-.find-card{position:relative}
-.find-card>svg{position:absolute;left:14px;top:18px;color:var(--link);pointer-events:none}
-.find-card>.ilb{position:absolute;left:48px;top:8px;margin:0;pointer-events:none}
-.find-card>.fld-mask{height:56px;padding-left:48px;padding-right:8px}
-.find-card>.fld-mask>:is(input,.sel){height:54px;padding-top:18px}
-.find-card>.fld-mask>.sel>svg{margin:-18px 6px 0 0}
-.find-auto{display:flex;align-items:center;gap:14px;padding:12px 16px;border:1px solid var(--accent);border-radius:12px;background:color-mix(in srgb,var(--accent) 14%,var(--card));cursor:pointer}
-.find-auto>svg{color:var(--link);flex-shrink:0}
-.find-auto-t{display:flex;flex-direction:column;min-width:0;font-size:13px;line-height:18px;color:var(--text2)}
-.find-auto-t>.b{font-size:14px;line-height:20px;color:var(--text)}
 /* Advanced: a setting a row (DUB-142), after Jakub's picture, 25 Dec. */
 .adv{border:1px solid var(--line);border-radius:12px;scroll-margin-bottom:84px;overflow:hidden}
 .adv-top{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 4px;background:color-mix(in srgb,var(--raised) 60%,var(--card))}
@@ -412,7 +397,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .fld-num>input::placeholder{color:var(--muted)}
 .tip{position:fixed;z-index:21;width:300px;max-width:calc(100vw - 8px);padding:10px 12px;background:var(--card);border:1px solid var(--strong);border-radius:8px;box-shadow:var(--shadow);font-size:13px;line-height:18px;color:var(--text);pointer-events:none}
 /* Empty is a choice here, so it looks like the language's. */
-.find-options>div>.fld-mask>input::placeholder{color:var(--text)}
+.find-options>div>.fld-mask>input:not(:focus)::placeholder{color:var(--text)}
 .new[data-picked]{grid-template-columns:264px minmax(0,1fr);grid-template-rows:auto auto auto 1fr;column-gap:24px}
 .new[data-picked]>*{grid-column:2}
 .new[data-picked]>.new-from{grid-area:1/1/auto/-1}
@@ -423,7 +408,6 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .new[data-picked]>.new-lines{grid-area:5/1/auto/-1;padding-top:20px;border-top:1px solid var(--line)}
 .drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;height:200px;min-width:0;padding:0 48px;border:1px dashed var(--accent);border-radius:12px;background:var(--field);text-align:center}
 .drop>svg{color:var(--link)}
-.drop-kinds{margin-top:-8px;font-size:13px;line-height:18px;color:var(--muted)}
 .list-drop{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
 .list-drop>.drop{position:absolute;inset:0 var(--edge) var(--edge);height:auto}
 .list-drop:has(>.drop)>.scroll{visibility:hidden}

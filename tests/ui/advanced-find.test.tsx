@@ -146,12 +146,6 @@ describe.each([["New project", newProject], ["Regenerate", regenerating]] as con
     expect(f.value).toBe("90 letters");
   });
 
-  it("the number of characters can be picked as well as typed", async () => {
-    const { box } = await start();
-    await choose(within(box).getByRole("combobox", { name: "Choose the number of characters" }), "4");
-    expect((within(box).getByLabelText("Characters") as HTMLInputElement).value).toBe("4");
-  });
-
   it("what makes a person is off while the number of characters is given", async () => {
     const { box } = await start();
     fireEvent.click(await top(box));

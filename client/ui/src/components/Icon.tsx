@@ -36,7 +36,6 @@ const paths = {
   time: (<><circle cx={12} cy={13.5} r={7.5} /><path d="M12 13.5V9.5M9.5 2.5h5M18.2 7.3l1.3-1.3" /></>),
   duration: <path d="M4 8h16M16.5 4.5L20 8l-3.5 3.5M20 16H4M7.5 12.5L4 16l3.5 3.5" />,
   letters: <path d="M5 8V5h14v3M12 5v14M9 19h6" />,
-  language: <path d="M3 5.5h10M8 3.5v2M11 5.5c-1 4-3.8 7-7.5 8.5M5.5 8.8c1 2.2 3 4 5.2 5M12.5 20.5l4.25-10 4.25 10M14 17.5h5.5" />,
   search: (<><circle cx={11} cy={11} r={6.5} /><path d="M20 20l-4.3-4.3" /></>),
   edit: (<><path d="M4 20l1-4.3L16.1 4.6a2 2 0 0 1 2.8 0l.5.5a2 2 0 0 1 0 2.8L8.3 19z" /><path d="M14 6.7l3.3 3.3" /></>),
   /** A text box with a cursor (Edit is the pencil). */

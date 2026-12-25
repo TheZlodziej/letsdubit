@@ -25,7 +25,7 @@ The value can be typed: pressed, it shows only the number. Enter or leaving it k
 - One rule splits for both maximums: as few lines as fit them, all about as long (140 letters become 70 and 70), always where a sentence ends. A single sentence over a maximum stays whole, and up to 20 letters next to it ("Kapujesz?") stay with it. A line isn't split after a title, an initial or a shortened word (Mr., J., np.); finding who speaks still goes by every full stop, as before.
 - Lines a project already has stay as they are until they're regenerated.
 
-New project follows the pictures too: a line under the title, Project name and Video source, the box with Find the characters and lines automatically, Characters and Spoken language with their names inside, and buttons that stay in view while the rest scrolls. Characters can be picked from a list as well as typed.
+The pictures were a direction (Jakub, 25 Dec, after the next one: "you should have adapted the design to what i sent you not completely copy it ... The advanced section looks nice"): the rest of New project and Regenerate look as they did, with room for Advanced and buttons that stay in view while the rest scrolls. Characters says "Detect automatically, or type a number", as it was taken for a list ("I still cannot input the number of characters myself").
 
 The settings are saved with the project, only those changed. Try again uses them, and Regenerate starts with them. Projects made before this have none saved, so they get the defaults.
 

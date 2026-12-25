@@ -37,7 +37,7 @@ describe("New project from a YouTube link (DUB-16)", () => {
     const box = dialog.querySelector(".picked") as HTMLElement;
     expect(box.querySelector("img")?.getAttribute("src")).toBe("https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg");
     expect(within(box).getByText("3:32")).toBeTruthy();
-    expect((within(dialog).getByLabelText("Project name") as HTMLInputElement).placeholder).toBe("Space Pirates trailer");
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).placeholder).toBe("Space Pirates trailer");
     expect((within(dialog).getByLabelText("To") as HTMLInputElement).placeholder).toBe("3:32");
     await create(dialog);
     await waitFor(() => expect(d.projects.linked).toEqual([{
@@ -56,7 +56,7 @@ describe("New project from a YouTube link (DUB-16)", () => {
     // Too early: it moves to 1 s after From instead of being an error.
     expect((within(dialog).getByLabelText("To") as HTMLInputElement).value).toBe("1:01");
     typeTime(within(dialog).getByLabelText("To"), "130");
-    fireEvent.change(within(dialog).getByLabelText("Project name"), { target: { value: "Trailer, middle" } });
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Trailer, middle" } });
     await create(dialog);
     await waitFor(() => expect(d.projects.linked[0]?.part).toEqual({ url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", lengthMs: 212_000, fromMs: 60_000, toMs: 90_000, maxHeight: 1080 }));
     expect(d.projects.linked[0].name).toBe("Trailer, middle");
@@ -147,7 +147,7 @@ describe("YouTube panel, round 2 (Jakub, 15 Dec)", () => {
     await within(dialog).findByText("Space Pirates trailer");
     expect(within(dialog).getByRole("radio", { name: "YouTube" }).getAttribute("aria-checked")).toBe("true");
     // Text pasted into the Name box stays there.
-    fireEvent.paste(within(dialog).getByLabelText("Project name"), { clipboardData: { getData: () => "https://youtu.be/other000000" } });
+    fireEvent.paste(within(dialog).getByLabelText("Name"), { clipboardData: { getData: () => "https://youtu.be/other000000" } });
     expect(d.projects.looked).toHaveLength(1);
   });
 });
