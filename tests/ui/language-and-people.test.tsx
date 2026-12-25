@@ -191,7 +191,14 @@ describe("What was chosen is used", () => {
   });
 });
 
-// Seen in my copy: Detect automatically was grey in one field and black in the other.
-it("Detect automatically looks the same in both fields", () => {
-  expect(css).toMatch(/\.find-options>div>\.fld-mask>input::placeholder\{color:var\(--text\)\}/);
+// Jakub, 25 Dec 19:18: 'it looked very cool like grayed out "Enter a number" I want that to be "Automatically detect".
+// This indicates that when the text is empty its auto detection'. The language beside it looks the same.
+it("Detect automatically is grey in both fields, and a choice isn't", async () => {
+  expect(css).not.toMatch(/\.find-options[^{]*::placeholder/);
+  expect(css).toMatch(/\.fld-mask input::placeholder\{color:var\(--muted\)/);
+  expect(css).toMatch(/\.find-options \.sel\[value=""\]>\.sel-name\{color:var\(--muted\)\}/);
+  const { dialog } = await newProject();
+  expect(lang(dialog).matches('.find-options .sel[value=""]')).toBe(true);
+  await choose(lang(dialog), "pl");
+  expect(lang(dialog).matches('.find-options .sel[value=""]')).toBe(false);
 });
