@@ -23,11 +23,12 @@ async function recording(kept = 0) {
   render(<App platform={{ ...d.platform, takes: new FakeTakes(), mic: new FakeMic(), exporter }} />);
   await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: null, players: [OLA] });
   await choose(() => screen.getByLabelText("Project"), "a");
-  await waitFor(() => expect(d.host.casts.length).toBeGreaterThan(0));
   const cast = [{ id: "v", part: { kind: "player", name: "Ola" } as CastPart, clips: { sent: 1, failed: 0, total: 1 }, kept }];
+  let casts = 0;
   const start = async () => {
-    // The fake host forgets the parts each time the lobby opens and sends the cast again.
-    await waitFor(() => expect(document.querySelector('[data-character="Vela"]')).toBeTruthy());
+    // The fake host forgets the parts each time the lobby opens and sends the cast again, a moment after its rows show.
+    await waitFor(() => expect(d.host.casts.length).toBeGreaterThan(casts));
+    casts = d.host.casts.length;
     act(() => d.host.emit({ cast }));
     await waitFor(() => expect(button("Start recording").disabled).toBe(false));
     fireEvent.click(button("Start recording"));
