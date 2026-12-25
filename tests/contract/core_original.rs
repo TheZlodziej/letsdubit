@@ -5,7 +5,7 @@ mod ids;
 use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::detect::Turn;
-use letsdubit_core::original::{hear, heard, is_heard, load, forget_voices, voices_made, loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, voice_wave, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
+use letsdubit_core::original::{guessed, hear, heard, is_heard, load, forget_voices, voices_made, loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, voice_wave, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers, TwoVoices};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
@@ -696,8 +696,8 @@ fn a_projects_saved_spans_are_brought_out_once() {
     }
     let dir = temp("hear");
     let (disk, turns) = (Disk(dir.clone()), Turns(RefCell::new(0)));
-    hear(&disk, &Ffmpeg::default(), &turns, "p", &script()).unwrap();
-    assert!(!dir.join(SPEECH_FILE).exists() && *turns.0.borrow() == 0, "lines nobody found have no spans");
+    hear(&disk, &Ffmpeg::default(), &turns, "p", &Script::default()).unwrap();
+    assert!(!dir.join(SPEECH_FILE).exists() && *turns.0.borrow() == 0, "no lines, nothing to find");
     std::fs::write(dir.join(SPEECH_FILE), to_text(&vec![(named("1"), 1_000, 3_000)])).unwrap();
     assert!(!is_heard(&disk, "p"));
     for _ in 0..2 {
@@ -706,4 +706,44 @@ fn a_projects_saved_spans_are_brought_out_once() {
         assert_eq!(load(&disk, "p"), vec![(named("1"), 650, 3_050)]);
     }
     assert_eq!(*turns.0.borrow(), 1);
+
+    // A project without saved spans gets them too, from its lines as they are; the sound an old version kept from
+    // before a cut is made again.
+    std::fs::remove_file(dir.join(SPEECH_FILE)).unwrap();
+    std::fs::write(dir.join(SOUND16_FILE), b"before the cut").unwrap();
+    hear(&disk, &Ffmpeg::default(), &turns, "p", &script()).unwrap();
+    assert!(is_heard(&disk, "p"));
+    assert_eq!(load(&disk, "p"), vec![(named("1"), 650, 3_050)], "the others have no turn: taken whole, as before");
+    assert_ne!(std::fs::read(dir.join(SOUND16_FILE)).unwrap(), b"before the cut");
+}
+
+/// The coordinator's note, 25 Dec: Regenerate, Voices did nothing for a project from before the spans were saved. Its
+/// lines are the found ones with a second more on each side.
+#[test]
+fn where_the_lines_of_an_old_project_are_spoken_is_told_from_the_turns() {
+    let turns = [turn(0, 1_000, 3_100), turn(1, 2_500, 5_000), turn(1, 7_900, 9_000)];
+    let before = script();
+    // The first begins with the video, where less than a second was added.
+    assert_eq!(guessed(&before, &turns), vec![(named("1"), 1_000, 3_100), (named("2"), 2_500, 5_000), (named("3"), 7_900, 9_000)]);
+    // One the host cut to less than its room is as they made it, and one nobody is heard in has no span.
+    let mut edited = script();
+    (edited.lines[2].start_ms, edited.lines[2].end_ms) = (8_100, 9_200);
+    assert_eq!(spans(&guessed(&edited, &turns))[2], (8_100, 9_200));
+    assert_eq!(guessed(&edited, &turns[..1]), vec![(named("1"), 1_000, 3_100)]);
+    // Two lines of one character that meet half way: each has the turns in it.
+    let mut met = script();
+    met.lines.remove(0);
+    (met.lines[0].end_ms, met.lines[1].start_ms) = (6_000, 6_000);
+    assert_eq!(spans(&guessed(&met, &[turn(1, 2_500, 5_400), turn(1, 6_700, 9_000)])), [(2_500, 5_400), (6_700, 9_000)]);
+}
+
+/// Saul, 25 Dec: "None of that is true", said over the middle of someone's long line, was taken for theirs.
+#[test]
+fn a_few_words_over_a_long_line_are_whose_voice_it_is() {
+    let mut s = script();
+    s.lines[2].character = Some(named("v"));
+    // b talks from 2.5 to 7 s, v over them from 4.4 s; v's own words are timed from 5 s.
+    let said = vec![(named("1"), 1_000, 2_000), (named("2"), 2_500, 7_000), (named("3"), 5_000, 5_500)];
+    let got = heard(&s, &said, &[turn(0, 950, 2_050), turn(1, 2_400, 7_000), turn(0, 4_400, 5_500)]);
+    assert_eq!(spans(&got)[2], (4_350, 5_550));
 }
