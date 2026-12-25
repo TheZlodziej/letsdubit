@@ -84,7 +84,10 @@ export interface Role { name: string; colour: string; lines: number; playedBy: s
 
 /** A clip the host sent: its line, where the line starts in it, and where to play it from (DUB-10). The line's
  * `character` is the character's name, as roles name it. */
-export interface ClipFile { line: { id: string; character: string; startMs: number; endMs: number; text: string }; leadMs: number; url: string }
+export interface ClipFile { line: { id: string; character: string; startMs: number; endMs: number; text: string }; leadMs: number; url: string;
+  /** How loud the line's character is in it, 50 bytes a second; empty when the host has no separate voices, missing from
+   *  an older host (DUB-128). */
+  voice?: number[] | null }
 
 /** The host's lobby (desktop only). */
 export interface HostPort {

@@ -66,7 +66,8 @@ pub trait ResultStore {
 
 pub trait ClipStore {
     /// `character` is the line's character by name, as the player's roles name it: what the clip is listed under.
-    fn save(&self, line: &crate::game::LineInfo, character: &str, lead_ms: u64, bytes: &[u8]) -> io::Result<()>;
+    /// `voice` is how loud the character is in it (`GameMessage::Clip`).
+    fn save(&self, line: &crate::game::LineInfo, character: &str, lead_ms: u64, voice: &[u8], bytes: &[u8]) -> io::Result<()>;
     /// Its character went to someone else (DUB-38). A line with no clip is fine.
     fn remove(&self, line: &Id) -> io::Result<()>;
 }
@@ -151,7 +152,7 @@ pub trait Media {
     }
     /// The dubbed video (DUB-13): `video`'s picture, its sound turned down in each of `ducks` (from, to, gain in dB;
     /// silent at minus infinity), and each take (WAV) laid down at its time.
-    fn mix(&self, _video: &Path, _takes: &[(PathBuf, u64)], _ducks: &[(u64, u64, f32)], _out: &Path, _progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    fn mix(&self, _video: &Path, _takes: &[(PathBuf, i64)], _ducks: &[(u64, u64, f32)], _out: &Path, _progress: &mut dyn FnMut(u8)) -> io::Result<()> {
         Err(io::Error::other("can't mix"))
     }
     /// The video's sound as a 44.1 kHz stereo WAV, to split into voices and background (DUB-56).
@@ -164,7 +165,7 @@ pub trait Media {
     }
     /// The dubbed video from split sound (DUB-56): `video`'s picture, the background whole, the voices silent in each
     /// of `cuts`, and each take (WAV) laid down at its time.
-    fn mix_split(&self, _video: &Path, _background: &Path, _voices: &Path, _cuts: &[(u64, u64)], _takes: &[(PathBuf, u64)], _out: &Path, _progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    fn mix_split(&self, _video: &Path, _background: &Path, _voices: &Path, _cuts: &[(u64, u64)], _takes: &[(PathBuf, i64)], _out: &Path, _progress: &mut dyn FnMut(u8)) -> io::Result<()> {
         Err(io::Error::other("can't mix"))
     }
 }

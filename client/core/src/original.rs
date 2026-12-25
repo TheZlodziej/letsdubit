@@ -396,6 +396,27 @@ pub fn wave(take: &OriginalTake) -> io::Result<Vec<u8>> {
     Ok(crate::wav::peaks(&mixed_down(&channels), rate, crate::project::WAVEFORM_PER_SECOND))
 }
 
+/// How loud the character of a line is between two times of the video, `project::WAVEFORM_PER_SECOND` bytes a second:
+/// their original takes, silence between them. Empty when the line has no original take of theirs (DUB-128).
+pub fn voice_wave(store: &impl ProjectStore, id: &str, line: &Id, character: &Id, from_ms: u64, to_ms: u64) -> Vec<u8> {
+    const STEP_MS: u64 = 1000 / crate::project::WAVEFORM_PER_SECOND as u64;
+    let mut takes = takes(store, id);
+    takes.retain(|t| t.character.as_ref() == Some(character));
+    if !takes.iter().any(|t| t.line == *line) {
+        return vec![];
+    }
+    let mut out = vec![0; to_ms.saturating_sub(from_ms).div_ceil(STEP_MS) as usize];
+    for t in takes.iter().filter(|t| t.from_ms < to_ms && t.to_ms > from_ms) {
+        for (k, loud) in wave(t).unwrap_or_default().into_iter().enumerate() {
+            let at = (t.from_ms + k as u64 * STEP_MS).checked_sub(from_ms).map(|ms| (ms / STEP_MS) as usize);
+            if let Some(o) = at.and_then(|at| out.get_mut(at)) {
+                *o = loud.max(*o);
+            }
+        }
+    }
+    out
+}
+
 /// The original takes the project holds, in the order they were made (`TAKES_DIR/index.txt`: one line per take,
 /// `id<TAB>from<TAB>to<TAB>character`, the character empty for nobody; take n is `00n.wav`).
 pub fn takes(store: &impl ProjectStore, id: &str) -> Vec<OriginalTake> {

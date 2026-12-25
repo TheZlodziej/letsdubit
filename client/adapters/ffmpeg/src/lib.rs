@@ -287,12 +287,12 @@ impl Media for Ffmpeg {
         })
     }
 
-    fn mix(&self, video: &Path, takes: &[(PathBuf, u64)], ducks: &[(u64, u64, f32)], out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    fn mix(&self, video: &Path, takes: &[(PathBuf, i64)], ducks: &[(u64, u64, f32)], out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
         let sound = if self.has_sound(video) { format!("[0:a]{IN_STEP}") } else { format!("{SILENCE},atrim=end={}", secs(self.length_ms(video).unwrap_or(0))) };
         self.mixed(video, &[], &format!("{sound},{}[bg0];\n", under_takes(ducks)), 1, takes, out, progress)
     }
 
-    fn mix_split(&self, video: &Path, background: &Path, voices: &Path, cuts: &[(u64, u64)], takes: &[(PathBuf, u64)], out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    fn mix_split(&self, video: &Path, background: &Path, voices: &Path, cuts: &[(u64, u64)], takes: &[(PathBuf, i64)], out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
         self.mixed(video, &[background, voices], &split_bed(cuts), 2, takes, out, progress)
     }
 
@@ -430,7 +430,7 @@ impl Ffmpeg {
     /// The video's picture with `beds` sounds (`bed` names them `[bg0]`, `[bg1]`...; `more` are inputs 1, 2...) and
     /// each take laid down at its time.
     #[allow(clippy::too_many_arguments)]
-    fn mixed(&self, video: &Path, more: &[&Path], bed: &str, beds: usize, takes: &[(PathBuf, u64)], out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    fn mixed(&self, video: &Path, more: &[&Path], bed: &str, beds: usize, takes: &[(PathBuf, i64)], out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
         // The takes are read inside the filter (amovie), named relative to their
         // folder, so neither the command line nor the filter needs long paths.
         let folder = takes.first().and_then(|(p, _)| p.parent()).map(Path::to_path_buf).unwrap_or_default();
@@ -440,7 +440,9 @@ impl Ffmpeg {
         let mut graph = String::from(bed);
         for (i, (path, at)) in takes.iter().enumerate() {
             let name = path.file_name().map(|n| n.to_string_lossy().replace('\'', "")).unwrap_or_default();
-            graph.push_str(&format!("amovie='{name}',aformat=channel_layouts=stereo,adelay={at}:all=1[t{i}];\n"));
+            // Before the video's start, the take begins part way in (DUB-128).
+            let place = if *at < 0 { format!("atrim=start={},asetpts=PTS-STARTPTS", secs(at.unsigned_abs())) } else { format!("adelay={at}:all=1") };
+            graph.push_str(&format!("amovie='{name}',aformat=channel_layouts=stereo,{place}[t{i}];\n"));
         }
         for i in 0..beds {
             graph.push_str(&format!("[bg{i}]"));
@@ -1025,6 +1027,11 @@ mod tests {
         let (bed, with_take) = (level(&ff, &out, 500, 1_500), level(&ff, &out, 2_200, 2_800));
         assert!(bed > 0.05, "the background plays: {bed}");
         assert!(with_take > bed * 1.2, "the take is added at 2 s: {with_take} vs {bed}");
+
+        // DUB-128: a take moved to before the video's start is heard from part way in.
+        let out = dir.join("early.mp4");
+        ff.mix_split(&video, &quiet_bg, &quiet_voices, &[], &[(take.clone(), -400)], &out, &mut |_| {}).unwrap();
+        assert!(level(&ff, &out, 100, 500) > 0.02 && level(&ff, &out, 700, 900) < 0.0005, "its last 0.6 s");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

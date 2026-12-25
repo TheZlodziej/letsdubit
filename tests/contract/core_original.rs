@@ -5,7 +5,7 @@ mod ids;
 use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::detect::Turn;
-use letsdubit_core::original::{hear, heard, is_heard, load, forget_voices, voices_made, loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
+use letsdubit_core::original::{hear, heard, is_heard, load, forget_voices, voices_made, loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, voice_wave, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers, TwoVoices};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
@@ -217,6 +217,25 @@ fn every_line_gets_its_own_voice_as_a_take_kept_in_the_project() {
     assert!(near(level(&all[1].file, 250), 0.5) && near(level(&all[1].file, 1_500), 0.1), "b: voice A in the overlap");
     assert!(near(level(&all[2].file, 500), 0.1));
     assert_eq!(*models.spans.borrow(), vec![16 * 2_500], "the half second both speak, and a second each side, is split");
+}
+
+/// DUB-128, Jakub, 25 Dec: "The original waveform should be only of the character so you know when to start".
+#[test]
+fn a_clips_voice_is_only_the_lines_character() {
+    let (_dir, disk) = split_project("voice-wave");
+    let (s, sp) = (script(), speech());
+    let wave = |line: &str, ch: &str, from, to| voice_wave(&disk, "p", &named(line), &named(ch), from, to);
+    assert!(wave("1", "v", 0, 4_000).is_empty(), "no separate voices yet");
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    let v = wave("1", "v", 0, 5_000);
+    let speaks = |w: &[u8], from: usize, to: usize| w[from / 20..to / 20].iter().all(|x| *x > 0);
+    let quiet = |w: &[u8], from: usize, to: usize| w[from / 20..to / 20].iter().all(|x| *x == 0);
+    assert_eq!(v.len(), 250, "50 a second");
+    assert!(quiet(&v, 0, 1_000) && speaks(&v, 1_000, 3_000) && quiet(&v, 3_000, 5_000), "b speaks up to 5 s");
+    // Every line of the character in the clip, also one that began before it.
+    let b = wave("3", "b", 4_500, 9_500);
+    assert!(speaks(&b, 0, 500) && quiet(&b, 500, 3_500) && speaks(&b, 3_500, 4_500) && quiet(&b, 4_500, 5_000));
+    assert!(wave("1", "b", 0, 5_000).is_empty(), "made for someone else");
 }
 
 /// DUB-64, Jakub, 21 Dec: "make the recording loudness match the original audio loudness". A line's original voice
