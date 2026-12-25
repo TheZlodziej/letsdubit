@@ -13,6 +13,7 @@ tauri-build = { version = "2", features = [] }
 letsdubit-codec-json = { path = "../../adapters/codec-json" }
 letsdubit-core = { path = "../../core" }
 letsdubit-protocol = { path = "../../../shared/protocol" }
+letsdubit-model-process = { path = "../../adapters/model-process" }
 letsdubit-one-copy = { path = "../../adapters/one-copy" }
 letsdubit-os-random = { path = "../../adapters/os-random" }
 letsdubit-profile-file = { path = "../../adapters/profile-file" }

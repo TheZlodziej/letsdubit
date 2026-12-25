@@ -218,3 +218,21 @@ describe("138: a missing projects folder", () => {
     expect((screen.getByRole("button", { name: "New project" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
+
+/** The Mac test, 25 Dec: once Regenerate voices was pressed, the row had no Stop and it ran to the end. */
+describe("DUB-153: Stop while the voices are made again", () => {
+  it("the row has the Stop that other work has, and is out of date after", async () => {
+    const d = await list([{ ...pilot, needsVoices: true }]);
+    fireEvent.click(await screen.findByRole("button", { name: "Voices out of date: regenerate them" }));
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate voices" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Stop Pilot" }));
+    expect(d.projects.stopped).toEqual(["p"]);
+    expect(await screen.findByText("Stopping…")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Stop Pilot" }) as HTMLButtonElement).disabled).toBe(true);
+    // The app ends the work, and the voices stay as they were.
+    d.projects.making!.stop();
+    expect(await screen.findByRole("button", { name: "Voices out of date: regenerate them" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Stop Pilot" })).toBeNull();
+    expect(screen.queryByText("Stopping…")).toBeNull();
+  });
+});

@@ -262,7 +262,8 @@ describe("A project being regenerated can't be edited or used", () => {
     const cell = (r: HTMLElement) => [...r.querySelector(".cell-act")!.children].map((c) => c.getAttribute("aria-label") ?? c.className);
     expect(cell(await row())).toEqual(buttons);
     act(() => d.projects.voicesAt("p", 0, "split"));
-    expect(cell(await row())).toEqual(["cell-busy", ...buttons]);
+    // Its Stop is by the bar, as other work has it (DUB-153).
+    expect(cell(await row())).toEqual(["cell-busy", "Stop Pilot", ...buttons]);
   });
 
   it("Edit, Play and Export project stay off at every step, until the voices are made", async () => {

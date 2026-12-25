@@ -716,12 +716,12 @@ fn a_projects_saved_spans_are_brought_out_once() {
     }
     let dir = temp("hear");
     let (disk, turns) = (Disk(dir.clone()), Turns(RefCell::new(0)));
-    hear(&disk, &Ffmpeg::default(), &turns, "p", &Script::default()).unwrap();
+    hear(&disk, &Ffmpeg::default(), &turns, "p", &Script::default(), &mut |_| true).unwrap();
     assert!(!dir.join(SPEECH_FILE).exists() && *turns.0.borrow() == 0, "no lines, nothing to find");
     std::fs::write(dir.join(SPEECH_FILE), to_text(&vec![(named("1"), 1_000, 3_000)])).unwrap();
     assert!(!is_heard(&disk, "p"));
     for _ in 0..2 {
-        hear(&disk, &Ffmpeg::default(), &turns, "p", &script()).unwrap();
+        hear(&disk, &Ffmpeg::default(), &turns, "p", &script(), &mut |_| true).unwrap();
         assert!(is_heard(&disk, "p"));
         assert_eq!(load(&disk, "p"), vec![(named("1"), 650, 3_050)]);
     }
@@ -731,10 +731,24 @@ fn a_projects_saved_spans_are_brought_out_once() {
     // before a cut is made again.
     std::fs::remove_file(dir.join(SPEECH_FILE)).unwrap();
     std::fs::write(dir.join(SOUND16_FILE), b"before the cut").unwrap();
-    hear(&disk, &Ffmpeg::default(), &turns, "p", &script()).unwrap();
+    hear(&disk, &Ffmpeg::default(), &turns, "p", &script(), &mut |_| true).unwrap();
     assert!(is_heard(&disk, "p"));
     assert_eq!(load(&disk, "p"), vec![(named("1"), 650, 3_050)], "the others have no turn: taken whole, as before");
     assert_ne!(std::fs::read(dir.join(SOUND16_FILE)).unwrap(), b"before the cut");
+}
+
+/// DUB-153: this listens to all of an older project's sound, and nothing asked for a Stop meanwhile.
+#[test]
+fn finding_where_an_older_projects_voices_are_can_be_stopped() {
+    struct Asks;
+    impl Speakers for Asks {
+        fn turns(&self, _: &Path, progress: Progress) -> io::Result<Vec<Turn>> {
+            if progress(0) { Ok(vec![]) } else { Err(io::ErrorKind::Interrupted.into()) }
+        }
+    }
+    let disk = Disk(temp("hear-stop"));
+    assert_eq!(hear(&disk, &Ffmpeg::default(), &Asks, "p", &script(), &mut |_| false).unwrap_err().kind(), io::ErrorKind::Interrupted);
+    assert!(!is_heard(&disk, "p"), "it's done the next time");
 }
 
 /// The coordinator's note, 25 Dec: Regenerate, Voices did nothing for a project from before the spans were saved. Its
@@ -778,7 +792,7 @@ fn an_old_lines_last_words_in_the_next_ones_turn_stay_its_own() {
         fn print(&self, _: &Path, _: &[(u64, u64)]) -> io::Result<Vec<f32>> { unreachable!() }
     }
     let dir = temp("missed-end");
-    hear(&Disk(dir.clone()), &Ffmpeg::default(), &Found(turns.to_vec()), "p", &s).unwrap();
+    hear(&Disk(dir.clone()), &Ffmpeg::default(), &Found(turns.to_vec()), "p", &s, &mut |_| true).unwrap();
     assert_eq!(load(&Disk(dir), "p"), got);
 
     // Its own turn reaches its words: nothing was missed.

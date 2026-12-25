@@ -30,7 +30,8 @@ impl Watch {
 /// ten times a second, also while it's the same: Stop is asked with it (DUB-149).
 /// When `progress` returns false, `work` sees
 /// [`Watch::stopped`] and this returns `Interrupted` at once, without waiting
-/// for work that can't stop halfway.
+/// for work that can't stop halfway: that goes on until its process ends, so
+/// the app runs its models in another one (DUB-153).
 pub fn watched<T: Send + 'static>(work: impl FnOnce(Watch) -> io::Result<T> + Send + 'static, progress: Progress) -> io::Result<T> {
     let watch = Watch::default();
     let (tx, rx) = mpsc::channel();

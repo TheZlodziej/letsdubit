@@ -80,7 +80,7 @@ impl Speakers for Diarization {
                 if d.sample_rate() as u32 != rate {
                     return Err(io::Error::new(io::ErrorKind::InvalidData, format!("the sound is {rate} Hz, not {}", d.sample_rate())));
                 }
-                // sherpa-onnx can't stop halfway; Stop leaves it to finish on its own.
+                // sherpa-onnx can't stop halfway: only ending the process it runs in does (DUB-153).
                 let r = d
                     .process_with_callback(&samples, |done, total| watch.set((done.max(0) * 99 / total.max(1)) as u8))
                     .ok_or_else(|| io::Error::other("can't tell the voices apart"))?;

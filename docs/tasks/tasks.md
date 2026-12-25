@@ -154,5 +154,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-149 | New project and Projects: a dead model download ends, Stop is quick, the bar keeps moving, a wrong link, part or file says so at once, Voices out of date opens Regenerate, a missing folder is said | CI | fix/DUB-149-new-project-and-projects | [new-project-and-projects/](new-project-and-projects/) |
 | DUB-150 | Update available shows the download's percentage once, next to the bar | CI | fix/DUB-150-percentage-once | [percentage-once/](percentage-once/) |
 | DUB-152 | Clearer screens and wording: Progress shows what to do next, notifications show in full, one name for each thing, titles name the page, Use default clears the error too | CI | fix/DUB-152-clearer-screens | [clearer-screens/](clearer-screens/) |
+| DUB-153 | Stop ends the speech models' work at once, quitting while one runs is safe, and Regenerate voices has a Stop | CI | fix/DUB-153-stop-ends-the-work | [stop-ends-the-work/](stop-ends-the-work/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

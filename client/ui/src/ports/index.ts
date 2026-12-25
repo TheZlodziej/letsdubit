@@ -405,7 +405,7 @@ export interface ProjectsPort {
   createFromLink(part: LinkPart, name: string, hints?: FindHints): Promise<Project>;
   retry(id: string): Promise<Project>;
   /** Stops a download, a copy or line finding; the row comes back unfinished ("Stopped") as an event, or ready with
-   *  its voices out of date when only they were left. A stopped cut (`recut`) comes back ready, with the old video and "Stopped". */
+   *  its voices out of date when only they were left. So does one whose voices `regenerateVoices` was making. A stopped cut (`recut`) comes back ready, with the old video and "Stopped". */
   stop(id: string): Promise<void>;
   remove(id: string): Promise<void>;
   /** Rejects with a message to show when the name can't be used. */
