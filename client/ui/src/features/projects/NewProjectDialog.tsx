@@ -6,7 +6,7 @@ import { VIDEO_EXTENSIONS, type FindHints, type LinkPart, type LinkPreview, type
 import { fileName, fitName, length } from "./format";
 import { ClipTime } from "./ClipTime";
 import { SpeechModel } from "../speech/SpeechModel";
-import { LANGUAGES } from "../speech/steps";
+import { DETECT, FindOptions } from "../speech/FindOptions";
 import { Select } from "../../components/Select";
 
 const isVideo = (path: string) => VIDEO_EXTENSIONS.includes(fileName(path).split(".").pop()?.toLowerCase() ?? "");
@@ -33,8 +33,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
   createFromLink?: (part: LinkPart, name: string, hints: FindHints) => Promise<void>; create: (path: string, name: string | undefined, hints: FindHints, part?: Part) => Promise<void>; onClose: () => void;
 }) {
   const [model, setModel] = useState<boolean | null>(speech ? null : true);
-  const [characters, setCharacters] = useState("");
-  const [language, setLanguage] = useState("");
+  const [find, setFind] = useState(DETECT);
   // Finding the lines is on unless turned off (Jakub, 16 Dec); off needs no model.
   const [auto, setAuto] = useState(true);
   useEffect(() => { speech?.model().then((m) => setModel(m.ready), () => setModel(false)); }, [speech]);
@@ -143,7 +142,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
     if (!text.trim()) return setError("The clipboard is empty. Copy a YouTube link first, or press Ctrl+V.");
     if (!pasted(text)) setError("That isn't a YouTube link. Copy the video's link from YouTube, then try again.");
   };
-  const hints = (): FindHints => ({ characters: characters ? Number(characters) : null, language: language || null, ...(auto ? {} : { skip: true }) });
+  const hints = (): FindHints => ({ ...find, ...(auto ? {} : { skip: true }) });
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (source === "link") {
@@ -239,17 +238,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
               <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
               Find the characters and lines automatically
             </label>
-            {auto && <div className="row" style={{ gap: 12 }}>
-              <div className="grow">
-                <label className="ilb" htmlFor="new-chars">Characters</label>
-                <Select id="new-chars" value={characters} onChange={setCharacters}
-                  options={[{ value: "", label: "Detect automatically" }, ...[2, 3, 4, 5, 6, 7, 8].map((n) => ({ value: String(n), label: `Exactly ${n}` }))]} />
-              </div>
-              <div className="grow">
-                <label className="ilb" htmlFor="new-lang">Spoken language</label>
-                <Select id="new-lang" value={language} onChange={setLanguage} options={LANGUAGES.map(([v, l]) => ({ value: v, label: l }))} />
-              </div>
-            </div>}
+            {auto && <FindOptions speech={speech} value={find} onChange={setFind} />}
             {auto && speech && model === false && <SpeechModel speech={speech} onReady={() => setModel(true)} />}
           </div>
         </div>

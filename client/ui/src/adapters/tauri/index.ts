@@ -158,7 +158,7 @@ const projects: ProjectsPort = {
   needsVoices: (id) => invoke("project_needs_voices", { id }),
   voicing: (id) => invoke("project_voicing", { id }),
   regenerateVoices: (id) => invoke("project_regenerate_voices", { id }),
-  regenerateLines: (id, voices) => invoke("project_regenerate_lines", { id, voices }),
+  regenerateLines: (id, voices, hints) => invoke("project_regenerate_lines", { id, voices, characters: hints.characters, language: hints.language }),
   subscribe(listener) {
     const unlisten = listen<Project>("project", (e) => listener(e.payload));
     return () => void unlisten.then((f) => f());
@@ -202,6 +202,7 @@ const macWindow: WindowPort = { ...windowControls, system: true };
 let modelDownload: { now: SpeechDownload; listeners: Set<(p: SpeechDownload) => void>; done: Promise<void> } | null = null;
 const speech: SpeechPort = {
   model: () => invoke("speech_model"),
+  languages: () => invoke("speech_languages"),
   remove: () => invoke("speech_model_remove"),
   download(progress) {
     if (modelDownload) {

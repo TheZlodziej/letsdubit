@@ -47,7 +47,7 @@ use letsdubit_http_download::Http;
 use letsdubit_sherpa::Diarization;
 use letsdubit_whisper::Whisper;
 use letsdubit_yt_dlp::YtDlp;
-use letsdubit_core::ports::VideoSource;
+use letsdubit_core::ports::{SpeechToText, VideoSource};
 use letsdubit_core::work::news;
 use letsdubit_core::youtube::{check_part, parse_link, PartError};
 use std::path::PathBuf;
@@ -873,7 +873,7 @@ async fn project_regenerate_voices(app: AppHandle, state: State<'_, AppState>, i
 /// Finds the project's characters and lines again, then makes its voices when `voices`. Answers once it started; the
 /// row shows the progress and the result, as `project` events.
 #[tauri::command]
-fn project_regenerate_lines(app: AppHandle, state: State<AppState>, id: String, voices: bool) -> Result<(), String> {
+fn project_regenerate_lines(app: AppHandle, state: State<AppState>, id: String, voices: bool, characters: Option<u32>, language: Option<String>) -> Result<(), String> {
     let (store, models) = (state.store(), state.models());
     if !ready(&models) {
         return Err(NO_MODEL.into());
@@ -905,7 +905,7 @@ fn project_regenerate_lines(app: AppHandle, state: State<AppState>, id: String, 
         };
         let stt = Whisper::new(whisper_model(&models));
         let speakers = Diarization::new(segmentation_model(&models), voice_model(&models));
-        let found = find_again(&store, &ffmpeg(), &stt, &speakers, &SystemClock, &mut OsRandom, &models, p.clone(), &mut |step, n| {
+        let found = find_again(&store, &ffmpeg(), &stt, &speakers, &SystemClock, &mut OsRandom, &models, p.clone(), &Hints { characters, language, skip: false }, &mut |step, n| {
             tell(step.into(), step_name(step), n);
             go_on()
         });
@@ -1504,6 +1504,18 @@ fn speech_model(state: State<AppState>) -> SpeechModelDto {
     SpeechModelDto { ready: ready(&dir), bytes: model_bytes(), left: missing.iter().map(|f| f.bytes).sum(), missing: missing.iter().map(|f| f.path).collect() }
 }
 
+#[derive(serde::Serialize)]
+struct LanguageDto {
+    code: String,
+    name: String,
+}
+
+/// The languages the lines recognition model knows (DUB-135).
+#[tauri::command]
+fn speech_languages(state: State<AppState>) -> Vec<LanguageDto> {
+    Whisper::new(whisper_model(&state.models())).languages().into_iter().map(|l| LanguageDto { code: l.code, name: l.name }).collect()
+}
+
 #[tauri::command]
 async fn speech_model_download(state: State<'_, AppState>, progress: Channel<ModelProgress>) -> Result<(), String> {
     let (dir, stop, running) = (state.models(), state.speech_stop.clone(), state.speech_downloading.clone());
@@ -1743,7 +1755,7 @@ fn main() {
             project_files::host_project_offer, project_files::player_project_save,
             project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_needs_voices, export::project_voicing, project_regenerate_voices, project_regenerate_lines, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
-            speech_model, speech_model_download, speech_model_remove, speech_stop, project_stop, move_stop,
+            speech_model, speech_languages, speech_model_download, speech_model_remove, speech_stop, project_stop, move_stop,
             game_start, game_end, takes_list, take_save, take_keep, take_move, take_later, take_normalize, take_use, take_path, take_waveform, host_end_recording, host_cancel_game
         ])
         .build(tauri::generate_context!())

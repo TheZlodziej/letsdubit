@@ -262,11 +262,11 @@ export class FakeProjects implements ProjectsPort {
     });
   }
   /** regenerateLines() calls, in order. */
-  foundAgain: { id: string; voices: boolean }[] = [];
+  foundAgain: { id: string; voices: boolean; hints: FindHints }[] = [];
   failFindAgain: string | null = null;
-  async regenerateLines(id: string, voices: boolean) {
+  async regenerateLines(id: string, voices: boolean, hints: FindHints) {
     if (this.failFindAgain) throw this.failFindAgain;
-    this.foundAgain.push({ id, voices });
+    this.foundAgain.push({ id, voices, hints });
     this.update(id, { state: "finding", step: "sound", percent: 0 });
   }
   async script(id: string) { return structuredClone(this.scripts[id] ?? { characters: [], lines: [] }); }
@@ -331,6 +331,9 @@ export class FakeSpeech implements SpeechPort {
   left: number | null = null;
   /** No models here. */
   none() { this.ready = false; }
+  /** Some of what Whisper knows, in its order. */
+  known = [["en", "English"], ["de", "German"], ["es", "Spanish"], ["pl", "Polish"], ["pt", "Portuguese"], ["ht", "Haitian Creole"], ["yue", "Cantonese"]].map(([code, name]) => ({ code, name }));
+  async languages() { return this.known; }
   downloads = 0;
   stopped = 0;
   private run: { done: () => void; fail: (e: unknown) => void; progress: Set<(p: SpeechDownload) => void>; now: SpeechDownload; promise: Promise<void> } | null = null;

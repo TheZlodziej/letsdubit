@@ -339,7 +339,7 @@ describe("Right-click, Regenerate", () => {
     expect(d.projects.foundAgain).toEqual([]);
     await regenerate(what);
     press(yes, screen.getByRole("alertdialog"));
-    await waitFor(() => expect(d.projects.foundAgain).toEqual([{ id: "p", voices }]));
+    await waitFor(() => expect(d.projects.foundAgain).toEqual([{ id: "p", voices, hints: { characters: null, language: null } }]));
     expect(within(await row()).getByText("Reading the sound…")).toBeTruthy();
     expect(within(await row()).getByRole("button", { name: "Stop Pilot" })).toBeTruthy();
   });

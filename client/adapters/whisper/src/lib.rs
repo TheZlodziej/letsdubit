@@ -2,7 +2,7 @@
 //! leaves this crate: the app sees words with their times.
 
 use letsdubit_core::detect::Word;
-use letsdubit_core::ports::{Progress, SpeechToText};
+use letsdubit_core::ports::{Language, Progress, SpeechToText};
 use letsdubit_core::wav::read_mono16;
 use letsdubit_core::work::watched;
 use std::ffi::c_void;
@@ -69,7 +69,19 @@ fn ms(t: i64) -> u64 {
     t.max(0) as u64 * 10
 }
 
+/// whisper.cpp's names are lower case: "haitian creole" is Haitian Creole.
+fn capitals(name: &str) -> String {
+    name.split(' ').map(|w| w[..1].to_uppercase() + &w[1..]).collect::<Vec<_>>().join(" ")
+}
+
 impl SpeechToText for Whisper {
+    /// The ones large-v3 models know, which is all of whisper.cpp's list.
+    fn languages(&self) -> Vec<Language> {
+        (0..=whisper_rs::get_lang_max_id())
+            .filter_map(|id| Some(Language { code: whisper_rs::get_lang_str(id)?.into(), name: capitals(whisper_rs::get_lang_str_full(id)?) }))
+            .collect()
+    }
+
     fn words(&self, wav: &Path, language: Option<&str>, progress: Progress) -> io::Result<Vec<Word>> {
         // whisper.cpp writes a lot to the console; this sends it to `log`, which the app doesn't show.
         whisper_rs::install_logging_hooks();
@@ -144,6 +156,15 @@ mod tests {
         let p = |text: &str, at: i64| Piece { text: text.into(), at, seg_end: 300 };
         let w = join_words(&[p(" Hel", 10), p("lo", 20), p(",", 25), p(" there", 120), p(" ", 200)]);
         assert_eq!(w.iter().map(|w| (w.start_ms, w.end_ms, w.text.as_str())).collect::<Vec<_>>(), [(100, 1200, "Hello,"), (1200, 2000, "there")]);
+    }
+
+    /// DUB-135 (Jakub, 25 Dec: "should contain all model's supported language").
+    #[test]
+    fn every_language_of_the_model_is_there_with_its_name() {
+        let all = Whisper::new("").languages();
+        assert_eq!(all.len(), 100);
+        let name = |code: &str| all.iter().find(|l| l.code == code).map(|l| l.name.as_str());
+        assert_eq!((name("pl"), name("ht"), name("yue")), (Some("Polish"), Some("Haitian Creole"), Some("Cantonese")));
     }
 
     #[test]

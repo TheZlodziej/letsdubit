@@ -192,8 +192,17 @@ pub trait VideoSource {
 /// Progress callbacks return `false` to stop; the work then ends with `ErrorKind::Interrupted`.
 pub type Progress<'a> = &'a mut dyn FnMut(u8) -> bool;
 
+/// A language a speech model knows: its code, as `SpeechToText::words` takes it, and its English name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Language {
+    pub code: String,
+    pub name: String,
+}
+
 /// Writes down what is said, word by word (whisper.cpp).
 pub trait SpeechToText {
+    /// Every language the model knows (DUB-135).
+    fn languages(&self) -> Vec<Language>;
     /// `language` is a code like "en"; `None` detects it.
     fn words(&self, wav: &Path, language: Option<&str>, progress: Progress) -> io::Result<Vec<crate::detect::Word>>;
 }

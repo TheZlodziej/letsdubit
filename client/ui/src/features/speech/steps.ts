@@ -12,5 +12,3 @@ export const STEPS: [FindStep, string][] = [
   ["takes", "Saving each voice…"],
 ];
 export const stepName = (s: FindStep | null | undefined) => STEPS.find(([k]) => k === s)?.[1] ?? "Detecting voice lines…";
-
-export const LANGUAGES: [string, string][] = [["", "Detect automatically"], ["en", "English"], ["pl", "Polish"], ["de", "German"], ["es", "Spanish"], ["fr", "French"], ["it", "Italian"], ["pt", "Portuguese"], ["uk", "Ukrainian"], ["ja", "Japanese"]];

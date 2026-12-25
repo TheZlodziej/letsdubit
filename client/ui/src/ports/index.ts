@@ -325,6 +325,8 @@ export interface Project {
   needsVoices?: boolean;
   /** Stop was pressed, and the work on it hasn't ended yet. */
   stopping?: boolean;
+  /** How its lines were found last; missing when not known. */
+  find?: FindHints;
 }
 
 /** Parts of the whole video ([from, to] in ms of it), played one after another. */
@@ -433,7 +435,7 @@ export interface ProjectsPort {
   regenerateVoices?(id: string): Promise<void>;
   /** Finds the characters and lines again, in place of the ones it has, then makes the voices when `voices`. Resolves
    *  once it started; the row shows the progress (state "finding"). Stopped or failed, the project comes back as it was. */
-  regenerateLines?(id: string, voices: boolean): Promise<void>;
+  regenerateLines?(id: string, voices: boolean, hints: FindHints): Promise<void>;
   /** Progress and finished rows. */
   subscribe(listener: (p: Project) => void): () => void;
   folder(): Promise<string>;
@@ -567,8 +569,18 @@ export interface SpeechDownload {
   files: Record<string, number>;
 }
 
+/** A language the speech model knows. */
+export interface Language {
+  /** As FindHints takes it, like "en". */
+  code: string;
+  /** In English. */
+  name: string;
+}
+
 export interface SpeechPort {
   model(): Promise<SpeechModelState>;
+  /** Every language the model knows, in any order. */
+  languages(): Promise<Language[]>;
   /** Downloads the files that are missing. Rejects with "Stopped" after stop(). While one is running, joins it
    *  instead of starting another. */
   download(progress: (now: SpeechDownload) => void): Promise<void>;
