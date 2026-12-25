@@ -18,7 +18,7 @@ Findings 71, 74, 123, 136, 137, 154, 161, 162, 163 and 169 of the tests of 24 De
 
 `client/adapters/one-copy`, standard library only. The first copy holds a lock on `open.lock` in the app's data folder and listens on 127.0.0.1; the port and a random word are in `open.txt`, which only this user can read. A second copy sends the word and its files there, and ends before it has a window. Nobody answering for 10 s also ends it: two copies must never run.
 
-By data folder, not by the app's name or identifier (as Tauri's own plugin does): apps with `LETSDUBIT_DATA_DIR` set or another identifier have other projects and run side by side. The lock is let go before an update restarts the app and when the app begins to close.
+By data folder, not by the app's name or identifier (as Tauri's own plugin does): apps with `LETSDUBIT_DATA_DIR` set or another identifier have other projects and run side by side. A copy that is closing takes no more files: one started then, as after an update, waits for it to end and takes its place.
 
 The opened file goes to Projects, which the app shows, asking first when something isn't saved. During a recording it stays there: the file is imported the next time Projects is open.
 

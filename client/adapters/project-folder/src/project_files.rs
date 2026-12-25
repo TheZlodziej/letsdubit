@@ -123,7 +123,7 @@ mod tests {
         std::fs::write(dir.join("proxy.mp4"), b"proxy").unwrap();
         std::fs::write(dir.join("picture.jpg"), b"jpg").unwrap();
         std::fs::write(dir.join("without-v.wav"), b"RIFF").unwrap();
-        let p = Project { id: id.into(), name: "Zoë".into(), source: "C:/videos/z.mkv".into(), video: dir.join("original.mkv"), length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![] };
+        let p = Project { id: id.into(), name: "Zoë".into(), source: "C:/videos/z.mkv".into(), video: dir.join("original.mkv"), length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![], find: None };
         store.save(&p).unwrap();
         std::fs::create_dir_all(dir.join("original")).unwrap();
         std::fs::write(dir.join("original").join("001.wav"), b"RIFF").unwrap();

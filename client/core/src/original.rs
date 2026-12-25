@@ -234,9 +234,13 @@ pub fn split(store: &impl ProjectStore, media: &impl Media, separator: &impl Sep
     let part = |p: &Path| p.with_extension("part.wav");
     progress(0);
     media.sound(&store.proxy_path(id), &sound)?;
-    let made = separator
-        .voices(&sound, &part(&voices), &part(&background), &mut |n| progress(n.min(99)))
-        .and_then(|()| media.speech_of(&part(&voices), &part(&path(VOICES16_FILE))));
+    // Silence, as of a video without sound, has nothing to split (DUB-124).
+    let made = if crate::wav::is_silent(&sound) {
+        [&voices, &background].into_iter().try_for_each(|to| std::fs::copy(&sound, part(to)).map(|_| ()))
+    } else {
+        separator.voices(&sound, &part(&voices), &part(&background), &mut |n| progress(n.min(99)))
+    };
+    let made = made.and_then(|()| media.speech_of(&part(&voices), &part(&path(VOICES16_FILE))));
     let _ = std::fs::remove_file(&sound);
     made?;
     for name in [BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE] {

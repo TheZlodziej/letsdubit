@@ -110,6 +110,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   cutsRef.current = cuts;
   const [askCut, setAskCut] = useState(false);
   const [recutting, setRecutting] = useState(false);
+  // Also a cut started before this editor opened: its lines are the old ones until that's done (DUB-124).
+  useEffect(() => { if (live.state === "copying") setRecutting(true); }, [live.state]);
   const recut = async (parts: [number, number][]) => {
     const before = heard.current;
     const p = await projects.recut(project.id, parts);

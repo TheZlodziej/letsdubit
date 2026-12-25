@@ -308,6 +308,8 @@ export interface Project {
   sizeBytes?: number | null;
   /** Its voices don't match its lines: it can't be hosted or dubbed until they're made again (DUB-102). */
   needsVoices?: boolean;
+  /** Stop was pressed, and the work on it hasn't ended yet. */
+  stopping?: boolean;
 }
 
 /** Parts of the whole video ([from, to] in ms of it), played one after another. */
@@ -382,6 +384,8 @@ export interface ProjectsPort {
   importFile?(path: string, again?: boolean): Promise<{ project: Project } | { alreadyThere: string }>;
   /** Project files the app was opened with (from the file manager), now and later, until the returned function is called. */
   onOpened?(listener: (paths: string[]) => void): () => void;
+  /** Hears that a project file was opened while the app runs, without taking it: `onOpened` gives it. */
+  onFileWaiting?(listener: () => void): () => void;
   /** Opens the system file manager with this file selected. */
   showFile?(path: string): void;
   /** A URL the page can play the playback copy from. */

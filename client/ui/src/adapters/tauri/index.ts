@@ -123,6 +123,10 @@ const projects: ProjectsPort = {
     take();
     return () => { live = false; void unlisten.then((f) => f()); };
   },
+  onFileWaiting(listener) {
+    const unlisten = listen("project-file", listener);
+    return () => void unlisten.then((f) => f());
+  },
   showFile: (path) => void invoke("export_show", { path }),
   videoUrl: async (id) => convertFileSrc(await invoke<string>("project_video", { id })),
   preview: async (path) => {
