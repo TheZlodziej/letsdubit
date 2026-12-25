@@ -47,7 +47,8 @@ async function record(d: Awaited<ReturnType<typeof lobby>>, v: CastPart, b: Cast
   fireEvent.click(button("Start recording"));
   const ask = screen.queryByRole("alertdialog");
   if (ask) fireEvent.click(within(ask).getByRole("button", { name: "Start recording" }));
-  await screen.findByRole("table", { name: "Progress" });
+  // The rows come a moment later, once the project's lines are read.
+  await within(await screen.findByRole("table", { name: "Progress" })).findByText("Vela");
 }
 
 async function end() {
