@@ -69,7 +69,7 @@ interface ProjectActions {
 }
 type Regenerate = "all" | "lines" | "voices";
 
-/** Downloading, copying files or finding lines: it can't be edited, renamed or deleted yet, but it can be stopped (DUB-68). */
+/** Downloading, copying files or finding lines: it can't be edited, renamed or deleted yet, but it can be stopped (DUB-68), as can making its voices (DUB-153). */
 const busy = (p: Project) => p.state === "downloading" || p.state === "copying" || p.state === "finding";
 
 function menuItems(p: Project, a: ProjectActions, stopping = false, making = false, recorded = false): MenuItem[] {
@@ -91,7 +91,7 @@ function menuItems(p: Project, a: ProjectActions, stopping = false, making = fal
       { label: "Voices", icon: "volume" as const, onSelect: () => a.regenerate!(p, "voices") },
     ] }] : []),
     ...(p.state === "unfinished" ? [{ label: "Try again", icon: "retry" as const, onSelect: () => a.retry(p) }] : []),
-    ...(busy(p) ? [{ label: stopping ? "Stopping…" : "Stop", icon: "stop" as const, onSelect: () => a.stop(p), disabled: stopping }] : []),
+    ...(busy(p) || making ? [{ label: stopping ? "Stopping…" : "Stop", icon: "stop" as const, onSelect: () => a.stop(p), disabled: stopping }] : []),
     ...(ready && a.exportFile ? [{ label: "Export project", icon: "export" as const, onSelect: () => a.exportFile!(p), disabled: !playable }] : []),
     { label: "Reveal in File Explorer", icon: "folder", onSelect: () => a.reveal(p) },
     { label: "Delete", icon: "trash", onSelect: () => a.remove(p), disabled: copying, danger: true },
@@ -129,9 +129,6 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   // Export and import take a while with a long video: what runs stays in the status bar until it's done (DUB-52).
   const [working, setWorking] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
-  useEffect(() => {
-    setStopping((ids) => (ids.some((id) => !rows?.find((r) => r.id === id && busy(r))) ? ids.filter((id) => rows?.find((r) => r.id === id && busy(r))) : ids));
-  }, [rows]);
 
   // Events heard for each project: a command's answer is older than any event that came first
   // (the desktop starts the work before it answers), so it mustn't replace them.
@@ -242,6 +239,10 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   // The voices are made in the background, also when that began in the editor: each row shows how far (Jakub, 21 Dec
   // 03:40: "Add loading state in the projects list").
   const [voicing, setVoicing] = useState<Record<string, Voicing>>({});
+  useEffect(() => {
+    const works = (id: string) => rows?.some((r) => r.id === id && (busy(r) || !!voicing[id]));
+    setStopping((ids) => (ids.every(works) ? ids : ids.filter(works)));
+  }, [rows, voicing]);
   const voiced = (id: string) => setVoicing((v) => { const { [id]: _, ...rest } = v; return rest; });
   const makeVoices = (p: Project) => run(async () => {
     setVoicing((v) => ({ ...v, [p.id]: { percent: 0 } }));
@@ -384,11 +385,11 @@ function Row({ p, a, projects, onMenu, onVoices, stopping = false, grid = COLS, 
             <span className="bar-live"><progress max={100} value={percent} aria-label={work ?? ""} /></span>
           </span>
         )}
+        {copying && (
+          <button type="button" className="tp" aria-label={`Stop ${p.name}`} title={stopping ? "Stopping…" : "Stop"} disabled={stopping} onClick={() => a.stop(p)}><Icon name="stop" /></button>
+        )}
         {p.state === "ready" && (
           <button type="button" className="tp" aria-label={`Edit ${p.name}`} title={making ? "Edit it once its voices are made" : recorded ? "Edit it once the recording ends" : "Edit"} disabled={making || recorded} onClick={() => a.edit(p)}><Icon name="edit" /></button>
-        )}
-        {busy(p) && (
-          <button type="button" className="tp" aria-label={`Stop ${p.name}`} title={stopping ? "Stopping…" : "Stop"} disabled={stopping} onClick={() => a.stop(p)}><Icon name="stop" /></button>
         )}
         {p.state === "unfinished" && (
           <button type="button" className="tp" aria-label={`Try again ${p.name}`} title="Try again" onClick={() => a.retry(p)}><Icon name="retry" /></button>

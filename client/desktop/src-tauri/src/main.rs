@@ -9,6 +9,7 @@ mod branch_server;
 mod dto;
 mod export;
 mod local_server;
+mod models;
 mod open_party;
 mod project_files;
 #[cfg(target_os = "macos")]
@@ -44,13 +45,11 @@ use letsdubit_relay_ws::WsConnector;
 use letsdubit_runtime::{channel, run, Handle};
 use letsdubit_core::original::{forget_voices, voices_made};
 use letsdubit_core::detect::Rules;
-use letsdubit_core::speech::{check_models, download_model, find_again, find_and_save, missing, model_bytes, ready, remove_model, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
+use letsdubit_core::speech::{check_models, download_model, find_again, find_and_save, missing, model_bytes, ready, remove_model, DetectError, Hints, Step};
 use letsdubit_http_download::Http;
-use letsdubit_sherpa::Diarization;
 use letsdubit_versioned_json::write_whole;
-use letsdubit_whisper::Whisper;
 use letsdubit_yt_dlp::YtDlp;
-use letsdubit_core::ports::{SpeechToText, VideoSource};
+use letsdubit_core::ports::VideoSource;
 use letsdubit_core::work::news;
 use letsdubit_core::youtube::{check_part, parse_link, PartError};
 use std::path::PathBuf;
@@ -1052,13 +1051,12 @@ fn project_regenerate_lines(app: AppHandle, state: State<AppState>, id: String, 
                 show(&app, &working, ProjectDto::new(&finding, Some(bar.percent(stage, n))).with_step(step));
             }
         };
-        let stt = Whisper::new(whisper_model(&models));
-        let speakers = Diarization::new(segmentation_model(&models), voice_model(&models));
         let sound = check_models(&models);
-        let found = if !sound { Err(DetectError::Io(std::io::Error::other(MODEL_DAMAGED))) } else { find_again(&store, &ffmpeg(), &stt, &speakers, &SystemClock, &mut OsRandom, &models, p.clone(), &hints, &mut |step, n| {
+        let ran = if sound { models::models(&models) } else { Err(std::io::Error::other(MODEL_DAMAGED)) };
+        let found = ran.map_err(DetectError::Io).and_then(|m| find_again(&store, &ffmpeg(), &m, &m, &SystemClock, &mut OsRandom, &models, p.clone(), &hints, &mut |step, n| {
             tell(step.into(), step_name(step), n);
             go_on()
-        }) };
+        }));
         let (p, error) = match found {
             Ok(p) => {
                 let mut error = None;
@@ -1345,14 +1343,12 @@ fn import_in_background(app: AppHandle, state: &AppState, p: Project, hints: Hin
             Ok(p) if p.state == ProjectState::Ready => {
                 let finding = Project { state: ProjectState::Finding, ..p.clone() };
                 let mut new = news();
-                let stt = Whisper::new(whisper_model(&models));
-                let voices = Diarization::new(segmentation_model(&models), voice_model(&models));
-                let found = find_and_save(&store, &ffmpeg(), &stt, &voices, &SystemClock, &mut OsRandom, &models, p.clone(), &hints, &mut |step, n| {
+                let found = models::models(&models).map_err(DetectError::Io).and_then(|m| find_and_save(&store, &ffmpeg(), &m, &m, &SystemClock, &mut OsRandom, &models, p.clone(), &hints, &mut |step, n| {
                     if new((step, n)) {
                         show(&app, &working, ProjectDto::new(&finding, Some(bar.percent(step.into(), n))).with_step(step_name(step)));
                     }
                     go_on()
-                });
+                }));
                 match found {
                     Ok(p) => {
                         // The voices are split and saved in the project right away (Jakub, 20 Dec 17:36). Export
@@ -1557,12 +1553,13 @@ fn project_retry(app: AppHandle, state: State<AppState>, id: String) -> Result<P
 }
 
 /// Stops a project's download, copy or line finding; it ends up Unfinished, to try again or delete. A stopped cut
-/// leaves the project as it was.
+/// leaves the project as it was, and stopped voices leave them out of date.
 #[tauri::command]
 fn project_stop(app: AppHandle, state: State<AppState>, id: String) {
     if let Some(row) = state.working.stop(&id) {
         let _ = app.emit("project", row);
     }
+    export::stop_making(&id);
 }
 
 #[tauri::command]
@@ -1724,8 +1721,8 @@ struct LanguageDto {
 
 /// The languages the lines recognition model knows (DUB-135).
 #[tauri::command]
-fn speech_languages(state: State<AppState>) -> Vec<LanguageDto> {
-    Whisper::new(whisper_model(&state.models())).languages().into_iter().map(|l| LanguageDto { code: l.code, name: l.name }).collect()
+fn speech_languages() -> Vec<LanguageDto> {
+    models::languages().into_iter().map(|l| LanguageDto { code: l.code, name: l.name }).collect()
 }
 
 /// The Advanced settings as they are when nobody changes them (DUB-142).
@@ -1856,6 +1853,9 @@ fn started_again(app: &AppHandle, files: Vec<String>) {
 }
 
 fn main() {
+    if models::ran() {
+        return;
+    }
     // A playback copy in progress must stop when the app closes.
     if let Err(e) = letsdubit_ffmpeg::end_with_app() {
         eprintln!("can't tie FFmpeg to the app: {e}");

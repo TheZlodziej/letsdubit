@@ -179,7 +179,7 @@ export class FakeProjects implements ProjectsPort {
     return p;
   }
   stopped: string[] = [];
-  async stop(id: string) { this.stopped.push(id); this.update(id, { state: "unfinished", percent: null, error: "Stopped" }); }
+  async stop(id: string) { this.stopped.push(id); if (this.voicingNow[id]) return; this.update(id, { state: "unfinished", percent: null, error: "Stopped" }); }
   async retry(id: string) { this.retried.push(id); return this.update(id, { state: "copying", percent: 0 }); }
   async remove(id: string) { this.removed.push(id); this.rows = this.rows.filter((r) => r.id !== id); }
   async rename(id: string, name: string) {
@@ -270,7 +270,7 @@ export class FakeProjects implements ProjectsPort {
   async needsVoices(id: string) { this.voicesAsked++; return !!this.rows.find((r) => r.id === id)?.needsVoices; }
   /** regenerateVoices() calls, in order; `making` ends the one that runs. */
   madeVoices: string[] = [];
-  making: { done: () => void; fail: (e: string) => void } | null = null;
+  making: { done: () => void; stop: () => void; fail: (e: string) => void } | null = null;
   /** How far the voices being made are, by project. */
   voicingNow: Record<string, { percent: number; step?: VoicesStep }> = {};
   async voicing(id: string) { return this.voicingNow[id] ?? null; }
@@ -280,6 +280,7 @@ export class FakeProjects implements ProjectsPort {
     return new Promise<void>((done, fail) => {
       this.making = {
         done: () => { this.making = null; delete this.voicingNow[id]; this.update(id, { needsVoices: false }); this.remake(id); done(); },
+        stop: () => { this.making = null; delete this.voicingNow[id]; this.remake(id); done(); },
         fail: (e) => { this.making = null; delete this.voicingNow[id]; this.remake(id); fail(e); },
       };
     });

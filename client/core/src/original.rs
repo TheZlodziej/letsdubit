@@ -224,14 +224,14 @@ pub fn with_missed_ends(script: &Script, speech: &Speech, turns: &[Turn]) -> Spe
 
 /// Brings the saved spans of a project from before DUB-127 out to where the voices are heard, and finds them when it has
 /// none. Its lines stay as they are.
-pub fn hear(store: &impl ProjectStore, media: &impl Media, speakers: &impl Speakers, id: &str, script: &Script) -> io::Result<()> {
+pub fn hear(store: &impl ProjectStore, media: &impl Media, speakers: &impl Speakers, id: &str, script: &Script, progress: Progress) -> io::Result<()> {
     if script.lines.is_empty() || is_heard(store, id) {
         return Ok(());
     }
     // Made again: old versions kept the one from before a cut.
     let wav = store.cache_path(id, SOUND16_FILE);
     media.speech(&store.proxy_path(id), &wav)?;
-    let turns = speakers.turns(&wav, &mut |_| true)?;
+    let turns = speakers.turns(&wav, progress)?;
     let saved = load(store, id);
     let speech = if saved.is_empty() {
         with_missed_ends(script, &heard(script, &guessed(script, &turns), &turns), &turns)

@@ -2240,6 +2240,7 @@ dependencies = [
  "letsdubit-core",
  "letsdubit-ffmpeg",
  "letsdubit-http-download",
+ "letsdubit-model-process",
  "letsdubit-one-copy",
  "letsdubit-os-random",
  "letsdubit-profile-file",
@@ -2277,6 +2278,15 @@ dependencies = [
  "letsdubit-core",
  "tar",
  "ureq",
+]
+
+[[package]]
+name = "letsdubit-model-process"
+version = "0.1.0"
+dependencies = [
+ "letsdubit-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
