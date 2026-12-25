@@ -154,6 +154,8 @@ fn uncovered(s: &Sound, spoken: &[(u64, u64)]) -> (u64, u64) {
 pub const PAUSE_MS: u64 = 1_000;
 /// A line runs this long at most, unless a sentence in it does: lines end only where a sentence ends (DUB-64).
 pub const LINE_MAX_MS: u64 = 20_000;
+/// A line has this many letters at most, unless a sentence in it does (Jakub, 25 Dec).
+pub const LINE_LETTERS: usize = 120;
 /// The shortest line the editor accepts.
 pub const LINE_MIN_MS: u64 = 200;
 
@@ -177,13 +179,13 @@ pub struct Rules {
     pub pause_ms: u64,
     /// Instead of [`LINE_MAX_MS`].
     pub line_ms: u64,
-    /// A line ends with the sentence that brings it to this many letters, spaces included; `None` is no limit.
+    /// Instead of [`LINE_LETTERS`], spaces included; `None` is no limit.
     pub line_letters: Option<usize>,
 }
 
 impl Default for Rules {
     fn default() -> Self {
-        Self { one_person: ONE_PERSON, person_ms: PERSON_MS, pause_ms: PAUSE_MS, line_ms: LINE_MAX_MS, line_letters: None }
+        Self { one_person: ONE_PERSON, person_ms: PERSON_MS, pause_ms: PAUSE_MS, line_ms: LINE_MAX_MS, line_letters: Some(LINE_LETTERS) }
     }
 }
 
@@ -462,10 +464,42 @@ fn at_sentence_ends(words: &[&Word], turns: &[Turn], mut voices: Vec<Option<u32>
     voices
 }
 
+/// A line longer than `rules.line_ms` or `rules.line_letters`, in as few parts as fit them and all about as long
+/// (Jakub, 25 Dec: "it should split it evenly not 120 - 20 but 70 - 70"). A sentence is never split, however long
+/// (DUB-64, Jakub, 21 Dec: "do not split sentence in the middle because of the limit").
+fn split<'a>(line: Vec<&'a Word>, rules: &Rules, end_of: impl Fn(&Word) -> u64) -> Vec<Vec<&'a Word>> {
+    let ends: Vec<usize> = std::iter::once(0).chain((1..=line.len()).filter(|&i| i == line.len() || ends_sentence(line[i - 1]))).collect();
+    // The best way to split up to each end: how many parts, their lengths squared (least when they're even), and
+    // where the last one starts.
+    let mut best = vec![(0, 0, 0)];
+    for i in 1..ends.len() {
+        let mut least = (usize::MAX, 0, 0);
+        for j in (0..i).rev() {
+            let part = &line[ends[j]..ends[i]];
+            let long = letters(part.iter().map(|x| x.text.trim()));
+            let end = part.iter().map(|x| end_of(x)).max().unwrap_or(0);
+            let fits = end - part[0].start_ms <= rules.line_ms && rules.line_letters.is_none_or(|most| long <= most);
+            if !fits && j + 1 < i {
+                break;
+            }
+            least = least.min((best[j].0 + 1, best[j].1 + long * long, j));
+        }
+        best.push(least);
+    }
+    let mut parts = Vec::new();
+    let mut i = ends.len() - 1;
+    while i > 0 {
+        let j = best[i].2;
+        parts.push(line[ends[j]..ends[i]].to_vec());
+        i = j;
+    }
+    parts.reverse();
+    parts
+}
+
 /// Characters (Person 1, Person 2, … in order of first line) and their lines.
 /// A line ends after a pause of `rules.pause_ms` in that voice, whoever speaks in between
-/// (Jakub, 19 Dec 22:17), or at the end of its last full sentence once it runs past `rules.line_ms` (DUB-64),
-/// or with the sentence that brings it to `rules.line_letters` (DUB-142). Words nobody's voice covers go to the nearest voice;
+/// (Jakub, 19 Dec 22:17). One that's too long is split where sentences end ([`split`]). Words nobody's voice covers go to the nearest voice;
 /// with no voices at all every line is said by nobody. Every character and line gets a fresh UUID (DUB-60).
 pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64, rules: &Rules, random: &mut impl Random) -> Script {
     let mut words: Vec<&Word> = words.iter().filter(|w| !w.text.trim().is_empty() && w.start_ms < length_ms).collect();
@@ -478,29 +512,12 @@ pub fn script(words: &[Word], turns: &[Turn], sounds: &[Sound], length_ms: u64, 
             said.push((v, vec![w]));
             continue;
         };
-        let line = &mut said[i].1;
-        if line.last().is_some_and(|x| ends_sentence(x)) && rules.line_letters.is_some_and(|most| letters(line.iter().map(|x| x.text.trim())) >= most) {
-            said.push((v, vec![w]));
-            continue;
-        }
-        if end_of(w) - line[0].start_ms <= rules.line_ms {
-            line.push(w);
-            continue;
-        }
-        // Too long: the line ends at its last full sentence, and the rest starts the next one. A line with no
-        // sentence end yet runs on until it has one (DUB-64, Jakub, 21 Dec: "if you split line because of length
-        // limit, end full sentence... (do not split sentence in the middle because of the limit)").
-        match line.iter().rposition(|x| ends_sentence(x)) {
-            Some(j) => {
-                let rest: Vec<&Word> = line.drain(j + 1..).chain([w]).collect();
-                said.push((v, rest));
-            }
-            None => line.push(w),
-        }
+        said[i].1.push(w);
     }
+    let said = said.into_iter().flat_map(|(v, line)| split(line, rules, end_of).into_iter().map(move |part| (v, part)));
     // Whose, from, to, the words, and whether it's a sound.
     let mut groups: Vec<(Option<u32>, u64, u64, Vec<&str>, bool)> =
-        said.into_iter().map(|(v, ws)| (v, ws[0].start_ms, ws.iter().map(|x| end_of(x)).max().unwrap_or(0), ws.iter().map(|x| x.text.trim()).collect(), false)).collect();
+        said.map(|(v, ws)| (v, ws[0].start_ms, ws.iter().map(|x| end_of(x)).max().unwrap_or(0), ws.iter().map(|x| x.text.trim()).collect(), false)).collect();
     // Sounds people make, minus the time words cover (DUB-30).
     let spoken: Vec<(u64, u64)> = groups.iter().map(|g| (g.1, g.2)).collect();
     for snd in join_sounds(sounds) {
@@ -700,24 +717,33 @@ mod tests {
         assert_eq!(lines(Rules { pause_ms: 3_000, line_ms: 3_000, ..Rules::default() }), ["One. Two.", "Three."]);
     }
 
-    /// DUB-142, Jakub, 25 Dec: "if its more than that then the line should be split into two, but it has to round up to
-    /// nearest sentence".
+    /// Sentences of these many letters, a word every 300 ms, and the lengths of the lines they become.
+    fn lengths(sentences: &[usize], rules: Rules, sounds: &[Sound]) -> Vec<usize> {
+        let text: Vec<String> = sentences.iter().flat_map(|&n| (0..n / 5).map(move |i| if i + 1 == n / 5 { "abcd.".into() } else { "abcd".to_string() })).collect();
+        let words: Vec<Word> = text.iter().enumerate().map(|(i, x)| w(i as u64 * 300, i as u64 * 300 + 300, x)).collect();
+        script(&words, &[t(0, 60_000, 0)], sounds, 60_000, &rules, &mut Counting(0)).lines.iter().map(|l| l.text.chars().count()).collect()
+    }
+
+    /// Jakub, 25 Dec: "Default limit for words should be 120", "If there is long line to split, it should split it
+    /// evenly not 120 - 20 but 70 - 70."
     #[test]
-    fn a_line_ends_with_the_sentence_that_reaches_its_maximum_length() {
-        let text = "I have it. You do not. Give it to me now, or we are leaving. Fine.";
-        let words: Vec<Word> = text.split(' ').enumerate().map(|(i, x)| w(i as u64 * 300, i as u64 * 300 + 300, x)).collect();
-        let lines = |most: Option<usize>, sounds: &[Sound]| {
-            let rules = Rules { line_letters: most, ..Rules::default() };
-            script(&words, &[t(0, 9_000, 0)], sounds, 9_000, &rules, &mut Counting(0)).lines.iter().map(|l| l.text.clone()).collect::<Vec<_>>()
-        };
-        assert_eq!(lines(None, &[]), [text]);
-        assert_eq!(lines(Some(12), &[]), ["I have it. You do not.", "Give it to me now, or we are leaving.", "Fine."]);
-        // "I have it." is 10 letters: exactly enough.
-        assert_eq!(lines(Some(10), &[])[0], "I have it.");
-        assert_eq!(lines(Some(500), &[]), [text]);
-        // A laugh right after a full line joins it, and the lines stay apart.
-        let laugh = [Sound { start_ms: 4_500, end_ms: 5_400, kind: SoundKind::Laugh }];
-        assert_eq!(lines(Some(60), &laugh).len(), 2);
+    fn a_line_too_long_is_split_evenly_where_sentences_end() {
+        let letters = |most: Option<usize>| Rules { line_letters: most, line_ms: 60_000, ..Rules::default() };
+        // 143 letters: 71 and 71, not 107 and 35.
+        assert_eq!(lengths(&[35, 35, 35, 35], Rules::default(), &[]), [71, 71]);
+        assert_eq!(lengths(&[35, 35, 35, 35], letters(None), &[]), [143]);
+        // Exactly enough stays one line.
+        assert_eq!(lengths(&[35, 35, 35, 35], letters(Some(143)), &[]), [143]);
+        // As few lines as fit, none over the limit.
+        let ten = lengths(&[30; 10], letters(Some(120)), &[]);
+        assert!(ten.len() == 4 && ten.iter().all(|n| (61..=92).contains(n)), "{ten:?}");
+        // A sentence is never cut, and those around it still fit.
+        assert_eq!(lengths(&[30, 200, 30], letters(Some(120)), &[]), [30, 200, 30]);
+        // Too long in time is split evenly too: 28 words of 300 ms are 8.4 s.
+        assert_eq!(lengths(&[35, 35, 35, 35], Rules { line_ms: 7_000, line_letters: None, ..Rules::default() }, &[]), [71, 71]);
+        // A laugh over the split joins a line, and the lines stay apart.
+        let laugh = [Sound { start_ms: 8_400, end_ms: 9_000, kind: SoundKind::Laugh }];
+        assert_eq!(lengths(&[35, 35, 35, 35], Rules::default(), &laugh).len(), 2);
     }
 
     /// The One Tree Hill short (DUB-61): the turns as the diarization found them, and its sentences with their real

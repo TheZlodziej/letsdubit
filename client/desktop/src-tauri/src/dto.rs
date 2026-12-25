@@ -166,12 +166,13 @@ pub struct RulesDto {
     person_ms: u64,
     pause_ms: u64,
     line_ms: u64,
-    line_letters: Option<usize>,
+    /// 0 is no limit.
+    line_letters: usize,
 }
 
 impl From<Rules> for RulesDto {
     fn from(r: Rules) -> Self {
-        Self { one_person: (r.one_person * 100.0).round() as u32, person_ms: r.person_ms, pause_ms: r.pause_ms, line_ms: r.line_ms, line_letters: r.line_letters }
+        Self { one_person: (r.one_person * 100.0).round() as u32, person_ms: r.person_ms, pause_ms: r.pause_ms, line_ms: r.line_ms, line_letters: r.line_letters.unwrap_or(0) }
     }
 }
 

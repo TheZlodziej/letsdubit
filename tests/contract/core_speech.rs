@@ -400,3 +400,10 @@ fn lines_found_again_replace_the_old_ones_and_a_stop_keeps_them() {
     assert_eq!(done.find.unwrap().changes, changes);
     assert_eq!(disk.script.borrow().as_ref().unwrap().lines.len(), 3, "the laugh 0.1 s after No! is on its own");
 }
+
+/// Jakub, 25 Dec: 120 letters is the default, and No limit stays a choice: it's kept as 0.
+#[test]
+fn no_limit_is_not_the_same_as_an_untouched_line_length() {
+    let most = |line_letters| Changes { line_letters, ..Changes::default() }.rules().line_letters;
+    assert_eq!((most(None), most(Some(0)), most(Some(80))), (Some(120), None, Some(80)));
+}

@@ -572,10 +572,10 @@ export interface FindRules {
   personMs: number;
   /** Quiet for this long, and what comes next is a new line. */
   pauseMs: number;
-  /** A line ends at its last full sentence before this. */
+  /** A line that takes longer is split evenly where sentences end. */
   lineMs: number;
-  /** A line ends with the sentence that brings it to this many letters; null is no limit. */
-  lineLetters: number | null;
+  /** A line with more letters is split the same way; 0 is no limit. */
+  lineLetters: number;
 }
 
 /** The model files: lines recognition (Whisper Large v3 Turbo with speaker detection) and voice split. There is one

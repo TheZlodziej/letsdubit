@@ -186,6 +186,7 @@ pub struct Changes {
     pub person_ms: Option<u32>,
     pub pause_ms: Option<u32>,
     pub line_ms: Option<u32>,
+    /// 0 is no limit.
     pub line_letters: Option<u32>,
 }
 
@@ -198,7 +199,7 @@ impl Changes {
             person_ms: ms(self.person_ms, d.person_ms),
             pause_ms: ms(self.pause_ms, d.pause_ms),
             line_ms: ms(self.line_ms, d.line_ms),
-            line_letters: self.line_letters.map(|n| n as usize).or(d.line_letters),
+            line_letters: self.line_letters.map_or(d.line_letters, |n| Some(n as usize).filter(|&n| n > 0)),
         }
     }
 }
