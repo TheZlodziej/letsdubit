@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { FieldButton, SearchField } from "./Field";
 import { Icon } from "./Icon";
 import { placeUnder } from "./onScreen";
 
@@ -13,9 +14,10 @@ export interface SelectOption {
 /**
  * The app's own drop-down, used in place of the browser's so every one looks the same and can show
  * colour squares (Jakub, 17 Dec 03:52). Click or ↓ opens it on the picked option; ↑ ↓ move, Enter or a
- * click picks, Escape or a press elsewhere closes it.
+ * click picks, Escape or a press elsewhere closes it. A long list has a search box on top (DUB-135): typing narrows
+ * the list and Enter picks the first one left.
  */
-export function Select({ id, label, value, options, onChange, disabled, placeholder, className, style }: {
+export function Select({ id, label, value, options, onChange, disabled, placeholder, className, style, search, onClear, actions }: {
   id?: string;
   /** Its name, when no <label> points at it. */
   label?: string;
@@ -27,37 +29,60 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
   placeholder?: string;
   className?: string;
   style?: CSSProperties;
+  /** Gives the list a search box with this name. */
+  search?: string;
+  /** Clear, inside the field, while there is something to clear. */
+  onClear?: () => void;
+  /** More buttons inside the field, after Clear. */
+  actions?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const field = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   // The list's name: the field's own, or its <label>'s.
   const [name, setName] = useState<string | undefined>(label);
+  const [query, setQuery] = useState("");
+  const shown = options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const inside = !!(onClear || actions);
   const current = options.find((o) => o.value === value);
 
   const show = () => {
     if (disabled) return;
     setName(label ?? field.current?.labels?.[0]?.textContent ?? undefined);
+    setQuery("");
     setOpen(true);
   };
+  const pick = (o: SelectOption) => { close(); if (o.value !== value) onChange(o.value); };
   const close = (refocus = true) => {
     setOpen(false);
     if (refocus) field.current?.focus();
   };
 
-  // Focus the picked option (or the first) when it opens; stay inside the window, also when that gets smaller.
+  // Focus the search box, or the picked option (or the first), when it opens; stay inside the window, also when that gets smaller.
   useLayoutEffect(() => {
     const el = list.current;
     if (!open || !el) return;
     const place = () => {
-      const r = field.current?.getBoundingClientRect();
+      const r = (inside ? field.current?.parentElement : field.current)?.getBoundingClientRect();
       if (!r) return;
       el.style.minWidth = `${r.width}px`;
+      el.style.minHeight = "";
       placeUnder(el, r);
+      // Narrowed by a search, the list keeps its size and place.
+      if (search) {
+        const { width, height } = el.getBoundingClientRect();
+        el.style.minWidth = `${width}px`;
+        el.style.minHeight = `${height}px`;
+      }
     };
     place();
     const opts = [...el.querySelectorAll<HTMLButtonElement>("[role=option]:not(:disabled)")];
-    (opts.find((o) => o.dataset.value === value) ?? opts[0])?.focus();
+    const now = opts.find((o) => o.dataset.value === value) ?? opts[0];
+    if (search) {
+      el.querySelector("input")?.focus({ preventScroll: true });
+      // The picked option in the middle: the search box covers the top.
+      if (now) el.scrollTop = now.offsetTop - (el.clientHeight - now.offsetHeight) / 2;
+    } else now?.focus();
     addEventListener("resize", place);
     return () => removeEventListener("resize", place);
   }, [open, options.length]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -78,35 +103,57 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); }
       return close(e.key === "Escape");
     }
+    if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
+      e.preventDefault();
+      const first = shown.find((o) => !o.disabled);
+      if (first && query.trim()) pick(first);
+      return;
+    }
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
     e.stopPropagation();
     const opts = [...(list.current?.querySelectorAll<HTMLButtonElement>("[role=option]:not(:disabled)") ?? [])];
     const i = opts.indexOf(document.activeElement as HTMLButtonElement);
+    // Up from the first option goes back to the search box.
+    if (search && i <= 0 && e.key === "ArrowUp") return list.current?.querySelector("input")?.focus();
+    // Down from the search box goes to the picked option, or to the first one found.
+    if (i < 0 && !query.trim()) return (opts.find((o) => o.dataset.value === value) ?? opts[0])?.focus();
     opts[Math.max(0, Math.min(opts.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
   };
 
+  const button = (
+    <button ref={field} type="button" id={id} role="combobox" aria-label={label} aria-haspopup="listbox" aria-expanded={open}
+      value={value} disabled={disabled} className={`${inside ? "" : "fld "}sel${className ? ` ${className}` : ""}`} style={style}
+      onClick={() => (open ? close() : show())}
+      onKeyDown={(e) => { if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); e.stopPropagation(); show(); } }}>
+      {current?.swatch && <Swatch colour={current.swatch} />}
+      <span className="sel-name" data-placeholder={!current || undefined}>{current?.label ?? placeholder ?? ""}</span>
+      <Icon name="down" />
+    </button>
+  );
+  const items = shown.map((o) => (
+    <button key={o.value} type="button" role="option" aria-selected={o.value === value} data-value={o.value} disabled={o.disabled} className="mi"
+      onClick={() => pick(o)}>
+      {o.swatch && <Swatch colour={o.swatch} />}<span className="cut">{o.label}</span>
+      {o.value === value && <Icon name="check" />}
+    </button>
+  ));
   return (
     <>
-      <button ref={field} type="button" id={id} role="combobox" aria-label={label} aria-haspopup="listbox" aria-expanded={open}
-        value={value} disabled={disabled} className={`fld sel${className ? ` ${className}` : ""}`} style={style}
-        onClick={() => (open ? close() : show())}
-        onKeyDown={(e) => { if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); e.stopPropagation(); show(); } }}>
-        {current?.swatch && <Swatch colour={current.swatch} />}
-        <span className="sel-name" data-placeholder={!current || undefined}>{current?.label ?? placeholder ?? ""}</span>
-        <Icon name="down" />
-      </button>
-      {open && (
-        <div ref={list} role="listbox" aria-label={name} data-select className="menu sel-list" onKeyDown={keys}>
-          {options.map((o) => (
-            <button key={o.value} type="button" role="option" aria-selected={o.value === value} data-value={o.value} disabled={o.disabled} className="mi"
-              onClick={() => { close(); if (o.value !== value) onChange(o.value); }}>
-              {o.swatch && <Swatch colour={o.swatch} />}<span className="cut">{o.label}</span>
-              {o.value === value && <Icon name="check" />}
-            </button>
-          ))}
+      {inside ? (
+        <span className="fld fld-mask" data-disabled={disabled || undefined}>
+          {button}
+          {onClear && !disabled && <FieldButton icon="close" label="Clear" onClick={() => { onClear(); field.current?.focus(); }} />}
+          {actions}
+        </span>
+      ) : button}
+      {open && (search ? (
+        <div ref={list} data-search className="menu sel-list" onKeyDown={keys}>
+          <div className="sel-search"><SearchField label={search} value={query} onChange={(q) => { setQuery(q); if (list.current) list.current.scrollTop = 0; }} width="100%" /></div>
+          <div role="listbox" aria-label={name} data-select>{items}</div>
+          {!shown.length && <p role="status" className="sel-none">Nothing found</p>}
         </div>
-      )}
+      ) : <div ref={list} role="listbox" aria-label={name} data-select className="menu sel-list" onKeyDown={keys}>{items}</div>)}
     </>
   );
 }

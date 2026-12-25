@@ -85,6 +85,13 @@ textarea.fld{height:auto;padding:7px 12px}
 .sel-name[data-placeholder]{color:var(--muted)}
 .sel>svg{color:var(--muted)}
 .sel-list{max-height:320px;overflow-y:auto}
+/* A drop-down with buttons inside the field, and one with a search box, which stays on top while the list scrolls (DUB-135). */
+.fld-mask>.sel{flex:1;min-width:0;height:32px;padding:0;border:0;border-radius:4px;background:none;color:inherit;font:inherit}
+.fld-mask>.sel:focus-visible{outline:none}
+.fld-mask:has(>.sel:focus-visible){border-color:var(--accent);box-shadow:0 0 0 3px var(--tint)}
+.sel-list[data-search]{padding-top:0}
+.sel-search{position:sticky;top:0;z-index:1;padding:4px 0;background:var(--card)}
+.sel-none{padding:7px 12px;color:var(--muted)}
 .menu-swatch{display:inline-block;width:12px;height:12px;flex-shrink:0;border-radius:4px}
 .menu-swatch[data-none]{box-shadow:inset 0 0 0 1px var(--strong)}
 
@@ -352,6 +359,9 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .new-part{display:flex;flex-wrap:wrap;gap:0 12px}
 .new-part>.err{flex-basis:100%}
 .new-lines{display:flex;flex-direction:column;gap:16px}
+.find-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+/* Empty is a choice here, so it looks like the language's. */
+.find-options>div>.fld-mask>input::placeholder{color:var(--text)}
 .new[data-picked]{grid-template-columns:264px minmax(0,1fr);grid-template-rows:auto auto auto 1fr;column-gap:24px}
 .new[data-picked]>*{grid-column:2}
 .new[data-picked]>.new-from{grid-area:1/1/auto/-1}

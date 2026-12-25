@@ -107,6 +107,15 @@ pub struct ProjectDto {
     needs_voices: bool,
     /// Stop was pressed, and the work on it hasn't ended yet.
     stopping: bool,
+    /// How its lines were found: Regenerate starts with the same (DUB-135).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    find: Option<FindDto>,
+}
+
+#[derive(Serialize, Clone)]
+pub struct FindDto {
+    characters: Option<u32>,
+    language: Option<String>,
 }
 
 #[derive(serde::Serialize, Clone)]
@@ -128,6 +137,7 @@ impl ProjectDto {
             Unfinished => "unfinished",
         };
         Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent, characters: None, lines: None, step: None, error: None, size_bytes: None, needs_voices: false, stopping: false,
+            find: p.find.as_ref().map(|f| FindDto { characters: f.characters, language: f.language.clone() }),
             clip: p.clip.as_ref().map(|c| ClipDto { source_ms: c.source_ms, parts: c.parts.iter().map(|&(a, b)| [a, b]).collect() }) }
     }
 
