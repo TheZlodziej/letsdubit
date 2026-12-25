@@ -1,6 +1,6 @@
 // P3 Record for the host dubbing alone (DUB-11): pick a line, count in, record, listen, keep or redo.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Character, Line, LineTake, MicDevice, MicPort, MicState, OriginalVoice, PreviousTake, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
+import type { BeepPort, Character, Line, LineTake, MicDevice, MicPort, MicState, OriginalVoice, PreviousTake, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { Slider } from "../../components/Slider";
 import { Status, type StatusName } from "../../components/Status";
@@ -25,6 +25,8 @@ interface RecordScreenProps {
   projects: Omit<ProjectsPort, "saveScript">;
   takes: TakesPort;
   mic: MicPort;
+  /** Beeps on each number of the countdown (DUB-143). */
+  beep?: BeepPort;
   /** The microphone picked in Settings; null: the default one. */
   deviceId?: string | null;
   /** A mic picked here (Jakub, 17 Dec 23:54): the app remembers it. */
@@ -72,7 +74,7 @@ function TakeStatus({ state }: { state: TakeState }) {
 
 const offsetText = (ms: number) => `${ms < 0 ? "−" : ms > 0 ? "+" : ""}${Math.abs(ms / 1000).toFixed(2)} s`;
 
-export function RecordScreen({ project, projects, takes, mic, deviceId = null, onMic, clips, onDone, onSettings, party = false, host }: RecordScreenProps) {
+export function RecordScreen({ project, projects, takes, mic, beep, deviceId = null, onMic, clips, onDone, onSettings, party = false, host }: RecordScreenProps) {
   // Changing the mic while dubbing (Jakub, 17 Dec 23:54).
   const [device, setDevice] = useState(deviceId);
   const [devices, setDevices] = useState<MicDevice[]>([]);
@@ -260,7 +262,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     takeEl.current?.pause();
     othersEl.current?.pause();
     takePlaying.current = false;
-  }, []);
+    beep?.stop();
+  }, [beep]);
   useEffect(() => () => { halt(); }, [halt]);
 
   const pick = (id: string) => {
@@ -319,6 +322,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     if (p === "count" && t >= c.recordMs) {
       recStart.current = Math.round(t);
       heard.current = [];
+      // A beep the sound was late for must not end up in the take.
+      beep?.stop();
       mic.startRecording();
       go("rec");
     }
@@ -398,6 +403,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // The mic stays on for the whole take, and just back in the app it is still turning on (DUB-92).
   const record = () => {
     if (!canRecord || phaseRef.current !== "ready") return;
+    beep?.ready();
     const turning = mic.hold(true);
     if (!turning) return start("count");
     void turning.then((s) => {
@@ -635,6 +641,13 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     });
   }, [shown, all, chars, picked]);
   const count = phase === "count" && c ? countdown(c, now) : null;
+  // One beep as each number appears (DUB-143). The video may start a hair before the 3, which shows no number for a
+  // frame: the 3 that comes back is the same one.
+  const beeped = useRef<number | null>(null);
+  useEffect(() => {
+    if (phase !== "count") beeped.current = null;
+    else if (count != null && count !== beeped.current) { beeped.current = count; beep?.beep(); }
+  }, [phase, count, beep]);
   const offset = picked ? offsetOf(picked) : 0;
   // The character you record is the accent here: the sliders, the take, the picked line, the main button (DUB-26). The rest
   // stays as on other screens (Jakub, 22 Dec: "It should be used as accent color").

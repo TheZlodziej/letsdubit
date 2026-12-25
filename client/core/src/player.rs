@@ -66,6 +66,8 @@ pub struct PlayerView {
     pub recording: bool,
     /// The host cancelled the last game: back to the lobby, no Result (DUB-62).
     pub cancelled: bool,
+    /// The host is in the lobby, not in a game or on its result; an older host doesn't say (DUB-138).
+    pub host_in_lobby: bool,
     /// The dubbed video on its way: pieces in, of how many (DUB-14).
     pub result: Option<(u32, u32)>,
     /// The player saved this result already (DUB-89).
@@ -155,6 +157,7 @@ pub struct PlayerSession<C: Codec + Clone> {
     kept: Vec<Id>,
     recording: bool,
     cancelled: bool,
+    host_in_lobby: bool,
     next_file: u64,
     /// The game the host is in; an older host doesn't say (DUB-121).
     game: Option<u32>,
@@ -201,6 +204,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             kept: Vec::new(),
             recording: false,
             cancelled: false,
+            host_in_lobby: true,
             next_file: 1,
             game: None,
             unsent: VecDeque::new(),
@@ -426,6 +430,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             unsent: self.unsent.iter().map(|t| t.line).collect::<BTreeSet<_>>().into_iter().collect(),
             recording: self.recording,
             cancelled: self.cancelled,
+            host_in_lobby: self.host_in_lobby,
             result: self.result.map(|(_, got, of)| (got, of)),
             downloaded: self.whole.is_some() && self.whole == self.downloaded,
             project: self.project.clone(),
@@ -577,9 +582,12 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
             (PlayerStatus::Joined | PlayerStatus::Reconnecting, RelayFrame::LobbyClosed) => self.end(EndReason::LobbyClosed),
             (PlayerStatus::Joined | PlayerStatus::Reconnecting, RelayFrame::Kicked) => self.end(EndReason::Kicked),
             (PlayerStatus::Joined, RelayFrame::Deliver { from: HOST, payload }) => {
+                // The host is there, also when they came back while this player was away: only who is there then hears
+                // HostBack (DUB-138).
+                self.host_away = false;
                 match Payload::decode(&payload) {
                     Ok(Payload::Message(bytes)) => match self.codec.decode(&bytes) {
-                        Some(GameMessage::LobbyState { host_name, project, players, roles, recording, cancelled }) => {
+                        Some(GameMessage::LobbyState { host_name, project, players, roles, recording, cancelled, host_in_lobby }) => {
                             self.host_name = Some(host_name);
                             self.project = project;
                             self.people = players;
@@ -592,6 +600,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                                 self.played.clear();
                             }
                             self.cancelled = cancelled;
+                            self.host_in_lobby = host_in_lobby;
                             // The host waits for the takes sent before this (DUB-119).
                             if std::mem::replace(&mut self.recording, recording) && !recording {
                                 if self.unsent.is_empty() {

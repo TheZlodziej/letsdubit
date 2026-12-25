@@ -1,11 +1,10 @@
 //! The speech model (downloaded once) and finding lines in a project's video.
 
-use crate::detect::{self, Turn};
+use crate::detect::{self, Rules};
 use crate::original;
 use crate::ports::{Clock, Downloader, Media, ProjectStore, Random, Speakers, SpeechToText};
 use crate::project::{Project, ProjectState};
 use crate::script::Script;
-use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -175,6 +174,34 @@ pub struct Hints {
     pub language: Option<String>,
     /// Don't find lines: the project starts with none (Jakub, 16 Dec: "an option to skip automatic generation").
     pub skip: bool,
+    /// The Advanced settings.
+    pub changes: Changes,
+}
+
+/// What the host changed about how people and lines are found (DUB-142); `None` is the default.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Changes {
+    /// How alike two voices of one person are, in percent.
+    pub one_person: Option<u32>,
+    pub person_ms: Option<u32>,
+    pub pause_ms: Option<u32>,
+    pub line_ms: Option<u32>,
+    /// 0 is no limit.
+    pub line_letters: Option<u32>,
+}
+
+impl Changes {
+    pub fn rules(&self) -> Rules {
+        let d = Rules::default();
+        let ms = |changed: Option<u32>, default: u64| changed.map_or(default, u64::from);
+        Rules {
+            one_person: self.one_person.map_or(d.one_person, |n| n as f32 / 100.0),
+            person_ms: ms(self.person_ms, d.person_ms),
+            pause_ms: ms(self.pause_ms, d.pause_ms),
+            line_ms: ms(self.line_ms, d.line_ms),
+            line_letters: self.line_letters.map_or(d.line_letters, |n| Some(n as usize).filter(|&n| n > 0)),
+        }
+    }
 }
 
 /// The steps of Find lines, in order (canvas: Finding characters).
@@ -303,27 +330,14 @@ fn find(
     let voiced = turns.clone();
     // Laughs and sighs Whisper wrote down become lines of their own (DUB-30).
     let (words, sounds) = detect::split_sounds(&words);
-    let said: Vec<(u64, u64)> = words.iter().map(|w| (w.start_ms, w.end_ms)).chain(sounds.iter().map(|s| (s.start_ms, s.end_ms))).collect();
-    // Voices that sound alike are one person (DUB-57, Jakub 20 Dec 21:13: Saul's two TV ads were found as two
-    // people). When the host said how many there are, the rest are joined into that many (DUB-61).
-    let turns = detect::one_voice_per_person(turns, &mut |spans| voices.print(&wav, spans).ok());
-    // Each turn's print is made once: grouping the voices and giving out the sentences both ask for most of them.
-    let mut known: BTreeMap<(u64, u64), Option<Vec<f32>>> = BTreeMap::new();
-    let mut prints = |turns: &[Turn]| {
-        let new: Vec<Turn> = turns.iter().filter(|t| !known.contains_key(&(t.start_ms, t.end_ms))).copied().collect();
-        let made = if new.is_empty() { Vec::new() } else { voices.prints(&wav, &new).unwrap_or_default() };
-        known.extend(new.iter().map(|t| (t.start_ms, t.end_ms)).zip(made));
-        turns.iter().map(|t| known.get(&(t.start_ms, t.end_ms)).cloned()).collect::<Option<_>>().unwrap_or_default()
-    };
-    let turns = match hints.characters {
-        Some(n) => detect::group_voices(turns, &said, n as usize, &mut prints),
-        None => turns,
-    };
-    let turns = detect::by_sentence(turns, &words, &mut prints);
+    // Who says what goes by the voice print of each sentence (DUB-133).
+    let (count, rules) = (hints.characters.map(|n| n as usize), hints.changes.rules());
+    let loudness = crate::wav::read_mono16(&wav).map(|(samples, rate)| detect::Loudness::of(&samples, rate)).unwrap_or_default();
+    let turns = detect::by_voice(turns, &words, &sounds, count, &rules, &loudness, &mut |turns| voices.prints(&wav, turns).unwrap_or_default());
     if !progress(Step::Group, 0) {
         return Err(DetectError::Stopped);
     }
-    let found = detect::script(&words, &turns, &sounds, length, random);
+    let found = detect::script(&words, &turns, &sounds, length, &rules, random);
     // Where each line is spoken, before it's made longer: Export cuts only that from the original voices (DUB-56).
     let speech = original::heard(&found, &original::found(&found), &voiced);
     std::fs::write(store.cache_path(id, original::SPEECH_FILE), original::heard_text(&speech)).map_err(DetectError::Io)?;

@@ -17,7 +17,7 @@ export interface SelectOption {
  * click picks, Escape or a press elsewhere closes it. A long list has a search box on top (DUB-135): typing narrows
  * the list and Enter picks the first one left.
  */
-export function Select({ id, label, value, options, onChange, disabled, placeholder, className, style, search, onClear, actions }: {
+export function Select({ id, label, value, options, onChange, disabled, placeholder, none, className, style, search, arrow, onClear, actions }: {
   id?: string;
   /** Its name, when no <label> points at it. */
   label?: string;
@@ -27,10 +27,14 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
   disabled?: boolean;
   /** Shown when no option has the value. */
   placeholder?: string;
+  /** What the open list says while there is nothing to pick. */
+  none?: string;
   className?: string;
   style?: CSSProperties;
   /** Gives the list a search box with this name. */
   search?: string;
+  /** Only the arrow, at the end of a field that is typed in too. */
+  arrow?: boolean;
   /** Clear, inside the field, while there is something to clear. */
   onClear?: () => void;
   /** More buttons inside the field, after Clear. */
@@ -63,7 +67,7 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
     const el = list.current;
     if (!open || !el) return;
     const place = () => {
-      const r = (inside ? field.current?.parentElement : field.current)?.getBoundingClientRect();
+      const r = (field.current?.closest(".fld-mask") ?? field.current)?.getBoundingClientRect();
       if (!r) return;
       el.style.minWidth = `${r.width}px`;
       el.style.minHeight = "";
@@ -123,11 +127,11 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
 
   const button = (
     <button ref={field} type="button" id={id} role="combobox" aria-label={label} aria-haspopup="listbox" aria-expanded={open}
-      value={value} disabled={disabled} className={`${inside ? "" : "fld "}sel${className ? ` ${className}` : ""}`} style={style}
+      value={value} disabled={disabled} title={arrow ? label : undefined} className={`${arrow ? "fld-btn" : inside ? "sel" : "fld sel"}${className ? ` ${className}` : ""}`} style={style}
       onClick={() => (open ? close() : show())}
       onKeyDown={(e) => { if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); e.stopPropagation(); show(); } }}>
-      {current?.swatch && <Swatch colour={current.swatch} />}
-      <span className="sel-name" data-placeholder={!current || undefined}>{current?.label ?? placeholder ?? ""}</span>
+      {!arrow && current?.swatch && <Swatch colour={current.swatch} />}
+      {!arrow && <span className="sel-name" data-placeholder={!current || undefined}>{current?.label ?? placeholder ?? ""}</span>}
       <Icon name="down" />
     </button>
   );
@@ -153,7 +157,10 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
           <div role="listbox" aria-label={name} data-select>{items}</div>
           {!shown.length && <p role="status" className="sel-none">Nothing found</p>}
         </div>
-      ) : <div ref={list} role="listbox" aria-label={name} data-select className="menu sel-list" onKeyDown={keys}>{items}</div>)}
+      ) : <div ref={list} role="listbox" aria-label={name} data-select className="menu sel-list" onKeyDown={keys}>
+        {/* An option, so the list can be read and Escape closes it. */}
+        {options.length || !none ? items : <p role="option" aria-selected={false} aria-disabled tabIndex={-1} className="sel-none">{none}</p>}
+      </div>)}
     </>
   );
 }

@@ -31,7 +31,7 @@ async function regenerating() {
     fireEvent.contextMenu((await screen.findByText("Pilot", { selector: "[data-name]" })).closest(".tr")!);
     fireEvent.click(screen.getByRole("menuitem", { name: "Regenerate" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Characters and lines" }));
-    return screen.getByRole("alertdialog", { name: "Regenerate the lines of Pilot?" });
+    return screen.getByRole("dialog", { name: "Regenerate the lines of Pilot" });
   };
   return { d, dialog: await again(), again };
 }
@@ -58,6 +58,22 @@ describe.each([["New project", newProject], ["Regenerate", regenerating]] as con
       type(chars(dialog), typed);
       expect([typed, chars(dialog).value]).toEqual([typed, kept]);
     }
+  });
+
+  // Jakub, 25 Dec: "I still cannot input the number of characters myself": it looked like a list to pick from.
+  it("a press anywhere in the field goes to it, and it says Detect automatically until there is a number (Jakub, 25 Dec 18:46)", async () => {
+    const { dialog } = await open();
+    const field = chars(dialog);
+    act(() => field.blur());
+    expect(field.placeholder).toBe("Detect automatically");
+    expect(within(field.closest(".fld-mask") as HTMLElement).queryByRole("combobox")).toBeNull();
+    fireEvent.mouseDown(field.closest(".fld-mask")!);
+    expect(document.activeElement).toBe(field);
+    expect([field.value, field.placeholder]).toEqual(["", "Detect automatically"]);
+    type(field, "3");
+    fireEvent.click(button(field, "Use default")!);
+    act(() => field.blur());
+    expect([field.value, field.placeholder]).toEqual(["", "Detect automatically"]);
   });
 
   it("every language the model knows is there by name, after Detect automatically", async () => {
@@ -175,7 +191,14 @@ describe("What was chosen is used", () => {
   });
 });
 
-// Seen in my copy: Detect automatically was grey in one field and black in the other.
-it("Detect automatically looks the same in both fields", () => {
-  expect(css).toMatch(/\.find-options>div>\.fld-mask>input::placeholder\{color:var\(--text\)\}/);
+// Jakub, 25 Dec 19:18: 'it looked very cool like grayed out "Enter a number" I want that to be "Automatically detect".
+// This indicates that when the text is empty its auto detection'. The language beside it looks the same.
+it("Detect automatically is grey in both fields, and a choice isn't", async () => {
+  expect(css).not.toMatch(/\.find-options[^{]*::placeholder/);
+  expect(css).toMatch(/\.fld-mask input::placeholder\{color:var\(--muted\)/);
+  expect(css).toMatch(/\.find-options \.sel\[value=""\]>\.sel-name\{color:var\(--muted\)\}/);
+  const { dialog } = await newProject();
+  expect(lang(dialog).matches('.find-options .sel[value=""]')).toBe(true);
+  await choose(lang(dialog), "pl");
+  expect(lang(dialog).matches('.find-options .sel[value=""]')).toBe(false);
 });

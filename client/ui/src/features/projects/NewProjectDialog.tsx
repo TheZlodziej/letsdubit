@@ -162,7 +162,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
   const pickButton = (text: string) => <button type="button" className="btn" disabled={picking || checking} onClick={() => void pick()}><Icon name="folder" />{text}</button>;
 
   return (
-    <Dialog kind={{ icon: "plus" }} title="New project" size={picked ? "large" : "wide"} onClose={close} onSubmit={(e) => void submit(e)}
+    <Dialog kind={{ icon: "plus" }} title="New project" size="large" onClose={close} onSubmit={(e) => void submit(e)}
       extra={<>
         <div className="new" data-picked={!!picked || undefined}>
           <div className="new-name">
@@ -172,7 +172,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
               onChange={(e) => { setName(e.target.value); setError(""); }} onClear={() => setName("")} />
           </div>
           <div className="new-from">
-            <span className="b" id="new-v">Video</span>
+            <span className="ilb" id="new-v">Video</span>
             {lookLink && (
               <span role="radiogroup" aria-label="Where the video comes from" className="seg">
                 {([["file", "File"], ["link", "YouTube"]] as const).map(([id, label]) => (
@@ -238,7 +238,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
               <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
               Find the characters and lines automatically
             </label>
-            {auto && <FindOptions speech={speech} value={find} onChange={setFind} />}
+            <FindOptions off={!auto} speech={speech} value={find} onChange={setFind} />
             {auto && speech && model === false && <SpeechModel speech={speech} onReady={() => setModel(true)} />}
           </div>
         </div>

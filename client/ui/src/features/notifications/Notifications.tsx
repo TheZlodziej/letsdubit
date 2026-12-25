@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Empty } from "../../components/Empty";
 import { Icon } from "../../components/Icon";
 import { kindOf, type MessageKind } from "../../components/StatusBar";
@@ -6,9 +6,22 @@ import { ago, matches, type Filter, type Note, type Notes } from "./notes";
 
 const useList = (notes: Notes) => useSyncExternalStore(notes.subscribe, notes.list);
 
-/** How long good news and information stay in the corner. Warnings and errors stay until they're closed. */
+/** How long good news and information stay under the bell, counted while the app or page is in use: one that comes while
+ *  you're in another window is still there when you're back (DUB-138). Warnings and errors stay until they're closed. */
 const POP_MS = 5000;
 const stays = (n: Note) => ["err", "warn", "lost", "back"].includes(n.kind);
+
+const inUse = () => !document.hidden && document.hasFocus();
+function watchUse(listener: () => void) {
+  addEventListener("focus", listener);
+  addEventListener("blur", listener);
+  document.addEventListener("visibilitychange", listener);
+  return () => {
+    removeEventListener("focus", listener);
+    removeEventListener("blur", listener);
+    document.removeEventListener("visibilitychange", listener);
+  };
+}
 
 const FILTERS: [Filter, string][] = [["all", "All"], ["errors", "Errors"], ["warnings", "Warnings"], ["info", "Info"]];
 
@@ -36,8 +49,6 @@ export function Bell({ notes, edge = false }: { notes: Notes; /** No window butt
   useEffect(() => {
     if (!open) return;
     setNow(Date.now());
-    // Seen here, they leave the corner.
-    notes.hide();
     box.current?.focus();
     const tick = setInterval(() => setNow(Date.now()), 30_000);
     const away = (e: Event) => { const t = e.target as Node; if (!box.current?.contains(t) && !bell.current?.contains(t)) setOpen(false); };
@@ -46,6 +57,8 @@ export function Bell({ notes, edge = false }: { notes: Notes; /** No window butt
     addEventListener("keydown", key, true);
     return () => { clearInterval(tick); removeEventListener("pointerdown", away, true); removeEventListener("keydown", key, true); };
   }, [open, notes]);
+  // Seen in the list, they don't pop up over it, nor once it closes.
+  useLayoutEffect(() => { if (open && list.some((n) => !n.quiet)) notes.hide(); }, [open, list, notes]);
   const shown = list.filter((n) => matches(n, filter));
   return (
     <span className="bell">
@@ -88,12 +101,12 @@ export function Bell({ notes, edge = false }: { notes: Notes; /** No window butt
   );
 }
 
-/** What just happened on another screen, in the corner over the status bar; it stays in the bell's list after. */
-export function PopUps({ notes }: { notes: Notes }) {
+/** What just happened on another screen, just under the bell, the newest first; it stays in the bell's list after. */
+export function PopUps({ notes, edge = false }: { notes: Notes; /** No window buttons after the bell. */ edge?: boolean }) {
   const list = useList(notes);
   const shown = list.filter((n) => !n.read && !n.quiet).slice(0, 3);
   return (
-    <div className="pops">
+    <div className="pops" data-edge={edge || undefined}>
       {shown.map((n) => <Pop key={n.id} note={n} notes={notes} onGone={() => notes.hide(n.id)} />)}
     </div>
   );
@@ -103,7 +116,7 @@ function Pop({ note, notes, onGone }: { note: Note; notes: Notes; onGone: () => 
   const [over, setOver] = useState(false);
   const gone = useRef(onGone);
   gone.current = onGone;
-  const keep = over || stays(note);
+  const keep = !useSyncExternalStore(watchUse, inUse) || over || stays(note);
   useEffect(() => {
     if (keep) return;
     const t = setTimeout(() => gone.current(), POP_MS);
@@ -113,7 +126,7 @@ function Pop({ note, notes, onGone }: { note: Note; notes: Notes; onGone: () => 
     <div className="pop tight" role={note.kind === "err" ? "alert" : "status"} onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)}>
       <Tile kind={note.kind} />
       <div className="col grow">
-        <span className="b cut" title={note.title}>{note.title}</span>
+        <span className="b pop-title" title={note.title}>{note.title}</span>
         {note.text && <span className="note-text cut" title={note.text}>{note.text}</span>}
       </div>
       <Act note={note} notes={notes} />

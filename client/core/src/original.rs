@@ -87,6 +87,9 @@ pub fn heard_text(speech: &Speech) -> String {
 const TURN_PAD_MS: u64 = 50;
 /// How far from a character's turns their words may be timed and still be said in them.
 const TURN_SLACK_MS: u64 = 200;
+/// How long a line goes on past its character's last turn when its end was missed by the turns: words are timed up to
+/// 350 ms off.
+const MISSED_MS: u64 = 400;
 
 fn shared(a: (u64, u64), b: (u64, u64)) -> u64 {
     a.1.min(b.1).saturating_sub(a.0.max(b.0))
@@ -158,20 +161,31 @@ pub fn heard(script: &Script, speech: &Speech, turns: &[Turn]) -> Speech {
     (0..speech.len()).map(widened).collect()
 }
 
+/// A line's edges without [`crate::detect::pad`]'s room, `None` where how much was added can't be told: at the video's
+/// start, and where two lines of the character meet half way.
+fn without_room(script: &Script, l: &Line) -> (Option<u64>, Option<u64>) {
+    let meets = |edge: fn(&Line) -> u64, at: u64| script.lines.iter().any(|o| o.id != l.id && o.character == l.character && edge(o).abs_diff(at) <= 1);
+    let from = (l.start_ms > 0 && !meets(|o| o.end_ms, l.start_ms)).then_some(l.start_ms + LINE_PAD_MS);
+    let to = (!meets(|o| o.start_ms, l.end_ms)).then_some(l.end_ms.saturating_sub(LINE_PAD_MS));
+    // One shorter than its room is as the host made it.
+    if from.unwrap_or(l.start_ms) < to.unwrap_or(l.end_ms) { (from, to) } else { (Some(l.start_ms), Some(l.end_ms)) }
+}
+
+/// Who says each line, and when without its room.
+fn cores(script: &Script) -> Vec<(Option<Id>, u64, u64)> {
+    let core = |l: &Line| {
+        let (from, to) = without_room(script, l);
+        (l.character, from.unwrap_or(l.start_ms), to.unwrap_or(l.end_ms))
+    };
+    script.lines.iter().map(core).collect()
+}
+
 /// Where each line is spoken in a project that has no saved spans, as one from before DUB-56 or without found lines: the
 /// line without [`crate::detect::pad`]'s room, out to its character's turns of voice in it. A line none is found in has no
 /// span, so it's taken whole as before.
 pub fn guessed(script: &Script, turns: &[Turn]) -> Speech {
-    // Each line's edges without the room, `None` where how much was added can't be told: at the video's start, and
-    // where two lines of the character meet half way.
-    let edges = |l: &Line| {
-        let meets = |edge: fn(&Line) -> u64, at: u64| script.lines.iter().any(|o| o.id != l.id && o.character == l.character && edge(o).abs_diff(at) <= 1);
-        let from = (l.start_ms > 0 && !meets(|o| o.end_ms, l.start_ms)).then_some(l.start_ms + LINE_PAD_MS);
-        let to = (!meets(|o| o.start_ms, l.end_ms)).then_some(l.end_ms.saturating_sub(LINE_PAD_MS));
-        // One shorter than its room is as the host made it.
-        if from.unwrap_or(l.start_ms) < to.unwrap_or(l.end_ms) { (from, to) } else { (Some(l.start_ms), Some(l.end_ms)) }
-    };
-    let said: Vec<(Option<Id>, u64, u64)> = script.lines.iter().map(|l| (l.character, edges(l).0.unwrap_or(l.start_ms), edges(l).1.unwrap_or(l.end_ms))).collect();
+    let edges = |l: &Line| without_room(script, l);
+    let said = cores(script);
     let whose = whose(script, turns, &said);
     let of = |(l, core): (&Line, &(Option<Id>, u64, u64))| {
         // Not the end of what is said before the line, or the start of what comes after.
@@ -188,6 +202,26 @@ pub fn guessed(script: &Script, turns: &[Turn]) -> Speech {
     script.lines.iter().zip(&said).filter_map(of).collect()
 }
 
+/// [`guessed`] spans, brought out by [`heard`], with the ends that no turn has. A line's last words can be in the turn of
+/// whoever talks next, when that turn began before them. The host may have left the line less than the room, so its span
+/// goes to the line's own end then. The next line's stays: the two voices are told apart there. Only an end, and only
+/// with such a turn over it: a span brought out anywhere else reached into the line before and let dubbed voices back.
+/// (Saul at 1:16, 25 Dec: Clifford's "far" was only in Saul's next line, so it was heard with Clifford dubbed.)
+pub fn with_missed_ends(script: &Script, speech: &Speech, turns: &[Turn]) -> Speech {
+    let said = cores(script);
+    let whose = whose(script, turns, &said);
+    let end = |&(id, from, to): &(Id, u64, u64)| {
+        let Some(l) = script.lines.iter().find(|l| l.id == id) else { return (id, from, to) };
+        let Some(end) = without_room(script, l).1.filter(|end| *end == to) else { return (id, from, to) };
+        let of = |c: Option<Id>| turns.iter().zip(&whose).filter(move |(_, who)| c.is_some() && **who == c).map(|(t, _)| (t.start_ms, t.end_ms));
+        let Some(last) = of(l.character).filter(|t| shared(*t, (from, to)) > 0).map(|t| t.1).max().filter(|last| last + MISSED_MS < end) else { return (id, from, to) };
+        // The next line, of someone whose turn goes on from before those words to after them, begins in this one's room.
+        let next = said.iter().zip(&script.lines).any(|(o, line)| o.0 != l.character && o.1 > end && line.start_ms < l.end_ms && of(o.0).any(|t| t.0 < last && t.1 > l.end_ms));
+        (id, from, if next { l.end_ms } else { to })
+    };
+    speech.iter().map(end).collect()
+}
+
 /// Brings the saved spans of a project from before DUB-127 out to where the voices are heard, and finds them when it has
 /// none. Its lines stay as they are.
 pub fn hear(store: &impl ProjectStore, media: &impl Media, speakers: &impl Speakers, id: &str, script: &Script) -> io::Result<()> {
@@ -199,8 +233,12 @@ pub fn hear(store: &impl ProjectStore, media: &impl Media, speakers: &impl Speak
     media.speech(&store.proxy_path(id), &wav)?;
     let turns = speakers.turns(&wav, &mut |_| true)?;
     let saved = load(store, id);
-    let speech = if saved.is_empty() { guessed(script, &turns) } else { saved };
-    std::fs::write(store.cache_path(id, SPEECH_FILE), heard_text(&heard(script, &speech, &turns)))
+    let speech = if saved.is_empty() {
+        with_missed_ends(script, &heard(script, &guessed(script, &turns), &turns), &turns)
+    } else {
+        heard(script, &saved, &turns)
+    };
+    std::fs::write(store.cache_path(id, SPEECH_FILE), heard_text(&speech))
 }
 
 /// Where the line's character speaks: its found span, kept inside the line. The whole line when it has none, and

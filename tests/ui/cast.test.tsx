@@ -64,6 +64,7 @@ describe("Assign characters to players (DUB-9)", () => {
     await choose(await screen.findByLabelText("Vela played by"), "host");
     expect(await screen.findByText("Ola has no character")).toBeTruthy();
     await choose(() => screen.getByLabelText("Bolt played by"), "player:Ola");
+    act(() => d.host.emit({ cast: d.host.view.cast!.map((c) => ({ ...c, clips: { sent: c.clips!.total, failed: 0, total: c.clips!.total } })) }));
     expect(await screen.findByText("Everyone has a part")).toBeTruthy();
   });
 

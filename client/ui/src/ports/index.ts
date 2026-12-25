@@ -106,6 +106,8 @@ export interface HostPort {
   endRecording?(): Promise<void>;
   /** The host left the game before its end: recording stops and everyone goes back to the lobby (DUB-62). */
   cancelGame?(): Promise<void>;
+  /** Tells the players whether the host is in the lobby, or in a game or on its result (DUB-138). */
+  setInLobby?(here: boolean): void;
   /** Leaves the party; nobody was in it (DUB-25). */
   leave?(): Promise<void>;
   /** A new name in the party and for the next one (DUB-36). */
@@ -170,6 +172,8 @@ export interface PlayerView {
   recording?: boolean;
   /** The host cancelled the last game: back to the lobby, no Result (DUB-62). */
   cancelled?: boolean;
+  /** False while the host is on Progress, Record or Result (DUB-138); an older host doesn't say. */
+  hostInLobby?: boolean;
   /** The dubbed video on its way: pieces in, of how many (DUB-14). */
   result?: { got: number; of: number } | null;
   /** This player saved that dubbed video already; a new export can be saved again (DUB-89). */
@@ -238,14 +242,13 @@ export interface MicPort {
   /** The browser the page is in, which blocks a microphone by itself; none in the desktop app (DUB-129). */
   browser?: Browser;
   /** Opens a mic (null: the default one) and reports its level, 0 to 1, until close. `peak` is the loudest sample
-   * since the last report, 0 to 1: what a take's waveform shows, so the live one matches it (Jakub, 20 Dec). `silent`:
-   * it has given nothing for 3 s, not even a room's noise, as a headphone jack without a microphone does (DUB-132).
+   * since the last report, 0 to 1: what a take's waveform shows, so the live one matches it (Jakub, 20 Dec).
    * Another mic may be open: this one takes its place, and Hear yourself goes on if it was on.
    * A picked mic that isn't there gives the default one. One that goes away is opened again, or the default one, and so
    * is the first to be plugged in when there was none: `onBack` hears the state (DUB-123).
    * The mic is let go while the app isn't focused, and answers once it is (DUB-92): `onBack` hears its state each time
    * it comes back. */
-  open(deviceId: string | null, onLevel: (level: number, peak: number, silent?: boolean) => void, onBack?: (state: MicState) => void): Promise<MicState>;
+  open(deviceId: string | null, onLevel: (level: number, peak: number) => void, onBack?: (state: MicState) => void): Promise<MicState>;
   /** A take is on its way: keeps the mic on without focus, until the take ends, close, or hold(false) (DUB-92).
    * null: it is on already. Else answers once it is, or with why it isn't. */
   hold(on: boolean): Promise<MicState> | null;
@@ -468,6 +471,16 @@ export interface SoundPort {
   stop(): void;
 }
 
+/** The beeps of the countdown before a take (DUB-143). */
+export interface BeepPort {
+  /** Turns the sound on. Called in a press: browsers allow none before one. */
+  ready(): void;
+  /** One short beep now, in place of one that hasn't sounded yet. */
+  beep(): void;
+  /** Silence, also for a beep that hasn't sounded yet. */
+  stop(): void;
+}
+
 /** A file dragged over the window: "over" while it hovers, then "drop" or "leave". */
 export type FileDrag = { kind: "over" } | { kind: "leave" } | { kind: "drop"; paths: string[] };
 
@@ -547,6 +560,22 @@ export interface FindHints {
   language: string | null;
   /** Don't find lines: the project starts with none (Jakub, 16 Dec). */
   skip?: boolean;
+  /** The Advanced settings that were changed; the rest are the defaults (DUB-142). */
+  changes?: Partial<FindRules>;
+}
+
+/** What makes a person and what ends a line. */
+export interface FindRules {
+  /** Two voices at least this alike, in percent, are one person; only without a number of characters. */
+  onePerson: number;
+  /** Who speaks less is nobody of their own; only without a number of characters. */
+  personMs: number;
+  /** Quiet for this long, and what comes next is a new line. */
+  pauseMs: number;
+  /** A line that takes longer is split evenly where sentences end. */
+  lineMs: number;
+  /** A line with more letters is split the same way; 0 is no limit. */
+  lineLetters: number;
 }
 
 /** The model files: lines recognition (Whisper Large v3 Turbo with speaker detection) and voice split. There is one
@@ -581,6 +610,8 @@ export interface SpeechPort {
   model(): Promise<SpeechModelState>;
   /** Every language the model knows, in any order. */
   languages(): Promise<Language[]>;
+  /** The Advanced settings nobody changed. */
+  findDefaults(): Promise<FindRules>;
   /** Downloads the files that are missing. Rejects with "Stopped" after stop(). While one is running, joins it
    *  instead of starting another. */
   download(progress: (now: SpeechDownload) => void): Promise<void>;
@@ -808,6 +839,7 @@ export interface Platform {
   projects?: ProjectsPort;
   /** Sound in time with the editor's video (DUB-57). */
   sound?: SoundPort;
+  beep?: BeepPort;
   takes?: TakesPort;
   /** A player's takes in a party, kept over a reload (DUB-123). */
   takeShelf?: TakeShelf;

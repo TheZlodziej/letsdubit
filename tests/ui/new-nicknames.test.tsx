@@ -10,7 +10,8 @@ import { hostParty } from "./fakes/play";
 afterEach(cleanup);
 
 const OLA = { peer: 1, name: "Ola", device: "browser", connected: true, inLobby: true } as LobbyView["players"][number];
-const who = async (character: string) => within(await screen.findByRole("table", { name: "Progress" })).getByRole("row", { name: character }).querySelectorAll("[role=cell]")[2].textContent;
+// The table is there before the lines are: the row comes with them.
+const who = async (character: string) => (await within(await screen.findByRole("table", { name: "Progress" })).findByRole("row", { name: character })).querySelectorAll("[role=cell]")[2].textContent;
 
 describe("The host's Progress has the names of the lobby", () => {
   it("the host's new name, and a player's", async () => {

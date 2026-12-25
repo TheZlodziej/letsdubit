@@ -182,6 +182,8 @@ pub struct PlayerJson {
     recording: bool,
     /// The host cancelled the last game (DUB-62).
     cancelled: bool,
+    /// The host is in the lobby (DUB-138).
+    host_in_lobby: bool,
     /// The dubbed video on its way (DUB-14).
     result: Option<GotJson>,
     /// Saved already (DUB-89).
@@ -245,6 +247,7 @@ impl From<&PlayerView> for PlayerJson {
             unsent: v.unsent.iter().map(|l| l.to_string()).collect(),
             recording: v.recording,
             cancelled: v.cancelled,
+            host_in_lobby: v.host_in_lobby,
             result: v.result.map(|(got, of)| GotJson { got, of }),
             downloaded: v.downloaded,
             project: v.project.clone(),

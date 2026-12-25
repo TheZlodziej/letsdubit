@@ -1,5 +1,7 @@
 import { ColourSquare } from "../../components/Colour";
 import { Status, type StatusName } from "../../components/Status";
+import { message, type Message } from "../../components/StatusBar";
+import { andPeople } from "../../components/peopleList";
 
 // Everyone's progress while recording: the same table for the host and the players (DUB-12, DUB-38).
 export interface ProgressRow {
@@ -7,6 +9,8 @@ export interface ProgressRow {
   colour: string;
   /** "Ola", "Ola (you)" or "Original voice". */
   who: string;
+  /** Yours to record. */
+  mine: boolean;
   /** Keeps the original voice: nothing to record. */
   original: boolean;
   away: boolean;
@@ -19,6 +23,23 @@ const COLS = { gridTemplateColumns: "48px minmax(0, 1.1fr) minmax(0, 1fr) minmax
 /** Lines kept, and how many there are to record, in all. */
 export const progressTotal = (rows: ProgressRow[]): [number, number] =>
   rows.filter((r) => !r.original).reduce<[number, number]>((n, r) => [n[0] + r.kept, n[1] + r.of], [0, 0]);
+
+export const NO_CHARACTER = "You have no character in this game. You can play in the next one.";
+
+/** What comes next, for the status bar (DUB-138): that you have nothing to record, who still records once your lines are
+ *  done, and what ends it. `host`: who ends the recording, null when that's you. */
+export function whatNext(rows: ProgressRow[], host: string | null): (Message | null)[] {
+  if (!rows.length) return [];
+  const left = rows.filter((r) => !r.original && r.kept < r.of);
+  const mine = rows.some((r) => r.mine);
+  const waitingFor = andPeople([...new Set(left.map((r) => r.who))]);
+  return [
+    message("info", !mine && NO_CHARACTER),
+    !left.length ? message("ok", host ? `Everyone is done. Waiting for ${host} to end the recording.` : "Everyone is done. End recording to get the video.")
+      : left.some((r) => r.mine) ? null
+      : message("work", `${mine ? "You're done. " : ""}Waiting for ${waitingFor}.`),
+  ];
+}
 
 export function ProgressTable({ rows }: { rows: ProgressRow[] }) {
   return (

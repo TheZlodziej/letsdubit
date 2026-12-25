@@ -12,10 +12,11 @@ import { SavedTo, StatusBar, message } from "../../components/StatusBar";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { Voicing } from "../../components/useVoicing";
 import { PROJECT_FILE_EXTENSION, type ClipboardPort, type FindHints, type PickerPort, type Project, type ProjectsPort, type SpeechPort } from "../../ports";
-import { DETECT, FindOptions } from "../speech/FindOptions";
+import { DETECT } from "../speech/FindOptions";
 import { stepName } from "../speech/steps";
 import { dateTime, fileName, length, size } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
+import { RegenerateDialog } from "./RegenerateDialog";
 
 // The name keeps room for a few words when the window is narrow (DUB-18: names vanished).
 /** The Name column: flexible until it's resized, then that width, kept (Jakub, 17 Dec 15:11). */
@@ -81,7 +82,7 @@ function menuItems(p: Project, a: ProjectActions, stopping = false, making = fal
   return [
     ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p), disabled: making || recorded }] : []),
     { label: "Rename", icon: "rename", onSelect: () => a.rename(p), disabled: copying },
-    ...(ready ? [{ label: "Host party", icon: "users" as const, onSelect: () => a.host(p), disabled: !playable }] : []),
+    ...(ready ? [{ label: "Play", icon: "play-tab" as const, onSelect: () => a.host(p), disabled: !playable }] : []),
     ...(ready && a.regenerate ? [{ label: "Regenerate", icon: "retry" as const, disabled: making || recorded, items: [
       { label: "All", icon: "retry" as const, onSelect: () => a.regenerate!(p, "all") },
       { label: "Characters and lines", icon: "users" as const, onSelect: () => a.regenerate!(p, "lines") },
@@ -292,12 +293,8 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
         </ConfirmDialog>
       )}
       {replacing && (
-        <ConfirmDialog kind="warn" wide title={["Regenerate the lines of ", replacing.p.name, "?"]} yes={replacing.all ? "Regenerate all" : "Regenerate lines"} no="Cancel"
-          onYes={() => { const { p, all, find } = replacing; setReplacing(null); void run(() => projects!.regenerateLines!(p.id, all, find)); }} onNo={() => setReplacing(null)}
-          extra={<div className="dialog-f"><FindOptions speech={speech} value={replacing.find} onChange={(find) => setReplacing({ ...replacing, find })} /></div>}>
-          The characters and lines are found again from the video. The ones it has now, with your changes to them, are lost.
-          {replacing.all ? " The voices are made after that." : " The voices then need regenerating too."}
-        </ConfirmDialog>
+        <RegenerateDialog name={replacing.p.name} all={replacing.all} find={replacing.find} speech={speech} onClose={() => setReplacing(null)}
+          onRegenerate={(find) => { const { p, all } = replacing; setReplacing(null); void run(() => projects!.regenerateLines!(p.id, all, find)); }} />
       )}
       {removing && (
         <ConfirmDialog kind="delete" title={["Delete ", removing.name, "?"]} yes="Delete project" no="Cancel"

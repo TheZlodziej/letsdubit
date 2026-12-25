@@ -10,8 +10,6 @@ export interface Mic {
   choose: (id: string | null) => void;
   /** 0 to 1. */
   level: number;
-  /** It gives no sound at all (DUB-132). */
-  silent?: boolean;
   /** For Test mic and Hear myself. */
   port?: MicPort;
   /** Asks for the mic again (blocked or missing). */
@@ -24,7 +22,6 @@ export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
   const [devices, setDevices] = useState<MicDevice[]>([]);
   const [device, setDevice] = useState<string | null>(() => choice?.load() ?? null);
   const [level, setLevel] = useState(0);
-  const [silent, setSilent] = useState(false);
   const [asked, setAsked] = useState(0);
 
   useEffect(() => {
@@ -40,16 +37,7 @@ export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
       setState(s);
       await list();
     };
-    setSilent(false);
-    let quiet = false;
-    void port.open(device, (l, _, none = false) => {
-      if (!live) return;
-      setLevel(l);
-      setSilent(none);
-      // Some systems don't say that one was plugged in.
-      if (none && !quiet) void list();
-      quiet = none;
-    }, heard).then(heard);
+    void port.open(device, (l) => { if (live) setLevel(l); }, heard).then(heard);
     const off = port.onDevices(() => void list());
     return () => { live = false; off(); };
   }, [port, device, asked]);
@@ -61,7 +49,7 @@ export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
     setDevice(id);
   };
   const retry = () => { setState("asking"); setAsked((n) => n + 1); };
-  return { state, devices, device, choose, level, silent, port, retry };
+  return { state, devices, device, choose, level, port, retry };
 }
 
 /** Says whether Audio is among the sections or steps on screen, and that it isn't once they're left (DUB-105). */

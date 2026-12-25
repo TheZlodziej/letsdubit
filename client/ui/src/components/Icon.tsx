@@ -31,6 +31,11 @@ const paths = {
   desktop: (<><rect x={3} y={4} width={18} height={12} rx={2} /><path d="M8.5 20h7M12 16v4" /></>),
   browser: (<><rect x={3} y={4} width={18} height={16} rx={2} /><path d="M3 9h18" /><circle cx={6.3} cy={6.5} r={0.9} fill="currentColor" stroke="none" /><circle cx={9} cy={6.5} r={0.9} fill="currentColor" stroke="none" /></>),
   plus: <path d="M12 5v14M5 12h14" />,
+  /** The Advanced settings of finding lines: voices, time, line time and letters (Jakub, 25 Dec). */
+  voices: <path d="M3.5 10v4M7.75 7v10M12 3.5v17M16.25 7v10M20.5 10v4" />,
+  time: (<><circle cx={12} cy={13.5} r={7.5} /><path d="M12 13.5V9.5M9.5 2.5h5M18.2 7.3l1.3-1.3" /></>),
+  duration: <path d="M4 8h16M16.5 4.5L20 8l-3.5 3.5M20 16H4M7.5 12.5L4 16l3.5 3.5" />,
+  letters: <path d="M5 8V5h14v3M12 5v14M9 19h6" />,
   search: (<><circle cx={11} cy={11} r={6.5} /><path d="M20 20l-4.3-4.3" /></>),
   edit: (<><path d="M4 20l1-4.3L16.1 4.6a2 2 0 0 1 2.8 0l.5.5a2 2 0 0 1 0 2.8L8.3 19z" /><path d="M14 6.7l3.3 3.3" /></>),
   /** A text box with a cursor (Edit is the pencil). */

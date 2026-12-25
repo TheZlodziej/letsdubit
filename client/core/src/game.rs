@@ -71,7 +71,8 @@ pub enum GameMessage {
     /// Host to all players, after every change in the lobby or the cast.
     /// `project` is the picked project's name, "" before one is picked (DUB-36).
     /// `cancelled`: the host cancelled the last game; players go back to the lobby, not to Result (DUB-62).
-    LobbyState { host_name: String, project: String, players: Vec<Person>, roles: Vec<Role>, recording: bool, cancelled: bool },
+    /// `host_in_lobby`: false from a game's start until the host is back in the lobby (DUB-138).
+    LobbyState { host_name: String, project: String, players: Vec<Person>, roles: Vec<Role>, recording: bool, cancelled: bool, host_in_lobby: bool },
     /// Host to players, once recording ended: who played whom in that game. `roles` go on to the next one, for which
     /// characters are handed out anew, and no longer have who left (DUB-127).
     Played { roles: Vec<Role> },

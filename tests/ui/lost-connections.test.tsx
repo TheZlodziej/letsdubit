@@ -89,13 +89,13 @@ describe("Another project during a recording", () => {
     expect((screen.getByLabelText("Project") as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("isn't switched by Host party in Projects", async () => {
+  it("isn't switched by Play in Projects", async () => {
     await recording("online");
     fireEvent.click(link("Result"));
     await waitFor(() => expect(button("Export")).toBeTruthy());
     fireEvent.click(link("Projects"));
     fireEvent.click(await screen.findByRole("button", { name: "More for Moon Base" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Host party" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Play" }));
     await waitFor(() => expect(screen.getByLabelText("Project").textContent).toContain("Space Pirates"));
   });
 });

@@ -265,6 +265,12 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .dialog{width:min(400px,calc(100vw - 32px));max-height:calc(100vh - 108px);overflow:auto;padding:24px;background:var(--card);border:1px solid var(--strong);border-radius:12px;box-shadow:var(--shadow)}
 .dialog-wide{width:min(560px,calc(100vw - 32px))}
 .dialog-large{width:min(720px,calc(100vw - 32px))}
+/* A big form scrolls between its title and its buttons, so both stay and the line goes from edge to edge (Jakub, 25 Dec 18:53). */
+.dialog-large{display:flex;flex-direction:column;padding:0;overflow:hidden}
+.dialog-large>.dialog-top{flex-shrink:0;padding:24px 24px 12px}
+.dialog-large>.dialog-body{min-height:0;padding:0 24px 24px;overflow-y:auto}
+.dialog-large>.dialog-body>:is(.new,.dialog-f){margin-top:6px}
+.dialog-large>.dialog-actions{flex-shrink:0;margin:0;padding:16px 24px;border-top:1px solid var(--line)}
 .dialog-top{display:flex;align-items:center;gap:12px}
 .dialog-h{flex:1;min-width:0;display:flex;font-size:16px;line-height:24px;font-weight:600;white-space:pre}
 .dialog-p{overflow-wrap:anywhere;margin-top:12px;color:var(--text2);text-wrap:pretty}
@@ -309,7 +315,6 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .bell-dot{position:absolute;right:9px;top:9px;width:13px;height:13px;border:2px solid var(--bg);border-radius:50%;background:var(--accent);pointer-events:none}
 .notes{position:fixed;z-index:12;right:150px;top:48px;display:flex;flex-direction:column;width:min(420px,calc(100vw - 16px));max-height:calc(100vh - 72px);background:var(--card);border:1px solid var(--strong);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
 .notes:focus{outline:0}
-.notes[data-edge]{right:8px}
 .notes-top{display:flex;align-items:center;gap:4px;padding:12px 12px 12px 16px}
 .notes-top>h2{flex:1}
 .notes-filter{padding:0 12px 12px;border-bottom:1px solid var(--line)}
@@ -317,15 +322,20 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .notes-end{display:flex;justify-content:flex-end;padding:8px 12px;border-top:1px solid var(--line)}
 .note{display:flex;align-items:flex-start;gap:12px;padding:8px;border-radius:4px}
 .note[data-new]{background:color-mix(in srgb,var(--accent) 10%,transparent)}
-.note-icon{display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;border-radius:4px;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent)}
+.note-icon,.adv-icon{display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;border-radius:4px;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent)}
 .note-title{display:flex;align-items:center;gap:8px;font-weight:500}
 .note-new{width:8px;height:8px;border-radius:50%;background:var(--link);flex-shrink:0}
 .note-text{color:var(--text2);overflow-wrap:anywhere}
-.pops{position:fixed;z-index:12;right:var(--edge);bottom:84px;display:flex;flex-direction:column;gap:8px;width:min(340px,calc(100vw - 32px))}
-/* Not over Finish early in Record (DUB-134). */
-body:has(.rec-lines-f) .pops{bottom:137px}
+/* Just under the bell, where its list opens (Jakub, 25 Dec: "on top right (so they are near the notifications button)"). */
+.pops{position:fixed;z-index:12;right:150px;top:48px;display:flex;flex-direction:column;gap:8px;width:min(340px,calc(100vw - 32px))}
+/* No window buttons after the bell. */
+:is(.notes,.pops)[data-edge]{right:8px}
+/* The browser's bar is taller. */
+.app:has(.titlebar[data-web]) :is(.notes,.pops){top:60px}
 .pop{display:flex;align-items:center;gap:12px;min-height:58px;padding:4px 12px 4px 4px;background:var(--card);border:1px solid var(--strong);border-radius:12px;box-shadow:var(--shadow)}
 .pop .note-icon{width:48px;height:48px;border-radius:7px 4px 4px 7px}
+/* Next to a button a title rarely fits on one line: "Kai is back i…" (DUB-138). */
+.pop-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .pop .note-text{font-size:12px;line-height:16px}
 
 /* Play: three cards of one size. */
@@ -357,13 +367,49 @@ body:has(.rec-lines-f) .pops{bottom:137px}
 /* New project: the name over the video, then side by side once there is one. */
 .new{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:20px}
 .new-from{display:flex;align-items:center;justify-content:space-between;min-height:36px;margin-bottom:-4px}
+.new-from>.ilb{margin:0}
 .new-from>.seg{width:200px}
+/* No video yet: File and YouTube are in the corner of the box below (Jakub, 25 Dec). */
+.new:not([data-picked])>.new-from{position:relative;min-height:0;margin-bottom:-10px}
+.new:not([data-picked])>.new-from>.seg{position:absolute;z-index:1;right:12px;top:calc(100% + 18px)}
 .new-part{display:flex;flex-wrap:wrap;gap:0 12px}
 .new-part>.err{flex-basis:100%}
 .new-lines{display:flex;flex-direction:column;gap:16px}
 .find-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-/* Empty is a choice here, so it looks like the language's. */
-.find-options>div>.fld-mask>input::placeholder{color:var(--text)}
+.find{display:flex;flex-direction:column;gap:16px;min-width:0;margin:0;padding:0;border:0}
+/* Not finding lines: all of it is as grey as anything that's off, once. */
+.find:disabled{opacity:.45}
+.find:disabled :disabled{opacity:1}
+/* Advanced: a setting a row (DUB-142), after Jakub's picture, 25 Dec. */
+.adv{border:1px solid var(--line);border-radius:12px;scroll-margin:4px 0 24px;overflow:hidden}
+.adv-top{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 4px;background:color-mix(in srgb,var(--raised) 60%,var(--card))}
+.adv[data-open]>.adv-top{border-bottom:1px solid var(--line)}
+.adv-open{flex:1;display:flex;align-items:center;gap:10px;height:32px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--text);font:600 14px/20px var(--font-sans);text-align:left;cursor:pointer}
+.adv-open>svg{transform:rotate(-90deg)}
+.adv-open[aria-expanded="true"]>svg{transform:none}
+.adv-changed{font-weight:400;color:var(--muted)}
+.adv-rows{padding:0 16px}
+.adv-row{display:grid;grid-template-columns:40px minmax(0,1fr) 148px 128px 28px;align-items:center;gap:0 12px;padding:10px 0}
+.adv-row+.adv-row{border-top:1px solid var(--line)}
+.adv-icon{--c:var(--link)}
+.adv-what{min-width:0}
+.adv-name{display:flex;align-items:center;gap:2px;font-weight:500}
+.adv-name>label{white-space:nowrap}
+.adv-name>.fld-btn{height:24px}
+.adv-name>.fld-btn:not(:hover,:focus-visible){color:var(--muted)}
+/* The two ends' words stay at the slider's two ends (Jakub, 25 Dec: "split more/join more is joined together"). */
+.adv-slide{position:relative;display:grid}
+.adv-ends{display:flex;justify-content:space-between;white-space:nowrap}
+.adv-ends,.adv-about{display:flex;font-size:12px;line-height:16px;color:var(--muted)}
+.find:not(:disabled) .adv-row[data-off] :is(.adv-icon,.adv-slide,label,.adv-about){opacity:.45}
+.adv-row[data-off] input:disabled{opacity:1}
+.fld-num{background:var(--raised)}
+.fld-num:not(:has(>.fld-btn)){padding:0 8px}
+.fld-num:not(:has(>.fld-btn))>input{text-align:center}
+.fld-num>input::placeholder{color:var(--muted)}
+.tip{position:fixed;z-index:21;width:300px;max-width:calc(100vw - 8px);padding:10px 12px;background:var(--card);border:1px solid var(--strong);border-radius:8px;box-shadow:var(--shadow);font-size:13px;line-height:18px;color:var(--text);pointer-events:none}
+/* Characters' placeholder is grey, so empty reads as detecting (Jakub, 25 Dec 19:18), and the language matches it. */
+.find-options .sel[value=""]>.sel-name{color:var(--muted)}
 .new[data-picked]{grid-template-columns:264px minmax(0,1fr);grid-template-rows:auto auto auto 1fr;column-gap:24px}
 .new[data-picked]>*{grid-column:2}
 .new[data-picked]>.new-from{grid-area:1/1/auto/-1}

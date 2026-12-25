@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Field } from "../../components/Field";
 import { Select } from "../../components/Select";
 import { UseDefault } from "../../components/UseDefault";
+import { AdvancedFind } from "./AdvancedFind";
 import type { FindHints, Language, SpeechPort } from "../../ports";
 
 /** The most characters a project can have (CHARACTERS_MAX in client/core). */
@@ -13,7 +14,7 @@ export const DETECT: FindHints = { characters: null, language: null };
 const count = (typed: string) => Math.min(Number(typed.replace(/\D/g, "")), CHARACTERS_MAX) || null;
 
 /** How the lines are found: how many characters there are and the language they speak (DUB-135). */
-export function FindOptions({ speech, value, onChange }: { speech?: SpeechPort; value: FindHints; onChange: (value: FindHints) => void }) {
+export function FindOptions({ speech, off, value, onChange }: { /** The lines aren't found: all of it is grey. */ off?: boolean; speech?: SpeechPort; value: FindHints; onChange: (value: FindHints) => void }) {
   const [languages, setLanguages] = useState<Language[]>([]);
   useEffect(() => {
     let live = true;
@@ -23,6 +24,7 @@ export function FindOptions({ speech, value, onChange }: { speech?: SpeechPort; 
   const characters = (n: number | null) => onChange({ ...value, characters: n });
   const language = (code: string | null) => onChange({ ...value, language: code });
   return (
+    <fieldset className="find" disabled={off}>
     <div className="find-options">
       <div>
         <label className="ilb" htmlFor="find-chars">Characters</label>
@@ -38,5 +40,7 @@ export function FindOptions({ speech, value, onChange }: { speech?: SpeechPort; 
           actions={<UseDefault disabled={value.language === null} onClick={() => language(null)} />} />
       </div>
     </div>
+    <AdvancedFind off={off} speech={speech} counted={value.characters !== null} value={value.changes ?? {}} onChange={(changes) => onChange({ ...value, changes })} />
+    </fieldset>
   );
 }

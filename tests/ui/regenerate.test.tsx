@@ -16,8 +16,8 @@ const SCRIPT: Script = {
     { id: "b", character: "v", startMs: 8_000, endMs: 9_000, text: "Later." },
   ],
 };
-const ASK = { name: "Regenerate the voices?" };
-const ask = () => screen.queryByRole("alertdialog", ASK);
+const ASK = { name: "Regenerate the voices" };
+const ask = () => screen.queryByRole("dialog", ASK);
 const press = (name: string, box: HTMLElement = document.body) => fireEvent.click(within(box).getByRole("button", { name }));
 const status = () => document.querySelector(".footer-status")!.textContent ?? "";
 
@@ -36,7 +36,7 @@ async function editor(change: Partial<Project> = {}) {
   await waitFor(() => expect(within(screen.getByRole("listbox", { name: "Lines" })).queryAllByRole("option")).toHaveLength(2));
   await waitFor(() => expect(d.projects.voicesAsked).toBeGreaterThan(0));
   // It asks once it knows the models are here.
-  if (change.needsVoices) await screen.findByRole("alertdialog", ASK);
+  if (change.needsVoices) await screen.findByRole("dialog", ASK);
   return d;
 }
 const pickFirst = () => fireEvent.click(within(screen.getByRole("listbox", { name: "Lines" })).getAllByRole("option")[0]);
@@ -85,7 +85,7 @@ describe("Saving lines doesn't make the voices", () => {
     act(() => d.projects.voicesAt("p", 40, "takes"));
     expect(within(screen.getByRole("alertdialog", { name: "Making the voices" })).getByText("40%")).toBeTruthy();
     await act(async () => d.projects.making!.done());
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect([ask(), screen.queryByRole("alertdialog")]).toEqual([null, null]);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Regenerate voices" })).toBeNull());
   });
 
@@ -98,6 +98,14 @@ describe("Saving lines doesn't make the voices", () => {
     await waitFor(() => expect(status()).toContain("Saved"));
     expect(ask()).toBeNull();
     expect(screen.queryByRole("button", { name: "Regenerate voices" })).toBeNull();
+  });
+
+  // Jakub, 25 Dec 18:48: "just primary and regular box not warning... It should also not ask you to regenerate just state".
+  it("is a plain window with a title that states, and the usual main button", async () => {
+    await editor({ needsVoices: true });
+    expect(ask()!.querySelector(".dialog-top [data-icon]")!.getAttribute("data-icon")).toBe("regenerate");
+    expect(within(ask()!).getByRole("button", { name: "Regenerate voices" }).className).toBe("btn pri");
+    expect(document.activeElement).toBe(within(ask()!).getByRole("button", { name: "Not now" }));
   });
 
   it("the button waits for unsaved changes, as the voices are made from the saved lines", async () => {
@@ -140,7 +148,7 @@ describe("Only opening a project with voices out of date asks", () => {
     await waitFor(() => expect(status()).toContain("Voices out of date"));
     expect(status()).not.toContain("Not saved");
     toProjects();
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect([ask(), screen.queryByRole("alertdialog")]).toEqual([null, null]);
     expect(await row()).toBeTruthy();
   });
 
@@ -164,7 +172,7 @@ describe("Only opening a project with voices out of date asks", () => {
     moveLine();
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
     press("Leave without saving", screen.getByRole("alertdialog", { name: "Leave without saving?" }));
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect([ask(), screen.queryByRole("alertdialog")]).toEqual([null, null]);
     expect(await row()).toBeTruthy();
   });
 
@@ -187,7 +195,7 @@ describe("Only opening a project with voices out of date asks", () => {
     expect(ask()).toBeNull();
     expect(screen.queryByRole("button", { name: "Regenerate voices" })).toBeNull();
     await act(async () => d.projects.making!.done());
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect([ask(), screen.queryByRole("alertdialog")]).toEqual([null, null]));
     expect(ask()).toBeNull();
   });
 
@@ -201,11 +209,11 @@ describe("Only opening a project with voices out of date asks", () => {
 });
 
 describe("A project with voices out of date can't be used", () => {
-  it("it's marked in Projects, and Host party is off", async () => {
+  it("it's marked in Projects, and Play is off", async () => {
     start({ needsVoices: true });
     expect((await row()).querySelector('[data-status="voices"]')).not.toBeNull();
     const m = await menu();
-    expect((within(m).getByRole("menuitem", { name: "Host party" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(m).getByRole("menuitem", { name: "Play" }) as HTMLButtonElement).disabled).toBe(true);
     expect((within(m).getByRole("menuitem", { name: "Edit" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -232,7 +240,7 @@ describe("A project with voices out of date can't be used", () => {
 describe("A project being regenerated can't be edited or used", () => {
   const off = (m: HTMLElement, name: string) => (within(m).getByRole("menuitem", { name }) as HTMLButtonElement).disabled;
 
-  it("while its voices are made: Edit, Host party and Export project are off, and double-click doesn't open it", async () => {
+  it("while its voices are made: Edit, Play and Export project are off, and double-click doesn't open it", async () => {
     const d = start();
     await regenerate("Voices");
     const edit = within(await row()).getByRole("button", { name: "Edit Pilot" }) as HTMLButtonElement;
@@ -241,10 +249,10 @@ describe("A project being regenerated can't be edited or used", () => {
     fireEvent.doubleClick(await row());
     expect(screen.queryByRole("listbox", { name: "Lines" })).toBeNull();
     const m = await menu();
-    for (const name of ["Edit", "Rename", "Host party", "Regenerate", "Export project", "Delete"]) expect([name, off(m, name)]).toEqual([name, true]);
+    for (const name of ["Edit", "Rename", "Play", "Regenerate", "Export project", "Delete"]) expect([name, off(m, name)]).toEqual([name, true]);
     // The open menu follows: once they're made, all of it works.
     await act(async () => d.projects.making!.done());
-    for (const name of ["Edit", "Rename", "Host party", "Regenerate", "Export project", "Delete"]) expect([name, off(m, name)]).toEqual([name, false]);
+    for (const name of ["Edit", "Rename", "Play", "Regenerate", "Export project", "Delete"]) expect([name, off(m, name)]).toEqual([name, false]);
   });
 
   // Jakub, 24 Dec: "edit icon should go to the right side of that progress bar" (DUB-112).
@@ -257,13 +265,13 @@ describe("A project being regenerated can't be edited or used", () => {
     expect(cell(await row())).toEqual(["cell-busy", ...buttons]);
   });
 
-  it("Edit, Host party and Export project stay off at every step, until the voices are made", async () => {
+  it("Edit, Play and Export project stay off at every step, until the voices are made", async () => {
     const d = start();
     act(() => d.projects.voicesAt("p", 0, "split"));
     const m = await menu();
     for (const [percent, step] of [[0, "split"], [50, "split"], [89, "takes"], [100, "takes"]] as const) {
       act(() => d.projects.voicesAt("p", percent, step));
-      expect([percent, ...["Edit", "Host party", "Export project"].map((n) => off(m, n))]).toEqual([percent, true, true, true]);
+      expect([percent, ...["Edit", "Play", "Export project"].map((n) => off(m, n))]).toEqual([percent, true, true, true]);
     }
   });
 
@@ -279,7 +287,7 @@ describe("A project being regenerated can't be edited or used", () => {
   it("with its voices out of date it can be edited, but not hosted or exported", async () => {
     start({ needsVoices: true });
     const m = await menu();
-    expect(["Edit", "Host party", "Regenerate", "Export project"].map((n) => off(m, n))).toEqual([false, true, false, true]);
+    expect(["Edit", "Play", "Regenerate", "Export project"].map((n) => off(m, n))).toEqual([false, true, false, true]);
   });
 
   it("Regenerate's submenu doesn't open while it's off, and closes when it goes off", async () => {
@@ -298,7 +306,7 @@ describe("A project being regenerated can't be edited or used", () => {
     const d = start();
     const m = await menu();
     act(() => { d.projects.update("p", { state: "finding", step: "sound", percent: 0 }); });
-    for (const name of ["Edit", "Host party", "Regenerate", "Export project"]) expect(within(m).queryByRole("menuitem", { name })).toBeNull();
+    for (const name of ["Edit", "Play", "Regenerate", "Export project"]) expect(within(m).queryByRole("menuitem", { name })).toBeNull();
   });
 
   it("Back doesn't open the editor either while its lines are found again", async () => {
@@ -331,14 +339,14 @@ describe("Right-click, Regenerate", () => {
     expect(within(await row()).getByText("Voices out of date: regenerate them")).toBeTruthy();
   });
 
-  it.each([["All", "Regenerate all", true], ["Characters and lines", "Regenerate lines", false]] as const)("%s asks first, as your changes to the lines are lost", async (what, yes, voices) => {
+  it.each([["All", "Regenerate all", true], ["Characters and lines", "Regenerate lines", false]] as const)("%s opens its window first, and Cancel keeps the lines", async (what, yes, voices) => {
     const d = start();
     await regenerate(what);
-    const box = screen.getByRole("alertdialog", { name: "Regenerate the lines of Pilot?" });
+    const box = screen.getByRole("dialog", { name: "Regenerate the lines of Pilot" });
     press("Cancel", box);
     expect(d.projects.foundAgain).toEqual([]);
     await regenerate(what);
-    press(yes, screen.getByRole("alertdialog"));
+    press(yes, screen.getByRole("dialog"));
     await waitFor(() => expect(d.projects.foundAgain).toEqual([{ id: "p", voices, hints: { characters: null, language: null } }]));
     expect(within(await row()).getByText("Reading the sound…")).toBeTruthy();
     expect(within(await row()).getByRole("button", { name: "Stop Pilot" })).toBeTruthy();

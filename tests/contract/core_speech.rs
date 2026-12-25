@@ -4,7 +4,7 @@ use letsdubit_core::detect::{Turn, Word};
 use letsdubit_core::ports::{Clock, Downloader, Language, Media, Progress, ProjectStore, Random, Speakers, SpeechToText};
 use letsdubit_core::project::{Project, ProjectState};
 use letsdubit_core::script::{Line, Script};
-use letsdubit_core::speech::{download_model, find_again, find_and_save, missing, DetectError, Hints, Step, MODEL};
+use letsdubit_core::speech::{download_model, find_again, find_and_save, missing, Changes, DetectError, Hints, Step, MODEL};
 use std::cell::RefCell;
 use std::sync::Mutex;
 use std::io;
@@ -126,7 +126,7 @@ fn found_lines_get_a_second_more_on_each_side() {
     with_model(&models);
     let disk = Disk::new(&dir);
     let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
-    let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
+    let hints = Hints { characters: Some(2), language: Some("en".into()), ..Hints::default() };
     find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
     let s = disk.script.borrow().clone().unwrap();
     assert_eq!(s.lines.iter().map(|l| (l.text.as_str(), l.start_ms, l.end_ms)).collect::<Vec<_>>(), [("Hold on.", 0, 3000), ("No! *laughs*", 1200, 5200)]);
@@ -140,7 +140,7 @@ fn where_each_found_line_is_spoken_is_saved_before_the_second_is_added() {
     with_model(&models);
     let disk = Disk::new(&dir);
     let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
-    let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
+    let hints = Hints { characters: Some(2), language: Some("en".into()), ..Hints::default() };
     find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
     let s = disk.script.borrow().clone().unwrap();
     let saved = letsdubit_core::original::from_text(&std::fs::read_to_string(dir.join(letsdubit_core::original::SPEECH_FILE)).unwrap());
@@ -157,7 +157,7 @@ fn a_new_project_finds_its_characters_and_lines_saves_them_and_is_ready() {
     let disk = Disk::new(&dir);
     let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
     let mut steps = Vec::new();
-    let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
+    let hints = Hints { characters: Some(2), language: Some("en".into()), ..Hints::default() };
     let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |st, n| { steps.push((st, n)); true }).unwrap();
     assert_eq!((p.state, p.edited_ms), (ProjectState::Ready, 5));
     assert_eq!(*disk.states.borrow(), [ProjectState::Finding, ProjectState::Ready]);
@@ -192,8 +192,8 @@ fn it_needs_the_model_and_the_playback_copy_and_a_stop_leaves_the_project_unfini
     assert!(disk.script.borrow().is_none());
 }
 
-/// DUB-61, Jakub, 21 Dec: "I gave it ... even number of people in it and it recognized it bad". The voices are told
-/// apart into as many as there seem to be, then joined by their prints into as many as the host said.
+/// DUB-61, Jakub, 21 Dec: "I gave it ... even number of people in it and it recognized it bad". The sentences are
+/// joined by their voice prints into as many people as the host said.
 #[test]
 fn the_number_of_characters_the_host_gives_groups_the_voices_by_their_prints() {
     #[derive(Default)]
@@ -208,11 +208,7 @@ fn the_number_of_characters_the_host_gives_groups_the_voices_by_their_prints() {
         fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> {
             Ok([(0, 7), (1000, 0), (3000, 1), (5000, 2)].map(|(at, speaker)| Turn { start_ms: at, end_ms: at + 900, speaker }).into())
         }
-        // The third sounds more like the first than the second, but not enough to be joined without being told.
-        fn print(&self, _: &Path, spans: &[(u64, u64)]) -> io::Result<Vec<f32>> {
-            Ok(self.of(spans[0].0))
-        }
-        // A turn's print is slow to make, so it's made once however many steps go by it (DUB-77).
+        // A print is slow to make, so each sentence's is made once (DUB-77).
         fn prints(&self, _: &Path, turns: &[Turn]) -> io::Result<Vec<Option<Vec<f32>>>> {
             for t in turns {
                 assert!(!self.0.borrow().contains(&t.start_ms), "a second print of the turn at {}", t.start_ms);
@@ -280,7 +276,7 @@ fn a_video_without_sound_is_ready_with_no_lines_and_no_model_hears_it() {
     with_model(&models);
     let disk = Disk::new(&dir);
     let (whisper, voices) = (Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
-    let hints = Hints { characters: None, language: Some("en".into()), skip: false };
+    let hints = Hints { characters: None, language: Some("en".into()), ..Hints::default() };
     let p = find_and_save(&disk, &Silence, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
     assert_eq!(p.state, ProjectState::Ready);
     assert_eq!(disk.script.borrow().clone().unwrap(), Script::default());
@@ -397,4 +393,17 @@ fn lines_found_again_replace_the_old_ones_and_a_stop_keeps_them() {
     assert_eq!(done.find.unwrap().language.as_deref(), Some("pl"));
     // Never saved as Finding: the app closed halfway leaves it ready, with its old lines.
     assert_eq!(*disk.states.borrow(), [ProjectState::Ready]);
+
+    // DUB-142: the Advanced settings count, and are there the next time.
+    let changes = Changes { pause_ms: Some(50), ..Changes::default() };
+    let done = find_again(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, p(), &Hints { changes: changes.clone(), ..Hints::default() }, &mut |_, _| true).unwrap();
+    assert_eq!(done.find.unwrap().changes, changes);
+    assert_eq!(disk.script.borrow().as_ref().unwrap().lines.len(), 3, "the laugh 0.1 s after No! is on its own");
+}
+
+/// Jakub, 25 Dec: 120 letters is the default, and No limit stays a choice: it's kept as 0.
+#[test]
+fn no_limit_is_not_the_same_as_an_untouched_line_length() {
+    let most = |line_letters| Changes { line_letters, ..Changes::default() }.rules().line_letters;
+    assert_eq!((most(None), most(Some(0)), most(Some(80))), (Some(120), None, Some(80)));
 }

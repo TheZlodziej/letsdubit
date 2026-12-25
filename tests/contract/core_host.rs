@@ -173,7 +173,7 @@ fn every_change_in_people_is_sent_to_all_players() {
         sent_message(&codec, f),
         Some((
             Route::AllPlayers,
-            GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), roles: vec![], recording: false, cancelled: false, players: vec![person(1, "Ola", Device::Browser, true)] }
+            GameMessage::LobbyState { host_in_lobby: true, host_name: "Jakub".into(), project: String::new(), roles: vec![], recording: false, cancelled: false, players: vec![person(1, "Ola", Device::Browser, true)] }
         ))
     );
     assert_eq!(s.frame(RelayFrame::PeerAway { peer: 1 }).len(), 1);
@@ -195,6 +195,26 @@ fn a_player_out_of_the_lobby_shows_and_is_shared() {
     assert!(!players[0].in_lobby);
     // Garbage from a player changes nothing.
     assert_eq!(s.frame(RelayFrame::Deliver { from: 1, payload: vec![9, 9] }), vec![]);
+}
+
+/// DUB-138: players hear when the host leaves the lobby for a game and when they are back, once each.
+#[test]
+fn the_host_in_the_lobby_or_out_of_it_is_shared() {
+    let codec = TableCodec::default();
+    let mut s = HostSession::new("install-1".into(), "ws://x".into(), "Jakub".into(), codec.clone());
+    assert_eq!(s.set_in_lobby(false), vec![], "no party to tell");
+    s.set_in_lobby(true);
+    s.host();
+    s.connected();
+    s.frame(RelayFrame::LobbyCreated { code: CODE.into(), host_token: TOKEN.into() });
+    assert_eq!(s.set_in_lobby(true), vec![], "nothing new");
+    let told = |fx: Vec<Effect>| {
+        let [Effect::Send(f)] = &fx[..] else { panic!("{fx:?}") };
+        let Some((Route::AllPlayers, GameMessage::LobbyState { host_in_lobby, .. })) = sent_message(&codec, f) else { panic!() };
+        host_in_lobby
+    };
+    assert!(!told(s.set_in_lobby(false)));
+    assert!(told(s.set_in_lobby(true)));
 }
 
 /// Jakub, 20 Dec 04:31: "host could start another game before everyone pressed back to lobby" (DUB-49).

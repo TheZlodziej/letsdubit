@@ -60,7 +60,7 @@ describe("Projects tab (DUB-6)", () => {
     expect(within(r).getByText(dateTime(at))).toBeTruthy();
     expect(within(r).getByRole("button", { name: "Edit space-pirates-ep4" })).toBeTruthy();
     fireEvent.contextMenu(r);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Play" }));
     // Play opens with the project kept; the party starts from the Host card (DUB-36).
     expect(d.host.starts).toBe(0);
     fireEvent.click(card("Host a party").getByRole("button", { name: "Host party" }));
@@ -144,7 +144,7 @@ describe("Projects tab (DUB-6)", () => {
     expect(names).toEqual(["long episode", "short clip"]);
   });
 
-  it("Host party on a project opens the lobby with that project picked, not 'No projects yet'", async () => {
+  it("Play on a project opens the lobby with that project picked, not 'No projects yet'", async () => {
     const d = desktop();
     d.projects.rows = [
       { id: "a", name: "Space Pirates, episode 3", lengthMs: 600_000, editedMs: Date.now(), state: "ready", percent: null },
@@ -152,7 +152,7 @@ describe("Projects tab (DUB-6)", () => {
     ];
     render(<App platform={d.platform} />);
     fireEvent.contextMenu(await waitFor(() => row("Cooking show blooper")));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Play" }));
     fireEvent.click(card("Host a party").getByRole("button", { name: "Host party" }));
     // The host plays everyone until players join.
     act(() => d.host.emit({ status: "open", code: "TCT-552" }));
@@ -234,13 +234,13 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
     expect(d.projects.rows[0].name).toBe("Pilot");
   });
 
-  it("\"context menu for every project\": right-click and More list Edit, Rename, Host party, Reveal in File Explorer, a divider, then Delete", async () => {
+  it("\"context menu for every project\": right-click and More list Edit, Rename, Play, Reveal in File Explorer, a divider, then Delete", async () => {
     const d = await withRows(ready("a", "Space Pirates"), { ...ready("b", "Cut copy", 1000), state: "unfinished", lengthMs: null });
     fireEvent.contextMenu(row("Space Pirates"), { clientX: 300, clientY: 200 });
     const menu = screen.getByRole("menu", { name: "Space Pirates actions" });
-    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Edit", "Rename", "Host party", "Regenerate", "Export project", "Reveal in File Explorer", "Delete"]);
+    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Edit", "Rename", "Play", "Regenerate", "Export project", "Reveal in File Explorer", "Delete"]);
     // Jakub, 20 Dec 21:05: "Delete should always be last after splitter".
-    expect(order(menu)).toEqual(["Edit", "Rename", "Host party", "Regenerate", "Export project", "Reveal in File Explorer", "|", "Delete"]);
+    expect(order(menu)).toEqual(["Edit", "Rename", "Play", "Regenerate", "Export project", "Reveal in File Explorer", "|", "Delete"]);
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Reveal in File Explorer" }));
     await waitFor(() => expect(d.projects.revealed).toEqual(["a"]));
     expect(screen.queryByRole("menu")).toBeNull();
@@ -252,7 +252,7 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
     expect(screen.queryByRole("menu")).toBeNull();
 
     fireEvent.contextMenu(row("Space Pirates"), { clientX: 300, clientY: 200 });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Play" }));
     // Play opens with the project kept; the party starts from the Host card (DUB-36).
     expect(d.host.starts).toBe(0);
     fireEvent.click(card("Host a party").getByRole("button", { name: "Host party" }));
@@ -270,10 +270,32 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
     await waitFor(() => expect(d.projects.removed).toEqual(["a"]));
   });
 
-  it("\"I dont like the Host party button icon\": Host party shows people, not a microphone", async () => {
+  // Jakub, 25 Dec (DUB-141).
+  it("\"right click on a project instead of host a game it should say play\": right-click and More say Play, never Host party", async () => {
     await withRows(ready("a", "Space Pirates"));
+    const open = [
+      () => fireEvent.contextMenu(row("Space Pirates")),
+      () => fireEvent.click(within(row("Space Pirates")).getByRole("button", { name: "More for Space Pirates" })),
+    ];
+    for (const o of open) {
+      o();
+      const menu = within(screen.getByRole("menu"));
+      expect(menu.getAllByRole("menuitem", { name: "Play" })).toHaveLength(1);
+      expect(menu.queryByRole("menuitem", { name: /host/i })).toBeNull();
+      fireEvent.keyDown(window, { key: "Escape" });
+    }
+  });
+
+  // Was people instead of a microphone ("I dont like the Host party button icon"), until the item became Play (DUB-141).
+  it("\"the icon should also be the play icon (the gamepad)\": right-click and More show the sidebar's icon on Play (Jakub, 25 Dec)", async () => {
+    await withRows(ready("a", "Space Pirates"));
+    const icon = (e: HTMLElement) => e.querySelector("svg")?.getAttribute("data-icon");
+    expect(icon(screen.getByRole("link", { name: "Play" }))).toBe("play-tab");
     fireEvent.contextMenu(row("Space Pirates"));
-    expect(screen.getByRole("menuitem", { name: "Host party" }).querySelector("svg")?.getAttribute("data-icon")).toBe("users");
+    expect(icon(screen.getByRole("menuitem", { name: "Play" }))).toBe("play-tab");
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.click(within(row("Space Pirates")).getByRole("button", { name: "More for Space Pirates" }));
+    expect(icon(screen.getByRole("menuitem", { name: "Play" }))).toBe("play-tab");
   });
 
   it("\"New project immediately forces you to import file\": it opens a dialog that explains, and the picker waits for Select from files (was Choose video)", async () => {
@@ -306,7 +328,7 @@ describe("Projects feedback, round 2 (Jakub, 14 Dec)", () => {
     return d;
   }
 
-  it("\"Remove labels from the buttons\" and \"Remove host party button\": row buttons are icons with names, Host party only in the menu", async () => {
+  it("\"Remove labels from the buttons\" and \"Remove host party button\": row buttons are icons with names, Play only in the menu", async () => {
     await withRows(ready("a", "Space Pirates"), { ...ready("b", "Cut"), state: "unfinished", lengthMs: null });
     for (const name of ["Space Pirates", "Cut"]) {
       for (const b of within(row(name)).getAllByRole("button")) {
@@ -315,12 +337,12 @@ describe("Projects feedback, round 2 (Jakub, 14 Dec)", () => {
         expect(b.getAttribute("title")).toBeTruthy();
       }
     }
-    expect(within(row("Space Pirates")).queryByRole("button", { name: /Host party/ })).toBeNull();
+    expect(within(row("Space Pirates")).queryByRole("button", { name: /Host party|Play/ })).toBeNull();
     fireEvent.contextMenu(row("Space Pirates"));
-    expect(screen.getByRole("menuitem", { name: "Host party" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Play" })).toBeTruthy();
   });
 
-  it("\"Change host party icon on the left\": the sidebar's Play has its own icon, not Host party's (DUB-81: a game controller)", async () => {
+  it("\"Change host party icon on the left\": the sidebar's Play has its own icon, not people (DUB-81: a game controller)", async () => {
     await withRows(ready("a", "Space Pirates"));
     expect(screen.getByRole("link", { name: "Play" }).querySelector("svg")?.getAttribute("data-icon")).toBe("play-tab");
   });
@@ -514,7 +536,7 @@ describe("Lobby (tester, 15 Dec)", () => {
     // Dubbing alone needs somewhere to keep takes and a mic (DUB-11).
     render(<App platform={{ ...d.platform, takes: new FakeTakes(), mic: new FakeMic() }} />);
     fireEvent.contextMenu(await waitFor(() => row("Space Pirates, episode 3")));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Host party" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Play" }));
     fireEvent.click(card("Host a party").getByRole("button", { name: "Host party" }));
     // The host plays everyone until players join.
     act(() => d.host.emit({ status: "open", code: "TCT-552" }));

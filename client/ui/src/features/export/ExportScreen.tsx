@@ -179,6 +179,7 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
         saved !== null && !busy && message("ok", <SavedTo saved={saved} show={(p) => exporter.show(p)} />),
         sharing && done?.sent && !busy && message("ok", "Sent to the players"),
         offerProject && projectOffered && message("info", "Players can save the project"),
+        message("warn", none && "Include something first"),
         info && info.originalLines > 0 && message("warn", `${info.originalLines} ${info.originalLines === 1 ? "line uses" : "lines use"} the original voice`),
       ]}>
         {onLobby && <button type="button" className="btn" disabled={busy} onClick={() => (saved ? onLobby() : setLeaving(true))}><Icon name="back" />Back to lobby</button>}

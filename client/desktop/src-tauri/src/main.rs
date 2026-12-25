@@ -42,6 +42,7 @@ use letsdubit_protocol::Device;
 use letsdubit_relay_ws::WsConnector;
 use letsdubit_runtime::{channel, run, Handle};
 use letsdubit_core::original::{forget_voices, voices_made};
+use letsdubit_core::detect::Rules;
 use letsdubit_core::speech::{download_model, find_again, find_and_save, missing, model_bytes, ready, remove_model, segmentation_model, voice_model, whisper_model, DetectError, Hints, Step};
 use letsdubit_http_download::Http;
 use letsdubit_sherpa::Diarization;
@@ -357,6 +358,12 @@ fn host_end_recording(state: State<AppState>) {
 #[tauri::command]
 fn host_cancel_game(state: State<AppState>) {
     state.host.act(|s| s.cancel_game());
+}
+
+/// The host is in the lobby, or left it for a game (DUB-138).
+#[tauri::command]
+fn host_in_lobby(state: State<AppState>, here: bool) {
+    state.host.act(move |s| s.set_in_lobby(here));
 }
 
 /// The current game, when it is one of `project`.
@@ -873,7 +880,7 @@ async fn project_regenerate_voices(app: AppHandle, state: State<'_, AppState>, i
 /// Finds the project's characters and lines again, then makes its voices when `voices`. Answers once it started; the
 /// row shows the progress and the result, as `project` events.
 #[tauri::command]
-fn project_regenerate_lines(app: AppHandle, state: State<AppState>, id: String, voices: bool, characters: Option<u32>, language: Option<String>) -> Result<(), String> {
+fn project_regenerate_lines(app: AppHandle, state: State<AppState>, id: String, voices: bool, hints: dto::FindDto) -> Result<(), String> {
     let (store, models) = (state.store(), state.models());
     if !ready(&models) {
         return Err(NO_MODEL.into());
@@ -894,6 +901,8 @@ fn project_regenerate_lines(app: AppHandle, state: State<AppState>, id: String, 
         return Err("Wait until the project is ready".into());
     }
     let _ = app.emit("project", first);
+    // Asked to find them, also in a project made without.
+    let hints = Hints { skip: false, ..hints.into() };
     std::thread::spawn(move || {
         let go_on = || working.go_on(&id);
         let bar = Prep::again(voices);
@@ -905,7 +914,7 @@ fn project_regenerate_lines(app: AppHandle, state: State<AppState>, id: String, 
         };
         let stt = Whisper::new(whisper_model(&models));
         let speakers = Diarization::new(segmentation_model(&models), voice_model(&models));
-        let found = find_again(&store, &ffmpeg(), &stt, &speakers, &SystemClock, &mut OsRandom, &models, p.clone(), &Hints { characters, language, skip: false }, &mut |step, n| {
+        let found = find_again(&store, &ffmpeg(), &stt, &speakers, &SystemClock, &mut OsRandom, &models, p.clone(), &hints, &mut |step, n| {
             tell(step.into(), step_name(step), n);
             go_on()
         });
@@ -1219,16 +1228,16 @@ fn detect_message(e: DetectError) -> String {
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-fn project_create(app: AppHandle, state: State<AppState>, path: String, name: Option<String>, characters: Option<u32>, language: Option<String>, from_ms: Option<u64>, to_ms: Option<u64>, skip: Option<bool>) -> Result<ProjectDto, String> {
-    let skip = skip.unwrap_or(false);
-    if !skip && !ready(&state.models()) {
+fn project_create(app: AppHandle, state: State<AppState>, path: String, name: Option<String>, hints: dto::FindDto, from_ms: Option<u64>, to_ms: Option<u64>) -> Result<ProjectDto, String> {
+    let hints = Hints::from(hints);
+    if !hints.skip && !ready(&state.models()) {
         return Err("Download the speech model first".into());
     }
     let store = state.store();
     // The part to keep; the end is checked against the video once it's copied in.
     let part = (from_ms.is_some() || to_ms.is_some()).then(|| (from_ms.unwrap_or(0), to_ms.unwrap_or(u64::MAX)));
     let p = start_import_part(&store, &ffmpeg(), &SystemClock, &mut OsRandom, std::path::Path::new(&path), name.as_deref(), part).map_err(import_message)?;
-    Ok(import_in_background(app, &state, p, Hints { characters, language, skip }))
+    Ok(import_in_background(app, &state, p, hints))
 }
 
 #[derive(serde::Serialize)]
@@ -1267,9 +1276,9 @@ async fn link_look(state: State<'_, AppState>, text: String) -> Result<LinkDto, 
 /// `max_height` high (`None`: the best), then as `project_create`.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-fn project_create_link(app: AppHandle, state: State<AppState>, url: String, length_ms: u64, from_ms: Option<u64>, to_ms: Option<u64>, max_height: Option<u32>, name: String, characters: Option<u32>, language: Option<String>, skip: Option<bool>) -> Result<ProjectDto, String> {
-    let skip = skip.unwrap_or(false);
-    if !skip && !ready(&state.models()) {
+fn project_create_link(app: AppHandle, state: State<AppState>, url: String, length_ms: u64, from_ms: Option<u64>, to_ms: Option<u64>, max_height: Option<u32>, name: String, hints: dto::FindDto) -> Result<ProjectDto, String> {
+    let hints = Hints::from(hints);
+    if !hints.skip && !ready(&state.models()) {
         return Err("Download the speech model first".into());
     }
     let url = parse_link(&url).ok_or("Paste a link to a YouTube video")?;
@@ -1280,7 +1289,7 @@ fn project_create_link(app: AppHandle, state: State<AppState>, url: String, leng
     })?;
     let store = state.store();
     let p = start_link_import(&store, &ffmpeg(), &SystemClock, &mut OsRandom, Link { url, from_ms, to_ms, max_height }, &name).map_err(import_message)?;
-    Ok(import_in_background(app, &state, p, Hints { characters, language, skip }))
+    Ok(import_in_background(app, &state, p, hints))
 }
 
 /// Makes the playback copy again from `parts` of the whole video ([from, to] ms) and moves the
@@ -1516,6 +1525,12 @@ fn speech_languages(state: State<AppState>) -> Vec<LanguageDto> {
     Whisper::new(whisper_model(&state.models())).languages().into_iter().map(|l| LanguageDto { code: l.code, name: l.name }).collect()
 }
 
+/// The Advanced settings as they are when nobody changes them (DUB-142).
+#[tauri::command]
+fn find_defaults() -> dto::RulesDto {
+    Rules::default().into()
+}
+
 #[tauri::command]
 async fn speech_model_download(state: State<'_, AppState>, progress: Channel<ModelProgress>) -> Result<(), String> {
     let (dir, stop, running) = (state.models(), state.speech_stop.clone(), state.speech_downloading.clone());
@@ -1720,6 +1735,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             profile_load, profile_save, profile_new_id,
             host_start,
+            host_in_lobby,
             host_leave,
             host_view,
             local_server::server_status, local_server::server_start, local_server::server_stop,
@@ -1755,7 +1771,7 @@ fn main() {
             project_files::host_project_offer, project_files::player_project_save,
             project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
             projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_needs_voices, export::project_voicing, project_regenerate_voices, project_regenerate_lines, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
-            speech_model, speech_languages, speech_model_download, speech_model_remove, speech_stop, project_stop, move_stop,
+            speech_model, speech_languages, find_defaults, speech_model_download, speech_model_remove, speech_stop, project_stop, move_stop,
             game_start, game_end, takes_list, take_save, take_keep, take_move, take_later, take_normalize, take_use, take_path, take_waveform, host_end_recording, host_cancel_game
         ])
         .build(tauri::generate_context!())

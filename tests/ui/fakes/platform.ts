@@ -2,7 +2,7 @@
 import { afterEach } from "vitest";
 import type { Browser,
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, PreviousTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, Saved, DubbedVideo, VideosPort, OriginalVoice, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, PreviousTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, Saved, DubbedVideo, VideosPort, OriginalVoice, BeepPort, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -52,6 +52,9 @@ export class FakeHost implements HostPort {
   /** Games cancelled: the host left before the end (DUB-62). */
   cancels = 0;
   async cancelGame() { this.cancels++; this.emit({ recording: false }); }
+  /** What the players were told (DUB-138): in the lobby, or on Progress, Record or Result. */
+  inLobby: boolean[] = [];
+  setInLobby(here: boolean) { this.inLobby.push(here); }
   /** The project each cast came from (DUB-10). */
   castProjects: (string | undefined)[] = [];
   async setCast(c: CastCharacter[], project?: string) { this.casts.push(c); this.castProjects.push(project); this.emit({ cast: c.map((x) => ({ id: x.id, part: { kind: "original" } as CastPart, clips: { sent: 0, failed: 0, total: x.lines } })) }); }
@@ -334,6 +337,7 @@ export class FakeSpeech implements SpeechPort {
   /** Some of what Whisper knows, in its order. */
   known = [["en", "English"], ["de", "German"], ["es", "Spanish"], ["pl", "Polish"], ["pt", "Portuguese"], ["ht", "Haitian Creole"], ["yue", "Cantonese"]].map(([code, name]) => ({ code, name }));
   async languages() { return this.known; }
+  async findDefaults() { return { onePerson: 55, personMs: 2_000, pauseMs: 1_000, lineMs: 20_000, lineLetters: 120 }; }
   downloads = 0;
   stopped = 0;
   private run: { done: () => void; fail: (e: unknown) => void; progress: Set<(p: SpeechDownload) => void>; now: SpeechDownload; promise: Promise<void> } | null = null;
@@ -455,12 +459,21 @@ export class FakePlayer implements PlayerPort {
   }
 }
 
+/** The countdown's beeps (DUB-143): what was asked for, in order. */
+export class FakeBeep implements BeepPort {
+  calls: string[] = [];
+  ready() { this.calls.push("ready"); }
+  beep() { this.calls.push("beep"); }
+  stop() { this.calls.push("stop"); }
+  get beeps() { return this.calls.filter((c) => c === "beep").length; }
+}
+
 export class FakeMic implements MicPort {
   constructor(public state: MicState = "allowed", public list: MicDevice[] = [{ id: "usb", label: "USB headset microphone" }, { id: "built-in", label: "Built-in microphone" }]) {}
   browser?: Browser;
-  level: ((l: number, peak: number, silent?: boolean) => void) | null = null;
+  level: ((l: number, peak: number) => void) | null = null;
   opened: (string | null)[] = [];
-  async open(deviceId: string | null, onLevel: (l: number, peak: number, silent?: boolean) => void) {
+  async open(deviceId: string | null, onLevel: (l: number, peak: number) => void) {
     this.opened.push(deviceId);
     this.level = onLevel;
     return this.state;

@@ -110,6 +110,8 @@ pub struct HostSession<C: Codec> {
     game: u32,
     /// The host cancelled the last game (DUB-62).
     cancelled: bool,
+    /// On the lobby, not on Progress, Record or Result (DUB-138).
+    in_lobby: bool,
     /// Lines with a kept take.
     kept: BTreeSet<Id>,
     take_sink: Option<Box<dyn TakeSink + Send>>,
@@ -155,7 +157,7 @@ const WINDOW: u32 = 32;
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, game: 0, cancelled: false, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), finishing: BTreeSet::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), takers: BTreeMap::new(), played: Vec::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new() }
+        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, game: 0, cancelled: false, in_lobby: true, kept: BTreeSet::new(), take_sink: None, takes_in: BTreeMap::new(), finishing: BTreeSet::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), takers: BTreeMap::new(), played: Vec::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new() }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -271,6 +273,11 @@ impl<C: Codec> HostSession<C> {
         self.played.clear();
         fx.extend(self.share());
         fx
+    }
+
+    /// The host went back to the lobby, or left it for a game: the players are told (DUB-138).
+    pub fn set_in_lobby(&mut self, here: bool) -> Vec<Effect> {
+        if std::mem::replace(&mut self.in_lobby, here) == here { vec![] } else { self.share() }
     }
 
     /// The takes of the game until now don't count any more, also those still on their way (DUB-121).
@@ -820,7 +827,7 @@ impl<C: Codec> HostSession<C> {
 
     /// Tells every player who is in the lobby.
     fn broadcast(&self) -> Vec<Effect> {
-        let state = GameMessage::LobbyState { host_name: self.host_name.clone(), project: self.project.clone(), players: self.players.clone(), roles: self.roles(), recording: self.recording, cancelled: self.cancelled };
+        let state = GameMessage::LobbyState { host_name: self.host_name.clone(), project: self.project.clone(), players: self.players.clone(), roles: self.roles(), recording: self.recording, cancelled: self.cancelled, host_in_lobby: self.in_lobby };
         vec![self.tell(Route::AllPlayers, &state)]
     }
 
