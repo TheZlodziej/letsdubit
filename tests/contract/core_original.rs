@@ -724,17 +724,36 @@ fn where_the_lines_of_an_old_project_are_spoken_is_told_from_the_turns() {
     let turns = [turn(0, 1_000, 3_100), turn(1, 2_500, 5_000), turn(1, 7_900, 9_000)];
     let before = script();
     // The first begins with the video, where less than a second was added.
-    assert_eq!(guessed(&before, &turns), vec![(named("1"), 1_000, 3_100), (named("2"), 2_500, 5_000), (named("3"), 7_900, 9_000)]);
+    assert_eq!(guessed(&before, &turns), vec![(named("1"), 950, 3_150), (named("2"), 2_450, 5_050), (named("3"), 7_850, 9_050)]);
     // One the host cut to less than its room is as they made it, and one nobody is heard in has no span.
     let mut edited = script();
     (edited.lines[2].start_ms, edited.lines[2].end_ms) = (8_100, 9_200);
-    assert_eq!(spans(&guessed(&edited, &turns))[2], (8_100, 9_200));
-    assert_eq!(guessed(&edited, &turns[..1]), vec![(named("1"), 1_000, 3_100)]);
+    assert_eq!(letsdubit_core::original::span(&edited.lines[2], &guessed(&edited, &turns)), (8_100, 9_200));
+    assert_eq!(guessed(&edited, &turns[..1]), vec![(named("1"), 950, 3_150)]);
     // Two lines of one character that meet half way: each has the turns in it.
     let mut met = script();
     met.lines.remove(0);
     (met.lines[0].end_ms, met.lines[1].start_ms) = (6_000, 6_000);
-    assert_eq!(spans(&guessed(&met, &[turn(1, 2_500, 5_400), turn(1, 6_700, 9_000)])), [(2_500, 5_400), (6_700, 9_000)]);
+    assert_eq!(spans(&guessed(&met, &[turn(1, 2_500, 5_400), turn(1, 6_700, 9_000)])), [(2_450, 5_450), (6_650, 9_050)]);
+}
+
+/// Saul at 1:16, 25 Dec: the host's line of Clifford ends 0.4 s after the last word, not a second, and that word was in
+/// Saul's turn of voice. Saul's next line took it, so it was heard with Clifford dubbed.
+#[test]
+fn the_end_of_an_old_line_that_no_turn_of_its_character_reaches_is_still_theirs() {
+    let line = |id: &str, ch: &str, s: u64, e: u64| Line { id: named(id), character: Some(named(ch)), start_ms: s, end_ms: e, text: "x".into() };
+    // v talks to 4 s and from 7.3 s, b from 4 to 7.1 s; the end of b's words is in a turn of v.
+    let mut s = script();
+    s.lines = vec![line("1", "v", 500, 5_000), line("2", "b", 3_500, 7_500), line("3", "v", 6_200, 11_000)];
+    let turns = [turn(0, 1_500, 4_000), turn(1, 4_000, 5_500), turn(0, 6_000, 10_000)];
+    let got = spans(&guessed(&s, &turns));
+    assert_eq!(got[1].1, 7_500, "all of its end: its turn stops 1 s before the line without its room does");
+    assert_eq!(got[2].0, 6_200, "and that one from its start: its turn begins before it");
+    assert_eq!((got[0].0, got[2].1), (1_450, 10_050), "nobody else is near: as the turns are");
+    // The same at the start: b's first word is in the turn of v before it.
+    s.lines = vec![line("1", "v", 500, 5_000), line("2", "b", 3_500, 8_500)];
+    let got = spans(&guessed(&s, &[turn(0, 1_500, 4_800), turn(1, 5_000, 7_500)]));
+    assert_eq!((got[0].1, got[1].0), (4_850, 3_500));
 }
 
 /// Saul, 25 Dec: "None of that is true", said over the middle of someone's long line, was taken for theirs.
