@@ -137,5 +137,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-131 | Progress shows the nicknames of the lobby: the host's new one, and one a player is still typing when the recording starts | CI | fix/DUB-131-new-nicknames | [new-nicknames/](new-nicknames/) |
 | DUB-132 | A laptop's own microphone with headphones plugged in: the list of microphones follows what is plugged in, and a microphone that gives no sound says so | CI | fix/DUB-132-laptop-microphone | [laptop-microphone/](laptop-microphone/) |
 | DUB-134 | Finish early is under the lines in Record, always there alone and for a party's host, and asks first while lines are missing, the players' too | CI | feat/DUB-134-finish-early-below-lines | [finish-early-below-lines/](finish-early-below-lines/) |
+| DUB-137 | The bar under a screen redraws only when its messages stop or start fitting, not after every frame of Record | CI | fix/DUB-137-status-bar-updates | [status-bar-updates/](status-bar-updates/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
