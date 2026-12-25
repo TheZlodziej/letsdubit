@@ -142,5 +142,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-136 | Record: the button for everyone's sound is left of the Original slider and off at first; the slider's left is the least of the original voice and its right the most, in Export's Mix too | CI | fix/DUB-136-original-voice-slider | [original-voice-slider/](original-voice-slider/) |
 | DUB-137 | The bar under a screen redraws only when its messages stop or start fitting, not after every frame of Record | CI | fix/DUB-137-status-bar-updates | [status-bar-updates/](status-bar-updates/) |
 | DUB-138 | The lobby and Progress say what is going on: why a button is grey, who is still recording, when the host is back in the lobby and when the video is ready; Disconnect asks first | CI | fix/DUB-138-clearer-lobby | [clearer-lobby/](clearer-lobby/) |
+| DUB-144 | Notifications appear at the top right, just under the bell, on every screen, and never over the bell's open list | CI | fix/DUB-144-notifications-top-right | [notifications-top-right/](notifications-top-right/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
