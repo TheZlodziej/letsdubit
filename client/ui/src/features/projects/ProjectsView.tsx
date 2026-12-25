@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { AskVoices } from "../../components/AskVoices";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
@@ -13,6 +14,7 @@ import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { Voicing } from "../../components/useVoicing";
 import { PROJECT_FILE_EXTENSION, type ClipboardPort, type FindHints, type PickerPort, type Project, type ProjectsPort, type SpeechPort } from "../../ports";
 import { DETECT } from "../speech/FindOptions";
+import { useModelDownload } from "../speech/useModelDownload";
 import { stepName } from "../speech/steps";
 import { dateTime, fileName, length, size } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
@@ -105,11 +107,14 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
 }) {
   const [rows, setRows] = useState<Project[] | null>(null);
   const [status, setStatus, statusBad] = useNote();
+  /** Why there is no list: its folder is missing or can't be read. */
+  const [listError, setListError] = useState("");
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Project | null>(null);
   const [renaming, setRenaming] = useState<Project | null>(null);
   // Finding the lines again replaces them: asked first (DUB-102).
+  const [askVoices, setAskVoices] = useState<Project | null>(null);
   const [replacing, setReplacing] = useState<{ p: Project; all: boolean; find: FindHints } | null>(null);
   const [menu, setMenu] = useState<{ p: Project; x: number; y: number } | null>(null);
   // As it is now, not as it was when the menu opened.
@@ -137,8 +142,18 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     const stop = projects.subscribe((p) => { if (!live) return; heard.current.set(p.id, (heard.current.get(p.id) ?? 0) + 1); put(p); });
     // Rows heard of while the list was read are newer than the list (DUB-124).
     const newer = (now: Project[]) => now.filter((r) => heard.current.has(r.id));
-    projects.list().then((l) => live && setRows((now) => { const kept = newer(now ?? []); return [...kept, ...l.filter((r) => !kept.some((k) => k.id === r.id))]; }), (e) => live && setStatus(`Can't list projects: ${String(e)}`, PROBLEM_MS));
-    return () => { live = false; stop(); };
+    let missing = false;
+    const load = () => projects.list().then((l) => {
+      if (!live) return;
+      missing = false;
+      setListError("");
+      setRows((now) => { const kept = newer(now ?? []); return [...kept, ...l.filter((r) => !kept.some((k) => k.id === r.id))]; });
+    }, (e) => { if (live) { missing = true; setListError(String(e)); } });
+    void load();
+    // Its disk may be back (DUB-149).
+    const again = () => { if (missing) void load(); };
+    addEventListener("focus", again);
+    return () => { live = false; stop(); removeEventListener("focus", again); };
   }, [projects]);
 
   const put = (p: Project) => setRows((all) => (all ?? []).some((r) => r.id === p.id) ? all!.map((r) => (r.id === p.id ? p : r)) : [p, ...(all ?? [])]);
@@ -190,7 +205,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   useEffect(() => (canImport && projects?.onOpened ? projects.onOpened((paths) => void opened.current(paths)) : undefined), [projects, canImport]);
   // Or dropped on the list (DUB-83), unless something runs or a dialog is open: New project takes the drop itself.
   const [over, setOver] = useState(false);
-  const canDrop = canImport && !working && !adding && !renaming && !removing && !replacing && !asking.length;
+  const canDrop = canImport && !listError && !working && !adding && !renaming && !removing && !replacing && !askVoices && !asking.length;
   const dropped = useRef((_: string[]) => {});
   dropped.current = (paths) => {
     if (!canDrop || !paths.length) return;
@@ -219,6 +234,10 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     setRows((all) => all!.filter((r) => r.id !== p.id));
     setStatus(`Deleted ${p.name}`);
   });
+
+  // Started in New project, or on another screen (DUB-149).
+  const downloading = useModelDownload(speech, adding);
+  const models = downloading !== null && message("work", `Downloading the models, ${downloading}%`);
 
   // The voices are made in the background, also when that began in the editor: each row shows how far (Jakub, 21 Dec
   // 03:40: "Add loading state in the projects list").
@@ -252,8 +271,8 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
       {/* The buttons level with Search (Jakub, 22 Dec 20:18). */}
       <div className="under-head">
         <SearchField label="Search projects" value={query} onChange={setQuery} disabled={!rows?.length} />
-        {importFile && <button type="button" className="btn" disabled={!!working} onClick={importFile}><Icon name="import" />Import project</button>}
-        <button type="button" className="btn pri" disabled={!projects || !picker} onClick={() => setAdding(true)}><Icon name="plus" />New project</button>
+        {importFile && <button type="button" className="btn" disabled={!!working || !!listError} onClick={importFile}><Icon name="import" />Import project</button>}
+        <button type="button" className="btn pri" disabled={!projects || !picker || !!listError} onClick={() => setAdding(true)}><Icon name="plus" />New project</button>
       </div>
       <div className="list-drop">
       <div className="scroll">
@@ -262,22 +281,23 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
             <span style={{ position: "relative" }}>Name<NameResize value={nameWidth} onChange={setNameWidth} /></span>
             <span className="c-num">Characters</span><span className="c-num">Lines</span><span className="c-mid">Length</span><span className="c-num">Size</span><span className="c-mid">Edited</span><span />
           </div>
-          {rows !== null && rows.length === 0 && (
+          {listError && <Empty icon="folder" title="Can't list projects">{listError}</Empty>}
+          {!listError && rows !== null && rows.length === 0 && (
             <Empty icon="projects" title="No projects yet">A project is one video your party dubs together. Press New project to start one.</Empty>
           )}
         {shown.map((p) => (
           <Row key={p.id} p={p} a={actions} projects={projects} stopping={isStopping(p)} grid={grid} voicing={voicing[p.id] ?? null} recorded={p.id === recorded}
-            onMenu={(x, y) => setMenu({ p, x, y })} />
+            onVoices={actions.regenerate && (() => setAskVoices(p))} onMenu={(x, y) => setMenu({ p, x, y })} />
         ))}
         </div>
       </div>
       {over && canDrop && <div className="drop" data-over><Icon name="import" size={36} /><span className="b">Drop a project file here</span></div>}
       </div>
-      <StatusBar messages={working ? [message("work", working)]
-        : [saved !== null && message("ok", <SavedTo saved={saved} show={projects?.showFile && ((f) => projects.showFile!(f))} />), message(statusBad ? "err" : "ok", status)]} />
+      <StatusBar messages={working ? [message("work", working), models]
+        : [models, saved !== null && message("ok", <SavedTo saved={saved} show={projects?.showFile && ((f) => projects.showFile!(f))} />), message(statusBad ? "err" : "ok", status)]} />
       {menu && menuFor && <Menu label={`${menuFor.name} actions`} at={menu} items={menuItems(menuFor, actions, isStopping(menuFor), menuFor.state === "ready" && !!voicing[menuFor.id], menuFor.id === recorded)} onClose={() => setMenu(null)} />}
       {adding && picker && projects && (
-        <NewProjectDialog picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined}
+        <NewProjectDialog picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined} previewAt={projects.previewAt && ((p, ms) => projects.previewAt!(p, ms))}
           lookLink={projects ? (t) => projects.lookLink(t) : undefined} readClipboard={clipboard?.read ? () => clipboard.read!() : undefined}
           createFromLink={async (part, name, hints) => { setStatus(""); await answer(null, () => projects!.createFromLink(part, name, hints)); }} onClose={() => setAdding(false)}
           create={async (path, name, hints, part) => { setStatus(""); await answer(null, () => projects.create(path, name, hints, part)); }} />
@@ -292,6 +312,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
           Importing it again adds another copy. The one in Projects stays as it is.
         </ConfirmDialog>
       )}
+      {askVoices && <AskVoices onNo={() => setAskVoices(null)} onYes={() => { setAskVoices(null); void makeVoices(askVoices); }} />}
       {replacing && (
         <RegenerateDialog name={replacing.p.name} all={replacing.all} find={replacing.find} speech={speech} onClose={() => setReplacing(null)}
           onRegenerate={(find) => { const { p, all } = replacing; setReplacing(null); void run(() => projects!.regenerateLines!(p.id, all, find)); }} />
@@ -325,8 +346,8 @@ function Thumb({ p, projects }: { p: Project; projects?: ProjectsPort }) {
   );
 }
 
-function Row({ p, a, projects, onMenu, stopping = false, grid = COLS, voicing = null, recorded = false }: {
-  p: Project; a: ProjectActions; projects?: ProjectsPort; onMenu: (x: number, y: number) => void; stopping?: boolean; grid?: React.CSSProperties; voicing?: Voicing | null; recorded?: boolean;
+function Row({ p, a, projects, onMenu, onVoices, stopping = false, grid = COLS, voicing = null, recorded = false }: {
+  p: Project; a: ProjectActions; projects?: ProjectsPort; onMenu: (x: number, y: number) => void; /** Asks whether to make its voices again. */ onVoices?: () => void; stopping?: boolean; grid?: React.CSSProperties; voicing?: Voicing | null; recorded?: boolean;
 }) {
   const making = p.state === "ready" && voicing !== null;
   const work = stopping ? "Stopping…" : p.state === "downloading" ? "Downloading from YouTube…" : p.state === "copying" ? "Copying files…" : p.state === "finding" ? stepName(p.step)
@@ -345,7 +366,8 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS, voicing = 
         <Thumb p={p} projects={projects} />
         <span className="col">
           <span data-name className="b cut" title={p.name}>{p.name}</span>
-          {work ? <span className="lbl cut">{work}</span> : bad && <Status small {...bad} />}
+          {work ? <span className="lbl cut">{work}</span> : bad && (bad.is === "voices" && onVoices && !recorded
+            ? <button type="button" className="note-btn" onClick={onVoices}><Status small {...bad} /></button> : <Status small {...bad} />)}
         </span>
       </span>
       <span className="mono c-num" data-count="characters">{p.characters ?? ""}</span>
@@ -359,7 +381,7 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS, voicing = 
         {copying && (
           <span className="cell-busy">
             <span className="mono" data-percent>{percent}%</span>
-            <progress max={100} value={percent} aria-label={work ?? ""} />
+            <span className="bar-live"><progress max={100} value={percent} aria-label={work ?? ""} /></span>
           </span>
         )}
         {p.state === "ready" && (

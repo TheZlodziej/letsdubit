@@ -27,7 +27,7 @@ use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, no
 use letsdubit_core::profile::{check_relay, new_computer_id, save_profile, Profile, SaveError};
 use letsdubit_core::clip::ClipError;
 use letsdubit_core::prep::{Prep, Stage as PrepStage};
-use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, mend_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
+use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, mend_projects, preview_video, project_picture, project_waveform, NotAVideo, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
 use letsdubit_ffmpeg::Ffmpeg;
 use letsdubit_project_folder::{free_room, move_projects, ClipFolder, GameFolder, ProjectFolder, ResultFolder};
 use letsdubit_core::id::Id;
@@ -693,7 +693,7 @@ mod speech_tests {
         assert!(letsdubit_whisper::Whisper::new(&bad).words(&wav, None, &mut |_| true).is_err());
         let two = TwoVoices { both: wav, a: dir.join("a.wav"), b: dir.join("b.wav") };
         // ONNX Runtime starts, then refuses the file.
-        assert!(letsdubit_sherpa::Separation::new(&bad, &bad, None).speakers(&[two], &mut |_| {}).is_err());
+        assert!(letsdubit_sherpa::Separation::new(&bad, &bad, None).speakers(&[two], &mut |_| true).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -820,12 +820,18 @@ fn player_view(state: State<AppState>) -> PlayerJson {
 #[tauri::command]
 fn projects_list(state: State<AppState>) -> Result<Vec<ProjectDto>, String> {
     let store = state.store();
+    refuse_missing(store.root())?;
     if let Err(e) = mend_projects(&store, &ffmpeg()) {
         eprintln!("can't put back a damaged project: {e}");
     }
     let list = list_projects(&store, &state.working.ids()).map_err(|e| format!("Can't read the projects folder: {e}"))?;
     // One that is worked on can't be edited or played until it's done, whatever it is on disk.
     Ok(list.iter().map(|p| state.working.row(&p.id).unwrap_or_else(|| project_row(&store, p))).collect())
+}
+
+/// Its disk may be unplugged, which isn't the same as no projects (DUB-149).
+fn refuse_missing(root: &std::path::Path) -> Result<(), String> {
+    if root.is_dir() { Ok(()) } else { Err(format!("The projects folder can't be found: {}. Connect its disk, or pick another folder in Settings.", root.display())) }
 }
 
 /// A project's row when nothing works on it: its size and, once it's ready, how many characters and lines it has and
@@ -898,10 +904,24 @@ async fn video_preview(app: tauri::AppHandle, state: State<'_, AppState>, path: 
         }
         preview_video(&ffmpeg(), std::path::Path::new(&path), &out)
             .map(|(length_ms, pic)| PreviewDto { length_ms, picture: pic.then(|| out.display().to_string()) })
-            .ok_or_else(|| "Can't read this video".to_string())
+            .map_err(|e| match e {
+                NotAVideo::Unreadable => "Can't read this video".to_string(),
+                NotAVideo::OnlySound => "It has only sound, no picture".to_string(),
+            })
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The picture at `at_ms` of a video picked in New project (DUB-149). The next preview deletes it.
+#[tauri::command]
+async fn video_picture(state: State<'_, AppState>, path: String, at_ms: u64) -> Result<String, String> {
+    let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let out = state.data.join("previews").join(format!("{n}.jpg"));
+    tauri::async_runtime::spawn_blocking(move || ffmpeg().picture(std::path::Path::new(&path), at_ms, &out).map(|()| out.display().to_string()))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
 }
 
 /// How loud the video is, 50 bytes per second (made the first time).
@@ -1048,7 +1068,12 @@ fn project_regenerate_lines(app: AppHandle, state: State<AppState>, id: String, 
                         let _busy = export::voices_busy();
                         forget_voices(&store, &id);
                     }
-                    error = export::prepare_voices(&store, &models, &id, &mut |stage, n| tell(stage.into(), export::step_of(stage), n)).err().map(|e| format!("Can't make the voices: {e}"));
+                    let made = export::prepare_voices(&store, &models, &id, &mut |stage, n| {
+                        tell(stage.into(), export::step_of(stage), n);
+                        go_on()
+                    });
+                    // Stopped: its new lines stay, with their voices out of date.
+                    error = made.err().filter(|e| e.kind() != std::io::ErrorKind::Interrupted).map(|e| format!("Can't make the voices: {e}"));
                 }
                 (p, error)
             }
@@ -1331,13 +1356,14 @@ fn import_in_background(app: AppHandle, state: &AppState, p: Project, hints: Hin
                 match found {
                     Ok(p) => {
                         // The voices are split and saved in the project right away (Jakub, 20 Dec 17:36). Export
-                        // does it if this fails, or once the voice split files are downloaded.
+                        // does it if this fails or is stopped, or once the voice split files are downloaded.
                         if !hints.skip && go_on() {
                             let mut new = news();
                             let _ = export::prepare_voices(&store, &models, &p.id, &mut |stage, n| {
                                 if new((stage, n)) {
                                     show(&app, &working, ProjectDto::new(&finding, Some(bar.percent(stage.into(), n))).with_step(export::step_of(stage)));
                                 }
+                                go_on()
                             });
                         }
                         p
@@ -1401,6 +1427,19 @@ struct LinkDto {
     length_ms: u64,
     picture_url: Option<String>,
     heights: Vec<u32>,
+    frames: Option<FramesDto>,
+}
+
+/// The core's `Frames`.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FramesDto {
+    width: u32,
+    height: u32,
+    columns: u32,
+    rows: u32,
+    every_ms: u64,
+    sheets: Vec<String>,
 }
 
 /// The text on the clipboard, for New project's Paste button (the webview won't read it).
@@ -1419,7 +1458,8 @@ async fn link_look(state: State<'_, AppState>, text: String) -> Result<LinkDto, 
             std::io::ErrorKind::NotFound => YT_DLP_MISSING.to_string(),
             _ => format!("Can't open that video: {e}"),
         })?;
-        Ok(LinkDto { url, title: info.title, length_ms: info.length_ms, picture_url: info.picture, heights: info.heights })
+        let frames = info.frames.map(|f| FramesDto { width: f.width, height: f.height, columns: f.columns, rows: f.rows, every_ms: f.every_ms, sheets: f.sheets });
+        Ok(LinkDto { url, title: info.title, length_ms: info.length_ms, picture_url: info.picture, heights: info.heights, frames })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1710,8 +1750,8 @@ async fn speech_model_download(state: State<'_, AppState>, progress: Channel<Mod
         download_model(&Http, &dir, &|path, done| {
             let size = todo.iter().find(|f| f.path == path).map_or(1, |f| f.bytes);
             let mut got = got.lock().unwrap();
-            let before = got.insert(path.into(), done).unwrap_or(0);
-            if done == 0 || before * 100 / size != done * 100 / size {
+            let before = got.insert(path.into(), done);
+            if before.map(|b| b * 100 / size) != Some(done * 100 / size) {
                 let all = got.values().sum::<u64>() * 100 / total;
                 let _ = progress.send(ModelProgress { path: path.into(), percent: (done * 100 / size) as u8, all: all as u8 });
             }
@@ -1828,6 +1868,8 @@ fn main() {
         .setup(|app| {
             let data = data_folder(app.handle())?;
             let projects_root = saved_folder(&data, "projects-folder.txt").map_or_else(|| data.join("projects"), PathBuf::from);
+            // The app's own: only a folder the host picked can be missing.
+            let _ = std::fs::create_dir_all(data.join("projects"));
             let idle_host = HostSession::new(String::new(), String::new(), String::new(), JsonCodec);
             let (clip_jobs, clip_rx) = std::sync::mpsc::channel::<Vec<Wanted>>();
             let clip_jobs = Mutex::new(clip_jobs);
@@ -1935,7 +1977,7 @@ fn main() {
             player_view,
             project_files::host_project_offer, project_files::player_project_save,
             project_files::project_export, project_files::project_import, project_files::projects_opened, project_files::project_file_name,
-            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_needs_voices, export::project_voicing, project_regenerate_voices, project_regenerate_lines, project_picture_path, video_preview, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
+            projects_list, project_create, project_retry, project_remove, project_rename, project_reveal, project_video, project_script, project_script_save, project_needs_voices, export::project_voicing, project_regenerate_voices, project_regenerate_lines, project_picture_path, video_preview, video_picture, clipboard_text, project_recut, link_look, project_create_link, project_waveform_bytes, project_originals, project_without, projects_folder, projects_set_folder, projects_move_folder,
             speech_model, speech_languages, find_defaults, speech_model_download, speech_model_remove, speech_stop, project_stop, move_stop,
             game_start, game_end, takes_list, take_save, take_keep, take_move, take_later, take_normalize, take_use, take_path, take_waveform, host_end_recording, host_cancel_game
         ])
@@ -1982,6 +2024,16 @@ mod tests {
             assert_eq!(saved_folder(&data, "projects-folder.txt"), None);
         }
         let _ = std::fs::remove_dir_all(data.parent().unwrap());
+    }
+
+    /// Finding 138: a missing folder read "No projects yet".
+    #[test]
+    fn a_missing_projects_folder_is_not_an_empty_one() {
+        let dir = std::env::temp_dir().join(format!("letsdubit-missing-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(refuse_missing(&dir), Ok(()));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(refuse_missing(&dir).unwrap_err().starts_with("The projects folder can't be found: "));
     }
 
     /// DUB-145: with the folder changed, a finished game's project was gone and it couldn't be exported.

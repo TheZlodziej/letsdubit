@@ -119,7 +119,8 @@ interface FieldProps { picker?: PickerPort; clipboard?: ClipboardPort; note: Not
 function FolderField({ projects, ...field }: { projects: ProjectsPort } & FieldProps) {
   const store = useMemo<MovableFolder>(() => ({
     folder: () => projects.folder(), setFolder: (p) => projects.setFolder(p), moveFolder: (p, f, s) => projects.moveFolder(p, f, s),
-    count: async () => (await projects.list()).length,
+    // None can be moved from a folder that's missing (DUB-149), but another one can be picked.
+    count: () => projects.list().then((l) => l.length, () => 0),
   }), [projects]);
   return <MovableFolderField store={store} words={PROJECTS} {...field} />;
 }

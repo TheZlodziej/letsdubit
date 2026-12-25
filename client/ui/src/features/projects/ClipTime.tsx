@@ -1,7 +1,8 @@
 /**
  * A time you can't type wrong: only digits go in, filled from the right like a
- * timer (1, 13, 1:30, 13:05, 1:30:50), and on leaving it the time is kept
- * between `min` and `max`. Empty means `empty` (the start or the end).
+ * timer (1, 13, 1:30, 13:05, 1:30:50), and on leaving it a time past `max` is
+ * `max`. Empty means `empty` (the start or the end). `onLook` hears the time in
+ * it while the field is used.
  */
 import { useLayoutEffect, useState } from "react";
 
@@ -28,23 +29,25 @@ function msDigits(ms: number): string {
   return text.replace(/^0+/, "");
 }
 
-export function ClipTime({ id, value, onChange, min, max, empty, label }: {
+export function ClipTime({ id, value, onChange, onLook, max, empty, bad }: {
   id: string; value: number | null; onChange: (ms: number | null) => void;
-  min: number; max: number; empty: number; label?: string;
+  onLook: (ms: number) => void; max: number; empty: number; /** What's wrong with it. */ bad?: string;
 }) {
   const [digits, setDigits] = useState(value === null ? "" : msDigits(value));
   // Before the field can be typed in: a late effect once wiped what was typed (clip-cut and youtube-import tests, under load).
   useLayoutEffect(() => { setDigits(value === null ? "" : msDigits(value)); }, [value]);
+  const timeOf = (typed: string) => (typed ? Math.min(max, timerMs(typed)) : empty);
   const settle = () => {
     if (!digits) return onChange(null);
-    const ms = Math.min(max, Math.max(min, timerMs(digits)));
+    const ms = timeOf(digits);
     setDigits(msDigits(ms));
     onChange(ms === empty ? null : ms);
   };
   return (
-    <input id={id} aria-label={label} className="fld mono" inputMode="numeric" autoComplete="off"
+    <input id={id} aria-invalid={!!bad || undefined} aria-describedby={bad ? `${id}-e` : undefined} className="fld mono" inputMode="numeric" autoComplete="off"
       placeholder={timerText(msDigits(empty)) || "0:00"} value={timerText(digits)}
-      onChange={(e) => setDigits(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 6))}
+      onFocus={() => onLook(timeOf(digits))}
+      onChange={(e) => { const typed = e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 6); setDigits(typed); onLook(timeOf(typed)); }}
       onBlur={settle} onKeyDown={(e) => { if (e.key === "Enter") settle(); }} />
   );
 }

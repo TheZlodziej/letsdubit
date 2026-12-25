@@ -141,6 +141,7 @@ const projects: ProjectsPort = {
     const p = await invoke<{ lengthMs: number; picture: string | null }>("video_preview", { path });
     return { lengthMs: p.lengthMs, pictureUrl: p.picture && convertFileSrc(p.picture) };
   },
+  previewAt: async (path, ms) => convertFileSrc(await invoke<string>("video_picture", { path, atMs: Math.round(ms) })),
   pictureUrl: async (id) => convertFileSrc(await invoke<string>("project_picture_path", { id })),
   waveform: async (id) => new Uint8Array(await invoke<ArrayBuffer>("project_waveform_bytes", { id })),
   originals: async (id) => {

@@ -2,7 +2,7 @@
 import { afterEach } from "vitest";
 import type { Browser,
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, PreviousTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, Saved, DubbedVideo, VideosPort, OriginalVoice, BeepPort, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkFrames, LinkPart, Part, LineTake, PreviousTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, Saved, DubbedVideo, VideosPort, OriginalVoice, BeepPort, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -135,14 +135,18 @@ export class FakeProjects implements ProjectsPort {
   failCreate: string | null = null;
   where = "C:\\Users\\jakub\\AppData\\Roaming\\Let's dub it!\\projects";
   listeners: ((p: Project) => void)[] = [];
-  async list() { return [...this.rows]; }
+  /** Why the list can't be read. */
+  failList: string | null = null;
+  async list() { if (this.failList) throw this.failList; return [...this.rows]; }
+  /** A linked video's small pictures. */
+  frames: LinkFrames | null = null;
   /** Links looked up; "vimeo" isn't a YouTube link, "private" can't be opened. */
   looked: string[] = [];
   async lookLink(text: string) {
     this.looked.push(text);
     if (!/youtu/.test(text)) throw "Paste a link to a YouTube video";
     if (/private/.test(text)) throw "Can't open that video: Video unavailable";
-    return { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Space Pirates trailer", lengthMs: 212_000, pictureUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg", heights: [2160, 1080, 720, 480, 360] };
+    return { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Space Pirates trailer", lengthMs: 212_000, pictureUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg", heights: [2160, 1080, 720, 480, 360], frames: this.frames };
   }
   /** Links made into projects, in order. */
   linked: { part: LinkPart; name: string; hints?: FindHints }[] = [];
@@ -230,8 +234,12 @@ export class FakeProjects implements ProjectsPort {
   async preview(path: string) {
     this.previewed.push(path);
     if (/unreadable\./.test(path)) throw "Can't read this video";
-    return { lengthMs: 1_325_000, pictureUrl: `asset://localhost/preview.jpg` };
+    return { lengthMs: this.previewMs, pictureUrl: `asset://localhost/preview.jpg` };
   }
+  /** How long previewed videos are, and the times pictures of them were asked for. */
+  previewMs = 1_325_000;
+  picturesAt: number[] = [];
+  async previewAt(_: string, ms: number) { this.picturesAt.push(ms); return `asset://localhost/at-${ms}.jpg`; }
   async pictureUrl(id: string) { return `asset://localhost/${id}/picture.jpg`; }
   /** Each line's original take (DUB-57); `originalsAsked` counts the calls. */
   voices: Record<string, OriginalVoice[]> = {};

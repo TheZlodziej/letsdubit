@@ -126,6 +126,10 @@ progress::-moz-progress-bar{border-radius:3px;background:var(--bar)}
 progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--bar) 35% 65%,transparent 65%) var(--raised);background-size:300% 100%;animation:busy 1.6s linear infinite}
 @keyframes busy{from{background-position:100% 0}to{background-position:0 0}}
 @media (prefers-reduced-motion:reduce){progress:indeterminate{animation:none;background-position:50% 0}}
+/* A light runs along a bar whose percentage can stand still for minutes (DUB-149). */
+.bar-live{position:relative;flex:1;min-width:0;border-radius:3px;overflow:hidden}
+.bar-live::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 40%,color-mix(in srgb,var(--text) 45%,transparent) 50%,transparent 60%);background-size:300% 100%;animation:busy 1.6s linear infinite}
+@media (prefers-reduced-motion:reduce){.bar-live::after{display:none}}
 .bar-row{display:flex;align-items:center;gap:12px}
 .bar-row>.mono{width:36px;font-size:12px;text-align:right;flex-shrink:0}
 .meter{display:flex;gap:2px;width:100%;height:8px}
@@ -135,6 +139,9 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 /* Statuses: an icon and a word in one colour, or the icon alone. */
 .status{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
 .status[data-small]{gap:6px;font-size:12px;line-height:16px}
+/* A status that can be pressed. */
+.note-btn{align-self:flex-start;max-width:100%;padding:0;border:0;border-radius:4px;background:none;font:inherit;cursor:pointer}
+.note-btn:hover .cut{text-decoration:underline;text-underline-offset:2px}
 
 /* Window: sidebar, then the top bar over the open screen. */
 .sidebar{display:flex;flex-direction:column;gap:4px;width:216px;flex-shrink:0;padding:0 12px 12px;background:var(--side);border-right:1px solid var(--line);overflow:hidden auto}
@@ -431,11 +438,14 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .list-drop>.drop{position:absolute;inset:0 var(--edge) var(--edge);height:auto}
 .list-drop:has(>.drop)>.scroll{visibility:hidden}
 .yt-box{border:1px solid var(--line)}
+.yt-box>.err{margin:-6px 0 0}
 .drop[data-over]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--field))}
 .picked{display:flex;flex-direction:column;gap:12px;min-width:0}
 .picked-pic{position:relative;display:grid;place-items:center;aspect-ratio:16/9;border-radius:4px;background:var(--raised);color:var(--link);overflow:hidden}
 .picked[data-over] .picked-pic{outline:2px solid var(--accent);outline-offset:2px}
 .picked-pic img{width:100%;height:100%;object-fit:cover;display:block}
+.picked-frame{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);overflow:hidden}
+.picked-frame img{position:absolute;max-width:none;object-fit:fill}
 .picked-len{position:absolute;right:6px;bottom:6px;padding:2px 6px;border-radius:4px;font-size:12px;line-height:16px;color:#FFFFFF;background:rgba(0,0,0,.75)}
 
 /* A video and its bar: Library, Export, Result, the editor and Record. */

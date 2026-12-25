@@ -5,7 +5,7 @@ Ten findings from the test rounds, agreed with Jakub on 25 Dec. On the YouTube l
 | Finding | Before | Now |
 | --- | --- | --- |
 | 135 | A connection that dies during the model download was waited for forever, and Stop did nothing | It gives up after 30 s without a byte and says so. Stop works at once |
-| 84 | Stop was only looked at when the percentage changed, and never while the voices were split and saved | Looked at ten times a second in every step. What a model is working on at that moment is waited for, a few seconds |
+| 84 | Stop was only looked at when the percentage changed, and never while the voices were split and saved | Asked for in every step, also while the percentage stands still. What a model is working on at that moment is waited for, a few seconds |
 | 75 | The bar stood still while the lines were found | A light runs along the bar of a project that's worked on |
 | 76 | New project showed a bar and a number, Projects nothing | Both say "Downloading the models, 62%": New project over its bar, Projects in its status bar |
 | 80 | The error for a YouTube link was at the bottom of the window | It's under the field. While typing, only a text that can't become a YouTube link shows it; the video is looked up on Enter or Paste, as before |

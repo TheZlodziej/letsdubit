@@ -4,7 +4,7 @@
 use crate::clip::{first_ms, joined};
 use crate::fir::{band_pass, Fir};
 use crate::id::Id;
-use crate::ports::{Media, ProjectStore, Separator, Speakers, TwoVoices};
+use crate::ports::{Media, Progress, ProjectStore, Separator, Speakers, TwoVoices};
 use crate::script::{Line, Script};
 use crate::detect::{Turn, LINE_PAD_MS};
 use crate::wav::{encode_mono16, mixed_down, read_mono16, read_pcm16, write_pcm16};
@@ -391,8 +391,13 @@ pub fn is_split(store: &impl ProjectStore, id: &str) -> bool {
     [VOICES_FILE, BACKGROUND_FILE, VOICES16_FILE].iter().all(|f| store.cache_path(id, f).is_file())
 }
 
+/// `Interrupted` once `progress` says to stop.
+fn go_on(yes: bool) -> io::Result<()> {
+    if yes { Ok(()) } else { Err(io::ErrorKind::Interrupted.into()) }
+}
+
 /// The voices and the background of the project's sound, made once: `VOICES_FILE`, `BACKGROUND_FILE`, `VOICES16_FILE`.
-pub fn split(store: &impl ProjectStore, media: &impl Media, separator: &impl Separator, id: &str, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+pub fn split(store: &impl ProjectStore, media: &impl Media, separator: &impl Separator, id: &str, progress: Progress) -> io::Result<()> {
     if is_split(store, id) {
         progress(100);
         return Ok(());
@@ -403,7 +408,7 @@ pub fn split(store: &impl ProjectStore, media: &impl Media, separator: &impl Sep
     let (sound, voices, background) = (path("sound.wav"), path(VOICES_FILE), path(BACKGROUND_FILE));
     // Under other names until all three are whole, so a stopped split starts again.
     let part = |p: &Path| p.with_extension("part.wav");
-    progress(0);
+    go_on(progress(0))?;
     media.sound(&store.proxy_path(id), &sound)?;
     // Silence, as of a video without sound, has nothing to split (DUB-124).
     let made = if crate::wav::is_silent(&sound) {
@@ -619,7 +624,7 @@ pub fn prepare(
     id: &str,
     script: &Script,
     speech: &Speech,
-    progress: &mut dyn FnMut(Stage, u8),
+    progress: &mut dyn FnMut(Stage, u8) -> bool,
 ) -> io::Result<()> {
     split(store, media, separator, id, &mut |n| progress(Stage::Split, n))?;
     if !takes_made(store, id, script, speech) {
@@ -648,7 +653,7 @@ pub fn make_takes(
     id: &str,
     script: &Script,
     speech: &Speech,
-    progress: &mut dyn FnMut(u8),
+    progress: Progress,
 ) -> io::Result<()> {
     let dir = store.cache_path(id, TAKES_DIR);
     std::fs::create_dir_all(&dir)?;
@@ -725,7 +730,7 @@ pub fn make_takes(
     let mut unsure = String::new();
     let mut used = vec![dir.join(UNSURE_FILE), dir.join(INDEX_FILE)];
     for (n, &(i, j, from, to)) in overlaps.iter().enumerate() {
-        progress(split_share as u8 + (n * (100 - split_share as usize) / overlaps.len()) as u8);
+        go_on(progress(split_share as u8 + (n * (100 - split_share as usize) / overlaps.len()) as u8))?;
         let (first, second) = (want[i].3, want[j].3);
         let mut parts = (Part::Half, Part::Half);
         let mut split: Option<[Vec<f32>; 2]> = None;

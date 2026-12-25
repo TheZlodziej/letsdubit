@@ -76,12 +76,7 @@ export function SpeechModel({ speech, onReady, list, explain, onError }: { speec
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [landed]);
 
-  const progress = (
-    <>
-      <span className="mono lbl" data-percent>{run?.percent}%</span>
-      <progress max={100} value={run?.percent ?? 0} aria-label="Downloading the models" />
-    </>
-  );
+  const bar = <progress max={100} value={run?.percent ?? 0} aria-label="Downloading the models" />;
   const stop = <button type="button" className="tp" aria-label="Stop the download" title="Stop" onClick={() => speech.stop()}><Icon name="stop" /></button>;
 
   return (
@@ -103,7 +98,7 @@ export function SpeechModel({ speech, onReady, list, explain, onError }: { speec
             })}
             <div className="model tight" data-model="models" data-busy={run ? true : undefined}>
               <span className={run ? "b" : "b grow"}>{run ? "Downloading models" : state.ready ? "All models are ready" : state.left < state.bytes ? "Some models are missing" : "No models yet"}</span>
-              {run && progress}
+              {run && <><span className="mono lbl" data-percent>{run.percent}%</span>{bar}</>}
               <span className="count">{mb(state.ready || run ? state.bytes : state.left)}</span>
               {run ? stop
                 : state.ready
@@ -122,7 +117,7 @@ export function SpeechModel({ speech, onReady, list, explain, onError }: { speec
             <button type="button" className="btn pri" aria-label="Download models" onClick={() => void download()}><Icon name="download" />Download</button>
           </span>
         </>
-      ) : <span className="row">{progress}{stop}</span>}
+      ) : <span className="row"><span className="lbl">Downloading the models, <span data-percent>{run.percent}%</span></span>{bar}{stop}</span>}
       {error && !onError && <span role="alert" className="err" style={{ margin: 0 }}>{error}</span>}
       {removing && state && (
         <ConfirmDialog kind="delete" title="Remove the models?" yes="Remove models" no="Cancel"

@@ -53,8 +53,10 @@ describe("New project from a YouTube link (DUB-16)", () => {
     await within(dialog).findByText("Space Pirates trailer");
     typeTime(within(dialog).getByLabelText("From"), "100");
     typeTime(within(dialog).getByLabelText("To"), "30");
-    // Too early: it moves to 1 s after From instead of being an error.
-    expect((within(dialog).getByLabelText("To") as HTMLInputElement).value).toBe("1:01");
+    // Too early: it stays and is marked (DUB-149; it once became 1 s after From).
+    expect((within(dialog).getByLabelText("To") as HTMLInputElement).value).toBe("0:30");
+    expect(within(dialog).getByRole("alert").textContent).toBe("To must be at least 1 second after From");
+    expect(createButton(dialog).disabled).toBe(true);
     typeTime(within(dialog).getByLabelText("To"), "130");
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Trailer, middle" } });
     await create(dialog);

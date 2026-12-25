@@ -27,7 +27,8 @@ impl Watch {
 }
 
 /// Runs `work` on its own thread and passes its percent to `progress` about
-/// ten times a second. When `progress` returns false, `work` sees
+/// ten times a second, also while it's the same: Stop is asked with it (DUB-149).
+/// When `progress` returns false, `work` sees
 /// [`Watch::stopped`] and this returns `Interrupted` at once, without waiting
 /// for work that can't stop halfway.
 pub fn watched<T: Send + 'static>(work: impl FnOnce(Watch) -> io::Result<T> + Send + 'static, progress: Progress) -> io::Result<T> {
@@ -37,10 +38,8 @@ pub fn watched<T: Send + 'static>(work: impl FnOnce(Watch) -> io::Result<T> + Se
     std::thread::spawn(move || {
         let _ = tx.send(work(w));
     });
-    let mut new = news();
     loop {
-        let n = watch.percent.load(Ordering::Relaxed);
-        if new(n) && !progress(n) {
+        if !progress(watch.percent.load(Ordering::Relaxed)) {
             watch.stop.store(true, Ordering::Relaxed);
             return Err(io::ErrorKind::Interrupted.into());
         }
@@ -84,6 +83,26 @@ mod tests {
         );
         assert_eq!(got.unwrap(), 7);
         assert_eq!(seen.last(), Some(&50));
+    }
+
+    /// Finding 84: Stop was seen only once the percentage changed, which can take a minute.
+    #[test]
+    fn a_stop_is_seen_while_the_percentage_stands_still() {
+        let start = std::time::Instant::now();
+        let mut asked = 0;
+        let got = watched(
+            |w| {
+                w.set(10);
+                std::thread::sleep(Duration::from_secs(5));
+                Ok(())
+            },
+            &mut |_| {
+                asked += 1;
+                asked < 4
+            },
+        );
+        assert_eq!(got.unwrap_err().kind(), io::ErrorKind::Interrupted);
+        assert!(start.elapsed() < Duration::from_secs(3), "{:?}", start.elapsed());
     }
 
     #[test]

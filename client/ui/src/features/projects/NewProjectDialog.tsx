@@ -5,11 +5,18 @@ import { Icon } from "../../components/Icon";
 import { VIDEO_EXTENSIONS, type FindHints, type LinkPart, type LinkPreview, type Part, type PickerPort, type SpeechPort, type VideoPreview } from "../../ports";
 import { fileName, fitName, length } from "./format";
 import { ClipTime } from "./ClipTime";
+import { linkProblem } from "./link";
+import { PartPicture } from "./PartPicture";
 import { SpeechModel } from "../speech/SpeechModel";
 import { DETECT, FindOptions } from "../speech/FindOptions";
 import { Select } from "../../components/Select";
 
 const isVideo = (path: string) => VIDEO_EXTENSIONS.includes(fileName(path).split(".").pop()?.toLowerCase() ?? "");
+
+/** To shows the last picture kept: the one at To is the first left out, and the video's end has none. */
+const BEFORE_MS = 100;
+
+const TOO_SHORT = "This video is too short. Use one that lasts at least 1 second.";
 
 /**
  * New project: a name (optional: empty takes the video's name), the video
@@ -20,14 +27,17 @@ const isVideo = (path: string) => VIDEO_EXTENSIONS.includes(fileName(path).split
 export function partOf(from: number | null, to: number | null, lengthMs: number): { fromMs: number | null; toMs: number | null } | string {
   const f = from ?? 0;
   const t = to ?? lengthMs;
+  if (lengthMs < 1000) return TOO_SHORT;
   if (f >= lengthMs) return "From is past the end of the video";
   if (t > lengthMs) return "To is past the end of the video";
   if (t < f + 1000) return "To must be at least 1 second after From";
   return { fromMs: f > 0 ? f : null, toMs: t < lengthMs ? t : null };
 }
 
-export function NewProjectDialog({ picker, speech, preview, lookLink, readClipboard, createFromLink, create, onClose }: {
+export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink, readClipboard, createFromLink, create, onClose }: {
   picker: PickerPort; speech?: SpeechPort; preview?: (path: string) => Promise<VideoPreview>;
+  /** A picture of the video at a time (ms). */
+  previewAt?: (path: string, ms: number) => Promise<string>;
   lookLink?: (text: string) => Promise<LinkPreview>;
   readClipboard?: () => Promise<string>;
   createFromLink?: (part: LinkPart, name: string, hints: FindHints) => Promise<void>; create: (path: string, name: string | undefined, hints: FindHints, part?: Part) => Promise<void>; onClose: () => void;
@@ -47,6 +57,8 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
   const [looking, setLooking] = useState(false);
   const [from, setFrom] = useState<number | null>(null);
   const [to, setTo] = useState<number | null>(null);
+  /** The time in the field being used, or the last one: the picture shows it (DUB-149). */
+  const [seen, setSeen] = useState<number | null>(null);
   // The quality of a link's download: at most this high (as before, 1080p unless picked).
   const [quality, setQuality] = useState<number | null>(null);
   // From and To work the same for a link and a picked file.
@@ -79,6 +91,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
       setLook(p);
       setFrom(null);
       setTo(null);
+      setSeen(null);
     } catch (e) {
       if (asked.current === path) setError(`${fileName(path)}: ${String(e)}. Pick another video.`);
     } finally {
@@ -111,7 +124,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
     setLooking(true);
     try {
       const l = await lookLink(text);
-      setLinked(l); setFrom(null); setTo(null);
+      setLinked(l); setFrom(null); setTo(null); setSeen(null);
       const hs = l.heights ?? [];
       setQuality(hs.find((h) => h <= 1080) ?? hs[0] ?? null);
     } catch (err) { setError(String(err)); } finally { setLooking(false); }
@@ -158,7 +171,12 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
   };
   const ready = source === "link" ? !!linked && typeof part === "object" : !!video && !checking && typeof part !== "string";
 
-  const picked = source === "link" ? linked && { picture: linked.pictureUrl, ms: linked.lengthMs, title: linked.title, hint: linked.url } : video && look && { picture: look.pictureUrl, ms: look.lengthMs, title: fileName(video), hint: video };
+  const picked = source === "link" ? linked && { picture: linked.pictureUrl, ms: linked.lengthMs, frames: linked.frames, title: linked.title, hint: linked.url } : video && look && { picture: look.pictureUrl, ms: look.lengthMs, frames: null, title: fileName(video), hint: video };
+  // Only a link that can't become one is said while it's typed: nothing is looked up before Enter (Jakub, 25 Dec 21:55).
+  const linkError = error || (looking ? "" : linkProblem(linkText));
+  const tooShort = part === TOO_SHORT;
+  const badFrom = from !== null && from >= (partLength ?? 0);
+  const partError = typeof part === "string" ? part : "";
   const pickButton = (text: string) => <button type="button" className="btn" disabled={picking || checking} onClick={() => void pick()}><Icon name="folder" />{text}</button>;
 
   return (
@@ -184,7 +202,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
           {picked ? (
             <div className="picked" data-over={(source === "file" && over) || undefined} role="group" aria-labelledby="new-v">
               <span className="picked-pic">
-                {picked.picture ? <img src={picked.picture} alt="" /> : <Icon name="video" size={36} />}
+                {picked.picture ? <PartPicture key={picked.hint} usual={picked.picture} ms={seen} frames={picked.frames} pictureAt={source === "file" && previewAt && video ? (ms) => previewAt(video, ms) : undefined} /> : <Icon name="video" size={36} />}
                 <span className="picked-len mono">{length(picked.ms)}</span>
               </span>
               <span data-video className="lbl cut" title={picked.hint}>{picked.title}</span>
@@ -196,11 +214,12 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
             <div className="drop yt-box" role="group" aria-labelledby="new-v" aria-busy={looking || undefined}>
               <Icon name="youtube" size={36} />
               <span className="b">{looking ? "Looking it up…" : "Paste a YouTube link"}</span>
-              <Field lead="link" aria-label="YouTube link" placeholder="youtube.com/watch?v=…" value={linkText} disabled={looking}
+              <Field lead="link" aria-label="YouTube link" placeholder="youtube.com/watch?v=…" value={linkText} disabled={looking} aria-invalid={!!linkError || undefined} aria-describedby={linkError ? "new-link-e" : undefined}
                 onChange={(e) => { setLinkText(e.target.value); setError(""); }} onClear={() => setLinkText("")}
                 onPaste={(e) => { const t = e.clipboardData.getData("text"); if (t) { e.preventDefault(); setLinkText(t); void lookUp(t); } }}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void lookUp(); } }}
                 actions={readClipboard && <FieldButton icon="paste" label="Paste" text="Paste" disabled={looking} onClick={() => void pasteButton()} />} />
+              {linkError && <span role="alert" id="new-link-e" className="err">{linkError}</span>}
             </div>
           ) : (
             <div className="drop" data-over={over || undefined} role="group" aria-labelledby="new-v">
@@ -211,21 +230,21 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
               {pickButton(video ? "Replace" : "Select from files")}
             </div>
           )}
-          {partLength && (
+          {partLength && (tooShort ? <div className="new-part"><span role="alert" className="err">{TOO_SHORT}</span></div> : (
             <div className="new-part">
               <div className="grow">
                 <label className="ilb" htmlFor="new-from">From</label>
-                <ClipTime id="new-from" value={from} onChange={setFrom} empty={0}
-                  min={0} max={Math.max(0, (to ?? partLength) - 1000)} />
+                <ClipTime id="new-from" value={from} onChange={setFrom} empty={0} onLook={setSeen}
+                  max={partLength - 1000} bad={badFrom ? partError : ""} />
               </div>
               <div className="grow">
                 <label className="ilb" htmlFor="new-to">To</label>
-                <ClipTime id="new-to" value={to} onChange={setTo} empty={partLength}
-                  min={Math.min(partLength, (from ?? 0) + 1000)} max={partLength} />
+                <ClipTime id="new-to" value={to} onChange={setTo} empty={partLength} onLook={(ms) => setSeen(Math.max(0, ms - BEFORE_MS))}
+                  max={partLength} bad={badFrom ? "" : partError} />
               </div>
-              {typeof part === "string" && (from !== null || to !== null) && <span role="alert" className="err">{part}</span>}
+              {partError && <span role="alert" id={badFrom ? "new-from-e" : "new-to-e"} className="err">{partError}</span>}
             </div>
-          )}
+          ))}
           {source === "link" && linked && (linked.heights?.length ?? 0) > 0 && (
             <div className="new-quality">
               <label className="ilb" htmlFor="new-quality">Quality</label>
@@ -242,7 +261,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
             {auto && speech && model === false && <SpeechModel speech={speech} onReady={() => setModel(true)} />}
           </div>
         </div>
-        {error && <span role="alert" className="err">{error}</span>}
+        {error && (source === "file" || linked) && <span role="alert" className="err">{error}</span>}
       </>}
       actions={<>
         <button type="button" className="btn" onClick={onClose}>Cancel</button>

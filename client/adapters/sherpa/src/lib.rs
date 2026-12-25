@@ -14,8 +14,9 @@ use letsdubit_core::work::watched;
 use sherpa_onnx::{OfflineSpeakerDiarization, OfflineSpeakerDiarizationConfig, SpeakerEmbeddingExtractor, SpeakerEmbeddingExtractorConfig};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::OnceLock;
+use std::time::Duration;
 
 pub struct Diarization {
     segmentation: PathBuf,
@@ -109,16 +110,17 @@ impl Speakers for Diarization {
     }
 
     // The sound is read once, and a few threads with a model each share the turns.
-    fn prints(&self, wav: &Path, turns: &[Turn]) -> io::Result<Vec<Option<Vec<f32>>>> {
+    fn prints(&self, wav: &Path, turns: &[Turn], progress: Progress) -> io::Result<Vec<Option<Vec<f32>>>> {
         let sound = read_mono16(wav)?;
         let at_once = std::thread::available_parallelism().map_or(1, |n| n.get() / 2).clamp(1, 4).min(turns.len().max(1));
-        let next = AtomicUsize::new(0);
+        let (next, stop) = (AtomicUsize::new(0), AtomicBool::new(false));
         let mut made = vec![None; turns.len()];
         let parts: io::Result<Vec<Vec<_>>> = std::thread::scope(|s| {
             let work = || -> io::Result<Vec<(usize, Option<Vec<f32>>)>> {
                 let extractor = self.extractor()?;
                 let mut out = Vec::new();
-                while let i = next.fetch_add(1, Ordering::Relaxed)
+                while !stop.load(Ordering::Relaxed)
+                    && let i = next.fetch_add(1, Ordering::Relaxed)
                     && let Some(t) = turns.get(i)
                 {
                     out.push((i, print_of(&extractor, &sound, &[(t.start_ms, t.end_ms)]).ok()));
@@ -126,9 +128,20 @@ impl Speakers for Diarization {
                 Ok(out)
             };
             let running: Vec<_> = (0..at_once).map(|_| s.spawn(work)).collect();
+            while running.iter().any(|t| !t.is_finished()) {
+                if !progress((next.load(Ordering::Relaxed).min(turns.len()) * 100 / turns.len().max(1)) as u8) {
+                    stop.store(true, Ordering::Relaxed);
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
             running.into_iter().map(|t| t.join().unwrap_or_else(|_| Err(io::Error::other("can't make a voice print")))).collect()
         });
-        for (i, p) in parts?.into_iter().flatten() {
+        let parts = parts?;
+        if stop.into_inner() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        for (i, p) in parts.into_iter().flatten() {
             made[i] = p;
         }
         Ok(made)
@@ -168,7 +181,7 @@ mod tests {
         let mix: Vec<f32> = a.iter().zip(&b).map(|(x, y)| x + y).collect();
         let (both, first, second) = (out.join("both.wav"), out.join("first.wav"), out.join("second.wav"));
         std::fs::write(&both, encode_mono16(&mix, 16_000)).unwrap();
-        separation.speakers(&[TwoVoices { both, a: first.clone(), b: second.clone() }], &mut |_| {}).unwrap();
+        separation.speakers(&[TwoVoices { both, a: first.clone(), b: second.clone() }], &mut |_| true).unwrap();
         let (one, two) = (read_mono16(&first).unwrap().0, read_mono16(&second).unwrap().0);
         assert_eq!((one.len(), two.len()), (mix.len(), mix.len()));
         let (is_a, is_b) = if alike(&one, &a) > alike(&two, &a) { (&one, &two) } else { (&two, &one) };
@@ -189,7 +202,10 @@ mod tests {
         let (sound, voices, background) = (out.join("sound.wav"), out.join("voices.wav"), out.join("background.wav"));
         std::fs::write(&sound, encode_pcm16(&[&film, &film], music_rate)).unwrap();
         let mut seen = Vec::new();
-        separation.voices(&sound, &voices, &background, &mut |n| seen.push(n)).unwrap();
+        separation.voices(&sound, &voices, &background, &mut |n| {
+            seen.push(n);
+            true
+        }).unwrap();
         assert_eq!(seen.last(), Some(&100));
         let (v, v_rate) = pcm16(&std::fs::read(&voices).unwrap()).unwrap();
         let (g, _) = pcm16(&std::fs::read(&background).unwrap()).unwrap();

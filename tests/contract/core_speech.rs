@@ -192,6 +192,30 @@ fn it_needs_the_model_and_the_playback_copy_and_a_stop_leaves_the_project_unfini
     assert!(disk.script.borrow().is_none());
 }
 
+/// Finding 84: making the voice prints takes a while, and nothing asked for a Stop meanwhile.
+#[test]
+fn a_stop_while_the_voices_are_told_apart_ends_it() {
+    struct Slow;
+    impl Speakers for Slow {
+        fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> { Ok(vec![Turn { start_ms: 900, end_ms: 2100, speaker: 0 }]) }
+        fn prints(&self, _: &Path, turns: &[Turn], progress: Progress) -> io::Result<Vec<Option<Vec<f32>>>> {
+            for n in 0..100 {
+                if !progress(n) {
+                    return Err(io::ErrorKind::Interrupted.into());
+                }
+            }
+            panic!("not stopped at any of {} prints", turns.len());
+        }
+    }
+    let dir = temp("stop-prints");
+    let models = dir.join("models");
+    with_model(&models);
+    let disk = Disk::new(&dir);
+    let r = find_and_save(&disk, &Ffmpeg::default(), &Whisper(RefCell::new(None)), &Slow, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &Hints::default(), &mut |st, n| !(st == Step::Group && n >= 3));
+    assert!(matches!(r, Err(DetectError::Stopped)), "{r:?}");
+    assert!(disk.script.borrow().is_none());
+}
+
 /// DUB-61, Jakub, 21 Dec: "I gave it ... even number of people in it and it recognized it bad". The sentences are
 /// joined by their voice prints into as many people as the host said.
 #[test]
@@ -209,7 +233,7 @@ fn the_number_of_characters_the_host_gives_groups_the_voices_by_their_prints() {
             Ok([(0, 7), (1000, 0), (3000, 1), (5000, 2)].map(|(at, speaker)| Turn { start_ms: at, end_ms: at + 900, speaker }).into())
         }
         // A print is slow to make, so each sentence's is made once (DUB-77).
-        fn prints(&self, _: &Path, turns: &[Turn]) -> io::Result<Vec<Option<Vec<f32>>>> {
+        fn prints(&self, _: &Path, turns: &[Turn], _: Progress) -> io::Result<Vec<Option<Vec<f32>>>> {
             for t in turns {
                 assert!(!self.0.borrow().contains(&t.start_ms), "a second print of the turn at {}", t.start_ms);
                 self.0.borrow_mut().push(t.start_ms);

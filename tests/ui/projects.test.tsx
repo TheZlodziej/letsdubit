@@ -462,7 +462,7 @@ describe("Projects feedback, round 4 (Jakub, 14 Dec)", () => {
     const r = row("space-pirates-ep4");
     expect(r.querySelector(".thumb-box[data-loading] .thumb-spin")).toBeTruthy();
     expect(within(r).getByText("Copying files…")).toBeTruthy();
-    const bar = r.querySelector("progress")!.parentElement!;
+    const bar = r.querySelector("progress")!.closest(".cell-busy")!;
     expect(bar.firstElementChild?.textContent).toBe("30%");
     act(() => void d.projects.update("p1", { state: "ready", percent: null, lengthMs: 1_325_000 }));
     expect(row("space-pirates-ep4").querySelector(".thumb-spin")).toBeNull();
@@ -491,7 +491,7 @@ describe("Projects feedback, round 4 (Jakub, 14 Dec)", () => {
     fireEvent.click(await within(dialog).findByRole("button", { name: "Download models" }));
     act(() => d.speech.step(28));
     const bar = within(dialog).getByRole("progressbar").parentElement!;
-    expect(bar.firstElementChild?.textContent).toBe("28%");
+    expect(bar.firstElementChild?.textContent).toBe("Downloading the models, 28%");
     const stop = within(dialog).getByRole("button", { name: "Stop the download" });
     expect(stop.textContent).toBe("");
     expect(stop.querySelector("svg")).toBeTruthy();

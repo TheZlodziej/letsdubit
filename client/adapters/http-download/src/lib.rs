@@ -4,36 +4,17 @@
 use letsdubit_core::ports::Downloader;
 use std::io::{self, Read, Write};
 use std::path::Path;
-use std::time::Duration;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 pub struct Http;
 
+/// A connection with nothing to say for this long is dead.
+const SILENCE: Duration = Duration::from_secs(30);
+
 impl Downloader for Http {
     fn fetch(&self, url: &str, out: &Path, progress: &mut dyn FnMut(u64, u64) -> bool) -> io::Result<()> {
-        let r = ureq::get(url).call().map_err(|e| io::Error::other(format!("can't download {url}: {e}")))?;
-        let total = r.header("Content-Length").and_then(|n| n.parse().ok()).unwrap_or(0);
-        let mut body = r.into_reader();
-        let mut file = std::fs::File::create(out)?;
-        let mut buf = vec![0; 256 * 1024];
-        let mut done = 0;
-        if !progress(0, total) {
-            return Err(io::ErrorKind::Interrupted.into());
-        }
-        loop {
-            let n = body.read(&mut buf)?;
-            if n == 0 {
-                break;
-            }
-            file.write_all(&buf[..n])?;
-            done += n as u64;
-            if !progress(done, total) {
-                return Err(io::ErrorKind::Interrupted.into());
-            }
-        }
-        if total > 0 && done != total {
-            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, format!("the download ended at {done} of {total} bytes")));
-        }
-        file.sync_all()
+        fetch(url, out, SILENCE, progress)
     }
 
     fn unpack(&self, archive: &Path, dir: &Path) -> io::Result<()> {
@@ -41,6 +22,70 @@ impl Downloader for Http {
             .and_then(|f| tar::Archive::new(bzip2::read::MultiBzDecoder::new(f)).unpack(dir))
             .map_err(|e| io::Error::new(e.kind(), format!("can't unpack {}: {e}", archive.display())))
     }
+}
+
+/// What the connection gives.
+enum Got {
+    Length(u64),
+    Bytes(Vec<u8>),
+}
+
+/// Reads `url`, handing on what comes; ends when nobody takes it.
+fn read(url: &str, silence: Duration, to: &mpsc::SyncSender<io::Result<Got>>) -> io::Result<()> {
+    // `fetch` gives up first; this only ends the thread.
+    let agent = ureq::AgentBuilder::new().timeout_connect(silence * 2).timeout_read(silence * 2).build();
+    let r = agent.get(url).call().map_err(|e| io::Error::other(format!("can't download {url}: {e}")))?;
+    let mut going = to.send(Ok(Got::Length(r.header("Content-Length").and_then(|n| n.parse().ok()).unwrap_or(0)))).is_ok();
+    let mut body = r.into_reader();
+    let mut buf = vec![0; 256 * 1024];
+    while going {
+        match body.read(&mut buf)? {
+            0 => break,
+            n => going = to.send(Ok(Got::Bytes(buf[..n].to_vec()))).is_ok(),
+        }
+    }
+    Ok(())
+}
+
+/// The connection is read on a thread of its own, so a Stop doesn't wait for it, and `silence` without a byte ends it
+/// (DUB-149: a dead connection was waited for forever, and Stop with it).
+fn fetch(url: &str, out: &Path, silence: Duration, progress: &mut dyn FnMut(u64, u64) -> bool) -> io::Result<()> {
+    let (to, from) = mpsc::sync_channel(4);
+    let address = url.to_string();
+    std::thread::spawn(move || {
+        if let Err(e) = read(&address, silence, &to) {
+            let _ = to.send(Err(e));
+        }
+    });
+    let mut file = std::fs::File::create(out)?;
+    let (mut done, mut total) = (0, 0);
+    let mut heard = Instant::now();
+    loop {
+        if !progress(done, total) {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        match from.recv_timeout(Duration::from_millis(100)) {
+            Ok(got) => {
+                heard = Instant::now();
+                match got? {
+                    Got::Length(n) => total = n,
+                    Got::Bytes(bytes) => {
+                        file.write_all(&bytes)?;
+                        done += bytes.len() as u64;
+                    }
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) if heard.elapsed() < silence => {}
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                return Err(io::Error::new(io::ErrorKind::TimedOut, "the connection was lost"));
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    if total > 0 && done != total {
+        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, format!("the download ended at {done} of {total} bytes")));
+    }
+    file.sync_all()
 }
 
 /// A small text answer, all of it within `limit`.
@@ -99,6 +144,37 @@ mod tests {
         .unwrap();
         assert_eq!(std::fs::read(d.join("f")).unwrap(), b"hello");
         assert_eq!(seen.last(), Some(&(5, 5)));
+    }
+
+    /// Sends part of a file, then nothing more.
+    fn dying() -> String {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let _ = s.read(&mut [0; 1024]);
+            let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nhello");
+            std::thread::sleep(Duration::from_secs(20));
+        });
+        format!("http://{addr}/file")
+    }
+
+    /// Finding 135: it never ended.
+    #[test]
+    fn a_connection_that_dies_ends_the_download() {
+        let start = Instant::now();
+        let e = fetch(&dying(), &scratch("dies").join("f"), Duration::from_secs(1), &mut |_, _| true).unwrap_err();
+        assert!(start.elapsed() < Duration::from_secs(8), "{:?}", start.elapsed());
+        assert_eq!(e.to_string(), "the connection was lost");
+    }
+
+    /// Finding 135: Stop did nothing.
+    #[test]
+    fn a_stop_doesnt_wait_for_the_connection() {
+        let start = Instant::now();
+        let e = Http.fetch(&dying(), &scratch("dies-stop").join("f"), &mut |_, _| start.elapsed() < Duration::from_millis(500)).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::Interrupted);
+        assert!(start.elapsed() < Duration::from_secs(8), "{:?}", start.elapsed());
     }
 
     #[test]

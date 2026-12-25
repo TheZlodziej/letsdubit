@@ -207,7 +207,7 @@ pub fn voices_busy() -> std::sync::MutexGuard<'static, ()> {
     VOICES.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn prepare(store: &ProjectFolder, models: &Path, id: &str, script: &Script, progress: &mut dyn FnMut(original::Stage, u8)) -> std::io::Result<()> {
+fn prepare(store: &ProjectFolder, models: &Path, id: &str, script: &Script, progress: &mut dyn FnMut(original::Stage, u8) -> bool) -> std::io::Result<()> {
     // Nothing to do is found out before the models are loaded: this runs each time the lines are opened.
     if original::is_split(store, id) && original::takes_made(store, id, script, &original::load(store, id)) {
         return Ok(());
@@ -234,7 +234,7 @@ pub fn step_of(stage: original::Stage) -> &'static str {
 
 /// Splits the project's sound and saves each line's original voice in it, or brings them up to date (DUB-56).
 /// Does nothing without the voice split files: Export does it once they're here.
-pub fn prepare_voices(store: &ProjectFolder, models: &Path, id: &str, progress: &mut dyn FnMut(original::Stage, u8)) -> std::io::Result<()> {
+pub fn prepare_voices(store: &ProjectFolder, models: &Path, id: &str, progress: &mut dyn FnMut(original::Stage, u8) -> bool) -> std::io::Result<()> {
     if !split_ready(models) {
         return Ok(());
     }
@@ -289,6 +289,7 @@ fn remake(app: &AppHandle, store: &ProjectFolder, models: &Path, id: &str) -> st
             }
             let _ = app.emit("voices-progress", (id, step_of(stage), percent));
         }
+        true
     })
 }
 
@@ -296,12 +297,16 @@ fn remake(app: &AppHandle, store: &ProjectFolder, models: &Path, id: &str) -> st
 /// makes the takes first when the project doesn't have them yet, or the lines changed since.
 fn voices_bed(app: &AppHandle, j: &Job, id: &str) -> std::io::Result<PathBuf> {
     let _busy = voices_busy();
+    let mut new = letsdubit_core::work::news();
     prepare(&j.store, &j.models, id, &j.script, &mut |stage, percent| {
         let name = match stage {
             original::Stage::Split => "split",
             original::Stage::Takes => "voices",
         };
-        let _ = app.emit("export-step", (name, percent));
+        if new((stage, percent)) {
+            let _ = app.emit("export-step", (name, percent));
+        }
+        true
     })?;
     let bed = j.store.cache_path(id, "bed.part.wav");
     if let Err(e) = original::bed(&j.store, id, &j.script, &|line| j.plan.originals.iter().any(|o| o.line == *line), &bed) {
