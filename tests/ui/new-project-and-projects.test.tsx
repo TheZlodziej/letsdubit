@@ -113,17 +113,21 @@ describe("140 and 166: every refused file looks the same", () => {
       const box = dialog.querySelector(".drop")!;
       expect([...box.children].map((c) => c.textContent || c.getAttribute("data-icon"))).toEqual(["video", "Drop a video here", `Select from files${says}`]);
       expect(error.previousElementSibling!.textContent).toBe("Select from files");
+      expect(error.previousElementSibling!.hasAttribute("data-bad")).toBe(true);
       expect(within(dialog).queryByLabelText("From")).toBeNull();
       expect(createButton(dialog).disabled).toBe(true);
     });
 
-    it(`${what}, with a good video picked: that one stays, and the error is beside the buttons`, async () => {
+    it(`${what}, with a good video picked: that one stays, and the error is under Change video`, async () => {
       const { d, dialog } = await picked(files);
       type(within(dialog).getByLabelText("From"), "100");
       fireEvent.blur(within(dialog).getByLabelText("From"));
       d.picker.next = `C:\\${file}`;
       fireEvent.click(within(dialog).getByRole("button", { name: "Change video" }));
-      expect((await within(dialog).findByText(says)).parentElement!.className).toBe("dialog-actions");
+      const error = await within(dialog).findByText(says);
+      const change = within(dialog).getByRole("button", { name: "Change video" });
+      expect(error.previousElementSibling).toBe(change);
+      expect(change.hasAttribute("data-bad")).toBe(true);
       expect(dialog.querySelector("[data-video]")!.textContent).toBe("space-pirates-ep4.mkv");
       expect((within(dialog).getByLabelText("From") as HTMLInputElement).value).toBe("1:00");
       await waitFor(() => expect(createButton(dialog).disabled).toBe(false));
@@ -283,18 +287,43 @@ describe("DUB-153: Stop while the voices are made again", () => {
   });
 });
 
+/** Jakub, 25 Dec 23:17: "I dont like that the error appears in the buttons bar. it's not place for that (unless you color
+ *  the input too and make the error appear like that everywhere)". */
+describe("no error is in New project's buttons bar", () => {
+  it("why it couldn't be made is under the video, and no button is marked: no file is to blame", async () => {
+    const { dialog } = await picked((d) => { d.projects.failCreate = "Can't create the project: the disk is full"; });
+    fireEvent.click(createButton(dialog));
+    const error = await within(dialog).findByText("Can't create the project: the disk is full");
+    expect(error.parentElement!.classList.contains("picked")).toBe(true);
+    expect(dialog.querySelector("[data-bad]")).toBeNull();
+  });
+
+  it("the stylesheet marks the button as it marks a field", () => {
+    expect(css).toMatch(/\n\.btn\[data-bad\],\.btn\[data-bad\]:hover\{border-color:var\(--err\)\}/);
+    // Download too: after its own edge.
+    expect(css.indexOf("\n.btn[data-bad]")).toBeGreaterThan(css.indexOf("\n.btn.pri{"));
+    expect(css).not.toMatch(/dialog-actions>\.err/);
+  });
+
+  it("a long file name leaves room for what's wrong with it", async () => {
+    const { d, dialog } = await open();
+    d.picker.next = `C:\\${"notes".repeat(20)}.txt`;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(`${"notes".repeat(8).slice(0, 39)}… isn't a video. Use MP4, MOV, MKV, WEBM, AVI, M4V.`);
+  });
+});
+
 /** Jakub, 25 Dec 23:06, on a wrong YouTube link: "the error should not move the rest of the UI". */
 describe("an error in New project moves nothing", () => {
   const over = (dialog: HTMLElement) => {
     const e = within(dialog).getByRole("alert");
     expect([e.classList.contains("err-over"), e.parentElement!.classList.contains("err-under")]).toEqual([true, true]);
   };
-  const beside = (dialog: HTMLElement, text: string | RegExp) => expect(within(dialog).getByText(text).parentElement!.className).toBe("dialog-actions");
 
   it("the stylesheet: it lies over empty room, two lines at most", () => {
     expect(css).toMatch(/\n\.err-under\{position:relative\}/);
     expect(css).toMatch(/\n\.err-over\{position:absolute;top:100%/);
-    expect(css).toMatch(/\n:is\(\.err-over,\.dialog-large>\.dialog-actions>\.err\)\{[^}]*-webkit-line-clamp:2;overflow:hidden/);
+    expect(css).toMatch(/\n:is\(\.err-over,\.speech \.row>\.err\)\{[^}]*-webkit-line-clamp:2;overflow:hidden/);
     // From and To's lies between them and Quality.
     expect(css).toMatch(/\.new-quality\{grid-row:4;align-self:end\}/);
   });
@@ -324,14 +353,18 @@ describe("an error in New project moves nothing", () => {
     d.picker.next = "C:\\notes.txt";
     fireEvent.click(within(dialog).getByRole("button", { name: "Change video" }));
     await within(dialog).findByText(/isn't a video/);
-    beside(dialog, /isn't a video/);
+    over(dialog);
   });
 
   it("a model download that stopped", async () => {
     const { d, dialog } = await open((d) => d.speech.none());
     fireEvent.click(await within(dialog).findByRole("button", { name: "Download models" }));
     await act(async () => d.speech.fail("the connection was lost"));
-    beside(dialog, /^The download stopped: the connection was lost/);
-    expect(within(dialog).getAllByRole("alert")).toHaveLength(1);
+    // Beside its button, which is as high as two lines.
+    const error = within(dialog).getByRole("alert");
+    expect(error.textContent).toMatch(/^The download stopped: the connection was lost/);
+    const button = within(dialog).getByRole("button", { name: "Download models" });
+    expect(error.nextElementSibling).toBe(button);
+    expect(button.hasAttribute("data-bad")).toBe(true);
   });
 });

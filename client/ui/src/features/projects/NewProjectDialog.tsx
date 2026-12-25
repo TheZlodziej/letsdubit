@@ -11,6 +11,9 @@ import { SpeechModel } from "../speech/SpeechModel";
 import { DETECT, FindOptions } from "../speech/FindOptions";
 import { Select } from "../../components/Select";
 
+/** Short enough to leave room for what's wrong with it. */
+const shortName = (path: string) => { const n = fileName(path); return n.length > 40 ? `${n.slice(0, 39)}…` : n; };
+
 const isVideo = (path: string) => VIDEO_EXTENSIONS.includes(fileName(path).split(".").pop()?.toLowerCase() ?? "");
 
 /** To shows the last picture kept: the one at To is the first left out, and the video's end has none. */
@@ -69,7 +72,8 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
   const partLength = source === "link" ? linked?.lengthMs ?? null : video && look ? look.lengthMs : null;
   const part = partLength ? partOf(from, to, partLength) : null;
   const [error, setError] = useState("");
-  const [modelError, setModelError] = useState("");
+  /** The error is about a file, so the button that picks one is marked. */
+  const [badFile, setBadFile] = useState(false);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
   // The system picker is not modal: only one at a time.
@@ -84,8 +88,9 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
   // Only a video a project can be made of is taken. Any other file is refused in the same way (Jakub, 25 Dec 23:12), and
   // the video before it stays.
   const asked = useRef("");
+  const refuse = (why: string) => { setBadFile(true); setError(why); };
   const take = async (path: string) => {
-    if (!isVideo(path)) return setError(`${fileName(path)} isn't a video. Use ${VIDEO_EXTENSIONS.map((e) => e.toUpperCase()).join(", ")}.`);
+    if (!isVideo(path)) return refuse(`${shortName(path)} isn't a video. Use ${VIDEO_EXTENSIONS.map((e) => e.toUpperCase()).join(", ")}.`);
     setError("");
     if (!preview) { setVideo(path); return; }
     asked.current = path;
@@ -100,7 +105,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
       setTo(null);
       setSeen(null);
     } catch (e) {
-      if (asked.current === path) setError(`${fileName(path)}: ${String(e)}. Pick another video.`);
+      if (asked.current === path) refuse(`${shortName(path)}: ${String(e)}. Pick another video.`);
     } finally {
       if (asked.current === path) setChecking(false);
     }
@@ -166,6 +171,8 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
   const hints = (): FindHints => ({ ...find, ...(auto ? {} : { skip: true }) });
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError("");
+    setBadFile(false);
     if (source === "link") {
       if (!linked || !createFromLink || typeof part !== "object" || part === null) return;
       setBusy(true);
@@ -184,7 +191,8 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
   const linkError = error || (looking ? "" : linkProblem(linkText));
   const badFrom = from !== null && from >= (partLength ?? 0);
   const partError = typeof part === "string" ? part : "";
-  const pickButton = (text: string) => <button type="button" className="btn" disabled={picking || checking} onClick={() => void pick()}><Icon name="folder" />{text}</button>;
+  const wrongFile = !!error && badFile;
+  const pickButton = (text: string) => <button type="button" className="btn" data-bad={wrongFile || undefined} aria-describedby={wrongFile ? "new-file-e" : undefined} disabled={picking || checking} onClick={() => void pick()}><Icon name="folder" />{text}</button>;
 
   return (
     <Dialog kind={{ icon: "plus" }} title="New project" size="large" onClose={close} onSubmit={(e) => void submit(e)}
@@ -207,7 +215,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
             )}
           </div>
           {picked ? (
-            <div className="picked" data-over={(source === "file" && over) || undefined} role="group" aria-labelledby="new-v">
+            <div className="picked err-under" data-over={(source === "file" && over) || undefined} role="group" aria-labelledby="new-v">
               <span className="picked-pic">
                 {picked.picture ? <PartPicture key={picked.hint} usual={picked.picture} ms={seen} frames={picked.frames} pictureAt={source === "file" && previewAt && video ? (ms) => previewAt(video, ms) : undefined} /> : <Icon name="video" size={36} />}
                 <span className="picked-len mono">{length(picked.ms)}</span>
@@ -216,6 +224,8 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
               {source === "link"
                 ? <button type="button" className="btn" onClick={() => { setLinked(null); setError(""); }}><Icon name="youtube" />Change video</button>
                 : pickButton("Change video")}
+              {/* Also why the project couldn't be made: never in the buttons bar (Jakub, 25 Dec 23:17). */}
+              {error && <Wrong id="new-file-e">{error}</Wrong>}
             </div>
           ) : source === "link" ? (
             <div className="drop yt-box" role="group" aria-labelledby="new-v" aria-busy={looking || undefined}>
@@ -238,7 +248,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
                 : <span className="b">{checking ? "Checking the video…" : "Drop a video here"}</span>}
               <div className="err-under">
                 {pickButton(video ? "Change video" : "Select from files")}
-                {error && <Wrong>{error}</Wrong>}
+                {error && <Wrong id="new-file-e">{error}</Wrong>}
               </div>
             </div>
           )}
@@ -270,13 +280,11 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
               Find the characters and lines automatically
             </label>
             <FindOptions off={!auto} speech={speech} value={find} onChange={setFind} />
-            {auto && speech && model === false && <SpeechModel speech={speech} onReady={() => setModel(true)} onError={setModelError} />}
+            {auto && speech && model === false && <SpeechModel speech={speech} onReady={() => setModel(true)} />}
           </div>
         </div>
       </>}
       actions={<>
-        {/* What went wrong without a place of its own: beside the buttons. */}
-        {(picked && error) || modelError ? <span role="alert" className="err grow" title={(picked && error) || modelError}>{(picked && error) || modelError}</span> : null}
         <button type="button" className="btn" onClick={onClose}>Cancel</button>
         <button type="submit" className="btn pri" disabled={!ready || busy || (auto && !model)}>Create project</button>
       </>} />
