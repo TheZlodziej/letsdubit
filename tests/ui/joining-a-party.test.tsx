@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { PlayerView } from "../../client/ui/src/ports";
 import { App } from "../../client/ui/src/App";
-import { forgetJoinCode, joinCodeFrom } from "../../client/ui/src/adapters/browser";
+import { browserOf, forgetJoinCode, joinCodeFrom } from "../../client/ui/src/adapters/browser";
 import { codeIn } from "../../client/ui/src/features/join/code";
 import { browser, desktopPlayer } from "./fakes/platform";
 import { card, openPlay } from "./fakes/play";
@@ -25,6 +25,26 @@ describe("A blocked microphone (15)", () => {
     render(<App platform={b.platform} />);
     expect((await screen.findByRole("alert")).textContent).toBe("Let's dub it! needs your microphone to record your lines. Press the icon next to the address, allow it, then press Try again.");
   });
+
+  // Safari has the setting one step further, and Firefox keeps a block until it's removed (their own help pages).
+  it.each([
+    ["safari", "Press Try again and allow it. If Safari doesn't ask, press the icon next to the address, then Website Settings, and allow Microphone."],
+    ["firefox", "Press the icon next to the address, remove the block on the microphone, then press Try again."],
+  ] as const)("in %s, says it as it is there", async (name, how) => {
+    const b = browser("KXR-428", "Ola");
+    Object.assign(b.mic, { state: "blocked", browser: name });
+    render(<App platform={b.platform} />);
+    expect((await screen.findByRole("alert")).textContent).toBe(`Let's dub it! needs your microphone to record your lines. ${how}`);
+  });
+
+  it.each([
+    ["safari", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"],
+    ["safari", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1"],
+    ["firefox", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:146.0) Gecko/20100101 Firefox/146.0"],
+    ["other", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"],
+    ["other", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/143.0.0.0 Mobile/15E148 Safari/604.1"],
+    ["other", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36"],
+  ] as const)("knows %s", (name, agent) => expect(browserOf(agent)).toBe(name));
 
   it("in the desktop app, which has no address, doesn't", async () => {
     const d = desktopPlayer();

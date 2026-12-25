@@ -1,6 +1,6 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import { afterEach } from "vitest";
-import type {
+import type { Browser,
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
   ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, PreviousTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, Saved, DubbedVideo, VideosPort, OriginalVoice, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
 
@@ -454,7 +454,7 @@ export class FakePlayer implements PlayerPort {
 
 export class FakeMic implements MicPort {
   constructor(public state: MicState = "allowed", public list: MicDevice[] = [{ id: "usb", label: "USB headset microphone" }, { id: "built-in", label: "Built-in microphone" }]) {}
-  inBrowser = false;
+  browser?: Browser;
   level: ((l: number, peak: number) => void) | null = null;
   opened: (string | null)[] = [];
   async open(deviceId: string | null, onLevel: (l: number, peak: number) => void) {
@@ -590,7 +590,7 @@ export class MemoryMicChoice implements MicChoice {
 
 /** A browser player opening the join link (or the start page when code is undefined). */
 export function browser(code?: string, lastName = "") {
-  const p = { player: Object.assign(new FakePlayer(), { inBrowser: true }), mic: Object.assign(new FakeMic(), { inBrowser: true }), clipboard: new FakeClipboard(), names: new MemoryNames(lastName), micChoice: new MemoryMicChoice(), relay: new FakeRelay() };
+  const p = { player: Object.assign(new FakePlayer(), { inBrowser: true }), mic: Object.assign(new FakeMic(), { browser: "other" as Browser }), clipboard: new FakeClipboard(), names: new MemoryNames(lastName), micChoice: new MemoryMicChoice(), relay: new FakeRelay() };
   const platform: Platform = { device: "browser", joinCode: code, relayUrl: "ws://party.test/relay", ...p };
   return { platform, ...p };
 }

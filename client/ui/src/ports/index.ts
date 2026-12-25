@@ -231,9 +231,12 @@ export interface MicDevice {
   label: string;
 }
 
+/** Browsers that allow a blocked microphone each in their own way (DUB-129). */
+export type Browser = "safari" | "firefox" | "other";
+
 export interface MicPort {
-  /** In a browser, which blocks a microphone by itself and is told otherwise beside the address (DUB-129). */
-  inBrowser?: boolean;
+  /** The browser the page is in, which blocks a microphone by itself; none in the desktop app (DUB-129). */
+  browser?: Browser;
   /** Opens a mic (null: the default one) and reports its level, 0 to 1, until close. `peak` is the loudest sample
    * since the last report, 0 to 1: what a take's waveform shows, so the live one matches it (Jakub, 20 Dec).
    * Another mic may be open: this one takes its place, and Hear yourself goes on if it was on.

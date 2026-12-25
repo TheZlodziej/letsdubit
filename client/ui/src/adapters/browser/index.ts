@@ -1,7 +1,7 @@
 // Browser platform: web APIs only (also used by the desktop WebView for the mic).
 import { browserRelayWatch } from "./relay";
 import { browserTakeShelf } from "./takeShelf";
-import type { ClipboardPort, MicChoice, MicClip, MicPort, MicState, NameStore, Platform, PlayerPort, Recording, HostingChoice, JoinServerStore } from "../../ports";
+import type { Browser, ClipboardPort, MicChoice, MicClip, MicPort, MicState, NameStore, Platform, PlayerPort, Recording, HostingChoice, JoinServerStore } from "../../ports";
 import { wav } from "../../wav";
 
 export const browserClipboard: ClipboardPort = {
@@ -9,8 +9,14 @@ export const browserClipboard: ClipboardPort = {
   read: () => navigator.clipboard.readText(),
 };
 
+/** Which browser this is. The others on an iPhone, and Chrome everywhere, say Safari too. */
+export function browserOf(agent: string): Browser {
+  if (/Firefox\//.test(agent)) return "firefox";
+  return /Version\/.*Safari\//.test(agent) && !/Chrom|CriOS|FxiOS|Edg|Android/.test(agent) ? "safari" : "other";
+}
+
 /** getUserMedia for the mic, Web Audio for its level. */
-export function browserMic(inBrowser = false): MicPort {
+export function browserMic(browser?: Browser): MicPort {
   let stream: MediaStream | null = null;
   let audio: AudioContext | null = null;
   let frame = 0;
@@ -219,7 +225,7 @@ export function browserMic(inBrowser = false): MicPort {
   }
 
   return {
-    inBrowser,
+    browser,
     open(deviceId, onLevel, onBack) {
       release();
       if (!wanted) watch(true);
@@ -356,7 +362,7 @@ export function browserPlatform(player?: PlayerPort, relayUrl?: string): Platfor
     device: "browser",
     clipboard: browserClipboard,
     player,
-    mic: browserMic(true),
+    mic: browserMic(browserOf(navigator.userAgent)),
     names: browserNames(),
     micChoice: browserMicChoice(),
     takeShelf: browserTakeShelf(),
