@@ -665,10 +665,10 @@ export interface LineTake {
 /** A take of the line before its current one (DUB-93). */
 export interface PreviousTake { number: number; startMs: number; offsetMs: number }
 
-/** The takes of a project's game, from `start` to `end` (DUB-79). Each call answers with every line's take. */
 /** A game a crash left: its id, and its project's id and name. */
 export interface LeftGame { id: string; project: string; name: string }
 
+/** The takes of a project's game, from `start` to `end` (DUB-79). Each call answers with every line's take. */
 export interface TakesPort {
   list(project: string): Promise<LineTake[]>;
   /** The line Record stood on before a reload, to open on; null: none (DUB-123). `stand` tells which one it is on. */

@@ -6,7 +6,7 @@ import { hostNotes, playerNotes } from "../../client/ui/src/features/notificatio
 import { PartyTakes } from "../../client/ui/src/features/record/partyTakes";
 import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
 import type { LobbyView, PlayerView, Project, Script } from "../../client/ui/src/ports";
-import { FakeExport, FakeMic, FakeProjects, FakeTakes, hostingDesktop, IDLE, JAKUB } from "./fakes/platform";
+import { FakeExport, FakeMic, FakeProjects, FakeTakes, FakeUpdates, hostingDesktop, IDLE, JAKUB } from "./fakes/platform";
 import { hostParty, openPlay, card } from "./fakes/play";
 import { choose } from "./fakes/select";
 
@@ -386,6 +386,17 @@ describe("DUB-151. The app crashed during a game that isn't Online", () => {
     const e = await start((d) => { d.takes.leftGame = left; });
     fireEvent.click(within(await ask()).getByRole("button", { name: "Delete the takes" }));
     expect(e.takes.leftCalls).toEqual(["drop g"]);
+  });
+
+  it("asks before an update is offered, one dialog at a time", async () => {
+    const d = desktop();
+    d.takes.leftGame = left;
+    render(<App platform={{ ...d.platform, updates: new FakeUpdates({ version: "0.1.9", current: "0.1.8" }) }} />);
+    const open = await ask();
+    await act(async () => {});
+    expect(screen.queryByRole("alertdialog", { name: "Update available" })).toBeNull();
+    act(() => { fireEvent.keyDown(open, { key: "Escape" }); });
+    expect(await screen.findByRole("alertdialog", { name: "Update available" })).toBeTruthy();
   });
 
   it("keeps how far the game is", async () => {

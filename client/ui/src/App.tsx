@@ -670,7 +670,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
           The app closed before you exported {leftGame.name}.
         </ConfirmDialog>
       )}
-      {update && platform.updates && !busy && !leftOpen && (
+      {update && platform.updates && !busy && !leftOpen && !leftGame && (
         <UpdateDialog offer={update} updates={platform.updates} onClose={updateLater} />
       )}
       {leavingTo && (
