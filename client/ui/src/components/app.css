@@ -376,7 +376,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 /* A video and its bar: Library, Export, Result, the editor and Record. */
 .stage{position:relative;flex:0 0 40%;min-height:0;background:#000000;color:#FFFFFF;display:grid;place-items:center;overflow:hidden}
 .stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000000;cursor:pointer}
-.stage-bar{display:flex;align-items:center;gap:8px;height:48px;flex-shrink:0;padding:0 12px;background:var(--card);border-top:1px solid var(--line);white-space:nowrap}
+.stage-bar{display:flex;align-items:center;gap:8px;height:48px;flex-shrink:0;padding:0 12px;background:var(--card);color:var(--text);border-top:1px solid var(--line);white-space:nowrap}
 .stage-bar>.mono{font-size:12px}
 .player{flex:1;align-self:stretch;min-width:0;min-height:0;width:100%;display:flex;flex-direction:column;background:#000000}
 .player>.stage{flex:1 1 0}

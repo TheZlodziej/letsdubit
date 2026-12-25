@@ -19,7 +19,7 @@ import { usePartyTakes } from "./features/record/usePartyTakes";
 import { SessionScreen, linesLeft } from "./features/session/SessionScreen";
 import { PlayerProgress } from "./features/session/PlayerProgress";
 import { ExportScreen } from "./features/export/ExportScreen";
-import { useExport } from "./features/export/useExport";
+import { doing, useExport } from "./features/export/useExport";
 import { ResultScreen } from "./features/result/ResultScreen";
 import { JoinScreen } from "./features/join/JoinScreen";
 import { PlayScreen, type Where } from "./features/play/PlayScreen";
@@ -363,12 +363,6 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // Recording ends for everyone, and Result has the game.
   const endRecording = async () => { setEnded(true); await platform.host?.endRecording?.(); };
   const dubAlone = platform.takes && platform.mic ? (p: Project) => fresh(p.id, () => { setDubbing(p); setPlace("record"); }) : undefined;
-  // Who played whom and their takes, for the stats on Export (DUB-36).
-  const castTakes = (partyScript?.characters ?? []).map((c) => {
-    const part = hosting?.cast?.find((x) => x.id === c.id);
-    const playedBy = part?.part.kind === "host" ? profile.name : part?.part.kind === "player" ? part.part.name : null;
-    return { name: c.name, colour: c.colour, playedBy, takes: part?.takes ?? 0 };
-  });
   const startRecording = platform.host?.startRecording ? () => fresh(partyProject, () => { void platform.host!.startRecording!(); setEnded(false); setDubbing(null); setPlace("record"); }) : undefined;
   const recordOwn = async () => {
     const p = (await platform.projects?.list())?.find((x) => x.id === partyProject);
@@ -386,7 +380,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     case "lobby": {
       // Play (DUB-36): a party you're in comes first; then your own lobby, Singleplayer, or the three cards.
       const lobbyCommon = { clipboard: platform.clipboard, onRemove: (peer: number) => void platform.host?.remove(peer), projects: platform.projects,
-        project: partyProject, onProject: setPartyProject, mic: platform.mic ? mic : undefined, ...castProps };
+        project: partyProject, onProject: setPartyProject, mic: platform.mic ? mic : undefined, exporting: exported.running ? doing(exported.running) : undefined, ...castProps };
       content = playing && (live || !hosting)
         ? <PlayerLobby view={player} mic={mic} address={player.code ? undefined : platform.joinServer?.load() ?? undefined}
             onAgain={() => { setLeftEnded(true); setGamesOver((n) => n + 1); }} onRecord={() => go("dub")} onLeave={() => { void platform.player?.leave(); }}
@@ -430,7 +424,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       const id = partyResult ? partyProject : dubbing?.id ?? null;
       content = id && platform.exporter
         ? <ExportScreen key={id} project={id} exporter={platform.exporter} game={exported} picker={platform.picker} sharing={partyResult && (hosting?.players.length ?? 0) > 0}
-            onLobby={() => toLobby()} endsGame={!partyRecording} cast={partyResult ? castTakes : undefined}
+            onLobby={() => toLobby()} endsGame={!partyRecording} cast={partyResult ? hosting?.played : undefined}
             projectOffered={!!hosting?.projectOffered} offerProject={partyResult && platform.host?.offerProject ? (on) => platform.host!.offerProject!(on) : undefined}
             recording={partyRecording ? { left: linesLeft(hosting!, partyScript), end: endRecording } : undefined} />
         : null;

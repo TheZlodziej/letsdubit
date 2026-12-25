@@ -22,6 +22,7 @@ use letsdubit_versioned_json::Versions;
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 const FILE: &str = "letsdubit.json";
 
@@ -231,19 +232,23 @@ impl ProjectFolder {
 }
 
 impl ProjectFolder {
-    /// Deletes the sounds without one character's voice that projects kept before they went with the game (DUB-110).
+    /// Deletes the sounds without one character's voice that projects kept before they went with the game (DUB-110), and
+    /// half-made ones the app was closed on (DUB-127).
     pub fn drop_old_sounds(&self) {
+        let now = SystemTime::now();
         let Ok(entries) = std::fs::read_dir(&self.root) else { return };
         for dir in entries.flatten().map(|e| e.path()).filter(|dir| project_in(dir).is_some()) {
-            drop_old_sounds_in(&dir);
+            drop_old_sounds_in(&dir, now);
         }
     }
 }
 
 /// One that can't be deleted now goes at the next start.
-fn drop_old_sounds_in(dir: &Path) {
+fn drop_old_sounds_in(dir: &Path, now: SystemTime) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for e in entries.flatten().filter(|e| e.file_name().to_str().is_some_and(old_sound)) {
+    // One made since the app started is being worked on.
+    let left = |e: &std::fs::DirEntry| e.metadata().and_then(|m| m.modified()).is_ok_and(|at| at < now);
+    for e in entries.flatten().filter(|e| e.file_name().to_str().is_some_and(|n| old_sound(n) || (n.ends_with(".part.wav") && left(e)))) {
         let _ = std::fs::remove_file(e.path());
     }
 }
@@ -589,10 +594,19 @@ mod tests {
                 std::fs::write(root.join(p).join(f), b"x").unwrap();
             }
         }
+        // Half-made ones the app was closed on (DUB-127); one made since it started is being worked on.
+        let half = |name: &str| root.join("p1").join(name);
+        let now = SystemTime::now();
+        for (name, at) in [("bed.part.wav", now - std::time::Duration::from_secs(60)), ("voices.part.wav", now + std::time::Duration::from_secs(60))] {
+            std::fs::write(half(name), b"x").unwrap();
+            std::fs::File::options().write(true).open(half(name)).unwrap().set_modified(at).unwrap();
+        }
         // Not a project: not the app's to clean.
         std::fs::create_dir_all(root.join("mine")).unwrap();
         std::fs::write(root.join("mine").join("without-drums.wav"), b"x").unwrap();
         store.drop_old_sounds();
+        assert!(!half("bed.part.wav").exists() && half("voices.part.wav").exists());
+        std::fs::remove_file(half("voices.part.wav")).unwrap();
         for p in ["p1", "p2"] {
             assert!(used.iter().all(|f| root.join(p).join(f).exists()), "{p}");
             assert_eq!(std::fs::read_dir(root.join(p)).unwrap().count(), used.len(), "{p}");

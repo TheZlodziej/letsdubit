@@ -6,7 +6,7 @@ use ids::named;
 use letsdubit_core::clip::Span;
 use letsdubit_core::id::Id;
 use letsdubit_core::kept::keep;
-use letsdubit_core::original::{is_split, load, to_text, BACKGROUND_FILE, SPEECH_FILE, TAKES_DIR, VOICES16_FILE, VOICES_FILE};
+use letsdubit_core::original::{heard_text, is_heard, is_split, load, to_text, BACKGROUND_FILE, SPEECH_FILE, TAKES_DIR, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::{Media, ProjectStore};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::Script;
@@ -115,6 +115,14 @@ fn a_cut_keeps_the_voices_of_what_still_plays_where_the_new_video_plays_it() {
     // Line a was cut out, c is a short word and stays.
     assert_eq!(load(&disk, "p"), vec![(named("b"), 1_000, 3_000), (named("c"), 8_000, 8_250)]);
     assert!(!disk.0.join("kept.part").exists());
+    assert!(!is_heard(&disk, "p"));
+
+    // Spans that go out to where the voices are heard are still known as that (DUB-127).
+    let (disk, _, _, videos) = project("heard");
+    std::fs::write(disk.0.join(SPEECH_FILE), heard_text(&load(&disk, "p"))).unwrap();
+    let kept = keep(&disk, &videos, "p", Path::new("proxy.new.mp4"), &OLD, &NEW).unwrap();
+    kept.put_back(&disk, "p").unwrap();
+    assert!(is_heard(&disk, "p"));
 }
 
 #[test]

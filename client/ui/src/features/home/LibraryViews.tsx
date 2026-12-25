@@ -53,18 +53,20 @@ export function VideosView({ videos, watch, onWatched }: {
       setProblem(String(e));
     }
   };
+  // Read again for a video to play: one exported since isn't in the list yet (DUB-127).
   useEffect(() => {
     let live = true;
     if (!videos) { setRows([]); return; }
-    videos.list().then((v) => live && setRows(v), () => live && setRows([]));
+    videos.list().then((v) => {
+      if (!live) return;
+      setRows(v);
+      if (!watch) return;
+      setWatching(v.find((x) => x.folder === watch && x.video) ?? null);
+      onWatched?.();
+    }, () => { if (live) { setRows((r) => r ?? []); onWatched?.(); } });
     return () => { live = false; };
-  }, [videos]);
-  useEffect(() => {
-    if (!watch || !rows) return;
-    setWatching(rows.find((v) => v.folder === watch && v.video) ?? null);
-    onWatched?.();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [watch, rows]);
+  }, [videos, watch]);
   return (
     <>
       <Glow />

@@ -143,7 +143,9 @@ fn where_each_found_line_is_spoken_is_saved_before_the_second_is_added() {
     find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
     let s = disk.script.borrow().clone().unwrap();
     let saved = letsdubit_core::original::from_text(&std::fs::read_to_string(dir.join(letsdubit_core::original::SPEECH_FILE)).unwrap());
-    assert_eq!(saved, vec![(s.lines[0].id.clone(), 1000, 2000), (s.lines[1].id.clone(), 2200, 4200)]);
+    // Out to where the voice is heard (DUB-127): the words are at 1000 to 2000 and from 2200.
+    assert_eq!(saved, vec![(s.lines[0].id.clone(), 850, 2150), (s.lines[1].id.clone(), 2050, 4200)]);
+    assert!(letsdubit_core::original::is_heard(&disk, "p"));
 }
 
 #[test]

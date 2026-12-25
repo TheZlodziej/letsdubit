@@ -121,12 +121,12 @@ describe("Result remembers the export", () => {
     expect(await screen.findByText(FOLDER)).toBeTruthy();
   });
 
+  // The next game waits for it since DUB-127.
   it("an export of the last game isn't the new game's", async () => {
     const d = await ended();
-    fireEvent.click(button("Export"));
-    fireEvent.click(link("Lobby"));
+    await exportIt(d.exporter);
+    fireEvent.click(button("Back to lobby"));
     await d.start();
-    await act(async () => d.exporter.finish!(FOLDER));
     fireEvent.click(link("Result"));
     expect(await screen.findByText("Not exported yet")).toBeTruthy();
   });

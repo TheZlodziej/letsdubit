@@ -50,6 +50,8 @@ pub struct PlayerView {
     pub people: Vec<Person>,
     /// Every character and who plays it (DUB-9).
     pub roles: Vec<Role>,
+    /// The cast of the last game, once its recording ended and until the next one starts (DUB-127).
+    pub played: Vec<Role>,
     /// Clips saved, per character name (DUB-10).
     pub clips: Vec<(String, u32)>,
     /// The player's lines the host had a kept take of when they (re)joined the game (DUB-123).
@@ -132,6 +134,7 @@ pub struct PlayerSession<C: Codec + Clone> {
     host_name: Option<String>,
     people: Vec<Person>,
     roles: Vec<Role>,
+    played: Vec<Role>,
     /// On the lobby, not on Progress, Record or Result (DUB-49).
     in_lobby: bool,
     attempt: usize,
@@ -183,6 +186,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             host_name: None,
             people: Vec::new(),
             roles: Vec::new(),
+            played: Vec::new(),
             in_lobby: true,
             attempt: 0,
             clip_store: None,
@@ -411,6 +415,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             host_name: self.host_name.clone(),
             people: self.people.clone(),
             roles: self.roles.clone(),
+            played: self.played.clone(),
             clips: self.saved.iter().map(|(k, v)| (k.clone(), v.len() as u32)).collect(),
             kept: self.kept.clone(),
             game: self.game,
@@ -442,6 +447,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
                 self.host_name = None;
                 self.people.clear();
                 self.roles.clear();
+                self.played.clear();
                 self.project.clear();
                 self.rename_error = None;
                 self.game = None;
@@ -574,6 +580,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             if recording && !self.recording {
                                 self.drop_result();
                                 self.drop_offer();
+                                self.played.clear();
                             }
                             self.cancelled = cancelled;
                             // The host waits for the takes sent before this (DUB-119).
@@ -584,6 +591,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                                 self.last_takes = true;
                             }
                         }
+                        Some(GameMessage::Played { roles }) => self.played = roles,
                         Some(GameMessage::Game { number }) => {
                             if self.game.replace(number) != Some(number) {
                                 self.forget_takes();

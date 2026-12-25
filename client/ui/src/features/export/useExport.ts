@@ -28,6 +28,12 @@ export interface GameExport {
   forget(): void;
 }
 
+/** What an export says while it gets the voices ready (DUB-56). */
+const STEPS: Record<Exclude<ExportStep, "mix">, string> = { split: "Splitting voices from music", voices: "Saving each voice" };
+
+export const doing = ({ percent, step }: NonNullable<GameExport["running"]>) =>
+  (step ? `${STEPS[step.name]} ${step.percent}%` : `Exporting ${percent}%`);
+
 interface Around {
   exporter?: ExportPort;
   notify: Notify;

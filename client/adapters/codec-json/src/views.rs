@@ -94,6 +94,8 @@ pub struct LobbyJson {
     rename_error: Option<&'static str>,
     /// Players can save the project (DUB-55).
     project_offered: bool,
+    /// Who played whom in the game, for Result (DUB-127).
+    played: Vec<RoleJson>,
 }
 
 impl LobbyJson {
@@ -141,6 +143,7 @@ impl From<&LobbyView> for LobbyJson {
             name: v.name.clone(),
             rename_error: name_error(v.rename_error),
             project_offered: v.project_offered,
+            played: v.played.iter().map(|(_, r)| r.into()).collect(),
         }
     }
 }
@@ -168,6 +171,8 @@ pub struct PlayerJson {
     host_name: Option<String>,
     people: Vec<PersonJson>,
     roles: Vec<RoleJson>,
+    /// Who played whom in the game that ended, for Result (DUB-127).
+    played: Vec<RoleJson>,
     clips: Vec<HaveJson>,
     /// Lines the host has a kept take of (DUB-123).
     kept: Vec<String>,
@@ -232,6 +237,7 @@ impl From<&PlayerView> for PlayerJson {
             host_name: v.host_name.clone(),
             people: v.people.iter().map(Into::into).collect(),
             roles: v.roles.iter().map(Into::into).collect(),
+            played: v.played.iter().map(Into::into).collect(),
             clips: v.clips.iter().map(|(character, count)| HaveJson { character: character.clone(), count: *count }).collect(),
             kept: v.kept.iter().map(|l| l.to_string()).collect(),
             game: v.game,

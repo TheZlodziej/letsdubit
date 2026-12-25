@@ -6,7 +6,7 @@ use crate::fir::{band_pass, Fir};
 use crate::id::Id;
 use crate::ports::{Media, ProjectStore, Separator, Speakers, TwoVoices};
 use crate::script::{Line, Script};
-use crate::detect::LINE_PAD_MS;
+use crate::detect::{Turn, LINE_PAD_MS};
 use crate::wav::{encode_mono16, mixed_down, read_mono16, read_pcm16, write_pcm16};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -68,6 +68,98 @@ pub fn found(script: &Script) -> Speech {
 /// The saved spans of a project; none when its lines weren't found for it.
 pub fn load(store: &impl ProjectStore, id: &str) -> Speech {
     std::fs::read_to_string(store.cache_path(id, SPEECH_FILE)).map(|t| from_text(&t)).unwrap_or_default()
+}
+
+/// The first row of a `SPEECH_FILE` whose spans go out to where the voices are heard ([`hear`]).
+const HEARD: &str = "heard";
+
+/// Whether the project's spans go out to where the voices are heard; until DUB-127 they were the words' times.
+pub fn is_heard(store: &impl ProjectStore, id: &str) -> bool {
+    std::fs::read_to_string(store.cache_path(id, SPEECH_FILE)).is_ok_and(|t| t.lines().next() == Some(HEARD))
+}
+
+/// [`to_text`] of spans that go out to where the voices are heard.
+pub fn heard_text(speech: &Speech) -> String {
+    format!("{HEARD}\n{}", to_text(speech))
+}
+
+/// How much further than its turn a voice is taken to be heard: a turn's ends are a few hundredths off.
+const TURN_PAD_MS: u64 = 50;
+/// How far from a character's turns their words may be timed and still be said in them.
+const TURN_SLACK_MS: u64 = 200;
+
+/// The found spans, out to where the turn of voice around their first and last word starts and ends (DUB-127). Words are
+/// timed late, by up to 350 ms at the start of a line, and never at the same time as another's, so where two people
+/// talk at once a span missed the overlap. A span goes into another character's only where both are heard, and at most
+/// half the way to the same character's next line.
+pub fn heard(script: &Script, speech: &Speech, turns: &[Turn]) -> Speech {
+    let of = |id: &Id| script.lines.iter().find(|l| l.id == *id).and_then(|l| l.character);
+    let said: Vec<(Option<Id>, u64, u64)> = speech.iter().map(|(id, a, b)| (of(id), *a, *b)).collect();
+    // Whose each turn is: who says most in it.
+    let turns: Vec<(Id, u64, u64)> = turns
+        .iter()
+        .filter_map(|t| {
+            let says = |c: &Id| said.iter().filter(|s| s.0 == Some(*c)).map(|s| s.2.min(t.end_ms).saturating_sub(s.1.max(t.start_ms))).sum::<u64>();
+            let most = script.characters.iter().map(|c| (says(&c.id), c.id)).filter(|m| m.0 > 0).max_by_key(|m| m.0)?;
+            Some((most.1, t.start_ms, t.end_ms))
+        })
+        .collect();
+    // The parts of a line's span where its character has no turn: nobody else is heard there.
+    let alone = |&(who, a, b): &(Option<Id>, u64, u64)| {
+        let own = turns.iter().filter(|t| Some(t.0) == who).map(|t| (t.1.saturating_sub(TURN_SLACK_MS), t.2 + TURN_SLACK_MS)).collect();
+        let (mut out, mut from) = (Vec::new(), a);
+        for (s, e) in joined(own) {
+            if s > from && from < b {
+                out.push((from, s.min(b)));
+            }
+            from = from.max(e);
+        }
+        if from < b {
+            out.push((from, b));
+        }
+        out
+    };
+    let widened = |n: usize| {
+        let (id, (who, a, b)) = (speech[n].0, said[n]);
+        let own = || turns.iter().filter(|t| Some(t.0) == who);
+        let mut from = own().filter(|t| t.1 <= a && a < t.2).map(|t| t.1.saturating_sub(TURN_PAD_MS)).min().unwrap_or(a).min(a);
+        let mut to = own().filter(|t| t.1 < b && b <= t.2).map(|t| t.2 + TURN_PAD_MS).max().unwrap_or(b).max(b);
+        for (_, other) in said.iter().enumerate().filter(|(k, _)| *k != n) {
+            if other.0 == who {
+                if other.1 < a {
+                    from = from.max(if other.2 < a { (other.2 + a) / 2 } else { a });
+                }
+                if other.2 > b {
+                    to = to.min(if other.1 > b { (b + other.1) / 2 } else { b });
+                }
+                continue;
+            }
+            for (s, e) in alone(other) {
+                if s < a {
+                    from = from.max(e.min(a));
+                }
+                if e > b {
+                    to = to.min(s.max(b));
+                }
+            }
+        }
+        (id, from, to)
+    };
+    (0..speech.len()).map(widened).collect()
+}
+
+/// Brings the saved spans of a project from before DUB-127 out to where the voices are heard.
+pub fn hear(store: &impl ProjectStore, media: &impl Media, speakers: &impl Speakers, id: &str, script: &Script) -> io::Result<()> {
+    let speech = load(store, id);
+    if speech.is_empty() || is_heard(store, id) {
+        return Ok(());
+    }
+    let wav = store.cache_path(id, SOUND16_FILE);
+    if !wav.exists() {
+        media.speech(&store.proxy_path(id), &wav)?;
+    }
+    let turns = speakers.turns(&wav, &mut |_| true)?;
+    std::fs::write(store.cache_path(id, SPEECH_FILE), heard_text(&heard(script, &speech, &turns)))
 }
 
 /// Where the line's character speaks: its found span, kept inside the line. The whole line when it has none, and
