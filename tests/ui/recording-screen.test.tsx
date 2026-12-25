@@ -77,7 +77,7 @@ describe("Original voice during your line", () => {
   it("turns the voice down in Preview before the first take", async () => {
     await record();
     fireEvent.click(items()[1]);
-    fireEvent.change(screen.getByRole("slider", { name: "Original voice during your line" }), { target: { value: "1" } });
+    fireEvent.change(screen.getByRole("slider", { name: "Original voice during your line" }), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: /^Preview/ }));
     tick(8);
     expect(video().volume).toBe(1);

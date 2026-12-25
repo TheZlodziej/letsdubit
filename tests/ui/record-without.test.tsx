@@ -53,7 +53,8 @@ const tick = (s: number) => act(() => {
 });
 
 describe("Record's slider turns down only your character's voice once the voices are split (DUB-57)", () => {
-  // Jakub, 21 Dec 00:14 and 01:08: the original as it is on the left, fully muted on the right, halfway at first.
+  // Jakub, 21 Dec 00:14 and 01:08: the original as it is at one end, fully muted at the other, halfway at first;
+  // muted on the left since 25 Dec (DUB-136).
   const slider = () => screen.getByRole("slider", { name: "Original voice during your line" });
 
   it("halfway: the video at half and the sound without your character at half, the music staying whole", async () => {
@@ -71,15 +72,15 @@ describe("Record's slider turns down only your character's voice once the voices
     expect(others()!.volume).toBe(0.5);
   });
 
-  it("right: only the sound without your character; left: the original as it is", async () => {
+  it("left: only the sound without your character; right: the original as it is", async () => {
     await setup(true);
     await waitFor(() => expect(others()).toBeTruthy());
-    fireEvent.change(slider(), { target: { value: "1" } });
+    fireEvent.change(slider(), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
     tick(8); tick(10.5);
     expect(video().volume).toBe(0);
     expect(others()!.volume).toBe(1);
-    fireEvent.change(slider(), { target: { value: "0" } });
+    fireEvent.change(slider(), { target: { value: "1" } });
     tick(10.7);
     expect(video().volume).toBe(1);
     expect(others()!.volume).toBe(0);
@@ -87,7 +88,7 @@ describe("Record's slider turns down only your character's voice once the voices
 
   it("without split voices the slider turns the whole video down during the line", async () => {
     await setup(false);
-    fireEvent.change(slider(), { target: { value: "1" } });
+    fireEvent.change(slider(), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: /^Record/ }));
     tick(8);
     expect(others()).toBeNull();

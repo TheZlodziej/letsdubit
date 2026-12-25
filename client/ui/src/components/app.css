@@ -573,8 +573,9 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .rec-sub{position:absolute;top:8px;height:28px;padding:5px 12px;border:1px solid var(--accent);border-radius:4px;background:color-mix(in srgb,var(--accent) 30%,transparent);font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rec-none{position:absolute;left:12px;top:14px;font-size:12px;line-height:16px;color:var(--muted)}
 .rec-line-start{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);pointer-events:none}
-.rec-original{display:flex;align-items:center;justify-content:space-between}
-.rec-original>.tp{width:20px;height:20px;border-radius:4px}
+.rec-original{display:flex;align-items:center;gap:8px;margin-left:-4px}
+.rec-original>span{display:flex;flex-shrink:0}
+.rec-original .tp{width:20px;height:20px;border-radius:4px}
 .rec-level{height:16px}
 .rec-head{position:absolute;top:0;bottom:0;width:2px;background:var(--text);pointer-events:none}
 .rec-slip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:52px;flex-shrink:0;padding:7px 16px;border-top:1px solid var(--line);white-space:nowrap}

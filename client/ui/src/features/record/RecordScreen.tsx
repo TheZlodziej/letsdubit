@@ -42,9 +42,9 @@ interface RecordScreenProps {
 
 type Phase = "ready" | "count" | "rec" | "saving" | "preview";
 
-/** How far the original voice is turned down during your line, 0 (as it is) to 1 (silent): halfway at first
+/** How much of the original voice you hear during your line, 0 (none) to 1 (as it is): halfway at first
  *  (Jakub, 21 Dec 01:08: "It should be in the middle by default (so slightly turn down)"). */
-const TURN_DOWN = 0.5;
+const HEAR_ORIGINAL = 0.5;
 /** How long the original voice takes to go down or back up at the line's edges, in the video's ms. */
 const LEVEL_FADE_MS = 50;
 const STEP_MS = 100;
@@ -89,9 +89,9 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // A player's Original: the loudness of the line's clip, from where the clip starts (Jakub, 17 Dec 23:54).
   const [clipLoud, setClipLoud] = useState<{ line: string; at: number; w: Uint8Array } | null>(null);
   // Each line's own voice, for an Original with only the character you record (DUB-128, Jakub, 25 Dec: "The original
-  // waveform should be only of the character so you know when to start"); everyone's with its button off.
+  // waveform should be only of the character so you know when to start"); everyone's with its button pressed (DUB-136).
   const [voices, setVoices] = useState<OriginalVoice[]>([]);
-  const [onlyVoice, setOnlyVoice] = useState(true);
+  const [showAll, setShowAll] = useState(false);
   const [stored, setAll] = useState<LineTake[]>([]);
   // Only the takes of the lines shown here: in a party the host's project has the players' lines too.
   const all = useMemo(() => stored.filter((t) => lines?.some((l) => l.id === t.line)), [stored, lines]);
@@ -127,14 +127,14 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const heard = useRef<[number, number][]>([]);
   // The video time the last frame saw, to place each mic level (DUB-29).
   const lastT = useRef(0);
-  // How far the original voice is turned down during your line: a slider, left plays it, right mutes it (Jakub,
+  // How much of the original voice you hear during your line: a slider, right plays it, left mutes it (Jakub,
   // 21 Dec 01:08: "a slider of how much you actually wanna hear the original ... The mute was not a good idea").
-  const [down, setDown] = useState(TURN_DOWN);
+  const [hear, setHear] = useState(HEAR_ORIGINAL);
   /** Normalize loudness for the next take (DUB-64): on at first, as you last left it. */
   const [normalizeNext, setNormalizeNext] = useState(true);
-  const downRef = useRef(TURN_DOWN);
+  const hearRef = useRef(HEAR_ORIGINAL);
   const lastLevel = useRef({ level: 1, at: 0 });
-  downRef.current = down;
+  hearRef.current = hear;
   const rowsBox = useRef<HTMLDivElement>(null);
   // The offset as last asked for, so quick presses add up before the store answers.
   const offsets = useRef<Record<string, number>>({});
@@ -335,7 +335,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     const was = lastLevel.current;
     const step = Math.min(1, Math.abs(t - was.at) / LEVEL_FADE_MS);
     const under = (inLine: boolean) => {
-      const want = inLine ? 1 - downRef.current : 1;
+      const want = inLine ? hearRef.current : 1;
       const level = was.level + Math.max(-step, Math.min(step, want - was.level));
       lastLevel.current = { level, at: t };
       v.volume = level;
@@ -649,8 +649,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     : clipNow ? (clipNow.voice?.length ? () => fifty(clipNow.voice!, line.startMs - clipNow.leadMs) : null)
     : voices.some((v) => v.line === line.id && said(v)) ? () => voices.filter(said).flatMap((v) => [...fifty(v.wave, v.fromMs)]) : null;
   const everyone = clipLoud && clipLoud.line === picked ? () => fifty(clipLoud.w, clipLoud.at) : loud ? () => fifty(loud, 0) : null;
-  const original = (onlyVoice && voice) || everyone;
-  const onlyLabel = `Show only ${who ? `${who.name}'s` : "this line's"} voice`;
+  const original = (!showAll && voice) || everyone;
   const takeFrom = mine?.startMs != null ? mine.startMs + offset : null;
   // A take's sound where it plays, up to where the line's cue stops.
   const soundOf = (t: { startMs: number; offsetMs: number }, w: Uint8Array) =>
@@ -683,15 +682,18 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
             <div className="rec-trk" data-track="subtitles"><span className="nm">Subtitles</span><div className="ar" onPointerDown={jump}>
               {line && c && <span className="rec-sub" style={{ left: at(line.startMs), width: `${((line.endMs - line.startMs) / span) * 100}%` }}>{line.text}</span>}
             </div></div>
-            <div className="rec-trk" data-track="original"><span className="nm">
-              <span className="rec-original" title={voice ? onlyLabel : "Everyone is shown: this line has no separate voice"}>Original
-                <button type="button" className="tp" aria-pressed={onlyVoice && !!voice} disabled={!voice} aria-label={onlyLabel}
-                  onClick={() => setOnlyVoice(!onlyVoice)}><Icon name="person" /></button>
+            <div className="rec-trk" data-track="original"><span className="nm">Original
+              <span className="rec-original">
+                {/* A disabled button has no hover of its own: the title is around it. */}
+                <span title={voice ? "Show everyone's sound" : "Everyone is shown: this line has no separate voice"}>
+                  <button type="button" className="tp" aria-pressed={showAll || !voice} disabled={!voice} aria-label="Show everyone's sound"
+                    onClick={() => setShowAll(!showAll)}><Icon name="users" /></button>
+                </span>
+                <Slider className="rec-level" aria-label="Original voice during your line" min={0} max={1} step={0.05} value={hear}
+                  title="Original voice during your line: how much of it you hear"
+                  aria-valuetext={hear === 0 ? "Muted" : hear === 1 ? "As it is" : `${Math.round(hear * 100)}%`}
+                  onChange={(e) => setHear(Number(e.target.value))} />
               </span>
-              <Slider className="rec-level" aria-label="Original voice during your line" min={0} max={1} step={0.05} value={down}
-                title="Original voice during your line: left plays it, right mutes it"
-                aria-valuetext={down === 0 ? "As it is" : down === 1 ? "Muted" : `Turned down ${Math.round(down * 100)}%`}
-                onChange={(e) => setDown(Number(e.target.value))} />
             </span><div className="ar" onPointerDown={jump}>
               {c && original && <WaveBars sounds={original} from={c.fromMs} span={span} faded={phase === "rec"} />}
             </div></div>
