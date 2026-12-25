@@ -161,12 +161,17 @@ fn a_retake_replaces_the_old_one() {
 }
 
 #[test]
-fn keeping_ticks_the_line_and_removes_its_later_flag() {
+fn recording_a_line_removes_its_later_flag_and_keeping_ticks_it() {
     let disk = Disk::default();
     let all = leave_for_later(&disk, &script(), id("b"), true).unwrap();
     assert_eq!(states(&all)[1], ("b", LineState::Later));
     let all = save_take(&disk, &script(), id("b"), 10_000, &VOICE, 48_000, None, true).unwrap();
-    assert_eq!(states(&all)[1], ("b", LineState::Later), "the flag stays until the take is kept");
+    // DUB-123: the take was left out of the video while the flag stayed.
+    assert_eq!(states(&all)[1], ("b", LineState::Recorded));
+    save_take(&disk, &script(), id("b"), 10_000, &VOICE, 48_000, None, true).unwrap();
+    leave_for_later(&disk, &script(), id("b"), true).unwrap();
+    let all = use_take(&disk, &script(), id("b"), 1).unwrap();
+    assert_eq!(states(&all)[1], ("b", LineState::Recorded), "also when going back to a previous take");
     let all = keep_take(&disk, &script(), id("b")).unwrap();
     assert_eq!(states(&all)[1], ("b", LineState::Kept));
     assert!(disk.load_takes().unwrap().later.is_empty());

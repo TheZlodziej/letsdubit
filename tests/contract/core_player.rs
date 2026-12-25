@@ -555,6 +555,20 @@ fn clips_of_lines_the_player_no_longer_plays_are_dropped() {
     assert_eq!(s.view().clips, vec![("Vela".to_string(), 1)]);
 }
 
+/// DUB-123: the lines the host has a kept take of, until the next game.
+#[test]
+fn the_player_knows_which_of_their_lines_the_host_has() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    s.frame(deliver(&codec, 0, &GameMessage::Game { number: 1 }));
+    s.frame(deliver(&codec, 0, &GameMessage::KeptLines { lines: vec![named("2")] }));
+    // Told again after a lost connection.
+    s.frame(deliver(&codec, 0, &GameMessage::Game { number: 1 }));
+    assert_eq!(s.view().kept, vec![named("2")]);
+    s.frame(deliver(&codec, 0, &GameMessage::Game { number: 2 }));
+    assert!(s.view().kept.is_empty());
+}
+
 /// DUB-122: both characters are this player's, so the line counts once, for the one it has now.
 #[test]
 fn a_line_moved_between_the_players_own_characters_counts_once() {

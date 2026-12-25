@@ -19,6 +19,7 @@ type LoudnessOf = (line: string) => Promise<number | null>;
 export class PartyTakes implements TakesPort {
   private loudnessOf: LoudnessOf = async () => null;
   private rows = new Map<string, Row>();
+  private atHost = new Set<string>();
   constructor(private lines: { id: string; startMs: number; endMs: number }[], private send: (line: string, startMs: number, rec: Recording, tries: number, normalize: boolean) => void) {}
 
   /** The lines this player has clips for, read each time Record opens. */
@@ -26,6 +27,9 @@ export class PartyTakes implements TakesPort {
     this.lines = lines;
     if (loudnessOf) this.loudnessOf = loudnessOf;
   }
+
+  /** Lines the host has a kept take of from before this page was loaded (DUB-123): they are kept, though their sound isn't here. */
+  setKept(lines: string[]) { this.atHost = new Set(lines); }
 
   /** The take as the host will make it: at the original voice's loudness with Normalize loudness on (Jakub, 22 Dec:
    *  "normalization seems like its not working"). */
@@ -44,7 +48,7 @@ export class PartyTakes implements TakesPort {
     return [...this.lines].sort((a, b) => a.startMs - b.startMs).map((l) => {
       const { state, take, previous } = this.row(l.id);
       return {
-        line: l.id, state, number: take?.number ?? null, startMs: take?.startMs ?? null, offsetMs: take?.offsetMs ?? 0, normalized: take?.normalize,
+        line: l.id, state: state === "todo" && this.atHost.has(l.id) ? "kept" : state, number: take?.number ?? null, startMs: take?.startMs ?? null, offsetMs: take?.offsetMs ?? 0, normalized: take?.normalize,
         previous: previous.map(({ number, startMs, offsetMs }) => ({ number, startMs, offsetMs })),
       };
     });

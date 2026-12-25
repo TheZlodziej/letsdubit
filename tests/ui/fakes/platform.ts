@@ -488,10 +488,12 @@ export class FakeMic implements MicPort {
   monitor(on: boolean) { this.monitoring = on; }
   /** Takes handed out by stopTake. */
   takes = 0;
+  /** The loudest sample of a take; 0 is a muted microphone. */
+  loud = 0.2;
   async stopTake(): Promise<Recording> {
     this.recording = this.held = false;
     this.takes++;
-    return { rate: 48_000, samples: new Float32Array(48_000 * 3) };
+    return { rate: 48_000, samples: new Float32Array(48_000 * 3).fill(this.loud) };
   }
 }
 

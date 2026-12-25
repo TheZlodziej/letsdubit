@@ -27,14 +27,14 @@ export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
   useEffect(() => {
     if (!port) return;
     let live = true;
-    port.open(device, (l) => { if (live) setLevel(l); }, (s) => { if (live) setState(s); }).then(async (s) => {
+    // The list too, each time: a microphone may have come or gone (DUB-123).
+    const heard = async (s: MicState) => {
       if (!live) return;
       setState(s);
-      if (s === "allowed") {
-        const list = await port.devices();
-        if (live) setDevices(list);
-      }
-    });
+      const list = await port.devices();
+      if (live) setDevices(list);
+    };
+    void port.open(device, (l) => { if (live) setLevel(l); }, heard).then(heard);
     return () => { live = false; };
   }, [port, device, asked]);
   // Closed only when it's done with: another mic takes the open one's place, so Hear myself goes on (Jakub, 22 Dec).

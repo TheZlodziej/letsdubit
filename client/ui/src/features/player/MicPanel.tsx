@@ -22,11 +22,12 @@ const MIC_HELP: Record<Exclude<Mic["state"], "allowed">, string> = {
 /** The device, its level, Test mic and Hear myself. */
 export function MicPicker({ mic, id, segments = 20 }: { mic: Mic; id: string; /** Of the level; more where it's wide. */ segments?: number }) {
   if (mic.state === "asking") return <span role="status" className="lbl">{MIC_HELP.asking}</span>;
-  // Blocked or missing (DUB-35): the picker shows off, Try again asks again, a red line says why.
+  // Blocked or missing (DUB-35): Try again asks again, a red line says why. The picker is off only with nothing to pick (DUB-123).
   if (mic.state !== "allowed") return (
     <>
       <div className="row">
-        <Select id={id} value="" onChange={() => {}} disabled placeholder="Default microphone" options={[]} />
+        <Select id={id} value={mic.device ?? ""} onChange={(v) => mic.choose(v || null)} disabled={!mic.devices.length} placeholder="Default microphone"
+          options={mic.devices.length ? micOptions(mic.devices) : []} />
         <button type="button" className="btn" onClick={mic.retry}><Icon name="retry" />Try again</button>
       </div>
       <span role="alert" className="err" style={{ marginTop: 0 }}>{MIC_HELP[mic.state]}</span>

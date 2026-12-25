@@ -385,6 +385,15 @@ impl<C: Codec> HostSession<C> {
         self.players.iter().filter(|p| p.connected).filter_map(|p| self.lines_to(p)).collect()
     }
 
+    /// Tells a player which of their lines have a kept take in this game (DUB-123): a reloaded page or a restarted app
+    /// doesn't know its takes any more. Nothing when there are none.
+    fn kept_to(&self, player: &Person) -> Option<Effect> {
+        let part = Part::Player(player.name.clone());
+        let theirs = |l: &&LineInfo| self.kept.contains(&l.id) && self.cast.iter().any(|c| c.character.id == l.character && c.part == part);
+        let lines: Vec<Id> = self.lines.iter().filter(theirs).map(|l| l.id).collect();
+        (self.recording && !lines.is_empty()).then(|| self.tell(Route::Peer(player.peer), &GameMessage::KeptLines { lines }))
+    }
+
     pub fn lines(&self) -> &[LineInfo] {
         &self.lines
     }
@@ -663,7 +672,13 @@ impl<C: Codec> HostSession<C> {
                 {
                     self.take_back(&name, &lines);
                 }
-                self.share()
+                let mut fx = self.share();
+                if self.status == Status::Open
+                    && let Part::Player(name) = &part
+                {
+                    fx.extend(self.players.iter().find(|p| p.connected && p.name == *name).and_then(|p| self.kept_to(p)));
+                }
+                fx
             }
             None => vec![],
         }
@@ -813,6 +828,7 @@ impl<C: Codec> Session for HostSession<C> {
                 let mut fx = vec![self.game_to(Route::AllPlayers)];
                 fx.extend(self.broadcast());
                 fx.extend(self.lines_to_all());
+                fx.extend(self.players.iter().filter(|p| p.connected).filter_map(|p| self.kept_to(p)));
                 for peer in self.connected_peers() {
                     fx.extend(self.start_over(peer));
                 }
@@ -824,7 +840,10 @@ impl<C: Codec> Session for HostSession<C> {
                 self.players.sort_by_key(|p| p.peer);
                 let mut fx = vec![self.game_to(Route::Peer(peer))];
                 fx.extend(self.broadcast());
-                fx.extend(self.players.iter().find(|p| p.peer == peer).and_then(|p| self.lines_to(p)));
+                if let Some(p) = self.players.iter().find(|p| p.peer == peer) {
+                    fx.extend(self.lines_to(p));
+                    fx.extend(self.kept_to(p));
+                }
                 fx.extend(self.start_over(peer));
                 fx
             }

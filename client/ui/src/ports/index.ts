@@ -153,6 +153,8 @@ export interface PlayerView {
   roles?: Role[];
   /** Clips downloaded, per character name (DUB-10). */
   clips?: { character: string; count: number }[];
+  /** My lines the host had a kept take of when I (re)joined the game, by id (DUB-123). */
+  kept?: string[];
   /** The host started recording (DUB-12). */
   recording?: boolean;
   /** The host cancelled the last game: back to the lobby, no Result (DUB-62). */
@@ -222,6 +224,8 @@ export interface MicPort {
   /** Opens a mic (null: the default one) and reports its level, 0 to 1, until close. `peak` is the loudest sample
    * since the last report, 0 to 1: what a take's waveform shows, so the live one matches it (Jakub, 20 Dec).
    * Another mic may be open: this one takes its place, and Hear yourself goes on if it was on.
+   * A picked mic that isn't there gives the default one. One that goes away is opened again, or the default one, and so
+   * is the first to be plugged in when there was none: `onBack` hears the state (DUB-123).
    * The mic is let go while the app isn't focused, and answers once it is (DUB-92): `onBack` hears its state each time
    * it comes back. */
   open(deviceId: string | null, onLevel: (level: number, peak: number) => void, onBack?: (state: MicState) => void): Promise<MicState>;
@@ -235,7 +239,8 @@ export interface MicPort {
   /** Test mic: records the open mic until stopRecording. */
   startRecording(): void;
   stopRecording(): Promise<MicClip>;
-  /** Stops a recording started with startRecording and gives its sound, for a take (DUB-11). */
+  /** Stops a recording started with startRecording and gives its sound, for a take (DUB-11): what there is of it when
+   *  the mic went away meanwhile, no samples when it ended before there was any (DUB-123). */
   stopTake(): Promise<Recording>;
   /** Hear yourself live (headphones advised). */
   monitor(on: boolean): void;

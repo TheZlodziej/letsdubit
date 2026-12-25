@@ -9,12 +9,14 @@ import { textOn } from "../../theme/theme";
 import { Splitter } from "../editor/Splitter";
 import { micOptions } from "../player/micOptions";
 import { clock } from "../editor/script";
-import { byCharacter, countdown, cue, firstLine, nextLine, PRE_ROLL_MS } from "./cue";
+import { byCharacter, countdown, cue, firstLine, nextLine, PRE_ROLL_MS, taken } from "./cue";
 import { WaveBars, asHeard, fifty } from "./WaveBars";
 import { TakesMenu } from "./TakesMenu";
 import { Select } from "../../components/Select";
 import { UseDefault } from "../../components/UseDefault";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { isTyping } from "../../components/keys";
+import { useNotify } from "../notifications/NotifyContext";
 
 interface RecordScreenProps {
   project: Project;
@@ -43,6 +45,10 @@ const TURN_DOWN = 0.5;
 /** How long the original voice takes to go down or back up at the line's edges, in the video's ms. */
 const LEVEL_FADE_MS = 50;
 const STEP_MS = 100;
+/** A take stopped before this much sound is one called off: Stop came as the countdown ended (DUB-123). */
+const SHORTEST_MS = 300;
+/** The loudest sample of a take with nobody in it, 0 to 1: a muted microphone gives 0 or a faint hiss (DUB-123). */
+const SILENT = 0.005;
 
 const STATUS: Record<TakeState, string> = {
   todo: "To record",
@@ -54,6 +60,9 @@ const STATUS: Record<TakeState, string> = {
 
 const TAKE: Record<TakeState, StatusName> = { todo: "todo", recorded: "recorded", kept: "kept", later: "later", moved: "moved" };
 
+/** It has a take that isn't kept yet, also when it's left for later (DUB-123). */
+const waits = (t: LineTake) => taken(t) && t.state !== "kept";
+
 function TakeStatus({ state }: { state: TakeState }) {
   return <span className="rec-state" data-state={state}><Status is={TAKE[state]} text={STATUS[state]} iconOnly /></span>;
 }
@@ -64,6 +73,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // Changing the mic while dubbing (Jakub, 17 Dec 23:54).
   const [device, setDevice] = useState(deviceId);
   const [devices, setDevices] = useState<MicDevice[]>([]);
+  const notify = useNotify();
   const [lines, setLines] = useState<Line[] | null>(null);
   const [chars, setChars] = useState<Character[]>([]);
   const [askEarly, setAskEarly] = useState(false);
@@ -83,7 +93,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   latest.current = all;
   useEffect(() => () => {
     if (!party) return;
-    for (const t of latest.current.filter((t) => t.state === "recorded")) void takes.keep(project.id, t.line).catch(() => {});
+    for (const t of latest.current.filter(waits)) void takes.keep(project.id, t.line).catch(() => {});
   }, [party, takes, project.id]);
   const [picked, setPicked] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("ready");
@@ -154,14 +164,22 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
 
   useEffect(() => {
     let live = true;
+    const heardMic = async (s: MicState) => {
+      if (!live) return;
+      setMicState(s);
+      const list = await mic.devices();
+      if (live) setDevices(list);
+    };
     // The live waveform draws the mic's peaks, as the saved take's waveform does (Jakub, 20 Dec: "the preview waveform is
     // different from when you stop recording"); the meter keeps the level.
     mic.open(device, (l, peak) => { if (!live) return; setLevel(l); if (phaseRef.current === "rec") heard.current.push([lastT.current, peak]); },
-      (s) => { if (live) setMicState(s); }).then(async (s) => {
-      if (!live) return;
-      setMicState(s);
-      if (s === "allowed") { const list = await mic.devices(); if (live) setDevices(list); }
-    });
+      (s) => {
+        void heardMic(s);
+        // It went away during a take: what was said so far is the take. Without a microphone the status bar says that.
+        if (!live || (phaseRef.current !== "count" && phaseRef.current !== "rec")) return;
+        stopRef.current();
+        if (s === "allowed") setNote("The microphone was disconnected.");
+      }).then(heardMic);
     return () => { live = false; mic.close(); };
   }, [mic, device]);
 
@@ -184,6 +202,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const src = clips ? clipNow?.url ?? null : video;
   const mine = all.find((t) => t.line === picked) ?? null;
   const hasTake = mine?.startMs != null;
+  // Kept before this page was loaded: the host has it, its sound isn't here (DUB-123).
+  const done = hasTake || mine?.state === "kept";
   const c = line ? cue(line) : null;
   const character = line?.character ?? null;
   useEffect(() => {
@@ -251,6 +271,15 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     halt();
     try {
       const rec = await mic.stopTake();
+      if (rec.samples.length < (rec.rate * SHORTEST_MS) / 1000) {
+        // After more than a moment it isn't a take called off, but a microphone that gave nothing.
+        if (lastT.current - recStart.current > 1000) setNote("The microphone gave no sound, so there is no take.");
+        go("ready");
+        if (line) seek(line.startMs);
+        return;
+      }
+      // Only told: the take counts as any other (Jakub, 24 Dec: "do not detect silent takes. you can just give notification").
+      if (!rec.samples.some((x) => Math.abs(x) > SILENT)) notify({ kind: "warn", title: "No sound in this take", text: "Is your microphone muted?", key: "silent-take" });
       const t = await takes.save(project.id, picked, recStart.current, rec, normalizeNext);
       delete offsets.current[picked];
       setAll(t);
@@ -418,6 +447,9 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     if (line) seek(line.startMs);
   }
 
+  const stopRef = useRef(stop);
+  stopRef.current = stop;
+
   const taking = () => phaseRef.current === "count" || phaseRef.current === "rec";
   // A hidden page draws no frames: the video's own clock moves the take on, so it ends on time (DUB-92).
   const onClock = () => { if (taking()) { cancelAnimationFrame(frame.current); loop(); } };
@@ -440,9 +472,12 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     takes.normalize(project.id, picked, on).then(setAll, (e) => setNote(String(e instanceof Error ? e.message : e)));
   };
 
+  // The lines left for later that Record came back to: each is offered once before Finish (DUB-123).
+  const offered = useRef(new Set<string>());
   const after = (t: LineTake[], from: string) => {
-    const n = nextLine(byCharacter(t, lines ?? [], chars), from);
+    const n = nextLine(byCharacter(t, lines ?? [], chars), from, offered.current);
     if (n) {
+      if (t.find((x) => x.line === n)?.state === "later") offered.current.add(n);
       // With one character shown, the list moves on with the next one.
       const who = lines?.find((l) => l.id === n)?.character ?? "";
       if (only && who && who !== only) setOnly(who);
@@ -452,9 +487,10 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   };
 
   async function keepAndGo() {
-    if (!picked || !hasTake || phaseRef.current !== "ready") return;
+    if (!picked || !canGoOn || phaseRef.current !== "ready") return;
     try {
-      const t = await takes.keep(project.id, picked);
+      // A line left for later again has nothing to keep.
+      const t = hasTake ? await takes.keep(project.id, picked) : all;
       setAll(t);
       if (!after(t, picked)) onDone();
     } catch (e) {
@@ -464,6 +500,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
 
   async function later() {
     if (!picked || phaseRef.current !== "ready") return;
+    offered.current.delete(picked);
     try {
       const t = await takes.later(project.id, picked, mine?.state !== "later");
       setAll(t);
@@ -474,10 +511,20 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   }
 
   // Keys from the canvas: R record, L later, Space preview, Enter next, Esc stop, , and . move the take.
+  // They rest only while something is typed, in an open list or menu, and behind a question (DUB-123).
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  // Tab brought the focus where it is, so a control there keeps its own Space and Enter; after a click they are Record's.
+  const tabbed = useRef(false);
   keys.current = (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if ((e.target as HTMLElement).closest?.("input, textarea, select, [role=separator], [role=slider], [role=combobox], [role=listbox], [role=alertdialog], [role=dialog]")) return;
+    if (e.key === "Tab") tabbed.current = true;
+    if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+    if (document.querySelector("[aria-modal=true]")) return;
+    const on = e.target instanceof HTMLElement ? e.target : null;
+    if (on?.closest("[role=listbox], [role=menu], [role=dialog]")) return;
+    // A slider or a bar between two areas moves with these.
+    if (/^(Arrow|Home$|End$|Page)/.test(e.key) && on?.closest("input[type=range], [role=separator]")) return;
+    const own = tabbed.current && !!on && ((e.key === " " && on.matches("input, [aria-haspopup]")) || (e.key === "Enter" && on.matches("button, a") && !on.matches("[aria-current=step]")));
+    if (own) return;
     const busy = phaseRef.current === "count" || phaseRef.current === "rec";
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (k === "Escape" && (busy || phaseRef.current === "preview")) stop();
@@ -493,16 +540,20 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     else if (k === "r") record();
     else if (k === "l") void later();
     else if (k === " ") preview();
-    else if (k === "Enter" && !(e.target as HTMLElement).closest?.("button, a")) void (finishing ? (allTaken || hasTake) && finishEarly() : keepAndGo());
+    else if (k === "Enter") void (finishing ? canFinish && finishEarly() : keepAndGo());
     else if (k === ",") move(offsetOf(picked ?? "") - STEP_MS);
     else if (k === ".") move(offsetOf(picked ?? "") + STEP_MS);
     else return;
     e.preventDefault();
+    // The control clicked last lets go, or Space would press it too when it comes up.
+    if (k === " " && on?.matches("button, input")) on.blur();
   };
   useEffect(() => {
     const on = (e: KeyboardEvent) => keys.current(e);
+    const pressed = () => { tabbed.current = false; };
     addEventListener("keydown", on);
-    return () => removeEventListener("keydown", on);
+    addEventListener("pointerdown", pressed, true);
+    return () => { removeEventListener("keydown", on); removeEventListener("pointerdown", pressed, true); };
   }, []);
 
   // The list: every line, or one character's (DUB-26).
@@ -515,17 +566,20 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     if (to) pick(to);
   };
   // Finish early: lines with no take keep the original voice; a take not yet kept is kept (Jakub, 17 Dec 12:42).
-  const untaken = all.filter((t) => t.state !== "kept" && t.state !== "recorded").length;
+  const untaken = all.filter((t) => !taken(t)).length;
   // Every line has a take: Finish your takes keeps them all and goes to everyone's progress (Jakub, 17 Dec 23:54).
   const allTaken = all.length > 0 && untaken === 0;
-  // Nothing else needs a take (the rest are kept, recorded or left for later): Next line becomes Finish (Jakub, 18 Dec 03:56).
-  const noneLeft = picked != null && all.every((t) => t.line === picked || t.state === "kept" || t.state === "recorded" || t.state === "later");
-  const finishing = allTaken || noneLeft;
+  // Nothing else needs a take: Next line becomes Finish (Jakub, 18 Dec 03:56). Lines left for later come back first,
+  // once each (DUB-123).
+  const finishing = picked != null && all.every((t) => t.line === picked || (t.state === "later" ? offered.current.has(t.line) : taken(t)));
+  // This line needs nothing more: it has a take, or it's left for later.
+  const canGoOn = done || mine?.state === "later";
+  const canFinish = allTaken || canGoOn;
   const canFinishEarly = untaken > 0 && !party;
   async function finishEarly() {
     setAskEarly(false);
     try {
-      for (const t of all.filter((t) => t.state === "recorded")) await takes.keep(project.id, t.line);
+      for (const t of all.filter(waits)) await takes.keep(project.id, t.line);
       onDone();
     } catch (e) {
       setNote(String(e));
@@ -557,7 +611,6 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   }, [shown, all, chars, picked]);
   const count = phase === "count" && c ? countdown(c, now) : null;
   const offset = picked ? offsetOf(picked) : 0;
-  const last = picked != null && nextLine(byCharacter(all, lines ?? [], chars).map((t) => (t.line === picked ? { ...t, state: "kept" as const } : t)), picked) === null;
   // The character you record is the accent here: the sliders, the take, the picked line, the main button (DUB-26). The rest
   // stays as on other screens (Jakub, 22 Dec: "It should be used as accent color").
   const tint = who ? { "--who": who.colour, "--accent": who.colour, "--link": who.colour, "--on-accent": textOn(who.colour) } as React.CSSProperties : undefined;
@@ -609,7 +662,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
             <div className="rec-trk" data-track="take"><span className="nm who" data-take-name>Your take</span><div className="ar" onPointerDown={jump}>
               {c && (phase === "rec" || takeFrom != null)
                 ? <WaveBars className="rec-wave-take" sounds={take} from={c.fromMs} span={span} live={phase === "rec"} />
-                : <span className="rec-none">Not recorded</span>}
+                : <span className="rec-none">{done ? "Kept" : "Not recorded"}</span>}
             </div></div>
             {c && <span aria-hidden="true" className="rec-line-start" style={{ left: `calc(132px + (100% - 132px) * ${(c.recordMs - c.fromMs) / span})` }} />}
             {c && now <= c.stopMs + 500 && <span aria-hidden="true" className="rec-head" style={{ left: `calc(132px + (100% - 132px) * ${Math.max(0, Math.min(1, (now - c.fromMs) / span))})` }} />}
@@ -682,15 +735,15 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
               {canFinishEarly && <button type="button" className="btn" title="Finish early" onClick={() => setAskEarly(true)} disabled={phase !== "ready"}><Icon name="finish" /><span className="btn-t">Finish early</span><span className="kbd">Esc</span></button>}
               <button type="button" className="btn" title="Leave for later" aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
                 <Icon name="later" /><span className="btn-t">Leave for later</span><span className="kbd">L</span></button>
-              <button type="button" className="btn" title={hasTake ? "Retake" : "Record"} onClick={record} disabled={!canRecord || phase !== "ready"}>
-                <Icon name={hasTake ? "retry" : "record"} /><span className="btn-t">{hasTake ? "Retake" : "Record"}</span><span className="kbd">R</span></button>
+              <button type="button" className="btn" title={done ? "Retake" : "Record"} onClick={record} disabled={!canRecord || phase !== "ready"}>
+                <Icon name={done ? "retry" : "record"} /><span className="btn-t">{done ? "Retake" : "Record"}</span><span className="kbd">R</span></button>
               <button type="button" className="btn" title="Preview" onClick={preview} disabled={!line || src == null || phase !== "ready"}>
                 <Icon name="play" /><span className="btn-t">Preview</span><span className="kbd">Space</span></button>
               {finishing
-                ? <button type="button" className="btn pri" style={tint} onClick={() => void finishEarly()} disabled={(!allTaken && !hasTake) || phase !== "ready"}>
+                ? <button type="button" className="btn pri" style={tint} onClick={() => void finishEarly()} disabled={!canFinish || phase !== "ready"}>
                     <Icon name="finish" />Finish<span className="kbd">Enter</span></button>
-                : <button type="button" className="btn pri" style={tint} onClick={() => void keepAndGo()} disabled={!hasTake || phase !== "ready"}>
-                    {last ? <><Icon name="finish" />Finish</> : <><Icon name="next-line" />Next line</>}<span className="kbd">Enter</span></button>}
+                : <button type="button" className="btn pri" style={tint} onClick={() => void keepAndGo()} disabled={!canGoOn || phase !== "ready"}>
+                    <Icon name="next-line" />Next line<span className="kbd">Enter</span></button>}
             </>}
       </StatusBar>
       {askEarly && (
