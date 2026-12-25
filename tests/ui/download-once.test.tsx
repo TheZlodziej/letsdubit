@@ -21,7 +21,7 @@ async function onResult() {
   act(() => d.player.emit({ ...PLAYER_IDLE, status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [], roles: [], recording: true }));
   await screen.findByRole("link", { name: "Result" });
   d.player.files = { video: "asset://result/dubbed.mp4", subtitles: "asset://result/dubbed.vtt", zip: { name: ZIP, size: 2048 } };
-  act(() => d.player.emit({ result: { got: 3, of: 3 }, projectFile: PROJECT }));
+  act(() => d.player.emit({ recording: false, result: { got: 3, of: 3 }, projectFile: PROJECT }));
   fireEvent.click(screen.getByRole("link", { name: "Result" }));
   await screen.findByRole("button", { name: `Download ${ZIP}` });
   return d;
@@ -85,7 +85,7 @@ describe("A player downloads once", () => {
     act(() => d.player.emit({ result: null, downloaded: false }));
     expect(screen.getByText("Waiting for the host to export")).toBeTruthy();
     expect(screen.queryByText(ZIP)).toBeNull();
-    act(() => d.player.emit({ result: { got: 3, of: 3 } }));
+    act(() => d.player.emit({ recording: false, result: { got: 3, of: 3 } }));
     expect(((await screen.findByRole("button", { name: `Download ${ZIP}` })) as HTMLButtonElement).disabled).toBe(false);
   });
 

@@ -50,7 +50,8 @@ pub fn keep(store: &impl ProjectStore, media: &impl Media, id: &str, made: &Path
     }
     std::fs::create_dir_all(kept.dir.join(TAKES_DIR))?;
     let moved_speech = speech.into_iter().filter_map(|(line, a, b)| moved((a, b), old, new).map(|(a, b)| (line, a, b))).collect();
-    std::fs::write(kept.dir.join(SPEECH_FILE), original::to_text(&moved_speech))?;
+    let text = if original::is_heard(store, id) { original::heard_text(&moved_speech) } else { original::to_text(&moved_speech) };
+    std::fs::write(kept.dir.join(SPEECH_FILE), text)?;
     if split && let Some(mut pieces) = pieces(old, new) {
         let (before, after) = (kept.dir.join("before.wav"), kept.dir.join("after.wav"));
         media.speech(&store.proxy_path(id), &before)?;

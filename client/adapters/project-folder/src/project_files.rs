@@ -52,7 +52,7 @@ impl ProjectFolder {
         s.origin = Some(s.origin.take().unwrap_or(std::mem::take(&mut s.id)));
         s.id = id.into();
         std::fs::write(part.join(FILE), PROJECT.write(&s)?)?;
-        crate::drop_old_sounds_in(part);
+        crate::drop_old_sounds_in(part, std::time::SystemTime::now());
         Ok(s.into_project(&self.folder_of(id)))
     }
 }

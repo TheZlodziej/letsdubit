@@ -5,11 +5,11 @@ import { Icon } from "../../components/Icon";
 import { Slider } from "../../components/Slider";
 import { SavedTo, StatusBar, errors, message } from "../../components/StatusBar";
 import { EndRecordingDialog } from "../session/EndRecordingDialog";
-import type { GameExport } from "./useExport";
+import { doing, type GameExport } from "./useExport";
 import { VideoPlayer } from "../../components/VideoPlayer";
 import { CastTakes } from "../../components/CastTakes";
 import { useEffect, useState } from "react";
-import type { ExportInfo, ExportPort, ExportStep, PickerPort, Role } from "../../ports";
+import type { ExportInfo, ExportPort, PickerPort, Role } from "../../ports";
 
 /** "812 MB", "28 KB", "1.2 GB" (1024-based, like the file manager). */
 export function size(bytes: number): string {
@@ -24,8 +24,6 @@ export function size(bytes: number): string {
 type Part = "video" | "subtitles" | "voices" | "original";
 /** The slider goes this far down; one more step mutes. */
 const MAX_DUCK = 40;
-/** What a first export says while it gets the voices ready (DUB-56). */
-const STEPS: Record<Exclude<ExportStep, "mix">, string> = { split: "Splitting voices from music", voices: "Saving each voice" };
 const PARTS: [Part, string][] = [["video", "Dubbed video"], ["subtitles", "Subtitles"], ["voices", "Voice lines"], ["original", "Original video"]];
 
 /** The folder it will make, as a tree. */
@@ -77,12 +75,13 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
   const [asking, setAsking] = useState(false);
   // Leaving before exporting asks first (Jakub, 17 Dec 22:50).
   const [leaving, setLeaving] = useState(false);
-  const [folder, setFolder] = useState("");
+  const done = game.done?.project === project ? game.done : null;
+  // The Library folder, or the one chosen for this game's last export (DUB-127).
+  const [folder, setFolder] = useState(done?.folder ?? "");
   const [failed, setFailed] = useState("");
   // Packing the project for the players (DUB-55).
   const [packing, setPacking] = useState(false);
 
-  const done = game.done?.project === project ? game.done : null;
   // Read again after an export: takes that came in meanwhile are in it (DUB-119).
   const saved = done?.saved ?? null;
   useEffect(() => {
@@ -96,8 +95,7 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
   const total = info ? PARTS.reduce((n, [k]) => n + (on[k] ? info.sizes[k] : 0), 0) : 0;
   const none = !PARTS.some(([k]) => on[k]);
   const busy = game.running !== null;
-  const step = game.running?.step;
-  const doing = step ? `${STEPS[step.name]} ${step.percent}%` : `Exporting ${game.running?.percent}%`;
+  const now = game.running && doing(game.running);
   const error = busy ? "" : failed || game.error || (sharing && done?.sent === false ? "Couldn't send it to the players" : "");
 
   const offer = async (on: boolean) => {
@@ -124,7 +122,7 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
       {/* The dubbed video on the left, the settings and the files on the right (Jakub, 17 Dec 22:14). */}
       <div className="panes">
         <main className="card export-stage" aria-label="Dubbed video">
-          {done?.preview && !busy ? <VideoPlayer src={done.preview} /> : <p>{busy ? doing : "Not exported yet"}</p>}
+          {done?.preview && !busy ? <VideoPlayer src={done.preview} /> : <p>{busy ? now : "Not exported yet"}</p>}
         </main>
         <aside className="card export-side" aria-label="Export">
           <section className="part">
@@ -184,7 +182,7 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
       ]}>
         {onLobby && <button type="button" className="btn" disabled={busy} onClick={() => (saved ? onLobby() : setLeaving(true))}><Icon name="back" />Back to lobby</button>}
         <button type="button" className="btn pri" disabled={none || busy || !info} title={none ? "Include something first" : undefined} onClick={start}>
-          {busy ? doing : <><Icon name="export" />Export</>}
+          {busy ? now : <><Icon name="export" />Export</>}
         </button>
       </StatusBar>
       {leaving && onLobby && (

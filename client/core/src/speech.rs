@@ -298,6 +298,7 @@ fn find(
     }
     let words = stt.words(&wav, hints.language.as_deref(), &mut |n| progress(Step::Words, n)).map_err(stopped)?;
     let turns = voices.turns(&wav, &mut |n| progress(Step::Voices, n)).map_err(stopped)?;
+    let voiced = turns.clone();
     // Laughs and sighs Whisper wrote down become lines of their own (DUB-30).
     let (words, sounds) = detect::split_sounds(&words);
     let said: Vec<(u64, u64)> = words.iter().map(|w| (w.start_ms, w.end_ms)).chain(sounds.iter().map(|s| (s.start_ms, s.end_ms))).collect();
@@ -322,7 +323,8 @@ fn find(
     }
     let found = detect::script(&words, &turns, &sounds, length, random);
     // Where each line is spoken, before it's made longer: Export cuts only that from the original voices (DUB-56).
-    std::fs::write(store.cache_path(id, original::SPEECH_FILE), original::to_text(&original::found(&found))).map_err(DetectError::Io)?;
+    let speech = original::heard(&found, &original::found(&found), &voiced);
+    std::fs::write(store.cache_path(id, original::SPEECH_FILE), original::heard_text(&speech)).map_err(DetectError::Io)?;
     let s = detect::pad(found, length);
     progress(Step::Group, 100);
     Ok(s)

@@ -68,6 +68,8 @@ enum MessageJson {
         /// The host cancelled the last game (DUB-62).
         cancelled: bool,
     },
+    /// DUB-127.
+    Played { roles: Vec<RoleJson> },
     #[serde(rename_all = "camelCase")]
     PlayerStatus { in_lobby: bool },
     #[serde(rename_all = "camelCase")]
@@ -165,6 +167,7 @@ impl Codec for JsonCodec {
                 recording: *recording,
                 cancelled: *cancelled,
             },
+            GameMessage::Played { roles } => MessageJson::Played { roles: roles.iter().map(Into::into).collect() },
             GameMessage::PlayerStatus { in_lobby } => MessageJson::PlayerStatus { in_lobby: *in_lobby },
             GameMessage::Clip { line, character, lead_ms, file_id } => {
                 MessageJson::Clip { line: line.into(), character: character.clone(), lead_ms: *lead_ms, file_id: *file_id }
@@ -197,6 +200,7 @@ impl Codec for JsonCodec {
                 recording,
                 cancelled,
             },
+            MessageJson::Played { roles } => GameMessage::Played { roles: roles.into_iter().map(Into::into).collect() },
             MessageJson::PlayerStatus { in_lobby } => GameMessage::PlayerStatus { in_lobby },
             MessageJson::Clip { line, character, lead_ms, file_id } => GameMessage::Clip { line: line.info()?, character, lead_ms, file_id },
             MessageJson::YourLines { lines } => GameMessage::YourLines { lines: lines.iter().map(|l| Id::parse(l)).collect::<Option<_>>()? },
@@ -333,6 +337,16 @@ mod tests {
     }
 
     /// DUB-33: a player says a piece arrived.
+    // DUB-127. An older app doesn't know it and takes no notice.
+    #[test]
+    fn who_played_round_trips() {
+        let m = GameMessage::Played { roles: vec![Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 2, played_by: Some("Ola".into()), kept: 1, takes: 3 }] };
+        let bytes = JsonCodec.encode(&m);
+        assert!(std::str::from_utf8(&bytes).unwrap().starts_with(r#"{"type":"played","roles":[{"#));
+        assert_eq!(JsonCodec.decode(&bytes), Some(m));
+        assert_eq!(JsonCodec.decode(br#"{"type":"something_newer"}"#), None);
+    }
+
     #[test]
     fn got_round_trips() {
         let bytes = JsonCodec.encode(&GameMessage::Got);

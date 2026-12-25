@@ -56,6 +56,8 @@ export interface LobbyView {
   players: Player[];
   /** Who plays each character of the picked project (DUB-9). */
   cast?: { id: string; part: CastPart; clips?: ClipCount; kept?: number; takes?: number }[];
+  /** Who played whom in the game that is recorded, or was last: also who left since (DUB-127). */
+  played?: Role[];
   /** Recording has started (DUB-12). */
   recording?: boolean;
   /** The host's name in the party, and a new one the server refused (DUB-36). */
@@ -151,6 +153,8 @@ export interface PlayerView {
   people: Player[];
   /** Every character and who plays it (DUB-9). */
   roles?: Role[];
+  /** Who played whom in the game that ended, until the next one starts (DUB-127); an older host doesn't say. */
+  played?: Role[];
   /** Clips downloaded, per character name (DUB-10). */
   clips?: { character: string; count: number }[];
   /** My lines the host had a kept take of when I (re)joined the game, by id (DUB-123). */

@@ -43,6 +43,8 @@ interface Props {
   onAssign?: (id: string, part: Part) => void;
   /** Starts recording with the players (DUB-12). */
   onStartRecording?: () => void;
+  /** What the last game's export is doing: the next game waits for it (DUB-127). */
+  exporting?: string;
   mic?: Mic;
   /** A new name for you (DUB-36). */
   onRename?: (name: string) => void;
@@ -207,9 +209,9 @@ export function LobbyScreen(props: Props) {
   const clipsIn = !!cast && cast.characters.every((c) => { const x = view.cast?.find((y) => y.id === c.id); return x?.part.kind !== "player" || !x.clips || x.clips.sent >= x.clips.total; });
   // The next game waits for players still in the last one (DUB-49).
   const away = view.players.filter((p) => p.connected && p.inLobby === false).map((p) => p.name);
-  const waiting = !solo && away.length ? `Waiting for ${andPeople(away)} to go back to the lobby` : "";
+  const waiting = props.exporting ?? (!solo && away.length ? `Waiting for ${andPeople(away)} to go back to the lobby` : "");
   const why = !picked ? "Pick a project first" : picked.needsVoices ? "Regenerate the voices first" : !cast ? "" : !cast.lines.length ? "Find or add lines first"
-    : solo ? undefined : !clipsIn ? "Waiting for clips to reach the players" : waiting || undefined;
+    : props.exporting ?? (solo ? undefined : !clipsIn ? "Waiting for clips to reach the players" : waiting || undefined);
   // Players with no character (Jakub, 19 Dec 20:12); you too when nobody plays anyone.
   const parts = cast?.characters.map((c) => partOf(c.id)) ?? [];
   const idle = view.players.map((p) => p.name).filter((n) => !parts.some((p) => p.kind === "player" && p.name === n));

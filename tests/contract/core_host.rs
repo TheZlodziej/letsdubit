@@ -524,9 +524,12 @@ fn take_frames_normalized(codec: &TableCodec, from: u32, line: &str, file_id: u6
     v
 }
 
+fn last_state(codec: &TableCodec, e: &[Effect]) -> Option<(Route, GameMessage)> {
+    told(codec, e).into_iter().rfind(|(_, m)| matches!(m, GameMessage::LobbyState { .. }))
+}
+
 fn roles_now(codec: &TableCodec, e: &[Effect]) -> (bool, Vec<u32>) {
-    let Some(Effect::Send(f)) = e.last() else { panic!("nothing sent: {e:?}") };
-    let Some((Route::AllPlayers, GameMessage::LobbyState { roles, recording, .. })) = sent_message(codec, f) else { panic!() };
+    let Some((Route::AllPlayers, GameMessage::LobbyState { roles, recording, .. })) = last_state(codec, e) else { panic!("nothing sent: {e:?}") };
     (recording, roles.iter().map(|r| r.kept).collect())
 }
 
@@ -552,8 +555,7 @@ fn ending_recording_is_shared_with_everyone() {
 }
 
 fn cancelled_now(codec: &TableCodec, e: &[Effect]) -> (bool, bool) {
-    let Some(Effect::Send(f)) = e.last() else { panic!("nothing sent: {e:?}") };
-    let Some((Route::AllPlayers, GameMessage::LobbyState { recording, cancelled, .. })) = sent_message(codec, f) else { panic!() };
+    let Some((Route::AllPlayers, GameMessage::LobbyState { recording, cancelled, .. })) = last_state(codec, e) else { panic!("nothing sent: {e:?}") };
     (recording, cancelled)
 }
 
@@ -1380,4 +1382,93 @@ fn a_line_edited_while_the_host_was_away_goes_with_its_new_clip_only() {
     let e = s.send_clip(&w[0], 0, vec![1]);
     assert_eq!(chunks_to(&e, 1), 1);
     assert!(s.wanted().is_empty());
+}
+
+/// Who played each character in the game, and with how many takes.
+fn played(s: &HostSession<TableCodec>) -> Vec<(Option<String>, u32)> {
+    s.view().played.into_iter().map(|(_, r)| (r.played_by, r.kept)).collect()
+}
+
+/// A game Ola recorded line 2 in, and the host line 3.
+fn recorded(codec: &TableCodec) -> HostSession<TableCodec> {
+    let mut s = party(codec).with_takes(Box::new(Sink::default()));
+    s.assign(&named("c1"), Part::Player("Ola".into()));
+    s.assign(&named("c2"), Part::Host);
+    assert_eq!(played(&s), []);
+    s.start_recording();
+    for f in take_frames(codec, 1, "2", 4, b"wav") {
+        s.frame(f);
+    }
+    s.kept(named("3"), true);
+    s
+}
+
+fn ola_and_jakub() -> Vec<(Option<String>, u32)> {
+    vec![(Some("Ola".into()), 1), (Some("Jakub".into()), 1), (None, 0)]
+}
+
+/// DUB-127: "A player who left disappears from the cast in Result and Library", though their voice is in the video.
+#[test]
+fn a_player_who_left_stays_in_the_cast_of_the_game() {
+    let codec = TableCodec::default();
+    let mut s = recorded(&codec);
+    s.frame(RelayFrame::PeerLeft { peer: 1 });
+    assert_eq!(s.view().cast[0].part, Part::Original, "in the lobby the character is free again");
+    assert_eq!(played(&s), ola_and_jakub());
+    s.stop_recording();
+    assert_eq!(played(&s), ola_and_jakub());
+    // One who left without a kept take isn't in the video.
+    let mut s = party(&codec);
+    s.assign(&named("c1"), Part::Player("Ola".into()));
+    s.start_recording();
+    s.frame(RelayFrame::PeerLeft { peer: 1 });
+    s.stop_recording();
+    assert_eq!(played(&s)[0], (None, 0));
+}
+
+/// DUB-127: "The cast on a finished Result changes when characters are handed out for the next game."
+#[test]
+fn the_cast_of_a_game_that_ended_doesnt_follow_the_lobby() {
+    let codec = TableCodec::default();
+    let mut s = recorded(&codec);
+    s.stop_recording();
+    s.assign(&named("c1"), Part::Host);
+    s.assign(&named("c2"), Part::Original);
+    s.set_cast(vec![]);
+    s.frame(RelayFrame::Renamed { peer: 1, name: "Olga".into() });
+    assert_eq!(played(&s), ola_and_jakub());
+    s.frame(deliver(&codec, 1, &GameMessage::PlayerStatus { in_lobby: true }));
+    s.set_cast(chars());
+    s.start_recording();
+    assert_eq!(played(&s).iter().map(|p| p.1).collect::<Vec<_>>(), [0, 0, 0], "the next game's own");
+}
+
+#[test]
+fn a_character_two_people_recorded_names_both_and_a_new_name_during_the_game_counts() {
+    let codec = TableCodec::default();
+    let mut s = recorded(&codec);
+    s.frame(RelayFrame::Renamed { peer: 1, name: "Olga".into() });
+    s.frame(RelayFrame::PeerLeft { peer: 1 });
+    s.assign(&named("c1"), Part::Host);
+    s.kept(named("1"), true);
+    s.stop_recording();
+    let who = played(&s)[0].0.clone().unwrap();
+    let mut names: Vec<_> = who.split(", ").collect();
+    names.sort();
+    assert_eq!((names, played(&s)[0].1), (vec!["Jakub", "Olga"], 2));
+}
+
+#[test]
+fn players_are_told_who_played_when_the_recording_ends_and_when_they_join_later() {
+    let codec = TableCodec::default();
+    let mut s = recorded(&codec);
+    let cast = |e: &[Effect]| {
+        told(&codec, e).into_iter().filter_map(|(to, m)| if let GameMessage::Played { roles } = m { Some((to, roles.into_iter().map(|r| r.played_by).collect::<Vec<_>>())) } else { None }).collect::<Vec<_>>()
+    };
+    let names = vec![Some("Ola".to_string()), Some("Jakub".to_string()), None];
+    assert_eq!(cast(&s.stop_recording()), [(Route::AllPlayers, names.clone())]);
+    let e = s.frame(RelayFrame::PeerJoined { peer: 2, name: "Sam".into(), device: Device::Desktop, rejoined: false });
+    assert_eq!(cast(&e), [(Route::Peer(2), names)]);
+    let e = s.start_recording();
+    assert_eq!(cast(&e), []);
 }

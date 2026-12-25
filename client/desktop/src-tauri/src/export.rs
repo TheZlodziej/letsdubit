@@ -4,7 +4,6 @@ use super::{ffmpeg, AppState, Host};
 use letsdubit_runtime::Handle;
 use letsdubit_core::export::{file_name, folder_name, plan, srt, vtt, Plan};
 use letsdubit_core::id::Id;
-use letsdubit_core::game::Part;
 use letsdubit_core::original;
 use letsdubit_core::ports::{Media, ProjectStore, TakeStore};
 use letsdubit_core::speech::{segmentation_model, speakers_model, split_ready, uvr_model, voice_model};
@@ -22,8 +21,8 @@ use std::time::Duration;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// Who plays each character of the party, by character id (kept by the lobby).
-pub type Cast = Arc<Mutex<Vec<(Id, Part)>>>;
+/// Who played each character in the party's game, by character id (kept by the lobby).
+pub type Cast = Arc<Mutex<Vec<(Id, Option<String>)>>>;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,7 +85,7 @@ fn size(p: &Path) -> u64 {
     std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)
 }
 
-/// The export folder: the one last used, else Videos/Let's dub it!.
+/// The Library folder, where exports go unless another is picked for one: the one set in Settings, else Videos/Let's dub it!.
 fn folder(app: &AppHandle, data: &Path) -> String {
     std::fs::read_to_string(data.join("export-folder.txt"))
         .ok()
@@ -103,8 +102,6 @@ struct Job {
     script: Script,
     plan: Plan,
     store: ProjectFolder,
-    /// Where each line is spoken.
-    speech: original::Speech,
     models: PathBuf,
     /// The game whose takes these are; held, so they stay until the export is done.
     game: Arc<GameFolder>,
@@ -119,20 +116,11 @@ fn job(state: &AppState, id: &str, muted: Option<&[Id]>) -> Result<Job, String> 
     let takes = game.load_takes().map_err(|e| e.to_string())?;
     let host = state.profiles_name();
     let cast = state.party_cast.lock().unwrap().clone();
-    let party = state.party_project.lock().unwrap().as_deref() == Some(id);
-    let who = |ch: &Id| -> Option<String> {
-        if !party {
-            return Some(host.clone());
-        }
-        match cast.iter().find(|(c, _)| c == ch).map(|(_, p)| p) {
-            Some(Part::Player(name)) => Some(name.clone()),
-            Some(Part::Host) => Some(host.clone()),
-            _ => None,
-        }
-    };
+    let party = in_party(state, id);
+    let who = |ch: &Id| player_of(ch, party.then_some(&cast), &host);
     let speech = original::load(&store, id);
     let plan = plan(&script, &takes, &who, &speech, muted.unwrap_or(&project.muted));
-    Ok(Job { project, script, plan, store, speech, models: state.models(), game })
+    Ok(Job { project, script, plan, store, models: state.models(), game })
 }
 
 #[tauri::command]
@@ -222,14 +210,17 @@ pub fn voices_busy() -> std::sync::MutexGuard<'static, ()> {
 }
 
 fn prepare(store: &ProjectFolder, models: &Path, id: &str, script: &Script, progress: &mut dyn FnMut(original::Stage, u8)) -> std::io::Result<()> {
-    let speech = original::load(store, id);
     // Nothing to do is found out before the models are loaded: this runs each time the lines are opened.
-    if original::is_split(store, id) && original::takes_made(store, id, script, &speech) {
+    if original::is_split(store, id) && original::takes_made(store, id, script, &original::load(store, id)) {
         return Ok(());
     }
     let separation = Separation::new(uvr_model(models), speakers_model(models), crate::gpu_runtime());
     let prints = Diarization::new(segmentation_model(models), voice_model(models));
-    original::prepare(store, &ffmpeg(), &separation, &prints, id, script, &speech, progress)
+    // Without the turns the words' times do.
+    if let Err(e) = original::hear(store, &ffmpeg(), &prints, id, script) {
+        eprintln!("can't tell where the voices are heard: {e}");
+    }
+    original::prepare(store, &ffmpeg(), &separation, &prints, id, script, &original::load(store, id), progress)
 }
 
 /// The name the screens know a stage by.
@@ -312,7 +303,10 @@ fn voices_bed(app: &AppHandle, j: &Job, id: &str) -> std::io::Result<PathBuf> {
         let _ = app.emit("export-step", (name, percent));
     })?;
     let bed = j.store.cache_path(id, "bed.part.wav");
-    original::bed(&j.store, id, &j.script, &|line| j.plan.originals.iter().any(|o| o.line == *line), &bed)?;
+    if let Err(e) = original::bed(&j.store, id, &j.script, &|line| j.plan.originals.iter().any(|o| o.line == *line), &bed) {
+        let _ = std::fs::remove_file(&bed);
+        return Err(e);
+    }
     Ok(bed)
 }
 
@@ -343,6 +337,9 @@ impl Drop for Exporting {
     }
 }
 
+const DRAFT: &str = ".letsdubit-export";
+const REPLACED: &str = ".letsdubit-replaced";
+
 /// An export in the making, in a folder of its own beside where it goes, so the last export stays until this one is
 /// done (DUB-119). It's deleted if it never is.
 struct Draft {
@@ -352,7 +349,7 @@ struct Draft {
 
 impl Draft {
     fn start(parent: &Path) -> std::io::Result<Self> {
-        let draft = Self { parent: parent.to_path_buf(), dir: parent.join(".letsdubit-export") };
+        let draft = Self { parent: parent.to_path_buf(), dir: parent.join(DRAFT) };
         // Left by an export the app didn't live to finish.
         if draft.dir.exists() {
             std::fs::remove_dir_all(&draft.dir)?;
@@ -365,7 +362,7 @@ impl Draft {
     /// last one can't be moved (on Windows, while a file in it is open) it stays and this one gets a folder of its own.
     fn finish(self, name: &str, last: Option<&Path>) -> std::io::Result<PathBuf> {
         if let Some(last) = last {
-            let aside = fresh(&self.parent, ".letsdubit-replaced");
+            let aside = fresh(&self.parent, REPLACED);
             let there = last.is_dir();
             if !there || rename(last, &aside).is_ok() {
                 if let Err(e) = rename(&self.dir, last) {
@@ -387,6 +384,49 @@ impl Draft {
 impl Drop for Draft {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// Where the running export is made and which one it replaces, noted in the app's data: an app that is closed or crashes
+/// meanwhile finds what it left (DUB-127).
+struct Underway(PathBuf);
+
+impl Underway {
+    fn note(data: &Path, parent: &Path, last: Option<&Path>) -> Self {
+        let file = underway_file(data);
+        let _ = std::fs::write(&file, serde_json::json!({ "parent": parent, "replaces": last }).to_string());
+        Self(file)
+    }
+}
+
+impl Drop for Underway {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn underway_file(data: &Path) -> PathBuf {
+    data.join("export-underway.json")
+}
+
+/// Deletes what an export that was cut off left where it was made, and puts back the one it was replacing.
+pub fn clean_up(data: &Path) {
+    let file = underway_file(data);
+    let Some(noted) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) else { return };
+    let Some(parent) = noted["parent"].as_str().map(Path::new) else { return };
+    let _ = std::fs::remove_dir_all(parent.join(DRAFT));
+    if let Some(last) = noted["replaces"].as_str().map(Path::new) {
+        let aside = parent.join(REPLACED);
+        // It can be the only copy: moved aside, and the new one not in its place yet.
+        if last.exists() {
+            let _ = std::fs::remove_dir_all(&aside);
+        } else if aside.is_dir() {
+            let _ = rename(&aside, last);
+        }
+    }
+    // A folder that can't be reached or emptied now waits for the next start.
+    if parent.is_dir() && !parent.join(DRAFT).exists() {
+        let _ = std::fs::remove_file(&file);
     }
 }
 
@@ -438,7 +478,7 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: &Path) -> std::io::R
         }
     }
     // The original voices that stay are in the project once it's split: they go with the voice lines.
-    let originals: Vec<(&letsdubit_core::export::Placed, PathBuf)> = if original::takes_made(&j.store, id, &j.script, &j.speech) {
+    let originals: Vec<(&letsdubit_core::export::Placed, PathBuf)> = if original::takes_made(&j.store, id, &j.script, &original::load(&j.store, id)) {
         let made = original::takes(&j.store, id);
         j.plan.originals.iter().filter_map(|o| made.iter().find(|t| t.line == o.line).map(|t| (o, t.file.clone()))).collect()
     } else {
@@ -695,7 +735,6 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
         j.project.muted = muted;
         j.store.save(&j.project).map_err(|e| e.to_string())?;
     }
-    let _ = std::fs::write(state.data.join("export-folder.txt"), &options.folder);
     let a = app.clone();
     let video_name = format!("{} (dubbed).mp4", file_name(&j.project.name));
     let folder = folder_name(&j.project.name, local_ms(offset_min));
@@ -707,9 +746,11 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     let (store, shown, game) = (state.store(), j.project.clone(), j.game.clone());
     let last = replaced(&state.data, options.replace.as_deref());
     let before = last.clone();
+    let data = state.data.clone();
     let made = tauri::async_runtime::spawn_blocking(move || {
         // Beside the last one when it replaces it, so it only takes a rename.
         let parent = last.as_deref().and_then(Path::parent).unwrap_or(Path::new(&options.folder));
+        let _underway = Underway::note(&data, parent, last.as_deref());
         let draft = Draft::start(parent)?;
         run(&a, j, &id, &options, &draft.dir)?;
         draft.finish(&folder, last.as_deref())
@@ -751,7 +792,20 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
 
 /// Whether a party is open and plays this project.
 fn in_party(state: &AppState, project: &str) -> bool {
-    state.lobby.lock().unwrap().is_running() && state.party_project.lock().unwrap().as_deref() == Some(project)
+    plays(state.lobby.lock().unwrap().is_running(), state.party_project.lock().unwrap().as_deref(), project)
+}
+
+/// Alone the lobby picks a project too, so that isn't what tells a party (DUB-127).
+fn plays(party: bool, picked: Option<&str>, project: &str) -> bool {
+    party && picked == Some(project)
+}
+
+/// Who played a character: in a party its cast says, and alone it's all the host.
+fn player_of(character: &Id, party: Option<&Vec<(Id, Option<String>)>>, host: &str) -> Option<String> {
+    match party {
+        Some(cast) => cast.iter().find(|(c, _)| c == character).and_then(|(_, name)| name.clone()),
+        None => Some(host.into()),
+    }
 }
 
 /// Sends the players an export of `game` as a zip (Jakub, 17 Dec 22:14); the subtitles go along even when they weren't
@@ -1130,6 +1184,74 @@ mod tests {
         assert_eq!(std::fs::read_dir(&draft.dir).unwrap().count(), 0);
         drop(draft);
         let _ = std::fs::remove_dir_all(&data);
+    }
+
+    // DUB-127: "A game played alone is exported without the player's name."
+    #[test]
+    fn alone_everyone_is_played_by_the_host() {
+        let [vela, muffin] = std::array::from_fn(|_| Id::new(&mut letsdubit_os_random::OsRandom));
+        let cast = vec![(vela, Some("Ola".to_string())), (muffin, None)];
+        assert!(!plays(false, Some("p"), "p"), "picked in the lobby, but no party");
+        assert!(plays(true, Some("p"), "p") && !plays(true, Some("other"), "p"));
+        assert_eq!(player_of(&muffin, None, "Jakub").as_deref(), Some("Jakub"));
+        assert_eq!([vela, muffin].map(|c| player_of(&c, Some(&cast), "Jakub")), [Some("Ola".to_string()), None]);
+    }
+
+    // DUB-127: "Changing Destination for one export also changes the Library folder in Settings."
+    #[test]
+    fn only_settings_changes_the_library_folder() {
+        let source = include_str!("export.rs").split("mod tests").next().unwrap();
+        assert_eq!(source.matches("export-folder.txt").count(), 2, "read by `folder`, written by `set_library`");
+        assert!(source.split("fn set_library").nth(1).unwrap().contains(r#"write(data.join("export-folder.txt")"#));
+    }
+
+    // DUB-127: "An export that is cut off leaves half-made files."
+    #[test]
+    fn what_an_export_that_was_cut_off_left_is_cleaned_up_at_the_next_start() {
+        let root = std::env::temp_dir().join(format!("letsdubit-cut-off-{}", now_ms()));
+        let (data, library) = (root.join("data"), root.join("Library"));
+        let last = library.join("Pilot");
+        let names = || {
+            let mut n: Vec<_> = std::fs::read_dir(&library).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
+            n.sort();
+            n
+        };
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::create_dir_all(&last).unwrap();
+        std::fs::write(last.join("Pilot (dubbed).mp4"), b"good").unwrap();
+        // The app is gone: nothing is dropped.
+        let cut_off = || {
+            std::mem::forget(Underway::note(&data, &library, Some(&last)));
+            let draft = Draft::start(&library).unwrap();
+            std::fs::write(draft.dir.join("half.mp4"), b"ha").unwrap();
+            std::mem::forget(draft);
+        };
+        cut_off();
+        clean_up(&data);
+        assert_eq!(names(), ["Pilot"]);
+        assert_eq!(std::fs::read_dir(&data).unwrap().count(), 0, "and it's done once");
+        // Between moving the last one aside and putting the new one in its place: the only whole one comes back.
+        cut_off();
+        std::fs::rename(&last, library.join(REPLACED)).unwrap();
+        clean_up(&data);
+        assert_eq!(names(), ["Pilot"]);
+        assert_eq!(std::fs::read(last.join("Pilot (dubbed).mp4")).unwrap(), b"good");
+        // After: the old one goes.
+        std::mem::forget(Underway::note(&data, &library, Some(&last)));
+        std::fs::create_dir_all(library.join(REPLACED)).unwrap();
+        clean_up(&data);
+        assert_eq!(names(), ["Pilot"]);
+        // A disk that isn't there now is cleaned when it's back.
+        cut_off();
+        std::fs::rename(&library, root.join("away")).unwrap();
+        clean_up(&data);
+        std::fs::rename(root.join("away"), &library).unwrap();
+        clean_up(&data);
+        assert_eq!(names(), ["Pilot"]);
+        // One that ended by itself leaves no note.
+        drop(Underway::note(&data, &library, None));
+        assert_eq!(std::fs::read_dir(&data).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     // DUB-119: "A second export of the same game can spoil the video."

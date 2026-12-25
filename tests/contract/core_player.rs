@@ -417,6 +417,25 @@ fn the_next_game_drops_the_last_result() {
     assert_eq!(s.view().result, None);
 }
 
+/// DUB-127: the cast of the game that ended stays on Result while the host hands out characters for the next one.
+#[test]
+fn who_played_stays_until_the_next_game() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    let role = |who: &str| Role { name: "Vela".into(), colour: "#A98BFF".into(), lines: 1, played_by: Some(who.into()), kept: 1, takes: 1 };
+    let mut state = |who: &str, recording| {
+        s.frame(deliver(&codec, 0, &GameMessage::LobbyState { host_name: "Jakub".into(), project: String::new(), players: vec![], roles: vec![role(who)], recording, cancelled: false }));
+        if who == "Ola" && !recording {
+            s.frame(deliver(&codec, 0, &GameMessage::Played { roles: vec![role(who)] }));
+        }
+        s.view().played
+    };
+    assert_eq!(state("Ola", true), []);
+    assert_eq!(state("Ola", false), [role("Ola")]);
+    assert_eq!(state("Sam", false), [role("Ola")]);
+    assert_eq!(state("Sam", true), []);
+}
+
 // DUB-36: Name in the lobby, and the host's project by name.
 
 #[test]

@@ -83,7 +83,7 @@ struct AppState {
     speech_downloading: Arc<AtomicBool>,
     /// The project the lobby's cast is from; its clips are made from its playback copy (DUB-10).
     party_project: Arc<Mutex<Option<String>>>,
-    /// Who plays each character of the party, for Export (DUB-13).
+    /// Who played each character in the party's game, for Export (DUB-13).
     party_cast: export::Cast,
     /// The game being played, or whose Result is open.
     game: Game,
@@ -1646,6 +1646,7 @@ fn main() {
             let roots = Arc::new(Mutex::new(projects_root.clone()));
             let party_project: Arc<Mutex<Option<String>>> = Arc::default();
             letsdubit_project_folder::remove_leftovers(&std::env::temp_dir());
+            export::clean_up(&data);
             let projects = ProjectFolder::new(projects_root.clone());
             std::thread::spawn(move || projects.drop_old_sounds());
             let game = Game::default();
@@ -1654,7 +1655,7 @@ fn main() {
             let cast_of = party_cast.clone();
             let (host, lobby) = spawn(app.handle(), idle_host, "lobby", move |s: &Host| {
                 let v = s.view();
-                *cast_of.lock().unwrap() = v.cast.iter().map(|c| (c.character.id, c.part.clone())).collect();
+                *cast_of.lock().unwrap() = v.played.iter().map(|(c, r)| (*c, r.played_by.clone())).collect();
                 let w = s.wanted();
                 if !w.is_empty() {
                     let _ = clip_jobs.lock().unwrap().send(w);
@@ -1761,6 +1762,7 @@ fn main() {
             tauri::async_runtime::block_on(async {
                 tokio::join!(state.host.leave(Duration::from_secs(2)), state.player.leave(Duration::from_secs(2)));
             });
+            export::clean_up(&state.data);
             // The game ends with the app.
             *state.game.lock().unwrap() = None;
         }

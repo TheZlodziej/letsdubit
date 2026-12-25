@@ -5,7 +5,7 @@ mod ids;
 use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::detect::Turn;
-use letsdubit_core::original::{forget_voices, voices_made, loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
+use letsdubit_core::original::{hear, heard, is_heard, load, forget_voices, voices_made, loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
 use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers, TwoVoices};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
@@ -624,4 +624,67 @@ fn a_projects_voices_are_out_of_date_once_a_line_changes_and_not_when_only_its_w
     forget_voices(&store, "p");
     assert!(!voices_made(&store, "p", &script()));
     assert!(!dir.join(VOICES_FILE).exists() && !dir.join("original").exists());
+}
+
+fn turn(speaker: u32, start_ms: u64, end_ms: u64) -> Turn {
+    Turn { start_ms, end_ms, speaker }
+}
+fn spans(speech: &Speech) -> Vec<(u64, u64)> {
+    speech.iter().map(|s| (s.1, s.2)).collect()
+}
+
+/// DUB-127: "Original voices start 30 to 350 ms late", so the first syllable was missing.
+#[test]
+fn a_line_is_heard_from_where_its_voice_starts_not_its_first_word() {
+    let said = vec![(named("1"), 1_350, 3_000), (named("2"), 4_000, 5_000), (named("3"), 8_000, 9_000)];
+    let got = heard(&script(), &said, &[turn(0, 1_000, 3_100), turn(1, 3_900, 5_000)]);
+    assert_eq!(spans(&got), [(950, 3_150), (3_850, 5_050), (8_000, 9_000)], "no turn, no change");
+}
+
+/// DUB-127: "Where two people talk at once, the dubbed person's original voice is still heard and the other loses up to
+/// a second": the words never overlap, the voices do.
+#[test]
+fn two_who_talk_at_once_are_both_heard_all_the_way() {
+    let said = vec![(named("1"), 1_000, 3_000), (named("2"), 3_000, 5_000)];
+    let got = heard(&script(), &said, &[turn(0, 1_000, 3_600), turn(1, 2_500, 5_000)]);
+    assert_eq!(spans(&got), [(950, 3_650), (2_450, 5_050)]);
+}
+
+#[test]
+fn a_line_never_goes_into_another_that_is_heard_alone() {
+    let said = vec![(named("1"), 1_000, 3_000), (named("2"), 3_100, 5_000)];
+    // The first turn runs on over the start of the other's line, which has its own only from 3.8 s.
+    let got = heard(&script(), &said, &[turn(0, 1_000, 3_700), turn(1, 3_800, 5_000)]);
+    assert_eq!(spans(&got)[0], (950, 3_100));
+}
+
+#[test]
+fn lines_of_one_character_in_one_turn_meet_half_way() {
+    let said = vec![(named("2"), 1_000, 2_000), (named("3"), 3_000, 4_000)];
+    assert_eq!(spans(&heard(&script(), &said, &[turn(0, 500, 4_500)])), [(450, 2_500), (2_500, 4_550)]);
+}
+
+/// A project from before DUB-127 gets it once, when its voices are made.
+#[test]
+fn a_projects_saved_spans_are_brought_out_once() {
+    struct Turns(RefCell<u32>);
+    impl Speakers for Turns {
+        fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> {
+            *self.0.borrow_mut() += 1;
+            Ok(vec![turn(0, 700, 3_000)])
+        }
+        fn print(&self, _: &Path, _: &[(u64, u64)]) -> io::Result<Vec<f32>> { unreachable!() }
+    }
+    let dir = temp("hear");
+    let (disk, turns) = (Disk(dir.clone()), Turns(RefCell::new(0)));
+    hear(&disk, &Ffmpeg::default(), &turns, "p", &script()).unwrap();
+    assert!(!dir.join(SPEECH_FILE).exists() && *turns.0.borrow() == 0, "lines nobody found have no spans");
+    std::fs::write(dir.join(SPEECH_FILE), to_text(&vec![(named("1"), 1_000, 3_000)])).unwrap();
+    assert!(!is_heard(&disk, "p"));
+    for _ in 0..2 {
+        hear(&disk, &Ffmpeg::default(), &turns, "p", &script()).unwrap();
+        assert!(is_heard(&disk, "p"));
+        assert_eq!(load(&disk, "p"), vec![(named("1"), 650, 3_050)]);
+    }
+    assert_eq!(*turns.0.borrow(), 1);
 }

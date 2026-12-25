@@ -103,7 +103,7 @@ export function ResultScreen({ view, player, onLobby }: Props) {
             ? <Download title={offer.name} note={`Project file, ${size(offer.size)}`} done={!!offer.downloaded} disabled={!!getting || saving} onClick={getProject} text={getting ? percent(getting) : undefined} />
             : <Download title="Project" note={isLive(view.status) ? "Not allowed by the host" : "The party ended"} off />)}
           </section>
-          <CastTakes roles={view.roles ?? []} />
+          <CastTakes roles={view.played?.length ? view.played : view.roles ?? []} />
         </aside>
       </div>
       <StatusBar messages={error ? errors(error) : [
