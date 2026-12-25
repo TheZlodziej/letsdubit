@@ -238,18 +238,21 @@ export interface MicPort {
   /** The browser the page is in, which blocks a microphone by itself; none in the desktop app (DUB-129). */
   browser?: Browser;
   /** Opens a mic (null: the default one) and reports its level, 0 to 1, until close. `peak` is the loudest sample
-   * since the last report, 0 to 1: what a take's waveform shows, so the live one matches it (Jakub, 20 Dec).
+   * since the last report, 0 to 1: what a take's waveform shows, so the live one matches it (Jakub, 20 Dec). `silent`:
+   * it has given nothing for 3 s, not even a room's noise, as a headphone jack without a microphone does (DUB-132).
    * Another mic may be open: this one takes its place, and Hear yourself goes on if it was on.
    * A picked mic that isn't there gives the default one. One that goes away is opened again, or the default one, and so
    * is the first to be plugged in when there was none: `onBack` hears the state (DUB-123).
    * The mic is let go while the app isn't focused, and answers once it is (DUB-92): `onBack` hears its state each time
    * it comes back. */
-  open(deviceId: string | null, onLevel: (level: number, peak: number) => void, onBack?: (state: MicState) => void): Promise<MicState>;
+  open(deviceId: string | null, onLevel: (level: number, peak: number, silent?: boolean) => void, onBack?: (state: MicState) => void): Promise<MicState>;
   /** A take is on its way: keeps the mic on without focus, until the take ends, close, or hold(false) (DUB-92).
    * null: it is on already. Else answers once it is, or with why it isn't. */
   hold(on: boolean): Promise<MicState> | null;
   /** The mics there are; labels only once allowed. */
   devices(): Promise<MicDevice[]>;
+  /** Hears each time one is plugged in or out, until the answer is called (DUB-132). */
+  onDevices(changed: () => void): () => void;
   /** Turns the mic off, and Hear yourself with it. */
   close(): void;
   /** Test mic: records the open mic until stopRecording. */

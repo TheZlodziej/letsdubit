@@ -15,6 +15,10 @@ export function browserOf(agent: string): Browser {
   return /Version\/.*Safari\//.test(agent) && !/Chrom|CriOS|FxiOS|Edg|Android/.test(agent) ? "safari" : "other";
 }
 
+/** The loudest sample of a microphone that isn't there or is muted; a real one hears the room (DUB-132). */
+const NOTHING = 0.001;
+const SILENT_AFTER_MS = 3000;
+
 /** getUserMedia for the mic, Web Audio for its level. */
 export function browserMic(browser?: Browser): MicPort {
   let stream: MediaStream | null = null;
@@ -32,7 +36,7 @@ export function browserMic(browser?: Browser): MicPort {
   const wake = () => { void audio?.resume(); };
 
   // The mic asked for with open, until close: let go while the app isn't focused, on again when it is (DUB-92).
-  let wanted: { deviceId: string | null; onLevel: (level: number, peak: number) => void; onBack?: (s: MicState) => void } | null = null;
+  let wanted: { deviceId: string | null; onLevel: Parameters<MicPort["open"]>[1]; onBack?: (s: MicState) => void } | null = null;
   // Let go because the app isn't focused.
   let resting = false;
   // A take is on its way or a recording waits for the mic: it stays on without focus.
@@ -113,7 +117,7 @@ export function browserMic(browser?: Browser): MicPort {
     wakeWaiters();
   }
 
-  async function turnOn(deviceId: string | null, onLevel: (level: number, peak: number) => void): Promise<MicState> {
+  async function turnOn(deviceId: string | null, onLevel: Parameters<MicPort["open"]>[1]): Promise<MicState> {
     const mine = round;
     const over = (s: MicState) => { if (mine === round) answer = s; return s; };
     answer = null;
@@ -154,13 +158,16 @@ export function browserMic(browser?: Browser): MicPort {
     source.connect(analyser);
     if (monitoring) listen();
     const samples = new Float32Array(analyser.fftSize);
+    let heardAt = performance.now();
     const tick = () => {
       analyser.getFloatTimeDomainData(samples);
       let sum = 0;
       let peak = 0;
       for (const s of samples) { sum += s * s; peak = Math.max(peak, Math.abs(s)); }
+      // Suspended audio gives nothing whatever the microphone hears.
+      if (peak > NOTHING || audio?.state !== "running") heardAt = performance.now();
       // RMS of speech is about 0.05 to 0.2: scale so talking fills most of the meter.
-      onLevel(Math.min(1, Math.sqrt(sum / samples.length) * 5), Math.min(1, peak));
+      onLevel(Math.min(1, Math.sqrt(sum / samples.length) * 5), Math.min(1, peak), performance.now() - heardAt >= SILENT_AFTER_MS);
       frame = requestAnimationFrame(tick);
     };
     tick();
@@ -244,6 +251,10 @@ export function browserMic(browser?: Browser): MicPort {
       const all = await navigator.mediaDevices.enumerateDevices();
       return all.filter((d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications")
         .map((d) => ({ id: d.deviceId, label: d.label }));
+    },
+    onDevices(changed) {
+      navigator.mediaDevices?.addEventListener?.("devicechange", changed);
+      return () => navigator.mediaDevices?.removeEventListener?.("devicechange", changed);
     },
     close() {
       if (wanted) watch(false);

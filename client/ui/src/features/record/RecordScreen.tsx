@@ -172,11 +172,14 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
 
   useEffect(() => {
     let live = true;
+    const list = async () => {
+      const all = await mic.devices();
+      if (live) setDevices(all);
+    };
     const heardMic = async (s: MicState) => {
       if (!live) return;
       setMicState(s);
-      const list = await mic.devices();
-      if (live) setDevices(list);
+      await list();
     };
     // The live waveform draws the mic's peaks, as the saved take's waveform does (Jakub, 20 Dec: "the preview waveform is
     // different from when you stop recording"); the meter keeps the level.
@@ -188,7 +191,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
         stopRef.current();
         if (s === "allowed") setNote("The microphone was disconnected.");
       }).then(heardMic);
-    return () => { live = false; mic.close(); };
+    const off = mic.onDevices(() => void list());
+    return () => { live = false; off(); mic.close(); };
   }, [mic, device]);
 
   // After a reload Record opens where it was (Jakub, 25 Dec: "you should resume on the take you left").
