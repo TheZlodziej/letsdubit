@@ -37,6 +37,12 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
 const link = (name: string) => screen.getByRole("link", { name });
+/** The question once it has the focus: from then on it hears Escape. */
+const question = async (name: string) => {
+  const open = await screen.findByRole("alertdialog", { name });
+  await waitFor(() => expect(open.contains(document.activeElement)).toBe(true));
+  return open;
+};
 const rows = () => within(screen.getByRole("navigation", { name: "Your lines" })).getAllByRole("button");
 
 function desktop() {
@@ -137,7 +143,7 @@ describe("12. The app crashed with a party open", () => {
     await screen.findByRole("link", { name: "Play" });
     return d;
   };
-  const ask = () => screen.findByRole("alertdialog", { name: "Open your party again?" });
+  const ask = () => question("Open your party again?");
 
   it("goes on with it, its project picked", async () => {
     const d = await start({ project: "a" });
@@ -210,7 +216,7 @@ describe("10. An unexported result", () => {
     const d = await result();
     fireEvent.click(link("Play"));
     await d.start();
-    const ask = await screen.findByRole("alertdialog", { name: "Start recording?" });
+    const ask = await question("Start recording?");
     expect(starts(d)).toBe(1);
     // Jakub, 25 Dec: "it warns me but there is no obvious way to go back to that summary screen".
     expect(document.activeElement).toBe(within(ask).getByRole("button", { name: "Open result" }));
@@ -357,7 +363,7 @@ describe("DUB-151. The app crashed during a game that isn't Online", () => {
     render(<App platform={d.platform} />);
     return d;
   };
-  const ask = () => screen.findByRole("alertdialog", { name: "Open your game again?" });
+  const ask = () => question("Open your game again?");
 
   it("alone, goes on recording with the takes there were", async () => {
     const d = await start((d) => { d.takes.leftGame = left; });
