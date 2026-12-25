@@ -818,7 +818,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       </StatusBar>
       {askCut && (
         <ConfirmDialog kind="delete" title={cuts.length === 1 ? "Delete this part of the video?" : `Delete ${cuts.length} parts of the video?`} yes="Delete and save" no="Cancel"
-          wide={gone.length + shortened.length > 0} onYes={() => void save(true)} onNo={() => setAskCut(false)}>
+          size={gone.length + shortened.length > 0 ? "wide" : undefined} onYes={() => void save(true)} onNo={() => setAskCut(false)}>
           {gone.length + shortened.length === 0
             ? "This can't be undone."
             : `This can't be undone. ${gone.length + shortened.length === 1 ? "1 line changes" : `${gone.length + shortened.length} lines change`}:`}

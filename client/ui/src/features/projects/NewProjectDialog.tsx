@@ -162,21 +162,22 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
   const pickButton = (text: string) => <button type="button" className="btn" disabled={picking || checking} onClick={() => void pick()}><Icon name="folder" />{text}</button>;
 
   return (
-    <Dialog kind={{ icon: "plus" }} title="New project" size={picked ? "large" : "wide"} onClose={close} onSubmit={(e) => void submit(e)}
+    <Dialog kind={{ icon: "plus" }} title="New project" size="large"
+      sub={`Create a new dubbing project from a video file${lookLink ? " or a YouTube link" : ""}.`} onClose={close} onSubmit={(e) => void submit(e)}
       extra={<>
         <div className="new" data-picked={!!picked || undefined}>
           <div className="new-name">
-            <label className="ilb" htmlFor="new-n">Name</label>
-            <Field id="new-n" inputRef={nameField} value={name} maxLength={80}
+            <label className="ilb" htmlFor="new-n">Project name</label>
+            <Field id="new-n" lead="edit" inputRef={nameField} value={name} maxLength={80}
               placeholder={source === "link" ? (linked ? fitName(linked.title) : "") || "The video's name" : video ? fileName(video).replace(/\.[^.]*$/, "") : "The video's name"}
               onChange={(e) => { setName(e.target.value); setError(""); }} onClear={() => setName("")} />
           </div>
           <div className="new-from">
-            <span className="b" id="new-v">Video</span>
+            <span className="b" id="new-v">Video source</span>
             {lookLink && (
               <span role="radiogroup" aria-label="Where the video comes from" className="seg">
-                {([["file", "File"], ["link", "YouTube"]] as const).map(([id, label]) => (
-                  <button key={id} type="button" role="radio" aria-checked={source === id} onClick={() => { setSource(id); setError(""); }}>{label}</button>
+                {([["file", "File", "folder"], ["link", "YouTube", "youtube"]] as const).map(([id, label, icon]) => (
+                  <button key={id} type="button" role="radio" aria-checked={source === id} onClick={() => { setSource(id); setError(""); }}><Icon name={icon} />{label}</button>
                 ))}
               </span>
             )}
@@ -208,6 +209,7 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
               {video
                 ? <span data-video className="b cut" title={video} style={{ maxWidth: "100%" }}>{fileName(video)}</span>
                 : <span className="b">{checking ? "Checking the video…" : "Drop a video here"}</span>}
+              {!video && !checking && <span className="drop-kinds">MP4, MOV, MKV and more</span>}
               {pickButton(video ? "Replace" : "Select from files")}
             </div>
           )}
@@ -234,9 +236,11 @@ export function NewProjectDialog({ picker, speech, preview, lookLink, readClipbo
             </div>
           )}
           <div className="new-lines">
-            <label className="check">
-              <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
-              Find the characters and lines automatically
+            <label className="find-auto">
+              <Icon name="voices" size={24} />
+              <input type="checkbox" aria-labelledby="new-auto" aria-describedby="new-auto-about" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
+              <span className="find-auto-t"><span id="new-auto" className="b">Find the characters and lines automatically</span>
+                <span id="new-auto-about">Listens to the video to detect the characters, language and dialogue.</span></span>
             </label>
             {auto && <FindOptions speech={speech} value={find} onChange={setFind} />}
             {auto && speech && model === false && <SpeechModel speech={speech} onReady={() => setModel(true)} />}

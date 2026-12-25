@@ -3,9 +3,12 @@
 // that explains how the setting will affect the outcome".
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { App } from "../../client/ui/src/App";
 import type { FindHints } from "../../client/ui/src/ports";
 import { create } from "./fakes/create";
+import { choose } from "./fakes/select";
 import { desktop } from "./fakes/platform";
 
 afterEach(cleanup);
@@ -31,6 +34,7 @@ async function regenerating(find?: FindHints) {
 const top = (box: HTMLElement) => within(box).findByRole("button", { name: /^Advanced/ });
 const NAMES = ["Similar voices", "Shortest speaking time", "Pause that starts a new line", "Maximum line time", "Maximum line length"];
 const slider = (box: HTMLElement, name: string) => within(box).getByRole("slider", { name }) as HTMLInputElement;
+const field = (box: HTMLElement, name: string) => within(box).getByRole("textbox", { name }) as HTMLInputElement;
 const row = (box: HTMLElement, name: string) => within(within(box).getByRole("group", { name }));
 const says = (box: HTMLElement, name: string) => slider(box, name).getAttribute("aria-valuetext");
 const move = (box: HTMLElement, name: string, value: number) => fireEvent.change(slider(box, name), { target: { value: String(value) } });
@@ -41,7 +45,7 @@ describe.each([["New project", newProject], ["Regenerate", regenerating]] as con
     expect((await top(box)).getAttribute("aria-expanded")).toBe("false");
     expect(within(box).queryByRole("slider")).toBeNull();
     fireEvent.click(await top(box));
-    expect(NAMES.map((n) => says(box, n))).toEqual(["55% alike", "2 s", "1 s", "20 s", "No limit"]);
+    expect(NAMES.map((n) => says(box, n))).toEqual(["55% alike", "2 s", "1 s", "20 s", "120 letters, about 3 sentences"]);
     for (const n of NAMES) expect((row(box, n).getByRole("button", { name: "Use default" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -72,18 +76,97 @@ describe.each([["New project", newProject], ["Regenerate", regenerating]] as con
     fireEvent.click(row(box, "Maximum line time").getByRole("button", { name: "Use default" }));
     expect(says(box, "Maximum line time")).toBe("20 s");
     fireEvent.click(await top(box));
-    expect((await top(box)).textContent).toBe("Advanced (1 changed)");
+    expect((await top(box)).textContent).toBe("Advanced1 changed");
   });
 
-  it("what makes a person is off, and says why, while the number of characters is given", async () => {
+  // Jakub, 25 Dec: "I'd also like to be able the value (on numbers/time/labels) in the input not just the slider."
+  it.each([
+    ["Similar voices", "55", [["70", "70% alike"], ["5", "20% alike"], ["99%", "90% alike"], ["abc", "90% alike"], ["", "90% alike"]]],
+    ["Shortest speaking time", "2", [["1.3", "1.3 s"], ["1,5", "1.5 s"], ["0", "0 s"], ["99", "10 s"]]],
+    ["Pause that starts a new line", "1", [["0", "0.2 s"], ["0.75", "0.8 s"]]],
+    ["Maximum line time", "20", [["33", "33 s"], ["1", "5 s"]]],
+    ["Maximum line length", "120", [["130", "130 letters"], ["9999", "400 letters"]]],
+  ] as const)("%s can be typed", async (name, number, cases) => {
+    const { box } = await start();
+    fireEvent.click(await top(box));
+    const f = field(box, name);
+    act(() => f.focus());
+    expect(f.value).toBe(number);
+    act(() => f.blur());
+    for (const [typed, shown] of cases) {
+      act(() => f.focus());
+      fireEvent.change(f, { target: { value: typed } });
+      act(() => f.blur());
+      expect([typed, f.value]).toEqual([typed, shown]);
+      expect(says(box, name)!.startsWith(shown)).toBe(true);
+    }
+  });
+
+  it("Enter keeps what's typed without starting anything, and Escape puts it back without closing", async () => {
+    const { d, box } = await start();
+    fireEvent.click(await top(box));
+    const f = field(box, "Maximum line time");
+    act(() => f.focus());
+    fireEvent.change(f, { target: { value: "30" } });
+    expect(fireEvent.keyDown(f, { key: "Enter" })).toBe(false);
+    expect([f.value, says(box, "Maximum line time")]).toEqual(["30", "30 s"]);
+    fireEvent.change(f, { target: { value: "44" } });
+    fireEvent.keyDown(f, { key: "Escape" });
+    expect([f.value, says(box, "Maximum line time"), box.isConnected]).toEqual(["30", "30 s", true]);
+    expect([d.projects.hints, d.projects.foundAgain]).toEqual([[], []]);
+    fireEvent.keyDown(f, { key: "Escape" });
+    expect(box.isConnected).toBe(false);
+  });
+
+  it("Reset all puts every one back", async () => {
+    const { box } = await start();
+    fireEvent.click(await top(box));
+    const all = within(box).getByRole("button", { name: "Reset all" }) as HTMLButtonElement;
+    expect(all.disabled).toBe(true);
+    for (const n of NAMES) move(box, n, 40);
+    expect(all.disabled).toBe(false);
+    fireEvent.click(all);
+    expect(NAMES.map((n) => field(box, n).value)).toEqual(["55% alike", "2 s", "1 s", "20 s", "120 letters"]);
+    expect(all.disabled).toBe(true);
+  });
+
+  it("No limit can be picked from the list, and a number typed over it", async () => {
+    const { box } = await start();
+    fireEvent.click(await top(box));
+    const f = field(box, "Maximum line length");
+    await choose(row(box, "Maximum line length").getByRole("combobox"), "0");
+    expect([f.value, says(box, "Maximum line length")]).toEqual(["No limit", "No limit"]);
+    act(() => f.focus());
+    expect(f.value).toBe("");
+    act(() => f.blur());
+    expect(f.value).toBe("No limit");
+    act(() => f.focus());
+    fireEvent.change(f, { target: { value: "90" } });
+    act(() => f.blur());
+    expect(f.value).toBe("90 letters");
+  });
+
+  it("the number of characters can be picked as well as typed", async () => {
+    const { box } = await start();
+    await choose(within(box).getByRole("combobox", { name: "Choose the number of characters" }), "4");
+    expect((within(box).getByLabelText("Characters") as HTMLInputElement).value).toBe("4");
+  });
+
+  it("what makes a person is off while the number of characters is given", async () => {
     const { box } = await start();
     fireEvent.click(await top(box));
     const off = () => NAMES.map((n) => slider(box, n).disabled);
     expect(off()).toEqual([false, false, false, false, false]);
-    expect(within(box).queryByText(/are only used while Characters/)).toBeNull();
     fireEvent.change(within(box).getByLabelText("Characters"), { target: { value: "2" } });
     expect(off()).toEqual([true, true, false, false, false]);
-    expect(within(box).getByText(/are only used while Characters is on Detect automatically/)).toBeTruthy();
+    expect(NAMES.map((n) => field(box, n).disabled)).toEqual([true, true, false, false, false]);
+    // Jakub, 25 Dec: "the (i) doesn't have to say that it's applied only when detect automatically".
+    for (const n of NAMES) {
+      const info = row(box, n).getByRole("button", { name: `About ${n}` });
+      fireEvent.pointerEnter(info);
+      expect(screen.getByRole("tooltip").textContent).not.toMatch(/Detect automatically/);
+      fireEvent.pointerLeave(info);
+    }
   });
 });
 
@@ -109,20 +192,41 @@ describe("The settings", () => {
   it("only what was changed goes with a new project", async () => {
     const { d, box } = await newProject();
     fireEvent.click(await top(box));
-    move(box, "Maximum line length", 120);
+    move(box, "Maximum line length", 160);
     move(box, "Maximum line time", 10_000);
     move(box, "Maximum line time", 20_000);
     await create(box);
-    await waitFor(() => expect(d.projects.hints).toEqual([{ characters: null, language: null, changes: { lineLetters: 120 } }]));
+    await waitFor(() => expect(d.projects.hints).toEqual([{ characters: null, language: null, changes: { lineLetters: 160 } }]));
+  });
+
+  it("No limit goes with the project as 0, and shows again", async () => {
+    const { d, box } = await regenerating({ characters: null, language: null, changes: { lineLetters: 0 } });
+    fireEvent.click(await top(box));
+    expect(field(box, "Maximum line length").value).toBe("No limit");
+    fireEvent.click(within(box).getByRole("button", { name: "Regenerate all" }));
+    await waitFor(() => expect(d.projects.foundAgain[0].hints!.changes).toEqual({ lineLetters: 0 }));
   });
 
   it("Regenerate starts with the project's own", async () => {
     const { d, box } = await regenerating({ characters: null, language: "pl", changes: { onePerson: 70, lineLetters: 80 } });
-    expect((await top(box)).textContent).toBe("Advanced (2 changed)");
+    expect((await top(box)).textContent).toBe("Advanced2 changed");
     fireEvent.click(await top(box));
     expect([says(box, "Similar voices"), says(box, "Maximum line length")]).toEqual(["70% alike", "80 letters, about 2 sentences"]);
     fireEvent.click(row(box, "Similar voices").getByRole("button", { name: "Use default" }));
     fireEvent.click(within(box).getByRole("button", { name: "Regenerate all" }));
     await waitFor(() => expect(d.projects.foundAgain[0].hints).toEqual({ characters: null, language: "pl", changes: { lineLetters: 80 } }));
   });
+});
+
+// Jakub, 25 Dec: "right now split more/join more is joined together": the slider was as narrow as the two words.
+it("Split more and Join more are at the two ends of a slider that keeps its width", () => {
+  const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+  expect(css).toMatch(/\.adv-ends\{display:flex;justify-content:space-between/);
+  expect(css).toMatch(/\.adv-row\{[^}]*grid-template-columns:20px minmax\(0,1fr\) 180px /);
+});
+
+// Seen in my copy: in Regenerate, Advanced touched the fields above it.
+it("Advanced keeps its distance from the fields in Regenerate too", () => {
+  const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+  expect(css).toMatch(/\.dialog-f>\.adv\{margin-top:16px\}/);
 });

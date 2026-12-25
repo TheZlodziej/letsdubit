@@ -22,6 +22,8 @@ interface Props {
   /** What the dialog is about: one of the kinds, or a form's own icon. */
   kind: DialogKind | { icon: IconName };
   title: DialogTitle;
+  /** One line under the title; the icon is then on a tile. */
+  sub?: string;
   children?: ReactNode;
   /** Under the text: a field, a list or a bar. */
   extra?: ReactNode;
@@ -37,7 +39,7 @@ interface Props {
 }
 
 /** Every question, form and progress window: an icon for its kind, the title, Close, the text, then the buttons. */
-export function Dialog({ kind, title, children, extra, actions, onClose, size, role = "dialog", pane = false, onSubmit }: Props) {
+export function Dialog({ kind, title, sub, children, extra, actions, onClose, size, role = "dialog", pane = false, onSubmit }: Props) {
   const id = useId();
   useEscape(onClose ?? null);
   const [icon, colour] = typeof kind === "string" ? KINDS[kind] : [kind.icon, "--link"];
@@ -45,14 +47,17 @@ export function Dialog({ kind, title, children, extra, actions, onClose, size, r
   const Box = onSubmit ? "form" : "div";
   return (
     <div className={pane ? "ed-busy" : "overlay"}>
-      <Box role={role} aria-modal={!pane} aria-labelledby={`${id}h`} aria-describedby={children ? `${id}p` : undefined}
+      <Box role={role} aria-modal={!pane} aria-labelledby={`${id}h`} aria-describedby={children ? `${id}p` : sub ? `${id}s` : undefined}
         className={size ? `dialog dialog-${size}` : "dialog"} onSubmit={onSubmit}>
         <div className="dialog-top">
-          <span className="row" style={{ color: `var(${colour})` }}><Icon name={icon} size={22} /></span>
+          <span className={sub ? "tile" : "row"} style={{ color: `var(${colour})` }}><Icon name={icon} size={22} /></span>
           {/* One line, whole on hover (Jakub, 22 Dec 18:50). */}
+          <div className="dialog-t">
           <h2 id={`${id}h`} className="dialog-h" title={whole} aria-label={whole}>
             {typeof title === "string" ? <span className="cut">{title}</span> : <>{title[0]}<span className="cut">{title[1]}</span>{title[2]}</>}
           </h2>
+          {sub && <p id={`${id}s`} className="dialog-sub">{sub}</p>}
+          </div>
           {onClose && <button type="button" className="tp" aria-label="Close" title="Close" onClick={onClose}><Icon name="close" /></button>}
         </div>
         {children && <div id={`${id}p`} className="dialog-p">{children}</div>}
