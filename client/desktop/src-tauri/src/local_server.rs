@@ -6,12 +6,13 @@ use letsdubit_relay::adapters::addresses::{share_urls, this_computer};
 use letsdubit_relay::adapters::web::{self_signed, usable, Site};
 use letsdubit_relay::adapters::{random::OsRandom, ws::WsListener};
 use std::path::{Path, PathBuf};
-use letsdubit_relay::rooms::{Hub, HOST_AWAY_LIMIT};
+use letsdubit_relay::rooms::{Held, Hub, HOST_AWAY_LIMIT};
 use letsdubit_relay::{serve_owned, Control, Role};
 use letsdubit_versioned_json::write_whole;
 use serde::Serialize;
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use tauri::async_runtime::JoinHandle;
 use tauri::{Manager, State};
 
@@ -25,8 +26,12 @@ struct Running {
     task: JoinHandle<()>,
 }
 
+pub type Port = Arc<AtomicU16>;
+
 pub struct LocalServer {
     running: tokio::sync::Mutex<Option<Running>>,
+    /// The port it runs on, 0 when it doesn't.
+    port: Port,
     log: Arc<Mutex<Vec<LogLineDto>>>,
     /// The app's data folder, for the certificate.
     data: PathBuf,
@@ -35,8 +40,8 @@ pub struct LocalServer {
 }
 
 impl LocalServer {
-    pub fn new(data: PathBuf, web_dir: Option<PathBuf>) -> Self {
-        Self { running: Default::default(), log: Default::default(), data, web_dir }
+    pub fn new(data: PathBuf, web_dir: Option<PathBuf>, port: Port) -> Self {
+        Self { running: Default::default(), port, log: Default::default(), data, web_dir }
     }
 }
 
@@ -120,51 +125,69 @@ fn host_of(url: Option<&str>) -> String {
 
 #[tauri::command]
 pub async fn server_start(state: State<'_, LocalServer>, port: u16, web: Option<bool>) -> Result<StatusDto, String> {
-    let web = web.unwrap_or(false);
-    if port < 1024 {
-        return Err("Use a port from 1024 to 65535".into());
-    }
-    let mut running = state.running.lock().await;
-    if running.is_none() {
-        let site = if web {
-            let dir = state.web_dir.clone().ok_or("This build has no web app")?;
-            let mut names: Vec<String> = this_computer().iter().map(|ip| ip.to_string()).collect();
-            names.extend(["localhost".to_string(), "127.0.0.1".to_string()]);
-            let (cert_pem, key_pem) = certificate(&state.data, names).map_err(|e| format!("Couldn't make the certificate: {e}"))?;
-            Some(Site { dir, cert_pem, key_pem })
-        } else {
-            None
-        };
-        let bound = match site {
-            Some(site) => WsListener::bind_site(("::", port), site).await,
-            None => WsListener::bind(("::", port)).await,
-        };
-        let listener = bound.map_err(|e| {
-            if e.kind() == std::io::ErrorKind::AddrInUse { format!("Port {port} is in use, pick another") } else { format!("Couldn't start the server: {e}") }
-        })?;
-        let log = state.log.clone();
-        let line = move |text: String| {
-            let mut l = log.lock().unwrap();
-            l.push(LogLineDto { at: ms(SystemTime::now()), text });
-            let extra = l.len().saturating_sub(LOG_LINES);
-            l.drain(..extra);
-        };
-        line(format!("Server started on port {port}"));
-        if web {
-            line(format!("Web app on https, port {port}"));
+    state.start(port, web.unwrap_or(false), None).await
+}
+
+impl LocalServer {
+    /// `held`: the party its last run had, which it goes on with (DUB-151).
+    pub async fn start(&self, port: u16, web: bool, held: Option<Held>) -> Result<StatusDto, String> {
+        if port < 1024 {
+            return Err("Use a port from 1024 to 65535".into());
         }
-        if listener.ipv6_off() {
-            line("IPv6 is off on this computer, listening on IPv4 only".into());
+        let mut running = self.running.lock().await;
+        if running.is_none() {
+            let site = if web {
+                let dir = self.web_dir.clone().ok_or("This build has no web app")?;
+                let mut names: Vec<String> = this_computer().iter().map(|ip| ip.to_string()).collect();
+                names.extend(["localhost".to_string(), "127.0.0.1".to_string()]);
+                let (cert_pem, key_pem) = certificate(&self.data, names).map_err(|e| format!("Couldn't make the certificate: {e}"))?;
+                Some(Site { dir, cert_pem, key_pem })
+            } else {
+                None
+            };
+            let bound = match site {
+                Some(site) => WsListener::bind_site(("::", port), site).await,
+                None => WsListener::bind(("::", port)).await,
+            };
+            let listener = bound.map_err(|e| {
+                if e.kind() == std::io::ErrorKind::AddrInUse {
+                    // One that goes on keeps the address its players have.
+                    format!("Port {port} is in use{}", if held.is_some() { "" } else { ", pick another" })
+                } else {
+                    format!("Couldn't start the server: {e}")
+                }
+            })?;
+            let log = self.log.clone();
+            let line = move |text: String| {
+                let mut l = log.lock().unwrap();
+                l.push(LogLineDto { at: ms(SystemTime::now()), text });
+                let extra = l.len().saturating_sub(LOG_LINES);
+                l.drain(..extra);
+            };
+            line(format!("Server started on port {port}"));
+            if web {
+                line(format!("Web app on https, port {port}"));
+            }
+            if listener.ipv6_off() {
+                line("IPv6 is off on this computer, listening on IPv4 only".into());
+            }
+            let hub = Hub::one_lobby(OsRandom, HOST_AWAY_LIMIT);
+            let hub = match held {
+                Some(held) => hub.holding(held, Instant::now()),
+                None => hub,
+            };
+            let (server, control) = serve_owned(listener, hub, line);
+            self.port.store(port, Ordering::Relaxed);
+            *running = Some(Running { port, web, control, task: tauri::async_runtime::spawn(server) });
         }
-        let (server, control) = serve_owned(listener, Hub::one_lobby(OsRandom, HOST_AWAY_LIMIT), line);
-        *running = Some(Running { port, web, control, task: tauri::async_runtime::spawn(server) });
+        Ok(status_of(&running).await)
     }
-    Ok(status_of(&running).await)
 }
 
 #[tauri::command]
 pub async fn server_stop(state: State<'_, LocalServer>) -> Result<(), String> {
     if let Some(r) = state.running.lock().await.take() {
+        state.port.store(0, Ordering::Relaxed);
         r.control.stop();
         r.task.abort();
     }

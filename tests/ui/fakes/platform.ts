@@ -68,7 +68,7 @@ export class FakeHost implements HostPort {
   }
   async assign(id: string, part: CastPart) { this.parts.push([id, part]); this.emit({ cast: (this.view.cast ?? []).map((c) => c.id === id ? { ...c, part } : c) }); }
   /** The party the last run left open (DUB-148), and what was asked for it. */
-  left: { project: string | null } | null = null;
+  left: { project: string | null; local?: boolean } | null = null;
   leftCalls: string[] = [];
   async leftOpen() { return this.left; }
   leftGame: "recording" | "ended" | null = null;
@@ -568,6 +568,14 @@ export class FakeTakes implements TakesPort {
   async start(p: string) { this.calls.push("start"); this.rows = { [p]: {} }; }
   /** Ends it: its takes go (DUB-79). */
   async end() { this.calls.push("end"); this.rows = {}; }
+  /** A game a crash left (DUB-151). */
+  leftGame: { id: string; project: string; name: string; ended: boolean } | null = null;
+  leftCalls: string[] = [];
+  stages: [boolean, boolean][] = [];
+  async left() { return this.leftGame; }
+  async goOn(id: string) { this.leftCalls.push(`open ${id}`); return this.leftGame!.ended; }
+  async drop(id: string) { this.leftCalls.push(`drop ${id}`); }
+  async stage(ended: boolean, exported: boolean) { this.stages.push([ended, exported]); }
   /** A recorded line's loudness, 50 a second (DUB-26). */
   async waveform(p: string, l: string, _number: number) { this.calls.push(`waveform ${l}`); return new Uint8Array(200).fill(this.row(p, l).startMs == null ? 0 : 180); }
   saved: { line: string; startMs: number; recording: Recording; normalize?: boolean }[] = [];

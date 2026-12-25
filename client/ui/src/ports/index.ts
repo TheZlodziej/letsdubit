@@ -112,9 +112,10 @@ export interface HostPort {
   cancelGame?(): Promise<void>;
   /** Tells the players whether the host is in the lobby, or in a game or on its result (DUB-138). */
   setInLobby?(here: boolean): void;
-  /** The party the app left open on the server when it crashed, with its project; null when there is none (DUB-148).
+  /** The party the app left open when it crashed, with its project and whether this app was its server (DUB-151); null
+   *  when there is none (DUB-148).
    *  `reopen` goes on with it and says how far its game was, `closeLeft` ends it for its players. */
-  leftOpen?(): Promise<{ project: string | null } | null>;
+  leftOpen?(): Promise<{ project: string | null; local?: boolean } | null>;
   reopen?(): Promise<"recording" | "ended" | null>;
   closeLeft?(): Promise<void>;
   /** Leaves the party; nobody was in it (DUB-25). */
@@ -665,6 +666,9 @@ export interface LineTake {
 export interface PreviousTake { number: number; startMs: number; offsetMs: number }
 
 /** The takes of a project's game, from `start` to `end` (DUB-79). Each call answers with every line's take. */
+/** A game a crash left: its id, and its project's id and name. */
+export interface LeftGame { id: string; project: string; name: string }
+
 export interface TakesPort {
   list(project: string): Promise<LineTake[]>;
   /** The line Record stood on before a reload, to open on; null: none (DUB-123). `stand` tells which one it is on. */
@@ -691,6 +695,13 @@ export interface TakesPort {
   start?(project: string): Promise<void>;
   /** The game is over: its takes go. */
   end?(): Promise<void>;
+  /** The game played alone that a crash left, not exported yet; null when there is none (DUB-151). `goOn` goes on with it
+   *  and says whether its Result was open, `drop` deletes its takes. */
+  left?(): Promise<LeftGame | null>;
+  goOn?(id: string): Promise<boolean>;
+  drop?(id: string): Promise<void>;
+  /** How far the game played alone is: its Result is open; it's exported as it is now. */
+  stage?(ended: boolean, exported: boolean): Promise<void>;
 }
 
 /** One of a player's takes in a party, with its sound. */

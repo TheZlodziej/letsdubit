@@ -153,6 +153,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-148 | Takes stay when a game goes wrong: the server gone, a crash, a full disk, a broken microphone, a friend who left | CI | fix/DUB-148-keep-takes | [games-gone-wrong/](games-gone-wrong/) |
 | DUB-149 | New project and Projects: a dead model download ends, Stop is quick, the bar keeps moving, a wrong link, part or file says so at once, Voices out of date opens Regenerate, a missing folder is said | CI | fix/DUB-149-new-project-and-projects | [new-project-and-projects/](new-project-and-projects/) |
 | DUB-150 | Update available shows the download's percentage once, next to the bar | CI | fix/DUB-150-percentage-once | [percentage-once/](percentage-once/) |
+| DUB-151 | Local and singleplayer games survive a crash: Open again brings back the party with its server, or the game alone | CI | fix/DUB-151-local-and-alone | [local-and-alone-after-a-crash/](local-and-alone-after-a-crash/) |
 | DUB-152 | Clearer screens and wording: Progress shows what to do next, notifications show in full, one name for each thing, titles name the page, Use default clears the error too | CI | fix/DUB-152-clearer-screens | [clearer-screens/](clearer-screens/) |
 | DUB-153 | Stop ends the speech models' work at once, quitting while one runs is safe, and Regenerate voices has a Stop | CI | fix/DUB-153-stop-ends-the-work | [stop-ends-the-work/](stop-ends-the-work/) |
 

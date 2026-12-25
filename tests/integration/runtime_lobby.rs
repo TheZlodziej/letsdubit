@@ -9,7 +9,7 @@ use letsdubit_core::id::Id;
 use letsdubit_core::ports::{FrameReceiver, FrameSender, RelayConnector};
 use letsdubit_protocol::{ClientFrame, Device, RelayFrame};
 use letsdubit_relay::adapters::{random::OsRandom, ws::WsListener};
-use letsdubit_relay::rooms::{Hub, HOST_AWAY_LIMIT};
+use letsdubit_relay::rooms::{Held, Hub, HOST_AWAY_LIMIT};
 use letsdubit_relay_ws::WsConnector;
 use letsdubit_core::session::Effect;
 use letsdubit_runtime::{channel, close_party, is_open, run, Handle};
@@ -319,4 +319,48 @@ async fn a_party_a_crash_left_open_is_found_and_gone_on_with_or_closed() {
     assert_eq!(is_open(&WsConnector, &left).await, Some(false));
     // No server there: nobody knows.
     assert_eq!(is_open(&WsConnector, &letsdubit_core::host::OpenParty { relay_url: "ws://127.0.0.1:1".into(), ..left }).await, None);
+}
+
+/// DUB-151: a Local party's server ends with the host's app. Jakub, 25 Dec: "yes local and singleplayers should survive too."
+#[test]
+fn a_local_party_goes_on_when_its_server_starts_again() {
+    // What crashes: the server and the host. The players are elsewhere.
+    let app = || tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+    let one_lobby = |port: u16, held: Option<Held>| async move {
+        let listener = WsListener::bind(("127.0.0.1", port)).await.unwrap();
+        let port = listener.local_addr().port();
+        let hub = Hub::one_lobby(OsRandom, HOST_AWAY_LIMIT);
+        tokio::spawn(letsdubit_relay::serve(listener, match held {
+            Some(held) => hub.holding(held, std::time::Instant::now()),
+            None => hub,
+        }));
+        port
+    };
+    let first = app();
+    let port = first.block_on(one_lobby(0, None));
+    let url = format!("ws://127.0.0.1:{port}");
+    let (h, mut hv) = first.block_on(async { host(&url) });
+    let elsewhere = app();
+    let (_ola, mut ov, left, code) = elsewhere.block_on(async {
+        let code = until(&mut hv, |v| v.status == Status::Open).await.code;
+        let (ola, mut ov) = player(&url, "", "Ola");
+        until(&mut ov, |v| v.status == PlayerStatus::Joined).await;
+        until(&mut hv, |v| v.players.len() == 1).await;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        h.act(move |s| {
+            let _ = tx.send(s.open_party().expect("open"));
+            vec![]
+        });
+        (ola, ov, rx.await.unwrap(), code)
+    });
+    first.shutdown_timeout(Duration::from_secs(1));
+    elsewhere.block_on(async {
+        until(&mut ov, |v| v.status != PlayerStatus::Joined).await;
+        let held = Held { code: left.code.clone(), host_token: left.host_token.clone(), host_name: left.host_name.clone(), players: left.people.clone() };
+        assert_eq!(one_lobby(port, Some(held)).await, port);
+        let (_h, mut hv) = host_with(&url, move |s| s.reopen(left));
+        let v = until(&mut hv, |v| v.status == Status::Open && v.players.iter().any(|p| p.connected)).await;
+        assert_eq!((v.code, v.players.len()), (code, 1));
+        until(&mut ov, |v| v.status == PlayerStatus::Joined && !v.host_away).await;
+    });
 }

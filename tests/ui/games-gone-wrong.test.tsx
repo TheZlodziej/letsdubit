@@ -175,8 +175,8 @@ describe("12. The app crashed with a party open", () => {
     expect(d.host.leftCalls).toEqual(["close"]);
     cleanup();
     const e = await start({ project: null });
-    await ask();
-    act(() => { fireEvent.keyDown(document.activeElement!, { key: "Escape" }); });
+    const open = await ask();
+    act(() => { fireEvent.keyDown(open, { key: "Escape" }); });
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(e.host.leftCalls).toEqual([]);
   });
@@ -345,5 +345,80 @@ describe("45 and 183. The numbers", () => {
     d.exporter.infoOf.originalLines = 1;
     act(() => d.host.emit({ played: [PLAYED[0], { ...PLAYED[1], kept: 1 }] }));
     await screen.findByText(/1 line uses/);
+  });
+});
+
+/** Jakub, 25 Dec: "yes local and singleplayers should survive too." */
+describe("DUB-151. The app crashed during a game that isn't Online", () => {
+  const left = { id: "g", project: "a", name: "Space Pirates", ended: false };
+  const start = async (set: (d: ReturnType<typeof desktop>) => void) => {
+    const d = desktop();
+    set(d);
+    render(<App platform={d.platform} />);
+    return d;
+  };
+  const ask = () => screen.findByRole("alertdialog", { name: "Open your game again?" });
+
+  it("alone, goes on recording with the takes there were", async () => {
+    const d = await start((d) => { d.takes.leftGame = left; });
+    const goOn = d.takes.goOn.bind(d.takes);
+    d.takes.goOn = async (id) => { d.takes.seed("a", "1", "kept", 5_000); return goOn(id); };
+    fireEvent.click(within(await ask()).getByRole("button", { name: "Open again" }));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(d.takes.leftCalls).toEqual(["open g"]);
+    expect(d.takes.calls).not.toContain("start");
+    expect(await screen.findByText("2 left")).toBeTruthy();
+  });
+
+  it("alone, goes back to Result", async () => {
+    await start((d) => { d.takes.leftGame = { ...left, ended: true }; });
+    fireEvent.click(within(await ask()).getByRole("button", { name: "Open again" }));
+    await waitFor(() => expect(button("Export").disabled).toBe(false));
+  });
+
+  it("deletes the takes only when told to", async () => {
+    const d = await start((d) => { d.takes.leftGame = left; });
+    const open = await ask();
+    act(() => { fireEvent.keyDown(open, { key: "Escape" }); });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(d.takes.leftCalls).toEqual([]);
+    cleanup();
+    const e = await start((d) => { d.takes.leftGame = left; });
+    fireEvent.click(within(await ask()).getByRole("button", { name: "Delete the takes" }));
+    expect(e.takes.leftCalls).toEqual(["drop g"]);
+  });
+
+  it("keeps how far the game is", async () => {
+    const d = await start(() => {});
+    await openPlay();
+    fireEvent.click(card("Singleplayer").getByRole("button", { name: "Start singleplayer" }));
+    await choose(() => screen.getByRole("combobox", { name: "Project" }), "a");
+    await waitFor(() => expect(button("Start recording").disabled).toBe(false));
+    fireEvent.click(button("Start recording"));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(d.takes.stages.at(-1)).toEqual([false, false]);
+    fireEvent.click(button(/^Finish early/));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Finish" }));
+    await waitFor(() => expect(d.takes.stages.at(-1)).toEqual([true, false]));
+    await waitFor(() => expect(button("Export").disabled).toBe(false));
+    fireEvent.click(button("Export"));
+    await waitFor(() => expect(d.exporter.finish).toBeTruthy());
+    await act(async () => d.exporter.finish!("D:\\Dubbing\\Space Pirates"));
+    await waitFor(() => expect(d.takes.stages.at(-1)).toEqual([true, true]));
+  });
+
+  it("Local, opens the party again; when its server can't start it can be tried again", async () => {
+    const d = await start((d) => { d.host.left = { project: "a", local: true }; });
+    const again = async () => fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Open your party again?" })).getByRole("button", { name: "Open again" }));
+    const reopen = d.host.reopen.bind(d.host);
+    d.host.reopen = async () => { throw "Port 6767 is in use"; };
+    await again();
+    expect(await screen.findByText(/Port 6767 is in use/)).toBeTruthy();
+    d.host.reopen = reopen;
+    await again();
+    act(() => d.host.emit({ status: "open", players: [OLA] }));
+    // A local party shows its address, not a code (DUB-31).
+    await waitFor(() => expect(screen.queryByText("KXR-428", { selector: "#code" })).toBeNull());
+    expect(screen.getByText("Party", { selector: ".sbh" })).toBeTruthy();
   });
 });
