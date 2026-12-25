@@ -2,16 +2,20 @@
 //! the app started again can go on with it, and with its game (DUB-148).
 
 use crate::dto::id_from;
-use crate::{next_party, party_script, script_of, takes_lock, AppState, Game};
+use crate::local_server::{LocalServer, Port};
+use crate::{next_party, party_script, script_of, takes_lock, AppState, Game, Host};
 use letsdubit_codec_json::views::PartJson;
 use letsdubit_core::host::{OpenGame, OpenParty};
 use letsdubit_core::id::Id;
 use letsdubit_core::ports::ProjectStore;
-use letsdubit_project_folder::GameFolder;
+use letsdubit_core::session::Effect;
+use letsdubit_project_folder::{left_games, GameFolder, Stage};
+use letsdubit_relay::rooms::Held;
 use letsdubit_relay_ws::WsConnector;
 use letsdubit_versioned_json::Versions;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager, State};
 
@@ -34,6 +38,12 @@ pub struct LeftOpen {
     game: Option<LeftGame>,
     #[serde(default)]
     cancelled: bool,
+    /// The port of the server in this app that the party was on (DUB-151).
+    #[serde(default)]
+    local: Option<u16>,
+    /// The party is gone; its game goes on alone (DUB-151).
+    #[serde(default)]
+    over: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -58,10 +68,9 @@ fn texts<T, U>(of: Vec<(Id, T)>, to: impl Fn(T) -> U) -> Vec<(String, U)> {
     of.into_iter().map(|(id, t)| (id.to_string(), to(t))).collect()
 }
 
-impl LeftOpen {
-    /// `folder`: the game's. Without it the game is over.
-    fn of(party: OpenParty, project: Option<String>, folder: Option<Id>) -> Self {
-        let game = party.game.zip(folder).map(|(g, folder)| LeftGame {
+impl LeftGame {
+    fn of(g: OpenGame, folder: Id) -> Self {
+        Self {
             folder: folder.to_string(),
             number: g.number,
             recording: g.recording,
@@ -69,7 +78,15 @@ impl LeftOpen {
             tries: texts(g.tries, |n| n),
             takers: texts(g.takers, |n| n),
             played: texts(g.played, |n| n),
-        });
+        }
+    }
+}
+
+impl LeftOpen {
+    /// `folder`: the game's. Without it the game is over. `port`: the local server's, 0 when it isn't running.
+    fn of(party: OpenParty, project: Option<String>, folder: Option<Id>, port: u16) -> Self {
+        let game = party.game.zip(folder).map(|(g, folder)| LeftGame::of(g, folder));
+        let local = (port != 0 && party.relay_url == format!("ws://127.0.0.1:{port}")).then_some(port);
         Self {
             relay_url: party.relay_url,
             code: party.code,
@@ -80,6 +97,8 @@ impl LeftOpen {
             cast: texts(party.cast, |p| PartJson::from(&p)),
             game,
             cancelled: party.cancelled,
+            local,
+            over: false,
         }
     }
 
@@ -127,8 +146,8 @@ impl PartyFile {
     }
 
     /// Keeps the file up to date with the party from now on. What the last run left stays until there is another party.
-    pub fn keeping(self, project: Arc<Mutex<Option<String>>>, game: Game) -> Keeping {
-        Keeping { file: self, project, game, now: None }
+    pub fn keeping(self, project: Arc<Mutex<Option<String>>>, game: Game, port: Port) -> Keeping {
+        Keeping { file: self, project, game, port, now: None }
     }
 
     fn write(&self, party: Option<&LeftOpen>) {
@@ -143,15 +162,18 @@ pub struct Keeping {
     file: PartyFile,
     project: Arc<Mutex<Option<String>>>,
     game: Game,
+    port: Port,
     now: Option<LeftOpen>,
 }
 
 impl Keeping {
-    pub fn keep(&mut self, party: Option<OpenParty>) {
-        let party = party.map(|p| {
-            let folder = self.game.lock().unwrap().as_ref().and_then(|g| g.id());
-            LeftOpen::of(p, self.project.lock().unwrap().clone(), folder)
-        });
+    /// `alone`: the game that goes on without its party.
+    pub fn keep(&mut self, party: Option<OpenParty>, alone: Option<OpenGame>) {
+        let folder = self.game.lock().unwrap().as_ref().and_then(|g| g.id());
+        let party = match party {
+            Some(p) => Some(LeftOpen::of(p, self.project.lock().unwrap().clone(), folder, self.port.load(Ordering::Relaxed))),
+            None => self.now.clone().zip(alone.zip(folder)).map(|(was, (g, folder))| LeftOpen { game: Some(LeftGame::of(g, folder)), over: true, ..was }),
+        };
         if party != self.now {
             self.file.write(party.as_ref());
             self.now = party;
@@ -162,17 +184,24 @@ impl Keeping {
 #[derive(Serialize)]
 pub struct LeftOpenDto {
     project: Option<String>,
+    local: bool,
 }
 
 /// The party the last run of the app left open, if the server still has it.
 #[tauri::command]
 pub async fn host_left_open(state: State<'_, AppState>) -> Result<Option<LeftOpenDto>, String> {
-    let Some(left) = state.left_open.lock().unwrap().clone() else { return Ok(None) };
+    let Some(mut left) = state.left_open.lock().unwrap().clone().filter(|l| !l.over) else { return Ok(None) };
+    if left.local.is_some() {
+        // Its server ended with the app and starts again with it, however long ago that was (DUB-151).
+        return Ok(Some(LeftOpenDto { project: left.project, local: true }));
+    }
     match letsdubit_runtime::is_open(&WsConnector, &left.party()).await {
-        Some(true) => Ok(Some(LeftOpenDto { project: left.project })),
+        Some(true) => Ok(Some(LeftOpenDto { project: left.project, local: false })),
         Some(false) => {
-            PartyFile::in_folder(&state.data).write(None);
-            forget(&state);
+            // Its game can still go on alone.
+            left.over = true;
+            PartyFile::in_folder(&state.data).write(Some(&left));
+            *state.left_open.lock().unwrap() = Some(left);
             Ok(None)
         }
         // No answer: it may still be there at the next start.
@@ -180,53 +209,134 @@ pub async fn host_left_open(state: State<'_, AppState>) -> Result<Option<LeftOpe
     }
 }
 
-/// The party isn't gone on with, so its game's takes go.
-pub fn forget(state: &AppState) {
-    let left = state.left_open.lock().unwrap().take();
-    drop(left.and_then(|l| l.resume_game()));
-}
-
 /// Goes on with it, and with its game. Answers whether that is being recorded (`true`) or was (`false`); `null` without one.
 #[tauri::command]
-pub fn host_reopen(app: AppHandle, state: State<AppState>) -> Result<Option<bool>, String> {
-    let Some(left) = state.left_open.lock().unwrap().take() else { return Err("That party is over".into()) };
+pub async fn host_reopen(app: AppHandle, state: State<'_, AppState>, server: State<'_, LocalServer>) -> Result<Option<bool>, String> {
+    let left = state.left_open.lock().unwrap().clone().ok_or("That party is over")?;
+    if let Some(port) = left.local {
+        let held = Held { code: left.code.clone(), host_token: left.host_token.clone(), host_name: left.host_name.clone(), players: left.people.clone() };
+        server.start(port, true, Some(held)).await?;
+    }
+    *state.left_open.lock().unwrap() = None;
+    go_on(&app, &state, &left, |s, party| s.reopen(party))
+}
+
+/// Puts back what the last run left, for the host's session to go on with.
+fn go_on(app: &AppHandle, state: &AppState, left: &LeftOpen, open: impl FnOnce(&mut Host, OpenParty) -> Vec<Effect> + Send + 'static) -> Result<Option<bool>, String> {
     let store = state.store();
     let script = left.project.as_deref().and_then(|p| script_of(&store, p).ok());
     let mut party = left.party();
     let game = left.resume_game().filter(|g| script.is_some() && left.project.as_deref() == Some(g.project()));
-    if let Some(game) = game {
-        // Record plays the takes straight from the folder.
-        let _ = app.asset_protocol_scope().allow_directory(game.folder(), true);
-        let _takes = takes_lock();
-        *state.game.lock().unwrap() = Some(Arc::new(game));
-    } else {
-        party.lose_game();
+    match game {
+        Some(game) => play(app, state, game),
+        None => party.lose_game(),
     }
     let recording = party.game.as_ref().map(|g| g.recording);
     let name = left.project.as_deref().and_then(|p| store.get(p).ok()?.map(|p| p.name)).unwrap_or_default();
-    *state.party_project.lock().unwrap() = left.project;
-    next_party(&state, left.relay_url, move |s| {
+    *state.party_project.lock().unwrap() = left.project.clone();
+    next_party(state, left.relay_url.clone(), move |s| {
         if let Some(script) = script {
             let (lines, cast) = party_script(&script);
             s.set_lines(lines);
             s.set_cast(cast);
         }
         s.set_project(name);
-        s.reopen(party)
+        open(s, party)
     })?;
     Ok(recording)
 }
 
-/// Closes it, so its players don't wait for the host.
+fn play(app: &AppHandle, state: &AppState, game: GameFolder) {
+    // Record plays the takes straight from the folder.
+    let _ = app.asset_protocol_scope().allow_directory(game.folder(), true);
+    let _takes = takes_lock();
+    *state.game.lock().unwrap() = Some(Arc::new(game));
+}
+
+/// Closes it, so its players don't wait for the host. Its game's takes go.
 #[tauri::command]
 pub async fn host_close_left(state: State<'_, AppState>) -> Result<(), String> {
-    let left = state.left_open.lock().unwrap().clone();
+    let left = state.left_open.lock().unwrap().take();
     if let Some(left) = left {
         PartyFile::in_folder(&state.data).write(None);
-        forget(&state);
-        letsdubit_runtime::close_party(&WsConnector, &left.party()).await;
+        drop(left.resume_game());
+        // The players of a local one lost its server with the app.
+        if left.local.is_none() {
+            letsdubit_runtime::close_party(&WsConnector, &left.party()).await;
+        }
     }
     Ok(())
+}
+
+#[derive(Serialize)]
+pub struct LeftGameDto {
+    id: String,
+    project: String,
+    /// The project's name.
+    name: String,
+}
+
+/// The game played alone when the app crashed, or whose party is gone (DUB-151).
+#[tauri::command]
+pub fn game_left(state: State<AppState>) -> Option<LeftGameDto> {
+    let party = state.left_open.lock().unwrap().as_ref().filter(|l| !l.over).and_then(|l| l.folder());
+    let games = left_games(&std::env::temp_dir(), party);
+    // A party that is over matters only for its game.
+    if state.left_open.lock().unwrap().take_if(|l| l.over && !l.folder().is_some_and(|f| games.contains(&f))).is_some() {
+        PartyFile::in_folder(&state.data).write(None);
+    }
+    games.into_iter().find_map(|id| {
+        let game = GameFolder::resume(&std::env::temp_dir(), &id).ok()?;
+        let project = game.project().to_string();
+        game.leave();
+        // One whose project isn't there now stays: its folder may be back at the next start.
+        state.store().load_script(&project).ok()?;
+        let name = state.store().get(&project).ok()??.name;
+        Some(LeftGameDto { id: id.to_string(), project, name })
+    })
+}
+
+/// The party that left this game when it ended, if one did.
+fn party_of(state: &AppState, game: Id) -> Option<LeftOpen> {
+    state.left_open.lock().unwrap().take_if(|l| l.over && l.folder() == Some(game))
+}
+
+/// Goes on with it. Answers whether its Result was open.
+#[tauri::command]
+pub fn game_go_on(app: AppHandle, state: State<AppState>, id: String) -> Result<bool, String> {
+    let id = id_from(&id)?;
+    let game = GameFolder::resume(&std::env::temp_dir(), &id).map_err(|e| format!("Couldn't open the game: {e}"))?;
+    let mut ended = game.stage().ended;
+    if let Some(left) = party_of(&state, id) {
+        // Who played whom comes back too, for Result.
+        ended |= left.game.as_ref().is_some_and(|g| !g.recording) && !game.has_stage();
+        game.leave();
+        go_on(&app, &state, &left, |s, party| {
+            s.go_on_alone(party);
+            vec![]
+        })?;
+    } else {
+        play(&app, &state, game);
+    }
+    Ok(ended)
+}
+
+/// Deletes its takes.
+#[tauri::command]
+pub fn game_drop(state: State<AppState>, id: String) -> Result<(), String> {
+    let id = id_from(&id)?;
+    if party_of(&state, id).is_some() {
+        PartyFile::in_folder(&state.data).write(None);
+    }
+    drop(GameFolder::resume(&std::env::temp_dir(), &id));
+    Ok(())
+}
+
+/// How far the game played alone is, for after a crash.
+#[tauri::command]
+pub fn game_stage(state: State<AppState>, ended: bool, exported: bool) -> Result<(), String> {
+    let game = state.game.lock().unwrap().clone();
+    game.map_or(Ok(()), |g| g.set_stage(Stage { ended, exported })).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -259,27 +369,38 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = || PartyFile::in_folder(&dir);
         assert_eq!(file().read(), None);
-        let game = Game::default();
-        let mut now = file().keeping(Arc::new(Mutex::new(Some("p1".into()))), game.clone());
-        now.keep(None);
-        now.keep(Some(party(None)));
+        let (game, port) = (Game::default(), Port::default());
+        let mut now = file().keeping(Arc::new(Mutex::new(Some("p1".into()))), game.clone(), port.clone());
+        now.keep(None, None);
+        now.keep(Some(party(None)), None);
         let left = file().read().expect("left open");
         assert_eq!((left.party(), left.folder()), (party(None), None));
         *game.lock().unwrap() = Some(Arc::new(GameFolder::start(&dir, &id(9), "p1").unwrap()));
         let played = OpenGame { number: 7, recording: true, dubbed: vec![id(1), id(2)], tries: vec![(id(4), 3)], takers: vec![(id(4), "Ola".into())], played: vec![(id(1), Some("Ola".into())), (id(3), None)] };
-        now.keep(Some(party(Some(played.clone()))));
+        now.keep(Some(party(Some(played.clone()))), None);
         // The app crashes: the next run still finds it, also once its idle session was looked at.
         let left = file().read().expect("left open");
         assert_eq!((left.party(), left.project.as_deref(), left.folder()), (party(Some(played.clone())), Some("p1"), Some(id(9))));
-        let mut next = file().keeping(Arc::default(), Game::default());
-        next.keep(None);
+        let mut next = file().keeping(Arc::default(), Game::default(), Port::default());
+        next.keep(None, None);
         assert_eq!(file().read(), Some(left));
         // A game whose takes went is over.
         *game.lock().unwrap() = None;
-        now.keep(Some(party(Some(played))));
+        now.keep(Some(party(Some(played.clone()))), None);
         assert_eq!(file().read().unwrap().party(), party(None));
+        // DUB-151: the party is gone and the host goes on alone: who played whom is still known after a crash.
+        *game.lock().unwrap() = Some(Arc::new(GameFolder::start(&dir, &id(8), "p1").unwrap()));
+        now.keep(None, Some(played.clone()));
+        let left = file().read().unwrap();
+        assert_eq!((left.over, left.folder(), left.party().game), (true, Some(id(8)), Some(played)));
+        // One on the server in this app says so, for it to start again.
+        port.store(6767, Ordering::Relaxed);
+        now.keep(Some(party(None)), None);
+        assert_eq!(file().read().unwrap().local, None);
+        now.keep(Some(OpenParty { relay_url: "ws://127.0.0.1:6767".into(), ..party(None) }), None);
+        assert_eq!(file().read().unwrap().local, Some(6767));
         // Ended properly, it's gone.
-        now.keep(None);
+        now.keep(None, None);
         assert_eq!(file().read(), None);
         // A file of the first version of this, tried on 25 Dec, has only the party.
         let old = r#"{"version":1,"relayUrl":"r","code":"c","hostToken":"t","hostName":"n","recording":true,"project":null}"#;

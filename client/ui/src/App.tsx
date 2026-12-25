@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./tokens/tokens.css";
 import "./components/app.css";
-import type { CastCharacter, CastPart, Hosting, LobbyView, Platform, Profile, PlayerView, ProfileDraft, Project, ProjectsPort, Script, Theme, ThemeColours, UpdateOffer, WindowPort } from "./ports";
+import type { CastCharacter, CastPart, Hosting, LeftGame, LobbyView, Platform, Profile, PlayerView, ProfileDraft, Project, ProjectsPort, Script, Theme, ThemeColours, UpdateOffer, WindowPort } from "./ports";
 import { StartScreen } from "./features/start/StartScreen";
 import { SetupWizard } from "./features/setup/SetupWizard";
 import { TitleBar } from "./components/TitleBar";
@@ -232,25 +232,43 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   }, [settled, platform.updates]);
 
   // The app crashed while a party was open: the server still has it for a few minutes (DUB-148).
-  const [leftOpen, setLeftOpen] = useState<{ project: string | null } | null>(null);
+  const [leftOpen, setLeftOpen] = useState<{ project: string | null; local?: boolean } | null>(null);
+  // Or a game was played alone, or its party is gone meanwhile (DUB-151).
+  const [leftGame, setLeftGame] = useState<LeftGame | null>(null);
   const askedLeft = useRef(false);
   useEffect(() => {
     if (!settled || askedLeft.current) return;
     askedLeft.current = true;
-    platform.host?.leftOpen?.().then(setLeftOpen, () => {});
-  }, [settled, platform.host]);
+    void (async () => {
+      setLeftOpen(await platform.host?.leftOpen?.().catch(() => null) ?? null);
+      setLeftGame(await platform.takes?.left?.().catch(() => null) ?? null);
+    })();
+  }, [settled, platform.host, platform.takes]);
   useEffect(() => { if (live || hostingNow) setLeftOpen(null); }, [live, hostingNow]);
   // Its game goes on where it was: being recorded, or on Result.
   const [resumed, setResumed] = useState<{ game?: "recording" | "ended" | null } | null>(null);
-  const reopen = (project: string | null) => {
+  const reopen = (left: { project: string | null; local?: boolean }) => {
     setLeftOpen(null);
     setSolo(false);
-    // One on this computer ended with the app.
-    setHostMode("online");
-    setPartyProject(project);
+    setHostMode(left.local ? "local" : "online");
+    setPartyProject(left.project);
     setPlace("lobby");
     setResumed({});
-    platform.host!.reopen!().then((game) => setResumed({ game }), (e) => { setResumed(null); notify({ kind: "err", title: "Couldn’t open the party", text: String(e), key: "reopen" }); });
+    platform.host!.reopen!().then((game) => { setResumed({ game }); refreshServer(); }, (e) => { setResumed(null); setLeftOpen(left); notify({ kind: "err", title: "Couldn’t open the party", text: String(e), key: "reopen" }); });
+  };
+  const goOn = async (left: LeftGame) => {
+    setLeftGame(null);
+    try {
+      const project = (await platform.projects!.list()).find((p) => p.id === left.project);
+      if (!project) return;
+      const ended = await platform.takes!.goOn!(left.id);
+      setSolo(true);
+      setPartyProject(project.id);
+      setDubbing(project);
+      setPlace(ended ? "result" : "record");
+    } catch (e) {
+      notify({ kind: "err", title: "Couldn’t open the game", text: String(e), key: "reopen" });
+    }
   };
 
   // A player goes to Progress when the host starts recording (Jakub, 17 Dec 17:13: "nothing happens for the browser guy";
@@ -341,6 +359,11 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const playersIn = andPeople((hosting?.players ?? []).filter((p) => p.connected).map((p) => p.name));
   // What closing the window loses (DUB-114): the drawn Close and the system's ask first, only while there is something.
   const takesLost = (partyResult || !!dubbing) && (partyRecording || !!exported.running || exported.done?.round !== round);
+  // What a crash leaves of a game alone goes on where it was, unless it's exported (DUB-151).
+  const [onResult, setOnResult] = useState(false);
+  useEffect(() => { if (place === "record" || place === "result") setOnResult(place === "result"); }, [place]);
+  const alone = !!dubbing && !inSession(lobby?.status);
+  useEffect(() => { if (alone) void platform.takes?.stage?.(onResult, !takesLost).catch(() => {}); }, [alone, dubbing, onResult, takesLost, platform.takes]);
   // Not once the party's game is exported (DUB-138).
   const losesGame = partyResult && takesLost;
   const unsavedHere = (place === "settings" || !!editing) && unsaved && !setup;
@@ -630,9 +653,15 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         </ConfirmDialog>
       )}
       {leftOpen && !busy && (
-        <ConfirmDialog kind="ask" title="Open your party again?" yes="Open again" no="Close the lobby" onYes={() => reopen(leftOpen.project)} onCancel={() => setLeftOpen(null)}
+        <ConfirmDialog kind="ask" title="Open your party again?" yes="Open again" no="Close the lobby" onYes={() => reopen(leftOpen)} onCancel={() => setLeftOpen(null)}
           onNo={() => { setLeftOpen(null); void platform.host?.closeLeft?.().catch(() => {}); }}>
           The app closed while it was open.
+        </ConfirmDialog>
+      )}
+      {leftGame && !leftOpen && !busy && !dubbing && (
+        <ConfirmDialog kind="ask" title="Open your game again?" yes="Open again" no="Delete the takes" onYes={() => void goOn(leftGame)} onCancel={() => setLeftGame(null)}
+          onNo={() => { setLeftGame(null); void platform.takes?.drop?.(leftGame.id).catch(() => {}); }}>
+          The app closed before you exported {leftGame.name}.
         </ConfirmDialog>
       )}
       {update && platform.updates && !busy && !leftOpen && (

@@ -238,7 +238,8 @@ fn host_start(state: State<AppState>, relay: String) -> Result<(), String> {
     // The relay picked in Host a party: the local server or the Online one (DUB-22).
     let relay = check_relay(&relay).map_err(|e| format!("Not a relay address: {e:?}"))?;
     next_party(&state, relay, |s| s.host())?;
-    open_party::forget(&state);
+    // The one a crash left isn't gone on with; its game can still be, at the next start.
+    *state.left_open.lock().unwrap() = None;
     Ok(())
 }
 
@@ -256,7 +257,8 @@ fn next_party(state: &AppState, relay: String, open: impl FnOnce(&mut Host) -> V
             fresh.set_kept(kept_lines(&ProjectFolder::new(root_now.clone()), &game, p));
         }
         let fx = open(&mut fresh);
-        if !fx.is_empty() {
+        // One whose party is gone has nothing to connect to (DUB-151).
+        if !fx.is_empty() || fresh.game_alone().is_some() {
             *s = fresh;
         }
         fx
@@ -1877,7 +1879,9 @@ fn main() {
             let party_project: Arc<Mutex<Option<String>>> = Arc::default();
             let party_file = open_party::PartyFile::in_folder(&data);
             let left_open = party_file.read();
-            letsdubit_project_folder::remove_leftovers(&std::env::temp_dir(), left_open.as_ref().and_then(|l| l.folder()));
+            // Deletes the games that are over.
+            letsdubit_project_folder::left_games(&std::env::temp_dir(), left_open.as_ref().and_then(|l| l.folder()));
+            let server_port = local_server::Port::default();
             export::clean_up(&data);
             let projects = ProjectFolder::new(projects_root.clone());
             std::thread::spawn(move || projects.drop_old_sounds());
@@ -1885,10 +1889,10 @@ fn main() {
             let idle_host = idle_host.with_takes(Box::new(PartyTakes { root: roots.clone(), project: party_project.clone(), game: game.clone() }));
             let party_cast: export::Cast = Arc::default();
             let cast_of = party_cast.clone();
-            let mut party_file = party_file.keeping(party_project.clone(), game.clone());
+            let mut party_file = party_file.keeping(party_project.clone(), game.clone(), server_port.clone());
             let (host, lobby) = spawn(app.handle(), idle_host, "lobby", move |s: &Host| {
                 let v = s.view();
-                party_file.keep(s.open_party());
+                party_file.keep(s.open_party(), s.game_alone());
                 *cast_of.lock().unwrap() = v.played.iter().map(|(c, r)| (*c, r.played_by.clone())).collect();
                 let w = s.wanted();
                 if !w.is_empty() {
@@ -1926,7 +1930,7 @@ fn main() {
                 speech_downloading: Arc::default(),
             });
             std::thread::spawn(move || clip_maker(clip_rx, maker, roots, party_project));
-            app.manage(local_server::LocalServer::new(data.clone(), local_server::web_dir(app)));
+            app.manage(local_server::LocalServer::new(data.clone(), local_server::web_dir(app), server_port));
             // A .dubit file opened from the file manager (DUB-52) starts the app with its path.
             project_files::open(app.handle(), opened_with());
             if let Some(copy) = app.try_state::<OnlyCopy>() {
@@ -1942,6 +1946,7 @@ fn main() {
             profile_load, profile_save, profile_new_id,
             host_start,
             open_party::host_left_open, open_party::host_reopen, open_party::host_close_left,
+            open_party::game_left, open_party::game_go_on, open_party::game_drop, open_party::game_stage,
             host_in_lobby,
             host_leave,
             host_view,
