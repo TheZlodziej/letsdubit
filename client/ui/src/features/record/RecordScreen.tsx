@@ -39,7 +39,6 @@ interface RecordScreenProps {
   party?: boolean;
   /** Hosting that party (DUB-134): Finish early ends the recording for everyone. */
   host?: { /** Lines the players have no take for yet. */ playersLeft: number; end: () => void };
-  onSettings: () => void;
 }
 
 type Phase = "ready" | "count" | "rec" | "saving" | "preview";
@@ -74,10 +73,12 @@ function TakeStatus({ state }: { state: TakeState }) {
 
 const offsetText = (ms: number) => `${ms < 0 ? "−" : ms > 0 ? "+" : ""}${Math.abs(ms / 1000).toFixed(2)} s`;
 
-export function RecordScreen({ project, projects, takes, mic, beep, deviceId = null, onMic, clips, onDone, onSettings, party = false, host }: RecordScreenProps) {
+export function RecordScreen({ project, projects, takes, mic, beep, deviceId = null, onMic, clips, onDone, party = false, host }: RecordScreenProps) {
   // Changing the mic while dubbing (Jakub, 17 Dec 23:54).
   const [device, setDevice] = useState(deviceId);
   const [devices, setDevices] = useState<MicDevice[]>([]);
+  // Goes up to open the same microphone once more (DUB-148).
+  const [opened, setOpened] = useState(0);
   const notify = useNotify();
   const [lines, setLines] = useState<Line[] | null>(null);
   const [chars, setChars] = useState<Character[]>([]);
@@ -162,7 +163,8 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
       setChars(s.characters);
       const seq = byCharacter(t, s.lines, s.characters);
       setAll(t);
-      setPicked(place ?? firstLine(seq));
+      // The line you are on stays when only which lines are yours changed: the party ended by itself (DUB-148).
+      setPicked((now) => (s.lines.some((l) => l.id === now) ? now : place ?? firstLine(seq)));
     });
     if (!clips) {
       projects.videoUrl(project.id).then((u) => live && setVideo(u), () => live && setNote("The playback copy is missing. Try again from Projects."));
@@ -171,6 +173,8 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
     }
     return () => { live = false; };
   }, [project.id, projects, takes, clips]);
+
+  useEffect(() => takes.onChange?.(() => void takes.list(project.id).then(setAll, () => {})), [takes, project.id]);
 
   useEffect(() => {
     let live = true;
@@ -195,7 +199,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
       }).then(heardMic);
     const off = mic.onDevices(() => void list());
     return () => { live = false; off(); mic.close(); };
-  }, [mic, device]);
+  }, [mic, device, opened]);
 
   // After a reload Record opens where it was (Jakub, 25 Dec: "you should resume on the take you left").
   useEffect(() => { if (picked) takes.stand?.(project.id, picked); }, [takes, project.id, picked]);
@@ -778,14 +782,15 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
             </span>
             {devices.length > 0 && (
               <Select label="Microphone" className="rec-mic" value={device ?? ""} placeholder="Default microphone" disabled={busy}
-                onChange={(v) => { setDevice(v || null); onMic?.(v || null); }} options={micOptions(devices)} />
+                onChange={(v) => { setNote(""); setDevice(v || null); onMic?.(v || null); }} options={micOptions(devices)} />
             )}
           </div>
         </>}
         messages={[
           (micState === "blocked" || micState === "missing") && message("err",
-            micState === "blocked" ? "The microphone is blocked, so you can't record." : "No microphone found, so you can't record.",
-            <button type="button" className="tb" onClick={onSettings}><Icon name="settings" />Settings</button>),
+            micState === "blocked" ? "The microphone is blocked" : "No microphone found",
+            // Leaving for Settings would end the game (DUB-148).
+            <button type="button" className="tb" onClick={() => setOpened((n) => n + 1)}><Icon name="retry" />Try again</button>),
           ...errors(note),
         ]}>
         {busy || phase === "preview"

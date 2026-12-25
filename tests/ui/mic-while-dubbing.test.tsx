@@ -29,7 +29,7 @@ describe("Changing the mic while dubbing (DUB-33)", () => {
     takes.lines.p = [{ id: "a", startMs: 1_200, endMs: 2_000 }];
     const mic = new FakeMic("allowed");
     const picked = vi.fn();
-    render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} deviceId="usb" onMic={picked} onDone={() => {}} onSettings={() => {}} />);
+    render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} deviceId="usb" onMic={picked} onDone={() => {}} />);
     await waitFor(() => expect(mic.opened).toEqual(["usb"]));
     await choose(() => screen.getByLabelText("Microphone"), "built-in");
     await waitFor(() => expect(mic.opened.at(-1)).toBe("built-in"));
@@ -56,7 +56,7 @@ describe("A player's Original waveform (DUB-33)", () => {
     const takes = new FakeTakes();
     takes.lines.p = [{ id: "a", startMs: 1_200, endMs: 2_000 }];
     const loud = new Uint8Array(500).fill(200);
-    render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={() => {}} onSettings={() => {}}
+    render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={() => {}}
       clips={() => ({ url: "clip://a", leadMs: 1_000, peaks: () => Promise.resolve(loud) })} />);
     const bars = () => [...document.querySelectorAll('[data-track="original"] .rec-wave > span')] as HTMLElement[];
     await waitFor(() => expect(bars().filter((b) => parseFloat(b.style.height) > 20).length).toBeGreaterThan(100));

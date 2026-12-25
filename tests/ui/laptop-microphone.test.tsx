@@ -43,7 +43,7 @@ describe("Headphones plugged in while the microphone is on", () => {
     const takes = new FakeTakes();
     takes.lines.p = [{ id: "a", startMs: 1_200, endMs: 2_000 }];
     const mic = new FakeMic("allowed", [LAPTOP]);
-    const r = render(<RecordScreen project={project} projects={projects} takes={takes} mic={mic} onDone={() => {}} onSettings={() => {}} />);
+    const r = render(<RecordScreen project={project} projects={projects} takes={takes} mic={mic} onDone={() => {}} />);
     await waitFor(() => expect(optionsOf(picker)).toHaveLength(2));
     await act(async () => mic.plug([LAPTOP, JACK]));
     expect(optionsOf(picker)).toEqual(["Default microphone", "Laptop microphone", "Headphone jack"]);

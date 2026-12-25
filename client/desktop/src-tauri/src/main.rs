@@ -9,6 +9,7 @@ mod branch_server;
 mod dto;
 mod export;
 mod local_server;
+mod open_party;
 mod project_files;
 #[cfg(target_os = "macos")]
 mod quit;
@@ -18,23 +19,23 @@ mod working;
 use dto::{id_from, DraftDto, ProfileDto, ProjectDto, ScriptDto};
 use letsdubit_codec_json::views::{CharacterJson, LobbyJson, PartJson, PlayerJson};
 use letsdubit_codec_json::JsonCodec;
-use letsdubit_core::host::HostSession;
+use letsdubit_core::host::{no_room, HostSession};
 use letsdubit_core::player::PlayerSession;
 use letsdubit_core::ports::{ProfileStore, ProjectStore, Random};
 use letsdubit_core::script::{save_script, SaveScriptError, Script, ScriptError};
-use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, normalize_take, save_sent_take, save_take, use_take, TakeError};
+use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, normalize_take, room_needed, save_sent_take, save_take, use_take, TakeError};
 use letsdubit_core::profile::{check_relay, new_computer_id, save_profile, Profile, SaveError};
 use letsdubit_core::clip::ClipError;
 use letsdubit_core::prep::{Prep, Stage as PrepStage};
 use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, mend_projects, preview_video, project_picture, project_waveform, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
 use letsdubit_ffmpeg::Ffmpeg;
-use letsdubit_project_folder::{move_projects, ClipFolder, GameFolder, ProjectFolder, ResultFolder};
+use letsdubit_project_folder::{free_room, move_projects, ClipFolder, GameFolder, ProjectFolder, ResultFolder};
 use letsdubit_core::id::Id;
 use letsdubit_core::game::{Character, LineInfo};
 use letsdubit_core::host::Wanted;
 use letsdubit_core::ports::Media;
 use letsdubit_system_clock::SystemClock;
-use letsdubit_core::session::Session;
+use letsdubit_core::session::{Effect, Session};
 use letsdubit_one_copy::OnlyCopy;
 use letsdubit_os_random::OsRandom;
 use letsdubit_profile_file::ProfileFile;
@@ -89,6 +90,8 @@ struct AppState {
     party_cast: export::Cast,
     /// The game being played, or whose Result is open.
     game: Game,
+    /// The party the last run of the app left open, until the host said what to do with it (DUB-148).
+    left_open: Mutex<Option<open_party::LeftOpen>>,
 }
 
 /// The folder the app's own programs ship in (Tauri sidecars sit next to the app's exe).
@@ -232,9 +235,16 @@ fn profile_new_id(state: State<AppState>) -> Result<ProfileDto, String> {
 
 #[tauri::command]
 fn host_start(state: State<AppState>, relay: String) -> Result<(), String> {
-    let p = with_default_web(state.profiles.load().map_err(|e| e.to_string())?.ok_or("Set up a profile first")?);
     // The relay picked in Host a party: the local server or the Online one (DUB-22).
     let relay = check_relay(&relay).map_err(|e| format!("Not a relay address: {e:?}"))?;
+    next_party(&state, relay, |s| s.host())?;
+    open_party::forget(&state);
+    Ok(())
+}
+
+/// Replaces the host's session with one for the next party, which `open`s it. Nothing changes while a party is running.
+fn next_party(state: &AppState, relay: String, open: impl FnOnce(&mut Host) -> Vec<Effect> + Send + 'static) -> Result<(), String> {
+    let p = with_default_web(state.profiles.load().map_err(|e| e.to_string())?.ok_or("Set up a profile first")?);
     let (roots, party, game) = (state.projects_root.clone(), state.party_project.clone(), state.game.clone());
     let root_now = state.projects_root.lock().unwrap().clone();
     let mut first = [0; 4];
@@ -245,8 +255,7 @@ fn host_start(state: State<AppState>, relay: String) -> Result<(), String> {
         if let Some(p) = party.lock().unwrap().as_deref() {
             fresh.set_kept(kept_lines(&ProjectFolder::new(root_now.clone()), &game, p));
         }
-        let fx = fresh.host();
-        // Only start over when no party is running; host() is a no-op otherwise.
+        let fx = open(&mut fresh);
         if !fx.is_empty() {
             *s = fresh;
         }
@@ -284,15 +293,21 @@ fn party_lines(script: &Script) -> Vec<LineInfo> {
     script.lines.iter().filter_map(|l| Some(LineInfo { id: l.id, character: l.character?, start_ms: l.start_ms, end_ms: l.end_ms, text: l.text.clone() })).collect()
 }
 
+/// They and the characters, for the party.
+fn party_script(script: &Script) -> (Vec<LineInfo>, Vec<Character>) {
+    let lines = party_lines(script);
+    let count = |c: &Id| lines.iter().filter(|l| l.character == *c).count() as u32;
+    let cast = script.characters.iter().map(|c| Character { id: c.id, name: c.name.clone(), colour: c.colour.clone(), lines: count(&c.id) }).collect();
+    (lines, cast)
+}
+
 /// The party's project changed while the lobby is open: the players get what changed (DUB-122). `cut`: its video did.
 fn tell_party(host: &Handle<Host>, party: &Mutex<Option<String>>, store: &ProjectFolder, id: &str, cut: bool) {
     if party.lock().unwrap().as_deref() != Some(id) {
         return;
     }
     let Ok(script) = store.load_script(id) else { return };
-    let lines = party_lines(&script);
-    let count = |c: &Id| lines.iter().filter(|l| l.character == *c).count() as u32;
-    let cast = script.characters.iter().map(|c| Character { id: c.id, name: c.name.clone(), colour: c.colour.clone(), lines: count(&c.id) }).collect();
+    let (lines, cast) = party_script(&script);
     host.act(move |s| {
         s.set_lines(lines);
         if cut {
@@ -395,7 +410,11 @@ impl letsdubit_core::ports::TakeSink for PartyTakes {
         let id = self.project.lock().unwrap().clone().ok_or_else(|| std::io::Error::other("no party project"))?;
         let store = ProjectFolder::new(self.root.lock().unwrap().clone());
         let (samples, rate) = letsdubit_core::wav::mono16(wav)?;
-        let fail = |e: TakeError| std::io::Error::other(format!("{e:?}"));
+        // A full disk is told to the players (DUB-148).
+        let fail = |e: TakeError| match e {
+            TakeError::Io(e) => e,
+            e => std::io::Error::other(format!("{e:?}")),
+        };
         let _takes = takes_lock();
         let game = game_of(&self.game, &id)?;
         let sc = script_of(&store, &id).map_err(fail)?;
@@ -1069,6 +1088,7 @@ fn takes_answer(r: Result<Vec<letsdubit_core::take::LineTake>, TakeError>) -> Ta
         Ok(v) => Ok(v.iter().map(dto::LineTakeDto::from).collect()),
         Err(TakeError::NoSuchLine) => Err("That line is gone. Open Dub alone again.".into()),
         Err(TakeError::NoTake) => Err("Record the line first".into()),
+        Err(TakeError::Io(e)) if no_room(&e) => Err("Couldn't save the take: your disk is full".into()),
         Err(TakeError::Io(e)) => Err(format!("Couldn't save the take: {e}")),
     }
 }
@@ -1094,10 +1114,18 @@ fn script_of(store: &ProjectFolder, id: &str) -> Result<Script, TakeError> {
 /// Starts a game of the project (DUB-79): it has no takes yet, and the last game's go (DUB-29).
 #[tauri::command]
 fn game_start(app: AppHandle, state: State<AppState>, project: String) -> Result<(), String> {
+    let temp = std::env::temp_dir();
+    let script = script_of(&state.store(), &project).map_err(|e| format!("Couldn't start the game: {e:?}"))?;
+    // A game that can't keep its takes doesn't start (DUB-148). A disk that doesn't say how full it is has room.
+    refuse_full(free_room(&temp).unwrap_or(u64::MAX), room_needed(&script))?;
     let _takes = takes_lock();
     let mut now = state.game.lock().unwrap();
-    *now = None;
-    let game = GameFolder::start(&std::env::temp_dir(), &Id::new(&mut OsRandom), &project).map_err(|e| format!("Couldn't start the game: {e}"))?;
+    // The last game's takes stay when this one can't start.
+    let game = GameFolder::start(&temp, &Id::new(&mut OsRandom), &project).map_err(|e| format!("Couldn't start the game: {e}"))?;
+    state.host.act(|s| {
+        s.forget_game();
+        vec![]
+    });
     // Record plays the takes straight from the folder.
     let _ = app.asset_protocol_scope().allow_directory(game.folder(), true);
     let _ = state.store().drop_old_takes(&project);
@@ -1105,9 +1133,17 @@ fn game_start(app: AppHandle, state: State<AppState>, project: String) -> Result
     Ok(())
 }
 
+fn refuse_full(free: u64, needed: u64) -> Result<(), String> {
+    if free < needed { Err(format!("Your disk needs {} MB free", needed.div_ceil(1_000_000))) } else { Ok(()) }
+}
+
 /// The game is over: its takes go.
 #[tauri::command]
 fn game_end(state: State<AppState>) {
+    state.host.act(|s| {
+        s.forget_game();
+        vec![]
+    });
     let _takes = takes_lock();
     *state.game.lock().unwrap() = None;
 }
@@ -1134,11 +1170,18 @@ fn take_save(state: State<AppState>, request: tauri::ipc::Request) -> TakesResul
     let store = state.store();
     change_takes(&store, &state.game, &project, |g, s| {
         // The host's own takes count for the stats at the end (DUB-36).
-        if state.party_project.lock().unwrap().as_deref() == Some(project.as_str()) {
+        let in_party = state.party_project.lock().unwrap().as_deref() == Some(project.as_str());
+        if in_party {
             state.host.act(move |h| h.tried(t.line));
         }
         let level = voice_level(&store, &project, s, t.line, t.normalize);
-        save_take(g, s, t.line, t.start_ms, &t.samples, t.rate, level, t.normalize)
+        let saved = save_take(g, s, t.line, t.start_ms, &t.samples, t.rate, level, t.normalize);
+        // The players hear when there is no room for takes, or there is again (DUB-148).
+        let full = matches!(&saved, Err(TakeError::Io(e)) if no_room(e));
+        if in_party && (full || saved.is_ok()) {
+            state.host.act(move |h| h.disk(full));
+        }
+        saved
     })
 }
 
@@ -1713,7 +1756,7 @@ fn spawn<S: Session + Send + 'static, V: serde::Serialize + Clone + PartialEq + 
     app: &AppHandle,
     session: S,
     event: &'static str,
-    view: impl Fn(&S) -> V + Send + 'static,
+    mut view: impl FnMut(&S) -> V + Send + 'static,
 ) -> (Handle<S>, Arc<Mutex<V>>) {
     let shared = Arc::new(Mutex::new(view(&session)));
     let (handle, cmds) = channel();
@@ -1790,7 +1833,9 @@ fn main() {
             let clip_jobs = Mutex::new(clip_jobs);
             let roots = Arc::new(Mutex::new(projects_root.clone()));
             let party_project: Arc<Mutex<Option<String>>> = Arc::default();
-            letsdubit_project_folder::remove_leftovers(&std::env::temp_dir());
+            let party_file = open_party::PartyFile::in_folder(&data);
+            let left_open = party_file.read();
+            letsdubit_project_folder::remove_leftovers(&std::env::temp_dir(), left_open.as_ref().and_then(|l| l.folder()));
             export::clean_up(&data);
             let projects = ProjectFolder::new(projects_root.clone());
             std::thread::spawn(move || projects.drop_old_sounds());
@@ -1798,8 +1843,10 @@ fn main() {
             let idle_host = idle_host.with_takes(Box::new(PartyTakes { root: roots.clone(), project: party_project.clone(), game: game.clone() }));
             let party_cast: export::Cast = Arc::default();
             let cast_of = party_cast.clone();
+            let mut party_file = party_file.keeping(party_project.clone(), game.clone());
             let (host, lobby) = spawn(app.handle(), idle_host, "lobby", move |s: &Host| {
                 let v = s.view();
+                party_file.keep(s.open_party());
                 *cast_of.lock().unwrap() = v.played.iter().map(|(c, r)| (*c, r.played_by.clone())).collect();
                 let w = s.wanted();
                 if !w.is_empty() {
@@ -1830,6 +1877,7 @@ fn main() {
                 party_project: party_project.clone(),
                 party_cast,
                 game,
+                left_open: Mutex::new(left_open),
                 working: Working::default(),
                 speech_stop: Arc::default(),
                 move_stop: Arc::default(),
@@ -1851,6 +1899,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             profile_load, profile_save, profile_new_id,
             host_start,
+            open_party::host_left_open, open_party::host_reopen, open_party::host_close_left,
             host_in_lobby,
             host_leave,
             host_view,
@@ -1970,6 +2019,17 @@ mod tests {
         #[cfg(target_os = "macos")]
         assert!(!String::from_utf8_lossy(&std::process::Command::new("xattr").arg(&own).output().unwrap().stdout).contains("quarantine"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// DUB-148: a game started on a disk with no room for its takes.
+    #[test]
+    fn a_game_needs_room_for_its_takes() {
+        assert_eq!(refuse_full(300_000_000, 300_000_000), Ok(()));
+        assert_eq!(refuse_full(299_999_999, 300_000_001), Err("Your disk needs 301 MB free".into()));
+        let line = letsdubit_core::script::Line { id: Id::new(&mut OsRandom), character: None, start_ms: 1000, end_ms: 4000, text: String::new() };
+        // Two takes of 5 s, each as recorded and with its loudness matched.
+        assert_eq!(room_needed(&Script { characters: vec![], lines: vec![line] }) - room_needed(&Script::default()), 2 * 5 * 192_000);
+        assert!(free_room(&std::env::temp_dir()).unwrap() > 0);
     }
 
     /// Jakub, 20 Dec: Progress said 6 / 7 while the player's Record had all 7 kept. A player's take is saved on the

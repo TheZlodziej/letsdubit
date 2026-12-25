@@ -20,10 +20,9 @@ interface Props {
   deviceId: string | null;
   onDone: () => void;
   onMic?: (deviceId: string | null) => void;
-  onSettings: () => void;
 }
 
-export function PartyRecord({ player, roles, kept, takes, code, mic, beep, deviceId, onMic, onDone, onSettings }: Props) {
+export function PartyRecord({ player, roles, kept, takes, code, mic, beep, deviceId, onMic, onDone }: Props) {
   const [clips, setClips] = useState<ClipFile[] | null>(null);
   // Before Record opens, which waits for the clips.
   useEffect(() => takes.setKept(kept ?? []), [takes, kept]);
@@ -57,5 +56,5 @@ export function PartyRecord({ player, roles, kept, takes, code, mic, beep, devic
     return <main className="main"><Empty>No clips yet. They arrive once the host gives you a part.</Empty></main>;
   }
   return <RecordScreen party project={parts.project} projects={parts.projects} takes={takes} mic={mic} beep={beep} deviceId={deviceId}
-    clips={parts.clip} onMic={onMic} onDone={onDone} onSettings={onSettings} />;
+    clips={parts.clip} onMic={onMic} onDone={onDone} />;
 }

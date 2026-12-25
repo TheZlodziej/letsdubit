@@ -47,7 +47,7 @@ async function record() {
   const takes = new FakeTakes();
   takes.lines.p = SCRIPT.lines.map(({ id, startMs, endMs }) => ({ id, startMs, endMs }));
   const mic = new FakeMic("allowed");
-  render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} onDone={() => {}} onSettings={() => {}} />);
+  render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} onDone={() => {}} />);
   await waitFor(() => expect(items()).toHaveLength(2));
   await waitFor(() => expect(mic.level).not.toBeNull());
   return { takes, mic };

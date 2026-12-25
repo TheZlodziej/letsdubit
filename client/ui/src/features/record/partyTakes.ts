@@ -27,6 +27,7 @@ export class PartyTakes implements TakesPort {
   private loudnessOf: LoudnessOf = async () => null;
   private rows = new Map<string, Row>();
   private atHost = new Set<string>();
+  private hearing = new Set<() => void>();
   private restored: Promise<void> | null = null;
   /** The lines Record stood on before a reload, the last one first; none once it's open. */
   private places: string[] = [];
@@ -65,6 +66,25 @@ export class PartyTakes implements TakesPort {
       if (lines.includes(id)) r.sending = true;
       else if (r.sending) { r.sent = true; this.store(id); }
     }
+  }
+
+  /** The host couldn't save these lines' takes: they wait to be kept again (DUB-148). */
+  setLost(lines: string[]) {
+    let any = false;
+    for (const id of lines) {
+      const r = this.rows.get(id);
+      if (r?.state !== "kept") continue;
+      r.state = "recorded";
+      r.sent = r.sending = false;
+      this.store(id);
+      any = true;
+    }
+    if (any) this.hearing.forEach((changed) => changed());
+  }
+
+  onChange(changed: () => void) {
+    this.hearing.add(changed);
+    return () => { this.hearing.delete(changed); };
   }
 
   private store(id: string) {

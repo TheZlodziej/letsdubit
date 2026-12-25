@@ -64,6 +64,8 @@ pub struct CastJson {
     kept: u32,
     /// Takes recorded for this character's lines (DUB-36).
     takes: u32,
+    /// Lines that would keep the original voice if the game ended now (DUB-148).
+    missing: u32,
 }
 
 #[derive(Serialize, Clone, PartialEq)]
@@ -96,6 +98,8 @@ pub struct LobbyJson {
     project_offered: bool,
     /// Who played whom in the game, for Result (DUB-127).
     played: Vec<RoleJson>,
+    /// There was no room for the last take on this computer (DUB-148).
+    disk_full: bool,
 }
 
 impl LobbyJson {
@@ -138,12 +142,14 @@ impl From<&LobbyView> for LobbyJson {
                     clips: ClipsJson { sent: c.clips.sent, failed: c.clips.failed, total: c.clips.total },
                     kept: c.kept,
                     takes: c.takes,
+                    missing: c.missing,
                 }).collect(),
             recording: v.recording,
             name: v.name.clone(),
             rename_error: name_error(v.rename_error),
             project_offered: v.project_offered,
             played: v.played.iter().map(|(_, r)| r.into()).collect(),
+            disk_full: v.disk_full,
         }
     }
 }
@@ -179,6 +185,9 @@ pub struct PlayerJson {
     /// Which game this is, and the lines with a take the host doesn't have yet (DUB-123).
     game: Option<u32>,
     unsent: Vec<String>,
+    /// Lines whose take the host couldn't save, and whether its disk is full (DUB-148).
+    lost: Vec<String>,
+    host_disk_full: bool,
     recording: bool,
     /// The host cancelled the last game (DUB-62).
     cancelled: bool,
@@ -245,6 +254,8 @@ impl From<&PlayerView> for PlayerJson {
             kept: v.kept.iter().map(|l| l.to_string()).collect(),
             game: v.game,
             unsent: v.unsent.iter().map(|l| l.to_string()).collect(),
+            lost: v.lost.iter().map(|l| l.to_string()).collect(),
+            host_disk_full: v.host_disk_full,
             recording: v.recording,
             cancelled: v.cancelled,
             host_in_lobby: v.host_in_lobby,

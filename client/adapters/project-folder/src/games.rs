@@ -58,6 +58,10 @@ fn make_private(dir: &Path) -> io::Result<()> {
     std::fs::create_dir(dir)
 }
 
+fn id_of(dir: &Path) -> Option<Id> {
+    Id::parse(dir.file_name()?.to_str()?.strip_prefix(PREFIX)?)
+}
+
 /// A game's folder. It is deleted when this is dropped.
 pub struct GameFolder {
     dir: PathBuf,
@@ -77,6 +81,24 @@ impl GameFolder {
         game.lock = Some(lock);
         game.save_takes(&Takes::default())?;
         Ok(game)
+    }
+
+    /// Goes on with the game a crash left in `temp`, unless another copy of the app has it (DUB-148).
+    pub fn resume(temp: &Path, id: &Id) -> io::Result<Self> {
+        let dir = temp.join(format!("{PREFIX}{id}"));
+        // Not a link to a folder elsewhere.
+        if !std::fs::symlink_metadata(&dir)?.is_dir() {
+            return Err(io::ErrorKind::NotADirectory.into());
+        }
+        let lock = File::create(dir.join(LOCK))?;
+        lock.try_lock()?;
+        let project = GAME.load::<StoredGame>(&dir.join("game.json"))?.ok_or(io::ErrorKind::NotFound)?.project;
+        Ok(Self { dir, project, lock: Some(lock) })
+    }
+
+    /// The id its folder is named with.
+    pub fn id(&self) -> Option<Id> {
+        id_of(&self.dir)
     }
 
     pub fn folder(&self) -> &Path {
@@ -162,14 +184,19 @@ impl Drop for GameFolder {
     }
 }
 
-/// Deletes the folders in `temp` of games that are over, left when the app crashed.
-pub fn remove_leftovers(temp: &Path) {
+/// The free room, in bytes, on the disk `folder` is on (DUB-148).
+pub fn free_room(folder: &Path) -> io::Result<u64> {
+    fs4::available_space(folder)
+}
+
+/// Deletes the folders in `temp` of games that are over, left when the app crashed. Not `keep`: its party may still be
+/// open, and the host can go on with it (DUB-148).
+pub fn remove_leftovers(temp: &Path, keep: Option<Id>) {
     let Ok(entries) = std::fs::read_dir(temp) else { return };
     for entry in entries.flatten() {
-        let name = entry.file_name();
-        let a_game = name.to_str().and_then(|n| n.strip_prefix(PREFIX)).is_some_and(|id| Id::parse(id).is_some());
+        let id = id_of(&entry.path());
         // Not a link to a folder elsewhere.
-        if !a_game || !entry.file_type().is_ok_and(|t| t.is_dir()) {
+        if id.is_none() || id == keep || !entry.file_type().is_ok_and(|t| t.is_dir()) {
             continue;
         }
         let over = File::create(entry.path().join(LOCK)).is_ok_and(|lock| lock.try_lock().is_ok());
@@ -297,6 +324,29 @@ mod tests {
         let _ = std::fs::remove_dir_all(temp);
     }
 
+    /// Jakub, 25 Dec: "it didnt remember my character assignment or didnt resume the game so what's the point of it?"
+    #[test]
+    fn a_game_a_crash_left_is_gone_on_with() {
+        let temp = scratch("resume");
+        let game = GameFolder::start(&temp, &id(1), "p1").unwrap();
+        assert!(GameFolder::resume(&temp, &id(1)).is_err(), "another copy of the app has it");
+        let take = Take { line: id(7), number: 1, start_ms: 0, length_ms: 1_000, offset_ms: 0, kept: true, line_start_ms: 0, line_end_ms: 1_000, normalized: false };
+        let takes = Takes { takes: vec![take], ..Takes::default() };
+        game.save_takes(&takes).unwrap();
+        game.write_take_audio(&id(7), 1, b"RIFF").unwrap();
+        let dir = game.folder().to_path_buf();
+        // The app crashes: the system lets go of the lock, and nothing is deleted.
+        let mut game = std::mem::ManuallyDrop::new(game);
+        game.lock = None;
+        let game = GameFolder::resume(&temp, &id(1)).unwrap();
+        assert_eq!((game.id(), game.project(), game.load_takes().unwrap()), (Some(id(1)), "p1", takes));
+        assert_eq!(std::fs::read(game.take_path(&id(7), 1)).unwrap(), b"RIFF");
+        drop(game);
+        assert!(!dir.exists(), "it goes when it's over, as any other");
+        assert!(GameFolder::resume(&temp, &id(1)).is_err());
+        let _ = std::fs::remove_dir_all(temp);
+    }
+
     #[cfg(unix)]
     #[test]
     fn only_the_user_can_open_a_games_folder() {
@@ -321,7 +371,10 @@ mod tests {
         for o in &others {
             std::fs::create_dir_all(o).unwrap();
         }
-        remove_leftovers(&temp);
+        // DUB-148: the game of a party that may still be open stays.
+        remove_leftovers(&temp, Some(id(2)));
+        assert!(left.exists());
+        remove_leftovers(&temp, None);
         assert!(!left.exists());
         assert!(open.folder().join("game.json").exists());
         assert!(others.iter().all(|o| o.exists()));

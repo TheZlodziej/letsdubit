@@ -73,7 +73,7 @@ describe("2 and 3. Online settings while hosting", () => {
 
 describe("5. End recording before everyone finishes", () => {
   const SCRIPT = { characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }], lines: [{ id: "a", character: "v", startMs: 0, endMs: 1, text: "A" }, { id: "b", character: "v", startMs: 2, endMs: 3, text: "B" }] };
-  const view = (kept: number) => ({ status: "open" as const, code: "K", joinLink: null, players: [], recording: true, cast: [{ id: "v", part: { kind: "player" as const, name: "Ola" }, clips: { sent: 2, failed: 0, total: 2 }, kept }] });
+  const view = (kept: number) => ({ status: "open" as const, code: "K", joinLink: null, players: [], recording: true, cast: [{ id: "v", part: { kind: "player" as const, name: "Ola" }, clips: { sent: 2, failed: 0, total: 2 }, kept, missing: 2 - kept }] });
 
   it("asks first, saying how many lines have no take", () => {
     const end = vi.fn();
@@ -114,7 +114,7 @@ describe("6 and 7. Record: Finish, and no Finish early for a player in a party",
     takes.lines.p = SCRIPT.lines.map(({ id, startMs, endMs }) => ({ id, startMs, endMs }));
     seed(takes);
     const done = vi.fn();
-    const r = render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={done} onSettings={() => {}} party={party} />);
+    const r = render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={done} party={party} />);
     await waitFor(() => expect(within(screen.getByRole("navigation", { name: "Your lines" })).getAllByRole("button")).toHaveLength(3));
     return { done, takes, r };
   }

@@ -21,6 +21,10 @@ name = "core_profile"
 path = "../../tests/contract/core_profile.rs"
 
 [[test]]
+name = "core_games_gone_wrong"
+path = "../../tests/contract/core_games_gone_wrong.rs"
+
+[[test]]
 name = "core_player"
 path = "../../tests/contract/core_player.rs"
 

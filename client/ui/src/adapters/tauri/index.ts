@@ -31,6 +31,12 @@ const server: LocalServerPort = {
 const host: HostPort = {
   start: (relay) => invoke("host_start", { relay }),
   remove: (peer) => invoke("host_remove", { peer }),
+  leftOpen: () => invoke("host_left_open"),
+  reopen: async () => {
+    const recording = await invoke<boolean | null>("host_reopen");
+    return recording === null ? null : recording ? "recording" : "ended";
+  },
+  closeLeft: () => invoke("host_close_left"),
   leave: () => invoke("host_leave"),
   rename: (name) => invoke("host_rename", { name }),
   setCast: (cast, project) => invoke("host_set_cast", { cast, project: project ?? null }),

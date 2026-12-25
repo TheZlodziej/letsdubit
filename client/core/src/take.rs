@@ -12,6 +12,21 @@ pub const OFFSET_MAX_MS: i64 = 2_000;
 /// How many takes a line keeps besides its current one (Jakub, 23 Dec: "You can actually store 5").
 pub const PREVIOUS_MAX: usize = 5;
 
+/// The room a second of a take is taken to need: 48 kHz, 16-bit mono, as recorded and with its loudness matched.
+const BYTES_PER_SECOND: u64 = 2 * 2 * 48_000;
+
+/// How much longer than its line a take is taken to be.
+const AROUND_MS: u64 = 2_000;
+
+/// What a game needs besides its takes, such as the file the players get.
+const SPARE: u64 = 200_000_000;
+
+/// The free room a game of this script needs, in bytes: two takes of every line (DUB-148).
+pub fn room_needed(script: &Script) -> u64 {
+    let ms: u64 = script.lines.iter().map(|l| l.end_ms.saturating_sub(l.start_ms) + AROUND_MS).sum();
+    2 * ms * BYTES_PER_SECOND / 1000 + SPARE
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Take {
     pub line: Id,

@@ -38,7 +38,7 @@ async function open(seed?: (t: FakeTakes) => void) {
   takes.lines.p = SCRIPT.lines.map(({ id, startMs, endMs }) => ({ id, startMs, endMs }));
   seed?.(takes);
   const done = vi.fn();
-  render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={done} onSettings={() => {}} />);
+  render(<RecordScreen project={PILOT} projects={projects} takes={takes} mic={new FakeMic("allowed")} onDone={done} />);
   await waitFor(() => expect(within(screen.getByRole("navigation", { name: "Your lines" })).getAllByRole("button")).toHaveLength(3));
   return { done, takes };
 }

@@ -55,7 +55,7 @@ function parts(seed?: (t: FakeTakes) => void) {
 async function ready(seed?: (t: FakeTakes) => void) {
   const p = parts(seed);
   const done = vi.fn();
-  render(<RecordScreen project={PILOT} projects={p.projects} takes={p.takes} mic={p.mic} onDone={done} onSettings={() => {}} />);
+  render(<RecordScreen project={PILOT} projects={p.projects} takes={p.takes} mic={p.mic} onDone={done} />);
   await waitFor(() => expect(items()).toHaveLength(3));
   return { ...p, done };
 }

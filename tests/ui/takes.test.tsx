@@ -59,7 +59,7 @@ describe("Start recording (DUB-12)", () => {
     ] }));
     await waitFor(() => expect(start().disabled).toBe(false));
     fireEvent.click(start());
-    expect(d.host.recordingStarts).toBe(1);
+    await waitFor(() => expect(d.host.recordingStarts).toBe(1));
     const vela = await screen.findByRole("row", { name: /Vela/ });
     expect(within(vela).getByText("Ola")).toBeTruthy();
     expect(within(vela).getByText("1 / 2")).toBeTruthy();

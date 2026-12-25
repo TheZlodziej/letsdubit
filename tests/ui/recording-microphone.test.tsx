@@ -64,7 +64,7 @@ async function open(seed: (t: FakeTakes) => void = () => {}, party = false) {
   const mic = new DroppingMic("allowed");
   const done = vi.fn();
   const notify = vi.fn();
-  const r = render(<NotifyProvider value={notify}><RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} party={party} onDone={done} onSettings={() => {}} /></NotifyProvider>);
+  const r = render(<NotifyProvider value={notify}><RecordScreen project={PILOT} projects={projects} takes={takes} mic={mic} party={party} onDone={done} /></NotifyProvider>);
   await waitFor(() => expect(items()).toHaveLength(3));
   await waitFor(() => expect(button(/^(Record|Retake)/).disabled).toBe(false));
   return { takes, mic, done, notify, r };
@@ -251,7 +251,7 @@ describe("120. The microphone goes away during a take", () => {
     fireEvent.click(button(/^Record/));
     await act(async () => mic.drop("missing"));
     expect(takes.saved).toEqual([]);
-    expect(screen.getByText("No microphone found, so you can't record.")).toBeTruthy();
+    expect(screen.getByText("No microphone found")).toBeTruthy();
     expect((screen.getByRole("combobox", { name: "Microphone" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
