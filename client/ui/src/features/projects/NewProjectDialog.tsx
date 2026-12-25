@@ -19,7 +19,9 @@ const BEFORE_MS = 100;
 /** An error, in room that's always there: it moves nothing when it comes and goes (Jakub, 25 Dec 23:06). Whole on hover. */
 const Wrong = ({ id, children }: { id?: string; children: string }) => <span role="alert" id={id} className="err err-over" title={children}>{children}</span>;
 
-const TOO_SHORT = "This video is too short. Use one that lasts at least 1 second.";
+/** A project's video lasts at least this long. */
+const SHORTEST_MS = 1000;
+const TOO_SHORT = "It's shorter than 1 second";
 
 /**
  * New project: a name (optional: empty takes the video's name), the video
@@ -30,10 +32,9 @@ const TOO_SHORT = "This video is too short. Use one that lasts at least 1 second
 export function partOf(from: number | null, to: number | null, lengthMs: number): { fromMs: number | null; toMs: number | null } | string {
   const f = from ?? 0;
   const t = to ?? lengthMs;
-  if (lengthMs < 1000) return TOO_SHORT;
   if (f >= lengthMs) return "From is past the end of the video";
   if (t > lengthMs) return "To is past the end of the video";
-  if (t < f + 1000) return "To must be at least 1 second after From";
+  if (t < f + SHORTEST_MS) return "To must be at least 1 second after From";
   return { fromMs: f > 0 ? f : null, toMs: t < lengthMs ? t : null };
 }
 
@@ -80,7 +81,8 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
   // Escape does nothing while the system picker is open.
   const close = () => { if (!pickingNow.current) onClose(); };
 
-  // Only a video the app can read is taken: a file it can't read keeps the one before.
+  // Only a video a project can be made of is taken. Any other file is refused in the same way (Jakub, 25 Dec 23:12), and
+  // the video before it stays.
   const asked = useRef("");
   const take = async (path: string) => {
     if (!isVideo(path)) return setError(`${fileName(path)} isn't a video. Use ${VIDEO_EXTENSIONS.map((e) => e.toUpperCase()).join(", ")}.`);
@@ -91,6 +93,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
     try {
       const p = await preview(path);
       if (asked.current !== path) return;
+      if (p.lengthMs < SHORTEST_MS) throw TOO_SHORT;
       setVideo(path);
       setLook(p);
       setFrom(null);
@@ -128,6 +131,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
     setLooking(true);
     try {
       const l = await lookLink(text);
+      if (l.lengthMs < SHORTEST_MS) throw `${TOO_SHORT}. Paste another link.`;
       setLinked(l); setFrom(null); setTo(null); setSeen(null);
       const hs = l.heights ?? [];
       setQuality(hs.find((h) => h <= 1080) ?? hs[0] ?? null);
@@ -178,7 +182,6 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
   const picked = source === "link" ? linked && { picture: linked.pictureUrl, ms: linked.lengthMs, frames: linked.frames, title: linked.title, hint: linked.url } : video && look && { picture: look.pictureUrl, ms: look.lengthMs, frames: null, title: fileName(video), hint: video };
   // Only a link that can't become one is said while it's typed: nothing is looked up before Enter (Jakub, 25 Dec 21:55).
   const linkError = error || (looking ? "" : linkProblem(linkText));
-  const tooShort = part === TOO_SHORT;
   const badFrom = from !== null && from >= (partLength ?? 0);
   const partError = typeof part === "string" ? part : "";
   const pickButton = (text: string) => <button type="button" className="btn" disabled={picking || checking} onClick={() => void pick()}><Icon name="folder" />{text}</button>;
@@ -239,12 +242,12 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
               </div>
             </div>
           )}
-          {partLength && (tooShort ? <div className="new-part"><span role="alert" className="err">{TOO_SHORT}</span></div> : (
+          {partLength && (
             <div className="new-part err-under">
               <div className="grow">
                 <label className="ilb" htmlFor="new-from">From</label>
                 <ClipTime id="new-from" value={from} onChange={setFrom} empty={0} onLook={setSeen}
-                  max={partLength - 1000} bad={badFrom ? partError : ""} />
+                  max={partLength - SHORTEST_MS} bad={badFrom ? partError : ""} />
               </div>
               <div className="grow">
                 <label className="ilb" htmlFor="new-to">To</label>
@@ -253,7 +256,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
               </div>
               {partError && <Wrong id={badFrom ? "new-from-e" : "new-to-e"}>{partError}</Wrong>}
             </div>
-          ))}
+          )}
           {source === "link" && linked && (linked.heights?.length ?? 0) > 0 && (
             <div className="new-quality">
               <label className="ilb" htmlFor="new-quality">Quality</label>
