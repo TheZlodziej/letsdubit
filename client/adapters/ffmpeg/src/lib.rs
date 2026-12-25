@@ -185,10 +185,10 @@ impl Ffmpeg {
         if args(&mut c).status()?.success() { Ok(()) } else { Err(io::Error::other(format!("ffmpeg could not {what}"))) }
     }
 
-    /// The output options of a video every webview and browser plays: at most `height` high, H.264 at `crf` (or
+    /// The output options of a video every webview and browser plays: at most `height` high (an even number: H.264 takes no other), H.264 at `crf` (or
     /// `bitrate`, see [`Knows::encoder`]), its sound at `sound`. `more` picture filters come after the size.
-    fn playable(&self, height: &str, more: &str, crf: &'static str, bitrate: &'static str, sound: &str) -> Vec<String> {
-        let scale = format!("scale=-2:'{height}'{more}");
+    fn playable(&self, height: u32, more: &str, crf: &'static str, bitrate: &'static str, sound: &str) -> Vec<String> {
+        let scale = format!("scale=-2:'trunc(min({height},ih)/2)*2'{more}");
         let mut args = vec!["-map", "0:v:0", "-map", "0:a:0?", "-vf", &scale];
         args.extend(self.knows().encoder(crf, bitrate));
         args.extend(["-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", sound, "-ac", "2", "-movflags", "+faststart"]);
@@ -207,7 +207,7 @@ impl Ffmpeg {
             .tool("ffmpeg")
             .args(["-y", "-v", "error", "-nostats", "-progress", "pipe:1", "-ss", &secs(from_ms), "-to", &secs(to_ms), "-i"])
             .arg(video)
-            .args(self.playable("min(720,ih)", &picture, "23", "2500k", PROXY_SOUND))
+            .args(self.playable(720, &picture, "23", "2500k", PROXY_SOUND))
             .args(sound)
             .arg(out)
             .stdout(Stdio::piped())
@@ -281,14 +281,15 @@ impl Media for Ffmpeg {
         self.run("make the clip", |c| {
             c.args(["-ss", &secs(from_ms), "-to", &secs(to_ms), "-i"])
                 .arg(video)
-                .args(self.playable("min(480,ih)", "", "28", "1000k", "96k"))
+                .args(self.playable(480, "", "28", "1000k", "96k"))
                 .args(["-af", IN_STEP])
                 .arg(out)
         })
     }
 
     fn mix(&self, video: &Path, takes: &[(PathBuf, u64)], ducks: &[(u64, u64, f32)], out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
-        self.mixed(video, &[], &format!("[0:a]{IN_STEP},{}[bg0];\n", under_takes(ducks)), 1, takes, out, progress)
+        let sound = if self.has_sound(video) { format!("[0:a]{IN_STEP}") } else { format!("{SILENCE},atrim=end={}", secs(self.length_ms(video).unwrap_or(0))) };
+        self.mixed(video, &[], &format!("{sound},{}[bg0];\n", under_takes(ducks)), 1, takes, out, progress)
     }
 
     fn mix_split(&self, video: &Path, background: &Path, voices: &Path, cuts: &[(u64, u64)], takes: &[(PathBuf, u64)], out: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
@@ -387,6 +388,9 @@ impl Media for Ffmpeg {
 /// without it, all that comes after is that much too early.
 const IN_STEP: &str = "aresample=async=1:min_hard_comp=0.02:first_pts=0";
 
+/// The sound of a video that has none (DUB-124).
+const SILENCE: &str = "anullsrc=r=44100:cl=stereo";
+
 /// The playback copy's sound, in bits per second.
 const PROXY_SOUND: &str = "128k";
 
@@ -401,15 +405,24 @@ pub(crate) fn split_bed(cuts: &[(u64, u64)]) -> String {
 }
 
 impl Ffmpeg {
-    /// The first sound of `from` as a WAV, written whole or not at all.
+    fn has_sound(&self, video: &Path) -> bool {
+        let out = self.tool("ffprobe").args(["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index", "-of", "csv=p=0"]).arg(video).stderr(Stdio::null()).output();
+        out.is_ok_and(|o| !o.stdout.trim_ascii().is_empty())
+    }
+
+    /// The first sound of `from` as a WAV, written whole or not at all; silence as long as the video when it has none.
     fn wav(&self, from: &Path, out: &Path, format: &[&str]) -> io::Result<()> {
         let tmp = out.with_extension("tmp.wav");
-        let status = self.tool("ffmpeg").args(["-v", "error", "-y", "-i"]).arg(from).args(format).arg(&tmp).stdout(Stdio::null()).stderr(Stdio::piped()).output()?;
+        let mut c = self.tool("ffmpeg");
+        c.args(["-v", "error", "-y"]);
+        match self.length_ms(from).filter(|_| !self.has_sound(from)) {
+            Some(length) => c.args(["-f", "lavfi", "-t", &secs(length), "-i", SILENCE]),
+            None => c.arg("-i").arg(from),
+        };
+        let status = c.args(format).arg(&tmp).stdout(Stdio::null()).stderr(Stdio::piped()).output()?;
         if !status.status.success() {
             let _ = std::fs::remove_file(&tmp);
-            let why = String::from_utf8_lossy(&status.stderr);
-            let why = if why.contains("matches no streams") { "the video has no sound".to_string() } else { why.trim().to_string() };
-            return Err(io::Error::other(why));
+            return Err(io::Error::other(String::from_utf8_lossy(&status.stderr).trim().to_string()));
         }
         std::fs::rename(tmp, out)
     }
@@ -605,7 +618,7 @@ mod tests {
 
     /// Needs FFmpeg on PATH (as in development); skipped otherwise.
     #[test]
-    fn speech_is_16khz_mono_wav_and_a_silent_video_says_so() {
+    fn speech_is_16khz_mono_wav_and_silence_for_a_video_without_sound() {
         let f = Ffmpeg::new("");
         if !f.available() {
             return;
@@ -629,8 +642,46 @@ mod tests {
         assert_eq!(&b[0..4], b"RIFF");
         assert_eq!(u16::from_le_bytes([b[22], b[23]]), 1, "mono");
         assert_eq!(u32::from_le_bytes([b[24], b[25], b[26], b[27]]), 16_000);
-        let e = f.speech(&without, &dir.join("silent.wav")).unwrap_err();
-        assert_eq!(e.to_string(), "the video has no sound");
+        // DUB-124: "Can't make the voices: the video has no sound" was the end of such a project.
+        let silent = dir.join("silent.wav");
+        for (make, rate) in [(Ffmpeg::speech as fn(&Ffmpeg, &Path, &Path) -> io::Result<()>, 16_000), (Ffmpeg::sound, 44_100)] {
+            make(&f, &without, &silent).unwrap();
+            assert!(letsdubit_core::wav::is_silent(&silent));
+            let (channels, got) = letsdubit_core::wav::read_pcm16(&silent).unwrap();
+            assert_eq!((channels[0].len(), got), (rate as usize, rate), "as long as the video");
+        }
+        assert!(!letsdubit_core::wav::is_silent(&wav));
+        // Its clip and its dubbed video work too, with a take in it.
+        f.clip(&without, &dir.join("clip.mp4"), 0, 1000).unwrap();
+        let take = dir.join("take.wav");
+        std::fs::rename(&wav, &take).unwrap();
+        let out = dir.join("dubbed.mp4");
+        f.mix(&without, &[(take, 0)], &[(0, 500, -15.0)], &out, &mut |_| {}).unwrap();
+        assert!(f.has_sound(&out));
+        assert!(f.length_ms(&out).unwrap().abs_diff(1000) < 100);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// DUB-124: videos lower than 720 with an odd height, as cropped ones are, read "Can't read this video".
+    #[test]
+    fn a_video_with_an_odd_height_makes_a_playback_copy_and_clips() {
+        let ff = Ffmpeg::new("");
+        if !ff.available() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("letsdubit-ffmpeg-odd-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let odd = dir.join("odd.mkv");
+        assert!(Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=321x241:d=2:r=10", "-c:v", "ffv1"]).arg(&odd).status().unwrap().success());
+        let size = |v: &Path| String::from_utf8(Command::new("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0"]).arg(v).output().unwrap().stdout).unwrap().trim().to_string();
+        assert_eq!(size(&odd), "321,241");
+        for parts in [&[(0, 2000)][..], &[(0, 500), (1000, 2000)][..]] {
+            let proxy = dir.join("proxy.mp4");
+            ff.make_proxy(&odd, &proxy, parts, &mut |_| true).unwrap();
+            assert_eq!(size(&proxy), "320,240");
+        }
+        ff.clip(&odd, &dir.join("clip.mp4"), 0, 1000).unwrap();
+        assert_eq!(size(&dir.join("clip.mp4")), "320,240");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

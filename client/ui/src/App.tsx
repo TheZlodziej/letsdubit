@@ -195,6 +195,9 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       notify(note.kind === "ok" ? { ...note, action: { label: "Edit", run: () => openEditor.current(p) } } : { ...note, to: "projects" }, now === "projects" && (!open || open === p.id));
     });
   }, [platform.projects, notify]);
+  // A project file opened from the file manager is imported in Projects (DUB-124).
+  const fileWaiting = useRef(() => {});
+  useEffect(() => platform.projects?.onFileWaiting?.(() => fileWaiting.current()), [platform.projects]);
   // The exported video to play in Library, from its notification.
   const [watch, setWatch] = useState<string | null>(null);
   const exported = useExport({ exporter: platform.exporter, notify, shown: () => at.current.place === "result", round,
@@ -498,6 +501,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     player: { title: "Leave the party?", text: "The recording is still going on. You leave it and the party.", yes: "Leave the party", no: "Cancel" },
   } as const;
   goRef.current = go;
+  // During a recording it waits until Projects is open.
+  fileWaiting.current = () => { if (!recordEnds) go("projects"); };
   openEditor.current = (p) => {
     if (endsIt("projects") || ((place === "settings" || editing) && unsaved)) return go("projects");
     setPlace("projects");

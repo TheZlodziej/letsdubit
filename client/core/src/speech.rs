@@ -290,6 +290,12 @@ fn find(
     if !wav.exists() {
         media.speech(&store.proxy_path(id), &wav).map_err(DetectError::Io)?;
     }
+    // Nobody speaks in silence, and Whisper makes words up there (DUB-124: a video without sound).
+    if crate::wav::is_silent(&wav) {
+        std::fs::write(store.cache_path(id, original::SPEECH_FILE), "").map_err(DetectError::Io)?;
+        progress(Step::Group, 100);
+        return Ok(Script::default());
+    }
     let words = stt.words(&wav, hints.language.as_deref(), &mut |n| progress(Step::Words, n)).map_err(stopped)?;
     let turns = voices.turns(&wav, &mut |n| progress(Step::Voices, n)).map_err(stopped)?;
     // Laughs and sighs Whisper wrote down become lines of their own (DUB-30).

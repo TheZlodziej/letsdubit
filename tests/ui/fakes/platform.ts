@@ -199,11 +199,13 @@ export class FakeProjects implements ProjectsPort {
     if (this.openedFirst.length) l(this.openedFirst.splice(0));
     return () => { this.openedListeners = this.openedListeners.filter((x) => x !== l); };
   }
+  waitingListeners: (() => void)[] = [];
+  onFileWaiting(l: () => void) { this.waitingListeners.push(l); return () => { this.waitingListeners = this.waitingListeners.filter((x) => x !== l); }; }
   /** A project file opened from the file manager while the app runs. Like the desktop, which keeps opened
    *  files until Projects asks, a file opened before Projects listens waits for it (DUB-52: the test that
    *  opened one at once lost it on slow CI runners). */
   open(...paths: string[]) {
-    if (!this.openedListeners.length) return void this.openedFirst.push(...paths);
+    if (!this.openedListeners.length) { this.openedFirst.push(...paths); this.waitingListeners.forEach((l) => l()); return; }
     for (const l of this.openedListeners) l(paths);
   }
   showFile(path: string) { this.shown.push(path); }

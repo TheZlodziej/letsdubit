@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Empty } from "../../components/Empty";
+import { bothClicks } from "../../components/doubleClick";
 import { SearchField } from "../../components/Field";
 import { Glow } from "../../components/Glow";
 import { Icon } from "../../components/Icon";
@@ -79,7 +80,7 @@ export function VideosView({ videos, watch, onWatched }: {
             <div key={`${v.folder}-${v.dubbedMs}`} role="row" className="tr" style={{ gridTemplateColumns: COLS, columnGap: 16 }} data-open={!!v.video || undefined}
               onContextMenu={(e) => { e.preventDefault(); setMenu({ v, x: e.clientX, y: e.clientY }); }}
               // A double-click anywhere but the buttons plays it, as in Projects (Jakub, 22 Dec 19:43).
-              onDoubleClick={(e) => { if (v.video && !(e.target as HTMLElement).closest("button")) setWatching(v); }}>
+              onDoubleClick={(e) => { if (v.video && bothClicks(e) && !(e.target as HTMLElement).closest("button")) setWatching(v); }}>
               <span role="cell" className="cell-name">
                 <Picture url={v.pictureUrl ?? null} />
                 <span className="b cut" data-name title={v.project}>{v.project}</span>

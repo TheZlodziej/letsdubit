@@ -162,7 +162,7 @@ mod tests {
         std::fs::write(dir.join("original.mp4"), b"mp4").unwrap();
         let p = letsdubit_core::project::Project {
             id: "a".into(), name: "Pilot".into(), source: dir.join("original.mp4"), video: dir.join("original.mp4"), length_ms: Some(1000), edited_ms: 1,
-            state: letsdubit_core::project::ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![],
+            state: letsdubit_core::project::ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![], find: None,
         };
         host.save(&p).unwrap();
         let file = root.join("Pilot.dubit");

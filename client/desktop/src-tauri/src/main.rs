@@ -13,6 +13,7 @@ mod project_files;
 #[cfg(target_os = "macos")]
 mod quit;
 mod updates;
+mod working;
 
 use dto::{id_from, DraftDto, ProfileDto, ProjectDto, ScriptDto};
 use letsdubit_codec_json::views::{CharacterJson, LobbyJson, PartJson, PlayerJson};
@@ -34,6 +35,7 @@ use letsdubit_core::host::Wanted;
 use letsdubit_core::ports::Media;
 use letsdubit_system_clock::SystemClock;
 use letsdubit_core::session::Session;
+use letsdubit_one_copy::OnlyCopy;
 use letsdubit_os_random::OsRandom;
 use letsdubit_profile_file::ProfileFile;
 use letsdubit_protocol::Device;
@@ -55,6 +57,8 @@ use std::time::Duration;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
+use working::Working;
+
 type Host = HostSession<JsonCodec>;
 type Player = PlayerSession<JsonCodec>;
 /// The current game's folder (DUB-79). It is deleted once nothing holds it: an export that is running finishes first.
@@ -69,12 +73,10 @@ struct AppState {
     /// Where projects go (Settings, Storage), kept in `projects-folder.txt`.
     projects_root: Arc<Mutex<PathBuf>>,
     data: PathBuf,
-    /// Projects whose playback copy is being made right now.
-    importing: Arc<Mutex<Vec<String>>>,
+    /// The projects being made, cut or having their lines found again.
+    working: Working,
     /// Set by Stop; the speech model download that is running ends.
     speech_stop: Arc<AtomicBool>,
-    /// Projects whose download, copy or line finding the host stopped.
-    stopping: Arc<Mutex<Vec<String>>>,
     /// Set by Stop while projects or dubbed videos move to another folder (DUB-68).
     move_stop: Arc<AtomicBool>,
     /// A model download is running (a second one would write the same files).
@@ -691,17 +693,10 @@ fn player_view(state: State<AppState>) -> PlayerJson {
 
 #[tauri::command]
 fn projects_list(state: State<AppState>) -> Result<Vec<ProjectDto>, String> {
-    let running = state.importing.lock().unwrap().clone();
-    let mut list = list_projects(&state.store(), &running).map_err(|e| format!("Can't read the projects folder: {e}"))?;
-    // One being cut stays ready on disk, but can't be edited or played until it's done.
-    for p in list.iter_mut().filter(|p| p.state == ProjectState::Ready && running.contains(&p.id)) {
-        p.state = ProjectState::Copying;
-    }
     let store = state.store();
-    Ok(list
-        .iter()
-        .map(|p| project_row(&store, p))
-        .collect())
+    let list = list_projects(&store, &state.working.ids()).map_err(|e| format!("Can't read the projects folder: {e}"))?;
+    // One that is worked on can't be edited or played until it's done, whatever it is on disk.
+    Ok(list.iter().map(|p| state.working.row(&p.id).unwrap_or_else(|| project_row(&store, p))).collect())
 }
 
 /// A project's row when nothing works on it: its size and, once it's ready, how many characters and lines it has and
@@ -712,6 +707,11 @@ fn project_row(store: &ProjectFolder, p: &Project) -> ProjectDto {
         Ok(s) if p.state == ProjectState::Ready => row.with_counts(&s).with_needs_voices(export::is_making(&p.id) || !voices_made(store, &p.id, &s)),
         _ => row,
     }
+}
+
+/// Tells the screens how far the work on a project is.
+fn show(app: &AppHandle, working: &Working, row: ProjectDto) {
+    let _ = app.emit("project", working.at(row));
 }
 
 /// What to show when a script can't be saved. Lines count from 1, in the order the editor lists them.
@@ -736,7 +736,7 @@ fn script_message(e: ScriptError, s: &Script) -> String {
 #[tauri::command]
 async fn project_picture_path(state: State<'_, AppState>, id: String) -> Result<String, String> {
     let store = state.store();
-    let running = state.importing.lock().unwrap().clone();
+    let running = state.working.ids();
     let p = list_projects(&store, &running).map_err(|e| e.to_string())?.into_iter().find(|p| p.id == id && matches!(p.state, ProjectState::Ready | ProjectState::Finding)).ok_or("Not ready")?;
     tauri::async_runtime::spawn_blocking(move || project_picture(&store, &ffmpeg(), &p))
         .await
@@ -860,7 +860,7 @@ fn project_needs_voices(state: State<AppState>, id: String) -> Result<bool, Stri
 /// Makes the project's voices again; answers once they're made.
 #[tauri::command]
 async fn project_regenerate_voices(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
-    if state.importing.lock().unwrap().contains(&id) {
+    if state.working.has(&id) {
         return Err("Wait until the project is ready".into());
     }
     not_recorded(&state, &id)?;
@@ -885,24 +885,20 @@ fn project_regenerate_lines(app: AppHandle, state: State<AppState>, id: String, 
     }
     export::not_making(&id)?;
     let p = store.get(&id).map_err(|e| format!("Can't read the project: {e}"))?.ok_or("That project is gone")?;
-    {
-        let mut importing = state.importing.lock().unwrap();
-        if importing.contains(&id) {
-            return Err("Wait until the project is ready".into());
-        }
-        importing.push(id.clone());
-    }
-    let (importing, stopping) = (state.importing.clone(), state.stopping.clone());
-    stopping.lock().unwrap().retain(|s| *s != id);
     let finding = Project { state: ProjectState::Finding, ..p.clone() };
-    let _ = app.emit("project", ProjectDto::new(&finding, Some(0)).with_step(step_name(Step::Sound)));
+    let first = ProjectDto::new(&finding, Some(0)).with_step(step_name(Step::Sound));
+    let working = state.working.clone();
+    if !working.start(first.clone()) {
+        return Err("Wait until the project is ready".into());
+    }
+    let _ = app.emit("project", first);
     std::thread::spawn(move || {
-        let go_on = || !stopping.lock().unwrap().contains(&id);
+        let go_on = || working.go_on(&id);
         let bar = Prep::again(voices);
         let mut new = news();
         let mut tell = |stage: PrepStage, step: &'static str, n: u8| {
             if new((stage, n)) {
-                let _ = app.emit("project", ProjectDto::new(&finding, Some(bar.percent(stage, n))).with_step(step));
+                show(&app, &working, ProjectDto::new(&finding, Some(bar.percent(stage, n))).with_step(step));
             }
         };
         let stt = Whisper::new(whisper_model(&models));
@@ -926,7 +922,7 @@ fn project_regenerate_lines(app: AppHandle, state: State<AppState>, id: String, 
             }
             Err(e) => (p, Some(detect_message(e))),
         };
-        importing.lock().unwrap().retain(|r| *r != id);
+        working.end(&id);
         let _ = app.emit("project", project_row(&store, &p).with_error(error));
     });
     Ok(())
@@ -934,7 +930,7 @@ fn project_regenerate_lines(app: AppHandle, state: State<AppState>, id: String, 
 
 #[tauri::command]
 fn project_script_save(state: State<AppState>, id: String, script: ScriptDto) -> Result<ScriptDto, String> {
-    if state.importing.lock().unwrap().contains(&id) {
+    if state.working.has(&id) {
         return Err("Save once the playback copy is made".into());
     }
     not_recorded(&state, &id)?;
@@ -1104,13 +1100,20 @@ const YT_DLP_MISSING: &str = "yt-dlp is missing. Install it, then try again.";
 /// Makes the playback copy, then finds the characters and lines, on its own
 /// thread, sending `project` events. The project's row until then.
 fn import_in_background(app: AppHandle, state: &AppState, p: Project, hints: Hints) -> ProjectDto {
+    // Try again does the same, also when nothing more than this gets saved.
+    let p = Project { find: Some(hints.clone()), ..p };
     let first = ProjectDto::new(&p, Some(0));
-    let (store, importing, stopping, data) = (state.store(), state.importing.clone(), state.stopping.clone(), state.data.clone());
-    importing.lock().unwrap().push(p.id.clone());
-    stopping.lock().unwrap().retain(|id| *id != p.id);
+    let (store, working, data) = (state.store(), state.working.clone(), state.data.clone());
+    if !working.start(first.clone()) {
+        return working.row(&p.id).unwrap_or(first);
+    }
+    if let Err(e) = store.save(&p) {
+        eprintln!("can't save how to find the lines of {}: {e}", p.name);
+    }
     let models = data.join("models");
     let id = p.id.clone();
-    let go_on = move || !stopping.lock().unwrap().contains(&id);
+    let going = working.clone();
+    let go_on = move || going.go_on(&id);
     std::thread::spawn(move || {
         // One bar for every stage, each with its rough share (DUB-65).
         let bar = Prep::import(needs_download(&p), !hints.skip, letsdubit_core::speech::split_ready(&models));
@@ -1120,14 +1123,14 @@ fn import_in_background(app: AppHandle, state: &AppState, p: Project, hints: Hin
             let mut new = news();
             let got = download_link(&store, &yt_dlp(&data), &SystemClock, p.clone(), &mut |n| {
                 if new(n) {
-                    let _ = app.emit("project", ProjectDto::new(&downloading, Some(bar.percent(PrepStage::Download, n))));
+                    show(&app, &working, ProjectDto::new(&downloading, Some(bar.percent(PrepStage::Download, n))));
                 }
                 go_on()
             });
             match got {
                 Ok(p) => p,
                 Err(e) => {
-                    importing.lock().unwrap().retain(|id| *id != p.id);
+                    working.end(&p.id);
                     let failed = Project { state: ProjectState::Unfinished, ..p };
                     let _ = app.emit("project", ProjectDto::new(&failed, None).with_error(Some(match e.kind() {
                         std::io::ErrorKind::Interrupted => "Stopped".to_string(),
@@ -1144,7 +1147,7 @@ fn import_in_background(app: AppHandle, state: &AppState, p: Project, hints: Hin
         let mut new = news();
         let done = finish_import(&store, &ffmpeg(), &SystemClock, p, &mut |n| {
             if new(n) {
-                let _ = app.emit("project", ProjectDto::new(&row, Some(bar.percent(PrepStage::Copy, n))));
+                show(&app, &working, ProjectDto::new(&row, Some(bar.percent(PrepStage::Copy, n))));
             }
             go_on()
         });
@@ -1157,7 +1160,7 @@ fn import_in_background(app: AppHandle, state: &AppState, p: Project, hints: Hin
                 let voices = Diarization::new(segmentation_model(&models), voice_model(&models));
                 let found = find_and_save(&store, &ffmpeg(), &stt, &voices, &SystemClock, &mut OsRandom, &models, p.clone(), &hints, &mut |step, n| {
                     if new((step, n)) {
-                        let _ = app.emit("project", ProjectDto::new(&finding, Some(bar.percent(step.into(), n))).with_step(step_name(step)));
+                        show(&app, &working, ProjectDto::new(&finding, Some(bar.percent(step.into(), n))).with_step(step_name(step)));
                     }
                     go_on()
                 });
@@ -1169,7 +1172,7 @@ fn import_in_background(app: AppHandle, state: &AppState, p: Project, hints: Hin
                             let mut new = news();
                             let _ = export::prepare_voices(&store, &models, &p.id, &mut |stage, n| {
                                 if new((stage, n)) {
-                                    let _ = app.emit("project", ProjectDto::new(&finding, Some(bar.percent(stage.into(), n))).with_step(export::step_of(stage)));
+                                    show(&app, &working, ProjectDto::new(&finding, Some(bar.percent(stage.into(), n))).with_step(export::step_of(stage)));
                                 }
                             });
                         }
@@ -1189,7 +1192,7 @@ fn import_in_background(app: AppHandle, state: &AppState, p: Project, hints: Hin
             }
             Err(_) => Project { state: ProjectState::Unfinished, ..row.clone() },
         };
-        importing.lock().unwrap().retain(|id| *id != row.id);
+        working.end(&row.id);
         let _ = app.emit("project", project_row(&store, &p).with_error(error));
     });
     first
@@ -1282,7 +1285,7 @@ fn project_create_link(app: AppHandle, state: State<AppState>, url: String, leng
 /// lines with it. The row shows the progress; the result comes as a "project" event.
 #[tauri::command]
 fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<[u64; 2]>) -> Result<ProjectDto, String> {
-    if state.importing.lock().unwrap().contains(&id) {
+    if state.working.has(&id) {
         return Err("The playback copy is already being made".into());
     }
     not_recorded(&state, &id)?;
@@ -1290,27 +1293,30 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
     let store = state.store();
     let p = store.get(&id).map_err(|e| format!("Can't read the project: {e}"))?.ok_or("That project is gone")?;
     let copying = Project { state: ProjectState::Copying, ..p.clone() };
-    state.importing.lock().unwrap().push(id.clone());
-    let (importing, stopping) = (state.importing.clone(), state.stopping.clone());
-    let (host, party) = (state.host.clone(), state.party_project.clone());
-    stopping.lock().unwrap().retain(|s| *s != id);
-    let parts: Vec<(u64, u64)> = parts.into_iter().map(|[a, b]| (a, b)).collect();
     let row = ProjectDto::new(&copying, Some(0));
+    let working = state.working.clone();
+    if !working.start(row.clone()) {
+        return Err("The playback copy is already being made".into());
+    }
+    // Every screen hears it at once: until the cut is done the project still holds the old lines (DUB-124).
+    let _ = app.emit("project", row.clone());
+    let (host, party) = (state.host.clone(), state.party_project.clone());
+    let parts: Vec<(u64, u64)> = parts.into_iter().map(|[a, b]| (a, b)).collect();
     std::thread::spawn(move || {
         let mut new = news();
         // Not while the old sound's voices are being saved: they'd outlive the cut.
         let busy = export::voices_busy();
         let done = recut(&store, &ffmpeg(), &SystemClock, &id, &parts, &mut |n| {
             if new(n) {
-                let _ = app.emit("project", ProjectDto::new(&copying, Some(n)));
+                show(&app, &working, ProjectDto::new(&copying, Some(n)));
             }
-            !stopping.lock().unwrap().contains(&id)
+            working.go_on(&id)
         });
         drop(busy);
         if done.is_ok() {
             tell_party(&host, &party, &store, &id, true);
         }
-        importing.lock().unwrap().retain(|r| *r != id);
+        working.end(&id);
         let (p, error) = match done {
             Ok(p) => (p, None),
             Err(e) => (p, Some(match e {
@@ -1331,7 +1337,7 @@ fn project_recut(app: AppHandle, state: State<AppState>, id: String, parts: Vec<
 #[tauri::command]
 fn project_retry(app: AppHandle, state: State<AppState>, id: String) -> Result<ProjectDto, String> {
     let store = state.store();
-    let running = state.importing.lock().unwrap().clone();
+    let running = state.working.ids();
     let p = match retry_import(&store, &ffmpeg(), &running, &id) {
         Ok(p) => p,
         Err(RetryError::MediaMissing) => return Err(FFMPEG_MISSING.into()),
@@ -1339,24 +1345,25 @@ fn project_retry(app: AppHandle, state: State<AppState>, id: String) -> Result<P
         Err(RetryError::Gone) => return Err("That project is gone".into()),
         Err(RetryError::Io(e)) => return Err(format!("Can't read the project: {e}")),
     };
-    if !ready(&state.models()) {
+    let hints = p.find.clone().unwrap_or_default();
+    if !hints.skip && !ready(&state.models()) {
         return Err("Download the speech model first".into());
     }
-    Ok(import_in_background(app, &state, p, Hints::default()))
+    Ok(import_in_background(app, &state, p, hints))
 }
 
 /// Stops a project's download, copy or line finding; it ends up Unfinished, to try again or delete. A stopped cut
 /// leaves the project as it was.
 #[tauri::command]
-fn project_stop(state: State<AppState>, id: String) {
-    if state.importing.lock().unwrap().contains(&id) {
-        state.stopping.lock().unwrap().push(id);
+fn project_stop(app: AppHandle, state: State<AppState>, id: String) {
+    if let Some(row) = state.working.stop(&id) {
+        let _ = app.emit("project", row);
     }
 }
 
 #[tauri::command]
 fn project_remove(state: State<AppState>, id: String) -> Result<(), String> {
-    if state.importing.lock().unwrap().contains(&id) {
+    if state.working.has(&id) {
         return Err("Wait for the playback copy to finish".into());
     }
     not_recorded(&state, &id)?;
@@ -1374,7 +1381,7 @@ fn name_message(e: ProjectNameError) -> &'static str {
 
 #[tauri::command]
 fn project_rename(state: State<AppState>, id: String, name: String) -> Result<ProjectDto, String> {
-    let running = state.importing.lock().unwrap().clone();
+    let running = state.working.ids();
     if running.contains(&id) {
         return Err("Rename it once the playback copy is made".into());
     }
@@ -1436,7 +1443,7 @@ struct MovedDto {
 /// Moves the projects to `path` and uses it, unless a project is being made or a party uses them.
 #[tauri::command]
 async fn projects_move_folder(app: AppHandle, state: State<'_, AppState>, path: String, progress: Channel<u8>) -> Result<MovedDto, String> {
-    if !state.importing.lock().unwrap().is_empty() {
+    if !state.working.is_empty() {
         return Err("Wait until the projects being made are ready".into());
     }
     if state.lobby.lock().unwrap().is_running() {
@@ -1541,7 +1548,7 @@ fn speech_model_remove(state: State<AppState>) -> Result<(), String> {
     if state.speech_downloading.load(Ordering::SeqCst) {
         return Err("Stop the download first".into());
     }
-    if !state.importing.lock().unwrap().is_empty() {
+    if !state.working.is_empty() {
         return Err("Wait until the projects being made are ready".into());
     }
     remove_model(&state.models()).map_err(|e| format!("Can't remove the models: {e}"))
@@ -1575,21 +1582,59 @@ fn spawn<S: Session + Send + 'static, V: serde::Serialize + Clone + PartialEq + 
     (handle, shared)
 }
 
+/// The app's own folder. LETSDUBIT_DATA_DIR keeps test runs away from your own profile.
+fn data_folder(app: &AppHandle) -> tauri::Result<PathBuf> {
+    match std::env::var_os("LETSDUBIT_DATA_DIR") {
+        Some(dir) => Ok(dir.into()),
+        None => app.path().app_data_dir(),
+    }
+}
+
+/// One copy of the app for each data folder (DUB-124): a later one hands its files to the first and ends. A plugin,
+/// because those start before the first window is made.
+fn only_copy() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri::plugin::Builder::new("only-copy")
+        .setup(|app, _| {
+            match letsdubit_one_copy::claim(&data_folder(app)?, &opened_with(), &mut OsRandom) {
+                Ok(Some(copy)) => {
+                    app.manage(copy);
+                }
+                Ok(None) => std::process::exit(0),
+                // Better two copies than none.
+                Err(e) => eprintln!("can't tell whether the app is open already: {e}"),
+            }
+            Ok(())
+        })
+        .build()
+}
+
+/// The project files among the app's arguments, by their full paths: the copy that opens them may run in another folder.
+fn opened_with() -> Vec<String> {
+    project_files::project_files_in(std::env::args().skip(1)).into_iter().map(|f| std::path::absolute(&f).map_or(f, |p| p.display().to_string())).collect()
+}
+
+/// The app was started again: it comes to the front, with the project files it was started with.
+fn started_again(app: &AppHandle, files: Vec<String>) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+    project_files::open(app, files);
+}
+
 fn main() {
     // A playback copy in progress must stop when the app closes.
     if let Err(e) = letsdubit_ffmpeg::end_with_app() {
         eprintln!("can't tie FFmpeg to the app: {e}");
     }
-    let builder = tauri::Builder::default();
+    // From the start: macOS hands over the file that opened the app before setup runs.
+    let builder = tauri::Builder::default().manage(project_files::Opened::default());
     #[cfg(target_os = "macos")]
     let builder = builder.menu(quit::menu).on_menu_event(quit::on_menu);
     let app = builder
         .setup(|app| {
-            // LETSDUBIT_DATA_DIR keeps test runs away from your own profile.
-            let data = match std::env::var_os("LETSDUBIT_DATA_DIR") {
-                Some(dir) => dir.into(),
-                None => app.path().app_data_dir()?,
-            };
+            let data = data_folder(app.handle())?;
             let projects_root = std::fs::read_to_string(data.join("projects-folder.txt"))
                 .ok()
                 .map(|s| PathBuf::from(s.trim()))
@@ -1639,19 +1684,22 @@ fn main() {
                 party_project: party_project.clone(),
                 party_cast,
                 game,
-                importing: Arc::default(),
+                working: Working::default(),
                 speech_stop: Arc::default(),
                 move_stop: Arc::default(),
                 speech_downloading: Arc::default(),
-                stopping: Arc::default(),
             });
             std::thread::spawn(move || clip_maker(clip_rx, maker, roots, party_project));
             app.manage(local_server::LocalServer::new(data.clone(), local_server::web_dir(app)));
             // A .dubit file opened from the file manager (DUB-52) starts the app with its path.
-            app.manage(project_files::Opened::default());
-            project_files::open(app.handle(), project_files::project_files_in(std::env::args().skip(1)));
+            project_files::open(app.handle(), opened_with());
+            if let Some(copy) = app.try_state::<OnlyCopy>() {
+                let app = app.handle().clone();
+                copy.listen(move |files| started_again(&app, files))?;
+            }
             Ok(())
         })
+        .plugin(only_copy())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
@@ -1705,6 +1753,9 @@ fn main() {
             project_files::open(app, urls.iter().filter_map(|u| u.to_file_path().ok()).map(|p| p.display().to_string()).collect());
         }
         if let RunEvent::Exit = event {
+            if let Some(copy) = app.try_state::<OnlyCopy>() {
+                copy.closing();
+            }
             // Closing the app ends the party or leaves it: tell the relay, but never hang on it.
             let state = app.state::<AppState>();
             tauri::async_runtime::block_on(async {

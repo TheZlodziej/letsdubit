@@ -2230,6 +2230,7 @@ dependencies = [
  "letsdubit-core",
  "letsdubit-ffmpeg",
  "letsdubit-http-download",
+ "letsdubit-one-copy",
  "letsdubit-os-random",
  "letsdubit-profile-file",
  "letsdubit-project-folder",
@@ -2266,6 +2267,13 @@ dependencies = [
  "letsdubit-core",
  "tar",
  "ureq",
+]
+
+[[package]]
+name = "letsdubit-one-copy"
+version = "0.1.0"
+dependencies = [
+ "letsdubit-core",
 ]
 
 [[package]]

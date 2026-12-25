@@ -29,7 +29,7 @@ impl Disk {
     }
 }
 fn project(state: ProjectState) -> Project {
-    Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), state, length_ms: Some(10_000), edited_ms: 0, link: None, clip: None, origin: None, muted: vec![] }
+    Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), state, length_ms: Some(10_000), edited_ms: 0, link: None, clip: None, origin: None, muted: vec![], find: None }
 }
 struct Now;
 impl Clock for Now {
@@ -254,6 +254,32 @@ fn a_video_where_nobody_speaks_is_ready_with_no_lines() {
     let p = find_and_save(&disk, &Ffmpeg::default(), &Quiet, &Quiet, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true).unwrap();
     assert_eq!(p.state, ProjectState::Ready);
     assert_eq!(disk.script.borrow().clone().unwrap(), Script::default());
+}
+
+/// DUB-124: a video without sound has silence for its sound, where Whisper makes words up.
+#[test]
+fn a_video_without_sound_is_ready_with_no_lines_and_no_model_hears_it() {
+    struct Silence;
+    impl Media for Silence {
+        fn available(&self) -> bool { true }
+        fn length_ms(&self, _: &Path) -> Option<u64> { None }
+        fn make_proxy(&self, _: &Path, _: &Path, _: &[(u64, u64)], _: &mut dyn FnMut(u8) -> bool) -> io::Result<()> { Ok(()) }
+        fn picture(&self, _: &Path, _: u64, _: &Path) -> io::Result<()> { Ok(()) }
+        fn waveform(&self, _: &Path, _: u32, _: &Path) -> io::Result<()> { Ok(()) }
+        fn speech(&self, _: &Path, out: &Path) -> io::Result<()> {
+            std::fs::write(out, letsdubit_core::wav::encode_mono16(&[0.0; 16_000], 16_000))
+        }
+    }
+    let dir = temp("no-sound");
+    let models = dir.join("models");
+    with_model(&models);
+    let disk = Disk::new(&dir);
+    let (whisper, voices) = (Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
+    let hints = Hints { characters: None, language: Some("en".into()), skip: false };
+    let p = find_and_save(&disk, &Silence, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
+    assert_eq!(p.state, ProjectState::Ready);
+    assert_eq!(disk.script.borrow().clone().unwrap(), Script::default());
+    assert_eq!((whisper.0.borrow().clone(), *voices.0.borrow()), (None, false));
 }
 
 struct Net {

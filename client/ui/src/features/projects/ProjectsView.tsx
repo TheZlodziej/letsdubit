@@ -4,6 +4,7 @@ import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { NameDialog } from "../../components/NameDialog";
 import { Empty } from "../../components/Empty";
+import { bothClicks } from "../../components/doubleClick";
 import { SearchField } from "../../components/Field";
 import { Glow } from "../../components/Glow";
 import { Status } from "../../components/Status";
@@ -116,6 +117,8 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   const grid = cols(nameWidth);
   // Stopping can take a few seconds (whisper stops between steps): say so at once (Jakub, 17 Dec 15:09).
   const [stopping, setStopping] = useState<string[]>([]);
+  // The app knows it too, for a list opened meanwhile (DUB-124).
+  const isStopping = (p: Project) => stopping.includes(p.id) || !!p.stopping;
   // Export and import take a while with a long video: what runs stays in the status bar until it's done (DUB-52).
   const [working, setWorking] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -130,7 +133,9 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     if (!projects) return setRows([]);
     let live = true;
     const stop = projects.subscribe((p) => { if (!live) return; heard.current.set(p.id, (heard.current.get(p.id) ?? 0) + 1); put(p); });
-    projects.list().then((l) => live && setRows(l), (e) => live && setStatus(`Can't list projects: ${String(e)}`, PROBLEM_MS));
+    // Rows heard of while the list was read are newer than the list (DUB-124).
+    const newer = (now: Project[]) => now.filter((r) => heard.current.has(r.id));
+    projects.list().then((l) => live && setRows((now) => { const kept = newer(now ?? []); return [...kept, ...l.filter((r) => !kept.some((k) => k.id === r.id))]; }), (e) => live && setStatus(`Can't list projects: ${String(e)}`, PROBLEM_MS));
     return () => { live = false; stop(); };
   }, [projects]);
 
@@ -259,7 +264,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
             <Empty icon="projects" title="No projects yet">A project is one video your party dubs together. Press New project to start one.</Empty>
           )}
         {shown.map((p) => (
-          <Row key={p.id} p={p} a={actions} projects={projects} stopping={stopping.includes(p.id)} grid={grid} voicing={voicing[p.id] ?? null} recorded={p.id === recorded}
+          <Row key={p.id} p={p} a={actions} projects={projects} stopping={isStopping(p)} grid={grid} voicing={voicing[p.id] ?? null} recorded={p.id === recorded}
             onMenu={(x, y) => setMenu({ p, x, y })} />
         ))}
         </div>
@@ -268,7 +273,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
       </div>
       <StatusBar messages={working ? [message("work", working)]
         : [saved !== null && message("ok", <SavedTo saved={saved} show={projects?.showFile && ((f) => projects.showFile!(f))} />), message(statusBad ? "err" : "ok", status)]} />
-      {menu && menuFor && <Menu label={`${menuFor.name} actions`} at={menu} items={menuItems(menuFor, actions, stopping.includes(menuFor.id), menuFor.state === "ready" && !!voicing[menuFor.id], menuFor.id === recorded)} onClose={() => setMenu(null)} />}
+      {menu && menuFor && <Menu label={`${menuFor.name} actions`} at={menu} items={menuItems(menuFor, actions, isStopping(menuFor), menuFor.state === "ready" && !!voicing[menuFor.id], menuFor.id === recorded)} onClose={() => setMenu(null)} />}
       {adding && picker && projects && (
         <NewProjectDialog picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined}
           lookLink={projects ? (t) => projects.lookLink(t) : undefined} readClipboard={clipboard?.read ? () => clipboard.read!() : undefined}
@@ -336,7 +341,7 @@ function Row({ p, a, projects, onMenu, stopping = false, grid = COLS, voicing = 
   return (
     <div className="tr" style={grid} data-project={p.id} data-open={p.state === "ready" || undefined}
       onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
-      onDoubleClick={(e) => { if (p.state === "ready" && !making && !recorded && !(e.target as HTMLElement).closest("button")) a.edit(p); }}>
+      onDoubleClick={(e) => { if (p.state === "ready" && !making && !recorded && bothClicks(e) && !(e.target as HTMLElement).closest("button")) a.edit(p); }}>
       <span className="cell-name">
         <Thumb p={p} projects={projects} />
         <span className="col">

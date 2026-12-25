@@ -96,6 +96,41 @@ pub fn read_pcm16(path: &std::path::Path) -> io::Result<(Vec<Vec<f32>>, u32)> {
     pcm16(&std::fs::read(path)?)
 }
 
+/// Whether every sample of a 16-bit WAV file is zero. False for a file that can't be read.
+pub fn is_silent(path: &std::path::Path) -> bool {
+    use std::io::{BufReader, Read, Seek, SeekFrom};
+    let silent = || -> io::Result<bool> {
+        let mut f = BufReader::new(std::fs::File::open(path)?);
+        let mut head = [0u8; 12];
+        f.read_exact(&mut head)?;
+        if &head[0..4] != b"RIFF" || &head[8..12] != b"WAVE" {
+            return Err(bad("no RIFF header"));
+        }
+        loop {
+            let mut chunk = [0u8; 8];
+            f.read_exact(&mut chunk)?;
+            let len = u32_at(&chunk, 4) as u64;
+            if &chunk[0..4] != b"data" {
+                f.seek(SeekFrom::Current((len + (len & 1)) as i64))?;
+                continue;
+            }
+            let (mut left, mut part) = (len, [0u8; 1 << 16]);
+            while left > 0 {
+                let n = f.read(&mut part[..left.min(1 << 16) as usize])?;
+                if n == 0 {
+                    break;
+                }
+                if part[..n].iter().any(|b| *b != 0) {
+                    return Ok(false);
+                }
+                left -= n as u64;
+            }
+            return Ok(true);
+        }
+    };
+    silent().unwrap_or(false)
+}
+
 /// The channels as one: the mean of their samples.
 pub fn mixed_down(channels: &[Vec<f32>]) -> Vec<f32> {
     let frames = channels.iter().map(Vec::len).min().unwrap_or(0);

@@ -174,6 +174,30 @@ fn the_sound_is_split_into_voices_and_background_once() {
     assert_eq!((*models.voices.borrow(), ffmpeg.0.borrow().clone()), (1, vec!["sound".to_string(), "16k".to_string()]));
 }
 
+/// DUB-124: the voices and the background of a video without sound are silence too, without a model.
+#[test]
+fn silence_is_split_into_silent_voices_and_background() {
+    struct Silence;
+    impl Media for Silence {
+        fn available(&self) -> bool { true }
+        fn length_ms(&self, _: &Path) -> Option<u64> { None }
+        fn make_proxy(&self, _: &Path, _: &Path, _: &[(u64, u64)], _: &mut dyn FnMut(u8) -> bool) -> io::Result<()> { Ok(()) }
+        fn picture(&self, _: &Path, _: u64, _: &Path) -> io::Result<()> { Ok(()) }
+        fn waveform(&self, _: &Path, _: u32, _: &Path) -> io::Result<()> { Ok(()) }
+        fn speech(&self, _: &Path, _: &Path) -> io::Result<()> { unreachable!() }
+        fn sound(&self, _: &Path, out: &Path) -> io::Result<()> { std::fs::write(out, encode_pcm16(&[&[0.0; 800], &[0.0; 800]], 8_000)) }
+        fn speech_of(&self, _: &Path, out: &Path) -> io::Result<()> { std::fs::write(out, encode_mono16(&[0.0; 1600], 16_000)) }
+    }
+    let dir = temp("split-silence");
+    let models = Models::default();
+    split(&Disk(dir.clone()), &Silence, &models, "p", &mut |_| {}).unwrap();
+    assert_eq!(*models.voices.borrow(), 0);
+    for f in [VOICES_FILE, BACKGROUND_FILE] {
+        assert!(letsdubit_core::wav::is_silent(&dir.join(f)), "{f}");
+    }
+    assert!(!letsdubit_core::wav::is_silent(&dir.join("not-there.wav")));
+}
+
 /// Jakub, 20 Dec 16:15: "i'd rather all the voices are stored separately and It would be better if it was stored in
 /// the project".
 #[test]

@@ -17,6 +17,7 @@ use letsdubit_core::clip::Clip;
 use letsdubit_core::project_file::old_sound;
 use letsdubit_core::project::{Link, Project, ProjectState};
 use letsdubit_core::script::{Character, Line, Script};
+use letsdubit_core::speech::Hints;
 use letsdubit_versioned_json::Versions;
 use serde::{Deserialize, Serialize};
 use std::io;
@@ -112,6 +113,9 @@ struct Stored {
     /// The characters left out of the dubbed video (DUB-56).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     muted: Vec<String>,
+    /// How to find its lines, as picked in New project (DUB-124).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    find: Option<StoredFind>,
 }
 
 impl Stored {
@@ -120,7 +124,8 @@ impl Stored {
         let video = if self.video.as_os_str().is_empty() { PathBuf::new() } else { dir.join(&self.video) };
         Project { id: self.id, name: self.name, source: self.source, video, length_ms: self.length_ms, edited_ms: self.edited_ms, state: state_from(&self.state),
             link: self.link.map(|l| Link { url: l.url, from_ms: l.from_ms, to_ms: l.to_ms, max_height: l.max_height }),
-            clip: self.clip.map(|c| Clip { source_ms: c.source_ms, parts: c.parts.into_iter().map(|[a, b]| (a, b)).collect() }), origin: self.origin, muted: self.muted.iter().filter_map(|c| Id::parse(c)).collect() }
+            clip: self.clip.map(|c| Clip { source_ms: c.source_ms, parts: c.parts.into_iter().map(|[a, b]| (a, b)).collect() }), origin: self.origin, muted: self.muted.iter().filter_map(|c| Id::parse(c)).collect(),
+            find: self.find.map(|f| Hints { characters: f.characters, language: f.language, skip: f.skip }) }
     }
 }
 
@@ -130,6 +135,13 @@ struct StoredClip {
     source_ms: u64,
     /// [from, to] in ms of the whole video.
     parts: Vec<[u64; 2]>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredFind {
+    characters: Option<u32>,
+    language: Option<String>,
+    skip: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -289,6 +301,7 @@ impl ProjectStore for ProjectFolder {
             clip: p.clip.as_ref().map(|c| StoredClip { source_ms: c.source_ms, parts: c.parts.iter().map(|&(a, b)| [a, b]).collect() }),
             origin: p.origin.clone(),
             muted: p.muted.iter().map(Id::to_string).collect(),
+            find: p.find.as_ref().map(|f| StoredFind { characters: f.characters, language: f.language.clone(), skip: f.skip }),
         };
         PROJECT.save(&dir.join(FILE), &s)
     }
@@ -392,7 +405,7 @@ mod tests {
         std::fs::write(&src, b"video").unwrap();
         let video = store.copy_in("p1", &src, &mut || true).unwrap();
         assert_eq!(video, root.join("p1").join("original.mkv"));
-        let p = Project { id: "p1".into(), name: "Zoë".into(), source: src, video, length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![] };
+        let p = Project { id: "p1".into(), name: "Zoë".into(), source: src, video, length_ms: Some(5), edited_ms: 9, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![], find: None };
         store.save(&p).unwrap();
         assert_eq!(store.list().unwrap(), vec![p.clone()]);
         assert_eq!(store.get("p1").unwrap(), Some(p));
@@ -412,7 +425,7 @@ mod tests {
         let root = scratch("link");
         let store = ProjectFolder::new(&root);
         let link = Link { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".into(), from_ms: Some(1000), to_ms: None, max_height: Some(480) };
-        let p = Project { id: "p2".into(), name: "Clip".into(), source: store.cache_path("p2", "download.mp4"), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Downloading, link: Some(link), clip: None, origin: None, muted: vec![] };
+        let p = Project { id: "p2".into(), name: "Clip".into(), source: store.cache_path("p2", "download.mp4"), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Downloading, link: Some(link), clip: None, origin: None, muted: vec![], find: None };
         store.save(&p).unwrap();
         assert_eq!(store.list().unwrap(), vec![p]);
         let json = std::fs::read_to_string(root.join("p2").join("letsdubit.json")).unwrap();
@@ -424,12 +437,28 @@ mod tests {
     fn muted_characters_are_kept_with_the_project() {
         let root = scratch("muted");
         let store = ProjectFolder::new(&root);
-        let mut p = Project { id: "p4".into(), name: "Quiet".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: Some(30_000), edited_ms: 1, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![id("2")] };
+        let mut p = Project { id: "p4".into(), name: "Quiet".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: Some(30_000), edited_ms: 1, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![id("2")], find: None };
         store.save(&p).unwrap();
         assert_eq!(store.list().unwrap(), vec![p.clone()]);
         p.muted.clear();
         store.save(&p).unwrap();
         assert!(!std::fs::read_to_string(root.join("p4").join("letsdubit.json")).unwrap().contains("muted"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// DUB-124: Try again finds the lines as picked in New project, also after a restart. Older projects have no choices.
+    #[test]
+    fn how_to_find_the_lines_is_kept_with_the_project() {
+        let root = scratch("find");
+        let store = ProjectFolder::new(&root);
+        let mut p = Project { id: "p5".into(), name: "Dub".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Unfinished, link: None, clip: None, origin: None, muted: vec![], find: None };
+        store.save(&p).unwrap();
+        assert!(!std::fs::read_to_string(root.join("p5").join("letsdubit.json")).unwrap().contains("find"));
+        for find in [None, Some(Hints { characters: Some(3), language: Some("pl".into()), skip: false }), Some(Hints { characters: None, language: None, skip: true })] {
+            p.find = find;
+            store.save(&p).unwrap();
+            assert_eq!(store.list().unwrap(), vec![p.clone()]);
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -463,7 +492,7 @@ mod tests {
         let root = scratch("clip");
         let store = ProjectFolder::new(&root);
         let clip = Clip { source_ms: 60_000, parts: vec![(0, 5_000), (15_000, 40_000)] };
-        let p = Project { id: "p3".into(), name: "Cut".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: Some(30_000), edited_ms: 1, state: ProjectState::Ready, link: None, clip: Some(clip), origin: None, muted: vec![] };
+        let p = Project { id: "p3".into(), name: "Cut".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: Some(30_000), edited_ms: 1, state: ProjectState::Ready, link: None, clip: Some(clip), origin: None, muted: vec![], find: None };
         store.save(&p).unwrap();
         assert_eq!(store.list().unwrap(), vec![p]);
         let _ = std::fs::remove_dir_all(root);
@@ -555,7 +584,7 @@ mod tests {
         let used = ["letsdubit.json", "script.json", "original.mp4", "proxy.mp4", "voices.wav", "background.wav", "voices16.wav", "speech.wav", "original/001.wav"];
         for p in ["p1", "p2"] {
             std::fs::create_dir_all(root.join(p).join("original")).unwrap();
-            store.save(&Project { id: p.into(), name: "Saul".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: Some(1), edited_ms: 1, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![] }).unwrap();
+            store.save(&Project { id: p.into(), name: "Saul".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: Some(1), edited_ms: 1, state: ProjectState::Ready, link: None, clip: None, origin: None, muted: vec![], find: None }).unwrap();
             for f in used.iter().skip(1).chain(&["without-3f2b8c1e.wav", "without-3f2b8c1e.voices.wav"]) {
                 std::fs::write(root.join(p).join(f), b"x").unwrap();
             }

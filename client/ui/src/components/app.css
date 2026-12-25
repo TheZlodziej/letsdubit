@@ -240,6 +240,8 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .mi{display:flex;align-items:center;gap:10px;width:100%;height:34px;padding:0 12px;border:0;border-radius:4px;background:transparent;color:var(--text);font:400 14px/20px var(--font-sans);text-align:left;white-space:nowrap;cursor:pointer}
 .mi:hover,.mi:focus-visible,.mi[aria-expanded="true"]{background:var(--raised)}
 .mi:focus-visible{outline:none}
+/* The mouse is on its way to the open submenu: the items it crosses stay as they are. */
+[data-crossing]>div>.mi:hover:not([aria-expanded="true"]){background:transparent}
 .mi[aria-selected="true"]{background:var(--tint)}
 .mi[aria-selected="true"]>svg:last-child{margin-left:auto;color:var(--link)}
 .mi.danger{color:var(--err)}

@@ -105,6 +105,8 @@ pub struct ProjectDto {
     size_bytes: Option<u64>,
     /// Its voices don't match its lines: it can't be used until they're made again (DUB-102).
     needs_voices: bool,
+    /// Stop was pressed, and the work on it hasn't ended yet.
+    stopping: bool,
 }
 
 #[derive(serde::Serialize, Clone)]
@@ -125,8 +127,17 @@ impl ProjectDto {
             Unreadable => "unreadable",
             Unfinished => "unfinished",
         };
-        Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent, characters: None, lines: None, step: None, error: None, size_bytes: None, needs_voices: false,
+        Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent, characters: None, lines: None, step: None, error: None, size_bytes: None, needs_voices: false, stopping: false,
             clip: p.clip.as_ref().map(|c| ClipDto { source_ms: c.source_ms, parts: c.parts.iter().map(|&(a, b)| [a, b]).collect() }) }
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn with_stopping(mut self, stopping: bool) -> Self {
+        self.stopping = stopping;
+        self
     }
 
     pub fn with_error(mut self, error: Option<String>) -> Self {

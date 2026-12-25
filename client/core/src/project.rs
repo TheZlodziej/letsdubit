@@ -4,6 +4,7 @@ use crate::id::Id;
 use crate::clip::{check_parts, move_lines, playback_ms, Clip, ClipError, Span};
 use crate::ports::{Clock, Media, ProjectStore, Random, VideoSource};
 use crate::profile::new_install_id;
+use crate::speech::Hints;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -42,6 +43,8 @@ pub struct Project {
     pub origin: Option<String>,
     /// The characters left out of the dubbed video, by id (DUB-56).
     pub muted: Vec<Id>,
+    /// How to find its lines, as picked in New project: Try again does the same (DUB-124).
+    pub find: Option<Hints>,
 }
 
 /// A video link (as `youtube::parse_link` gives it) and the part kept.
@@ -158,7 +161,7 @@ pub fn start_import(
         edited_ms: clock.now_ms(),
         state: ProjectState::Copying,
         link: None,
-        clip: None, origin: None, muted: vec![],
+        clip: None, origin: None, muted: vec![], find: None,
     };
     store.save(&p).map_err(ImportError::Io)?;
     Ok(p)
@@ -191,7 +194,7 @@ pub fn start_link_import(
         edited_ms: clock.now_ms(),
         state: ProjectState::Downloading,
         link: Some(link),
-        clip: None, origin: None, muted: vec![],
+        clip: None, origin: None, muted: vec![], find: None,
     };
     store.save(&p).map_err(ImportError::Io)?;
     Ok(p)
