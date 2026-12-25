@@ -63,7 +63,7 @@ const shown = () => {
   const on = [...document.querySelectorAll<HTMLElement>('[data-track="original"] .rec-wave > span')].map((b) => parseFloat(b.style.height) > 2);
   return on.includes(true) ? [7 + on.indexOf(true) / 50, 7 + (on.lastIndexOf(true) + 1) / 50] : null;
 };
-const only = (name = "Vela") => screen.getByRole("button", { name: `Show only ${name}'s voice` }) as HTMLButtonElement;
+const all = () => screen.getByRole("button", { name: "Show everyone's sound" }) as HTMLButtonElement;
 
 describe("Take start", () => {
   it("moves a take that is playing in Preview at once", async () => {
@@ -97,21 +97,21 @@ describe("Take start", () => {
 });
 
 describe("The Original waveform", () => {
-  it("shows only the character you record, or everyone with the button off", async () => {
+  it("shows only the character you record, or everyone with the button pressed", async () => {
     await record();
     await waitFor(() => expect(shown()).toEqual([10.5, 11.5]));
-    expect(only().getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(only());
-    expect(only().getAttribute("aria-pressed")).toBe("false");
+    expect(all().getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(all());
+    expect(all().getAttribute("aria-pressed")).toBe("true");
     expect(shown()).toEqual([7, 13]);
-    fireEvent.click(only());
+    fireEvent.click(all());
     expect(shown()).toEqual([10.5, 11.5]);
   });
 
-  it("shows everyone when the line has no voice of its own, with the button off and disabled", async () => {
+  it("shows everyone when the line has no voice of its own, with the button pressed and disabled", async () => {
     await record([{ ...VOICES[0], character: "b" }, VOICES[1]]);
     await waitFor(() => expect(shown()).toEqual([7, 13]));
-    expect([only().disabled, only().getAttribute("aria-pressed")]).toEqual([true, "false"]);
+    expect([all().disabled, all().getAttribute("aria-pressed")]).toEqual([true, "true"]);
   });
 
   it("shows a player in a party only their character too, from the clip", async () => {
@@ -122,14 +122,18 @@ describe("The Original waveform", () => {
     const open = (c: ClipFile) => render(<PartyRecord player={player(c)} roles={roles} takes={new PartyTakes([], () => {})} code="ABC-234" mic={new FakeMic("allowed")} deviceId={null} onDone={() => {}} onSettings={() => {}} />);
     open(clip(wave));
     await waitFor(() => expect(shown()).toEqual([10.5, 11.5]));
-    expect(only().getAttribute("aria-pressed")).toBe("true");
+    expect(all().getAttribute("aria-pressed")).toBe("false");
     cleanup();
     // An older host doesn't send it.
     open(clip());
-    await waitFor(() => expect(only().disabled).toBe(true));
+    await waitFor(() => expect(all().disabled).toBe(true));
   });
 
-  it("has a button that fits the track's label", () => {
-    expect(readFileSync("client/ui/src/components/app.css", "utf8")).toContain(".rec-original>.tp{width:20px;height:20px;");
+  // Jakub, 25 Dec: "Can you put that icon next to the slider on the left?" (DUB-136)
+  it("has its button left of the slider, small enough for the track", async () => {
+    await record();
+    const row = document.querySelector('[data-track="original"] .rec-original')!;
+    expect([...row.querySelectorAll("button, input")].map((x) => x.tagName)).toEqual(["BUTTON", "INPUT"]);
+    expect(readFileSync("client/ui/src/components/app.css", "utf8")).toContain(".rec-original .tp{width:20px;height:20px;");
   });
 });
