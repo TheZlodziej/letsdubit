@@ -265,8 +265,12 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .dialog{width:min(400px,calc(100vw - 32px));max-height:calc(100vh - 108px);overflow:auto;padding:24px;background:var(--card);border:1px solid var(--strong);border-radius:12px;box-shadow:var(--shadow)}
 .dialog-wide{width:min(560px,calc(100vw - 32px))}
 .dialog-large{width:min(720px,calc(100vw - 32px))}
-/* A big form's buttons stay in view while the rest scrolls. */
-.dialog-large>.dialog-actions{position:sticky;z-index:1;bottom:-24px;margin:24px -24px -24px;padding:16px 24px;border-top:1px solid var(--line);background:var(--card)}
+/* A big form scrolls between its title and its buttons, so both stay and the line goes from edge to edge (Jakub, 25 Dec 18:53). */
+.dialog-large{display:flex;flex-direction:column;padding:0;overflow:hidden}
+.dialog-large>.dialog-top{flex-shrink:0;padding:24px 24px 12px}
+.dialog-large>.dialog-body{min-height:0;padding:0 24px 24px;overflow-y:auto}
+.dialog-large>.dialog-body>:is(.new,.dialog-f){margin-top:6px}
+.dialog-large>.dialog-actions{flex-shrink:0;margin:0;padding:16px 24px;border-top:1px solid var(--line)}
 .dialog-top{display:flex;align-items:center;gap:12px}
 .dialog-h{flex:1;min-width:0;display:flex;font-size:16px;line-height:24px;font-weight:600;white-space:pre}
 .dialog-p{overflow-wrap:anywhere;margin-top:12px;color:var(--text2);text-wrap:pretty}
@@ -377,7 +381,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .find:disabled{opacity:.45}
 .find:disabled :disabled{opacity:1}
 /* Advanced: a setting a row (DUB-142), after Jakub's picture, 25 Dec. */
-.adv{border:1px solid var(--line);border-radius:12px;scroll-margin-bottom:84px;overflow:hidden}
+.adv{border:1px solid var(--line);border-radius:12px;scroll-margin:4px 0 24px;overflow:hidden}
 .adv-top{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 4px;background:color-mix(in srgb,var(--raised) 60%,var(--card))}
 .adv[data-open]>.adv-top{border-bottom:1px solid var(--line)}
 .adv-open{flex:1;display:flex;align-items:center;gap:10px;height:32px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--text);font:600 14px/20px var(--font-sans);text-align:left;cursor:pointer}

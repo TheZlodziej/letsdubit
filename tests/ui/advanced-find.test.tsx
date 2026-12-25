@@ -277,3 +277,14 @@ it("a setting's name stays on one line", () => {
   const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
   expect(css).toMatch(/\.adv-name>label\{white-space:nowrap\}/);
 });
+
+// Jakub, 25 Dec 18:53: "the scroll should only be on the content of this window. this way the line can go all the way
+// through the right and you can still see the title".
+it.each([["New project", newProject], ["Regenerate", regenerating]] as const)("%s scrolls only between its title and its buttons", async (_, start) => {
+  const { box } = await start();
+  expect([...box.children].map((c) => c.className)).toEqual(["dialog-top", "dialog-body", "dialog-actions"]);
+  expect(box.classList.contains("dialog-large")).toBe(true);
+  const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+  expect(css).toMatch(/\.dialog-large\{display:flex;flex-direction:column;padding:0;overflow:hidden\}/);
+  expect(css).toMatch(/\.dialog-large>\.dialog-body\{[^}]*overflow-y:auto/);
+});

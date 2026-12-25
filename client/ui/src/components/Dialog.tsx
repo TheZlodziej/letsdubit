@@ -55,8 +55,11 @@ export function Dialog({ kind, title, children, extra, actions, onClose, size, r
           </h2>
           {onClose && <button type="button" className="tp" aria-label="Close" title="Close" onClick={onClose}><Icon name="close" /></button>}
         </div>
-        {children && <div id={`${id}p`} className="dialog-p">{children}</div>}
-        {extra}
+        {/* In a big form only this scrolls. */}
+        <div className="dialog-body">
+          {children && <div id={`${id}p`} className="dialog-p">{children}</div>}
+          {extra}
+        </div>
         {actions && <div className="dialog-actions">{actions}</div>}
       </Box>
     </div>
