@@ -404,7 +404,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       content = playerRecording
         ? <PlayerProgress view={player} onRecord={() => go("dub")} />
         : partyRecording
-        ? <SessionScreen view={hosting!} script={partyScript} hostName={profile.name} onRecord={() => void recordOwn()}
+        ? <SessionScreen view={hosting!} script={partyScript} hostName={hosting!.name || profile.name} onRecord={() => void recordOwn()}
             onEnd={platform.exporter ? () => { void endRecording(); go("result", true); } : undefined} />
         : ownRecord;
       break;

@@ -330,7 +330,9 @@ impl<C: Codec + Clone> PlayerSession<C> {
     /// Clips of characters this player no longer plays go, also ones on their way (Jakub, 18 Dec 12:52: "changed
     /// player's assignment but the old lines stayed"). The host sends them again if the character comes back.
     fn drop_lost_clips(&mut self) {
-        let mine: BTreeSet<String> = self.roles.iter().filter(|r| r.played_by.as_deref() == Some(self.name.as_str())).map(|r| r.name.clone()).collect();
+        // By the name the host has for them: it may not have heard a new one yet (DUB-131).
+        let me = self.people.iter().find(|p| Some(p.peer) == self.me).map_or(&self.name, |p| &p.name);
+        let mine: BTreeSet<String> = self.roles.iter().filter(|r| r.played_by.as_ref() == Some(me)).map(|r| r.name.clone()).collect();
         self.incoming.retain(|_, i| !matches!(i, Incoming::Clip { character, .. } if !mine.contains(character)));
         let lost: Vec<Id> = self.saved.iter().filter(|(c, _)| !mine.contains(*c)).flat_map(|(_, l)| l.iter().cloned()).collect();
         self.saved.retain(|c, _| mine.contains(c));
