@@ -446,6 +446,22 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// DUB-124: Try again finds the lines as picked in New project, also after a restart. Older projects have no choices.
+    #[test]
+    fn how_to_find_the_lines_is_kept_with_the_project() {
+        let root = scratch("find");
+        let store = ProjectFolder::new(&root);
+        let mut p = Project { id: "p5".into(), name: "Dub".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Unfinished, link: None, clip: None, origin: None, muted: vec![], find: None };
+        store.save(&p).unwrap();
+        assert!(!std::fs::read_to_string(root.join("p5").join("letsdubit.json")).unwrap().contains("find"));
+        for find in [None, Some(Hints { characters: Some(3), language: Some("pl".into()), skip: false }), Some(Hints { characters: None, language: None, skip: true })] {
+            p.find = find;
+            store.save(&p).unwrap();
+            assert_eq!(store.list().unwrap(), vec![p.clone()]);
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     /// DUB-56: the split sound and the speech spans belong to the old cut.
     #[test]
     fn a_new_playback_copy_drops_what_was_made_from_the_old_sound() {

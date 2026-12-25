@@ -57,7 +57,9 @@ export function useSubmenu() {
         return;
       }
     }
-    if (entered || w) setOpen(label);
+    if (!entered && !w) return;
+    setOpen(label);
+    if (label !== null) way.current = { from: at, nearest: Infinity };
   };
   return { open, setOpen, crossing, stay, over };
 }

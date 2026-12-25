@@ -6,7 +6,7 @@ Findings 71, 74, 123, 136, 137, 154, 161, 162, 163 and 169 of the tests of 24 De
 | --- | --- | --- |
 | 154 | Starting the app twice, or double-clicking a `.dubit` file, opened a second copy, which could break a project the first was making | One copy for each data folder. The second start brings the first to the front, hands it the file and ends |
 | 123 | A project opened while its cut was running showed the old lines, and Save wrote them over the new ones | It's busy from the moment the cut starts. An editor that is open anyway waits for the cut and loads the lines again |
-| 161 | A video without sound couldn't be dubbed | Its sound is silence: no lines are found, and its voices and background are empty. No model runs on it |
+| 161 | A video without sound couldn't be dubbed | Its sound is silence: no lines are found, and its voices and background are empty. Finding the lines and splitting the sound run no model on it |
 | 136 | A video lower than 720 pixels with an odd height couldn't be used | The height is rounded down to an even number |
 | 74, 137 | After leaving Projects and coming back, a row read "Copying files… 0%" and "Stopping…" was gone | The app keeps the last row it told for each project it works on, and Projects gets that one |
 | 163 | A YouTube download stayed at 0% | yt-dlp's lines end with `\n`, FFmpeg's with `\r`: both are read as they come |
