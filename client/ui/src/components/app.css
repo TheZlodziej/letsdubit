@@ -364,6 +364,25 @@ body:has(.rec-lines-f) .pops{bottom:137px}
 .new-part>.err{flex-basis:100%}
 .new-lines{display:flex;flex-direction:column;gap:16px}
 .find-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+/* Advanced: a setting a row (DUB-142). */
+.adv{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin-top:4px}
+.new-lines>.adv{margin-top:-4px}
+.adv-top{gap:6px;margin-left:-8px;padding:0 8px;height:32px}
+.adv-top>svg{transform:rotate(-90deg)}
+.adv-top[aria-expanded="true"]>svg{transform:none}
+.adv-rows{display:grid;grid-template-columns:auto minmax(80px,1fr) auto 28px;align-items:center;gap:4px 12px;width:100%}
+.adv-row{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center;min-height:36px}
+.adv-name{display:flex;align-items:center;gap:2px}
+.adv-name>.fld-btn:not(:hover,:focus-visible){color:var(--muted)}
+.adv-slide{display:flex;flex-direction:column}
+.adv-ends{display:flex;white-space:nowrap;justify-content:space-between}
+.adv-ends,.adv-about,.adv-note{font-size:12px;line-height:16px;color:var(--muted)}
+.adv-value{width:112px;white-space:nowrap}
+.adv-about{display:block}
+.adv-row[data-off]>:is(.adv-value,.adv-slide),.adv-row[data-off] label{opacity:.45}
+.adv-row[data-off] input:disabled{opacity:1}
+.adv-note{grid-column:1/-1;margin-bottom:4px}
+.tip{position:fixed;z-index:21;width:300px;max-width:calc(100vw - 8px);padding:10px 12px;background:var(--card);border:1px solid var(--strong);border-radius:8px;box-shadow:var(--shadow);font-size:13px;line-height:18px;color:var(--text);pointer-events:none}
 /* Empty is a choice here, so it looks like the language's. */
 .find-options>div>.fld-mask>input::placeholder{color:var(--text)}
 .new[data-picked]{grid-template-columns:264px minmax(0,1fr);grid-template-rows:auto auto auto 1fr;column-gap:24px}

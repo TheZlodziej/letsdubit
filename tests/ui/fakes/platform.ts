@@ -337,6 +337,7 @@ export class FakeSpeech implements SpeechPort {
   /** Some of what Whisper knows, in its order. */
   known = [["en", "English"], ["de", "German"], ["es", "Spanish"], ["pl", "Polish"], ["pt", "Portuguese"], ["ht", "Haitian Creole"], ["yue", "Cantonese"]].map(([code, name]) => ({ code, name }));
   async languages() { return this.known; }
+  async findDefaults() { return { onePerson: 55, personMs: 2_000, pauseMs: 1_000, lineMs: 20_000, lineLetters: null }; }
   downloads = 0;
   stopped = 0;
   private run: { done: () => void; fail: (e: unknown) => void; progress: Set<(p: SpeechDownload) => void>; now: SpeechDownload; promise: Promise<void> } | null = null;

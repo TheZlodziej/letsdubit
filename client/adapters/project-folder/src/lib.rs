@@ -17,7 +17,7 @@ use letsdubit_core::clip::Clip;
 use letsdubit_core::project_file::old_sound;
 use letsdubit_core::project::{Link, Project, ProjectState};
 use letsdubit_core::script::{Character, Line, Script};
-use letsdubit_core::speech::Hints;
+use letsdubit_core::speech::{Changes, Hints};
 use letsdubit_versioned_json::Versions;
 use serde::{Deserialize, Serialize};
 use std::io;
@@ -126,7 +126,7 @@ impl Stored {
         Project { id: self.id, name: self.name, source: self.source, video, length_ms: self.length_ms, edited_ms: self.edited_ms, state: state_from(&self.state),
             link: self.link.map(|l| Link { url: l.url, from_ms: l.from_ms, to_ms: l.to_ms, max_height: l.max_height }),
             clip: self.clip.map(|c| Clip { source_ms: c.source_ms, parts: c.parts.into_iter().map(|[a, b]| (a, b)).collect() }), origin: self.origin, muted: self.muted.iter().filter_map(|c| Id::parse(c)).collect(),
-            find: self.find.map(|f| Hints { characters: f.characters, language: f.language, skip: f.skip }) }
+            find: self.find.map(|f| Hints { characters: f.characters, language: f.language, skip: f.skip, changes: f.changes.into() }) }
     }
 }
 
@@ -143,6 +143,36 @@ struct StoredFind {
     characters: Option<u32>,
     language: Option<String>,
     skip: bool,
+    #[serde(flatten)]
+    changes: StoredChanges,
+}
+
+/// The Advanced settings that were changed (DUB-142); the rest is left out.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredChanges {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    one_person: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    person_ms: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pause_ms: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line_ms: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line_letters: Option<u32>,
+}
+
+impl From<StoredChanges> for Changes {
+    fn from(c: StoredChanges) -> Self {
+        Self { one_person: c.one_person, person_ms: c.person_ms, pause_ms: c.pause_ms, line_ms: c.line_ms, line_letters: c.line_letters }
+    }
+}
+
+impl From<&Changes> for StoredChanges {
+    fn from(c: &Changes) -> Self {
+        Self { one_person: c.one_person, person_ms: c.person_ms, pause_ms: c.pause_ms, line_ms: c.line_ms, line_letters: c.line_letters }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -306,7 +336,7 @@ impl ProjectStore for ProjectFolder {
             clip: p.clip.as_ref().map(|c| StoredClip { source_ms: c.source_ms, parts: c.parts.iter().map(|&(a, b)| [a, b]).collect() }),
             origin: p.origin.clone(),
             muted: p.muted.iter().map(Id::to_string).collect(),
-            find: p.find.as_ref().map(|f| StoredFind { characters: f.characters, language: f.language.clone(), skip: f.skip }),
+            find: p.find.as_ref().map(|f| StoredFind { characters: f.characters, language: f.language.clone(), skip: f.skip, changes: (&f.changes).into() }),
         };
         PROJECT.save(&dir.join(FILE), &s)
     }
@@ -459,7 +489,8 @@ mod tests {
         let mut p = Project { id: "p5".into(), name: "Dub".into(), source: "a.mp4".into(), video: PathBuf::new(), length_ms: None, edited_ms: 1, state: ProjectState::Unfinished, link: None, clip: None, origin: None, muted: vec![], find: None };
         store.save(&p).unwrap();
         assert!(!std::fs::read_to_string(root.join("p5").join("letsdubit.json")).unwrap().contains("find"));
-        for find in [None, Some(Hints { characters: Some(3), language: Some("pl".into()), skip: false }), Some(Hints { characters: None, language: None, skip: true })] {
+        for find in [None, Some(Hints { characters: Some(3), language: Some("pl".into()), ..Hints::default() }), Some(Hints { skip: true, ..Hints::default() }),
+            Some(Hints { changes: Changes { one_person: Some(70), person_ms: Some(500), pause_ms: Some(1500), line_ms: Some(9000), line_letters: Some(120) }, ..Hints::default() })] {
             p.find = find;
             store.save(&p).unwrap();
             assert_eq!(store.list().unwrap(), vec![p.clone()]);

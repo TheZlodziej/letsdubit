@@ -105,11 +105,11 @@ const moveTo = (command: string, path: string, onProgress: (percent: number) => 
 
 const projects: ProjectsPort = {
   list: () => invoke("projects_list"),
-  create: (path, name, hints, part) => invoke("project_create", { path, name: name ?? null, characters: hints?.characters ?? null, language: hints?.language ?? null, fromMs: part?.fromMs ?? null, toMs: part?.toMs ?? null, skip: hints?.skip ?? false }),
+  create: (path, name, hints, part) => invoke("project_create", { path, name: name ?? null, hints: hints ?? { characters: null, language: null }, fromMs: part?.fromMs ?? null, toMs: part?.toMs ?? null }),
   recut: (id, parts) => invoke("project_recut", { id, parts }),
   stop: (id) => invoke("project_stop", { id }),
   lookLink: (text) => invoke("link_look", { text }),
-  createFromLink: (part, name, hints) => invoke("project_create_link", { ...part, name, characters: hints?.characters ?? null, language: hints?.language ?? null, skip: hints?.skip ?? false }),
+  createFromLink: (part, name, hints) => invoke("project_create_link", { ...part, name, hints: hints ?? { characters: null, language: null } }),
   retry: (id) => invoke("project_retry", { id }),
   remove: (id) => invoke("project_remove", { id }),
   rename: (id, name) => invoke("project_rename", { id, name }),
@@ -159,7 +159,7 @@ const projects: ProjectsPort = {
   needsVoices: (id) => invoke("project_needs_voices", { id }),
   voicing: (id) => invoke("project_voicing", { id }),
   regenerateVoices: (id) => invoke("project_regenerate_voices", { id }),
-  regenerateLines: (id, voices, hints) => invoke("project_regenerate_lines", { id, voices, characters: hints.characters, language: hints.language }),
+  regenerateLines: (id, voices, hints) => invoke("project_regenerate_lines", { id, voices, hints }),
   subscribe(listener) {
     const unlisten = listen<Project>("project", (e) => listener(e.payload));
     return () => void unlisten.then((f) => f());
@@ -204,6 +204,7 @@ let modelDownload: { now: SpeechDownload; listeners: Set<(p: SpeechDownload) => 
 const speech: SpeechPort = {
   model: () => invoke("speech_model"),
   languages: () => invoke("speech_languages"),
+  findDefaults: () => invoke("find_defaults"),
   remove: () => invoke("speech_model_remove"),
   download(progress) {
     if (modelDownload) {

@@ -551,6 +551,22 @@ export interface FindHints {
   language: string | null;
   /** Don't find lines: the project starts with none (Jakub, 16 Dec). */
   skip?: boolean;
+  /** The Advanced settings that were changed; the rest are the defaults (DUB-142). */
+  changes?: Partial<FindRules>;
+}
+
+/** What makes a person and what ends a line. */
+export interface FindRules {
+  /** Two voices at least this alike, in percent, are one person; only without a number of characters. */
+  onePerson: number;
+  /** Who speaks less is nobody of their own; only without a number of characters. */
+  personMs: number;
+  /** Quiet for this long, and what comes next is a new line. */
+  pauseMs: number;
+  /** A line ends at its last full sentence before this. */
+  lineMs: number;
+  /** A line ends with the sentence that brings it to this many letters; null is no limit. */
+  lineLetters: number | null;
 }
 
 /** The model files: lines recognition (Whisper Large v3 Turbo with speaker detection) and voice split. There is one
@@ -585,6 +601,8 @@ export interface SpeechPort {
   model(): Promise<SpeechModelState>;
   /** Every language the model knows, in any order. */
   languages(): Promise<Language[]>;
+  /** The Advanced settings nobody changed. */
+  findDefaults(): Promise<FindRules>;
   /** Downloads the files that are missing. Rejects with "Stopped" after stop(). While one is running, joins it
    *  instead of starting another. */
   download(progress: (now: SpeechDownload) => void): Promise<void>;
