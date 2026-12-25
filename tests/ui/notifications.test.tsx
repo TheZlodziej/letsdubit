@@ -79,8 +79,8 @@ describe("What a project says", () => {
 });
 
 describe("The bell and the pop-ups", () => {
-  beforeEach(() => { vi.useFakeTimers(); });
-  afterEach(() => { vi.useRealTimers(); });
+  beforeEach(() => { vi.useFakeTimers(); vi.spyOn(document, "hasFocus").mockReturnValue(true); });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
   const show = () => {
     const notes = createNotes();
     render(<><Bell notes={notes} /><PopUps notes={notes} /></>);

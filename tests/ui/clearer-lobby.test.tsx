@@ -3,7 +3,7 @@
 // and, for why a button is grey, "you can add this information in status bar".
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
 import type { CastPart, ClipCount, LobbyView, PlayerView, Project, Role } from "../../client/ui/src/ports";
@@ -369,5 +369,39 @@ describe("A notification in the corner", () => {
     const title = within(pops()).getByText("Marek is back in the lobby");
     expect(title.classList.contains("pop-title")).toBe(true);
     expect(title.classList.contains("cut")).toBe(false);
+  });
+
+  // Jakub, 25 Dec, on the web: "when the project when back to lobby and host exported, the player gets no notification".
+  // It came while he exported in the app, and was gone 5 seconds later, before he was back on the page.
+  describe("that comes while you're in another window", () => {
+    let there = false, hidden = false;
+    const go = (to: { there: boolean; hidden?: boolean }) => act(() => {
+      ({ there, hidden = false } = to);
+      window.dispatchEvent(new Event(there ? "focus" : "blur"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+    afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+    it.each([["behind it", false], ["minimised or in another tab", true]])("is still there when you're back, for 5 seconds (page %s)", async (_, away) => {
+      vi.spyOn(document, "hasFocus").mockImplementation(() => there);
+      vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+      there = true;
+      const d = await playing("browser");
+      act(() => d.player.emit({ recording: false }));
+      fireEvent.click(await screen.findByRole("button", { name: "Back to lobby" }));
+      await screen.findByRole("complementary", { name: "Party" });
+      vi.useFakeTimers();
+      go({ there: false, hidden: away });
+      act(() => d.player.emit({ result: { got: 0, of: 1 } }));
+      act(() => d.player.emit({ result: { got: 1, of: 1 } }));
+      wait(60_000);
+      expect(pops().textContent).toContain("The dubbed video is ready");
+      go({ there: true });
+      wait(4_000);
+      expect(pops().textContent).toContain("The dubbed video is ready");
+      wait(1_000);
+      expect(pops().textContent).not.toContain("The dubbed video is ready");
+    });
   });
 });

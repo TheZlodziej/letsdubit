@@ -17,6 +17,8 @@ Ten places where the app left someone guessing, from the test findings of 25 Dec
 
 The notification rule stays: nothing pops up for what the open screen already shows. Pop-up titles may take two lines, so a name doesn't cut them.
 
+Good news counts its 5 seconds only while the app or page is in use (Jakub, 25 Dec, on the web: "the player gets no notification"). The dubbed video came while he exported in the app, and its message was gone before he was back on the page.
+
 For (25) the host's state has a new field, `hostInLobby`. It is sent only when false and read as true when missing, so older apps keep working; with an older host the message doesn't come.
 
-Tests: `tests/ui/clearer-lobby.test.tsx`, `tests/contract/core_host.rs`, `tests/contract/core_player.rs`, codec-json's unit tests.
+Tests: `tests/ui/clearer-lobby.test.tsx`, `tests/ui/notifications.test.tsx`, `tests/contract/core_host.rs`, `tests/contract/core_player.rs`, codec-json's unit tests.
