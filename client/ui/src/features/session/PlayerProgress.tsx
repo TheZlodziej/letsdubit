@@ -1,10 +1,10 @@
 // A player's Progress (DUB-38). Jakub, 18 Dec 12:52: "The players do not see progress screen (they should be, and should
 // also start in it)".
 import type { PlayerView } from "../../ports";
-import { RecordYourLines } from "../player/RecordYourLines";
+import { RecordYourLines, clipsMissing } from "../player/RecordYourLines";
 import { StatusBar, message } from "../../components/StatusBar";
 import { problem } from "../player/PlayerLobby";
-import { ProgressKept, ProgressTable } from "./ProgressTable";
+import { ProgressKept, ProgressTable, whatNext } from "./ProgressTable";
 
 export function PlayerProgress({ view, onRecord }: { view: PlayerView; onRecord: () => void }) {
   const rows = (view.roles ?? []).map((r) => ({
@@ -12,6 +12,7 @@ export function PlayerProgress({ view, onRecord }: { view: PlayerView; onRecord:
     kept: Math.min(r.kept ?? 0, r.lines),
     // Recording starts only once everyone is cast, so a character nobody plays keeps its voice.
     original: !r.playedBy,
+    mine: r.playedBy === view.name,
     away: r.playedBy === view.hostName ? view.hostAway : r.playedBy !== view.name && !view.people.find((p) => p.name === r.playedBy)?.connected,
     who: !r.playedBy ? "Original voice" : r.playedBy === view.name ? `${r.playedBy} (you)` : r.playedBy,
   }));
@@ -19,7 +20,9 @@ export function PlayerProgress({ view, onRecord }: { view: PlayerView; onRecord:
   return (
     <>
       <ProgressTable rows={rows} />
-      <StatusBar lead={<ProgressKept rows={rows} />} messages={[message(view.status === "reconnecting" ? "back" : "lost", wrong)]}>
+      <StatusBar lead={<ProgressKept rows={rows} />} messages={wrong
+        ? [message(view.status === "reconnecting" ? "back" : "lost", wrong)]
+        : [message("work", clipsMissing(view)), ...whatNext(rows, view.hostName ?? "the host")]}>
         <RecordYourLines view={view} onRecord={onRecord} />
       </StatusBar>
     </>

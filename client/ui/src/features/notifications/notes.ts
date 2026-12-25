@@ -9,14 +9,14 @@ export interface NewNote {
   /** Its button: the screen it's about, or what to do. */
   action?: { label: string; run: () => void };
 }
-export interface Note extends NewNote { id: number; at: number; read: boolean; /** Not in the corner any more. */ quiet: boolean }
+export interface Note extends NewNote { id: number; at: number; read: boolean; /** Not popped up any more. */ quiet: boolean }
 
 export interface Notes {
   /** `seen`: its screen is open, so it goes in the list as read and nothing pops up. */
   add(note: NewNote, seen?: boolean): void;
   read(id: number): void;
   readAll(): void;
-  /** Takes one, or all, out of the corner; they stay in the list. */
+  /** Takes one, or all, off the screen; they stay in the list. */
   hide(id?: number): void;
   clear(): void;
   list(): readonly Note[];

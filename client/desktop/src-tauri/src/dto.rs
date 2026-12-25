@@ -1,8 +1,10 @@
 //! What crosses the Tauri bridge besides the views (those come from codec-json).
 
+use letsdubit_core::detect::Rules;
 use letsdubit_core::id::Id;
 use letsdubit_core::profile::{Colours, Profile, Theme, ThemeColours};
 use letsdubit_core::script::{Character, Line, Script};
+use letsdubit_core::speech::{Changes, Hints};
 use serde::{Deserialize, Serialize};
 
 /// One theme's own colours (DUB-81); one left out is the theme's.
@@ -103,6 +105,75 @@ pub struct ProjectDto {
     /// Disk space its folder takes (DUB-51); left out when not read.
     #[serde(skip_serializing_if = "Option::is_none")]
     size_bytes: Option<u64>,
+    /// Its voices don't match its lines: it can't be used until they're made again (DUB-102).
+    needs_voices: bool,
+    /// Stop was pressed, and the work on it hasn't ended yet.
+    stopping: bool,
+    /// How its lines were found: Regenerate starts with the same (DUB-135).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    find: Option<FindDto>,
+}
+
+/// How the lines are found, both ways.
+#[derive(Serialize, Deserialize, Clone)]
+pub struct FindDto {
+    characters: Option<u32>,
+    language: Option<String>,
+    #[serde(default)]
+    skip: bool,
+    #[serde(default)]
+    changes: ChangesDto,
+}
+
+/// The Advanced settings that were changed (DUB-142); the rest is left out.
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangesDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    one_person: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    person_ms: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pause_ms: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line_ms: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line_letters: Option<u32>,
+}
+
+impl From<FindDto> for Hints {
+    fn from(f: FindDto) -> Self {
+        let c = f.changes;
+        Self { characters: f.characters, language: f.language, skip: f.skip,
+            changes: Changes { one_person: c.one_person, person_ms: c.person_ms, pause_ms: c.pause_ms, line_ms: c.line_ms, line_letters: c.line_letters } }
+    }
+}
+
+impl From<&Hints> for FindDto {
+    fn from(h: &Hints) -> Self {
+        let c = &h.changes;
+        Self { characters: h.characters, language: h.language.clone(), skip: h.skip,
+            changes: ChangesDto { one_person: c.one_person, person_ms: c.person_ms, pause_ms: c.pause_ms, line_ms: c.line_ms, line_letters: c.line_letters } }
+    }
+}
+
+/// The Advanced settings nobody changed.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RulesDto {
+    /// In percent.
+    one_person: u32,
+    person_ms: u64,
+    pause_ms: u64,
+    line_ms: u64,
+    /// 0 is no limit.
+    line_letters: usize,
+}
+
+impl From<Rules> for RulesDto {
+    fn from(r: Rules) -> Self {
+        Self { one_person: (r.one_person * 100.0).round() as u32, person_ms: r.person_ms, pause_ms: r.pause_ms, line_ms: r.line_ms, line_letters: r.line_letters.unwrap_or(0) }
+    }
 }
 
 #[derive(serde::Serialize, Clone)]
@@ -123,8 +194,18 @@ impl ProjectDto {
             Unreadable => "unreadable",
             Unfinished => "unfinished",
         };
-        Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent, characters: None, lines: None, step: None, error: None, size_bytes: None,
+        Self { id: p.id.clone(), name: p.name.clone(), length_ms: p.length_ms, edited_ms: p.edited_ms, state, percent, characters: None, lines: None, step: None, error: None, size_bytes: None, needs_voices: false, stopping: false,
+            find: p.find.as_ref().map(FindDto::from),
             clip: p.clip.as_ref().map(|c| ClipDto { source_ms: c.source_ms, parts: c.parts.iter().map(|&(a, b)| [a, b]).collect() }) }
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn with_stopping(mut self, stopping: bool) -> Self {
+        self.stopping = stopping;
+        self
     }
 
     pub fn with_error(mut self, error: Option<String>) -> Self {
@@ -139,6 +220,11 @@ impl ProjectDto {
 
     pub fn with_size(mut self, bytes: u64) -> Self {
         self.size_bytes = Some(bytes);
+        self
+    }
+
+    pub fn with_needs_voices(mut self, needs: bool) -> Self {
+        self.needs_voices = needs;
         self
     }
 

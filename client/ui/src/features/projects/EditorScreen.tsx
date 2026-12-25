@@ -6,7 +6,9 @@ import { Empty } from "../../components/Empty";
 import { FieldButton, SearchField } from "../../components/Field";
 import { StatusBar, errors, message } from "../../components/StatusBar";
 import { TickAll } from "../../components/Tick";
+import { AskVoices } from "../../components/AskVoices";
 import { MakingVoices } from "../../components/MakingVoices";
+import { useVoicing } from "../../components/useVoicing";
 import { ModelsNeeded } from "../speech/ModelsNeeded";
 import { useVolume } from "../../components/useVolume";
 import { VolumeControl } from "../../components/VolumeControl";
@@ -18,7 +20,7 @@ import { andList } from "../../components/andList";
 import { createPlayhead, usePlayhead, type Playhead } from "../../components/playhead";
 import { modKey, redoKey, shortcut } from "../../components/keys";
 import { Splitter } from "../editor/Splitter";
-import { duplicateItem, mergeItem, moveToItem, Timeline, withTicked } from "../editor/Timeline";
+import { mergeItem, moveToItem, Timeline, withTicked } from "../editor/Timeline";
 import {
   addCharacter, addLine, clock, mergeCharacters, mergeLines, mergeWithNext, removeLines, parseClock, removeCharacter, removeLine, renameCharacter, sameScript, setColour, setIn, setOut,
   splitLine, updateLine, copyLines, duplicateLines, pasteLines, type CopiedLine,
@@ -42,8 +44,10 @@ type Sizes = { w: number; ch: number; tl: number; vid: number };
 /** The video pane is never narrower than its controls need (462 px measured, 16 Dec: some went missing at 400). */
 const SIDE_MIN = 480;
 const LIMITS = { w: [320, 900], ch: [96, 600], tl: [140, 560], vid: [120, 900] } as const;
-/** The selected line's form always keeps this much under the video (DUB-63). */
-const FORM_MIN = 190;
+/** The selected line's form always keeps this much under the video (DUB-63): all of its fields (242 px measured, finding 92). */
+const FORM_MIN = 242;
+/** In a window too low for both, the video with its bar keeps this much and the form scrolls. */
+const STAGE_MIN = 120;
 function loadSizes(): Sizes {
   // The characters table shows three rows (B32).
   const d = { w: 560, ch: 184, tl: 240, vid: 300 };
@@ -54,7 +58,6 @@ function loadSizes(): Sizes {
  * The line editor (canvas: Line editor): characters, lines, the video, the
  * selected line and the timeline. Edits are a draft until Save.
  */
-const LINE_COLS = "18px 28px 72px 96px minmax(0, 1fr)";
 const CHAR_COLS = "18px 28px 48px minmax(0, 1fr)";
 
 export function EditorScreen({ project, projects, clipboard, sound, speech, onDirty }: {
@@ -72,12 +75,28 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   const [loads, setLoads] = useState(0);
   const opened = useRef(Date.now());
   const goneRef = useRef<[number, number][]>([]);
+  const [playhead] = useState(createPlayhead);
   const [video, setVideo] = useState<string | null>(null);
   const [videoError, setVideoError] = useState("");
   const [wave, setWave] = useState<Uint8Array | null>(null);
   // Each line's own voice (DUB-57), and the characters soloed: only theirs are heard (several at once, 20 Dec 21:13).
   const [voices, setVoices] = useState<OriginalVoice[]>([]);
   const [solo, setSolo] = useState<string[]>([]);
+  // The voices are made again only when asked for (DUB-102): with the button, or the question when it's opened.
+  const [stale, setStale] = useState(false);
+  const [askVoices, setAskVoices] = useState(false);
+  const [voicing, regenerate] = useVoicing(projects, project.id);
+  // Not asked while they're made already, nor before that's known.
+  const needsVoices = stale && voicing === null;
+  const making = !!voicing;
+  useEffect(() => { if (making) setAskVoices(false); }, [making]);
+  const makingNow = useRef(making);
+  makingNow.current = making;
+  const checkVoices = useCallback(async () => {
+    const needs = await (projects.needsVoices?.(project.id) ?? false);
+    setStale(needs);
+    return needs;
+  }, [projects, project.id]);
   /** Counts the video's seeks, so soloed characters play from the new place. */
   const [seeks, setSeeks] = useState(0);
   const [saved, setSaved] = useState<Script | null>(null);
@@ -93,7 +112,14 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   cutsRef.current = cuts;
   const [askCut, setAskCut] = useState(false);
   const [recutting, setRecutting] = useState(false);
+  // Also a cut started before this editor opened: its lines are the old ones until that's done (DUB-124).
+  useEffect(() => { if (live.state === "copying") setRecutting(true); }, [live.state]);
+  /** What the running cut takes out, in the old video's time. */
+  const cutting = useRef<[number, number][]>([]);
+  /** The new video is loading: it starts at 0, the playhead waits for it where it is. */
+  const reloading = useRef(false);
   const recut = async (parts: [number, number][]) => {
+    cutting.current = goneRef.current;
     const before = heard.current;
     const p = await projects.recut(project.id, parts);
     // The cut may already have finished (or failed) before this answer came.
@@ -104,9 +130,13 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     if (!recutting || live.state === "copying") return;
     setRecutting(false);
     // A failed cut sends the old row back, still ready, with the reason: the marks stay to try again.
-    if (live.state === "ready" && !live.error) { setCuts([]); setLoads((n) => n + 1); setStatus("Saved; the cut parts are gone"); }
-    else setError(live.error ?? "Couldn't make the video without the cut parts. Try again.");
-  }, [recutting, live.state, live.error, setStatus]);
+    if (live.state === "ready" && !live.error) {
+      // The playhead stays at the same moment, and the new video goes there (finding 165).
+      reloading.current = true;
+      playhead.move(Math.min(lengthMs, shifted(playhead.ms, cutting.current)));
+      setCuts([]); setLoads((n) => n + 1); setStatus("Saved; the cut parts are gone");
+    } else setError(live.error ?? "Couldn't make the video without the cut parts. Try again.");
+  }, [recutting, live.state, live.error, lengthMs, playhead, setStatus]);
   // Characters ticked for Merge or Remove together, like lines.
   const [tickedCharsAll, setTickedChars] = useState<string[]>([]);
   const [askingMany, setAskingMany] = useState<string[] | null>(null);
@@ -115,13 +145,14 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   const [renaming, setRenaming] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [playhead] = useState(createPlayhead);
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(false);
   const level = useVolume();
   const { volume, muted } = level;
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  /** Counts presses of Ctrl+S. */
+  const [saveKey, setSaveKey] = useState(0);
   const [sizes, setSizes] = useState<Sizes>(loadSizes);
   const player = useRef<HTMLVideoElement>(null);
   /** Play line: where to stop. */
@@ -140,12 +171,23 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     projects.script(project.id).then((s) => { if (live) { setSaved(s); setScript(s); past.current = []; future.current = []; } }, (e) => live && setError(String(e)));
     projects.waveform(project.id).then((w) => live && setWave(w), () => undefined);
     projects.originals?.(project.id).then((v) => live && setVoices(v), () => undefined);
+    // Asks only when it's opened, not after a Save or a cut, nor when leaving (Jakub, 24 Dec: "it should only pop up when
+    // you open the project").
+    checkVoices().then((needs) => { if (live && needs && loads === 0 && !makingNow.current) setAskVoices(true); }, () => undefined);
     return () => { live = false; };
-  }, [projects, project.id, loads]);
-  // The takes are made again after a Save or a cut: show and play the new ones (DUB-57).
+  }, [projects, project.id, loads, checkVoices]);
+  // The takes were made again: show and play the new ones (DUB-57).
   useEffect(() => projects.onOriginals?.(project.id, () => {
     projects.originals?.(project.id).then(setVoices, () => undefined);
-  }), [projects, project.id]);
+    checkVoices().catch(() => undefined);
+  }), [projects, project.id, checkVoices]);
+  const makeVoices = () => {
+    setAskVoices(false);
+    setError("");
+    player.current?.pause();
+    // Whatever came of it, the mark says what's true now.
+    regenerate().catch((e) => setError(String(e))).then(checkVoices).catch(() => undefined);
+  };
   // While the new video is made, the changes are already saved: leaving loses nothing (B7).
   useEffect(() => { onDirty((dirty || cuts.length > 0) && !recutting && !saving); }, [dirty, cuts.length, recutting, saving, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
@@ -171,6 +213,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   };
 
   const lines = script.lines;
+  /** Characters that have a line; the others are marked in their list (DUB-103). */
+  const speaking = useMemo(() => new Set(lines.map((l) => l.character)), [lines]);
   const line = lines.find((l) => l.id === selLine) ?? null;
   const at = line ? lines.indexOf(line) : -1;
   looping.current = loop ? line : null;
@@ -272,12 +316,16 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   // Which list Delete acts on: the one clicked last (DUB-53).
   const area = useRef<"lines" | "chars">("lines");
   const pick = (l: Line, stay = false) => { area.current = "lines"; setSelLine(l.id); if (l.character) setSelChar(l.character); if (!stay) seek(l.startMs); };
+  /** The line just added: its Text gets the cursor, so typing doesn't run shortcuts (finding 89). */
+  const typeIn = useRef<string | null>(null);
   // The picked line's row stays in view (DUB-18: ↓ went past the bottom of the list).
   useEffect(() => {
     const el = selLine ? document.querySelector<HTMLElement>(`.ed-lines [data-line="${selLine.replace(/["\\]/g, "\\$&")}"]`) : null;
     el?.scrollIntoView?.({ block: "nearest" });
     // Focus follows the picked line while it's in the list (B19).
     if (el && document.activeElement?.closest(".ed-lines [data-line]")) el.focus({ preventScroll: true });
+    if (selLine && typeIn.current === selLine) document.getElementById("ln-text")?.focus();
+    typeIn.current = null;
   }, [selLine]);
   const tick = (l: Line) => setTicked((t) => {
     // The selected line joins the first tick, so Ctrl+click on a second line ticks both.
@@ -365,11 +413,12 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     const made = addLine(script, ms, lengthMs, character);
     if (!made) return;
     edit(made[0]);
+    typeIn.current = made[1].id;
     setSelLine(made[1].id);
     seek(made[1].startMs);
   };
-  const split = (l: Line | null = line) => {
-    const made = l && splitLine(script, l.id, playhead.ms);
+  const split = (l: Line) => {
+    const made = splitLine(script, l.id, playhead.ms);
     if (made) { edit(made[0]); setSelLine(made[1].id); }
   };
   // A merge that makes a line too long to save is refused, saying why (B16).
@@ -384,7 +433,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     const into = selLine && ticked.includes(selLine) ? selLine : ticked[0];
     const s = mergeLines(script, ticked, into);
     if (s && tooLong(s, into)) return;
-    if (s) { edit(s); setSelLine(into); setTicked([]); setStatus(`Merged ${ticked.length} lines into line ${lines.findIndex((x) => x.id === into) + 1}`); }
+    if (s) { edit(s); setSelLine(into); setTicked([]); setStatus(`Merged ${ticked.length} lines into line ${s.lines.findIndex((x) => x.id === into) + 1}`); }
   };
   // Just this line and the next, whatever is ticked (right-click menus, Jakub 17 Dec 14:57).
   const mergeWithNextLine = (l: Line | null) => {
@@ -393,14 +442,16 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     if (s && l) { edit(s); setSelLine(l.id); setTicked((t) => t.filter((x) => s.lines.some((y) => y.id === x))); }
   };
   const mergeNext = (l: Line | null = one ?? line) => (ticked.length >= 2 ? mergeTicked() : mergeWithNextLine(l));
-  // More than one line asks first (Jakub, 17 Dec 12:43).
-  const remove = (l: Line | null = one ?? line) => {
-    if (ticked.length >= 2) return setAskLines(true);
-    if (!l) return;
+  const removeOne = (l: Line) => {
     const i = lines.indexOf(l);
     const next = lines[i + 1] ?? lines[i - 1];
     edit(removeLine(script, l.id));
     setSelLine(next?.id ?? null);
+  };
+  // More than one line asks first (Jakub, 17 Dec 12:43).
+  const remove = (l: Line | null = one ?? line) => {
+    if (ticked.length >= 2) setAskLines(true);
+    else if (l) removeOne(l);
   };
   const removeTicked = () => {
     setAskLines(false);
@@ -456,7 +507,6 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     if (!input) return;
     try { input.showPicker(); } catch { input.click(); }
   };
-  const canSplit = usePlayhead(playhead, (ms) => !!line && ms - line.startMs >= 200 && line.endMs - ms >= 200);
 
   // Space plays, I and O set In and Out of the selected line.
   useEffect(() => {
@@ -470,7 +520,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       // Save works while typing too, so a change being typed can be saved (DUB-53).
       if (mod && k === "s") {
         e.preventDefault();
-        if (unsaved && !saving) void save();
+        takeTyped();
+        setSaveKey((n) => n + 1);
         return;
       }
       const z = k === "z", y = k === "y";
@@ -519,6 +570,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
     }
     return m;
   }, [taken, script.lines]);
+  /** What the voices are made from: a change of anything else leaves them as they are. */
+  const linesOf = (x: Script | null) => JSON.stringify((x?.lines ?? []).map((l) => [l.id, l.startMs, l.endMs, l.character]));
   const save = async (cutOk = false) => {
     if (!saved) return;
     // Said before the "can't be undone" question, not after it (B8).
@@ -534,6 +587,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
         const s = await projects.saveScript(project.id, script);
         setSaved(s);
         setScript(s);
+        await checkVoices().catch(() => undefined);
       }
       if (cuts.length) {
         const parts = partsWithout(live.clip?.parts ?? [[0, lengthMs]], cuts);
@@ -546,12 +600,21 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       setSaving(false);
     }
   };
+  // Once what was typed is in the script: Ctrl+S saves after the screen is drawn again.
+  useEffect(() => { if (saveKey > 0 && unsaved && !saving) void save(); }, [saveKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** A time or a name counts when its field is left: leaves it, and goes back to it (finding 168). */
+  const takeTyped = () => {
+    const field = document.activeElement;
+    if (!(field instanceof HTMLElement) || !typing(field)) return;
+    field.blur();
+    if (field.isConnected) field.focus({ preventScroll: true });
+  };
   const discard = () => { if (saved) edit(saved); cutsRef.current = []; setCuts([]); setError(""); setRenaming(null); };
-  const unsaved = dirty || cuts.length > 0;
+  // The marks stay until the cut is done, but they are saved.
+  const unsaved = (dirty || cuts.length > 0) && !recutting;
   // What Save will do to the voices, said until it's done (Jakub, 20 Dec 22:48: "status bar with 'Save to ....'").
-  const linesOf = (x: Script | null) => JSON.stringify((x?.lines ?? []).map((l) => [l.id, l.startMs, l.endMs, l.character]));
   const voicesStale = voices.length > 0 && (cuts.length > 0 || linesOf(script) !== linesOf(saved));
-  const saveTo = !voicesStale ? "" : cuts.length > 0 ? "Save to delete the marked parts and update the voices" : "Save to update the voices";
+  const saveTo = !voicesStale ? "" : cuts.length > 0 ? "Save to delete the marked parts, then regenerate the voices" : "Save, then regenerate the voices";
   const gone = lines.filter((l) => fates.get(l.id) === null);
   const shortened = lines.filter((l) => fates.get(l.id));
   // The lines a delete removes or shortens, as a list that scrolls when there are many (Jakub, 16 Dec).
@@ -578,7 +641,11 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   return (
     <main className="main editor" data-covered>
       {/* The voices are made only once every model is here: without them it quietly did nothing (DUB-67). */}
-      <ModelsNeeded speech={speech}><MakingVoices projects={projects} id={project.id} pane /></ModelsNeeded>
+      <MakingVoices voicing={voicing} asking={askCut || (askLines && ticked.length >= 2) || !!askingMany || !!asked}>
+        {recutting
+          ? <Dialog kind="working" title="Making the video without the cut parts" pane extra={<DialogProgress percent={live.percent ?? 0} label="Making the video without the cut parts" />} />
+          : <ModelsNeeded speech={speech}>{askVoices && needsVoices && <AskVoices onYes={makeVoices} onNo={() => setAskVoices(false)} />}</ModelsNeeded>}
+      </MakingVoices>
       {/* Saved sizes give way in a small window, so the video and the lines list keep room (DUB-18). */}
       <div className="editor-body" style={{
         // The video keeps its 480 px (16 Dec); the lines give way in the smallest window (960 wide), so nothing runs off the right (B22).
@@ -592,11 +659,12 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
                 aria-label={tickedChars.length >= 2 ? `Merge selected (${tickedChars.length})` : "Merge character"} aria-haspopup={tickedChars.length >= 2 ? undefined : "menu"}
                 title={tickedChars.length >= 2 ? "Merge the ticked characters into the one picked first" : "Give the character's lines to another one and remove it (tick characters to merge several)"}
                 onClick={(e) => { if (tickedChars.length >= 2) return mergeTickedChars(); if (!ch) return; const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4, label: `Merge ${ch.name} into`, items: script.characters.filter((o) => o.id !== ch.id).map((o) => ({ label: `Merge into ${o.name}`, icon: "merge" as const, onSelect: () => mergeChar(ch, o) })) }); }}>
-                <Icon name="merge" />{tickedChars.length >= 2 ? `Merge selected (${tickedChars.length})` : "Merge"}
+                <Icon name="merge" /><span className="ed-t">{tickedChars.length >= 2 ? `Merge selected (${tickedChars.length})` : "Merge"}</span>
               </button>
-              <button type="button" className="tb" onClick={onAddCharacter} disabled={tickedChars.length >= 2} aria-label="Add character"><Icon name="plus" />Add</button>
+              <button type="button" className="tb" onClick={onAddCharacter} disabled={tickedChars.length >= 2} aria-label="Add character" title="Add character"><Icon name="plus" /><span className="ed-t">Add</span></button>
               <button type="button" className="tb" disabled={!ch && tickedChars.length < 2} aria-label={tickedChars.length >= 2 ? `Remove ${tickedChars.length} characters` : "Remove character"}
-                onClick={removeChars}><Icon name="trash" />{tickedChars.length >= 2 ? `Remove ${tickedChars.length}` : "Remove"}</button>
+                title={tickedChars.length >= 2 ? `Remove ${tickedChars.length} characters` : "Remove character"}
+                onClick={removeChars}><Icon name="trash" /><span className="ed-t">{tickedChars.length >= 2 ? `Remove ${tickedChars.length}` : "Remove"}</span></button>
             </div>
             <div className="th" style={{ gridTemplateColumns: CHAR_COLS }}>
               <label className="tick-cell"><TickAll label="Tick all characters" all={script.characters.length > 0 && tickedChars.length === script.characters.length} some={tickedChars.length > 0}
@@ -605,7 +673,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
             </div>
             <div role="listbox" aria-label="Characters" className="ed-chars">
               {script.characters.map((c, i) => (
-                <div key={c.id} role="option" aria-selected={c.id === selChar} data-ticked={tickedChars.includes(c.id) || undefined} className="ed-row" style={{ gridTemplateColumns: CHAR_COLS }}
+                <div key={c.id} role="option" aria-selected={c.id === selChar} data-ticked={tickedChars.includes(c.id) || undefined} className="ed-row" style={{ gridTemplateColumns: speaking.has(c.id) ? CHAR_COLS : `${CHAR_COLS} auto` }}
                   onClick={(e) => { area.current = "chars"; if (e.ctrlKey || e.metaKey) tickChar(c); else if (e.shiftKey) tickCharsTo(c); else setSelChar(c.id); }}
                   onContextMenu={(e) => { e.preventDefault(); setSelChar(c.id); charMenu(e.clientX, e.clientY, c); }}>
                   <label className="tick-cell" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Tick ${c.name}`} checked={tickedChars.includes(c.id)}
@@ -628,6 +696,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
                         {c.name}
                       </button>
                     )}
+                  {!speaking.has(c.id) && <span className="pill" data-warn title="Remove the character if it isn't needed">No lines</span>}
                 </div>
               ))}
               {script.characters.length === 0 && <Empty title="No characters yet">Press Add to make one.</Empty>}
@@ -638,35 +707,29 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
             <h2 className="h2">Lines</h2><span className="count">{lines.length}</span>
             {/* The buttons wrap under it in a small window instead of squeezing it (B17). */}
             <div className="ed-search"><SearchField label="Search lines" value={search} onChange={setSearch} width="100%" /></div>
-            <button type="button" className="tb" disabled={!canSplit || ticked.length >= 2} onClick={() => split()} title="Split the line at the playhead"><Icon name="split" />Split</button>
             <button type="button" className="tb" disabled={ticked.length < 2 && (!line || at >= lines.length - 1)} onClick={() => mergeNext()}
-              title={ticked.length >= 2 ? "Merge the ticked lines into one" : "Merge the line with the next one (tick lines to merge several)"}><Icon name="merge" />{ticked.length >= 2 ? `Merge ${ticked.length}` : "Merge"}</button>
-            {/* Only its icon, so the buttons still fit on one row at the panel's usual width (DUB-88). */}
-            <button type="button" className="tb" disabled={!chosen().length} onClick={() => duplicate(chosen())}
-              aria-label={ticked.length >= 2 ? `Duplicate ${ticked.length} lines` : "Duplicate line"}
-              title={ticked.length >= 2 ? `Duplicate ${ticked.length} lines` : "Duplicate line"}><Icon name="copy" /></button>
-            <button type="button" className="tb" onClick={() => addAt(selChar ?? line?.character ?? null, playhead.ms)} disabled={lengthMs < 200 || ticked.length >= 2} aria-label="Add line"><Icon name="plus" />Add</button>
+              title={ticked.length >= 2 ? "Merge the ticked lines into one" : "Merge the line with the next one (tick lines to merge several)"}><Icon name="merge" /><span className="ed-t">{ticked.length >= 2 ? `Merge ${ticked.length}` : "Merge"}</span></button>
+            <button type="button" className="tb" onClick={() => addAt(selChar ?? line?.character ?? null, playhead.ms)} disabled={lengthMs < 200 || ticked.length >= 2} aria-label="Add line" title="Add line"><Icon name="plus" /><span className="ed-t">Add</span></button>
             <button type="button" className="tb" disabled={!line && ticked.length < 2} aria-label={ticked.length >= 2 ? `Remove ${ticked.length} lines` : "Remove line"}
-              title={ticked.length >= 2 ? `Remove ${ticked.length} lines (Delete)` : "Remove line (Delete)"} onClick={() => remove()}><Icon name="trash" />{ticked.length >= 2 ? `Remove ${ticked.length}` : "Remove"}</button>
+              title={ticked.length >= 2 ? `Remove ${ticked.length} lines (Delete)` : "Remove line (Delete)"} onClick={() => remove()}><Icon name="trash" /><span className="ed-t">{ticked.length >= 2 ? `Remove ${ticked.length}` : "Remove"}</span></button>
           </div>
-          <div className="th" style={{ gridTemplateColumns: LINE_COLS }}>
+          <div className="th ed-line-cols">
             {/* Only the lines the search shows (DUB-18: Remove took hidden ones too). */}
             <label className="tick-cell"><TickAll label="Tick all lines" all={shown.length > 0 && shown.every(({ l }) => ticked.includes(l.id))} some={ticked.length > 0}
               onChange={(on) => setTicked(on ? shown.map(({ l }) => l.id) : [])} /></label>
-            <span className="c-num">#</span><span className="c-mid">In</span><span>Character</span><span>Text</span>
+            <span className="c-num">#</span><span className="c-mid ed-in">In</span><span>Character</span><span>Text</span>
           </div>
           <div role="listbox" aria-label="Lines" className="ed-lines">
             {shown.map(({ l, n }) => {
               const c = who(l.character);
               const fate = fates.get(l.id);
               return (
-                <div key={l.id} role="option" tabIndex={-1} aria-selected={l.id === selLine} data-line={l.id} data-ticked={ticked.includes(l.id) || undefined} className="ed-row" style={{ gridTemplateColumns: LINE_COLS }}
+                <div key={l.id} role="option" tabIndex={-1} aria-selected={l.id === selLine} data-line={l.id} data-ticked={ticked.includes(l.id) || undefined} className="ed-row ed-line-cols"
                   data-cut={fate === null ? "gone" : fate ? "short" : undefined}
                   title={fate === null ? "In a part marked to delete: removed when you save" : fate ? `Shortened to ${clock(fate[0])}–${clock(fate[1])} when you save (it crosses a deleted part)` : undefined}
                   onClick={(e) => { area.current = "lines"; if (e.ctrlKey || e.metaKey) tick(l); else if (e.shiftKey) tickTo(l); else pick(l); }}
                   onContextMenu={(e) => { e.preventDefault(); pick(l, true); setMenu({ x: e.clientX, y: e.clientY, label: "Line actions", items: [
                     moveToItem(script, withTicked(script, l, ticked), moveTo),
-                    duplicateItem(withTicked(script, l, ticked), (ls) => duplicate(ls.map((x) => x.id))),
                     // Merge with next line only with one line (or none) ticked (Jakub, 17 Dec 15:04).
                     ticked.length >= 2
                       ? { label: "Merge selected", icon: "merge" as const, onSelect: mergeTicked }
@@ -691,13 +754,14 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
         <Splitter label="Resize lines panel" axis="x" value={sizes.w} min={LIMITS.w[0]} max={LIMITS.w[1]} onChange={size("w")} />
         <div className="editor-side">
           {/* The video and its play bar, sized by the bar under them (Jakub, 21 Dec 03:40). */}
-          <div className="stage-box" style={{ height: `min(${sizes.vid}px, 100% - ${FORM_MIN + 1}px)` }}>
+          <div className="stage-box" style={{ height: `min(${sizes.vid}px, max(${STAGE_MIN}px, 100% - ${FORM_MIN + 1}px))` }}>
           <div className="stage">
             {video
               ? <video ref={player} src={video} preload="auto" aria-label={`${project.name} video`} onClick={togglePlay}
                 onContextMenu={(e) => e.preventDefault()}
                 onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onSeeked={() => setSeeks((n) => n + 1)}
-                onTimeUpdate={(e) => playhead.move(e.currentTarget.currentTime * 1000)} />
+                onLoadedMetadata={(e) => { if (reloading.current) { reloading.current = false; e.currentTarget.currentTime = playhead.ms / 1000; } }}
+                onTimeUpdate={(e) => { if (!reloading.current) playhead.move(e.currentTarget.currentTime * 1000); }} />
               : <span>{videoError || "Loading the video…"}</span>}
             <Subtitles lines={lines} picked={selLine} playhead={playhead} />
           </div>
@@ -715,7 +779,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
           <Splitter label="Resize video" axis="y" value={sizes.vid} min={LIMITS.vid[0]} max={LIMITS.vid[1]} onChange={size("vid")} />
           <div className="ed-side-body">
             {line ? (
-              <LineForm key={line.id} line={line} script={script} playhead={playhead} lengthMs={lengthMs} onChange={edit} />
+              <LineForm key={line.id} line={line} ticked={ticked} script={script} playhead={playhead} lengthMs={lengthMs} onChange={edit} />
             ) : (
               <Empty title="No line picked">Pick a line in the list or on the timeline, or press Add under Lines.</Empty>
             )}
@@ -734,7 +798,8 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
             if (at >= span[0] && at < span[1]) seek(span[1] < lengthMs - 50 ? span[1] : Math.max(0, span[0] - 1));
             setStatus(`Marked ${clock(span[0])} to ${clock(span[1])} to delete. It's deleted when you save.`); },
           keepPart: (i) => { markCuts(cutsRef.current.filter((_, j) => j !== i)); setStatus("Brought the part back"); },
-          seek, select: pick, change, tick: (l, range) => { area.current = "lines"; if (range) tickTo(l); else tick(l); }, addAt, play: playLine, split, mergeNext: mergeWithNextLine, mergeSelected: ticked.length >= 2 ? mergeTicked : undefined, remove,
+          seek, select: pick, change, tick: (l, range) => { area.current = "lines"; if (range) tickTo(l); else tick(l); }, addAt, play: playLine, split, mergeNext: mergeWithNextLine, mergeSelected: ticked.length >= 2 ? mergeTicked : undefined,
+          remove: (ls) => (ls.length >= 2 ? setAskLines(true) : removeOne(ls[0])),
           renameCharacter: (c) => { setSelChar(c.id); setRenaming(c.id); },
           pickColour,
           mergeCharacter: (from, into) => { edit(mergeCharacters(script, from.id, into.id)); setSelChar(into.id); },
@@ -745,7 +810,9 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       <StatusBar messages={error ? errors(error) : [
         message(status.startsWith("Saved") ? "ok" : "info", status),
         unsaved && message("warn", <>Not saved{saveTo && <span data-save-to>{`. ${saveTo}`}</span>}</>),
+        needsVoices && !unsaved && message("warn", "Voices out of date"),
       ]}>
+        {needsVoices && <button type="button" className="btn" disabled={unsaved || saving || recutting} title={unsaved ? "Save first" : undefined} onClick={makeVoices}>Regenerate voices</button>}
         <button type="button" className="btn" disabled={!unsaved || saving || recutting} onClick={discard}>Discard</button>
         <button type="button" className="btn pri" disabled={!unsaved || saving || recutting} title={`Save (${shortcut("S")})`} onClick={() => void save()}>Save</button>
       </StatusBar>
@@ -769,9 +836,6 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
           <span className="dialog-tags">{askingMany.map((id) => script.characters.find((c) => c.id === id)).filter((c) => !!c).map((c) => <CharTag key={c.id} name={c.name} colour={c.colour} />)}</span>
           Their lines become <RoleTag /> until you pick someone else.
         </ConfirmDialog>
-      )}
-      {recutting && (
-        <Dialog kind="working" title="Making the video without the cut parts" pane extra={<DialogProgress percent={live.percent ?? 0} label="Making the video without the cut parts" />} />
       )}
       {menu && <Menu label={menu.label} at={menu} items={menu.items} onClose={() => setMenu(null)} />}
       {asked && (
@@ -810,18 +874,23 @@ function TimeNow({ playhead }: { playhead: Playhead }) {
   return <span className="mono" data-time style={{ marginLeft: 8 }}>{usePlayhead(playhead, clock)}</span>;
 }
 
+/** No character's id: the ticked lines have different ones. */
+const DIFFERENT = "different";
+
 /** The selected line: character, text, In, Out. Times are typed (Enter or leaving the field), nudged by 0.5 s or with ↑ ↓ by 0.1 s, or set to the playhead. */
-function LineForm({ line, script, playhead, lengthMs, onChange }: {
-  line: Line; script: Script; playhead: Playhead; lengthMs: number; onChange: (s: Script, key?: string) => void;
+function LineForm({ line, ticked, script, playhead, lengthMs, onChange }: {
+  line: Line; ticked: string[]; script: Script; playhead: Playhead; lengthMs: number; onChange: (s: Script, key?: string) => void;
 }) {
-  const who = script.characters.find((c) => c.id === line.character);
+  // With several lines ticked, Character is theirs: what it shows and what it changes. Empty when they differ.
+  const theirs = ticked.length >= 2 ? script.lines.filter((l) => ticked.includes(l.id)) : [line];
+  const character = theirs.every((l) => l.character === theirs[0].character) ? theirs[0].character ?? "" : DIFFERENT;
   return (
     <section aria-label="Selected line" className="ed-form">
       <div>
         <label className="ilb" htmlFor="ln-who">Character</label>
         {/* Our own list, so the name stays plain text with its colour in a square, in the list too (Jakub, 17 Dec 03:42). */}
-        <Select id="ln-who" label="Character" className="who-pick" value={line.character ?? ""}
-          onChange={(v) => onChange(updateLine(script, line.id, { character: v || null }))}
+        <Select id="ln-who" label="Character" className="who-pick" value={character}
+          onChange={(v) => onChange(theirs.reduce((s, l) => updateLine(s, l.id, { character: v || null }), script))}
           options={[{ value: "", label: "Unassigned", swatch: "transparent" }, ...script.characters.map((c) => ({ value: c.id, label: c.name, swatch: c.colour }))]} />
       </div>
       <div>

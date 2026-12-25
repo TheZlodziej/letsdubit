@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { ExportScreen, size } from "../../client/ui/src/features/export/ExportScreen";
+import { ExportScreen } from "./fakes/exportScreen";
+import { size } from "../../client/ui/src/features/export/ExportScreen";
 import { App } from "../../client/ui/src/App";
 import { desktop, FakeExport, FakeMic, FakePicker, FakeTakes, hostingDesktop, JAKUB } from "./fakes/platform";
 import { choose, optionsOf } from "./fakes/select";
@@ -67,9 +68,11 @@ describe("Export (DUB-13)", () => {
   it("Mute takes the original voices away completely under the takes", async () => {
     const { exporter } = open();
     await screen.findByText("812 MB");
-    // Jakub, 18 Dec 03:56: no Mute box; the slider's far right mutes (DUB-37).
+    // Jakub, 18 Dec 03:56: no Mute box; the slider's end mutes (DUB-37), the left one since 25 Dec, as in Record (DUB-136).
     const slider = screen.getByLabelText("Original voices") as HTMLInputElement;
     fireEvent.change(slider, { target: { value: slider.max } });
+    expect(screen.getByText("0 dB")).toBeTruthy();
+    fireEvent.change(slider, { target: { value: "0" } });
     expect(screen.getByText("Muted")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     expect(exporter.runs[0].options).toMatchObject({ muteOriginal: true });
@@ -79,7 +82,8 @@ describe("Export (DUB-13)", () => {
     const { exporter } = open();
     await screen.findByText("812 MB");
     fireEvent.click(box("Subtitles"));
-    fireEvent.change(screen.getByLabelText("Original voices"), { target: { value: "20" } });
+    expect(screen.getByText("−15 dB")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Original voices"), { target: { value: "21" } });
     expect(screen.getByText("−20 dB")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Change the export folder" }));
     await waitFor(() => expect((screen.getByLabelText("Export folder") as HTMLInputElement).value).toBe("D:\\Dubbing"));

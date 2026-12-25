@@ -27,15 +27,19 @@ export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
   useEffect(() => {
     if (!port) return;
     let live = true;
-    port.open(device, (l) => { if (live) setLevel(l); }, (s) => { if (live) setState(s); }).then(async (s) => {
+    // The list too, each time and as one is plugged in or out: a microphone may have come or gone (DUB-123, DUB-132).
+    const list = async () => {
+      const all = await port.devices();
+      if (live) setDevices(all);
+    };
+    const heard = async (s: MicState) => {
       if (!live) return;
       setState(s);
-      if (s === "allowed") {
-        const list = await port.devices();
-        if (live) setDevices(list);
-      }
-    });
-    return () => { live = false; };
+      await list();
+    };
+    void port.open(device, (l) => { if (live) setLevel(l); }, heard).then(heard);
+    const off = port.onDevices(() => void list());
+    return () => { live = false; off(); };
   }, [port, device, asked]);
   // Closed only when it's done with: another mic takes the open one's place, so Hear myself goes on (Jakub, 22 Dec).
   useEffect(() => () => port?.close(), [port]);
@@ -46,4 +50,14 @@ export function useMic(port: MicPort | undefined, choice?: MicChoice): Mic {
   };
   const retry = () => { setState("asking"); setAsked((n) => n + 1); };
   return { state, devices, device, choose, level, port, retry };
+}
+
+/** Says whether Audio is among the sections or steps on screen, and that it isn't once they're left (DUB-105). */
+export function useAudioShown(shown: { title: string }[], onMic?: (shown: boolean) => void) {
+  const audio = shown.some((s) => s.title === "Audio");
+  useEffect(() => {
+    if (!audio) return;
+    onMic?.(true);
+    return () => onMic?.(false);
+  }, [audio, onMic]);
 }

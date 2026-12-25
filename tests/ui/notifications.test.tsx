@@ -1,5 +1,7 @@
 // DUB-81. Jakub, 22 Dec: "notifications icon (on the top app bar) so you can go to different screens and still see all
 // the notifications".
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../client/ui/src/App";
@@ -8,7 +10,7 @@ import { ago, createNotes } from "../../client/ui/src/features/notifications/not
 import { hostNotes, playerNotes } from "../../client/ui/src/features/notifications/partyNotes";
 import { projectNote } from "../../client/ui/src/features/notifications/projectNotes";
 import type { LobbyView, PlayerView, Project } from "../../client/ui/src/ports";
-import { desktop, PLAYER_IDLE } from "./fakes/platform";
+import { browser, desktop, FakeMacWindow, PLAYER_IDLE } from "./fakes/platform";
 
 afterEach(cleanup);
 const titles = (notes: { title: string }[]) => notes.map((n) => n.title);
@@ -77,8 +79,8 @@ describe("What a project says", () => {
 });
 
 describe("The bell and the pop-ups", () => {
-  beforeEach(() => { vi.useFakeTimers(); });
-  afterEach(() => { vi.useRealTimers(); });
+  beforeEach(() => { vi.useFakeTimers(); vi.spyOn(document, "hasFocus").mockReturnValue(true); });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
   const show = () => {
     const notes = createNotes();
     render(<><Bell notes={notes} /><PopUps notes={notes} /></>);
@@ -121,6 +123,56 @@ describe("The bell and the pop-ups", () => {
     expect(list()).toEqual([]);
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+// Jakub, 25 Dec: "i think the notifications should appear on top right (so they are near the notifications button)".
+describe("At the top right, under the bell (DUB-144)", () => {
+  const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
+  const value = (selector: string, prop: string) => {
+    const rule = css.split("\n").find((l) => l.startsWith(`${selector}{`)) ?? "";
+    return new RegExp(`[{;]${prop}:([^;}]*)`).exec(rule)?.[1];
+  };
+
+  it("a notification is where the bell's list opens, and nothing moves it on one screen", () => {
+    for (const prop of ["position", "top", "right"]) expect([prop, value(".pops", prop)]).toEqual([prop, value(".notes", prop)]);
+    expect(value(".pops", "bottom")).toBeUndefined();
+    expect(value(":is(.notes,.pops)[data-edge]", "right")).toBe("8px");
+    expect(css).not.toContain("body:has(.rec-lines-f) .pops");
+  });
+
+  it("under the browser's taller bar too", () => {
+    const px = (v?: string) => Number(/^(\d+)px$/.exec(v ?? "")![1]);
+    expect(px(value(".pops", "top"))).toBeGreaterThanOrEqual(px(value(".titlebar", "height")));
+    expect(px(value(".app:has(.titlebar[data-web]) :is(.notes,.pops)", "top"))).toBeGreaterThanOrEqual(px(value(".titlebar[data-web]", "height")));
+  });
+
+  it("left of the window's buttons on Windows and Linux, at the edge on a Mac and in a browser", async () => {
+    const edge = async (platform: Parameters<typeof App>[0]["platform"]) => {
+      const { unmount } = render(<App platform={platform} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Notifications" }));
+      const at = [document.querySelector(".notes")!, document.querySelector(".pops")!].map((e) => e.hasAttribute("data-edge"));
+      unmount();
+      return at;
+    };
+    expect(await edge(desktop().platform)).toEqual([false, false]);
+    expect(await edge({ ...desktop().platform, window: new FakeMacWindow() })).toEqual([true, true]);
+    expect(await edge(browser().platform)).toEqual([true, true]);
+  });
+
+  it("nothing pops up over the open list, nor for the same news once it closes", () => {
+    const notes = createNotes();
+    render(<><Bell notes={notes} /><PopUps notes={notes} /></>);
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    act(() => { notes.add({ kind: "err", title: "2 clips failed" }); });
+    expect(document.querySelector(".pop")).toBeNull();
+    expect(within(screen.getByRole("dialog", { name: "Notifications" })).getByText("2 clips failed")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Notifications, 1 new" })).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.querySelector(".pop")).toBeNull();
+    act(() => { notes.add({ kind: "ok", title: "Project ready" }); });
+    expect(document.querySelectorAll(".pop")).toHaveLength(1);
   });
 });
 

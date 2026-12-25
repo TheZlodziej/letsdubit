@@ -147,12 +147,12 @@ describe("Record (DUB-11 AC2)", () => {
     expect(screen.getByText("REC")).toBeTruthy();
   });
 
-  it("R records too; a line near the start plays from 0:00 with a shorter countdown", async () => {
+  it("R records too; a line near the start counts from 3 on the first frame", async () => {
     await ready();
     fireEvent.keyDown(document.body, { key: "r" });
     expect(video().currentTime).toBe(0);
-    tick(0.1);
-    expect(screen.getByRole("timer", { name: "Countdown" }).textContent).toBe("2");
+    // Was a shorter countdown, from 2 (changed by DUB-100, Jakub 23 Dec): full-countdown.test.tsx.
+    expect(screen.getByRole("timer", { name: "Countdown" }).textContent).toBe("3");
   });
 
   it("the original voice is quieter while recording the line", async () => {
@@ -299,7 +299,7 @@ describe("Next line (DUB-11 AC8)", () => {
     fireEvent.click(button(/^Record/));
     tick(7); tick(10); tick(13);
     await waitFor(() => expect(s.takes.saved).toHaveLength(1));
-    fireEvent.click(button(/^Finish/));
+    fireEvent.click(button(/^Finish\s*Enter$/));
     await waitFor(() => expect(s.done).toHaveBeenCalled());
     expect(s.takes.calls).toContain("keep b");
   });
@@ -412,7 +412,7 @@ describe("Layout (Jakub, 16 Dec afternoon)", () => {
     await ready();
     const stage = video().closest("main")!;
     // Later in the same row means to the right of the video.
-    expect(stage.parentElement).toBe(list().parentElement);
+    expect(stage.parentElement).toBe(list().closest(".rec-lines")!.parentElement);
     expect(stage.compareDocumentPosition(list()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

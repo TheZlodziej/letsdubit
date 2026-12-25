@@ -59,7 +59,9 @@ describe("A player's downloads say which tab has them (DUB-66)", () => {
   it("a browser downloads them with no dialog: its own downloads list says so", async () => {
     result({ browser: true });
     fireEvent.click(await zip());
-    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Saved to Space Pirates 2026-12-17.zip"));
+    // It may have been cancelled there, so the page doesn't say it was saved (DUB-120).
+    await waitFor(() => expect((screen.getByRole("button", { name: /^Download .*\.zip$/ }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByText(/Saved to/)).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

@@ -4,6 +4,7 @@ use crate::id::Id;
 use crate::clip::{check_parts, move_lines, playback_ms, Clip, ClipError, Span};
 use crate::ports::{Clock, Media, ProjectStore, Random, VideoSource};
 use crate::profile::new_install_id;
+use crate::speech::Hints;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -42,6 +43,8 @@ pub struct Project {
     pub origin: Option<String>,
     /// The characters left out of the dubbed video, by id (DUB-56).
     pub muted: Vec<Id>,
+    /// How to find its lines, as picked in New project or Regenerate: Try again does the same (DUB-124), Regenerate starts with it.
+    pub find: Option<Hints>,
 }
 
 /// A video link (as `youtube::parse_link` gives it) and the part kept.
@@ -158,7 +161,7 @@ pub fn start_import(
         edited_ms: clock.now_ms(),
         state: ProjectState::Copying,
         link: None,
-        clip: None, origin: None, muted: vec![],
+        clip: None, origin: None, muted: vec![], find: None,
     };
     store.save(&p).map_err(ImportError::Io)?;
     Ok(p)
@@ -191,7 +194,7 @@ pub fn start_link_import(
         edited_ms: clock.now_ms(),
         state: ProjectState::Downloading,
         link: Some(link),
-        clip: None, origin: None, muted: vec![],
+        clip: None, origin: None, muted: vec![], find: None,
     };
     store.save(&p).map_err(ImportError::Io)?;
     Ok(p)
@@ -316,6 +319,8 @@ pub fn remove_project(store: &impl ProjectStore, id: &str) -> io::Result<()> {
     store.remove(id)
 }
 
+/// The sound's loudness, kept in the project.
+pub const WAVEFORM_FILE: &str = "waveform.bin";
 /// Loudness bytes per second of video in `waveform.bin`.
 pub const WAVEFORM_PER_SECOND: u32 = 50;
 
@@ -347,7 +352,7 @@ pub fn preview_video(media: &impl Media, video: &Path, out: &Path) -> Option<(u6
 
 /// The sound's loudness, made once: `WAVEFORM_PER_SECOND` bytes per second.
 pub fn project_waveform(store: &impl ProjectStore, media: &impl Media, id: &str) -> io::Result<PathBuf> {
-    cached(store, id, "waveform.bin", |v, out| media.waveform(v, WAVEFORM_PER_SECOND, out))
+    cached(store, id, WAVEFORM_FILE, |v, out| media.waveform(v, WAVEFORM_PER_SECOND, out))
 }
 
 #[derive(Debug)]
@@ -378,8 +383,13 @@ pub fn recut(
     let tmp = proxy.with_extension("new.mp4");
     media.make_proxy(&p.video, &tmp, &new, progress).map_err(RecutError::Io)?;
     let script = store.load_script(id).map_err(RecutError::Io)?;
+    // Voices that can't be kept are made again from the video: no reason to fail the cut.
+    let kept = crate::kept::keep(store, media, id, &tmp, &old, &new);
     store.swap_proxy(id, &tmp).map_err(RecutError::Io)?;
     store.save_script(id, &move_lines(&script, &old, &new)).map_err(RecutError::Io)?;
+    if let Ok(kept) = kept {
+        let _ = kept.put_back(store, id);
+    }
     p.clip = (new != whole).then(|| Clip { source_ms, parts: new.clone() });
     p.length_ms = Some(playback_ms(&new));
     p.edited_ms = clock.now_ms();

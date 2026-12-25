@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { NameError } from "../../ports";
 import { checkName, nameMessage, partyMessage } from "../profile/rules";
 
-/** Name in the lobby (DUB-36): a new name goes to everyone once you leave the field or press Enter.
+/** Name in the lobby (DUB-36): a new name goes to everyone once you leave the field or the lobby, or press Enter.
  * Why a name is refused goes to the status bar, in the Join card's words (Jakub, 19 Dec 22:08). */
 export function NameField({ name, onRename, error, onError }:
   { name: string; onRename?: (name: string) => void; error?: NameError | null; onError: (text: string) => void }) {
@@ -17,6 +17,10 @@ export function NameField({ name, onRename, error, onError }:
     setTried(n);
     onRename(n);
   };
+  // The recording can start while a name is being typed: the field goes without a blur, so the name is sent then (DUB-131).
+  const leave = useRef(() => {});
+  leave.current = () => { if (typed.trim() !== tried) commit(); };
+  useEffect(() => () => leave.current(), []);
   const refused = tried !== null && tried === typed.trim() ? error : null;
   const msg = typed && bad ? nameMessage[bad]
     : refused === "name_taken" ? partyMessage.taken(tried!)

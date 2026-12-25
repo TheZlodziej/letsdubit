@@ -71,13 +71,5 @@ describe("Back (DUB-25)", () => {
     await h1("Settings");
   });
 
-  it("in a browser: Back from the lobby goes to Join a party", async () => {
-    const b = browser("KXR-428", "Ola");
-    render(<App platform={b.platform} />);
-    await screen.findByLabelText("Lobby code");
-    act(() => b.player.emit({ status: "joined", code: "KXR-428", name: "Ola", me: 2, hostName: "Jakub", people: [] }));
-    await screen.findByRole("complementary", { name: "Party" });
-    act(() => history.back());
-    await screen.findByLabelText("Lobby code");
-  });
+  // In a browser, Back from the lobby stays in it since DUB-129: joining-a-party.test.tsx.
 });

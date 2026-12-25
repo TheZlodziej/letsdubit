@@ -26,8 +26,8 @@ async function openEditor() {
   fireEvent.click(within(name.closest(".tr") as HTMLElement).getByRole("button", { name: "Edit Pilot" }));
   await screen.findByLabelText("Pilot video");
   await waitFor(() => expect(within(screen.getByRole("listbox", { name: "Lines" })).queryAllByRole("option")).toHaveLength(2));
-  // The editor listens for the voices once it knows the models are here.
-  await waitFor(() => expect(d.projects.madeVoices).toEqual(["p"]));
+  // The editor has asked whether the voices are out of date.
+  await waitFor(() => expect(d.projects.voicesAsked).toBeGreaterThan(0));
   return d;
 }
 const video = () => screen.getByLabelText("Pilot video") as HTMLVideoElement;
@@ -65,6 +65,46 @@ describe("Follow playhead", () => {
     const sc = play(500);
     act(() => { video().currentTime = 40; fireEvent.timeUpdate(video()); });
     expect(sc.scrollLeft).toBeGreaterThan(0);
+  });
+
+  // DUB-109 (Jakub, 24 Dec): "should focus the playhead immediately without needing the video to play".
+  describe("ticked with the video paused", () => {
+    const box = () => screen.getByRole("checkbox", { name: "Follow playhead" });
+    /** Paused at 30 s, with the timeline scrolled to `left` by hand. */
+    const pausedAt30 = (left: number) => {
+      const sc = play(500);
+      act(() => { fireEvent.pause(video()); });
+      act(() => { video().currentTime = 30; fireEvent.timeUpdate(video()); });
+      sc.scrollLeft = left;
+      fireEvent.scroll(sc);
+      return sc;
+    };
+
+    it("goes to the playhead at once", async () => {
+      await openEditor();
+      const sc = pausedAt30(0);
+      fireEvent.click(box());
+      // 30 s is 1200 px in, at 40 px a second; the 400 px that show start with the 180 px names.
+      expect(sc.scrollLeft).toBeGreaterThan(1_000);
+      expect(sc.scrollLeft).toBeLessThan(1_200);
+    });
+
+    it("stays put when the playhead is already in view", async () => {
+      await openEditor();
+      const sc = pausedAt30(1_100);
+      fireEvent.click(box());
+      expect(sc.scrollLeft).toBe(1_100);
+    });
+
+    it("unticking it doesn't scroll", async () => {
+      await openEditor();
+      const sc = pausedAt30(0);
+      fireEvent.click(box());
+      sc.scrollLeft = 0;
+      fireEvent.scroll(sc);
+      fireEvent.click(box());
+      expect(sc.scrollLeft).toBe(0);
+    });
   });
 });
 
@@ -119,7 +159,7 @@ describe("A bar between the video and the line details", () => {
     expect(bar.nextElementSibling!.className).toBe("ed-side-body");
     // jsdom reorders min()'s terms, so look for each.
     expect(box.style.height).toMatch(/^min\(.*300px.*\)$/);
-    expect(box.style.height).toContain("191px");
+    expect(box.style.height).toContain("243px");
     fireEvent.keyDown(bar, { key: "ArrowDown" });
     expect(box.style.height).toContain("316px");
     expect(JSON.parse(localStorage.getItem("letsdubit.editor.sizes")!).vid).toBe(316);
@@ -150,7 +190,8 @@ describe("Making the voices covers only the editor and shows in Projects", () =>
   it("covers the editor pane, leaves the sidebar alone, and the Projects row shows it until done", async () => {
     const d = await openEditor();
     act(() => d.projects.voicesAt("p", 30, "split"));
-    const box = screen.getByRole("alertdialog", { name: "Making the voices" });
+    // It shows once the editor knows the models are here.
+    const box = await screen.findByRole("alertdialog", { name: "Making the voices" });
     expect(box.parentElement!.className).toBe("ed-busy");
     expect(box.closest("main.editor")).not.toBeNull();
     // A key in the sidebar goes through.

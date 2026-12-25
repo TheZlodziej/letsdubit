@@ -86,7 +86,7 @@ impl Random for Same {
 }
 
 fn project(id: &str, state: ProjectState) -> Project {
-    Project { id: id.into(), name: "Space Pirates".into(), source: "C:/videos/pirates.mkv".into(), video: Path::new(id).join("original.mkv"), length_ms: Some(60_000), edited_ms: 5, state, link: None, clip: None, origin: None, muted: vec![] }
+    Project { id: id.into(), name: "Space Pirates".into(), source: "C:/videos/pirates.mkv".into(), video: Path::new(id).join("original.mkv"), length_ms: Some(60_000), edited_ms: 5, state, link: None, clip: None, origin: None, muted: vec![], find: None }
 }
 
 #[test]
@@ -101,6 +101,8 @@ fn a_project_file_holds_the_folder_without_what_is_made_again_or_half_written() 
         assert!(packed(name), "{name}");
     }
     assert!(!packed("voices.part.wav"));
+    // DUB-110: older versions left these in projects; nothing uses them.
+    assert!(!packed("without-3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c.wav"));
 }
 
 #[test]

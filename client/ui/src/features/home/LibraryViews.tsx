@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Empty } from "../../components/Empty";
+import { bothClicks } from "../../components/doubleClick";
 import { SearchField } from "../../components/Field";
 import { Glow } from "../../components/Glow";
 import { Icon } from "../../components/Icon";
@@ -52,18 +53,20 @@ export function VideosView({ videos, watch, onWatched }: {
       setProblem(String(e));
     }
   };
+  // Read again for a video to play: one exported since isn't in the list yet (DUB-127).
   useEffect(() => {
     let live = true;
     if (!videos) { setRows([]); return; }
-    videos.list().then((v) => live && setRows(v), () => live && setRows([]));
+    videos.list().then((v) => {
+      if (!live) return;
+      setRows(v);
+      if (!watch) return;
+      setWatching(v.find((x) => x.folder === watch && x.video) ?? null);
+      onWatched?.();
+    }, () => { if (live) { setRows((r) => r ?? []); onWatched?.(); } });
     return () => { live = false; };
-  }, [videos]);
-  useEffect(() => {
-    if (!watch || !rows) return;
-    setWatching(rows.find((v) => v.folder === watch && v.video) ?? null);
-    onWatched?.();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [watch, rows]);
+  }, [videos, watch]);
   return (
     <>
       <Glow />
@@ -79,7 +82,7 @@ export function VideosView({ videos, watch, onWatched }: {
             <div key={`${v.folder}-${v.dubbedMs}`} role="row" className="tr" style={{ gridTemplateColumns: COLS, columnGap: 16 }} data-open={!!v.video || undefined}
               onContextMenu={(e) => { e.preventDefault(); setMenu({ v, x: e.clientX, y: e.clientY }); }}
               // A double-click anywhere but the buttons plays it, as in Projects (Jakub, 22 Dec 19:43).
-              onDoubleClick={(e) => { if (v.video && !(e.target as HTMLElement).closest("button")) setWatching(v); }}>
+              onDoubleClick={(e) => { if (v.video && bothClicks(e) && !(e.target as HTMLElement).closest("button")) setWatching(v); }}>
               <span role="cell" className="cell-name">
                 <Picture url={v.pictureUrl ?? null} />
                 <span className="b cut" data-name title={v.project}>{v.project}</span>

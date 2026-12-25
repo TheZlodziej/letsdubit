@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../client/ui/src/App";
 import { SessionScreen } from "../../client/ui/src/features/session/SessionScreen";
 import { RecordScreen } from "../../client/ui/src/features/record/RecordScreen";
-import { ExportScreen } from "../../client/ui/src/features/export/ExportScreen";
+import { ExportScreen } from "./fakes/exportScreen";
 import { CastTakes } from "../../client/ui/src/components/CastTakes";
 import { webAppLink } from "../../client/ui/src/features/local-server/address";
 import { joinCodeFrom, pageServer } from "../../client/ui/src/adapters/browser";
@@ -96,7 +96,7 @@ describe("5. End recording before everyone finishes", () => {
   });
 });
 
-describe("6 and 7. Record: Finish, and no Finish early in a party", () => {
+describe("6 and 7. Record: Finish, and no Finish early for a player in a party", () => {
   const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Date.now(), state: "ready", percent: null };
   const SCRIPT: Script = {
     characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }],
@@ -119,15 +119,17 @@ describe("6 and 7. Record: Finish, and no Finish early in a party", () => {
     return { done, takes, r };
   }
 
+  // A line left for later comes back first since DUB-123 (recording-microphone.test.tsx).
   it("Next line is Finish once no other line needs a take, and it keeps the take and goes back", async () => {
-    const { done, takes } = await open((t) => { t.seed("p", "a", "recorded", 1_200); t.seed("p", "b", "kept", 10_000); t.seed("p", "c", "later"); });
+    const { done, takes } = await open((t) => { t.seed("p", "a", "recorded", 1_200); t.seed("p", "b", "kept", 10_000); t.seed("p", "c", "recorded", 20_000); });
     expect(screen.queryByRole("button", { name: /^Next line/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Finish\s*Enter$/ }));
     await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
     expect((await takes.list("p")).find((t) => t.line === "a")?.state).toBe("kept");
   });
 
-  it("a party's Record has no Finish early", async () => {
+  // The host has it since DUB-134 (finish-early.test.tsx).
+  it("a player's Record has no Finish early", async () => {
     await open((t) => t.seed("p", "a", "kept", 1_200), true);
     expect(screen.queryByRole("button", { name: /^Finish early/ })).toBeNull();
   });
@@ -162,23 +164,29 @@ describe("9 and 10. Export settings", () => {
     expect(files.style.minHeight).toBe("");
     const css = readFileSync(resolve(__dirname, "../../client/ui/src/components/app.css"), "utf8");
     // The panel scrolls only when even the minimums below don't fit (a very short window): Files and Cast take the room.
-    expect(css).toMatch(/\.export-side>\.part-files\{flex:1 1 0;min-height:104px\}/);
+    expect(css).toMatch(/\.export-side>\.part-files\{flex:1 1 0;min-height:136px\}/);
     expect(css).toMatch(/\.export-side>\*\{flex:none\}/);
     // Jakub, 21 Dec 00:56: "They should have minimum height also cast can also have scrollbar".
     expect(css).toMatch(/\.cast\{[^}]*max-height:150px;overflow-y:auto/);
+    // Jakub, 24 Dec: "cannot see files when exporintg (cannot scroll there neither)": Cast gives way to Files, and in a
+    // window too short for both the panel scrolls (DUB-120).
+    expect(css).toMatch(/\.export-side>\.part-cast\{flex:0 1 auto;min-height:82px\}/);
+    expect(css).toMatch(/\.cast\{[^}]*min-height:0/);
+    expect(css).toMatch(/\.panes>\.export-side\{overflow-y:auto\}/);
     expect(css).toMatch(/\.part-files>pre\{flex:1;min-height:0;[^}]*overflow:auto/);
   });
 
-  it("one slider: 0 to 40 dB, then Muted at the far right; no Mute box; 0 dB has no minus", async () => {
+  // Turned around by Jakub, 25 Dec, as Record's (DUB-136).
+  it("one slider: 0 dB at the far right, down to -40, then Muted at the far left; no Mute box; 0 dB has no minus", async () => {
     const exporter = new FakeExport();
     render(<ExportScreen project="a" exporter={exporter} />);
     const slider = (await screen.findByLabelText("Original voices")) as HTMLInputElement;
     expect(screen.queryByRole("checkbox", { name: "Mute the original voices" })).toBeNull();
-    fireEvent.change(slider, { target: { value: "0" } });
-    expect(screen.getByText("0 dB")).toBeTruthy();
-    fireEvent.change(slider, { target: { value: "40" } });
-    expect(screen.getByText("−40 dB")).toBeTruthy();
     fireEvent.change(slider, { target: { value: slider.max } });
+    expect(screen.getByText("0 dB")).toBeTruthy();
+    fireEvent.change(slider, { target: { value: "1" } });
+    expect(screen.getByText("−40 dB")).toBeTruthy();
+    fireEvent.change(slider, { target: { value: "0" } });
     expect(screen.getByText("Muted")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await waitFor(() => expect(exporter.runs[0]?.options).toMatchObject({ muteOriginal: true }));

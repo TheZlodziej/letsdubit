@@ -2,9 +2,12 @@
 //! runtime, through the real relay over WebSockets.
 
 use letsdubit_codec_json::JsonCodec;
+use letsdubit_core::game::{Character, LineInfo, Part};
 use letsdubit_core::host::{HostSession, LobbyView, Status};
 use letsdubit_core::player::{EndReason, JoinError, PlayerSession, PlayerStatus, PlayerView};
-use letsdubit_protocol::Device;
+use letsdubit_core::id::Id;
+use letsdubit_core::ports::{FrameReceiver, FrameSender, RelayConnector};
+use letsdubit_protocol::{ClientFrame, Device, RelayFrame};
 use letsdubit_relay::adapters::{random::OsRandom, ws::WsListener};
 use letsdubit_relay::rooms::{Hub, HOST_AWAY_LIMIT};
 use letsdubit_relay_ws::WsConnector;
@@ -97,4 +100,181 @@ async fn a_player_who_leaves_frees_the_name() {
     until(&mut hv, |v| v.players.is_empty()).await;
     let (_again, mut av) = player(&url, &code, "Ola");
     until(&mut av, |v| v.status == PlayerStatus::Joined).await;
+}
+
+// DUB-121, finding 118: "If the host's network hangs while sending, Close lobby and giving characters do nothing."
+
+/// A relay that opens a lobby, then takes nothing more: every send after the first hangs.
+struct Hung;
+struct HungSender(tokio::sync::mpsc::UnboundedSender<RelayFrame>);
+struct HungReceiver(tokio::sync::mpsc::UnboundedReceiver<RelayFrame>);
+
+impl RelayConnector for Hung {
+    type Sender = HungSender;
+    type Receiver = HungReceiver;
+    async fn connect(&self, _url: &str) -> std::io::Result<(HungSender, HungReceiver)> {
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        Ok((HungSender(tx), HungReceiver(rx)))
+    }
+}
+
+impl FrameSender for HungSender {
+    async fn send(&mut self, frame: ClientFrame) -> std::io::Result<()> {
+        if !matches!(frame, ClientFrame::CreateLobby { .. }) {
+            return std::future::pending().await;
+        }
+        let _ = self.0.send(RelayFrame::LobbyCreated { code: "KXR428".into(), host_token: "t".into() });
+        let _ = self.0.send(RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: false });
+        Ok(())
+    }
+    async fn close(&mut self) {
+        std::future::pending().await
+    }
+}
+
+impl FrameReceiver for HungReceiver {
+    async fn recv(&mut self) -> Option<RelayFrame> {
+        self.0.recv().await
+    }
+}
+
+/// A host with Ola in the lobby, on a network that hangs.
+async fn hung_host() -> (Handle<HostSession<JsonCodec>>, watch::Receiver<LobbyView>) {
+    let mut s = HostSession::new("dp-test".into(), "ws://r".into(), "Jakub".into(), JsonCodec);
+    s.set_cast(vec![Character { id: vela(), name: "Vela".into(), colour: "#A98BFF".into(), lines: 1 }]);
+    let (view_tx, mut view_rx) = watch::channel(s.view());
+    let (h, cmds) = channel();
+    tokio::spawn(run(Hung, s, cmds, move |s: &HostSession<JsonCodec>| {
+        let _ = view_tx.send(s.view());
+    }));
+    h.act(|s| s.host());
+    until(&mut view_rx, |v| v.players.len() == 1).await;
+    (h, view_rx)
+}
+
+fn vela() -> Id {
+    Id::parse("00010203-0405-4607-8809-0a0b0c0d0e0f").unwrap()
+}
+
+#[tokio::test]
+async fn characters_can_be_given_while_the_network_hangs() {
+    let (h, mut v) = hung_host().await;
+    h.act(|s| s.assign(&vela(), Part::Player("Ola".into())));
+    until(&mut v, |v| v.cast[0].part == Part::Player("Ola".into())).await;
+}
+
+#[tokio::test]
+async fn the_lobby_closes_while_the_network_hangs() {
+    let (h, mut v) = hung_host().await;
+    let asked = tokio::time::Instant::now();
+    let leave = tokio::spawn(async move { h.leave(Duration::from_secs(4)).await; h });
+    until(&mut v, |v| v.status == Status::Idle).await;
+    assert!(asked.elapsed() < Duration::from_secs(1), "the screen doesn't wait for the relay");
+    let h = leave.await.unwrap();
+    assert!(asked.elapsed() < Duration::from_secs(4), "and it stops trying to tell it");
+    h.act(|s| s.host());
+    until(&mut v, |v| v.status == Status::Open).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_frame_that_cant_be_sent_is_a_lost_connection() {
+    let (_h, mut v) = hung_host().await;
+    let got = tokio::time::timeout(Duration::from_secs(40), v.wait_for(|v| v.status == Status::Reconnecting)).await;
+    assert!(got.is_ok());
+}
+
+/// Commands also work while a connection is being made, which can take 10 seconds.
+#[tokio::test]
+async fn a_party_can_be_left_while_it_connects() {
+    struct Never;
+    impl RelayConnector for Never {
+        type Sender = HungSender;
+        type Receiver = HungReceiver;
+        async fn connect(&self, _url: &str) -> std::io::Result<(HungSender, HungReceiver)> {
+            std::future::pending().await
+        }
+    }
+    let s = HostSession::new("dp-test".into(), "ws://r".into(), "Jakub".into(), JsonCodec);
+    let (view_tx, mut v) = watch::channel(s.view());
+    let (h, cmds) = channel();
+    tokio::spawn(run(Never, s, cmds, move |s: &HostSession<JsonCodec>| {
+        let _ = view_tx.send(s.view());
+    }));
+    h.act(|s| s.host());
+    until(&mut v, |v| v.status == Status::Connecting).await;
+    h.leave(Duration::from_secs(4)).await;
+    assert_eq!(v.borrow().status, Status::Idle);
+}
+
+/// Leave goes before the pieces that still wait.
+#[tokio::test]
+async fn closing_the_lobby_doesnt_wait_for_a_big_file() {
+    let url = relay().await;
+    let (h, mut hv) = host(&url);
+    let code = until(&mut hv, |v| v.status == Status::Open).await.code.unwrap();
+    let (_ola, mut ov) = player(&url, &code, "Ola");
+    until(&mut hv, |v| v.players.len() == 1).await;
+    h.act(|s| s.share_result(vec![1u8; 30 << 20], "x.zip".into(), String::new(), "WEBVTT\n".into()));
+    h.leave(Duration::from_secs(4)).await;
+    until(&mut ov, |v| v.status == PlayerStatus::Ended(EndReason::LobbyClosed)).await;
+}
+
+/// Findings 116 and 117 over real connections: the host's network goes away and comes back while Ola keeps takes and
+/// the host exports.
+#[tokio::test]
+async fn takes_and_the_result_arrive_after_the_hosts_network_was_gone() {
+    let url = relay().await;
+    // The host's way to the relay, which can be cut.
+    let (cut, cuts) = watch::channel(false);
+    let way = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let hosts_url = format!("ws://{}", way.local_addr().unwrap());
+    let to = url.trim_start_matches("ws://").to_string();
+    tokio::spawn(async move {
+        while let Ok((mut near, _)) = way.accept().await {
+            let (to, mut cuts) = (to.clone(), cuts.clone());
+            tokio::spawn(async move {
+                if *cuts.borrow() {
+                    return;
+                }
+                let mut far = tokio::net::TcpStream::connect(to).await.unwrap();
+                tokio::select! {
+                    _ = tokio::io::copy_bidirectional(&mut near, &mut far) => {}
+                    _ = cuts.wait_for(|cut| *cut) => {}
+                }
+            });
+        }
+    });
+    let (h, mut hv) = host(&hosts_url);
+    let code = until(&mut hv, |v| v.status == Status::Open).await.code.unwrap();
+    let (ola, mut ov) = player(&url, &code, "Ola");
+    until(&mut hv, |v| v.players.len() == 1).await;
+    let line = |n: u8| Id::parse(&format!("3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b0{n}")).unwrap();
+    h.act(move |s| {
+        s.set_takes(Box::new(Keeps));
+        s.set_lines((1..=3).map(|n| LineInfo { id: line(n), character: vela(), start_ms: 0, end_ms: 1000, text: String::new() }).collect());
+        s.set_cast(vec![Character { id: vela(), name: "Vela".into(), colour: "#A98BFF".into(), lines: 3 }]);
+        s.assign(&vela(), Part::Player("Ola".into()));
+        s.start_recording()
+    });
+    until(&mut ov, |v| v.recording).await;
+    ola.act(move |s| s.send_take(line(1), 0, vec![1; 1000], 1, true));
+    until(&mut hv, |v| v.cast[0].kept == 1).await;
+
+    cut.send(true).unwrap();
+    until(&mut hv, |v| v.status == Status::Reconnecting).await;
+    until(&mut ov, |v| v.host_away).await;
+    for n in 2..=3 {
+        ola.act(move |s| s.send_take(line(n), 0, vec![n; 300 << 10], 1, true));
+    }
+    h.act(|s| s.share_result(vec![5u8; 300 << 10], "x.zip".into(), String::new(), "WEBVTT\n".into()));
+    cut.send(false).unwrap();
+    until(&mut hv, |v| v.cast[0].kept == 3).await;
+    until(&mut ov, |v| v.result == Some((2, 2))).await;
+}
+
+struct Keeps;
+impl letsdubit_core::ports::TakeSink for Keeps {
+    fn take(&self, _: &Id, _: u64, _: &[u8], _: bool) -> std::io::Result<()> {
+        Ok(())
+    }
 }

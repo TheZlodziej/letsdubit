@@ -21,6 +21,7 @@ struct ClipLine<'a> {
     end_ms: u64,
     text: &'a str,
     lead_ms: u64,
+    voice: &'a [u8],
 }
 
 impl ClipFolder {
@@ -30,10 +31,10 @@ impl ClipFolder {
 }
 
 impl ClipStore for ClipFolder {
-    fn save(&self, line: &LineInfo, character: &str, lead_ms: u64, bytes: &[u8]) -> io::Result<()> {
+    fn save(&self, line: &LineInfo, character: &str, lead_ms: u64, voice: &[u8], bytes: &[u8]) -> io::Result<()> {
         std::fs::create_dir_all(&self.dir)?;
         std::fs::write(self.dir.join(format!("{}.mp4", line.id)), bytes)?;
-        let about = ClipLine { id: line.id.to_string(), character: character.to_string(), start_ms: line.start_ms, end_ms: line.end_ms, text: &line.text, lead_ms };
+        let about = ClipLine { id: line.id.to_string(), character: character.to_string(), start_ms: line.start_ms, end_ms: line.end_ms, text: &line.text, lead_ms, voice };
         std::fs::write(self.dir.join(format!("{}.json", line.id)), serde_json::to_vec(&about).map_err(io::Error::other)?)
     }
 
@@ -44,6 +45,28 @@ impl ClipStore for ClipFolder {
                 Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
                 _ => {}
             }
+        }
+        Ok(())
+    }
+}
+
+/// The folder in a project where the host keeps the clips it made for players.
+pub(crate) const MADE_DIR: &str = "clips";
+
+impl crate::ProjectFolder {
+    /// Where the clip of a line is kept once it's made. Its times are in the name, so a line moved in time gets a new
+    /// clip (DUB-122).
+    pub fn clip_path(&self, project: &str, line: &LineInfo) -> PathBuf {
+        self.folder_of(project).join(MADE_DIR).join(format!("{}-{}-{}.mp4", line.id, line.start_ms, line.end_ms))
+    }
+
+    /// Makes room for a new clip of the line: the ones made for its earlier times go.
+    pub fn drop_line_clips(&self, project: &str, line: &LineInfo) -> io::Result<()> {
+        let dir = self.folder_of(project).join(MADE_DIR);
+        std::fs::create_dir_all(&dir)?;
+        let id = line.id.to_string();
+        for e in std::fs::read_dir(&dir)?.flatten().filter(|e| e.file_name().to_string_lossy().starts_with(&id)) {
+            let _ = std::fs::remove_file(e.path());
         }
         Ok(())
     }
@@ -134,15 +157,34 @@ mod tests {
         LineInfo { id: Id::parse(LINE).unwrap(), character: Id::parse(CHARACTER).unwrap(), start_ms: 2000, end_ms: 3000, text: "Hi".into() }
     }
 
+    /// DUB-122: after a line's times changed, players got the clip made for the old ones.
+    #[test]
+    fn a_line_with_new_times_has_a_new_clip_and_the_old_one_goes() {
+        let root = std::env::temp_dir().join(format!("letsdubit-made-clips-{}", std::process::id()));
+        let store = crate::ProjectFolder::new(&root);
+        let dir = store.folder_of("p").join("clips");
+        store.drop_line_clips("p", &line()).unwrap();
+        // One from before the times were in the name, and one for the old times.
+        std::fs::write(dir.join(format!("{LINE}.mp4")), b"oldest").unwrap();
+        std::fs::write(store.clip_path("p", &line()), b"old").unwrap();
+        std::fs::write(dir.join("other.mp4"), b"other").unwrap();
+        let moved = LineInfo { start_ms: 1500, ..line() };
+        assert_ne!(store.clip_path("p", &moved), store.clip_path("p", &line()));
+        assert_eq!(store.clip_path("p", &LineInfo { text: "Hello".into(), ..line() }), store.clip_path("p", &line()), "the same picture and sound");
+        store.drop_line_clips("p", &moved).unwrap();
+        assert_eq!(std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect::<Vec<_>>(), ["other.mp4"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn a_clip_and_its_line_are_kept_under_the_line_id() {
         // Its character by name, as the player's roles name it (DUB-54).
         let dir = std::env::temp_dir().join(format!("letsdubit-clips-{}", std::process::id()));
         let f = ClipFolder::new(&dir);
-        f.save(&line(), "Vela", 1500, b"mp4").unwrap();
+        f.save(&line(), "Vela", 1500, &[0, 180], b"mp4").unwrap();
         assert_eq!(std::fs::read(dir.join(format!("{LINE}.mp4"))).unwrap(), b"mp4");
         let about = std::fs::read_to_string(dir.join(format!("{LINE}.json"))).unwrap();
-        assert_eq!(about, format!(r#"{{"id":"{LINE}","character":"Vela","startMs":2000,"endMs":3000,"text":"Hi","leadMs":1500}}"#));
+        assert_eq!(about, format!(r#"{{"id":"{LINE}","character":"Vela","startMs":2000,"endMs":3000,"text":"Hi","leadMs":1500,"voice":[0,180]}}"#));
         // The character went to someone else (DUB-38).
         f.remove(&line().id).unwrap();
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);

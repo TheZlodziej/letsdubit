@@ -94,12 +94,19 @@ pub struct LobbyJson {
     rename_error: Option<&'static str>,
     /// Players can save the project (DUB-55).
     project_offered: bool,
+    /// Who played whom in the game, for Result (DUB-127).
+    played: Vec<RoleJson>,
 }
 
 impl LobbyJson {
     /// The party is up, or coming up (again).
     pub fn is_running(&self) -> bool {
         matches!(self.status, "connecting" | "open" | "reconnecting")
+    }
+
+    /// The party's game is being recorded.
+    pub fn is_recording(&self) -> bool {
+        self.is_running() && self.recording
     }
 }
 
@@ -136,6 +143,7 @@ impl From<&LobbyView> for LobbyJson {
             name: v.name.clone(),
             rename_error: name_error(v.rename_error),
             project_offered: v.project_offered,
+            played: v.played.iter().map(|(_, r)| r.into()).collect(),
         }
     }
 }
@@ -163,10 +171,19 @@ pub struct PlayerJson {
     host_name: Option<String>,
     people: Vec<PersonJson>,
     roles: Vec<RoleJson>,
+    /// Who played whom in the game that ended, for Result (DUB-127).
+    played: Vec<RoleJson>,
     clips: Vec<HaveJson>,
+    /// Lines the host has a kept take of (DUB-123).
+    kept: Vec<String>,
+    /// Which game this is, and the lines with a take the host doesn't have yet (DUB-123).
+    game: Option<u32>,
+    unsent: Vec<String>,
     recording: bool,
     /// The host cancelled the last game (DUB-62).
     cancelled: bool,
+    /// The host is in the lobby (DUB-138).
+    host_in_lobby: bool,
     /// The dubbed video on its way (DUB-14).
     result: Option<GotJson>,
     /// Saved already (DUB-89).
@@ -198,6 +215,7 @@ impl From<&PlayerView> for PlayerJson {
                     JoinError::NameInvalid => "name_invalid",
                     JoinError::NoSuchLobby => "no_such_lobby",
                     JoinError::LobbyFull => "lobby_full",
+                    JoinError::Removed => "removed",
                     JoinError::Outdated => "outdated",
                 }),
                 None,
@@ -222,9 +240,14 @@ impl From<&PlayerView> for PlayerJson {
             host_name: v.host_name.clone(),
             people: v.people.iter().map(Into::into).collect(),
             roles: v.roles.iter().map(Into::into).collect(),
+            played: v.played.iter().map(Into::into).collect(),
             clips: v.clips.iter().map(|(character, count)| HaveJson { character: character.clone(), count: *count }).collect(),
+            kept: v.kept.iter().map(|l| l.to_string()).collect(),
+            game: v.game,
+            unsent: v.unsent.iter().map(|l| l.to_string()).collect(),
             recording: v.recording,
             cancelled: v.cancelled,
+            host_in_lobby: v.host_in_lobby,
             result: v.result.map(|(got, of)| GotJson { got, of }),
             downloaded: v.downloaded,
             project: v.project.clone(),

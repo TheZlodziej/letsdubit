@@ -1,52 +1,39 @@
-import { useEffect, useState } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Dialog, DialogProgress } from "./Dialog";
 import { stepName } from "../features/speech/steps";
-import type { ProjectsPort, VoicesStep } from "../ports";
+import type { Voicing } from "./useVoicing";
 
 /**
- * Covers the screen while the project's voices are made (Jakub, 20 Dec 22:36: "whole screen grayed out ... with %
- * progress and description of whats happening"). The percent is beside the
- * bar, as in every progress dialog (Jakub, 21 Dec 01:05): when a project is opened without them, and when they are made
- * again after a Save or a cut (DUB-57). Nothing under it takes clicks or keys (Jakub, 20 Dec 17:49). Shows nothing when there's nothing to do.
+ * Covers the lines editor while the project's voices are made (Jakub, 20 Dec 22:36: "whole screen grayed out ... with %
+ * progress and description of whats happening"). The percent is beside the bar, as in every progress dialog (Jakub, 21 Dec
+ * 01:05). Nothing under it takes clicks or keys (Jakub, 20 Dec 17:49). It covers only its nearest positioned parent: the
+ * sidebar and title bar still work and keys typed there aren't taken, while the work goes on in the background (DUB-63).
+ * One dialog at a time (DUB-104): nothing of its own while `asking`, and `children` only when no voices are being made.
  */
-export function MakingVoices({ projects, id, pane = false }: {
-  projects: Pick<ProjectsPort, "makeVoices" | "onVoicesProgress" | "onOriginals"> | undefined; id: string | null | undefined;
-  /** Covers only the screen it's in (its nearest positioned parent), not the whole app: the sidebar and title bar still
-   *  work and keys typed outside it aren't taken, while the work goes on in the background (the editor, DUB-63). */
-  pane?: boolean;
+export function MakingVoices({ voicing, asking = false, children }: {
+  voicing: Voicing | null | undefined;
+  /** A question is open: it goes first, and takes its own keys. */
+  asking?: boolean;
+  /** Another dialog, which waits for the voices: a cut's progress, or the question about the voices. */
+  children?: ReactNode;
 }) {
-  const [now, setNow] = useState<{ percent: number; step?: VoicesStep } | null>(null);
-  useEffect(() => {
-    if (!projects?.makeVoices || !id) return;
-    let live = true;
-    const over = () => { if (live) setNow(null); };
-    // Export makes them if this fails, and says why.
-    projects.makeVoices(id, (percent, step) => { if (live) setNow({ percent, step }); }).then(over, over);
-    return () => { live = false; setNow(null); };
-  }, [projects, id]);
-  // Made again in the background after a Save or a cut (DUB-57).
-  useEffect(() => {
-    if (!id) return;
-    const off = projects?.onVoicesProgress?.(id, (percent, step) => setNow({ percent, step }));
-    const done = projects?.onOriginals?.(id, () => setNow(null));
-    return () => { off?.(); done?.(); };
-  }, [projects, id]);
-  const covered = now !== null;
+  const covered = !!voicing && !asking;
   useEffect(() => {
     if (!covered) return;
     const key = (e: KeyboardEvent) => {
-      // In a pane, keys typed in the sidebar or title bar go on as usual.
+      // Keys typed in the sidebar or title bar go on as usual.
       const t = e.target instanceof Element ? e.target : null;
-      if (pane && t && t !== document.body && !t.closest("[data-covered]")) return;
+      if (t && t !== document.body && !t.closest("[data-covered]")) return;
       e.stopPropagation(); e.preventDefault();
     };
     addEventListener("keydown", key, true);
     return () => removeEventListener("keydown", key, true);
-  }, [covered, pane]);
-  if (!now) return null;
+  }, [covered]);
+  if (asking) return null;
+  if (!voicing) return children;
   return (
-    <Dialog kind="working" role="alertdialog" title="Making the voices" pane={pane} extra={<DialogProgress percent={now.percent} label="Making the voices" />}>
-      {now.step ? stepName(now.step) : "Saving each voice…"}
+    <Dialog kind="working" role="alertdialog" title="Making the voices" pane extra={<DialogProgress percent={voicing.percent} label="Making the voices" />}>
+      {stepName(voicing.step ?? "takes")}
     </Dialog>
   );
 }

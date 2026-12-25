@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { Icon, type IconName } from "./Icon";
 import { placeAt, placeBeside } from "./onScreen";
+import { useSubmenu } from "./useSubmenu";
 
 export interface MenuItem {
   label: string;
@@ -55,7 +56,7 @@ export function Menu({ label, items, at, onClose }: { label: string; items: Menu
 
 /** One level of items; a submenu opens on hover, click, Enter or the right arrow, and closes on the left arrow. */
 function Items({ items, onClose, back }: { items: MenuItem[]; onClose: () => void; back?: () => void }) {
-  const [open, setOpen] = useState<string | null>(null);
+  const { open, setOpen, crossing, stay, over } = useSubmenu();
   const list = useRef<HTMLDivElement>(null);
   const move = (e: React.KeyboardEvent) => {
     const own = [...(list.current?.querySelectorAll<HTMLButtonElement>(":scope > div > button:not(:disabled)") ?? [])];
@@ -68,18 +69,19 @@ function Items({ items, onClose, back }: { items: MenuItem[]; onClose: () => voi
     own[(i + (e.key === "ArrowDown" ? 1 : own.length - 1)) % own.length]?.focus();
   };
   return (
-    <div ref={list} onKeyDown={move}>
+    <div ref={list} onKeyDown={move} data-crossing={crossing || undefined} onPointerLeave={stay}>
       {items.map((it) => (
-        <div key={it.label} style={it.items ? { position: "relative" } : undefined} onPointerEnter={() => setOpen(it.items ? it.label : null)}>
+        <div key={it.label} style={it.items ? { position: "relative" } : undefined}
+          onPointerEnter={(e) => over(it.items && !it.disabled ? it.label : null, e, true)} onPointerMove={(e) => over(it.items && !it.disabled ? it.label : null, e, false)}>
           {it.danger && <div role="separator" className="menu-sep" />}
           <button type="button" role="menuitem" className={it.danger ? "mi danger" : "mi"} disabled={it.disabled}
-            aria-haspopup={it.items ? "menu" : undefined} aria-expanded={it.items ? open === it.label : undefined}
+            aria-haspopup={it.items ? "menu" : undefined} aria-expanded={it.items ? open === it.label && !it.disabled : undefined}
             onKeyDown={(e) => { if (it.items && e.key === "ArrowRight") { e.preventDefault(); setOpen(it.label); } }}
             onClick={() => { if (it.items) return setOpen(it.label); onClose(); it.onSelect?.(); }}>
             {it.swatch ? <span aria-hidden="true" className="menu-swatch" data-none={it.swatch === "transparent" || undefined} style={{ background: it.swatch }} /> : <Icon name={it.icon} />}<span className="cut">{it.label}</span>
             {it.items && <span className="mi-more"><Icon name="forward" size={14} /></span>}
           </button>
-          {it.items && open === it.label && (
+          {it.items && !it.disabled && open === it.label && (
             <Sub label={it.label} items={it.items} onClose={onClose} back={() => setOpen(null)} />
           )}
         </div>

@@ -1,5 +1,7 @@
 //! The little of ONNX Runtime the two-speaker split needs (DUB-56), through its C API. sherpa-onnx links ONNX
 //! Runtime statically, so `OrtGetApiBase` is already in the program; a second copy would clash with it.
+//! On a Mac a second one, with Core ML, comes from a file shipped with the app (DUB-111): it's opened while the app
+//! runs, so the two never meet, and without it everything runs on the processor.
 //! Nothing of it leaves this file: the adapter sees samples in and samples out.
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
@@ -31,6 +33,8 @@ const SET_INTRA_OP_NUM_THREADS: usize = 24;
 const CREATE_TENSOR_WITH_DATA: usize = 49;
 const GET_TENSOR_MUTABLE_DATA: usize = 51;
 const CREATE_CPU_MEMORY_INFO: usize = 69;
+const ADD_FREE_DIMENSION_OVERRIDE_BY_NAME: usize = 124;
+const APPEND_EXECUTION_PROVIDER: usize = 216;
 const RELEASE_ENV: usize = 92;
 const RELEASE_STATUS: usize = 93;
 const RELEASE_MEMORY_INFO: usize = 94;
@@ -45,9 +49,40 @@ type Release = unsafe extern "system" fn(*mut c_void);
 struct Api(*const *const c_void);
 
 impl Api {
+    /// The ONNX Runtime in the program.
     fn get() -> io::Result<Self> {
-        // SAFETY: OrtGetApiBase returns a static table; GetApi answers null for a version it doesn't serve.
-        let api = unsafe { ((*OrtGetApiBase()).get_api)(API_VERSION) };
+        // SAFETY: a static table.
+        Self::of(unsafe { OrtGetApiBase() })
+    }
+
+    /// The ONNX Runtime in the file at `library`, which stays open until the app ends.
+    #[cfg(target_os = "macos")]
+    fn open(library: &Path) -> io::Result<Self> {
+        unsafe extern "C" {
+            fn dlopen(path: *const c_char, mode: c_int) -> *mut c_void;
+            fn dlsym(library: *mut c_void, name: *const c_char) -> *mut c_void;
+        }
+        const NOW_AND_LOCAL: c_int = 0x2 | 0x4;
+        let path = CString::new(library.display().to_string()).map_err(io::Error::other)?;
+        // SAFETY: OrtGetApiBase has this signature in every ONNX Runtime.
+        unsafe {
+            let opened = dlopen(path.as_ptr(), NOW_AND_LOCAL);
+            let base = if opened.is_null() { null_mut() } else { dlsym(opened, c"OrtGetApiBase".as_ptr()) };
+            if base.is_null() {
+                return Err(io::Error::other(format!("can't open {}", library.display())));
+            }
+            Self::of(std::mem::transmute::<*mut c_void, unsafe extern "C" fn() -> *const ApiBase>(base)())
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn open(_: &Path) -> io::Result<Self> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
+    fn of(base: *const ApiBase) -> io::Result<Self> {
+        // SAFETY: `base` is ONNX Runtime's own static table; GetApi answers null for a version it doesn't serve.
+        let api = unsafe { ((*base).get_api)(API_VERSION) };
         if api.is_null() { Err(io::Error::other("ONNX Runtime is too old")) } else { Ok(Api(api)) }
     }
 
@@ -71,6 +106,20 @@ impl Api {
     }
 }
 
+/// What a model runs on.
+#[derive(Clone, Copy)]
+pub enum On<'a> {
+    /// The processor, with this many threads.
+    Processor(usize),
+    /// The Mac's GPU, through the ONNX Runtime with Core ML in this file.
+    Gpu(&'a Path),
+}
+
+/// Core ML on the GPU. Not its Neural Engine: on an M2 Pro that was 5 times slower for the music model and its answer
+/// was off by a quarter (Jakub's Mac, 24 Dec). The older NeuralNetwork format was slower than the processor.
+const CORE_ML: ([*const c_char; 2], [*const c_char; 2]) =
+    ([c"ModelFormat".as_ptr(), c"MLComputeUnits".as_ptr()], [c"MLProgram".as_ptr(), c"CPUAndGPU".as_ptr()]);
+
 /// A model with one input and one output, both float tensors of fixed shape.
 pub struct Session {
     api: Api,
@@ -82,8 +131,12 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn load(model: &Path, input: &str, output: &str, threads: usize) -> io::Result<Self> {
-        let api = Api::get()?;
+    /// `one` names a size of the input the model leaves open, taken as 1: Core ML plans for sizes it knows.
+    pub fn load(model: &Path, input: &str, output: &str, one: Option<&CStr>, on: On) -> io::Result<Self> {
+        let api = match on {
+            On::Processor(_) => Api::get()?,
+            On::Gpu(library) => Api::open(library)?,
+        };
         // Read here and handed over as bytes: the path would have to be UTF-16 on Windows.
         let bytes = std::fs::read(model)?;
         let name = |s: &str| CString::new(s).map_err(io::Error::other);
@@ -97,7 +150,13 @@ impl Session {
             api.check(create_options(&mut options))?;
             let set_threads: unsafe extern "system" fn(*mut c_void, c_int) -> Status = api.at(SET_INTRA_OP_NUM_THREADS);
             let create: unsafe extern "system" fn(*mut c_void, *const c_void, usize, *mut c_void, *mut *mut c_void) -> Status = api.at(CREATE_SESSION_FROM_ARRAY);
-            let made = api.check(set_threads(options, threads as c_int)).and_then(|()| api.check(create(s.env, bytes.as_ptr().cast(), bytes.len(), options, &mut s.session)));
+            let fix: unsafe extern "system" fn(*mut c_void, *const c_char, i64) -> Status = api.at(ADD_FREE_DIMENSION_OVERRIDE_BY_NAME);
+            let append: unsafe extern "system" fn(*mut c_void, *const c_char, *const *const c_char, *const *const c_char, usize) -> Status = api.at(APPEND_EXECUTION_PROVIDER);
+            let ready = one.map_or(Ok(()), |name| api.check(fix(options, name.as_ptr(), 1))).and_then(|()| match on {
+                On::Processor(threads) => api.check(set_threads(options, threads as c_int)),
+                On::Gpu(_) => api.check(append(options, c"CoreML".as_ptr(), CORE_ML.0.as_ptr(), CORE_ML.1.as_ptr(), 2)),
+            });
+            let made = ready.and_then(|()| api.check(create(s.env, bytes.as_ptr().cast(), bytes.len(), options, &mut s.session)));
             api.at::<Release>(RELEASE_SESSION_OPTIONS)(options);
             made?;
             let cpu: unsafe extern "system" fn(c_int, c_int, *mut *mut c_void) -> Status = api.at(CREATE_CPU_MEMORY_INFO);

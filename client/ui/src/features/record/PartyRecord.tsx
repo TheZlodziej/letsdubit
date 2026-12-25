@@ -1,7 +1,7 @@
 // P3 Record for a player in a party (DUB-12): their lines, each from its clip; kept takes go to the host.
 import { Empty } from "../../components/Empty";
 import { useEffect, useMemo, useState } from "react";
-import type { Character, ClipFile, MicPort, PlayerPort, Project, ProjectsPort, Role } from "../../ports";
+import type { BeepPort, Character, ClipFile, MicPort, PlayerPort, Project, ProjectsPort, Role } from "../../ports";
 import { RecordScreen } from "./RecordScreen";
 import type { PartyTakes } from "./partyTakes";
 import { clipLoudness, clipPeaks } from "./clipPeaks";
@@ -10,18 +10,23 @@ interface Props {
   player: PlayerPort;
   /** Every character and its colour, from the party (Jakub, 20 Dec: no filter, no colours in a player's Record). */
   roles?: Role[];
+  /** My lines the host has a kept take of already (DUB-123). */
+  kept?: string[];
   /** This game's takes; they outlive this screen (DUB-38). */
   takes: PartyTakes;
   code: string;
   mic: MicPort;
+  beep?: BeepPort;
   deviceId: string | null;
   onDone: () => void;
   onMic?: (deviceId: string | null) => void;
   onSettings: () => void;
 }
 
-export function PartyRecord({ player, roles, takes, code, mic, deviceId, onMic, onDone, onSettings }: Props) {
+export function PartyRecord({ player, roles, kept, takes, code, mic, beep, deviceId, onMic, onDone, onSettings }: Props) {
   const [clips, setClips] = useState<ClipFile[] | null>(null);
+  // Before Record opens, which waits for the clips.
+  useEffect(() => takes.setKept(kept ?? []), [takes, kept]);
   useEffect(() => {
     let on = true;
     (player.clips?.() ?? Promise.resolve([])).then((c) => on && setClips(c), () => on && setClips([]));
@@ -44,13 +49,13 @@ export function PartyRecord({ player, roles, takes, code, mic, deviceId, onMic, 
       if (!loudness.has(id)) loudness.set(id, clipLoudness(c.url, c.leadMs, c.leadMs + c.line.endMs - c.line.startMs));
       return loudness.get(id)!;
     });
-    const byLine = new Map(clips.map((c) => [c.line.id, { url: c.url, leadMs: c.leadMs, peaks: () => clipPeaks(c.url) }]));
+    const byLine = new Map(clips.map((c) => [c.line.id, { url: c.url, leadMs: c.leadMs, peaks: () => clipPeaks(c.url), voice: Uint8Array.from(c.voice ?? []) }]));
     return { project, projects, clip: (id: string) => byLine.get(id) ?? null };
   }, [clips, code, takes, named]);
   if (!parts) return null;
   if (clips!.length === 0) {
     return <main className="main"><Empty>No clips yet. They arrive once the host gives you a part.</Empty></main>;
   }
-  return <RecordScreen party project={parts.project} projects={parts.projects} takes={takes} mic={mic} deviceId={deviceId}
+  return <RecordScreen party project={parts.project} projects={parts.projects} takes={takes} mic={mic} beep={beep} deviceId={deviceId}
     clips={parts.clip} onMic={onMic} onDone={onDone} onSettings={onSettings} />;
 }

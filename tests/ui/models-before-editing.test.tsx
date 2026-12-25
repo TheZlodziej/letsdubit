@@ -6,7 +6,7 @@ import { App } from "../../client/ui/src/App";
 import type { Project } from "../../client/ui/src/ports";
 import { desktop, FakeSpeech } from "./fakes/platform";
 
-const row: Project = { id: "p", name: "Pilot", lengthMs: 20_000, editedMs: Date.now(), state: "ready", percent: null };
+const row: Project = { id: "p", name: "Pilot", lengthMs: 20_000, editedMs: Date.now(), state: "ready", percent: null, needsVoices: true };
 
 async function edit(missing: string[] | null) {
   const d = desktop();
@@ -26,8 +26,8 @@ describe("The editor needs every model first", () => {
     expect(box.parentElement!.className).toBe("ed-busy");
     expect(await within(box).findByText(/232 MB/)).toBeTruthy();
     expect(within(box).getByRole("button", { name: "Download models" })).toBeTruthy();
-    // The voices aren't made without the models.
-    expect(d.projects.madeVoices).toEqual([]);
+    // Regenerating the voices isn't offered without the models.
+    expect(screen.queryByRole("dialog", { name: "Regenerate the voices" })).toBeNull();
     let reached = false;
     const under = () => { reached = true; };
     addEventListener("keydown", under);
@@ -37,7 +37,7 @@ describe("The editor needs every model first", () => {
     removeEventListener("keydown", under);
   });
 
-  it("Download shows its progress, and once they're here the editor opens and the voices are made", async () => {
+  it("Download shows its progress, and once they're here the editor opens and asks about the voices", async () => {
     const d = await edit([FakeSpeech.FILES[4]]);
     fireEvent.click(await screen.findByRole("button", { name: "Download models" }));
     expect(d.speech.downloads).toBe(1);
@@ -47,7 +47,7 @@ describe("The editor needs every model first", () => {
     expect(within(box).getByRole("button", { name: "Stop the download" })).toBeTruthy();
     await act(async () => d.speech.finish());
     await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "Download the models" })).toBeNull());
-    await waitFor(() => expect(d.projects.madeVoices).toEqual(["p"]));
+    expect(await screen.findByRole("dialog", { name: "Regenerate the voices" })).toBeTruthy();
   });
 
   it("a failed download keeps the cover, says why in red and offers Download again", async () => {
@@ -58,12 +58,12 @@ describe("The editor needs every model first", () => {
     expect(within(box).getByRole("alert").textContent).toMatch(/No connection/);
     expect(within(box).getByRole("alert").className).toBe("err");
     expect(within(box).getByRole("button", { name: "Download models" })).toBeTruthy();
-    expect(d.projects.madeVoices).toEqual([]);
+    expect(screen.queryByRole("dialog", { name: "Regenerate the voices" })).toBeNull();
   });
 
   it("with every model here the editor opens at once", async () => {
-    const d = await edit(null);
+    await edit(null);
     expect(screen.queryByRole("alertdialog", { name: "Download the models" })).toBeNull();
-    await waitFor(() => expect(d.projects.madeVoices).toEqual(["p"]));
+    expect(await screen.findByRole("dialog", { name: "Regenerate the voices" })).toBeTruthy();
   });
 });

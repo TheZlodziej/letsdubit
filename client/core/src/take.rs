@@ -160,6 +160,8 @@ fn record(store: &impl TakeStore, script: &Script, line: Id, start_ms: u64, samp
     let length_ms = if rate == 0 { 0 } else { samples.len() as u64 * 1000 / rate as u64 };
     let was = put(&mut takes, Take { line, number, start_ms, length_ms, offset_ms: 0, kept: false, line_start_ms: l.start_ms, line_end_ms: l.end_ms, normalized: normalize });
     let gone = trim(&mut takes, line, was, previous_max);
+    // It's recorded now: a take on a line left for later counts as any other (DUB-123).
+    takes.later.retain(|x| *x != line);
     store.save_takes(&takes)?;
     for number in gone {
         // The take is saved: a file that can't be deleted now goes with the game.
@@ -198,6 +200,7 @@ pub fn use_take(store: &impl TakeStore, script: &Script, line: Id, number: u32) 
         let i = takes.previous.iter().position(|t| t.line == line && t.number == number).ok_or(TakeError::NoTake)?;
         let take = takes.previous.remove(i);
         put(&mut takes, take);
+        takes.later.retain(|x| *x != line);
         store.save_takes(&takes)?;
     }
     Ok(view(&takes, script))

@@ -177,7 +177,7 @@ describe("The character you record (DUB-26)", () => {
     await choose(filter, "v");
     await choose(filter, "b");
     expect(current().textContent).toContain("Nobody touches");
-    fireEvent.click(button(/^Finish/));
+    fireEvent.click(button(/^Finish\s*Enter$/));
     await waitFor(() => expect(s.done).toHaveBeenCalled());
   });
 

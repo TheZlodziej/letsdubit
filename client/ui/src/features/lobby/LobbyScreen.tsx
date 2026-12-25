@@ -2,7 +2,6 @@ import { DeviceIcon } from "../../components/DeviceIcon";
 import { useEffect, useState } from "react";
 import type { CastCharacter, ClipboardPort, ClipCount, LobbyView, NameError, CastPart as Part, Project, ProjectsPort, Script, ServerStatus } from "../../ports";
 import { Icon } from "../../components/Icon";
-import { MakingVoices } from "../../components/MakingVoices";
 import { StatusBar, errors, message } from "../../components/StatusBar";
 import { Status } from "../../components/Status";
 import { ConnectionStatus, connectionOf } from "../../components/ConnectionStatus";
@@ -11,7 +10,7 @@ import { CopyValue } from "../../components/CopyValue";
 import { Empty } from "../../components/Empty";
 import { CopyButton } from "../../components/Field";
 import { andPeople } from "../../components/peopleList";
-import { sharedUrl, webAppLink, webAppUrl } from "../local-server/address";
+import { bareAddress, sharedUrl, webAppLink, webAppUrl } from "../local-server/address";
 import { Select } from "../../components/Select";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { NameField } from "../play/NameField";
@@ -44,6 +43,8 @@ interface Props {
   onAssign?: (id: string, part: Part) => void;
   /** Starts recording with the players (DUB-12). */
   onStartRecording?: () => void;
+  /** What the last game's export is doing: the next game waits for it (DUB-127). */
+  exporting?: string;
   mic?: Mic;
   /** A new name for you (DUB-36). */
   onRename?: (name: string) => void;
@@ -62,7 +63,13 @@ function useReady(projects?: ProjectsPort): Project[] | null {
     if (!projects) return setReady([]);
     let live = true;
     projects.list().then((l) => live && setReady(l.filter((p) => p.state === "ready")), () => live && setReady([]));
-    return () => { live = false; };
+    // Its voices may be made again while the lobby is open (DUB-102). One being cut goes until it's done, then its
+    // characters and lines are read again (DUB-122).
+    const stop = projects.subscribe((p) => setReady((l) => {
+      if (!l || p.state !== "ready") return l?.filter((r) => r.id !== p.id) ?? l;
+      return l.some((r) => r.id === p.id) ? l.map((r) => (r.id === p.id ? p : r)) : [p, ...l];
+    }));
+    return () => { live = false; stop(); };
   }, [projects]);
   return ready;
 }
@@ -155,7 +162,7 @@ function TopBlock({ view, mode, server, clipboard, onClose, onCopied }: Props & 
         <div className="row party-row">
           <span className="grow">
             {local
-              ? <button type="button" className="party-address" aria-label={`${address}, click to copy`} title="Click to copy" onClick={() => copy(address, "Address copied")}>{address.replace(/^\w+:\/\//, "")}</button>
+              ? <button type="button" className="party-address" aria-label={`${address}, click to copy`} title="Click to copy" onClick={() => copy(address, "Address copied")}>{bareAddress(address)}</button>
               : view.code
                 ? <button type="button" id="code" className="party-code" aria-label={`${view.code}, click to copy`} title="Click to copy" onClick={() => copy(view.code!, "Code copied")}>{view.code}</button>
                 : <span className="party-wait">Getting a code…</span>}
@@ -198,19 +205,31 @@ export function LobbyScreen(props: Props) {
   };
   const partOf = (id: string): Part => view.cast?.find((c) => c.id === id)?.part ?? { kind: "original" };
   const choosing = !solo && !!props.onAssign;
-  // With players (DUB-12): every player needs all their clips.
-  const clipsIn = !!cast && cast.characters.every((c) => { const x = view.cast?.find((y) => y.id === c.id); return x?.part.kind !== "player" || !x.clips || x.clips.sent >= x.clips.total; });
+  // With players (DUB-12): every player needs all their clips. Why they don't have them goes in the status bar (DUB-138).
+  const behind = (cast?.characters ?? []).flatMap((c) => {
+    const x = view.cast?.find((y) => y.id === c.id);
+    return x?.part.kind === "player" && x.clips && x.clips.sent < x.clips.total ? [{ who: x.part.name, failed: x.clips.failed > 0 }] : [];
+  });
+  const here = (n: string) => view.players.some((p) => p.name === n && p.connected);
+  const names = (of: typeof behind) => andPeople([...new Set(of.map((b) => b.who))]);
+  const gone = behind.filter((b) => !here(b.who)), failed = behind.filter((b) => here(b.who) && b.failed);
+  const clips = !behind.length ? null
+    : gone.length ? message("lost", `Waiting for ${names(gone)} to come back`)
+    : failed.length ? message("err", `Some clips didn't reach ${names(failed)}. Try again in Clips sent.`)
+    : message("work", `Sending clips to ${names(behind)}`);
+  const connecting = !solo && view.status === "connecting";
   // The next game waits for players still in the last one (DUB-49).
   const away = view.players.filter((p) => p.connected && p.inLobby === false).map((p) => p.name);
-  const waiting = !solo && away.length ? `Waiting for ${andPeople(away)} to go back to the lobby` : "";
-  const why = !picked ? "Pick a project first" : !cast ? "" : !cast.lines.length ? "Find or add lines first"
-    : solo ? undefined : !clipsIn ? "Waiting for clips to reach the players" : waiting || undefined;
+  const waiting = props.exporting ?? (!solo && away.length ? `Waiting for ${andPeople(away)} to go back to the lobby` : "");
+  const why = !picked ? "Pick a project first" : picked.needsVoices ? "Regenerate the voices first" : !cast ? "" : !cast.lines.length ? "Find or add lines first"
+    : connecting ? "Connecting…"
+    : props.exporting ?? (solo ? undefined : behind.length ? "Waiting for clips to reach the players" : waiting || undefined);
   // Players with no character (Jakub, 19 Dec 20:12); you too when nobody plays anyone.
   const parts = cast?.characters.map((c) => partOf(c.id)) ?? [];
   const idle = view.players.map((p) => p.name).filter((n) => !parts.some((p) => p.kind === "player" && p.name === n));
   if (parts.every((p) => p.kind === "original")) idle.unshift("You");
   const idleText = `${andPeople(idle)} ${idle.length > 1 || idle[0] === "You" ? "have" : "has"} no character`;
-  const missing = !picked ? "No project picked" : !cast ? "" : !cast.characters.length ? "No characters" : !cast.lines.length ? "No lines" : "";
+  const missing = !picked ? "No project picked" : picked.needsVoices ? "Voices out of date: regenerate them in Projects" : !cast ? "" : !cast.characters.length ? "No characters" : !cast.lines.length ? "No lines" : "";
   const [asking, setAsking] = useState(false);
   // Who the cross was pressed for (DUB-85); looked up each time, as they may rename or leave while it asks.
   const [removing, setRemoving] = useState<number | null>(null);
@@ -229,16 +248,14 @@ export function LobbyScreen(props: Props) {
   useEffect(() => setCopied(""), [view.code]);
   return (
     <>
-      <MakingVoices projects={props.projects} id={picked?.id} />
       <div className="panes">
         <main className="card lobby-main" aria-label="Cast">
           <div className="cast-top tight">
             <h2 className="h2 grow">Cast</h2>
             <label htmlFor="proj">Project</label>
-            {ready && ready.length > 0
-              ? <Select id="proj" style={{ width: 320 }} value={picked?.id ?? ""} placeholder="Pick a project" onChange={(v) => onProject?.(v)}
-                  options={ready.map((p) => ({ value: p.id, label: p.name }))} />
-              : <Select id="proj" style={{ width: 320 }} value="" placeholder="No projects yet" options={[]} onChange={() => {}} disabled />}
+            <Select id="proj" style={{ width: 320 }} disabled={view.recording /* the game is everyone's (DUB-121) */} value={picked?.id ?? ""} placeholder="Pick a project" onChange={(v) => onProject?.(v)}
+              none={ready ? "No projects yet" : undefined}
+              options={(ready ?? []).map((p) => ({ value: p.id, label: p.needsVoices ? `${p.name} (voices out of date)` : p.name, disabled: p.needsVoices }))} />
           </div>
           <div className="th" style={CAST_COLS}><span className="c-num">#</span><span className="c-mid">Colour</span><span>Character</span><span className="c-num">Lines</span><span>Played by</span><span className="c-mid">{solo ? "" : "Clips sent"}</span></div>
           {!picked
@@ -281,8 +298,10 @@ export function LobbyScreen(props: Props) {
       <StatusBar messages={[
         ...errors(nameMsg, copyFailed ? copied : ""),
         view.status === "reconnecting" && message("back", "Connection lost. Reconnecting…"),
+        connecting && message("work", "Connecting…"),
         message("warn", missing),
-        choosing && parts.length > 0 && (idle.length ? message("warn", idleText) : message("ok", "Everyone has a part")),
+        choosing && parts.length > 0 && (idle.length ? message("warn", idleText) : why === undefined && message("ok", "Everyone has a part")),
+        !solo && view.status !== "reconnecting" && clips,
         view.status !== "reconnecting" && message("work", waiting),
         !copyFailed && message("ok", copied),
       ]}>

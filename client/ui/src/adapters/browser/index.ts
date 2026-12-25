@@ -1,26 +1,39 @@
 // Browser platform: web APIs only (also used by the desktop WebView for the mic).
 import { browserRelayWatch } from "./relay";
-import type { ClipboardPort, MicChoice, MicClip, MicPort, MicState, NameStore, Platform, PlayerPort, Recording, HostingChoice, JoinServerStore } from "../../ports";
+import { browserTakeShelf } from "./takeShelf";
+import { webAudioBeep } from "../webaudio/beep";
+import type { Browser, ClipboardPort, MicChoice, MicClip, MicPort, MicState, NameStore, Platform, PlayerPort, Recording, HostingChoice, JoinServerStore } from "../../ports";
+import { wav } from "../../wav";
 
 export const browserClipboard: ClipboardPort = {
   write: (text) => navigator.clipboard.writeText(text),
   read: () => navigator.clipboard.readText(),
 };
 
+/** Which browser this is. The others on an iPhone, and Chrome everywhere, say Safari too. */
+export function browserOf(agent: string): Browser {
+  if (/Firefox\//.test(agent)) return "firefox";
+  return /Version\/.*Safari\//.test(agent) && !/Chrom|CriOS|FxiOS|Edg|Android/.test(agent) ? "safari" : "other";
+}
+
 /** getUserMedia for the mic, Web Audio for its level. */
-export function browserMic(): MicPort {
+export function browserMic(browser?: Browser): MicPort {
   let stream: MediaStream | null = null;
   let audio: AudioContext | null = null;
   let frame = 0;
   let source: MediaStreamAudioSourceNode | null = null;
-  let recorder: MediaRecorder | null = null;
+  /** Hear yourself, on its way to the speakers. */
+  let ear: GainNode | null = null;
   let monitoring = false;
-  let pending: ((r: { seconds: number; blob: Blob }) => void) | null = null;
+  type Sound = { seconds: number; blob: Blob };
+  // The last recording started, and its sound once it stopped: by itself too, when its mic goes away (DUB-123).
+  let last: { recorder: MediaRecorder; sound: Sound | null } | null = null;
+  let pending: ((r: Sound) => void) | null = null;
   // Browsers start audio suspended until the page is used; resume on the first click or key.
   const wake = () => { void audio?.resume(); };
 
   // The mic asked for with open, until close: let go while the app isn't focused, on again when it is (DUB-92).
-  let wanted: { deviceId: string | null; onLevel: (level: number, peak: number) => void; onBack?: (s: MicState) => void } | null = null;
+  let wanted: { deviceId: string | null; onLevel: Parameters<MicPort["open"]>[1]; onBack?: (s: MicState) => void } | null = null;
   // Let go because the app isn't focused.
   let resting = false;
   // A take is on its way or a recording waits for the mic: it stays on without focus.
@@ -29,7 +42,8 @@ export function browserMic(): MicPort {
   let turning: Promise<MicState> = Promise.resolve("missing");
   let waiters: (() => void)[] = [];
   const away = () => document.hidden || !document.hasFocus();
-  const busy = () => held || queued || recorder?.state === "recording";
+  const recording = () => last?.recorder.state === "recording";
+  const busy = () => held || queued || recording();
   const wakeWaiters = () => { const all = waiters; waiters = []; for (const w of all) w(); };
 
   /** Lets the mic go when the app is left, and turns it on again on return. */
@@ -43,10 +57,33 @@ export function browserMic(): MicPort {
       wanted.onLevel(0, 0);
     } else if (resting) {
       resting = false;
-      const w = wanted;
-      turning = turnOn(w.deviceId, w.onLevel);
-      void turning.then((s) => { if (wanted === w) w.onBack?.(s); });
+      again();
     }
+  }
+
+  /** Opens the wanted mic again and says how that went. */
+  function again() {
+    const w = wanted;
+    if (!w) return;
+    release();
+    const mine = round;
+    turning = turnOn(w.deviceId, w.onLevel);
+    void turning.then((s) => { if (wanted === w && mine === round) w.onBack?.(s); });
+  }
+
+  // How the last try ended, null while it goes on; and whether the default mic stands in for the picked one (DUB-123).
+  let answer: MicState | null = null;
+  let standIn = false;
+
+  /** A mic was plugged in or out: takes the picked one once it's there, and any when there was none. Never in a recording. */
+  async function devicesChanged() {
+    const worth = () => !!wanted && !resting && !busy() && (stream ? standIn : answer === "missing");
+    if (!worth()) return;
+    if (stream) {
+      const all = await navigator.mediaDevices.enumerateDevices();
+      if (!worth() || !all.some((d) => d.kind === "audioinput" && d.deviceId === wanted?.deviceId)) return;
+    }
+    again();
   }
 
   function watch(on: boolean) {
@@ -54,6 +91,7 @@ export function browserMic(): MicPort {
     window[set]("focus", look);
     window[set]("blur", look);
     document[set]("visibilitychange", look);
+    navigator.mediaDevices?.[set]?.("devicechange", devicesChanged);
   }
 
   // Counts opens and closes: a mic that was allowed only after a newer one was asked for is turned off at once.
@@ -65,9 +103,9 @@ export function browserMic(): MicPort {
     cancelAnimationFrame(frame);
     removeEventListener("pointerdown", wake);
     removeEventListener("keydown", wake);
-    if (recorder?.state === "recording") recorder.stop();
-    recorder = null;
+    if (recording()) last!.recorder.stop();
     source = null;
+    ear = null;
     stream?.getTracks().forEach((t) => t.stop());
     void audio?.close();
     stream = null;
@@ -76,24 +114,33 @@ export function browserMic(): MicPort {
     wakeWaiters();
   }
 
-  async function turnOn(deviceId: string | null, onLevel: (level: number, peak: number) => void): Promise<MicState> {
+  async function turnOn(deviceId: string | null, onLevel: Parameters<MicPort["open"]>[1]): Promise<MicState> {
     const mine = round;
-    if (!navigator.mediaDevices?.getUserMedia) return "missing";
+    const over = (s: MicState) => { if (mine === round) answer = s; return s; };
+    answer = null;
+    standIn = false;
+    let ask = deviceId;
+    if (!navigator.mediaDevices?.getUserMedia) return over("missing");
     while (!stream) {
       while (away() && !busy() && mine === round) await new Promise<void>((done) => waiters.push(done));
       if (mine !== round) return "allowed";
       try {
         const audioOpts: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
-        if (deviceId) audioOpts.deviceId = { exact: deviceId };
+        if (ask) audioOpts.deviceId = { exact: ask };
         const got = await navigator.mediaDevices.getUserMedia({ audio: audioOpts });
         if (mine !== round) { got.getTracks().forEach((t) => t.stop()); return "allowed"; }
         // Left while it was turning on (the browser's question takes the focus too): off again until the return.
         if (away() && !busy()) got.getTracks().forEach((t) => t.stop());
-        else stream = got;
+        else {
+          stream = got;
+          for (const t of got.getTracks()) t.onended = () => { if (stream === got) { onLevel(0, 0); again(); } };
+        }
       } catch (e) {
-        if (mine === round) queued = false;
         const name = (e as DOMException).name;
-        return name === "NotFoundError" || name === "OverconstrainedError" ? "missing" : "blocked";
+        const gone = name === "NotFoundError" || name === "OverconstrainedError";
+        if (gone && ask && mine === round) { ask = null; standIn = true; continue; }
+        if (mine === round) queued = false;
+        return over(gone ? "missing" : "blocked");
       }
     }
     audio = new AudioContext();
@@ -106,7 +153,7 @@ export function browserMic(): MicPort {
     analyser.fftSize = 1024;
     source = audio.createMediaStreamSource(stream);
     source.connect(analyser);
-    if (monitoring) source.connect(audio.destination);
+    if (monitoring) listen();
     const samples = new Float32Array(analyser.fftSize);
     const tick = () => {
       analyser.getFloatTimeDomainData(samples);
@@ -119,20 +166,57 @@ export function browserMic(): MicPort {
     };
     tick();
     if (queued) { queued = false; begin(); }
-    return "allowed";
+    return over("allowed");
+  }
+
+  /** Hear yourself as one channel, so a mic that comes in on one side is heard on both speakers (DUB-108). */
+  function listen() {
+    if (!source || !audio || ear) return;
+    ear = audio.createGain();
+    ear.channelCount = 1;
+    ear.channelCountMode = "explicit";
+    ear.channelInterpretation = "speakers";
+    ear.connect(audio.destination);
+    source.connect(ear);
+  }
+
+  /** A recording's sound, mixed into one channel. The web view records in its own format (WebM, MP4): it is decoded
+   *  to plain samples. */
+  async function read(blob: Blob): Promise<Recording> {
+    const ctx = audio ?? new AudioContext();
+    const bytes = await blob.arrayBuffer();
+    if (!bytes.byteLength) return { rate: ctx.sampleRate, samples: new Float32Array(0) };
+    const buf = await ctx.decodeAudioData(bytes);
+    const samples = new Float32Array(buf.length);
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const ch = buf.getChannelData(c);
+      for (let i = 0; i < ch.length; i++) samples[i] += ch[i] / buf.numberOfChannels;
+    }
+    return { rate: buf.sampleRate, samples };
   }
 
   function begin() {
     if (!stream) return;
     void audio?.resume();
-    recorder = new MediaRecorder(stream);
+    const recorder = new MediaRecorder(stream);
+    const mine: typeof last = last = { recorder, sound: null };
     const parts: Blob[] = [];
     const started = performance.now();
     recorder.ondataavailable = (e) => parts.push(e.data);
     recorder.onstop = () => {
-      pending?.({ seconds: (performance.now() - started) / 1000, blob: new Blob(parts, { type: recorder?.mimeType || "audio/webm" }) });
+      mine.sound = { seconds: (performance.now() - started) / 1000, blob: new Blob(parts, { type: recorder.mimeType || "audio/webm" }) };
+      if (last === mine) pending?.(mine.sound);
     };
     recorder.start();
+  }
+
+  /** Stops the recording and hands over its sound, once. */
+  function finish(then: (r: Sound) => void) {
+    pending = (r) => { pending = null; last = null; then(r); };
+    if (!last) pending({ seconds: 0, blob: new Blob() });
+    else if (last.sound) pending(last.sound);
+    else if (recording()) last.recorder.stop();
+    // Else it's stopping by itself: its sound is on the way.
   }
 
   /** The recording is done with: without focus, the mic goes now. */
@@ -142,6 +226,7 @@ export function browserMic(): MicPort {
   }
 
   return {
+    browser,
     open(deviceId, onLevel, onBack) {
       release();
       if (!wanted) watch(true);
@@ -151,13 +236,19 @@ export function browserMic(): MicPort {
     },
     hold(on) {
       held = on;
+      // It went away without saying so.
+      if (on && stream?.getTracks().some((t) => t.readyState === "ended")) again();
       look();
       return stream ? null : turning;
     },
     async devices() {
       const all = await navigator.mediaDevices.enumerateDevices();
-      return all.filter((d) => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications")
+      return all.filter((d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications")
         .map((d) => ({ id: d.deviceId, label: d.label }));
+    },
+    onDevices(changed) {
+      navigator.mediaDevices?.addEventListener?.("devicechange", changed);
+      return () => navigator.mediaDevices?.removeEventListener?.("devicechange", changed);
     },
     close() {
       if (wanted) watch(false);
@@ -167,38 +258,26 @@ export function browserMic(): MicPort {
     },
     startRecording() {
       // Just back: it starts once the mic is on.
+      last = null;
       if (!stream) queued = !!wanted;
       else begin();
     },
     stopTake() {
       // Held until the sound is read: letting the mic go closes the audio that reads it.
       held = true;
-      return new Promise<Recording>((done, fail) => {
-        pending = ({ blob }) => {
-          pending = null;
-          // The web view records in its own format (WebM, MP4): decode it to plain samples.
-          const ctx = audio ?? new AudioContext();
-          blob.arrayBuffer()
-            .then((bytes) => bytes.byteLength ? ctx.decodeAudioData(bytes) : null)
-            .then((buf) => {
-              if (!buf) return done({ rate: ctx.sampleRate, samples: new Float32Array(0) });
-              const samples = new Float32Array(buf.length);
-              for (let c = 0; c < buf.numberOfChannels; c++) {
-                const ch = buf.getChannelData(c);
-                for (let i = 0; i < ch.length; i++) samples[i] += ch[i] / buf.numberOfChannels;
-              }
-              done({ rate: buf.sampleRate, samples });
-            }).catch(fail);
-        };
-        if (recorder?.state === "recording") recorder.stop();
-        else pending({ seconds: 0, blob: new Blob() });
+      return new Promise<Recording>((done) => {
+        // Stopped as it began, or with a microphone that gave nothing, the file can't be read: it has no sound (DUB-123).
+        finish(({ blob }) => void read(blob).then(done, () => done({ rate: 48_000, samples: new Float32Array(0) })));
       }).finally(ended);
     },
     stopRecording() {
+      // Held until the sound is read, as for a take.
+      held = true;
       return new Promise<MicClip>((done) => {
-        pending = ({ seconds, blob }) => {
-          pending = null;
-          const el = new Audio(URL.createObjectURL(blob));
+        finish(async ({ seconds, blob }) => {
+          // One channel plays on both speakers, also when the mic came in on one side only (DUB-108).
+          const sound = await read(blob).then(wav).catch(() => blob);
+          const el = new Audio(URL.createObjectURL(sound));
           done({
             seconds,
             // Paused before it began: not a failure.
@@ -209,17 +288,18 @@ export function browserMic(): MicPort {
             pause: () => el.pause(),
             position: () => seconds ? Math.min(1, el.currentTime / seconds) : 0,
           });
-        };
-        if (recorder?.state === "recording") recorder.stop();
-        else pending({ seconds: 0, blob: new Blob() });
+        });
       }).finally(ended);
     },
     monitor(on) {
       monitoring = on;
       if (!source || !audio) return;
       void audio.resume();
-      if (on) source.connect(audio.destination);
-      else try { source.disconnect(audio.destination); } catch { /* was not connected */ }
+      if (on) return listen();
+      if (!ear) return;
+      source.disconnect(ear);
+      ear.disconnect();
+      ear = null;
     },
   };
 }
@@ -258,11 +338,19 @@ export function browserHostingChoice(key = "letsdubit.hosting"): HostingChoice {
   };
 }
 
-/** The code in a join link: /j/KXR-428. */
+/** The code in a join link: /j/KXR-428. One that can't be read stays as it came, so the form can say so (DUB-129). */
 export function joinCodeFrom(path: string): string | undefined {
   const m = /^\/j\/([^/]+)\/?$/.exec(path);
-  const code = m ? decodeURIComponent(m[1]) : undefined;
-  return code === LOCAL ? undefined : code;
+  if (!m || m[1] === LOCAL) return undefined;
+  try { return decodeURIComponent(m[1]); } catch { return m[1]; }
+}
+
+/** A reload doesn't offer the code of a party that is over (DUB-129). The rest of the address stays. */
+export function forgetJoinCode() {
+  const url = new URL(location.href);
+  if (joinCodeFrom(url.pathname)) url.pathname = "/";
+  url.searchParams.delete("code");
+  history.replaceState(history.state, "", url);
 }
 
 /** /j/local: the party on the server that served this page (DUB-37). */
@@ -279,10 +367,13 @@ export function browserPlatform(player?: PlayerPort, relayUrl?: string): Platfor
     device: "browser",
     clipboard: browserClipboard,
     player,
-    mic: browserMic(),
+    mic: browserMic(browserOf(navigator.userAgent)),
+    beep: webAudioBeep(),
     names: browserNames(),
     micChoice: browserMicChoice(),
+    takeShelf: browserTakeShelf(),
     joinCode: joinCodeFrom(location.pathname) ?? codeFrom(location.search),
+    forgetJoinCode,
     localServer: pageServer(),
     page: location,
     joinServer: browserJoinServer(),

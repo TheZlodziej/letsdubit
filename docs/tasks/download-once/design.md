@@ -15,7 +15,7 @@ The player's session (`client/core` `PlayerSession`) remembers it, not the scree
 
 The host sends the zip and the offer again to a player who reconnects. That isn't a new one: a zip with the same bytes as the downloaded one stays downloaded, and so does an offer with the same name and size. No protocol change.
 
-Limits: leaving the party and joining again starts a new session, so Download works again. A browser never tells a page that its download failed or was cancelled, so there it counts once the browser is handed the file.
+Limits: leaving the party and joining again starts a new session, so Download works again. A browser never tells a page that its download failed or was cancelled, so there Download stays on (DUB-120).
 
 ## Leave party and Close lobby
 

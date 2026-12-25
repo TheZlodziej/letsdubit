@@ -9,7 +9,9 @@ import type { HostPort, Profile, LobbyView, PickerPort, Platform, PlayerPort, Pl
 import { PROJECT_FILE_EXTENSION, VIDEO_EXTENSIONS } from "../../ports";
 import { isMac } from "../../components/keys";
 import { webAudioSound } from "../webaudio";
+import { webAudioBeep } from "../webaudio/beep";
 import { browserClipboard, browserMic, browserMicChoice, browserHostingChoice, browserJoinServer } from "../browser";
+import { browserTakeShelf } from "../browser/takeShelf";
 
 const profile: ProfilePort = {
   load: () => invoke<Profile | null>("profile_load"),
@@ -35,6 +37,7 @@ const host: HostPort = {
   startRecording: () => invoke("host_start_recording"),
   endRecording: () => invoke("host_end_recording"),
   cancelGame: () => invoke("host_cancel_game"),
+  setInLobby: (here) => void invoke("host_in_lobby", { here }),
   assign: (id, part) => invoke("host_assign", { id, part }),
   offerProject: (on) => invoke("host_project_offer", { on }),
   subscribe(listener) {
@@ -103,11 +106,11 @@ const moveTo = (command: string, path: string, onProgress: (percent: number) => 
 
 const projects: ProjectsPort = {
   list: () => invoke("projects_list"),
-  create: (path, name, hints, part) => invoke("project_create", { path, name: name ?? null, characters: hints?.characters ?? null, language: hints?.language ?? null, fromMs: part?.fromMs ?? null, toMs: part?.toMs ?? null, skip: hints?.skip ?? false }),
+  create: (path, name, hints, part) => invoke("project_create", { path, name: name ?? null, hints: hints ?? { characters: null, language: null }, fromMs: part?.fromMs ?? null, toMs: part?.toMs ?? null }),
   recut: (id, parts) => invoke("project_recut", { id, parts }),
   stop: (id) => invoke("project_stop", { id }),
   lookLink: (text) => invoke("link_look", { text }),
-  createFromLink: (part, name, hints) => invoke("project_create_link", { ...part, name, characters: hints?.characters ?? null, language: hints?.language ?? null, skip: hints?.skip ?? false }),
+  createFromLink: (part, name, hints) => invoke("project_create_link", { ...part, name, hints: hints ?? { characters: null, language: null } }),
   retry: (id) => invoke("project_retry", { id }),
   remove: (id) => invoke("project_remove", { id }),
   rename: (id, name) => invoke("project_rename", { id, name }),
@@ -121,6 +124,10 @@ const projects: ProjectsPort = {
     const unlisten = listen("project-file", take);
     take();
     return () => { live = false; void unlisten.then((f) => f()); };
+  },
+  onFileWaiting(listener) {
+    const unlisten = listen("project-file", listener);
+    return () => void unlisten.then((f) => f());
   },
   showFile: (path) => void invoke("export_show", { path }),
   videoUrl: async (id) => convertFileSrc(await invoke<string>("project_video", { id })),
@@ -150,11 +157,10 @@ const projects: ProjectsPort = {
   },
   script: (id) => invoke("project_script", { id }),
   saveScript: (id, script) => invoke("project_script_save", { id, script }),
-  makeVoices: (id, onProgress) => {
-    const progress = new Channel<[number, VoicesStep]>();
-    progress.onmessage = ([percent, step]) => onProgress(percent, step);
-    return invoke("project_make_voices", { id, progress });
-  },
+  needsVoices: (id) => invoke("project_needs_voices", { id }),
+  voicing: (id) => invoke("project_voicing", { id }),
+  regenerateVoices: (id) => invoke("project_regenerate_voices", { id }),
+  regenerateLines: (id, voices, hints) => invoke("project_regenerate_lines", { id, voices, hints }),
   subscribe(listener) {
     const unlisten = listen<Project>("project", (e) => listener(e.payload));
     return () => void unlisten.then((f) => f());
@@ -183,25 +189,23 @@ const picker: PickerPort = {
 const windowControls: WindowPort = {
   minimise: () => void getCurrentWindow().minimize(),
   toggleMaximise: () => void getCurrentWindow().toggleMaximize(),
-  close: () => void getCurrentWindow().close(),
-};
-
-/** macOS draws the window's buttons itself (tauri.macos.conf.json). `destroy` closes without asking the holder. */
-const macWindow: WindowPort = {
-  ...windowControls,
+  // `destroy` closes without asking the holder.
   close: () => void getCurrentWindow().destroy(),
-  system: {
-    holdClose(ask) {
-      const stop = getCurrentWindow().onCloseRequested((e) => { e.preventDefault(); ask(); });
-      return () => void stop.then((f) => f());
-    },
+  holdClose(ask) {
+    const stop = getCurrentWindow().onCloseRequested((e) => { e.preventDefault(); ask(); });
+    return () => void stop.then((f) => f());
   },
 };
+
+/** macOS draws the window's buttons itself (tauri.macos.conf.json). */
+const macWindow: WindowPort = { ...windowControls, system: true };
 
 /** One download for the whole app: a screen opened later joins it. */
 let modelDownload: { now: SpeechDownload; listeners: Set<(p: SpeechDownload) => void>; done: Promise<void> } | null = null;
 const speech: SpeechPort = {
   model: () => invoke("speech_model"),
+  languages: () => invoke("speech_languages"),
+  findDefaults: () => invoke("find_defaults"),
   remove: () => invoke("speech_model_remove"),
   download(progress) {
     if (modelDownload) {
@@ -232,7 +236,7 @@ const exporter: ExportPort = {
     const unlisten = await listen<number>("export", (e) => onProgress(e.payload));
     const unlistenStep = await listen<[ExportStep, number]>("export-step", (e) => onStep?.(...e.payload));
     try {
-      return await invoke<string>("export_run", { project, options, offsetMin: -new Date().getTimezoneOffset() });
+      return await invoke<{ folder: string; sent: boolean | null }>("export_run", { project, options, offsetMin: -new Date().getTimezoneOffset() });
     } finally {
       unlisten();
       unlistenStep();
@@ -266,5 +270,5 @@ const updates: UpdatesPort = {
 
 export function tauriPlatform(): Platform {
   const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
-  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: isMac() ? macWindow : windowControls, relay: browserRelayWatch(), projects, takes, picker, speech, exporter, videos, sound: webAudioSound() };
+  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: isMac() ? macWindow : windowControls, relay: browserRelayWatch(), projects, takes, takeShelf: browserTakeShelf(), picker, speech, exporter, videos, sound: webAudioSound(), beep: webAudioBeep() };
 }

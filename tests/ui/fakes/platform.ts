@@ -1,8 +1,8 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import { afterEach } from "vitest";
-import type {
+import type { Browser,
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
-  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, PreviousTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, Saved, DubbedVideo, VideosPort, OriginalVoice, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
+  ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, PreviousTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, Saved, DubbedVideo, VideosPort, OriginalVoice, BeepPort, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
 
 export class FakeProfile implements ProfilePort {
   saved: ProfileDraft[] = [];
@@ -52,6 +52,9 @@ export class FakeHost implements HostPort {
   /** Games cancelled: the host left before the end (DUB-62). */
   cancels = 0;
   async cancelGame() { this.cancels++; this.emit({ recording: false }); }
+  /** What the players were told (DUB-138): in the lobby, or on Progress, Record or Result. */
+  inLobby: boolean[] = [];
+  setInLobby(here: boolean) { this.inLobby.push(here); }
   /** The project each cast came from (DUB-10). */
   castProjects: (string | undefined)[] = [];
   async setCast(c: CastCharacter[], project?: string) { this.casts.push(c); this.castProjects.push(project); this.emit({ cast: c.map((x) => ({ id: x.id, part: { kind: "original" } as CastPart, clips: { sent: 0, failed: 0, total: x.lines } })) }); }
@@ -81,17 +84,19 @@ export class FakeClipboard implements ClipboardPort {
   async read() { return this.text; }
 }
 
+/** `held` is what the system's close (Alt+F4, the taskbar, a Mac's button) asks while the app holds it (DUB-114). */
 export class FakeWindow implements WindowPort {
   calls: string[] = [];
+  held: (() => void) | null = null;
   minimise() { this.calls.push("minimise"); }
   toggleMaximise() { this.calls.push("toggleMaximise"); }
   close() { this.calls.push("close"); }
+  holdClose(ask: () => void) { this.held = ask; return () => { this.held = null; }; }
 }
 
-/** A Mac's window: the system draws its buttons (DUB-91). `held` is what a close asks while the app holds it. */
+/** A Mac's window: the system draws its buttons (DUB-91). */
 export class FakeMacWindow extends FakeWindow {
-  held: (() => void) | null = null;
-  system = { holdClose: (ask: () => void) => { this.held = ask; return () => { this.held = null; }; } };
+  system = true as const;
 }
 
 export const JAKUB: Profile = { name: "Jakub", relayUrl: "wss://dub.example.net/relay", webUrl: "http://localhost:8080", theme: "dark", colours: { light: {}, dark: {} }, installId: "dp-7f3a-91c2-e04b" };
@@ -197,11 +202,13 @@ export class FakeProjects implements ProjectsPort {
     if (this.openedFirst.length) l(this.openedFirst.splice(0));
     return () => { this.openedListeners = this.openedListeners.filter((x) => x !== l); };
   }
+  waitingListeners: (() => void)[] = [];
+  onFileWaiting(l: () => void) { this.waitingListeners.push(l); return () => { this.waitingListeners = this.waitingListeners.filter((x) => x !== l); }; }
   /** A project file opened from the file manager while the app runs. Like the desktop, which keeps opened
    *  files until Projects asks, a file opened before Projects listens waits for it (DUB-52: the test that
    *  opened one at once lost it on slow CI runners). */
   open(...paths: string[]) {
-    if (!this.openedListeners.length) return void this.openedFirst.push(...paths);
+    if (!this.openedListeners.length) { this.openedFirst.push(...paths); this.waitingListeners.forEach((l) => l()); return; }
     for (const l of this.openedListeners) l(paths);
   }
   showFile(path: string) { this.shown.push(path); }
@@ -232,23 +239,45 @@ export class FakeProjects implements ProjectsPort {
   loud = new Uint8Array(0);
   async waveform() { return this.loud; }
   scripts: Record<string, Script> = {};
+  /** A Save that changes when or by whom a line is said puts the voices out of date, as on the desktop. Off, so tests
+   *  about other things aren't asked about the voices. */
+  staleOnSave = false;
   /** Saved scripts, in order. */
   saved: Script[] = [];
   failSave: string | null = null;
-  /** makeVoices() calls, in order; `making` holds the one that runs. */
+  /** Whether the row says its voices are out of date (DUB-102). `voicesAsked` counts the times the editor asked. */
+  voicesAsked = 0;
+  async needsVoices(id: string) { this.voicesAsked++; return !!this.rows.find((r) => r.id === id)?.needsVoices; }
+  /** regenerateVoices() calls, in order; `making` ends the one that runs. */
   madeVoices: string[] = [];
-  /** Set before opening: the project has no voices. */
-  voiceless = false;
-  making: { progress: (p: number, step?: VoicesStep) => void; done: () => void } | null = null;
-  makeVoices(id: string, progress: (p: number, step?: VoicesStep) => void) {
+  making: { done: () => void; fail: (e: string) => void } | null = null;
+  /** How far the voices being made are, by project. */
+  voicingNow: Record<string, { percent: number; step?: VoicesStep }> = {};
+  async voicing(id: string) { return this.voicingNow[id] ?? null; }
+  regenerateVoices(id: string) {
     this.madeVoices.push(id);
-    if (!this.voiceless) return Promise.resolve();
-    return new Promise<void>((done) => { this.making = { progress, done }; });
+    this.voicingNow[id] = { percent: 0 };
+    return new Promise<void>((done, fail) => {
+      this.making = {
+        done: () => { this.making = null; delete this.voicingNow[id]; this.update(id, { needsVoices: false }); this.remake(id); done(); },
+        fail: (e) => { this.making = null; delete this.voicingNow[id]; this.remake(id); fail(e); },
+      };
+    });
+  }
+  /** regenerateLines() calls, in order. */
+  foundAgain: { id: string; voices: boolean; hints: FindHints }[] = [];
+  failFindAgain: string | null = null;
+  async regenerateLines(id: string, voices: boolean, hints: FindHints) {
+    if (this.failFindAgain) throw this.failFindAgain;
+    this.foundAgain.push({ id, voices, hints });
+    this.update(id, { state: "finding", step: "sound", percent: 0 });
   }
   async script(id: string) { return structuredClone(this.scripts[id] ?? { characters: [], lines: [] }); }
   async saveScript(id: string, s: Script) {
     if (this.failSave) throw this.failSave;
     const out = structuredClone({ ...s, lines: [...s.lines].sort((a, b) => a.startMs - b.startMs) });
+    const spoken = (x?: Script) => JSON.stringify((x?.lines ?? []).map((l) => [l.id, l.startMs, l.endMs, l.character]));
+    if (this.staleOnSave && spoken(out) !== spoken(this.scripts[id])) this.rows = this.rows.map((r) => (r.id === id ? { ...r, needsVoices: true } : r));
     this.scripts[id] = out;
     this.saved.push(out);
     this.update(id, { characters: out.characters.length, lines: out.lines.length, editedMs: Date.now() });
@@ -305,6 +334,10 @@ export class FakeSpeech implements SpeechPort {
   left: number | null = null;
   /** No models here. */
   none() { this.ready = false; }
+  /** Some of what Whisper knows, in its order. */
+  known = [["en", "English"], ["de", "German"], ["es", "Spanish"], ["pl", "Polish"], ["pt", "Portuguese"], ["ht", "Haitian Creole"], ["yue", "Cantonese"]].map(([code, name]) => ({ code, name }));
+  async languages() { return this.known; }
+  async findDefaults() { return { onePerson: 55, personMs: 2_000, pauseMs: 1_000, lineMs: 20_000, lineLetters: 120 }; }
   downloads = 0;
   stopped = 0;
   private run: { done: () => void; fail: (e: unknown) => void; progress: Set<(p: SpeechDownload) => void>; now: SpeechDownload; promise: Promise<void> } | null = null;
@@ -387,8 +420,8 @@ export class FakePlayer implements PlayerPort {
   async saveResult(): Promise<Saved> {
     if (this.saveFails) throw new Error(this.saveFails);
     this.savedResult.push("zip");
-    // The session remembers it (DUB-89).
-    this.emit({ downloaded: true });
+    // The app's session remembers it (DUB-89); a browser can't know it was saved (DUB-120).
+    if (!this.inBrowser) this.emit({ downloaded: true });
     const zip = this.files?.zip.name ?? "Dubbed.zip";
     if (this.inBrowser) return { path: zip, name: zip };
     return { path: `D:\\Videos\\Let's dub it!\\${zip.replace(/\.zip$/, "")}`, name: "Space Pirates", tab: "Library" };
@@ -403,7 +436,7 @@ export class FakePlayer implements PlayerPort {
     const n = this.view.projectFile?.name ?? "Project.dubit";
     if (this.saveFails) throw new Error(this.saveFails);
     this.savedProject.push(n);
-    if (this.view.projectFile) this.emit({ projectFile: { ...this.view.projectFile, downloaded: true } });
+    if (this.view.projectFile && !this.inBrowser) this.emit({ projectFile: { ...this.view.projectFile, downloaded: true } });
     if (this.inBrowser) return { path: n, name: n };
     return { path: "D:\\Projects\\p-1", name: n.replace(/\.dubit$/, ""), tab: "Projects", already: this.projectThere || undefined };
   }
@@ -426,8 +459,18 @@ export class FakePlayer implements PlayerPort {
   }
 }
 
+/** The countdown's beeps (DUB-143): what was asked for, in order. */
+export class FakeBeep implements BeepPort {
+  calls: string[] = [];
+  ready() { this.calls.push("ready"); }
+  beep() { this.calls.push("beep"); }
+  stop() { this.calls.push("stop"); }
+  get beeps() { return this.calls.filter((c) => c === "beep").length; }
+}
+
 export class FakeMic implements MicPort {
   constructor(public state: MicState = "allowed", public list: MicDevice[] = [{ id: "usb", label: "USB headset microphone" }, { id: "built-in", label: "Built-in microphone" }]) {}
+  browser?: Browser;
   level: ((l: number, peak: number) => void) | null = null;
   opened: (string | null)[] = [];
   async open(deviceId: string | null, onLevel: (l: number, peak: number) => void) {
@@ -436,6 +479,10 @@ export class FakeMic implements MicPort {
     return this.state;
   }
   async devices() { return this.state === "allowed" ? this.list : []; }
+  changed = new Set<() => void>();
+  onDevices(changed: () => void) { this.changed.add(changed); return () => { this.changed.delete(changed); }; }
+  /** One is plugged in or out: these are the ones there now. */
+  plug(list: MicDevice[]) { this.list = list; for (const c of this.changed) c(); }
   close() { this.level = null; this.monitoring = false; this.held = false; }
   /** Kept on without focus (DUB-92). */
   held = false;
@@ -464,10 +511,12 @@ export class FakeMic implements MicPort {
   monitor(on: boolean) { this.monitoring = on; }
   /** Takes handed out by stopTake. */
   takes = 0;
+  /** The loudest sample of a take; 0 is a muted microphone. */
+  loud = 0.2;
   async stopTake(): Promise<Recording> {
     this.recording = this.held = false;
     this.takes++;
-    return { rate: 48_000, samples: new Float32Array(48_000 * 3) };
+    return { rate: 48_000, samples: new Float32Array(48_000 * 3).fill(this.loud) };
   }
 }
 
@@ -561,7 +610,7 @@ export class MemoryMicChoice implements MicChoice {
 
 /** A browser player opening the join link (or the start page when code is undefined). */
 export function browser(code?: string, lastName = "") {
-  const p = { player: Object.assign(new FakePlayer(), { inBrowser: true }), mic: new FakeMic(), clipboard: new FakeClipboard(), names: new MemoryNames(lastName), micChoice: new MemoryMicChoice(), relay: new FakeRelay() };
+  const p = { player: Object.assign(new FakePlayer(), { inBrowser: true }), mic: Object.assign(new FakeMic(), { browser: "other" as Browser }), clipboard: new FakeClipboard(), names: new MemoryNames(lastName), micChoice: new MemoryMicChoice(), relay: new FakeRelay() };
   const platform: Platform = { device: "browser", joinCode: code, relayUrl: "ws://party.test/relay", ...p };
   return { platform, ...p };
 }
@@ -648,6 +697,8 @@ export class FakeExport implements ExportPort {
   /** Says which step of the export is running (DUB-56). */
   step: ((step: "split" | "voices" | "mix", percent: number) => void) | null = null;
   finish: ((folder: string) => void) | null = null;
+  /** Whether the players are being sent it (DUB-119). */
+  sent: boolean | null = true;
   fail: ((e: Error) => void) | null = null;
   async info() { return structuredClone(this.infoOf); }
   /** The exported video to watch (DUB-31). */
@@ -658,7 +709,7 @@ export class FakeExport implements ExportPort {
     this.runs.push({ project, options });
     this.progress = onProgress;
     this.step = onStep ?? null;
-    return new Promise<string>((ok, no) => { this.finish = ok; this.fail = no; });
+    return new Promise<{ folder: string; sent: boolean | null }>((ok, no) => { this.finish = (folder) => ok({ folder, sent: this.sent }); this.fail = no; });
   }
   show(path: string) { this.shown.push(path); }
 }

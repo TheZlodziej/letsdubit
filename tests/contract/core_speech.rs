@@ -1,10 +1,10 @@
 //! DUB-7: downloading the speech model and finding lines when a project is made, with fake tools.
 
 use letsdubit_core::detect::{Turn, Word};
-use letsdubit_core::ports::{Clock, Downloader, Media, Progress, ProjectStore, Random, Speakers, SpeechToText};
+use letsdubit_core::ports::{Clock, Downloader, Language, Media, Progress, ProjectStore, Random, Speakers, SpeechToText};
 use letsdubit_core::project::{Project, ProjectState};
 use letsdubit_core::script::{Line, Script};
-use letsdubit_core::speech::{download_model, find_and_save, missing, DetectError, Hints, Step, MODEL};
+use letsdubit_core::speech::{download_model, find_again, find_and_save, missing, Changes, DetectError, Hints, Step, MODEL};
 use std::cell::RefCell;
 use std::sync::Mutex;
 use std::io;
@@ -29,7 +29,7 @@ impl Disk {
     }
 }
 fn project(state: ProjectState) -> Project {
-    Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), state, length_ms: Some(10_000), edited_ms: 0, link: None, clip: None, origin: None, muted: vec![] }
+    Project { id: "p".into(), name: "Pilot".into(), source: "a.mp4".into(), video: "p/original.mp4".into(), state, length_ms: Some(10_000), edited_ms: 0, link: None, clip: None, origin: None, muted: vec![], find: None }
 }
 struct Now;
 impl Clock for Now {
@@ -80,6 +80,7 @@ impl Media for Ffmpeg {
 
 struct Whisper(RefCell<Option<String>>);
 impl SpeechToText for Whisper {
+    fn languages(&self) -> Vec<Language> { vec![] }
     fn words(&self, wav: &Path, language: Option<&str>, progress: Progress) -> io::Result<Vec<Word>> {
         assert!(wav.ends_with("speech.wav"));
         *self.0.borrow_mut() = language.map(String::from);
@@ -125,7 +126,7 @@ fn found_lines_get_a_second_more_on_each_side() {
     with_model(&models);
     let disk = Disk::new(&dir);
     let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
-    let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
+    let hints = Hints { characters: Some(2), language: Some("en".into()), ..Hints::default() };
     find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
     let s = disk.script.borrow().clone().unwrap();
     assert_eq!(s.lines.iter().map(|l| (l.text.as_str(), l.start_ms, l.end_ms)).collect::<Vec<_>>(), [("Hold on.", 0, 3000), ("No! *laughs*", 1200, 5200)]);
@@ -139,11 +140,13 @@ fn where_each_found_line_is_spoken_is_saved_before_the_second_is_added() {
     with_model(&models);
     let disk = Disk::new(&dir);
     let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
-    let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
+    let hints = Hints { characters: Some(2), language: Some("en".into()), ..Hints::default() };
     find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
     let s = disk.script.borrow().clone().unwrap();
     let saved = letsdubit_core::original::from_text(&std::fs::read_to_string(dir.join(letsdubit_core::original::SPEECH_FILE)).unwrap());
-    assert_eq!(saved, vec![(s.lines[0].id.clone(), 1000, 2000), (s.lines[1].id.clone(), 2200, 4200)]);
+    // Out to where the voice is heard (DUB-127): the words are at 1000 to 2000 and from 2200.
+    assert_eq!(saved, vec![(s.lines[0].id.clone(), 850, 2150), (s.lines[1].id.clone(), 2050, 4200)]);
+    assert!(letsdubit_core::original::is_heard(&disk, "p"));
 }
 
 #[test]
@@ -154,7 +157,7 @@ fn a_new_project_finds_its_characters_and_lines_saves_them_and_is_ready() {
     let disk = Disk::new(&dir);
     let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
     let mut steps = Vec::new();
-    let hints = Hints { characters: Some(2), language: Some("en".into()), skip: false };
+    let hints = Hints { characters: Some(2), language: Some("en".into()), ..Hints::default() };
     let p = find_and_save(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |st, n| { steps.push((st, n)); true }).unwrap();
     assert_eq!((p.state, p.edited_ms), (ProjectState::Ready, 5));
     assert_eq!(*disk.states.borrow(), [ProjectState::Finding, ProjectState::Ready]);
@@ -189,13 +192,14 @@ fn it_needs_the_model_and_the_playback_copy_and_a_stop_leaves_the_project_unfini
     assert!(disk.script.borrow().is_none());
 }
 
-/// DUB-61, Jakub, 21 Dec: "I gave it ... even number of people in it and it recognized it bad". The voices are told
-/// apart into as many as there seem to be, then joined by their prints into as many as the host said.
+/// DUB-61, Jakub, 21 Dec: "I gave it ... even number of people in it and it recognized it bad". The sentences are
+/// joined by their voice prints into as many people as the host said.
 #[test]
 fn the_number_of_characters_the_host_gives_groups_the_voices_by_their_prints() {
     #[derive(Default)]
     struct Three(std::cell::RefCell<Vec<u64>>);
     impl SpeechToText for Three {
+        fn languages(&self) -> Vec<Language> { vec![] }
         fn words(&self, _: &Path, _: Option<&str>, _: Progress) -> io::Result<Vec<Word>> {
             Ok([(1000, "One."), (3000, "Two."), (5000, "Three.")].map(|(at, text)| Word { start_ms: at, end_ms: at + 900, text: text.into() }).into())
         }
@@ -204,11 +208,7 @@ fn the_number_of_characters_the_host_gives_groups_the_voices_by_their_prints() {
         fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> {
             Ok([(0, 7), (1000, 0), (3000, 1), (5000, 2)].map(|(at, speaker)| Turn { start_ms: at, end_ms: at + 900, speaker }).into())
         }
-        // The third sounds more like the first than the second, but not enough to be joined without being told.
-        fn print(&self, _: &Path, spans: &[(u64, u64)]) -> io::Result<Vec<f32>> {
-            Ok(self.of(spans[0].0))
-        }
-        // A turn's print is slow to make, so it's made once however many steps go by it (DUB-77).
+        // A print is slow to make, so each sentence's is made once (DUB-77).
         fn prints(&self, _: &Path, turns: &[Turn]) -> io::Result<Vec<Option<Vec<f32>>>> {
             for t in turns {
                 assert!(!self.0.borrow().contains(&t.start_ms), "a second print of the turn at {}", t.start_ms);
@@ -242,6 +242,7 @@ fn the_number_of_characters_the_host_gives_groups_the_voices_by_their_prints() {
 fn a_video_where_nobody_speaks_is_ready_with_no_lines() {
     struct Quiet;
     impl SpeechToText for Quiet {
+        fn languages(&self) -> Vec<Language> { vec![] }
         fn words(&self, _: &Path, _: Option<&str>, _: Progress) -> io::Result<Vec<Word>> { Ok(vec![]) }
     }
     impl Speakers for Quiet {
@@ -254,6 +255,32 @@ fn a_video_where_nobody_speaks_is_ready_with_no_lines() {
     let p = find_and_save(&disk, &Ffmpeg::default(), &Quiet, &Quiet, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &Hints::default(), &mut |_, _| true).unwrap();
     assert_eq!(p.state, ProjectState::Ready);
     assert_eq!(disk.script.borrow().clone().unwrap(), Script::default());
+}
+
+/// DUB-124: a video without sound has silence for its sound, where Whisper makes words up.
+#[test]
+fn a_video_without_sound_is_ready_with_no_lines_and_no_model_hears_it() {
+    struct Silence;
+    impl Media for Silence {
+        fn available(&self) -> bool { true }
+        fn length_ms(&self, _: &Path) -> Option<u64> { None }
+        fn make_proxy(&self, _: &Path, _: &Path, _: &[(u64, u64)], _: &mut dyn FnMut(u8) -> bool) -> io::Result<()> { Ok(()) }
+        fn picture(&self, _: &Path, _: u64, _: &Path) -> io::Result<()> { Ok(()) }
+        fn waveform(&self, _: &Path, _: u32, _: &Path) -> io::Result<()> { Ok(()) }
+        fn speech(&self, _: &Path, out: &Path) -> io::Result<()> {
+            std::fs::write(out, letsdubit_core::wav::encode_mono16(&[0.0; 16_000], 16_000))
+        }
+    }
+    let dir = temp("no-sound");
+    let models = dir.join("models");
+    with_model(&models);
+    let disk = Disk::new(&dir);
+    let (whisper, voices) = (Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
+    let hints = Hints { characters: None, language: Some("en".into()), ..Hints::default() };
+    let p = find_and_save(&disk, &Silence, &whisper, &voices, &Now, &mut Counting(0), &models, project(ProjectState::Ready), &hints, &mut |_, _| true).unwrap();
+    assert_eq!(p.state, ProjectState::Ready);
+    assert_eq!(disk.script.borrow().clone().unwrap(), Script::default());
+    assert_eq!((whisper.0.borrow().clone(), *voices.0.borrow()), (None, false));
 }
 
 struct Net {
@@ -340,4 +367,43 @@ fn skipping_finds_nothing_needs_no_model_and_the_project_is_ready() {
     assert_eq!(p.state, ProjectState::Ready);
     assert_eq!((*ffmpeg.0.borrow(), whisper.0.borrow().clone(), *voices.0.borrow()), (0, None, false));
     assert!(disk.states.borrow().is_empty());
+}
+
+/// DUB-102, Jakub, 23 Dec: "regenerate automatic lines and voices too". The new lines are saved only when all of them
+/// are found, so a stop, a failure or missing models leave the project as it was.
+#[test]
+fn lines_found_again_replace_the_old_ones_and_a_stop_keeps_them() {
+    let dir = temp("again");
+    let models = dir.join("models");
+    let (ffmpeg, whisper, voices) = (Ffmpeg::default(), Whisper(RefCell::new(None)), Voices(RefCell::new(false)));
+    let disk = Disk::new(&dir);
+    let p = || Project { muted: vec![letsdubit_core::id::Id::new(&mut Counting(9))], ..project(ProjectState::Ready) };
+    let again = |p: Project, go_on: &dyn Fn(Step) -> bool| find_again(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, p, &Hints { language: Some("pl".into()), ..Hints::default() }, &mut |st, _| go_on(st));
+    assert!(matches!(again(p(), &|_| true), Err(DetectError::NoModel)));
+    with_model(&models);
+    assert!(matches!(again(project(ProjectState::Unfinished), &|_| true), Err(DetectError::NotReady)));
+    assert!(matches!(again(p(), &|st| st != Step::Group), Err(DetectError::Stopped)));
+    assert!(disk.script.borrow().is_none() && disk.states.borrow().is_empty(), "nothing was saved");
+
+    let done = again(p(), &|_| true).unwrap();
+    assert_eq!((done.state, done.edited_ms, done.muted.len()), (ProjectState::Ready, 5, 0));
+    assert_eq!(disk.script.borrow().as_ref().unwrap().lines.len(), 2);
+    // DUB-135: with the language that was chosen, which is there the next time.
+    assert_eq!(whisper.0.borrow().as_deref(), Some("pl"));
+    assert_eq!(done.find.unwrap().language.as_deref(), Some("pl"));
+    // Never saved as Finding: the app closed halfway leaves it ready, with its old lines.
+    assert_eq!(*disk.states.borrow(), [ProjectState::Ready]);
+
+    // DUB-142: the Advanced settings count, and are there the next time.
+    let changes = Changes { pause_ms: Some(50), ..Changes::default() };
+    let done = find_again(&disk, &ffmpeg, &whisper, &voices, &Now, &mut Counting(0), &models, p(), &Hints { changes: changes.clone(), ..Hints::default() }, &mut |_, _| true).unwrap();
+    assert_eq!(done.find.unwrap().changes, changes);
+    assert_eq!(disk.script.borrow().as_ref().unwrap().lines.len(), 3, "the laugh 0.1 s after No! is on its own");
+}
+
+/// Jakub, 25 Dec: 120 letters is the default, and No limit stays a choice: it's kept as 0.
+#[test]
+fn no_limit_is_not_the_same_as_an_untouched_line_length() {
+    let most = |line_letters| Changes { line_letters, ..Changes::default() }.rules().line_letters;
+    assert_eq!((most(None), most(Some(0)), most(Some(80))), (Some(120), None, Some(80)));
 }

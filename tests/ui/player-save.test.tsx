@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
-import { ExportScreen } from "../../client/ui/src/features/export/ExportScreen";
+import { ExportScreen } from "./fakes/exportScreen";
 import { desktopPlayer, FakeExport, FakeHost, hostingDesktop, JAKUB } from "./fakes/platform";
 import { choose } from "./fakes/select";
 import { hostParty } from "./fakes/play";
@@ -88,7 +88,7 @@ async function playerResult() {
   act(() => d.player.emit({ status: "joined", code: "KXR-428", name: "Ola", me: 1, hostName: "Jakub", people: [], roles: [], recording: true }));
   await screen.findByRole("link", { name: "Result" });
   d.player.files = { video: "asset://result/dubbed.mp4", subtitles: "asset://result/dubbed.vtt", zip: { name: "Space Pirates 2026-12-17.zip", size: 812 * MB } };
-  act(() => d.player.emit({ result: { got: 3, of: 3 } }));
+  act(() => d.player.emit({ recording: false, result: { got: 3, of: 3 } }));
   fireEvent.click(screen.getByRole("link", { name: "Result" }));
   await screen.findByText("Space Pirates 2026-12-17.zip");
   return d;
@@ -96,7 +96,7 @@ async function playerResult() {
 const projectFile = (o: Partial<{ getting: { got: number; of: number } | null; saved: boolean }> = {}) => ({ projectFile: { name: "Space Pirates.dubit", size: 1.2 * 1024 * MB, getting: null, saved: false, ...o } });
 
 describe("Players save the project on Result (DUB-55)", () => {
-  it("no row unless the host allows it", async () => {
+  it("not allowed until the host allows it", async () => {
     const d = await playerResult();
     expect(screen.queryByText("Space Pirates.dubit")).toBeNull();
     act(() => d.player.emit(projectFile()));

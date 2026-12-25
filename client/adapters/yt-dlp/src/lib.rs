@@ -2,7 +2,7 @@
 
 use letsdubit_core::ports::{LinkInfo, Progress, VideoSource};
 use std::ffi::OsString;
-use std::io::{self, BufRead, BufReader};
+use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -167,18 +167,7 @@ impl YtDlp {
         for r in [child.stdout.take().map(|s| Box::new(s) as Box<dyn io::Read + Send>), child.stderr.take().map(|s| Box::new(s) as Box<dyn io::Read + Send>)].into_iter().flatten() {
             let tx = tx.clone();
             std::thread::spawn(move || {
-                // FFmpeg ends its progress lines with \r.
-                let mut r = BufReader::new(r);
-                let mut buf = vec![];
-                while let Ok(n) = r.read_until(b'\r', &mut buf) {
-                    if n == 0 {
-                        break;
-                    }
-                    for line in String::from_utf8_lossy(&buf).split('\n') {
-                        let _ = tx.send(line.trim().to_string());
-                    }
-                    buf.clear();
-                }
+                each_line(r, |line| { let _ = tx.send(line); });
             });
         }
         drop(tx);
@@ -217,6 +206,22 @@ impl YtDlp {
         }
         Ok(())
     }
+}
+
+/// Hands on each line as soon as it ends: yt-dlp ends its lines with \n, FFmpeg its progress with \r (DUB-124: a
+/// download stayed at 0% until it was over).
+fn each_line(from: impl Read, mut say: impl FnMut(String)) {
+    let mut line = vec![];
+    let mut say = |line: &mut Vec<u8>| {
+        if !line.is_empty() {
+            say(String::from_utf8_lossy(line).trim().to_string());
+            line.clear();
+        }
+    };
+    for byte in BufReader::new(from).bytes().map_while(Result::ok) {
+        if byte == b'\r' || byte == b'\n' { say(&mut line) } else { line.push(byte) }
+    }
+    say(&mut line);
 }
 
 impl VideoSource for YtDlp {
@@ -402,13 +407,44 @@ fn heights(v: &serde_json::Value) -> Vec<u32> {
 mod tests {
     use super::*;
 
+    /// DUB-124: "Downloading from YouTube…" stood at 0% until the whole download was over.
+    #[test]
+    #[cfg(unix)]
+    fn the_progress_comes_while_it_downloads() {
+        let dir = std::env::temp_dir().join(format!("letsdubit-yt-progress-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (exe, out) = (dir.join("yt-dlp"), dir.join("out.mp4"));
+        // Prints as yt-dlp does with --newline, and ends only once 40% was told.
+        let told = dir.join("told");
+        std::fs::write(&exe, format!("#!/bin/sh\necho '[progress]  10.0%'\necho '[progress]  40.0%'\ni=0\nwhile [ ! -e '{0}' ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done\n[ -e '{0}' ] && : > '{1}'\n", told.display(), out.display())).unwrap();
+        std::fs::set_permissions(&exe, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let mut seen = vec![];
+        let got = YtDlp::new(&exe, None, None, false).download("https://youtu.be/x", None, None, None, &out, &mut |n| {
+            if n == 40 {
+                std::fs::write(&told, "").unwrap();
+            }
+            seen.push(n);
+            true
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+        got.unwrap();
+        assert!(seen.contains(&40), "{seen:?}");
+    }
+
+    #[test]
+    fn lines_end_with_either_character() {
+        let mut lines = vec![];
+        each_line(&b"[progress] 1%\n[progress] 2%\r\ntime=1\rtime=2\rlast"[..], |l| lines.push(l));
+        assert_eq!(lines, ["[progress] 1%", "[progress] 2%", "time=1", "time=2", "last"]);
+    }
+
     /// DUB-90: the yt-dlp shipped on macOS starts another one, which kept downloading after Stop.
     #[test]
     #[cfg(unix)]
     fn stop_ends_what_yt_dlp_started_too() {
         let mut child = YtDlp::new("sh", None, None, false).command().args(["-c", "sleep 30 & echo $!; wait"]).stdout(Stdio::piped()).spawn().unwrap();
         let mut started = String::new();
-        BufReader::new(child.stdout.take().unwrap()).read_line(&mut started).unwrap();
+        std::io::BufRead::read_line(&mut BufReader::new(child.stdout.take().unwrap()), &mut started).unwrap();
         kill_tree(&mut child);
         let runs = || {
             let ps = Command::new("ps").args(["-o", "stat=", "-p", started.trim()]).output().unwrap();

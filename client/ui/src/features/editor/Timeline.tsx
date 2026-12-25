@@ -33,6 +33,10 @@ export function duplicateItem(ls: Line[], duplicate: (ls: Line[]) => void): Menu
   return { label: ls.length >= 2 ? "Duplicate selected" : "Duplicate line", icon: "copy", onSelect: () => duplicate(ls) };
 }
 
+export function removeItem(ls: Line[], remove: (ls: Line[]) => void): MenuItem {
+  return { label: ls.length >= 2 ? "Remove selected" : "Remove line", icon: "trash", onSelect: () => remove(ls), danger: true };
+}
+
 /** The lines a right-click on `l` is about: all the ticked ones when it's one of them, else only itself (DUB-88). */
 export const withTicked = (script: Script, l: Line, ticked: string[]) => (ticked.includes(l.id) ? script.lines.filter((x) => ticked.includes(x.id)) : [l]);
 
@@ -48,7 +52,7 @@ export function mergeItem(script: Script, c: Character, ticked: number, selected
 
 interface TimelineActions {
   seek: (ms: number) => void;
-  /** Picks a line; `stay` keeps the playhead where it is (a right-click, B25). */
+  /** Picks a line; `stay` keeps the playhead where it is (a right-click, B25, or a press on a line it's already on, DUB-106). */
   select: (l: Line, stay?: boolean) => void;
   /** Ctrl+click (⌘ on a Mac) ticks a line, Shift+click the lines up to it, as in the list (DUB-53). */
   tick?: (l: Line, range: boolean) => void;
@@ -60,7 +64,8 @@ interface TimelineActions {
   mergeNext: (l: Line) => void;
   /** With two or more lines ticked, the menu offers this instead of Merge with next line (Jakub, 17 Dec 15:04). */
   mergeSelected?: () => void;
-  remove: (l: Line) => void;
+  /** Removes these lines: just the one clicked, or all the ticked ones. */
+  remove: (ls: Line[]) => void;
   renameCharacter: (c: Character) => void;
   pickColour: (c: Character) => void;
   mergeCharacter: (from: Character, into: Character) => void;
@@ -209,6 +214,8 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   const keepRef = useRef(keepInView);
   keepRef.current = keepInView;
   useEffect(() => keepRef.current(), [zoom]);
+  // Ticking Follow playhead goes to it at once, also with the video paused (DUB-109).
+  useEffect(() => { if (follow) keepRef.current(); }, [follow]);
   useEffect(() => playhead.subscribe(() => keepRef.current()), [playhead]);
 
   // The picked line's track stays in view too (Jakub, 19 Dec), clear of the ruler, which stays on top.
@@ -246,7 +253,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
       removeEventListener("pointercancel", end);
       const d = drag.current;
       drag.current = null;
-      if (d && !d.moved) selectRef.current(d.line);
+      if (d && !d.moved) press(d.line);
     };
     addEventListener("pointermove", onMove);
     addEventListener("pointerup", end);
@@ -279,6 +286,8 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   moveRef.current = move;
   const selectRef = useRef(act.select);
   selectRef.current = act.select;
+  /** Picks the line; the playhead goes to its start only when it isn't on the line already (Jakub, 23 Dec, DUB-106). */
+  const press = (l: Line) => selectRef.current(l, l.startMs <= playhead.ms && playhead.ms < l.endMs);
 
   /** Inside a marked cut: bring it back. */
   const cutItems = (ms: number): MenuItem[] => {
@@ -297,7 +306,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
         ...cutItems(ms),
         ...(ls.length ? [moveToItem(script, ls, act.moveTo), duplicateItem(ls, act.duplicate)] : []),
         ...(act.mergeSelected ? [{ label: "Merge selected", icon: "merge" as const, onSelect: act.mergeSelected }] : []),
-        ...(ls.length ? [{ label: ls.length >= 2 ? "Remove selected" : "Remove line", icon: "trash" as const, onSelect: () => act.remove(ls[0]), danger: true }] : []),
+        ...(ls.length ? [removeItem(ls, act.remove)] : []),
       ],
     });
     return true;
@@ -320,7 +329,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
         act.mergeSelected
           ? { label: "Merge selected", icon: "merge", onSelect: act.mergeSelected }
           : { label: "Merge with next line", icon: "merge", onSelect: () => act.mergeNext(l), disabled: i >= script.lines.length - 1 },
-        { label: "Remove line", icon: "trash", onSelect: () => act.remove(l), danger: true },
+        removeItem(withTicked(script, l, ticked), act.remove),
       ],
     });
   };
@@ -514,7 +523,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
                       aria-label={`Line at ${clock(l.startMs)}${l.text ? `: ${l.text}` : ""}`}
                       style={{ left: x(l.startMs), width: Math.max(4, x(l.endMs - l.startMs)), ["--c" as string]: lane.colour }}
                       // Enter (a click with no pointer) picks it (B28).
-                      onClick={(e) => { e.stopPropagation(); if (e.detail === 0) act.select(l); }} onDoubleClick={(e) => e.stopPropagation()}
+                      onClick={(e) => { e.stopPropagation(); if (e.detail === 0) press(l); }} onDoubleClick={(e) => e.stopPropagation()}
                       onContextMenu={(e) => lineMenu(e, l)}
                       onPointerDown={(e) => down(e, l, li)}>
                       <span className="tl-text">{l.text}</span>
@@ -600,7 +609,7 @@ function Wave({ data, pps, view, width, track, colour }: { data: Uint8Array | nu
     g.fillStyle = getComputedStyle(cv).color;
     g.globalAlpha = 0.9;
     for (const r of waveBars(data, pps, from, shown)) g.fillRect(r.x, r.y, r.w, r.h);
-  }, [data, pps, from, shown]);
+  }, [data, pps, from, shown, colour]);
   return (
     <div className={track === undefined ? undefined : "tl-voice"} data-voice-track={track} style={{ color: colour, position: track === undefined ? "relative" : "absolute", width, height: track === undefined ? 28 : "100%" }} aria-hidden="true">
       <canvas ref={canvas} data-wave={data ? data.length : undefined} className="tl-wave" style={{ left: from, width: shown, height: track === undefined ? 28 : "100%" }} />

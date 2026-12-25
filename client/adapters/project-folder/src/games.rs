@@ -1,5 +1,5 @@
 //! Each game in a temp folder of its own (DUB-79): `letsdubit-game-<uuid>/` with `game.json` (its project and takes),
-//! `takes/<line>-<number>.wav`, and the recordings as they were made in `takes/raw/`. The folder goes with the game.
+//! `takes/<line>-<number>.wav`, the recordings as they were made in `takes/raw/`, and `without-<character>.wav`. The folder goes with the game.
 
 use crate::read_id;
 use letsdubit_core::id::Id;
@@ -8,8 +8,10 @@ use letsdubit_core::take::{Take, Takes};
 use letsdubit_versioned_json::{write_whole, Versions};
 use serde::{Deserialize, Serialize};
 use std::fs::File;
-use std::io;
+use letsdubit_protocol::chunk::Source;
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 const PREFIX: &str = "letsdubit-game-";
 /// Locked while the game is on, so another copy of the app doesn't take the folder for a leftover.
@@ -91,9 +93,63 @@ impl GameFolder {
         self.dir.join("takes").join(format!("{line}-{number}.wav"))
     }
 
+    /// Where the sound without this character's voice is kept, to dub them over (DUB-110).
+    pub fn without_path(&self, character: &Id) -> PathBuf {
+        self.dir.join(format!("without-{character}.wav"))
+    }
+
     /// The recording as it was made, before its loudness was matched (DUB-64).
     fn raw_take_path(&self, line: &Id, number: u32) -> PathBuf {
         self.dir.join("takes").join("raw").join(format!("{line}-{number}.wav"))
+    }
+}
+
+/// A file in a game's folder, sent to the players a piece at a time (DUB-119). It's deleted when this is dropped; the
+/// game's folder stays until then.
+pub struct GameFile {
+    file: Option<Mutex<File>>,
+    path: PathBuf,
+    size: u64,
+    _game: Arc<GameFolder>,
+}
+
+impl GameFile {
+    /// Makes a new file in the game's folder and has `write` fill it.
+    pub fn write(game: Arc<GameFolder>, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<Self> {
+        let (mut file, path) = (1..)
+            .map(|n| game.dir.join(format!("sent-{n}")))
+            .find_map(|path| match File::options().read(true).write(true).create_new(true).open(&path) {
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => None,
+                made => Some(made.map(|f| (f, path))),
+            })
+            .expect("the numbers don't end")?;
+        let written = write(&mut file).and_then(|()| file.metadata());
+        // Made here, so a file that couldn't be written whole is deleted too.
+        let mut made = Self { file: Some(Mutex::new(file)), path, size: 0, _game: game };
+        made.size = written?.len();
+        Ok(made)
+    }
+}
+
+impl Source for GameFile {
+    fn size(&self) -> u64 {
+        self.size
+    }
+
+    fn read(&self, at: u64, len: usize) -> io::Result<Vec<u8>> {
+        let mut file = self.file.as_ref().ok_or(io::ErrorKind::NotFound)?.lock().unwrap_or_else(|e| e.into_inner());
+        file.seek(SeekFrom::Start(at))?;
+        let mut part = vec![0; len];
+        file.read_exact(&mut part)?;
+        Ok(part)
+    }
+}
+
+impl Drop for GameFile {
+    fn drop(&mut self) {
+        // Windows can't delete a file that is open.
+        self.file = None;
+        let _ = std::fs::remove_file(&self.path);
     }
 }
 
@@ -179,6 +235,29 @@ mod tests {
 
     fn id(n: u32) -> Id {
         Id::parse(&format!("00000000-0000-4000-8000-{n:012}")).unwrap()
+    }
+
+    // DUB-119: what goes to the players is read from the disk, not held in memory.
+    #[test]
+    fn a_file_to_send_is_deleted_with_what_reads_it() {
+        use std::io::Write;
+        let temp = scratch("sent");
+        let game = Arc::new(GameFolder::start(&temp, &id(1), "p1").unwrap());
+        let dir = game.folder().to_path_buf();
+        let one = GameFile::write(game.clone(), |f| f.write_all(b"0123456789")).unwrap();
+        let two = GameFile::write(game.clone(), |f| f.write_all(b"ab")).unwrap();
+        assert_eq!((one.size(), one.read(3, 4).unwrap(), two.read(0, 2).unwrap()), (10, b"3456".to_vec(), b"ab".to_vec()));
+        assert!(one.read(8, 4).is_err());
+        let files = || std::fs::read_dir(&dir).map(|d| d.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("sent-")).count()).unwrap_or(0);
+        assert!(GameFile::write(game.clone(), |_| Err(io::Error::other("the disk is full"))).is_err());
+        assert_eq!(files(), 2, "half a file isn't left");
+        drop(two);
+        assert_eq!(files(), 1);
+        drop(game);
+        assert!(dir.exists(), "the folder stays for the file");
+        drop(one);
+        assert!(!dir.exists());
+        let _ = std::fs::remove_dir_all(temp);
     }
 
     /// Jakub, 22 Dec 04:04: "I'd rather each game had it's own uuid and the game's file and metadata would be stored in

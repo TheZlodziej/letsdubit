@@ -56,6 +56,8 @@ export interface LobbyView {
   players: Player[];
   /** Who plays each character of the picked project (DUB-9). */
   cast?: { id: string; part: CastPart; clips?: ClipCount; kept?: number; takes?: number }[];
+  /** Who played whom in the game that is recorded, or was last: also who left since (DUB-127). */
+  played?: Role[];
   /** Recording has started (DUB-12). */
   recording?: boolean;
   /** The host's name in the party, and a new one the server refused (DUB-36). */
@@ -82,7 +84,10 @@ export interface Role { name: string; colour: string; lines: number; playedBy: s
 
 /** A clip the host sent: its line, where the line starts in it, and where to play it from (DUB-10). The line's
  * `character` is the character's name, as roles name it. */
-export interface ClipFile { line: { id: string; character: string; startMs: number; endMs: number; text: string }; leadMs: number; url: string }
+export interface ClipFile { line: { id: string; character: string; startMs: number; endMs: number; text: string }; leadMs: number; url: string;
+  /** How loud the line's character is in it, 50 bytes a second; empty when the host has no separate voices, missing from
+   *  an older host (DUB-128). */
+  voice?: number[] | null }
 
 /** The host's lobby (desktop only). */
 export interface HostPort {
@@ -101,6 +106,8 @@ export interface HostPort {
   endRecording?(): Promise<void>;
   /** The host left the game before its end: recording stops and everyone goes back to the lobby (DUB-62). */
   cancelGame?(): Promise<void>;
+  /** Tells the players whether the host is in the lobby, or in a game or on its result (DUB-138). */
+  setInLobby?(here: boolean): void;
   /** Leaves the party; nobody was in it (DUB-25). */
   leave?(): Promise<void>;
   /** A new name in the party and for the next one (DUB-36). */
@@ -116,11 +123,11 @@ export interface WindowPort {
   minimise(): void;
   toggleMaximise(): void;
   close(): void;
+  /** Until the returned function is called, the system's ways to close the window (Alt+F4, the taskbar, a Mac's button
+   *  and ⌘W) ask instead of closing; `close` still closes (DUB-114). */
+  holdClose(ask: () => void): () => void;
   /** macOS: the system draws close, minimise and zoom over the app's top left corner, so the app draws none (DUB-91). */
-  system?: {
-    /** Until the returned function is called, the system's Close and ⌘W ask instead of closing; `close` still closes. */
-    holdClose(ask: () => void): () => void;
-  };
+  system?: true;
 }
 
 export interface ClipboardPort {
@@ -130,7 +137,7 @@ export interface ClipboardPort {
 }
 
 export type PlayerStatus = "idle" | "connecting" | "joined" | "reconnecting" | "unreachable" | "refused" | "ended";
-export type JoinError = "name_taken" | "name_invalid" | "no_such_lobby" | "lobby_full" | "outdated";
+export type JoinError = "name_taken" | "name_invalid" | "no_such_lobby" | "lobby_full" | "removed" | "outdated";
 export type EndReason = "lobby_closed" | "kicked";
 
 /** A player's side of a lobby. */
@@ -151,12 +158,22 @@ export interface PlayerView {
   people: Player[];
   /** Every character and who plays it (DUB-9). */
   roles?: Role[];
+  /** Who played whom in the game that ended, until the next one starts (DUB-127); an older host doesn't say. */
+  played?: Role[];
   /** Clips downloaded, per character name (DUB-10). */
   clips?: { character: string; count: number }[];
+  /** My lines the host had a kept take of when I (re)joined the game, by id (DUB-123). */
+  kept?: string[];
+  /** Which game the host is in; null until it said so. It names the game's takes in the TakeShelf (DUB-123). */
+  game?: number | null;
+  /** My lines with a take the host doesn't have yet, by id (DUB-123). */
+  unsent?: string[];
   /** The host started recording (DUB-12). */
   recording?: boolean;
   /** The host cancelled the last game: back to the lobby, no Result (DUB-62). */
   cancelled?: boolean;
+  /** False while the host is on Progress, Record or Result (DUB-138); an older host doesn't say. */
+  hostInLobby?: boolean;
   /** The dubbed video on its way: pieces in, of how many (DUB-14). */
   result?: { got: number; of: number } | null;
   /** This player saved that dubbed video already; a new export can be saved again (DUB-89). */
@@ -218,10 +235,17 @@ export interface MicDevice {
   label: string;
 }
 
+/** Browsers that allow a blocked microphone each in their own way (DUB-129). */
+export type Browser = "safari" | "firefox" | "other";
+
 export interface MicPort {
+  /** The browser the page is in, which blocks a microphone by itself; none in the desktop app (DUB-129). */
+  browser?: Browser;
   /** Opens a mic (null: the default one) and reports its level, 0 to 1, until close. `peak` is the loudest sample
    * since the last report, 0 to 1: what a take's waveform shows, so the live one matches it (Jakub, 20 Dec).
    * Another mic may be open: this one takes its place, and Hear yourself goes on if it was on.
+   * A picked mic that isn't there gives the default one. One that goes away is opened again, or the default one, and so
+   * is the first to be plugged in when there was none: `onBack` hears the state (DUB-123).
    * The mic is let go while the app isn't focused, and answers once it is (DUB-92): `onBack` hears its state each time
    * it comes back. */
   open(deviceId: string | null, onLevel: (level: number, peak: number) => void, onBack?: (state: MicState) => void): Promise<MicState>;
@@ -230,12 +254,15 @@ export interface MicPort {
   hold(on: boolean): Promise<MicState> | null;
   /** The mics there are; labels only once allowed. */
   devices(): Promise<MicDevice[]>;
+  /** Hears each time one is plugged in or out, until the answer is called (DUB-132). */
+  onDevices(changed: () => void): () => void;
   /** Turns the mic off, and Hear yourself with it. */
   close(): void;
   /** Test mic: records the open mic until stopRecording. */
   startRecording(): void;
   stopRecording(): Promise<MicClip>;
-  /** Stops a recording started with startRecording and gives its sound, for a take (DUB-11). */
+  /** Stops a recording started with startRecording and gives its sound, for a take (DUB-11): what there is of it when
+   *  the mic went away meanwhile, no samples when it ended before there was any (DUB-123). */
   stopTake(): Promise<Recording>;
   /** Hear yourself live (headphones advised). */
   monitor(on: boolean): void;
@@ -297,6 +324,12 @@ export interface Project {
   clip?: Clip | null;
   /** Disk space its folder takes; null or missing when not known (DUB-51). */
   sizeBytes?: number | null;
+  /** Its voices don't match its lines: it can't be hosted or dubbed until they're made again (DUB-102). */
+  needsVoices?: boolean;
+  /** Stop was pressed, and the work on it hasn't ended yet. */
+  stopping?: boolean;
+  /** How its lines were found last; missing when not known. */
+  find?: FindHints;
 }
 
 /** Parts of the whole video ([from, to] in ms of it), played one after another. */
@@ -371,6 +404,8 @@ export interface ProjectsPort {
   importFile?(path: string, again?: boolean): Promise<{ project: Project } | { alreadyThere: string }>;
   /** Project files the app was opened with (from the file manager), now and later, until the returned function is called. */
   onOpened?(listener: (paths: string[]) => void): () => void;
+  /** Hears that a project file was opened while the app runs, without taking it: `onOpened` gives it. */
+  onFileWaiting?(listener: () => void): () => void;
   /** Opens the system file manager with this file selected. */
   showFile?(path: string): void;
   /** A URL the page can play the playback copy from. */
@@ -390,13 +425,20 @@ export interface ProjectsPort {
   /** The sound without one character's voice (the music and everyone else), as a URL to play while dubbing them
    *  (Jakub, 20 Dec 23:11); null until the project's voices are made. */
   without?(id: string, character: string): Promise<string | null>;
-  /** Called each time the project's original takes have been made again (after a Save or a cut), or that failed. */
+  /** Called each time the project's original takes have been made again, or that failed. */
   onOriginals?(id: string, listener: () => void): () => void;
   /** How far making them again has got, while it runs (Jakub, 20 Dec 22:36: "some progress when the voices are being done"). */
   onVoicesProgress?(id: string, listener: (percent: number, step: VoicesStep) => void): () => void;
-  /** Makes the project's voices when it doesn't have them (the app closed while they were made): splits them from the
-   *  music and saves each one in it. `progress` only hears of it when there is something to do. */
-  makeVoices?(id: string, progress: (percent: number, step?: VoicesStep) => void): Promise<void>;
+  /** Whether the project's voices don't match its saved lines (DUB-102). */
+  needsVoices?(id: string): Promise<boolean>;
+  /** How far making the project's voices is right now, for a screen opened meanwhile; null when nothing makes them. */
+  voicing?(id: string): Promise<{ percent: number; step?: VoicesStep } | null>;
+  /** Makes the project's voices: what's out of date, or all of them again when nothing is. Resolves once they're made,
+   *  rejects with a message to show. `onVoicesProgress` says how far it is. */
+  regenerateVoices?(id: string): Promise<void>;
+  /** Finds the characters and lines again, in place of the ones it has, then makes the voices when `voices`. Resolves
+   *  once it started; the row shows the progress (state "finding"). Stopped or failed, the project comes back as it was. */
+  regenerateLines?(id: string, voices: boolean, hints: FindHints): Promise<void>;
   /** Progress and finished rows. */
   subscribe(listener: (p: Project) => void): () => void;
   folder(): Promise<string>;
@@ -426,6 +468,16 @@ export type VoicesStep = "split" | "takes";
 export interface SoundPort {
   /** Plays each clip at its place on the video's clock (`fromMs`), starting from `atMs` now, in place of what played before. */
   play(clips: { url: string; fromMs: number }[], atMs: number, volume: number): void;
+  stop(): void;
+}
+
+/** The beeps of the countdown before a take (DUB-143). */
+export interface BeepPort {
+  /** Turns the sound on. Called in a press: browsers allow none before one. */
+  ready(): void;
+  /** One short beep now, in place of one that hasn't sounded yet. */
+  beep(): void;
+  /** Silence, also for a beep that hasn't sounded yet. */
   stop(): void;
 }
 
@@ -473,8 +525,8 @@ export interface ExportOptions {
 
 export interface ExportPort {
   info(project: string): Promise<ExportInfo>;
-  /** Answers with the folder made. */
-  run(project: string, options: ExportOptions, onProgress: (percent: number) => void, onStep?: (step: ExportStep, percent: number) => void): Promise<string>;
+  /** Answers with the folder made, and whether the party's players are being sent it: null when there is no party. */
+  run(project: string, options: ExportOptions, onProgress: (percent: number) => void, onStep?: (step: ExportStep, percent: number) => void): Promise<{ folder: string; sent: boolean | null }>;
   /** Opens the folder in the file manager. */
   show(path: string): void;
   /** The dubbed video in an export folder, as a URL to play, if it has one (DUB-31). */
@@ -508,6 +560,22 @@ export interface FindHints {
   language: string | null;
   /** Don't find lines: the project starts with none (Jakub, 16 Dec). */
   skip?: boolean;
+  /** The Advanced settings that were changed; the rest are the defaults (DUB-142). */
+  changes?: Partial<FindRules>;
+}
+
+/** What makes a person and what ends a line. */
+export interface FindRules {
+  /** Two voices at least this alike, in percent, are one person; only without a number of characters. */
+  onePerson: number;
+  /** Who speaks less is nobody of their own; only without a number of characters. */
+  personMs: number;
+  /** Quiet for this long, and what comes next is a new line. */
+  pauseMs: number;
+  /** A line that takes longer is split evenly where sentences end. */
+  lineMs: number;
+  /** A line with more letters is split the same way; 0 is no limit. */
+  lineLetters: number;
 }
 
 /** The model files: lines recognition (Whisper Large v3 Turbo with speaker detection) and voice split. There is one
@@ -530,8 +598,20 @@ export interface SpeechDownload {
   files: Record<string, number>;
 }
 
+/** A language the speech model knows. */
+export interface Language {
+  /** As FindHints takes it, like "en". */
+  code: string;
+  /** In English. */
+  name: string;
+}
+
 export interface SpeechPort {
   model(): Promise<SpeechModelState>;
+  /** Every language the model knows, in any order. */
+  languages(): Promise<Language[]>;
+  /** The Advanced settings nobody changed. */
+  findDefaults(): Promise<FindRules>;
   /** Downloads the files that are missing. Rejects with "Stopped" after stop(). While one is running, joins it
    *  instead of starting another. */
   download(progress: (now: SpeechDownload) => void): Promise<void>;
@@ -568,6 +648,9 @@ export interface PreviousTake { number: number; startMs: number; offsetMs: numbe
 /** The takes of a project's game, from `start` to `end` (DUB-79). Each call answers with every line's take. */
 export interface TakesPort {
   list(project: string): Promise<LineTake[]>;
+  /** The line Record stood on before a reload, to open on; null: none (DUB-123). `stand` tells which one it is on. */
+  place?(): Promise<string | null>;
+  stand?(project: string, line: string): void;
   /** A new recording for the line, not kept yet; the one it had becomes a previous one (DUB-93); `normalize` (on unless false) turns it to
    *  the loudness of the voice it replaces (DUB-64). */
   save(project: string, line: string, startMs: number, recording: Recording, normalize?: boolean): Promise<LineTake[]>;
@@ -586,6 +669,36 @@ export interface TakesPort {
   start?(project: string): Promise<void>;
   /** The game is over: its takes go. */
   end?(): Promise<void>;
+}
+
+/** One of a player's takes in a party, with its sound. */
+export interface PartyTake { number: number; startMs: number; offsetMs: number; normalize: boolean; recording: Recording }
+
+/** Everything a player has of a line in a party's game. */
+export interface PartyLine {
+  line: string;
+  state: Exclude<TakeState, "moved">;
+  /** How many takes were recorded; the last one's number. */
+  tries: number;
+  take: PartyTake | null;
+  /** The takes to go back to, newest first. */
+  previous: PartyTake[];
+  /** Kept, and the host has it. */
+  sent: boolean;
+}
+
+/** What a player had of a game: the lines, and those Record stood on, the last one first. */
+export interface PartyGame { lines: PartyLine[]; places: string[] }
+
+/** Keeps a player's takes on their own device while a game lasts, so a reload or a restart has them (Jakub, 25 Dec:
+ *  "i cant see it in previous takes and i dont see the waveform (when i refresh page and rejoin the lobby)", "you should
+ *  resume on the take you left"). */
+export interface TakeShelf {
+  /** Other games of the party, and old ones, go. */
+  load(party: string, game: number): Promise<PartyGame>;
+  save(party: string, game: number, line: PartyLine): Promise<void>;
+  /** Record stands on this line. */
+  stand(party: string, game: number, line: string): Promise<void>;
 }
 
 /** A dubbed video exported on this computer (DUB-29). */
@@ -726,7 +839,10 @@ export interface Platform {
   projects?: ProjectsPort;
   /** Sound in time with the editor's video (DUB-57). */
   sound?: SoundPort;
+  beep?: BeepPort;
   takes?: TakesPort;
+  /** A player's takes in a party, kept over a reload (DUB-123). */
+  takeShelf?: TakeShelf;
   picker?: PickerPort;
   /** Export the dubbed video (DUB-13). */
   exporter?: ExportPort;
@@ -744,4 +860,6 @@ export interface Platform {
   relayUrl?: string;
   /** From a join link (/j/KXR-428). */
   joinCode?: string;
+  /** Takes the code out of the page's address: that party is over (DUB-129). */
+  forgetJoinCode?: () => void;
 }

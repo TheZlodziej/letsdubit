@@ -46,14 +46,22 @@ const personName = (p: ServerPerson) => (p.role === "connecting" ? "Connectingâ€
 const PEOPLE_COLS = { gridTemplateColumns: "minmax(0, 1fr) 100px 16px 28px" };
 
 /** H7 Local server (DUB-22, redesigned in DUB-25), there while the server runs (DUB-50): the log fills the main pane; status, address, Stop and who is connected on the right. */
-export function LocalServerScreen({ server, clipboard, status, refresh, onStop }: {
+export function LocalServerScreen({ server, clipboard, status, refresh, losesTakes, plays, onStop }: {
   server: LocalServerPort; clipboard: ClipboardPort; status: ServerStatus; refresh: () => void;
+  /** Its party has a game that isn't exported: Stop asks first (DUB-121). */
+  losesTakes?: boolean;
+  /** Whether a player has a character in the party. */
+  plays?: (name: string) => boolean;
   /** Stops the server and closes its lobby (DUB-50). */
   onStop: () => Promise<void>;
 }) {
   // The splitter (DUB-25): the right pane's width.
   const [sideW, setSideW] = useState(420);
   const [asking, setAsking] = useState(false);
+  // Who Disconnect was pressed for (DUB-138), looked up each time, as they may rename or leave while it asks.
+  const [removing, setRemoving] = useState<number | null>(null);
+  const leaver = status.people.find((p) => p.id === removing);
+  const disconnect = (id: number) => void server.disconnect(id).then(refresh);
   const [menu, setMenu] = useState<{ id: number; x: number; y: number } | null>(null);
   // The log follows new lines while you're at its end (DUB-25).
   const logRef = useRef<HTMLDivElement>(null);
@@ -127,7 +135,7 @@ export function LocalServerScreen({ server, clipboard, status, refresh, onStop }
             <div className="srv-state">
               <h2 className="h2">Server</h2>
               <Status is="running" live />
-              <button type="button" className="btn danger" disabled={busy} onClick={() => (others.length ? setAsking(true) : void stop())}><Icon name="stop" />Stop</button>
+              <button type="button" className="btn danger" disabled={busy} onClick={() => (others.length || losesTakes ? setAsking(true) : void stop())}><Icon name="stop" />Stop</button>
             </div>
             <div>
               <span className="ilb">Websocket address</span>
@@ -166,13 +174,23 @@ export function LocalServerScreen({ server, clipboard, status, refresh, onStop }
             ))}
           </div>
           {menu && <Menu label="Person" at={menu} onClose={() => setMenu(null)}
-            items={[{ label: "Disconnect", icon: "person-remove", danger: true, onSelect: () => void server.disconnect(menu.id).then(refresh) }]} />}
+            items={[{ label: "Disconnect", icon: "person-remove", danger: true, 
+              // Someone who hasn't joined loses nothing, so only a player is asked about.
+              onSelect: () => (people.find((p) => p.id === menu.id)?.role === "player" ? setRemoving(menu.id) : disconnect(menu.id)) }]} />}
         </aside>
       </div>
-      {asking && others.length > 0 && (
+      {asking && (others.length > 0 || losesTakes) && (
         <ConfirmDialog kind="warn" title="Stop the server?" yes="Stop the server" no="Cancel"
           onYes={() => { setAsking(false); void stop(); }} onNo={() => setAsking(false)}>
-          These people will be disconnected: {peopleList(others)}
+          {others.length > 0 && <>These people will be disconnected: {peopleList(others)}{losesTakes && ". "}</>}
+          {losesTakes && "The game's takes are lost."}
+        </ConfirmDialog>
+      )}
+      {leaver && (
+        <ConfirmDialog kind="warn" title={["Disconnect ", leaver.name, "?"]} yes="Disconnect player" no="Cancel"
+          onNo={() => setRemoving(null)} onYes={() => { setRemoving(null); disconnect(leaver.id); }}>
+          {leaver.name} will have to join again to come back.
+          {plays?.(leaver.name) && ` ${leaver.name}'s characters go back to the original voice.`}
         </ConfirmDialog>
       )}
       <StatusBar messages={[...errors(noteBad ? note : ""), !noteBad && message("ok", note)]} />

@@ -3,13 +3,20 @@
 
 use letsdubit_core::ports::{FrameReceiver, FrameSender, RelayConnector};
 use letsdubit_core::session::{Effect, Session};
-use letsdubit_protocol::RelayFrame;
+use letsdubit_protocol::{ClientFrame, RelayFrame};
 use std::collections::VecDeque;
+use std::future::Future;
+use std::pin::Pin;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
+use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// A frame that takes longer means the connection is lost (DUB-121). The biggest is 256 KB.
+pub const SEND_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long the last frames, such as Leave, may take.
+const FLUSH_TIMEOUT: Duration = Duration::from_secs(2);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Something to do to the session, e.g. `|s| s.host()`.
@@ -49,9 +56,104 @@ pub fn channel<S>() -> (Handle<S>, mpsc::UnboundedReceiver<Cmd<S>>) {
     (Handle(tx), rx)
 }
 
-async fn next_frame<R: FrameReceiver>(rx: &mut Option<R>) -> Option<RelayFrame> {
-    match rx {
-        Some(r) => r.recv().await,
+/// An open connection. Frames go out in a task of their own, one at a time, so a network that hangs holds up nothing
+/// else (DUB-121).
+struct Link<R> {
+    rx: R,
+    waiting: VecDeque<ClientFrame>,
+    sending: bool,
+    writer: Writer,
+}
+
+struct Writer {
+    frames: Option<mpsc::UnboundedSender<ClientFrame>>,
+    /// Answers each frame; ends when one couldn't be sent.
+    sent: mpsc::UnboundedReceiver<()>,
+    task: JoinHandle<()>,
+}
+
+impl Drop for Writer {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+enum News {
+    Frame(RelayFrame),
+    Sent,
+    Lost,
+}
+
+impl<R: FrameReceiver> Link<R> {
+    fn new(mut tx: impl FrameSender, rx: R) -> Self {
+        let (frames, mut todo) = mpsc::unbounded_channel();
+        let (done, sent) = mpsc::unbounded_channel();
+        let task = tokio::spawn(async move {
+            while let Some(frame) = todo.recv().await {
+                if !matches!(tokio::time::timeout(SEND_TIMEOUT, tx.send(frame)).await, Ok(Ok(()))) {
+                    return;
+                }
+                let _ = done.send(());
+            }
+            tx.close().await;
+        });
+        Self { rx, waiting: VecDeque::new(), sending: false, writer: Writer { frames: Some(frames), sent, task } }
+    }
+
+    async fn news(&mut self) -> News {
+        tokio::select! {
+            f = self.rx.recv() => f.map_or(News::Lost, News::Frame),
+            s = self.writer.sent.recv() => s.map_or(News::Lost, |_| News::Sent),
+        }
+    }
+
+    /// Hands the writer the next frame once it's done with the last one.
+    fn pump(&mut self) {
+        if !self.sending
+            && let Some(frame) = self.waiting.pop_front()
+            && let Some(frames) = &self.writer.frames
+        {
+            self.sending = true;
+            let _ = frames.send(frame);
+        }
+    }
+
+    /// Sends what waits and hangs up, giving up when the network doesn't take it.
+    async fn close(mut self) {
+        if let Some(frames) = self.writer.frames.take() {
+            for frame in self.waiting.drain(..) {
+                let _ = frames.send(frame);
+            }
+        }
+        if tokio::time::timeout(FLUSH_TIMEOUT, &mut self.writer.task).await.is_err() {
+            return;
+        }
+        // Read until the relay hangs up too. Dropping a socket with
+        // unread data resets it, and on Windows the relay then loses
+        // what we sent last (such as Leave).
+        let _ = tokio::time::timeout(CLOSE_TIMEOUT, async { while self.rx.recv().await.is_some() {} }).await;
+    }
+}
+
+async fn news<R: FrameReceiver>(link: &mut Option<Link<R>>) -> News {
+    match link {
+        Some(l) => l.news().await,
+        None => std::future::pending().await,
+    }
+}
+
+type Opening<'a, R> = Pin<Box<dyn Future<Output = Option<Link<R>>> + Send + 'a>>;
+
+fn open<C: RelayConnector>(connector: &C, url: String) -> Opening<'_, C::Receiver> {
+    Box::pin(async move {
+        let (tx, rx) = tokio::time::timeout(CONNECT_TIMEOUT, connector.connect(&url)).await.ok()?.ok()?;
+        Some(Link::new(tx, rx))
+    })
+}
+
+async fn opened<R>(opening: &mut Option<Opening<'_, R>>) -> Option<Link<R>> {
+    match opening {
+        Some(o) => o.await,
         None => std::future::pending().await,
     }
 }
@@ -70,8 +172,8 @@ pub async fn run<S: Session, C: RelayConnector>(
     mut cmds: mpsc::UnboundedReceiver<Cmd<S>>,
     emit: impl Fn(&S),
 ) {
-    let mut tx: Option<C::Sender> = None;
-    let mut rx: Option<C::Receiver> = None;
+    let mut link: Option<Link<C::Receiver>> = None;
+    let mut opening: Option<Opening<'_, C::Receiver>> = None;
     let mut retry_at: Option<Instant> = None;
     loop {
         let mut left: Option<oneshot::Sender<()>> = None;
@@ -82,55 +184,58 @@ pub async fn run<S: Session, C: RelayConnector>(
                 Some(Cmd::Leave(done)) => {
                     left = Some(done);
                     retry_at = None;
+                    // Nobody needs what still waits: Leave goes next.
+                    if let Some(l) = &mut link {
+                        l.waiting.clear();
+                    }
                     session.leave()
                 }
             },
-            frame = next_frame(&mut rx) => match frame {
-                Some(f) => session.frame(f),
-                None => {
-                    tx = None;
-                    rx = None;
+            news = news(&mut link) => match news {
+                News::Frame(f) => session.frame(f),
+                News::Sent => {
+                    if let Some(l) = &mut link {
+                        l.sending = false;
+                        l.pump();
+                    }
+                    continue;
+                }
+                News::Lost => {
+                    link = None;
                     session.connection_lost()
                 }
+            },
+            made = opened(&mut opening) => {
+                opening = None;
+                link = made;
+                if link.is_some() { session.connected() } else { session.connection_lost() }
             },
             _ = sleep_until(retry_at) => {
                 retry_at = None;
                 session.retry_due()
             }
         };
-        let mut queue: VecDeque<Effect> = effects.into();
-        while let Some(effect) = queue.pop_front() {
+        for effect in effects {
             match effect {
-                Effect::Connect(url) => match tokio::time::timeout(CONNECT_TIMEOUT, connector.connect(&url)).await {
-                    Ok(Ok((t, r))) => {
-                        tx = Some(t);
-                        rx = Some(r);
-                        queue.extend(session.connected());
-                    }
-                    _ => queue.extend(session.connection_lost()),
-                },
+                Effect::Connect(url) => opening = Some(open(&connector, url)),
                 Effect::Send(frame) => {
-                    if let Some(t) = &mut tx
-                        && t.send(frame).await.is_err()
-                    {
-                        tx = None;
-                        rx = None;
-                        queue.extend(session.connection_lost());
+                    if let Some(l) = &mut link {
+                        l.waiting.push_back(frame);
                     }
                 }
                 Effect::RetryAfter(d) => retry_at = Some(Instant::now() + d),
                 Effect::Disconnect => {
-                    if let Some(mut t) = tx.take() {
-                        t.close().await;
-                    }
-                    // Read until the relay hangs up too. Dropping a socket with
-                    // unread data resets it, and on Windows the relay then loses
-                    // what we sent last (such as Leave).
-                    if let Some(mut r) = rx.take() {
-                        let _ = tokio::time::timeout(CLOSE_TIMEOUT, async { while r.recv().await.is_some() {} }).await;
+                    opening = None;
+                    if let Some(l) = link.take() {
+                        // Shown at once: hanging up can take a moment.
+                        emit(&session);
+                        l.close().await;
                     }
                 }
             }
+        }
+        if let Some(l) = &mut link {
+            l.pump();
         }
         emit(&session);
         if let Some(done) = left {

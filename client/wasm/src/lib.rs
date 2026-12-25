@@ -73,17 +73,6 @@ impl PlayerClient {
         effects(self.0.want_project())
     }
 
-    /// The browser was handed the zip, or the project file (DUB-89).
-    #[wasm_bindgen(js_name = resultDownloaded)]
-    pub fn result_downloaded(&mut self) -> String {
-        effects(self.0.result_downloaded())
-    }
-
-    #[wasm_bindgen(js_name = projectDownloaded)]
-    pub fn project_downloaded(&mut self) -> String {
-        effects(self.0.project_downloaded())
-    }
-
     /// Its subtitles: `kind` is "srt" or "vtt"; "name" is the zip's file name.
     #[wasm_bindgen(js_name = resultText)]
     pub fn result_text(&self, kind: &str) -> String {
@@ -209,9 +198,15 @@ impl MemoryResult {
 
 /// The clips the host sent, kept in memory: a browser has no folder for them (DUB-31).
 #[derive(Clone, Default)]
-struct MemoryClips(
-    std::sync::Arc<std::sync::Mutex<Vec<(letsdubit_core::game::LineInfo, String, u64, Vec<u8>)>>>,
-);
+struct MemoryClips(std::sync::Arc<std::sync::Mutex<Vec<MemoryClip>>>);
+
+struct MemoryClip {
+    line: letsdubit_core::game::LineInfo,
+    character: String,
+    lead_ms: u64,
+    voice: Vec<u8>,
+    bytes: Vec<u8>,
+}
 
 impl letsdubit_core::ports::ClipStore for MemoryClips {
     fn save(
@@ -219,23 +214,24 @@ impl letsdubit_core::ports::ClipStore for MemoryClips {
         line: &letsdubit_core::game::LineInfo,
         character: &str,
         lead_ms: u64,
+        voice: &[u8],
         bytes: &[u8],
     ) -> std::io::Result<()> {
         let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        all.retain(|(l, ..)| l.id != line.id);
-        all.push((line.clone(), character.to_string(), lead_ms, bytes.to_vec()));
+        all.retain(|c| c.line.id != line.id);
+        all.push(MemoryClip { line: line.clone(), character: character.to_string(), lead_ms, voice: voice.to_vec(), bytes: bytes.to_vec() });
         Ok(())
     }
 
     fn remove(&self, line: &Id) -> std::io::Result<()> {
         let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        all.retain(|(l, ..)| l.id != *line);
+        all.retain(|c| c.line.id != *line);
         Ok(())
     }
 }
 
 impl MemoryClips {
-    /// `[{"line":{…},"leadMs":2000}]`, in the order `bytes` numbers them.
+    /// `[{"line":{…},"leadMs":2000,"voice":[…]}]`, in the order `bytes` numbers them.
     fn list(&self) -> String {
         let all = self.0.lock().unwrap_or_else(|e| e.into_inner());
         #[derive(Serialize)]
@@ -252,10 +248,11 @@ impl MemoryClips {
         struct Clip<'a> {
             line: Line<'a>,
             lead_ms: u64,
+            voice: &'a [u8],
         }
         let list: Vec<_> = all
             .iter()
-            .map(|(l, character, lead, _)| Clip {
+            .map(|MemoryClip { line: l, character, lead_ms, voice, .. }| Clip {
                 line: Line {
                     id: l.id.to_string(),
                     character: character.clone(),
@@ -263,7 +260,8 @@ impl MemoryClips {
                     end_ms: l.end_ms,
                     text: &l.text,
                 },
-                lead_ms: *lead,
+                lead_ms: *lead_ms,
+                voice,
             })
             .collect();
         serde_json::to_string(&list).expect("clips always serialize")
@@ -274,7 +272,7 @@ impl MemoryClips {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(i)
-            .map(|c| c.3.clone())
+            .map(|c| c.bytes.clone())
             .unwrap_or_default()
     }
 }
@@ -296,11 +294,11 @@ mod tests {
             end_ms: 3000,
             text: "Go".into(),
         };
-        clips.save(&line, "Vela", 2000, b"mp4").unwrap();
-        clips.save(&line, "Vela", 1500, b"newer").unwrap();
+        clips.save(&line, "Vela", 2000, &[], b"mp4").unwrap();
+        clips.save(&line, "Vela", 1500, &[0, 180], b"newer").unwrap();
         assert_eq!(
             clips.list(),
-            r#"[{"line":{"id":"3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c","character":"Vela","startMs":2000,"endMs":3000,"text":"Go"},"leadMs":1500}]"#
+            r#"[{"line":{"id":"3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c","character":"Vela","startMs":2000,"endMs":3000,"text":"Go"},"leadMs":1500,"voice":[0,180]}]"#
         );
         assert_eq!(clips.bytes(0), b"newer");
         // The character went to someone else (DUB-38).

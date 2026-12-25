@@ -26,8 +26,8 @@ impl Stage {
             Stage::Words => 35,
             Stage::Voices => 10,
             Stage::Group => 1,
-            Stage::Split => 22,
-            Stage::Takes => 4,
+            Stage::Split => 13,
+            Stage::Takes => 13,
         }
     }
 }
@@ -81,6 +81,15 @@ impl Prep {
         Prep::new(stages)
     }
 
+    /// A ready project's lines found again, and its voices made after them when `voices` (DUB-102).
+    pub fn again(voices: bool) -> Self {
+        let mut stages = vec![Stage::Sound, Stage::Words, Stage::Voices, Stage::Group];
+        if voices {
+            stages.extend([Stage::Split, Stage::Takes]);
+        }
+        Prep::new(stages)
+    }
+
     /// Where the whole bar is when `stage` is `n` percent done. A stage the project doesn't run takes no room.
     pub fn percent(&self, stage: Stage, n: u8) -> u8 {
         let total: u32 = self.stages.iter().map(|s| s.share()).sum();
@@ -116,7 +125,7 @@ mod tests {
 
     #[test]
     fn it_never_goes_back() {
-        for p in [Prep::import(true, true, true), Prep::import(false, true, false), Prep::import(false, false, false), Prep::import(true, false, true)] {
+        for p in [Prep::import(true, true, true), Prep::import(false, true, false), Prep::import(false, false, false), Prep::import(true, false, true), Prep::again(true), Prep::again(false)] {
             let seen = walk(&p);
             assert!(seen.windows(2).all(|w| w[0] <= w[1]), "{p:?} went back");
             assert_eq!(seen.first(), Some(&0));

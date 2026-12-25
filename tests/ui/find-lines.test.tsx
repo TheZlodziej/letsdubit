@@ -26,7 +26,7 @@ async function newProject(modelReady: boolean) {
 describe("Lines are found when a project is made (DUB-7)", () => {
   it("New project takes hints for finding lines and passes them on", async () => {
     const { d, dialog } = await newProject(true);
-    await choose(within(dialog).getByLabelText("Characters"), "3");
+    fireEvent.change(within(dialog).getByLabelText("Characters"), { target: { value: "3" } });
     await choose(within(dialog).getByLabelText("Spoken language"), "pl");
     await create(dialog);
     await waitFor(() => expect(d.projects.hints).toEqual([{ characters: 3, language: "pl" }]));
@@ -157,7 +157,7 @@ describe("New project without a model, and without finding lines (Jakub, 16 Dec)
     expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(auto);
     expect(within(dialog).queryByRole("button", { name: "Download models" })).toBeNull();
-    expect(within(dialog).queryByLabelText("Characters")).toBeNull();
+    expect(within(dialog).getByLabelText("Characters").matches(":disabled")).toBe(true);
     await create(dialog);
     await waitFor(() => expect(d.projects.hints.at(-1)).toEqual({ characters: null, language: null, skip: true }));
   });

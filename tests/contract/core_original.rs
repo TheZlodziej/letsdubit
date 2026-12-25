@@ -5,8 +5,8 @@ mod ids;
 use ids::named;
 use letsdubit_core::id::Id;
 use letsdubit_core::detect::Turn;
-use letsdubit_core::original::{loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
-use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers};
+use letsdubit_core::original::{guessed, hear, heard, with_missed_ends, is_heard, load, forget_voices, voices_made, loudness, to_text, SOUND16_FILE, SPEECH_FILE, bed, ducked_background, make_takes, without, prepare, reclaim, split, Stage, takes, takes_made, voice_wave, Speech, BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE};
+use letsdubit_core::ports::{Media, Progress, ProjectStore, Separator, Speakers, TwoVoices};
 use letsdubit_core::project::Project;
 use letsdubit_core::script::{Character, Line, Script};
 use letsdubit_core::wav::{encode_mono16, encode_pcm16, pcm16, read_mono16};
@@ -80,6 +80,8 @@ impl Media for Ffmpeg {
 struct Models {
     b_quiet: bool,
     voices: RefCell<u32>,
+    /// How many times overlaps were handed over.
+    calls: RefCell<u32>,
     /// How many samples each two-speaker split was given.
     spans: RefCell<Vec<usize>>,
 }
@@ -91,12 +93,17 @@ impl Separator for Models {
         std::fs::write(voices, b"v")?;
         std::fs::write(background, b"b")
     }
-    fn speakers(&self, wav: &Path, a: &Path, b: &Path) -> io::Result<()> {
-        let (samples, rate) = read_mono16(wav)?;
-        assert_eq!(rate, 16_000);
-        self.spans.borrow_mut().push(samples.len());
-        std::fs::write(a, encode_mono16(&vec![0.5; samples.len()], rate))?;
-        std::fs::write(b, encode_mono16(&vec![if self.b_quiet { 0.0 } else { 0.25 }; samples.len()], rate))
+    fn speakers(&self, overlaps: &[TwoVoices], progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+        *self.calls.borrow_mut() += 1;
+        for (n, two) in overlaps.iter().enumerate() {
+            let (samples, rate) = read_mono16(&two.both)?;
+            assert_eq!(rate, 16_000);
+            self.spans.borrow_mut().push(samples.len());
+            std::fs::write(&two.a, encode_mono16(&vec![0.5; samples.len()], rate))?;
+            std::fs::write(&two.b, encode_mono16(&vec![if self.b_quiet { 0.0 } else { 0.25 }; samples.len()], rate))?;
+            progress(((n + 1) * 100 / overlaps.len()) as u8);
+        }
+        Ok(())
     }
 }
 
@@ -167,6 +174,30 @@ fn the_sound_is_split_into_voices_and_background_once() {
     assert_eq!((*models.voices.borrow(), ffmpeg.0.borrow().clone()), (1, vec!["sound".to_string(), "16k".to_string()]));
 }
 
+/// DUB-124: the voices and the background of a video without sound are silence too, without a model.
+#[test]
+fn silence_is_split_into_silent_voices_and_background() {
+    struct Silence;
+    impl Media for Silence {
+        fn available(&self) -> bool { true }
+        fn length_ms(&self, _: &Path) -> Option<u64> { None }
+        fn make_proxy(&self, _: &Path, _: &Path, _: &[(u64, u64)], _: &mut dyn FnMut(u8) -> bool) -> io::Result<()> { Ok(()) }
+        fn picture(&self, _: &Path, _: u64, _: &Path) -> io::Result<()> { Ok(()) }
+        fn waveform(&self, _: &Path, _: u32, _: &Path) -> io::Result<()> { Ok(()) }
+        fn speech(&self, _: &Path, _: &Path) -> io::Result<()> { unreachable!() }
+        fn sound(&self, _: &Path, out: &Path) -> io::Result<()> { std::fs::write(out, encode_pcm16(&[&[0.0; 800], &[0.0; 800]], 8_000)) }
+        fn speech_of(&self, _: &Path, out: &Path) -> io::Result<()> { std::fs::write(out, encode_mono16(&[0.0; 1600], 16_000)) }
+    }
+    let dir = temp("split-silence");
+    let models = Models::default();
+    split(&Disk(dir.clone()), &Silence, &models, "p", &mut |_| {}).unwrap();
+    assert_eq!(*models.voices.borrow(), 0);
+    for f in [VOICES_FILE, BACKGROUND_FILE] {
+        assert!(letsdubit_core::wav::is_silent(&dir.join(f)), "{f}");
+    }
+    assert!(!letsdubit_core::wav::is_silent(&dir.join("not-there.wav")));
+}
+
 /// Jakub, 20 Dec 16:15: "i'd rather all the voices are stored separately and It would be better if it was stored in
 /// the project".
 #[test]
@@ -186,6 +217,25 @@ fn every_line_gets_its_own_voice_as_a_take_kept_in_the_project() {
     assert!(near(level(&all[1].file, 250), 0.5) && near(level(&all[1].file, 1_500), 0.1), "b: voice A in the overlap");
     assert!(near(level(&all[2].file, 500), 0.1));
     assert_eq!(*models.spans.borrow(), vec![16 * 2_500], "the half second both speak, and a second each side, is split");
+}
+
+/// DUB-128, Jakub, 25 Dec: "The original waveform should be only of the character so you know when to start".
+#[test]
+fn a_clips_voice_is_only_the_lines_character() {
+    let (_dir, disk) = split_project("voice-wave");
+    let (s, sp) = (script(), speech());
+    let wave = |line: &str, ch: &str, from, to| voice_wave(&disk, "p", &named(line), &named(ch), from, to);
+    assert!(wave("1", "v", 0, 4_000).is_empty(), "no separate voices yet");
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    let v = wave("1", "v", 0, 5_000);
+    let speaks = |w: &[u8], from: usize, to: usize| w[from / 20..to / 20].iter().all(|x| *x > 0);
+    let quiet = |w: &[u8], from: usize, to: usize| w[from / 20..to / 20].iter().all(|x| *x == 0);
+    assert_eq!(v.len(), 250, "50 a second");
+    assert!(quiet(&v, 0, 1_000) && speaks(&v, 1_000, 3_000) && quiet(&v, 3_000, 5_000), "b speaks up to 5 s");
+    // Every line of the character in the clip, also one that began before it.
+    let b = wave("3", "b", 4_500, 9_500);
+    assert!(speaks(&b, 0, 500) && quiet(&b, 500, 3_500) && speaks(&b, 3_500, 4_500) && quiet(&b, 4_500, 5_000));
+    assert!(wave("1", "b", 0, 5_000).is_empty(), "made for someone else");
 }
 
 /// DUB-64, Jakub, 21 Dec: "make the recording loudness match the original audio loudness". A line's original voice
@@ -222,6 +272,28 @@ fn a_missing_sound_is_made_from_the_video_to_know_how_loud_a_line_is() {
     assert_eq!(*media.0.borrow(), ["speech"], "made once");
 }
 
+/// Jakub, 24 Dec: "are you sure [...] we are keeping only the file we are actually using and the old ones are deleted?"
+#[test]
+fn takes_and_split_voices_of_lines_that_are_gone_are_deleted() {
+    let (dir, disk) = split_project("gone");
+    let (mut s, mut sp) = (script(), speech());
+    let files = || {
+        let mut f: Vec<_> = std::fs::read_dir(dir.join("original")).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
+        f.sort();
+        f
+    };
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    assert_eq!(files(), ["001.wav", "002.wav", "003.wav", "index.txt", "split-1500-4000-a.wav", "split-1500-4000-b.wav", "unsure.txt"]);
+    // Line 3 is removed, and line 2 starts after line 1 now.
+    s.lines.pop();
+    sp.pop();
+    s.lines[1].start_ms = 3_500;
+    sp[1].1 = 3_500;
+    make_takes(&disk, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    assert_eq!(files(), ["001.wav", "002.wav", "index.txt", "unsure.txt"]);
+    assert!(takes_made(&disk, "p", &s, &sp));
+}
+
 #[test]
 fn takes_are_made_again_when_a_line_changes_without_splitting_the_same_overlap_twice() {
     let (_dir, disk) = split_project("again");
@@ -236,6 +308,29 @@ fn takes_are_made_again_when_a_line_changes_without_splitting_the_same_overlap_t
     assert!(takes_made(&disk, "p", &s, &sp));
     assert_eq!(takes(&disk, "p")[2].to_ms, 8_500);
     assert_eq!(models.spans.borrow().len(), 1, "the overlap was split once");
+}
+
+/// DUB-111: overlaps are handed over together, so that several can be split at once; one already split isn't.
+#[test]
+fn every_new_overlap_is_split_in_one_go() {
+    let (_dir, disk) = split_project("in-one-go");
+    let (mut s, sp, models) = (script(), speech(), Models::default());
+    make_takes(&disk, &Ffmpeg::default(), &models, &told_apart(), "p", &s, &sp, &mut |_| {}).unwrap();
+    assert_eq!((*models.calls.borrow(), models.spans.borrow().len()), (1, 1));
+    // v speaks over line 3 too, in two places.
+    for (n, (a, b)) in [(8_100, 8_400), (8_600, 8_900)].into_iter().enumerate() {
+        s.lines.push(Line { id: named(&format!("new{n}")), character: Some(named("v")), start_ms: a, end_ms: b, text: String::new() });
+    }
+    let mut seen = Vec::new();
+    make_takes(&disk, &Ffmpeg::default(), &models, &Anyone, "p", &s, &sp, &mut |n| seen.push(n)).unwrap();
+    assert_eq!((*models.calls.borrow(), models.spans.borrow().len()), (2, 3));
+    assert!(seen.is_sorted() && seen.last() == Some(&100), "{seen:?}");
+}
+
+struct Anyone;
+impl Speakers for Anyone {
+    fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> { unreachable!() }
+    fn print(&self, _: &Path, _: &[(u64, u64)]) -> io::Result<Vec<f32>> { Ok(vec![1.0, 0.0]) }
 }
 
 /// Jakub, 20 Dec 15:37: "when you keep original voice on a character that overlaps another one that you are dubbing
@@ -522,3 +617,180 @@ fn music_under_a_line_stays_in_the_background_when_its_loud_in_the_low_notes_onl
     assert!(rms_at(&dir.join(BACKGROUND_FILE), 8_400) > 0.04);
 }
 
+
+/// DUB-102, Jakub, 23 Dec: "mark a video that needs voice regeneration".
+#[test]
+fn a_projects_voices_are_out_of_date_once_a_line_changes_and_not_when_only_its_words_do() {
+    let (dir, store) = split_project("voices-made");
+    std::fs::write(dir.join(BACKGROUND_FILE), b"b").unwrap();
+    std::fs::write(dir.join(SPEECH_FILE), to_text(&speech())).unwrap();
+    assert!(!voices_made(&store, "p", &script()), "no takes yet");
+    assert!(voices_made(&store, "p", &Script::default()), "without lines there is nothing to make");
+    prepare(&store, &Ffmpeg::default(), &Models::default(), &told_apart(), "p", &script(), &speech(), &mut |_, _| {}).unwrap();
+    assert!(voices_made(&store, "p", &script()));
+
+    let mut words = script();
+    words.lines[0].text = "Something else".into();
+    words.characters[0].name = "Someone else".into();
+    assert!(voices_made(&store, "p", &words));
+    let mut fewer = script();
+    fewer.lines.pop();
+    assert!(!voices_made(&store, "p", &fewer));
+    let mut nobody = script();
+    nobody.lines[0].character = None;
+    assert!(!voices_made(&store, "p", &nobody));
+
+    forget_voices(&store, "p");
+    assert!(!voices_made(&store, "p", &script()));
+    assert!(!dir.join(VOICES_FILE).exists() && !dir.join("original").exists());
+}
+
+fn turn(speaker: u32, start_ms: u64, end_ms: u64) -> Turn {
+    Turn { start_ms, end_ms, speaker }
+}
+fn spans(speech: &Speech) -> Vec<(u64, u64)> {
+    speech.iter().map(|s| (s.1, s.2)).collect()
+}
+
+/// DUB-127: "Original voices start 30 to 350 ms late", so the first syllable was missing.
+#[test]
+fn a_line_is_heard_from_where_its_voice_starts_not_its_first_word() {
+    let said = vec![(named("1"), 1_350, 3_000), (named("2"), 4_000, 5_000), (named("3"), 8_000, 9_000)];
+    let got = heard(&script(), &said, &[turn(0, 1_000, 3_100), turn(1, 3_900, 5_000)]);
+    assert_eq!(spans(&got), [(950, 3_150), (3_850, 5_050), (8_000, 9_000)], "no turn, no change");
+}
+
+/// DUB-127: "Where two people talk at once, the dubbed person's original voice is still heard and the other loses up to
+/// a second": the words never overlap, the voices do.
+#[test]
+fn two_who_talk_at_once_are_both_heard_all_the_way() {
+    let said = vec![(named("1"), 1_000, 3_000), (named("2"), 3_000, 5_000)];
+    let got = heard(&script(), &said, &[turn(0, 1_000, 3_600), turn(1, 2_500, 5_000)]);
+    assert_eq!(spans(&got), [(950, 3_650), (2_450, 5_050)]);
+}
+
+#[test]
+fn a_line_never_goes_into_another_that_is_heard_alone() {
+    let said = vec![(named("1"), 1_000, 3_000), (named("2"), 3_100, 5_000)];
+    // The first turn runs on over the start of the other's line, which has its own only from 3.8 s.
+    let got = heard(&script(), &said, &[turn(0, 1_000, 3_700), turn(1, 3_800, 5_000)]);
+    assert_eq!(spans(&got)[0], (950, 3_100));
+}
+
+#[test]
+fn lines_of_one_character_in_one_turn_meet_half_way() {
+    let said = vec![(named("2"), 1_000, 2_000), (named("3"), 3_000, 4_000)];
+    assert_eq!(spans(&heard(&script(), &said, &[turn(0, 500, 4_500)])), [(450, 2_500), (2_500, 4_550)]);
+}
+
+/// A project from before DUB-127 gets it once, when its voices are made.
+#[test]
+fn a_projects_saved_spans_are_brought_out_once() {
+    struct Turns(RefCell<u32>);
+    impl Speakers for Turns {
+        fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> {
+            *self.0.borrow_mut() += 1;
+            Ok(vec![turn(0, 700, 3_000)])
+        }
+        fn print(&self, _: &Path, _: &[(u64, u64)]) -> io::Result<Vec<f32>> { unreachable!() }
+    }
+    let dir = temp("hear");
+    let (disk, turns) = (Disk(dir.clone()), Turns(RefCell::new(0)));
+    hear(&disk, &Ffmpeg::default(), &turns, "p", &Script::default()).unwrap();
+    assert!(!dir.join(SPEECH_FILE).exists() && *turns.0.borrow() == 0, "no lines, nothing to find");
+    std::fs::write(dir.join(SPEECH_FILE), to_text(&vec![(named("1"), 1_000, 3_000)])).unwrap();
+    assert!(!is_heard(&disk, "p"));
+    for _ in 0..2 {
+        hear(&disk, &Ffmpeg::default(), &turns, "p", &script()).unwrap();
+        assert!(is_heard(&disk, "p"));
+        assert_eq!(load(&disk, "p"), vec![(named("1"), 650, 3_050)]);
+    }
+    assert_eq!(*turns.0.borrow(), 1);
+
+    // A project without saved spans gets them too, from its lines as they are; the sound an old version kept from
+    // before a cut is made again.
+    std::fs::remove_file(dir.join(SPEECH_FILE)).unwrap();
+    std::fs::write(dir.join(SOUND16_FILE), b"before the cut").unwrap();
+    hear(&disk, &Ffmpeg::default(), &turns, "p", &script()).unwrap();
+    assert!(is_heard(&disk, "p"));
+    assert_eq!(load(&disk, "p"), vec![(named("1"), 650, 3_050)], "the others have no turn: taken whole, as before");
+    assert_ne!(std::fs::read(dir.join(SOUND16_FILE)).unwrap(), b"before the cut");
+}
+
+/// The coordinator's note, 25 Dec: Regenerate, Voices did nothing for a project from before the spans were saved. Its
+/// lines are the found ones with a second more on each side.
+#[test]
+fn where_the_lines_of_an_old_project_are_spoken_is_told_from_the_turns() {
+    let turns = [turn(0, 1_000, 3_100), turn(1, 2_500, 5_000), turn(1, 7_900, 9_000)];
+    let before = script();
+    // The first begins with the video, where less than a second was added.
+    assert_eq!(guessed(&before, &turns), vec![(named("1"), 1_000, 3_100), (named("2"), 2_500, 5_000), (named("3"), 7_900, 9_000)]);
+    // One the host cut to less than its room is as they made it, and one nobody is heard in has no span.
+    let mut edited = script();
+    (edited.lines[2].start_ms, edited.lines[2].end_ms) = (8_100, 9_200);
+    assert_eq!(spans(&guessed(&edited, &turns))[2], (8_100, 9_200));
+    assert_eq!(guessed(&edited, &turns[..1]), vec![(named("1"), 1_000, 3_100)]);
+    // Two lines of one character that meet half way: each has the turns in it.
+    let mut met = script();
+    met.lines.remove(0);
+    (met.lines[0].end_ms, met.lines[1].start_ms) = (6_000, 6_000);
+    assert_eq!(spans(&guessed(&met, &[turn(1, 2_500, 5_400), turn(1, 6_700, 9_000)])), [(2_500, 5_400), (6_700, 9_000)]);
+}
+
+/// Saul at 1:16, 25 Dec: the host's line of Clifford ends 0.4 s after the last word, not a second, and that word was in
+/// Saul's turn of voice. Only Saul's next line had it, so it was heard with Clifford dubbed.
+#[test]
+fn an_old_lines_last_words_in_the_next_ones_turn_stay_its_own() {
+    let line = |id: &str, ch: &str, s: u64, e: u64| Line { id: named(id), character: Some(named(ch)), start_ms: s, end_ms: e, text: "x".into() };
+    // v talks to 4 s and from 7.3 s, b from 4 to 7.1 s. b's turn ends at 5 s: one of v goes on over the rest.
+    let mut s = script();
+    s.lines = vec![line("1", "v", 500, 5_000), line("2", "b", 3_500, 7_500), line("3", "v", 6_600, 11_000)];
+    let turns = [turn(0, 1_500, 10_000), turn(1, 4_000, 5_000)];
+    let was = heard(&s, &guessed(&s, &turns), &turns);
+    assert_eq!(spans(&was)[1], (3_950, 6_500), "without it the last words are only in the next line");
+    let got = with_missed_ends(&s, &was, &turns);
+    assert_eq!(spans(&got)[1], (3_950, 7_500));
+    assert_eq!((&got[0], &got[2]), (&was[0], &was[2]), "the others are as they were");
+    // Regenerate, Voices saves it so.
+    struct Found(Vec<Turn>);
+    impl Speakers for Found {
+        fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> { Ok(self.0.clone()) }
+        fn print(&self, _: &Path, _: &[(u64, u64)]) -> io::Result<Vec<f32>> { unreachable!() }
+    }
+    let dir = temp("missed-end");
+    hear(&Disk(dir.clone()), &Ffmpeg::default(), &Found(turns.to_vec()), "p", &s).unwrap();
+    assert_eq!(load(&Disk(dir), "p"), got);
+
+    // Its own turn reaches its words: nothing was missed.
+    let heard_to_the_end = [turn(0, 1_500, 10_000), turn(1, 4_000, 6_200)];
+    let was = heard(&s, &guessed(&s, &heard_to_the_end), &heard_to_the_end);
+    assert_eq!(with_missed_ends(&s, &was, &heard_to_the_end), was);
+    // The next voice starts after its turn, as one that answers does.
+    let answered = [turn(0, 1_500, 4_000), turn(1, 4_000, 5_000), turn(0, 6_600, 10_000)];
+    let was = heard(&s, &guessed(&s, &answered), &answered);
+    assert_eq!(with_missed_ends(&s, &was, &answered), was);
+}
+
+/// Saul, 25 Dec, tried and taken back: spans that also went out to their lines' starts reached into the line before, and
+/// Kevin was heard under "It's defamation!".
+#[test]
+fn an_old_lines_start_never_goes_into_the_line_before() {
+    let line = |id: &str, ch: &str, s: u64, e: u64| Line { id: named(id), character: Some(named(ch)), start_ms: s, end_ms: e, text: "x".into() };
+    // v's turn goes on over b's first words, and b's own begins 1 s after the line without its room does.
+    let mut s = script();
+    s.lines = vec![line("1", "v", 500, 5_000), line("2", "b", 3_500, 9_000)];
+    let turns = [turn(0, 1_500, 5_400), turn(1, 5_500, 8_000)];
+    let got = with_missed_ends(&s, &heard(&s, &guessed(&s, &turns), &turns), &turns);
+    assert_eq!(spans(&got)[1], (4_500, 8_050));
+}
+
+/// Saul, 25 Dec: "None of that is true", said over the middle of someone's long line, was taken for theirs.
+#[test]
+fn a_few_words_over_a_long_line_are_whose_voice_it_is() {
+    let mut s = script();
+    s.lines[2].character = Some(named("v"));
+    // b talks from 2.5 to 7 s, v over them from 4.4 s; v's own words are timed from 5 s.
+    let said = vec![(named("1"), 1_000, 2_000), (named("2"), 2_500, 7_000), (named("3"), 5_000, 5_500)];
+    let got = heard(&s, &said, &[turn(0, 950, 2_050), turn(1, 2_400, 7_000), turn(0, 4_400, 5_500)]);
+    assert_eq!(spans(&got)[2], (4_350, 5_550));
+}

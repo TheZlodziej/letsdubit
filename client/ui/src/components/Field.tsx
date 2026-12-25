@@ -29,7 +29,9 @@ interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
 export function Field({ lead, mono, onClear, actions, inputRef, className, style, ...input }: FieldProps) {
   const own = useRef<HTMLInputElement | null>(null);
   return (
-    <span className={`fld fld-mask${mono ? " mono" : ""}${className ? ` ${className}` : ""}`} style={style} data-disabled={input.disabled || undefined}>
+    <span className={`fld fld-mask${mono ? " mono" : ""}${className ? ` ${className}` : ""}`} style={style} data-disabled={input.disabled || undefined}
+      // A press on the edge or the icon goes to the input too.
+      onMouseDown={(e) => { if (!(e.target as Element).closest("input,button,.menu")) { e.preventDefault(); own.current?.focus(); } }}>
       {lead && <span className="fld-lead"><Icon name={lead} /></span>}
       <input {...input} ref={(el) => { own.current = el; if (typeof inputRef === "function") inputRef(el); else if (inputRef) inputRef.current = el; }} />
       {onClear && !!input.value && !input.disabled && <FieldButton icon="close" label="Clear" onClick={() => { onClear(); own.current?.focus(); }} />}

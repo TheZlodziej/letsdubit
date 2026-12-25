@@ -6,6 +6,9 @@
 //   deno    (MIT)            github.com/denoland/deno: yt-dlp needs it for YouTube
 //   ffmpeg, ffprobe          Windows (LGPL): github.com/BtbN/FFmpeg-Builds
 //                            macOS (GPL): github.com/jellyfin/jellyfin-ffmpeg
+//   libonnxruntime.dylib     (MIT) macOS on Apple Silicon only: ONNX Runtime with Core ML, for splitting voices from
+//                            music on the GPU (DUB-111). From github.com/k2-fsa/sherpa-onnx, the same version as
+//                            the one inside the app.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, chmodSync, copyFileSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
@@ -23,7 +26,7 @@ if (!mac && (process.platform !== "win32" || process.arch !== "x64")) {
 const universal = mac && process.argv.includes("--universal");
 const out = resolve(import.meta.dirname, "../client/desktop/src-tauri/binaries");
 const update = process.argv.includes("--update");
-// Both read .zip and .tar.xz.
+// Both read .zip, .tar.xz and .tar.bz2.
 const tar = mac ? "/usr/bin/tar" : join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
 mkdirSync(out, { recursive: true });
 
@@ -38,8 +41,14 @@ const macSources = (triple) => [
     files: { ffmpeg: "ffmpeg", ffprobe: "ffprobe" },
   },
 ];
+const SHERPA = "2.0.4";
+const GPU_RUNTIME = "libonnxruntime.dylib";
 const SOURCES = mac
-  ? (universal ? Object.values(MACS) : [MACS[process.arch]]).flatMap(macSources)
+  ? (universal ? Object.values(MACS) : [MACS[process.arch]]).flatMap(macSources).concat({
+      triple: MACS.arm64,
+      url: `https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA}/sherpa-onnx-v${SHERPA}-osx-arm64-shared-lib.tar.bz2`,
+      files: { [`lib/${GPU_RUNTIME}`]: GPU_RUNTIME },
+    })
   : [
       { triple: WINDOWS, url: "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe", files: { "yt-dlp.exe": "yt-dlp" } },
       { triple: WINDOWS, url: `https://github.com/denoland/deno/releases/latest/download/deno-${WINDOWS}.zip`, files: { "deno.exe": "deno" } },
@@ -50,7 +59,7 @@ const SOURCES = mac
       },
     ];
 
-const target = (name, triple) => join(out, `${name}-${triple}${mac ? "" : ".exe"}`);
+const target = (name, triple) => join(out, name === GPU_RUNTIME ? name : `${name}-${triple}${mac ? "" : ".exe"}`);
 const mb = (n) => `${(n / 1_000_000).toFixed(1)} MB`;
 
 for (const s of SOURCES) {
@@ -62,7 +71,7 @@ for (const s of SOURCES) {
   const sha = createHash("sha256").update(body).digest("hex");
   console.log(`sidecars: ${s.url} ${mb(body.length)} sha256 ${sha}`);
   appendFileSync(join(out, "SOURCES.txt"), `${new Date().toISOString()} ${s.url} ${body.length} sha256:${sha}\n`);
-  if (!/\.(zip|tar\.xz)$/.test(s.url)) {
+  if (!/\.(zip|tar\.(xz|bz2))$/.test(s.url)) {
     writeFileSync(target(names[0], s.triple), body);
     chmodSync(target(names[0], s.triple), 0o755);
     continue;

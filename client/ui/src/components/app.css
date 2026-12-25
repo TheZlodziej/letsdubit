@@ -60,7 +60,8 @@ textarea.fld{height:auto;padding:7px 12px}
 .fld-mask[data-disabled]{opacity:.45}
 .fld-pre{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .fld-pre+input{margin-left:-3px;min-width:48px}
-.fld-mask .fld-host{flex:0 1 auto;min-width:0}
+/* As wide as its text and 3px: Safari rounds the width down, and cuts text even a hair wider with …. The margin takes the 3px back. */
+.fld-mask .fld-host{flex:0 1 auto;min-width:0;margin-right:-3px}
 .fld-value{flex:1}
 .fld-value[data-copies]{cursor:copy}
 .fld[aria-invalid],.fld[aria-invalid]:focus-visible,.fld:has(input[aria-invalid]){border-color:var(--err)}
@@ -84,6 +85,13 @@ textarea.fld{height:auto;padding:7px 12px}
 .sel-name[data-placeholder]{color:var(--muted)}
 .sel>svg{color:var(--muted)}
 .sel-list{max-height:320px;overflow-y:auto}
+/* A drop-down with buttons inside the field, and one with a search box, which stays on top while the list scrolls (DUB-135). */
+.fld-mask>.sel{flex:1;min-width:0;height:32px;padding:0;border:0;border-radius:4px;background:none;color:inherit;font:inherit}
+.fld-mask>.sel:focus-visible{outline:none}
+.fld-mask:has(>.sel:focus-visible){border-color:var(--accent);box-shadow:0 0 0 3px var(--tint)}
+.sel-list[data-search]{padding-top:0}
+.sel-search{position:sticky;top:0;z-index:1;padding:4px 0;background:var(--card)}
+.sel-none{padding:7px 12px;color:var(--muted)}
 .menu-swatch{display:inline-block;width:12px;height:12px;flex-shrink:0;border-radius:4px}
 .menu-swatch[data-none]{box-shadow:inset 0 0 0 1px var(--strong)}
 
@@ -158,7 +166,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .titlebar-controls{display:flex;width:220px;flex-shrink:0;justify-content:flex-end;align-items:center}
 .wc{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:0;border-radius:0;background:transparent;color:var(--text2);cursor:pointer}
 .wc:hover{background:var(--raised);color:var(--text)}
-.wc:disabled{cursor:default;background:transparent}
+.wc:disabled{cursor:default;background:transparent;color:var(--text2)}
 .wc.x:hover{background:var(--err-fill);color:#FFFFFF}
 .wc[aria-expanded="true"]{color:var(--link)}
 .titlebar-back .wc[aria-expanded="true"]:not(:hover){color:var(--text2)}
@@ -200,6 +208,9 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .phd>h2,.phd h2{font:inherit}
 .phd>.status{flex:none;font-size:14px;line-height:20px;font-weight:400}
 .count{font:400 12px/16px var(--font-mono);color:var(--muted)}
+/* A word that marks a row: Current on a take, No lines on a character (Jakub, 24 Dec). */
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:11px;background:color-mix(in srgb,var(--accent) 24%,transparent);font:500 12px/16px var(--font-sans);white-space:nowrap}
+.pill[data-warn]{background:var(--warn-bg);color:var(--warn)}
 .form-page{flex:1;display:flex;flex-direction:column;min-height:0}
 .empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:72px 16px;text-align:center;color:var(--text2)}
 .empty>svg{margin-bottom:8px;color:var(--muted)}
@@ -237,10 +248,12 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .mi{display:flex;align-items:center;gap:10px;width:100%;height:34px;padding:0 12px;border:0;border-radius:4px;background:transparent;color:var(--text);font:400 14px/20px var(--font-sans);text-align:left;white-space:nowrap;cursor:pointer}
 .mi:hover,.mi:focus-visible,.mi[aria-expanded="true"]{background:var(--raised)}
 .mi:focus-visible{outline:none}
+/* The mouse is on its way to the open submenu: the items it crosses stay as they are. */
+[data-crossing]>div>.mi:hover:not([aria-expanded="true"]){background:transparent}
 .mi[aria-selected="true"]{background:var(--tint)}
 .mi[aria-selected="true"]>svg:last-child{margin-left:auto;color:var(--link)}
 .mi.danger{color:var(--err)}
-.mi.danger:hover,.mi.danger:focus-visible{background:var(--err-bg)}
+.mi.danger:not(:disabled):is(:hover,:focus-visible){background:var(--err-bg)}
 .mi:disabled{background:transparent}
 .menu>.mi:first-child,.menu>div>div:first-child>.mi{border-top-left-radius:7px;border-top-right-radius:7px}
 .menu>.mi:last-child,.menu>div>div:last-child>.mi{border-bottom-left-radius:7px;border-bottom-right-radius:7px}
@@ -252,6 +265,12 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .dialog{width:min(400px,calc(100vw - 32px));max-height:calc(100vh - 108px);overflow:auto;padding:24px;background:var(--card);border:1px solid var(--strong);border-radius:12px;box-shadow:var(--shadow)}
 .dialog-wide{width:min(560px,calc(100vw - 32px))}
 .dialog-large{width:min(720px,calc(100vw - 32px))}
+/* A big form scrolls between its title and its buttons, so both stay and the line goes from edge to edge (Jakub, 25 Dec 18:53). */
+.dialog-large{display:flex;flex-direction:column;padding:0;overflow:hidden}
+.dialog-large>.dialog-top{flex-shrink:0;padding:24px 24px 12px}
+.dialog-large>.dialog-body{min-height:0;padding:0 24px 24px;overflow-y:auto}
+.dialog-large>.dialog-body>:is(.new,.dialog-f){margin-top:6px}
+.dialog-large>.dialog-actions{flex-shrink:0;margin:0;padding:16px 24px;border-top:1px solid var(--line)}
 .dialog-top{display:flex;align-items:center;gap:12px}
 .dialog-h{flex:1;min-width:0;display:flex;font-size:16px;line-height:24px;font-weight:600;white-space:pre}
 .dialog-p{overflow-wrap:anywhere;margin-top:12px;color:var(--text2);text-wrap:pretty}
@@ -296,7 +315,6 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .bell-dot{position:absolute;right:9px;top:9px;width:13px;height:13px;border:2px solid var(--bg);border-radius:50%;background:var(--accent);pointer-events:none}
 .notes{position:fixed;z-index:12;right:150px;top:48px;display:flex;flex-direction:column;width:min(420px,calc(100vw - 16px));max-height:calc(100vh - 72px);background:var(--card);border:1px solid var(--strong);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
 .notes:focus{outline:0}
-.notes[data-edge]{right:8px}
 .notes-top{display:flex;align-items:center;gap:4px;padding:12px 12px 12px 16px}
 .notes-top>h2{flex:1}
 .notes-filter{padding:0 12px 12px;border-bottom:1px solid var(--line)}
@@ -304,13 +322,20 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .notes-end{display:flex;justify-content:flex-end;padding:8px 12px;border-top:1px solid var(--line)}
 .note{display:flex;align-items:flex-start;gap:12px;padding:8px;border-radius:4px}
 .note[data-new]{background:color-mix(in srgb,var(--accent) 10%,transparent)}
-.note-icon{display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;border-radius:4px;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent)}
+.note-icon,.adv-icon{display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;border-radius:4px;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent)}
 .note-title{display:flex;align-items:center;gap:8px;font-weight:500}
 .note-new{width:8px;height:8px;border-radius:50%;background:var(--link);flex-shrink:0}
 .note-text{color:var(--text2);overflow-wrap:anywhere}
-.pops{position:fixed;z-index:12;right:var(--edge);bottom:84px;display:flex;flex-direction:column;gap:8px;width:min(340px,calc(100vw - 32px))}
+/* Just under the bell, where its list opens (Jakub, 25 Dec: "on top right (so they are near the notifications button)"). */
+.pops{position:fixed;z-index:12;right:150px;top:48px;display:flex;flex-direction:column;gap:8px;width:min(340px,calc(100vw - 32px))}
+/* No window buttons after the bell. */
+:is(.notes,.pops)[data-edge]{right:8px}
+/* The browser's bar is taller. */
+.app:has(.titlebar[data-web]) :is(.notes,.pops){top:60px}
 .pop{display:flex;align-items:center;gap:12px;min-height:58px;padding:4px 12px 4px 4px;background:var(--card);border:1px solid var(--strong);border-radius:12px;box-shadow:var(--shadow)}
 .pop .note-icon{width:48px;height:48px;border-radius:7px 4px 4px 7px}
+/* Next to a button a title rarely fits on one line: "Kai is back i…" (DUB-138). */
+.pop-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .pop .note-text{font-size:12px;line-height:16px}
 
 /* Play: three cards of one size. */
@@ -342,10 +367,49 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 /* New project: the name over the video, then side by side once there is one. */
 .new{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:20px}
 .new-from{display:flex;align-items:center;justify-content:space-between;min-height:36px;margin-bottom:-4px}
+.new-from>.ilb{margin:0}
 .new-from>.seg{width:200px}
+/* No video yet: File and YouTube are in the corner of the box below (Jakub, 25 Dec). */
+.new:not([data-picked])>.new-from{position:relative;min-height:0;margin-bottom:-10px}
+.new:not([data-picked])>.new-from>.seg{position:absolute;z-index:1;right:12px;top:calc(100% + 18px)}
 .new-part{display:flex;flex-wrap:wrap;gap:0 12px}
 .new-part>.err{flex-basis:100%}
 .new-lines{display:flex;flex-direction:column;gap:16px}
+.find-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.find{display:flex;flex-direction:column;gap:16px;min-width:0;margin:0;padding:0;border:0}
+/* Not finding lines: all of it is as grey as anything that's off, once. */
+.find:disabled{opacity:.45}
+.find:disabled :disabled{opacity:1}
+/* Advanced: a setting a row (DUB-142), after Jakub's picture, 25 Dec. */
+.adv{border:1px solid var(--line);border-radius:12px;scroll-margin:4px 0 24px;overflow:hidden}
+.adv-top{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 4px;background:color-mix(in srgb,var(--raised) 60%,var(--card))}
+.adv[data-open]>.adv-top{border-bottom:1px solid var(--line)}
+.adv-open{flex:1;display:flex;align-items:center;gap:10px;height:32px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--text);font:600 14px/20px var(--font-sans);text-align:left;cursor:pointer}
+.adv-open>svg{transform:rotate(-90deg)}
+.adv-open[aria-expanded="true"]>svg{transform:none}
+.adv-changed{font-weight:400;color:var(--muted)}
+.adv-rows{padding:0 16px}
+.adv-row{display:grid;grid-template-columns:40px minmax(0,1fr) 148px 128px 28px;align-items:center;gap:0 12px;padding:10px 0}
+.adv-row+.adv-row{border-top:1px solid var(--line)}
+.adv-icon{--c:var(--link)}
+.adv-what{min-width:0}
+.adv-name{display:flex;align-items:center;gap:2px;font-weight:500}
+.adv-name>label{white-space:nowrap}
+.adv-name>.fld-btn{height:24px}
+.adv-name>.fld-btn:not(:hover,:focus-visible){color:var(--muted)}
+/* The two ends' words stay at the slider's two ends (Jakub, 25 Dec: "split more/join more is joined together"). */
+.adv-slide{position:relative;display:grid}
+.adv-ends{display:flex;justify-content:space-between;white-space:nowrap}
+.adv-ends,.adv-about{display:flex;font-size:12px;line-height:16px;color:var(--muted)}
+.find:not(:disabled) .adv-row[data-off] :is(.adv-icon,.adv-slide,label,.adv-about){opacity:.45}
+.adv-row[data-off] input:disabled{opacity:1}
+.fld-num{background:var(--raised)}
+.fld-num:not(:has(>.fld-btn)){padding:0 8px}
+.fld-num:not(:has(>.fld-btn))>input{text-align:center}
+.fld-num>input::placeholder{color:var(--muted)}
+.tip{position:fixed;z-index:21;width:300px;max-width:calc(100vw - 8px);padding:10px 12px;background:var(--card);border:1px solid var(--strong);border-radius:8px;box-shadow:var(--shadow);font-size:13px;line-height:18px;color:var(--text);pointer-events:none}
+/* Characters' placeholder is grey, so empty reads as detecting (Jakub, 25 Dec 19:18), and the language matches it. */
+.find-options .sel[value=""]>.sel-name{color:var(--muted)}
 .new[data-picked]{grid-template-columns:264px minmax(0,1fr);grid-template-rows:auto auto auto 1fr;column-gap:24px}
 .new[data-picked]>*{grid-column:2}
 .new[data-picked]>.new-from{grid-area:1/1/auto/-1}
@@ -370,7 +434,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 /* A video and its bar: Library, Export, Result, the editor and Record. */
 .stage{position:relative;flex:0 0 40%;min-height:0;background:#000000;color:#FFFFFF;display:grid;place-items:center;overflow:hidden}
 .stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000000;cursor:pointer}
-.stage-bar{display:flex;align-items:center;gap:8px;height:48px;flex-shrink:0;padding:0 12px;background:var(--card);border-top:1px solid var(--line);white-space:nowrap}
+.stage-bar{display:flex;align-items:center;gap:8px;height:48px;flex-shrink:0;padding:0 12px;background:var(--card);color:var(--text);border-top:1px solid var(--line);white-space:nowrap}
 .stage-bar>.mono{font-size:12px}
 .player{flex:1;align-self:stretch;min-width:0;min-height:0;width:100%;display:flex;flex-direction:column;background:#000000}
 .player>.stage{flex:1 1 0}
@@ -399,10 +463,21 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .ed-tools>.tb{padding:0 6px}
 .ed-search{flex:1 1 130px;min-width:130px;max-width:220px;margin-left:auto}
 .ed-search .fld{height:32px}
+/* When the panel is too narrow for the buttons' words on one row, only their icons stay (Jakub, 23 Dec, DUB-106). The panel's own width
+   counts, not the window's: the bar beside it resizes it too. */
+.editor-lines{container-type:inline-size}
+@container (max-width:530px){.ed-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+/* The smallest window (960 wide): Search and the gaps narrow, so it's still one row. */
+@container (max-width:340px){.ed-tools{column-gap:0}.ed-tools>.count{margin-right:4px}.ed-tools>.tb{padding:0 4px}.ed-search{flex-basis:96px;min-width:96px}}
 .editor .th{column-gap:12px;min-height:28px;padding:0 16px;flex-shrink:0}
 .ed-chars,.ed-lines{flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable}
 .ed-lines{display:flex;flex-direction:column}
 .ed-row{display:grid;column-gap:12px;align-items:center;width:100%;min-height:32px;padding:0 16px;border-bottom:1px solid var(--line);cursor:pointer;flex-shrink:0}
+/* The lines table. In a narrow panel the other columns give way, so Text always shows about 15 letters (finding 93); in the narrowest In goes,
+   which the selected line's form shows. Fixed widths, so the head stays over the rows beside a scrollbar. */
+.ed-line-cols{grid-template-columns:18px 28px 72px 96px minmax(0,1fr)}
+@container (max-width:430px){.editor .ed-line-cols{grid-template-columns:18px 28px 72px 72px minmax(0,1fr);column-gap:8px}}
+@container (max-width:380px){.editor .ed-line-cols{grid-template-columns:18px 24px 60px minmax(0,1fr);column-gap:6px;padding-right:8px}.ed-line-cols>.ed-in{display:none}}
 .ed-row:hover{background:color-mix(in srgb,var(--raised) 50%,transparent)}
 .ed-row[aria-selected="true"],.ed-row[data-ticked]{background:var(--tint)}
 /* The whole cell ticks, with the row's left padding (Jakub, 17 Dec 12:50). */
@@ -483,7 +558,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .party-code,.party-address,.party-wait{font:600 32px/40px var(--font-mono);color:var(--link)}
 .lobby-side[data-over] :is(.party-code,.party-address){color:var(--muted)}
 .party-row>.btn{flex-shrink:0}
-.party-address{font-size:22px;overflow-wrap:anywhere;text-align:left}
+.party-address{font-size:18px;overflow-wrap:anywhere;text-align:left}
 .party-wait{font:400 14px/40px var(--font-sans);color:var(--muted)}
 button.party-code,button.party-address{padding:0;border:0;border-radius:4px;background:none;cursor:pointer}
 .person{display:grid;column-gap:12px;align-items:center;min-height:44px;padding:0 20px;border-top:1px solid var(--line);flex-shrink:0}
@@ -506,17 +581,22 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 /* Result: the video | what to export, or the downloads. */
 .export-stage{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;background:#000000;color:#C5CAD9}
 .export-side{width:360px;flex-shrink:0;display:flex;flex-direction:column}
+/* In a short window Cast gives way first; the panel scrolls only when even the minimums don't fit. */
+.panes>.export-side{overflow-y:auto}
 .export-side>*{flex:none}
 .part{display:flex;flex-direction:column;gap:10px;padding:16px 20px;border-bottom:1px solid var(--line)}
 .part:last-child{border-bottom:0}
 .part-row{display:flex;align-items:center;gap:8px;min-height:20px}
 .part-row label{white-space:nowrap}
 .duck{width:48px;text-align:right;color:var(--text);white-space:nowrap}
-.export-side>.part-files{flex:1 1 0;min-height:104px}
+.export-side>.part-cast{flex:0 1 auto;min-height:82px}
+.export-side>.part-files{flex:1 1 0;min-height:136px}
 .part-files>pre{flex:1;min-height:0;margin:0;overflow:auto;font:400 12px/16px var(--font-mono);color:var(--text2)}
 .result-dl{display:flex;align-items:center;gap:12px}
 .result-dl>.col{flex:1}
-.cast{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;max-height:150px;overflow-y:auto}
+/* Nothing to download yet, or not allowed (DUB-120): the pointer says so. */
+.result-dl.off>.btn:disabled{pointer-events:auto;cursor:not-allowed;border-color:var(--line)}
+.cast{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;min-height:0;max-height:150px;overflow-y:auto}
 .cast li{display:grid;grid-template-columns:14px 96px minmax(0,1fr) auto;column-gap:10px;align-items:center}
 @media (max-width:900px){.panes>.export-stage{min-height:240px}}
 /* Record: the video over the tracks | your lines. The character you record is the accent in .rec-body. */
@@ -549,6 +629,9 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .rec-sub{position:absolute;top:8px;height:28px;padding:5px 12px;border:1px solid var(--accent);border-radius:4px;background:color-mix(in srgb,var(--accent) 30%,transparent);font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rec-none{position:absolute;left:12px;top:14px;font-size:12px;line-height:16px;color:var(--muted)}
 .rec-line-start{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);pointer-events:none}
+.rec-original{display:flex;align-items:center;gap:8px;margin-left:-4px}
+.rec-original>span{display:flex;flex-shrink:0}
+.rec-original .tp{width:20px;height:20px;border-radius:4px}
 .rec-level{height:16px}
 .rec-head{position:absolute;top:0;bottom:0;width:2px;background:var(--text);pointer-events:none}
 .rec-slip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:52px;flex-shrink:0;padding:7px 16px;border-top:1px solid var(--line);white-space:nowrap}
@@ -575,16 +658,19 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .take-wave>span{flex:0 0 3px}
 .take:is([data-current],[data-playing]) .take-wave>span{background:var(--accent)}
 .take-head{position:absolute;top:0;bottom:0;width:2px;background:var(--text)}
-.take-current{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:11px;background:color-mix(in srgb,var(--accent) 24%,transparent);font:500 12px/16px var(--font-sans)}
 .rec-in{display:flex;align-items:center;gap:12px;min-width:0}
 .rec-mic{width:176px;min-width:96px}
 /* A message keeps room to be read; the microphone gives way. */
 .rec .footer-status:has(.message){min-width:200px}
 .rec-lines{flex-shrink:0;min-height:0;display:flex;flex-direction:column;background:var(--card)}
+.rec-lines-nav{flex:1;min-height:0;display:flex;flex-direction:column}
 .rec-lines-h{display:flex;align-items:center;gap:8px;height:48px;padding:0 16px;flex-shrink:0}
 .rec-lines-h>h2{flex:1}
 .rec-filter{display:flex;align-items:center;gap:12px;padding:0 16px 12px;flex-shrink:0}
 .rec-rows{flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable;display:flex;flex-direction:column;gap:9px;padding:8px;border-top:1px solid var(--line)}
+/* Finish early stays under the list while the lines scroll (DUB-134). */
+.rec-lines-f{flex-shrink:0;padding:8px 16px;border-top:1px solid var(--line)}
+.rec-lines-f>.btn{width:100%}
 .rec-ln{position:relative;display:flex;flex-direction:column;gap:2px;width:100%;padding:8px 12px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--text);font:400 14px/20px var(--font-sans);text-align:left;cursor:pointer;flex-shrink:0}
 .rec-ln:hover{background:var(--raised)}
 /* A line between one and the next, in the middle of the gap. */
@@ -617,6 +703,7 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
   .rec-stage{flex:1 0 150px}
   .rec-under{min-height:0 !important}
   .rec-lines{flex:0 0 200px;width:auto !important;border-top:1px solid var(--line)}
+  .rec-lines:has(.rec-lines-f){flex-basis:260px}
   .rec-in{flex:1 1 calc(100% - 80px)}
   .rec-meter{flex:1}
   .rec-mic{flex:1 1 176px}
@@ -624,7 +711,7 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
   .rec .footer-status:not(:has(.message)){flex:none;margin-left:-6px}
   .rec .footer>.btn.pri{flex:1}
 }
-@media (max-width:480px){.rec .footer>.btn>.kbd{display:none}}
+@media (max-width:480px){.rec :is(.footer,.rec-lines-f)>.btn>.kbd{display:none}}
 /* The microphone: the device, its level, then the test. */
 .mic{display:flex;flex-direction:column;gap:10px}
 .mic-test{display:flex;flex-wrap:wrap;align-items:center;gap:8px}

@@ -66,7 +66,8 @@ pub trait ResultStore {
 
 pub trait ClipStore {
     /// `character` is the line's character by name, as the player's roles name it: what the clip is listed under.
-    fn save(&self, line: &crate::game::LineInfo, character: &str, lead_ms: u64, bytes: &[u8]) -> io::Result<()>;
+    /// `voice` is how loud the character is in it (`GameMessage::Clip`).
+    fn save(&self, line: &crate::game::LineInfo, character: &str, lead_ms: u64, voice: &[u8], bytes: &[u8]) -> io::Result<()>;
     /// Its character went to someone else (DUB-38). A line with no clip is fine.
     fn remove(&self, line: &Id) -> io::Result<()>;
 }
@@ -151,7 +152,7 @@ pub trait Media {
     }
     /// The dubbed video (DUB-13): `video`'s picture, its sound turned down in each of `ducks` (from, to, gain in dB;
     /// silent at minus infinity), and each take (WAV) laid down at its time.
-    fn mix(&self, _video: &Path, _takes: &[(PathBuf, u64)], _ducks: &[(u64, u64, f32)], _out: &Path, _progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    fn mix(&self, _video: &Path, _takes: &[(PathBuf, i64)], _ducks: &[(u64, u64, f32)], _out: &Path, _progress: &mut dyn FnMut(u8)) -> io::Result<()> {
         Err(io::Error::other("can't mix"))
     }
     /// The video's sound as a 44.1 kHz stereo WAV, to split into voices and background (DUB-56).
@@ -164,7 +165,7 @@ pub trait Media {
     }
     /// The dubbed video from split sound (DUB-56): `video`'s picture, the background whole, the voices silent in each
     /// of `cuts`, and each take (WAV) laid down at its time.
-    fn mix_split(&self, _video: &Path, _background: &Path, _voices: &Path, _cuts: &[(u64, u64)], _takes: &[(PathBuf, u64)], _out: &Path, _progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+    fn mix_split(&self, _video: &Path, _background: &Path, _voices: &Path, _cuts: &[(u64, u64)], _takes: &[(PathBuf, i64)], _out: &Path, _progress: &mut dyn FnMut(u8)) -> io::Result<()> {
         Err(io::Error::other("can't mix"))
     }
 }
@@ -191,8 +192,17 @@ pub trait VideoSource {
 /// Progress callbacks return `false` to stop; the work then ends with `ErrorKind::Interrupted`.
 pub type Progress<'a> = &'a mut dyn FnMut(u8) -> bool;
 
+/// A language a speech model knows: its code, as `SpeechToText::words` takes it, and its English name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Language {
+    pub code: String,
+    pub name: String,
+}
+
 /// Writes down what is said, word by word (whisper.cpp).
 pub trait SpeechToText {
+    /// Every language the model knows (DUB-135).
+    fn languages(&self) -> Vec<Language>;
     /// `language` is a code like "en"; `None` detects it.
     fn words(&self, wav: &Path, language: Option<&str>, progress: Progress) -> io::Result<Vec<crate::detect::Word>>;
 }
@@ -214,8 +224,17 @@ pub trait Speakers {
 pub trait Separator {
     /// Splits a WAV into the voices and everything else, calling `progress` with 0 to 100.
     fn voices(&self, sound: &Path, voices: &Path, background: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()>;
-    /// Splits a 16 kHz mono WAV of two people talking at once into one WAV each.
-    fn speakers(&self, wav: &Path, a: &Path, b: &Path) -> io::Result<()>;
+    /// Splits each 16 kHz mono WAV of two people talking at once into one WAV each, written whole or not at all,
+    /// calling `progress` with 0 to 100. All of them in one call, so that several can be worked on at once (DUB-111).
+    fn speakers(&self, overlaps: &[TwoVoices], progress: &mut dyn FnMut(u8)) -> io::Result<()>;
+}
+
+/// A sound of two people talking at once, and where each one's voice goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TwoVoices {
+    pub both: PathBuf,
+    pub a: PathBuf,
+    pub b: PathBuf,
 }
 
 /// Fetches files from the internet.

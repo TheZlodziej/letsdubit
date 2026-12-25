@@ -1,6 +1,7 @@
 {
   "bundle": {
     "externalBin": ["binaries/yt-dlp", "binaries/deno", "binaries/ffmpeg", "binaries/ffprobe"],
-    "resources": { "THIRD-PARTY.txt": "THIRD-PARTY.txt" }
+    "resources": { "THIRD-PARTY.txt": "THIRD-PARTY.txt" },
+    "macOS": { "frameworks": ["binaries/libonnxruntime.dylib"] }
   }
 }

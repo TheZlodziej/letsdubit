@@ -71,17 +71,39 @@ pub enum GameMessage {
     /// Host to all players, after every change in the lobby or the cast.
     /// `project` is the picked project's name, "" before one is picked (DUB-36).
     /// `cancelled`: the host cancelled the last game; players go back to the lobby, not to Result (DUB-62).
-    LobbyState { host_name: String, project: String, players: Vec<Person>, roles: Vec<Role>, recording: bool, cancelled: bool },
+    /// `host_in_lobby`: false from a game's start until the host is back in the lobby (DUB-138).
+    LobbyState { host_name: String, project: String, players: Vec<Person>, roles: Vec<Role>, recording: bool, cancelled: bool, host_in_lobby: bool },
+    /// Host to players, once recording ended: who played whom in that game. `roles` go on to the next one, for which
+    /// characters are handed out anew, and no longer have who left (DUB-127).
+    Played { roles: Vec<Role> },
     /// Player to host.
     PlayerStatus { in_lobby: bool },
     /// Host to one player: the clip of a line follows as pieces with this
     /// file id; the line starts `lead_ms` into it (DUB-10).
-    Clip { line: LineInfo, character: String, lead_ms: u64, file_id: u64 },
+    /// `voice`: how loud the line's character is in the clip, `project::WAVEFORM_PER_SECOND` bytes a second from its
+    /// start; empty when the host's project has no separate voices (DUB-128).
+    Clip { line: LineInfo, character: String, lead_ms: u64, voice: Vec<u8>, file_id: u64 },
+    /// Host to one player: the lines they play. Clips of any other line go: it was removed, or moved to someone else's
+    /// character (DUB-122).
+    YourLines { lines: Vec<Id> },
+    /// Host to one player who (re)joins a game, or is given a character during it: which of their lines have a kept
+    /// take already (DUB-123).
+    KeptLines { lines: Vec<Id> },
     /// Player to host: a kept take of a line follows as pieces; it starts at
     /// `start_ms` in the video (DUB-12).
     /// `tries`: takes recorded for the line, this one included (DUB-36).
     /// `normalize`: turned to the loudness of the voice it replaces (DUB-64); an older player's takes are.
     Take { line: Id, start_ms: u64, file_id: u64, tries: u32, normalize: bool },
+    /// Player to host, once recording ended: every take they kept is on its way before this, so it's in when this is
+    /// (DUB-119).
+    TakesSent,
+    /// Host to players: which game this is. Told when it starts, to whoever joins, and when the host is back after a
+    /// lost connection: takes of this game the host doesn't have yet can go now, those of another one never (DUB-121).
+    Game { number: u32 },
+    /// Host to player: all of this take came, so it needn't be sent again (DUB-121).
+    TakeIn { file_id: u64 },
+    /// Player to host: they have all of the result just announced, so the host stops sending it (DUB-121).
+    HaveResult,
     /// Host to one player: the host's whole export follows as a zip in pieces
     /// with this file id, named `name`; the subtitles come along to watch it
     /// with (DUB-14, Jakub 17 Dec 22:14).

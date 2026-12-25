@@ -74,43 +74,58 @@ pub fn playback_ms(parts: &[Span]) -> u64 {
 }
 
 /// The lines moved from the `old` playback to the `new` one. A line keeps the
-/// first stretch of it that still plays without a break, ending at a cut; lines in
-/// parts that were cut out, or left shorter than `LINE_MIN_MS`, are removed. A line
+/// first stretch of it (of `LINE_MIN_MS` or more) that still plays without a break,
+/// ending at a cut; lines with none are removed. A line
 /// that crosses a join of the old parts keeps going while that join is still there.
 pub fn move_lines(script: &Script, old: &[Span], new: &[Span]) -> Script {
-    let mut lines = vec![];
-    for l in &script.lines {
-        // The line's pieces in the whole video (one for each old part it plays in).
-        let mut at = 0;
-        let mut stretches: Vec<Span> = vec![];
-        for &(a, b) in old {
-            let len = b - a;
-            let (s, e) = (l.start_ms.max(at), l.end_ms.min(at + len));
-            if s < e {
-                let (sa, sb) = (a + (s - at), a + (e - at));
-                // Each piece where it plays now, in order.
-                let mut pt = 0;
-                for &(na, nb) in new {
-                    let (x, y) = (sa.max(na), sb.min(nb));
-                    if x < y {
-                        let piece = (pt + (x - na), pt + (y - na));
-                        match stretches.last_mut() {
-                            Some(last) if last.1 == piece.0 => last.1 = piece.1,
-                            _ => stretches.push(piece),
-                        }
-                    }
-                    pt += nb - na;
-                }
-            }
-            at += len;
-        }
-        if let Some(&(start, end)) = joined(stretches).first()
-            && end >= start + LINE_MIN_MS
-        {
-            lines.push(crate::script::Line { start_ms: start, end_ms: end, ..l.clone() });
-        }
-    }
+    let lines = script
+        .lines
+        .iter()
+        .filter_map(|l| {
+            let (start_ms, end_ms) = stretches((l.start_ms, l.end_ms), old, new).into_iter().find(|(start, end)| *end >= start + LINE_MIN_MS)?;
+            Some(crate::script::Line { start_ms, end_ms, ..l.clone() })
+        })
+        .collect();
     Script { characters: script.characters.clone(), lines }
+}
+
+/// Where a span of the `old` playback is in the `new` one: the first stretch of it that still plays without a break.
+pub fn moved(span: Span, old: &[Span], new: &[Span]) -> Option<Span> {
+    stretches(span, old, new).first().copied()
+}
+
+/// The stretches of a span of the `old` playback that still play without a break, where they are in the `new` one.
+/// The two sides of a part cut out now are two stretches, though they touch in the new playback: a line ends at the cut.
+fn stretches((from, to): Span, old: &[Span], new: &[Span]) -> Vec<Span> {
+    // Its pieces in the whole video (one for each old part it plays in).
+    let mut at = 0;
+    let mut stretches: Vec<Span> = vec![];
+    // Where the last one ended in the old playback.
+    let mut until = 0;
+    for &(a, b) in old {
+        let len = b - a;
+        let (s, e) = (from.max(at), to.min(at + len));
+        if s < e {
+            let (sa, sb) = (a + (s - at), a + (e - at));
+            // Each piece where it plays now, in order.
+            let mut pt = 0;
+            for &(na, nb) in new {
+                let (x, y) = (sa.max(na), sb.min(nb));
+                if x < y {
+                    let piece = (pt + (x - na), pt + (y - na));
+                    let was = at + (x - a);
+                    match stretches.last_mut() {
+                        Some(last) if last.1 == piece.0 && until == was => last.1 = piece.1,
+                        _ => stretches.push(piece),
+                    }
+                    until = was + (y - x);
+                }
+                pt += nb - na;
+            }
+        }
+        at += len;
+    }
+    stretches
 }
 
 #[cfg(test)]
@@ -156,6 +171,20 @@ mod tests {
         // Cut 30-31 s of playback (44-45 s of the whole video).
         let got = move_lines(&s, &old, &[(0, 4_000), (8_000, 10_000), (20_000, 44_000), (45_000, 47_000)]);
         assert_eq!((got.lines[0].start_ms, got.lines[0].end_ms), (5_020, 7_000));
+    }
+
+    /// Finding 164: a cut inside a line ended it at the cut in the question, but what was left after the cut was joined to it.
+    /// The same cases as `afterCuts` in tests/ui/line-editor-fixes.test.tsx.
+    #[test]
+    fn a_line_with_a_cut_inside_it_ends_at_the_cut() {
+        let cut = |a, b| {
+            let s = Script { characters: vec![], lines: vec![line("x", 5_000, 7_000)] };
+            move_lines(&s, &[(0, 60_000)], &[(0, a), (b, 60_000)]).lines.first().map(|l| (l.start_ms, l.end_ms))
+        };
+        assert_eq!(cut(5_400, 6_600), Some((5_000, 5_400)));
+        // Under 0.2 s is left before the cut: the line keeps what's after it.
+        assert_eq!(cut(5_100, 6_100), Some((5_100, 6_000)));
+        assert_eq!(cut(5_100, 6_900), None);
     }
 
     /// DUB-18 (review M3): putting cut video back between a line's pieces used to stretch the

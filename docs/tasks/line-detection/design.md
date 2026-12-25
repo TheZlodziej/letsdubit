@@ -26,7 +26,7 @@ Core (standard library only) owns the rules; each library sits behind a port:
 - `SpeechToText::words(wav, language) -> [Word{start, end, text}]` (`client/adapters/whisper`).
 - `Speakers::turns(wav, count) -> [Turn{start, end, speaker}]` (`client/adapters/sherpa`).
 - `Downloader::fetch(url, file)` and `unpack(archive, dir)` (`client/adapters/http-download`, ureq; unpacking by the system `tar`).
-- `detect::script(words, turns, length)`: each word goes to the voice it overlaps most; a voice's words are one line until it pauses for 3 s, whoever speaks in between, or the line runs 20 s (changed 17 and 19 Dec); voices become characters in order of first line, with the editor's palette.
+- `detect::script(words, turns, length)`: each word goes to the voice it overlaps most; a voice's words are one line until it pauses for 1 s, whoever speaks in between, or the line runs 20 s (changed 17, 19 and 23 Dec); voices become characters in order of first line, with the editor's palette.
 
 ## Not in this task
 

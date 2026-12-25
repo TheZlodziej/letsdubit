@@ -117,7 +117,7 @@ function TakeRow({ take, current, at, from, span, waveform, onPreview, onStop, o
         <WaveBars className="take-wave" sounds={sounds} from={from} span={span}>
           {playing && <i className="take-head" style={{ left: `${at * 100}%` }} />}
         </WaveBars>
-        {current && <span className="take-current">Current</span>}
+        {current && <span className="pill">Current</span>}
       </button>
     </div>
   );

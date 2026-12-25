@@ -8,8 +8,11 @@ import { ConnectionStatus, connectionOf } from "../../components/ConnectionStatu
 import { MicField } from "./MicPanel";
 import { NameField } from "../play/NameField";
 import { PersonRow } from "../lobby/LobbyScreen";
+import { partyMessage } from "../profile/rules";
+import { bareAddress } from "../local-server/address";
+import { NO_CHARACTER } from "../session/ProgressTable";
 import type { Mic } from "./useMic";
-import { RecordYourLines } from "./RecordYourLines";
+import { RecordYourLines, clipsMissing } from "./RecordYourLines";
 
 const CAST_COLS = { gridTemplateColumns: "24px 48px minmax(0, 1.4fr) 48px minmax(0, 1.4fr) 72px" };
 
@@ -77,7 +80,7 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
                 <span className="grow">
                   {view.code
                     ? <span className="party-code">{view.code}</span>
-                    : <span className="party-address">{address}</span>}
+                    : <span className="party-address">{address && bareAddress(address)}</span>}
                 </span>
                 {onLeave && !over && <button type="button" className="btn sq del" aria-label="Leave party" title="Leave party" onClick={onLeave}><Icon name="leave" /></button>}
               </div>
@@ -99,9 +102,10 @@ export function PlayerLobby({ view, mic, address, onAgain, onLeave, onRename, on
       </div>
       <StatusBar messages={[
         ...errors(over ? "" : nameMsg),
-        over ? message(view.ended === "kicked" ? "err" : "info", view.ended === "kicked" ? "The host removed you from the party." : "The party ended.")
+        over ? message(view.ended === "kicked" ? "err" : "info", view.ended === "kicked" ? partyMessage.removed : "The party ended.")
           : problem(view) ? message(view.status === "reconnecting" ? "back" : "lost", problem(view))
-          : message("work", view.recording ? "Recording" : `Waiting for ${host} to start`),
+          : message("work", (view.recording && clipsMissing(view)) || (view.recording ? "Recording" : `Waiting for ${host} to start`)),
+        !over && !!view.recording && roles.length > 0 && !roles.some((r) => r.playedBy === view.name) && message("info", NO_CHARACTER),
       ]}>
         {/* Back to Record, one button for all my characters (Jakub, 18 Dec 01:01). */}
         {over && <button type="button" className="btn pri" onClick={onAgain}><Icon name="join" />Join another party</button>}

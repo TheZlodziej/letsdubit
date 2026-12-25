@@ -4,9 +4,9 @@
 use crate::clip::{first_ms, joined};
 use crate::fir::{band_pass, Fir};
 use crate::id::Id;
-use crate::ports::{Media, ProjectStore, Separator, Speakers};
+use crate::ports::{Media, ProjectStore, Separator, Speakers, TwoVoices};
 use crate::script::{Line, Script};
-use crate::detect::LINE_PAD_MS;
+use crate::detect::{Turn, LINE_PAD_MS};
 use crate::wav::{encode_mono16, mixed_down, read_mono16, read_pcm16, write_pcm16};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 /// Each found line's speech: (line id, from, to), before the line was made longer to dub.
 pub type Speech = Vec<(Id, u64, u64)>;
 
-/// Made files, next to the playback copy; dropped when the video is cut.
+/// Made files, next to the playback copy; cut along with the video (`kept`, DUB-111).
 pub const SPEECH_FILE: &str = "speech.txt";
 /// The video's whole sound at 16 kHz mono, made to find the lines.
 pub const SOUND16_FILE: &str = "speech.wav";
@@ -65,9 +65,180 @@ pub fn found(script: &Script) -> Speech {
     script.lines.iter().map(|l| (l.id, l.start_ms, l.end_ms)).collect()
 }
 
-/// The saved spans of a project; none when its lines weren't found for it or its video was cut since.
+/// The saved spans of a project; none when its lines weren't found for it.
 pub fn load(store: &impl ProjectStore, id: &str) -> Speech {
     std::fs::read_to_string(store.cache_path(id, SPEECH_FILE)).map(|t| from_text(&t)).unwrap_or_default()
+}
+
+/// The first row of a `SPEECH_FILE` whose spans go out to where the voices are heard ([`hear`]).
+const HEARD: &str = "heard";
+
+/// Whether the project's spans go out to where the voices are heard; until DUB-127 they were the words' times.
+pub fn is_heard(store: &impl ProjectStore, id: &str) -> bool {
+    std::fs::read_to_string(store.cache_path(id, SPEECH_FILE)).is_ok_and(|t| t.lines().next() == Some(HEARD))
+}
+
+/// [`to_text`] of spans that go out to where the voices are heard.
+pub fn heard_text(speech: &Speech) -> String {
+    format!("{HEARD}\n{}", to_text(speech))
+}
+
+/// How much further than its turn a voice is taken to be heard: a turn's ends are a few hundredths off.
+const TURN_PAD_MS: u64 = 50;
+/// How far from a character's turns their words may be timed and still be said in them.
+const TURN_SLACK_MS: u64 = 200;
+/// How long a line goes on past its character's last turn when its end was missed by the turns: words are timed up to
+/// 350 ms off.
+const MISSED_MS: u64 = 400;
+
+fn shared(a: (u64, u64), b: (u64, u64)) -> u64 {
+    a.1.min(b.1).saturating_sub(a.0.max(b.0))
+}
+
+/// Which character each turn is, from when each is `said` to speak: who says most in it, counting how much of what they
+/// say is in this voice, so that a few words over someone's long line aren't taken for theirs. One nobody speaks in is
+/// whoever has most of that voice's other turns.
+fn whose(script: &Script, turns: &[Turn], said: &[(Option<Id>, u64, u64)]) -> Vec<Option<Id>> {
+    let says = |c: &Id, t: &Turn| said.iter().filter(|s| s.0 == Some(*c)).map(|s| shared((s.1, s.2), (t.start_ms, t.end_ms))).sum::<u64>();
+    // Of everything a character says, the thousandths in each voice.
+    let of_voice = |c: &Id, voice: u32| {
+        let all = said.iter().filter(|s| s.0 == Some(*c)).map(|s| s.2.saturating_sub(s.1)).sum::<u64>().max(1);
+        turns.iter().filter(|t| t.speaker == voice).map(|t| says(c, t)).sum::<u64>() * 1000 / all
+    };
+    let most = |much: &dyn Fn(&Id) -> u64| script.characters.iter().map(|c| (much(&c.id), c.id)).filter(|m| m.0 > 0).max_by_key(|m| m.0).map(|m| m.1);
+    turns.iter().map(|t| most(&|c| says(c, t) * of_voice(c, t.speaker)).or_else(|| most(&|c| of_voice(c, t.speaker)))).collect()
+}
+
+/// The found spans, out to where the turn of voice around their first and last word starts and ends (DUB-127). Words are
+/// timed late, by up to 350 ms at the start of a line, and never at the same time as another's, so where two people
+/// talk at once a span missed the overlap. A span goes into another character's only where both are heard, and at most
+/// half the way to the same character's next line.
+pub fn heard(script: &Script, speech: &Speech, turns: &[Turn]) -> Speech {
+    let of = |id: &Id| script.lines.iter().find(|l| l.id == *id).and_then(|l| l.character);
+    let said: Vec<(Option<Id>, u64, u64)> = speech.iter().map(|(id, a, b)| (of(id), *a, *b)).collect();
+    let turns: Vec<(Id, u64, u64)> = turns.iter().zip(whose(script, turns, &said)).filter_map(|(t, who)| Some((who?, t.start_ms, t.end_ms))).collect();
+    // The parts of a line's span where its character has no turn: nobody else is heard there.
+    let alone = |&(who, a, b): &(Option<Id>, u64, u64)| {
+        let own = turns.iter().filter(|t| Some(t.0) == who).map(|t| (t.1.saturating_sub(TURN_SLACK_MS), t.2 + TURN_SLACK_MS)).collect();
+        let (mut out, mut from) = (Vec::new(), a);
+        for (s, e) in joined(own) {
+            if s > from && from < b {
+                out.push((from, s.min(b)));
+            }
+            from = from.max(e);
+        }
+        if from < b {
+            out.push((from, b));
+        }
+        out
+    };
+    let widened = |n: usize| {
+        let (id, (who, a, b)) = (speech[n].0, said[n]);
+        let own = || turns.iter().filter(|t| Some(t.0) == who);
+        let mut from = own().filter(|t| t.1 <= a && a < t.2).map(|t| t.1.saturating_sub(TURN_PAD_MS)).min().unwrap_or(a).min(a);
+        let mut to = own().filter(|t| t.1 < b && b <= t.2).map(|t| t.2 + TURN_PAD_MS).max().unwrap_or(b).max(b);
+        for (_, other) in said.iter().enumerate().filter(|(k, _)| *k != n) {
+            if other.0 == who {
+                if other.1 < a {
+                    from = from.max(if other.2 < a { (other.2 + a) / 2 } else { a });
+                }
+                if other.2 > b {
+                    to = to.min(if other.1 > b { (b + other.1) / 2 } else { b });
+                }
+                continue;
+            }
+            for (s, e) in alone(other) {
+                if s < a {
+                    from = from.max(e.min(a));
+                }
+                if e > b {
+                    to = to.min(s.max(b));
+                }
+            }
+        }
+        (id, from, to)
+    };
+    (0..speech.len()).map(widened).collect()
+}
+
+/// A line's edges without [`crate::detect::pad`]'s room, `None` where how much was added can't be told: at the video's
+/// start, and where two lines of the character meet half way.
+fn without_room(script: &Script, l: &Line) -> (Option<u64>, Option<u64>) {
+    let meets = |edge: fn(&Line) -> u64, at: u64| script.lines.iter().any(|o| o.id != l.id && o.character == l.character && edge(o).abs_diff(at) <= 1);
+    let from = (l.start_ms > 0 && !meets(|o| o.end_ms, l.start_ms)).then_some(l.start_ms + LINE_PAD_MS);
+    let to = (!meets(|o| o.start_ms, l.end_ms)).then_some(l.end_ms.saturating_sub(LINE_PAD_MS));
+    // One shorter than its room is as the host made it.
+    if from.unwrap_or(l.start_ms) < to.unwrap_or(l.end_ms) { (from, to) } else { (Some(l.start_ms), Some(l.end_ms)) }
+}
+
+/// Who says each line, and when without its room.
+fn cores(script: &Script) -> Vec<(Option<Id>, u64, u64)> {
+    let core = |l: &Line| {
+        let (from, to) = without_room(script, l);
+        (l.character, from.unwrap_or(l.start_ms), to.unwrap_or(l.end_ms))
+    };
+    script.lines.iter().map(core).collect()
+}
+
+/// Where each line is spoken in a project that has no saved spans, as one from before DUB-56 or without found lines: the
+/// line without [`crate::detect::pad`]'s room, out to its character's turns of voice in it. A line none is found in has no
+/// span, so it's taken whole as before.
+pub fn guessed(script: &Script, turns: &[Turn]) -> Speech {
+    let edges = |l: &Line| without_room(script, l);
+    let said = cores(script);
+    let whose = whose(script, turns, &said);
+    let of = |(l, core): (&Line, &(Option<Id>, u64, u64))| {
+        // Not the end of what is said before the line, or the start of what comes after.
+        let mine = |t: (u64, u64)| shared((core.1, core.2), t) > 0 || shared((l.start_ms, l.end_ms), t) * 2 > t.1 - t.0;
+        let own: Vec<(u64, u64)> = turns.iter().zip(&whose).filter(|(_, who)| l.character.is_some() && **who == l.character).map(|(t, _)| (t.start_ms, t.end_ms)).filter(|t| mine(*t)).collect();
+        if own.is_empty() {
+            return None;
+        }
+        let (from, to) = edges(l);
+        let from = own.iter().map(|t| t.0).chain(from).min().unwrap_or(l.start_ms).max(l.start_ms);
+        let to = own.iter().map(|t| t.1).chain(to).max().unwrap_or(l.end_ms).min(l.end_ms);
+        Some((l.id, from, to))
+    };
+    script.lines.iter().zip(&said).filter_map(of).collect()
+}
+
+/// [`guessed`] spans, brought out by [`heard`], with the ends that no turn has. A line's last words can be in the turn of
+/// whoever talks next, when that turn began before them. The host may have left the line less than the room, so its span
+/// goes to the line's own end then. The next line's stays: the two voices are told apart there. Only an end, and only
+/// with such a turn over it: a span brought out anywhere else reached into the line before and let dubbed voices back.
+/// (Saul at 1:16, 25 Dec: Clifford's "far" was only in Saul's next line, so it was heard with Clifford dubbed.)
+pub fn with_missed_ends(script: &Script, speech: &Speech, turns: &[Turn]) -> Speech {
+    let said = cores(script);
+    let whose = whose(script, turns, &said);
+    let end = |&(id, from, to): &(Id, u64, u64)| {
+        let Some(l) = script.lines.iter().find(|l| l.id == id) else { return (id, from, to) };
+        let Some(end) = without_room(script, l).1.filter(|end| *end == to) else { return (id, from, to) };
+        let of = |c: Option<Id>| turns.iter().zip(&whose).filter(move |(_, who)| c.is_some() && **who == c).map(|(t, _)| (t.start_ms, t.end_ms));
+        let Some(last) = of(l.character).filter(|t| shared(*t, (from, to)) > 0).map(|t| t.1).max().filter(|last| last + MISSED_MS < end) else { return (id, from, to) };
+        // The next line, of someone whose turn goes on from before those words to after them, begins in this one's room.
+        let next = said.iter().zip(&script.lines).any(|(o, line)| o.0 != l.character && o.1 > end && line.start_ms < l.end_ms && of(o.0).any(|t| t.0 < last && t.1 > l.end_ms));
+        (id, from, if next { l.end_ms } else { to })
+    };
+    speech.iter().map(end).collect()
+}
+
+/// Brings the saved spans of a project from before DUB-127 out to where the voices are heard, and finds them when it has
+/// none. Its lines stay as they are.
+pub fn hear(store: &impl ProjectStore, media: &impl Media, speakers: &impl Speakers, id: &str, script: &Script) -> io::Result<()> {
+    if script.lines.is_empty() || is_heard(store, id) {
+        return Ok(());
+    }
+    // Made again: old versions kept the one from before a cut.
+    let wav = store.cache_path(id, SOUND16_FILE);
+    media.speech(&store.proxy_path(id), &wav)?;
+    let turns = speakers.turns(&wav, &mut |_| true)?;
+    let saved = load(store, id);
+    let speech = if saved.is_empty() {
+        with_missed_ends(script, &heard(script, &guessed(script, &turns), &turns), &turns)
+    } else {
+        heard(script, &saved, &turns)
+    };
+    std::fs::write(store.cache_path(id, SPEECH_FILE), heard_text(&speech))
 }
 
 /// Where the line's character speaks: its found span, kept inside the line. The whole line when it has none, and
@@ -234,9 +405,13 @@ pub fn split(store: &impl ProjectStore, media: &impl Media, separator: &impl Sep
     let part = |p: &Path| p.with_extension("part.wav");
     progress(0);
     media.sound(&store.proxy_path(id), &sound)?;
-    let made = separator
-        .voices(&sound, &part(&voices), &part(&background), &mut |n| progress(n.min(99)))
-        .and_then(|()| media.speech_of(&part(&voices), &part(&path(VOICES16_FILE))));
+    // Silence, as of a video without sound, has nothing to split (DUB-124).
+    let made = if crate::wav::is_silent(&sound) {
+        [&voices, &background].into_iter().try_for_each(|to| std::fs::copy(&sound, part(to)).map(|_| ()))
+    } else {
+        separator.voices(&sound, &part(&voices), &part(&background), &mut |n| progress(n.min(99)))
+    };
+    let made = made.and_then(|()| media.speech_of(&part(&voices), &part(&path(VOICES16_FILE))));
     let _ = std::fs::remove_file(&sound);
     made?;
     for name in [BACKGROUND_FILE, VOICES16_FILE, VOICES_FILE] {
@@ -275,6 +450,20 @@ fn wanted(script: &Script, speech: &Speech) -> Vec<(Id, u64, u64, Option<Id>)> {
     script.lines.iter().map(of).collect()
 }
 
+/// The file in `TAKES_DIR` of one voice (`-a` or `-b`) split out of an overlap, for the span the split heard.
+pub fn split_file((from, to): (u64, u64), voice: &str) -> String {
+    format!("split-{from}-{to}{voice}.wav")
+}
+
+/// The span and the voice in a name [`split_file`] gave.
+pub fn split_name(file: &str) -> Option<((u64, u64), &'static str)> {
+    let name = file.strip_prefix("split-")?.strip_suffix(".wav")?;
+    let (span, voice) = ["-a", "-b"].into_iter().find_map(|v| Some((name.strip_suffix(v)?, v)))?;
+    let (from, to) = span.split_once('-')?;
+    let span = (from.parse().ok()?, to.parse().ok()?);
+    (span.0 + 2 * CONTEXT_MS <= span.1 || span.0 == 0).then_some((span, voice))
+}
+
 fn take_file(store: &impl ProjectStore, id: &str, n: usize) -> PathBuf {
     store.cache_path(id, TAKES_DIR).join(format!("{:03}.wav", n + 1))
 }
@@ -284,6 +473,27 @@ fn take_file(store: &impl ProjectStore, id: &str, n: usize) -> PathBuf {
 pub fn wave(take: &OriginalTake) -> io::Result<Vec<u8>> {
     let (channels, rate) = read_pcm16(&take.file)?;
     Ok(crate::wav::peaks(&mixed_down(&channels), rate, crate::project::WAVEFORM_PER_SECOND))
+}
+
+/// How loud the character of a line is between two times of the video, `project::WAVEFORM_PER_SECOND` bytes a second:
+/// their original takes, silence between them. Empty when the line has no original take of theirs (DUB-128).
+pub fn voice_wave(store: &impl ProjectStore, id: &str, line: &Id, character: &Id, from_ms: u64, to_ms: u64) -> Vec<u8> {
+    const STEP_MS: u64 = 1000 / crate::project::WAVEFORM_PER_SECOND as u64;
+    let mut takes = takes(store, id);
+    takes.retain(|t| t.character.as_ref() == Some(character));
+    if !takes.iter().any(|t| t.line == *line) {
+        return vec![];
+    }
+    let mut out = vec![0; to_ms.saturating_sub(from_ms).div_ceil(STEP_MS) as usize];
+    for t in takes.iter().filter(|t| t.from_ms < to_ms && t.to_ms > from_ms) {
+        for (k, loud) in wave(t).unwrap_or_default().into_iter().enumerate() {
+            let at = (t.from_ms + k as u64 * STEP_MS).checked_sub(from_ms).map(|ms| (ms / STEP_MS) as usize);
+            if let Some(o) = at.and_then(|at| out.get_mut(at)) {
+                *o = loud.max(*o);
+            }
+        }
+    }
+    out
 }
 
 /// The original takes the project holds, in the order they were made (`TAKES_DIR/index.txt`: one line per take,
@@ -326,6 +536,20 @@ pub fn takes_made(store: &impl ProjectStore, id: &str, script: &Script, speech: 
         && have.iter().all(|t| t.file.is_file())
 }
 
+/// Whether the project's voices match its lines (DUB-102): its sound is split and every line has its take. A project
+/// without lines needs none.
+pub fn voices_made(store: &impl ProjectStore, id: &str, script: &Script) -> bool {
+    script.lines.is_empty() || (is_split(store, id) && takes_made(store, id, script, &load(store, id)))
+}
+
+/// Drops the split sound and the original takes, to make them all again from the video.
+pub fn forget_voices(store: &impl ProjectStore, id: &str) {
+    for name in [VOICES_FILE, BACKGROUND_FILE, VOICES16_FILE] {
+        let _ = std::fs::remove_file(store.cache_path(id, name));
+    }
+    let _ = std::fs::remove_dir_all(store.cache_path(id, TAKES_DIR));
+}
+
 /// What a line's take holds where it and another line are spoken at once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Part {
@@ -355,6 +579,28 @@ pub fn share(first: Option<Pick>, second: Option<Pick>) -> (Part, Part) {
     }
 }
 
+/// What two lines that sound like the same of two voices get, from how alike each one's character is to the two: the
+/// voice goes to the one it is, when it clearly isn't the other's. A few words say little of a voice, so theirs may
+/// seem a bit like the wrong one (Saul, 25 Dec: Kevin's "No, no, no" over Saul's line took Saul's words with it).
+fn settled(first: (f32, f32), second: (f32, f32)) -> (Part, Part) {
+    // Which voice `mine` is surely like, and `theirs` seems like but isn't.
+    let one = |mine: (f32, f32), theirs: (f32, f32)| {
+        let whose = |m: f32, other: f32, t: f32| m >= SAME_VOICE && t < SAME_VOICE && m - other >= PICK_MARGIN && m - t >= PICK_MARGIN;
+        if theirs.0 >= theirs.1 && whose(mine.0, mine.1, theirs.0) {
+            Some(Part::A)
+        } else if theirs.1 > theirs.0 && whose(mine.1, mine.0, theirs.1) {
+            Some(Part::B)
+        } else {
+            None
+        }
+    };
+    match (one(first, second), one(second, first)) {
+        (Some(Part::A), _) | (_, Some(Part::B)) => (Part::A, Part::B),
+        (Some(Part::B), _) | (_, Some(Part::A)) => (Part::B, Part::A),
+        _ => (Part::Half, Part::Half),
+    }
+}
+
 /// What `prepare` is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
@@ -363,7 +609,7 @@ pub enum Stage {
 }
 
 /// Brings the project's original takes up to date: splits the sound if it isn't yet, and makes the takes again when
-/// a line or its character changed. Runs when lines are found, when the script is saved and before Export.
+/// a line or its character changed. Runs when lines are found, when the host asks for it and before Export.
 #[allow(clippy::too_many_arguments)]
 pub fn prepare(
     store: &impl ProjectStore,
@@ -391,7 +637,8 @@ fn ramp(i: usize, len: usize, fade: usize) -> f32 {
 /// Makes every line's original take from the split voices (`split` first): the voices over the line's speech, and
 /// where another line is spoken at once, only this line's character (two speakers split apart, each given to the
 /// line whose character's voice print it is more like). Kept in `TAKES_DIR` with the split of each overlap, so
-/// making them again after the lines change only splits what's new.
+/// making them again after the lines change only splits what's new. Files there that these takes don't use are deleted
+/// (DUB-110).
 #[allow(clippy::too_many_arguments)]
 pub fn make_takes(
     store: &impl ProjectStore,
@@ -434,82 +681,100 @@ pub fn make_takes(
             }
         }
     }
+    // The two voices of each overlap, those not split before all at once (DUB-111).
     let mut prints: Vec<(Id, Option<Vec<f32>>)> = Vec::new();
+    let mut new: Vec<TwoVoices> = Vec::new();
+    let mut files: Vec<Option<TwoVoices>> = Vec::new();
+    for &(i, j, from, to) in &overlaps {
+        files.push(None);
+        let (Some(first), Some(second)) = (want[i].3, want[j].3) else { continue };
+        if first == second || to - from < SPLIT_MIN_MS {
+            continue;
+        }
+        for character in [first, second] {
+            if !prints.iter().any(|p| p.0 == character) {
+                let mut spans = alone(script, speech, &character);
+                first_ms(&mut spans, PRINT_MS);
+                // Too little said alone gives no print: that character is then picked by the other's.
+                let print = if spans.is_empty() { None } else { speakers.print(&voices16, &spans).ok() };
+                prints.push((character, print));
+            }
+        }
+        if !prints.iter().any(|p| (p.0 == first || p.0 == second) && p.1.is_some()) {
+            continue;
+        }
+        // The split hears a little more on each side, which tells the voices apart better.
+        let wide = (from.saturating_sub(CONTEXT_MS), to + CONTEXT_MS);
+        let file = |voice: &str| dir.join(split_file(wide, voice));
+        let two = TwoVoices { both: file(""), a: file("-a"), b: file("-b") };
+        if !(two.a.is_file() && two.b.is_file()) && !new.contains(&two) {
+            std::fs::write(&two.both, encode_mono16(&small[at16(wide.0)..at16(wide.1)], small_rate))?;
+            new.push(two.clone());
+        }
+        *files.last_mut().expect("just added") = Some(two);
+    }
+    // Splitting takes nearly all of the time.
+    let split_share = if new.is_empty() { 0 } else { 95 };
+    if !new.is_empty() {
+        let done = separator.speakers(&new, &mut |n| progress((n.min(100) as u16 * split_share / 100) as u8));
+        for two in &new {
+            let _ = std::fs::remove_file(&two.both);
+        }
+        done?;
+    }
     let mut unsure = String::new();
+    let mut used = vec![dir.join(UNSURE_FILE), dir.join(INDEX_FILE)];
     for (n, &(i, j, from, to)) in overlaps.iter().enumerate() {
-        progress((n * 100 / overlaps.len()) as u8);
+        progress(split_share as u8 + (n * (100 - split_share as usize) / overlaps.len()) as u8);
         let (first, second) = (want[i].3, want[j].3);
         let mut parts = (Part::Half, Part::Half);
         let mut split: Option<[Vec<f32>; 2]> = None;
-        if let (Some(first), Some(second)) = (first, second)
-            && first != second
-            && to - from >= SPLIT_MIN_MS
-        {
-            for character in [first, second] {
-                if !prints.iter().any(|p| p.0 == character) {
-                    let mut spans = alone(script, speech, &character);
-                    first_ms(&mut spans, PRINT_MS);
-                    // Too little said alone gives no print: that character is then picked by the other's.
-                    let print = if spans.is_empty() { None } else { speakers.print(&voices16, &spans).ok() };
-                    prints.push((character, print));
-                }
-            }
+        if let (Some(first), Some(second), Some(TwoVoices { a, b, .. })) = (first, second, &files[n]) {
             let print = |c: Id| prints.iter().find(|p| p.0 == c).and_then(|p| p.1.clone());
             let (print_first, print_second) = (print(first), print(second));
-            if print_first.is_some() || print_second.is_some() {
-                // The split hears a little more on each side, which tells the voices apart better.
-                let (wide_from, wide_to) = (from.saturating_sub(CONTEXT_MS), to + CONTEXT_MS);
-                let file = |what: &str| dir.join(format!("split-{wide_from}-{wide_to}{what}.wav"));
-                let (a, b) = (file("-a"), file("-b"));
-                if !(a.is_file() && b.is_file()) {
-                    let (mix, part_a, part_b) = (file(""), file("-a.part"), file("-b.part"));
-                    std::fs::write(&mix, encode_mono16(&small[at16(wide_from)..at16(wide_to)], small_rate))?;
-                    let done = separator.speakers(&mix, &part_a, &part_b);
-                    let _ = std::fs::remove_file(&mix);
-                    done?;
-                    std::fs::rename(&part_a, &a)?;
-                    std::fs::rename(&part_b, &b)?;
-                }
-                let (sa, sb) = (read_mono16(&a)?.0, read_mono16(&b)?.0);
-                let (la, lb) = (loud(&sa), loud(&sb));
-                let whole = |s: &[f32]| [(0, s.len() as u64 * 1000 / small_rate as u64)];
-                // A silent voice has no print to take.
-                let pa = if la > 0.0 && la >= lb * QUIET { speakers.print(&a, &whole(&sa)).unwrap_or_default() } else { Vec::new() };
-                let pb = if lb > 0.0 && lb >= la * QUIET { speakers.print(&b, &whole(&sb)).unwrap_or_default() } else { Vec::new() };
-                let picked = |keep: &Option<Vec<f32>>| keep.as_ref().map(|k| pick(k, &Voice { loud: la, print: &pa }, &Voice { loud: lb, print: &pb }));
-                parts = share(picked(&print_first), picked(&print_second));
-                // One voice heard, and both lines' characters sound like it: they took turns over the overlap rather
-                // than talking at once. It goes whole to the one it sounds more like, not half to each (Jakub, 21 Dec
-                // 15:35, Riverdale: "you can hear the other guy's voice too").
-                if parts == (Part::Half, Part::Half) {
-                    if let (Some(first), Some(second)) = (&print_first, &print_second) {
-                        let lone = if lb < la * QUIET { Some(&pa) } else if la < lb * QUIET { Some(&pb) } else { None };
-                        if let Some(voice) = lone.filter(|v| !v.is_empty()) {
-                            let more = alike(first, voice) - alike(second, voice);
-                            if more >= PICK_MARGIN {
-                                parts = (Part::Both, Part::Nothing);
-                            } else if more <= -PICK_MARGIN {
-                                parts = (Part::Nothing, Part::Both);
-                            }
+            used.extend([a.clone(), b.clone()]);
+            let (sa, sb) = (read_mono16(a)?.0, read_mono16(b)?.0);
+            let (la, lb) = (loud(&sa), loud(&sb));
+            let whole = |s: &[f32]| [(0, s.len() as u64 * 1000 / small_rate as u64)];
+            // A silent voice has no print to take.
+            let pa = if la > 0.0 && la >= lb * QUIET { speakers.print(a, &whole(&sa)).unwrap_or_default() } else { Vec::new() };
+            let pb = if lb > 0.0 && lb >= la * QUIET { speakers.print(b, &whole(&sb)).unwrap_or_default() } else { Vec::new() };
+            let picked = |keep: &Option<Vec<f32>>| keep.as_ref().map(|k| pick(k, &Voice { loud: la, print: &pa }, &Voice { loud: lb, print: &pb }));
+            parts = share(picked(&print_first), picked(&print_second));
+            // One voice heard, and both lines' characters sound like it: they took turns over the overlap rather
+            // than talking at once. It goes whole to the one it sounds more like, not half to each (Jakub, 21 Dec
+            // 15:35, Riverdale: "you can hear the other guy's voice too").
+            if parts == (Part::Half, Part::Half) {
+                if let (Some(first), Some(second)) = (&print_first, &print_second) {
+                    let lone = if lb < la * QUIET { Some(&pa) } else if la < lb * QUIET { Some(&pb) } else { None };
+                    if let Some(voice) = lone.filter(|v| !v.is_empty()) {
+                        let more = alike(first, voice) - alike(second, voice);
+                        if more >= PICK_MARGIN {
+                            parts = (Part::Both, Part::Nothing);
+                        } else if more <= -PICK_MARGIN {
+                            parts = (Part::Nothing, Part::Both);
                         }
                     }
-                }
-                if matches!(parts.0, Part::A | Part::B) {
-                    // At the sound's own rate, to go into the takes.
-                    let mut both = [Vec::new(), Vec::new()];
-                    for (k, small_file) in [&a, &b].into_iter().enumerate() {
-                        let big = file(if k == 0 { "-a.big" } else { "-b.big" });
-                        media.sound(small_file, &big)?;
-                        let (mut channels, big_rate) = read_pcm16(&big)?;
-                        let _ = std::fs::remove_file(&big);
-                        if big_rate != rate {
-                            return Err(io::Error::new(io::ErrorKind::InvalidData, "the split voices aren't at the sound's rate"));
-                        }
-                        let skip = (((from - wide_from) * rate as u64 / 1000) as usize).min(channels[0].len());
-                        both[k] = channels.swap_remove(0).split_off(skip);
+                    if lone.is_none() {
+                        parts = settled((alike(first, &pa), alike(first, &pb)), (alike(second, &pa), alike(second, &pb)));
                     }
-                    split = Some(both);
                 }
+            }
+            if matches!(parts.0, Part::A | Part::B) {
+                // At the sound's own rate, to go into the takes.
+                let mut both = [Vec::new(), Vec::new()];
+                for (k, small_file) in [a, b].into_iter().enumerate() {
+                    let big = small_file.with_extension("big.wav");
+                    media.sound(small_file, &big)?;
+                    let (mut channels, big_rate) = read_pcm16(&big)?;
+                    let _ = std::fs::remove_file(&big);
+                    if big_rate != rate {
+                        return Err(io::Error::new(io::ErrorKind::InvalidData, "the split voices aren't at the sound's rate"));
+                    }
+                    let skip = (((from - from.saturating_sub(CONTEXT_MS)) * rate as u64 / 1000) as usize).min(channels[0].len());
+                    both[k] = channels.swap_remove(0).split_off(skip);
+                }
+                split = Some(both);
             }
         }
         if split.is_none() && parts == (Part::Half, Part::Half) {
@@ -536,12 +801,17 @@ pub fn make_takes(
         }
     }
     for (n, channels) in made.iter().enumerate() {
-        write_pcm16(&take_file(store, id, n), channels, rate)?;
+        let file = take_file(store, id, n);
+        write_pcm16(&file, channels, rate)?;
+        used.push(file);
     }
     std::fs::write(dir.join(UNSURE_FILE), unsure)?;
     // The index last: without it the takes don't count as made.
     let index: String = want.iter().map(|(line, a, b, c)| format!("{line}\t{a}\t{b}\t{}\n", c.map(|c| c.to_string()).unwrap_or_default())).collect();
     std::fs::write(dir.join(INDEX_FILE), index)?;
+    for e in std::fs::read_dir(&dir)?.flatten().filter(|e| !used.contains(&e.path())) {
+        let _ = std::fs::remove_file(e.path());
+    }
     progress(100);
     Ok(())
 }
@@ -799,6 +1069,20 @@ mod tests {
         assert_eq!(share(None, None), (Part::Half, Part::Half));
         assert_eq!(share(Some(Neither), Some(Unsure)), (Part::Nothing, Part::Both), "only the other is heard");
         assert_eq!(share(Some(Unsure), Some(Neither)), (Part::Both, Part::Nothing));
+    }
+
+    /// Saul at 1:14, 25 Dec: Kevin's "No, no, no" sounds a little more like Saul's voice than like his own.
+    #[test]
+    fn a_voice_both_lines_sound_like_goes_to_the_one_it_clearly_is() {
+        assert_eq!(settled((0.77, 0.13), (0.22, 0.07)), (Part::A, Part::B));
+        assert_eq!(settled((0.22, 0.07), (0.77, 0.13)), (Part::B, Part::A));
+        assert_eq!(settled((0.13, 0.77), (0.07, 0.22)), (Part::B, Part::A));
+        assert_eq!(settled((0.07, 0.22), (0.13, 0.77)), (Part::A, Part::B));
+        // Like neither, or like both: not told apart, so a dubbed voice can't come back.
+        assert_eq!(settled((0.2, 0.1), (0.35, 0.1)), (Part::Half, Part::Half));
+        assert_eq!(settled((0.7, 0.1), (0.5, 0.1)), (Part::Half, Part::Half));
+        // Like both voices, as when a third one is in them (1:14 again: Kevin came back with Saul).
+        assert_eq!(settled((0.42, 0.37), (0.15, 0.09)), (Part::Half, Part::Half));
     }
 
     #[test]

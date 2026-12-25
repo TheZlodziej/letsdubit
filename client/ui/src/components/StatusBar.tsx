@@ -45,11 +45,14 @@ export function StatusBar({ messages = [], lead, children }: { messages?: (Messa
   const shown = messages.filter((m) => !!m).sort((a, b) => rank(a) - rank(b));
   const box = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState<"start" | "mid" | "end" | undefined>();
+  const was = useRef(more);
   const look = useCallback(() => {
     const el = box.current;
     if (!el) return;
     const room = el.scrollWidth - el.clientWidth;
-    setMore(room < 2 ? undefined : el.scrollLeft < 2 ? "start" : el.scrollLeft > room - 2 ? "end" : "mid");
+    const now = room < 2 ? undefined : el.scrollLeft < 2 ? "start" : el.scrollLeft > room - 2 ? "end" : "mid";
+    // Only a change is set: Record draws this every frame, and React counts each set after a draw (DUB-137).
+    if (now !== was.current) setMore((was.current = now));
   }, []);
   useEffect(look);
   useEffect(() => {
