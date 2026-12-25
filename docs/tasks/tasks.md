@@ -145,6 +145,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-140 | Regenerate, Voices in an older project keeps a line's last words with its own character when the turns of voice give them to the next speaker | CI | fix/DUB-140-end-of-an-old-line | [end-of-an-old-line/](end-of-an-old-line/) |
 | DUB-141 | A project's menu says Play instead of Host party | CI | fix/DUB-141-play-in-project-menu | [play-in-project-menu/](play-in-project-menu/) |
 | DUB-142 | Advanced settings for finding lines, saved with each project: similar voices, shortest time a person speaks, the pause that starts a line, and a line's maximum time and length, each with an (i) and Use default | CI | feat/DUB-142-advanced-find | [advanced-find/](advanced-find/) |
+| DUB-143 | A short beep on each number of the countdown before a take, silent when the recording starts | CI | feat/DUB-143-countdown-beeps | [countdown-beeps/](countdown-beeps/) |
 | DUB-144 | Notifications appear at the top right, just under the bell, on every screen, and never over the bell's open list | CI | fix/DUB-144-notifications-top-right | [notifications-top-right/](notifications-top-right/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

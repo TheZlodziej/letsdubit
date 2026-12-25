@@ -471,6 +471,16 @@ export interface SoundPort {
   stop(): void;
 }
 
+/** The beeps of the countdown before a take (DUB-143). */
+export interface BeepPort {
+  /** Turns the sound on. Called in a press: browsers allow none before one. */
+  ready(): void;
+  /** One short beep now, in place of one that hasn't sounded yet. */
+  beep(): void;
+  /** Silence, also for a beep that hasn't sounded yet. */
+  stop(): void;
+}
+
 /** A file dragged over the window: "over" while it hovers, then "drop" or "leave". */
 export type FileDrag = { kind: "over" } | { kind: "leave" } | { kind: "drop"; paths: string[] };
 
@@ -829,6 +839,7 @@ export interface Platform {
   projects?: ProjectsPort;
   /** Sound in time with the editor's video (DUB-57). */
   sound?: SoundPort;
+  beep?: BeepPort;
   takes?: TakesPort;
   /** A player's takes in a party, kept over a reload (DUB-123). */
   takeShelf?: TakeShelf;

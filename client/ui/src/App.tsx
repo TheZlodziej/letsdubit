@@ -385,7 +385,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const toProgress = () => (nav.previous === "record" ? nav.back() : setPlace("record"));
   const ownRecord = platform.projects && platform.takes && platform.mic && dubbing
     ? <RecordScreen key={dubbing.id} party={partyRecording} host={partyRecording && endFromRecording ? { playersLeft: playersLinesLeft(hosting!, partyScript), end: endFromRecording } : undefined}
-        project={dubbing} projects={partyRecording && hostsOwn ? hostsOwn : platform.projects} takes={platform.takes} mic={platform.mic}
+        project={dubbing} projects={partyRecording && hostsOwn ? hostsOwn : platform.projects} takes={platform.takes} mic={platform.mic} beep={platform.beep}
         deviceId={mic.device} onMic={mic.choose} onDone={() => { if (partyRecording) toProgress(); else go(platform.exporter ? "result" : "lobby", true); }} onSettings={() => go("settings")} />
     : null;
 
@@ -424,7 +424,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       break;
     case "dub":
       content = playerRecording && platform.player && platform.mic
-        ? <PartyRecord player={platform.player} roles={player.roles} kept={player.kept} takes={partyTakes} code={player.code} mic={platform.mic} deviceId={mic.device} onMic={mic.choose}
+        ? <PartyRecord player={platform.player} roles={player.roles} kept={player.kept} takes={partyTakes} code={player.code} mic={platform.mic} beep={platform.beep} deviceId={mic.device} onMic={mic.choose}
             onDone={toProgress} onSettings={() => go("settings")} />
         : ownRecord;
       break;
@@ -676,7 +676,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
         : progressNow
         ? <PlayerProgress view={view} onRecord={() => setScreen("dub")} />
         : recordNow
-        ? <PartyRecord player={port} roles={view.roles} kept={view.kept} takes={takes} code={view.code} mic={platform.mic!} deviceId={mic.device} onMic={mic.choose}
+        ? <PartyRecord player={port} roles={view.roles} kept={view.kept} takes={takes} code={view.code} mic={platform.mic!} beep={platform.beep} deviceId={mic.device} onMic={mic.choose}
             onDone={() => (nav.previous === "record" ? nav.back() : setScreen("record"))} onSettings={() => setScreen("lobby")} />
         : joining
         ? <JoinScreen code={offered} name={view.name || (names?.load() ?? "")} view={view} mic={mic} local={platform.localServer} page={platform.page} last={platform.joinServer?.load()}

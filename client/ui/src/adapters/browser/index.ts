@@ -1,6 +1,7 @@
 // Browser platform: web APIs only (also used by the desktop WebView for the mic).
 import { browserRelayWatch } from "./relay";
 import { browserTakeShelf } from "./takeShelf";
+import { webAudioBeep } from "../webaudio/beep";
 import type { Browser, ClipboardPort, MicChoice, MicClip, MicPort, MicState, NameStore, Platform, PlayerPort, Recording, HostingChoice, JoinServerStore } from "../../ports";
 import { wav } from "../../wav";
 
@@ -367,6 +368,7 @@ export function browserPlatform(player?: PlayerPort, relayUrl?: string): Platfor
     clipboard: browserClipboard,
     player,
     mic: browserMic(browserOf(navigator.userAgent)),
+    beep: webAudioBeep(),
     names: browserNames(),
     micChoice: browserMicChoice(),
     takeShelf: browserTakeShelf(),
