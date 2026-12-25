@@ -54,6 +54,10 @@ describe("Every error is red", () => {
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Jakub" } });
     for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: "Next" }));
     fireEvent.click(await screen.findByRole("button", { name: "Change Projects folder" }));
+    // It is changed on Finish (DUB-145).
+    await screen.findByText("D:\\Dubbing");
+    while (!screen.queryByRole("button", { name: "Finish" })) fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(red()).toEqual(["Couldn't change the projects folder: Can't use that folder: no access"]));
   });
 });
