@@ -10,7 +10,7 @@ Ten findings from the test rounds, agreed with Jakub on 25 Dec. On the YouTube l
 | 76 | New project showed a bar and a number, Projects nothing | Both say "Downloading the models, 62%": New project over its bar, Projects in its status bar |
 | 80 | The error for a YouTube link was at the bottom of the window | It's under the field. While typing, only a text that can't become a YouTube link shows it; the video is looked up on Enter or Paste, as before |
 | 166 | A file with only sound was accepted | Refused right away: "It has only sound, no picture". A song's cover isn't a picture |
-| 140 | A video under a second left Create project grey | "This video is too short. Use one that lasts at least 1 second." in place of From and To |
+| 140 | A video under a second left Create project grey | It's refused as any other file that can't be used: "It's shorter than 1 second" under the button of the empty area (Jakub, 25 Dec 23:12). With a good video picked, that one stays |
 | 78 | Choosing a part was blind, and a To before From became 1 second | The picture shows the time in the field being used, also while typing. The field keeps what was typed and is marked, with the reason. Times past the video's end still become its end (Jakub, 15 Dec) |
 | 70 | "Voices out of date" couldn't be pressed | It opens the window the line editor already has, Regenerate the voices |
 | 138 | With its folder missing, Projects said "No projects yet" | It says the folder can't be found and where it was; New project and Import project are off. It looks again when the app gets the focus back |

@@ -88,11 +88,57 @@ describe("80: a YouTube link", () => {
   });
 });
 
-describe("140: a video under a second", () => {
-  it("says it's too short, instead of only a grey Create project", async () => {
-    const { dialog } = await picked((d) => { d.projects.previewMs = 500; });
-    expect(within(dialog).getByRole("alert").textContent).toBe("This video is too short. Use one that lasts at least 1 second.");
-    expect(createButton(dialog).disabled).toBe(true);
+/** Jakub, 25 Dec 23:12: "only sound and too short video errors appear differently. they should appear the same (like
+ *  empty icon and then error in the same spot)." */
+describe("140 and 166: every refused file looks the same", () => {
+  const REFUSED = {
+    "a video under a second": ["short.mp4", "short.mp4: It's shorter than 1 second. Pick another video."],
+    "only sound": ["song.mp4", "song.mp4: It has only sound, no picture. Pick another video."],
+    "one that can't be read": ["unreadable.mp4", "unreadable.mp4: Can't read this video. Pick another video."],
+    "not a video": ["notes.txt", "notes.txt isn't a video. Use MP4, MOV, MKV, WEBM, AVI, M4V."],
+  };
+  const files = (d: ReturnType<typeof desktop>) => {
+    const usual = d.projects.preview.bind(d.projects);
+    d.projects.preview = async (path) => {
+      if (path.endsWith("song.mp4")) throw "It has only sound, no picture";
+      return { ...await usual(path), ...(path.endsWith("short.mp4") ? { lengthMs: 500 } : {}) };
+    };
+  };
+  for (const [what, [file, says]] of Object.entries(REFUSED)) {
+    it(`${what}: the empty area with its icon, and the error under its button`, async () => {
+      const { d, dialog } = await open(files);
+      d.picker.next = `C:\\${file}`;
+      fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
+      const error = await within(dialog).findByText(says);
+      const box = dialog.querySelector(".drop")!;
+      expect([...box.children].map((c) => c.textContent || c.getAttribute("data-icon"))).toEqual(["video", "Drop a video here", `Select from files${says}`]);
+      expect(error.previousElementSibling!.textContent).toBe("Select from files");
+      expect(within(dialog).queryByLabelText("From")).toBeNull();
+      expect(createButton(dialog).disabled).toBe(true);
+    });
+
+    it(`${what}, with a good video picked: that one stays, and the error is beside the buttons`, async () => {
+      const { d, dialog } = await picked(files);
+      type(within(dialog).getByLabelText("From"), "100");
+      fireEvent.blur(within(dialog).getByLabelText("From"));
+      d.picker.next = `C:\\${file}`;
+      fireEvent.click(within(dialog).getByRole("button", { name: "Replace" }));
+      expect((await within(dialog).findByText(says)).parentElement!.className).toBe("dialog-actions");
+      expect(dialog.querySelector("[data-video]")!.textContent).toBe("space-pirates-ep4.mkv");
+      expect((within(dialog).getByLabelText("From") as HTMLInputElement).value).toBe("1:00");
+      await waitFor(() => expect(createButton(dialog).disabled).toBe(false));
+    });
+  }
+
+  it("a YouTube video under a second is refused under the link", async () => {
+    const { d, dialog } = await open();
+    const look = d.projects.lookLink.bind(d.projects);
+    d.projects.lookLink = async (text) => ({ ...await look(text), lengthMs: 500 });
+    fireEvent.click(within(dialog).getByRole("radio", { name: "YouTube" }));
+    const input = within(dialog).getByLabelText("YouTube link");
+    type(input, LINK);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("It's shorter than 1 second. Paste another link.");
     expect(within(dialog).queryByLabelText("From")).toBeNull();
   });
 });
