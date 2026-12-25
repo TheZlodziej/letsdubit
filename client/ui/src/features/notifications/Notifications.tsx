@@ -113,7 +113,7 @@ function Pop({ note, notes, onGone }: { note: Note; notes: Notes; onGone: () => 
     <div className="pop tight" role={note.kind === "err" ? "alert" : "status"} onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)}>
       <Tile kind={note.kind} />
       <div className="col grow">
-        <span className="b cut" title={note.title}>{note.title}</span>
+        <span className="b pop-title" title={note.title}>{note.title}</span>
         {note.text && <span className="note-text cut" title={note.text}>{note.text}</span>}
       </div>
       <Act note={note} notes={notes} />

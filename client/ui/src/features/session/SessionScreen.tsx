@@ -4,7 +4,7 @@ import { StatusBar } from "../../components/StatusBar";
 import { Icon } from "../../components/Icon";
 import { useState } from "react";
 import { EndRecordingDialog } from "./EndRecordingDialog";
-import { ProgressKept, ProgressTable, progressTotal, type ProgressRow } from "./ProgressTable";
+import { ProgressKept, ProgressTable, progressTotal, whatNext, type ProgressRow } from "./ProgressTable";
 
 interface Props {
   view: LobbyView;
@@ -26,6 +26,7 @@ function progressRows(view: LobbyView, script: Script | null, hostName: string):
       name: c.name, colour: c.colour, of,
       kept: Math.min(view.cast?.find((x) => x.id === c.id)?.kept ?? 0, of),
       original: part.kind === "original",
+      mine: part.kind === "host",
       away: part.kind === "player" && !view.players.find((p) => p.name === part.name)?.connected,
       who: part.kind === "host" ? `${hostName} (you)` : part.kind === "player" ? part.name : "Original voice",
     };
@@ -37,6 +38,10 @@ export function linesLeft(view: LobbyView, script: Script | null): number {
   const [kept, of] = progressTotal(progressRows(view, script, ""));
   return of - kept;
 }
+
+/** Every line someone is to record has a take (DUB-138). */
+export const everyoneDone = (view: LobbyView, script: Script | null): boolean =>
+  progressTotal(progressRows(view, script, ""))[1] > 0 && linesLeft(view, script) === 0;
 
 /** The players' part of it: in Record the host's own lines are counted from their takes, also ones not kept yet (DUB-134). */
 export const playersLinesLeft = (view: LobbyView, script: Script | null): number =>
@@ -51,7 +56,7 @@ export function SessionScreen({ view, script, hostName, onRecord, onEnd }: Props
   return (
     <>
       <ProgressTable rows={rows} />
-      <StatusBar lead={<ProgressKept rows={rows} />}>
+      <StatusBar lead={<ProgressKept rows={rows} />} messages={whatNext(rows, null)}>
         {/* One button for all the host's characters (Jakub, 18 Dec 01:01). */}
         {script?.characters.some((c) => partOf(view, c.id).kind === "host") && <button type="button" className="btn" onClick={onRecord}><Icon name="mic" />Record your lines</button>}
         <button type="button" className="btn pri" disabled={!onEnd} onClick={end}>End recording</button>

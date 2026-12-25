@@ -328,6 +328,8 @@ describe("Local server: the Server panel (DUB-31)", () => {
     expect(within(within(table).getByRole("row", { name: /Jakub/ })).queryByRole("button", { name: /More/ })).toBeNull();
     fireEvent.click(within(table).getByRole("button", { name: "More for Ola" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Disconnect" }));
+    // It asks first (DUB-138).
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect player" }));
     await waitFor(() => expect(d.server.disconnected).toEqual([2]));
   });
 

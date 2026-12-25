@@ -36,6 +36,7 @@ const host: HostPort = {
   startRecording: () => invoke("host_start_recording"),
   endRecording: () => invoke("host_end_recording"),
   cancelGame: () => invoke("host_cancel_game"),
+  setInLobby: (here) => void invoke("host_in_lobby", { here }),
   assign: (id, part) => invoke("host_assign", { id, part }),
   offerProject: (on) => invoke("host_project_offer", { on }),
   subscribe(listener) {

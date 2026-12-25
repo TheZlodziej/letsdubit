@@ -52,6 +52,9 @@ export class FakeHost implements HostPort {
   /** Games cancelled: the host left before the end (DUB-62). */
   cancels = 0;
   async cancelGame() { this.cancels++; this.emit({ recording: false }); }
+  /** What the players were told (DUB-138): in the lobby, or on Progress, Record or Result. */
+  inLobby: boolean[] = [];
+  setInLobby(here: boolean) { this.inLobby.push(here); }
   /** The project each cast came from (DUB-10). */
   castProjects: (string | undefined)[] = [];
   async setCast(c: CastCharacter[], project?: string) { this.casts.push(c); this.castProjects.push(project); this.emit({ cast: c.map((x) => ({ id: x.id, part: { kind: "original" } as CastPart, clips: { sent: 0, failed: 0, total: x.lines } })) }); }

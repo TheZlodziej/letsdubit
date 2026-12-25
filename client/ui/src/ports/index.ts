@@ -106,6 +106,8 @@ export interface HostPort {
   endRecording?(): Promise<void>;
   /** The host left the game before its end: recording stops and everyone goes back to the lobby (DUB-62). */
   cancelGame?(): Promise<void>;
+  /** Tells the players whether the host is in the lobby, or in a game or on its result (DUB-138). */
+  setInLobby?(here: boolean): void;
   /** Leaves the party; nobody was in it (DUB-25). */
   leave?(): Promise<void>;
   /** A new name in the party and for the next one (DUB-36). */
@@ -170,6 +172,8 @@ export interface PlayerView {
   recording?: boolean;
   /** The host cancelled the last game: back to the lobby, no Result (DUB-62). */
   cancelled?: boolean;
+  /** False while the host is on Progress, Record or Result (DUB-138); an older host doesn't say. */
+  hostInLobby?: boolean;
   /** The dubbed video on its way: pieces in, of how many (DUB-14). */
   result?: { got: number; of: number } | null;
   /** This player saved that dubbed video already; a new export can be saved again (DUB-89). */

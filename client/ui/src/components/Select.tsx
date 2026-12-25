@@ -17,7 +17,7 @@ export interface SelectOption {
  * click picks, Escape or a press elsewhere closes it. A long list has a search box on top (DUB-135): typing narrows
  * the list and Enter picks the first one left.
  */
-export function Select({ id, label, value, options, onChange, disabled, placeholder, className, style, search, onClear, actions }: {
+export function Select({ id, label, value, options, onChange, disabled, placeholder, none, className, style, search, onClear, actions }: {
   id?: string;
   /** Its name, when no <label> points at it. */
   label?: string;
@@ -27,6 +27,8 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
   disabled?: boolean;
   /** Shown when no option has the value. */
   placeholder?: string;
+  /** What the open list says while there is nothing to pick. */
+  none?: string;
   className?: string;
   style?: CSSProperties;
   /** Gives the list a search box with this name. */
@@ -153,7 +155,10 @@ export function Select({ id, label, value, options, onChange, disabled, placehol
           <div role="listbox" aria-label={name} data-select>{items}</div>
           {!shown.length && <p role="status" className="sel-none">Nothing found</p>}
         </div>
-      ) : <div ref={list} role="listbox" aria-label={name} data-select className="menu sel-list" onKeyDown={keys}>{items}</div>)}
+      ) : <div ref={list} role="listbox" aria-label={name} data-select className="menu sel-list" onKeyDown={keys}>
+        {/* An option, so the list can be read and Escape closes it. */}
+        {options.length || !none ? items : <p role="option" aria-selected={false} aria-disabled tabIndex={-1} className="sel-none">{none}</p>}
+      </div>)}
     </>
   );
 }

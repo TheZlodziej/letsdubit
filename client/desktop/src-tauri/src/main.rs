@@ -359,6 +359,12 @@ fn host_cancel_game(state: State<AppState>) {
     state.host.act(|s| s.cancel_game());
 }
 
+/// The host is in the lobby, or left it for a game (DUB-138).
+#[tauri::command]
+fn host_in_lobby(state: State<AppState>, here: bool) {
+    state.host.act(move |s| s.set_in_lobby(here));
+}
+
 /// The current game, when it is one of `project`.
 fn game_of(game: &Game, project: &str) -> std::io::Result<Arc<GameFolder>> {
     let now = game.lock().unwrap().clone();
@@ -1720,6 +1726,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             profile_load, profile_save, profile_new_id,
             host_start,
+            host_in_lobby,
             host_leave,
             host_view,
             local_server::server_status, local_server::server_start, local_server::server_stop,
