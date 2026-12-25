@@ -153,6 +153,12 @@ export interface PlayerView {
   roles?: Role[];
   /** Clips downloaded, per character name (DUB-10). */
   clips?: { character: string; count: number }[];
+  /** My lines the host had a kept take of when I (re)joined the game, by id (DUB-123). */
+  kept?: string[];
+  /** Which game the host is in; null until it said so. It names the game's takes in the TakeShelf (DUB-123). */
+  game?: number | null;
+  /** My lines with a take the host doesn't have yet, by id (DUB-123). */
+  unsent?: string[];
   /** The host started recording (DUB-12). */
   recording?: boolean;
   /** The host cancelled the last game: back to the lobby, no Result (DUB-62). */
@@ -222,6 +228,8 @@ export interface MicPort {
   /** Opens a mic (null: the default one) and reports its level, 0 to 1, until close. `peak` is the loudest sample
    * since the last report, 0 to 1: what a take's waveform shows, so the live one matches it (Jakub, 20 Dec).
    * Another mic may be open: this one takes its place, and Hear yourself goes on if it was on.
+   * A picked mic that isn't there gives the default one. One that goes away is opened again, or the default one, and so
+   * is the first to be plugged in when there was none: `onBack` hears the state (DUB-123).
    * The mic is let go while the app isn't focused, and answers once it is (DUB-92): `onBack` hears its state each time
    * it comes back. */
   open(deviceId: string | null, onLevel: (level: number, peak: number) => void, onBack?: (state: MicState) => void): Promise<MicState>;
@@ -235,7 +243,8 @@ export interface MicPort {
   /** Test mic: records the open mic until stopRecording. */
   startRecording(): void;
   stopRecording(): Promise<MicClip>;
-  /** Stops a recording started with startRecording and gives its sound, for a take (DUB-11). */
+  /** Stops a recording started with startRecording and gives its sound, for a take (DUB-11): what there is of it when
+   *  the mic went away meanwhile, no samples when it ended before there was any (DUB-123). */
   stopTake(): Promise<Recording>;
   /** Hear yourself live (headphones advised). */
   monitor(on: boolean): void;
@@ -577,6 +586,9 @@ export interface PreviousTake { number: number; startMs: number; offsetMs: numbe
 /** The takes of a project's game, from `start` to `end` (DUB-79). Each call answers with every line's take. */
 export interface TakesPort {
   list(project: string): Promise<LineTake[]>;
+  /** The line Record stood on before a reload, to open on; null: none (DUB-123). `stand` tells which one it is on. */
+  place?(): Promise<string | null>;
+  stand?(project: string, line: string): void;
   /** A new recording for the line, not kept yet; the one it had becomes a previous one (DUB-93); `normalize` (on unless false) turns it to
    *  the loudness of the voice it replaces (DUB-64). */
   save(project: string, line: string, startMs: number, recording: Recording, normalize?: boolean): Promise<LineTake[]>;
@@ -595,6 +607,36 @@ export interface TakesPort {
   start?(project: string): Promise<void>;
   /** The game is over: its takes go. */
   end?(): Promise<void>;
+}
+
+/** One of a player's takes in a party, with its sound. */
+export interface PartyTake { number: number; startMs: number; offsetMs: number; normalize: boolean; recording: Recording }
+
+/** Everything a player has of a line in a party's game. */
+export interface PartyLine {
+  line: string;
+  state: Exclude<TakeState, "moved">;
+  /** How many takes were recorded; the last one's number. */
+  tries: number;
+  take: PartyTake | null;
+  /** The takes to go back to, newest first. */
+  previous: PartyTake[];
+  /** Kept, and the host has it. */
+  sent: boolean;
+}
+
+/** What a player had of a game: the lines, and those Record stood on, the last one first. */
+export interface PartyGame { lines: PartyLine[]; places: string[] }
+
+/** Keeps a player's takes on their own device while a game lasts, so a reload or a restart has them (Jakub, 25 Dec:
+ *  "i cant see it in previous takes and i dont see the waveform (when i refresh page and rejoin the lobby)", "you should
+ *  resume on the take you left"). */
+export interface TakeShelf {
+  /** Other games of the party, and old ones, go. */
+  load(party: string, game: number): Promise<PartyGame>;
+  save(party: string, game: number, line: PartyLine): Promise<void>;
+  /** Record stands on this line. */
+  stand(party: string, game: number, line: string): Promise<void>;
 }
 
 /** A dubbed video exported on this computer (DUB-29). */
@@ -736,6 +778,8 @@ export interface Platform {
   /** Sound in time with the editor's video (DUB-57). */
   sound?: SoundPort;
   takes?: TakesPort;
+  /** A player's takes in a party, kept over a reload (DUB-123). */
+  takeShelf?: TakeShelf;
   picker?: PickerPort;
   /** Export the dubbed video (DUB-13). */
   exporter?: ExportPort;

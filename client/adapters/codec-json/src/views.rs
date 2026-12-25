@@ -169,6 +169,11 @@ pub struct PlayerJson {
     people: Vec<PersonJson>,
     roles: Vec<RoleJson>,
     clips: Vec<HaveJson>,
+    /// Lines the host has a kept take of (DUB-123).
+    kept: Vec<String>,
+    /// Which game this is, and the lines with a take the host doesn't have yet (DUB-123).
+    game: Option<u32>,
+    unsent: Vec<String>,
     recording: bool,
     /// The host cancelled the last game (DUB-62).
     cancelled: bool,
@@ -228,6 +233,9 @@ impl From<&PlayerView> for PlayerJson {
             people: v.people.iter().map(Into::into).collect(),
             roles: v.roles.iter().map(Into::into).collect(),
             clips: v.clips.iter().map(|(character, count)| HaveJson { character: character.clone(), count: *count }).collect(),
+            kept: v.kept.iter().map(|l| l.to_string()).collect(),
+            game: v.game,
+            unsent: v.unsent.iter().map(|l| l.to_string()).collect(),
             recording: v.recording,
             cancelled: v.cancelled,
             result: v.result.map(|(got, of)| GotJson { got, of }),

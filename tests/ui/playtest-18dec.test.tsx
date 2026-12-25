@@ -119,8 +119,9 @@ describe("6 and 7. Record: Finish, and no Finish early in a party", () => {
     return { done, takes, r };
   }
 
+  // A line left for later comes back first since DUB-123 (recording-microphone.test.tsx).
   it("Next line is Finish once no other line needs a take, and it keeps the take and goes back", async () => {
-    const { done, takes } = await open((t) => { t.seed("p", "a", "recorded", 1_200); t.seed("p", "b", "kept", 10_000); t.seed("p", "c", "later"); });
+    const { done, takes } = await open((t) => { t.seed("p", "a", "recorded", 1_200); t.seed("p", "b", "kept", 10_000); t.seed("p", "c", "recorded", 20_000); });
     expect(screen.queryByRole("button", { name: /^Next line/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Finish\s*Enter$/ }));
     await waitFor(() => expect(done).toHaveBeenCalledTimes(1));

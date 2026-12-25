@@ -10,6 +10,8 @@ interface Props {
   player: PlayerPort;
   /** Every character and its colour, from the party (Jakub, 20 Dec: no filter, no colours in a player's Record). */
   roles?: Role[];
+  /** My lines the host has a kept take of already (DUB-123). */
+  kept?: string[];
   /** This game's takes; they outlive this screen (DUB-38). */
   takes: PartyTakes;
   code: string;
@@ -20,8 +22,10 @@ interface Props {
   onSettings: () => void;
 }
 
-export function PartyRecord({ player, roles, takes, code, mic, deviceId, onMic, onDone, onSettings }: Props) {
+export function PartyRecord({ player, roles, kept, takes, code, mic, deviceId, onMic, onDone, onSettings }: Props) {
   const [clips, setClips] = useState<ClipFile[] | null>(null);
+  // Before Record opens, which waits for the clips.
+  useEffect(() => takes.setKept(kept ?? []), [takes, kept]);
   useEffect(() => {
     let on = true;
     (player.clips?.() ?? Promise.resolve([])).then((c) => on && setClips(c), () => on && setClips([]));

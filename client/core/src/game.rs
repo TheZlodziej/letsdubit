@@ -80,6 +80,9 @@ pub enum GameMessage {
     /// Host to one player: the lines they play. Clips of any other line go: it was removed, or moved to someone else's
     /// character (DUB-122).
     YourLines { lines: Vec<Id> },
+    /// Host to one player who (re)joins a game, or is given a character during it: which of their lines have a kept
+    /// take already (DUB-123).
+    KeptLines { lines: Vec<Id> },
     /// Player to host: a kept take of a line follows as pieces; it starts at
     /// `start_ms` in the video (DUB-12).
     /// `tries`: takes recorded for the line, this one included (DUB-36).

@@ -74,6 +74,8 @@ enum MessageJson {
     Clip { line: LineJson, character: String, lead_ms: u64, file_id: u64 },
     /// DUB-122.
     YourLines { lines: Vec<String> },
+    /// DUB-123.
+    KeptLines { lines: Vec<String> },
     #[serde(rename_all = "camelCase")]
     Take { line: String, start_ms: u64, file_id: u64, tries: u32, normalize: bool },
     #[serde(rename_all = "camelCase")]
@@ -168,6 +170,7 @@ impl Codec for JsonCodec {
                 MessageJson::Clip { line: line.into(), character: character.clone(), lead_ms: *lead_ms, file_id: *file_id }
             }
             GameMessage::YourLines { lines } => MessageJson::YourLines { lines: lines.iter().map(Id::to_string).collect() },
+            GameMessage::KeptLines { lines } => MessageJson::KeptLines { lines: lines.iter().map(Id::to_string).collect() },
             GameMessage::Take { line, start_ms, file_id, tries, normalize } => MessageJson::Take { line: line.to_string(), start_ms: *start_ms, file_id: *file_id, tries: *tries, normalize: *normalize },
             GameMessage::Result { file_id, pieces, name, srt, vtt } => MessageJson::Result { file_id: *file_id, pieces: *pieces, name: name.clone(), srt: srt.clone(), vtt: vtt.clone() },
             GameMessage::ResultWithdrawn => MessageJson::ResultWithdrawn,
@@ -197,6 +200,7 @@ impl Codec for JsonCodec {
             MessageJson::PlayerStatus { in_lobby } => GameMessage::PlayerStatus { in_lobby },
             MessageJson::Clip { line, character, lead_ms, file_id } => GameMessage::Clip { line: line.info()?, character, lead_ms, file_id },
             MessageJson::YourLines { lines } => GameMessage::YourLines { lines: lines.iter().map(|l| Id::parse(l)).collect::<Option<_>>()? },
+            MessageJson::KeptLines { lines } => GameMessage::KeptLines { lines: lines.iter().map(|l| Id::parse(l)).collect::<Option<_>>()? },
             MessageJson::Take { line, start_ms, file_id, tries, normalize } => GameMessage::Take { line: Id::parse(&line)?, start_ms, file_id, tries, normalize },
             MessageJson::Result { file_id, pieces, name, srt, vtt } => GameMessage::Result { file_id, pieces, name, srt, vtt },
             MessageJson::ResultWithdrawn => GameMessage::ResultWithdrawn,
@@ -288,6 +292,15 @@ mod tests {
         assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"your_lines","lines":["3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c"]}"#);
         assert_eq!(JsonCodec.decode(&bytes), Some(m));
         assert_eq!(JsonCodec.decode(br#"{"type":"your_lines","lines":["l1"]}"#), None);
+    }
+
+    /// DUB-123: the lines of theirs the host has a kept take of.
+    #[test]
+    fn a_players_kept_lines_round_trip() {
+        let m = GameMessage::KeptLines { lines: vec![Id::parse(LINE).unwrap()] };
+        let bytes = JsonCodec.encode(&m);
+        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), r#"{"type":"kept_lines","lines":["3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c"]}"#);
+        assert_eq!(JsonCodec.decode(&bytes), Some(m));
     }
 
     /// DUB-14: the result's announcement, with its subtitles.

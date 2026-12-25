@@ -52,6 +52,12 @@ pub struct PlayerView {
     pub roles: Vec<Role>,
     /// Clips saved, per character name (DUB-10).
     pub clips: Vec<(String, u32)>,
+    /// The player's lines the host had a kept take of when they (re)joined the game (DUB-123).
+    pub kept: Vec<Id>,
+    /// Which game the host is in; None until it said so. No two parties share one, so it names the game's takes (DUB-123).
+    pub game: Option<u32>,
+    /// Lines with a take the host doesn't have yet (DUB-123).
+    pub unsent: Vec<Id>,
     /// The host started recording (DUB-12).
     pub recording: bool,
     /// The host cancelled the last game: back to the lobby, no Result (DUB-62).
@@ -140,6 +146,8 @@ pub struct PlayerSession<C: Codec + Clone> {
     downloaded: Option<u64>,
     /// Lines saved, per character name.
     saved: BTreeMap<String, BTreeSet<Id>>,
+    /// Lines of this game the host has a kept take of, as it said last (DUB-123).
+    kept: Vec<Id>,
     recording: bool,
     cancelled: bool,
     next_file: u64,
@@ -184,6 +192,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
             whole: None,
             downloaded: None,
             saved: BTreeMap::new(),
+            kept: Vec::new(),
             recording: false,
             cancelled: false,
             next_file: 1,
@@ -403,6 +412,9 @@ impl<C: Codec + Clone> PlayerSession<C> {
             people: self.people.clone(),
             roles: self.roles.clone(),
             clips: self.saved.iter().map(|(k, v)| (k.clone(), v.len() as u32)).collect(),
+            kept: self.kept.clone(),
+            game: self.game,
+            unsent: self.unsent.iter().map(|t| t.line).collect::<BTreeSet<_>>().into_iter().collect(),
             recording: self.recording,
             cancelled: self.cancelled,
             result: self.result.map(|(_, got, of)| (got, of)),
@@ -433,6 +445,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
                 self.project.clear();
                 self.rename_error = None;
                 self.game = None;
+                self.kept.clear();
                 self.forget_takes();
                 self.attempt = 0;
                 if self.code.is_none() {
@@ -574,6 +587,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                         Some(GameMessage::Game { number }) => {
                             if self.game.replace(number) != Some(number) {
                                 self.forget_takes();
+                                self.kept.clear();
                             }
                             self.host_ready = true;
                             return self.next_take();
@@ -587,6 +601,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             self.incoming.insert(file_id, Incoming::Clip { line, character, lead_ms, pieces: None });
                         }
                         Some(GameMessage::YourLines { lines }) => self.keep_lines(&lines),
+                        Some(GameMessage::KeptLines { lines }) => self.kept = lines,
                         // Sent again after a lost connection, but all of it is here (DUB-121).
                         Some(GameMessage::Result { file_id, .. }) if self.whole.is_some() && self.result.is_some_and(|r| r.0 == file_id) => {
                             return vec![self.say(&GameMessage::HaveResult)];

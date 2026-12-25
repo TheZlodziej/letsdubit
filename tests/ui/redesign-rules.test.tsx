@@ -110,7 +110,7 @@ describe("Record and narrow windows", () => {
       expect(record).toContain(`title="${name}"`);
       expect(record).toContain(`<span className="btn-t">${name}</span>`);
     }
-    expect(record).toContain('title={hasTake ? "Retake" : "Record"}');
+    expect(record).toContain('title={done ? "Retake" : "Record"}');
   });
 
   // 22 Dec 20:09: "finish early no icon. No shortcuts for buttons in dubbing screen when recording solo". The hints were

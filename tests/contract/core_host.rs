@@ -1010,6 +1010,31 @@ fn a_player_is_told_which_lines_they_play() {
     assert_eq!(told_ola(&e), vec![vec![named("2")]]);
 }
 
+/// DUB-123: a reloaded page or a restarted app showed the lines it had kept as not recorded.
+#[test]
+fn a_player_who_comes_back_to_a_game_hears_which_of_their_lines_are_kept() {
+    let codec = TableCodec::default();
+    let kept = |e: &[Effect]| told(&codec, e).into_iter().filter_map(|(to, m)| if let (Route::Peer(1), GameMessage::KeptLines { lines }) = (to, m) { Some(lines) } else { None }).collect::<Vec<_>>();
+    let back = || RelayFrame::PeerJoined { peer: 1, name: "Ola".into(), device: Device::Browser, rejoined: true };
+    let mut s = sent_party(&codec);
+    s.start_recording();
+    assert!(kept(&s.frame(back())).is_empty(), "none yet");
+    // "3" is Bolt's, which isn't Ola's.
+    s.kept(named("2"), true);
+    s.kept(named("3"), true);
+    assert_eq!(kept(&s.frame(back())), vec![vec![named("2")]]);
+    // The host's own connection dropped, and Ola reloaded meanwhile.
+    s.connection_lost();
+    let e = s.frame(RelayFrame::HostResumed { code: CODE.into(), players: vec![PlayerInfo { peer: 1, name: "Ola".into(), device: Device::Browser, connected: true }] });
+    assert_eq!(kept(&e), vec![vec![named("2")]]);
+    // Given another character during the game.
+    assert_eq!(kept(&s.assign(&named("c2"), Part::Player("Ola".into()))), vec![vec![named("2"), named("3")]]);
+    // The next game starts clean.
+    s.cancel_game();
+    s.start_recording();
+    assert!(kept(&s.frame(back())).is_empty());
+}
+
 // DUB-55: players save the party's project, when the host allows it (Jakub, 20 Dec 14:34).
 
 fn told(codec: &TableCodec, e: &[Effect]) -> Vec<(Route, GameMessage)> {
@@ -1284,6 +1309,15 @@ fn the_host_answers_each_take_once_all_of_it_is_in() {
         answers += answered(&s.frame(f));
     }
     assert_eq!((answers, sink.0.lock().unwrap().len()), (1, 1));
+}
+
+/// DUB-123: players keep a game's takes under its number, so two parties don't count from the same one. The highest
+/// number is followed by 0, not by a crash.
+#[test]
+fn games_are_counted_from_the_number_given() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec).counting_from(u32::MAX);
+    assert_eq!(game_told(&codec, &s.start_recording()), Some((Route::AllPlayers, 0)));
 }
 
 #[test]

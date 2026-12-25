@@ -70,7 +70,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // Singleplayer's lobby (DUB-36): Start singleplayer until Change mode.
   const [solo, setSolo] = useState(false);
   // The player's takes last as long as the game (DUB-38).
-  const partyTakes = usePartyTakes(platform.player, live && !!player.recording);
+  const partyTakes = usePartyTakes(platform.player, player, live && !!player.recording, platform.takeShelf);
   // The mic is open in a lobby, yours or one you joined (DUB-36: Microphone sits in every lobby).
   const hostingNow = inSession(lobby?.status);
   // In Settings and setup only while Audio is shown (DUB-105). The screen counts too: the microphone goes as it's left,
@@ -375,7 +375,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   const toProgress = () => (nav.previous === "record" ? nav.back() : setPlace("record"));
   const ownRecord = platform.projects && platform.takes && platform.mic && dubbing
     ? <RecordScreen key={dubbing.id} party={partyRecording} project={dubbing} projects={partyRecording && hostsOwn ? hostsOwn : platform.projects} takes={platform.takes} mic={platform.mic}
-        deviceId={platform.micChoice?.load() ?? null} onMic={(id) => platform.micChoice?.save(id)} onDone={() => { if (partyRecording) toProgress(); else go(platform.exporter ? "result" : "lobby", true); }} onSettings={() => go("settings")} />
+        deviceId={mic.device} onMic={mic.choose} onDone={() => { if (partyRecording) toProgress(); else go(platform.exporter ? "result" : "lobby", true); }} onSettings={() => go("settings")} />
     : null;
 
   let content;
@@ -413,7 +413,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       break;
     case "dub":
       content = playerRecording && platform.player && platform.mic
-        ? <PartyRecord player={platform.player} roles={player.roles} takes={partyTakes} code={player.code} mic={platform.mic} deviceId={platform.micChoice?.load() ?? null} onMic={(id) => platform.micChoice?.save(id)}
+        ? <PartyRecord player={platform.player} roles={player.roles} kept={player.kept} takes={partyTakes} code={player.code} mic={platform.mic} deviceId={mic.device} onMic={mic.choose}
             onDone={toProgress} onSettings={() => go("settings")} />
         : ownRecord;
       break;
@@ -605,9 +605,9 @@ function useForgetOnceGone(seen: boolean, there: boolean, forget: () => void) {
 function BrowserApp({ platform }: { platform: Platform }) {
   const { player: port, names } = platform;
   const view = usePlayer(port);
-  const mic = useMic(platform.mic, platform.micChoice);
   const [screen, setScreen] = useState<"join" | "lobby" | "record" | "dub" | "result">("join");
   const [notes] = useState(createNotes);
+  const notify = useCallback<Notify>(({ to: _, ...note }, seen) => notes.add(note, seen), [notes]);
   const at = useRef(screen);
   at.current = screen;
   useEffect(() => {
@@ -624,7 +624,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
   useEffect(() => { if (view.status === "joined") setScreen((s) => (s === "join" ? "lobby" : s)); }, [view.status]);
   // Progress opens when the host starts recording (Jakub, 17 Dec 17:13: "nothing happens for the browser guy").
   const recording = inLobby(view) && isLive(view.status) && !!view.recording;
-  const takes = usePartyTakes(port, recording);
+  const takes = usePartyTakes(port, view, recording, platform.takeShelf);
   useEffect(() => { if (recording) setScreen("record"); }, [recording]);
   // Result opens once the dubbed video starts coming (Jakub, 17 Dec 20:57).
   const resultComing = useGameOver(view);
@@ -638,10 +638,13 @@ function BrowserApp({ platform }: { platform: Platform }) {
   const joining = screen === "join" || !inLobby(view);
   const progressNow = !joining && screen === "record" && recording;
   const recordNow = !joining && screen === "dub" && recording && port && platform.mic;
+  // Record opens the microphone itself: only one of the two has it (DUB-123).
+  const mic = useMic(recordNow ? undefined : platform.mic, platform.micChoice);
   const resultNow = !joining && screen === "result" && resultComing && port;
   useTellLobby(port, joining ? null : !(progressNow || recordNow || resultNow));
 
   return (
+    <NotifyProvider value={notify}>
     <Shell notes={notes} title={joining ? "Join a party" : progressNow ? "Progress" : recordNow ? "Record" : resultNow ? "Result" : lobbyTitle(view.code, view.hostName)} window={platform} onBack={nav.canBack ? nav.back : undefined} onForward={nav.next ? nav.forward : undefined}
       sidebar={null /* nothing to change there (Jakub, 19 Dec 20:12) */}>
       {resultNow
@@ -649,7 +652,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
         : progressNow
         ? <PlayerProgress view={view} onRecord={() => setScreen("dub")} />
         : recordNow
-        ? <PartyRecord player={port} roles={view.roles} takes={takes} code={view.code} mic={platform.mic!} deviceId={platform.micChoice?.load() ?? null} onMic={(id) => platform.micChoice?.save(id)}
+        ? <PartyRecord player={port} roles={view.roles} kept={view.kept} takes={takes} code={view.code} mic={platform.mic!} deviceId={mic.device} onMic={mic.choose}
             onDone={() => (nav.previous === "record" ? nav.back() : setScreen("record"))} onSettings={() => setScreen("lobby")} />
         : joining
         ? <JoinScreen code={view.code || (platform.joinCode ?? "")} name={view.name || (names?.load() ?? "")} view={view} mic={mic} local={platform.localServer} page={platform.page} last={platform.joinServer?.load()}
@@ -657,6 +660,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
         : <PlayerLobby view={view} mic={mic} onAgain={() => setScreen("join")} onRecord={() => setScreen("dub")} onLeave={() => { void port?.leave(); setScreen("join"); }}
             onRename={port?.rename ? (n) => { names?.save(n); void port.rename!(n); } : undefined} />}
     </Shell>
+    </NotifyProvider>
   );
 }
 

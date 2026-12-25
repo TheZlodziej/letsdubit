@@ -18,6 +18,9 @@ export function countdown(c: Cue, nowMs: number): number | null {
   return Math.ceil((c.recordMs - nowMs) / 1000);
 }
 
+/** The line has a take to use in the video, kept or not; also one left for later after it was recorded (DUB-123). */
+export const taken = (t: LineTake) => t.state === "kept" || t.state === "recorded" || (t.state === "later" && t.startMs != null);
+
 const todo = (t: LineTake) => t.state !== "kept" && t.state !== "later";
 
 /** The line to open on: the first one without a kept take. */
@@ -25,11 +28,12 @@ export function firstLine(takes: LineTake[]): string | null {
   return (takes.find((t) => t.state !== "kept") ?? takes[0])?.line ?? null;
 }
 
-/** The next line still to do after `current`, then from the top; lines left for later last; null when all are kept. */
-export function nextLine(takes: LineTake[], current: string): string | null {
+/** The next line still to do after `current`, then from the top; lines left for later last, each once: not those in
+ *  `offered`, which Record came back to already (DUB-123). null when nothing is left. */
+export function nextLine(takes: LineTake[], current: string, offered: ReadonlySet<string> = new Set()): string | null {
   const at = takes.findIndex((t) => t.line === current);
   const order = [...takes.slice(at + 1), ...takes.slice(0, at + 1)].filter((t) => t.line !== current);
-  return (order.find(todo) ?? order.find((t) => t.state === "later"))?.line ?? null;
+  return (order.find(todo) ?? order.find((t) => t.state === "later" && !offered.has(t.line)))?.line ?? null;
 }
 
 /**

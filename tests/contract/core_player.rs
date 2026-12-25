@@ -555,6 +555,37 @@ fn clips_of_lines_the_player_no_longer_plays_are_dropped() {
     assert_eq!(s.view().clips, vec![("Vela".to_string(), 1)]);
 }
 
+/// DUB-123: the lines the host has a kept take of, until the next game.
+#[test]
+fn the_player_knows_which_of_their_lines_the_host_has() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    s.frame(deliver(&codec, 0, &GameMessage::Game { number: 1 }));
+    s.frame(deliver(&codec, 0, &GameMessage::KeptLines { lines: vec![named("2")] }));
+    // Told again after a lost connection.
+    s.frame(deliver(&codec, 0, &GameMessage::Game { number: 1 }));
+    assert_eq!(s.view().kept, vec![named("2")]);
+    s.frame(deliver(&codec, 0, &GameMessage::Game { number: 2 }));
+    assert!(s.view().kept.is_empty());
+}
+
+/// DUB-123: which game it is, and the lines whose take isn't at the host yet, so a reload can send them again.
+#[test]
+fn the_view_says_which_takes_the_host_doesnt_have_yet() {
+    let codec = TableCodec::default();
+    let mut s = joined(&codec);
+    assert_eq!(s.view().game, None);
+    s.frame(deliver(&codec, 0, &GameMessage::Game { number: 7 }));
+    assert_eq!(s.view().game, Some(7));
+    let first = takes(&codec, &s.send_take(named("1"), 0, vec![1], 1, true));
+    s.send_take(named("2"), 0, vec![2], 1, true);
+    assert_eq!(s.view().unsent.len(), 2);
+    // Recorded again while the first one is on its way: still not all there once that one is in.
+    s.send_take(named("1"), 0, vec![3], 2, true);
+    s.frame(deliver(&codec, 0, &GameMessage::TakeIn { file_id: first[0].1 }));
+    assert_eq!(s.view().unsent.len(), 2);
+}
+
 /// DUB-122: both characters are this player's, so the line counts once, for the one it has now.
 #[test]
 fn a_line_moved_between_the_players_own_characters_counts_once() {
