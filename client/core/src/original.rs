@@ -87,9 +87,6 @@ pub fn heard_text(speech: &Speech) -> String {
 const TURN_PAD_MS: u64 = 50;
 /// How far from a character's turns their words may be timed and still be said in them.
 const TURN_SLACK_MS: u64 = 200;
-/// How far a line without its room may go past its character's turns before it isn't clear where it ends: words are timed
-/// up to 350 ms off.
-const UNCLEAR_MS: u64 = 400;
 
 fn shared(a: (u64, u64), b: (u64, u64)) -> u64 {
     a.1.min(b.1).saturating_sub(a.0.max(b.0))
@@ -114,15 +111,9 @@ fn whose(script: &Script, turns: &[Turn], said: &[(Option<Id>, u64, u64)]) -> Ve
 /// talk at once a span missed the overlap. A span goes into another character's only where both are heard, and at most
 /// half the way to the same character's next line.
 pub fn heard(script: &Script, speech: &Speech, turns: &[Turn]) -> Speech {
-    widened(script, speech, speech, turns)
-}
-
-/// [`heard`], where only the `sure` part of each span (one for each in `speech`) keeps another character's out.
-fn widened(script: &Script, speech: &Speech, sure: &Speech, turns: &[Turn]) -> Speech {
     let of = |id: &Id| script.lines.iter().find(|l| l.id == *id).and_then(|l| l.character);
     let said: Vec<(Option<Id>, u64, u64)> = speech.iter().map(|(id, a, b)| (of(id), *a, *b)).collect();
     let turns: Vec<(Id, u64, u64)> = turns.iter().zip(whose(script, turns, &said)).filter_map(|(t, who)| Some((who?, t.start_ms, t.end_ms))).collect();
-    let sure: Vec<(Option<Id>, u64, u64)> = sure.iter().map(|(id, a, b)| (of(id), *a, *b)).collect();
     // The parts of a line's span where its character has no turn: nobody else is heard there.
     let alone = |&(who, a, b): &(Option<Id>, u64, u64)| {
         let own = turns.iter().filter(|t| Some(t.0) == who).map(|t| (t.1.saturating_sub(TURN_SLACK_MS), t.2 + TURN_SLACK_MS)).collect();
@@ -138,12 +129,12 @@ fn widened(script: &Script, speech: &Speech, sure: &Speech, turns: &[Turn]) -> S
         }
         out
     };
-    let wide = |n: usize| {
+    let widened = |n: usize| {
         let (id, (who, a, b)) = (speech[n].0, said[n]);
         let own = || turns.iter().filter(|t| Some(t.0) == who);
         let mut from = own().filter(|t| t.1 <= a && a < t.2).map(|t| t.1.saturating_sub(TURN_PAD_MS)).min().unwrap_or(a).min(a);
         let mut to = own().filter(|t| t.1 < b && b <= t.2).map(|t| t.2 + TURN_PAD_MS).max().unwrap_or(b).max(b);
-        for (k, other) in said.iter().enumerate().filter(|(k, _)| *k != n) {
+        for (_, other) in said.iter().enumerate().filter(|(k, _)| *k != n) {
             if other.0 == who {
                 if other.1 < a {
                     from = from.max(if other.2 < a { (other.2 + a) / 2 } else { a });
@@ -153,7 +144,7 @@ fn widened(script: &Script, speech: &Speech, sure: &Speech, turns: &[Turn]) -> S
                 }
                 continue;
             }
-            for (s, e) in alone(&sure[k]) {
+            for (s, e) in alone(other) {
                 if s < a {
                     from = from.max(e.min(a));
                 }
@@ -164,14 +155,12 @@ fn widened(script: &Script, speech: &Speech, sure: &Speech, turns: &[Turn]) -> S
         }
         (id, from, to)
     };
-    (0..speech.len()).map(wide).collect()
+    (0..speech.len()).map(widened).collect()
 }
 
 /// Where each line is spoken in a project that has no saved spans, as one from before DUB-56 or without found lines: the
 /// line without [`crate::detect::pad`]'s room, out to its character's turns of voice in it. A line none is found in has no
-/// span, so it's taken whole as before. An edge no turn of theirs reaches is the line's own: the host may have left less
-/// room there, and what is said in it can be theirs or the next one's (Saul at 1:16, 25 Dec: Clifford's last word was
-/// taken for Saul's, and heard with Clifford dubbed).
+/// span, so it's taken whole as before.
 pub fn guessed(script: &Script, turns: &[Turn]) -> Speech {
     // Each line's edges without the room, `None` where how much was added can't be told: at the video's start, and
     // where two lines of the character meet half way.
@@ -188,15 +177,15 @@ pub fn guessed(script: &Script, turns: &[Turn]) -> Speech {
         // Not the end of what is said before the line, or the start of what comes after.
         let mine = |t: (u64, u64)| shared((core.1, core.2), t) > 0 || shared((l.start_ms, l.end_ms), t) * 2 > t.1 - t.0;
         let own: Vec<(u64, u64)> = turns.iter().zip(&whose).filter(|(_, who)| l.character.is_some() && **who == l.character).map(|(t, _)| (t.start_ms, t.end_ms)).filter(|t| mine(*t)).collect();
-        let (first, last) = (own.iter().map(|t| t.0).min()?, own.iter().map(|t| t.1).max()?);
+        if own.is_empty() {
+            return None;
+        }
         let (from, to) = edges(l);
-        let sure = (first.min(from.unwrap_or(first)).max(l.start_ms), last.max(to.unwrap_or(last)).min(l.end_ms));
-        let from = if from.is_some_and(|at| first > at + UNCLEAR_MS) { l.start_ms } else { sure.0 };
-        let to = if to.is_some_and(|at| last + UNCLEAR_MS < at) { l.end_ms } else { sure.1 };
-        Some(((l.id, from, to), (l.id, sure.0, sure.1)))
+        let from = own.iter().map(|t| t.0).chain(from).min().unwrap_or(l.start_ms).max(l.start_ms);
+        let to = own.iter().map(|t| t.1).chain(to).max().unwrap_or(l.end_ms).min(l.end_ms);
+        Some((l.id, from, to))
     };
-    let (speech, sure): (Speech, Speech) = script.lines.iter().zip(&said).filter_map(of).unzip();
-    widened(script, &speech, &sure, turns)
+    script.lines.iter().zip(&said).filter_map(of).collect()
 }
 
 /// Brings the saved spans of a project from before DUB-127 out to where the voices are heard, and finds them when it has
@@ -210,8 +199,8 @@ pub fn hear(store: &impl ProjectStore, media: &impl Media, speakers: &impl Speak
     media.speech(&store.proxy_path(id), &wav)?;
     let turns = speakers.turns(&wav, &mut |_| true)?;
     let saved = load(store, id);
-    let speech = if saved.is_empty() { guessed(script, &turns) } else { heard(script, &saved, &turns) };
-    std::fs::write(store.cache_path(id, SPEECH_FILE), heard_text(&speech))
+    let speech = if saved.is_empty() { guessed(script, &turns) } else { saved };
+    std::fs::write(store.cache_path(id, SPEECH_FILE), heard_text(&heard(script, &speech, &turns)))
 }
 
 /// Where the line's character speaks: its found span, kept inside the line. The whole line when it has none, and
