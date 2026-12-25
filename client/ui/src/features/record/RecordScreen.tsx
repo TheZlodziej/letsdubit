@@ -14,6 +14,7 @@ import { WaveBars, asHeard, fifty } from "./WaveBars";
 import { TakesMenu } from "./TakesMenu";
 import { Select } from "../../components/Select";
 import { UseDefault } from "../../components/UseDefault";
+import { EndRecordingDialog } from "../session/EndRecordingDialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { isTyping } from "../../components/keys";
 import { useNotify } from "../notifications/NotifyContext";
@@ -32,8 +33,10 @@ interface RecordScreenProps {
   clips?: (line: string) => { url: string; leadMs: number; peaks?: () => Promise<Uint8Array>; voice?: Uint8Array } | null;
   /** Finish: back to the Lobby. */
   onDone: () => void;
-  /** In a party (DUB-37): no Finish early; Back goes to the lobby, keeping takes not kept yet. */
+  /** In a party (DUB-37): Back goes to the lobby, keeping takes not kept yet. Only its host has Finish early. */
   party?: boolean;
+  /** Hosting that party (DUB-134): Finish early ends the recording for everyone. */
+  host?: { /** Lines the players have no take for yet. */ playersLeft: number; end: () => void };
   onSettings: () => void;
 }
 
@@ -69,7 +72,7 @@ function TakeStatus({ state }: { state: TakeState }) {
 
 const offsetText = (ms: number) => `${ms < 0 ? "−" : ms > 0 ? "+" : ""}${Math.abs(ms / 1000).toFixed(2)} s`;
 
-export function RecordScreen({ project, projects, takes, mic, deviceId = null, onMic, clips, onDone, onSettings, party = false }: RecordScreenProps) {
+export function RecordScreen({ project, projects, takes, mic, deviceId = null, onMic, clips, onDone, onSettings, party = false, host }: RecordScreenProps) {
   // Changing the mic while dubbing (Jakub, 17 Dec 23:54).
   const [device, setDevice] = useState(deviceId);
   const [devices, setDevices] = useState<MicDevice[]>([]);
@@ -543,7 +546,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     if (k === "Escape" && (busy || phaseRef.current === "preview")) stop();
     else if (busy) return;
     // Asks first, so a stray press loses nothing (Jakub, 22 Dec: "add a shortcut to that (escape or something)").
-    else if (k === "Escape" && canFinishEarly && phaseRef.current === "ready") setAskEarly(true);
+    else if (k === "Escape" && escAsks && phaseRef.current === "ready") setAskEarly(true);
     else if (k === "ArrowDown" || k === "ArrowUp") {
       const ids = shown.map((l) => l.id);
       const i = ids.indexOf(picked ?? "");
@@ -553,7 +556,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     else if (k === "r") record();
     else if (k === "l") void later();
     else if (k === " ") preview();
-    else if (k === "Enter") void (finishing ? canFinish && finishEarly() : keepAndGo());
+    else if (k === "Enter") void (finishing ? canFinish && finish(onDone) : keepAndGo());
     else if (k === ",") move(offsetOf(picked ?? "") - STEP_MS);
     else if (k === ".") move(offsetOf(picked ?? "") + STEP_MS);
     else return;
@@ -588,12 +591,17 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // This line needs nothing more: it has a take, or it's left for later.
   const canGoOn = done || mine?.state === "later";
   const canFinish = allTaken || canGoOn;
-  const canFinishEarly = untaken > 0 && !party;
-  async function finishEarly() {
+  // Finish early is always there, alone and for a party's host (Jakub, 25 Dec: "It should be always visible for host and
+  // should warn if there are still lines to record"). With nothing left it goes on without asking.
+  const hasEarly = !party || !!host;
+  const missing = untaken + (host?.playersLeft ?? 0);
+  const escAsks = hasEarly && all.length > 0 && missing > 0;
+  const finishEarly = () => finish(host?.end ?? onDone);
+  async function finish(then: () => void) {
     setAskEarly(false);
     try {
       for (const t of all.filter(waits)) await takes.keep(project.id, t.line);
-      onDone();
+      then();
     } catch (e) {
       setNote(String(e));
     }
@@ -717,21 +725,29 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
           </div>
         </main>
         <Splitter label="Resize line list" axis="x" sign={-1} value={listW} min={220} max={560} onChange={setListW} />
-        <nav aria-label="Your lines" className="rec-lines" style={{ width: listW }}>
-          <div className="rec-lines-h">
-            <h2 className="h2">Your lines</h2><span className="lbl">{untaken} left</span>
-          </div>
-          {chars.length > 1 && (
-            <div className="rec-filter"><span className="lbl" aria-hidden="true">Character</span>
-              <Select label="Character" value={only} onChange={filter} options={[{ value: "", label: "All characters" },
-                ...chars.filter((x) => lines?.some((l) => l.character === x.id)).map((x) => ({ value: x.id, label: x.name, swatch: x.colour }))]} />
+        <div className="rec-lines" style={{ width: listW }}>
+          <nav aria-label="Your lines" className="rec-lines-nav">
+            <div className="rec-lines-h">
+              <h2 className="h2">Your lines</h2><span className="lbl">{untaken} left</span>
+            </div>
+            {chars.length > 1 && (
+              <div className="rec-filter"><span className="lbl" aria-hidden="true">Character</span>
+                <Select label="Character" value={only} onChange={filter} options={[{ value: "", label: "All characters" },
+                  ...chars.filter((x) => lines?.some((l) => l.character === x.id)).map((x) => ({ value: x.id, label: x.name, swatch: x.colour }))]} />
+              </div>
+            )}
+            {/* Only the lines scroll; the header and filter stay put (DUB-29). */}
+            <div className="rec-rows" ref={rowsBox}>
+            {rows}
+            </div>
+          </nav>
+          {hasEarly && (
+            <div className="rec-lines-f">
+              <button type="button" className="btn" title="Finish early" onClick={() => (missing > 0 ? setAskEarly(true) : void finishEarly())} disabled={!all.length || phase !== "ready"}>
+                <Icon name="finish" />Finish early{escAsks && <span className="kbd">Esc</span>}</button>
             </div>
           )}
-          {/* Only the lines scroll; the header and filter stay put (DUB-29). */}
-          <div className="rec-rows" ref={rowsBox}>
-          {rows}
-          </div>
-        </nav>
+        </div>
       </div>
       <StatusBar
         lead={<>
@@ -756,7 +772,6 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
         {busy || phase === "preview"
           ? <button type="button" className={busy ? "btn del" : "btn"} onClick={stop}><Icon name="stop" />Stop<span className="kbd">Esc</span></button>
           : <>
-              {canFinishEarly && <button type="button" className="btn" title="Finish early" onClick={() => setAskEarly(true)} disabled={phase !== "ready"}><Icon name="finish" /><span className="btn-t">Finish early</span><span className="kbd">Esc</span></button>}
               <button type="button" className="btn" title="Leave for later" aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
                 <Icon name="later" /><span className="btn-t">Leave for later</span><span className="kbd">L</span></button>
               <button type="button" className="btn" title={done ? "Retake" : "Record"} onClick={record} disabled={!canRecord || phase !== "ready"}>
@@ -764,13 +779,14 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
               <button type="button" className="btn" title="Preview" onClick={preview} disabled={!line || src == null || phase !== "ready"}>
                 <Icon name="play" /><span className="btn-t">Preview</span><span className="kbd">Space</span></button>
               {finishing
-                ? <button type="button" className="btn pri" style={tint} onClick={() => void finishEarly()} disabled={!canFinish || phase !== "ready"}>
+                ? <button type="button" className="btn pri" style={tint} onClick={() => void finish(onDone)} disabled={!canFinish || phase !== "ready"}>
                     <Icon name="finish" />Finish<span className="kbd">Enter</span></button>
                 : <button type="button" className="btn pri" style={tint} onClick={() => void keepAndGo()} disabled={!canGoOn || phase !== "ready"}>
                     <Icon name="next-line" />Next line<span className="kbd">Enter</span></button>}
             </>}
       </StatusBar>
-      {askEarly && (
+      {askEarly && host && <EndRecordingDialog left={missing} by="Finishing early" onYes={() => void finishEarly()} onNo={() => setAskEarly(false)} />}
+      {askEarly && !host && (
         <ConfirmDialog kind="ask" title="Finish early?" yes="Finish" no="Keep recording" onYes={() => void finishEarly()} onNo={() => setAskEarly(false)}>
           {untaken === 1 ? "1 line has no take. It keeps the original voice." : `${untaken} lines have no take. They keep the original voice.`}
         </ConfirmDialog>

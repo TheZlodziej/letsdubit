@@ -16,7 +16,7 @@ import { LobbyScreen } from "./features/lobby/LobbyScreen";
 import { RecordScreen } from "./features/record/RecordScreen";
 import { PartyRecord } from "./features/record/PartyRecord";
 import { usePartyTakes } from "./features/record/usePartyTakes";
-import { SessionScreen, linesLeft } from "./features/session/SessionScreen";
+import { SessionScreen, linesLeft, playersLinesLeft } from "./features/session/SessionScreen";
 import { PlayerProgress } from "./features/session/PlayerProgress";
 import { ExportScreen } from "./features/export/ExportScreen";
 import { doing, useExport } from "./features/export/useExport";
@@ -362,6 +362,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   };
   // Recording ends for everyone, and Result has the game.
   const endRecording = async () => { setEnded(true); await platform.host?.endRecording?.(); };
+  const endFromRecording = platform.exporter ? () => { void endRecording(); go("result", true); } : undefined;
   const dubAlone = platform.takes && platform.mic ? (p: Project) => fresh(p.id, () => { setDubbing(p); setPlace("record"); }) : undefined;
   const startRecording = platform.host?.startRecording ? () => fresh(partyProject, () => { void platform.host!.startRecording!(); setEnded(false); setDubbing(null); setPlace("record"); }) : undefined;
   const recordOwn = async () => {
@@ -371,7 +372,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // Finish goes back to Progress; Back from there then goes where it did before.
   const toProgress = () => (nav.previous === "record" ? nav.back() : setPlace("record"));
   const ownRecord = platform.projects && platform.takes && platform.mic && dubbing
-    ? <RecordScreen key={dubbing.id} party={partyRecording} project={dubbing} projects={partyRecording && hostsOwn ? hostsOwn : platform.projects} takes={platform.takes} mic={platform.mic}
+    ? <RecordScreen key={dubbing.id} party={partyRecording} host={partyRecording && endFromRecording ? { playersLeft: playersLinesLeft(hosting!, partyScript), end: endFromRecording } : undefined}
+        project={dubbing} projects={partyRecording && hostsOwn ? hostsOwn : platform.projects} takes={platform.takes} mic={platform.mic}
         deviceId={mic.device} onMic={mic.choose} onDone={() => { if (partyRecording) toProgress(); else go(platform.exporter ? "result" : "lobby", true); }} onSettings={() => go("settings")} />
     : null;
 
@@ -405,7 +407,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
         ? <PlayerProgress view={player} onRecord={() => go("dub")} />
         : partyRecording
         ? <SessionScreen view={hosting!} script={partyScript} hostName={profile.name} onRecord={() => void recordOwn()}
-            onEnd={platform.exporter ? () => { void endRecording(); go("result", true); } : undefined} />
+            onEnd={endFromRecording} />
         : ownRecord;
       break;
     case "dub":

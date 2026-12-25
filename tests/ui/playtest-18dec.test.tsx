@@ -96,7 +96,7 @@ describe("5. End recording before everyone finishes", () => {
   });
 });
 
-describe("6 and 7. Record: Finish, and no Finish early in a party", () => {
+describe("6 and 7. Record: Finish, and no Finish early for a player in a party", () => {
   const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Date.now(), state: "ready", percent: null };
   const SCRIPT: Script = {
     characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }],
@@ -128,7 +128,8 @@ describe("6 and 7. Record: Finish, and no Finish early in a party", () => {
     expect((await takes.list("p")).find((t) => t.line === "a")?.state).toBe("kept");
   });
 
-  it("a party's Record has no Finish early", async () => {
+  // The host has it since DUB-134 (finish-early.test.tsx).
+  it("a player's Record has no Finish early", async () => {
     await open((t) => t.seed("p", "a", "kept", 1_200), true);
     expect(screen.queryByRole("button", { name: /^Finish early/ })).toBeNull();
   });

@@ -106,7 +106,8 @@ describe("Record and narrow windows", () => {
     const hidden = upTo(1240).match(/\.btn-t\{([^}]*)\}/)?.[1];
     expect(hidden).toContain("clip-path:inset(50%)");
     expect(hidden).not.toContain("display:none");
-    for (const name of ["Finish early", "Leave for later", "Preview"]) {
+    // Finish early has room for its words under the lines (DUB-134).
+    for (const name of ["Leave for later", "Preview"]) {
       expect(record).toContain(`title="${name}"`);
       expect(record).toContain(`<span className="btn-t">${name}</span>`);
     }
@@ -124,7 +125,7 @@ describe("Record and narrow windows", () => {
     expect(upTo(1240)).toContain(".rec .footer-status:has(.message){order:-1;flex-basis:100%}");
     const bar = record.slice(record.indexOf("<StatusBar"), record.indexOf("</StatusBar>"));
     const buttons = [...bar.matchAll(/<button type="button" className=(?:"btn|\{busy)[\s\S]*?<\/button>/g)].map((m) => m[0]);
-    expect(buttons).toHaveLength(7);
+    expect(buttons).toHaveLength(6);
     for (const b of buttons) { expect(b).toContain("<Icon name="); expect(b).toContain('className="kbd"'); }
   });
 

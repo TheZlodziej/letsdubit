@@ -190,7 +190,7 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
           This game isn't exported yet.{endsGame && " Its takes are lost."}
         </ConfirmDialog>
       )}
-      {ending && recording && <EndRecordingDialog left={recording.left} exporting onNo={() => setEnding(false)} onYes={() => void endAndGo()} />}
+      {ending && recording && <EndRecordingDialog left={recording.left} by="Exporting" onNo={() => setEnding(false)} onYes={() => void endAndGo()} />}
       {asking && last && (
         <ConfirmDialog kind="ask" title="Export again?" yes="Export again" no="Cancel" onNo={() => setAsking(false)}
           onYes={() => { setAsking(false); go(last); }}>
