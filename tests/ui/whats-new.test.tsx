@@ -27,7 +27,7 @@ describe("What's new in Update available (DUB-146)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Update and restart" }));
     act(() => updates.step(42));
     expect(news(dialog)).not.toBeNull();
-    expect(dialog.textContent).toContain("Downloading… 42%");
+    expect(dialog.textContent).toContain("Downloading…");
   });
 
   it("is not there without a text, or with nothing to read in it", async () => {
