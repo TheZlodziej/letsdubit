@@ -27,7 +27,7 @@ describe("The editor needs every model first", () => {
     expect(await within(box).findByText(/232 MB/)).toBeTruthy();
     expect(within(box).getByRole("button", { name: "Download models" })).toBeTruthy();
     // Regenerating the voices isn't offered without the models.
-    expect(screen.queryByRole("alertdialog", { name: "Regenerate the voices?" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Regenerate the voices" })).toBeNull();
     let reached = false;
     const under = () => { reached = true; };
     addEventListener("keydown", under);
@@ -47,7 +47,7 @@ describe("The editor needs every model first", () => {
     expect(within(box).getByRole("button", { name: "Stop the download" })).toBeTruthy();
     await act(async () => d.speech.finish());
     await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "Download the models" })).toBeNull());
-    expect(await screen.findByRole("alertdialog", { name: "Regenerate the voices?" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Regenerate the voices" })).toBeTruthy();
   });
 
   it("a failed download keeps the cover, says why in red and offers Download again", async () => {
@@ -58,12 +58,12 @@ describe("The editor needs every model first", () => {
     expect(within(box).getByRole("alert").textContent).toMatch(/No connection/);
     expect(within(box).getByRole("alert").className).toBe("err");
     expect(within(box).getByRole("button", { name: "Download models" })).toBeTruthy();
-    expect(screen.queryByRole("alertdialog", { name: "Regenerate the voices?" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Regenerate the voices" })).toBeNull();
   });
 
   it("with every model here the editor opens at once", async () => {
     await edit(null);
     expect(screen.queryByRole("alertdialog", { name: "Download the models" })).toBeNull();
-    expect(await screen.findByRole("alertdialog", { name: "Regenerate the voices?" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Regenerate the voices" })).toBeTruthy();
   });
 });

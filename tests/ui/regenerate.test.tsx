@@ -16,8 +16,8 @@ const SCRIPT: Script = {
     { id: "b", character: "v", startMs: 8_000, endMs: 9_000, text: "Later." },
   ],
 };
-const ASK = { name: "Regenerate the voices?" };
-const ask = () => screen.queryByRole("alertdialog", ASK);
+const ASK = { name: "Regenerate the voices" };
+const ask = () => screen.queryByRole("dialog", ASK);
 const press = (name: string, box: HTMLElement = document.body) => fireEvent.click(within(box).getByRole("button", { name }));
 const status = () => document.querySelector(".footer-status")!.textContent ?? "";
 
@@ -36,7 +36,7 @@ async function editor(change: Partial<Project> = {}) {
   await waitFor(() => expect(within(screen.getByRole("listbox", { name: "Lines" })).queryAllByRole("option")).toHaveLength(2));
   await waitFor(() => expect(d.projects.voicesAsked).toBeGreaterThan(0));
   // It asks once it knows the models are here.
-  if (change.needsVoices) await screen.findByRole("alertdialog", ASK);
+  if (change.needsVoices) await screen.findByRole("dialog", ASK);
   return d;
 }
 const pickFirst = () => fireEvent.click(within(screen.getByRole("listbox", { name: "Lines" })).getAllByRole("option")[0]);
@@ -85,7 +85,7 @@ describe("Saving lines doesn't make the voices", () => {
     act(() => d.projects.voicesAt("p", 40, "takes"));
     expect(within(screen.getByRole("alertdialog", { name: "Making the voices" })).getByText("40%")).toBeTruthy();
     await act(async () => d.projects.making!.done());
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect([ask(), screen.queryByRole("alertdialog")]).toEqual([null, null]);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Regenerate voices" })).toBeNull());
   });
 
@@ -98,6 +98,14 @@ describe("Saving lines doesn't make the voices", () => {
     await waitFor(() => expect(status()).toContain("Saved"));
     expect(ask()).toBeNull();
     expect(screen.queryByRole("button", { name: "Regenerate voices" })).toBeNull();
+  });
+
+  // Jakub, 25 Dec 18:48: "just primary and regular box not warning... It should also not ask you to regenerate just state".
+  it("is a plain window with a title that states, and the usual main button", async () => {
+    await editor({ needsVoices: true });
+    expect(ask()!.querySelector(".dialog-top [data-icon]")!.getAttribute("data-icon")).toBe("regenerate");
+    expect(within(ask()!).getByRole("button", { name: "Regenerate voices" }).className).toBe("btn pri");
+    expect(document.activeElement).toBe(within(ask()!).getByRole("button", { name: "Not now" }));
   });
 
   it("the button waits for unsaved changes, as the voices are made from the saved lines", async () => {
@@ -140,7 +148,7 @@ describe("Only opening a project with voices out of date asks", () => {
     await waitFor(() => expect(status()).toContain("Voices out of date"));
     expect(status()).not.toContain("Not saved");
     toProjects();
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect([ask(), screen.queryByRole("alertdialog")]).toEqual([null, null]);
     expect(await row()).toBeTruthy();
   });
 
@@ -164,7 +172,7 @@ describe("Only opening a project with voices out of date asks", () => {
     moveLine();
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
     press("Leave without saving", screen.getByRole("alertdialog", { name: "Leave without saving?" }));
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect([ask(), screen.queryByRole("alertdialog")]).toEqual([null, null]);
     expect(await row()).toBeTruthy();
   });
 
@@ -187,7 +195,7 @@ describe("Only opening a project with voices out of date asks", () => {
     expect(ask()).toBeNull();
     expect(screen.queryByRole("button", { name: "Regenerate voices" })).toBeNull();
     await act(async () => d.projects.making!.done());
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect([ask(), screen.queryByRole("alertdialog")]).toEqual([null, null]));
     expect(ask()).toBeNull();
   });
 
