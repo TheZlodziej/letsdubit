@@ -760,7 +760,7 @@ export class FakeUpdates {
   pagesOpened = 0;
   openPage() { this.pagesOpened++; }
   private run: { progress: (p: number) => void; done: () => void; fail: (e: string) => void } | null = null;
-  constructor(public offer: { version: string; current: string; page?: string } | null | "fail" = { version: "0.1.58", current: "0.1.52", page: "https://github.com/thezlodziej/letsdubit/releases/tag/desktop-dev" }) {}
+  constructor(public offer: { version: string; current: string; page?: string; news?: string } | null | "fail" = { version: "0.1.58", current: "0.1.52", page: "https://github.com/thezlodziej/letsdubit/releases/tag/desktop-dev" }) {}
   async check() {
     this.checks++;
     if (this.offer === "fail") throw "Could not fetch a valid release JSON from the remote";

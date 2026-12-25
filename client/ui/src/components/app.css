@@ -277,6 +277,13 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .dialog-p b{font-weight:500;color:var(--text)}
 .dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:24px}
 .dialog-f{margin-top:16px}
+/* What's new in an update scrolls by itself, so the buttons stay in view (DUB-146). */
+.news{margin-top:16px;padding:12px;max-height:min(240px,calc(100vh - 360px));overflow-y:auto;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:8px;color:var(--text2)}
+.news>*{margin:0;white-space:pre-line}
+.news>*+*{margin-top:8px}
+.news>.news-item{display:list-item;margin-left:16px;list-style:disc}
+.news>.news-item+.news-item{margin-top:4px}
+.news b{font-weight:500;color:var(--text)}
 .dialog .bar-row{margin-top:16px}
 .dialog progress{height:8px;border-radius:4px}
 /* While something is made, over the screen it's in (or the whole app). */

@@ -22,6 +22,6 @@ Paragraphs, lists, headings and bold. All of it becomes plain text on screen: li
 - `scripts/updater.mjs whats-new`: the section of a pull request's description. `desktop-release.yml` puts it in the release and in `latest.json`.
 - `letsdubit-http-download`: `text`, a small answer with a time limit.
 - `client/desktop/src-tauri/src/updates.rs`: the description, or the text from `latest.json`; `UpdateOffer.news`.
-- `UpdateDialog`: shows it, through `whatsNew.ts`.
+- `WhatsNew` in `UpdateDialog`: shows it, through `newsBlocks.ts`.
 
 Tests: `tests/ui/whats-new.test.tsx`, `tests/deploy/whats-new.test.ts`, and inline in `updates.rs` and `http-download`.
