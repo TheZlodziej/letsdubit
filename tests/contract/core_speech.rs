@@ -192,8 +192,8 @@ fn it_needs_the_model_and_the_playback_copy_and_a_stop_leaves_the_project_unfini
     assert!(disk.script.borrow().is_none());
 }
 
-/// DUB-61, Jakub, 21 Dec: "I gave it ... even number of people in it and it recognized it bad". The voices are told
-/// apart into as many as there seem to be, then joined by their prints into as many as the host said.
+/// DUB-61, Jakub, 21 Dec: "I gave it ... even number of people in it and it recognized it bad". The sentences are
+/// joined by their voice prints into as many people as the host said.
 #[test]
 fn the_number_of_characters_the_host_gives_groups_the_voices_by_their_prints() {
     #[derive(Default)]
@@ -208,11 +208,7 @@ fn the_number_of_characters_the_host_gives_groups_the_voices_by_their_prints() {
         fn turns(&self, _: &Path, _: Progress) -> io::Result<Vec<Turn>> {
             Ok([(0, 7), (1000, 0), (3000, 1), (5000, 2)].map(|(at, speaker)| Turn { start_ms: at, end_ms: at + 900, speaker }).into())
         }
-        // The third sounds more like the first than the second, but not enough to be joined without being told.
-        fn print(&self, _: &Path, spans: &[(u64, u64)]) -> io::Result<Vec<f32>> {
-            Ok(self.of(spans[0].0))
-        }
-        // A turn's print is slow to make, so it's made once however many steps go by it (DUB-77).
+        // A print is slow to make, so each sentence's is made once (DUB-77).
         fn prints(&self, _: &Path, turns: &[Turn]) -> io::Result<Vec<Option<Vec<f32>>>> {
             for t in turns {
                 assert!(!self.0.borrow().contains(&t.start_ms), "a second print of the turn at {}", t.start_ms);

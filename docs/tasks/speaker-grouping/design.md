@@ -19,6 +19,8 @@ And 03:04: "currently it's recognizing people wrong and although it has correct 
 
 `Speakers::turns` no longer takes the number; `Speakers::prints` makes one print per turn, reading the sound and the model once.
 
+DUB-133 replaced this grouping: the sentences themselves are joined into people ([polish-voices](../polish-voices/design.md)).
+
 ## Measured
 
 Sentences on the right person, on the five projects on Jakub's PC, with the real models. Who says what was noted from the dialogue (Riverdale from the lines Jakub had corrected); unclear sentences are left out.
