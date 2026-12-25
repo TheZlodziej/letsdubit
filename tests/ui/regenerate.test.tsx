@@ -201,11 +201,11 @@ describe("Only opening a project with voices out of date asks", () => {
 });
 
 describe("A project with voices out of date can't be used", () => {
-  it("it's marked in Projects, and Host party is off", async () => {
+  it("it's marked in Projects, and Play is off", async () => {
     start({ needsVoices: true });
     expect((await row()).querySelector('[data-status="voices"]')).not.toBeNull();
     const m = await menu();
-    expect((within(m).getByRole("menuitem", { name: "Host party" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(m).getByRole("menuitem", { name: "Play" }) as HTMLButtonElement).disabled).toBe(true);
     expect((within(m).getByRole("menuitem", { name: "Edit" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -232,7 +232,7 @@ describe("A project with voices out of date can't be used", () => {
 describe("A project being regenerated can't be edited or used", () => {
   const off = (m: HTMLElement, name: string) => (within(m).getByRole("menuitem", { name }) as HTMLButtonElement).disabled;
 
-  it("while its voices are made: Edit, Host party and Export project are off, and double-click doesn't open it", async () => {
+  it("while its voices are made: Edit, Play and Export project are off, and double-click doesn't open it", async () => {
     const d = start();
     await regenerate("Voices");
     const edit = within(await row()).getByRole("button", { name: "Edit Pilot" }) as HTMLButtonElement;
@@ -241,10 +241,10 @@ describe("A project being regenerated can't be edited or used", () => {
     fireEvent.doubleClick(await row());
     expect(screen.queryByRole("listbox", { name: "Lines" })).toBeNull();
     const m = await menu();
-    for (const name of ["Edit", "Rename", "Host party", "Regenerate", "Export project", "Delete"]) expect([name, off(m, name)]).toEqual([name, true]);
+    for (const name of ["Edit", "Rename", "Play", "Regenerate", "Export project", "Delete"]) expect([name, off(m, name)]).toEqual([name, true]);
     // The open menu follows: once they're made, all of it works.
     await act(async () => d.projects.making!.done());
-    for (const name of ["Edit", "Rename", "Host party", "Regenerate", "Export project", "Delete"]) expect([name, off(m, name)]).toEqual([name, false]);
+    for (const name of ["Edit", "Rename", "Play", "Regenerate", "Export project", "Delete"]) expect([name, off(m, name)]).toEqual([name, false]);
   });
 
   // Jakub, 24 Dec: "edit icon should go to the right side of that progress bar" (DUB-112).
@@ -257,13 +257,13 @@ describe("A project being regenerated can't be edited or used", () => {
     expect(cell(await row())).toEqual(["cell-busy", ...buttons]);
   });
 
-  it("Edit, Host party and Export project stay off at every step, until the voices are made", async () => {
+  it("Edit, Play and Export project stay off at every step, until the voices are made", async () => {
     const d = start();
     act(() => d.projects.voicesAt("p", 0, "split"));
     const m = await menu();
     for (const [percent, step] of [[0, "split"], [50, "split"], [89, "takes"], [100, "takes"]] as const) {
       act(() => d.projects.voicesAt("p", percent, step));
-      expect([percent, ...["Edit", "Host party", "Export project"].map((n) => off(m, n))]).toEqual([percent, true, true, true]);
+      expect([percent, ...["Edit", "Play", "Export project"].map((n) => off(m, n))]).toEqual([percent, true, true, true]);
     }
   });
 
@@ -279,7 +279,7 @@ describe("A project being regenerated can't be edited or used", () => {
   it("with its voices out of date it can be edited, but not hosted or exported", async () => {
     start({ needsVoices: true });
     const m = await menu();
-    expect(["Edit", "Host party", "Regenerate", "Export project"].map((n) => off(m, n))).toEqual([false, true, false, true]);
+    expect(["Edit", "Play", "Regenerate", "Export project"].map((n) => off(m, n))).toEqual([false, true, false, true]);
   });
 
   it("Regenerate's submenu doesn't open while it's off, and closes when it goes off", async () => {
@@ -298,7 +298,7 @@ describe("A project being regenerated can't be edited or used", () => {
     const d = start();
     const m = await menu();
     act(() => { d.projects.update("p", { state: "finding", step: "sound", percent: 0 }); });
-    for (const name of ["Edit", "Host party", "Regenerate", "Export project"]) expect(within(m).queryByRole("menuitem", { name })).toBeNull();
+    for (const name of ["Edit", "Play", "Regenerate", "Export project"]) expect(within(m).queryByRole("menuitem", { name })).toBeNull();
   });
 
   it("Back doesn't open the editor either while its lines are found again", async () => {
