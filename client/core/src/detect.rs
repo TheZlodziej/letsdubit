@@ -156,6 +156,8 @@ pub const PAUSE_MS: u64 = 1_000;
 pub const LINE_MAX_MS: u64 = 20_000;
 /// A line has this many letters at most, unless a sentence in it does (Jakub, 25 Dec).
 pub const LINE_LETTERS: usize = 120;
+/// A line this short isn't split off one that stays too long without it ("Kapujesz?").
+const TINY_LETTERS: usize = 20;
 /// The shortest line the editor accepts.
 pub const LINE_MIN_MS: u64 = 200;
 
@@ -426,6 +428,25 @@ fn ends_sentence(w: &Word) -> bool {
     w.text.trim().trim_end_matches(['"', '\'', ')', ']', '”', '’']).ends_with(['.', '!', '?', '…'])
 }
 
+/// Words that end with a dot and go on: "Mr. Wachtell", "np. jutro". Only ones that rarely end a sentence themselves
+/// ("No.", "Al." and the Polish "sen." do).
+const SHORTENED: [&str; 24] = [
+    "mr", "mrs", "ms", "dr", "st", "prof", "lt", "sgt", "capt", "rev", "vs", "gen", "ul", "np", "św", "mgr", "inż", "hab", "ks", "tzw", "tzn", "płk", "por", "nr",
+];
+
+/// Whether a line may end after this word: a sentence ends there, and it isn't a shortened word or an initial
+/// ("J. Smith"). Who says what goes by [`ends_sentence`] alone.
+fn may_end_line(w: &Word) -> bool {
+    let word = w.text.trim().trim_start_matches(|c: char| !c.is_alphanumeric());
+    let goes_on = word.strip_suffix('.').is_some_and(|x| {
+        let mut chars = x.chars();
+        // "So do I." is a sentence.
+        let initial = matches!((chars.next(), chars.next()), (Some(c), None) if c.is_alphabetic() && !c.eq_ignore_ascii_case(&'i'));
+        initial || SHORTENED.contains(&x.to_lowercase().as_str())
+    });
+    ends_sentence(w) && !goes_on
+}
+
 /// How long the rest of a sentence may be for its first voice to keep it.
 const SENTENCE_MS: u64 = 4_000;
 
@@ -466,9 +487,15 @@ fn at_sentence_ends(words: &[&Word], turns: &[Turn], mut voices: Vec<Option<u32>
 
 /// A line longer than `rules.line_ms` or `rules.line_letters`, in as few parts as fit them and all about as long
 /// (Jakub, 25 Dec: "it should split it evenly not 120 - 20 but 70 - 70"). A sentence is never split, however long
-/// (DUB-64, Jakub, 21 Dec: "do not split sentence in the middle because of the limit").
+/// (DUB-64, Jakub, 21 Dec: "do not split sentence in the middle because of the limit"), and a word or two next to one
+/// that's too long anyway stay with it.
 fn split<'a>(line: Vec<&'a Word>, rules: &Rules, end_of: impl Fn(&Word) -> u64) -> Vec<Vec<&'a Word>> {
-    let ends: Vec<usize> = std::iter::once(0).chain((1..=line.len()).filter(|&i| i == line.len() || ends_sentence(line[i - 1]))).collect();
+    let ends: Vec<usize> = std::iter::once(0).chain((1..=line.len()).filter(|&i| i == line.len() || may_end_line(line[i - 1]))).collect();
+    let long = |part: &[&Word]| letters(part.iter().map(|x| x.text.trim()));
+    let fits = |part: &[&Word]| {
+        let end = part.iter().map(|x| end_of(x)).max().unwrap_or(0);
+        end - part[0].start_ms <= rules.line_ms && rules.line_letters.is_none_or(|most| long(part) <= most)
+    };
     // The best way to split up to each end: how many parts, their lengths squared (least when they're even), and
     // where the last one starts.
     let mut best = vec![(0, 0, 0)];
@@ -476,24 +503,28 @@ fn split<'a>(line: Vec<&'a Word>, rules: &Rules, end_of: impl Fn(&Word) -> u64) 
         let mut least = (usize::MAX, 0, 0);
         for j in (0..i).rev() {
             let part = &line[ends[j]..ends[i]];
-            let long = letters(part.iter().map(|x| x.text.trim()));
-            let end = part.iter().map(|x| end_of(x)).max().unwrap_or(0);
-            let fits = end - part[0].start_ms <= rules.line_ms && rules.line_letters.is_none_or(|most| long <= most);
-            if !fits && j + 1 < i {
+            if j + 1 < i && !fits(part) {
                 break;
             }
-            least = least.min((best[j].0 + 1, best[j].1 + long * long, j));
+            least = least.min((best[j].0 + 1, best[j].1 + long(part).pow(2), j));
         }
         best.push(least);
     }
-    let mut parts = Vec::new();
+    let mut spans = Vec::new();
     let mut i = ends.len() - 1;
     while i > 0 {
-        let j = best[i].2;
-        parts.push(line[ends[j]..ends[i]].to_vec());
-        i = j;
+        spans.push(ends[best[i].2]..ends[i]);
+        i = best[i].2;
     }
-    parts.reverse();
+    let tiny = |part: &[&Word]| long(part) <= TINY_LETTERS;
+    let mut parts: Vec<Vec<&Word>> = Vec::new();
+    for span in spans.into_iter().rev() {
+        let part = &line[span];
+        match parts.last_mut() {
+            Some(last) if (tiny(part) && !fits(last)) || (tiny(last) && !fits(part)) => last.extend(part),
+            _ => parts.push(part.to_vec()),
+        }
+    }
     parts
 }
 
@@ -744,6 +775,38 @@ mod tests {
         // A laugh over the split joins a line, and the lines stay apart.
         let laugh = [Sound { start_ms: 8_400, end_ms: 9_000, kind: SoundKind::Laugh }];
         assert_eq!(lengths(&[35, 35, 35, 35], Rules::default(), &laugh).len(), 2);
+    }
+
+    /// `text`'s lines, a word every 300 ms.
+    fn lines_of(text: &str) -> Vec<String> {
+        let words: Vec<Word> = text.split(' ').enumerate().map(|(i, x)| w(i as u64 * 300, i as u64 * 300 + 300, x)).collect();
+        found(&words, &[t(0, 60_000, 0)], &[], 60_000).lines.into_iter().map(|l| l.text).collect()
+    }
+
+    /// batch13, 25 Dec, on Saul: "I think we all just heard Mr." was a line, and "…misappropriated Ms." another.
+    #[test]
+    fn a_line_never_ends_with_a_title_an_initial_or_a_shortened_word() {
+        for short in ["Mr.", "Mrs.", "Ms.", "Dr.", "St.", "J.", "\"Mr.", "dr.", "prof.", "ul.", "np.", "św."] {
+            let text = format!("I think we all just heard {short} Wachtell admit that he owns a copy of the very book that my client has written and that nobody else was allowed to read.");
+            assert_eq!(lines_of(&text), [text.as_str()], "{short}");
+        }
+        // Short sentences still end one.
+        for short in ["Nie.", "Bolec.", "No.", "Al.", "sen.", "So do I.", "Tak!"] {
+            let long = "He owns a copy of the very book that my client has written and nobody was allowed to read it.";
+            let first = format!("It was here before you came, {short}");
+            assert_eq!(lines_of(&format!("{first} {long}")), [first.as_str(), long], "{short}");
+        }
+    }
+
+    /// batch13, 25 Dec: a 189-letter line became 179 and "Kapujesz?".
+    #[test]
+    fn a_word_or_two_stay_with_a_sentence_that_is_too_long_anyway() {
+        let long = format!("{}koniec.", "słowo ".repeat(28));
+        for text in [format!("{long} Kapujesz?"), format!("Słuchaj. {long}")] {
+            assert_eq!(lines_of(&text), [text.as_str()]);
+        }
+        // With more after them, they start the next line.
+        assert_eq!(lines_of(&format!("{long} Kapujesz? Nie mów mi, że znowu o tym zapomniałeś.")), [long.as_str(), "Kapujesz? Nie mów mi, że znowu o tym zapomniałeś."]);
     }
 
     /// The One Tree Hill short (DUB-61): the turns as the diarization found them, and its sentences with their real
