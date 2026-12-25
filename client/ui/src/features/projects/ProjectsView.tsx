@@ -81,7 +81,7 @@ function menuItems(p: Project, a: ProjectActions, stopping = false, making = fal
   return [
     ...(ready ? [{ label: "Edit", icon: "edit" as const, onSelect: () => a.edit(p), disabled: making || recorded }] : []),
     { label: "Rename", icon: "rename", onSelect: () => a.rename(p), disabled: copying },
-    ...(ready ? [{ label: "Play", icon: "users" as const, onSelect: () => a.host(p), disabled: !playable }] : []),
+    ...(ready ? [{ label: "Play", icon: "play-tab" as const, onSelect: () => a.host(p), disabled: !playable }] : []),
     ...(ready && a.regenerate ? [{ label: "Regenerate", icon: "retry" as const, disabled: making || recorded, items: [
       { label: "All", icon: "retry" as const, onSelect: () => a.regenerate!(p, "all") },
       { label: "Characters and lines", icon: "users" as const, onSelect: () => a.regenerate!(p, "lines") },

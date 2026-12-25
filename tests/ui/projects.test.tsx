@@ -286,10 +286,16 @@ describe("Projects feedback (Jakub, 14 Dec)", () => {
     }
   });
 
-  it("\"I dont like the Host party button icon\": Play in the menu shows people, not a microphone", async () => {
+  // Was people instead of a microphone ("I dont like the Host party button icon"), until the item became Play (DUB-141).
+  it("\"the icon should also be the play icon (the gamepad)\": right-click and More show the sidebar's icon on Play (Jakub, 25 Dec)", async () => {
     await withRows(ready("a", "Space Pirates"));
+    const icon = (e: HTMLElement) => e.querySelector("svg")?.getAttribute("data-icon");
+    expect(icon(screen.getByRole("link", { name: "Play" }))).toBe("play-tab");
     fireEvent.contextMenu(row("Space Pirates"));
-    expect(screen.getByRole("menuitem", { name: "Play" }).querySelector("svg")?.getAttribute("data-icon")).toBe("users");
+    expect(icon(screen.getByRole("menuitem", { name: "Play" }))).toBe("play-tab");
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.click(within(row("Space Pirates")).getByRole("button", { name: "More for Space Pirates" }));
+    expect(icon(screen.getByRole("menuitem", { name: "Play" }))).toBe("play-tab");
   });
 
   it("\"New project immediately forces you to import file\": it opens a dialog that explains, and the picker waits for Select from files (was Choose video)", async () => {
@@ -336,7 +342,7 @@ describe("Projects feedback, round 2 (Jakub, 14 Dec)", () => {
     expect(screen.getByRole("menuitem", { name: "Play" })).toBeTruthy();
   });
 
-  it("\"Change host party icon on the left\": the sidebar's Play has its own icon, not the menu's (DUB-81: a game controller)", async () => {
+  it("\"Change host party icon on the left\": the sidebar's Play has its own icon, not people (DUB-81: a game controller)", async () => {
     await withRows(ready("a", "Space Pirates"));
     expect(screen.getByRole("link", { name: "Play" }).querySelector("svg")?.getAttribute("data-icon")).toBe("play-tab");
   });
