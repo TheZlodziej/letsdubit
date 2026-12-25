@@ -192,14 +192,10 @@ pub const PART_ALIKE: f32 = 0.2;
 /// The shortest part of a sentence that can be somebody else's.
 pub const PART_MS: u64 = 700;
 
-/// How loud the sound is, 10 ms at a time. Speech-to-text puts the end of a sentence up to a few tenths of a second
-/// off, and "Bolec." is only 0.7 s long, so its print would hold somebody else's voice as well (DUB-133). The quiet
-/// between two voices is where one really ends.
+/// How loud the sound is, 10 ms at a time: where the pauses are, for a sentence end speech-to-text missed (DUB-133).
 #[derive(Debug, Default)]
 pub struct Loudness(Vec<f32>);
 
-/// How far a sentence's edge moves to the quiet at most.
-const EDGE_MS: u64 = 300;
 /// The shortest quiet inside a sentence that may be between two people.
 const QUIET_MS: u64 = 120;
 
@@ -213,29 +209,6 @@ impl Loudness {
     fn between(&self, from_ms: u64, to_ms: u64) -> &[f32] {
         let at = |ms: u64| ((ms / 10) as usize).min(self.0.len());
         &self.0[at(from_ms)..at(to_ms).max(at(from_ms))]
-    }
-    /// The quietest moment between the two times; of the ones about as quiet, the closest to `near`.
-    fn quietest(&self, near: u64, from_ms: u64, to_ms: u64) -> u64 {
-        let part = self.between(from_ms, to_ms);
-        let least = part.iter().copied().fold(f32::INFINITY, f32::min) * 1.5;
-        (0..part.len()).filter(|&i| part[i] <= least).map(|i| (from_ms / 10 + i as u64) * 10).min_by_key(|t| t.abs_diff(near)).unwrap_or(near)
-    }
-    /// The edges of sentences, in time order, moved to the quiet around them.
-    fn snapped(&self, said: &[Turn]) -> Vec<Turn> {
-        let mut out = said.to_vec();
-        for i in 1..if self.0.is_empty() { 0 } else { out.len() } {
-            let (before, after) = (out[i - 1], out[i]);
-            let (first, last) = (before.start_ms + 100, after.end_ms.saturating_sub(100));
-            if after.start_ms < before.end_ms + EDGE_MS {
-                let middle = (before.end_ms + after.start_ms) / 2;
-                let quiet = self.quietest(middle, middle.saturating_sub(EDGE_MS).max(first), (middle + EDGE_MS).min(last));
-                (out[i - 1].end_ms, out[i].start_ms) = (quiet, quiet);
-            } else {
-                out[i - 1].end_ms = self.quietest(before.end_ms, before.end_ms.saturating_sub(EDGE_MS).max(first), before.end_ms + EDGE_MS / 2);
-                out[i].start_ms = self.quietest(after.start_ms, after.start_ms.saturating_sub(EDGE_MS / 2), (after.start_ms + EDGE_MS).min(last));
-            }
-        }
-        out
     }
     /// The pauses inside a sentence, each side of them at least [`PART_MS`].
     fn pauses(&self, t: &Turn) -> Vec<u64> {
@@ -266,20 +239,19 @@ impl Loudness {
 /// fewer prints than people the turns stay as they were.
 pub fn by_voice(turns: Vec<Turn>, words: &[Word], sounds: &[Sound], count: Option<usize>, rules: &Rules, loudness: &Loudness, prints: &mut dyn FnMut(&[Turn]) -> Vec<Option<Vec<f32>>>) -> Vec<Turn> {
     let said = sentences(words, &turns);
-    let heard = loudness.snapped(&said);
     // Each sentence's parts: where they're heard, and the words in them.
-    let parts: Vec<Vec<(Turn, Turn)>> = said.iter().zip(&heard).map(|(s, h)| parts(s, h, words, loudness)).collect();
+    let parts: Vec<Vec<(Turn, Turn)>> = said.iter().map(|s| parts(s, words, loudness)).collect();
     // A sentence in one part has its print already.
     let cut = parts.iter().filter(|p| p.len() > 1).flatten().map(|p| p.0);
     let noises = sounds.iter().map(|s| Turn { start_ms: s.start_ms, end_ms: s.end_ms, speaker: 0 });
-    let all: Vec<Turn> = heard.iter().copied().chain(noises).chain(cut).collect();
+    let all: Vec<Turn> = said.iter().copied().chain(noises).chain(cut).collect();
     let made = prints(&all);
     if made.len() != all.len() {
         return turns;
     }
     let print = |i: usize| made[i].as_deref().filter(|_| all[i].end_ms.saturating_sub(all[i].start_ms) >= SENTENCE_PRINT_MS);
     // Only what is said tells people apart: a laugh doesn't sound like its owner enough to be a person.
-    let sure: Vec<(Turn, &[f32])> = (0..said.len()).filter_map(|i| Some((heard[i], print(i)?))).collect();
+    let sure: Vec<(Turn, &[f32])> = (0..said.len()).filter_map(|i| Some((said[i], print(i)?))).collect();
     let Some(people) = people(&sure, count, rules) else { return turns };
     let after = said.len() + sounds.len();
     let known: Vec<Option<u32>> = (0..after).map(|i| most_alike(print(i)?, &people)).collect();
@@ -304,10 +276,10 @@ pub fn by_voice(turns: Vec<Turn>, words: &[Word], sounds: &[Sound], count: Optio
 }
 
 /// A sentence in the parts its pauses make, each as where it's heard and from its first word to its last.
-fn parts(said: &Turn, heard: &Turn, words: &[Word], loudness: &Loudness) -> Vec<(Turn, Turn)> {
+fn parts(said: &Turn, words: &[Word], loudness: &Loudness) -> Vec<(Turn, Turn)> {
     let mut inside: Vec<&Word> = words.iter().filter(|w| !w.text.trim().is_empty() && w.start_ms >= said.start_ms && w.end_ms <= said.end_ms).collect();
     inside.sort_by_key(|w| w.start_ms);
-    let (mut out, mut heard, mut said) = (Vec::new(), *heard, *said);
+    let (mut out, mut heard, mut said) = (Vec::new(), *said, *said);
     for cut in loudness.pauses(&heard) {
         // A word belongs to the side most of it is on.
         let Some(next) = inside.iter().find(|w| (w.start_ms + w.end_ms) / 2 >= cut).filter(|w| w.start_ms > said.start_ms) else { continue };
@@ -656,20 +628,6 @@ mod tests {
     fn hum(loud: &[(u64, u64)], length_ms: u64) -> Loudness {
         let on = |ms: u64| loud.iter().any(|&(a, b)| (a..b).contains(&ms));
         Loudness::of(&(0..length_ms * 16).map(|i| if on(i / 16) { 0.1 } else { 0.0 }).collect::<Vec<_>>(), 16_000)
-    }
-
-    /// DUB-133: with other Whisper settings only the sentence times moved a little, and "Bolec." went to somebody else
-    /// on Jakub's clip. The print is made of what's between the quiet moments, wherever the words say it ends.
-    #[test]
-    fn a_sentences_print_is_made_between_the_quiet_moments_around_it() {
-        let loudness = hum(&[(0, 2900), (3000, 3700), (3800, 9000)], 9000);
-        for off in [0, 90, 200] {
-            let words = [w(0, 2950 - off, "Kolec?"), w(2950 - off, 3750 + off, "Bolec."), w(3750 + off, 9000, "La.")];
-            let mut asked = Vec::new();
-            by_voice(vec![t(0, 9000, 0)], &words, &[], Some(2), &loudness, &mut |ts| { asked = ts.to_vec(); vec![None; ts.len()] });
-            let of = asked[1];
-            assert!(of.start_ms.abs_diff(2950) <= 50 && of.end_ms.abs_diff(3750) <= 50, "{off}: {of:?}");
-        }
     }
 
     /// DUB-133: Whisper sometimes misses the end of a sentence where somebody else starts to talk.
