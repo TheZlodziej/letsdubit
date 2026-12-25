@@ -121,7 +121,7 @@ describe("Normalize loudness in a player's Record", () => {
     await t.normalize("", "1", false);
     expect(Math.max(...await t.waveform("", "1", 1))).toBeCloseTo(0.05 * 255, -1);
     await t.keep("", "1");
-    expect(sent).toEqual([rec.samples, rec.samples]);
+    expect(sent).toEqual([rec.samples]);
   });
 
   it("plays it that loud too, and again as recorded once it's off", async () => {

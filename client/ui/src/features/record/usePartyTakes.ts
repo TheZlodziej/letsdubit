@@ -10,8 +10,7 @@ export function usePartyTakes(player: PlayerPort | undefined, view: PlayerView, 
   const game = view.game ?? null;
   // `recording` starts a new set: every game starts clean.
   const takes = useMemo(() => new PartyTakes([], (line, at, rec, tries, normalize) => void player?.sendTake?.(line, at, rec, tries, normalize),
-    shelf && recording && game !== null ? { load: () => shelf.load(code, game), save: (line) => shelf.save(code, game, line) } : undefined), [player, recording, shelf, code, game]);
-  useEffect(() => () => takes.stop(), [takes]);
+    shelf && recording && game !== null ? { load: () => shelf.load(code, game), save: (line) => shelf.save(code, game, line), stand: (line) => shelf.stand(code, game, line) } : undefined), [player, recording, shelf, code, game]);
   useEffect(() => { if (recording) void takes.restore(); }, [takes, recording]);
   useEffect(() => takes.setUnsent(view.unsent ?? []), [takes, view.unsent]);
   return takes;

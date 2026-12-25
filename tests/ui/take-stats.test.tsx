@@ -38,7 +38,7 @@ describe("Take stats at the end (DUB-36)", () => {
     expect(within(castRow("Vela")).getByText("1 take")).toBeTruthy();
   });
 
-  it("a take says how many takes its line took", async () => {
+  it("a kept take says how many takes its line took", async () => {
     const sent: [string, number][] = [];
     const t = new PartyTakes([{ id: "2", startMs: 2000, endMs: 3000 }], (line, _at, _rec, tries) => { sent.push([line, tries]); });
     const rec = { rate: 48000, samples: new Float32Array(10) };
@@ -47,6 +47,6 @@ describe("Take stats at the end (DUB-36)", () => {
     await t.keep("party", "2");
     await t.save("party", "2", 2100, rec);
     await t.keep("party", "2");
-    expect(sent).toEqual([["2", 1], ["2", 2], ["2", 3]]);
+    expect(sent).toEqual([["2", 2], ["2", 3]]);
   });
 });

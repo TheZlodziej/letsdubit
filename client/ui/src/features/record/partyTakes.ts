@@ -1,6 +1,6 @@
-// A player's takes in a party (DUB-12). Each goes to the host as soon as it's recorded, and is kept on this device while
-// the game lasts (Jakub, 25 Dec: "it only saves when I actually press next line").
-import type { LineTake, PartyLine, PartyTake, Recording, TakesPort } from "../../ports";
+// A player's takes in a party (DUB-12). A kept take goes to the host; all of them stay on this device while the game lasts,
+// so a reload has them as they were (Jakub, 25 Dec: "keep the audio without actually accepting the line").
+import type { LineTake, PartyGame, PartyLine, PartyTake, Recording, TakesPort } from "../../ports";
 import { wav } from "../../wav";
 import { matched } from "./loudness";
 import { peaks } from "./peaks";
@@ -10,10 +10,7 @@ interface Take extends PartyTake { url: string | null }
 interface Row extends Omit<PartyLine, "line"> { take: Take | null; previous: Take[]; sending: boolean }
 
 /** Where one game's lines are kept: `TakeShelf`, for this game. */
-export interface GameShelf { load(): Promise<PartyLine[]>; save(line: PartyLine): Promise<void> }
-
-/** A take that is moved or turned up goes to the host after this long without another change. */
-const SETTLE_MS = 500;
+export interface GameShelf { load(): Promise<PartyGame>; save(line: PartyLine): Promise<void>; stand(line: string): Promise<void> }
 
 /** How many takes a line keeps besides its current one, as `PREVIOUS_MAX` in client/core/src/take.rs. */
 const PREVIOUS_MAX = 5;
@@ -28,31 +25,40 @@ export class PartyTakes implements TakesPort {
   private rows = new Map<string, Row>();
   private atHost = new Set<string>();
   private restored: Promise<void> | null = null;
-  private settling = new Map<string, ReturnType<typeof setTimeout>>();
+  /** The lines Record stood on before a reload, the last one first; none once it's open. */
+  private places: string[] = [];
   constructor(private lines: { id: string; startMs: number; endMs: number }[], private send: (line: string, startMs: number, rec: Recording, tries: number, normalize: boolean) => void,
     private shelf?: GameShelf) {}
 
-  /** The takes from before a reload, once. Those the host didn't get yet go now. */
+  /** The takes from before a reload, once, as they were. Kept ones the host didn't get yet go now. */
   restore(): Promise<void> {
     return (this.restored ??= (async () => {
       const own = (t: PartyTake): Take => ({ ...t, url: null });
-      for (const { line, ...r } of await (this.shelf?.load() ?? [])) {
+      const { lines, places } = await (this.shelf?.load() ?? { lines: [], places: [] });
+      this.places = places;
+      for (const { line, ...r } of lines) {
         this.rows.set(line, { ...r, take: r.take && own(r.take), previous: r.previous.map(own), sending: false });
-        if (r.take && !r.sent) this.hand(line);
+        if (r.state === "kept" && !r.sent) this.hand(line);
       }
     })());
   }
 
-  /** The game is over: nothing of it may go to the next one. */
-  stop() {
-    for (const t of this.settling.values()) clearTimeout(t);
-    this.settling.clear();
+  /** The line to come back to after a reload; null when there is none. */
+  async place() {
+    await this.restore();
+    return this.places.find((id) => this.lines.some((l) => l.id === id)) ?? null;
+  }
+
+  /** Record stands on this line now. */
+  stand(_project: string, line: string) {
+    this.places = [];
+    void this.shelf?.stand(line);
   }
 
   /** The lines with a take on its way, as the player's session says. */
   setUnsent(lines: string[]) {
     for (const [id, r] of this.rows) {
-      if (r.sent || !r.take) continue;
+      if (r.sent || r.state !== "kept") continue;
       if (lines.includes(id)) r.sending = true;
       else if (r.sending) { r.sent = true; this.store(id); }
     }
@@ -66,21 +72,10 @@ export class PartyTakes implements TakesPort {
 
   /** The line's take goes to the host, in place of the one it had. */
   private hand(id: string) {
-    clearTimeout(this.settling.get(id));
-    this.settling.delete(id);
     const r = this.row(id);
     if (!r.take) return;
-    this.changed(r);
+    r.sent = r.sending = false;
     this.send(id, Math.max(0, r.take.startMs + r.take.offsetMs), r.take.recording, r.tries, r.take.normalize);
-  }
-
-  private changed(r: Row) { r.sent = r.sending = false; }
-
-  /** Moved or turned up: it goes once that's done, not on each step. */
-  private handSoon(id: string) {
-    this.changed(this.row(id));
-    clearTimeout(this.settling.get(id));
-    this.settling.set(id, setTimeout(() => this.hand(id), SETTLE_MS));
   }
 
   /** The lines this player has clips for, read each time Record opens. */
@@ -115,13 +110,12 @@ export class PartyTakes implements TakesPort {
     });
   }
 
-  /** Makes `take` the line's current one, also at the host; the one it had becomes a previous one. */
+  /** Makes `take` the line's current one, not kept yet; the one it had becomes a previous one. */
   private put(id: string, take: Take) {
     const r = this.row(id);
     if (r.take) r.previous = [...r.previous, r.take].sort((a, b) => b.number - a.number);
     r.take = take;
-    r.state = "kept";
-    this.hand(id);
+    r.state = "recorded";
   }
 
   async list() { await this.restore(); return this.all(); }
@@ -161,21 +155,28 @@ export class PartyTakes implements TakesPort {
     return t;
   }
 
-  /** The host is sent the recording as it was made, and turns it to the voice's loudness (DUB-64). */
+  /** The host is sent the recording as it was made, and turns it to the voice's loudness when it's kept (DUB-64); a kept take goes again on the next keep. */
   async normalize(_project: string, line: string, on: boolean) {
     const t = this.take(line);
     t.normalize = on;
     forget(t);
-    this.handSoon(line);
-    this.store(line);
+    this.changed(line);
     return this.all();
+  }
+
+  /** Moved or turned up: a kept take has to be kept again. */
+  private changed(line: string) {
+    const r = this.row(line);
+    if (r.state === "kept") r.state = "recorded";
+    this.store(line);
   }
 
   async keep(_project: string, line: string) {
     const r = this.row(line);
-    if (r.take) {
+    // Kept already: the host has it, or it's on its way.
+    if (r.take && r.state !== "kept") {
       r.state = "kept";
-      if (this.settling.has(line)) this.hand(line);
+      this.hand(line);
       this.store(line);
     }
     return this.all();
@@ -185,15 +186,14 @@ export class PartyTakes implements TakesPort {
     const r = this.row(line);
     if (r.take) {
       r.take.offsetMs = offsetMs;
-      this.handSoon(line);
-      this.store(line);
+      this.changed(line);
     }
     return this.all();
   }
 
   async later(_project: string, line: string, on: boolean) {
     const r = this.row(line);
-    r.state = on ? "later" : r.take ? "kept" : "todo";
+    r.state = on ? "later" : r.take ? "recorded" : "todo";
     this.store(line);
     return this.all();
   }

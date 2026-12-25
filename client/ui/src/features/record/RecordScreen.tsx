@@ -147,13 +147,13 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
 
   useEffect(() => {
     let live = true;
-    Promise.all([projects.script(project.id), takes.list(project.id)]).then(([s, t]) => {
+    Promise.all([projects.script(project.id), takes.list(project.id), takes.place?.()]).then(([s, t, place]) => {
       if (!live) return;
       setLines([...s.lines].sort((a, b) => a.startMs - b.startMs));
       setChars(s.characters);
       const seq = byCharacter(t, s.lines, s.characters);
       setAll(t);
-      setPicked(firstLine(seq));
+      setPicked(place ?? firstLine(seq));
     });
     if (!clips) {
       projects.videoUrl(project.id).then((u) => live && setVideo(u), () => live && setNote("The playback copy is missing. Try again from Projects."));
@@ -182,6 +182,9 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
       }).then(heardMic);
     return () => { live = false; mic.close(); };
   }, [mic, device]);
+
+  // After a reload Record opens where it was (Jakub, 25 Dec: "you should resume on the take you left").
+  useEffect(() => { if (picked) takes.stand?.(project.id, picked); }, [takes, project.id, picked]);
 
   const line = lines?.find((l) => l.id === picked) ?? null;
   useEffect(() => {
