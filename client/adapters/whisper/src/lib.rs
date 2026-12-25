@@ -32,9 +32,10 @@ unsafe extern "C" fn abort_when_stopped(flag: *mut c_void) -> bool {
     !flag.is_null() && unsafe { &*(flag as *const AtomicBool) }.load(Ordering::Relaxed)
 }
 
-/// One token: its text (a leading space starts a word) and when DTW heard it.
+/// One token: its text (a leading space starts a word) and when DTW heard it. It may start or end halfway a letter
+/// (DUB-154), so it's text only once it's joined to the next.
 struct Piece {
-    text: String,
+    text: Vec<u8>,
     at: i64,
     seg_end: i64,
 }
@@ -42,22 +43,22 @@ struct Piece {
 /// Tokens into words. A word starts at its first token and ends where the next
 /// word starts, or with its segment.
 fn join_words(pieces: &[Piece]) -> Vec<Word> {
-    let mut words: Vec<(i64, i64, String)> = vec![];
+    let mut words: Vec<(i64, i64, Vec<u8>)> = vec![];
     for p in pieces {
-        let new = p.text.starts_with(' ') || words.is_empty();
+        let new = p.text.starts_with(b" ") || words.is_empty();
         if new {
             if let Some(last) = words.last_mut() {
                 last.1 = last.1.min(p.at.max(last.0));
             }
-            words.push((p.at, p.seg_end, p.text.trim().to_string()));
+            words.push((p.at, p.seg_end, p.text.trim_ascii().to_vec()));
         } else if let Some(last) = words.last_mut() {
-            last.2.push_str(p.text.trim_end());
+            last.2.extend(p.text.trim_ascii_end());
         }
     }
     words
         .into_iter()
-        .filter(|w| !w.2.trim().is_empty())
-        .map(|(a, b, text)| Word { start_ms: ms(a), end_ms: ms(b.max(a)), text: text.trim().to_string() })
+        .map(|(a, b, text)| Word { start_ms: ms(a), end_ms: ms(b.max(a)), text: String::from_utf8_lossy(&text).trim().to_string() })
+        .filter(|w| !w.text.is_empty())
         .collect()
 }
 
@@ -134,7 +135,7 @@ impl SpeechToText for Whisper {
                         if tok.token_id() >= eot {
                             continue; // timestamps and other special tokens
                         }
-                        let text = tok.to_str_lossy().map_err(|e| fail("can't read a word", e))?.into_owned();
+                        let text = tok.to_bytes().map_err(|e| fail("can't read a word", e))?.to_vec();
                         pieces.push(Piece { text, at: tok.token_data().t_dtw, seg_end: end });
                     }
                 }
@@ -156,6 +157,14 @@ mod tests {
         let p = |text: &str, at: i64| Piece { text: text.into(), at, seg_end: 300 };
         let w = join_words(&[p(" Hel", 10), p("lo", 20), p(",", 25), p(" there", 120), p(" ", 200)]);
         assert_eq!(w.iter().map(|w| (w.start_ms, w.end_ms, w.text.as_str())).collect::<Vec<_>>(), [(100, 1200, "Hello,"), (1200, 2000, "there")]);
+    }
+
+    /// DUB-154: a letter in two tokens was two �. The model has no token for Ą, Ć, Ę, Ń and Ź, and has Ł, Ś and Ż only after a space.
+    #[test]
+    fn a_letter_in_two_tokens_stays_whole() {
+        let p = |text: &[u8], at: i64| Piece { text: text.into(), at, seg_end: 300 };
+        let w = join_words(&[p(b" \xc5", 10), p(b"\xb9le", 20), p(b" \xc4", 30), p(b"\x86wicz\xc4\x99", 40), p(b"\xe8", 50), p(b"\xb0\xa2\xe8", 60), p(b"\xb0\xa2", 70)]);
+        assert_eq!(w.iter().map(|w| (w.start_ms, w.end_ms, w.text.as_str())).collect::<Vec<_>>(), [(100, 300, "Źle"), (300, 3000, "Ćwiczę谢谢")]);
     }
 
     /// DUB-135 (Jakub, 25 Dec: "should contain all model's supported language").
