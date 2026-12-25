@@ -1311,6 +1311,15 @@ fn the_host_answers_each_take_once_all_of_it_is_in() {
     assert_eq!((answers, sink.0.lock().unwrap().len()), (1, 1));
 }
 
+/// DUB-123: players keep a game's takes under its number, so two parties don't count from the same one. The highest
+/// number is followed by 0, not by a crash.
+#[test]
+fn games_are_counted_from_the_number_given() {
+    let codec = TableCodec::default();
+    let mut s = party(&codec).counting_from(u32::MAX);
+    assert_eq!(game_told(&codec, &s.start_recording()), Some((Route::AllPlayers, 0)));
+}
+
 #[test]
 fn players_hear_which_game_it_is_when_they_join_when_it_starts_and_when_the_host_is_back() {
     let codec = TableCodec::default();

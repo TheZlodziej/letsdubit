@@ -19,7 +19,7 @@ use letsdubit_codec_json::views::{CharacterJson, LobbyJson, PartJson, PlayerJson
 use letsdubit_codec_json::JsonCodec;
 use letsdubit_core::host::HostSession;
 use letsdubit_core::player::PlayerSession;
-use letsdubit_core::ports::{ProfileStore, ProjectStore};
+use letsdubit_core::ports::{ProfileStore, ProjectStore, Random};
 use letsdubit_core::script::{save_script, SaveScriptError, Script, ScriptError};
 use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, normalize_take, save_sent_take, save_take, use_take, TakeError};
 use letsdubit_core::profile::{check_relay, new_computer_id, save_profile, Profile, SaveError};
@@ -233,8 +233,10 @@ fn host_start(state: State<AppState>, relay: String) -> Result<(), String> {
     let relay = check_relay(&relay).map_err(|e| format!("Not a relay address: {e:?}"))?;
     let (roots, party, game) = (state.projects_root.clone(), state.party_project.clone(), state.game.clone());
     let root_now = state.projects_root.lock().unwrap().clone();
+    let mut first = [0; 4];
+    OsRandom.fill(&mut first);
     state.host.act(move |s| {
-        let mut fresh = HostSession::new(p.install_id, relay, p.name, JsonCodec).with_web_url(p.web_url).following(s);
+        let mut fresh = HostSession::new(p.install_id, relay, p.name, JsonCodec).with_web_url(p.web_url).counting_from(u32::from_le_bytes(first)).following(s);
         fresh.set_takes(Box::new(PartyTakes { root: roots, project: party.clone(), game: game.clone() }));
         if let Some(p) = party.lock().unwrap().as_deref() {
             fresh.set_kept(kept_lines(&ProjectFolder::new(root_now.clone()), &game, p));

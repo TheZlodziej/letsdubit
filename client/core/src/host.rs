@@ -150,6 +150,13 @@ impl<C: Codec> HostSession<C> {
         self
     }
 
+    /// The number games are counted from: a random one, so a player's app never takes a game of another party for this
+    /// one (DUB-123).
+    pub fn counting_from(mut self, game: u32) -> Self {
+        self.game = game;
+        self
+    }
+
     /// The next party after `last` (DUB-118): the picked project stays (DUB-9), and every character starts with its original
     /// voice, as the last party's players aren't here. Its rounds go on from the last one's, so clips made for a friend
     /// then are made again when they join this one.
@@ -251,7 +258,7 @@ impl<C: Codec> HostSession<C> {
 
     /// The takes of the game until now don't count any more, also those still on their way (DUB-121).
     fn next_game(&mut self) -> Vec<Effect> {
-        self.game += 1;
+        self.game = self.game.wrapping_add(1);
         self.takes_in.clear();
         if self.status == Status::Open { vec![self.game_to(Route::AllPlayers)] } else { vec![] }
     }

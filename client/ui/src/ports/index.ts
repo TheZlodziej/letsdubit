@@ -155,6 +155,10 @@ export interface PlayerView {
   clips?: { character: string; count: number }[];
   /** My lines the host had a kept take of when I (re)joined the game, by id (DUB-123). */
   kept?: string[];
+  /** Which game the host is in; null until it said so. It names the game's takes in the TakeShelf (DUB-123). */
+  game?: number | null;
+  /** My lines with a take the host doesn't have yet, by id (DUB-123). */
+  unsent?: string[];
   /** The host started recording (DUB-12). */
   recording?: boolean;
   /** The host cancelled the last game: back to the lobby, no Result (DUB-62). */
@@ -186,7 +190,7 @@ export interface PlayerPort {
   setInLobby?(here: boolean): void;
   /** The clips the host sent this party (DUB-10). */
   clips?(): Promise<ClipFile[]>;
-  /** Sends a kept take to the host; it starts at `startMs` in the video (DUB-12). */
+  /** Sends a line's take to the host; it starts at `startMs` in the video (DUB-12). */
   /** `normalize` (on unless false): the host turns it to the loudness of the voice it replaces (DUB-64). */
   sendTake?(line: string, startMs: number, recording: Recording, tries?: number, normalize?: boolean): Promise<void>;
   /** The dubbed video the host sent, once it is all in (DUB-14). */
@@ -602,6 +606,30 @@ export interface TakesPort {
   end?(): Promise<void>;
 }
 
+/** One of a player's takes in a party, with its sound. */
+export interface PartyTake { number: number; startMs: number; offsetMs: number; normalize: boolean; recording: Recording }
+
+/** Everything a player has of a line in a party's game. */
+export interface PartyLine {
+  line: string;
+  state: "todo" | "kept" | "later";
+  /** How many takes were recorded; the last one's number. */
+  tries: number;
+  take: PartyTake | null;
+  /** The takes to go back to, newest first. */
+  previous: PartyTake[];
+  /** The host has the take. */
+  sent: boolean;
+}
+
+/** Keeps a player's takes on their own device while a game lasts, so a reload or a restart has them (Jakub, 25 Dec:
+ *  "i cant see it in previous takes and i dont see the waveform (when i refresh page and rejoin the lobby)"). */
+export interface TakeShelf {
+  /** The game's lines. Those of other games of the party, and old ones, go. */
+  load(party: string, game: number): Promise<PartyLine[]>;
+  save(party: string, game: number, line: PartyLine): Promise<void>;
+}
+
 /** A dubbed video exported on this computer (DUB-29). */
 export interface DubbedVideo {
   folder: string;
@@ -741,6 +769,8 @@ export interface Platform {
   /** Sound in time with the editor's video (DUB-57). */
   sound?: SoundPort;
   takes?: TakesPort;
+  /** A player's takes in a party, kept over a reload (DUB-123). */
+  takeShelf?: TakeShelf;
   picker?: PickerPort;
   /** Export the dubbed video (DUB-13). */
   exporter?: ExportPort;

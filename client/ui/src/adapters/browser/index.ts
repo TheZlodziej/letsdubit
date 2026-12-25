@@ -1,5 +1,6 @@
 // Browser platform: web APIs only (also used by the desktop WebView for the mic).
 import { browserRelayWatch } from "./relay";
+import { browserTakeShelf } from "./takeShelf";
 import type { ClipboardPort, MicChoice, MicClip, MicPort, MicState, NameStore, Platform, PlayerPort, Recording, HostingChoice, JoinServerStore } from "../../ports";
 import { wav } from "../../wav";
 
@@ -349,6 +350,7 @@ export function browserPlatform(player?: PlayerPort, relayUrl?: string): Platfor
     mic: browserMic(),
     names: browserNames(),
     micChoice: browserMicChoice(),
+    takeShelf: browserTakeShelf(),
     joinCode: joinCodeFrom(location.pathname) ?? codeFrom(location.search),
     localServer: pageServer(),
     page: location,

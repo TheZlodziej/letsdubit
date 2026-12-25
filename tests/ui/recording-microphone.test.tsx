@@ -122,7 +122,7 @@ describe("48. Lines the host already has", () => {
     await t.later("p", "b", false);
     expect(await of()).toEqual(["todo", "kept", "todo"]);
     await t.save("p", "b", 10_000, REC);
-    expect(await of()).toEqual(["todo", "recorded", "todo"]);
+    expect(sent).toEqual(["b"]);
   });
 
   it.each(["browser", "desktop"])("show as Kept after coming back, and Next line and Finish work on them (%s)", async (where) => {

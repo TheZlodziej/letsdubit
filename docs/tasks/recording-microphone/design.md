@@ -8,7 +8,7 @@ Findings 6, 7, 13, 47, 48, 49, 55, 120, 178 and 179 of the tests of 24 December.
 | --- | --- | --- |
 | 6 | A take from a muted microphone read Recorded, and nothing said it had no sound | It still counts as recorded. A notification says "No sound in this take. Is your microphone muted?" |
 | 7 | A take on a line left for later wasn't used in the video | Recording the line, or going back to a previous take, removes the mark. A recorded line that is marked again keeps its take: Finish, Finish early and leaving a party's Record keep it |
-| 48 | After a reload or a rejoin, a player's kept lines read as not recorded | They read as kept. The host names them (`kept_lines`) when the player joins, when the host is back after a lost connection, and when they are given a character during the game. Their sound isn't on the player's side, so Preview plays the original and Your take says Kept |
+| 48 | After a reload or a rejoin, a player's kept lines read as not recorded | Everything is back: the take, its waveform and sound, the previous takes, Take start and lines left for later. See below |
 | 49 | Finish came while lines were still left for later | Next line goes to each of them first, once. Next line and Finish also work on them without a take |
 
 ## Microphone
@@ -27,6 +27,15 @@ Findings 6, 7, 13, 47, 48, 49, 55, 120, 178 and 179 of the tests of 24 December.
 | 179 | The keys worked behind Finish early? after a click beside it | They rest behind every question |
 | 55 | Stop just as the countdown ended said "Unable to decode audio data" | Under 0.3 s of sound is a take called off: nothing saved, nothing said |
 
+## A player's takes after a reload
+
+Jakub, 25 Dec, after trying it: "it shows that the line is done but i cant see it in previous takes and i dont see the waveform (when i refresh page and rejoin the lobby after i record). Also, it only saves when I actually press next line."
+
+- A player's take goes to the host as soon as its recording stops, and the line is kept. Recording again or going back to a previous take sends that one instead. Take start and Normalize loudness send it again half a second after the last change. Next line only goes on.
+- The takes are kept on the player's own device (`TakeShelf`, IndexedDB in the browser and in the desktop app) under the party's code, the game's number and the line. The host counts games from a random number, so another party's takes never come back. A new game removes the last one's; anything left goes after two days.
+- `unsent` in the player's view names the lines whose take the host doesn't have yet. After a reload only those are sent again.
+- On another device or in another browser the takes aren't there. The host still names the lines it has (`kept_lines`): they read Kept, without the sound. The same goes for a browser that refuses storage.
+
 An older host or player ignores `kept_lines`: then it is as before.
 
-Tests: `tests/ui/recording-microphone.test.tsx`, `tests/contract/core_take.rs`, `core_host.rs`, `core_player.rs`, and the JSON codec's own.
+Tests: `tests/ui/recording-microphone.test.tsx`, `tests/ui/takes-after-reload.test.tsx`, `tests/contract/core_take.rs`, `core_host.rs`, `core_player.rs`, and the JSON codec's own.

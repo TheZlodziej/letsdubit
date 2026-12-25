@@ -200,7 +200,7 @@ describe("A player's previous takes", () => {
   };
   const numbers = ([r]: LineTake[]) => [r.number, r.previous.map((p) => p.number)];
 
-  it("go back with their own start and loudness, and are sent once kept", async () => {
+  it("go back with their own start and loudness, and are sent at once", async () => {
     const { t, sent } = setup();
     await t.save("", "1", 100, rec(1), false);
     await t.move("", "1", 200);
@@ -209,11 +209,12 @@ describe("A player's previous takes", () => {
     await t.keep("", "1");
     const rows = await t.use("", "1", 1);
     expect(numbers(rows)).toEqual([1, [2]]);
-    expect(rows[0]).toMatchObject({ state: "recorded", startMs: 100, offsetMs: 200, normalized: false });
+    expect(rows[0]).toMatchObject({ state: "kept", startMs: 100, offsetMs: 200, normalized: false });
     await t.keep("", "1");
     // Going back isn't another recording for the stats.
     expect(sent.at(-1)).toEqual({ at: 300, samples: 1, tries: 2, normalize: false });
-    expect(sent).toHaveLength(3);
+    // The take, moved, the next one, and back.
+    expect(sent).toHaveLength(4);
   });
 
   it("are five at most; the oldest goes, but not the one used until the retake", async () => {

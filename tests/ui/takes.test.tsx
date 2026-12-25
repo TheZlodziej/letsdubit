@@ -86,15 +86,15 @@ describe("Players record (DUB-12)", () => {
     expect((document.querySelector("video") as HTMLVideoElement).getAttribute("src")).toBe("asset://clips/2.mp4");
   });
 
-  it("a kept take goes to the host, starting where it was moved to", async () => {
+  it("a take goes to the host at once, and again where it was moved to", async () => {
     const sent: [string, number][] = [];
     const t = new PartyTakes([{ id: "2", startMs: 2000, endMs: 3000 }], (line, at) => { sent.push([line, at]); });
     await t.save("party", "2", 2100, { rate: 48000, samples: new Float32Array(10) });
     await t.move("party", "2", 200);
-    expect(sent).toEqual([]);
+    expect(sent).toEqual([["2", 2100]]);
     const rows = await t.keep("party", "2");
     expect(rows.find((r) => r.line === "2")?.state).toBe("kept");
-    expect(sent).toEqual([["2", 2300]]);
+    expect(sent).toEqual([["2", 2100], ["2", 2300]]);
   });
 
   it("a player's take goes with their Normalize loudness, sent again when it changes after keeping (DUB-64)", async () => {
@@ -103,7 +103,7 @@ describe("Players record (DUB-12)", () => {
     await t.save("party", "2", 2100, { rate: 48000, samples: new Float32Array(10) }, false);
     expect((await t.keep("party", "2")).find((r) => r.line === "2")?.normalized).toBe(false);
     const rows = await t.normalize("party", "2", true);
-    expect(rows.find((r) => r.line === "2")).toMatchObject({ state: "recorded", normalized: true });
+    expect(rows.find((r) => r.line === "2")).toMatchObject({ state: "kept", normalized: true });
     await t.keep("party", "2");
     expect(sent).toEqual([["2", false], ["2", true]]);
   });

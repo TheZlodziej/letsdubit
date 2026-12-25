@@ -54,6 +54,10 @@ pub struct PlayerView {
     pub clips: Vec<(String, u32)>,
     /// The player's lines the host had a kept take of when they (re)joined the game (DUB-123).
     pub kept: Vec<Id>,
+    /// Which game the host is in; None until it said so. No two parties share one, so it names the game's takes (DUB-123).
+    pub game: Option<u32>,
+    /// Lines with a take the host doesn't have yet (DUB-123).
+    pub unsent: Vec<Id>,
     /// The host started recording (DUB-12).
     pub recording: bool,
     /// The host cancelled the last game: back to the lobby, no Result (DUB-62).
@@ -409,6 +413,8 @@ impl<C: Codec + Clone> PlayerSession<C> {
             roles: self.roles.clone(),
             clips: self.saved.iter().map(|(k, v)| (k.clone(), v.len() as u32)).collect(),
             kept: self.kept.clone(),
+            game: self.game,
+            unsent: self.unsent.iter().map(|t| t.line).collect::<BTreeSet<_>>().into_iter().collect(),
             recording: self.recording,
             cancelled: self.cancelled,
             result: self.result.map(|(_, got, of)| (got, of)),

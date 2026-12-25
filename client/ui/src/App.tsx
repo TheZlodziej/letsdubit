@@ -70,7 +70,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // Singleplayer's lobby (DUB-36): Start singleplayer until Change mode.
   const [solo, setSolo] = useState(false);
   // The player's takes last as long as the game (DUB-38).
-  const partyTakes = usePartyTakes(platform.player, live && !!player.recording);
+  const partyTakes = usePartyTakes(platform.player, player, live && !!player.recording, platform.takeShelf);
   // The mic is open in a lobby, yours or one you joined (DUB-36: Microphone sits in every lobby).
   const hostingNow = inSession(lobby?.status);
   // In Settings and setup only while Audio is shown (DUB-105). The screen counts too: the microphone goes as it's left,
@@ -624,7 +624,7 @@ function BrowserApp({ platform }: { platform: Platform }) {
   useEffect(() => { if (view.status === "joined") setScreen((s) => (s === "join" ? "lobby" : s)); }, [view.status]);
   // Progress opens when the host starts recording (Jakub, 17 Dec 17:13: "nothing happens for the browser guy").
   const recording = inLobby(view) && isLive(view.status) && !!view.recording;
-  const takes = usePartyTakes(port, recording);
+  const takes = usePartyTakes(port, view, recording, platform.takeShelf);
   useEffect(() => { if (recording) setScreen("record"); }, [recording]);
   // Result opens once the dubbed video starts coming (Jakub, 17 Dec 20:57).
   const resultComing = useGameOver(view);
