@@ -9,7 +9,7 @@ import { UseDefault } from "../../components/UseDefault";
 import { WhereSwitch, type Where } from "../../components/WhereSwitch";
 import { DEFAULT_PORT, browserUrl, hostBeforePort, hostError, isIp, portError, splitAddress } from "../local-server/address";
 import { MicField } from "../player/MicPanel";
-import { formatCode } from "./code";
+import { useLobbyCode } from "./useLobbyCode";
 
 interface Props {
   code: string;
@@ -28,7 +28,8 @@ interface Props {
 
 /** The browser's Join a party: lobby code, name, microphone. The desktop app joins from Play's Join card (DUB-36). */
 export function JoinScreen({ code: initialCode, name: initialName, view, mic, local, page, last, onJoin }: Props) {
-  const [code, setCode] = useState(initialCode);
+  const lobby = useLobbyCode(initialCode);
+  const { code, formatted } = lobby;
   // Opened on a local server's party, the page joins it as it is: no field to show (DUB-31; Jakub, 18 Dec 04:22).
   const field = local !== undefined;
   // The page of a local server knows its address; elsewhere the player types the host's (Jakub, 19 Dec 20:12).
@@ -45,7 +46,6 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, lo
   const serverErr = addressErr ?? (field ? checkRelay(server!) : null);
   const [name, setName] = useState(initialName);
   const [tried, setTried] = useState<{ code: string; name: string } | null>(null);
-  const formatted = formatCode(code);
   const nameErr = checkName(name);
   const joining = view.status === "connecting";
   const ok = (!needCode || !!formatted) && !nameErr && !serverErr && mic.state === "allowed" && !joining;
@@ -57,12 +57,14 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, lo
     : failed === "name_invalid" && tried?.name === name ? partyMessage.nameLength
     : name && nameErr ? nameMessage[nameErr] : "";
   const codeMsg =
-    needCode && failed === "no_such_lobby" && tried?.code === code ? partyMessage.noCode
+    needCode && lobby.problem ? lobby.problem
+    : needCode && failed === "no_such_lobby" && tried?.code === code ? partyMessage.noCode
     : failed === "lobby_full" && tried?.code === code ? partyMessage.full
     : "";
   // All in the status bar, as on Play (Jakub, 19 Dec 22:08).
   const addressMsg = addressErr && !isUsual ? addressErr : typed && failed === "no_such_lobby" ? partyMessage.noParty : "";
   const serverMsg = tried && view.status === "unreachable" ? "Can't reach the party server. Check your connection and try again."
+    : failed === "removed" ? partyMessage.removed
     : failed === "outdated" ? partyMessage.outdated
     : "";
 
@@ -84,8 +86,7 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, lo
 
   async function paste() {
     try {
-      const text = await navigator.clipboard.readText();
-      setCode(formatCode(text) ?? text.trim());
+      lobby.paste(await navigator.clipboard.readText());
     } catch { /* not allowed: the player can type it */ }
   }
 
@@ -110,8 +111,8 @@ export function JoinScreen({ code: initialCode, name: initialName, view, mic, lo
         {needCode && <div>
           <label className="ilb" htmlFor="code">Lobby code</label>
           <Field id="code" mono placeholder="KXR-428" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
-            enterKeyHint="next" required value={code} onChange={(e) => setCode(e.target.value)} onBlur={() => formatted && setCode(formatted)}
-            aria-invalid={!!codeMsg || undefined} onClear={() => setCode("")} actions={<FieldButton icon="paste" label="Paste code" onClick={paste} />} />
+            enterKeyHint="next" required value={code} onChange={(e) => lobby.type(e.target.value)} onBlur={lobby.leave}
+            aria-invalid={!!codeMsg || undefined} onClear={() => lobby.type("")} actions={<FieldButton icon="paste" label="Paste code" onClick={paste} />} />
         </div>}
         <div>
           <label className="ilb" htmlFor="name">Name</label>

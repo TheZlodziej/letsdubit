@@ -60,6 +60,10 @@ export const partyMessage = {
   noCode: "No party with this code.",
   noParty: "No party on this server yet.",
   full: "This party is full (8 people).",
+  removed: "The host removed you from the party.",
+  badCode: "A lobby code is 3 letters and 3 numbers, like KXR-428. It never has I, O, 0 or 1.",
+  badLink: "Failed to join the lobby. The code in the link is wrong. Ask the host for it.",
+  localLink: "This link is for a Local party. Pick Local and paste it there.",
   unreachable: "Can't reach this server. Check its address.",
   outdated: "This server runs another version of Let's dub it! Update the app, or ask the host to.",
 };

@@ -454,6 +454,7 @@ export class FakePlayer implements PlayerPort {
 
 export class FakeMic implements MicPort {
   constructor(public state: MicState = "allowed", public list: MicDevice[] = [{ id: "usb", label: "USB headset microphone" }, { id: "built-in", label: "Built-in microphone" }]) {}
+  inBrowser = false;
   level: ((l: number, peak: number) => void) | null = null;
   opened: (string | null)[] = [];
   async open(deviceId: string | null, onLevel: (l: number, peak: number) => void) {
@@ -589,7 +590,7 @@ export class MemoryMicChoice implements MicChoice {
 
 /** A browser player opening the join link (or the start page when code is undefined). */
 export function browser(code?: string, lastName = "") {
-  const p = { player: Object.assign(new FakePlayer(), { inBrowser: true }), mic: new FakeMic(), clipboard: new FakeClipboard(), names: new MemoryNames(lastName), micChoice: new MemoryMicChoice(), relay: new FakeRelay() };
+  const p = { player: Object.assign(new FakePlayer(), { inBrowser: true }), mic: Object.assign(new FakeMic(), { inBrowser: true }), clipboard: new FakeClipboard(), names: new MemoryNames(lastName), micChoice: new MemoryMicChoice(), relay: new FakeRelay() };
   const platform: Platform = { device: "browser", joinCode: code, relayUrl: "ws://party.test/relay", ...p };
   return { platform, ...p };
 }

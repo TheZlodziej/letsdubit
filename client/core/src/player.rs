@@ -17,6 +17,8 @@ pub enum JoinError {
     NameInvalid,
     NoSuchLobby,
     LobbyFull,
+    /// The host removed this player while they were away (DUB-129). The relay says it once: the next join works.
+    Removed,
     /// The relay speaks another protocol version.
     Outdated,
 }
@@ -508,6 +510,10 @@ impl<C: Codec + Clone> PlayerSession<C> {
             ErrorCode::VersionMismatch => JoinError::Outdated,
             _ => JoinError::NoSuchLobby,
         };
+        self.refuse(why)
+    }
+
+    fn refuse(&mut self, why: JoinError) -> Vec<Effect> {
         self.status = PlayerStatus::Refused(why);
         vec![Effect::Disconnect]
     }
@@ -533,6 +539,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                 self.status_after_join()
             }
             (PlayerStatus::Connecting, RelayFrame::Error(code)) => self.refused(code),
+            (PlayerStatus::Connecting, RelayFrame::Kicked) => self.refuse(JoinError::Removed),
             // The relay still holds our old connection: wait for it to notice, then try again.
             (PlayerStatus::Reconnecting, RelayFrame::Error(ErrorCode::NameTaken)) => {
                 let mut fx = vec![Effect::Disconnect];

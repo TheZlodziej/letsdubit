@@ -10,7 +10,7 @@ export const browserClipboard: ClipboardPort = {
 };
 
 /** getUserMedia for the mic, Web Audio for its level. */
-export function browserMic(): MicPort {
+export function browserMic(inBrowser = false): MicPort {
   let stream: MediaStream | null = null;
   let audio: AudioContext | null = null;
   let frame = 0;
@@ -219,6 +219,7 @@ export function browserMic(): MicPort {
   }
 
   return {
+    inBrowser,
     open(deviceId, onLevel, onBack) {
       release();
       if (!wanted) watch(true);
@@ -326,11 +327,19 @@ export function browserHostingChoice(key = "letsdubit.hosting"): HostingChoice {
   };
 }
 
-/** The code in a join link: /j/KXR-428. */
+/** The code in a join link: /j/KXR-428. One that can't be read stays as it came, so the form can say so (DUB-129). */
 export function joinCodeFrom(path: string): string | undefined {
   const m = /^\/j\/([^/]+)\/?$/.exec(path);
-  const code = m ? decodeURIComponent(m[1]) : undefined;
-  return code === LOCAL ? undefined : code;
+  if (!m || m[1] === LOCAL) return undefined;
+  try { return decodeURIComponent(m[1]); } catch { return m[1]; }
+}
+
+/** A reload doesn't offer the code of a party that is over (DUB-129). The rest of the address stays. */
+export function forgetJoinCode() {
+  const url = new URL(location.href);
+  if (joinCodeFrom(url.pathname)) url.pathname = "/";
+  url.searchParams.delete("code");
+  history.replaceState(history.state, "", url);
 }
 
 /** /j/local: the party on the server that served this page (DUB-37). */
@@ -347,11 +356,12 @@ export function browserPlatform(player?: PlayerPort, relayUrl?: string): Platfor
     device: "browser",
     clipboard: browserClipboard,
     player,
-    mic: browserMic(),
+    mic: browserMic(true),
     names: browserNames(),
     micChoice: browserMicChoice(),
     takeShelf: browserTakeShelf(),
     joinCode: joinCodeFrom(location.pathname) ?? codeFrom(location.search),
+    forgetJoinCode,
     localServer: pageServer(),
     page: location,
     joinServer: browserJoinServer(),

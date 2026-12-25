@@ -19,6 +19,9 @@ const MIC_HELP: Record<Exclude<Mic["state"], "allowed">, string> = {
   missing: "No microphone found. Plug one in, then try again.",
 };
 
+/** Asking again does nothing until the browser is told otherwise (DUB-129). */
+const ALLOW = " Press the icon next to the address, allow it, then press Try again.";
+
 /** The device, its level, Test mic and Hear myself. */
 export function MicPicker({ mic, id, segments = 20 }: { mic: Mic; id: string; /** Of the level; more where it's wide. */ segments?: number }) {
   if (mic.state === "asking") return <span role="status" className="lbl">{MIC_HELP.asking}</span>;
@@ -30,7 +33,7 @@ export function MicPicker({ mic, id, segments = 20 }: { mic: Mic; id: string; /*
           options={mic.devices.length ? micOptions(mic.devices) : []} />
         <button type="button" className="btn" onClick={mic.retry}><Icon name="retry" />Try again</button>
       </div>
-      <span role="alert" className="err" style={{ marginTop: 0 }}>{MIC_HELP[mic.state]}</span>
+      <span role="alert" className="err" style={{ marginTop: 0 }}>{MIC_HELP[mic.state]}{mic.state === "blocked" && mic.port?.inBrowser && ALLOW}</span>
     </>
   );
   return (

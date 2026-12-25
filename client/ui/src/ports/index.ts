@@ -135,7 +135,7 @@ export interface ClipboardPort {
 }
 
 export type PlayerStatus = "idle" | "connecting" | "joined" | "reconnecting" | "unreachable" | "refused" | "ended";
-export type JoinError = "name_taken" | "name_invalid" | "no_such_lobby" | "lobby_full" | "outdated";
+export type JoinError = "name_taken" | "name_invalid" | "no_such_lobby" | "lobby_full" | "removed" | "outdated";
 export type EndReason = "lobby_closed" | "kicked";
 
 /** A player's side of a lobby. */
@@ -232,6 +232,8 @@ export interface MicDevice {
 }
 
 export interface MicPort {
+  /** In a browser, which blocks a microphone by itself and is told otherwise beside the address (DUB-129). */
+  inBrowser?: boolean;
   /** Opens a mic (null: the default one) and reports its level, 0 to 1, until close. `peak` is the loudest sample
    * since the last report, 0 to 1: what a take's waveform shows, so the live one matches it (Jakub, 20 Dec).
    * Another mic may be open: this one takes its place, and Hear yourself goes on if it was on.
@@ -808,4 +810,6 @@ export interface Platform {
   relayUrl?: string;
   /** From a join link (/j/KXR-428). */
   joinCode?: string;
+  /** Takes the code out of the page's address: that party is over (DUB-129). */
+  forgetJoinCode?: () => void;
 }

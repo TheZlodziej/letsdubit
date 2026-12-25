@@ -8,7 +8,7 @@ import { UseDefault } from "../../components/UseDefault";
 import { WhereSwitch, type Where } from "../../components/WhereSwitch";
 export type { Where };
 import { checkName, checkRelay, checkWeb, nameMessage, partyMessage, relayMessage, webMessage } from "../profile/rules";
-import { formatCode } from "../join/code";
+import { useLobbyCode } from "../join/useLobbyCode";
 import { joinUrl, portError } from "../local-server/address";
 
 
@@ -181,7 +181,8 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
   const [where, setWhere] = useState<Where>(savedLocal ? "local" : "online");
   const [server, setServer] = useState(savedLocal ? (profile.relayUrl || online || "") : saved || profile.relayUrl || online || "");
   const [address, setAddress] = useState(savedLocal ? saved : "");
-  const [code, setCode] = useState("");
+  const lobby = useLobbyCode();
+  const { code, formatted } = lobby;
   const [name, setName] = useState(profile.name);
   const [tried, setTried] = useState<{ code: string; name: string; server: string } | null>(null);
   useEffect(() => {
@@ -190,7 +191,6 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
   }, [online, server]);
   const target = where === "online" ? server : joinUrl(address);
   const serverErr = target.trim() === "" ? null : checkRelay(target);
-  const formatted = formatCode(code);
   const nameErr = checkName(name);
   const view = player;
   const joining = view?.status === "connecting";
@@ -200,7 +200,8 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
   const nameMsg = failed === "name_taken" && tried?.name === name ? partyMessage.taken(name.trim())
     : failed === "name_invalid" && tried?.name === name ? partyMessage.nameLength
     : name && nameErr ? nameMessage[nameErr] : "";
-  const codeMsg = failed === "no_such_lobby" && tried?.code === code ? partyMessage.noCode
+  const codeMsg = where === "online" && lobby.problem ? lobby.problem
+    : failed === "no_such_lobby" && tried?.code === code ? partyMessage.noCode
     : failed === "lobby_full" && tried?.code === code ? partyMessage.full
     : "";
   const addressMsg = failed === "no_such_lobby" && where === "local" && tried?.server === target.trim() ? partyMessage.noParty
@@ -208,7 +209,8 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
     : "";
   const serverMsg = serverErr ? relayMessage[serverErr] : unreachable ? partyMessage.unreachable : "";
   const outdated = view?.status === "refused" && view.error === "outdated" ? partyMessage.outdated : "";
-  const error = lines(serverMsg, addressMsg, codeMsg, nameMsg, outdated);
+  const removed = failed === "removed" ? partyMessage.removed : "";
+  const error = lines(serverMsg, addressMsg, codeMsg, nameMsg, removed, outdated);
   useEffect(() => onError(error), [onError, error]);
 
   function submit(e: FormEvent) {
@@ -218,9 +220,9 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
     onJoin(where === "online" ? formatted! : "", name.trim(), target.trim());
   }
 
-  async function paste(set: (v: string) => void, asCode: boolean) {
+  async function paste(set: (v: string) => void) {
     const text = await readClipboard(clipboard);
-    if (text !== null) set(asCode ? formatCode(text) ?? text.trim() : text.trim());
+    if (text !== null) set(text.trim());
   }
 
   const serverField = (id: string, label: string, value: string, set: (v: string) => void, extra: ReactNode, placeholder: string) => (
@@ -242,16 +244,16 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
       {where === "online"
         ? serverField("join-relay", "Server", server, setServer, <>
             <UseDefault disabled={!online || server.trim() === online} onClick={() => setServer(online ?? "")} />
-            <FieldButton icon="paste" label="Paste server" onClick={() => paste(setServer, false)} />
+            <FieldButton icon="paste" label="Paste server" onClick={() => paste(setServer)} />
           </>, "wss://dub.example.net/relay")
         : serverField("join-address", "Server address", address, setAddress,
-            <FieldButton icon="paste" label="Paste address" onClick={() => paste(setAddress, false)} />, "https://192.168.0.12:6767")}
+            <FieldButton icon="paste" label="Paste address" onClick={() => paste(setAddress)} />, "https://192.168.0.12:6767")}
       {where === "online" && (
         <div>
           <label className="ilb" htmlFor="join-code">Lobby code</label>
           <Field id="join-code" mono placeholder="KXR-428" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
-            value={code} onChange={(e) => setCode(e.target.value)} onBlur={() => formatted && setCode(formatted)} aria-invalid={!!codeMsg || undefined}
-            onClear={() => setCode("")} actions={<FieldButton icon="paste" label="Paste code" onClick={() => paste(setCode, true)} />} />
+            value={code} onChange={(e) => lobby.type(e.target.value)} onBlur={lobby.leave} aria-invalid={!!codeMsg || undefined}
+            onClear={() => lobby.type("")} actions={<FieldButton icon="paste" label="Paste code" onClick={() => paste(lobby.paste)} />} />
         </div>
       )}
       <div>

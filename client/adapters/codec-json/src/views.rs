@@ -213,6 +213,7 @@ impl From<&PlayerView> for PlayerJson {
                     JoinError::NameInvalid => "name_invalid",
                     JoinError::NoSuchLobby => "no_such_lobby",
                     JoinError::LobbyFull => "lobby_full",
+                    JoinError::Removed => "removed",
                     JoinError::Outdated => "outdated",
                 }),
                 None,

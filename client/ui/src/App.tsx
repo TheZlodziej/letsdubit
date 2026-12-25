@@ -632,9 +632,17 @@ function BrowserApp({ platform }: { platform: Platform }) {
   useEffect(() => { if (view.status === "ended" && !resultComing) setScreen((s) => (s === "join" ? s : "lobby")); }, [view.status, resultComing]);
   // The host cancelled the game: back to the lobby (DUB-62).
   useEffect(() => { if (view.cancelled) setScreen((s) => (s === "join" ? s : "lobby")); }, [view.cancelled]);
-  const nav = useBackNav(screen, setScreen);
+  const live = isLive(view.status);
+  // Nothing leads back to the join form while in the party (DUB-129).
+  const nav = useBackNav(screen, (s) => setScreen(s === "join" && live ? "lobby" : s));
+  const inParty = live && screen !== "join";
+  useEffect(() => { if (inParty) nav.forget(); }, [inParty, nav.forget]);
   useForgetOnceGone(recording, screen === "record" || screen === "dub", nav.forget);
   const joining = screen === "join" || !inLobby(view);
+  // The code of the party that ended: Join another party doesn't offer it, nor the link's (DUB-129).
+  const [over, setOver] = useState<string | null>(null);
+  const offered = over === null ? view.code || (platform.joinCode ?? "") : view.code === over ? "" : view.code;
+  const again = () => { setOver(view.code); platform.forgetJoinCode?.(); setScreen("join"); };
   const progressNow = !joining && screen === "record" && recording;
   const recordNow = !joining && screen === "dub" && recording && port && platform.mic;
   // Record opens the microphone itself: only one of the two has it (DUB-123).
@@ -654,9 +662,9 @@ function BrowserApp({ platform }: { platform: Platform }) {
         ? <PartyRecord player={port} roles={view.roles} kept={view.kept} takes={takes} code={view.code} mic={platform.mic!} deviceId={mic.device} onMic={mic.choose}
             onDone={() => (nav.previous === "record" ? nav.back() : setScreen("record"))} onSettings={() => setScreen("lobby")} />
         : joining
-        ? <JoinScreen code={view.code || (platform.joinCode ?? "")} name={view.name || (names?.load() ?? "")} view={view} mic={mic} local={platform.localServer} page={platform.page} last={platform.joinServer?.load()}
+        ? <JoinScreen code={offered} name={view.name || (names?.load() ?? "")} view={view} mic={mic} local={platform.localServer} page={platform.page} last={platform.joinServer?.load()}
             onJoin={(code, name, server) => { names?.save(name); if (server && server !== platform.localServer) platform.joinServer?.save(server); void port?.join(code, name, server); }} />
-        : <PlayerLobby view={view} mic={mic} onAgain={() => setScreen("join")} onRecord={() => setScreen("dub")} onLeave={() => { void port?.leave(); setScreen("join"); }}
+        : <PlayerLobby view={view} mic={mic} onAgain={again} onRecord={() => setScreen("dub")} onLeave={() => { void port?.leave(); setScreen("join"); }}
             onRename={port?.rename ? (n) => { names?.save(n); void port.rename!(n); } : undefined} />}
     </Shell>
     </NotifyProvider>

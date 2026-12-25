@@ -49,7 +49,7 @@ describe("P1 Join in the browser", () => {
     b.mic.state = "blocked";
     render(<App platform={b.platform} />);
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Ola" } });
-    expect(await screen.findByText("Let's dub it! needs your microphone to record your lines.")).toBeTruthy();
+    expect(await screen.findByText("Let's dub it! needs your microphone to record your lines. Press the icon next to the address, allow it, then press Try again.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Join party" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
