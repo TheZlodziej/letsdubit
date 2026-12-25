@@ -199,10 +199,10 @@ fn the_cast_comes_from_the_host() {
 
 /// DUB-10: clips arrive announced, then in pieces, and are saved.
 #[derive(Clone, Default)]
-struct Saved(std::sync::Arc<std::sync::Mutex<Vec<(Id, u64, Vec<u8>)>>>);
+struct Saved(std::sync::Arc<std::sync::Mutex<Vec<(Id, u64, Vec<u8>, Vec<u8>)>>>);
 impl ClipStore for Saved {
-    fn save(&self, line: &LineInfo, _: &str, lead_ms: u64, bytes: &[u8]) -> std::io::Result<()> {
-        self.0.lock().unwrap().push((line.id, lead_ms, bytes.to_vec()));
+    fn save(&self, line: &LineInfo, _: &str, lead_ms: u64, voice: &[u8], bytes: &[u8]) -> std::io::Result<()> {
+        self.0.lock().unwrap().push((line.id, lead_ms, voice.to_vec(), bytes.to_vec()));
         Ok(())
     }
     fn remove(&self, line: &Id) -> std::io::Result<()> {
@@ -213,7 +213,7 @@ impl ClipStore for Saved {
 
 fn clip_frames(codec: &TableCodec, id: &str, file_id: u64, bytes: &[u8]) -> Vec<RelayFrame> {
     let line = LineInfo { id: named(id), character: named("c1"), start_ms: 2000, end_ms: 3000, text: "Hi".into() };
-    let mut v = vec![deliver(codec, 0, &GameMessage::Clip { line, character: "Vela".into(), lead_ms: 2000, file_id })];
+    let mut v = vec![deliver(codec, 0, &GameMessage::Clip { line, character: "Vela".into(), lead_ms: 2000, voice: vec![0, 180], file_id })];
     for c in split(file_id, bytes.to_vec()).into_iter().rev() {
         v.push(RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() });
     }
@@ -234,7 +234,7 @@ fn a_clip_is_saved_once_all_its_pieces_are_in_and_counted_per_character() {
             assert!(saved.0.lock().unwrap().is_empty());
         }
     }
-    assert_eq!(*saved.0.lock().unwrap(), vec![(named("1"), 2000, bytes)]);
+    assert_eq!(*saved.0.lock().unwrap(), vec![(named("1"), 2000, vec![0, 180], bytes)]);
     assert_eq!(s.view().clips, vec![("Vela".to_string(), 1)]);
 }
 
@@ -245,7 +245,7 @@ fn a_saved_clip_names_its_character() {
     #[derive(Clone, Default)]
     struct Characters(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
     impl ClipStore for Characters {
-        fn save(&self, _: &LineInfo, character: &str, _: u64, _: &[u8]) -> std::io::Result<()> {
+        fn save(&self, _: &LineInfo, character: &str, _: u64, _: &[u8], _: &[u8]) -> std::io::Result<()> {
             self.0.lock().unwrap().push(character.to_string());
             Ok(())
         }
@@ -612,7 +612,7 @@ fn a_line_moved_between_the_players_own_characters_counts_once() {
     let mut s = joined(&codec).with_clips(Box::new(Saved::default()));
     for (n, character) in ["Vela", "Bolt"].into_iter().enumerate() {
         let line = LineInfo { id: named("1"), character: named(character), start_ms: 2000, end_ms: 3000, text: "Hi".into() };
-        s.frame(deliver(&codec, 0, &GameMessage::Clip { line, character: character.into(), lead_ms: 0, file_id: n as u64 + 5 }));
+        s.frame(deliver(&codec, 0, &GameMessage::Clip { line, character: character.into(), lead_ms: 0, voice: vec![], file_id: n as u64 + 5 }));
         for c in split(n as u64 + 5, b"clip".to_vec()) { s.frame(RelayFrame::Deliver { from: 0, payload: Payload::Chunk(c).encode() }); }
     }
     assert_eq!(s.view().clips, vec![("Bolt".to_string(), 1)]);

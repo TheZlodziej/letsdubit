@@ -79,7 +79,9 @@ pub enum GameMessage {
     PlayerStatus { in_lobby: bool },
     /// Host to one player: the clip of a line follows as pieces with this
     /// file id; the line starts `lead_ms` into it (DUB-10).
-    Clip { line: LineInfo, character: String, lead_ms: u64, file_id: u64 },
+    /// `voice`: how loud the line's character is in the clip, `project::WAVEFORM_PER_SECOND` bytes a second from its
+    /// start; empty when the host's project has no separate voices (DUB-128).
+    Clip { line: LineInfo, character: String, lead_ms: u64, voice: Vec<u8>, file_id: u64 },
     /// Host to one player: the lines they play. Clips of any other line go: it was removed, or moved to someone else's
     /// character (DUB-122).
     YourLines { lines: Vec<Id> },

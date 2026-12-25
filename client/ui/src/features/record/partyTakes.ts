@@ -17,6 +17,9 @@ const PREVIOUS_MAX = 5;
 
 const forget = (t: Take) => { if (t.url) URL.revokeObjectURL?.(t.url); t.url = null; };
 
+/** The recording without its first `ms`: moved to before the video's start, that part isn't heard (DUB-128). */
+const without = (rec: Recording, ms: number): Recording => ({ rate: rec.rate, samples: rec.samples.slice(Math.round((ms * rec.rate) / 1000)) });
+
 /** How loud the original voice of a line is; null when it's silent or can't be read. */
 type LoudnessOf = (line: string) => Promise<number | null>;
 
@@ -75,7 +78,8 @@ export class PartyTakes implements TakesPort {
     const r = this.row(id);
     if (!r.take) return;
     r.sent = r.sending = false;
-    this.send(id, Math.max(0, r.take.startMs + r.take.offsetMs), r.take.recording, r.tries, r.take.normalize);
+    const at = r.take.startMs + r.take.offsetMs;
+    this.send(id, Math.max(0, at), at < 0 ? without(r.take.recording, -at) : r.take.recording, r.tries, r.take.normalize);
   }
 
   /** The lines this player has clips for, read each time Record opens. */

@@ -411,6 +411,7 @@ fn player_clips(state: State<AppState>) -> Vec<serde_json::Value> {
                 serde_json::json!({
                     "line": { "id": v["id"], "character": v["character"], "startMs": v["startMs"], "endMs": v["endMs"], "text": v["text"] },
                     "leadMs": v["leadMs"],
+                    "voice": v["voice"],
                     "url": video.to_string_lossy(),
                 })
             })
@@ -549,7 +550,7 @@ mod edited_lines_tests {
         s.assign(&vela, Part::Player("Ola".into()));
         let send = |s: &mut Host| {
             let w = s.wanted().remove(0);
-            s.send_clip(&w, 0, vec![1]);
+            s.send_clip(&w, 0, vec![], vec![1]);
             assert!(s.wanted().is_empty());
             w.line.start_ms
         };
@@ -631,8 +632,9 @@ fn clip_maker(jobs: std::sync::mpsc::Receiver<Vec<Wanted>>, host: Handle<Host>, 
                 made.failed(&w);
             }
             let lead = w.line.start_ms - from;
+            let voice = letsdubit_core::original::voice_wave(&store, &id, &w.line.id, &w.line.character, from, w.line.end_ms + CLIP_TAIL_MS);
             match bytes {
-                Ok(b) => host.act(move |s| s.send_clip(&w, lead, b)),
+                Ok(b) => host.act(move |s| s.send_clip(&w, lead, voice, b)),
                 Err(e) => {
                     eprintln!("can't make the clip of line {}: {e}", w.line.id);
                     let _ = std::fs::remove_file(&out);

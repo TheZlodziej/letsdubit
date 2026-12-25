@@ -1,6 +1,6 @@
 // P3 Record for the host dubbing alone (DUB-11): pick a line, count in, record, listen, keep or redo.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Character, Line, LineTake, MicDevice, MicPort, MicState, PreviousTake, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
+import type { Character, Line, LineTake, MicDevice, MicPort, MicState, OriginalVoice, PreviousTake, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { Slider } from "../../components/Slider";
 import { Status, type StatusName } from "../../components/Status";
@@ -29,7 +29,7 @@ interface RecordScreenProps {
   /** A mic picked here (Jakub, 17 Dec 23:54): the app remembers it. */
   onMic?: (deviceId: string | null) => void;
   /** A player in a party (DUB-12): each line plays from its own clip, which starts `leadMs` before the line. */
-  clips?: (line: string) => { url: string; leadMs: number; peaks?: () => Promise<Uint8Array> } | null;
+  clips?: (line: string) => { url: string; leadMs: number; peaks?: () => Promise<Uint8Array>; voice?: Uint8Array } | null;
   /** Finish: back to the Lobby. */
   onDone: () => void;
   /** In a party (DUB-37): no Finish early; Back goes to the lobby, keeping takes not kept yet. */
@@ -85,6 +85,10 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const [takeWave, setTakeWave] = useState<Uint8Array | null>(null);
   // A player's Original: the loudness of the line's clip, from where the clip starts (Jakub, 17 Dec 23:54).
   const [clipLoud, setClipLoud] = useState<{ line: string; at: number; w: Uint8Array } | null>(null);
+  // Each line's own voice, for an Original with only the character you record (DUB-128, Jakub, 25 Dec: "The original
+  // waveform should be only of the character so you know when to start"); everyone's with its button off.
+  const [voices, setVoices] = useState<OriginalVoice[]>([]);
+  const [onlyVoice, setOnlyVoice] = useState(true);
   const [stored, setAll] = useState<LineTake[]>([]);
   // Only the takes of the lines shown here: in a party the host's project has the players' lines too.
   const all = useMemo(() => stored.filter((t) => lines?.some((l) => l.id === t.line)), [stored, lines]);
@@ -158,6 +162,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     if (!clips) {
       projects.videoUrl(project.id).then((u) => live && setVideo(u), () => live && setNote("The playback copy is missing. Try again from Projects."));
       projects.waveform(project.id).then((w) => live && setLoud(w), () => {});
+      projects.originals?.(project.id).then((v) => live && setVoices(v), () => {});
     }
     return () => { live = false; };
   }, [project.id, projects, takes, clips]);
@@ -341,7 +346,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
       const a = takeEl.current;
       if (a && at != null && !takePlaying.current && t >= at - 1 && t < c.stopMs) {
         a.currentTime = Math.max(0, (t - at) / 1000);
-        void a.play();
+        // Moved again before it began to play: the next frame plays it from there.
+        a.play().catch(() => {});
         takePlaying.current = true;
       }
       // Before the first take too (Jakub, 22 Dec: "original voice mute slider does not work before first take").
@@ -430,14 +436,16 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     }
   }
 
+  /** The take is put where the playhead is again, on the next frame. */
+  const replace = () => { takeEl.current?.pause(); takePlaying.current = false; };
+
   // Pressing the tracks moves the playhead, during a preview too (DUB-29); the take catches up on the next frame.
   const jump = (e: React.PointerEvent<HTMLElement>) => {
     if (!c || phaseRef.current === "count" || phaseRef.current === "rec" || phaseRef.current === "saving") return;
     const r = e.currentTarget.getBoundingClientRect();
     if (r.width <= 0) return;
     const ms = Math.round(Math.max(c.fromMs, Math.min(c.stopMs, c.fromMs + ((e.clientX - r.left) / r.width) * span)));
-    takeEl.current?.pause();
-    takePlaying.current = false;
+    replace();
     seek(ms);
   };
 
@@ -463,6 +471,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     if (!picked || !hasTake) return;
     const to = Math.max(-2000, Math.min(2000, ms));
     offsets.current[picked] = to;
+    // Heard at once in a Preview: the take plays on from its new place (DUB-128).
+    if (phaseRef.current === "preview" && !tryRef.current) replace();
     setAll((a) => a.map((t) => (t.line === picked ? { ...t, offsetMs: to } : t)));
     takes.move(project.id, picked, to).then(setAll, (e) => setNote(String(e)));
   };
@@ -621,7 +631,14 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // The tracks show the cue: pre-roll, the line and the tail.
   const span = c ? Math.max(1, c.stopMs - c.fromMs) : 1;
   const at = (ms: number) => `${((ms - (c?.fromMs ?? 0)) / span) * 100}%`;
-  const original = clipLoud && clipLoud.line === picked ? () => fifty(clipLoud.w, clipLoud.at) : loud ? () => fifty(loud, 0) : null;
+  // The voice you replace, where the line has one of its own: from the clip in a party, else from the project.
+  const said = (v: OriginalVoice) => v.character === (character ?? "");
+  const voice = !line ? null
+    : clipNow ? (clipNow.voice?.length ? () => fifty(clipNow.voice!, line.startMs - clipNow.leadMs) : null)
+    : voices.some((v) => v.line === line.id && said(v)) ? () => voices.filter(said).flatMap((v) => [...fifty(v.wave, v.fromMs)]) : null;
+  const everyone = clipLoud && clipLoud.line === picked ? () => fifty(clipLoud.w, clipLoud.at) : loud ? () => fifty(loud, 0) : null;
+  const original = (onlyVoice && voice) || everyone;
+  const onlyLabel = `Show only ${who ? `${who.name}'s` : "this line's"} voice`;
   const takeFrom = mine?.startMs != null ? mine.startMs + offset : null;
   // A take's sound where it plays, up to where the line's cue stops.
   const soundOf = (t: { startMs: number; offsetMs: number }, w: Uint8Array) =>
@@ -654,7 +671,11 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
             <div className="rec-trk" data-track="subtitles"><span className="nm">Subtitles</span><div className="ar" onPointerDown={jump}>
               {line && c && <span className="rec-sub" style={{ left: at(line.startMs), width: `${((line.endMs - line.startMs) / span) * 100}%` }}>{line.text}</span>}
             </div></div>
-            <div className="rec-trk" data-track="original"><span className="nm">Original
+            <div className="rec-trk" data-track="original"><span className="nm">
+              <span className="rec-original" title={voice ? onlyLabel : "Everyone is shown: this line has no separate voice"}>Original
+                <button type="button" className="tp" aria-pressed={onlyVoice && !!voice} disabled={!voice} aria-label={onlyLabel}
+                  onClick={() => setOnlyVoice(!onlyVoice)}><Icon name="person" /></button>
+              </span>
               <Slider className="rec-level" aria-label="Original voice during your line" min={0} max={1} step={0.05} value={down}
                 title="Original voice during your line: left plays it, right mutes it"
                 aria-valuetext={down === 0 ? "As it is" : down === 1 ? "Muted" : `Turned down ${Math.round(down * 100)}%`}

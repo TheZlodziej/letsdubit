@@ -48,7 +48,7 @@ export function PartyRecord({ player, roles, kept, takes, code, mic, deviceId, o
       if (!loudness.has(id)) loudness.set(id, clipLoudness(c.url, c.leadMs, c.leadMs + c.line.endMs - c.line.startMs));
       return loudness.get(id)!;
     });
-    const byLine = new Map(clips.map((c) => [c.line.id, { url: c.url, leadMs: c.leadMs, peaks: () => clipPeaks(c.url) }]));
+    const byLine = new Map(clips.map((c) => [c.line.id, { url: c.url, leadMs: c.leadMs, peaks: () => clipPeaks(c.url), voice: Uint8Array.from(c.voice ?? []) }]));
     return { project, projects, clip: (id: string) => byLine.get(id) ?? null };
   }, [clips, code, takes, named]);
   if (!parts) return null;

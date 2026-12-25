@@ -410,7 +410,7 @@ fn clip_of(s: &HostSession<TableCodec>, line: &str) -> Wanted {
 
 fn send(s: &mut HostSession<TableCodec>, line: &str, lead_ms: u64, bytes: Vec<u8>) -> Vec<Effect> {
     let w = clip_of(s, line);
-    s.send_clip(&w, lead_ms, bytes)
+    s.send_clip(&w, lead_ms, vec![0, 180], bytes)
 }
 
 fn counts(s: &HostSession<TableCodec>) -> Vec<(u32, u32, u32)> {
@@ -438,8 +438,10 @@ fn a_clip_goes_to_that_player_only_announced_then_in_pieces() {
     let e = send(&mut s, "1", 2000, bytes.clone());
     let frames: Vec<&ClientFrame> = e.iter().map(|x| match x { Effect::Send(f) => f, _ => panic!("{x:?}") }).collect();
     assert_eq!(frames.len(), 1 + 2, "announcement and two pieces");
-    let Some((Route::Peer(1), GameMessage::Clip { line, character, lead_ms, file_id })) = sent_message(&codec, frames[0]) else { panic!() };
+    let Some((Route::Peer(1), GameMessage::Clip { line, character, lead_ms, voice, file_id })) = sent_message(&codec, frames[0]) else { panic!() };
     assert_eq!((line.id, line.text.as_str(), character.as_str(), lead_ms), (named("1"), "Hi", "Vela", 2000));
+    // DUB-128: the player's Record draws only their character's voice.
+    assert_eq!(voice, [0, 180]);
     let mut pieces = Vec::new();
     for f in &frames[1..] {
         let ClientFrame::Send { to: Route::Peer(1), payload } = f else { panic!() };
@@ -969,7 +971,7 @@ fn a_clip_made_before_the_line_changed_is_not_sent() {
     let mut edited = lines();
     edited[0].end_ms = 3500;
     s.set_lines(edited);
-    assert_eq!(s.send_clip(&old, 0, vec![1]), vec![]);
+    assert_eq!(s.send_clip(&old, 0, vec![], vec![1]), vec![]);
     s.clip_failed(&old);
     assert_eq!(wanted_lines(&s), vec![named("1"), named("2")]);
     assert!(clip_of(&s, "1").round > old.round, "so it's made again");
@@ -1215,7 +1217,7 @@ fn after_the_hosts_connection_drops_players_get_their_clips_again() {
     let second = s.wanted().remove(0);
     let before = second.round;
     // The app makes line 2's clip while the host is away: it can't go.
-    back_after(&mut s, vec![info(1, "Ola")], |s| assert!(s.send_clip(&second, 0, vec![1]).is_empty()));
+    back_after(&mut s, vec![info(1, "Ola")], |s| assert!(s.send_clip(&second, 0, vec![], vec![1]).is_empty()));
     assert_eq!(counts(&s)[0], (0, 0, 2));
     let w = s.wanted();
     assert_eq!(w.iter().map(|w| w.line.id).collect::<Vec<_>>(), vec![named("1"), named("2")]);
@@ -1364,7 +1366,7 @@ fn a_line_edited_while_the_host_was_away_goes_with_its_new_clip_only() {
     let mut s = party(&codec);
     s.assign(&named("c1"), Part::Player("Ola".into()));
     let old = s.wanted().remove(0);
-    s.send_clip(&old, 0, vec![1]);
+    s.send_clip(&old, 0, vec![], vec![1]);
     let mut edited = lines();
     edited[0].start_ms = 1500;
     edited.remove(1);
@@ -1378,8 +1380,8 @@ fn a_line_edited_while_the_host_was_away_goes_with_its_new_clip_only() {
     let w = s.wanted();
     assert_eq!(w.iter().map(|w| w.line.clone()).collect::<Vec<_>>(), vec![new]);
     // The clip of the old times, made just before the edit, comes too late.
-    assert!(s.send_clip(&old, 0, vec![1]).is_empty());
-    let e = s.send_clip(&w[0], 0, vec![1]);
+    assert!(s.send_clip(&old, 0, vec![], vec![1]).is_empty());
+    let e = s.send_clip(&w[0], 0, vec![], vec![1]);
     assert_eq!(chunks_to(&e, 1), 1);
     assert!(s.wanted().is_empty());
 }

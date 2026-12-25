@@ -679,13 +679,13 @@ impl<C: Codec> HostSession<C> {
         self.rounds.get(&w.player).copied().unwrap_or(0) == w.round && self.lines.contains(&w.line)
     }
 
-    pub fn send_clip(&mut self, w: &Wanted, lead_ms: u64, bytes: Vec<u8>) -> Vec<Effect> {
+    pub fn send_clip(&mut self, w: &Wanted, lead_ms: u64, voice: Vec<u8>, bytes: Vec<u8>) -> Vec<Effect> {
         let (player, l) = (w.player.as_str(), &w.line);
         let Some(peer) = (if self.status == Status::Open && self.still_wanted(w) { self.connected_peer(player) } else { None }) else { return vec![] };
         let Some(c) = self.cast.iter().find(|c| c.character.id == l.character && c.part == Part::Player(player.to_string())) else { return vec![] };
         let character = c.character.name.clone();
         let file_id = self.new_file();
-        let msg = GameMessage::Clip { line: l.clone(), character, lead_ms, file_id };
+        let msg = GameMessage::Clip { line: l.clone(), character, lead_ms, voice, file_id };
         self.clip_files.insert(file_id, l.id);
         self.sent.entry(player.to_string()).or_default().insert(l.id);
         self.queue(peer, file_id, &msg, Arc::new(bytes.into()))

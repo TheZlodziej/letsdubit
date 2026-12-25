@@ -92,7 +92,7 @@ pub struct ProjectOffer {
 
 /// A file on its way: a clip with its line, or the dubbed video with its subtitles.
 enum Incoming {
-    Clip { line: LineInfo, character: String, lead_ms: u64, pieces: Option<Assembler> },
+    Clip { line: LineInfo, character: String, lead_ms: u64, voice: Vec<u8>, pieces: Option<Assembler> },
     Result { name: String, srt: String, vtt: String, pieces: Option<Assembler> },
     Project { pieces: Option<Assembler> },
 }
@@ -374,12 +374,12 @@ impl<C: Codec + Clone> PlayerSession<C> {
             return;
         }
         match self.incoming.remove(&id).expect("just found") {
-            Incoming::Clip { line, character, lead_ms, pieces } => {
+            Incoming::Clip { line, character, lead_ms, voice, pieces } => {
                 let Ok(bytes) = pieces.expect("just made").finish() else { return };
                 // Players know characters by name, as roles name them: the clip is saved with its character's name, so
                 // Record can show each line's character and colour, and filter by character (Jakub, 20 Dec).
                 if let Some(store) = &self.clip_store
-                    && store.save(&line, &character, lead_ms, &bytes).is_ok()
+                    && store.save(&line, &character, lead_ms, &voice, &bytes).is_ok()
                 {
                     // It may have been another character's until now.
                     self.saved.retain(|_, s| { s.remove(&line.id); !s.is_empty() });
@@ -605,8 +605,8 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             self.sending = None;
                             return self.next_take();
                         }
-                        Some(GameMessage::Clip { line, character, lead_ms, file_id }) => {
-                            self.incoming.insert(file_id, Incoming::Clip { line, character, lead_ms, pieces: None });
+                        Some(GameMessage::Clip { line, character, lead_ms, voice, file_id }) => {
+                            self.incoming.insert(file_id, Incoming::Clip { line, character, lead_ms, voice, pieces: None });
                         }
                         Some(GameMessage::YourLines { lines }) => self.keep_lines(&lines),
                         Some(GameMessage::KeptLines { lines }) => self.kept = lines,

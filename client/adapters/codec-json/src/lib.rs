@@ -73,7 +73,15 @@ enum MessageJson {
     #[serde(rename_all = "camelCase")]
     PlayerStatus { in_lobby: bool },
     #[serde(rename_all = "camelCase")]
-    Clip { line: LineJson, character: String, lead_ms: u64, file_id: u64 },
+    Clip {
+        line: LineJson,
+        character: String,
+        lead_ms: u64,
+        /// Not from an older host, nor for a project without separate voices (DUB-128).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        voice: Vec<u8>,
+        file_id: u64,
+    },
     /// DUB-122.
     YourLines { lines: Vec<String> },
     /// DUB-123.
@@ -169,8 +177,8 @@ impl Codec for JsonCodec {
             },
             GameMessage::Played { roles } => MessageJson::Played { roles: roles.iter().map(Into::into).collect() },
             GameMessage::PlayerStatus { in_lobby } => MessageJson::PlayerStatus { in_lobby: *in_lobby },
-            GameMessage::Clip { line, character, lead_ms, file_id } => {
-                MessageJson::Clip { line: line.into(), character: character.clone(), lead_ms: *lead_ms, file_id: *file_id }
+            GameMessage::Clip { line, character, lead_ms, voice, file_id } => {
+                MessageJson::Clip { line: line.into(), character: character.clone(), lead_ms: *lead_ms, voice: voice.clone(), file_id: *file_id }
             }
             GameMessage::YourLines { lines } => MessageJson::YourLines { lines: lines.iter().map(Id::to_string).collect() },
             GameMessage::KeptLines { lines } => MessageJson::KeptLines { lines: lines.iter().map(Id::to_string).collect() },
@@ -202,7 +210,7 @@ impl Codec for JsonCodec {
             },
             MessageJson::Played { roles } => GameMessage::Played { roles: roles.into_iter().map(Into::into).collect() },
             MessageJson::PlayerStatus { in_lobby } => GameMessage::PlayerStatus { in_lobby },
-            MessageJson::Clip { line, character, lead_ms, file_id } => GameMessage::Clip { line: line.info()?, character, lead_ms, file_id },
+            MessageJson::Clip { line, character, lead_ms, voice, file_id } => GameMessage::Clip { line: line.info()?, character, lead_ms, voice, file_id },
             MessageJson::YourLines { lines } => GameMessage::YourLines { lines: lines.iter().map(|l| Id::parse(l)).collect::<Option<_>>()? },
             MessageJson::KeptLines { lines } => GameMessage::KeptLines { lines: lines.iter().map(|l| Id::parse(l)).collect::<Option<_>>()? },
             MessageJson::Take { line, start_ms, file_id, tries, normalize } => GameMessage::Take { line: Id::parse(&line)?, start_ms, file_id, tries, normalize },
@@ -279,12 +287,22 @@ mod tests {
     #[test]
     fn a_clip_announcement_round_trips() {
         let line = LineInfo { id: Id::parse(LINE).unwrap(), character: Id::parse(CHARACTER).unwrap(), start_ms: 2000, end_ms: 3000, text: "Hi".into() };
-        let m = GameMessage::Clip { line, character: "Vela".into(), lead_ms: 2000, file_id: 9 };
+        let m = GameMessage::Clip { line, character: "Vela".into(), lead_ms: 2000, voice: vec![], file_id: 9 };
         let bytes = JsonCodec.encode(&m);
         assert_eq!(
             String::from_utf8(bytes.clone()).unwrap(),
             r#"{"type":"clip","line":{"id":"3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a9f8b7c","character":"00010203-0405-4607-8809-0a0b0c0d0e0f","startMs":2000,"endMs":3000,"text":"Hi"},"character":"Vela","leadMs":2000,"fileId":9}"#
         );
+        assert_eq!(JsonCodec.decode(&bytes), Some(m));
+    }
+
+    /// DUB-128: with how loud the character is in it. Without it, as above, it's as an older host sends it.
+    #[test]
+    fn a_clip_announcement_has_the_characters_voice() {
+        let line = LineInfo { id: Id::parse(LINE).unwrap(), character: Id::parse(CHARACTER).unwrap(), start_ms: 2000, end_ms: 3000, text: "Hi".into() };
+        let m = GameMessage::Clip { line, character: "Vela".into(), lead_ms: 2000, voice: vec![0, 180, 255], file_id: 9 };
+        let bytes = JsonCodec.encode(&m);
+        assert!(String::from_utf8(bytes.clone()).unwrap().ends_with(r#""leadMs":2000,"voice":[0,180,255],"fileId":9}"#));
         assert_eq!(JsonCodec.decode(&bytes), Some(m));
     }
 

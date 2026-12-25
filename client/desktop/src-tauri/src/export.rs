@@ -454,7 +454,7 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: &Path) -> std::io::R
     };
     let split = split_ready(&j.models);
     if o.video {
-        let takes: Vec<(PathBuf, u64)> = j.plan.takes.iter().map(|t| (j.game.take_path(&t.line, t.number), t.at_ms)).collect();
+        let takes: Vec<(PathBuf, i64)> = j.plan.takes.iter().map(|t| (j.game.take_path(&t.line, t.number), t.at_ms)).collect();
         let out = dir.join(format!("{name} (dubbed).mp4"));
         if split {
             // The background whole, each line's original voice that stays, and the takes: nothing is turned down.
