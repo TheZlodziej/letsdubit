@@ -11,7 +11,8 @@ import { Status } from "../../components/Status";
 import { SavedTo, StatusBar, message } from "../../components/StatusBar";
 import { PROBLEM_MS, useNote } from "../../components/useNote";
 import type { Voicing } from "../../components/useVoicing";
-import { PROJECT_FILE_EXTENSION, type ClipboardPort, type PickerPort, type Project, type ProjectsPort, type SpeechPort } from "../../ports";
+import { PROJECT_FILE_EXTENSION, type ClipboardPort, type FindHints, type PickerPort, type Project, type ProjectsPort, type SpeechPort } from "../../ports";
+import { DETECT, FindOptions } from "../speech/FindOptions";
 import { stepName } from "../speech/steps";
 import { dateTime, fileName, length, size } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
@@ -108,7 +109,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   const [removing, setRemoving] = useState<Project | null>(null);
   const [renaming, setRenaming] = useState<Project | null>(null);
   // Finding the lines again replaces them: asked first (DUB-102).
-  const [replacing, setReplacing] = useState<{ p: Project; all: boolean } | null>(null);
+  const [replacing, setReplacing] = useState<{ p: Project; all: boolean; find: FindHints } | null>(null);
   const [menu, setMenu] = useState<{ p: Project; x: number; y: number } | null>(null);
   // As it is now, not as it was when the menu opened.
   const menuFor = menu && (rows?.find((r) => r.id === menu.p.id) ?? menu.p);
@@ -209,7 +210,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     stop: (p) => { setStopping((ids) => (ids.includes(p.id) ? ids : [...ids, p.id])); void run(() => projects!.stop(p.id)); },
     remove: setRemoving,
     exportFile,
-    regenerate: projects?.regenerateVoices && projects.regenerateLines ? (p, what) => (what === "voices" ? void makeVoices(p) : setReplacing({ p, all: what === "all" })) : undefined,
+    regenerate: projects?.regenerateVoices && projects.regenerateLines ? (p, what) => (what === "voices" ? void makeVoices(p) : setReplacing({ p, all: what === "all", find: p.find ?? DETECT })) : undefined,
   };
   const remove = (p: Project) => run(async () => {
     setRemoving(null);
@@ -291,8 +292,9 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
         </ConfirmDialog>
       )}
       {replacing && (
-        <ConfirmDialog kind="warn" title={["Regenerate the lines of ", replacing.p.name, "?"]} yes={replacing.all ? "Regenerate all" : "Regenerate lines"} no="Cancel"
-          onYes={() => { const { p, all } = replacing; setReplacing(null); void run(() => projects!.regenerateLines!(p.id, all)); }} onNo={() => setReplacing(null)}>
+        <ConfirmDialog kind="warn" wide title={["Regenerate the lines of ", replacing.p.name, "?"]} yes={replacing.all ? "Regenerate all" : "Regenerate lines"} no="Cancel"
+          onYes={() => { const { p, all, find } = replacing; setReplacing(null); void run(() => projects!.regenerateLines!(p.id, all, find)); }} onNo={() => setReplacing(null)}
+          extra={<div className="dialog-f"><FindOptions speech={speech} value={replacing.find} onChange={(find) => setReplacing({ ...replacing, find })} /></div>}>
           The characters and lines are found again from the video. The ones it has now, with your changes to them, are lost.
           {replacing.all ? " The voices are made after that." : " The voices then need regenerating too."}
         </ConfirmDialog>

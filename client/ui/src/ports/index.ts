@@ -84,7 +84,10 @@ export interface Role { name: string; colour: string; lines: number; playedBy: s
 
 /** A clip the host sent: its line, where the line starts in it, and where to play it from (DUB-10). The line's
  * `character` is the character's name, as roles name it. */
-export interface ClipFile { line: { id: string; character: string; startMs: number; endMs: number; text: string }; leadMs: number; url: string }
+export interface ClipFile { line: { id: string; character: string; startMs: number; endMs: number; text: string }; leadMs: number; url: string;
+  /** How loud the line's character is in it, 50 bytes a second; empty when the host has no separate voices, missing from
+   *  an older host (DUB-128). */
+  voice?: number[] | null }
 
 /** The host's lobby (desktop only). */
 export interface HostPort {
@@ -132,7 +135,7 @@ export interface ClipboardPort {
 }
 
 export type PlayerStatus = "idle" | "connecting" | "joined" | "reconnecting" | "unreachable" | "refused" | "ended";
-export type JoinError = "name_taken" | "name_invalid" | "no_such_lobby" | "lobby_full" | "outdated";
+export type JoinError = "name_taken" | "name_invalid" | "no_such_lobby" | "lobby_full" | "removed" | "outdated";
 export type EndReason = "lobby_closed" | "kicked";
 
 /** A player's side of a lobby. */
@@ -228,20 +231,28 @@ export interface MicDevice {
   label: string;
 }
 
+/** Browsers that allow a blocked microphone each in their own way (DUB-129). */
+export type Browser = "safari" | "firefox" | "other";
+
 export interface MicPort {
+  /** The browser the page is in, which blocks a microphone by itself; none in the desktop app (DUB-129). */
+  browser?: Browser;
   /** Opens a mic (null: the default one) and reports its level, 0 to 1, until close. `peak` is the loudest sample
-   * since the last report, 0 to 1: what a take's waveform shows, so the live one matches it (Jakub, 20 Dec).
+   * since the last report, 0 to 1: what a take's waveform shows, so the live one matches it (Jakub, 20 Dec). `silent`:
+   * it has given nothing for 3 s, not even a room's noise, as a headphone jack without a microphone does (DUB-132).
    * Another mic may be open: this one takes its place, and Hear yourself goes on if it was on.
    * A picked mic that isn't there gives the default one. One that goes away is opened again, or the default one, and so
    * is the first to be plugged in when there was none: `onBack` hears the state (DUB-123).
    * The mic is let go while the app isn't focused, and answers once it is (DUB-92): `onBack` hears its state each time
    * it comes back. */
-  open(deviceId: string | null, onLevel: (level: number, peak: number) => void, onBack?: (state: MicState) => void): Promise<MicState>;
+  open(deviceId: string | null, onLevel: (level: number, peak: number, silent?: boolean) => void, onBack?: (state: MicState) => void): Promise<MicState>;
   /** A take is on its way: keeps the mic on without focus, until the take ends, close, or hold(false) (DUB-92).
    * null: it is on already. Else answers once it is, or with why it isn't. */
   hold(on: boolean): Promise<MicState> | null;
   /** The mics there are; labels only once allowed. */
   devices(): Promise<MicDevice[]>;
+  /** Hears each time one is plugged in or out, until the answer is called (DUB-132). */
+  onDevices(changed: () => void): () => void;
   /** Turns the mic off, and Hear yourself with it. */
   close(): void;
   /** Test mic: records the open mic until stopRecording. */
@@ -314,6 +325,8 @@ export interface Project {
   needsVoices?: boolean;
   /** Stop was pressed, and the work on it hasn't ended yet. */
   stopping?: boolean;
+  /** How its lines were found last; missing when not known. */
+  find?: FindHints;
 }
 
 /** Parts of the whole video ([from, to] in ms of it), played one after another. */
@@ -422,7 +435,7 @@ export interface ProjectsPort {
   regenerateVoices?(id: string): Promise<void>;
   /** Finds the characters and lines again, in place of the ones it has, then makes the voices when `voices`. Resolves
    *  once it started; the row shows the progress (state "finding"). Stopped or failed, the project comes back as it was. */
-  regenerateLines?(id: string, voices: boolean): Promise<void>;
+  regenerateLines?(id: string, voices: boolean, hints: FindHints): Promise<void>;
   /** Progress and finished rows. */
   subscribe(listener: (p: Project) => void): () => void;
   folder(): Promise<string>;
@@ -556,8 +569,18 @@ export interface SpeechDownload {
   files: Record<string, number>;
 }
 
+/** A language the speech model knows. */
+export interface Language {
+  /** As FindHints takes it, like "en". */
+  code: string;
+  /** In English. */
+  name: string;
+}
+
 export interface SpeechPort {
   model(): Promise<SpeechModelState>;
+  /** Every language the model knows, in any order. */
+  languages(): Promise<Language[]>;
   /** Downloads the files that are missing. Rejects with "Stopped" after stop(). While one is running, joins it
    *  instead of starting another. */
   download(progress: (now: SpeechDownload) => void): Promise<void>;
@@ -805,4 +828,6 @@ export interface Platform {
   relayUrl?: string;
   /** From a join link (/j/KXR-428). */
   joinCode?: string;
+  /** Takes the code out of the page's address: that party is over (DUB-129). */
+  forgetJoinCode?: () => void;
 }

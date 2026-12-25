@@ -96,7 +96,7 @@ describe("5. End recording before everyone finishes", () => {
   });
 });
 
-describe("6 and 7. Record: Finish, and no Finish early in a party", () => {
+describe("6 and 7. Record: Finish, and no Finish early for a player in a party", () => {
   const PILOT: Project = { id: "p", name: "Pilot", lengthMs: 30_000, editedMs: Date.now(), state: "ready", percent: null };
   const SCRIPT: Script = {
     characters: [{ id: "v", name: "Vela", colour: "#8B5CF6" }],
@@ -128,7 +128,8 @@ describe("6 and 7. Record: Finish, and no Finish early in a party", () => {
     expect((await takes.list("p")).find((t) => t.line === "a")?.state).toBe("kept");
   });
 
-  it("a party's Record has no Finish early", async () => {
+  // The host has it since DUB-134 (finish-early.test.tsx).
+  it("a player's Record has no Finish early", async () => {
     await open((t) => t.seed("p", "a", "kept", 1_200), true);
     expect(screen.queryByRole("button", { name: /^Finish early/ })).toBeNull();
   });
@@ -175,16 +176,17 @@ describe("9 and 10. Export settings", () => {
     expect(css).toMatch(/\.part-files>pre\{flex:1;min-height:0;[^}]*overflow:auto/);
   });
 
-  it("one slider: 0 to 40 dB, then Muted at the far right; no Mute box; 0 dB has no minus", async () => {
+  // Turned around by Jakub, 25 Dec, as Record's (DUB-136).
+  it("one slider: 0 dB at the far right, down to -40, then Muted at the far left; no Mute box; 0 dB has no minus", async () => {
     const exporter = new FakeExport();
     render(<ExportScreen project="a" exporter={exporter} />);
     const slider = (await screen.findByLabelText("Original voices")) as HTMLInputElement;
     expect(screen.queryByRole("checkbox", { name: "Mute the original voices" })).toBeNull();
-    fireEvent.change(slider, { target: { value: "0" } });
-    expect(screen.getByText("0 dB")).toBeTruthy();
-    fireEvent.change(slider, { target: { value: "40" } });
-    expect(screen.getByText("−40 dB")).toBeTruthy();
     fireEvent.change(slider, { target: { value: slider.max } });
+    expect(screen.getByText("0 dB")).toBeTruthy();
+    fireEvent.change(slider, { target: { value: "1" } });
+    expect(screen.getByText("−40 dB")).toBeTruthy();
+    fireEvent.change(slider, { target: { value: "0" } });
     expect(screen.getByText("Muted")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await waitFor(() => expect(exporter.runs[0]?.options).toMatchObject({ muteOriginal: true }));

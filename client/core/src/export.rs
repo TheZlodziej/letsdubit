@@ -23,7 +23,8 @@ pub struct Placed {
     pub line: Id,
     /// Which of the line's takes it is (`Take::number`); 0 for the original voice.
     pub number: u32,
-    pub at_ms: u64,
+    /// Below 0 for a take moved to before the video's start: what comes before it isn't heard (DUB-128).
+    pub at_ms: i64,
     pub length_ms: u64,
     /// `voices/<dir>/<file>`.
     pub dir: String,
@@ -59,7 +60,7 @@ pub fn plan(script: &Script, takes: &Takes, who: &dyn Fn(&Id) -> Option<String>,
         .iter()
         .filter(|t| t.kept)
         .filter_map(|t| script.lines.iter().find(|l| l.id == t.line).map(|l| (t, l)))
-        .map(|(t, l)| (t, l, (t.start_ms as i64 + t.offset_ms).max(0) as u64))
+        .map(|(t, l)| (t, l, t.start_ms as i64 + t.offset_ms))
         .collect();
     kept.sort_by_key(|k| k.2);
     let mut counts: Vec<(String, usize)> = Vec::new();
@@ -102,7 +103,7 @@ pub fn plan(script: &Script, takes: &Takes, who: &dyn Fn(&Id) -> Option<String>,
         let dir = file_name(&format!("{name}, {ORIGINAL_VOICE}"));
         let n = originals.iter().filter(|o: &&Placed| o.dir == dir).count() + 1;
         let (at_ms, to) = span(l, speech);
-        originals.push(Placed { line: l.id, number: 0, at_ms, length_ms: to - at_ms, dir, file: format!("{n:03}.wav") });
+        originals.push(Placed { line: l.id, number: 0, at_ms: at_ms as i64, length_ms: to - at_ms, dir, file: format!("{n:03}.wav") });
     }
     Plan { takes: placed, ducks, silent, shared: joined(shared), originals, original_lines: stays.len() }
 }
@@ -218,6 +219,13 @@ mod tests {
         let p = plan(&script(), &t, &who, &vec![], &[]);
         assert_eq!(p.takes.iter().map(|x| (x.line, x.at_ms, x.length_ms)).collect::<Vec<_>>(), vec![(named("1"), 950, 1_300), (named("2"), 4_800, 1_800)]);
         assert_eq!(p.original_lines, 1);
+    }
+
+    /// DUB-128, Jakub, 25 Dec: "when i change start of my take it does't do anything".
+    #[test]
+    fn a_take_at_the_videos_start_moved_earlier_is_laid_down_earlier() {
+        let t = Takes { takes: vec![take("1", 100, 1_300, -400, true)], ..Default::default() };
+        assert_eq!(plan(&script(), &t, &who, &vec![], &[]).takes[0].at_ms, -300);
     }
 
     #[test]

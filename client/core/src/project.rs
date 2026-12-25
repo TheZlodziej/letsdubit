@@ -43,7 +43,7 @@ pub struct Project {
     pub origin: Option<String>,
     /// The characters left out of the dubbed video, by id (DUB-56).
     pub muted: Vec<Id>,
-    /// How to find its lines, as picked in New project: Try again does the same (DUB-124).
+    /// How to find its lines, as picked in New project or Regenerate: Try again does the same (DUB-124), Regenerate starts with it.
     pub find: Option<Hints>,
 }
 

@@ -1,6 +1,6 @@
 // P3 Record for the host dubbing alone (DUB-11): pick a line, count in, record, listen, keep or redo.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Character, Line, LineTake, MicDevice, MicPort, MicState, PreviousTake, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
+import type { Character, Line, LineTake, MicDevice, MicPort, MicState, OriginalVoice, PreviousTake, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { Slider } from "../../components/Slider";
 import { Status, type StatusName } from "../../components/Status";
@@ -14,6 +14,7 @@ import { WaveBars, asHeard, fifty } from "./WaveBars";
 import { TakesMenu } from "./TakesMenu";
 import { Select } from "../../components/Select";
 import { UseDefault } from "../../components/UseDefault";
+import { EndRecordingDialog } from "../session/EndRecordingDialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { isTyping } from "../../components/keys";
 import { useNotify } from "../notifications/NotifyContext";
@@ -29,19 +30,21 @@ interface RecordScreenProps {
   /** A mic picked here (Jakub, 17 Dec 23:54): the app remembers it. */
   onMic?: (deviceId: string | null) => void;
   /** A player in a party (DUB-12): each line plays from its own clip, which starts `leadMs` before the line. */
-  clips?: (line: string) => { url: string; leadMs: number; peaks?: () => Promise<Uint8Array> } | null;
+  clips?: (line: string) => { url: string; leadMs: number; peaks?: () => Promise<Uint8Array>; voice?: Uint8Array } | null;
   /** Finish: back to the Lobby. */
   onDone: () => void;
-  /** In a party (DUB-37): no Finish early; Back goes to the lobby, keeping takes not kept yet. */
+  /** In a party (DUB-37): Back goes to the lobby, keeping takes not kept yet. Only its host has Finish early. */
   party?: boolean;
+  /** Hosting that party (DUB-134): Finish early ends the recording for everyone. */
+  host?: { /** Lines the players have no take for yet. */ playersLeft: number; end: () => void };
   onSettings: () => void;
 }
 
 type Phase = "ready" | "count" | "rec" | "saving" | "preview";
 
-/** How far the original voice is turned down during your line, 0 (as it is) to 1 (silent): halfway at first
+/** How much of the original voice you hear during your line, 0 (none) to 1 (as it is): halfway at first
  *  (Jakub, 21 Dec 01:08: "It should be in the middle by default (so slightly turn down)"). */
-const TURN_DOWN = 0.5;
+const HEAR_ORIGINAL = 0.5;
 /** How long the original voice takes to go down or back up at the line's edges, in the video's ms. */
 const LEVEL_FADE_MS = 50;
 const STEP_MS = 100;
@@ -69,7 +72,7 @@ function TakeStatus({ state }: { state: TakeState }) {
 
 const offsetText = (ms: number) => `${ms < 0 ? "−" : ms > 0 ? "+" : ""}${Math.abs(ms / 1000).toFixed(2)} s`;
 
-export function RecordScreen({ project, projects, takes, mic, deviceId = null, onMic, clips, onDone, onSettings, party = false }: RecordScreenProps) {
+export function RecordScreen({ project, projects, takes, mic, deviceId = null, onMic, clips, onDone, onSettings, party = false, host }: RecordScreenProps) {
   // Changing the mic while dubbing (Jakub, 17 Dec 23:54).
   const [device, setDevice] = useState(deviceId);
   const [devices, setDevices] = useState<MicDevice[]>([]);
@@ -85,6 +88,10 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const [takeWave, setTakeWave] = useState<Uint8Array | null>(null);
   // A player's Original: the loudness of the line's clip, from where the clip starts (Jakub, 17 Dec 23:54).
   const [clipLoud, setClipLoud] = useState<{ line: string; at: number; w: Uint8Array } | null>(null);
+  // Each line's own voice, for an Original with only the character you record (DUB-128, Jakub, 25 Dec: "The original
+  // waveform should be only of the character so you know when to start"); everyone's with its button pressed (DUB-136).
+  const [voices, setVoices] = useState<OriginalVoice[]>([]);
+  const [showAll, setShowAll] = useState(false);
   const [stored, setAll] = useState<LineTake[]>([]);
   // Only the takes of the lines shown here: in a party the host's project has the players' lines too.
   const all = useMemo(() => stored.filter((t) => lines?.some((l) => l.id === t.line)), [stored, lines]);
@@ -120,14 +127,14 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   const heard = useRef<[number, number][]>([]);
   // The video time the last frame saw, to place each mic level (DUB-29).
   const lastT = useRef(0);
-  // How far the original voice is turned down during your line: a slider, left plays it, right mutes it (Jakub,
+  // How much of the original voice you hear during your line: a slider, right plays it, left mutes it (Jakub,
   // 21 Dec 01:08: "a slider of how much you actually wanna hear the original ... The mute was not a good idea").
-  const [down, setDown] = useState(TURN_DOWN);
+  const [hear, setHear] = useState(HEAR_ORIGINAL);
   /** Normalize loudness for the next take (DUB-64): on at first, as you last left it. */
   const [normalizeNext, setNormalizeNext] = useState(true);
-  const downRef = useRef(TURN_DOWN);
+  const hearRef = useRef(HEAR_ORIGINAL);
   const lastLevel = useRef({ level: 1, at: 0 });
-  downRef.current = down;
+  hearRef.current = hear;
   const rowsBox = useRef<HTMLDivElement>(null);
   // The offset as last asked for, so quick presses add up before the store answers.
   const offsets = useRef<Record<string, number>>({});
@@ -158,17 +165,21 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     if (!clips) {
       projects.videoUrl(project.id).then((u) => live && setVideo(u), () => live && setNote("The playback copy is missing. Try again from Projects."));
       projects.waveform(project.id).then((w) => live && setLoud(w), () => {});
+      projects.originals?.(project.id).then((v) => live && setVoices(v), () => {});
     }
     return () => { live = false; };
   }, [project.id, projects, takes, clips]);
 
   useEffect(() => {
     let live = true;
+    const list = async () => {
+      const all = await mic.devices();
+      if (live) setDevices(all);
+    };
     const heardMic = async (s: MicState) => {
       if (!live) return;
       setMicState(s);
-      const list = await mic.devices();
-      if (live) setDevices(list);
+      await list();
     };
     // The live waveform draws the mic's peaks, as the saved take's waveform does (Jakub, 20 Dec: "the preview waveform is
     // different from when you stop recording"); the meter keeps the level.
@@ -180,7 +191,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
         stopRef.current();
         if (s === "allowed") setNote("The microphone was disconnected.");
       }).then(heardMic);
-    return () => { live = false; mic.close(); };
+    const off = mic.onDevices(() => void list());
+    return () => { live = false; off(); mic.close(); };
   }, [mic, device]);
 
   // After a reload Record opens where it was (Jakub, 25 Dec: "you should resume on the take you left").
@@ -323,7 +335,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     const was = lastLevel.current;
     const step = Math.min(1, Math.abs(t - was.at) / LEVEL_FADE_MS);
     const under = (inLine: boolean) => {
-      const want = inLine ? 1 - downRef.current : 1;
+      const want = inLine ? hearRef.current : 1;
       const level = was.level + Math.max(-step, Math.min(step, want - was.level));
       lastLevel.current = { level, at: t };
       v.volume = level;
@@ -341,7 +353,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
       const a = takeEl.current;
       if (a && at != null && !takePlaying.current && t >= at - 1 && t < c.stopMs) {
         a.currentTime = Math.max(0, (t - at) / 1000);
-        void a.play();
+        // Moved again before it began to play: the next frame plays it from there.
+        a.play().catch(() => {});
         takePlaying.current = true;
       }
       // Before the first take too (Jakub, 22 Dec: "original voice mute slider does not work before first take").
@@ -430,14 +443,16 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     }
   }
 
+  /** The take is put where the playhead is again, on the next frame. */
+  const replace = () => { takeEl.current?.pause(); takePlaying.current = false; };
+
   // Pressing the tracks moves the playhead, during a preview too (DUB-29); the take catches up on the next frame.
   const jump = (e: React.PointerEvent<HTMLElement>) => {
     if (!c || phaseRef.current === "count" || phaseRef.current === "rec" || phaseRef.current === "saving") return;
     const r = e.currentTarget.getBoundingClientRect();
     if (r.width <= 0) return;
     const ms = Math.round(Math.max(c.fromMs, Math.min(c.stopMs, c.fromMs + ((e.clientX - r.left) / r.width) * span)));
-    takeEl.current?.pause();
-    takePlaying.current = false;
+    replace();
     seek(ms);
   };
 
@@ -463,6 +478,8 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     if (!picked || !hasTake) return;
     const to = Math.max(-2000, Math.min(2000, ms));
     offsets.current[picked] = to;
+    // Heard at once in a Preview: the take plays on from its new place (DUB-128).
+    if (phaseRef.current === "preview" && !tryRef.current) replace();
     setAll((a) => a.map((t) => (t.line === picked ? { ...t, offsetMs: to } : t)));
     takes.move(project.id, picked, to).then(setAll, (e) => setNote(String(e)));
   };
@@ -533,7 +550,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     if (k === "Escape" && (busy || phaseRef.current === "preview")) stop();
     else if (busy) return;
     // Asks first, so a stray press loses nothing (Jakub, 22 Dec: "add a shortcut to that (escape or something)").
-    else if (k === "Escape" && canFinishEarly && phaseRef.current === "ready") setAskEarly(true);
+    else if (k === "Escape" && escAsks && phaseRef.current === "ready") setAskEarly(true);
     else if (k === "ArrowDown" || k === "ArrowUp") {
       const ids = shown.map((l) => l.id);
       const i = ids.indexOf(picked ?? "");
@@ -543,7 +560,7 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
     else if (k === "r") record();
     else if (k === "l") void later();
     else if (k === " ") preview();
-    else if (k === "Enter") void (finishing ? canFinish && finishEarly() : keepAndGo());
+    else if (k === "Enter") void (finishing ? canFinish && finish(onDone) : keepAndGo());
     else if (k === ",") move(offsetOf(picked ?? "") - STEP_MS);
     else if (k === ".") move(offsetOf(picked ?? "") + STEP_MS);
     else return;
@@ -578,12 +595,17 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // This line needs nothing more: it has a take, or it's left for later.
   const canGoOn = done || mine?.state === "later";
   const canFinish = allTaken || canGoOn;
-  const canFinishEarly = untaken > 0 && !party;
-  async function finishEarly() {
+  // Finish early is always there, alone and for a party's host (Jakub, 25 Dec: "It should be always visible for host and
+  // should warn if there are still lines to record"). With nothing left it goes on without asking.
+  const hasEarly = !party || !!host;
+  const missing = untaken + (host?.playersLeft ?? 0);
+  const escAsks = hasEarly && all.length > 0 && missing > 0;
+  const finishEarly = () => finish(host?.end ?? onDone);
+  async function finish(then: () => void) {
     setAskEarly(false);
     try {
       for (const t of all.filter(waits)) await takes.keep(project.id, t.line);
-      onDone();
+      then();
     } catch (e) {
       setNote(String(e));
     }
@@ -621,7 +643,13 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
   // The tracks show the cue: pre-roll, the line and the tail.
   const span = c ? Math.max(1, c.stopMs - c.fromMs) : 1;
   const at = (ms: number) => `${((ms - (c?.fromMs ?? 0)) / span) * 100}%`;
-  const original = clipLoud && clipLoud.line === picked ? () => fifty(clipLoud.w, clipLoud.at) : loud ? () => fifty(loud, 0) : null;
+  // The voice you replace, where the line has one of its own: from the clip in a party, else from the project.
+  const said = (v: OriginalVoice) => v.character === (character ?? "");
+  const voice = !line ? null
+    : clipNow ? (clipNow.voice?.length ? () => fifty(clipNow.voice!, line.startMs - clipNow.leadMs) : null)
+    : voices.some((v) => v.line === line.id && said(v)) ? () => voices.filter(said).flatMap((v) => [...fifty(v.wave, v.fromMs)]) : null;
+  const everyone = clipLoud && clipLoud.line === picked ? () => fifty(clipLoud.w, clipLoud.at) : loud ? () => fifty(loud, 0) : null;
+  const original = (!showAll && voice) || everyone;
   const takeFrom = mine?.startMs != null ? mine.startMs + offset : null;
   // A take's sound where it plays, up to where the line's cue stops.
   const soundOf = (t: { startMs: number; offsetMs: number }, w: Uint8Array) =>
@@ -655,10 +683,17 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
               {line && c && <span className="rec-sub" style={{ left: at(line.startMs), width: `${((line.endMs - line.startMs) / span) * 100}%` }}>{line.text}</span>}
             </div></div>
             <div className="rec-trk" data-track="original"><span className="nm">Original
-              <Slider className="rec-level" aria-label="Original voice during your line" min={0} max={1} step={0.05} value={down}
-                title="Original voice during your line: left plays it, right mutes it"
-                aria-valuetext={down === 0 ? "As it is" : down === 1 ? "Muted" : `Turned down ${Math.round(down * 100)}%`}
-                onChange={(e) => setDown(Number(e.target.value))} />
+              <span className="rec-original">
+                {/* A disabled button has no hover of its own: the title is around it. */}
+                <span title={voice ? "Show everyone's sound" : "Everyone is shown: this line has no separate voice"}>
+                  <button type="button" className="tp" aria-pressed={showAll || !voice} disabled={!voice} aria-label="Show everyone's sound"
+                    onClick={() => setShowAll(!showAll)}><Icon name="users" /></button>
+                </span>
+                <Slider className="rec-level" aria-label="Original voice during your line" min={0} max={1} step={0.05} value={hear}
+                  title="Original voice during your line: how much of it you hear"
+                  aria-valuetext={hear === 0 ? "Muted" : hear === 1 ? "As it is" : `${Math.round(hear * 100)}%`}
+                  onChange={(e) => setHear(Number(e.target.value))} />
+              </span>
             </span><div className="ar" onPointerDown={jump}>
               {c && original && <WaveBars sounds={original} from={c.fromMs} span={span} faded={phase === "rec"} />}
             </div></div>
@@ -696,21 +731,29 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
           </div>
         </main>
         <Splitter label="Resize line list" axis="x" sign={-1} value={listW} min={220} max={560} onChange={setListW} />
-        <nav aria-label="Your lines" className="rec-lines" style={{ width: listW }}>
-          <div className="rec-lines-h">
-            <h2 className="h2">Your lines</h2><span className="lbl">{untaken} left</span>
-          </div>
-          {chars.length > 1 && (
-            <div className="rec-filter"><span className="lbl" aria-hidden="true">Character</span>
-              <Select label="Character" value={only} onChange={filter} options={[{ value: "", label: "All characters" },
-                ...chars.filter((x) => lines?.some((l) => l.character === x.id)).map((x) => ({ value: x.id, label: x.name, swatch: x.colour }))]} />
+        <div className="rec-lines" style={{ width: listW }}>
+          <nav aria-label="Your lines" className="rec-lines-nav">
+            <div className="rec-lines-h">
+              <h2 className="h2">Your lines</h2><span className="lbl">{untaken} left</span>
+            </div>
+            {chars.length > 1 && (
+              <div className="rec-filter"><span className="lbl" aria-hidden="true">Character</span>
+                <Select label="Character" value={only} onChange={filter} options={[{ value: "", label: "All characters" },
+                  ...chars.filter((x) => lines?.some((l) => l.character === x.id)).map((x) => ({ value: x.id, label: x.name, swatch: x.colour }))]} />
+              </div>
+            )}
+            {/* Only the lines scroll; the header and filter stay put (DUB-29). */}
+            <div className="rec-rows" ref={rowsBox}>
+            {rows}
+            </div>
+          </nav>
+          {hasEarly && (
+            <div className="rec-lines-f">
+              <button type="button" className="btn" title="Finish early" onClick={() => (missing > 0 ? setAskEarly(true) : void finishEarly())} disabled={!all.length || phase !== "ready"}>
+                <Icon name="finish" />Finish early{escAsks && <span className="kbd">Esc</span>}</button>
             </div>
           )}
-          {/* Only the lines scroll; the header and filter stay put (DUB-29). */}
-          <div className="rec-rows" ref={rowsBox}>
-          {rows}
-          </div>
-        </nav>
+        </div>
       </div>
       <StatusBar
         lead={<>
@@ -735,7 +778,6 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
         {busy || phase === "preview"
           ? <button type="button" className={busy ? "btn del" : "btn"} onClick={stop}><Icon name="stop" />Stop<span className="kbd">Esc</span></button>
           : <>
-              {canFinishEarly && <button type="button" className="btn" title="Finish early" onClick={() => setAskEarly(true)} disabled={phase !== "ready"}><Icon name="finish" /><span className="btn-t">Finish early</span><span className="kbd">Esc</span></button>}
               <button type="button" className="btn" title="Leave for later" aria-pressed={mine?.state === "later"} data-flagged={mine?.state === "later" || undefined} onClick={() => void later()} disabled={!line || phase !== "ready"}>
                 <Icon name="later" /><span className="btn-t">Leave for later</span><span className="kbd">L</span></button>
               <button type="button" className="btn" title={done ? "Retake" : "Record"} onClick={record} disabled={!canRecord || phase !== "ready"}>
@@ -743,13 +785,14 @@ export function RecordScreen({ project, projects, takes, mic, deviceId = null, o
               <button type="button" className="btn" title="Preview" onClick={preview} disabled={!line || src == null || phase !== "ready"}>
                 <Icon name="play" /><span className="btn-t">Preview</span><span className="kbd">Space</span></button>
               {finishing
-                ? <button type="button" className="btn pri" style={tint} onClick={() => void finishEarly()} disabled={!canFinish || phase !== "ready"}>
+                ? <button type="button" className="btn pri" style={tint} onClick={() => void finish(onDone)} disabled={!canFinish || phase !== "ready"}>
                     <Icon name="finish" />Finish<span className="kbd">Enter</span></button>
                 : <button type="button" className="btn pri" style={tint} onClick={() => void keepAndGo()} disabled={!canGoOn || phase !== "ready"}>
                     <Icon name="next-line" />Next line<span className="kbd">Enter</span></button>}
             </>}
       </StatusBar>
-      {askEarly && (
+      {askEarly && host && <EndRecordingDialog left={missing} by="Finishing early" onYes={() => void finishEarly()} onNo={() => setAskEarly(false)} />}
+      {askEarly && !host && (
         <ConfirmDialog kind="ask" title="Finish early?" yes="Finish" no="Keep recording" onYes={() => void finishEarly()} onNo={() => setAskEarly(false)}>
           {untaken === 1 ? "1 line has no take. It keeps the original voice." : `${untaken} lines have no take. They keep the original voice.`}
         </ConfirmDialog>

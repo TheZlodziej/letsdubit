@@ -27,7 +27,7 @@ Nothing makes voices again by itself any more. Only a new project still gets the
 ## Rules
 
 - Finding lines again is refused while the project is in an open lobby or a game: the takes belong to the old lines.
-- Finding lines again detects the language and the number of characters, as Try again does.
+- Finding lines again asks for the number of characters and the language, starting with what the project was made with (DUB-135).
 - Regenerating needs the speech models. Without them it says so.
 
 ## How it's made

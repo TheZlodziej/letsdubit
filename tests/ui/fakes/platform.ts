@@ -1,6 +1,6 @@
 // In-memory stand-ins for the UI's ports, so screens can be tested without Tauri.
 import { afterEach } from "vitest";
-import type {
+import type { Browser,
   ClipboardPort, FileDrag, Script, HostPort, PickerPort, Project, ProjectsPort, LobbyView, MicChoice, MicDevice, MicPort, MicState, NameStore, Platform, PlayerPort, PlayerView, Profile, ProfileDraft,
   ProfilePort, WindowPort, RelayState, RelayWatch, SpeechDownload, SpeechPort, FindHints, LinkPart, Part, LineTake, PreviousTake, Recording, TakesPort, TakeState, Hosting, HostingChoice, LocalServerPort, LogLine, ServerStatus, CastCharacter, CastPart, ClipFile, ExportInfo, ExportOptions, ExportPort, ResultFiles, Saved, DubbedVideo, VideosPort, OriginalVoice, SoundPort, VoicesStep } from "../../../client/ui/src/ports";
 
@@ -262,11 +262,11 @@ export class FakeProjects implements ProjectsPort {
     });
   }
   /** regenerateLines() calls, in order. */
-  foundAgain: { id: string; voices: boolean }[] = [];
+  foundAgain: { id: string; voices: boolean; hints: FindHints }[] = [];
   failFindAgain: string | null = null;
-  async regenerateLines(id: string, voices: boolean) {
+  async regenerateLines(id: string, voices: boolean, hints: FindHints) {
     if (this.failFindAgain) throw this.failFindAgain;
-    this.foundAgain.push({ id, voices });
+    this.foundAgain.push({ id, voices, hints });
     this.update(id, { state: "finding", step: "sound", percent: 0 });
   }
   async script(id: string) { return structuredClone(this.scripts[id] ?? { characters: [], lines: [] }); }
@@ -331,6 +331,9 @@ export class FakeSpeech implements SpeechPort {
   left: number | null = null;
   /** No models here. */
   none() { this.ready = false; }
+  /** Some of what Whisper knows, in its order. */
+  known = [["en", "English"], ["de", "German"], ["es", "Spanish"], ["pl", "Polish"], ["pt", "Portuguese"], ["ht", "Haitian Creole"], ["yue", "Cantonese"]].map(([code, name]) => ({ code, name }));
+  async languages() { return this.known; }
   downloads = 0;
   stopped = 0;
   private run: { done: () => void; fail: (e: unknown) => void; progress: Set<(p: SpeechDownload) => void>; now: SpeechDownload; promise: Promise<void> } | null = null;
@@ -454,14 +457,19 @@ export class FakePlayer implements PlayerPort {
 
 export class FakeMic implements MicPort {
   constructor(public state: MicState = "allowed", public list: MicDevice[] = [{ id: "usb", label: "USB headset microphone" }, { id: "built-in", label: "Built-in microphone" }]) {}
-  level: ((l: number, peak: number) => void) | null = null;
+  browser?: Browser;
+  level: ((l: number, peak: number, silent?: boolean) => void) | null = null;
   opened: (string | null)[] = [];
-  async open(deviceId: string | null, onLevel: (l: number, peak: number) => void) {
+  async open(deviceId: string | null, onLevel: (l: number, peak: number, silent?: boolean) => void) {
     this.opened.push(deviceId);
     this.level = onLevel;
     return this.state;
   }
   async devices() { return this.state === "allowed" ? this.list : []; }
+  changed = new Set<() => void>();
+  onDevices(changed: () => void) { this.changed.add(changed); return () => { this.changed.delete(changed); }; }
+  /** One is plugged in or out: these are the ones there now. */
+  plug(list: MicDevice[]) { this.list = list; for (const c of this.changed) c(); }
   close() { this.level = null; this.monitoring = false; this.held = false; }
   /** Kept on without focus (DUB-92). */
   held = false;
@@ -589,7 +597,7 @@ export class MemoryMicChoice implements MicChoice {
 
 /** A browser player opening the join link (or the start page when code is undefined). */
 export function browser(code?: string, lastName = "") {
-  const p = { player: Object.assign(new FakePlayer(), { inBrowser: true }), mic: new FakeMic(), clipboard: new FakeClipboard(), names: new MemoryNames(lastName), micChoice: new MemoryMicChoice(), relay: new FakeRelay() };
+  const p = { player: Object.assign(new FakePlayer(), { inBrowser: true }), mic: Object.assign(new FakeMic(), { browser: "other" as Browser }), clipboard: new FakeClipboard(), names: new MemoryNames(lastName), micChoice: new MemoryMicChoice(), relay: new FakeRelay() };
   const platform: Platform = { device: "browser", joinCode: code, relayUrl: "ws://party.test/relay", ...p };
   return { platform, ...p };
 }

@@ -1,7 +1,7 @@
 // Browser platform: web APIs only (also used by the desktop WebView for the mic).
 import { browserRelayWatch } from "./relay";
 import { browserTakeShelf } from "./takeShelf";
-import type { ClipboardPort, MicChoice, MicClip, MicPort, MicState, NameStore, Platform, PlayerPort, Recording, HostingChoice, JoinServerStore } from "../../ports";
+import type { Browser, ClipboardPort, MicChoice, MicClip, MicPort, MicState, NameStore, Platform, PlayerPort, Recording, HostingChoice, JoinServerStore } from "../../ports";
 import { wav } from "../../wav";
 
 export const browserClipboard: ClipboardPort = {
@@ -9,8 +9,18 @@ export const browserClipboard: ClipboardPort = {
   read: () => navigator.clipboard.readText(),
 };
 
+/** Which browser this is. The others on an iPhone, and Chrome everywhere, say Safari too. */
+export function browserOf(agent: string): Browser {
+  if (/Firefox\//.test(agent)) return "firefox";
+  return /Version\/.*Safari\//.test(agent) && !/Chrom|CriOS|FxiOS|Edg|Android/.test(agent) ? "safari" : "other";
+}
+
+/** The loudest sample of a microphone that isn't there or is muted; a real one hears the room (DUB-132). */
+const NOTHING = 0.001;
+const SILENT_AFTER_MS = 3000;
+
 /** getUserMedia for the mic, Web Audio for its level. */
-export function browserMic(): MicPort {
+export function browserMic(browser?: Browser): MicPort {
   let stream: MediaStream | null = null;
   let audio: AudioContext | null = null;
   let frame = 0;
@@ -26,7 +36,7 @@ export function browserMic(): MicPort {
   const wake = () => { void audio?.resume(); };
 
   // The mic asked for with open, until close: let go while the app isn't focused, on again when it is (DUB-92).
-  let wanted: { deviceId: string | null; onLevel: (level: number, peak: number) => void; onBack?: (s: MicState) => void } | null = null;
+  let wanted: { deviceId: string | null; onLevel: Parameters<MicPort["open"]>[1]; onBack?: (s: MicState) => void } | null = null;
   // Let go because the app isn't focused.
   let resting = false;
   // A take is on its way or a recording waits for the mic: it stays on without focus.
@@ -107,7 +117,7 @@ export function browserMic(): MicPort {
     wakeWaiters();
   }
 
-  async function turnOn(deviceId: string | null, onLevel: (level: number, peak: number) => void): Promise<MicState> {
+  async function turnOn(deviceId: string | null, onLevel: Parameters<MicPort["open"]>[1]): Promise<MicState> {
     const mine = round;
     const over = (s: MicState) => { if (mine === round) answer = s; return s; };
     answer = null;
@@ -148,13 +158,16 @@ export function browserMic(): MicPort {
     source.connect(analyser);
     if (monitoring) listen();
     const samples = new Float32Array(analyser.fftSize);
+    let heardAt = performance.now();
     const tick = () => {
       analyser.getFloatTimeDomainData(samples);
       let sum = 0;
       let peak = 0;
       for (const s of samples) { sum += s * s; peak = Math.max(peak, Math.abs(s)); }
+      // Suspended audio gives nothing whatever the microphone hears.
+      if (peak > NOTHING || audio?.state !== "running") heardAt = performance.now();
       // RMS of speech is about 0.05 to 0.2: scale so talking fills most of the meter.
-      onLevel(Math.min(1, Math.sqrt(sum / samples.length) * 5), Math.min(1, peak));
+      onLevel(Math.min(1, Math.sqrt(sum / samples.length) * 5), Math.min(1, peak), performance.now() - heardAt >= SILENT_AFTER_MS);
       frame = requestAnimationFrame(tick);
     };
     tick();
@@ -219,6 +232,7 @@ export function browserMic(): MicPort {
   }
 
   return {
+    browser,
     open(deviceId, onLevel, onBack) {
       release();
       if (!wanted) watch(true);
@@ -237,6 +251,10 @@ export function browserMic(): MicPort {
       const all = await navigator.mediaDevices.enumerateDevices();
       return all.filter((d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications")
         .map((d) => ({ id: d.deviceId, label: d.label }));
+    },
+    onDevices(changed) {
+      navigator.mediaDevices?.addEventListener?.("devicechange", changed);
+      return () => navigator.mediaDevices?.removeEventListener?.("devicechange", changed);
     },
     close() {
       if (wanted) watch(false);
@@ -326,11 +344,19 @@ export function browserHostingChoice(key = "letsdubit.hosting"): HostingChoice {
   };
 }
 
-/** The code in a join link: /j/KXR-428. */
+/** The code in a join link: /j/KXR-428. One that can't be read stays as it came, so the form can say so (DUB-129). */
 export function joinCodeFrom(path: string): string | undefined {
   const m = /^\/j\/([^/]+)\/?$/.exec(path);
-  const code = m ? decodeURIComponent(m[1]) : undefined;
-  return code === LOCAL ? undefined : code;
+  if (!m || m[1] === LOCAL) return undefined;
+  try { return decodeURIComponent(m[1]); } catch { return m[1]; }
+}
+
+/** A reload doesn't offer the code of a party that is over (DUB-129). The rest of the address stays. */
+export function forgetJoinCode() {
+  const url = new URL(location.href);
+  if (joinCodeFrom(url.pathname)) url.pathname = "/";
+  url.searchParams.delete("code");
+  history.replaceState(history.state, "", url);
 }
 
 /** /j/local: the party on the server that served this page (DUB-37). */
@@ -347,11 +373,12 @@ export function browserPlatform(player?: PlayerPort, relayUrl?: string): Platfor
     device: "browser",
     clipboard: browserClipboard,
     player,
-    mic: browserMic(),
+    mic: browserMic(browserOf(navigator.userAgent)),
     names: browserNames(),
     micChoice: browserMicChoice(),
     takeShelf: browserTakeShelf(),
     joinCode: joinCodeFrom(location.pathname) ?? codeFrom(location.search),
+    forgetJoinCode,
     localServer: pageServer(),
     page: location,
     joinServer: browserJoinServer(),

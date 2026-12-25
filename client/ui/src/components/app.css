@@ -85,6 +85,13 @@ textarea.fld{height:auto;padding:7px 12px}
 .sel-name[data-placeholder]{color:var(--muted)}
 .sel>svg{color:var(--muted)}
 .sel-list{max-height:320px;overflow-y:auto}
+/* A drop-down with buttons inside the field, and one with a search box, which stays on top while the list scrolls (DUB-135). */
+.fld-mask>.sel{flex:1;min-width:0;height:32px;padding:0;border:0;border-radius:4px;background:none;color:inherit;font:inherit}
+.fld-mask>.sel:focus-visible{outline:none}
+.fld-mask:has(>.sel:focus-visible){border-color:var(--accent);box-shadow:0 0 0 3px var(--tint)}
+.sel-list[data-search]{padding-top:0}
+.sel-search{position:sticky;top:0;z-index:1;padding:4px 0;background:var(--card)}
+.sel-none{padding:7px 12px;color:var(--muted)}
 .menu-swatch{display:inline-block;width:12px;height:12px;flex-shrink:0;border-radius:4px}
 .menu-swatch[data-none]{box-shadow:inset 0 0 0 1px var(--strong)}
 
@@ -315,6 +322,8 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .note-new{width:8px;height:8px;border-radius:50%;background:var(--link);flex-shrink:0}
 .note-text{color:var(--text2);overflow-wrap:anywhere}
 .pops{position:fixed;z-index:12;right:var(--edge);bottom:84px;display:flex;flex-direction:column;gap:8px;width:min(340px,calc(100vw - 32px))}
+/* Not over Finish early in Record (DUB-134). */
+body:has(.rec-lines-f) .pops{bottom:137px}
 .pop{display:flex;align-items:center;gap:12px;min-height:58px;padding:4px 12px 4px 4px;background:var(--card);border:1px solid var(--strong);border-radius:12px;box-shadow:var(--shadow)}
 .pop .note-icon{width:48px;height:48px;border-radius:7px 4px 4px 7px}
 .pop .note-text{font-size:12px;line-height:16px}
@@ -352,6 +361,9 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .new-part{display:flex;flex-wrap:wrap;gap:0 12px}
 .new-part>.err{flex-basis:100%}
 .new-lines{display:flex;flex-direction:column;gap:16px}
+.find-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+/* Empty is a choice here, so it looks like the language's. */
+.find-options>div>.fld-mask>input::placeholder{color:var(--text)}
 .new[data-picked]{grid-template-columns:264px minmax(0,1fr);grid-template-rows:auto auto auto 1fr;column-gap:24px}
 .new[data-picked]>*{grid-column:2}
 .new[data-picked]>.new-from{grid-area:1/1/auto/-1}
@@ -571,6 +583,9 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .rec-sub{position:absolute;top:8px;height:28px;padding:5px 12px;border:1px solid var(--accent);border-radius:4px;background:color-mix(in srgb,var(--accent) 30%,transparent);font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rec-none{position:absolute;left:12px;top:14px;font-size:12px;line-height:16px;color:var(--muted)}
 .rec-line-start{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);pointer-events:none}
+.rec-original{display:flex;align-items:center;gap:8px;margin-left:-4px}
+.rec-original>span{display:flex;flex-shrink:0}
+.rec-original .tp{width:20px;height:20px;border-radius:4px}
 .rec-level{height:16px}
 .rec-head{position:absolute;top:0;bottom:0;width:2px;background:var(--text);pointer-events:none}
 .rec-slip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:52px;flex-shrink:0;padding:7px 16px;border-top:1px solid var(--line);white-space:nowrap}
@@ -602,10 +617,14 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 /* A message keeps room to be read; the microphone gives way. */
 .rec .footer-status:has(.message){min-width:200px}
 .rec-lines{flex-shrink:0;min-height:0;display:flex;flex-direction:column;background:var(--card)}
+.rec-lines-nav{flex:1;min-height:0;display:flex;flex-direction:column}
 .rec-lines-h{display:flex;align-items:center;gap:8px;height:48px;padding:0 16px;flex-shrink:0}
 .rec-lines-h>h2{flex:1}
 .rec-filter{display:flex;align-items:center;gap:12px;padding:0 16px 12px;flex-shrink:0}
 .rec-rows{flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable;display:flex;flex-direction:column;gap:9px;padding:8px;border-top:1px solid var(--line)}
+/* Finish early stays under the list while the lines scroll (DUB-134). */
+.rec-lines-f{flex-shrink:0;padding:8px 16px;border-top:1px solid var(--line)}
+.rec-lines-f>.btn{width:100%}
 .rec-ln{position:relative;display:flex;flex-direction:column;gap:2px;width:100%;padding:8px 12px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--text);font:400 14px/20px var(--font-sans);text-align:left;cursor:pointer;flex-shrink:0}
 .rec-ln:hover{background:var(--raised)}
 /* A line between one and the next, in the middle of the gap. */
@@ -638,6 +657,7 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
   .rec-stage{flex:1 0 150px}
   .rec-under{min-height:0 !important}
   .rec-lines{flex:0 0 200px;width:auto !important;border-top:1px solid var(--line)}
+  .rec-lines:has(.rec-lines-f){flex-basis:260px}
   .rec-in{flex:1 1 calc(100% - 80px)}
   .rec-meter{flex:1}
   .rec-mic{flex:1 1 176px}
@@ -645,7 +665,7 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
   .rec .footer-status:not(:has(.message)){flex:none;margin-left:-6px}
   .rec .footer>.btn.pri{flex:1}
 }
-@media (max-width:480px){.rec .footer>.btn>.kbd{display:none}}
+@media (max-width:480px){.rec :is(.footer,.rec-lines-f)>.btn>.kbd{display:none}}
 /* The microphone: the device, its level, then the test. */
 .mic{display:flex;flex-direction:column;gap:10px}
 .mic-test{display:flex;flex-wrap:wrap;align-items:center;gap:8px}

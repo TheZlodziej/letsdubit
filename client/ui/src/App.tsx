@@ -16,7 +16,7 @@ import { LobbyScreen } from "./features/lobby/LobbyScreen";
 import { RecordScreen } from "./features/record/RecordScreen";
 import { PartyRecord } from "./features/record/PartyRecord";
 import { usePartyTakes } from "./features/record/usePartyTakes";
-import { SessionScreen, linesLeft } from "./features/session/SessionScreen";
+import { SessionScreen, linesLeft, playersLinesLeft } from "./features/session/SessionScreen";
 import { PlayerProgress } from "./features/session/PlayerProgress";
 import { ExportScreen } from "./features/export/ExportScreen";
 import { doing, useExport } from "./features/export/useExport";
@@ -362,6 +362,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   };
   // Recording ends for everyone, and Result has the game.
   const endRecording = async () => { setEnded(true); await platform.host?.endRecording?.(); };
+  const endFromRecording = platform.exporter ? () => { void endRecording(); go("result", true); } : undefined;
   const dubAlone = platform.takes && platform.mic ? (p: Project) => fresh(p.id, () => { setDubbing(p); setPlace("record"); }) : undefined;
   const startRecording = platform.host?.startRecording ? () => fresh(partyProject, () => { void platform.host!.startRecording!(); setEnded(false); setDubbing(null); setPlace("record"); }) : undefined;
   const recordOwn = async () => {
@@ -371,7 +372,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // Finish goes back to Progress; Back from there then goes where it did before.
   const toProgress = () => (nav.previous === "record" ? nav.back() : setPlace("record"));
   const ownRecord = platform.projects && platform.takes && platform.mic && dubbing
-    ? <RecordScreen key={dubbing.id} party={partyRecording} project={dubbing} projects={partyRecording && hostsOwn ? hostsOwn : platform.projects} takes={platform.takes} mic={platform.mic}
+    ? <RecordScreen key={dubbing.id} party={partyRecording} host={partyRecording && endFromRecording ? { playersLeft: playersLinesLeft(hosting!, partyScript), end: endFromRecording } : undefined}
+        project={dubbing} projects={partyRecording && hostsOwn ? hostsOwn : platform.projects} takes={platform.takes} mic={platform.mic}
         deviceId={mic.device} onMic={mic.choose} onDone={() => { if (partyRecording) toProgress(); else go(platform.exporter ? "result" : "lobby", true); }} onSettings={() => go("settings")} />
     : null;
 
@@ -404,8 +406,8 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       content = playerRecording
         ? <PlayerProgress view={player} onRecord={() => go("dub")} />
         : partyRecording
-        ? <SessionScreen view={hosting!} script={partyScript} hostName={profile.name} onRecord={() => void recordOwn()}
-            onEnd={platform.exporter ? () => { void endRecording(); go("result", true); } : undefined} />
+        ? <SessionScreen view={hosting!} script={partyScript} hostName={hosting!.name || profile.name} onRecord={() => void recordOwn()}
+            onEnd={endFromRecording} />
         : ownRecord;
       break;
     case "dub":
@@ -632,9 +634,17 @@ function BrowserApp({ platform }: { platform: Platform }) {
   useEffect(() => { if (view.status === "ended" && !resultComing) setScreen((s) => (s === "join" ? s : "lobby")); }, [view.status, resultComing]);
   // The host cancelled the game: back to the lobby (DUB-62).
   useEffect(() => { if (view.cancelled) setScreen((s) => (s === "join" ? s : "lobby")); }, [view.cancelled]);
-  const nav = useBackNav(screen, setScreen);
+  const live = isLive(view.status);
+  // Nothing leads back to the join form while in the party (DUB-129).
+  const nav = useBackNav(screen, (s) => setScreen(s === "join" && live ? "lobby" : s));
+  const inParty = live && screen !== "join";
+  useEffect(() => { if (inParty) nav.forget(); }, [inParty, nav.forget]);
   useForgetOnceGone(recording, screen === "record" || screen === "dub", nav.forget);
   const joining = screen === "join" || !inLobby(view);
+  // The code of the party that ended: Join another party doesn't offer it, nor the link's (DUB-129).
+  const [over, setOver] = useState<string | null>(null);
+  const offered = over === null ? view.code || (platform.joinCode ?? "") : view.code === over ? "" : view.code;
+  const again = () => { setOver(view.code); platform.forgetJoinCode?.(); setScreen("join"); };
   const progressNow = !joining && screen === "record" && recording;
   const recordNow = !joining && screen === "dub" && recording && port && platform.mic;
   // Record opens the microphone itself: only one of the two has it (DUB-123).
@@ -654,9 +664,9 @@ function BrowserApp({ platform }: { platform: Platform }) {
         ? <PartyRecord player={port} roles={view.roles} kept={view.kept} takes={takes} code={view.code} mic={platform.mic!} deviceId={mic.device} onMic={mic.choose}
             onDone={() => (nav.previous === "record" ? nav.back() : setScreen("record"))} onSettings={() => setScreen("lobby")} />
         : joining
-        ? <JoinScreen code={view.code || (platform.joinCode ?? "")} name={view.name || (names?.load() ?? "")} view={view} mic={mic} local={platform.localServer} page={platform.page} last={platform.joinServer?.load()}
+        ? <JoinScreen code={offered} name={view.name || (names?.load() ?? "")} view={view} mic={mic} local={platform.localServer} page={platform.page} last={platform.joinServer?.load()}
             onJoin={(code, name, server) => { names?.save(name); if (server && server !== platform.localServer) platform.joinServer?.save(server); void port?.join(code, name, server); }} />
-        : <PlayerLobby view={view} mic={mic} onAgain={() => setScreen("join")} onRecord={() => setScreen("dub")} onLeave={() => { void port?.leave(); setScreen("join"); }}
+        : <PlayerLobby view={view} mic={mic} onAgain={again} onRecord={() => setScreen("dub")} onLeave={() => { void port?.leave(); setScreen("join"); }}
             onRename={port?.rename ? (n) => { names?.save(n); void port.rename!(n); } : undefined} />}
     </Shell>
     </NotifyProvider>

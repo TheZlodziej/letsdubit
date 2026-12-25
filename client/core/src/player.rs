@@ -17,6 +17,8 @@ pub enum JoinError {
     NameInvalid,
     NoSuchLobby,
     LobbyFull,
+    /// The host removed this player while they were away (DUB-129). The relay says it once: the next join works.
+    Removed,
     /// The relay speaks another protocol version.
     Outdated,
 }
@@ -92,7 +94,7 @@ pub struct ProjectOffer {
 
 /// A file on its way: a clip with its line, or the dubbed video with its subtitles.
 enum Incoming {
-    Clip { line: LineInfo, character: String, lead_ms: u64, pieces: Option<Assembler> },
+    Clip { line: LineInfo, character: String, lead_ms: u64, voice: Vec<u8>, pieces: Option<Assembler> },
     Result { name: String, srt: String, vtt: String, pieces: Option<Assembler> },
     Project { pieces: Option<Assembler> },
 }
@@ -328,7 +330,9 @@ impl<C: Codec + Clone> PlayerSession<C> {
     /// Clips of characters this player no longer plays go, also ones on their way (Jakub, 18 Dec 12:52: "changed
     /// player's assignment but the old lines stayed"). The host sends them again if the character comes back.
     fn drop_lost_clips(&mut self) {
-        let mine: BTreeSet<String> = self.roles.iter().filter(|r| r.played_by.as_deref() == Some(self.name.as_str())).map(|r| r.name.clone()).collect();
+        // By the name the host has for them: it may not have heard a new one yet (DUB-131).
+        let me = self.people.iter().find(|p| Some(p.peer) == self.me).map_or(&self.name, |p| &p.name);
+        let mine: BTreeSet<String> = self.roles.iter().filter(|r| r.played_by.as_ref() == Some(me)).map(|r| r.name.clone()).collect();
         self.incoming.retain(|_, i| !matches!(i, Incoming::Clip { character, .. } if !mine.contains(character)));
         let lost: Vec<Id> = self.saved.iter().filter(|(c, _)| !mine.contains(*c)).flat_map(|(_, l)| l.iter().cloned()).collect();
         self.saved.retain(|c, _| mine.contains(c));
@@ -374,12 +378,12 @@ impl<C: Codec + Clone> PlayerSession<C> {
             return;
         }
         match self.incoming.remove(&id).expect("just found") {
-            Incoming::Clip { line, character, lead_ms, pieces } => {
+            Incoming::Clip { line, character, lead_ms, voice, pieces } => {
                 let Ok(bytes) = pieces.expect("just made").finish() else { return };
                 // Players know characters by name, as roles name them: the clip is saved with its character's name, so
                 // Record can show each line's character and colour, and filter by character (Jakub, 20 Dec).
                 if let Some(store) = &self.clip_store
-                    && store.save(&line, &character, lead_ms, &bytes).is_ok()
+                    && store.save(&line, &character, lead_ms, &voice, &bytes).is_ok()
                 {
                     // It may have been another character's until now.
                     self.saved.retain(|_, s| { s.remove(&line.id); !s.is_empty() });
@@ -508,6 +512,10 @@ impl<C: Codec + Clone> PlayerSession<C> {
             ErrorCode::VersionMismatch => JoinError::Outdated,
             _ => JoinError::NoSuchLobby,
         };
+        self.refuse(why)
+    }
+
+    fn refuse(&mut self, why: JoinError) -> Vec<Effect> {
         self.status = PlayerStatus::Refused(why);
         vec![Effect::Disconnect]
     }
@@ -533,6 +541,7 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                 self.status_after_join()
             }
             (PlayerStatus::Connecting, RelayFrame::Error(code)) => self.refused(code),
+            (PlayerStatus::Connecting, RelayFrame::Kicked) => self.refuse(JoinError::Removed),
             // The relay still holds our old connection: wait for it to notice, then try again.
             (PlayerStatus::Reconnecting, RelayFrame::Error(ErrorCode::NameTaken)) => {
                 let mut fx = vec![Effect::Disconnect];
@@ -605,8 +614,8 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
                             self.sending = None;
                             return self.next_take();
                         }
-                        Some(GameMessage::Clip { line, character, lead_ms, file_id }) => {
-                            self.incoming.insert(file_id, Incoming::Clip { line, character, lead_ms, pieces: None });
+                        Some(GameMessage::Clip { line, character, lead_ms, voice, file_id }) => {
+                            self.incoming.insert(file_id, Incoming::Clip { line, character, lead_ms, voice, pieces: None });
                         }
                         Some(GameMessage::YourLines { lines }) => self.keep_lines(&lines),
                         Some(GameMessage::KeptLines { lines }) => self.kept = lines,

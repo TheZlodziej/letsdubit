@@ -299,7 +299,7 @@ describe("Next line (DUB-11 AC8)", () => {
     fireEvent.click(button(/^Record/));
     tick(7); tick(10); tick(13);
     await waitFor(() => expect(s.takes.saved).toHaveLength(1));
-    fireEvent.click(button(/^Finish/));
+    fireEvent.click(button(/^Finish\s*Enter$/));
     await waitFor(() => expect(s.done).toHaveBeenCalled());
     expect(s.takes.calls).toContain("keep b");
   });
@@ -412,7 +412,7 @@ describe("Layout (Jakub, 16 Dec afternoon)", () => {
     await ready();
     const stage = video().closest("main")!;
     // Later in the same row means to the right of the video.
-    expect(stage.parentElement).toBe(list().parentElement);
+    expect(stage.parentElement).toBe(list().closest(".rec-lines")!.parentElement);
     expect(stage.compareDocumentPosition(list()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

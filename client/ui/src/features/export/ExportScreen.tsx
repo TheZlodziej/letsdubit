@@ -143,7 +143,8 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
               <h2 className="h2">Mix</h2>
               <div className="part-row">
                 <label htmlFor="duck">Original voices</label>
-                <Slider id="duck" max={MAX_DUCK + 1} value={duck} disabled={busy} onChange={(e) => setDuck(Number(e.target.value))} />
+                {/* Left is the least of them, as in Record (DUB-136). */}
+                <Slider id="duck" max={MAX_DUCK + 1} value={MAX_DUCK + 1 - duck} disabled={busy} onChange={(e) => setDuck(MAX_DUCK + 1 - Number(e.target.value))} />
                 <span className="count duck">{mute ? "Muted" : duck === 0 ? "0 dB" : `−${duck} dB`}</span>
               </div>
               <p className="lbl">Download the models in Settings to keep voices that talk over each other apart.</p>
@@ -190,7 +191,7 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
           This game isn't exported yet.{endsGame && " Its takes are lost."}
         </ConfirmDialog>
       )}
-      {ending && recording && <EndRecordingDialog left={recording.left} exporting onNo={() => setEnding(false)} onYes={() => void endAndGo()} />}
+      {ending && recording && <EndRecordingDialog left={recording.left} by="Exporting" onNo={() => setEnding(false)} onYes={() => void endAndGo()} />}
       {asking && last && (
         <ConfirmDialog kind="ask" title="Export again?" yes="Export again" no="Cancel" onNo={() => setAsking(false)}
           onYes={() => { setAsking(false); go(last); }}>

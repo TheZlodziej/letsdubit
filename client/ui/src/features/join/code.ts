@@ -8,3 +8,12 @@ export function formatCode(typed: string): string | null {
   const c = typed.replace(/[\s-]/g, "").toUpperCase();
   return CODE.test(c) ? `${c.slice(0, 3)}-${c.slice(3)}` : null;
 }
+
+/** The code in pasted text: a join link (.../j/KXR-428), or a message with the code in it. Null without one. */
+export function codeIn(text: string): string | null {
+  const found = /\/j\/([a-z]{3}-?\d{3})(?![a-z0-9])/i.exec(text) ?? /(?<![a-z0-9])([a-z]{3}-\d{3})(?![a-z0-9])/i.exec(text);
+  return formatCode(text) ?? (found && formatCode(found[1]));
+}
+
+/** A local party's link: it has no code (DUB-37). */
+export const isLocalLink = (text: string) => /\/j\/local\/?$/.test(text.trim());

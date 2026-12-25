@@ -38,6 +38,10 @@ export function linesLeft(view: LobbyView, script: Script | null): number {
   return of - kept;
 }
 
+/** The players' part of it: in Record the host's own lines are counted from their takes, also ones not kept yet (DUB-134). */
+export const playersLinesLeft = (view: LobbyView, script: Script | null): number =>
+  linesLeft({ ...view, cast: view.cast?.filter((c) => c.part.kind !== "host") }, script);
+
 export function SessionScreen({ view, script, hostName, onRecord, onEnd }: Props) {
   const rows = progressRows(view, script, hostName);
   // Ending before every line is kept asks first (Jakub, 18 Dec 03:56).
