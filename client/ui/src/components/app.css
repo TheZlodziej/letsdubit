@@ -277,6 +277,13 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .dialog-p b{font-weight:500;color:var(--text)}
 .dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:24px}
 .dialog-f{margin-top:16px}
+/* What's new in an update scrolls by itself, so the buttons stay in view (DUB-146). */
+.news{margin-top:16px;padding:12px;max-height:min(240px,calc(100vh - 360px));overflow-y:auto;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:8px;color:var(--text2)}
+.news>*{margin:0;white-space:pre-line}
+.news>*+*{margin-top:8px}
+.news>.news-item{display:list-item;margin-left:16px;list-style:disc}
+.news>.news-item+.news-item{margin-top:4px}
+.news b{font-weight:500;color:var(--text)}
 .dialog .bar-row{margin-top:16px}
 .dialog progress{height:8px;border-radius:4px}
 /* While something is made, over the screen it's in (or the whole app). */
@@ -513,9 +520,16 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .tl-bar{display:flex;align-items:center;gap:16px;height:40px;flex-shrink:0;padding:0 16px;white-space:nowrap}
 .tl-scroll{flex:1;min-height:0;overflow:auto;-webkit-user-select:none;user-select:none}
 .tl-ruler{position:sticky;top:0;z-index:3;display:flex;height:24px;background:var(--card);font-size:12px;line-height:16px;color:var(--muted)}
-.tl-label{position:sticky;left:0;z-index:2;flex-shrink:0;width:180px;align-self:stretch;display:flex;align-items:center;gap:4px;padding:0 6px 0 16px;background:var(--card);border-right:1px solid var(--line);white-space:nowrap;overflow:hidden}
+.tl-label{position:sticky;left:0;z-index:2;flex-shrink:0;width:var(--names);align-self:stretch;display:flex;align-items:center;gap:4px;padding:0 6px 0 16px;background:var(--card);border-right:1px solid var(--line);white-space:nowrap;overflow:hidden}
 .tl-label>.menu-swatch{width:10px;height:10px;margin-right:4px}
 .tl-ruler>.tl-label{border-color:transparent}
+/* The names' right edge, dragged to resize them. It stays put while the tracks scroll, and is grabbed from the
+   names' side only, so a line at 0:00 keeps its own edge (DUB-147). */
+.tl-edge{position:absolute;z-index:4;inset:0;display:flex;pointer-events:none}
+.tl-edge>span{position:sticky;left:0;flex-shrink:0;width:var(--names)}
+.tl-edge>.splitter{position:sticky;left:calc(var(--names) - 1px);margin-left:-1px;background:var(--strong);pointer-events:auto}
+.tl-edge>.splitter::after{inset:0 0 0 -6px}
+.tl-edge>.splitter:is(:hover,:focus-visible,.drag)::after{background-position:right}
 .tl-tick{position:absolute;top:0;height:100%;padding:4px 0 0 4px;border-left:1px solid var(--line);white-space:nowrap}
 .tl-lane{display:flex;align-items:center;height:34px;border-top:1px solid var(--line)}
 .tl-block{position:absolute;top:0;height:26px;padding:0;border:1px solid var(--c);border-radius:4px;background:color-mix(in srgb,var(--c) 18%,var(--card));color:var(--text);font:500 12px/16px var(--font-sans);text-align:left;white-space:nowrap;overflow:hidden;cursor:grab;touch-action:none}

@@ -5,7 +5,7 @@ use crate::original;
 use crate::ports::{Clock, Downloader, Media, ProjectStore, Random, Speakers, SpeechToText};
 use crate::project::{Project, ProjectState};
 use crate::script::Script;
-use std::io;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 /// One file of the speech model, kept at `path` inside the models folder.
@@ -18,6 +18,10 @@ pub struct ModelFile {
     /// Where others publish it, for the Publish models workflow to copy it from ("" when nobody does).
     pub source: &'static str,
     pub bytes: u64,
+    /// The size of `path` itself: an archive's own is smaller than `bytes`.
+    pub size: u64,
+    /// Of `path`, to tell a damaged one (DUB-145).
+    pub sha256: &'static str,
     /// Set when `url` is an archive that holds `path`.
     pub archive: bool,
 }
@@ -29,6 +33,8 @@ pub const MODEL: [ModelFile; 3] = [
         url: "https://github.com/TheZlodziej/letsdubit/releases/download/models/ggml-large-v3-turbo-q5_0.bin",
         source: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
         bytes: 574_041_195,
+        size: 574_041_195,
+        sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
         archive: false,
     },
     ModelFile {
@@ -36,6 +42,8 @@ pub const MODEL: [ModelFile; 3] = [
         url: "https://github.com/TheZlodziej/letsdubit/releases/download/models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2",
         source: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2",
         bytes: 6_958_444,
+        size: 5_992_913,
+        sha256: "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079",
         archive: true,
     },
     ModelFile {
@@ -43,6 +51,8 @@ pub const MODEL: [ModelFile; 3] = [
         url: "https://github.com/TheZlodziej/letsdubit/releases/download/models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
         source: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
         bytes: 29_596_979,
+        size: 29_596_979,
+        sha256: "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5",
         archive: false,
     },
 ];
@@ -55,6 +65,8 @@ pub const SPLIT: [ModelFile; 2] = [
         url: "https://github.com/TheZlodziej/letsdubit/releases/download/models/UVR-MDX-NET-Voc_FT.onnx",
         source: "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR-MDX-NET-Voc_FT.onnx",
         bytes: 66_762_795,
+        size: 66_762_795,
+        sha256: "e411182ce2c53541fefdcc99a8f46f2fe03978eb22038b9497c1d9d95a00fad4",
         archive: false,
     },
     ModelFile {
@@ -62,6 +74,8 @@ pub const SPLIT: [ModelFile; 2] = [
         url: "https://github.com/TheZlodziej/letsdubit/releases/download/models/mossformer2_ss_16k.onnx",
         source: "",
         bytes: 232_495_744,
+        size: 232_495_744,
+        sha256: "896c3b38829793c7986b6a8eccfc224de6f4839318233dd919c1e13a6a4d6ac5",
         archive: false,
     },
 ];
@@ -86,13 +100,58 @@ pub fn ready(dir: &Path) -> bool {
 
 /// Export can split the original voices (DUB-56): both split files and the voice print file are here.
 pub fn split_ready(dir: &Path) -> bool {
-    SPLIT.iter().chain(&[MODEL[2]]).all(|f| dir.join(f.path).is_file())
+    SPLIT.iter().chain(&[MODEL[2]]).all(|f| is_here(dir, f))
+}
+
+/// One cut short by a crash isn't.
+fn is_here(dir: &Path, f: &ModelFile) -> bool {
+    std::fs::metadata(dir.join(f.path)).is_ok_and(|m| m.is_file() && m.len() == f.size)
+}
+
+/// The files found whole since the app started, as they were then.
+static WHOLE: std::sync::Mutex<Vec<(PathBuf, std::time::SystemTime)>> = std::sync::Mutex::new(Vec::new());
+
+/// Reads every model file through before it's used: a damaged one closes the app (DUB-145). It's deleted, so it's
+/// `missing` and can be downloaded again. Takes a few seconds the first time (run it off the UI). False when one was damaged.
+pub fn check_models(dir: &Path) -> bool {
+    std::thread::scope(|s| {
+        let all: Vec<_> = files().map(|f| s.spawn(move || check_file(&dir.join(f.path), f.sha256))).collect();
+        // Every one is waited for.
+        all.into_iter().map(|t| t.join().unwrap_or(false)).filter(|whole| !whole).count() == 0
+    })
+}
+
+fn check_file(path: &Path, sha256: &str) -> bool {
+    // One that isn't here is missing, not damaged.
+    let Ok(at) = std::fs::metadata(path).and_then(|m| m.modified()) else { return true };
+    let known = (path.to_path_buf(), at);
+    let whole = || WHOLE.lock().unwrap_or_else(|e| e.into_inner());
+    if whole().contains(&known) {
+        return true;
+    }
+    if sha256_of(path).is_ok_and(|is| is == sha256) {
+        whole().push(known);
+        return true;
+    }
+    let _ = std::fs::remove_file(path);
+    false
+}
+
+fn sha256_of(path: &Path) -> io::Result<String> {
+    let mut file = std::fs::File::open(path)?;
+    let (mut hash, mut buf) = (letsdubit_protocol::Sha256::default(), vec![0; 1 << 20]);
+    loop {
+        match file.read(&mut buf)? {
+            0 => return Ok(hash.finish().iter().map(|b| format!("{b:02x}")).collect()),
+            n => hash.update(&buf[..n]),
+        }
+    }
 }
 
 /// The model files not yet in `dir`, largest first: the order they're listed in and their downloads start in
 /// (Jakub, 20 Dec 20:19: "they should be also downloaded in the same order they are displayed").
 pub fn missing(dir: &Path) -> Vec<ModelFile> {
-    let mut all: Vec<ModelFile> = files().filter(|f| !dir.join(f.path).is_file()).collect();
+    let mut all: Vec<ModelFile> = files().filter(|f| !is_here(dir, f)).collect();
     all.sort_by(|a, b| b.bytes.cmp(&a.bytes));
     all
 }
@@ -375,7 +434,30 @@ mod model_tests {
     }
     fn put(dir: &Path, f: &ModelFile) {
         std::fs::create_dir_all(dir.join(f.path).parent().unwrap()).unwrap();
-        std::fs::write(dir.join(f.path), b"x").unwrap();
+        std::fs::File::create(dir.join(f.path)).unwrap().set_len(f.size).unwrap();
+    }
+
+    /// DUB-145: a damaged model closed the app. One cut short is missing at once; one with something else in it is
+    /// found, and deleted, before it's used.
+    #[test]
+    fn a_damaged_model_is_missing_so_it_can_be_downloaded_again() {
+        let dir = temp("damaged");
+        for f in files() {
+            put(&dir, &f);
+        }
+        std::fs::File::options().write(true).open(whisper_model(&dir)).unwrap().set_len(1000).unwrap();
+        assert_eq!(missing(&dir), [MODEL[0]]);
+        assert!(!split_ready(&temp("damaged-none")));
+
+        let whole = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        let file = dir.join("abc");
+        std::fs::write(&file, b"abc").unwrap();
+        assert!(check_file(&file, whole) && check_file(&file, whole) && file.exists());
+        std::fs::write(&file, b"abd").unwrap();
+        std::fs::File::options().write(true).open(&file).unwrap().set_modified(std::time::UNIX_EPOCH).unwrap();
+        assert!(!check_file(&file, whole), "changed since it was checked");
+        assert!(!file.exists() && check_file(&file, whole), "gone is missing, not damaged");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Jakub, 16 Dec: "You should be able to remove downloaded model from settings". 20 Dec 18:12: one Remove for

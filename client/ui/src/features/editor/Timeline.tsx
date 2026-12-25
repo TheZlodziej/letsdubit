@@ -3,11 +3,14 @@ import { BAR, STEP } from "../record/WaveBars";
 import { Slider } from "../../components/Slider";
 import { Icon } from "../../components/Icon";
 import { usePlayhead, type Playhead } from "../../components/playhead";
+import { Splitter } from "./Splitter";
 import { Menu, type MenuItem } from "../../components/Menu";
 import type { Character, Line, OriginalVoice, Script } from "../../ports";
 import { clock, moveLine, setIn, setOut, snap, updateLine } from "./script";
 
-const LABEL = 180;
+/** The names' column: 180 px until it's resized, then that width, kept (Jakub, 25 Dec, DUB-147). */
+const NAMES = { key: "letsdubit.editor.namesWidth", normal: 180, min: 140, max: 400 };
+const savedNames = () => { const n = Number(localStorage.getItem(NAMES.key)); return n >= NAMES.min && n <= NAMES.max ? n : NAMES.normal; };
 const PAD = 12;
 const LANE = 32;
 const ZOOM = { min: 4, max: 400 };
@@ -142,6 +145,10 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   // Off unless ticked, kept between visits (Jakub, 21 Dec 03:40: "auto scroll on play should be an option").
   const [follow, setFollowNow] = useState(() => localStorage.getItem(FOLLOW) === "1");
   const setFollow = (on: boolean) => { setFollowNow(on); localStorage.setItem(FOLLOW, on ? "1" : "0"); };
+  const [names, setNamesNow] = useState(savedNames);
+  const setNames = (w: number) => { setNamesNow(w); localStorage.setItem(NAMES.key, String(w)); };
+  const namesRef = useRef(names);
+  namesRef.current = names;
   const [menu, setMenu] = useState<{ x: number; y: number; label: string; items: MenuItem[] } | null>(null);
   const [view, setView] = useState({ left: 0, width: 800 });
   const drag = useRef<Drag | null>(null);
@@ -175,7 +182,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
       const px = e.clientX - el.getBoundingClientRect().left;
       setZoom((z) => {
         const next = Math.max(ZOOM.min, Math.min(ZOOM.max, Math.round(z * (e.deltaY < 0 ? 1.25 : 0.8))));
-        anchor.current = { ms: ((el.scrollLeft + px - LABEL) / z) * 1000, px };
+        anchor.current = { ms: ((el.scrollLeft + px - namesRef.current) / z) * 1000, px };
         return next;
       });
     };
@@ -184,7 +191,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   }, []);
   useLayoutEffect(() => {
     const el = scroller.current, a = anchor.current;
-    if (el && a) { el.scrollLeft = Math.max(0, LABEL + (a.ms / 1000) * zoom - a.px); anchor.current = null; }
+    if (el && a) { el.scrollLeft = Math.max(0, names + (a.ms / 1000) * zoom - a.px); anchor.current = null; }
     if (el) setView({ left: el.scrollLeft, width: el.clientWidth });
   }, [zoom]);
   useEffect(() => {
@@ -205,9 +212,9 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
     if (!el || drag.current || scrub.current || !el.clientWidth) return;
     // While playing, only with Follow playhead on, or when the playhead jumps (a picked line or a seek) (DUB-63).
     if (playing && !follow && timeMs >= was && timeMs - was < 1000) return;
-    const at = LABEL + x(timeMs);
-    if (at < el.scrollLeft + LABEL || at > el.scrollLeft + el.clientWidth - 24) {
-      el.scrollLeft = Math.max(0, at - LABEL - (el.clientWidth - LABEL) / 4);
+    const at = names + x(timeMs);
+    if (at < el.scrollLeft + names || at > el.scrollLeft + el.clientWidth - 24) {
+      el.scrollLeft = Math.max(0, at - names - (el.clientWidth - names) / 4);
       setView({ left: el.scrollLeft, width: el.clientWidth });
     }
   };
@@ -467,7 +474,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
           title="Zoom (Ctrl + wheel on the timeline)" />
       </div>
       <div className="tl-scroll" ref={scroller} tabIndex={0} aria-label="Timeline tracks" onScroll={(e) => { setView({ left: e.currentTarget.scrollLeft, width: e.currentTarget.clientWidth }); if (drag.current) moveRef.current(drag.current.last); }}>
-        <div data-tracks style={{ position: "relative", width: LABEL + width + PAD, paddingBottom: 6 }} onContextMenu={tracksMenu}
+        <div data-tracks style={{ position: "relative", width: names + width + PAD, paddingBottom: 6, ["--names" as string]: `${names}px` }} onContextMenu={tracksMenu}
           // A press anywhere but on a track lets go of a picked deleted part (B6).
           onPointerDown={(e) => { if (!(e.target as Element).closest("[data-original], [data-track]")) setPickedCut(null); }}>
           <div className="tl-ruler">
@@ -487,7 +494,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
               title={act.cutOut ? "Drag to pick a part of the video and the lines in it" : undefined}
               {...pickPart}
               onContextMenu={originalMenu}>
-              <Wave data={waveform} pps={pps} view={view} width={width} />
+              <Wave data={waveform} pps={pps} view={view} width={width} names={names} />
             </div>
           </div>
           {lanes.map((lane, li) => {
@@ -496,7 +503,8 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
               <div key={lane.id ?? "none"} className="tl-lane" data-lane={lane.name} data-lane-at={li}>
                 <span className="tl-label who" style={{ ["--who" as string]: lane.colour }}
                   onContextMenu={c ? (e) => { e.preventDefault(); characterMenu(e, c, { x: e.clientX, y: e.clientY }); } : undefined}>
-                  {c && <span aria-hidden="true" className="menu-swatch" style={{ background: lane.colour }} />}<span className="b cut grow">{lane.name}</span>
+                  {c && <span aria-hidden="true" className="menu-swatch" style={{ background: lane.colour }} />}
+                  <span className="b cut grow" onPointerEnter={(e) => { const el = e.currentTarget; el.title = el.scrollWidth > el.clientWidth ? lane.name : ""; }}>{lane.name}</span>
                   {c && onSolo && (
                     <button type="button" className="tp tl-hear" aria-pressed={solo.includes(c.id)} disabled={!onSolo.can}
                       aria-label={`Solo ${c.name}`} title={onSolo.can ? `Solo ${c.name}: hear only the soloed characters` : "Download the voice split files in Settings to solo a character"}
@@ -515,7 +523,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
                   onClick={(e) => { if (!dragged.current) seekOutside(msAt(e.clientX, e.currentTarget)); }}
                   onDoubleClick={(e) => act.addAt(lane.id, msAt(e.clientX, e.currentTarget))}
                   onContextMenu={(e) => laneMenu(e, lane)}>
-                  {tracks.get(lane.id ?? "") && <Wave data={tracks.get(lane.id ?? "")!} pps={pps} view={view} width={width} track={lane.name} colour={lane.colour} />}
+                  {tracks.get(lane.id ?? "") && <Wave data={tracks.get(lane.id ?? "")!} pps={pps} view={view} width={width} names={names} track={lane.name} colour={lane.colour} />}
                   {script.lines.filter((l) => l.character === lane.id).map((l) => (
                     <button key={l.id} type="button" className="tl-block" aria-pressed={l.id === selected} data-ticked={ticked.includes(l.id) || undefined}
                       // The picked or last pressed line is drawn over one it overlaps, so its edges can be grabbed (B24).
@@ -534,11 +542,15 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
             );
           })}
           {cuts.map(([a, b], i) => (
-            <span key={`cut${i}`} className="tl-cut" data-cut={i} data-picked={pickedCut === i || undefined} style={{ left: LABEL + x(a), width: Math.max(2, x(b - a)) }}
+            <span key={`cut${i}`} className="tl-cut" data-cut={i} data-picked={pickedCut === i || undefined} style={{ left: names + x(a), width: Math.max(2, x(b - a)) }}
               title={`${clock(a)} to ${clock(b)} will be deleted. Click it on a track to undo that.`} />
           ))}
-          {range && <span className="tl-range" data-range style={{ left: LABEL + x(range[0]), width: Math.max(2, x(range[1] - range[0])) }} />}
-          <Head playhead={playhead} pps={pps} />
+          {range && <span className="tl-range" data-range style={{ left: names + x(range[0]), width: Math.max(2, x(range[1] - range[0])) }} />}
+          <Head playhead={playhead} pps={pps} names={names} />
+          <div className="tl-edge">
+            <span />
+            <Splitter label="Resize names" axis="x" value={names} min={NAMES.min} max={NAMES.max} onChange={setNames} />
+          </div>
         </div>
       </div>
       {menu && <Menu label={menu.label} at={menu} items={menu.items} onClose={() => setMenu(null)} />}
@@ -546,8 +558,8 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
   );
 }
 
-function Head({ playhead, pps }: { playhead: Playhead; pps: number }) {
-  const left = usePlayhead(playhead, (ms) => LABEL + (ms / 1000) * pps);
+function Head({ playhead, pps, names }: { playhead: Playhead; pps: number; names: number }) {
+  const left = usePlayhead(playhead, (ms) => names + (ms / 1000) * pps);
   return <span aria-hidden="true" data-playhead className="tl-head" style={{ left }} />;
 }
 
@@ -591,9 +603,9 @@ export function voiceTracks(voices: OriginalVoice[], lines: Line[], lengthMs: nu
 }
 
 /** The original sound's loudness, drawn only for the part in view (a long video is wider than a canvas can be). */
-function Wave({ data, pps, view, width, track, colour }: { data: Uint8Array | null; pps: number; view: { left: number; width: number }; width: number; track?: string; colour?: string }) {
+function Wave({ data, pps, view, width, names, track, colour }: { data: Uint8Array | null; pps: number; view: { left: number; width: number }; width: number; names: number; track?: string; colour?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const shown = Math.max(0, Math.min(width, view.width - LABEL));
+  const shown = Math.max(0, Math.min(width, view.width - names));
   const from = Math.max(0, Math.min(width - shown, view.left));
   useEffect(() => {
     const cv = canvas.current;

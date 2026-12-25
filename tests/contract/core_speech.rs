@@ -113,7 +113,7 @@ fn with_model(dir: &Path) {
     for f in MODEL.into_iter().chain(letsdubit_core::speech::SPLIT) {
         let p = dir.join(f.path);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        std::fs::write(p, b"m").unwrap();
+        std::fs::File::create(p).unwrap().set_len(f.size).unwrap();
     }
 }
 
@@ -293,15 +293,15 @@ impl Downloader for Net {
             return Err(io::Error::other("offline"));
         }
         self.got.lock().unwrap().push(url.into());
-        let size = MODEL.iter().chain(&letsdubit_core::speech::SPLIT).find(|f| f.url == url).unwrap().bytes;
-        progress(size / 2, size);
-        std::fs::write(out, b"data")
+        let file = *MODEL.iter().chain(&letsdubit_core::speech::SPLIT).find(|f| f.url == url).unwrap();
+        progress(file.bytes / 2, file.bytes);
+        std::fs::File::create(out)?.set_len(file.bytes)
     }
     fn unpack(&self, archive: &Path, dir: &Path) -> io::Result<()> {
         assert!(archive.to_string_lossy().ends_with(".tar.bz2.part"));
         let m = dir.join("sherpa-onnx-pyannote-segmentation-3-0");
         std::fs::create_dir_all(&m)?;
-        std::fs::write(m.join("model.onnx"), b"seg")
+        std::fs::File::create(m.join("model.onnx"))?.set_len(MODEL[1].size)
     }
 }
 
