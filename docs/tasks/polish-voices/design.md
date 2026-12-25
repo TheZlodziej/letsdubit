@@ -75,3 +75,19 @@ Tried and left out: finding the people from the parts instead of whole sentences
 sentences, several starting groups with the best fit picked, and moving single sentences for the best fit (all no
 better or worse).
 
+## The words
+
+Words wrong in 4 minutes of Polish from 35 people over film music (numbers written as digits count as wrong):
+
+| | Download | Words wrong |
+|---|---|---|
+| Whisper large-v3-turbo, as it is now | 574 MB | 9.1% |
+| The same, no starting text | | 9.3% |
+| The same, Polish starting text | | 9.5% |
+| The same, beam search of 5 | | 10.0% |
+| Whisper large-v3 (q5_0), roughly 3 times slower | 1081 MB | 10.4% |
+| Parakeet TDT 0.6b v3 (int8) | 672 MB | 13.4% |
+
+The first five are too close to call. So the model and its settings stay: none of these writes Polish better. This is clear
+speech, not film slang; on Jakub's clip the settings didn't correct his names and slang either, and the two other models weren't
+tried on it.
