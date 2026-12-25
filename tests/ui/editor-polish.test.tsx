@@ -159,7 +159,7 @@ describe("A bar between the video and the line details", () => {
     expect(bar.nextElementSibling!.className).toBe("ed-side-body");
     // jsdom reorders min()'s terms, so look for each.
     expect(box.style.height).toMatch(/^min\(.*300px.*\)$/);
-    expect(box.style.height).toContain("191px");
+    expect(box.style.height).toContain("243px");
     fireEvent.keyDown(bar, { key: "ArrowDown" });
     expect(box.style.height).toContain("316px");
     expect(JSON.parse(localStorage.getItem("letsdubit.editor.sizes")!).vid).toBe(316);

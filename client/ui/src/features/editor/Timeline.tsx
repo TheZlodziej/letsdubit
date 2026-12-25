@@ -33,6 +33,10 @@ export function duplicateItem(ls: Line[], duplicate: (ls: Line[]) => void): Menu
   return { label: ls.length >= 2 ? "Duplicate selected" : "Duplicate line", icon: "copy", onSelect: () => duplicate(ls) };
 }
 
+export function removeItem(ls: Line[], remove: (ls: Line[]) => void): MenuItem {
+  return { label: ls.length >= 2 ? "Remove selected" : "Remove line", icon: "trash", onSelect: () => remove(ls), danger: true };
+}
+
 /** The lines a right-click on `l` is about: all the ticked ones when it's one of them, else only itself (DUB-88). */
 export const withTicked = (script: Script, l: Line, ticked: string[]) => (ticked.includes(l.id) ? script.lines.filter((x) => ticked.includes(x.id)) : [l]);
 
@@ -60,7 +64,8 @@ interface TimelineActions {
   mergeNext: (l: Line) => void;
   /** With two or more lines ticked, the menu offers this instead of Merge with next line (Jakub, 17 Dec 15:04). */
   mergeSelected?: () => void;
-  remove: (l: Line) => void;
+  /** Removes these lines: just the one clicked, or all the ticked ones. */
+  remove: (ls: Line[]) => void;
   renameCharacter: (c: Character) => void;
   pickColour: (c: Character) => void;
   mergeCharacter: (from: Character, into: Character) => void;
@@ -301,7 +306,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
         ...cutItems(ms),
         ...(ls.length ? [moveToItem(script, ls, act.moveTo), duplicateItem(ls, act.duplicate)] : []),
         ...(act.mergeSelected ? [{ label: "Merge selected", icon: "merge" as const, onSelect: act.mergeSelected }] : []),
-        ...(ls.length ? [{ label: ls.length >= 2 ? "Remove selected" : "Remove line", icon: "trash" as const, onSelect: () => act.remove(ls[0]), danger: true }] : []),
+        ...(ls.length ? [removeItem(ls, act.remove)] : []),
       ],
     });
     return true;
@@ -324,7 +329,7 @@ export function Timeline({ script, lengthMs, playhead, selected, ticked = [], wa
         act.mergeSelected
           ? { label: "Merge selected", icon: "merge", onSelect: act.mergeSelected }
           : { label: "Merge with next line", icon: "merge", onSelect: () => act.mergeNext(l), disabled: i >= script.lines.length - 1 },
-        { label: "Remove line", icon: "trash", onSelect: () => act.remove(l), danger: true },
+        removeItem(withTicked(script, l, ticked), act.remove),
       ],
     });
   };
@@ -604,7 +609,7 @@ function Wave({ data, pps, view, width, track, colour }: { data: Uint8Array | nu
     g.fillStyle = getComputedStyle(cv).color;
     g.globalAlpha = 0.9;
     for (const r of waveBars(data, pps, from, shown)) g.fillRect(r.x, r.y, r.w, r.h);
-  }, [data, pps, from, shown]);
+  }, [data, pps, from, shown, colour]);
   return (
     <div className={track === undefined ? undefined : "tl-voice"} data-voice-track={track} style={{ color: colour, position: track === undefined ? "relative" : "absolute", width, height: track === undefined ? 28 : "100%" }} aria-hidden="true">
       <canvas ref={canvas} data-wave={data ? data.length : undefined} className="tl-wave" style={{ left: from, width: shown, height: track === undefined ? 28 : "100%" }} />

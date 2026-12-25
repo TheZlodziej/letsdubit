@@ -414,6 +414,11 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .ed-chars,.ed-lines{flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable}
 .ed-lines{display:flex;flex-direction:column}
 .ed-row{display:grid;column-gap:12px;align-items:center;width:100%;min-height:32px;padding:0 16px;border-bottom:1px solid var(--line);cursor:pointer;flex-shrink:0}
+/* The lines table. In a narrow panel the other columns give way, so Text always shows about 15 letters (finding 93); in the narrowest In goes,
+   which the selected line's form shows. Fixed widths, so the head stays over the rows beside a scrollbar. */
+.ed-line-cols{grid-template-columns:18px 28px 72px 96px minmax(0,1fr)}
+@container (max-width:430px){.editor .ed-line-cols{grid-template-columns:18px 28px 72px 72px minmax(0,1fr);column-gap:8px}}
+@container (max-width:380px){.editor .ed-line-cols{grid-template-columns:18px 24px 60px minmax(0,1fr);column-gap:6px;padding-right:8px}.ed-line-cols>.ed-in{display:none}}
 .ed-row:hover{background:color-mix(in srgb,var(--raised) 50%,transparent)}
 .ed-row[aria-selected="true"],.ed-row[data-ticked]{background:var(--tint)}
 /* The whole cell ticks, with the row's left padding (Jakub, 17 Dec 12:50). */
