@@ -13,6 +13,8 @@ mod linux;
 mod local_server;
 mod models;
 mod open_party;
+#[cfg(any(target_os = "macos", test))]
+mod own_files;
 mod project_files;
 #[cfg(target_os = "macos")]
 mod quit;
@@ -1887,6 +1889,8 @@ fn main() {
     let builder = tauri::Builder::default().manage(project_files::Opened::default());
     #[cfg(target_os = "macos")]
     let builder = builder.menu(quit::menu).on_menu_event(quit::on_menu);
+    #[cfg(target_os = "macos")]
+    let builder = builder.register_asynchronous_uri_scheme_protocol("asset", |page, request, responder| own_files::answer(page.app_handle(), request, responder));
     let app = builder
         .setup(|app| {
             #[cfg(target_os = "linux")]
