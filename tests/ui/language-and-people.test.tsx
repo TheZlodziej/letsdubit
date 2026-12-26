@@ -20,7 +20,7 @@ async function newProject() {
   fireEvent.click(await screen.findByRole("button", { name: "New project" }));
   const dialog = await screen.findByRole("dialog", { name: "New project" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
-  await within(dialog).findByText("space-pirates-ep4.mkv");
+  await within(dialog).findByPlaceholderText("space-pirates-ep4");
   return { d, dialog };
 }
 async function regenerating() {

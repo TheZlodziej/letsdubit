@@ -94,13 +94,13 @@ describe("Projects tab (DUB-6)", () => {
     expect(d.projects.removed).toEqual(["p1"]);
   });
 
-  it("AC5: FFmpeg missing: the New project dialog says so and no row is added", async () => {
+  it("AC5: FFmpeg missing: a notification says so, New project stays open and no row is added", async () => {
     const d = await projects();
     d.projects.failCreate = "FFmpeg is missing. Install it, then try again.";
     await newProject();
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe("FFmpeg is missing. Install it, then try again.");
-    expect(alert.closest("[role=dialog]")).toBeTruthy();
+    expect(alert.textContent).toContain("FFmpeg is missing. Install it, then try again.");
+    expect(screen.getByRole("dialog", { name: "New project" })).toBeTruthy();
     expect(screen.getByText("No projects yet")).toBeTruthy();
   });
 
@@ -365,7 +365,7 @@ describe("Projects feedback, round 2 (Jakub, 14 Dec)", () => {
     expect(name.compareDocumentPosition(video) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.activeElement).toBe(name);
     fireEvent.click(video);
-    await within(dialog).findByText("space-pirates-ep4.mkv");
+    await within(dialog).findByPlaceholderText("space-pirates-ep4");
     await create(dialog);
     expect(await screen.findByText("space-pirates-ep4", { selector: "[data-name]" })).toBeTruthy();
     expect(d.projects.names).toEqual([undefined]);
@@ -384,7 +384,7 @@ describe("Projects feedback, round 2 (Jakub, 14 Dec)", () => {
     expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
     act(() => d.picker.drag({ kind: "drop", paths: ["D:\\Films\\Pilot.MOV"] }));
     expect(dialog.querySelector(".drop")?.hasAttribute("data-over")).toBe(false);
-    expect(await within(dialog).findByText("Pilot.MOV")).toBeTruthy();
+    expect(await within(dialog).findByPlaceholderText("Pilot")).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Pilot, take 2" } });
     await waitFor(() => expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(false));
     await create(dialog);
@@ -436,7 +436,7 @@ describe("Projects feedback, round 4 (Jakub, 14 Dec)", () => {
     const box = dialog.querySelector(".picked") as HTMLElement;
     expect(box.querySelector("img")?.getAttribute("src")).toBe("asset://localhost/preview.jpg");
     expect(within(box).getByText("22:05")).toBeTruthy();
-    expect(within(box).getByText("space-pirates-ep4.mkv")).toBeTruthy();
+    expect(within(dialog).getByPlaceholderText("space-pirates-ep4")).toBeTruthy();
     expect(d.projects.previewed).toEqual(["C:\\videos\\space-pirates-ep4.mkv"]);
   });
 

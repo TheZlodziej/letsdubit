@@ -32,7 +32,6 @@ a,.path-link{color:var(--link)}
 .btn[data-fill]{background:linear-gradient(to right,color-mix(in srgb,var(--accent) 40%,transparent) var(--at),transparent var(--at)) border-box,var(--raised)}
 .btn.sm{height:28px;padding:0 10px}
 .btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.btn[data-bad],.btn[data-bad]:hover{border-color:var(--err)}
 .btn.pri:hover,.btn.del:hover{filter:brightness(1.08)}
 .btn.danger{background:var(--err-bg);border-color:transparent;color:var(--err)}
 .btn.danger:hover{border-color:var(--err)}
@@ -379,25 +378,28 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .cell-busy{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
 .cell-busy>.mono{width:34px;font-size:12px}
 .tr>.mono,.tr>[data-edited]{color:var(--text2)}
-/* New project: the name over the video, then side by side once there is one. */
+/* New project: the name, the video, how its lines are found. File and YouTube are in the corner of the empty area
+   (Jakub, 25 Dec). It and a picked video are 196 high, so nothing moves when one takes the other's place. */
 .new{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:20px}
-.new-from{display:flex;align-items:center;justify-content:space-between;min-height:36px;margin-bottom:-4px}
-.new-from>.ilb{margin:0}
-.new-from>.seg{width:200px}
-/* No video yet: File and YouTube are in the corner of the box below (Jakub, 25 Dec). */
-.new:not([data-picked])>.new-from{position:relative;min-height:0;margin-bottom:-10px}
-.new:not([data-picked])>.new-from>.seg{position:absolute;z-index:1;right:12px;top:calc(100% + 18px)}
+.new-empty{position:relative}
+.new-empty>.seg{position:absolute;z-index:1;top:34px;right:12px;width:200px}
+.new-empty>.drop{height:174px;gap:8px;padding-bottom:12px}
+.picked{display:grid;grid-template-columns:auto minmax(0,1fr);gap:24px}
+/* Room for From and To's error over Quality. */
+.picked-fields{display:flex;flex-direction:column;gap:28px}
+.picked-pic>.btn{position:absolute;z-index:1;top:8px;left:8px}
 .new-part{display:flex;gap:0 12px}
 /* An error under a field or a button lies over empty room, so nothing moves when it comes and goes (Jakub, 25 Dec 23:06). */
 .err-under{position:relative}
 .err-over{position:absolute;top:100%;left:0;right:0}
 .drop .err-over{left:-48px;right:-48px;padding:0 12px}
 .drop>.err-under{align-self:stretch}
-/* Under the picture's button there is one line, as wide as the window. */
-.new[data-picked] .picked>.err-over{right:auto;width:670px;max-width:calc(100vw - 82px);-webkit-line-clamp:1}
 :is(.err-over,.speech .row>.err){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .speech .row>.err{margin:0}
 .new-lines{display:flex;flex-direction:column;gap:16px}
+/* The line between the video and how its lines are found, level with the checkbox (Jakub, 26 Dec). */
+.new-split{gap:12px}
+.new-split::after{content:"";flex:1;height:1px;background:var(--line)}
 .find-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .find{display:flex;flex-direction:column;gap:16px;min-width:0;margin:0;padding:0;border:0}
 /* Not finding lines: all of it is as grey as anything that's off, once. */
@@ -433,24 +435,13 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .tip{position:fixed;z-index:21;width:300px;max-width:calc(100vw - 8px);padding:10px 12px;background:var(--card);border:1px solid var(--strong);border-radius:8px;box-shadow:var(--shadow);font-size:13px;line-height:18px;color:var(--text);pointer-events:none}
 /* Characters' placeholder is grey, so empty reads as detecting (Jakub, 25 Dec 19:18), and the language matches it. */
 .find-options .sel[value=""]>.sel-name{color:var(--muted)}
-.new[data-picked]{grid-template-columns:264px minmax(0,1fr);grid-template-rows:auto auto auto 1fr;column-gap:24px}
-.new[data-picked]>*{grid-column:2}
-.new[data-picked]>.new-from{grid-area:1/1/auto/-1}
-.new[data-picked]>.new-name{grid-row:2}
-.new[data-picked]>.new-part{grid-row:3}
-/* Beside the bottom of the picture's button, which leaves room for what's wrong with From or To. */
-.new[data-picked]>.new-quality{grid-row:4;align-self:end}
-.new[data-picked]>.picked{grid-area:2/1/5/2}
-.new[data-picked]>.new-lines{grid-area:5/1/auto/-1;margin-top:10px;padding-top:20px;border-top:1px solid var(--line)}
-.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;height:200px;min-width:0;padding:0 48px;border:1px dashed var(--accent);border-radius:12px;background:var(--field);text-align:center}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;height:200px;min-width:0;padding:0 48px;border:1px solid var(--line);border-radius:12px;background:var(--field);text-align:center}
 .drop>svg{color:var(--link)}
 .list-drop{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
 .list-drop>.drop{position:absolute;inset:0 var(--edge) var(--edge);height:auto}
 .list-drop:has(>.drop)>.scroll{visibility:hidden}
-.yt-box{border:1px solid var(--line)}
-.drop[data-over]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--field))}
-.picked{display:flex;flex-direction:column;gap:12px;min-width:0}
-.picked-pic{position:relative;display:grid;place-items:center;aspect-ratio:16/9;border-radius:4px;background:var(--raised);color:var(--link);overflow:hidden}
+.drop[data-over]{border-style:dashed;border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--field))}
+.picked-pic{position:relative;display:grid;place-items:center;height:174px;aspect-ratio:16/9;border-radius:4px;background:var(--raised);color:var(--link);overflow:hidden}
 .picked[data-over] .picked-pic{outline:2px solid var(--accent);outline-offset:2px}
 .picked-pic img{width:100%;height:100%;object-fit:cover;display:block}
 .picked-frame{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);overflow:hidden}

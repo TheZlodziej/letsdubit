@@ -117,7 +117,7 @@ export function SpeechModel({ speech, onReady, list, explain, onError }: { speec
           {/* What went wrong is under the words and beside the button, where nothing moves for it (Jakub, 25 Dec 23:17). */}
           <span className="row" style={{ justifyContent: "flex-end" }}>
             {besideDownload && <span role="alert" id="models-e" className="err grow" title={error}>{error}</span>}
-            <button type="button" className="btn pri" data-bad={besideDownload || undefined} aria-describedby={besideDownload ? "models-e" : undefined} aria-label="Download models" onClick={() => void download()}><Icon name="download" />Download</button>
+            <button type="button" className="btn pri" aria-describedby={besideDownload ? "models-e" : undefined} aria-label="Download models" onClick={() => void download()}><Icon name="download" />Download</button>
           </span>
         </>
       ) : <span className="row"><span className="lbl">Downloading the models, <span data-percent>{run.percent}%</span></span>{bar}{stop}</span>}

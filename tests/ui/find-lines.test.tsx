@@ -19,7 +19,7 @@ async function newProject(modelReady: boolean) {
   fireEvent.click(await screen.findByRole("button", { name: "New project" }));
   const dialog = await screen.findByRole("dialog", { name: "New project" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
-  await within(dialog).findByText("space-pirates-ep4.mkv");
+  await within(dialog).findByPlaceholderText("space-pirates-ep4");
   return { d, dialog };
 }
 
@@ -33,7 +33,7 @@ describe("Lines are found when a project is made (DUB-7)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "New project" }));
     const again = await screen.findByRole("dialog", { name: "New project" });
     fireEvent.click(within(again).getByRole("button", { name: "Select from files" }));
-    await within(again).findByText("space-pirates-ep4.mkv");
+    await within(again).findByPlaceholderText("space-pirates-ep4");
     await create(again);
     await waitFor(() => expect(d.projects.hints[1]).toEqual({ characters: null, language: null }));
   });
@@ -153,7 +153,7 @@ describe("New project without a model, and without finding lines (Jakub, 16 Dec)
     const auto = within(dialog).getByRole("checkbox", { name: "Find the characters and lines automatically" }) as HTMLInputElement;
     expect(auto.checked).toBe(true);
     fireEvent.click(within(dialog).getByRole("button", { name: "Select from files" }));
-    await within(dialog).findByText("space-pirates-ep4.mkv");
+    await within(dialog).findByPlaceholderText("space-pirates-ep4");
     expect((within(dialog).getByRole("button", { name: "Create project" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(auto);
     expect(within(dialog).queryByRole("button", { name: "Download models" })).toBeNull();
