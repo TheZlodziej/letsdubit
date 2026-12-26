@@ -175,5 +175,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-171 | The mouse cursor says what each thing does: hand, regular, unavailable, text, resize, and an open and closed hand for dragging | CI | feat/DUB-171-mouse-cursors | [mouse-cursors/](mouse-cursors/) |
 | DUB-172 | The button that leaves without saving says Discard changes, and About has an outline icon | CI | fix/DUB-172-discard-changes | [discard-changes/](discard-changes/) |
 | DUB-174 | An export's progress shows in the big area of Result, and Stop takes Export's place at the same size | CI | fix/DUB-174-export-progress | [export-progress/](export-progress/) |
+| DUB-175 | The players' Download buttons on Result keep their size while they count | CI | fix/DUB-175-download-size | [download-size/](download-size/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.
