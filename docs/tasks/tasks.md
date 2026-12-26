@@ -179,5 +179,6 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-175 | The players' Download buttons on Result keep their size while they count | CI | fix/DUB-175-download-size | [download-size/](download-size/) |
 | DUB-176 | Stop is red on Result while an export runs | CI | fix/DUB-176-red-stop | [red-stop/](red-stop/) |
 | DUB-177 | Everything that needs the models is grey with the same download on it: New project, the line editor, Regenerate, Try again and Export | CI | feat/DUB-177-models-download | [models-download/](models-download/) |
+| DUB-179 | Lines on the timeline have the move cursor, over them and while they're dragged | CI | feat/DUB-179-move-cursor | [move-cursor/](move-cursor/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

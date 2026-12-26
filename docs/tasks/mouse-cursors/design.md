@@ -12,7 +12,8 @@ Jakub, 26 Dec: "We want to improve cursor icons: add the resize east/west north/
 | Files dragged over the browser player's page, which takes none* | Unavailable |
 | Fields you type in, with the icon and the space around the text | Text |
 | Bars between panels, the Name column's edge, the timeline names' edge | Resize ↔ or ↕ |
-| Lines on the timeline, status bar messages that don't fit* | Open hand, closed while dragged |
+| Lines on the timeline* | Open hand, closed while dragged; the move cursor since [DUB-179](../move-cursor/design.md) |
+| Status bar messages that don't fit* | Open hand, closed while dragged |
 | Rows of Projects and Library, which only a double-click opens* | Regular mouse; the hand on their buttons |
 
 - One block in `app.css` sets it by what an element is (`button`, `input`, `:disabled`), not by class, so new buttons and fields get it by themselves.
