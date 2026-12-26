@@ -83,7 +83,7 @@ describe("New project without the models", () => {
     const d = await dropped();
     await download();
     await act(async () => d.speech.fail("offline"));
-    expect((await within(cover()!).findByRole("alert")).textContent).toBe("offline");
+    expect((await within(cover()!).findByRole("alert")).textContent).toBe("Offline");
     expect(within(cover()!).getByRole("heading", { name: "The download stopped" })).toBeTruthy();
     fireEvent.click(within(cover()!).getByRole("button", { name: "Try again" }));
     fireEvent.click(await within(cover()!).findByRole("button", { name: "Stop the download" }));

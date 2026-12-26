@@ -349,7 +349,7 @@ describe("an error in New project moves nothing", () => {
     await act(async () => d.speech.fail("the connection was lost"));
     // In the line's own place, which is as high with the bar or an error in it (DUB-177).
     const error = within(dialog).getByRole("alert");
-    expect(error.textContent).toBe("the connection was lost");
+    expect(error.textContent).toBe("The connection was lost");
     expect(error.parentElement!.className).toBe("models-why");
     expect(css).toMatch(/\.models-why\{[^}]*height:20px/);
   });

@@ -56,7 +56,7 @@ describe("the same download over everything that needs the models", () => {
     expect(within(box).getByRole("button", { name: "Stop the download" }).className).toBe("btn danger");
     await act(async () => d.speech.fail("offline"));
     expect(within(box).getByRole("heading").textContent).toBe("The download stopped");
-    expect(within(box).getByRole("alert").textContent).toBe("offline");
+    expect(within(box).getByRole("alert").textContent).toBe("Offline");
     press("Try again");
     expect(d.speech.downloads).toBe(2);
     await act(async () => d.speech.finish());

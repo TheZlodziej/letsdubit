@@ -12,6 +12,8 @@ Canvas: "Download the models", https://claude.ai/artifact/CqZmJkyYTGM2j5xp8dz27Q
 - Export, Original voices: exporting works without them, so nothing is covered until Download there is pressed. Cancel goes back.
 - Settings and the setup keep their list.
 
+Why a download failed is a few plain words without the address, like "Can't reach the server" (found on the Mac, 26 Dec: a refused connection showed the whole address twice).
+
 Regenerate and Try again only said an error before.
 
 Tests: `tests/ui/models-download.test.tsx`, `tests/ui/models-before-projects.test.tsx`, `tests/ui/models-before-editing.test.tsx`.

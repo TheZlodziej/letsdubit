@@ -24,7 +24,9 @@ export function ModelsDownload({ speech, what, onReady, onCancel, ref }: {
 }) {
   const { state, run, failed, error, download } = useModels(speech, onReady);
   useEscape(onCancel ?? null);
-  const wrong = run ? "" : failed || error;
+  const said = run ? "" : failed || error;
+  // It stands alone here, not after "The download stopped:".
+  const wrong = said.charAt(0).toUpperCase() + said.slice(1);
   return (
     <div ref={ref} className="models-over" role="alertdialog" aria-label="Download the models" aria-describedby="models-why">
       <div className="models-get">
