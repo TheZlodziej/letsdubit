@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { BeepPort, Character, Line, LineTake, MicDevice, MicPort, MicState, OriginalVoice, PreviousTake, Project, ProjectsPort, TakeState, TakesPort } from "../../ports";
 import { Icon } from "../../components/Icon";
 import { Slider } from "../../components/Slider";
+import { CANT_PLAY } from "../../components/VideoPlayer";
 import { Status, type StatusName } from "../../components/Status";
 import { StatusBar, errors, message } from "../../components/StatusBar";
 import { textOn } from "../../theme/theme";
@@ -221,6 +222,10 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
   };
   const clipNow = clips && line ? clips(line.id) : null;
   const src = clips ? clipNow?.url ?? null : video;
+  // The address that couldn't be played (DUB-178): nothing plays or records without its video.
+  const [broken, setBroken] = useState<string | null>(null);
+  const cantPlay = src !== null && broken === src;
+  const canPlay = src !== null && !cantPlay;
   const mine = all.find((t) => t.line === picked) ?? null;
   const hasTake = mine?.startMs != null;
   // Kept before this page was loaded: the host has it, its sound isn't here (DUB-123).
@@ -323,7 +328,8 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
     lastT.current = t;
     setNow(t);
     const p = phaseRef.current;
-    if (p === "count" && t >= c.recordMs) {
+    // The still first frame can end before the video is there: the take waits for it (DUB-178).
+    if (p === "count" && t >= c.recordMs && v.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
       recStart.current = Math.round(t);
       heard.current = [];
       // A beep the sound was late for must not end up in the take.
@@ -374,7 +380,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
   }
 
   function start(p: "count" | "preview") {
-    if (!c) return;
+    if (!c || !player.current) return;
     halt();
     setNote("");
     seek(c.fromMs);
@@ -401,7 +407,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
     loop();
   }
 
-  const canRecord = micState === "allowed" && !!line && src != null;
+  const canRecord = micState === "allowed" && !!line && canPlay;
   const pickedRef = useRef(picked);
   pickedRef.current = picked;
   // The mic stays on for the whole take, and just back in the app it is still turning on (DUB-92).
@@ -412,17 +418,17 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
     if (!turning) return start("count");
     void turning.then((s) => {
       if (phaseRef.current !== "ready") return;
-      if (s === "allowed" && pickedRef.current === picked) return start("count");
+      if (s === "allowed" && pickedRef.current === picked && player.current) return start("count");
       void mic.hold(false);
       setMicState(s);
     });
   };
   // Plays the line, with your take when there is one (DUB-26: also before recording).
-  const preview = () => { if (line && src != null && phaseRef.current === "ready") start("preview"); };
+  const preview = () => { if (line && canPlay && phaseRef.current === "ready") start("preview"); };
 
   // A previous take, without going back to it (DUB-93).
   async function previewOther(take: PreviousTake) {
-    if (!picked || phaseRef.current === "count" || phaseRef.current === "rec" || phaseRef.current === "saving") return;
+    if (!picked || !canPlay || phaseRef.current === "count" || phaseRef.current === "rec" || phaseRef.current === "saving") return;
     if (phaseRef.current === "preview") stop();
     const ask = ++asked.current;
     try {
@@ -685,7 +691,10 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
       <div className="rec-body" style={tint}>
         <main className="rec-main">
           <div className="stage rec-stage">
-            {src && <video ref={player} src={src} preload="auto" aria-label={`${project.name} video`} onTimeUpdate={onClock} onPause={onPaused}
+            {cantPlay && <p role="alert">{CANT_PLAY}</p>}
+            {src && !cantPlay && <video ref={player} src={src} preload="auto" aria-label={`${project.name} video`} onTimeUpdate={onClock} onPause={onPaused}
+              // Ends what was going on; what was said so far stays the take.
+              onError={() => { if (phaseRef.current !== "ready" && phaseRef.current !== "saving") stop(); setBroken(src); }}
               // A new clip loads from its start; stand at the line again.
               onLoadedMetadata={() => { if (clips && line && phaseRef.current === "ready") seek(line.startMs); }} />}
             {count != null && <div className="rec-count"><span role="timer" aria-label="Countdown">{count}</span></div>}
@@ -804,7 +813,7 @@ export function RecordScreen({ project, projects, takes, mic, beep, deviceId = n
                 <Icon name="later" /><span className="btn-t">Leave for later</span><span className="kbd">L</span></button>
               <button type="button" className={main} data-record style={canGoOn ? undefined : tint} title={done ? "Retake" : "Record"} onClick={record} disabled={!canRecord || phase !== "ready"}>
                 <Icon name={done ? "retry" : "record"} /><span className="btn-t">{done ? "Retake" : "Record"}</span><span className="kbd">R</span></button>
-              <button type="button" className="btn" title="Preview" onClick={preview} disabled={!line || src == null || phase !== "ready"}>
+              <button type="button" className="btn" title="Preview" onClick={preview} disabled={!line || !canPlay || phase !== "ready"}>
                 <Icon name="play" /><span className="btn-t">Preview</span><span className="kbd">Space</span></button>
               {finishing
                 ? <button type="button" className={onward} style={canGoOn ? tint : undefined} onClick={() => void finish(onDone)} disabled={!canFinish || phase !== "ready"}>

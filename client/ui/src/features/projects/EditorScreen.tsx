@@ -11,6 +11,7 @@ import { AskVoices } from "../../components/AskVoices";
 import { MakingVoices } from "../../components/MakingVoices";
 import { useVoicing } from "../../components/useVoicing";
 import { ModelsNeeded } from "../speech/ModelsNeeded";
+import { CANT_PLAY } from "../../components/VideoPlayer";
 import { useVolume } from "../../components/useVolume";
 import { VolumeControl } from "../../components/VolumeControl";
 import { Icon } from "../../components/Icon";
@@ -78,6 +79,9 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   const [playhead] = useState(createPlayhead);
   const [video, setVideo] = useState<string | null>(null);
   const [videoError, setVideoError] = useState("");
+  /** The address that couldn't be played (DUB-178): a cut's new video has another. */
+  const [broken, setBroken] = useState<string | null>(null);
+  const cantPlay = video !== null && broken === video;
   const [wave, setWave] = useState<Uint8Array | null>(null);
   // Each line's own voice (DUB-57), and the characters soloed: only theirs are heard (several at once, 20 Dec 21:13).
   const [voices, setVoices] = useState<OriginalVoice[]>([]);
@@ -791,8 +795,9 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
           {/* The video and its play bar, sized by the bar under them (Jakub, 21 Dec 03:40). */}
           <div className="stage-box" style={{ height: `min(${sizes.vid}px, max(${STAGE_MIN}px, 100% - ${FORM_MIN + 1}px))` }}>
           <div className="stage">
-            {video
+            {cantPlay ? <p role="alert">{CANT_PLAY}</p> : video
               ? <video ref={player} src={video} preload="auto" aria-label={`${project.name} video`} onClick={togglePlay}
+                onError={() => { setBroken(video); setPlaying(false); }}
                 onContextMenu={(e) => e.preventDefault()}
                 onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onSeeked={() => setSeeks((n) => n + 1)}
                 onLoadedMetadata={(e) => { if (reloading.current) { reloading.current = false; e.currentTarget.currentTime = playhead.ms / 1000; } }}
@@ -802,7 +807,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
           </div>
           <div className="stage-bar">
             <button type="button" className="tp" aria-label="Previous line" title="Previous line" disabled={at <= 0} onClick={() => step(-1)}><Icon name="prev" /></button>
-            <button type="button" className="tp" aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause (Space)" : "Play (Space)"} onClick={togglePlay}><Icon name={playing ? "pause" : "play"} /></button>
+            <button type="button" className="tp" aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause (Space)" : "Play (Space)"} disabled={cantPlay} onClick={togglePlay}><Icon name={playing ? "pause" : "play"} /></button>
             <button type="button" className="tp" aria-label="Next line" title="Next line" disabled={at >= lines.length - 1} onClick={() => step(1)}><Icon name="next" /></button>
             <button type="button" className="tp" aria-label="Loop line" title="Loop the selected line" aria-pressed={loop} onClick={() => setLoop((x) => !x)}><Icon name="loop" /></button>
             <TimeNow playhead={playhead} />

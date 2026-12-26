@@ -5,6 +5,9 @@ import { Slider } from "./Slider";
 import { useVolume } from "./useVolume";
 import { VolumeControl } from "./VolumeControl";
 
+/** In the place of a video that doesn't load, on every screen. */
+export const CANT_PLAY = "Can't play this video.";
+
 const SKIP_S = 5;
 /** In full screen the bar goes this long after the mouse stops. */
 const IDLE_MS = 2500;
@@ -31,7 +34,7 @@ export function VideoPlayer({ src, problem = "", subtitles, autoPlay = false, li
   const [idle, setIdle] = useState(false);
   const sound = useVolume();
   const { volume, muted } = sound;
-  const wrong = problem || (broken ? "Can't play this video." : "");
+  const wrong = problem || (broken ? CANT_PLAY : "");
   const on = !!src && !wrong;
 
   useEffect(() => { setBroken(false); setPlaying(false); setAt(0); setLong(0); }, [src, problem]);
