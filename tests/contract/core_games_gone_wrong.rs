@@ -403,3 +403,60 @@ fn a_name_that_comes_back_gets_its_clips_in_a_new_round() {
     s.frame(RelayFrame::Renamed { peer: 2, name: "Ola".into() });
     assert_eq!(s.wanted().len(), 3);
 }
+
+/// Finding 8: a player who left during a recording and came back had no character (Jakub, 26 Dec).
+#[test]
+fn a_player_who_left_the_recording_and_comes_back_has_their_character_again() {
+    let codec = TableCodec::default();
+    let mut s = game(&codec, &Disk::default());
+    take(&mut s, &codec, "1", 5);
+    s.frame(RelayFrame::PeerLeft { peer: 1 });
+    // Someone else who joins doesn't get it.
+    s.frame(joined(2, "Sam"));
+    assert_eq!(s.view().cast[0].part, Part::Original);
+    // The server takes "ola" for the same name.
+    let e = told(&codec, &s.frame(joined(3, "ola")));
+    assert_eq!(s.view().cast[0].part, Part::Player("ola".into()));
+    assert!(e.contains(&(Route::Peer(3), GameMessage::YourLines { lines: ["1", "2", "3"].map(named).to_vec() })));
+    assert!(e.contains(&(Route::Peer(3), GameMessage::KeptLines { lines: vec![named("1")] })));
+    assert!(e.iter().any(|(_, m)| matches!(m, GameMessage::LobbyState { roles, .. } if roles[0].played_by.as_deref() == Some("ola"))));
+    // All the clips go again: they lost them.
+    assert_eq!(s.wanted().iter().map(|w| w.player.as_str()).collect::<Vec<_>>(), ["ola"; 3]);
+    assert_eq!(s.view().played[0].1.played_by.as_deref(), Some("ola"));
+}
+
+#[test]
+fn a_character_that_isnt_free_any_more_isnt_given_back() {
+    let codec = TableCodec::default();
+    let back = |between: &dyn Fn(&mut Host)| {
+        let mut s = game(&codec, &Disk::default());
+        between(&mut s);
+        s.frame(joined(3, "Ola"));
+        s.view().cast[0].part.clone()
+    };
+    let left = |s: &mut Host| drop(s.frame(RelayFrame::PeerLeft { peer: 1 }));
+    assert_eq!(back(&left), Part::Player("Ola".into()));
+    // The host gave it to someone else, or chose the original voice.
+    assert_eq!(back(&|s| { left(s); s.assign(&named("Vela"), Part::Host); }), Part::Host);
+    assert_eq!(back(&|s| { left(s); s.assign(&named("Vela"), Part::Host); s.assign(&named("Vela"), Part::Original); }), Part::Original);
+    // The host removed them from the party.
+    assert_eq!(back(&|s| { s.remove(1); left(s); }), Part::Original);
+    // That recording is over, or another one began.
+    assert_eq!(back(&|s| { left(s); s.stop_recording(); }), Part::Original);
+    assert_eq!(back(&|s| { left(s); s.start_recording(); }), Part::Original);
+    // They left the lobby, not a recording.
+    assert_eq!(back(&|s| { s.stop_recording(); left(s); s.start_recording(); }), Part::Original);
+}
+
+#[test]
+fn a_player_who_left_while_the_host_was_away_has_their_character_again_too() {
+    let codec = TableCodec::default();
+    let mut s = game(&codec, &Disk::default());
+    s.connection_lost();
+    s.retry_due();
+    s.connected();
+    s.frame(RelayFrame::HostResumed { code: "KXR428".into(), players: vec![] });
+    assert_eq!(s.view().cast[0].part, Part::Original);
+    s.frame(joined(2, "Ola"));
+    assert_eq!(s.view().cast[0].part, Part::Player("Ola".into()));
+}

@@ -3,7 +3,7 @@ import { Dialog } from "../../components/Dialog";
 import { Field, FieldButton } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { VIDEO_EXTENSIONS, type FindHints, type LinkPart, type LinkPreview, type Part, type PickerPort, type SpeechPort, type VideoPreview } from "../../ports";
-import { fileName, fitName, length } from "./format";
+import { fileName, fitName, isVideo, length } from "./format";
 import { ClipTime } from "./ClipTime";
 import { linkProblem } from "./link";
 import { PartPicture } from "./PartPicture";
@@ -15,8 +15,6 @@ import { Select } from "../../components/Select";
 
 /** Short enough to leave room for what's wrong with it. */
 const shortName = (path: string) => { const n = fileName(path); return n.length > 40 ? `${n.slice(0, 39)}…` : n; };
-
-const isVideo = (path: string) => VIDEO_EXTENSIONS.includes(fileName(path).split(".").pop()?.toLowerCase() ?? "");
 
 /** To shows the last picture kept: the one at To is the first left out, and the video's end has none. */
 const BEFORE_MS = 100;
@@ -48,7 +46,9 @@ export function partOf(from: number | null, to: number | null, lengthMs: number)
 /** 1080p, or the closest there is under it. */
 const usualQuality = ({ heights = [] }: LinkPreview) => heights.find((h) => h <= 1080) ?? heights[0] ?? null;
 
-export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink, readClipboard, createFromLink, create, onClose }: {
+export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink, readClipboard, createFromLink, create, onClose, dropped }: {
+  /** A video dropped on Projects (DUB-169): it's picked at once. */
+  dropped?: string;
   picker: PickerPort; speech?: SpeechPort; preview?: (path: string) => Promise<VideoPreview>;
   /** A picture of the video at a time (ms). */
   previewAt?: (path: string, ms: number) => Promise<string>;
@@ -117,6 +117,8 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
       if (asked.current === path) setChecking(false);
     }
   };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (dropped) void take(dropped); }, [dropped]);
   useEffect(() => picker.onFileDrag?.((d) => {
     if (d.kind === "over") setOver(true);
     else setOver(false);
@@ -294,7 +296,8 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
               </label>
             </div>
             <FindOptions off={!auto} speech={speech} value={find} onChange={setFind} />
-            {auto && speech && model === false && <SpeechModel speech={speech} onReady={() => setModel(true)} />}
+            {/* Without the lines it can be made, but not edited (DUB-169). */}
+            {speech && model === false && <SpeechModel speech={speech} what={auto ? undefined : "Editing the project"} onReady={() => setModel(true)} />}
           </div>
         </div>
       </>}

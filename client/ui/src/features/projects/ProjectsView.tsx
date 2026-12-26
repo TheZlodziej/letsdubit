@@ -18,7 +18,7 @@ import { PROJECT_FILE_EXTENSION, type ClipboardPort, type FindHints, type Picker
 import { DETECT } from "../speech/FindOptions";
 import { useModelDownload } from "../speech/useModelDownload";
 import { stepName } from "../speech/steps";
-import { dateTime, fileName, length, size } from "./format";
+import { dateTime, fileName, isVideo, length, size } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { RegenerateDialog } from "./RegenerateDialog";
 
@@ -88,7 +88,8 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   /** Why there is no list: its folder is missing or can't be read. */
   const [listError, setListError] = useState("");
   const [query, setQuery] = useState("");
-  const [adding, setAdding] = useState(false);
+  /** New project is open, with the video dropped on the list if there was one. */
+  const [adding, setAdding] = useState<{ video?: string } | null>(null);
   const [removing, setRemoving] = useState<Project | null>(null);
   const [renaming, setRenaming] = useState<Project | null>(null);
   // Finding the lines again replaces them: asked first (DUB-102).
@@ -177,15 +178,17 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   const opened = useRef(importFiles);
   opened.current = importFiles;
   useEffect(() => (canImport && projects?.onOpened ? projects.onOpened((paths) => void opened.current(paths)) : undefined), [projects, canImport]);
-  // Or dropped on the list (DUB-83), unless something runs or a dialog is open: New project takes the drop itself.
+  // Or dropped on the list (DUB-83), where a video opens New project (DUB-169), unless something runs or a dialog is open: New project takes the drop itself.
   const [over, setOver] = useState(false);
   const canDrop = canImport && !listError && !working && !adding && !renaming && !removing && !replacing && !askVoices && !asking.length;
   const dropped = useRef((_: string[]) => {});
   dropped.current = (paths) => {
     if (!canDrop || !paths.length) return;
     const files = paths.filter(isProjectFile);
+    const video = paths.find(isVideo);
     if (files.length) void importFiles(files);
-    else { setSaved(null); setStatus(`${fileName(paths[0])} isn't a project file. Use a .${PROJECT_FILE_EXTENSION} file.`, PROBLEM_MS); }
+    else if (video) setAdding({ video });
+    else { setSaved(null); setStatus(`${fileName(paths[0])} isn't a video or a project file`, PROBLEM_MS); }
   };
   useEffect(() => (canImport ? picker?.onFileDrag?.((d) => {
     setOver(d.kind === "over");
@@ -250,7 +253,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
       <div className="under-head">
         <SearchField label="Search projects" value={query} onChange={setQuery} disabled={!rows?.length} />
         {importFile && <button type="button" className="btn" disabled={!!working || !!listError} onClick={importFile}><Icon name="import" />Import project</button>}
-        <button type="button" className="btn pri" disabled={!projects || !picker || !!listError} onClick={() => setAdding(true)}><Icon name="plus" />New project</button>
+        <button type="button" className="btn pri" disabled={!projects || !picker || !!listError} onClick={() => setAdding({})}><Icon name="plus" />New project</button>
       </div>
       <div className="list-drop">
       <div className="scroll">
@@ -270,15 +273,15 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
         ))}
         </div>
       </div>
-      {over && canDrop && <div className="drop" data-over><Icon name="import" size={36} /><span className="b">Drop a project file here</span></div>}
+      {over && canDrop && <div className="drop" data-over><Icon name="import" size={36} /><span className="b">Drop a video or a project file here</span></div>}
       </div>
       <StatusBar messages={working ? [message("work", working), models]
         : [models, saved !== null && message("ok", <SavedTo saved={saved} show={projects?.showFile && ((f) => projects.showFile!(f))} />), message(statusBad ? "err" : "ok", status)]} />
       {menu && menuFor && <Menu label={`${menuFor.name} actions`} at={menu} items={menuItems(menuFor, actions, isStopping(menuFor), menuFor.state === "ready" && !!voicing[menuFor.id], menuFor.id === recorded)} onClose={() => setMenu(null)} />}
       {adding && picker && projects && (
-        <NewProjectDialog picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined} previewAt={projects.previewAt && ((p, ms) => projects.previewAt!(p, ms))}
+        <NewProjectDialog dropped={adding.video} picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined} previewAt={projects.previewAt && ((p, ms) => projects.previewAt!(p, ms))}
           lookLink={projects ? (t) => projects.lookLink(t) : undefined} readClipboard={clipboard?.read ? () => clipboard.read!() : undefined}
-          createFromLink={async (part, name, hints) => { setStatus(""); await answer(null, () => projects!.createFromLink(part, name, hints)); }} onClose={() => setAdding(false)}
+          createFromLink={async (part, name, hints) => { setStatus(""); await answer(null, () => projects!.createFromLink(part, name, hints)); }} onClose={() => setAdding(null)}
           create={async (path, name, hints, part) => { setStatus(""); await answer(null, () => projects.create(path, name, hints, part)); }} />
       )}
       {renaming && projects && (

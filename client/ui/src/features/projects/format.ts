@@ -1,3 +1,5 @@
+import { VIDEO_EXTENSIONS } from "../../ports";
+
 /** 1_325_000 gives "22:05"; an hour or more gives "1:02:05". */
 export function length(ms: number | null): string {
   if (ms === null) return "";
@@ -6,6 +8,9 @@ export function length(ms: number | null): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return h ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
 }
+
+/** Whether a project can be made of the file, by its name. */
+export const isVideo = (path: string) => VIDEO_EXTENSIONS.includes(fileName(path).split(".").pop()?.toLowerCase() ?? "");
 
 /** The longest project name (as the core checks it). */
 const NAME_MAX = 80;
