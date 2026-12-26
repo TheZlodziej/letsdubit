@@ -251,7 +251,7 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
             <FieldButton icon="paste" label="Paste server" onClick={() => paste(setServer)} />
           </>, "wss://dub.example.net/relay")
         : serverField("join-address", "Server address", address, setAddress,
-            <FieldButton icon="paste" label="Paste address" onClick={() => paste(setAddress)} />, "https://192.168.0.12:6767")}
+            <FieldButton icon="paste" label="Paste address" onClick={() => paste(setAddress)} />, "ws://192.168.0.12:6767")}
       {where === "online" && (
         <div>
           <label className="ilb" htmlFor="join-code">Lobby code</label>

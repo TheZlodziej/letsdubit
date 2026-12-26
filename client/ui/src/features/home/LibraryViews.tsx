@@ -66,7 +66,7 @@ export function VideosView({ videos, watch, onWatched }: {
   // (Jakub, 20 Dec 13:54), then Delete alone after the divider (Jakub, 20 Dec 21:05).
   const items = (v: DubbedVideo): MenuItem[] => [
     { label: "Rename", icon: "rename", onSelect: () => setRenaming(v) },
-    ...(plays(v) ? [{ label: "Play", icon: "play" as const, onSelect: () => void play(v) }] : []),
+    { label: "Play", icon: "play", disabled: !plays(v), onSelect: () => void play(v) },
     { label: "Reveal in File Explorer", icon: "folder", onSelect: () => void reveal(v) },
     { label: "Delete", icon: "trash", onSelect: () => setAsked(v), danger: true },
   ];
@@ -133,7 +133,8 @@ export function VideosView({ videos, watch, onWatched }: {
               <span role="cell" className="mono c-num">{size(v.sizeBytes)}</span>
               <span role="cell" className="c-mid" style={{ color: "var(--text2)" }}>{dateTime(v.dubbedMs)}</span>
               <span role="cell" className="cell-act tight">
-                {plays(v) && <button type="button" className="tp" aria-label={`Play ${v.project}`} title="Play" onClick={() => void play(v)}><Icon name="play" /></button>}
+                {/* Off, not hidden, without a video (Jakub, 26 Dec: "disable the watch button instead of hiding it"). */}
+                <button type="button" className="tp" aria-label={`Play ${v.project}`} title="Play" disabled={!plays(v)} onClick={() => void play(v)}><Icon name="play" /></button>
                 <button type="button" className="tp" aria-label={`Delete ${v.project}`} title="Delete" onClick={() => setAsked(v)}><Icon name="trash" /></button>
                 <button type="button" className="tp" aria-label={`More for ${v.project}`} aria-haspopup="menu" title="More"
                   onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ v, x: r.right - 210, y: r.bottom + 4 }); }}><Icon name="more" /></button>

@@ -93,11 +93,9 @@ describe("Watch videos in Library (DUB-80)", () => {
     expect(dialog()).toBeNull();
   });
 
-  it("an export without the video has no Play", async () => {
+  it("an export without the video doesn't play", async () => {
     const { muffin } = await open();
-    expect(within(muffin).queryByRole("button", { name: /^Play/ })).toBeNull();
-    fireEvent.contextMenu(muffin);
-    expect(screen.queryByRole("menuitem", { name: "Play" })).toBeNull();
+    expect((within(muffin).getByRole("button", { name: /^Play/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(muffin.hasAttribute("data-open")).toBe(false);
     await act(async () => { fireEvent.doubleClick(muffin); });
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -148,12 +146,17 @@ describe("A video whose file is gone (DUB-162)", () => {
   const doubleClick = (row: HTMLElement) => act(async () => { fireEvent.doubleClick(row); });
   const picture = (row: HTMLElement) => row.querySelector(".thumb")!;
 
-  it("has a black picture with a no-video icon and no Play, as does one exported without a video", async () => {
+  it("has a black picture with a no-video icon and Play off, as does one exported without a video", async () => {
     await open([PILOT, video("Gone", { missing: true }), VOICES_ONLY]);
     for (const row of shownRows().slice(1)) {
       expect(picture(row).querySelector("[data-icon=no-video]")).toBeTruthy();
-      expect(within(row).queryByRole("button", { name: /^Play/ })).toBeNull();
+      // Jakub, 26 Dec: "disable the watch button instead of hiding it" (DUB-163).
+      expect((within(row).getByRole("button", { name: /^Play/ }) as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.contextMenu(row);
+      expect((screen.getByRole("menuitem", { name: "Play" }) as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     }
+    expect((within(shownRows()[0]).getByRole("button", { name: /^Play/ }) as HTMLButtonElement).disabled).toBe(false);
     expect(picture(shownRows()[0]).querySelector("[data-icon=no-video]")).toBeNull();
     expect(css).toMatch(/\.no-video\{[^}]*background:#000000/);
   });

@@ -3,7 +3,7 @@ import type { PageAddress, ServerStatus } from "../../ports";
 /** Where this computer's own app reaches the server. */
 export const localUrl = (s: Pick<ServerStatus, "port">) => `ws://127.0.0.1:${s.port}`;
 
-/** The address players join (DUB-31): ws://192.168.1.20:6767. */
+/** The address players join (DUB-31), which every Copy address gives: ws://192.168.1.20:6767. */
 export const sharedUrl = (s: Pick<ServerStatus, "port" | "here">) => `ws://${s.here || "127.0.0.1"}:${s.port}`;
 
 /** The web app this server hosts (DUB-31), opened on its own party. /j/local is the party on the server that served
@@ -20,10 +20,14 @@ export function portError(raw: string): string | null {
 /** The address as a lobby shows it: 192.168.1.20:6767, without ws:// or https://. */
 export const bareAddress = (url: string) => url.replace(/^\w+:\/\//, "");
 
-/** The address a player joined a local server by, for others to join it by too (DUB-159): the web app's https://, as
- *  the host's lobby gives it, which the app joins as well (DUB-161). Null for one that only this computer can use. */
+/** The address a player joined a local server by, for others to join it by too (DUB-159). Null for one that only this
+ *  computer can use. */
 export const othersUrl = (server: string): string | null =>
-  /^\w+:\/\/(localhost|127\.[\d.]+|\[::1\])(:|\/|$)/i.test(server) ? null : server.replace(/^(wss:|ws:(?=.*:\d+\/*$))/i, "https:").replace(/\/+$/, "");
+  /^\w+:\/\/(localhost|127\.[\d.]+|\[::1\])(:|\/|$)/i.test(server) ? null : server.replace(/\/+$/, "");
+
+/** A local server a browser joined, as the app joins it: its https page reaches it over wss://, with a certificate the
+ *  app doesn't know, and it answers ws:// on the same port (DUB-163). */
+export const appUrl = (server: string): string => server.replace(/^wss:(?=.*:\d+\/*$)/i, "ws:");
 
 /** An IPv4 address, or an IPv6 one in brackets. */
 export const isIp = (host: string) =>
@@ -39,7 +43,7 @@ export function splitAddress(raw: string): { host: string; port: string } | null
   return m && { host: m[1], port: m[2] };
 }
 
-/** The server's web app (DUB-31), the address a local lobby shows: https://192.168.1.20:6767. */
+/** The server's web app (DUB-31): https://192.168.1.20:6767. */
 export const webAppUrl = (s: Pick<ServerStatus, "port" | "here">) => `https://${s.here || "127.0.0.1"}:${s.port}`;
 
 /** The host in "192.168.1.20:", typed up to the port, with or without https://; null for anything else, "https:" too. */
