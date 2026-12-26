@@ -180,6 +180,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-175 | The players' Download buttons on Result keep their size while they count | CI | fix/DUB-175-download-size | [download-size/](download-size/) |
 | DUB-176 | Stop is red on Result while an export runs | CI | fix/DUB-176-red-stop | [red-stop/](red-stop/) |
 | DUB-177 | Everything that needs the models is grey with the same download on it: New project, the line editor, Regenerate, Try again and Export | CI | feat/DUB-177-models-download | [models-download/](models-download/) |
+| DUB-178 | On the Mac a video of two hours or more loads, and the editor and Record say when a video can't be played | CI | fix/DUB-178-long-videos | [long-videos/](long-videos/) |
 | DUB-179 | Lines on the timeline have the move cursor, over them and while they're dragged | CI | feat/DUB-179-move-cursor | [move-cursor/](move-cursor/) |
 | DUB-180 | Stop is red wherever it calls off work: making a project, downloading the models and moving a folder | CI | fix/DUB-180-red-stops | [red-stops/](red-stops/) |
 
