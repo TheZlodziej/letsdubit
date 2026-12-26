@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Dialog } from "../../components/Dialog";
 import type { FindHints, SpeechPort } from "../../ports";
 import { FindOptions } from "../speech/FindOptions";
@@ -14,7 +14,7 @@ export function RegenerateDialog({ name, all, find: start, speech, models, onMod
   const [find, setFind] = useState(start);
   const options = useRef<HTMLDivElement>(null);
   const covered = models === false;
-  useEffect(() => { if (!covered) options.current?.querySelector("input")?.focus(); }, [covered]);
+  useLayoutEffect(() => { if (!covered) options.current?.querySelector("input")?.focus(); }, [covered]);
   return (
     <Dialog kind={{ icon: "regenerate" }} title={tAround("projects.lines_of", "name", name)} size="large" onClose={onClose}
       cover={covered && speech && <ModelsDownload speech={speech} what={t("projects.regenerating_needs")} onReady={onModels} />}

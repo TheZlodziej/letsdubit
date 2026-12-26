@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { Icon } from "../../components/Icon";
 import { useEscape } from "../../components/useEscape";
 import { VideoPlayer } from "../../components/VideoPlayer";
@@ -13,7 +13,7 @@ export function WatchDialog({ video, videos, previous, next, onClose }: {
   const [subtitles, setSubtitles] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
   const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => close.current?.focus(), []);
+  useLayoutEffect(() => close.current?.focus(), []);
   // Escape in full screen only leaves full screen.
   useEscape(() => { if (document.fullscreenElement) void document.exitFullscreen(); else onClose(); });
   // The last video stays until the next one's address is here, so the player and its full screen stay too.

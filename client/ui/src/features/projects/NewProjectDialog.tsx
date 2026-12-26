@@ -95,7 +95,7 @@ export function NewProjectDialog({ picker, speech, preview, previewAt, lookLink,
   const pickingNow = useRef(false);
   const nameField = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { if (!covered) nameField.current?.focus(); }, [covered]);
+  useLayoutEffect(() => { if (!covered) nameField.current?.focus(); }, [covered]);
   // Escape does nothing while the system picker is open.
   const close = () => { if (!pickingNow.current) onClose(); };
 
