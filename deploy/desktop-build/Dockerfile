@@ -8,6 +8,7 @@
 FROM rust:1-bookworm AS toolchain-linux
 RUN apt-get update && apt-get install -y --no-install-recommends \
       libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
+      gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav \
       build-essential file xdg-utils \
     && rm -rf /var/lib/apt/lists/*
 # The web app bundled as Local server's web app (tauri.web.json, DUB-44); wasm-bindgen as in Cargo.lock.

@@ -170,6 +170,7 @@ The next key is the highest key below plus one. Keys are never reused.
 | DUB-165 | Ten small slips: names in a small lobby, Record as the main button, merging on the timeline, projects cut off while they were made, Settings search | CI | fix/DUB-165-last-small-slips | [last-small-slips/](last-small-slips/) |
 | DUB-166 | The lobby marks a project whose voices are out of date, doesn't let it be picked, and unselects it | CI | fix/DUB-166-voices-out-of-date-lobby | [voices-out-of-date-lobby/](voices-out-of-date-lobby/) |
 | DUB-167 | Save in Leave without saving?, Cancel the game on Progress, Stop for an export, Subtitles in Result and Library, who left the lobby, and About in Settings | CI | feat/DUB-167-missing-buttons | [missing-buttons/](missing-buttons/) |
+| DUB-168 | The Linux app uses the microphone, plays videos and sound, records takes that can be heard, and doesn't freeze on Paste | CI | fix/DUB-168-linux-sound | [linux-sound/](linux-sound/) |
 | DUB-169 | A video dropped on Projects opens New project with it, New project says when editing needs the models, and a player who leaves a recording and comes back has their character again | CI | fix/DUB-169-drop-video-and-models | [drop-video-and-models/](drop-video-and-models/) |
 
 DUB-39 to DUB-43 were made as DUB-33 to DUB-37, keys that other work also took (renumbered 19 Dec). Their branches, commits, docs, tests and comments still say the old key: 33 is 39, 34 is 40, 35 is 41, 36 is 42, 37 is 43. DUB-35 (join redesign) and DUB-37 (desktop updates) are on their own branches.

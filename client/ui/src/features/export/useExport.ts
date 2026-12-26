@@ -71,9 +71,7 @@ export function useExport({ exporter, notify, shown, round = 0, onWatch }: Aroun
       const { folder: saved, sent } = await exporter.run(id, last ? { ...options, last } : options, (percent) => setRunning({ percent, step: null }),
         (step, percent) => setRunning((r) => ({ percent: r?.percent ?? 0, step: step === "mix" ? null : { name: step, percent } })));
       notify({ kind: "ok", title: "Exported", text: name, key: `export ${id}`, action: onWatch && options.video ? { label: "Play", run: () => onWatch(saved) } : undefined }, shown());
-      const url = options.video ? (await exporter.preview?.(saved).catch(() => null)) ?? null : null;
-      // A new address each export, or the webview plays what it kept of the last one (Jakub, 17 Dec 23:54).
-      const preview = url && `${url}${url.includes("?") ? "&" : "?"}v=${Date.now()}`;
+      const preview = options.video ? (await exporter.preview?.(saved).catch(() => null)) ?? null : null;
       const subtitles = preview && ((await exporter.subtitles?.(saved).catch(() => null)) ?? null);
       if (of === game.current) setDone({ project: id, round, saved, folder: options.folder, sent, preview, subtitles, video: options.video });
     } catch (e) {

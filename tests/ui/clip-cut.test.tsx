@@ -140,6 +140,7 @@ describe("Cutting, round 2 (Jakub, 15 Dec evening)", () => {
 
   it("\"the apply cuts should not exist … it should apply it when saving the video (additional prompt that it is irreversable)\", in place", async () => {
     const d = await editor(pilot, SCRIPT);
+    const before = (await screen.findByLabelText("Pilot video")).getAttribute("src");
     drag(10, 20);
     expect(screen.queryByRole("button", { name: /^Apply/ })).toBeNull();
     expect(document.querySelector(".footer-status")!.textContent).toContain("Not saved");
@@ -163,7 +164,7 @@ describe("Cutting, round 2 (Jakub, 15 Dec evening)", () => {
     act(() => { d.projects.update("p", { state: "ready", percent: null, lengthMs: 50_000 }); });
     await waitFor(() => expect(screen.queryByText("Making the video without the cut parts")).toBeNull());
     await waitFor(() => expect(rows()).toHaveLength(2));
-    expect(screen.getByLabelText("Pilot video").getAttribute("src")).toContain("v=1");
+    expect(screen.getByLabelText("Pilot video").getAttribute("src")).not.toBe(before);
     expect(screen.getByText("Saved; the marked parts are deleted")).toBeTruthy();
   });
 

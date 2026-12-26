@@ -74,7 +74,6 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   const lengthMs = live.lengthMs ?? 0;
   /** Counts loads of the video and script, so they load again after a cut. */
   const [loads, setLoads] = useState(0);
-  const opened = useRef(Date.now());
   const goneRef = useRef<[number, number][]>([]);
   const [playhead] = useState(createPlayhead);
   const [video, setVideo] = useState<string | null>(null);
@@ -176,9 +175,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
 
   useEffect(() => {
     let live = true;
-    // After a cut the file has the same name: a new address makes the page load it again. The
-    // time it opened is in it too, for a cut saved while the editor was closed (B1).
-    projects.videoUrl(project.id).then((u) => live && setVideo(`${u}${u.includes("?") ? "&" : "?"}v=${loads}.${opened.current}`), (e) => live && setVideoError(String(e)));
+    projects.videoUrl(project.id).then((u) => live && setVideo(u), (e) => live && setVideoError(String(e)));
     projects.script(project.id).then((s) => { if (live) { setSaved(s); setScript(s); past.current = []; future.current = []; } }, (e) => live && setError(String(e)));
     projects.waveform(project.id).then((w) => live && setWave(w), () => undefined);
     projects.originals?.(project.id).then((v) => live && setVoices(v), () => undefined);
