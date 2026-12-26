@@ -77,7 +77,7 @@ describe("5. End recording before everyone finishes", () => {
 
   it("asks first, saying how many lines have no take", () => {
     const end = vi.fn();
-    render(<SessionScreen view={view(1)} script={SCRIPT} hostName="Jakub" onRecord={() => {}} onEnd={end} />);
+    render(<SessionScreen onCancel={() => {}} view={view(1)} script={SCRIPT} hostName="Jakub" onRecord={() => {}} onEnd={end} />);
     fireEvent.click(screen.getByRole("button", { name: "End recording" }));
     const ask = screen.getByRole("alertdialog", { name: "End recording?" });
     expect(ask.textContent).toContain("1 line has no take yet. It keeps the original voice.");
@@ -90,7 +90,7 @@ describe("5. End recording before everyone finishes", () => {
 
   it("ends at once when every line is kept", () => {
     const end = vi.fn();
-    render(<SessionScreen view={view(2)} script={SCRIPT} hostName="Jakub" onRecord={() => {}} onEnd={end} />);
+    render(<SessionScreen onCancel={() => {}} view={view(2)} script={SCRIPT} hostName="Jakub" onRecord={() => {}} onEnd={end} />);
     fireEvent.click(screen.getByRole("button", { name: "End recording" }));
     expect(end).toHaveBeenCalledTimes(1);
   });
