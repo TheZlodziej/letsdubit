@@ -49,6 +49,8 @@ pub enum PlayerStatus {
     Joined,
     Reconnecting,
     Unreachable,
+    /// The Local party's server can't encrypt (DUB-164).
+    NotEncrypted,
     Refused(JoinError),
     Ended(EndReason),
 }
@@ -502,7 +504,7 @@ impl<C: Codec + Clone> PlayerSession<C> {
 
     pub fn join(&mut self) -> Vec<Effect> {
         match self.status {
-            PlayerStatus::Idle | PlayerStatus::Unreachable | PlayerStatus::Refused(_) | PlayerStatus::Ended(_) => {
+            PlayerStatus::Idle | PlayerStatus::Unreachable | PlayerStatus::NotEncrypted | PlayerStatus::Refused(_) | PlayerStatus::Ended(_) => {
                 self.me = None;
                 self.host_away = false;
                 self.host_name = None;
@@ -765,6 +767,14 @@ impl<C: Codec + Clone> Session for PlayerSession<C> {
             }
             _ => vec![],
         }
+    }
+
+    fn not_encrypted(&mut self) -> Vec<Effect> {
+        if self.status != PlayerStatus::Connecting {
+            return self.connection_lost();
+        }
+        self.status = PlayerStatus::NotEncrypted;
+        vec![]
     }
 
     fn retry_due(&mut self) -> Vec<Effect> {

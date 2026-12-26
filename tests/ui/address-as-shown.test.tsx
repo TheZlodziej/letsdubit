@@ -1,7 +1,7 @@
 // DUB-116: a local lobby shows 192.168.1.20:6767, and Join a party > Local refused exactly that. The app asked for
 // ws://, and the website turned it into 192.168.1.20767 : 6 (the simplicity test, 24 Dec, 3 of 3 testers).
 import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
 import { sharedAddress } from "../../client/ui/src/features/local-server/address";
 import { MemoryJoinServer, browser, playDesktop } from "./fakes/platform";
@@ -55,6 +55,18 @@ describe("the app", () => {
     expect(field.value).toBe("192.168.1.20:6767");
   });
 
+  // DUB-164: Local is always encrypted.
+  it.each([
+    ["not_encrypted" as const, "This server has no encrypted connection. Ask the host to update the app."],
+    [null, "Can't reach this server. Check its address."],
+  ])("a failed join says why (%s)", async (error, said) => {
+    const { d, join, field } = await local();
+    fireEvent.change(field, { target: { value: "192.168.1.20" } });
+    fireEvent.click(join.getByRole("button", { name: "Join party" }));
+    act(() => d.player.emit({ status: "unreachable", error }));
+    expect(await screen.findByText(said)).toBeTruthy();
+  });
+
   it("Online's Server still asks for ws:// or wss://", async () => {
     render(<App platform={playDesktop().platform} />);
     await openPlay();
@@ -88,7 +100,7 @@ describe("the website", () => {
     const join = screen.getByRole("button", { name: "Join party" }) as HTMLButtonElement;
     await waitFor(() => expect(join.disabled).toBe(false));
     fireEvent.click(join);
-    expect(f.b.player.joins).toEqual([{ code: "", name: "Ola", server: `ws://${host}:${port}` }]);
+    expect(f.b.player.joins).toEqual([{ code: "", name: "Ola", server: `wss://${host}:${port}` }]);
   });
 
   it("pasted whole, it fills both and the cursor stays", async () => {

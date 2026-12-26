@@ -149,14 +149,14 @@ export interface ClipboardPort {
 }
 
 export type PlayerStatus = "idle" | "connecting" | "joined" | "reconnecting" | "unreachable" | "refused" | "ended";
-export type JoinError = "name_taken" | "name_invalid" | "no_such_lobby" | "lobby_full" | "removed" | "outdated";
+export type JoinError = "name_taken" | "name_invalid" | "no_such_lobby" | "lobby_full" | "removed" | "outdated" | "not_encrypted";
 export type NotKept = "disk_full" | "other";
 export type EndReason = "lobby_closed" | "kicked";
 
 /** A player's side of a lobby. */
 export interface PlayerView {
   status: PlayerStatus;
-  /** Set when status is "refused". */
+  /** Set when status is "refused", and "not_encrypted" when it is "unreachable" for that (desktop, DUB-164). */
   error: JoinError | null;
   /** Set when status is "ended". */
   ended: EndReason | null;

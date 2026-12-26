@@ -1,4 +1,4 @@
-import type { PageAddress, ServerStatus } from "../../ports";
+import type { ServerStatus } from "../../ports";
 
 /** Where this computer's own app reaches the server. */
 export const localUrl = (s: Pick<ServerStatus, "port">) => `ws://127.0.0.1:${s.port}`;
@@ -55,7 +55,8 @@ export function hostBeforePort(raw: string): string | null {
 }
 
 /** The app joins by the web app's address too (Jakub, 19 Dec 21:47), and by the address as the lobby shows it, with
- *  nothing in front (DUB-116): the same server over ws://. Anything else stays as typed. */
+ *  nothing in front (DUB-116). ws:// is its name here; the app connects encrypted all the same (DUB-164). Anything else
+ *  stays as typed. */
 export function joinUrl(raw: string): string {
   const typed = raw.trim();
   if (/^wss?:\/\//i.test(typed)) return typed;
@@ -65,6 +66,5 @@ export function joinUrl(raw: string): string {
   return host ? `ws://${host}:${DEFAULT_PORT}` : typed;
 }
 
-/** Where a browser reaches a local server: wss:// for the server its https page came from, else ws://. */
-export const browserUrl = (host: string, port: string, page: PageAddress) =>
-  `${page.protocol === "https:" && page.hostname === host ? "wss" : "ws"}://${host}:${port}`;
+/** Where a browser reaches a local server: always encrypted (DUB-164). An https page may not open ws://. */
+export const browserUrl = (host: string, port: string) => `wss://${host}:${port}`;

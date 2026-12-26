@@ -25,7 +25,7 @@ use letsdubit_core::player::PlayerSession;
 use letsdubit_core::ports::{ProfileStore, ProjectStore, Random};
 use letsdubit_core::script::{save_script, SaveScriptError, Script, ScriptError};
 use letsdubit_core::take::{keep_take, leave_for_later, line_takes, move_take, normalize_take, room_needed, save_sent_take, save_take, use_take, TakeError};
-use letsdubit_core::profile::{check_relay, new_computer_id, save_profile, Profile, SaveError};
+use letsdubit_core::profile::{check_relay, local_server, new_computer_id, save_profile, Profile, SaveError};
 use letsdubit_core::clip::ClipError;
 use letsdubit_core::prep::{Prep, Stage as PrepStage};
 use letsdubit_core::project::{recut, start_import_part, RecutError, download_link, needs_download, start_link_import, Link, finish_import, list_projects, mend_projects, preview_video, project_picture, project_waveform, NotAVideo, remove_project, rename_project, retry_import, ImportError, Project, ProjectNameError, ProjectState, RenameError, RetryError};
@@ -789,6 +789,8 @@ fn host_view(state: State<AppState>) -> LobbyJson {
 /// Joins through the party server the player typed (DUB-24).
 fn player_join(state: State<AppState>, code: String, name: String, relay: String) -> Result<(), String> {
     let relay = check_relay(&relay).map_err(|e| format!("Not a relay address: {e:?}"))?;
+    // A Local party has no code.
+    let relay = if code.is_empty() { local_server(&relay) } else { relay };
     // Clips are for one party (DUB-10).
     let _ = std::fs::remove_dir_all(state.data.join("clips"));
     let _ = std::fs::remove_dir_all(state.data.join("result"));

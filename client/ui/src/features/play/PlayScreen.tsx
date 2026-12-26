@@ -211,7 +211,7 @@ function JoinCard({ profile, clipboard, player, join, onJoin, onError }: Props &
   const addressMsg = failed === "no_such_lobby" && where === "local" && tried?.server === target.trim() ? partyMessage.noParty
     : failed === "lobby_full" && where === "local" ? partyMessage.full
     : "";
-  const serverMsg = serverErr ? relayMessage[serverErr] : unreachable ? partyMessage.unreachable : "";
+  const serverMsg = serverErr ? relayMessage[serverErr] : unreachable ? (view?.error === "not_encrypted" ? partyMessage.notEncrypted : partyMessage.unreachable) : "";
   const outdated = view?.status === "refused" && view.error === "outdated" ? partyMessage.outdated : "";
   const removed = failed === "removed" ? partyMessage.removed : "";
   const error = lines(serverMsg, addressMsg, codeMsg, nameMsg, removed, outdated);

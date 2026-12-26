@@ -6,6 +6,7 @@ use letsdubit_core::session::{Effect, Session};
 use letsdubit_protocol::{ClientFrame, RelayFrame};
 use std::collections::VecDeque;
 use std::future::Future;
+use std::io::ErrorKind;
 use std::pin::Pin;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
@@ -145,16 +146,26 @@ async fn news<R: FrameReceiver>(link: &mut Option<Link<R>>) -> News {
     }
 }
 
-type Opening<'a, R> = Pin<Box<dyn Future<Output = Option<Link<R>>> + Send + 'a>>;
+/// Why there is no connection.
+enum Failed {
+    Unreachable,
+    NotEncrypted,
+}
+
+type Opened<R> = Result<Link<R>, Failed>;
+type Opening<'a, R> = Pin<Box<dyn Future<Output = Opened<R>> + Send + 'a>>;
 
 fn open<C: RelayConnector>(connector: &C, url: String) -> Opening<'_, C::Receiver> {
     Box::pin(async move {
-        let (tx, rx) = tokio::time::timeout(CONNECT_TIMEOUT, connector.connect(&url)).await.ok()?.ok()?;
-        Some(Link::new(tx, rx))
+        match tokio::time::timeout(CONNECT_TIMEOUT, connector.connect(&url)).await {
+            Ok(Ok((tx, rx))) => Ok(Link::new(tx, rx)),
+            Ok(Err(e)) if e.kind() == ErrorKind::Unsupported => Err(Failed::NotEncrypted),
+            _ => Err(Failed::Unreachable),
+        }
     })
 }
 
-async fn opened<R>(opening: &mut Option<Opening<'_, R>>) -> Option<Link<R>> {
+async fn opened<R>(opening: &mut Option<Opening<'_, R>>) -> Opened<R> {
     match opening {
         Some(o) => o.await,
         None => std::future::pending().await,
@@ -220,8 +231,14 @@ pub async fn run<S: Session, C: RelayConnector>(
             },
             made = opened(&mut opening) => {
                 opening = None;
-                link = made;
-                if link.is_some() { session.connected() } else { session.connection_lost() }
+                match made {
+                    Ok(l) => {
+                        link = Some(l);
+                        session.connected()
+                    }
+                    Err(Failed::NotEncrypted) => session.not_encrypted(),
+                    Err(Failed::Unreachable) => session.connection_lost(),
+                }
             },
             _ = sleep_until(retry_at) => {
                 retry_at = None;
