@@ -2,6 +2,7 @@
 //! .tar.bz2 (DUB-86).
 
 use letsdubit_core::ports::Downloader;
+use letsdubit_core::reason::reason;
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::sync::mpsc;
@@ -24,14 +25,14 @@ impl Downloader for Http {
     }
 }
 
-const LOST: &str = "the connection was lost";
+const LOST: &str = "@connection_lost";
 
-/// What went wrong in a few plain words: ureq's own have the whole address in them, which filled the line (DUB-177).
+/// The UI's code for what went wrong: ureq's own have the whole address in them, which filled the line (DUB-177).
 fn why(e: &ureq::Error) -> String {
     match e {
-        ureq::Error::Status(code, _) => format!("the server answered with error {code}"),
+        ureq::Error::Status(code, _) => reason("server_error", &[("code", &code.to_string())]),
         ureq::Error::Transport(t) => match t.kind() {
-            ureq::ErrorKind::Dns | ureq::ErrorKind::ConnectionFailed | ureq::ErrorKind::ProxyConnect => "can't reach the server".into(),
+            ureq::ErrorKind::Dns | ureq::ErrorKind::ConnectionFailed | ureq::ErrorKind::ProxyConnect => "@no_server".into(),
             ureq::ErrorKind::Io => LOST.into(),
             other => format!("the server can't be used ({other})"),
         },
@@ -97,7 +98,7 @@ fn fetch(url: &str, out: &Path, silence: Duration, progress: &mut dyn FnMut(u64,
         }
     }
     if total > 0 && done != total {
-        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, format!("the download ended at {done} of {total} bytes")));
+        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, LOST));
     }
     file.sync_all()
 }
@@ -179,7 +180,7 @@ mod tests {
         let start = Instant::now();
         let e = fetch(&dying(), &scratch("dies").join("f"), Duration::from_secs(1), &mut |_, _| true).unwrap_err();
         assert!(start.elapsed() < Duration::from_secs(8), "{:?}", start.elapsed());
-        assert_eq!(e.to_string(), "the connection was lost");
+        assert_eq!(e.to_string(), "@connection_lost");
     }
 
     /// Found on the Mac, 26 Dec: a refused connection showed the whole address twice, and why only after it.
@@ -198,7 +199,7 @@ mod tests {
             format!("http://{addr}/file")
         };
         let missing = answers(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        for (name, url, said) in [("refused", refused, "can't reach the server"), ("missing", missing, "the server answered with error 404")] {
+        for (name, url, said) in [("refused", refused, "@no_server"), ("missing", missing, "@server_error\u{1f}code\u{1f}404")] {
             let e = Http.fetch(&url, &scratch(name).join("f"), &mut |_, _| true).unwrap_err();
             assert_eq!(e.to_string(), said);
         }

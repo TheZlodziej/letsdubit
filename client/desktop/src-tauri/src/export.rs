@@ -6,6 +6,7 @@ use letsdubit_core::export::{file_name, folder_name, plan, srt, vtt, Plan};
 use letsdubit_core::id::Id;
 use letsdubit_core::original;
 use letsdubit_core::ports::{Media, ProjectStore, TakeStore};
+use letsdubit_core::reason::why;
 use letsdubit_core::speech::{check_models, split_ready};
 use letsdubit_core::script::Script;
 use letsdubit_core::zip::ZipWriter;
@@ -108,10 +109,10 @@ struct Job {
 /// `muted`: the characters left out; `None` takes the ones saved with the project.
 fn job(state: &AppState, id: &str, muted: Option<&[Id]>) -> Result<Job, String> {
     let store = state.store();
-    let project = store.get(id).map_err(|e| e.to_string())?.ok_or("The project is gone")?;
-    let script = store.load_script(id).map_err(|e| e.to_string())?;
-    let game = super::game_of(&state.game, id).map_err(|e| e.to_string())?;
-    let takes = game.load_takes().map_err(|e| e.to_string())?;
+    let project = store.get(id).map_err(why)?.ok_or("@project_gone")?;
+    let script = store.load_script(id).map_err(why)?;
+    let game = super::game_of(&state.game, id).map_err(why)?;
+    let takes = game.load_takes().map_err(why)?;
     let host = state.profiles_name();
     let cast = state.party_cast.lock().unwrap().clone();
     // A party the server gave up is over, but its game's cast isn't (DUB-148).
@@ -186,14 +187,14 @@ pub fn stop_making(id: &str) {
 
 /// Refuses, saying why, while the project's voices are being made (Jakub, 24 Dec: "block edit when its regenerating").
 pub fn not_making(id: &str) -> Result<(), String> {
-    if is_making(id) { Err("Wait until the voices are made".into()) } else { Ok(()) }
+    if is_making(id) { Err("@voices_busy".into()) } else { Ok(()) }
 }
 
 /// Refuses, saying why, unless the project's voices are made and match its lines: only then can it be played.
 pub fn playable(store: &ProjectFolder, id: &str) -> Result<(), String> {
     not_making(id)?;
-    let script = store.load_script(id).map_err(|e| format!("Can't read the lines: {e}"))?;
-    if original::voices_made(store, id, &script) { Ok(()) } else { Err("Regenerate the voices first".into()) }
+    let script = store.load_script(id).map_err(why)?;
+    if original::voices_made(store, id, &script) { Ok(()) } else { Err("@voices_old".into()) }
 }
 
 /// How far making a project's voices is, for a screen opened meanwhile.
@@ -273,7 +274,7 @@ pub fn regenerate_voices(app: &AppHandle, store: &ProjectFolder, models: &Path, 
     {
         let mut making = making();
         if making.iter().any(|m| m.id == id) {
-            return Err("The voices are already being made".into());
+            return Err("@voices_busy".into());
         }
         making.push(Making { id: id.into(), percent: 0, step: None, stop: false });
     }
@@ -288,7 +289,7 @@ pub fn regenerate_voices(app: &AppHandle, store: &ProjectFolder, models: &Path, 
     making().retain(|m| m.id != id);
     row(store);
     let _ = app.emit("voices", id);
-    done.or_else(|e| if e.kind() == std::io::ErrorKind::Interrupted { Ok(()) } else { Err(format!("Can't make the voices: {e}")) })
+    done.or_else(|e| if e.kind() == std::io::ErrorKind::Interrupted { Ok(()) } else { Err(why(e)) })
 }
 
 fn remake(app: &AppHandle, store: &ProjectFolder, models: &Path, id: &str) -> std::io::Result<()> {
@@ -373,7 +374,7 @@ pub fn export_stop() {
 impl Exporting {
     fn begin() -> Result<Self, String> {
         if EXPORTING.swap(true, Ordering::AcqRel) {
-            return Err("An export is already running".into());
+            return Err("@export_busy".into());
         }
         STOP.store(false, Ordering::Release);
         Ok(Self)
@@ -685,7 +686,7 @@ fn listed(data: &Path) -> Vec<Video> {
 fn forget(data: &Path, folder: &str) -> std::io::Result<()> {
     let mut all = read_videos(data)?;
     let Some(i) = all.iter().position(|v| v.folder == folder) else {
-        return Err(std::io::Error::other("that isn't a dubbed video"));
+        return Err(std::io::Error::other("@not_dubbed_video"));
     };
     let v = all.remove(i);
     if Path::new(&v.folder).is_dir() {
@@ -701,11 +702,11 @@ fn forget(data: &Path, folder: &str) -> std::io::Result<()> {
 fn rename_video(data: &Path, folder: &str, name: &str) -> std::io::Result<()> {
     let name = name.trim();
     if name.is_empty() {
-        return Err(std::io::Error::other("Type a name"));
+        return Err(std::io::Error::other("@no_name"));
     }
     let mut all = read_videos(data)?;
     let Some(v) = all.iter_mut().find(|v| v.folder == folder) else {
-        return Err(std::io::Error::other("that isn't a dubbed video"));
+        return Err(std::io::Error::other("@not_dubbed_video"));
     };
     v.project = name.to_string();
     write_videos(data, all)
@@ -723,8 +724,8 @@ fn follow(all: &mut [Video], moved: &[(PathBuf, PathBuf)]) {
 }
 
 fn set_library(data: &Path, path: &str) -> Result<(), String> {
-    std::fs::create_dir_all(path).map_err(|e| format!("Can't use that folder: {e}"))?;
-    write_whole(&data.join("export-folder.txt"), path.as_bytes()).map_err(|e| format!("Can't save the folder: {e}"))
+    std::fs::create_dir_all(path).map_err(why)?;
+    write_whole(&data.join("export-folder.txt"), path.as_bytes()).map_err(why)
 }
 
 /// The Library folder (DUB-59): where Export puts dubbed videos.
@@ -755,7 +756,7 @@ pub async fn library_move_folder(state: State<'_, AppState>, path: String, progr
         follow(&mut all, moved.dirs());
         write_videos(&data, all)
     });
-    if let Err(e) = saved.map_err(|e| e.to_string()).and_then(|()| set_library(&data, &path)) {
+    if let Err(e) = saved.map_err(why).and_then(|()| set_library(&data, &path)) {
         moved.undo();
         return Err(e);
     }
@@ -765,12 +766,12 @@ pub async fn library_move_folder(state: State<'_, AppState>, path: String, progr
 
 #[tauri::command]
 pub fn videos_rename(state: State<AppState>, folder: String, name: String) -> Result<(), String> {
-    rename_video(&state.data, &folder, &name).map_err(|e| e.to_string())
+    rename_video(&state.data, &folder, &name).map_err(why)
 }
 
 #[tauri::command]
 pub fn videos_remove(state: State<AppState>, folder: String) -> Result<(), String> {
-    forget(&state.data, &folder).map_err(|e| format!("Couldn't delete it: {e}"))
+    forget(&state.data, &folder).map_err(why)
 }
 
 /// A dubbed video as the list shows it: with the disk space its export folder takes (DUB-51) and whether its
@@ -805,7 +806,7 @@ pub struct Exported {
 #[tauri::command]
 pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: String, options: Options, offset_min: Option<i64>) -> Result<Exported, String> {
     if !(options.video || options.subtitles || options.voices || options.original) {
-        return Err("Include something first".into());
+        return Err("@nothing_included".into());
     }
     let _one = Exporting::begin()?;
     let muted: Vec<Id> = options.muted.iter().map(|c| crate::dto::id_from(c)).collect::<Result<_, _>>()?;
@@ -818,7 +819,7 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     // The muted characters are remembered with the project (DUB-56).
     if j.project.muted != muted {
         j.project.muted = muted;
-        j.store.save(&j.project).map_err(|e| e.to_string())?;
+        j.store.save(&j.project).map_err(why)?;
     }
     let a = app.clone();
     let video_name = format!("{} (dubbed).mp4", file_name(&j.project.name));
@@ -839,7 +840,7 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     })
     .await
     .map_err(|e| e.to_string())
-    .and_then(|r: std::io::Result<PathBuf>| r.map_err(|e| if e.kind() == std::io::ErrorKind::Interrupted { "Stopped".into() } else { format!("Couldn't export: {e}") }));
+    .and_then(|r: std::io::Result<PathBuf>| r.map_err(crate::stopped_or));
     let dir = match made {
         Ok(dir) => dir,
         Err(e) => {
@@ -934,7 +935,7 @@ async fn last_takes(host: &Handle<Host>, going: impl Fn() -> bool) {
 
 #[tauri::command]
 pub fn export_show(path: String) -> Result<(), String> {
-    letsdubit_project_folder::reveal(Path::new(&path)).map_err(|e| format!("Can't show the folder: {e}"))
+    letsdubit_project_folder::reveal(Path::new(&path)).map_err(why)
 }
 
 /// An export folder as a zip named after it, its files under that folder's name. It's written to a file in the game's
@@ -1024,12 +1025,12 @@ pub struct SavedDto {
 /// unzip it in the user's library folder").
 #[tauri::command]
 pub async fn player_result_save(app: AppHandle, state: State<'_, AppState>) -> Result<SavedDto, String> {
-    let zip = result_zip(&state.data).ok_or("Nothing to save")?;
+    let zip = result_zip(&state.data).ok_or("@nothing_to_save")?;
     let (data, library) = (state.data.clone(), PathBuf::from(folder(&app, &state.data)));
     let v = tauri::async_runtime::spawn_blocking(move || unpack_result(&data, &zip, &library, &ffmpeg()))
         .await
         .map_err(|e| e.to_string())?
-        .map_err(|e| format!("Couldn't save: {e}"))?;
+        .map_err(why)?;
     state.player.act(|s| s.result_downloaded());
     Ok(SavedDto { path: v.folder, name: v.project, tab: "Library", already: false })
 }
@@ -1118,12 +1119,12 @@ mod tests {
         store.save_script("playable", &Script::default()).unwrap();
         assert_eq!(playable(&store, "playable"), Ok(()));
         making().push(Making { id: "playable".into(), percent: 0, step: None, stop: false });
-        assert_eq!(not_making("playable"), Err("Wait until the voices are made".into()));
-        assert_eq!(playable(&store, "playable"), Err("Wait until the voices are made".into()));
+        assert_eq!(not_making("playable"), Err("@voices_busy".into()));
+        assert_eq!(playable(&store, "playable"), Err("@voices_busy".into()));
         making().retain(|m| m.id != "playable");
         let lines = vec![letsdubit_core::script::Line { id: Id::new(&mut letsdubit_os_random::OsRandom), character: None, start_ms: 0, end_ms: 1000, text: "Hi".into() }];
         store.save_script("playable", &Script { lines, ..Script::default() }).unwrap();
-        assert_eq!(playable(&store, "playable"), Err("Regenerate the voices first".into()));
+        assert_eq!(playable(&store, "playable"), Err("@voices_old".into()));
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1445,7 +1446,7 @@ mod tests {
     #[test]
     fn a_second_export_is_refused_while_one_runs() {
         let one = Exporting::begin().unwrap();
-        assert_eq!(Exporting::begin().err(), Some("An export is already running".to_string()));
+        assert_eq!(Exporting::begin().err(), Some("@export_busy".to_string()));
         drop(one);
         assert!(Exporting::begin().is_ok());
     }

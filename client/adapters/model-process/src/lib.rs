@@ -158,7 +158,7 @@ impl ModelProcess {
 
     /// Asks, and hears the percent about ten times a second, also while it's the same: Stop is asked with it.
     fn ask(&self, ask: &Ask, progress: Progress) -> io::Result<Answer> {
-        let broke = || io::Error::other("the speech models stopped working");
+        let broke = || io::Error::other("@models_stopped");
         let mut kept = self.running.lock().unwrap_or_else(|e| e.into_inner());
         // Put back only once it has answered: a Stop or a crash ends it.
         let mut running = kept.take().map_or_else(|| self.start(), Ok)?;
@@ -387,7 +387,7 @@ mod tests {
     #[test]
     fn a_model_that_crashes_is_an_error_and_not_the_end_of_the_app() {
         let m = models();
-        assert_eq!(m.turns(Path::new("crash"), &mut |_| true).unwrap_err().to_string(), "the speech models stopped working");
+        assert_eq!(m.turns(Path::new("crash"), &mut |_| true).unwrap_err().to_string(), "@models_stopped");
         assert_eq!(m.turns(Path::new("a"), &mut |_| true).unwrap().len(), 1);
     }
 }

@@ -33,7 +33,7 @@ fn not_a_project(why: &str) -> io::Error {
 /// A project file's letsdubit.json. One with a length that can't be true is refused (DUB-160).
 fn stored(json: &[u8]) -> io::Result<Stored> {
     let s: Stored = PROJECT.read(json)?;
-    if crate::length_fits(&s) { Ok(s) } else { Err(io::Error::other("That project file is damaged: its video can't be longer than 24 hours")) }
+    if crate::length_fits(&s) { Ok(s) } else { Err(not_a_project("its video can't be longer than 24 hours")) }
 }
 
 impl ProjectFolder {

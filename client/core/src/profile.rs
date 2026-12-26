@@ -224,7 +224,7 @@ pub fn new_computer_id(store: &impl ProfileStore, random: &mut impl Random) -> R
     let mut profile = store
         .load()
         .map_err(SaveError::Io)?
-        .ok_or_else(|| SaveError::Io(io::Error::new(io::ErrorKind::NotFound, "no profile yet")))?;
+        .ok_or_else(|| SaveError::Io(io::Error::new(io::ErrorKind::NotFound, "@no_profile")))?;
     profile.install_id = new_install_id(random);
     store.save(&profile).map_err(SaveError::Io)?;
     Ok(profile)

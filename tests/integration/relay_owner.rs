@@ -1,7 +1,7 @@
 //! DUB-22 AC6, AC7: the local server's owner sees who is connected, can disconnect
 //! them, and gets a log of what happened.
 
-use letsdubit_protocol::{ClientFrame, Device, RelayFrame};
+use letsdubit_protocol::{coded, ClientFrame, Device, RelayFrame};
 use letsdubit_relay::adapters::{random::OsRandom, ws::WsListener};
 use letsdubit_relay::rooms::{Hub, HOST_AWAY_LIMIT};
 use letsdubit_relay::{serve_owned, Control, Role};
@@ -110,11 +110,13 @@ async fn logs_connections_lobbies_joins_and_disconnects() {
     let ola = control.people().await.into_iter().find(|p| matches!(&p.role, Role::Player { .. })).unwrap().id;
     control.disconnect(ola);
     drop(player);
+    // Coded, for the app to say in its language (DUB-181).
+    let gone = coded("disconnected_by_you", &[("who", "Ola"), ("address", "127.0.0.1")]);
     let has = |s: &str| lines.lock().unwrap().iter().any(|l| l.contains(s));
-    eventually(|| has("Ola disconnected")).await;
+    eventually(|| has(&gone)).await;
     let all = lines.lock().unwrap().join("\n");
-    for want in ["Connected 127.0.0.1", &format!("Jakub made lobby {code}"), &format!("Ola joined {code}"), "Ola disconnected"] {
-        assert!(all.contains(want), "missing {want:?} in\n{all}");
+    for want in [coded("connected", &[("who", "127.0.0.1")]), coded("made", &[("name", "Jakub"), ("code", &code)]), coded("joined", &[("name", "Ola"), ("code", &code)]), gone] {
+        assert!(all.contains(&want), "missing {want:?} in\n{all}");
     }
 }
 
@@ -127,7 +129,7 @@ async fn stopping_closes_the_lobbies_and_the_connections() {
     control.stop();
     assert_eq!(recv(&mut host).await, Some(RelayFrame::LobbyClosed));
     assert_eq!(recv(&mut host).await, None);
-    assert!(lines.lock().unwrap().iter().any(|l| l == "Server stopped"));
+    assert!(lines.lock().unwrap().iter().any(|l| l == "@stopped"));
 }
 
 /// Found checking in the app: someone connected who hasn't sent anything yet

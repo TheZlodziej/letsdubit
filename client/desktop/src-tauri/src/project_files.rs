@@ -6,6 +6,7 @@ use crate::export::SavedDto;
 use crate::AppState;
 use letsdubit_project_folder::ProjectFolder;
 use letsdubit_core::ports::ProjectStore;
+use letsdubit_core::reason::{reason, why};
 use letsdubit_core::project_file::{export_project, file_name, import_project, ProjectFileError, EXTENSION};
 use letsdubit_os_random::OsRandom;
 use letsdubit_system_clock::SystemClock;
@@ -45,11 +46,11 @@ pub fn project_file_name(name: String) -> String {
 
 fn message(e: ProjectFileError) -> String {
     match e {
-        ProjectFileError::Gone => "That project is gone".into(),
-        ProjectFileError::NotReady => "Export it once its lines are found".into(),
-        ProjectFileError::NotAProjectFile => "That isn\u{2019}t a Let\u{2019}s dub it! project file".into(),
-        ProjectFileError::AlreadyThere(name) => format!("{name} is already in Projects"),
-        ProjectFileError::Io(e) => e.to_string(),
+        ProjectFileError::Gone => "@project_gone".into(),
+        ProjectFileError::NotReady => "@not_ready".into(),
+        ProjectFileError::NotAProjectFile => "@not_project_file".into(),
+        ProjectFileError::AlreadyThere(name) => reason("already_there", &[("name", &name)]),
+        ProjectFileError::Io(e) => why(e),
     }
 }
 
@@ -63,10 +64,7 @@ pub async fn project_export(state: State<'_, AppState>, id: String, path: String
     let store = state.store();
     tauri::async_runtime::spawn_blocking(move || {
         crate::export::playable(&store, &id)?;
-        export_project(&store, &store, &id, &to).map(|_| to.display().to_string()).map_err(|e| match e {
-            ProjectFileError::Io(e) => format!("Can't export the project: {e}"),
-            e => message(e),
-        })
+        export_project(&store, &store, &id, &to).map(|_| to.display().to_string()).map_err(message)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -91,7 +89,6 @@ pub async fn project_import(state: State<'_, AppState>, path: String, again: Opt
         let p = match import_project(&store, &store, &SystemClock, &mut OsRandom, Path::new(&path), again.unwrap_or(false)) {
             Ok(p) => p,
             Err(ProjectFileError::AlreadyThere(name)) => return Ok(ImportDto { project: None, already_there: Some(name) }),
-            Err(ProjectFileError::Io(e)) => return Err(format!("Can't import the project: {e}")),
             Err(e) => return Err(message(e)),
         };
         Ok(ImportDto { project: Some(crate::project_row(&store, &p)), already_there: None })
@@ -108,7 +105,7 @@ pub async fn host_project_offer(state: State<'_, AppState>, on: bool) -> Result<
         state.host.act(|h| h.withdraw_project());
         return Ok(());
     }
-    let id = state.party_project.lock().unwrap().clone().ok_or("Pick a project first")?;
+    let id = state.party_project.lock().unwrap().clone().ok_or("@no_project_picked")?;
     let (store, tmp) = (state.store(), state.data.join("party-project.dubit"));
     let (file, name) = tauri::async_runtime::spawn_blocking(move || {
         let name = store.get(&id).map_err(ProjectFileError::Io)?.map(|p| file_name(&p.name)).ok_or(ProjectFileError::Gone)?;
@@ -119,10 +116,7 @@ pub async fn host_project_offer(state: State<'_, AppState>, on: bool) -> Result<
     })
     .await
     .map_err(|e| e.to_string())?
-    .map_err(|e| match e {
-        ProjectFileError::Io(e) => format!("Can't pack the project: {e}"),
-        e => message(e),
-    })?;
+    .map_err(message)?;
     state.host.act(move |h| h.offer_project(file, name));
     Ok(())
 }
@@ -131,7 +125,7 @@ pub async fn host_project_offer(state: State<'_, AppState>, on: bool) -> Result<
 /// corresponding tabs"). One already there stays as it is and is named.
 #[tauri::command]
 pub async fn player_project_save(state: State<'_, AppState>) -> Result<SavedDto, String> {
-    let from = std::fs::read_dir(state.data.join("result").join("project")).ok().and_then(|d| d.flatten().map(|e| e.path()).find(|p| p.is_file())).ok_or("Nothing to save")?;
+    let from = std::fs::read_dir(state.data.join("result").join("project")).ok().and_then(|d| d.flatten().map(|e| e.path()).find(|p| p.is_file())).ok_or("@nothing_to_save")?;
     let store = state.store();
     let saved = tauri::async_runtime::spawn_blocking(move || into_projects(&store, &from)).await.map_err(|e| e.to_string())??;
     state.player.act(|s| s.project_downloaded());
@@ -142,7 +136,6 @@ fn into_projects(store: &ProjectFolder, from: &Path) -> Result<SavedDto, String>
     match import_project(store, store, &SystemClock, &mut OsRandom, from, false) {
         Ok(p) => Ok(SavedDto { path: store.folder_of(&p.id).display().to_string(), name: p.name, tab: "Projects", already: false }),
         Err(ProjectFileError::AlreadyThere(name)) => Ok(SavedDto { path: store.root().display().to_string(), name, tab: "Projects", already: true }),
-        Err(ProjectFileError::Io(e)) => Err(format!("Couldn't save: {e}")),
         Err(e) => Err(message(e)),
     }
 }
