@@ -34,10 +34,12 @@ interface Props {
   /** Covers only the screen it's in, not the whole app. */
   pane?: boolean;
   onSubmit?: (e: FormEvent) => void;
+  /** Another dialog over this one: nothing under it can be used. */
+  cover?: ReactNode;
 }
 
 /** Every question, form and progress window: an icon for its kind, the title, Close, the text, then the buttons. */
-export function Dialog({ kind, title, children, extra, actions, onClose, size, role = "dialog", pane = false, onSubmit }: Props) {
+export function Dialog({ kind, title, children, extra, actions, onClose, size, role = "dialog", pane = false, onSubmit, cover }: Props) {
   const id = useId();
   useEscape(onClose ?? null);
   const [icon, colour] = typeof kind === "string" ? KINDS[kind] : [kind.icon, "--link"];
@@ -47,7 +49,7 @@ export function Dialog({ kind, title, children, extra, actions, onClose, size, r
     <div className={pane ? "ed-busy" : "overlay"}>
       <Box role={role} aria-modal={!pane} aria-labelledby={`${id}h`} aria-describedby={children ? `${id}p` : undefined}
         className={size ? `dialog dialog-${size}` : "dialog"} onSubmit={onSubmit}>
-        <div className="dialog-top">
+        <div className="dialog-top" inert={!!cover}>
           <span className="row" style={{ color: `var(${colour})` }}><Icon name={icon} size={22} /></span>
           {/* One line, whole on hover (Jakub, 22 Dec 18:50). */}
           <h2 id={`${id}h`} className="dialog-h" title={whole} aria-label={whole}>
@@ -56,11 +58,12 @@ export function Dialog({ kind, title, children, extra, actions, onClose, size, r
           {onClose && <button type="button" className="tp" aria-label="Close" title="Close" onClick={onClose}><Icon name="close" /></button>}
         </div>
         {/* In a big form only this scrolls. */}
-        <div className="dialog-body">
+        <div className="dialog-body" inert={!!cover}>
           {children && <div id={`${id}p`} className="dialog-p">{children}</div>}
           {extra}
         </div>
-        {actions && <div className="dialog-actions">{actions}</div>}
+        {actions && <div className="dialog-actions" inert={!!cover}>{actions}</div>}
+        {cover}
       </Box>
     </div>
   );

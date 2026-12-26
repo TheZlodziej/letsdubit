@@ -8,6 +8,7 @@ import { TitleBar } from "./components/TitleBar";
 import { Sidebar, SidebarButton, startsOpen, type PartyPage, type Place } from "./components/Sidebar";
 import { LocalServerScreen, useServer } from "./features/local-server/LocalServerScreen";
 import { VideosView } from "./features/home/LibraryViews";
+import type { Draft } from "./features/projects/draft";
 import { ProjectsView } from "./features/projects/ProjectsView";
 import { EditorScreen } from "./features/projects/EditorScreen";
 import { SettingsView } from "./features/settings/SettingsView";
@@ -205,10 +206,20 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   useEffect(() => { if (profile) showLook(profile.theme, profile.colours); }, [profile]);
   // Notifications (DUB-81): what happens in the party, to projects, downloads and exports, for the bell on every screen.
   const [notes] = useState(createNotes);
-  const notify = useCallback<Notify>(({ to, ...note }, seen) =>
-    notes.add(to ? { ...note, toLobby: to === "lobby", action: { label: to === "record" ? "Progress" : backName(to, true), run: () => goRef.current(to) } } : note, seen), [notes]);
-  const at = useRef<{ place: Place; editing: string | null }>({ place, editing: null });
-  at.current = { place, editing: editing?.id ?? null };
+  // New project, open or closed while the models it waits for download (DUB-173).
+  const [adding, setAdding] = useState(false);
+  const draft = useRef<Draft | null>(null);
+  const openNew = useRef(() => {});
+  const notify = useCallback<Notify>(({ to, ...note }, seen) => {
+    if (to === "models" && draft.current) {
+      const { place: now, editing: open, adding: shown } = at.current;
+      return notes.add({ ...note, action: { label: "New project", run: () => openNew.current() } }, now === "projects" && !open && shown);
+    }
+    if (to === "models") to = "settings";
+    notes.add(to ? { ...note, toLobby: to === "lobby", action: { label: to === "record" ? "Progress" : backName(to, true), run: () => goRef.current(to) } } : note, seen);
+  }, [notes]);
+  const at = useRef<{ place: Place; editing: string | null; adding: boolean }>({ place, editing: null, adding });
+  at.current = { place, editing: editing?.id ?? null, adding };
   useEffect(() => {
     let was: LobbyView | null = null;
     return platform.host?.subscribe((v) => {
@@ -588,7 +599,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
     case "settings": content = <main className="main"><SettingsView profile={profile} save={save} newId={async () => setProfile(await platform.profile.newComputerId())} mic={platform.mic ? mic : undefined} onMic={setAudioShown} onDirty={onDirty} projects={platform.projects} videos={platform.videos} picker={platform.picker} clipboard={platform.clipboard} speech={platform.speech} onSetup={() => setSetup(true)} onLook={showLook} saver={saver} version={platform.version} /></main>; break;
     default: content = editing && platform.projects
       ? <EditorScreen key={editing.id} project={editing} projects={platform.projects} clipboard={platform.clipboard} sound={platform.sound} speech={platform.speech} onDirty={onDirty} saver={saver} />
-      : <main className="main"><ProjectsView onList={listed} projects={platform.projects} recorded={recorded} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}
+      : <main className="main"><ProjectsView adding={adding} onAdding={setAdding} draft={draft} onList={listed} projects={platform.projects} recorded={recorded} picker={platform.picker} speech={platform.speech} clipboard={platform.clipboard}
           onEdit={setEditing}
           // Not while a game is recorded: it's everyone's (DUB-121).
           onHost={(p) => { if (live) return; if (!partyRecording) setPartyProject(p.id); setPlace("lobby"); }} /></main>;
@@ -650,6 +661,7 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   leaveRef.current = leaveTo;
   // During a recording it waits until Projects is open.
   fileWaiting.current = () => { if (!recordEnds) go("projects"); };
+  openNew.current = () => { setAdding(true); go("projects"); };
   openEditor.current = (p) => {
     if (endsIt("projects") || ((place === "settings" || editing) && unsaved)) return go("projects");
     setPlace("projects");
