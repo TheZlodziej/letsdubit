@@ -270,6 +270,10 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .mi.danger{color:var(--err)}
 .mi.danger:not(:disabled):is(:hover,:focus-visible){background:var(--err-bg)}
 .mi:disabled{background:transparent}
+/* What marks an option stays clear when the option is off: it says why. */
+.mi>.pill{margin-left:auto;flex-shrink:0}
+.mi:disabled:has(>.pill){opacity:1}
+.mi:disabled:has(>.pill)>:not(.pill){opacity:.45}
 .menu>.mi:first-child,.menu>div>div:first-child>.mi{border-top-left-radius:7px;border-top-right-radius:7px}
 .menu>.mi:last-child,.menu>div>div:last-child>.mi{border-bottom-left-radius:7px;border-bottom-right-radius:7px}
 .mi-more{margin-left:auto;display:inline-flex;color:var(--muted)}
