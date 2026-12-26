@@ -539,6 +539,8 @@ export type ExportStep = "split" | "voices" | "mix";
 export interface ExportOptions {
   /** The last export's folder, which this one replaces (Jakub, 17 Dec 22:14). */
   replace?: string;
+  /** The game's last export: the players get it back if this one isn't finished. */
+  last?: string;
   video: boolean;
   subtitles: boolean;
   voices: boolean;
@@ -554,12 +556,16 @@ export interface ExportOptions {
 
 export interface ExportPort {
   info(project: string): Promise<ExportInfo>;
+  /** Stops the running export: `run` rejects with "Stopped", and the last export stays. Too late at 100 percent. */
+  stop?(): void;
   /** Answers with the folder made, and whether the party's players are being sent it: null when there is no party. */
   run(project: string, options: ExportOptions, onProgress: (percent: number) => void, onStep?: (step: ExportStep, percent: number) => void): Promise<{ folder: string; sent: boolean | null }>;
   /** Opens the folder in the file manager. */
   show(path: string): void;
   /** The dubbed video in an export folder, as a URL to play, if it has one (DUB-31). */
   preview?(folder: string): Promise<string | null>;
+  /** Its subtitles, as a URL to show with it; null when they weren't exported. */
+  subtitles?(folder: string): Promise<string | null>;
 }
 
 export interface PickerPort {
@@ -768,6 +774,8 @@ export interface VideosPort {
   show(path: string): Promise<void>;
   /** The dubbed video in its folder, as a URL to play; null when it isn't there any more (DUB-80). */
   url(folder: string): Promise<string | null>;
+  /** Its subtitles, as a URL to show with it; null when they weren't exported. */
+  subtitles?(folder: string): Promise<string | null>;
   /** Deletes its folder and everything in it, for good, and takes it off the list. */
   remove(folder: string): Promise<void>;
   /** Its name in the list; the folder and files keep theirs. */
@@ -898,6 +906,8 @@ export interface Platform {
   joinServer?: JoinServerStore;
   server?: LocalServerPort;
   updates?: UpdatesPort;
+  /** The running app's version, "0.1.140". */
+  version?: () => Promise<string>;
   /** The Online relay the deployment ships with ("" when none). */
   defaultRelay?: () => Promise<string>;
   /** The browser link base the build ships with ("" when none). */

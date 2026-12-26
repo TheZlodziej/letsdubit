@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useSaver, type Saver } from "../../components/saver";
 import { useNote } from "../../components/useNote";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Dialog, DialogProgress } from "../../components/Dialog";
@@ -60,10 +61,10 @@ function loadSizes(): Sizes {
  */
 const CHAR_COLS = "18px 28px 48px minmax(0, 1fr)";
 
-export function EditorScreen({ project, projects, clipboard, sound, speech, onDirty }: {
+export function EditorScreen({ project, projects, clipboard, sound, speech, onDirty, saver }: {
   project: Project; projects: ProjectsPort; clipboard?: ClipboardPort; sound?: SoundPort;
   /** Asks for any missing model before the project can be edited (DUB-67). */
-  speech?: SpeechPort; onDirty: (dirty: boolean) => void;
+  speech?: SpeechPort; onDirty: (dirty: boolean) => void; saver?: Saver;
 }) {
   const [status, setStatus] = useNote();
   // The project's row as it changes (a cut makes a new video while the editor stays open).
@@ -112,6 +113,10 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   cutsRef.current = cuts;
   const [askCut, setAskCut] = useState(false);
   const [recutting, setRecutting] = useState(false);
+  /** Someone waits to leave once it's saved: with a cut, once the new video is made (finding 94). */
+  const waiting = useRef<((saved: boolean) => void) | null>(null);
+  const settle = useCallback((saved: boolean) => { waiting.current?.(saved); waiting.current = null; }, []);
+  useEffect(() => () => settle(false), [settle]);
   // Also a cut started before this editor opened: its lines are the old ones until that's done (DUB-124).
   useEffect(() => { if (live.state === "copying") setRecutting(true); }, [live.state]);
   /** What the running cut takes out, in the old video's time. */
@@ -135,8 +140,12 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       reloading.current = true;
       playhead.move(Math.min(lengthMs, shifted(playhead.ms, cutting.current)));
       setCuts([]); setLoads((n) => n + 1); setStatus("Saved; the marked parts are deleted");
-    } else setError(live.error ?? "Couldn't make the video without the cut parts. Try again.");
-  }, [recutting, live.state, live.error, lengthMs, playhead, setStatus]);
+      settle(true);
+    } else {
+      setError(live.error ?? "Couldn't make the video without the cut parts. Try again.");
+      settle(false);
+    }
+  }, [recutting, live.state, live.error, lengthMs, playhead, setStatus, settle]);
   // Characters ticked for Merge or Remove together, like lines.
   const [tickedCharsAll, setTickedChars] = useState<string[]>([]);
   const [askingMany, setAskingMany] = useState<string[] | null>(null);
@@ -589,9 +598,12 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
   /** What the voices are made from: a change of anything else leaves them as they are. */
   const linesOf = (x: Script | null) => JSON.stringify((x?.lines ?? []).map((l) => [l.id, l.startMs, l.endMs, l.character]));
   const save = async (cutOk = false) => {
-    if (!saved) return;
+    if (!saved) return settle(false);
     // Said before the "can't be undone" question, not after it (B8).
-    if (cuts.length && !partsWithout(live.clip?.parts ?? [[0, lengthMs]], cuts).length) return setError("That would delete the whole video. Keep at least 1 second.");
+    if (cuts.length && !partsWithout(live.clip?.parts ?? [[0, lengthMs]], cuts).length) {
+      setError("That would delete the whole video. Keep at least 1 second.");
+      return settle(false);
+    }
     // The video stops while it saves (Jakub, 21 Dec 03:40: "when saving with ctrl+s, pause the video").
     player.current?.pause();
     if (cuts.length && !cutOk) return setAskCut(true);
@@ -609,13 +621,22 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
         const parts = partsWithout(live.clip?.parts ?? [[0, lengthMs]], cuts);
         if (!parts.length) throw "That would delete the whole video. Keep at least 1 second.";
         await recut(parts);
-      } else setStatus("Saved");
+      } else {
+        setStatus("Saved");
+        settle(true);
+      }
     } catch (err) {
       setError(String(err));
+      settle(false);
     } finally {
       setSaving(false);
     }
   };
+  useSaver(saver, () => new Promise((done) => {
+    settle(false);
+    waiting.current = done;
+    void save();
+  }));
   // Once what was typed is in the script: Ctrl+S saves after the screen is drawn again.
   useEffect(() => { if (saveKey > 0 && unsaved && !saving) void save(); }, [saveKey]); // eslint-disable-line react-hooks/exhaustive-deps
   /** A time or a name counts when its field is left: leaves it, and goes back to it (finding 168). */
@@ -835,7 +856,7 @@ export function EditorScreen({ project, projects, clipboard, sound, speech, onDi
       </StatusBar>
       {askCut && (
         <ConfirmDialog kind="delete" title={cuts.length === 1 ? "Delete this part of the video?" : `Delete ${cuts.length} parts of the video?`} yes="Delete and save" no="Cancel"
-          wide={gone.length + shortened.length > 0} onYes={() => void save(true)} onNo={() => setAskCut(false)}>
+          wide={gone.length + shortened.length > 0} onYes={() => void save(true)} onNo={() => { setAskCut(false); settle(false); }}>
           {gone.length + shortened.length === 0
             ? "This can't be undone."
             : `This can't be undone. ${gone.length + shortened.length === 1 ? "1 line changes" : `${gone.length + shortened.length} lines change`}:`}

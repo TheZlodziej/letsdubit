@@ -75,7 +75,7 @@ describe("Result remembers the export", () => {
     fireEvent.click(button("Back to lobby"));
     await d.start();
     fireEvent.click(button("End recording"));
-    expect(await screen.findByText("Not exported yet")).toBeTruthy();
+    expect(await screen.findByText("Press Export to make the dubbed video.")).toBeTruthy();
     expect(screen.queryByText(FOLDER)).toBeNull();
   });
 
@@ -99,7 +99,7 @@ describe("Result remembers the export", () => {
     fireEvent.click(button("Back to lobby"));
     await d.start();
     fireEvent.click(button("End recording"));
-    expect(await screen.findByText("Not exported yet")).toBeTruthy();
+    expect(await screen.findByText("Press Export to make the dubbed video.")).toBeTruthy();
   });
 });
 

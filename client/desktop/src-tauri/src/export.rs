@@ -74,6 +74,8 @@ pub struct Options {
     folder: String,
     /// The last export's folder, which this one replaces (Jakub, 17 Dec 22:14).
     replace: Option<String>,
+    /// The game's last export, wherever it is: the players get it back if this one isn't finished.
+    last: Option<String>,
 }
 
 fn now_ms() -> u64 {
@@ -316,7 +318,7 @@ fn remake(app: &AppHandle, store: &ProjectFolder, models: &Path, id: &str) -> st
 /// The dubbed video's voices from the project's original takes (DUB-56), written to `bed.wav`: splits the sound and
 /// makes the takes first when the project doesn't have them yet, or the lines changed since.
 fn voices_bed(app: &AppHandle, j: &Job, id: &str) -> std::io::Result<PathBuf> {
-    let _busy = voices_busy();
+    let _busy = voices_turn(&mut going)?;
     let mut new = letsdubit_core::work::news();
     prepare(&j.store, &j.models, id, &j.script, &mut |stage, percent| {
         let name = match stage {
@@ -326,7 +328,7 @@ fn voices_bed(app: &AppHandle, j: &Job, id: &str) -> std::io::Result<PathBuf> {
         if new((stage, percent)) {
             let _ = app.emit("export-step", (name, percent));
         }
-        true
+        going()
     })?;
     let bed = j.store.cache_path(id, "bed.part.wav");
     if let Err(e) = original::bed(&j.store, id, &j.script, &|line| j.plan.originals.iter().any(|o| o.line == *line), &bed) {
@@ -349,11 +351,32 @@ fn fresh(parent: &Path, name: &str) -> PathBuf {
 
 /// One export runs at a time: two would write the same files (DUB-119).
 static EXPORTING: AtomicBool = AtomicBool::new(false);
+/// Stop was pressed for the one that runs.
+static STOP: AtomicBool = AtomicBool::new(false);
 struct Exporting;
+
+/// Whether the running export goes on.
+fn going() -> bool {
+    !STOP.load(Ordering::Acquire)
+}
+
+fn go_on() -> std::io::Result<()> {
+    if going() { Ok(()) } else { Err(std::io::ErrorKind::Interrupted.into()) }
+}
+
+/// Stops the running export (finding 134): nothing of it is left, and the last one stays.
+#[tauri::command]
+pub fn export_stop() {
+    STOP.store(true, Ordering::Release);
+}
 
 impl Exporting {
     fn begin() -> Result<Self, String> {
-        if EXPORTING.swap(true, Ordering::AcqRel) { Err("An export is already running".into()) } else { Ok(Self) }
+        if EXPORTING.swap(true, Ordering::AcqRel) {
+            return Err("An export is already running".into());
+        }
+        STOP.store(false, Ordering::Release);
+        Ok(Self)
     }
 }
 
@@ -411,6 +434,18 @@ impl Drop for Draft {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.dir);
     }
+}
+
+/// Makes an export with `work` in a draft in `folder`, or beside the `last` one when it replaces that, so it only takes a
+/// rename. One that fails or is stopped before it's in its place leaves nothing.
+fn make(data: &Path, folder: &Path, name: &str, last: Option<&Path>, work: impl FnOnce(&Path) -> std::io::Result<()>, go_on: impl Fn() -> std::io::Result<()>) -> std::io::Result<PathBuf> {
+    go_on()?;
+    let parent = last.and_then(Path::parent).unwrap_or(folder);
+    let _underway = Underway::note(data, parent, last);
+    let draft = Draft::start(parent)?;
+    work(&draft.dir)?;
+    go_on()?;
+    draft.finish(name, last)
 }
 
 /// Where the running export is made and which one it replaces, noted in the app's data: an app that is closed or crashes
@@ -475,8 +510,10 @@ fn replaced(data: &Path, last: Option<&str>) -> Option<PathBuf> {
 
 fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: &Path) -> std::io::Result<()> {
     let name = file_name(&j.project.name);
+    // 100 says it's in its place, and can't be stopped any more.
     let progress = |p: u8| {
-        let _ = app.emit("export", p);
+        let _ = app.emit("export", p.min(99));
+        going()
     };
     let split = split_ready(&j.models);
     if o.video {
@@ -510,6 +547,7 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: &Path) -> std::io::R
     } else {
         Vec::new()
     };
+    go_on()?;
     if o.original {
         let video = j.store.folder_of(id).join(&j.project.video);
         let ext = video.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_else(|| "mp4".into());
@@ -521,6 +559,7 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: &Path) -> std::io::R
         std::fs::write(dir.join("subtitles").join("dubbed.srt"), srt(&j.script))?;
         std::fs::write(dir.join("subtitles").join("dubbed.vtt"), vtt(&j.script))?;
     }
+    go_on()?;
     if o.voices {
         for t in &j.plan.takes {
             let to = dir.join("voices").join(&t.dir);
@@ -554,9 +593,7 @@ fn run(app: &AppHandle, j: Job, id: &str, o: &Options, dir: &Path) -> std::io::R
         "originalVoiceDb": if split { serde_json::json!(0.0) } else if o.mute_original { serde_json::Value::Null } else { serde_json::json!(-o.duck_db.abs()) },
         "muted": o.muted,
     });
-    std::fs::write(dir.join("letsdubit.json"), serde_json::to_vec_pretty(&about)?)?;
-    progress(100);
-    Ok(())
+    std::fs::write(dir.join("letsdubit.json"), serde_json::to_vec_pretty(&about)?)
 }
 
 /// A dubbed video made on this computer (DUB-29), kept in `videos.json` in the app's data.
@@ -775,7 +812,7 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     if in_party(&state, &project) {
         // Exporting again: the players can't download the last one meanwhile (Jakub, 17 Dec 23:54).
         state.host.act(|h| h.withdraw_result());
-        last_takes(&state.host).await;
+        last_takes(&state.host, going).await;
     }
     let mut j = job(&state, &project, Some(&muted))?;
     // The muted characters are remembered with the project (DUB-56).
@@ -793,19 +830,16 @@ pub async fn export_run(app: AppHandle, state: State<'_, AppState>, project: Str
     let (project_name, length_ms) = (j.project.name.clone(), j.project.length_ms.unwrap_or(0));
     let (store, shown, game) = (state.store(), j.project.clone(), j.game.clone());
     let last = replaced(&state.data, options.replace.as_deref());
-    let before = last.clone();
+    let before = replaced(&state.data, options.last.as_deref());
     let data = state.data.clone();
     let made = tauri::async_runtime::spawn_blocking(move || {
-        // Beside the last one when it replaces it, so it only takes a rename.
-        let parent = last.as_deref().and_then(Path::parent).unwrap_or(Path::new(&options.folder));
-        let _underway = Underway::note(&data, parent, last.as_deref());
-        let draft = Draft::start(parent)?;
-        run(&a, j, &id, &options, &draft.dir)?;
-        draft.finish(&folder, last.as_deref())
+        let dir = make(&data, Path::new(&options.folder), &folder, last.as_deref(), |draft| run(&a, j, &id, &options, draft), go_on)?;
+        let _ = a.emit("export", 100);
+        Ok(dir)
     })
     .await
     .map_err(|e| e.to_string())
-    .and_then(|r| r.map_err(|e| format!("Couldn't export: {e}")));
+    .and_then(|r: std::io::Result<PathBuf>| r.map_err(|e| if e.kind() == std::io::ErrorKind::Interrupted { "Stopped".into() } else { format!("Couldn't export: {e}") }));
     let dir = match made {
         Ok(dir) => dir,
         Err(e) => {
@@ -878,10 +912,10 @@ async fn share(state: &AppState, project: &str, game: &Arc<GameFolder>, dir: Pat
 
 /// Waits for the takes players kept before recording ended to come in (DUB-119). Not for ever: a player with an older
 /// app doesn't say when that is, so without a take coming in it's 10 seconds at most, and a minute in all.
-async fn last_takes(host: &Handle<Host>) {
+async fn last_takes(host: &Handle<Host>, going: impl Fn() -> bool) {
     let wait = async {
         let mut quiet = 0;
-        while quiet < 100 {
+        while quiet < 100 && going() {
             let (tell, told) = tokio::sync::oneshot::channel();
             // Asked in the session, so ending the recording, asked for just before, is done by then.
             host.act(move |h| {
@@ -934,6 +968,12 @@ pub fn export_preview(app: AppHandle, folder: String) -> Option<String> {
     let video = std::fs::read_dir(&folder).ok()?.flatten().map(|e| e.path()).find(|p| p.to_string_lossy().ends_with(" (dubbed).mp4"))?;
     app.asset_protocol_scope().allow_file(&video).ok()?;
     Some(video.display().to_string())
+}
+
+/// The subtitles in an export folder, to show with its video; `None` when they weren't exported.
+#[tauri::command]
+pub fn export_subtitles(folder: String) -> Option<String> {
+    std::fs::read_to_string(Path::new(&folder).join("subtitles").join("dubbed.vtt")).ok()
 }
 
 #[derive(Serialize)]
@@ -1377,6 +1417,31 @@ mod tests {
     }
 
     // DUB-119: "A second export of the same game can spoil the video."
+    /// Finding 134: "Export has no Stop."
+    #[test]
+    fn a_stopped_export_leaves_the_last_one_and_nothing_of_its_own() {
+        let root = std::env::temp_dir().join(format!("letsdubit-export-stop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (data, library, last) = (root.join("data"), root.join("Library"), root.join("Library").join("Pirates"));
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::create_dir_all(&last).unwrap();
+        std::fs::write(last.join("dubbed.mp4"), "last").unwrap();
+        let stop = std::cell::Cell::new(false);
+        // Pressed while its files are written, the last moment it can be.
+        let work = |draft: &Path| { stop.set(true); std::fs::write(draft.join("dubbed.mp4"), "half") };
+        let go_on = || if stop.get() { Err(std::io::ErrorKind::Interrupted.into()) } else { Ok(()) };
+        for replaces in [Some(last.as_path()), None] {
+            stop.set(false);
+            let e = make(&data, &library, "Pirates 2", replaces, work, go_on).unwrap_err();
+            assert_eq!(e.kind(), std::io::ErrorKind::Interrupted);
+            let there: Vec<_> = std::fs::read_dir(&library).unwrap().flatten().map(|e| e.file_name()).collect();
+            assert_eq!(there, ["Pirates"]);
+            assert_eq!(std::fs::read_to_string(last.join("dubbed.mp4")).unwrap(), "last");
+            assert!(!underway_file(&data).exists());
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn a_second_export_is_refused_while_one_runs() {
         let one = Exporting::begin().unwrap();
@@ -1425,7 +1490,7 @@ mod tests {
                     f(&mut s);
                 }
             });
-            let waiting = tokio::spawn({ let host = host.clone(); async move { last_takes(&host).await } });
+            let waiting = tokio::spawn({ let host = host.clone(); async move { last_takes(&host, || true).await } });
             tokio::time::sleep(Duration::from_millis(300)).await;
             assert!(!waiting.is_finished(), "Ola's takes may still be on their way");
             let sent = Payload::Message(letsdubit_codec_json::JsonCodec.encode(&letsdubit_core::game::GameMessage::TakesSent)).encode();

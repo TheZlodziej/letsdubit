@@ -785,6 +785,11 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .set-row{display:flex;align-items:flex-start;gap:24px}
 .set-name{width:180px;flex-shrink:0;font-weight:500;line-height:36px}
 .set-control{flex:1;min-width:0}
+.set-text{line-height:36px;user-select:text}
+.keys{margin:0;padding:8px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 16px}
+.keys>div{display:flex;gap:12px}
+.keys dt{display:flex;gap:4px;width:60px;flex-shrink:0}
+.keys dd{margin:0;color:var(--text2)}
 mark{background:var(--warn-bg);color:var(--warn);border-radius:2px}
 .set-part{display:flex;flex-direction:column;gap:14px}
 .set-part+.set-part{padding-top:20px;border-top:1px solid var(--line);margin-top:4px}

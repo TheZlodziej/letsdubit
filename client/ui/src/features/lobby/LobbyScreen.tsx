@@ -13,6 +13,7 @@ import { andPeople } from "../../components/peopleList";
 import { sharedAddress, webAppLink } from "../local-server/address";
 import { Select } from "../../components/Select";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { keepOriginal } from "../notifications/partyNotes";
 import { PartyAddress, copyText, useSaid } from "./PartyAddress";
 import { RemovePlayerDialog } from "./RemovePlayerDialog";
 import { NameField } from "../play/NameField";
@@ -47,6 +48,8 @@ interface Props {
   onStartRecording?: () => void;
   /** What the last game's export is doing: the next game waits for it (DUB-127). */
   exporting?: string;
+  /** Players with a character who left, for as long as nobody else plays it (finding 33). */
+  left?: { name: string; characters: string[] }[];
   mic?: Mic;
   /** A new name for you (DUB-36). */
   onRename?: (name: string) => void;
@@ -231,6 +234,9 @@ export function LobbyScreen(props: Props) {
   const idle = view.players.map((p) => p.name).filter((n) => !parts.some((p) => p.kind === "player" && p.name === n));
   if (parts.every((p) => p.kind === "original")) idle.unshift("You");
   const idleText = `${andPeople(idle)} ${idle.length > 1 || idle[0] === "You" ? "have" : "has"} no character`;
+  const left = (props.left ?? []).filter((l) => !view.players.some((p) => p.name === l.name))
+    .map((l) => ({ ...l, characters: cast?.characters.filter((c) => l.characters.includes(c.id) && partOf(c.id).kind === "original").map((c) => c.name) ?? [] }))
+    .filter((l) => l.characters.length);
   // Until the list and the picked project are read nothing is said, not even that they load (finding 41).
   const missing = !ready ? "" : !picked ? "No project picked" : picked.needsVoices ? "Voices out of date: regenerate them in Projects" : !cast ? "" : !cast.characters.length ? "No characters" : !cast.lines.length ? "No lines" : "";
   const [asking, setAsking] = useState(false);
@@ -296,6 +302,7 @@ export function LobbyScreen(props: Props) {
         view.status === "reconnecting" && message("back", "Connection lost. Reconnecting…"),
         connecting && message("work", "Connecting…"),
         message("warn", missing),
+        ...left.map((l) => message("warn", `${l.name} left. ${keepOriginal(l.characters)}`)),
         choosing && parts.length > 0 && (idle.length ? message("warn", idleText) : why === undefined && message("ok", "Everyone has a character")),
         !solo && view.status !== "reconnecting" && clips,
         view.status !== "reconnecting" && message("work", waiting),

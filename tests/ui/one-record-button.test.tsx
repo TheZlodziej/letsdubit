@@ -18,7 +18,7 @@ const mic = { state: "allowed", devices: [], device: null, level: 0, pick: () =>
 describe("One Record button for all your characters (DUB-35)", () => {
   it("the host's Progress has one Record your lines button, none on the rows", () => {
     const onRecord = vi.fn();
-    render(<SessionScreen view={{ status: "open", code: "K", joinLink: null, players: [OLA], recording: true, cast: [
+    render(<SessionScreen onCancel={() => {}} view={{ status: "open", code: "K", joinLink: null, players: [OLA], recording: true, cast: [
       { id: "v", part: { kind: "host" }, clips: CLIPS, kept: 0 },
       { id: "b", part: { kind: "host" }, clips: CLIPS, kept: 1 },
       { id: "r", part: { kind: "player", name: "Ola" }, clips: CLIPS, kept: 0 },
@@ -33,7 +33,7 @@ describe("One Record button for all your characters (DUB-35)", () => {
   });
 
   it("a host who plays nobody gets no Record button", () => {
-    render(<SessionScreen view={{ status: "open", code: "K", joinLink: null, players: [OLA], recording: true, cast: [
+    render(<SessionScreen onCancel={() => {}} view={{ status: "open", code: "K", joinLink: null, players: [OLA], recording: true, cast: [
       { id: "v", part: { kind: "player", name: "Ola" }, clips: CLIPS, kept: 0 },
     ] }} script={SCRIPT} hostName="Jakub" onRecord={() => {}} />);
     expect(screen.queryByRole("button", { name: /Record/ })).toBeNull();

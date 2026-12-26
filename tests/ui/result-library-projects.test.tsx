@@ -53,7 +53,7 @@ describe("Result after an export", () => {
 
   it("181: without Dubbed video it says so, not \"Not exported yet\"", async () => {
     const { run } = await exportIt();
-    expect(stage()).toBe("Not exported yet");
+    expect(stage()).toBe("Press Export to make the dubbed video.");
     fireEvent.click(screen.getByRole("checkbox", { name: /Dubbed video/ }));
     await run();
     expect(stage()).toBe("Exported without a video");

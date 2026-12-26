@@ -1,4 +1,5 @@
 // Desktop platform: the UI's ports answered by the Rust side through Tauri.
+import { getVersion } from "@tauri-apps/api/app";
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -54,6 +55,10 @@ const host: HostPort = {
   },
 };
 
+/** Subtitles as the page's own file: it may not show them from the address the app serves files at. They are small, so they
+ *  stay until the app closes. */
+const ownSubtitles = (vtt: BlobPart) => URL.createObjectURL(new Blob([vtt], { type: "text/vtt" }));
+
 const player: PlayerPort = {
   join: (code, name, server) => invoke("player_join", { code, name, relay: server ?? "" }),
   leave: () => invoke("player_leave"),
@@ -64,7 +69,9 @@ const player: PlayerPort = {
     const r = await invoke<ResultFiles | null>("player_result");
     // The same names each party: a new query makes the webview read them again.
     const t = Date.now();
-    return r && { ...r, video: r.video && `${convertFileSrc(r.video)}?t=${t}`, subtitles: `${convertFileSrc(r.subtitles)}?t=${t}` };
+    if (!r) return null;
+    const subtitles = await fetch(`${convertFileSrc(r.subtitles)}?t=${t}`).then(async (f) => (f.ok ? ownSubtitles(await f.text()) : ""), () => "");
+    return { ...r, video: r.video && `${convertFileSrc(r.video)}?t=${t}`, subtitles };
   },
   saveResult: () => invoke<Saved>("player_result_save"),
   wantProject: () => invoke("player_want_project"),
@@ -240,6 +247,7 @@ const speech: SpeechPort = {
 
 /** The dubbed video in an export folder, as a URL to play. */
 const dubbedUrl = async (folder: string) => { const p = await invoke<string | null>("export_preview", { folder }); return p ? convertFileSrc(p) : null; };
+const dubbedSubtitles = async (folder: string) => { const vtt = await invoke<string | null>("export_subtitles", { folder }); return vtt && ownSubtitles(vtt); };
 
 const exporter: ExportPort = {
   // The user's clock, for the time in the export's name (Jakub, 17 Dec 23:54).
@@ -256,6 +264,8 @@ const exporter: ExportPort = {
   },
   show: (path) => void invoke("export_show", { path }),
   preview: dubbedUrl,
+  subtitles: dubbedSubtitles,
+  stop: () => void invoke("export_stop"),
 };
 
 const videos: VideosPort = {
@@ -263,6 +273,7 @@ const videos: VideosPort = {
     .map(({ picture, ...v }) => ({ ...v, pictureUrl: picture ? convertFileSrc(picture) : null })),
   show: (path) => invoke("export_show", { path }),
   url: dubbedUrl,
+  subtitles: dubbedSubtitles,
   remove: (folder) => invoke("videos_remove", { folder }),
   rename: (folder, name) => invoke("videos_rename", { folder, name }),
   folder: () => invoke("library_folder"),
@@ -282,5 +293,5 @@ const updates: UpdatesPort = {
 
 export function tauriPlatform(): Platform {
   const clipboard = { ...browserClipboard, read: () => invoke<string>("clipboard_text") };
-  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: isMac() ? macWindow : windowControls, relay: browserRelayWatch(), projects, takes, takeShelf: browserTakeShelf(), picker, speech, exporter, videos, sound: webAudioSound(), beep: webAudioBeep() };
+  return { device: "desktop", clipboard, profile, host, player, mic: browserMic(), micChoice: browserMicChoice(), hosting: browserHostingChoice(), joinServer: browserJoinServer(), server, updates, version: getVersion, defaultRelay: () => invoke<string>("defaults_relay"), defaultWeb: () => invoke<string>("defaults_web"), window: isMac() ? macWindow : windowControls, relay: browserRelayWatch(), projects, takes, takeShelf: browserTakeShelf(), picker, speech, exporter, videos, sound: webAudioSound(), beep: webAudioBeep() };
 }

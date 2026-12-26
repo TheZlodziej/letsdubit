@@ -1981,6 +1981,8 @@ fn main() {
             export::library_folder,
             export::library_set_folder,
             export::library_move_folder,
+            export::export_stop,
+            export::export_subtitles,
             export::videos_remove,
             export::videos_rename,
             export::player_result,

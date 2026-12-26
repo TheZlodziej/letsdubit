@@ -16,6 +16,8 @@ export interface Done {
   sent: boolean | null;
   /** The dubbed video, to watch (Jakub, 17 Dec 21:26). */
   preview: string | null;
+  /** Its subtitles, when they were exported. */
+  subtitles: string | null;
   /** Whether Dubbed video was included. */
   video: boolean;
 }
@@ -25,6 +27,9 @@ export interface GameExport {
   running: { percent: number; step: { name: Exclude<ExportStep, "mix">; percent: number } | null } | null;
   done: Done | null;
   error: string;
+  /** Stop was pressed. */
+  stopping: boolean;
+  stop?: () => void;
   run(project: { id: string; name?: string }, options: ExportOptions): Promise<void>;
   /** The game is over, or another one starts. */
   forget(): void;
@@ -50,6 +55,7 @@ export function useExport({ exporter, notify, shown, round = 0, onWatch }: Aroun
   const [running, setRunning] = useState<GameExport["running"]>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [error, setError] = useState("");
+  const [stopping, setStopping] = useState(false);
   const busy = useRef(false);
   const game = useRef(0);
   const forget = useCallback(() => { game.current++; setDone(null); setError(""); }, []);
@@ -58,24 +64,29 @@ export function useExport({ exporter, notify, shown, round = 0, onWatch }: Aroun
     if (!exporter || busy.current) return;
     busy.current = true;
     const of = game.current;
+    const last = done?.project === id ? done.saved : undefined;
     setError("");
     setRunning({ percent: 0, step: null });
     try {
-      const { folder: saved, sent } = await exporter.run(id, options, (percent) => setRunning({ percent, step: null }),
+      const { folder: saved, sent } = await exporter.run(id, last ? { ...options, last } : options, (percent) => setRunning({ percent, step: null }),
         (step, percent) => setRunning((r) => ({ percent: r?.percent ?? 0, step: step === "mix" ? null : { name: step, percent } })));
       notify({ kind: "ok", title: "Exported", text: name, key: `export ${id}`, action: onWatch && options.video ? { label: "Play", run: () => onWatch(saved) } : undefined }, shown());
       const url = options.video ? (await exporter.preview?.(saved).catch(() => null)) ?? null : null;
       // A new address each export, or the webview plays what it kept of the last one (Jakub, 17 Dec 23:54).
       const preview = url && `${url}${url.includes("?") ? "&" : "?"}v=${Date.now()}`;
-      if (of === game.current) setDone({ project: id, round, saved, folder: options.folder, sent, preview, video: options.video });
+      const subtitles = preview && ((await exporter.subtitles?.(saved).catch(() => null)) ?? null);
+      if (of === game.current) setDone({ project: id, round, saved, folder: options.folder, sent, preview, subtitles, video: options.video });
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
+      if (why === "Stopped") return;
       if (of === game.current) setError(why);
       notify({ kind: "err", title: "Couldn’t export", text: why, key: `export ${id}`, to: "result" }, shown());
     } finally {
       busy.current = false;
+      setStopping(false);
       setRunning(null);
     }
   };
-  return { running, done, error, run, forget };
+  const stop = exporter?.stop && (() => { setStopping(true); exporter.stop!(); });
+  return { running, done, error, stopping, stop, run, forget };
 }

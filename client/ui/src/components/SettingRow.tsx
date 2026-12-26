@@ -15,6 +15,10 @@ const ALSO: Record<string, string> = {
   Accent: "color highlight buttons",
   "Projects folder": "directory location path disk drive space files save where",
   "Library folder": "directory location path disk drive space files save where dubbed videos exports",
+  Version: "about update number release build",
+  "Line editor": "shortcuts keys keyboard hotkeys",
+  Record: "shortcuts keys keyboard hotkeys",
+  Video: "shortcuts keys keyboard hotkeys player",
   Models: "ai speech recognition transcription subtitles language whisper voices split characters lines download remove size",
 };
 const COLOURS = "color colour";

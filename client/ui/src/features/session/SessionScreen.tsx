@@ -14,6 +14,8 @@ interface Props {
   onRecord: () => void;
   /** Opens Export (DUB-13). */
   onEnd?: () => void;
+  /** Asks, then ends the game without a video (finding 30). */
+  onCancel: () => void;
 }
 
 const partOf = (view: LobbyView, id: string) => view.cast?.find((x) => x.id === id)?.part ?? { kind: "original" as const };
@@ -47,7 +49,7 @@ export function everyoneDone(view: LobbyView, script: Script | null): boolean {
 export const playersLinesLeft = (view: LobbyView): number =>
   linesLeft({ ...view, cast: view.cast?.filter((c) => c.part.kind !== "host") });
 
-export function SessionScreen({ view, script, hostName, onRecord, onEnd }: Props) {
+export function SessionScreen({ view, script, hostName, onRecord, onEnd, onCancel }: Props) {
   const rows = progressRows(view, script, hostName);
   // Ending before every line is kept asks first (Jakub, 18 Dec 03:56).
   const [asking, setAsking] = useState(false);
@@ -59,6 +61,7 @@ export function SessionScreen({ view, script, hostName, onRecord, onEnd }: Props
     <>
       <ProgressTable rows={rows} />
       <StatusBar lead={<ProgressKept rows={rows} />} messages={whatNext(rows, null)}>
+        <button type="button" className="btn" onClick={onCancel}>Cancel the game</button>
         {/* One button for all the host's characters (Jakub, 18 Dec 01:01). */}
         {script?.characters.some((c) => partOf(view, c.id).kind === "host") && <button type="button" className={toRecord ? "btn pri" : "btn"} onClick={onRecord}><Icon name="mic" />Record your lines</button>}
         <button type="button" className={toRecord ? "btn" : "btn pri"} disabled={!onEnd} onClick={end}>End recording</button>
