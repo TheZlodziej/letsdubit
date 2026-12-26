@@ -12,7 +12,7 @@ export interface MenuItem {
   disabled?: boolean;
   /** A square in this colour in place of the icon (a character, Jakub 17 Dec 03:37). */
   swatch?: string;
-  /** Shown in red, after a divider (Delete). */
+  /** Shown in red (Stop); the last item also after a divider (Delete). */
   danger?: boolean;
 }
 
@@ -70,10 +70,10 @@ function Items({ items, onClose, back }: { items: MenuItem[]; onClose: () => voi
   };
   return (
     <div ref={list} onKeyDown={move} data-crossing={crossing || undefined} onPointerLeave={stay}>
-      {items.map((it) => (
+      {items.map((it, i) => (
         <div key={it.label} style={it.items ? { position: "relative" } : undefined}
           onPointerEnter={(e) => over(it.items && !it.disabled ? it.label : null, e, true)} onPointerMove={(e) => over(it.items && !it.disabled ? it.label : null, e, false)}>
-          {it.danger && <div role="separator" className="menu-sep" />}
+          {it.danger && i === items.length - 1 && <div role="separator" className="menu-sep" />}
           <button type="button" role="menuitem" className={it.danger ? "mi danger" : "mi"} disabled={it.disabled}
             aria-haspopup={it.items ? "menu" : undefined} aria-expanded={it.items ? open === it.label && !it.disabled : undefined}
             onKeyDown={(e) => { if (it.items && e.key === "ArrowRight") { e.preventDefault(); setOpen(it.label); } }}

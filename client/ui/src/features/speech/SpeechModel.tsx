@@ -52,7 +52,7 @@ export function SpeechModel({ speech, explain, onError }: { speech: SpeechPort; 
               <span className={run ? "b" : "b grow"}>{run ? "Downloading models" : state.ready ? "All models are ready" : state.left < state.bytes ? "Some models are missing" : "No models yet"}</span>
               {run && <><span className="mono lbl" data-percent>{run.percent}%</span><progress max={100} value={run.percent} aria-label="Downloading the models" /></>}
               <span className="count">{mb(state.ready || run ? state.bytes : state.left)}</span>
-              {run ? <button type="button" className="tp" aria-label="Stop the download" title="Stop" onClick={() => speech.stop()}><Icon name="stop" /></button>
+              {run ? <button type="button" className="tp danger" aria-label="Stop the download" title="Stop" onClick={() => speech.stop()}><Icon name="stop" /></button>
                 : state.ready
                   ? <button type="button" className="btn" aria-label="Remove models" onClick={() => setRemoving(true)}><Icon name="trash" />Remove</button>
                   : <button type="button" className="btn pri" aria-label="Download models" onClick={() => void download()}><Icon name="download" />Download</button>}
