@@ -112,12 +112,12 @@ describe("A game's takes", () => {
     confirm("Back to the lobby?", "Back to lobby");
     await screen.findByRole("button", { name: "Start recording" });
     expect(takes.calls.at(-1)).toBe("end");
-    expect(link("Result").getAttribute("aria-disabled")).toBe("true");
+    expect(screen.queryByRole("link", { name: "Result" })).toBeNull();
   });
 
   it("go when the lobby closes, after asking even with nobody connected", async () => {
     const { takes, host } = await partyResult();
-    fireEvent.click(link("Lobby"));
+    fireEvent.click(link("Play"));
     fireEvent.click(await screen.findByRole("button", { name: "Close lobby" }));
     expect(screen.getByRole("alertdialog", { name: "Close the lobby?" }).textContent).toContain("The game's takes are lost.");
     expect(takes.calls).not.toContain("end");

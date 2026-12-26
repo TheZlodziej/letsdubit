@@ -105,7 +105,7 @@ describe("The title names the page (113)", () => {
 describe("Words that misled (112, 114)", () => {
   it("one player goes back to the lobby", async () => {
     await recording(host);
-    fireEvent.click(screen.getByRole("link", { name: /Lobby/ }));
+    fireEvent.click(screen.getByRole("link", { name: "Play" }));
     expect((await screen.findByRole("alertdialog")).textContent).toContain("Ola goes back to the lobby.");
   });
 

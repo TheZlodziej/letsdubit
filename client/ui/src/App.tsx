@@ -5,7 +5,7 @@ import type { CastCharacter, CastPart, Hosting, LeftGame, LobbyView, Platform, P
 import { StartScreen } from "./features/start/StartScreen";
 import { SetupWizard } from "./features/setup/SetupWizard";
 import { TitleBar } from "./components/TitleBar";
-import { Sidebar, SidebarButton, startsOpen, type Place } from "./components/Sidebar";
+import { Sidebar, SidebarButton, startsOpen, type PartyPage, type Place } from "./components/Sidebar";
 import { LocalServerScreen, useServer } from "./features/local-server/LocalServerScreen";
 import { VideosView } from "./features/home/LibraryViews";
 import { ProjectsView } from "./features/projects/ProjectsView";
@@ -561,6 +561,11 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
   // An older notification can lead to the Result of a game that is over. A party's game has none until its recording ends
   // (Jakub, 26 Dec: "you can now go to result screen before you finish recording").
   const resultShows = (!!platform.exporter && (partyRecording ? ended : partyResult || (!live && !!dubbing))) || (playing && resultComing);
+  // The party's one page in the sidebar (DUB-158). A player in the lobby after a game has the lobby; from anywhere else the
+  // finished video is still there. The host's game lasts until Back to lobby on Result ends it.
+  const inLobbyAgain = playing && live && place === "lobby";
+  // Not while the lines are still being recorded alone: Finish leads there.
+  const page: PartyPage = resultShows && !inLobbyAgain && (party !== null || place !== "record") ? "result" : partyRecording || playerRecording ? "record" : "lobby";
   const goNow = (p: Place) => {
     setEditing(null);
     // The choice of modes, not the singleplayer lobby left open (DUB-157).
@@ -643,11 +648,10 @@ function DesktopApp({ platform }: { platform: Platform & Required<Pick<Platform,
       onForward={next ? () => step("forward") : undefined} forwardTo={viewName(next)}
       sidebarButton={w?.system && <SidebarButton open={sidebarOpen} toggle={toggleSidebar} className="wc" />}
       // Your lobby before a party is Host a party's page (B10).
-      sidebar={<Sidebar current={(place === "lobby" || place === "record" || place === "dub") && party === null ? "play" : place} go={go} party={partyName} server={serverOn}
+      // So is a lobby looked into while the sidebar has another page.
+      sidebar={<Sidebar current={party === null ? (place === "lobby" || place === "record" || place === "dub" ? "play" : place) : place === "lobby" && page !== "lobby" ? "play" : place} go={go} party={partyName} server={serverOn}
         open={sidebarOpen} toggle={w?.system ? undefined : toggleSidebar}
-        recording={partyRecording || playerRecording}
-        // Not while the lines are still being recorded alone: Finish leads there.
-        result={resultShows && (party !== null || place !== "record")}
+        page={page} alone={!!dubbing}
         />}>
       {content}
       {closing && (

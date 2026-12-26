@@ -4,6 +4,13 @@ import { Icon, LogoMark, type IconName } from "./Icon";
 /** In a party "record" is Progress and "dub" is recording your own lines (DUB-38). */
 export type Place = "play" | "projects" | "videos" | "server" | "settings" | "lobby" | "record" | "dub" | "result";
 
+/** The party's page that matters now, the only one the sidebar has (Jakub, 26 Dec: "the player should only see relevant
+ *  screens", DUB-158). Record is Progress and recording your own lines. */
+export type PartyPage = "lobby" | "record" | "result";
+const PARTY_PAGES: Record<PartyPage, { label: string; icon: IconName }> = {
+  lobby: { label: "Lobby", icon: "users" }, record: { label: "Record", icon: "mic" }, result: { label: "Result", icon: "result" },
+};
+
 interface Props {
   current: Place;
   go: (p: Place) => void;
@@ -13,10 +20,9 @@ interface Props {
   server?: boolean;
   /** Places that are off for now, with why (shown as the tooltip). */
   off?: Partial<Record<Place, string>>;
-  /** The party is recording: Record opens (DUB-12). */
-  recording?: boolean;
-  /** Result opens (DUB-13). While the party records it isn't there at all (DUB-156). */
-  result?: boolean;
+  page?: PartyPage;
+  /** Outside a party: the Result is of a game dubbed alone, not of a party that ended. */
+  alone?: boolean;
   open: boolean;
   /** Expands and collapses it; none on a Mac, whose button and logo are in the top bar (DUB-91). */
   toggle?: () => void;
@@ -34,12 +40,12 @@ export function SidebarButton({ open, toggle, className }: { open: boolean; togg
   return <button type="button" className={className} onClick={toggle} aria-expanded={open} aria-label={name} title={name}><Icon name="sidebar" /></button>;
 }
 
-function Item({ place, label, icon, current, go, open, disabled = false, off, tag }:
-  { place: Place; label: string; icon: IconName; current: Place; go: (p: Place) => void; open: boolean; disabled?: boolean; off?: Partial<Record<Place, string>>;
+function Item({ place, label, icon, current, go, open, off, tag }:
+  { place: Place; label: string; icon: IconName; current: Place; go: (p: Place) => void; open: boolean; off?: Partial<Record<Place, string>>;
     /** A status shown as a green dot on the icon (DUB-31). */
     tag?: string }) {
   const why = off?.[place];
-  const no = disabled || !!why;
+  const no = !!why;
   const click = (e: MouseEvent) => { e.preventDefault(); if (!no) go(place); };
   return (
     <a className="sbi" href={`#${place}`} aria-current={place === (current === "dub" ? "record" : current) ? "page" : undefined}
@@ -51,7 +57,7 @@ function Item({ place, label, icon, current, go, open, disabled = false, off, ta
 }
 
 /** App sidebar from the canvas (H1, H8): Play, the library, the current party, settings. No connection status (DUB-22). */
-export function Sidebar({ current, go, party, server = false, off, recording = false, result = false, open, toggle }: Props) {
+export function Sidebar({ current, go, party, server = false, off, page = "lobby", alone = false, open, toggle }: Props) {
   const common = { current, go, open, off };
   const fold = toggle && <SidebarButton open={open} toggle={toggle} className="tp" />;
   return (
@@ -72,17 +78,15 @@ export function Sidebar({ current, go, party, server = false, off, recording = f
         <>
           {/* A local party has no code (DUB-31). */}
           {open && <div className="sbh">{party ? `Party ${party}` : "Party"}</div>}
-          <Item place="lobby" label="Lobby" icon="users" {...common} />
-          <Item place="record" label="Record" icon="mic" disabled={!recording} {...common} />
-          {(result || !recording) && <Item place="result" label="Result" icon="result" disabled={!result} {...common} />}
+          <Item place={page} {...PARTY_PAGES[page]} {...common} />
         </>
       )}
       {/* The way back to a game dubbed alone, for as long as its takes are there (Jakub, 25 Dec: "there is no obvious way
           to go back to that summary screen"). */}
-      {party === null && result && (
+      {party === null && page === "result" && (
         <>
-          {open && <div className="sbh">Singleplayer</div>}
-          <Item place="result" label="Result" icon="result" {...common} />
+          {open && <div className="sbh">{alone ? "Singleplayer" : "Party"}</div>}
+          <Item place="result" {...PARTY_PAGES.result} {...common} />
         </>
       )}
       <span className="grow" />

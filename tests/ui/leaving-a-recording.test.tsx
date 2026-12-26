@@ -62,8 +62,8 @@ async function playing(where: string) {
   render(<App platform={d.platform} />);
   if (where === "desktop") await screen.findByRole("link", { name: "Play" });
   act(() => d.player.emit({ ...GAME, recording: false }));
-  if (where === "desktop") await screen.findByRole("link", { name: "Lobby" });
-  else await screen.findByRole("button", { name: "Leave party" });
+  if (where === "desktop") fireEvent.click(await screen.findByRole("link", { name: "Lobby" }));
+  await screen.findByRole("button", { name: "Leave party" });
   act(() => d.player.emit({ recording: true }));
   await screen.findByRole("table", { name: "Progress" });
   return d;
@@ -121,7 +121,6 @@ describe("Result, while a party records", () => {
     fireEvent.click(button("Record your lines"));
     await screen.findByRole("navigation", { name: "Your lines" });
     expect(link("Result")).toBeNull();
-    expect(link("Lobby")).toBeTruthy();
     fireEvent.click(progress());
     fireEvent.click(await screen.findByRole("button", { name: "End recording" }));
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "End recording" }));
@@ -134,7 +133,7 @@ describe("Result, while a party records", () => {
 });
 
 describe("A game doesn't end without asking", () => {
-  it.each(["Play", "Projects", "Library", "Lobby", "Settings"])("%s in the sidebar asks the host, from Record too", async (to) => {
+  it.each(["Play", "Projects", "Library", "Settings"])("%s in the sidebar asks the host, from Record too", async (to) => {
     const d = await hosting();
     fireEvent.click(button("Record your lines"));
     await screen.findByRole("navigation", { name: "Your lines" });
@@ -148,7 +147,7 @@ describe("A game doesn't end without asking", () => {
 
   it.each(["desktop", "browser"])("Leave party in a player's lobby asks while it records, %s", async (where) => {
     const p = await playing(where);
-    if (where === "desktop") fireEvent.click(link("Lobby")!); else fireEvent.click(button("Back"));
+    fireEvent.click(button("Back"));
     fireEvent.click(await screen.findByRole("button", { name: "Leave party" }));
     const ask = await screen.findByRole("alertdialog", { name: "Leave the party?" });
     expect(p.player.leaves).toBe(0);

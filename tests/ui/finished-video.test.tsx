@@ -65,7 +65,7 @@ describe("The next game and the last one's export (finding 131)", () => {
     const d = await ended();
     fireEvent.click(button("Export"));
     await waitFor(() => expect(d.exporter.finish).toBeTruthy());
-    fireEvent.click(link("Lobby"));
+    fireEvent.click(link("Play"));
     act(() => d.host.emit({ cast: CAST }));
     await waitFor(() => expect(button("Start recording").title).toMatch(/^Exporting \d+%$/));
     expect(button("Start recording").disabled).toBe(true);
@@ -98,7 +98,7 @@ describe("Another destination for one export (finding 61)", () => {
     fireEvent.click(button("Export"));
     await waitFor(() => expect(d.exporter.finish).toBeTruthy());
     await act(async () => d.exporter.finish!("E:\\Once\\Space Pirates"));
-    fireEvent.click(link("Lobby"));
+    fireEvent.click(link("Play"));
     fireEvent.click(link("Result"));
     await waitFor(() => expect(button("Export").disabled).toBe(false));
     expect((screen.getByLabelText("Export folder") as HTMLInputElement).value).toBe("E:\\Once");

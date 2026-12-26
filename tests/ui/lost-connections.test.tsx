@@ -79,7 +79,7 @@ describe("Stop on the Local server page", () => {
 describe("Another project during a recording", () => {
   it("can't be picked in the lobby; it can once the recording ended", async () => {
     const d = await ended("online");
-    fireEvent.click(screen.getByRole("link", { name: /Lobby/ }));
+    fireEvent.click(screen.getByRole("link", { name: "Play" }));
     await screen.findByRole("main", { name: "Cast" });
     await waitFor(() => expect(screen.getByLabelText("Project").textContent).toContain("Space Pirates"));
     act(() => d.host.emit({ recording: true }));
