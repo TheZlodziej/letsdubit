@@ -38,6 +38,8 @@ pub struct LobbyView {
     pub code: Option<String>,
     pub join_link: Option<String>,
     pub players: Vec<Person>,
+    /// Everyone the host has removed from this party (DUB-193).
+    pub removed: Vec<u32>,
     /// The project's characters and who plays each (DUB-9).
     pub cast: Vec<Cast>,
     /// Recording has started (DUB-12).
@@ -166,8 +168,8 @@ pub struct HostSession<C: Codec> {
     dubbed: BTreeSet<Id>,
     /// Who left this recording, by the character they had: theirs again if they come back and it's still free (DUB-169).
     left: BTreeMap<Id, String>,
-    /// The players the host is removing: they don't get theirs back.
-    removing: BTreeSet<u32>,
+    /// The players the host removed: they didn't leave, and don't get theirs back. Nobody gets their number again.
+    removed: BTreeSet<u32>,
     /// There was no room for the last take (DUB-148).
     disk_full: bool,
     take_sink: Option<Box<dyn TakeSink + Send>>,
@@ -242,7 +244,7 @@ const TRIES_MAX: u32 = 9_999;
 
 impl<C: Codec> HostSession<C> {
     pub fn new(install_id: String, relay_url: String, host_name: String, codec: C) -> Self {
-        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, game: 0, cancelled: false, in_lobby: true, kept: BTreeSet::new(), dubbed: BTreeSet::new(), left: BTreeMap::new(), removing: BTreeSet::new(), disk_full: false, take_sink: None, takes_in: BTreeMap::new(), finishing: BTreeSet::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), waiting: 0, held: false, share_due: Default::default(), shares: Default::default(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), takers: BTreeMap::new(), played: Vec::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new() }
+        Self { install_id, relay_url, web_url: String::new(), host_name, project: String::new(), rename_error: None, codec, status: Status::Idle, lobby: None, players: Vec::new(), cast: Vec::new(), lines: Vec::new(), sent: BTreeMap::new(), failed: BTreeSet::new(), next_file: 1, recording: false, game: 0, cancelled: false, in_lobby: true, kept: BTreeSet::new(), dubbed: BTreeSet::new(), left: BTreeMap::new(), removed: BTreeSet::new(), disk_full: false, take_sink: None, takes_in: BTreeMap::new(), finishing: BTreeSet::new(), attempt: 0, result: None, outgoing: BTreeMap::new(), in_flight: BTreeMap::new(), waiting: 0, held: false, share_due: Default::default(), shares: Default::default(), clip_files: BTreeMap::new(), tries: BTreeMap::new(), takers: BTreeMap::new(), played: Vec::new(), rounds: BTreeMap::new(), project_file: None, project_files: BTreeSet::new() }
     }
 
     /// Where browser players open the join page (see profile::join_link).
@@ -280,6 +282,7 @@ impl<C: Codec> HostSession<C> {
             code: self.lobby.as_ref().map(|(c, _)| display_code(c)),
             join_link: self.lobby.as_ref().and_then(|(c, _)| join_link(&self.relay_url, &self.web_url, c)),
             players: self.players.clone(),
+            removed: self.removed.iter().copied().collect(),
             cast: self.cast.iter().map(|c| Cast { clips: self.count(c), kept: self.kept_of(&c.character.id), takes: self.takes_of(&c.character.id), missing: self.missing_of(&c.character.id), ..c.clone() }).collect(),
             recording: self.recording,
             name: self.host_name.clone(),
@@ -847,7 +850,7 @@ impl<C: Codec> HostSession<C> {
 
     /// Someone who left (or was removed) leaves their characters the original voice.
     fn free_parts(&mut self, gone: &Person) {
-        let removed = self.removing.remove(&gone.peer);
+        let removed = self.removed.contains(&gone.peer);
         for c in self.cast.iter_mut().filter(|c| c.part == Part::Player(gone.name.clone())) {
             c.part = Part::Original;
             if self.recording && !removed {
@@ -993,7 +996,7 @@ impl<C: Codec> HostSession<C> {
         self.players.clear();
         self.finishing.clear();
         self.left.clear();
-        self.removing.clear();
+        self.removed.clear();
         self.played.clear();
         // Nobody is left to get it, and it may be a big file on disk.
         self.drop_result();
@@ -1121,11 +1124,22 @@ impl<C: Codec> HostSession<C> {
     /// Removes a player from the party (the relay tells them and frees the name).
     pub fn remove(&mut self, peer: u32) -> Vec<Effect> {
         if self.status == Status::Open && self.players.iter().any(|p| p.peer == peer) {
-            self.removing.insert(peer);
+            self.removed.insert(peer);
             vec![Effect::Send(ClientFrame::Kick { peer })]
         } else {
             vec![]
         }
+    }
+
+    /// The local server is about to disconnect this player, as its owner asked: that removes them too (DUB-193).
+    pub fn server_removes(&mut self, name: &str) -> Vec<Effect> {
+        self.removed.extend(self.players.iter().filter(|p| p.name == name).map(|p| p.peer));
+        vec![]
+    }
+
+    /// Who was removed, so nobody hears that they left (DUB-193).
+    fn removed_to(&self, to: Route) -> Option<Effect> {
+        (!self.removed.is_empty()).then(|| self.tell(to, &GameMessage::Removed { peers: self.removed.iter().copied().collect() }))
     }
 
     /// Tells every player who is in the lobby.
@@ -1259,6 +1273,7 @@ impl<C: Codec> Session for HostSession<C> {
                 self.in_flight.clear();
                 self.takes_in.clear();
                 let mut fx = vec![self.game_to(Route::AllPlayers)];
+                fx.extend(self.removed_to(Route::AllPlayers));
                 fx.extend(self.broadcast());
                 fx.extend(self.lines_to_all());
                 fx.extend(self.disk_full.then(|| self.disk_to(Route::AllPlayers)));
@@ -1275,6 +1290,7 @@ impl<C: Codec> Session for HostSession<C> {
                 self.players.push(Person { peer, name, device, connected: true, in_lobby: true });
                 self.players.sort_by_key(|p| p.peer);
                 let mut fx = vec![self.game_to(Route::Peer(peer))];
+                fx.extend(self.removed_to(Route::Peer(peer)));
                 fx.extend(self.broadcast());
                 if let Some(p) = self.players.iter().find(|p| p.peer == peer) {
                     fx.extend(self.lines_to(p));
@@ -1298,7 +1314,9 @@ impl<C: Codec> Session for HostSession<C> {
                     self.free_parts(&gone);
                 }
                 self.players.retain(|p| p.peer != peer);
-                self.broadcast()
+                let mut fx: Vec<Effect> = self.removed.contains(&peer).then(|| self.removed_to(Route::AllPlayers)).flatten().into_iter().collect();
+                fx.extend(self.broadcast());
+                fx
             }
             RelayFrame::Deliver { from, payload } if from != HOST => self.player_message(from, &payload),
             RelayFrame::Renamed { peer: HOST, name } => {

@@ -89,6 +89,8 @@ pub struct LobbyJson {
     code: Option<String>,
     join_link: Option<String>,
     players: Vec<PersonJson>,
+    /// Who the host removed (DUB-193).
+    removed: Vec<u32>,
     cast: Vec<CastJson>,
     recording: bool,
     /// The host's name in the party, and a new one refused (DUB-36).
@@ -144,7 +146,7 @@ impl From<&LobbyView> for LobbyJson {
             Status::Outdated => "outdated",
         };
         Self {
-            status, code: v.code.clone(), join_link: v.join_link.clone(), players: v.players.iter().map(Into::into).collect(),
+            status, code: v.code.clone(), join_link: v.join_link.clone(), players: v.players.iter().map(Into::into).collect(), removed: v.removed.clone(),
             cast: v.cast.iter().map(|c| CastJson {
                     id: c.character.id.to_string(),
                     part: (&c.part).into(),
@@ -188,6 +190,8 @@ pub struct PlayerJson {
     host_away: bool,
     host_name: Option<String>,
     people: Vec<PersonJson>,
+    /// Who the host removed (DUB-193).
+    removed: Vec<u32>,
     roles: Vec<RoleJson>,
     /// Who played whom in the game that ended, for Result (DUB-127).
     played: Vec<RoleJson>,
@@ -263,6 +267,7 @@ impl From<&PlayerView> for PlayerJson {
             host_away: v.host_away,
             host_name: v.host_name.clone(),
             people: v.people.iter().map(Into::into).collect(),
+            removed: v.removed.clone(),
             roles: v.roles.iter().map(Into::into).collect(),
             played: v.played.iter().map(Into::into).collect(),
             clips: v.clips.iter().map(|(character, count)| HaveJson { character: character.clone(), count: *count }).collect(),

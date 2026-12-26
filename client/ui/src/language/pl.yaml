@@ -521,6 +521,7 @@ notes:
   lost: "{name} traci połączenie."
   is_back: "{name} wraca."
   left: "{name} wychodzi."
+  was_removed: Usunięto {name} z pokoju.
   reconnecting: Utracono połączenie. Łączymy ponownie…
   connected_again: Połączenie wróciło.
   takes_not_saved: Twój dysk jest pełny, więc nowe nagrania się nie zapisują.
@@ -531,7 +532,7 @@ notes:
   ended: Pokój został zamknięty.
   watch: Obejrzyj
   take_not_saved: Nie udało się zapisać nagrania. Zapisz je ponownie.
-  started: "{host} zaczyna nagrywanie."
+  finished: "{name} ma już wszystko nagrane."
   cancelled: "{host} anuluje grę."
   video_ready: Film z dubbingiem jest gotowy.
   video_not_saved: Nie udało się zapisać filmu z dubbingiem.

@@ -225,6 +225,11 @@ describe("A player with a character leaves the lobby (finding 33)", () => {
     await press("Remove Marek from the party?", "Remove player");
     leaves(d);
     expect(status()).not.toContain("Marek left");
+    // Nor by the notification (DUB-193).
+    fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
+    const listed = screen.getByRole("dialog", { name: "Notifications" }).textContent;
+    expect(listed).toContain("Marek was removed from the party.");
+    expect(listed).not.toContain("Marek left");
   });
 
   it("names every character, and only in the lobby", () => {
