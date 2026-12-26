@@ -137,7 +137,7 @@ describe("The status bar says why Start recording is off (23)", () => {
     const d = await lobby();
     await record(d, host, by("Ola"));
     await end();
-    for (const box of within(screen.getByRole("complementary", { name: "Export" })).getAllByRole("checkbox").slice(0, 4)) fireEvent.click(box);
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Dubbed video/ }));
     expect(button("Export").disabled).toBe(true);
     expect(bar()).toContain("Include something first.");
   });

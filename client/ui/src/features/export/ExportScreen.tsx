@@ -60,7 +60,8 @@ interface Props {
 
 export function ExportScreen({ project, exporter, game, picker, speech, sharing = false, arrived, onLobby, endsGame = false, cast, projectOffered = false, offerProject }: Props) {
   const [info, setInfo] = useState<ExportInfo | null>(null);
-  const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: true, voices: true, original: true });
+  // The rest is ticked by hand (Jakub, 26 Dec, DUB-184).
+  const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: false, voices: false, original: false });
   // One slider: 0 to 40 dB down, and the far right mutes them (Jakub, 18 Dec 03:56).
   const [duck, setDuck] = useState(15);
   // Takes the original voices away completely under the takes (Jakub, 17 Dec 12:58).
