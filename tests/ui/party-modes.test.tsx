@@ -194,7 +194,7 @@ describe("AC5 and AC7: Join a party", () => {
     const d = playDesktop({ saved: "ws://192.168.0.12:6767" });
     render(<App platform={d.platform} />);
     await openPlay();
-    expect((card("Join a party").getByLabelText("Server address") as HTMLInputElement).value).toBe("ws://192.168.0.12:6767");
+    expect((card("Join a party").getByLabelText("Server address") as HTMLInputElement).value).toBe("192.168.0.12:6767");
   });
 
   it("a taken name shows in the status bar in the canvas's words", async () => {
@@ -316,9 +316,9 @@ describe("AC6, AC8, AC9: the host's lobby", () => {
     render(<App platform={d.platform} />);
     const panel = within(await hostParty(d.host, { status: "open", code: "", joinLink: null, players: [] }));
     expect(panel.getByText("Server address")).toBeTruthy();
-    expect(panel.getByRole("button", { name: "ws://192.168.1.20:6767, click to copy" }).textContent).toBe("192.168.1.20:6767");
+    expect(panel.getByRole("button", { name: "192.168.1.20:6767, click to copy" }).textContent).toBe("192.168.1.20:6767");
     fireEvent.click(panel.getByRole("button", { name: "Copy address" }));
-    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:6767"));
+    await waitFor(() => expect(d.clipboard.text).toBe("192.168.1.20:6767"));
     expect(panel.queryByRole("button", { name: "Local server" })).toBeNull();
     fireEvent.click(screen.getByRole("link", { name: "Local server" }));
     expect(await screen.findByRole("heading", { name: "Local server" })).toBeTruthy();

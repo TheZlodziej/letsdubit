@@ -3,8 +3,9 @@ import type { PageAddress, ServerStatus } from "../../ports";
 /** Where this computer's own app reaches the server. */
 export const localUrl = (s: Pick<ServerStatus, "port">) => `ws://127.0.0.1:${s.port}`;
 
-/** The address players join (DUB-31), which every Copy address gives: ws://192.168.1.20:6767. */
-export const sharedUrl = (s: Pick<ServerStatus, "port" | "here">) => `ws://${s.here || "127.0.0.1"}:${s.port}`;
+/** The address players join (DUB-31), the same text wherever a Local party shows or copies it: 192.168.1.20:6767, with
+ *  nothing in front (Jakub, 26 Dec: "In local parties you are supposed to use just the server address"). */
+export const sharedAddress = (s: Pick<ServerStatus, "port" | "here">) => `${s.here || "127.0.0.1"}:${s.port}`;
 
 /** The web app this server hosts (DUB-31), opened on its own party. /j/local is the party on the server that served
  *  the page: the same /j/… as an online code (Jakub, 18 Dec 03:56: "Maybe we should use a single notation"). */
@@ -17,13 +18,14 @@ export function portError(raw: string): string | null {
   return /^\d+$/.test(raw.trim()) && n >= 1024 && n <= 65535 ? null : "Use a port from 1024 to 65535";
 }
 
-/** The address as a lobby shows it: 192.168.1.20:6767, without ws:// or https://. */
-export const bareAddress = (url: string) => url.replace(/^\w+:\/\//, "");
+/** A server's address with nothing in front, 192.168.1.20:6767, when that is enough to join it. Any other stays whole:
+ *  joinUrl would make a different one of it. */
+export const plainAddress = (url: string) => url.replace(/^ws:\/\/([^/]+:\d+)\/*$/i, "$1");
 
 /** The address a player joined a local server by, for others to join it by too (DUB-159). Null for one that only this
  *  computer can use. */
-export const othersUrl = (server: string): string | null =>
-  /^\w+:\/\/(localhost|127\.[\d.]+|\[::1\])(:|\/|$)/i.test(server) ? null : server.replace(/\/+$/, "");
+export const othersAddress = (server: string): string | null =>
+  /^\w+:\/\/(localhost|127\.[\d.]+|\[::1\])(:|\/|$)/i.test(server) ? null : plainAddress(server);
 
 /** A local server a browser joined, as the app joins it: its https page reaches it over wss://, with a certificate the
  *  app doesn't know, and it answers ws:// on the same port (DUB-163). */

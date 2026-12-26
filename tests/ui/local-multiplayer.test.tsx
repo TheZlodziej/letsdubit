@@ -44,11 +44,11 @@ describe("Local multiplayer (DUB-31)", () => {
     act(() => d.host.emit(OPEN));
     expect(panel().textContent).not.toContain("KXR-428");
     expect(within(panel()).queryByRole("button", { name: /New code/ })).toBeNull();
-    fireEvent.click(within(panel()).getByRole("button", { name: "ws://192.168.1.20:7777, click to copy" }));
-    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7777"));
+    fireEvent.click(within(panel()).getByRole("button", { name: "192.168.1.20:7777, click to copy" }));
+    await waitFor(() => expect(d.clipboard.text).toBe("192.168.1.20:7777"));
     d.clipboard.text = "";
     fireEvent.click(within(panel()).getByRole("button", { name: "Copy address" }));
-    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7777"));
+    await waitFor(() => expect(d.clipboard.text).toBe("192.168.1.20:7777"));
   });
   // Found in my play check: the relay's code still showed in the title bar and the sidebar.
   it("a local lobby's code shows nowhere: the title says Lobby, the sidebar Party", async () => {
@@ -86,7 +86,7 @@ describe("Local multiplayer (DUB-31)", () => {
     const kind = join.getByRole("radiogroup", { name: "Where to join" });
     expect(within(kind).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Online", "Local"]);
     expect(join.queryByLabelText("Lobby code")).toBeNull();
-    expect((join.getByLabelText("Server address") as HTMLInputElement).value).toBe("ws://192.168.1.20:7777");
+    expect((join.getByLabelText("Server address") as HTMLInputElement).value).toBe("192.168.1.20:7777");
     fireEvent.click(join.getByRole("button", { name: "Join party" }));
     expect(d.player.joins).toEqual([{ code: "", name: "Jakub", server: "ws://192.168.1.20:7777" }]);
     fireEvent.click(within(kind).getByRole("radio", { name: "Online" }));
@@ -163,10 +163,10 @@ describe("Local multiplayer (DUB-31)", () => {
     await d.server.start(7777, true);
     render(<App platform={d.platform} />);
     await hostParty(d.host);
-    expect(within(panel()).getByRole("button", { name: "ws://192.168.1.20:7777, click to copy" })).toBeTruthy();
+    expect(within(panel()).getByRole("button", { name: "192.168.1.20:7777, click to copy" })).toBeTruthy();
     expect(panel().textContent).not.toContain("ws://");
     fireEvent.click(within(panel()).getByRole("button", { name: "Copy address" }));
-    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7777"));
+    await waitFor(() => expect(d.clipboard.text).toBe("192.168.1.20:7777"));
     expect(within(panel()).getByRole("button", { name: "Copy browser link" })).toBeTruthy();
   });
 
@@ -299,17 +299,17 @@ describe("Local server: the Server panel (DUB-31)", () => {
   });
 
   // Changed by Jakub, 17 Dec 20:23: "Remove ws:// from the server address (hide it). we will use the same input for both. Host the webapp by default. add Copy websocket address and copy website address next to each other."
-  it("the websocket and the website address, each a field with its own Copy", async () => {
+  it("the server and the website address, each a field with its own Copy", async () => {
     const d = await running(hostingDesktop(JAKUB, "local"), 7000);
     const side = await open(d);
     expect(within(side).queryByLabelText("Web app address")).toBeNull();
-    const ws = await within(side).findByRole("button", { name: "Copy websocket address" });
+    const ws = await within(side).findByRole("button", { name: "Copy server address" });
     const web = within(side).getByRole("button", { name: "Copy website address" });
-    expect(ws.closest("[role=group]")!.textContent).toBe("ws://192.168.1.20:7000");
+    expect(ws.closest("[role=group]")!.textContent).toBe("192.168.1.20:7000");
     expect(web.closest("[role=group]")!.textContent).toBe("https://192.168.1.20:7000");
     await waitFor(() => expect(ws.hasAttribute("disabled")).toBe(false));
     fireEvent.click(ws);
-    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:7000"));
+    await waitFor(() => expect(d.clipboard.text).toBe("192.168.1.20:7000"));
     fireEvent.click(web);
     await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:7000"));
   });

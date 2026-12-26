@@ -3,11 +3,11 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
-import { bareAddress, sharedUrl } from "../../client/ui/src/features/local-server/address";
+import { sharedAddress } from "../../client/ui/src/features/local-server/address";
 import { MemoryJoinServer, browser, playDesktop } from "./fakes/platform";
 import { card, openPlay } from "./fakes/play";
 
-const lobbyShows = (here: string, port = 6767) => bareAddress(sharedUrl({ here, port }));
+const lobbyShows = (here: string, port = 6767) => sharedAddress({ here, port });
 
 /** Types key by key where the cursor is, over what is selected, as a keyboard does. */
 function keys(text: string) {

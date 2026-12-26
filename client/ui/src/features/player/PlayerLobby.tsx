@@ -11,7 +11,7 @@ import { NameField } from "../play/NameField";
 import { PersonRow } from "../lobby/LobbyScreen";
 import { PartyAddress, useSaid } from "../lobby/PartyAddress";
 import { partyMessage } from "../profile/rules";
-import { bareAddress, othersUrl } from "../local-server/address";
+import { othersAddress } from "../local-server/address";
 import { NO_CHARACTER } from "../session/ProgressTable";
 import type { Mic } from "./useMic";
 import { RecordYourLines, clipsMissing } from "./RecordYourLines";
@@ -44,7 +44,7 @@ export function PlayerLobby({ view, mic, address, clipboard, onAgain, onLeave, o
 }) {
   const [nameMsg, setNameMsg] = useState("");
   const copied = useSaid();
-  const shared = !view.code && address ? othersUrl(address) : null;
+  const shared = !view.code && address ? othersAddress(address) : null;
   const [leaving, setLeaving] = useState(false);
   // The lobby stays as it was, without what no longer works, and the status bar says why (Jakub, 22 Dec 18:37).
   const over = view.status === "ended";
@@ -91,7 +91,7 @@ export function PlayerLobby({ view, mic, address, clipboard, onAgain, onLeave, o
                   <span className="grow">
                     {view.code
                       ? <span className="party-code">{view.code}</span>
-                      : <span className="party-address">{shared && bareAddress(shared)}</span>}
+                      : <span className="party-address">{shared}</span>}
                   </span>
                 )}
                 {onLeave && !over && <button type="button" className="btn sq del" aria-label="Leave party" title="Leave party" onClick={() => (view.recording ? setLeaving(true) : onLeave())}><Icon name="leave" /></button>}

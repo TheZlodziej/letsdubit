@@ -10,7 +10,7 @@ import { CopyValue } from "../../components/CopyValue";
 import { Empty } from "../../components/Empty";
 import { CopyButton } from "../../components/Field";
 import { andPeople } from "../../components/peopleList";
-import { sharedUrl, webAppLink } from "../local-server/address";
+import { sharedAddress, webAppLink } from "../local-server/address";
 import { Select } from "../../components/Select";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { PartyAddress, copyText, useSaid } from "./PartyAddress";
@@ -144,7 +144,7 @@ function TopBlock({ view, mode, server, clipboard, onClose, onCopied }: Props & 
   }
   // The server's own address, for the app's players (Jakub, 26 Dec: "The copy should copy server address not website
   // address"); the browser link below is for the others.
-  const address = server ? sharedUrl(server) : "";
+  const address = server ? sharedAddress(server) : "";
   const local = mode === "local";
   // With the web app on, browser players open it on this party: /j/local (DUB-31, DUB-37); online only when the app knows
   // the web client's address (DUB-15).
