@@ -313,6 +313,8 @@ progress:indeterminate{background:linear-gradient(90deg,transparent 35%,var(--ba
 .dialog .bar-row{margin-top:16px}
 .dialog progress{height:8px;border-radius:4px}
 /* While something is made, over the screen it's in (or the whole app). */
+/* One dialog over another (DUB-173). */
+.dialog:has(>.ed-busy){position:relative}
 .ed-busy{position:absolute;inset:0;z-index:30;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 72%,transparent)}
 .role-tag{display:inline-flex;align-items:center;gap:6px;vertical-align:bottom;color:var(--text);font-weight:500;white-space:nowrap}
 .role-tag>.menu-swatch{width:10px;height:10px}
@@ -822,6 +824,8 @@ mark{background:var(--warn-bg);color:var(--warn);border-radius:2px}
 @media (max-width:1100px){.colour-grid{grid-template-columns:minmax(0,1fr)}}
 /* The models. */
 .speech{gap:8px}
+/* As high while it downloads as before, so the dialog keeps its size. */
+.dialog-body>.speech{margin-top:12px;min-height:64px}
 .speech>.row>progress{flex:1}
 .models{border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .model{display:flex;align-items:center;gap:16px;padding:12px 16px}

@@ -43,11 +43,11 @@ export function SpeechModel({ speech, onReady, list, explain, onError, what = "F
       if (!speech.running()) setRun({ percent: 0, files: {} });
       await speech.download(setRun);
       onReady?.();
-      notify({ kind: "ok", title: "Models downloaded", key: "models", to: "settings" }, here.current);
+      notify({ kind: "ok", title: "Models downloaded", key: "models", to: "models" }, here.current);
     } catch (e) {
       if (String(e) === "Stopped") return;
       setError(`The download stopped: ${String(e)}. Press Download to try again.`);
-      notify({ kind: "err", title: "The download stopped", text: "Press Download to try again.", key: "models", to: "settings" }, here.current);
+      notify({ kind: "err", title: "The download stopped", text: "Press Download to try again.", key: "models", to: "models" }, here.current);
     } finally {
       setRun(null);
       try { await reload(); } catch { /* keep what's shown */ }

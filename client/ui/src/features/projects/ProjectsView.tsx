@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { AskVoices } from "../../components/AskVoices";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
@@ -18,6 +18,7 @@ import { PROJECT_FILE_EXTENSION, type ClipboardPort, type FindHints, type Picker
 import { DETECT } from "../speech/FindOptions";
 import { useModelDownload } from "../speech/useModelDownload";
 import { stepName } from "../speech/steps";
+import { EMPTY, type Draft } from "./draft";
 import { dateTime, fileName, isVideo, length, size } from "./format";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { RegenerateDialog } from "./RegenerateDialog";
@@ -75,7 +76,9 @@ function menuItems(p: Project, a: ProjectActions, stopping = false, making = fal
 }
 
 /** H1 Projects: New project imports a video; each row shows its playback copy's progress. */
-export function ProjectsView({ projects, recorded = null, picker, speech, clipboard, onHost, onEdit, onList }: {
+export function ProjectsView({ projects, recorded = null, picker, speech, clipboard, onHost, onEdit, onList, adding, onAdding, draft }: {
+  /** New project is open, and what is in it (DUB-173): both stay while another page is open. */
+  adding: boolean; onAdding: (open: boolean) => void; draft: RefObject<Draft | null>;
   projects?: ProjectsPort;
   /** The ids of the projects there are, each time they change. */
   onList?: (ids: string[]) => void;
@@ -88,8 +91,6 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
   /** Why there is no list: its folder is missing or can't be read. */
   const [listError, setListError] = useState("");
   const [query, setQuery] = useState("");
-  /** New project is open, with the video dropped on the list if there was one. */
-  const [adding, setAdding] = useState<{ video?: string } | null>(null);
   const [removing, setRemoving] = useState<Project | null>(null);
   const [renaming, setRenaming] = useState<Project | null>(null);
   // Finding the lines again replaces them: asked first (DUB-102).
@@ -187,7 +188,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
     const files = paths.filter(isProjectFile);
     const video = paths.find(isVideo);
     if (files.length) void importFiles(files);
-    else if (video) setAdding({ video });
+    else if (video) { draft.current = { ...(draft.current ?? EMPTY), source: "file", linked: null, video: null, look: null, pending: video }; onAdding(true); }
     else { setSaved(null); setStatus(`${fileName(paths[0])} isn't a video or a project file`, PROBLEM_MS); }
   };
   useEffect(() => (canImport ? picker?.onFileDrag?.((d) => {
@@ -214,6 +215,18 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
 
   // Started in New project, or on another screen (DUB-149).
   const downloading = useModelDownload(speech, adding);
+  const [ready, setReady] = useState<boolean | null>(speech ? null : true);
+  const loading = downloading !== null;
+  useEffect(() => {
+    let live = true;
+    speech?.model().then((m) => live && setReady(m.ready), () => live && setReady(false));
+    return () => { live = false; };
+  }, [speech, adding, loading]);
+  const closeNew = () => {
+    // Closed to do something else while the models download: it opens again as it was.
+    if (ready !== false || !speech?.running()) draft.current = null;
+    onAdding(false);
+  };
   const models = downloading !== null && message("work", `Downloading the models, ${downloading}%`);
 
   // The voices are made in the background, also when that began in the editor: each row shows how far (Jakub, 21 Dec
@@ -253,7 +266,7 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
       <div className="under-head">
         <SearchField label="Search projects" value={query} onChange={setQuery} disabled={!rows?.length} />
         {importFile && <button type="button" className="btn" disabled={!!working || !!listError} onClick={importFile}><Icon name="import" />Import project</button>}
-        <button type="button" className="btn pri" disabled={!projects || !picker || !!listError} onClick={() => setAdding({})}><Icon name="plus" />New project</button>
+        <button type="button" className="btn pri" disabled={!projects || !picker || !!listError} onClick={() => onAdding(true)}><Icon name="plus" />New project</button>
       </div>
       <div className="list-drop">
       <div className="scroll">
@@ -278,10 +291,10 @@ export function ProjectsView({ projects, recorded = null, picker, speech, clipbo
       <StatusBar messages={working ? [message("work", working), models]
         : [models, saved !== null && message("ok", <SavedTo saved={saved} show={projects?.showFile && ((f) => projects.showFile!(f))} />), message(statusBad ? "err" : "ok", status)]} />
       {menu && menuFor && <Menu label={`${menuFor.name} actions`} at={menu} items={menuItems(menuFor, actions, isStopping(menuFor), menuFor.state === "ready" && !!voicing[menuFor.id], menuFor.id === recorded)} onClose={() => setMenu(null)} />}
-      {adding && picker && projects && (
-        <NewProjectDialog dropped={adding.video} picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined} previewAt={projects.previewAt && ((p, ms) => projects.previewAt!(p, ms))}
+      {adding && !(ready === null && draft.current?.waited) && picker && projects && (
+        <NewProjectDialog draft={draft} models={ready} onModels={() => setReady(true)} picker={picker} speech={speech} preview={projects ? (p) => projects.preview(p) : undefined} previewAt={projects.previewAt && ((p, ms) => projects.previewAt!(p, ms))}
           lookLink={projects ? (t) => projects.lookLink(t) : undefined} readClipboard={clipboard?.read ? () => clipboard.read!() : undefined}
-          createFromLink={async (part, name, hints) => { setStatus(""); await answer(null, () => projects!.createFromLink(part, name, hints)); }} onClose={() => setAdding(null)}
+          createFromLink={async (part, name, hints) => { setStatus(""); await answer(null, () => projects!.createFromLink(part, name, hints)); }} onClose={closeNew}
           create={async (path, name, hints, part) => { setStatus(""); await answer(null, () => projects.create(path, name, hints, part)); }} />
       )}
       {renaming && projects && (
