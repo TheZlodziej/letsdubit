@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Dialog, type DialogTitle } from "./Dialog";
 import { t } from "../language";
 
@@ -14,7 +14,7 @@ export function ConfirmDialog({ kind, title, children, extra, yes, no, onYes, on
 }) {
   const first = useRef<HTMLButtonElement>(null);
   const main = !!onCancel && kind === "ask";
-  useEffect(() => first.current?.focus(), []);
+  useLayoutEffect(() => first.current?.focus(), []);
   return (
     <Dialog kind={kind} role="alertdialog" title={title} size={wide ? "wide" : undefined} onClose={onCancel ?? onNo} extra={extra}
       actions={<>

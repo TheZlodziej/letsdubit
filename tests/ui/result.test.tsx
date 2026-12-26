@@ -84,6 +84,7 @@ describe("The host's Export (DUB-14)", () => {
     const exporter = new FakeExport();
     render(<ExportScreen project="a" exporter={exporter} sharing arrived />);
     await waitFor(() => expect((screen.getByRole("button", { name: "Export" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Voice lines/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: /^Dubbed video/ }));
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));

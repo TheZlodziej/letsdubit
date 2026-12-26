@@ -30,10 +30,23 @@ describe("Export (DUB-13)", () => {
     expect(size(300)).toBe("300 B");
   });
 
-  it("includes everything at first and shows the folder it will make", async () => {
+  // Jakub, 26 Dec: "make only the dubbed video default and the rest optional (the user has to check it)" (DUB-184).
+  it("includes only the dubbed video at first", async () => {
+    const { exporter } = open();
+    await screen.findByText("1.2 GB");
+    expect(box("Dubbed video").checked).toBe(true);
+    for (const n of ["Subtitles", "Voice lines", "Original video"]) expect(box(n).checked).toBe(false);
+    expect(screen.getByText("812 MB", { selector: ".files-total" })).toBeTruthy();
+    expect(files()).toContain("Space Pirates (dubbed).mp4");
+    for (const s of ["original/", "subtitles/", "voices/"]) expect(files()).not.toContain(s);
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    expect(exporter.runs[0].options).toMatchObject({ video: true, subtitles: false, voices: false, original: false });
+  });
+
+  it("shows the folder it will make, with everything ticked", async () => {
     open();
-    await screen.findByText("812 MB");
-    for (const n of ["Subtitles", "Voice lines", "Original video"]) expect(box(n).checked).toBe(true);
+    await screen.findByText("1.2 GB");
+    for (const n of ["Subtitles", "Voice lines", "Original video"]) fireEvent.click(box(n));
     expect(screen.getByText("812 MB")).toBeTruthy();
     expect(screen.getByText("1.2 GB")).toBeTruthy();
     expect(screen.getByText("−15 dB")).toBeTruthy();
@@ -45,20 +58,22 @@ describe("Export (DUB-13)", () => {
     expect(screen.getByText("2.1 GB")).toBeTruthy();
   });
 
-  it("leaves out what isn't included, from the files and the total", async () => {
+  it("adds what is ticked to the files and the total, and leaves it out again", async () => {
     open();
-    await screen.findByText("812 MB");
+    await screen.findByText("1.2 GB");
     fireEvent.click(box("Original video"));
-    fireEvent.click(box("Voice lines"));
-    expect(files()).not.toContain("original/");
+    expect(files()).toContain("original/");
     expect(files()).not.toContain("voices/");
+    expect(screen.queryByText("812 MB", { selector: ".files-total" })).toBeNull();
+    fireEvent.click(box("Original video"));
+    expect(files()).not.toContain("original/");
     expect(screen.getByText("812 MB", { selector: ".files-total" })).toBeTruthy();
   });
 
   it("can't export with nothing included", async () => {
     open();
     await waitFor(() => expect(box("Dubbed video").checked).toBe(true));
-    for (const n of ["Dubbed video", "Subtitles", "Voice lines", "Original video"]) fireEvent.click(box(n));
+    fireEvent.click(box("Dubbed video"));
     const b = screen.getByRole("button", { name: "Export" }) as HTMLButtonElement;
     expect(b.disabled).toBe(true);
     expect(b.title).toBe("Include something first.");
@@ -67,7 +82,7 @@ describe("Export (DUB-13)", () => {
   // Jakub, 17 Dec 12:58: "There is still no option to remove original audio completely in the dubbed parts."
   it("Mute takes the original voices away completely under the takes", async () => {
     const { exporter } = open();
-    await screen.findByText("812 MB");
+    await screen.findByText("1.2 GB");
     // Jakub, 18 Dec 03:56: no Mute box; the slider's end mutes (DUB-37), the left one since 25 Dec, as in Record (DUB-136).
     const slider = screen.getByLabelText("Original voices") as HTMLInputElement;
     fireEvent.change(slider, { target: { value: slider.max } });
@@ -80,8 +95,9 @@ describe("Export (DUB-13)", () => {
 
   it("exports with the mix and folder chosen, shows progress, then where it went", async () => {
     const { exporter } = open();
-    await screen.findByText("812 MB");
-    fireEvent.click(box("Subtitles"));
+    await screen.findByText("1.2 GB");
+    fireEvent.click(box("Voice lines"));
+    fireEvent.click(box("Original video"));
     expect(screen.getByText("−15 dB")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Original voices"), { target: { value: "21" } });
     expect(screen.getByText("−20 dB")).toBeTruthy();
@@ -103,7 +119,7 @@ describe("Export (DUB-13)", () => {
   it("notices in the status bar each have their own frame, what needs you first", async () => {
     const exporter = new FakeExport();
     render(<ExportScreen project="a" exporter={exporter} sharing arrived />);
-    await screen.findByText("812 MB");
+    await screen.findByText("1.2 GB");
     const status = () => screen.getByRole("status");
     expect(status().textContent).toBe("2 lines have no take, so they keep the original voice.");
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
@@ -116,7 +132,7 @@ describe("Export (DUB-13)", () => {
   // Jakub, 17 Dec 22:14: "Ask if user wants to export again if he already did and that it's gonna override the previous export".
   it("exporting again asks first, then replaces the last export", async () => {
     const { exporter } = open();
-    await screen.findByText("812 MB");
+    await screen.findByText("1.2 GB");
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     expect(exporter.runs[0].options.replace).toBeUndefined();
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
@@ -136,7 +152,7 @@ describe("Export (DUB-13)", () => {
   it("after exporting again the preview loads the new video, not the old one", async () => {
     const { exporter } = open();
     exporter.previewOf = "asset://D/Space Pirates (dubbed).mp4";
-    await screen.findByText("812 MB");
+    await screen.findByText("1.2 GB");
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
     const first = (await screen.findByLabelText("Dubbed video", { selector: "video" })).getAttribute("src");
@@ -151,7 +167,7 @@ describe("Export (DUB-13)", () => {
 
   it("says what went wrong when the export fails", async () => {
     const { exporter } = open();
-    await screen.findByText("812 MB");
+    await screen.findByText("1.2 GB");
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await act(async () => exporter.fail!(new Error("@disk_full")));
     expect(screen.getByRole("alert").textContent).toContain("your disk is full");
@@ -195,7 +211,7 @@ describe("Export (DUB-13)", () => {
   it("the video is on the left; the settings and the files are on the right", async () => {
     const { exporter } = open();
     exporter.previewOf = "asset://export/dubbed.mp4";
-    await screen.findByText("812 MB");
+    await screen.findByText("1.2 GB");
     const side = document.querySelector("aside.export-side") as HTMLElement;
     for (const label of ["Include", "Mix", "Destination", "Files"]) expect(within(side).getByText(label)).toBeTruthy();
     expect(within(side).getByLabelText("Export folder")).toBeTruthy();
@@ -212,7 +228,7 @@ describe("Export (DUB-13)", () => {
   it("after exporting, the host watches the dubbed video right there", async () => {
     const { exporter } = open();
     exporter.previewOf = "asset://export/dubbed.mp4";
-    await screen.findByText("812 MB");
+    await screen.findByText("1.2 GB");
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
     const video = await screen.findByLabelText("Dubbed video", { selector: "video" });
