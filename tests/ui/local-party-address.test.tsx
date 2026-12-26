@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../client/ui/src/App";
 import { othersUrl } from "../../client/ui/src/features/local-server/address";
-import { browser, desktopJoiner } from "./fakes/platform";
+import { browser, desktopJoiner, playDesktop } from "./fakes/platform";
+import { card, openPlay } from "./fakes/play";
 
 afterEach(cleanup);
 
@@ -40,7 +41,8 @@ describe("A Local party's address in a player's lobby", () => {
     expect(shown()).toBe("192.168.1.20:6767");
   });
 
-  it("can be copied in the app too", async () => {
+  // DUB-161: the app gave ws://, which no browser opens.
+  it("can be copied in the app too, as the host's", async () => {
     const d = desktopJoiner({ saved: "ws://192.168.1.20:6767" });
     render(<App platform={d.platform} />);
     await screen.findByRole("link", { name: "Play" });
@@ -48,12 +50,28 @@ describe("A Local party's address in a player's lobby", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Lobby" }));
     expect(shown()).toBe("192.168.1.20:6767");
     fireEvent.click(party().getByRole("button", { name: "Copy address" }));
-    await waitFor(() => expect(d.clipboard.text).toBe("ws://192.168.1.20:6767"));
+    await waitFor(() => expect(d.clipboard.text).toBe("https://192.168.1.20:6767"));
   });
 
   it("is never one that only this computer can use", () => {
     for (const own of ["wss://localhost:6767", "ws://127.0.0.1:6767", "ws://[::1]:6767"]) expect(othersUrl(own)).toBeNull();
-    expect(othersUrl("ws://localhost-pc:6767")).toBe("ws://localhost-pc:6767");
+    expect(othersUrl("ws://localhost-pc:6767")).toBe("https://localhost-pc:6767");
+  });
+
+  it("joins the same server when it is pasted into the app's Join a party", async () => {
+    for (const joined of ["ws://192.168.1.20:6767", "ws://192.168.1.20:7001", "ws://[fd00::20]:6767", "ws://jakub-pc:6767"]) {
+      const copied = othersUrl(joined)!;
+      expect(copied).toBe(joined.replace("ws:", "https:"));
+      const d = playDesktop();
+      render(<App platform={d.platform} />);
+      await openPlay();
+      const join = card("Join a party");
+      fireEvent.click(join.getByRole("radio", { name: "Local" }));
+      fireEvent.change(join.getByLabelText("Server address"), { target: { value: copied } });
+      fireEvent.click(join.getByRole("button", { name: "Join party" }));
+      expect(d.player.joins).toEqual([{ code: "", name: "Jakub", server: joined }]);
+      cleanup();
+    }
   });
 
   it("isn't there in an online party, which keeps its code and gets no button", async () => {
