@@ -50,6 +50,8 @@ interface Props {
   picker?: PickerPort;
   /** The dubbed video goes to the party's players (DUB-14). */
   sharing?: boolean;
+  /** Whether every player has it; null when nobody is there to get it (DUB-157). */
+  arrived?: boolean | null;
   /** Back to the lobby; asks first if nothing is exported yet (Jakub, 17 Dec 22:50). */
   onLobby?: () => void;
   /** Back to lobby ends the game, and its takes go (DUB-79). */
@@ -61,7 +63,7 @@ interface Props {
   offerProject?: (on: boolean) => Promise<void>;
 }
 
-export function ExportScreen({ project, exporter, game, picker, sharing = false, onLobby, endsGame = false, cast, projectOffered = false, offerProject }: Props) {
+export function ExportScreen({ project, exporter, game, picker, sharing = false, arrived, onLobby, endsGame = false, cast, projectOffered = false, offerProject }: Props) {
   const [info, setInfo] = useState<ExportInfo | null>(null);
   const [on, setOn] = useState<Record<Part, boolean>>({ video: true, subtitles: true, voices: true, original: true });
   // One slider: 0 to 40 dB down, and the far right mutes them (Jakub, 18 Dec 03:56).
@@ -168,7 +170,7 @@ export function ExportScreen({ project, exporter, game, picker, sharing = false,
       </div>
       <StatusBar messages={error ? errors(error) : [
         saved !== null && !busy && message("ok", <SavedTo saved={saved} show={(p) => exporter.show(p)} />),
-        sharing && done?.sent && !busy && message("ok", "Sent to the players"),
+        sharing && done?.sent && !busy && arrived != null && (arrived ? message("ok", "Sent to the players") : message("work", "Sending to the players")),
         offerProject && projectOffered && message("info", "Players can save the project file"),
         message("warn", none && "Include something first"),
         info && info.originalLines > 0 && message("warn", `${info.originalLines} ${info.originalLines === 1 ? "line uses" : "lines use"} the original voice`),

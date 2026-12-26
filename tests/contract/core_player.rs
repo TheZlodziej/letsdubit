@@ -1021,3 +1021,73 @@ fn a_project_on_its_way_is_asked_for_again_when_the_host_is_back() {
     assert_eq!(said(&codec, &s.frame(offer())), vec![GameMessage::WantProject]);
     assert!(s.view().project_file.unwrap().getting.is_some());
 }
+
+// DUB-157: a full disk left the player at "Getting the dubbed video 100%".
+
+/// Keeps nothing while it's told to fail.
+#[derive(Clone, Default)]
+struct FullDisk(std::sync::Arc<std::sync::Mutex<(Option<std::io::ErrorKind>, u32)>>);
+impl FullDisk {
+    fn is(&self, fails: Option<std::io::ErrorKind>) {
+        self.0.lock().unwrap().0 = fails;
+    }
+    fn kept(&self) -> u32 {
+        self.0.lock().unwrap().1
+    }
+    fn write(&self) -> std::io::Result<()> {
+        let mut d = self.0.lock().unwrap();
+        if let Some(kind) = d.0 { return Err(kind.into()); }
+        d.1 += 1;
+        Ok(())
+    }
+}
+impl letsdubit_core::ports::ResultStore for FullDisk {
+    fn save(&self, _: &letsdubit_core::ports::ResultBundle) -> std::io::Result<()> { self.write() }
+    fn save_project(&self, _: &str, _: &[u8]) -> std::io::Result<()> { self.write() }
+}
+
+#[test]
+fn a_dubbed_video_there_is_no_room_for_says_so_and_can_be_kept_later() {
+    use letsdubit_core::player::NotKept;
+    use std::io::ErrorKind;
+    let codec = TableCodec::default();
+    let disk = FullDisk::default();
+    let mut s = joined(&codec).with_result(Box::new(disk.clone()));
+    disk.is(Some(ErrorKind::StorageFull));
+    for f in result_frames(&codec, 7, b"zip") { s.frame(f); }
+    assert_eq!((s.view().result, s.view().result_not_kept), (Some((1, 1)), Some(NotKept::DiskFull)));
+    s.keep_result();
+    assert_eq!(s.view().result_not_kept, Some(NotKept::DiskFull), "still full");
+    disk.is(Some(ErrorKind::PermissionDenied));
+    s.keep_result();
+    assert_eq!(s.view().result_not_kept, Some(NotKept::Other));
+    disk.is(None);
+    s.keep_result();
+    s.keep_result();
+    assert_eq!((s.view().result_not_kept, disk.kept()), (None, 1));
+    // The next one starts afresh.
+    disk.is(Some(ErrorKind::StorageFull));
+    for f in result_frames(&codec, 8, b"zap") { s.frame(f); }
+    assert!(s.view().result_not_kept.is_some());
+    s.frame(deliver(&codec, 0, &GameMessage::ResultWithdrawn));
+    assert_eq!(s.view().result_not_kept, None);
+}
+
+#[test]
+fn a_project_there_is_no_room_for_says_so_until_its_asked_for_again() {
+    use letsdubit_core::player::NotKept;
+    let codec = TableCodec::default();
+    let disk = FullDisk::default();
+    let mut s = joined(&codec).with_result(Box::new(disk.clone()));
+    disk.is(Some(std::io::ErrorKind::StorageFull));
+    s.frame(offer(&codec, 4));
+    s.want_project();
+    for f in project_frames(&codec, 5, b"file") { s.frame(f); }
+    let now = |s: &PlayerSession<TableCodec>| s.view().project_file.map(|o| (o.saved, o.not_kept)).unwrap();
+    assert_eq!(now(&s), (false, Some(NotKept::DiskFull)));
+    disk.is(None);
+    assert!(!s.want_project().is_empty());
+    assert_eq!(now(&s), (false, None));
+    for f in project_frames(&codec, 6, b"file") { s.frame(f); }
+    assert_eq!(now(&s), (true, None));
+}

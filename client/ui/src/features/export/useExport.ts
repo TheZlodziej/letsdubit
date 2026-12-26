@@ -12,7 +12,7 @@ export interface Done {
   /** The folder it's in, and the one chosen for it. */
   saved: string;
   folder: string;
-  /** The players are being sent it (true), or couldn't be (false). */
+  /** The players are being sent it (true; `LobbyView.resultSent` says when they have it), or couldn't be (false). */
   sent: boolean | null;
   /** The dubbed video, to watch (Jakub, 17 Dec 21:26). */
   preview: string | null;

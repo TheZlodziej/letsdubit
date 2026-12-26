@@ -213,9 +213,15 @@ describe("10. An unexported result", () => {
   }
   const starts = (d: { takes: { calls: string[] } }) => d.takes.calls.filter((c) => c === "start").length;
 
+  /** Play asks for the mode again (DUB-157). */
+  const again = async () => {
+    fireEvent.click(link("Play"));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Start singleplayer" }))[0]);
+  };
+
   it("isn't wiped by the next Start recording without asking", async () => {
     const d = await result();
-    fireEvent.click(link("Play"));
+    await again();
     await d.start();
     const ask = await question("Start recording?");
     expect(starts(d)).toBe(1);
@@ -223,7 +229,7 @@ describe("10. An unexported result", () => {
     expect(document.activeElement).toBe(within(ask).getByRole("button", { name: "Open result" }));
     fireEvent.click(document.activeElement!);
     await waitFor(() => expect(button("Export").disabled).toBe(false));
-    fireEvent.click(link("Play"));
+    await again();
     await d.start();
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Close" }));
     expect(starts(d)).toBe(1);
@@ -232,7 +238,7 @@ describe("10. An unexported result", () => {
     fireEvent.click(link("Result"));
     await waitFor(() => expect(button("Export").disabled).toBe(false));
     expect(link("Result").getAttribute("aria-current")).toBe("page");
-    fireEvent.click(link("Play"));
+    await again();
     await d.start();
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Start recording" }));
     await waitFor(() => expect(starts(d)).toBe(2));
@@ -240,7 +246,7 @@ describe("10. An unexported result", () => {
 
   it("the way back to it goes with it", async () => {
     const d = await result();
-    fireEvent.click(link("Play"));
+    await again();
     await d.start();
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Start recording" }));
     await waitFor(() => expect(starts(d)).toBe(2));
@@ -251,7 +257,6 @@ describe("10. An unexported result", () => {
   it("is reached from a party hosted since", async () => {
     const d = await result();
     fireEvent.click(link("Play"));
-    fireEvent.click(button("Change mode"));
     await hostParty(d.host, { status: "open", code: "KXR-428", joinLink: null, players: [OLA] });
     fireEvent.click(link("Result"));
     await waitFor(() => expect(button("Export").disabled).toBe(false));
@@ -262,7 +267,7 @@ describe("10. An unexported result", () => {
     fireEvent.click(button("Export"));
     await waitFor(() => expect(d.exporter.finish).toBeTruthy());
     await act(async () => d.exporter.finish!("D:\\Dubbing\\Space Pirates"));
-    fireEvent.click(link("Play"));
+    await again();
     await d.start();
     await waitFor(() => expect(starts(d)).toBe(2));
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -271,7 +276,7 @@ describe("10. An unexported result", () => {
   it("124. stays when the next game can't start, which says why", async () => {
     const d = await result();
     d.takes.start = async () => { throw "Your disk needs 300 MB free"; };
-    fireEvent.click(link("Play"));
+    await again();
     await d.start();
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Start recording" }));
     expect(await screen.findByText(/Your disk needs 300 MB free/)).toBeTruthy();

@@ -72,7 +72,7 @@ describe("Watch the result (DUB-14)", () => {
 describe("The host's Export (DUB-14)", () => {
   it("says the dubbed video went to the players", async () => {
     const exporter = new FakeExport();
-    render(<ExportScreen project="a" exporter={exporter} sharing />);
+    render(<ExportScreen project="a" exporter={exporter} sharing arrived />);
     await waitFor(() => expect((screen.getByRole("button", { name: "Export" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await act(async () => exporter.finish!("D:\\Dubbing\\Space Pirates 2026-12-16"));
@@ -82,7 +82,7 @@ describe("The host's Export (DUB-14)", () => {
   // Changed: the players get the whole export zipped, with or without the dubbed video (Jakub, 17 Dec 22:14).
   it("says so even when the dubbed video was left out", async () => {
     const exporter = new FakeExport();
-    render(<ExportScreen project="a" exporter={exporter} sharing />);
+    render(<ExportScreen project="a" exporter={exporter} sharing arrived />);
     await waitFor(() => expect((screen.getByRole("button", { name: "Export" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("checkbox", { name: /^Dubbed video/ }));
     fireEvent.click(screen.getByRole("button", { name: "Export" }));

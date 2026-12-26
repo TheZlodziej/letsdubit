@@ -322,6 +322,26 @@ fn a_take_a_player_sent_is_kept_and_replaces_the_one_before() {
     assert_eq!(disk.files(id("b")).len(), 1);
 }
 
+/// DUB-157: a take no app records would spoil the export, or make it fail.
+#[test]
+fn a_take_no_app_records_is_refused() {
+    let disk = Disk::default();
+    let send = |start_ms, samples: usize, rate| save_sent_take(&disk, &script(), id("b"), start_ms, &vec![0.1; samples], rate, None, false).is_ok();
+    // Its line begins at 10 s.
+    assert!(!send(10_000, 0, 48_000), "empty");
+    assert!(!send(10_000, 100, 1), "one sample a second");
+    assert!(!send(10_000, 100, 4_000_000_000));
+    assert!(!send(3_600_000, 100, 48_000), "an hour away");
+    assert!(!send(u64::MAX, 100, 48_000));
+    assert!(!send(10_000, 120 * 8_000, 8_000), "two minutes for one line");
+    assert!(disk.takes.borrow().takes.is_empty());
+    // Moved as far as the app lets anyone, and a second over the end.
+    for start in [10_000 - OFFSET_MAX_MS as u64, 10_000 + OFFSET_MAX_MS as u64] {
+        assert!(send(start, 5 * 8_000, 8_000));
+    }
+    assert!(send(10_000, 5 * 192_000, 192_000));
+}
+
 #[test]
 fn wav_round_trip_keeps_rate_and_samples() {
     let bytes = encode_mono16(&[0.0, 0.5, -0.5, 1.0, -1.0, 2.0], 44_100);

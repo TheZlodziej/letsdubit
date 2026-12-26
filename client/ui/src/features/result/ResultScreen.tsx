@@ -5,7 +5,7 @@ import { VideoPlayer } from "../../components/VideoPlayer";
 import { CastTakes } from "../../components/CastTakes";
 import { SavedDialog } from "../../components/SavedDialog";
 import { useEffect, useState } from "react";
-import type { PlayerPort, PlayerView, ResultFiles, Saved } from "../../ports";
+import type { NotKept, PlayerPort, PlayerView, ResultFiles, Saved } from "../../ports";
 import { isLive } from "../player/usePlayer";
 import { size } from "../export/ExportScreen";
 
@@ -32,11 +32,16 @@ function Download({ title, note, text = "Download", done = false, disabled = fal
   );
 }
 
+/** Why what the host sent couldn't be kept on this computer (DUB-157). */
+const NOT_KEPT: Record<NotKept, string> = { disk_full: "Your disk is full", other: "Couldn’t save it" };
+
 const percent = ({ got, of }: { got: number; of: number }) => `Getting ${of ? Math.floor((got * 100) / of) : 0}%`;
 
 export function ResultScreen({ view, player, onLobby }: Props) {
   const got = view.result;
-  const whole = !!got && got.of > 0 && got.got >= got.of;
+  // All in, but not kept yet: Download tries again.
+  const notKept = view.resultNotKept ?? null;
+  const whole = !!got && got.of > 0 && got.got >= got.of && !notKept;
   const [files, setFiles] = useState<ResultFiles | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
   // The desktop app says which tab lists what it saved, in a dialog (DUB-66); a browser's own download says it.
@@ -75,12 +80,23 @@ export function ResultScreen({ view, player, onLobby }: Props) {
     void save(() => player.saveProject!());
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked, offer?.saved]);
+  useEffect(() => { if (offer?.notKept) setAsked(false); }, [offer?.notKept]);
   const getProject = () => {
     if (offer?.saved) { void save(() => player.saveProject!()); return; }
     setAsked(true);
     player.wantProject!().catch((e) => setError(e instanceof Error ? e.message : String(e)));
   };
   const getting = offer?.getting ?? null;
+  // Once there is room it goes on to what Download does.
+  const [again, setAgain] = useState(false);
+  useEffect(() => {
+    if (!again || !whole || !files) return;
+    setAgain(false);
+    void save(() => player.saveResult!());
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [again, whole, files]);
+  const keepAgain = () => { setAgain(true); void player.keepResult!(); };
+  const wrong = error || (notKept && NOT_KEPT[notKept]) || (offer?.notKept && NOT_KEPT[offer.notKept]);
 
   return (
     <>
@@ -89,7 +105,7 @@ export function ResultScreen({ view, player, onLobby }: Props) {
           {files?.video
             ? <VideoPlayer src={files.video} subtitles={files.subtitles} />
             : files ? null
-            : <p>{got && got.of > 0 ? `Getting the dubbed video ${Math.floor((got.got * 100) / got.of)}%` : "Waiting for the host to export"}</p>}
+            : <p>{notKept ? "The dubbed video couldn’t be saved" : got && got.of > 0 ? `Getting the dubbed video ${Math.floor((got.got * 100) / got.of)}%` : "Waiting for the host to export"}</p>}
         </main>
         <aside className="card export-side" aria-label="Download">
           <section className="part">
@@ -98,6 +114,7 @@ export function ResultScreen({ view, player, onLobby }: Props) {
               start, off until there is something to download (Jakub, 24 Dec, DUB-120). */}
           {files
             ? <Download title={files.zip.name} note={`ZIP, ${size(files.zip.size)}`} done={whole && !!view.downloaded} disabled={!player.saveResult || !whole || saving} onClick={() => void save(() => player.saveResult!())} />
+            : notKept && player.keepResult ? <Download title="Dubbed video" note="Not saved" onClick={keepAgain} />
             : <Download title="Dubbed video" note={got ? "On its way" : "Waiting for the host"} off text={got ? percent(got) : undefined} />}
           {player.wantProject && player.saveProject && (offer
             ? <Download title={offer.name} note={`Project file, ${size(offer.size)}`} done={!!offer.downloaded} disabled={!!getting || saving} onClick={getProject} text={getting ? percent(getting) : undefined} />
@@ -106,7 +123,7 @@ export function ResultScreen({ view, player, onLobby }: Props) {
           <CastTakes roles={view.played?.length ? view.played : view.roles ?? []} />
         </aside>
       </div>
-      <StatusBar messages={error ? errors(error) : [
+      <StatusBar messages={wrong ? errors(wrong) : [
         saved?.tab ? message("ok", <SavedTo saved={saved.path} show={player.showFile && ((p) => player.showFile!(p))} />) : whole && message("ok", "Finished"),
       ]}>
         <button type="button" className="btn" onClick={onLobby}><Icon name="back" />Back to lobby</button>

@@ -102,7 +102,7 @@ describe("Export (DUB-13)", () => {
   // Jakub, 17 Dec 22:50: "No back to lobby button for the host. If a user presses it before exporting warn him. * Show in folder btuton shouldnt exist. Instead do clickable directory that will do the same * Split different notifications with pipes (|)".
   it("notices in the status bar each have their own frame, what needs you first", async () => {
     const exporter = new FakeExport();
-    render(<ExportScreen project="a" exporter={exporter} sharing />);
+    render(<ExportScreen project="a" exporter={exporter} sharing arrived />);
     await screen.findByText("812 MB");
     const status = () => screen.getByRole("status");
     expect(status().textContent).toBe("2 lines use the original voice");

@@ -69,6 +69,8 @@ export interface LobbyView {
   projectOffered?: boolean;
   /** There was no room for the last take on this computer (DUB-148). */
   diskFull?: boolean;
+  /** Whether every player there has the dubbed video; null while there is none, or nobody to get it (DUB-157). */
+  resultSent?: boolean | null;
 }
 
 /** Why a new name in the lobby was refused (DUB-36): the same words as a refused join. */
@@ -148,6 +150,7 @@ export interface ClipboardPort {
 
 export type PlayerStatus = "idle" | "connecting" | "joined" | "reconnecting" | "unreachable" | "refused" | "ended";
 export type JoinError = "name_taken" | "name_invalid" | "no_such_lobby" | "lobby_full" | "removed" | "outdated";
+export type NotKept = "disk_full" | "other";
 export type EndReason = "lobby_closed" | "kicked";
 
 /** A player's side of a lobby. */
@@ -190,6 +193,8 @@ export interface PlayerView {
   hostInLobby?: boolean;
   /** The dubbed video on its way: pieces in, of how many (DUB-14). */
   result?: { got: number; of: number } | null;
+  /** All of it came, but it couldn't be kept on this computer: `keepResult` tries again (DUB-157). */
+  resultNotKept?: NotKept | null;
   /** This player saved that dubbed video already; a new export can be saved again (DUB-89). */
   downloaded?: boolean;
   /** The host's project, "" until one is picked; a new name the server refused (DUB-36). */
@@ -197,7 +202,9 @@ export interface PlayerView {
   renameError?: NameError | null;
   /** The project file the host lets players save (DUB-55): pieces in while it comes, saved once kept,
    * downloaded once this player saved it (DUB-89). */
-  projectFile?: { name: string; size: number; getting: { got: number; of: number } | null; saved: boolean; downloaded?: boolean } | null;
+  projectFile?: { name: string; size: number; getting: { got: number; of: number } | null; saved: boolean;
+    /** All of it came, but it couldn't be kept: `wantProject` asks for it again (DUB-157). */
+    notKept?: NotKept | null; downloaded?: boolean } | null;
 }
 
 /** The dubbed video and its subtitles, as the player has them (DUB-14); sizes in bytes. */
@@ -223,6 +230,8 @@ export interface PlayerPort {
   /** Saves the host's export: the desktop app unzips it into the Library folder and lists it in Library (DUB-66),
    * a browser downloads the zip. */
   saveResult?(): Promise<Saved>;
+  /** Tries again to keep a dubbed video there was no room for (DUB-157). */
+  keepResult?(): Promise<void>;
   /** Asks the host for the project file (DUB-55); `projectFile.saved` says when it's in. */
   wantProject?(): Promise<void>;
   /** Saves the party's project: the desktop app adds it to Projects (DUB-66), a browser downloads the project file. */
