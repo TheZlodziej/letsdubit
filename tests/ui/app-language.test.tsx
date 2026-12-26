@@ -107,3 +107,17 @@ describe("the language at the start", () => {
 it("a warning under a project's name is cut at the end of its column", () => {
   expect(readFileSync("client/ui/src/components/app.css", "utf8")).toContain(".note-btn>.status{max-width:100%}");
 });
+
+// Jakub, 26 Dec: "this shortcut screen looks bad. maybe meke the shortcuts appear with constant height or something":
+// a text on two lines stretched its keys. And "the appearance labels are larger. they should be the same size".
+describe("Settings' looks", () => {
+  const css = readFileSync("client/ui/src/components/app.css", "utf8");
+  it("every shortcut has one height, on one line", () => {
+    expect(css).toMatch(/\.keys\{[^}]*grid-auto-rows:28px/);
+    expect(css).toMatch(/\.keys>div\{[^}]*align-items:center[^}]*white-space:nowrap/);
+  });
+  it("the labels above Theme and the colours are as big as those beside a field", () => {
+    expect(css).toContain(".set-part>h3{font-size:14px;line-height:20px;font-weight:500}");
+    expect(css).toMatch(/\.set-name\{[^}]*font-weight:500/);
+  });
+});

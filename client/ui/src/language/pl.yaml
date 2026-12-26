@@ -1032,10 +1032,11 @@ keys:
   record: Nagrywanie
   video: Film
   space: Spacja
+  delete: Delete
   play: Odtwórz lub wstrzymaj
   lines: Poprzednia lub następna kwestia
-  start: Ustaw Początek w miejscu wskaźnika
-  end: Ustaw Koniec w miejscu wskaźnika
+  start: Ustaw Początek na wskaźniku
+  end: Ustaw Koniec na wskaźniku
   remove: Usuń kwestię
   undo: Cofnij
   redo: Ponów
@@ -1048,7 +1049,7 @@ keys:
   next: Następna kwestia
   later: Odłóż na później
   take_start: Przesuń nagranie
-  finish: Zatrzymaj lub zakończ wcześniej
+  finish: Zatrzymaj lub skończ teraz
   seek: Wstecz lub dalej o 5 s
   full: Pełny ekran
 

@@ -807,12 +807,14 @@ button.party-code,button.party-address{padding:0;border:0;border-radius:4px;back
 .set-name{width:180px;flex-shrink:0;font-weight:500;line-height:36px}
 .set-control{flex:1;min-width:0}
 .set-text{line-height:36px;user-select:text}
-.keys{margin:0;padding:8px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 16px}
-.keys>div{display:flex;gap:12px}
+.set-row:has(.keys){flex-direction:column;align-items:stretch;gap:4px;padding-top:12px;border-top:1px solid var(--line)}
+.keys{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));grid-auto-rows:28px;gap:0 16px}
+.keys>div{display:flex;align-items:center;gap:12px;white-space:nowrap}
 .keys dt{display:flex;gap:4px;width:60px;flex-shrink:0}
 .keys dd{margin:0;color:var(--text2)}
 mark{background:var(--warn-bg);color:var(--warn);border-radius:2px}
 .set-part{display:flex;flex-direction:column;gap:14px}
+.set-part>h3{font-size:14px;line-height:20px;font-weight:500}
 .set-part+.set-part{padding-top:20px;border-top:1px solid var(--line);margin-top:4px}
 .themes{display:flex;gap:16px}
 .themes>button{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--field);color:var(--text);font:500 14px/20px var(--font-sans)}

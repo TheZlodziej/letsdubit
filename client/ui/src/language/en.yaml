@@ -982,6 +982,7 @@ keys:
   record: Record
   video: Video
   space: Space
+  delete: Delete
   play: Play or pause
   lines: Previous or next line
   start: Set Start to playhead

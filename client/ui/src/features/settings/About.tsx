@@ -12,7 +12,7 @@ export const SHORTCUTS: { where: "editor" | "record" | "video"; keys: () => Keys
     [["↑", "↓"], t("keys.lines")],
     [["I"], t("keys.start")],
     [["O"], t("keys.end")],
-    [[t("common.delete")], t("keys.remove")],
+    [[t("keys.delete")], t("keys.remove")],
     [[shortcut("Z")], t("keys.undo")],
     [[redoKey()], t("keys.redo")],
     [[shortcut("S")], t("common.save")],
